@@ -1,0 +1,202 @@
+//! What the core reports: output, channel and port states, connects and disconnects, and the
+//! sounds that go with them.
+
+use paxcore::{ConnStatus, DisconnectReason, Event as CoreEvent, OutputKind};
+use services::remote::ConnectionLine;
+use services::sounds::SoundEvent;
+use widgets::widget::DialogResult;
+use widgets::window::Context;
+
+use paxon::forms::main::id as main_win;
+use paxon::forms::settings::id as settings;
+
+use super::connect_dlg::lock_connect_dialog;
+use super::{App, PortState};
+
+impl App {
+    /// Plays `event` with the station of a channel; later if its call is not known yet.
+    pub(super) fn play(&mut self, event: SoundEvent, channel: usize) {
+        match self.infos.get(channel).map(|i| i.call.as_str()) {
+            Some(call) if !call.is_empty() => {
+                let call = call.to_string();
+                self.shared.play(event, Some(&call));
+            }
+            _ => self.sounds_later.push((event, channel)),
+        }
+    }
+
+    pub(super) fn core_events(&mut self, cx: &mut Context) {
+        let events = self.core.take_events();
+        if events.is_empty() {
+            return;
+        }
+        let Some(main) = cx.find(main_win::FORM) else {
+            return;
+        };
+        let mut activate = None;
+        for e in events {
+            self.ui_core_event(cx, &e);
+            match e {
+                CoreEvent::Output { channel, kind, text } => {
+                    if let Some(root) = cx.get(main) {
+                        self.write(root, channel, kind, &text);
+                    }
+                    if kind == OutputKind::Received && channel > 0 {
+                        self.images.received(channel, self.active);
+                        if sounds_for_received(&text) {
+                            let event = if channel == self.active {
+                                SoundEvent::RxActive
+                            } else {
+                                SoundEvent::RxInactive
+                            };
+                            self.play(event, channel);
+                        }
+                    }
+                }
+                CoreEvent::Channel(info) => {
+                    let old = self.infos.get(info.channel).map(|i| i.status);
+                    if old != Some(info.status) {
+                        match info.status {
+                            ConnStatus::Connecting if info.outgoing => {
+                                self.shared.play(SoundEvent::Connecting, Some(&info.call));
+                            }
+                            ConnStatus::Disconnecting => {
+                                self.shared.play(SoundEvent::Disconnecting, Some(&info.call));
+                            }
+                            _ => {}
+                        }
+                    }
+                    self.shared.connections.lock().unwrap().update(
+                        info.channel,
+                        info.status,
+                        ConnectionLine {
+                            my_call: info.my_call.clone(),
+                            call: info.call.clone(),
+                            outgoing: info.outgoing,
+                        },
+                    );
+                    let name = self.shared.db().lookup(&info.call, true).map(|e| e.name.clone());
+                    if let Some(root) = cx.get(main) {
+                        Self::update_button(root, &info, name.as_deref());
+                    }
+                    if info.status == ConnStatus::Disconnected
+                        && let Some(l) = self.links.get_mut(info.channel)
+                    {
+                        *l = None;
+                    }
+                    if let Some(slot) = self.infos.get_mut(info.channel) {
+                        *slot = info;
+                    }
+                }
+                // the radio ports of a hostmode TNC or FlexNet for the connect dialog
+                CoreEvent::RadioPorts { port, ports, version, .. } => {
+                    self.radio_ports.insert(port, ports);
+                    self.link_versions.insert(port, version);
+                }
+                CoreEvent::LinkStatus { channel, status } => {
+                    if let Some(l) = self.links.get_mut(channel) {
+                        *l = Some(status);
+                    }
+                }
+                CoreEvent::PortStatus { port, status, text, info } => {
+                    // a removed device's last word
+                    if !self.device_ports.contains(&port) {
+                        self.ports.remove(&port);
+                        continue;
+                    }
+                    let old = self.ports.get(&port).and_then(|s| s.info.clone());
+                    self.ports.insert(port, PortState { status, text, info: info.or(old) });
+                    // the device page shows the new state
+                    let view = self.port_view(port);
+                    if let Some(d) = self.settings_dialog.as_mut()
+                        && let Some(id) = cx.find(settings::FORM)
+                        && let Some(root) = cx.get(id)
+                    {
+                        d.port_status(root, port, view);
+                    }
+                }
+                CoreEvent::ConnectResult { channel, result } => {
+                    if let Some(p) = self.pending.take() {
+                        match result {
+                            Ok(()) => {
+                                self.remember(&p.my_call, &p.path, &p.port_id, false);
+                                cx.close(p.dialog, DialogResult::Ok);
+                                activate = Some(channel);
+                            }
+                            Err(err) => {
+                                // the message on the dialog, which stays open
+                                if let Some(d) = cx.get(p.dialog) {
+                                    lock_connect_dialog(d, false);
+                                }
+                                self.connect_error = Some((p.dialog, err.to_string()));
+                            }
+                        }
+                    }
+                }
+                CoreEvent::Channels(n) => self.channels_changed(cx, n),
+                CoreEvent::DisconnectAgain { channel } => {
+                    self.play(SoundEvent::Disconnecting, channel);
+                }
+                CoreEvent::Message(text) => self.ui.report(text),
+                CoreEvent::Connected { channel, outgoing } => {
+                    self.images.received(channel, self.active);
+                    let event =
+                        if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
+                    self.play(event, channel);
+                    // the taskbar button flashes while the main window is not visible
+                    cx.flash_if_minimized(main);
+                }
+                CoreEvent::Disconnected { channel, reason } => {
+                    self.images.received(channel, self.active);
+                    let event = if reason == DisconnectReason::Normal {
+                        SoundEvent::Disconnected
+                    } else {
+                        SoundEvent::LinkFailure
+                    };
+                    self.play(event, channel);
+                }
+                CoreEvent::PathChanged { channel, reconnect } => {
+                    let event =
+                        if reconnect { SoundEvent::Disconnected } else { SoundEvent::ConnectedOut };
+                    self.play(event, channel);
+                }
+                CoreEvent::GutterImage { channel, image } => {
+                    let console = self.console_of(channel);
+                    if let Some(buf) = cx
+                        .get(main)
+                        .and_then(|root| root.find_mut(&console))
+                        .and_then(|c| c.console.as_mut())
+                    {
+                        buf.set_gutter_image(buf.cursor_y(), image);
+                    }
+                }
+                // the actions mark it (ui_core_event)
+                CoreEvent::BoxListLine { .. }
+                | CoreEvent::Transfer { .. }
+                | CoreEvent::CanCancel { .. }
+                | CoreEvent::SendQueue { .. }
+                | CoreEvent::LinksSaved(_)
+                | CoreEvent::Stopped => {}
+            }
+        }
+        // sounds of channels whose call came after the event (incoming connects)
+        for (event, channel) in std::mem::take(&mut self.sounds_later) {
+            let call = self.infos.get(channel).map(|i| i.call.clone());
+            self.shared.play(event, call.as_deref().filter(|c| !c.is_empty()));
+        }
+        if let Some(no) = activate {
+            self.activate(cx, no);
+        }
+        self.ui_after_events(cx);
+        if let Some(root) = cx.get(main) {
+            self.status_update(root);
+            self.update_images(root);
+        }
+    }
+}
+
+/// Whether received text sounds: not for text that holds only line ends (each a CR on the air,
+/// a line without text).
+pub(super) fn sounds_for_received(text: &str) -> bool {
+    text.chars().any(|c| c != '\n')
+}

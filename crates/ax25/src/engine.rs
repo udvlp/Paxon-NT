@@ -1,0 +1,1543 @@
+//! The link engine: state tables, timers, sending and receiving, host side.
+
+use std::collections::VecDeque;
+use std::fmt;
+
+use crate::frame::{
+    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_UA, CTL_UI,
+    Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path, same_path,
+    via_to_string,
+};
+use crate::params::Params;
+
+/// Link states, numbered as in TheFirmware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum State {
+    Disconnected = 0,
+    LinkSetup,
+    FrameReject,
+    DisconnectRequest,
+    InfoTransfer,
+    RejSent,
+    WaitAck,
+    DeviceBusy,
+    RemoteBusy,
+    BothBusy,
+    WaitAckDeviceBusy,
+    WaitAckRemoteBusy,
+    WaitAckBothBusy,
+    RejSentDeviceBusy,
+    RejSentRemoteBusy,
+    RejSentBothBusy,
+}
+
+const STATES: [State; 16] = [
+    State::Disconnected,
+    State::LinkSetup,
+    State::FrameReject,
+    State::DisconnectRequest,
+    State::InfoTransfer,
+    State::RejSent,
+    State::WaitAck,
+    State::DeviceBusy,
+    State::RemoteBusy,
+    State::BothBusy,
+    State::WaitAckDeviceBusy,
+    State::WaitAckRemoteBusy,
+    State::WaitAckBothBusy,
+    State::RejSentDeviceBusy,
+    State::RejSentRemoteBusy,
+    State::RejSentBothBusy,
+];
+
+/// Why a link ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// DISCONNECTED fm
+    Normal,
+    /// BUSY fm: DM or DISC during link setup, connect collision on another path
+    Busy,
+    /// LINK FAILURE: no answer after N2 tries
+    LinkFailure,
+}
+
+/// What an event reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EventKind {
+    /// CONNECTED to: an outgoing link (or one set up again) is up.
+    Connected,
+    /// A SABM waits for [`Engine::accept`] or [`Engine::refuse`].
+    Incoming,
+    Disconnected(Reason),
+    /// LINK RESET fm (remote) or to.
+    LinkReset {
+        remote: bool,
+    },
+    /// FRAME REJECT fm (remote) or to, with the three FRMR bytes.
+    FrameReject {
+        remote: bool,
+        frmr: [u8; 3],
+    },
+    /// CONNECT REQUEST fm: a SABM refused without asking (no free link, V1, other own call);
+    /// `path` holds the calling station.
+    ConnectRequest,
+    /// Received data.
+    Data(Vec<u8>),
+    /// A received or sent frame (only with [`Engine::set_monitoring`]).
+    Monitor {
+        frame: Frame,
+        sent: bool,
+    },
+}
+
+/// An event for the host. `handle`, `my_call` and `path` are those of the link (0 and empty
+/// without one); `path` is the other station and the digipeaters towards it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Event {
+    pub handle: u32,
+    pub my_call: String,
+    pub path: String,
+    pub kind: EventKind,
+}
+
+/// "87 00 01": the FRMR bytes as Paxon prints them.
+pub fn format_frmr(b: &[u8; 3]) -> String {
+    format!("{:02X} {:02X} {:02X}", b[0], b[1], b[2])
+}
+
+/// State of a link for the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkInfo {
+    pub state: State,
+    pub tries: u32,
+    /// I frames not yet acknowledged or not yet sent.
+    pub unack: usize,
+    /// Current T1 value in ms.
+    pub t1: u32,
+    pub max_frame: u32,
+}
+
+/// Why [`Engine::connect`] failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectError {
+    /// A link between the two calls exists.
+    Exists,
+    /// Invalid call or path, or own call = destination.
+    BadCall,
+}
+
+impl fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ConnectError::Exists => "link exists",
+            ConnectError::BadCall => "invalid call",
+        })
+    }
+}
+
+impl std::error::Error for ConnectError {}
+
+// link flags
+const LF_FIRCVD: u8 = 0x01; // an I frame has been received on this link
+const LF_DIRTY: u8 = 0x02; // T1 expired: the running round trip measurement is invalid
+const LF_MAXF1: u8 = 0x04; // after REJ: one I frame at a time
+const LF_BUSY: u8 = 0x08; // own busy
+const LF_DSLE: u8 = 0x10; // disconnect when everything has been sent
+const LF_PEERUP: u8 = 0x20; // an I or S frame came in information transfer: the other station
+// has the UA, a SABM from it is a link reset and not a repeated SABM
+
+const A3: u32 = 2; // T1 = A3 x SRTT
+const RTT_MIN: u32 = 100;
+const RTT_MAX: u32 = 40950;
+
+// actions of the state tables
+const A_NULL: u8 = 0;
+const A_DM: u8 = 1; // DM response
+const A_UA: u8 = 2; // UA response
+const A_FRMR: u8 = 3; // FRMR again
+const A_RRR: u8 = 4; // RR response
+const A_RNRR: u8 = 5; // RNR response
+const A_REJR: u8 = 6; // REJ response
+const A_T2RR: u8 = 7; // RR response after T2
+const A_T2RNR: u8 = 8; // RNR response after T2
+const A_T2REJ: u8 = 9; // REJ response after T2
+const A_RRC: u8 = 10; // RR command with poll
+const A_RNRC: u8 = 11; // RNR command with poll
+const A_SABM: u8 = 12;
+const A_DISC: u8 = 13;
+const A_IPOLL: u8 = 14; // poll with an I frame or RR command
+
+type Row = [u8; 16];
+
+const NO_ACTS: Row = [0; 16];
+const ALL_ZERO: Row = [0; 16];
+
+// I frame with poll; RR, REJ and RNR commands with poll
+#[rustfmt::skip]
+const POLL_ACTS: Row = [A_DM, A_NULL, A_FRMR, A_DM, A_RRR, A_RRR, A_RRR, A_RNRR, A_RRR, A_RNRR, A_RNRR, A_RRR, A_RNRR, A_RNRR, A_RRR, A_RNRR];
+// I frame without poll
+#[rustfmt::skip]
+const STBL01A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_T2RR, A_T2RR, A_T2RR, A_T2RNR, A_T2RR, A_T2RNR, A_T2RNR, A_T2RR, A_T2RNR, A_T2RNR, A_T2RR, A_T2RNR];
+const STBL00S: Row = [0, 1, 2, 3, 4, 4, 6, 7, 8, 9, 10, 11, 12, 13, 8, 15];
+// RR or REJ: command (with poll: POLL_ACTS), response without final
+const STBL02S: Row = [0, 1, 2, 3, 4, 5, 6, 7, 4, 7, 10, 6, 10, 13, 5, 13];
+// RR or REJ response with final
+const STBL10S: Row = [0, 1, 2, 3, 4, 5, 4, 7, 4, 7, 7, 4, 7, 13, 5, 13];
+// RNR: command (with poll: POLL_ACTS), response without final
+const STBL06S: Row = [0, 1, 2, 3, 8, 14, 11, 9, 8, 9, 12, 11, 12, 15, 14, 15];
+// RNR response with final
+const STBL14S: Row = [0, 1, 2, 3, 8, 14, 8, 9, 8, 9, 9, 8, 9, 15, 14, 15];
+// SABM
+const STBL08A: Row = [A_UA; 16];
+const STBL08S: Row = [4, 4, 4, 0, 4, 4, 4, 7, 4, 7, 7, 4, 7, 7, 4, 7];
+// DISC
+#[rustfmt::skip]
+const STBL09A: Row = [A_DM, A_DM, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA, A_UA];
+// UA
+#[rustfmt::skip]
+const STBL16A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM];
+const STBL16S: Row = [0, 4, 2, 0, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+// FRMR
+#[rustfmt::skip]
+const STBL18A: Row = [A_NULL, A_NULL, A_SABM, A_NULL, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM, A_SABM];
+const STBL18S: Row = [0, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+// own busy begins
+const STBL21S: Row = [0, 1, 2, 3, 7, 13, 10, 7, 9, 9, 10, 12, 12, 13, 15, 15];
+// own busy ends
+#[rustfmt::skip]
+const STBL22A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_RRC, A_NULL, A_RRC, A_RRC, A_NULL, A_RRC, A_RRC, A_NULL, A_RRC];
+const STBL22S: Row = [0, 1, 2, 3, 4, 5, 6, 4, 8, 8, 6, 11, 11, 5, 14, 14];
+// T1 expired
+#[rustfmt::skip]
+const STBL23A: Row = [A_NULL, A_SABM, A_FRMR, A_DISC, A_IPOLL, A_IPOLL, A_IPOLL, A_RNRC, A_RRC, A_RNRC, A_RNRC, A_RRC, A_RNRC, A_RNRC, A_RRC, A_RNRC];
+const STBL23S: Row = [0, 1, 2, 3, 6, 6, 6, 10, 11, 12, 10, 11, 12, 10, 11, 12];
+// T3 expired (new states as STBL23S)
+#[rustfmt::skip]
+const STBL24A: Row = [A_NULL, A_SABM, A_FRMR, A_DISC, A_RRC, A_RRC, A_NULL, A_RNRC, A_RRC, A_RNRC, A_NULL, A_NULL, A_NULL, A_RNRC, A_RRC, A_RNRC];
+// I frame out of sequence, without and with poll
+#[rustfmt::skip]
+const STBL26A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_T2REJ, A_NULL, A_NULL, A_T2RNR, A_T2REJ, A_T2RNR, A_NULL, A_NULL, A_NULL, A_T2RNR, A_NULL, A_T2RNR];
+#[rustfmt::skip]
+const STB26B_A: Row = [A_DM, A_NULL, A_FRMR, A_DM, A_REJR, A_REJR, A_REJR, A_RNRR, A_REJR, A_RNRR, A_RNRR, A_REJR, A_RNRR, A_RNRR, A_REJR, A_RNRR];
+const STBL26S: Row = [0, 1, 2, 3, 5, 5, 6, 7, 14, 9, 10, 11, 12, 13, 14, 15];
+
+/// What to do with a received I frame.
+#[derive(PartialEq, Eq)]
+enum NextI {
+    Discard,
+    /// The expected one (or no information transfer).
+    Take,
+    /// Into the frame collector.
+    Collect,
+}
+
+struct Link {
+    handle: u32,
+    state: State,
+    /// Incoming SABM, not yet answered.
+    pending: bool,
+    pending_pf: bool,
+    my: Callsign,
+    peer: Callsign,
+    /// Towards the other station.
+    via: Vec<Digi>,
+    vs: u8,
+    vr: u8,
+    va: u8,
+    ltxd_nr: u8,
+    old_vs: u8,
+    rtt_nr: u8,
+    xpct_vr: u8,
+    last_vr: u8,
+    colled: u32,
+    flags: u8,
+    // remaining ms, 0 = off
+    t1: u32,
+    t2: u32,
+    t3: u32,
+    rtt: u32,
+    srtt: u32,
+    irtt: u32,
+    it1: u32,
+    tries: u32,
+    n2: u32,
+    k: u32,
+    /// Response to send when T2 expires; 0 = none.
+    rs_type: u8,
+    frmr: [u8; 3],
+    /// I frames: the unacknowledged ones first, then the unsent.
+    send_list: VecDeque<Vec<u8>>,
+    /// Received, not yet passed to the host.
+    rcvd_list: VecDeque<Vec<u8>>,
+    /// Frame collector: info and PID.
+    coll_list: Vec<(Vec<u8>, u8)>,
+    /// Frames the host still takes.
+    host_room: i64,
+}
+
+impl Link {
+    fn new(my: Callsign, peer: Callsign, via: Vec<Digi>) -> Link {
+        Link {
+            handle: 0,
+            state: State::Disconnected,
+            pending: false,
+            pending_pf: false,
+            my,
+            peer,
+            via,
+            vs: 0,
+            vr: 0,
+            va: 0,
+            ltxd_nr: 0,
+            old_vs: 0,
+            rtt_nr: 0,
+            xpct_vr: 8,
+            last_vr: 0,
+            colled: 0,
+            flags: 0,
+            t1: 0,
+            t2: 0,
+            t3: 0,
+            rtt: 0,
+            srtt: 0,
+            irtt: 0,
+            it1: 0,
+            tries: 0,
+            n2: 0,
+            k: 0,
+            rs_type: 0,
+            frmr: [0; 3],
+            send_list: VecDeque::new(),
+            rcvd_list: VecDeque::new(),
+            coll_list: Vec::new(),
+            host_room: 16,
+        }
+    }
+
+    fn path(&self) -> String {
+        let mut s = self.peer.to_string();
+        if !self.via.is_empty() {
+            s.push(' ');
+            s.push_str(&via_to_string(&self.via, false));
+        }
+        s
+    }
+
+    fn is_wait_ack(&self) -> bool {
+        matches!(
+            self.state,
+            State::WaitAck
+                | State::WaitAckDeviceBusy
+                | State::WaitAckRemoteBusy
+                | State::WaitAckBothBusy
+        )
+    }
+}
+
+/// Everything of the engine but the link table, so that a link and the rest can be borrowed
+/// at the same time.
+struct Core {
+    params: Params,
+    own: Vec<Callsign>,
+    next_handle: u32,
+    monitoring: bool,
+    outbox: Vec<Vec<u8>>,
+    events: Vec<Event>,
+    /// The frame being processed, valid while `in_rx`.
+    rx: Frame,
+    in_rx: bool,
+    /// Links in the table when the frame came in.
+    active_links: usize,
+}
+
+/// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
+///
+/// The engine is pure logic. It neither reads the clock nor sends itself: [`advance`] (or
+/// [`tick`]) passes the time, [`input`] a received frame (without FCS), and the frames to send
+/// and the events for the host wait in [`take_outbox`] and [`take_events`]. Call [`process`]
+/// after input and host requests: it sends I frames, passes received data to the host and
+/// handles own busy.
+///
+/// Deviations from TheFirmware:
+/// * An incoming SABM is not answered at once: [`EventKind::Incoming`] asks the host, which
+///   answers with [`accept`] or [`refuse`].
+/// * Incoming links start with T1 = 2 x F instead of the last outgoing value.
+/// * An FRMR repeated after T1 goes to the station of the link as a response.
+/// * A SABME to an own call is answered with FRMR, so that AX.25 2.2 stations fall back to SABM.
+/// * An I frame with a too long information field gets an FRMR with Y set ($04).
+/// * A SABM in information transfer is a link reset also when the other station has sent only
+///   S frames on the link.
+/// * A DISC in the disconnected state is always answered with DM (final = its poll).
+/// * DAMA is not supported; the monitor only shows the marker.
+///
+/// [`advance`]: Engine::advance
+/// [`tick`]: Engine::tick
+/// [`input`]: Engine::input
+/// [`take_outbox`]: Engine::take_outbox
+/// [`take_events`]: Engine::take_events
+/// [`process`]: Engine::process
+/// [`accept`]: Engine::accept
+/// [`refuse`]: Engine::refuse
+pub struct Engine {
+    links: Vec<Link>,
+    core: Core,
+    last_tick: Option<u64>,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Engine::new()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sending, timers, state machine (methods on the core with the link passed in)
+
+impl Core {
+    fn new_event(&mut self, kind: EventKind, l: Option<&Link>) {
+        let (handle, my_call, path) = match l {
+            Some(l) => (l.handle, l.my.to_string(), l.path()),
+            None => (0, String::new(), String::new()),
+        };
+        self.events.push(Event { handle, my_call, path, kind });
+    }
+
+    fn event_reason(&mut self, l: &Link, reason: Reason) {
+        self.new_event(EventKind::Disconnected(reason), Some(l));
+    }
+
+    fn event_monitor(&mut self, frame: Frame, sent: bool) {
+        self.new_event(EventKind::Monitor { frame, sent }, None);
+    }
+
+    fn is_own(&self, a: &Callsign) -> bool {
+        self.own.contains(a)
+    }
+
+    fn init_link(&self, l: &mut Link) {
+        l.irtt = self.params.irtt;
+        l.k = self.params.max_frame;
+        l.n2 = self.params.n2;
+        l.it1 = A3 * l.irtt;
+        self.res_lnk(l);
+    }
+
+    /// Sends a frame built by `link_frame` or `reply_frame`; kind and sequence numbers follow
+    /// from the control field.
+    fn emit(&mut self, f: Frame) {
+        let mut g = f;
+        g.kind = FrameKind::from_ctl(g.ctl);
+        g.nr = g.ctl >> 5;
+        g.ns = (g.ctl >> 1) & 0x07;
+        self.outbox.push(g.encode());
+        if self.monitoring {
+            self.event_monitor(g, true);
+        }
+    }
+
+    fn link_frame(l: &Link, cmd: bool, pf: bool, ctl: u8) -> Frame {
+        Frame {
+            dest: l.peer.clone(),
+            src: l.my.clone(),
+            via: l.via.iter().map(|d| Digi { call: d.call.clone(), repeated: false }).collect(),
+            v2: true,
+            cmd,
+            pf,
+            ctl: if pf { ctl | CTL_PF } else { ctl },
+            ..Frame::default()
+        }
+    }
+
+    /// A response to the frame being processed: back on its path, final = its poll. Without a
+    /// received frame: to the station of the link, without final.
+    fn reply_frame(&self, l: Option<&Link>, ctl: u8) -> Frame {
+        match l {
+            Some(l) if !self.in_rx => Core::link_frame(l, false, false, ctl),
+            _ => Frame {
+                dest: self.rx.src.clone(),
+                src: self.rx.dest.clone(),
+                via: reverse_path(&self.rx.via),
+                v2: self.rx.v2,
+                cmd: false,
+                pf: self.rx.pf,
+                ctl: if self.rx.pf { ctl | CTL_PF } else { ctl },
+                ..Frame::default()
+            },
+        }
+    }
+
+    /// Also called when a frame is sent: T1 starts then.
+    fn set_t1(&self, l: &mut Link) {
+        l.t1 = l.it1;
+        l.t3 = 0;
+    }
+
+    fn clr_t1(&self, l: &mut Link) {
+        l.t1 = 0;
+        l.tries = 0;
+        self.set_t3(l);
+    }
+
+    fn set_t2(&self, l: &mut Link, rs_type: u8) {
+        l.rs_type = rs_type;
+        l.t2 = self.params.t2;
+    }
+
+    fn clr_t2(&self, l: &mut Link) {
+        l.rs_type = 0;
+        l.t2 = 0;
+    }
+
+    fn set_t3(&self, l: &mut Link) {
+        l.t3 = self.params.t3;
+    }
+
+    fn set_isrtt(&self, l: &mut Link) {
+        l.srtt = (l.via.len() as u32 + 1) * l.irtt;
+        l.it1 = A3 * l.srtt;
+        l.rtt = 0;
+    }
+
+    fn clr_rtt(&self, l: &mut Link) {
+        if l.flags & LF_DIRTY == 0 && l.rtt != 0 {
+            l.rtt = l.rtt.clamp(RTT_MIN, RTT_MAX);
+            l.srtt = (10 * l.srtt + l.rtt) / 11;
+            l.it1 = A3 * l.srtt;
+        }
+        l.rtt = 0;
+        l.flags &= !LF_DIRTY;
+    }
+
+    fn res_lnk(&self, l: &mut Link) {
+        l.vs = 0;
+        l.rtt = 0;
+        l.vr = 0;
+        l.ltxd_nr = 0;
+        l.va = 0;
+        l.flags = 0;
+        l.xpct_vr = 8;
+        l.srtt = l.irtt;
+        l.coll_list.clear();
+        l.colled = 0;
+        self.clr_t1(l);
+        self.clr_t2(l);
+    }
+
+    /// Clears the link; the state remains until the state table sets it.
+    fn clr_lnk(&self, l: &mut Link) {
+        self.res_lnk(l);
+        l.rcvd_list.clear();
+        l.send_list.clear();
+        l.t3 = 0;
+    }
+
+    /// Link reset (SABM or UA on a connected link): what has been received still goes to the
+    /// old connection, what waits to be sent is dropped. Own busy remains; `process` ends it.
+    fn reset_data(&mut self, l: &mut Link) {
+        self.deliver(l, true);
+        let busy = l.flags & LF_BUSY;
+        self.res_lnk(l);
+        l.flags |= busy;
+        l.send_list.clear();
+    }
+
+    fn mclrlk(&mut self, l: &mut Link) {
+        self.event_reason(l, Reason::Normal);
+        self.clr_lnk(l);
+    }
+
+    fn disc(&mut self, l: &mut Link) {
+        self.res_lnk(l);
+        self.send_command_u(l, CTL_DISC);
+        l.state = State::DisconnectRequest;
+    }
+
+    fn send_s(&mut self, l: &mut Link, s_type: u8, command: bool) {
+        self.clr_t2(l);
+        l.ltxd_nr = l.vr;
+        let ctl = (l.vr << 5) | s_type;
+        if command {
+            self.emit(Core::link_frame(l, true, true, ctl));
+            self.set_t1(l);
+        } else {
+            let f = self.reply_frame(Some(l), ctl);
+            self.emit(f);
+        }
+    }
+
+    fn send_reply_u(&mut self, l: Option<&Link>, ctl: u8) {
+        let f = self.reply_frame(l, ctl);
+        self.emit(f);
+    }
+
+    fn send_command_u(&mut self, l: &mut Link, ctl: u8) {
+        self.emit(Core::link_frame(l, true, true, ctl));
+        self.set_t1(l);
+    }
+
+    fn send_frmr(&mut self, l: &mut Link) {
+        let mut f = self.reply_frame(Some(l), CTL_FRMR);
+        f.info = l.frmr.to_vec();
+        self.emit(f);
+        self.set_t1(l);
+    }
+
+    /// FRMR for the frame being processed; ZYXW: $01 control field invalid, $03 info field not
+    /// allowed, $04 info field too long, $08 N(R) invalid.
+    fn sd_frmr(&mut self, l: &mut Link, zyxw: u8) {
+        if l.state >= State::InfoTransfer {
+            l.frmr[0] = self.rx.ctl;
+            l.frmr[1] = (l.vr << 5) | (l.vs << 1);
+            if !self.rx.cmd {
+                l.frmr[1] |= 0x10;
+            }
+            l.frmr[2] = zyxw;
+            l.state = State::FrameReject;
+            self.clr_t1(l);
+            self.new_event(EventKind::FrameReject { remote: false, frmr: l.frmr }, Some(l));
+            self.send_frmr(l);
+        }
+    }
+
+    /// Sends up to `max` I frames from the start of the send list (V(S) = V(A)).
+    fn sdi(&mut self, l: &mut Link, max: usize) {
+        let mut n = 0;
+        while n < l.send_list.len() && n < max {
+            let ctl = (l.vr << 5) | (l.vs << 1);
+            l.ltxd_nr = l.vr;
+            l.vs = (l.vs + 1) & 0x07;
+            let last = n + 1 == max || n + 1 == l.send_list.len();
+            if last && l.rtt == 0 {
+                l.rtt_nr = l.vs;
+            }
+            let mut f = Core::link_frame(l, true, false, ctl);
+            f.pid = PID_TEXT;
+            f.info = l.send_list[n].clone();
+            self.emit(f);
+            if last {
+                self.set_t1(l);
+                if l.rtt == 0 {
+                    l.rtt = 1;
+                }
+            }
+            self.clr_t2(l);
+            l.t3 = 0;
+            n += 1;
+        }
+    }
+
+    /// After REJ: the first unacknowledged frame again, then one at a time.
+    fn sdoi(&mut self, l: &mut Link) {
+        l.rtt = 0;
+        if l.vs != l.va {
+            l.flags |= LF_MAXF1;
+            l.old_vs = l.vs;
+            l.vs = l.va;
+            self.sdi(l, 1);
+            l.vs = l.old_vs;
+        }
+    }
+
+    /// T1 expired: a short first I frame with poll instead of RR, if there is one.
+    fn sdi_poll(&mut self, l: &mut Link) {
+        let short = l.send_list.front().is_some_and(|d| d.len() < self.params.ipoll);
+        if short && l.tries < 3 {
+            l.ltxd_nr = l.vr;
+            let mut f = Core::link_frame(l, true, true, (l.vr << 5) | (l.va << 1));
+            f.pid = PID_TEXT;
+            f.info = l.send_list[0].clone();
+            self.emit(f);
+            self.set_t1(l);
+            self.clr_t2(l);
+            l.t3 = 0;
+        } else {
+            self.send_s(l, CTL_RR, true);
+        }
+    }
+
+    /// Takes over the N(R) of the frame being processed. False: invalid, FRMR sent.
+    fn srxd_nr(&mut self, l: &mut Link) -> bool {
+        if l.state < State::InfoTransfer {
+            return true;
+        }
+        let outstd = l.vs.wrapping_sub(l.va) & 0x07;
+        let mut new_ok = self.rx.nr.wrapping_sub(l.va) & 0x07;
+        if outstd != 0 && new_ok != 0 {
+            if new_ok <= outstd {
+                // The round trip measurement ends when the frame it was started with is
+                // acknowledged (TheFirmware compares the other way round).
+                if new_ok >= (l.rtt_nr.wrapping_sub(l.va) & 0x07) {
+                    self.clr_rtt(l);
+                }
+                l.va = self.rx.nr;
+                self.clr_t1(l);
+                if new_ok != outstd {
+                    if l.flags & LF_MAXF1 != 0 {
+                        l.vs = self.rx.nr;
+                    } else {
+                        self.set_t1(l);
+                    }
+                } else {
+                    l.flags &= !LF_MAXF1;
+                }
+                while new_ok > 0 && l.send_list.pop_front().is_some() {
+                    new_ok -= 1;
+                }
+            } else {
+                self.sd_frmr(l, 0x08);
+                return false;
+            }
+        }
+        if !self.rx.cmd && self.rx.pf {
+            self.clr_t1(l);
+            l.rtt = 0;
+            l.flags &= !LF_DIRTY;
+            l.vs = l.va;
+        } else if l.is_wait_ack() && l.t1 == 0 {
+            self.set_t1(l);
+        }
+        true
+    }
+
+    fn is_nxt_i(&mut self, l: &mut Link) -> NextI {
+        if l.state < State::InfoTransfer {
+            return NextI::Take;
+        }
+        let ns = self.rx.ns;
+        if ns == l.vr {
+            if (l.ltxd_nr + 7) & 0x07 != ns {
+                l.vr = (ns + 1) & 0x07;
+                return NextI::Take;
+            }
+            self.sd_frmr(l, 0x01);
+            return NextI::Discard;
+        }
+        if self.rx.pf {
+            self.stma(l, &STB26B_A, &STBL26S);
+        } else {
+            self.stma(l, &STBL26A, &STBL26S);
+        }
+        if l.colled == 0 {
+            // only one frame lost?
+            if ns == (l.vr + 1) & 0x07 && ns != l.xpct_vr {
+                l.colled += 1;
+                l.xpct_vr = l.vr;
+            }
+        } else if ns == l.last_vr {
+            l.colled += 1;
+        } else {
+            return NextI::Discard;
+        }
+        if l.colled != 0 {
+            l.last_vr = (ns + 1) & 0x07;
+            NextI::Collect
+        } else {
+            NextI::Discard
+        }
+    }
+
+    fn deliver(&mut self, l: &mut Link, all: bool) {
+        while all || l.host_room > 0 {
+            let Some(d) = l.rcvd_list.pop_front() else { break };
+            self.new_event(EventKind::Data(d), Some(l));
+            l.host_room -= 1;
+        }
+    }
+
+    fn stma(&mut self, l: &mut Link, acts: &Row, states: &Row) {
+        self.do_action(l, acts[l.state as usize]);
+        l.state = STATES[states[l.state as usize] as usize];
+    }
+
+    fn do_action(&mut self, l: &mut Link, a: u8) {
+        match a {
+            A_DM => self.send_reply_u(Some(l), CTL_DM),
+            A_UA => self.send_reply_u(Some(l), CTL_UA),
+            A_FRMR => self.send_frmr(l),
+            A_RRR => self.send_s(l, CTL_RR, false),
+            A_RNRR => self.send_s(l, CTL_RNR, false),
+            A_REJR => self.send_s(l, CTL_REJ, false),
+            A_T2RR => self.set_t2(l, CTL_RR),
+            A_T2RNR => self.set_t2(l, CTL_RNR),
+            A_T2REJ => self.set_t2(l, CTL_REJ),
+            A_RRC => self.send_s(l, CTL_RR, true),
+            A_RNRC => self.send_s(l, CTL_RNR, true),
+            A_SABM => self.send_command_u(l, CTL_SABM),
+            A_DISC => self.send_command_u(l, CTL_DISC),
+            A_IPOLL => self.sdi_poll(l),
+            _ => {}
+        }
+    }
+
+    /// True: the frame still has to be repeated by a digipeater and is not for us; repeats it
+    /// if we are the next digipeater.
+    fn digipeat(&mut self, raw: &[u8], f: &Frame) -> bool {
+        let Some(idx) = f.via.iter().position(|d| !d.repeated) else { return false };
+        if self.params.digipeat && self.is_own(&f.via[idx].call) {
+            let mut s = raw.to_vec();
+            s[20 + 7 * idx] |= 0x80;
+            self.outbox.push(s);
+            if self.monitoring {
+                let mut g = f.clone();
+                g.via[idx].repeated = true;
+                self.event_monitor(g, true);
+            }
+        }
+        true
+    }
+
+    fn receive(&mut self, l: &mut Link) {
+        if l.t3 != 0 {
+            self.set_t3(l);
+        }
+        let st = l.state;
+        let kind = self.rx.kind;
+        if st >= State::InfoTransfer
+            && matches!(kind, FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ)
+        {
+            l.flags |= LF_PEERUP;
+        }
+
+        match kind {
+            FrameKind::UI => {
+                // a poll on a link in information transfer gets RR or RNR with final; a DM
+                // would end the link at the other station
+                if self.rx.pf && self.rx.cmd {
+                    if st >= State::InfoTransfer {
+                        self.do_action(l, POLL_ACTS[st as usize]);
+                    } else {
+                        self.send_reply_u(Some(l), CTL_DM);
+                    }
+                }
+            }
+
+            FrameKind::I => {
+                if !self.srxd_nr(l) {
+                    return;
+                }
+                let next = self.is_nxt_i(l);
+                if next == NextI::Discard {
+                    return;
+                }
+                if self.rx.info.len() > MAX_INFO {
+                    self.sd_frmr(l, 0x04);
+                    return;
+                }
+                if next == NextI::Collect {
+                    l.coll_list.push((self.rx.info.clone(), self.rx.pid));
+                    return;
+                }
+                let keep = st >= State::InfoTransfer && l.flags & LF_DSLE == 0;
+                if keep && self.rx.pid == PID_TEXT {
+                    l.rcvd_list.push_back(self.rx.info.clone());
+                    l.flags |= LF_FIRCVD;
+                }
+                // is_nxt_i has counted the collected frames as received: V(R) moves past them
+                // whatever their PID, only text goes to the host
+                if l.colled > 0 {
+                    let coll = std::mem::take(&mut l.coll_list);
+                    if keep {
+                        for (d, pid) in coll {
+                            if pid == PID_TEXT {
+                                l.rcvd_list.push_back(d);
+                            }
+                        }
+                    }
+                    l.colled = 0;
+                    l.vr = l.last_vr;
+                } else if keep && self.rx.pid == PID_TEXT {
+                    l.xpct_vr = 8;
+                }
+                if self.rx.pf {
+                    self.stma(l, &POLL_ACTS, &STBL00S);
+                } else {
+                    self.stma(l, &STBL01A, &STBL00S);
+                }
+            }
+
+            FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ => {
+                if !self.srxd_nr(l) {
+                    return;
+                }
+                if !self.rx.info.is_empty() {
+                    self.sd_frmr(l, 0x03);
+                    return;
+                }
+                let (cmd, pf) = (self.rx.cmd, self.rx.pf);
+                match kind {
+                    FrameKind::RR | FrameKind::REJ => {
+                        match (cmd, pf) {
+                            (true, true) => self.stma(l, &POLL_ACTS, &STBL02S),
+                            (false, true) => self.stma(l, &NO_ACTS, &STBL10S),
+                            _ => self.stma(l, &NO_ACTS, &STBL02S),
+                        }
+                        if kind == FrameKind::REJ && st >= State::InfoTransfer {
+                            self.sdoi(l);
+                        }
+                    }
+                    FrameKind::RNR => match (cmd, pf) {
+                        (true, true) => self.stma(l, &POLL_ACTS, &STBL06S),
+                        (false, true) => self.stma(l, &NO_ACTS, &STBL14S),
+                        _ => self.stma(l, &NO_ACTS, &STBL06S),
+                    },
+                    _ => self.sd_frmr(l, 0x01),
+                }
+            }
+
+            FrameKind::FRMR => {
+                if st >= State::InfoTransfer || st == State::FrameReject {
+                    for (i, b) in l.frmr.iter_mut().enumerate() {
+                        *b = self.rx.info.get(i).copied().unwrap_or(0);
+                    }
+                    self.new_event(EventKind::FrameReject { remote: true, frmr: l.frmr }, Some(l));
+                }
+                self.stma(l, &STBL18A, &STBL18S);
+            }
+
+            _ => {
+                if self.rx.info.is_empty() {
+                    self.receive_u(l, st);
+                } else {
+                    self.sd_frmr(l, 0x03);
+                }
+            }
+        }
+    }
+
+    fn receive_u(&mut self, l: &mut Link, st: State) {
+        match self.rx.kind {
+            FrameKind::SABM => {
+                match st {
+                    State::Disconnected => {
+                        if self.rx.v2
+                            && self.active_links < self.params.max_links
+                            && self.is_own(&self.rx.dest)
+                        {
+                            // the host decides (accept, refuse)
+                            l.handle = self.next_handle;
+                            self.next_handle += 1;
+                            l.pending = true;
+                            l.pending_pf = self.rx.pf;
+                            self.new_event(EventKind::Incoming, Some(l));
+                        } else {
+                            self.connect_request();
+                            self.send_reply_u(Some(l), CTL_DM);
+                        }
+                        return;
+                    }
+                    State::LinkSetup => {
+                        // both stations connect at the same time
+                        if !same_path(&reverse_path(&self.rx.via), &l.via) || !self.rx.v2 {
+                            self.event_reason(l, Reason::Busy);
+                            self.clr_lnk(l);
+                            self.send_reply_u(Some(l), CTL_DM);
+                            l.state = State::Disconnected;
+                            return;
+                        }
+                        self.res_lnk(l);
+                        self.new_event(EventKind::Connected, Some(l));
+                    }
+                    State::DisconnectRequest => self.mclrlk(l),
+                    _ => {
+                        // A SABM before the other station has sent anything on the link repeats
+                        // the connect (the UA got lost): the link stays as it is.
+                        if l.flags & (LF_FIRCVD | LF_PEERUP) != 0 {
+                            self.reset_data(l);
+                            l.via = reverse_path(&self.rx.via);
+                            self.new_event(EventKind::LinkReset { remote: true }, Some(l));
+                        }
+                    }
+                }
+                self.stma(l, &STBL08A, &STBL08S);
+            }
+
+            FrameKind::DISC => {
+                if st == State::Disconnected {
+                    self.send_reply_u(Some(l), CTL_DM);
+                    return;
+                }
+                if st == State::LinkSetup {
+                    self.event_reason(l, Reason::Busy);
+                    self.clr_lnk(l);
+                } else {
+                    self.deliver(l, true);
+                    self.mclrlk(l);
+                }
+                self.stma(l, &STBL09A, &ALL_ZERO);
+            }
+
+            FrameKind::UA => {
+                if st < State::RejSent {
+                    if st == State::LinkSetup {
+                        self.res_lnk(l);
+                        self.new_event(EventKind::Connected, Some(l));
+                    } else if st == State::DisconnectRequest {
+                        self.mclrlk(l);
+                    }
+                } else {
+                    self.reset_data(l);
+                    self.new_event(EventKind::LinkReset { remote: false }, Some(l));
+                }
+                self.stma(l, &STBL16A, &STBL16S);
+            }
+
+            FrameKind::DM => {
+                if st != State::Disconnected {
+                    if st == State::LinkSetup {
+                        self.event_reason(l, Reason::Busy);
+                        self.clr_lnk(l);
+                    } else {
+                        self.mclrlk(l);
+                    }
+                }
+                self.stma(l, &NO_ACTS, &ALL_ZERO);
+            }
+
+            FrameKind::SABME => {
+                if st == State::Disconnected {
+                    // AX.25 2.2 stations fall back to SABM after an FRMR
+                    if self.rx.cmd && self.is_own(&self.rx.dest) {
+                        l.frmr = [self.rx.ctl, 0, 0x01];
+                        self.send_frmr(l);
+                    }
+                } else {
+                    self.sd_frmr(l, 0x01);
+                }
+            }
+
+            _ => self.sd_frmr(l, 0x01),
+        }
+    }
+
+    fn connect_request(&mut self) {
+        let path = self.rx.src.to_string();
+        self.events.push(Event {
+            handle: 0,
+            my_call: String::new(),
+            path,
+            kind: EventKind::ConnectRequest,
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Host side
+
+impl Engine {
+    pub fn new() -> Engine {
+        Engine {
+            links: Vec::new(),
+            core: Core {
+                params: Params::default(),
+                own: Vec::new(),
+                next_handle: 1,
+                monitoring: false,
+                outbox: Vec::new(),
+                events: Vec::new(),
+                rx: Frame::default(),
+                in_rx: false,
+                active_links: 0,
+            },
+            last_tick: None,
+        }
+    }
+
+    /// Sets the parameters (clamped to valid values); links take them over when they start.
+    pub fn set_params(&mut self, params: Params) {
+        self.core.params = params.clamped();
+    }
+
+    pub fn params(&self) -> &Params {
+        &self.core.params
+    }
+
+    /// Own calls with SSID ("DG1FAZ-3"): incoming connects, digipeater. Invalid ones are skipped.
+    pub fn set_own_calls<S: AsRef<str>>(&mut self, calls: &[S]) {
+        self.core.own = calls.iter().filter_map(|c| Callsign::parse(c.as_ref())).collect();
+    }
+
+    /// Monitor events for every received and sent frame.
+    pub fn set_monitoring(&mut self, on: bool) {
+        self.core.monitoring = on;
+    }
+
+    pub fn monitoring(&self) -> bool {
+        self.core.monitoring
+    }
+
+    fn link_index(&self, handle: u32) -> Option<usize> {
+        self.links.iter().position(|l| l.handle == handle)
+    }
+
+    fn find_link(&self, my: &Callsign, peer: &Callsign) -> Option<usize> {
+        self.links.iter().position(|l| l.my == *my && l.peer == *peer)
+    }
+
+    fn purge(&mut self) {
+        self.links.retain(|l| l.state != State::Disconnected || l.pending);
+    }
+
+    /// C: sets up a link from `my_call` to `path` ("CALL DIGI DIGI"); returns its handle.
+    pub fn connect(&mut self, my_call: &str, path: &str) -> Result<u32, ConnectError> {
+        let my = Callsign::parse(my_call).ok_or(ConnectError::BadCall)?;
+        let (peer, via) = parse_path(path).ok_or(ConnectError::BadCall)?;
+        if my == peer {
+            return Err(ConnectError::BadCall);
+        }
+        if self.find_link(&my, &peer).is_some() {
+            return Err(ConnectError::Exists);
+        }
+        let c = &mut self.core;
+        let mut l = Link::new(my, peer, via);
+        c.init_link(&mut l);
+        c.set_isrtt(&mut l);
+        l.handle = c.next_handle;
+        c.next_handle += 1;
+        c.send_command_u(&mut l, CTL_SABM);
+        l.state = State::LinkSetup;
+        let h = l.handle;
+        self.links.push(l);
+        Ok(h)
+    }
+
+    /// Whether a link between the two calls exists.
+    pub fn link_exists(&self, my_call: &str, call: &str) -> bool {
+        match (Callsign::parse(my_call), Callsign::parse(call)) {
+            (Some(my), Some(peer)) => self.find_link(&my, &peer).is_some(),
+            _ => false,
+        }
+    }
+
+    /// D: the first call ends the link after the data, the second (or `now`) at once.
+    pub fn disconnect(&mut self, handle: u32, now: bool) {
+        let Some(i) = self.link_index(handle) else { return };
+        let (l, c) = (&mut self.links[i], &mut self.core);
+        if l.pending {
+            l.pending = false;
+        } else {
+            match l.state {
+                State::Disconnected => {}
+                State::LinkSetup => {
+                    c.send_command_u(l, CTL_DISC);
+                    c.mclrlk(l);
+                    l.state = State::Disconnected;
+                }
+                State::DisconnectRequest => {
+                    c.mclrlk(l);
+                    l.state = State::Disconnected;
+                }
+                _ => {
+                    if l.flags & LF_DSLE != 0 || now {
+                        c.disc(l);
+                    } else {
+                        l.flags |= LF_DSLE;
+                        l.rcvd_list.clear();
+                        if l.send_list.is_empty() {
+                            c.disc(l);
+                        }
+                    }
+                }
+            }
+        }
+        self.purge();
+    }
+
+    /// Ends the link at once and without waiting for an answer.
+    pub fn kill(&mut self, handle: u32) {
+        let Some(i) = self.link_index(handle) else { return };
+        let (l, c) = (&mut self.links[i], &mut self.core);
+        if l.pending {
+            l.pending = false;
+        } else if l.state != State::Disconnected {
+            if l.state != State::DisconnectRequest {
+                c.send_command_u(l, CTL_DISC);
+            }
+            c.mclrlk(l);
+            l.state = State::Disconnected;
+        }
+        self.purge();
+    }
+
+    pub fn kill_all(&mut self) {
+        let handles: Vec<u32> = self.links.iter().rev().map(|l| l.handle).collect();
+        for h in handles {
+            self.kill(h);
+        }
+    }
+
+    /// Answers an incoming SABM with UA: the link is in information transfer.
+    pub fn accept(&mut self, handle: u32) {
+        let Some(i) = self.link_index(handle) else { return };
+        let (l, c) = (&mut self.links[i], &mut self.core);
+        if !l.pending {
+            return;
+        }
+        l.pending = false;
+        c.res_lnk(l);
+        l.it1 = A3 * l.irtt;
+        c.emit(Core::link_frame(l, false, l.pending_pf, CTL_UA));
+        l.state = State::InfoTransfer;
+    }
+
+    /// Refuses an incoming SABM, with DM or silently.
+    pub fn refuse(&mut self, handle: u32, send_dm: bool) {
+        let Some(i) = self.link_index(handle) else { return };
+        let (l, c) = (&mut self.links[i], &mut self.core);
+        if !l.pending {
+            return;
+        }
+        if send_dm {
+            c.emit(Core::link_frame(l, false, l.pending_pf, CTL_DM));
+        }
+        l.pending = false;
+        l.state = State::Disconnected;
+        self.purge();
+    }
+
+    /// Queues data in I frames of [`MAX_INFO`] bytes; `process` sends them. False if the link
+    /// does not take data (none, pending, disconnected, being cleared).
+    pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
+        let Some(i) = self.link_index(handle) else { return false };
+        let l = &mut self.links[i];
+        if l.pending || l.state == State::Disconnected || l.flags & LF_DSLE != 0 {
+            return false;
+        }
+        l.send_list.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec));
+        true
+    }
+
+    /// Frames the host still takes; without room the link goes into own busy.
+    pub fn set_host_room(&mut self, handle: u32, room: i64) {
+        if let Some(i) = self.link_index(handle) {
+            self.links[i].host_room = room;
+        }
+    }
+
+    /// Sends text as UI frames from `my_call` to `path`. False if a call is invalid.
+    pub fn send_ui(&mut self, my_call: &str, path: &str, text: &[u8]) -> bool {
+        let (Some(src), Some((dest, via))) = (Callsign::parse(my_call), parse_path(path)) else {
+            return false;
+        };
+        let pf = self.core.params.ui_poll;
+        let f = Frame {
+            dest,
+            src,
+            via,
+            v2: true,
+            cmd: true,
+            pf,
+            ctl: if pf { CTL_UI | CTL_PF } else { CTL_UI },
+            kind: FrameKind::UI,
+            pid: PID_TEXT,
+            ..Frame::default()
+        };
+        let mut chunks: Vec<&[u8]> = text.chunks(MAX_INFO).collect();
+        if chunks.is_empty() {
+            chunks.push(&[]);
+        }
+        for c in chunks {
+            self.core.emit(Frame { info: c.to_vec(), ..f.clone() });
+        }
+        true
+    }
+
+    pub fn link_info(&self, handle: u32) -> Option<LinkInfo> {
+        let l = &self.links[self.link_index(handle)?];
+        Some(LinkInfo {
+            state: l.state,
+            tries: l.tries,
+            unack: l.send_list.len(),
+            t1: l.it1,
+            max_frame: l.k,
+        })
+    }
+
+    /// A link across a restart of the program: what the link shares with the other station as
+    /// "Name=value" lines (calls, path, sequence numbers, I frames not yet acknowledged or not
+    /// yet sent, received ones not yet passed to the host). Only a link in information
+    /// transfer that is not being cleared.
+    pub fn export_link(&self, handle: u32) -> Option<Vec<String>> {
+        let l = &self.links[self.link_index(handle)?];
+        if l.pending || l.state < State::InfoTransfer || l.flags & LF_DSLE != 0 {
+            return None;
+        }
+        // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
+        // station may hold the frames up to the old V(S).
+        let mut vs = if l.flags & LF_MAXF1 != 0 { l.old_vs } else { l.vs };
+        if (vs.wrapping_sub(l.va) & 0x07) as usize > l.send_list.len() {
+            vs = (l.va + l.send_list.len() as u8) & 0x07;
+        }
+        let mut v = vec![
+            format!("My={}", l.my),
+            format!("Path={}", l.path()),
+            format!("VS={vs}"),
+            format!("VR={}", l.vr),
+            format!("VA={}", l.va),
+            format!("Srtt={}", l.srtt),
+        ];
+        v.extend(l.send_list.iter().map(|d| format!("S={}", hex(d))));
+        v.extend(l.rcvd_list.iter().map(|d| format!("R={}", hex(d))));
+        Some(v)
+    }
+
+    /// Sets up an exported link again under `handle` and asks the other station for its state
+    /// at once (RR command with poll, as after T1). False: invalid values or the link exists.
+    pub fn import_link<S: AsRef<str>>(&mut self, handle: u32, values: &[S]) -> bool {
+        if handle == 0 || self.link_index(handle).is_some() {
+            return false;
+        }
+        let value = |name: &str| -> &str {
+            values
+                .iter()
+                .find_map(|s| {
+                    let s = s.as_ref();
+                    let (n, v) = s.split_once('=')?;
+                    n.eq_ignore_ascii_case(name).then_some(v)
+                })
+                .unwrap_or("")
+        };
+        let Some(my) = Callsign::parse(value("My")) else { return false };
+        let Some((peer, via)) = parse_path(value("Path")) else { return false };
+        if my == peer || self.find_link(&my, &peer).is_some() {
+            return false;
+        }
+        let seq = |name: &str| {
+            crate::frame::parse_int(value(name)).filter(|v| (0..=7).contains(v)).map(|v| v as u8)
+        };
+        let (Some(vs), Some(vr), Some(va)) = (seq("VS"), seq("VR"), seq("VA")) else {
+            return false;
+        };
+        let srtt = crate::frame::parse_int(value("Srtt")).unwrap_or(0);
+        let mut l = Link::new(my, peer, via);
+        for s in values {
+            let s = s.as_ref();
+            let Some((n, v)) = s.split_once('=') else { continue };
+            if n == "S" || n == "R" {
+                // an I frame without data is valid (and lands in the received list as well)
+                let Some(d) = unhex(v) else { return false };
+                if n == "S" { l.send_list.push_back(d) } else { l.rcvd_list.push_back(d) }
+            }
+        }
+        if (vs.wrapping_sub(va) & 0x07) as usize > l.send_list.len() {
+            return false;
+        }
+        let c = &mut self.core;
+        c.init_link(&mut l);
+        c.set_isrtt(&mut l);
+        if (RTT_MIN as i64..=RTT_MAX as i64).contains(&srtt) {
+            l.srtt = srtt as u32;
+            l.it1 = A3 * l.srtt;
+        }
+        l.vs = vs;
+        l.vr = vr;
+        l.va = va;
+        l.ltxd_nr = vr;
+        l.handle = handle;
+        if handle >= c.next_handle {
+            c.next_handle = handle + 1;
+        }
+        // Frames may have been lost while the program was not running: ask, as after T1. The
+        // answer acknowledges what has arrived; the rest is sent again.
+        l.state = State::WaitAck;
+        l.flags |= LF_DIRTY | LF_PEERUP;
+        c.send_s(&mut l, CTL_RR, true);
+        self.links.push(l);
+        true
+    }
+
+    /// Removes the link without a frame and without an event.
+    pub fn forget(&mut self, handle: u32) {
+        if let Some(i) = self.link_index(handle) {
+            self.links.remove(i);
+        }
+    }
+
+    /// A received frame without FCS.
+    pub fn input(&mut self, raw: &[u8]) {
+        let Some(f) = Frame::decode(raw) else { return };
+        if self.core.monitoring {
+            self.core.event_monitor(f.clone(), false);
+        }
+        if self.core.digipeat(raw, &f) {
+            return;
+        }
+        let active = self.links.len();
+        let c = &mut self.core;
+        c.rx = f;
+        c.in_rx = true;
+        c.active_links = active;
+        let (dest, src) = (c.rx.dest.clone(), c.rx.src.clone());
+        if let Some(i) = self.links.iter().position(|l| l.my == dest && l.peer == src) {
+            // a pending link is answered by accept or refuse
+            if !self.links[i].pending {
+                c.receive(&mut self.links[i]);
+            }
+        } else if c.is_own(&dest) {
+            // a free link block
+            let mut t = Link::new(dest, src, reverse_path(&c.rx.via));
+            c.init_link(&mut t);
+            c.receive(&mut t);
+            // an incoming connect waits for the host
+            if t.pending {
+                self.links.push(t);
+            }
+        } else if self.links.iter().any(|l| l.my == dest) && c.rx.pf && c.rx.cmd {
+            c.send_reply_u(None, CTL_DM);
+            if c.rx.kind == FrameKind::SABM {
+                c.connect_request();
+            }
+        }
+        self.core.in_rx = false;
+        self.purge();
+    }
+
+    /// Lets `elapsed` ms pass (at most one hour at a time): runs the timers T1, T2, T3 and the
+    /// round trip measurement.
+    pub fn advance(&mut self, elapsed: u32) {
+        let dt = elapsed.min(3_600_000);
+        if dt == 0 {
+            return;
+        }
+        let c = &mut self.core;
+        for l in self.links.iter_mut() {
+            if l.pending || l.state == State::Disconnected {
+                continue;
+            }
+
+            if l.t1 != 0 {
+                if l.t1 <= dt {
+                    l.t1 = 0;
+                    l.flags |= LF_DIRTY;
+                    c.set_t3(l);
+                    l.tries += 1;
+                    if l.n2 == 0 || l.tries < l.n2 {
+                        c.stma(l, &STBL23A, &STBL23S);
+                    } else {
+                        l.tries = 0;
+                        c.send_command_u(l, CTL_DISC);
+                        c.event_reason(l, Reason::LinkFailure);
+                        c.clr_lnk(l);
+                        l.state = State::Disconnected;
+                        continue;
+                    }
+                } else {
+                    l.t1 -= dt;
+                }
+            }
+
+            if l.rtt != 0 {
+                l.rtt += dt;
+            }
+
+            if l.rs_type != 0 {
+                if l.t2 <= dt {
+                    let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
+                    l.ltxd_nr = l.vr;
+                    c.emit(Core::link_frame(l, false, false, (l.vr << 5) | t));
+                    l.rs_type = 0;
+                    l.t2 = 0;
+                } else {
+                    l.t2 -= dt;
+                }
+            }
+
+            if l.t3 != 0 {
+                if l.t3 <= dt {
+                    l.t3 = 0;
+                    c.stma(l, &STBL24A, &STBL23S);
+                } else {
+                    l.t3 -= dt;
+                }
+            }
+        }
+        self.purge();
+    }
+
+    /// Advances to the monotonic time `now_ms`; the first call only sets the start.
+    pub fn tick(&mut self, now_ms: u64) {
+        if let Some(last) = self.last_tick {
+            self.advance(now_ms.saturating_sub(last).min(u32::MAX as u64) as u32);
+        }
+        self.last_tick = Some(now_ms);
+    }
+
+    /// Sends I frames, passes received data to the host, handles own busy and the disconnect
+    /// after the data.
+    pub fn process(&mut self) {
+        let c = &mut self.core;
+        for l in self.links.iter_mut() {
+            if l.pending {
+                continue;
+            }
+            let sending = matches!(
+                l.state,
+                State::InfoTransfer | State::RejSent | State::DeviceBusy | State::RejSentDeviceBusy
+            );
+            if sending && l.vs == l.va {
+                if l.flags & LF_MAXF1 == 0 {
+                    let k = l.k as usize;
+                    c.sdi(l, k);
+                } else {
+                    c.sdi(l, 1);
+                    l.vs = l.old_vs;
+                }
+            }
+        }
+        for l in self.links.iter_mut() {
+            if l.pending || l.state == State::Disconnected {
+                continue;
+            }
+            if l.flags & LF_DSLE != 0 && l.send_list.is_empty() {
+                c.disc(l);
+            } else {
+                c.deliver(l, false);
+                if l.flags & LF_BUSY == 0 {
+                    if !l.rcvd_list.is_empty() {
+                        l.flags |= LF_BUSY;
+                        c.stma(l, &NO_ACTS, &STBL21S);
+                    }
+                } else if l.rcvd_list.is_empty() {
+                    l.flags &= !LF_BUSY;
+                    c.stma(l, &STBL22A, &STBL22S);
+                }
+            }
+        }
+        self.purge();
+    }
+
+    /// Ms until the next timer expires; None if none runs.
+    pub fn next_timeout(&self) -> Option<u32> {
+        self.links
+            .iter()
+            .filter(|l| !l.pending && l.state != State::Disconnected)
+            .flat_map(|l| [l.t1, if l.rs_type != 0 { l.t2 } else { 0 }, l.t3])
+            .filter(|&t| t > 0)
+            .min()
+    }
+
+    /// The frames to send (without FCS), oldest first.
+    pub fn take_outbox(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.core.outbox)
+    }
+
+    /// The events for the host, oldest first.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.core.events)
+    }
+
+    pub fn has_output(&self) -> bool {
+        !self.core.outbox.is_empty() || !self.core.events.is_empty()
+    }
+}
+
+fn hex(d: &[u8]) -> String {
+    d.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}

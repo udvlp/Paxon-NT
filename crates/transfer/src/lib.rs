@@ -1,0 +1,56 @@
+//! File transfers over a connection: Didadit, AutoBin, 7Plus, GoText, sending files as text.
+//!
+//! The transfer modules are sans-I/O. A connection in normal text mode feeds received
+//! text through a [`Detector`]; a recognised header starts a receiving [`Transfer`] with
+//! [`start_receive`]. Files to send go through a [`Preprocessor`] (BinSplit parts, texts before
+//! and after) into a [`SendFileQueue`] and start with [`start_send`]. While a transfer runs,
+//! the connection hands it every received packet, calls [`Transfer::send_ready`] whenever the
+//! link queue is empty, offers user text with [`Transfer::user_text`] and calls
+//! [`Transfer::poll`] once a second; it executes the returned [`Action`]s in order. An
+//! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode.
+//! Files are written with `std::fs` into the folders of the [`Context`].
+
+mod autobin;
+mod binsplit;
+mod common;
+mod crc;
+mod detect;
+mod didadit;
+mod postprocess;
+mod send;
+mod text;
+
+pub use autobin::{
+    AutoBinReceive, AutoBinSend, Header as AutoBinHeader, build_header as autobin_header,
+    parse_header as parse_autobin_header,
+};
+pub use binsplit::BinSplitPart;
+pub use common::{
+    Action, Context, End, EndReason, Output, PACK_LEN, REMOTE_PROMPT, RateMeter, Sound, Transfer,
+    ansi, expand_control_chars, receive_file_name, str_to_int_def, target_file_name, text_after,
+    text_before, to_ansi, unique_path,
+};
+pub use crc::{crc16, crc32_byte, crc32_update};
+pub use detect::{Detected, Detector, Kind, detect_line, start_receive};
+pub use didadit::{
+    BlockList, DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
+    encode_block as didadit_encode_block,
+};
+pub use postprocess::{create_incomplete_file, parts_as_string};
+pub use send::{
+    PrepareError, Preprocessor, Protocol, SendFileQueue, SendJob, Source, TempFile, dos_date_time,
+    dos_to_system_time, insert_values, open_deny_write, start_send, start_send_until,
+};
+pub use text::{LineReceive, SevenPlusHeader, TextSend, parse_7plus_header};
+
+/// Didadit wire constants and block helpers.
+pub mod didadit_proto {
+    pub use crate::didadit::{
+        BLOCK_ABORT, BLOCK_CHAT, BLOCK_DATA, BLOCK_ECHOREP, BLOCK_ECHOREQ, BLOCK_ERR, BLOCK_FIN,
+        BLOCK_FINACK, BLOCK_INFO, BLOCK_REQ, BLOCK_START, Block, DEFAULT_BLOCKSIZE, FEATURE_CHAT,
+        VERSION, error_string, md5_to_string,
+    };
+}
+
+#[cfg(test)]
+mod tests;

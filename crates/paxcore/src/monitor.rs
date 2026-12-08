@@ -1,0 +1,223 @@
+//! The monitor: which frames are shown and how.
+
+use ax25::{Frame, FrameKind, PID_TEXT, via_to_string};
+use devices::hostmode::{FrameType, MonitorFrame};
+
+use crate::api::monitor as m;
+
+/// A frame for the monitor channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MonitorLine {
+    /// "[000: DG1FAZ > DB0ABC v DB0XY* I21^]"
+    pub header: String,
+    /// The content as bytes (empty if not shown).
+    pub text: Vec<u8>,
+    pub sent: bool,
+}
+
+/// Bytes that make a frame look binary: 0 readable, more for
+/// unlikely bytes; four points in the first 24 bytes and it is binary. Code page 1252 and
+/// DOS umlauts count as readable.
+fn unreadable(b: u8) -> u32 {
+    match b {
+        0x0D | 0x20..=0x7E | 0x80 => 0,
+        0xE4 | 0xF6 | 0xFC | 0xC4 | 0xD6 | 0xDC | 0xDF => 0,
+        0x81 | 0x84 | 0x8E | 0x94 | 0x99 | 0x9A | 0xE1 => 0,
+        0x00 | 0xC0 => 4,
+        0x7F | 0xFE | 0xFF => 3,
+        _ => 1,
+    }
+}
+
+/// Whether the information field is shown as "BIN<len>" instead of its content.
+pub fn looks_binary(pid: u8, info: &[u8]) -> bool {
+    if pid != PID_TEXT {
+        return true;
+    }
+    let n = info.len().min(24);
+    let mut sum = 0;
+    for &b in info[..n].iter().rev() {
+        sum += unreadable(b);
+        if sum >= 4 {
+            return true;
+        }
+    }
+    false
+}
+
+/// The monitor line of a frame of port `device` with the [`m`] flags; None if the flags hide it.
+pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<MonitorLine> {
+    let kind = match frame.kind {
+        FrameKind::I => Some(FrameType::I),
+        FrameKind::RR => Some(FrameType::Rr),
+        FrameKind::RNR => Some(FrameType::Rnr),
+        FrameKind::REJ => Some(FrameType::Rej),
+        FrameKind::SABM => Some(FrameType::Sabm),
+        FrameKind::DISC => Some(FrameType::Disc),
+        FrameKind::DM => Some(FrameType::Dm),
+        FrameKind::UA => Some(FrameType::Ua),
+        FrameKind::FRMR => Some(FrameType::Frmr),
+        FrameKind::UI => Some(FrameType::Ui),
+        _ => None,
+    };
+    let m = MonitorFrame {
+        port: 0,
+        src: frame.src.to_string(),
+        dest: frame.dest.to_string(),
+        digis: via_to_string(&frame.via, true),
+        pid: frame.pid,
+        kind: kind.unwrap_or(FrameType::Ui),
+        rx_seq: frame.nr,
+        tx_seq: frame.ns,
+        command: frame.cmd,
+        poll_final: frame.pf,
+        dama: frame.dama,
+        sent,
+        text: frame.info.clone(),
+    };
+    render(&m, kind, device, flags)
+}
+
+/// The monitor line of a frame a link port (hostmode TNC, FlexNet) reports.
+pub fn format_link(frame: &MonitorFrame, device: u32, flags: u32) -> Option<MonitorLine> {
+    render(frame, Some(frame.kind), device, flags)
+}
+
+/// The text of a monitor line; `kind` None: a frame type without a name ("???").
+fn render(
+    frame: &MonitorFrame,
+    kind: Option<FrameType>,
+    device: u32,
+    flags: u32,
+) -> Option<MonitorLine> {
+    let (show, content) = match kind {
+        Some(FrameType::I) => (flags & m::INFORMATION != 0, flags & m::INFORMATION_CONTENT != 0),
+        Some(FrameType::Ui) => (flags & m::UNPROTO != 0, true),
+        _ => (flags & m::STATUS != 0, false),
+    };
+    if !show || frame.src.is_empty() {
+        return None;
+    }
+    let u = if frame.digis.is_empty() { String::new() } else { format!(" v {}", frame.digis) };
+    let (nr, ns) = (frame.rx_seq, frame.tx_seq);
+    let t = match kind {
+        Some(FrameType::I) => format!("I{nr}{ns}"),
+        Some(FrameType::Rr) => format!("RR{nr}"),
+        Some(FrameType::Rnr) => format!("RNR{nr}"),
+        Some(FrameType::Rej) => format!("REJ{nr}"),
+        Some(FrameType::Sabm) => "SABM".into(),
+        Some(FrameType::Disc) => "DISC".into(),
+        Some(FrameType::Dm) => "DM".into(),
+        Some(FrameType::Ua) => "UA".into(),
+        Some(FrameType::Frmr) => "FRMR".into(),
+        Some(FrameType::Ui) => "UI".into(),
+        None => "???".into(),
+    };
+    let v = match (frame.poll_final, frame.command) {
+        (true, true) => "+",
+        (true, false) => "-",
+        (false, true) => "^",
+        (false, false) => "v",
+    };
+    let is_i = kind == Some(FrameType::I);
+    let x =
+        if is_i && frame.pid != PID_TEXT { format!(" ${:02X}", frame.pid) } else { String::new() };
+    let w = if frame.dama { " DAMA" } else { "" };
+    let mut text = if content { frame.text.clone() } else { Vec::new() };
+    let mut b = String::new();
+    if is_i && flags & m::INFORMATION_BINARY == 0 && looks_binary(frame.pid, &text) {
+        b = format!(" BIN{}", text.len());
+        text.clear();
+    }
+    let p =
+        if flags & m::PORT != 0 { format!("{device}{:02}: ", frame.port) } else { String::new() };
+    let header = format!("[{p}{} > {}{u} {t}{v}{w}{b}{x}]", frame.src, frame.dest);
+    Some(MonitorLine { header, text, sent: frame.sent })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ax25::{Callsign, Digi};
+
+    fn frame(kind: FrameKind) -> Frame {
+        Frame {
+            dest: Callsign::parse("DB0ABC").unwrap(),
+            src: Callsign::parse("DG1FAZ-1").unwrap(),
+            via: vec![Digi { call: Callsign::parse("DB0XY").unwrap(), repeated: true }],
+            kind,
+            cmd: true,
+            v2: true,
+            nr: 2,
+            ns: 1,
+            pid: PID_TEXT,
+            info: b"Hallo\r".to_vec(),
+            ..Frame::default()
+        }
+    }
+
+    #[test]
+    fn headers() {
+        let l = format(&frame(FrameKind::I), true, 0, m::DEFAULT).unwrap();
+        assert_eq!(l.header, "[000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
+        assert_eq!(l.text, b"Hallo\r");
+        let mut f = frame(FrameKind::RR);
+        f.pf = true;
+        f.cmd = false;
+        f.via.clear();
+        let l = format(&f, false, 1, m::STATUS).unwrap();
+        assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC RR2-]");
+        assert!(l.text.is_empty());
+        assert!(format(&f, false, 1, m::INFORMATION).is_none());
+        let mut f = frame(FrameKind::I);
+        f.info = vec![0, 1, 2, 3];
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN4]");
+        f.pid = 0xCF;
+        f.info = b"x".to_vec();
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 $CF]");
+    }
+
+    #[test]
+    fn link_headers() {
+        let f = MonitorFrame {
+            port: 2,
+            src: "DG1FAZ".into(),
+            dest: "DB0ABC".into(),
+            digis: "DB0XY*".into(),
+            kind: FrameType::Sabm,
+            command: true,
+            poll_final: true,
+            dama: true,
+            ..MonitorFrame::default()
+        };
+        let l = format_link(&f, 1, m::DEFAULT).unwrap();
+        assert_eq!(l.header, "[102: DG1FAZ > DB0ABC v DB0XY* SABM+ DAMA]");
+        assert!(format_link(&f, 1, m::INFORMATION).is_none());
+        let f = MonitorFrame {
+            kind: FrameType::I,
+            pid: PID_TEXT,
+            rx_seq: 3,
+            tx_seq: 4,
+            text: b"Hallo\r".to_vec(),
+            sent: true,
+            digis: String::new(),
+            dama: false,
+            ..f
+        };
+        let l = format_link(&f, 1, m::DEFAULT & !m::PORT).unwrap();
+        assert_eq!(l.header, "[DG1FAZ > DB0ABC I34+]");
+        assert_eq!(l.text, b"Hallo\r");
+        assert!(l.sent);
+    }
+
+    #[test]
+    fn binary() {
+        assert!(!looks_binary(PID_TEXT, b"Gr\xFC\xDFe\r"));
+        assert!(!looks_binary(PID_TEXT, &[0x84, 0x94, 0x81, b'a']));
+        assert!(looks_binary(PID_TEXT, &[0x01, 0x02, 0x03, 0x04]));
+        assert!(looks_binary(PID_TEXT, &[0x00]));
+        assert!(!looks_binary(PID_TEXT, &[0x01, 0x02, 0x03]));
+    }
+}

@@ -1,0 +1,1438 @@
+//! A connection: the other station and its path, the
+//! queues, the disconnect levels, and the standard processing of text: SID, station type from
+//! the connect text, password prompts, "connected to" through digipeaters, convers, remote
+//! commands and the lines that start a transfer.
+//!
+//! The core calls the connection directly: received data is processed when it arrives, sent
+//! text passes the send queue into the device queue at once.
+
+use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Instant;
+
+use crate::api::{ChannelInfo, ConnStatus, DisconnectReason, Event, OutputKind, StationType};
+use crate::channel::Out;
+use crate::ext::{
+    ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
+    Protocol, ProtocolIo, RemoteCommands,
+};
+use crate::text;
+
+const MAX_DIEBOX_LOGIN_LINES: i32 = 4;
+/// Longest unfinished line kept: the other station decides when a CR comes.
+const MAX_TEXT_LINE_LENGTH: usize = 8192;
+const MAX_SID_LENGTH: usize = 78;
+const MAX_CTEXT_LINES: i32 = 3;
+/// Received lines after the connect in which a password prompt counts.
+const MAX_PASSWORD_LINES_LOGIN: i32 = 20;
+/// Received lines after an own password command (e.g. SYS).
+const MAX_PASSWORD_LINES_COMMAND: i32 = 3;
+/// Received lines after an own connect command in which "*** connected to" counts.
+const MAX_CONNECT_LINES: i32 = 25;
+/// How often a busy line watcher is asked whether its work is done.
+/// Gutter images of the status lines.
+pub const GUTTER_CONNECTED: u8 = 5;
+pub const GUTTER_DISCONNECTED: u8 = 6;
+
+/// The current time as a line, with its line end: short date and long time of the regional
+/// settings (Paxon: `FormatDateTime('c', Now)`).
+fn timestamp_line() -> String {
+    let now = jiff::ZonedDateTime::now().datetime();
+    format!("{}\n", services::locale::current().format("c", now))
+}
+
+const WATCHER_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+/// Own commands after which the answer may hold a password prompt.
+const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
+
+/// Words of a connect text and the station type they mean.
+const CTEXT_KEYS: [(&str, StationType); 39] = [
+    ("DieBox", StationType::Box),
+    ("BayBox", StationType::Box),
+    ("OpenBCM", StationType::Box),
+    ("BayCom-Mailbox", StationType::Box),
+    ("TheBox", StationType::Box),
+    ("BBS", StationType::Box),
+    ("DVMS ", StationType::Box),
+    ("[FBB", StationType::Box),
+    ("[DP-", StationType::Box),
+    ("3NET ", StationType::Digi),
+    ("(3)NET ", StationType::Digi),
+    ("XNet", StationType::Digi),
+    ("(X)Net", StationType::Digi),
+    ("X-Net", StationType::Digi),
+    ("DAMA", StationType::Digi),
+    ("DosNET", StationType::Digi),
+    ("LinuxNet", StationType::Digi),
+    ("PCNet", StationType::Digi),
+    ("(PC)Net", StationType::Digi),
+    ("Digi ", StationType::Digi),
+    ("TNN ", StationType::Digi),
+    ("RMNC/FlexNet", StationType::Digi),
+    ("PC/FlexNet", StationType::Digi),
+    ("TheNetNode", StationType::Digi),
+    ("SNET", StationType::Digi),
+    ("Digiware", StationType::Digi),
+    ("NetCHL", StationType::Digi),
+    ("BPQ", StationType::Digi),
+    ("TheNet", StationType::Digi),
+    ("SuperVozelj", StationType::Digi),
+    ("ItaNet", StationType::Digi),
+    ("[TNOS", StationType::Digi),
+    ("Node", StationType::Digi),
+    ("network", StationType::Digi),
+    ("Interlink", StationType::Digi),
+    ("FALCon/DigiWare", StationType::Digi),
+    ("Logins:", StationType::Box),
+    ("Convers", StationType::Convers),
+    ("Mailbox", StationType::Box),
+];
+
+/// Lines that start a transfer, for stations that are not convers.
+const PROTOCOL_TRIGGERS: [&[u8]; 5] =
+    [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
+
+/// Disconnect levels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum DiscLevel {
+    #[default]
+    None,
+    /// Disconnect when everything has been sent.
+    End,
+    Ended,
+    /// Disconnect at once.
+    Cancel,
+    Canceled,
+    /// Without waiting for the other station.
+    Kill,
+    Killed,
+}
+
+/// What the core does with the link after a disconnect request.
+pub(crate) enum DiscAction {
+    Nothing,
+    Now,
+    Kill,
+}
+
+/// Splits a path: upper case, "VIA" and "V" dropped; the call and the digipeaters.
+pub(crate) fn split_path(path: &str) -> (String, String) {
+    let words: Vec<String> = path
+        .split_whitespace()
+        .map(str::to_ascii_uppercase)
+        .enumerate()
+        .filter(|(i, w)| *i == 0 || (w != "VIA" && w != "V"))
+        .map(|(_, w)| w)
+        .collect();
+    match words.split_first() {
+        Some((c, rest)) => (c.clone(), rest.join(" ")),
+        None => (String::new(), String::new()),
+    }
+}
+
+/// The call without SSID.
+fn strip_ssid(call: &str) -> &str {
+    call.split('-').next().unwrap_or(call)
+}
+
+fn starts_with(s: &[u8], p: &[u8]) -> bool {
+    s.len() >= p.len() && &s[..p.len()] == p
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Whether a line of `text` starts with a password command or a connect
+/// command (C, CO, .. CONNECT).
+fn find_own_command(text: &[u8]) -> (bool, bool) {
+    let (mut password, mut connect) = (false, false);
+    for line in text.split(|&b| b == b'\r' || b == b'\n') {
+        let w = String::from_utf8_lossy(line).trim().to_ascii_uppercase();
+        let w = w.split(' ').next().unwrap_or("");
+        if w.is_empty() {
+            continue;
+        }
+        if PASSWORD_COMMANDS.contains(&w) {
+            password = true;
+        }
+        if w.len() <= 7 && "CONNECT".starts_with(w) {
+            connect = true;
+        }
+    }
+    (password, connect)
+}
+
+/// Whether a received SID is valid: "{NAME-VERSION-FEATURES}", 6..78 characters, two dashes
+/// not next to each other, none at the start or end.
+fn valid_sid(sid: &[u8]) -> bool {
+    let i = sid.len();
+    if !(6..=78).contains(&i)
+        || sid[0] != b'{'
+        || sid[1] == b'-'
+        || sid[i - 2] == b'-'
+        || sid[i - 1] != b'}'
+    {
+        return false;
+    }
+    let (mut k, mut l) = (0usize, 0);
+    // 1-based positions 3 .. i-2
+    for m in 3..=i - 2 {
+        if sid[m - 1] == b'-' {
+            l += 1;
+            if m >= k + 2 {
+                k = m;
+            } else {
+                return false;
+            }
+        }
+    }
+    l == 2
+}
+
+/// A password prompt of `call` ("CALL> 3 7 1 12 5", "ALIAS:CALL> [...]").
+pub fn parse_password_prompt(line: &[u8], call: &str) -> Option<PasswordPrompt> {
+    let mut l = line.len();
+    if l < 14 {
+        return None;
+    }
+    if line[l - 1] == b'\r' {
+        l -= 1;
+    }
+    if !(line[l - 1] == b']' || line[l - 1].is_ascii_digit()) {
+        return None;
+    }
+    let t = line.to_ascii_uppercase();
+    let mut s = format!("{}> ", strip_ssid(call)).into_bytes();
+    let i = match find(&t, &s) {
+        Some(i) => i,
+        None => {
+            s = format!("{call}> ").into_bytes();
+            find(&t, &s)?
+        }
+    };
+    // at the start of the line, at most behind an alias ("FFM:DB0FFM> 3 7 1 12 5")
+    let mut k = 0;
+    while k < i && t[k] == b'\n' {
+        k += 1;
+    }
+    if k < i {
+        if t[i - 1] != b':' {
+            return None;
+        }
+        while k < i - 1 {
+            if !(t[k].is_ascii_uppercase() || t[k].is_ascii_digit() || t[k] == b'-') {
+                return None;
+            }
+            k += 1;
+        }
+    }
+    let mut rest = &line[i + s.len()..];
+    if rest.len() <= 4 {
+        return None;
+    }
+    if rest.last() == Some(&b'\r') {
+        rest = &rest[..rest.len() - 1];
+    }
+    if rest.first() == Some(&b' ') {
+        rest = &rest[1..];
+    }
+    match rest.first()? {
+        b'0'..=b'9' => {
+            if !rest.iter().all(|&b| b.is_ascii_digit() || b == b' ') {
+                return None;
+            }
+            let pos = rest
+                .split(|&b| b == b' ')
+                .filter(|w| !w.is_empty())
+                .filter_map(|w| std::str::from_utf8(w).ok()?.parse().ok())
+                .collect();
+            Some(PasswordPrompt::Baycom(pos))
+        }
+        b'[' => {
+            let mut r = &rest[1..];
+            if r.is_empty() {
+                return None;
+            }
+            if r.last() == Some(&b']') {
+                r = &r[..r.len() - 1];
+            }
+            if r.len() != 10 {
+                return None;
+            }
+            Some(PasswordPrompt::Md5(String::from_utf8_lossy(r).into_owned()))
+        }
+        _ => None,
+    }
+}
+
+/// The program's SID: "{Paxon-3.7.0-D?}"; `version` up to the first
+/// blank or '-', "?" for a station without an entry in the station database.
+pub fn own_sid(version: &str, capabilities: &str, known: bool) -> String {
+    let end = version.find([' ', '-']).unwrap_or(version.len());
+    let q = if known { "" } else { "?" };
+    format!("{{Paxon-{}-{capabilities}{q}}}", &version[..end])
+}
+
+/// Everything the processing of a connection needs from the core.
+pub(crate) struct Ctx<'a, 'b> {
+    pub out: Out<'b>,
+    pub ext: &'a dyn Extensions,
+    pub settings: &'a crate::api::Settings,
+}
+
+pub(crate) struct Connection {
+    pub port: u32,
+    pub handle: u32,
+    pub channel: usize,
+    pub my_call: String,
+    pub call: String,
+    pub digis: String,
+    pub real_path: String,
+    /// Stations connected through on the way.
+    pub history: Vec<String>,
+    pub outgoing: bool,
+    pub status: ConnStatus,
+    pub station_type: StationType,
+    last_station_type: StationType,
+    pub disc_level: DiscLevel,
+    pub local_echo: bool,
+    /// The link runs on the Pactor port of a PTC.
+    pub pactor: bool,
+    /// Incoming: send SID and greeting once connected.
+    pub send_connect_text: bool,
+    /// Own busy set by the user.
+    pub busy: bool,
+    pub bin_mode: crate::api::BinMode,
+    pub send_queue: VecDeque<Vec<u8>>,
+    pub device_queue: VecDeque<Vec<u8>>,
+    /// Frames the link has not yet sent or acknowledged.
+    pub unack: usize,
+    pub link: Option<crate::api::LinkStatus>,
+    pub protocol: Option<Box<dyn Protocol>>,
+    /// Protocols waiting for the data stream (the send queue, SendFileQueue): files to send,
+    /// started one after the other when no protocol runs.
+    waiting: VecDeque<Box<dyn Protocol>>,
+    /// The send queue as last reported ([`Event::SendQueue`]).
+    shown_queue: Vec<String>,
+    pub remote: Option<Box<dyn RemoteCommands>>,
+    /// Sees the received lines (PGPCheck).
+    pub watcher: Option<Box<dyn LineWatcher>>,
+    /// Poll the watcher at this time.
+    pub watcher_wake: Option<Instant>,
+    /// Data a protocol has given back ([`ProtocolIo::pass_back`]).
+    passed_back: Vec<u8>,
+    /// Received lines may be remote commands: false on a hostmode
+    /// link until the TNC has delivered what it had received before.
+    pub remote_possible: bool,
+    /// Link ports: frames not yet sent or acknowledged as the last link status said, and
+    /// pieces handed to the device since then.
+    pub link_unack: usize,
+    pub link_sent: usize,
+    /// Poll the protocol at this time.
+    pub wake: Option<Instant>,
+    // Standard text processing
+    text_line: Vec<u8>,
+    ctext: i32,
+    sid_received: bool,
+    in_sid: bool,
+    sid: Vec<u8>,
+    diebox_login_lines: i32,
+    password_lines: i32,
+    connect_lines: i32,
+    own_responses: Vec<Vec<u8>>,
+    shown: Option<ChannelInfo>,
+}
+
+impl Connection {
+    pub fn new(
+        port: u32,
+        handle: u32,
+        channel: usize,
+        my_call: &str,
+        path: &str,
+        outgoing: bool,
+    ) -> Connection {
+        let (call, digis) = split_path(path);
+        let real_path = if digis.is_empty() { call.clone() } else { format!("{call} {digis}") };
+        Connection {
+            port,
+            handle,
+            channel,
+            my_call: my_call.trim().to_ascii_uppercase(),
+            call,
+            digis,
+            real_path,
+            history: Vec::new(),
+            outgoing,
+            status: ConnStatus::Connecting,
+            station_type: StationType::Unknown,
+            last_station_type: StationType::Unknown,
+            disc_level: DiscLevel::None,
+            local_echo: true,
+            pactor: false,
+            send_connect_text: !outgoing,
+            busy: false,
+            bin_mode: crate::api::BinMode::Unknown,
+            send_queue: VecDeque::new(),
+            device_queue: VecDeque::new(),
+            unack: 0,
+            link: None,
+            protocol: None,
+            waiting: VecDeque::new(),
+            shown_queue: Vec::new(),
+            remote: None,
+            watcher: None,
+            watcher_wake: None,
+            passed_back: Vec::new(),
+            remote_possible: true,
+            link_unack: 0,
+            link_sent: 0,
+            wake: None,
+            text_line: Vec::new(),
+            ctext: MAX_CTEXT_LINES,
+            sid_received: false,
+            in_sid: false,
+            sid: Vec::new(),
+            diebox_login_lines: 0,
+            password_lines: MAX_PASSWORD_LINES_LOGIN,
+            connect_lines: 0,
+            own_responses: Vec::new(),
+            shown: None,
+        }
+    }
+
+    pub fn path(&self) -> String {
+        if self.digis.is_empty() {
+            self.call.clone()
+        } else {
+            format!("{} {}", self.call, self.digis)
+        }
+    }
+
+    /// A new path named by the device (as in "DISCONNECTED fm").
+    pub fn set_path(&mut self, path: &str) {
+        let (call, digis) = split_path(path);
+        if call.is_empty() {
+            return;
+        }
+        self.call = call;
+        self.digis = digis;
+        self.real_path = self.path();
+    }
+
+    pub fn info(&self) -> ConnectionInfo {
+        ConnectionInfo {
+            channel: self.channel,
+            port: self.port,
+            my_call: self.my_call.clone(),
+            call: self.call.clone(),
+            digis: self.digis.clone(),
+            outgoing: self.outgoing,
+            station_type: self.station_type,
+            bin_mode: self.bin_mode,
+        }
+    }
+
+    pub fn channel_info(&self) -> ChannelInfo {
+        ChannelInfo {
+            channel: self.channel,
+            status: self.status,
+            port: self.port,
+            my_call: self.my_call.clone(),
+            call: self.call.clone(),
+            digis: self.digis.clone(),
+            station_type: self.station_type,
+            outgoing: self.outgoing,
+            local_echo: self.local_echo,
+            pactor: self.pactor,
+            bin_mode: self.bin_mode,
+        }
+    }
+
+    /// Reports the channel if what it shows has changed.
+    pub fn report(&mut self, out: &mut Out) {
+        let ci = self.channel_info();
+        if self.shown.as_ref() != Some(&ci) {
+            self.shown = Some(ci.clone());
+            out.event(Event::Channel(ci));
+        }
+    }
+
+    pub fn set_status(&mut self, s: ConnStatus, out: &mut Out) {
+        self.status = s;
+        self.report(out);
+    }
+
+    /// Nothing waits to be sent and the link has everything acknowledged.
+    pub fn idle(&self) -> bool {
+        self.send_queue.is_empty() && self.device_queue.is_empty() && self.unack == 0
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Connect and disconnect
+
+    /// The link is up. `restored`: a link kept across the end of the program; no texts then.
+    pub fn established(&mut self, restored: bool, cx: &mut Ctx) {
+        self.status = ConnStatus::Connected;
+        if !restored {
+            let mut s = i18n::tr!(i18n::channel::CONNECTED_TO, &self.my_call, &self.call);
+            if !self.digis.is_empty() {
+                s.push_str(&i18n::tr!(i18n::channel::CONNECTED_VIA, &self.digis));
+            }
+            s.push('\n');
+            if cx.settings.timestamp {
+                s += &timestamp_line();
+            }
+            cx.out.status_image(&s, GUTTER_CONNECTED);
+            cx.out.event(Event::Connected { channel: self.channel, outgoing: self.outgoing });
+        }
+        self.report(&mut cx.out);
+        if self.send_connect_text && !restored {
+            if cx.settings.send_sid {
+                self.send_sid(cx);
+            }
+            let info = self.info();
+            let g = cx.ext.greeting(&info).unwrap_or_else(|| cx.settings.greeting.clone());
+            if !g.is_empty() {
+                // as it is, no CR added (TTexts.SendTextItem)
+                let b = text::encode(&g, false);
+                self.send_text_data(&b, true, true, false, cx);
+            }
+        }
+        if !restored {
+            self.init_standard(cx);
+        }
+    }
+
+    /// Resets the standard text processing.
+    fn init_standard(&mut self, cx: &mut Ctx) {
+        self.text_line.clear();
+        self.sid.clear();
+        self.ctext = MAX_CTEXT_LINES;
+        self.own_responses.clear();
+        self.sid_received = false;
+        self.diebox_login_lines = 0;
+        self.password_lines = MAX_PASSWORD_LINES_LOGIN;
+        self.connect_lines = 0;
+        self.set_station_type_from_db(cx);
+    }
+
+    fn set_station_type_from_db(&mut self, cx: &mut Ctx) {
+        if let Some(t) = cx.ext.station_type(&self.call)
+            && t != StationType::Unknown
+        {
+            self.last_station_type = self.station_type;
+            self.station_type = t;
+            self.report(&mut cx.out);
+        }
+    }
+
+    /// The link has ended.
+    pub fn disconnected(&mut self, reason: DisconnectReason, timestamp: bool, out: &mut Out) {
+        if let Some(p) = self.protocol.as_mut() {
+            p.disconnected();
+            out.event(Event::Transfer { channel: self.channel, progress: None });
+        }
+        self.protocol = None;
+        // the send queue is released (SendFileQueue.Release)
+        for mut p in self.waiting.drain(..) {
+            p.disconnected();
+        }
+        self.report_queue(out);
+        self.status = ConnStatus::Disconnected;
+        let mut s = self.call.clone();
+        if !self.digis.is_empty() {
+            s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
+        }
+        let t = i18n::tr!(
+            match reason {
+                DisconnectReason::Normal => i18n::channel::DISCONNECTED_FROM,
+                DisconnectReason::LinkFailure => i18n::channel::DISCONNECTED_FROM_FAILURE,
+                DisconnectReason::Busy => i18n::channel::DISCONNECTED_FROM_BUSY,
+            },
+            &self.my_call,
+            s
+        );
+        let stamp = if timestamp { timestamp_line() } else { String::new() };
+        out.status_image(&format!("{t}\n{stamp}\n"), GUTTER_DISCONNECTED);
+        out.event(Event::Disconnected { channel: self.channel, reason });
+        out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
+    }
+
+    /// Disconnect: the next level.
+    pub fn disconnect_step(&mut self) -> DiscAction {
+        self.disc_level = match self.disc_level {
+            DiscLevel::None => DiscLevel::End,
+            DiscLevel::End | DiscLevel::Ended => DiscLevel::Cancel,
+            DiscLevel::Cancel | DiscLevel::Canceled => DiscLevel::Kill,
+            l => l,
+        };
+        match self.disc_level {
+            DiscLevel::Cancel => DiscAction::Now,
+            DiscLevel::Kill => DiscAction::Kill,
+            _ => DiscAction::Nothing,
+        }
+    }
+
+    /// The disconnect request has gone to the link.
+    pub fn disc_level_done(&mut self, out: &mut Out) {
+        self.disc_level = match self.disc_level {
+            DiscLevel::End => DiscLevel::Ended,
+            DiscLevel::Cancel => DiscLevel::Canceled,
+            DiscLevel::Kill => DiscLevel::Killed,
+            l => l,
+        };
+        self.set_status(ConnStatus::Disconnecting, out);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Sending
+
+    /// Text typed by the user.
+    pub fn send_text(&mut self, s: &str, dos: bool, cx: &mut Ctx) {
+        if s.is_empty() {
+            return;
+        }
+        let b = text::encode(s, dos);
+        let wrap = matches!(
+            self.station_type,
+            StationType::Unknown | StationType::Terminal | StationType::Box
+        );
+        self.send_text_data(&b, true, true, wrap, cx);
+    }
+
+    /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
+    /// of the text is wrapped on its own.
+    pub fn send_text_data(
+        &mut self,
+        data: &[u8],
+        echo: bool,
+        control: bool,
+        wrap: bool,
+        cx: &mut Ctx,
+    ) {
+        let mut d = if control { text::expand_control_chars(data) } else { data.to_vec() };
+        if wrap {
+            d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
+        }
+        let dos = cx.out.chan.send_dos || cx.out.chan.show_dos;
+        for c in d.chunks(ax25::MAX_INFO) {
+            self.send_queue.push_back(c.to_vec());
+            if echo && self.local_echo {
+                cx.out.write_bytes(OutputKind::Sent, c, dos);
+            }
+        }
+        if d.is_empty() {
+            return;
+        }
+        self.pump_send_queue(cx);
+    }
+
+    /// Bytes as they are, past the protocol.
+    pub fn send_raw(&mut self, data: &[u8]) {
+        for c in data.chunks(ax25::MAX_INFO) {
+            self.device_queue.push_back(c.to_vec());
+        }
+    }
+
+    /// The send queue into the device queue, or to the protocol.
+    pub fn pump_send_queue(&mut self, cx: &mut Ctx) {
+        if self.protocol.is_some() {
+            while let Some(s) = self.send_queue.front().cloned() {
+                let taken = self.with_protocol(cx, |p, io| p.user_text(&s, io));
+                if taken != Some(true) {
+                    break;
+                }
+                self.send_queue.pop_front();
+            }
+            return;
+        }
+        while let Some(s) = self.send_queue.pop_front() {
+            // After an own password command, look for a prompt in the answer; after an own
+            // connect command, for "*** connected to". The automatic password answer does not
+            // open the window again.
+            if s.contains(&b'\r') {
+                if let Some(i) = self.own_responses.iter().position(|r| *r == s) {
+                    self.own_responses.remove(i);
+                } else {
+                    let (pw, conn) = find_own_command(&s);
+                    if pw && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
+                        self.password_lines = MAX_PASSWORD_LINES_COMMAND;
+                    }
+                    if conn {
+                        self.connect_lines = MAX_CONNECT_LINES;
+                    }
+                }
+            }
+            if !self.own_responses.is_empty() && self.send_queue.is_empty() {
+                self.own_responses.clear();
+            }
+            self.device_queue.push_back(s);
+        }
+    }
+
+    fn send_own_response(&mut self, text: &[u8], cx: &mut Ctx) {
+        self.own_responses.push(text.to_vec());
+        self.send_text_data(text, true, false, false, cx);
+    }
+
+    /// Sends the program's SID.
+    fn send_sid(&mut self, cx: &mut Ctx) {
+        let caps = cx.ext.sid_capabilities();
+        let sid = own_sid(&cx.settings.version, &caps, cx.ext.known_station(&self.call));
+        let mut b = sid.into_bytes();
+        b.push(b'\r');
+        self.send_text_data(&b, !cx.settings.hide_sent_sid, false, false, cx);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Protocols
+
+    /// Calls the protocol with an I/O view of the connection and carries out what it asked
+    /// for; None without protocol.
+    fn with_protocol<R>(
+        &mut self,
+        cx: &mut Ctx,
+        f: impl FnOnce(&mut dyn Protocol, &mut ProtocolIo) -> R,
+    ) -> Option<R> {
+        let queued_files = self.queue_names().len();
+        let mut p = self.protocol.take()?;
+        let info = self.info();
+        let mut io = ProtocolIo {
+            info: &info,
+            queue: &mut self.device_queue,
+            behind: self.unack,
+            actions: Vec::new(),
+            wake: None,
+            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
+            queued_files,
+        };
+        let r = match catch_unwind(AssertUnwindSafe(|| f(p.as_mut(), &mut io))) {
+            Ok(r) => r,
+            Err(_) => {
+                // a program error in the protocol (reported by the panic hook) ends only this
+                // transfer: its files are closed, the connection goes on
+                let _ = catch_unwind(AssertUnwindSafe(|| p.disconnected()));
+                drop(p);
+                self.protocol_done(Some(Flow::Done), cx);
+                return None;
+            }
+        };
+        let (actions, wake) = (io.actions, io.wake);
+        self.protocol = Some(p);
+        self.wake = wake.map(|d| Instant::now() + d);
+        self.apply(actions, cx);
+        Some(r)
+    }
+
+    fn apply(&mut self, actions: Vec<IoAction>, cx: &mut Ctx) {
+        let mut queued = false;
+        for a in actions {
+            match a {
+                // shown always (the header of a transfer, a file as text)
+                IoAction::Output(k, t) => cx.out.write(k, &t),
+                // echo of sent text: only with local echo
+                IoAction::Echo(t) => {
+                    if self.local_echo {
+                        cx.out.write(OutputKind::Sent, &t);
+                    }
+                }
+                IoAction::SetBinMode(m) => {
+                    self.bin_mode = m;
+                    self.report(&mut cx.out);
+                }
+                IoAction::Progress(p) => {
+                    cx.out.event(Event::Transfer { channel: self.channel, progress: p })
+                }
+                IoAction::CanCancel(c) => {
+                    cx.out.event(Event::CanCancel { channel: self.channel, can: c })
+                }
+                IoAction::Disconnect => {
+                    if self.disc_level == DiscLevel::None {
+                        self.disc_level = DiscLevel::End;
+                    }
+                }
+                // into the send queue; it starts once the text is handled (e_sendfile)
+                IoAction::StartProtocol(p) => {
+                    self.waiting.push_back(p);
+                    queued = true;
+                }
+                IoAction::PassBack(d) => self.passed_back.extend_from_slice(&d),
+            }
+        }
+        if queued {
+            self.report_queue(&mut cx.out);
+        }
+    }
+
+    fn protocol_done(&mut self, flow: Option<Flow>, cx: &mut Ctx) {
+        let done = flow == Some(Flow::Done);
+        if done {
+            self.protocol = None;
+            self.wake = None;
+            cx.out.event(Event::Transfer { channel: self.channel, progress: None });
+            cx.out.event(Event::CanCancel { channel: self.channel, can: false });
+            self.report_queue(&mut cx.out);
+            // text typed meanwhile
+            self.pump_send_queue(cx);
+        }
+        // what came after the end of a transfer is received text again
+        let rest = std::mem::take(&mut self.passed_back);
+        if !rest.is_empty() {
+            self.receive_text(&rest, cx);
+        }
+        if done {
+            self.start_waiting(cx);
+        }
+    }
+
+    /// Puts a protocol (a file to send) into the send queue; it starts at once if no protocol
+    /// runs.
+    pub fn start_protocol(&mut self, p: Box<dyn Protocol>, cx: &mut Ctx) {
+        self.waiting.push_back(p);
+        self.report_queue(&mut cx.out);
+        self.start_waiting(cx);
+    }
+
+    /// The next protocol of the send queue gets the data stream if none runs (SendFile of the
+    /// standard module).
+    fn start_waiting(&mut self, cx: &mut Ctx) {
+        if self.protocol.is_some() {
+            return;
+        }
+        let Some(p) = self.waiting.pop_front() else { return };
+        self.protocol = Some(p);
+        cx.out.event(Event::CanCancel { channel: self.channel, can: true });
+        self.report_queue(&mut cx.out);
+        let f = self.with_protocol(cx, |p, io| p.poll(io));
+        self.protocol_done(f, cx);
+    }
+
+    /// The names of the files in the send queue: the one being sent, then those waiting.
+    fn queue_names(&self) -> Vec<String> {
+        self.protocol.iter().chain(self.waiting.iter()).filter_map(|p| p.send_name()).collect()
+    }
+
+    /// Reports the send queue if it changed.
+    fn report_queue(&mut self, out: &mut Out) {
+        let names = self.queue_names();
+        if names != self.shown_queue {
+            self.shown_queue = names.clone();
+            out.event(Event::SendQueue { channel: self.channel, files: names });
+        }
+    }
+
+    pub fn poll_protocol(&mut self, cx: &mut Ctx) {
+        let f = self.with_protocol(cx, |p, io| p.poll(io));
+        self.protocol_done(f, cx);
+    }
+
+    pub fn cancel_protocol(&mut self, cx: &mut Ctx) {
+        let f = self.with_protocol(cx, |p, io| p.cancel(io));
+        self.protocol_done(f, cx);
+    }
+
+    fn with_remote<R>(
+        &mut self,
+        cx: &mut Ctx,
+        f: impl FnOnce(&mut dyn RemoteCommands, &mut ProtocolIo) -> R,
+    ) -> Option<R> {
+        let queued_files = self.queue_names().len();
+        let mut r = self.remote.take()?;
+        let info = self.info();
+        // the answers go into the send queue, behind text already typed; the limit of a
+        // remote command counts the send and the device queue (TRemoteCommands.Call)
+        let mut io = ProtocolIo {
+            info: &info,
+            queue: &mut self.send_queue,
+            behind: self.device_queue.len(),
+            actions: Vec::new(),
+            wake: None,
+            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
+            queued_files,
+        };
+        // a program error in a remote command (reported by the panic hook) ends only that
+        // command; what it had asked for is dropped
+        let v = catch_unwind(AssertUnwindSafe(|| f(r.as_mut(), &mut io)));
+        self.remote = Some(r);
+        let v = match v {
+            Ok(v) => {
+                let actions = io.actions;
+                self.apply(actions, cx);
+                Some(v)
+            }
+            Err(_) => None,
+        };
+        // what it has sent
+        self.pump_send_queue(cx);
+        v
+    }
+
+    /// Calls the line watcher with an I/O view of the connection; nothing without one.
+    fn with_watcher(
+        &mut self,
+        cx: &mut Ctx,
+        f: impl FnOnce(&mut dyn LineWatcher, &mut ProtocolIo),
+    ) {
+        let queued_files = self.queue_names().len();
+        let Some(mut w) = self.watcher.take() else {
+            return;
+        };
+        let info = self.info();
+        let mut io = ProtocolIo {
+            info: &info,
+            queue: &mut self.device_queue,
+            behind: self.unack,
+            actions: Vec::new(),
+            wake: None,
+            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
+            queued_files,
+        };
+        f(w.as_mut(), &mut io);
+        let (actions, wake) = (io.actions, io.wake);
+        self.watcher_wake =
+            if w.busy() { Some(Instant::now() + wake.unwrap_or(WATCHER_POLL)) } else { None };
+        self.watcher = Some(w);
+        self.apply(actions, cx);
+    }
+
+    /// Whether the line watcher waits for work done elsewhere.
+    pub fn watcher_busy(&self) -> bool {
+        self.watcher.as_ref().is_some_and(|w| w.busy())
+    }
+
+    /// Lets the line watcher report work done elsewhere.
+    pub fn poll_watcher(&mut self, cx: &mut Ctx) {
+        if self.watcher_busy() {
+            self.with_watcher(cx, |w, io| w.poll(io));
+            self.start_waiting(cx);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Receiving
+
+    /// Data from the link.
+    pub fn receive(&mut self, data: &[u8], cx: &mut Ctx) {
+        if self.protocol.is_some() {
+            let f = self.with_protocol(cx, |p, io| p.receive(data, io));
+            self.protocol_done(f, cx);
+            return;
+        }
+        self.receive_text(data, cx);
+    }
+
+    /// Received data in text mode.
+    fn receive_text(&mut self, data: &[u8], cx: &mut Ctx) {
+        // pieces up to and including a CR
+        let mut pos = 0;
+        while pos < data.len() {
+            let end =
+                data[pos..].iter().position(|&b| b == b'\r').map_or(data.len(), |i| pos + i + 1);
+            let piece = &data[pos..end];
+            pos = end;
+            if let Some(line) = self.receive_piece(piece.to_vec(), cx) {
+                // a transfer starts: the line and the rest go to it
+                let mut rest = line;
+                rest.extend_from_slice(&data[pos..]);
+                let f = self.with_protocol(cx, |p, io| p.receive(&rest, io));
+                self.protocol_done(f, cx);
+                break;
+            }
+        }
+        self.report(&mut cx.out);
+        // files a remote command has queued (//read) once the text is handled
+        self.start_waiting(cx);
+    }
+
+    /// One piece of received data; returns the line if it started a protocol.
+    fn receive_piece(&mut self, mut t: Vec<u8>, cx: &mut Ctx) -> Option<Vec<u8>> {
+        if t.is_empty() {
+            return None;
+        }
+        let hide = cx.settings.hide_received_sid;
+        if !self.sid_received {
+            if self.text_line.is_empty() && t[0] == b'{' {
+                self.in_sid = true;
+            }
+            if self.in_sid {
+                let close = t.iter().position(|&b| b == b'}');
+                let cr = t.iter().position(|&b| b == b'\r');
+                let i = match (close, cr) {
+                    (None, c) => c,
+                    (Some(a), Some(c)) if c < a => Some(c),
+                    (a, _) => a,
+                };
+                if let Some(i) = i {
+                    self.sid.extend_from_slice(&t[..=i]);
+                    if hide {
+                        t.drain(..=i);
+                    }
+                    self.in_sid = false;
+                } else {
+                    self.sid.extend_from_slice(&t);
+                    if hide {
+                        t.clear();
+                    }
+                    // too long for a SID: the text is shown below
+                    if self.sid.len() > MAX_SID_LENGTH {
+                        self.in_sid = false;
+                    }
+                }
+                if !self.in_sid && !self.sid.is_empty() {
+                    if valid_sid(&self.sid) {
+                        if !hide {
+                            cx.out.received(&t);
+                        }
+                        // "{NAME-VERSION-FEATURES}": Didadit with D
+                        let inner = &self.sid[1..self.sid.len() - 1];
+                        if let Some(p) = inner.iter().rposition(|&b| b == b'-')
+                            && inner[p + 1..].contains(&b'D')
+                        {
+                            self.bin_mode = crate::api::BinMode::Didadit;
+                        }
+                        t.clear();
+                        if cx.settings.send_sid && self.outgoing {
+                            self.send_sid(cx);
+                        }
+                        self.sid_received = true;
+                        self.sid.clear();
+                    }
+                    if !self.sid.is_empty() {
+                        if hide {
+                            let mut s = std::mem::take(&mut self.sid);
+                            s.extend_from_slice(&t);
+                            t = s;
+                        }
+                        self.sid.clear();
+                    }
+                }
+            }
+        }
+
+        self.text_line.extend_from_slice(&t);
+        let mut n = self.text_line.len();
+        if n > MAX_TEXT_LINE_LENGTH && self.text_line[n - 1] != b'\r' {
+            self.text_line.drain(..n - MAX_TEXT_LINE_LENGTH);
+            n = self.text_line.len();
+        }
+        cx.out.received(&t);
+        if n == 0 || self.text_line[n - 1] != b'\r' {
+            return None;
+        }
+        let line = std::mem::take(&mut self.text_line);
+        let started = self.line_complete(&line, cx);
+        self.ctext -= 1;
+        if started { Some(line) } else { None }
+    }
+
+    /// A complete line (ending in CR) from the other station; true if it started a protocol.
+    fn line_complete(&mut self, line: &[u8], cx: &mut Ctx) -> bool {
+        self.with_watcher(cx, |w, io| w.line(line, io));
+        // DieBox login, only on own connections
+        if self.outgoing && self.diebox_login_lines < MAX_DIEBOX_LOGIN_LINES {
+            self.diebox_login_lines += 1;
+            let r = cx.ext.diebox_login(line, &self.info());
+            for m in &r.messages {
+                cx.out.prompt(m);
+            }
+            for a in &r.responses {
+                let mut t = text::encode(a, false);
+                t.push(b'\r');
+                self.send_own_response(&t, cx);
+            }
+            if r.done {
+                self.diebox_login_lines = MAX_DIEBOX_LOGIN_LINES;
+            }
+        }
+        let kind = if self.ctext <= 0 { PasswordKind::Sysop } else { PasswordKind::User };
+        // Password prompts only on own connections, shortly after the connect or an own line,
+        // never in convers.
+        let b =
+            self.outgoing && self.password_lines > 0 && self.station_type != StationType::Convers;
+        if self.password_lines > 0 {
+            self.password_lines -= 1;
+        }
+        if self.connect_lines > 0 {
+            self.connect_lines -= 1;
+        }
+        let prompt = if b { parse_password_prompt(line, &self.call) } else { None };
+        if let Some(prompt) = prompt {
+            self.password_lines = 0;
+            match cx.ext.password(&prompt, kind, &self.info()) {
+                Ok(Some(r)) => {
+                    let mut r = text::encode(&r, false);
+                    r.push(b'\r');
+                    self.send_own_response(&r, cx);
+                }
+                Ok(None) => {}
+                // a status line of the program
+                Err(e) => cx.out.prompt(&e.to_string()),
+            }
+            if self.ctext > 0 {
+                if self.station_type == StationType::Unknown {
+                    self.last_station_type = StationType::Unknown;
+                    self.station_type = StationType::Box;
+                }
+                self.ctext = 0;
+            }
+        } else if self.ctext > 0 {
+            let u =
+                text::decode(line.strip_suffix(b"\r").unwrap_or(line), false).trim().to_lowercase();
+            if !u.is_empty() {
+                if self.station_type == StationType::Unknown {
+                    let hit = CTEXT_KEYS
+                        .iter()
+                        .filter_map(|(k, t)| u.find(&k.to_lowercase()).map(|p| (p, *t)))
+                        .min_by_key(|(p, _)| *p);
+                    if let Some((_, t)) = hit {
+                        self.last_station_type = self.station_type;
+                        self.station_type = t;
+                        self.ctext = 0;
+                    }
+                } else {
+                    self.ctext = 0;
+                }
+            }
+        } else if self.station_type == StationType::Unknown {
+            self.last_station_type = self.station_type;
+            self.station_type = StationType::Terminal;
+        }
+
+        let partner = self.station_type;
+        let terminal = matches!(partner, StationType::Unknown | StationType::Terminal);
+        let not_convers = matches!(
+            partner,
+            StationType::Unknown | StationType::Digi | StationType::Box | StationType::Terminal
+        );
+        if terminal
+            && self.remote_possible
+            && self.with_remote(cx, |r, io| r.check_login(line, io)) == Some(true)
+        {
+            // the answer to a //sys challenge
+        } else if terminal
+            && line.len() >= 3
+            && starts_with(line, b"//")
+            && line[2] != b'/'
+            && line[2] != b' '
+        {
+            if self.remote_possible {
+                self.with_remote(cx, |r, io| r.command(line, io));
+            } else {
+                cx.out.prompt(i18n::tr!(i18n::connection::NO_REMOTE));
+            }
+        } else if not_convers && PROTOCOL_TRIGGERS.iter().any(|p| starts_with(line, p)) {
+            // a protocol that runs (or prepares its file) is never replaced by a header line
+            if self.protocol.is_none()
+                && let Some(p) = cx.ext.start_protocol(line, &self.info())
+            {
+                self.protocol = Some(p);
+                cx.out.event(Event::CanCancel { channel: self.channel, can: true });
+                return true;
+            }
+        } else if matches!(
+            partner,
+            StationType::Unknown | StationType::Digi | StationType::Terminal
+        ) && (starts_with(line, b"conversd @ ") || starts_with(line, b"kaconversd @ "))
+        {
+            self.last_station_type = self.station_type;
+            self.station_type = StationType::Convers;
+        } else if partner == StationType::Convers
+            && line.len() >= 27
+            && line[..27].eq_ignore_ascii_case(b"Convers session terminated.")
+        {
+            self.station_type = self.last_station_type;
+            self.last_station_type = StationType::Convers;
+        } else {
+            // a line of a message list: the channel marks it in the console
+            if partner == StationType::Box
+                && crate::boxlist::box_list_line(&text::decode(line, false)).is_some()
+            {
+                cx.out.event(Event::BoxListLine { channel: self.channel });
+            }
+            self.connected_to(line, cx);
+        }
+        false
+    }
+
+    /// "*** connected to CALL" from a digipeater: the path goes on;
+    /// "*** reconnected to CALL": back to a station on the way.
+    fn connected_to(&mut self, line: &[u8], cx: &mut Ctx) {
+        let mut t = line.to_ascii_uppercase();
+        if t.last() == Some(&b'\r') {
+            t.pop();
+        }
+        if t.len() <= 1 || t[0] == b' ' {
+            return;
+        }
+        let (rest, reconnect) = if let Some(i) = find(&t, b" CONNECTED TO ") {
+            (t[i + 14..].to_vec(), false)
+        } else if let Some(i) = find(&t, b" RECONNECTED TO ") {
+            (t[i + 16..].to_vec(), true)
+        } else {
+            return;
+        };
+        let mut rest = rest;
+        // "FFM:DB0FFM"
+        if let Some(k) = rest.iter().position(|&b| b == b':')
+            && k < 9
+            && rest.get(k + 1).is_some_and(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        {
+            rest.drain(..=k);
+        }
+        let s = String::from_utf8_lossy(&rest).trim().to_string();
+        let call = s.split(' ').next().unwrap_or("").to_string();
+        if reconnect {
+            let partner = self.station_type;
+            if self.infobox_reconnect(&call) {
+                self.last_station_type = partner;
+            } else {
+                return;
+            }
+        } else if self.connect_lines > 0 && self.infobox_connect(&call) {
+            // Only shortly after an own connect command: else the other station could send
+            // "*** connected to <call>" and get the password answers meant for <call>.
+            self.connect_lines = 0;
+            self.ctext = MAX_CTEXT_LINES;
+            self.diebox_login_lines = 0;
+            self.password_lines = MAX_PASSWORD_LINES_LOGIN;
+            self.set_station_type_from_db(cx);
+        } else {
+            return;
+        }
+        // the new call, then the sound of the new station
+        self.report(&mut cx.out);
+        cx.out.event(Event::PathChanged { channel: self.channel, reconnect });
+    }
+
+    fn infobox_connect(&mut self, call: &str) -> bool {
+        if self.station_type != StationType::Digi {
+            return false;
+        }
+        self.history.push(self.call.clone());
+        if !self.digis.is_empty() {
+            self.digis.push(' ');
+        }
+        self.digis.push_str(&self.call);
+        self.call = call.trim().to_ascii_uppercase();
+        self.station_type = StationType::Unknown;
+        true
+    }
+
+    fn infobox_reconnect(&mut self, call: &str) -> bool {
+        let Some(n) = self.history.iter().rposition(|h| h == call) else {
+            return false;
+        };
+        self.call = self.history[n].clone();
+        let mut u = self.digis.clone();
+        for q in (n..self.history.len()).rev() {
+            let s = &self.history[q];
+            if u.len() >= s.len() && u[u.len() - s.len()..].eq_ignore_ascii_case(s) {
+                u.truncate(u.len() - s.len());
+                if u.ends_with(' ') {
+                    u.pop();
+                }
+            }
+        }
+        self.history.truncate(n);
+        self.digis = u;
+        self.station_type = StationType::Digi;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::Settings;
+    use crate::channel::Channel;
+    use crate::ext::NoExtensions;
+
+    struct T {
+        c: Connection,
+        events: Vec<Event>,
+        chan: Channel,
+        settings: Settings,
+    }
+
+    impl T {
+        fn new(outgoing: bool) -> T {
+            let mut c = Connection::new(0, 1, 1, "DG1FAZ", "DB0ABC", outgoing);
+            c.status = ConnStatus::Connected;
+            T {
+                c,
+                events: Vec::new(),
+                chan: Channel::new(1),
+                settings: Settings { version: "3.7".into(), ..Settings::default() },
+            }
+        }
+
+        fn rx(&mut self, s: &[u8]) {
+            let mut cx = Ctx {
+                out: Out { events: &mut self.events, chan: &mut self.chan },
+                ext: &NoExtensions,
+                settings: &self.settings,
+            };
+            self.c.receive(s, &mut cx);
+        }
+
+        fn sent(&mut self) -> Vec<u8> {
+            self.c.device_queue.drain(..).flatten().collect()
+        }
+
+        fn shown(&self) -> String {
+            self.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Output { kind: OutputKind::Received, text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn paths() {
+        assert_eq!(split_path("db0abc via db0xy db0z"), ("DB0ABC".into(), "DB0XY DB0Z".into()));
+        assert_eq!(split_path(" DB0ABC "), ("DB0ABC".into(), String::new()));
+        assert_eq!(own_sid("3.7 beta", "D", false), "{Paxon-3.7-D?}");
+        assert!(valid_sid(b"{FBB-7.0-ABFHM$}"));
+        assert!(!valid_sid(b"{FBB--7.0}"));
+        assert!(!valid_sid(b"{FBB-7.0}"));
+    }
+
+    #[test]
+    fn find_commands() {
+        assert_eq!(find_own_command(b"sys\r"), (true, false));
+        assert_eq!(find_own_command(b"c db0abc\r"), (false, true));
+        assert_eq!(find_own_command(b"hello\r"), (false, false));
+    }
+
+    #[test]
+    fn password_prompts() {
+        assert_eq!(
+            parse_password_prompt(b"DB0ABC> 3 7 1 12 5\r", "DB0ABC-2"),
+            Some(PasswordPrompt::Baycom(vec![3, 7, 1, 12, 5]))
+        );
+        assert_eq!(
+            parse_password_prompt(b"FFM:DB0ABC> 3 7 1 12 5\r", "DB0ABC"),
+            Some(PasswordPrompt::Baycom(vec![3, 7, 1, 12, 5]))
+        );
+        assert_eq!(parse_password_prompt(b"<DL1X>: DB0ABC> 3 7 1 12 5\r", "DB0ABC"), None);
+        assert_eq!(
+            parse_password_prompt(b"DB0ABC> [0123456789]\r", "DB0ABC"),
+            Some(PasswordPrompt::Md5("0123456789".into()))
+        );
+        assert_eq!(parse_password_prompt(b"DB0ABC> hello 12345\r", "DB0ABC"), None);
+    }
+
+    #[test]
+    fn sid_and_station_type() {
+        // outgoing: the SID of a box is hidden and answered, the connect text sets the type
+        let mut t = T::new(true);
+        t.rx(b"{FBB-7.0-ABDFHM$}\rOpenBCM Mailbox\r");
+        assert_eq!(t.shown(), "OpenBCM Mailbox\n");
+        assert_eq!(t.c.bin_mode, crate::api::BinMode::Didadit);
+        let s = String::from_utf8(t.sent()).unwrap();
+        assert!(s.starts_with("{Paxon-3.7-?}\r"), "{s}");
+        assert_eq!(t.c.station_type, StationType::Box);
+
+        // nothing known in the connect text: a terminal
+        let mut t = T::new(true);
+        t.rx(b"Hallo\rwie\rgeht\rs\r");
+        assert_eq!(t.c.station_type, StationType::Terminal);
+        assert_eq!(t.shown(), "Hallo\nwie\ngeht\ns\n");
+    }
+
+    #[test]
+    fn lines_of_a_box_list_are_reported() {
+        let mut t = T::new(true);
+        t.rx(b"OpenBCM Mailbox\r12 DL1ABC 14.03.24 12:00 1234 Betreff\rDB0FFM> \r");
+        // the event follows the output of its line
+        let seen: Vec<String> = t
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Output { text, .. } => Some(text.clone()),
+                Event::BoxListLine { channel } => Some(format!("[{channel}]")),
+                _ => None,
+            })
+            .collect();
+        let joined = seen.concat();
+        assert_eq!(joined.matches('[').count(), 1, "{seen:?}");
+        assert!(joined.contains("Betreff\n[1]"), "{seen:?}");
+
+        // not from a terminal
+        let mut t = T::new(true);
+        t.rx(b"Hallo\r12 DL1ABC 14.03.24 12:00 1234 Betreff\r");
+        assert!(!t.events.iter().any(|e| matches!(e, Event::BoxListLine { .. })));
+    }
+
+    #[test]
+    fn connect_through_digi() {
+        let mut t = T::new(true);
+        t.rx(b"TheNetNode DB0ABC\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+        };
+        t.c.send_text("c db0xyz\n", false, &mut cx);
+        t.rx(b"*** connected to DB0XYZ\r");
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0XYZ", "DB0ABC"));
+        assert_eq!(t.c.station_type, StationType::Unknown);
+        t.rx(b"DB0XYZ:FFM} Reconnected to DB0ABC\r");
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC", ""));
+        assert_eq!(t.c.station_type, StationType::Digi);
+        // without an own connect command it does not count
+        t.rx(b"*** connected to DB0XYZ\r");
+        assert_eq!(t.c.call, "DB0ABC");
+        // the sounds: connected on, back
+        let paths: Vec<bool> = t
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::PathChanged { reconnect, .. } => Some(*reconnect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(paths, [false, true]);
+    }
+
+    #[test]
+    fn long_lines_and_pieces() {
+        let mut t = T::new(false);
+        t.rx(b"ab");
+        t.rx(b"c\rde");
+        assert_eq!(t.shown(), "abc\nde");
+        assert_eq!(t.c.text_line, b"de");
+    }
+
+    /// Remote command answers go into the send queue behind typed text; their limit counts the
+    /// send and the device queue, not what the link has not acknowledged.
+    #[test]
+    fn remote_answers_through_the_send_queue() {
+        use std::sync::{Arc, Mutex};
+
+        struct Recorder(Arc<Mutex<Vec<usize>>>);
+        impl RemoteCommands for Recorder {
+            fn command(&mut self, _line: &[u8], io: &mut ProtocolIo) {
+                self.0.lock().unwrap().push(io.queued());
+                io.send(b"answer\r");
+            }
+        }
+
+        let mut t = T::new(false);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        t.c.remote = Some(Box::new(Recorder(seen.clone())));
+        t.c.unack = 50;
+        t.c.device_queue.push_back(b"typed\r".to_vec());
+        t.c.device_queue.push_back(b"more\r".to_vec());
+        t.rx(b"//x\r");
+        assert_eq!(*seen.lock().unwrap(), [2]);
+        assert!(t.c.send_queue.is_empty());
+        assert_eq!(t.sent(), b"typed\rmore\ranswer\r");
+    }
+}

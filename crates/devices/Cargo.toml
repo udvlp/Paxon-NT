@@ -1,0 +1,29 @@
+[package]
+name = "devices"
+description = "Devices that carry AX.25 frames: AXUDP, KISS and 6PACK TNCs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+i18n.workspace = true
+# without libudev: port enumeration on Linux reads sysfs, no system package needed
+serialport = { version = "4", default-features = false }
+# FlexNet: kernel interface, DLL binding and the protocol of the helper paxon-flexnet
+flexnet-api = { path = "../flexnet-api" }
+
+[target.'cfg(windows)'.dependencies]
+# the serial port list (HARDWARE\DEVICEMAP\SERIALCOMM, read only)
+winreg = "0.56"
+# port names starting with \\ that are no serial port (named pipes): file type, peek;
+# RTS toggle and driver queues of the hostmode port (DCB, SetupComm)
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_Devices_Communication"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# the tests create named pipes
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_IO"] }
+
+[target.'cfg(unix)'.dependencies]
+# FIFOs and other paths that are no serial port are read without blocking
+libc = "0.2"

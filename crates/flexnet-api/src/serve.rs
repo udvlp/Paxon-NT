@@ -1,0 +1,183 @@
+//! The helper's side of the pipe: reads requests, calls the kernel, writes responses.
+
+use std::collections::VecDeque;
+use std::io::{self, Read, Write};
+
+use crate::proto::{PROTOCOL_VERSION, Request, Response, read_message, write_message};
+use crate::{Kernel, KernelError};
+
+/// Frames built for a connect that the helper keeps. Paxon uses a frame only right after
+/// building it (`build_frame`, `qso_of`, `connect`), so the oldest ones can go.
+const KEPT_FRAMES: usize = 16;
+
+/// Runs the helper: answers the handshake with the outcome of `kernel`, then serves requests
+/// until `input` ends or Paxon sends [`Request::Exit`]. An error of the pipe ends it as well.
+pub fn serve<K: Kernel>(
+    kernel: Result<K, KernelError>,
+    input: &mut impl Read,
+    output: &mut impl Write,
+) -> io::Result<()> {
+    let Some(body) = read_message(input)? else {
+        return Ok(());
+    };
+    // the handshake answer carries the reason as text: Paxon shows it as the device error
+    let kernel = match Request::decode(&body) {
+        Ok(Request::Hello { version: PROTOCOL_VERSION }) => kernel.map_err(|e| e.to_string()),
+        Ok(Request::Hello { version }) => Err(format!(
+            "paxon-flexnet: Protokollversion {PROTOCOL_VERSION}, Paxon erwartet {version}"
+        )),
+        Ok(other) => Err(format!("paxon-flexnet: Hello erwartet, nicht {other:?}")),
+        Err(e) => Err(e.to_string()),
+    };
+    let mut kernel = match kernel {
+        Ok(k) => {
+            let r = Response::Hello { version: PROTOCOL_VERSION, kernel: Ok(k.digi()) };
+            write_message(output, &r.encode())?;
+            k
+        }
+        Err(e) => {
+            let r = Response::Hello { version: PROTOCOL_VERSION, kernel: Err(e) };
+            return write_message(output, &r.encode());
+        }
+    };
+
+    let mut frames: VecDeque<(u32, K::Frame)> = VecDeque::new();
+    let mut next_id: u32 = 0;
+    while let Some(body) = read_message(input)? {
+        let (response, end) = match Request::decode(&body) {
+            Ok(r) => {
+                let end = r == Request::Exit;
+                (call(&mut kernel, &mut frames, &mut next_id, r), end)
+            }
+            Err(e) => (Response::Error(e.to_string()), false),
+        };
+        write_message(output, &response.encode())?;
+        if end {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// One kernel call.
+fn call<K: Kernel>(
+    k: &mut K,
+    frames: &mut VecDeque<(u32, K::Frame)>,
+    next_id: &mut u32,
+    r: Request,
+) -> Response {
+    fn frame<F>(frames: &mut VecDeque<(u32, F)>, id: u32) -> Option<&mut F> {
+        frames.iter_mut().find(|(i, _)| *i == id).map(|(_, f)| f)
+    }
+    match r {
+        Request::Hello { .. } => Response::Error("Hello zweimal".to_string()),
+        Request::Version => Response::Text(k.version()),
+        Request::Channels => Response::Channels(k.channels()),
+        Request::Cmd { func, qso } => {
+            k.cmd(func, qso);
+            Response::Unit
+        }
+        Request::Stat { func, qso } => Response::U16(k.stat(func, qso)),
+        Request::FramePath { qso } => Response::Path(k.frame_path(qso)),
+        Request::GetI { qso } => Response::Data(k.get_i(qso)),
+        Request::Ialloc { qso, len } => Response::Bool(k.ialloc(qso, len as usize)),
+        Request::SendFrame { qso, data } => {
+            k.send_frame(qso, &data);
+            Response::Unit
+        }
+        Request::GetSabm { call } => Response::U16(k.get_sabm(&call)),
+        Request::SendUi { src, dest, text } => Response::Bool(k.send_ui(&src, &dest, &text)),
+        Request::BuildFrame { src, path, port } => {
+            let (f, path) = k.build_frame(&src, &path, port);
+            *next_id = next_id.wrapping_add(1);
+            if frames.len() >= KEPT_FRAMES {
+                frames.pop_front();
+            }
+            frames.push_back((*next_id, f));
+            Response::Frame { id: *next_id, path }
+        }
+        // a frame no longer kept: no QSO
+        Request::QsoOf { frame: id } => Response::U16(frame(frames, id).map_or(0, |f| k.qso_of(f))),
+        Request::Connect { frame: id } => {
+            Response::U16(frame(frames, id).map_or(0, |f| k.connect(f)))
+        }
+        Request::SetMonitor { on } => {
+            k.set_monitor(on);
+            Response::Unit
+        }
+        Request::MonitorActive => Response::Bool(k.monitor_active()),
+        Request::NextMonitor => Response::Monitor(k.next_monitor()),
+        Request::Exit => {
+            k.exit();
+            Response::Unit
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeKernel;
+
+    fn exchange(kernel: Result<FakeKernel, KernelError>, requests: &[Request]) -> Vec<Response> {
+        let mut input = Vec::new();
+        for r in requests {
+            write_message(&mut input, &r.encode()).unwrap();
+        }
+        let mut output = Vec::new();
+        serve(kernel, &mut input.as_slice(), &mut output).unwrap();
+        let mut out = output.as_slice();
+        let mut v = Vec::new();
+        while let Some(b) = read_message(&mut out).unwrap() {
+            v.push(Response::decode(&b).unwrap());
+        }
+        v
+    }
+
+    #[test]
+    fn handshake_and_calls() {
+        let hello = Request::Hello { version: PROTOCOL_VERSION };
+        let r = exchange(
+            Ok(FakeKernel::default()),
+            &[
+                hello.clone(),
+                Request::BuildFrame { src: "DL1XYZ".into(), path: "DB0ABC".into(), port: 0 },
+                Request::Connect { frame: 1 },
+                Request::Connect { frame: 99 },
+                Request::Exit,
+                // not answered: the helper has ended
+                Request::Version,
+            ],
+        );
+        assert_eq!(r.len(), 5);
+        assert_eq!(r[0], Response::Hello { version: PROTOCOL_VERSION, kernel: Ok(false) });
+        assert!(matches!(r[1], Response::Frame { id: 1, .. }));
+        assert_eq!(r[2], Response::U16(1));
+        assert_eq!(r[3], Response::U16(0));
+        assert_eq!(r[4], Response::Unit);
+
+        let r = exchange(Err(KernelError::DllNotFound), &[hello, Request::Version]);
+        assert_eq!(
+            r,
+            [Response::Hello {
+                version: PROTOCOL_VERSION,
+                kernel: Err("DLL nicht gefunden".into())
+            }]
+        );
+        let r = exchange(Ok(FakeKernel::default()), &[Request::Hello { version: 999 }]);
+        assert!(matches!(&r[0], Response::Hello { kernel: Err(e), .. } if e.contains("999")));
+    }
+
+    #[test]
+    fn frames_are_dropped_after_a_while() {
+        let mut reqs = vec![Request::Hello { version: PROTOCOL_VERSION }];
+        for _ in 0..KEPT_FRAMES + 1 {
+            reqs.push(Request::BuildFrame { src: "DL1XYZ".into(), path: "DB0ABC".into(), port: 0 });
+        }
+        reqs.push(Request::Connect { frame: 1 });
+        reqs.push(Request::Connect { frame: 2 });
+        let r = exchange(Ok(FakeKernel::default()), &reqs);
+        assert_eq!(r[r.len() - 2], Response::U16(0));
+        assert_eq!(r[r.len() - 1], Response::U16(1));
+    }
+}

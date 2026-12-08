@@ -1,0 +1,1290 @@
+//! PC/FlexNet (DK7WJ): a layer 2 kernel in Windows, reached through `flxapi32.dll`. Like a
+//! hostmode TNC it keeps the links itself, so the device reports and takes the link events
+//! and commands of [`crate::hostmode`]; handles are FlexNet QSO numbers.
+//!
+//! The kernel interface (the DLL binding) is in the crate `flexnet_api`. The poll loop works
+//! on a [`Kernel`], so that it can be tested without the DLL. `flxapi32.dll` is a 32-bit DLL:
+//! a 32-bit Paxon loads it directly, a 64-bit Paxon starts the 32-bit helper
+//! `paxon-flexnet.exe` and forwards the kernel calls to it ([`ProxyKernel`]). Other systems
+//! than Windows report that FlexNet is not available.
+//!
+//! The named events of the kernel are not waited on, the loop polls every 20 ms; the monitor
+//! is polled in the device thread (every 200 ms); an incoming SABM is reported
+//! ([`HostmodeEvent::Incoming`]) and answered when paxcore sends [`HostmodeCommand::Accept`]
+//! or [`HostmodeCommand::Refuse`].
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::hostmode::host::StopFlags;
+use crate::hostmode::{
+    ConnectError, DiscLevel, FrameType, HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice,
+    LinkStatus, MonitorFrame, RadioPort, Reason, Refusal, Startup, monitor,
+};
+use crate::shutdown::CloseLimits;
+use crate::{DeviceEvent, DeviceStatus};
+
+pub use flexnet_api::{
+    DIGIS, FramePath, Kernel, KernelError, KernelMonitor, MAX_INFO, STATE_MASK, STATE_RX_TEXT, cmd,
+    stat,
+};
+
+mod proxy;
+pub use proxy::{HELPER_ENV, HelperError, ProxyFrame, ProxyKernel, helper_path};
+
+pub const DEVICE_NAME: &str = "PC/FlexNet";
+
+/// Why the device has no kernel; shown as the device error.
+#[derive(Debug)]
+pub enum LoadError {
+    /// The DLL in this process (a 32-bit Paxon), or no FlexNet on this system.
+    Kernel(KernelError),
+    /// The helper process (a 64-bit Paxon).
+    Helper(HelperError),
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadError::Kernel(e) => e.fmt(f),
+            LoadError::Helper(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    // the text is the inner error's own
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            LoadError::Kernel(e) => e.source(),
+            LoadError::Helper(e) => e.source(),
+        }
+    }
+}
+
+impl From<KernelError> for LoadError {
+    fn from(e: KernelError) -> Self {
+        LoadError::Kernel(e)
+    }
+}
+
+impl From<HelperError> for LoadError {
+    fn from(e: HelperError) -> Self {
+        LoadError::Helper(e)
+    }
+}
+
+/// The radio ports: one for the digipeater module, else one per active channel.
+pub fn radio_ports(digi: bool, channels: &[(u8, String)]) -> Vec<RadioPort> {
+    if digi {
+        return vec![RadioPort {
+            name: "FlexNet Digi".to_string(),
+            handle: 16,
+            id: "FLEXDIGI".to_string(),
+        }];
+    }
+    channels
+        .iter()
+        .filter(|(n, _)| *n < 16)
+        .map(|(n, name)| RadioPort {
+            name: name.clone(),
+            handle: i32::from(*n),
+            id: format!("FLEX{n:02}"),
+        })
+        .collect()
+}
+
+/// The path for `build_frame`: on channels 1..15 the channel goes in front of the digipeaters
+/// ("DB0ABC 3 DB0XYZ").
+pub fn connect_path(path: &str, port: i32) -> String {
+    let path = path.trim();
+    if !(1..=15).contains(&port) {
+        return path.to_string();
+    }
+    match path.split_once(' ') {
+        Some((call, digis)) => format!("{call} {port} {}", digis.trim()),
+        None => format!("{path} {port}"),
+    }
+}
+
+/// The digipeaters of a monitored frame: "DB0ABC* DB0XYZ" (the star after the last one that
+/// has repeated it).
+pub fn monitor_digis(digis: &[String], next_digi: u8) -> String {
+    let mut s = String::new();
+    for (i, d) in digis.iter().take(DIGIS).enumerate() {
+        if i > 0 {
+            s.push(' ');
+        }
+        s.push_str(d);
+        if i + 1 == next_digi as usize {
+            s.push('*');
+        }
+    }
+    s
+}
+
+/// A monitored frame as Paxon shows it, or None when the monitor setting leaves it out.
+pub fn monitor_frame(m: &KernelMonitor, flags: u32) -> Option<MonitorFrame> {
+    let kind = FrameType::from_u8(m.frame_type)?;
+    let text = match kind {
+        FrameType::I => {
+            if flags & monitor::INFORMATION == 0 {
+                return None;
+            }
+            if flags & monitor::INFORMATION_CONTENT != 0 { m.text.clone() } else { Vec::new() }
+        }
+        FrameType::Ui => {
+            if flags & monitor::UNPROTO == 0 {
+                return None;
+            }
+            m.text.clone()
+        }
+        _ => {
+            if flags & monitor::STATUS == 0 {
+                return None;
+            }
+            Vec::new()
+        }
+    };
+    Some(MonitorFrame {
+        port: m.port,
+        src: m.src.clone(),
+        dest: m.dest.clone(),
+        digis: monitor_digis(&m.digis, m.next_digi),
+        pid: m.pid,
+        kind,
+        rx_seq: m.rx_seq,
+        tx_seq: m.ns,
+        command: m.cmd,
+        poll_final: m.pf,
+        dama: m.dama,
+        sent: m.tx,
+        text,
+    })
+}
+
+/// Times of the loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// Pause between two rounds.
+    pub poll: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Timing { poll: Duration::from_millis(20) }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Link {
+    qso: u16,
+    my_call: String,
+    path: String,
+    /// Connect sent, the other station has not answered yet.
+    connecting: bool,
+    queue: VecDeque<Vec<u8>>,
+    status: Option<LinkStatus>,
+}
+
+/// The poll loop.
+pub struct FlexHost<K: Kernel> {
+    kernel: K,
+    sink: HostmodeSink,
+    commands: Receiver<HostmodeCommand>,
+    flags: Arc<StopFlags>,
+    timing: Timing,
+    links: Vec<Link>,
+    /// SABMs reported and not yet answered.
+    pending: HashSet<u16>,
+    own_calls: Vec<String>,
+    monitor: u32,
+    ports: Vec<RadioPort>,
+    version: String,
+}
+
+impl<K: Kernel> FlexHost<K> {
+    pub fn new(
+        kernel: K,
+        startup: Startup,
+        sink: HostmodeSink,
+        commands: Receiver<HostmodeCommand>,
+        flags: Arc<StopFlags>,
+        timing: Timing,
+    ) -> Self {
+        let mut h = FlexHost {
+            kernel,
+            sink,
+            commands,
+            flags,
+            timing,
+            links: Vec::new(),
+            pending: HashSet::new(),
+            own_calls: startup.own_calls.concat(),
+            monitor: startup.monitor,
+            ports: Vec::new(),
+            version: String::new(),
+        };
+        for r in startup.restored {
+            h.links.push(Link {
+                qso: r.handle,
+                my_call: r.my_call,
+                path: r.path,
+                connecting: false,
+                queue: VecDeque::new(),
+                status: None,
+            });
+        }
+        h
+    }
+
+    fn event(&self, e: HostmodeEvent) {
+        self.sink.send(e);
+    }
+
+    fn debug(&self, text: impl Into<String>) {
+        self.sink.debug(text);
+    }
+
+    /// Runs until stopped; then the links are disconnected, or held in the kernel when Paxon
+    /// ends. Returns the sink for the last event.
+    pub fn run(mut self) -> HostmodeSink {
+        self.version = self.kernel.version();
+        self.check_restored();
+        self.update_ports(true);
+        if let Some(e) = self.kernel.failure().map(|e| e.to_string()) {
+            self.fail(e);
+            return self.sink;
+        }
+        self.sink.device(DeviceEvent::Opened {
+            radio_name: DEVICE_NAME.to_string(),
+            radio_id: "FLEX".to_string(),
+        });
+        self.sink.status(DeviceStatus::Ready, "");
+        if self.monitor & monitor::ENABLED != 0 {
+            self.kernel.set_monitor(true);
+        }
+
+        let mut count: u32 = 0;
+        while !self.flags.stopped() {
+            if let Some(e) = self.kernel.failure().map(|e| e.to_string()) {
+                self.fail(e);
+                return self.sink;
+            }
+            self.poll_links();
+            if count.is_multiple_of(8) {
+                self.check_sabms();
+            }
+            if count.is_multiple_of(10) {
+                self.poll_monitor(count.is_multiple_of(160));
+            }
+            if count.is_multiple_of(50) {
+                self.update_ports(false);
+            }
+            self.process_commands();
+            count = count.wrapping_add(1);
+            match self.commands.recv_timeout(self.timing.poll) {
+                Ok(c) => self.handle(c),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => self.flags.stop(false),
+            }
+        }
+
+        let keep = self.flags.keep_links();
+        for l in std::mem::take(&mut self.links) {
+            // each link is progress for the owner waiting for the end; once it has given up,
+            // the links only go out of the channels
+            self.flags.alive();
+            if self.flags.abandoned() {
+                if !keep {
+                    self.event(HostmodeEvent::Disconnected {
+                        handle: l.qso,
+                        reason: Reason::Normal,
+                        path: None,
+                    });
+                }
+            } else if keep {
+                // the kernel holds the link until the next start
+                self.kernel.cmd(cmd::LONG_HOLD, l.qso);
+            } else {
+                self.kernel.cmd(cmd::STOP_QSO, l.qso);
+                self.event(HostmodeEvent::Disconnected {
+                    handle: l.qso,
+                    reason: Reason::Normal,
+                    path: None,
+                });
+            }
+        }
+        if self.kernel.monitor_active() {
+            self.kernel.set_monitor(false);
+        }
+        self.kernel.exit();
+        self.sink
+    }
+
+    /// The kernel is lost (the helper died): like a hard port error, the device goes into the
+    /// error state and every link fails.
+    fn fail(&mut self, e: String) {
+        self.debug(format!("Abbruch: {e}"));
+        self.sink.status(DeviceStatus::Error, e);
+        self.pending.clear();
+        for l in std::mem::take(&mut self.links) {
+            self.event(HostmodeEvent::Disconnected {
+                handle: l.qso,
+                reason: Reason::LinkFailure,
+                path: None,
+            });
+        }
+    }
+
+    /// The radio ports; reported when they changed.
+    fn update_ports(&mut self, always: bool) {
+        let channels = if self.kernel.digi() { Vec::new() } else { self.kernel.channels() };
+        let ports = radio_ports(self.kernel.digi(), &channels);
+        if always || ports != self.ports {
+            self.ports = ports;
+            let mut version = format!("{DEVICE_NAME} Kernel Version {}", self.version);
+            if self.kernel.digi() {
+                version.push_str(" mit Digipeater-Modul");
+            }
+            self.event(HostmodeEvent::Info {
+                device_name: DEVICE_NAME.to_string(),
+                version,
+                ports: self.ports.clone(),
+                pactor_channel: None,
+            });
+        }
+    }
+
+    /// Links saved when Paxon ended must still be in the kernel with the same calls.
+    fn check_restored(&mut self) {
+        let mut keep = Vec::new();
+        for l in std::mem::take(&mut self.links) {
+            let mut ok = false;
+            if self.kernel.stat(stat::STATE, l.qso) & STATE_MASK >= 2 {
+                match self.kernel.frame_path(l.qso) {
+                    Some(fp) => {
+                        ok = fp.src == l.my_call && fp.path() == l.path;
+                        self.debug(format!(
+                            "FlexNet-QSO {} > {}, gespeichert {} > {}: {}",
+                            fp.src,
+                            fp.path(),
+                            l.my_call,
+                            l.path,
+                            if ok { "gleich" } else { "verschieden" }
+                        ));
+                    }
+                    None => self.debug("l2_get_f lieferte NIL."),
+                }
+            }
+            if ok {
+                keep.push(l);
+            } else {
+                self.event(HostmodeEvent::Disconnected {
+                    handle: l.qso,
+                    reason: Reason::LinkFailure,
+                    path: None,
+                });
+            }
+        }
+        self.links = keep;
+    }
+
+    /// State, received text and sending of every link.
+    fn poll_links(&mut self) {
+        let mut i = 0;
+        while i < self.links.len() {
+            let qso = self.links[i].qso;
+            let st = self.kernel.stat(stat::STATE, qso);
+            if self.links[i].connecting
+                && st & STATE_MASK >= 5
+                && let Some(fp) = self.kernel.frame_path(qso)
+            {
+                let l = &mut self.links[i];
+                l.connecting = false;
+                l.my_call = fp.src.clone();
+                l.path = fp.path();
+                self.event(HostmodeEvent::Connected { handle: qso, path: fp.path() });
+            }
+            if st & STATE_RX_TEXT != 0 {
+                for _ in 0..28 {
+                    let Some(data) = self.kernel.get_i(qso) else {
+                        break;
+                    };
+                    self.event(HostmodeEvent::Data { handle: qso, data });
+                    self.kernel.cmd(cmd::I_ACK, qso);
+                }
+            }
+            match st & STATE_MASK {
+                // the other station is not heard (any more)
+                0 => {
+                    self.links.remove(i);
+                    self.event(HostmodeEvent::Disconnected {
+                        handle: qso,
+                        reason: Reason::LinkFailure,
+                        path: None,
+                    });
+                    continue;
+                }
+                // busy, or the link was ended
+                1 => {
+                    let l = self.links.remove(i);
+                    self.event(HostmodeEvent::Disconnected {
+                        handle: qso,
+                        reason: if l.connecting { Reason::Busy } else { Reason::Normal },
+                        path: None,
+                    });
+                    continue;
+                }
+                _ => {}
+            }
+
+            let unack = self.kernel.stat(stat::UNACK, qso) as u8;
+            for _ in 0..14u8.saturating_sub(unack) {
+                let Some(data) = self.links[i].queue.front() else {
+                    break;
+                };
+                if !self.kernel.ialloc(qso, data.len()) {
+                    break;
+                }
+                let data = self.links[i].queue.pop_front().unwrap_or_default();
+                self.kernel.send_frame(qso, &data);
+            }
+
+            let state = (st & 0x3F) as u8;
+            let status = LinkStatus {
+                state,
+                ax25_state: state,
+                unack: self.kernel.stat(stat::UNACK, qso) as u8 as usize
+                    + self.links[i].queue.len(),
+                tries: u32::from(self.kernel.stat(stat::TRIES, qso) as u8),
+                max_frame: Some(u32::from(self.kernel.stat(stat::MAX_FRAME, qso) as u8)),
+                frack: Some(u32::from(self.kernel.stat(stat::FRACK, qso))),
+                // state 4: the disconnect is in progress
+                disconnecting: st & STATE_MASK == 4,
+            };
+            if self.links[i].status != Some(status) {
+                self.links[i].status = Some(status);
+                self.event(HostmodeEvent::LinkStatus { handle: qso, status });
+            }
+            i += 1;
+        }
+    }
+
+    /// SABMs to the own calls.
+    fn check_sabms(&mut self) {
+        for call in self.own_calls.clone() {
+            let qso = self.kernel.get_sabm(&call);
+            if qso == 0 || self.pending.contains(&qso) || self.link_index(qso).is_some() {
+                continue;
+            }
+            let Some(fp) = self.kernel.frame_path(qso) else {
+                continue;
+            };
+            self.pending.insert(qso);
+            self.event(HostmodeEvent::Incoming {
+                handle: qso,
+                path: fp.path(),
+                my_call: fp.src,
+                connect_text: true,
+            });
+        }
+    }
+
+    fn poll_monitor(&mut self, check: bool) {
+        if self.monitor & monitor::ENABLED == 0 {
+            return;
+        }
+        if check && !self.kernel.monitor_active() {
+            self.debug("Monitor verloren");
+            self.kernel.set_monitor(true);
+        }
+        while let Some(m) = self.kernel.next_monitor() {
+            if let Some(f) = monitor_frame(&m, self.monitor) {
+                self.event(HostmodeEvent::Monitor(f));
+            }
+        }
+    }
+
+    fn process_commands(&mut self) {
+        while let Ok(c) = self.commands.try_recv() {
+            self.handle(c);
+        }
+    }
+
+    fn link_index(&self, qso: u16) -> Option<usize> {
+        self.links.iter().position(|l| l.qso == qso)
+    }
+
+    fn handle(&mut self, c: HostmodeCommand) {
+        match c {
+            HostmodeCommand::Connect { request, port, path, my_calls, deadline } => {
+                let result = if Instant::now() > deadline {
+                    Err(ConnectError::Timeout)
+                } else {
+                    self.connect(port, &path, &my_calls)
+                };
+                self.event(HostmodeEvent::ConnectResult { request, result });
+            }
+            HostmodeCommand::Accept { handle } => {
+                if self.pending.remove(&handle) {
+                    let fp = self.kernel.frame_path(handle).unwrap_or_default();
+                    self.debug(format!("Verbindungswunsch von {} akzeptiert.", fp.dest));
+                    self.kernel.cmd(cmd::SABM_RESP, handle);
+                    self.kernel.cmd(cmd::PACK, handle);
+                    self.links.push(Link {
+                        qso: handle,
+                        my_call: fp.src.clone(),
+                        path: fp.path(),
+                        connecting: false,
+                        queue: VecDeque::new(),
+                        status: None,
+                    });
+                }
+            }
+            HostmodeCommand::Refuse { handle, how } => {
+                if self.pending.remove(&handle) {
+                    match how {
+                        Refusal::Busy { .. } => {
+                            self.debug("Verbindungswunsch abgelehnt.");
+                            self.kernel.cmd(cmd::SABM_DM, handle);
+                        }
+                        // not answered; the kernel may report it again
+                        Refusal::Ignore => self.debug("Verbindungswunsch ignoriert."),
+                    }
+                }
+            }
+            HostmodeCommand::Disconnect { handle, level } => {
+                // FlexNet reuses QSO numbers: never stop a QSO that is no longer this link's
+                let Some(i) = self.link_index(handle) else {
+                    return;
+                };
+                match level {
+                    DiscLevel::End => self.kernel.cmd(cmd::STOP_QSO, handle),
+                    DiscLevel::Cancel => self.kernel.cmd(cmd::CANCEL_QSO, handle),
+                    DiscLevel::Kill => {
+                        self.kernel.cmd(cmd::KILL_QSO, handle);
+                        self.links.remove(i);
+                        self.event(HostmodeEvent::Disconnected {
+                            handle,
+                            reason: Reason::Normal,
+                            path: None,
+                        });
+                    }
+                }
+            }
+            HostmodeCommand::Send { handle, data } => match self.link_index(handle) {
+                Some(i) => self.links[i].queue.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec)),
+                None => self.debug(format!("Daten für QSO {handle} ohne Verbindung")),
+            },
+            HostmodeCommand::SendUi { port, dest, my_call, text } => {
+                let dest = format!("{dest} {port}");
+                // a frame per 256 bytes (an empty text: one empty frame, as the AX.25 engine
+                // sends it)
+                let mut chunks: Vec<&[u8]> = text.chunks(MAX_INFO).collect();
+                if chunks.is_empty() {
+                    chunks.push(&[]);
+                }
+                for chunk in chunks {
+                    if !self.kernel.send_ui(&my_call, &dest, chunk) {
+                        self.debug("l2_send_ui fehlgeschlagen");
+                    }
+                }
+            }
+            HostmodeCommand::OwnCalls(calls) => self.own_calls = calls.concat(),
+            HostmodeCommand::Monitor(m) => {
+                if m != self.monitor {
+                    self.monitor = m;
+                    self.kernel.set_monitor(m & monitor::ENABLED != 0);
+                }
+            }
+            HostmodeCommand::InitCommands(_)
+            | HostmodeCommand::DeinitCommands(_)
+            | HostmodeCommand::PactorBreakIn { .. }
+            | HostmodeCommand::PactorChangeOver { .. } => {}
+        }
+    }
+
+    /// A connect: the own calls in turn until one has no link to the station.
+    fn connect(
+        &mut self,
+        port: i32,
+        path: &str,
+        my_calls: &[String],
+    ) -> Result<(u16, String), ConnectError> {
+        let path = connect_path(path, port);
+        for my_call in my_calls {
+            let (mut frame, fp) = self.kernel.build_frame(my_call, &path, port.clamp(0, 255) as u8);
+            self.debug(format!("MyCall: {my_call} Call: {}", fp.dest));
+            if *my_call == fp.dest {
+                continue;
+            }
+            let existing = self.kernel.qso_of(&mut frame);
+            let free = if existing == 0 {
+                self.debug("Kein QSO gefunden");
+                true
+            } else if self.kernel.stat(stat::STATE, existing) & STATE_MASK >= 2 {
+                self.debug("Bestehendes QSO gefunden (connected)");
+                false
+            } else {
+                self.debug("Bestehendes QSO gefunden (disconnected)");
+                true
+            };
+            if !free {
+                continue;
+            }
+            let qso = self.kernel.connect(&mut frame);
+            if qso == 0 {
+                return Err(ConnectError::DeviceError);
+            }
+            self.links.retain(|l| l.qso != qso);
+            self.links.push(Link {
+                qso,
+                my_call: my_call.clone(),
+                path: fp.path(),
+                connecting: true,
+                queue: VecDeque::new(),
+                status: None,
+            });
+            return Ok((qso, my_call.clone()));
+        }
+        self.debug("Keine freie SSID gefunden.");
+        Err(ConnectError::NoSsid)
+    }
+}
+
+/// A running FlexNet device.
+pub struct FlexnetDevice {
+    tx: Sender<HostmodeCommand>,
+    flags: Arc<StopFlags>,
+    thread: Option<JoinHandle<()>>,
+    limits: CloseLimits,
+}
+
+impl FlexnetDevice {
+    /// Loads the DLL (64-bit: through the helper `paxon-flexnet.exe`) and starts the kernel in
+    /// the device thread. It reports `Init`, then `Opened`, [`HostmodeEvent::Info`] and
+    /// `Ready`, or `Error` ("DLL nicht gefunden", the helper is missing, on other systems than
+    /// Windows "nicht verfügbar").
+    pub fn open(startup: Startup, sink: HostmodeSink) -> Self {
+        Self::open_kernel(load, startup, sink, Timing::default())
+    }
+
+    /// Starts the device thread on the kernel `load` gives (tests).
+    pub fn open_kernel<K: Kernel + 'static>(
+        load: impl FnOnce(&HostmodeSink) -> Result<K, LoadError> + Send + 'static,
+        startup: Startup,
+        sink: HostmodeSink,
+        timing: Timing,
+    ) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let flags = Arc::new(StopFlags::default());
+        let thread_flags = Arc::clone(&flags);
+        let thread = thread::Builder::new()
+            .name("flexnet".to_string())
+            .spawn(move || {
+                sink.status(DeviceStatus::Init, "Lade DLL...");
+                let sink = match load(&sink) {
+                    Ok(kernel) => {
+                        FlexHost::new(kernel, startup, sink, rx, thread_flags, timing).run()
+                    }
+                    Err(e) => {
+                        sink.status(DeviceStatus::Error, e.to_string());
+                        // restored links would stay in their channels
+                        for r in startup.restored {
+                            sink.send(HostmodeEvent::Disconnected {
+                                handle: r.handle,
+                                reason: Reason::LinkFailure,
+                                path: None,
+                            });
+                        }
+                        sink
+                    }
+                };
+                sink.device(DeviceEvent::Closed);
+            })
+            .expect("spawn FlexNet thread");
+        FlexnetDevice { tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+    }
+
+    /// How long [`LinkDevice::close`] waits for the device thread.
+    pub fn set_close_limits(&mut self, limits: CloseLimits) {
+        self.limits = limits;
+    }
+}
+
+impl LinkDevice for FlexnetDevice {
+    fn command(&self, command: HostmodeCommand) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.tx.send(command).is_ok()
+    }
+
+    /// A thread that does not end in time is left running; it skips the rest of its teardown.
+    fn close(&mut self, keep_links: bool) {
+        if let Some(t) = self.thread.take() {
+            self.flags.stop_and_join(t, keep_links, self.limits);
+        }
+    }
+}
+
+impl Drop for FlexnetDevice {
+    fn drop(&mut self) {
+        self.close(false);
+    }
+}
+
+/// A 32-bit Paxon loads the DLL itself.
+#[cfg(all(windows, target_pointer_width = "32"))]
+fn load(sink: &HostmodeSink) -> Result<flexnet_api::dll::Dll, LoadError> {
+    let d = flexnet_api::dll::Dll::load()?;
+    sink.status(DeviceStatus::Init, "ax_init...");
+    Ok(d.init()?)
+}
+
+/// A 64-bit Paxon cannot load the 32-bit DLL: the helper next to the program does.
+#[cfg(all(windows, not(target_pointer_width = "32")))]
+fn load(sink: &HostmodeSink) -> Result<ProxyKernel, LoadError> {
+    let exe = helper_path();
+    sink.status(DeviceStatus::Init, "Starte paxon-flexnet...");
+    sink.debug(format!("FlexNet-Hilfsprogramm: {}", exe.display()));
+    Ok(ProxyKernel::spawn(&exe, &[])?)
+}
+
+#[cfg(not(windows))]
+fn load(_sink: &HostmodeSink) -> Result<Unavailable, LoadError> {
+    Err(KernelError::Unavailable.into())
+}
+
+/// The kernel where there is none.
+#[cfg(not(windows))]
+pub enum Unavailable {}
+
+#[cfg(not(windows))]
+impl Kernel for Unavailable {
+    type Frame = ();
+    fn version(&mut self) -> String {
+        match *self {}
+    }
+    fn digi(&self) -> bool {
+        match *self {}
+    }
+    fn channels(&mut self) -> Vec<(u8, String)> {
+        match *self {}
+    }
+    fn cmd(&mut self, _: u8, _: u16) {
+        match *self {}
+    }
+    fn stat(&mut self, _: u8, _: u16) -> u16 {
+        match *self {}
+    }
+    fn frame_path(&mut self, _: u16) -> Option<FramePath> {
+        match *self {}
+    }
+    fn get_i(&mut self, _: u16) -> Option<Vec<u8>> {
+        match *self {}
+    }
+    fn ialloc(&mut self, _: u16, _: usize) -> bool {
+        match *self {}
+    }
+    fn send_frame(&mut self, _: u16, _: &[u8]) {
+        match *self {}
+    }
+    fn get_sabm(&mut self, _: &str) -> u16 {
+        match *self {}
+    }
+    fn send_ui(&mut self, _: &str, _: &str, _: &[u8]) -> bool {
+        match *self {}
+    }
+    fn build_frame(&mut self, _: &str, _: &str, _: u8) -> ((), FramePath) {
+        match *self {}
+    }
+    fn qso_of(&mut self, _: &mut ()) -> u16 {
+        match *self {}
+    }
+    fn connect(&mut self, _: &mut ()) -> u16 {
+        match *self {}
+    }
+    fn set_monitor(&mut self, _: bool) {
+        match *self {}
+    }
+    fn monitor_active(&mut self) -> bool {
+        match *self {}
+    }
+    fn next_monitor(&mut self) -> Option<KernelMonitor> {
+        match *self {}
+    }
+    fn exit(&mut self) {
+        match *self {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use super::*;
+    use crate::hostmode::RestoredLink;
+
+    #[test]
+    fn ports() {
+        let ch = vec![(0, "AFSK 1200".to_string()), (3, "FSK 9600".to_string())];
+        let p = radio_ports(false, &ch);
+        assert_eq!(p[1].handle, 3);
+        assert_eq!(p[1].id, "FLEX03");
+        assert_eq!(p[1].name, "FSK 9600");
+        assert_eq!(radio_ports(true, &ch)[0].id, "FLEXDIGI");
+    }
+
+    #[test]
+    fn paths() {
+        assert_eq!(connect_path("DB0ABC", 3), "DB0ABC 3");
+        assert_eq!(connect_path("DB0ABC DB0XYZ", 3), "DB0ABC 3 DB0XYZ");
+        assert_eq!(connect_path("DB0ABC DB0XYZ", 0), "DB0ABC DB0XYZ");
+        assert_eq!(connect_path("DB0ABC", 16), "DB0ABC");
+        let fp =
+            FramePath { src: "DL1XYZ".into(), dest: "DB0ABC".into(), digis: "3 DB0XYZ".into() };
+        assert_eq!(fp.path(), "DB0ABC 3 DB0XYZ");
+        let d = ["DB0AAA".to_string(), "DB0BBB".to_string()];
+        assert_eq!(monitor_digis(&d, 1), "DB0AAA* DB0BBB");
+        assert_eq!(monitor_digis(&d, 0), "DB0AAA DB0BBB");
+    }
+
+    #[test]
+    fn monitor_filter() {
+        let m = |t| KernelMonitor {
+            frame_type: t,
+            src: "DL1XYZ".into(),
+            dest: "CQ".into(),
+            text: b"hi".to_vec(),
+            tx: true,
+            ..Default::default()
+        };
+        let all = monitor::ENABLED | monitor::INFORMATION_CONTENT;
+        let ui = monitor_frame(&m(10), all).unwrap();
+        assert_eq!((ui.kind, ui.text.as_slice(), ui.sent), (FrameType::Ui, &b"hi"[..], true));
+        assert_eq!(monitor_frame(&m(1), all).unwrap().text, b"hi");
+        assert!(monitor_frame(&m(1), monitor::ENABLED).unwrap().text.is_empty());
+        assert!(monitor_frame(&m(2), all).unwrap().text.is_empty());
+        assert!(monitor_frame(&m(2), monitor::UNPROTO).is_none());
+        assert!(monitor_frame(&m(10), monitor::STATUS).is_none());
+        assert!(monitor_frame(&m(11), all).is_none());
+    }
+
+    /// A kernel in memory.
+    #[derive(Default)]
+    struct State {
+        states: HashMap<u16, u16>,
+        paths: HashMap<u16, FramePath>,
+        rx: HashMap<u16, VecDeque<Vec<u8>>>,
+        sabm: HashMap<String, u16>,
+        cmds: Vec<(u8, u16)>,
+        sent: Vec<(u16, Vec<u8>)>,
+        ui: Vec<(String, String, Vec<u8>)>,
+        next_qso: u16,
+        monitor: VecDeque<KernelMonitor>,
+        exited: bool,
+    }
+
+    #[derive(Clone, Default)]
+    struct FakeKernel(Rc<RefCell<State>>);
+
+    impl Kernel for FakeKernel {
+        type Frame = FramePath;
+        fn version(&mut self) -> String {
+            "3.3h".into()
+        }
+        fn digi(&self) -> bool {
+            false
+        }
+        fn channels(&mut self) -> Vec<(u8, String)> {
+            vec![(0, "AFSK".into())]
+        }
+        fn cmd(&mut self, func: u8, qso: u16) {
+            let mut s = self.0.borrow_mut();
+            s.cmds.push((func, qso));
+            if func == cmd::SABM_RESP {
+                s.states.insert(qso, 5);
+            }
+            if func == cmd::SABM_RESP || func == cmd::SABM_DM {
+                s.sabm.retain(|_, q| *q != qso);
+            }
+        }
+        fn stat(&mut self, func: u8, qso: u16) -> u16 {
+            let s = self.0.borrow();
+            match func {
+                stat::STATE => {
+                    let st = s.states.get(&qso).copied().unwrap_or(0);
+                    let rx = s.rx.get(&qso).is_some_and(|q| !q.is_empty());
+                    st | if rx { STATE_RX_TEXT } else { 0 }
+                }
+                stat::MAX_FRAME => 7,
+                stat::FRACK => 3,
+                _ => 0,
+            }
+        }
+        fn frame_path(&mut self, qso: u16) -> Option<FramePath> {
+            self.0.borrow().paths.get(&qso).cloned()
+        }
+        fn get_i(&mut self, qso: u16) -> Option<Vec<u8>> {
+            self.0.borrow_mut().rx.get_mut(&qso)?.pop_front()
+        }
+        fn ialloc(&mut self, _qso: u16, _len: usize) -> bool {
+            true
+        }
+        fn send_frame(&mut self, qso: u16, data: &[u8]) {
+            self.0.borrow_mut().sent.push((qso, data.to_vec()));
+        }
+        fn get_sabm(&mut self, call: &str) -> u16 {
+            self.0.borrow().sabm.get(call).copied().unwrap_or(0)
+        }
+        fn send_ui(&mut self, src: &str, dest: &str, text: &[u8]) -> bool {
+            self.0.borrow_mut().ui.push((src.into(), dest.into(), text.to_vec()));
+            true
+        }
+        fn build_frame(&mut self, src: &str, path: &str, _port: u8) -> (FramePath, FramePath) {
+            let (dest, digis) = path.split_once(' ').unwrap_or((path, ""));
+            let fp = FramePath { src: src.into(), dest: dest.into(), digis: digis.into() };
+            (fp.clone(), fp)
+        }
+        fn qso_of(&mut self, f: &mut FramePath) -> u16 {
+            let s = self.0.borrow();
+            s.paths
+                .iter()
+                .find(|(q, p)| **p == *f && s.states.get(q).is_some_and(|&st| st >= 2))
+                .map_or(0, |(q, _)| *q)
+        }
+        fn connect(&mut self, f: &mut FramePath) -> u16 {
+            let mut s = self.0.borrow_mut();
+            s.next_qso += 1;
+            let q = s.next_qso;
+            s.paths.insert(q, f.clone());
+            s.states.insert(q, 2);
+            q
+        }
+        fn set_monitor(&mut self, _on: bool) {}
+        fn monitor_active(&mut self) -> bool {
+            true
+        }
+        fn next_monitor(&mut self) -> Option<KernelMonitor> {
+            self.0.borrow_mut().monitor.pop_front()
+        }
+        fn exit(&mut self) {
+            self.0.borrow_mut().exited = true;
+        }
+    }
+
+    /// Runs the host in this thread with the given commands; a command `None` lets the
+    /// kernel change (`step`) and polls a few rounds.
+    fn run(
+        kernel: FakeKernel,
+        startup: Startup,
+        script: Vec<Option<HostmodeCommand>>,
+        step: impl Fn(usize, &mut State),
+    ) -> Vec<HostmodeEvent> {
+        let (ctx, crx) = mpsc::channel();
+        let (etx, erx) = mpsc::channel();
+        let flags = Arc::new(StopFlags::default());
+        let mut host = FlexHost::new(
+            kernel.clone(),
+            startup,
+            HostmodeSink::new(move |e| etx.send(e).is_ok()),
+            crx,
+            Arc::clone(&flags),
+            Timing { poll: Duration::ZERO },
+        );
+        host.version = host.kernel.version();
+        host.check_restored();
+        for (n, s) in script.into_iter().enumerate() {
+            match s {
+                Some(c) => {
+                    ctx.send(c).unwrap();
+                    host.process_commands();
+                }
+                None => step(n, &mut kernel.0.borrow_mut()),
+            }
+            for count in 0..8 {
+                host.poll_links();
+                if count == 0 {
+                    host.check_sabms();
+                    host.poll_monitor(false);
+                }
+            }
+        }
+        drop(host);
+        erx.try_iter().collect()
+    }
+
+    fn startup() -> Startup {
+        Startup {
+            monitor: monitor::ENABLED,
+            own_calls: vec![vec!["DL1XYZ".into(), "DL1XYZ-1".into()]],
+            restored: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn outgoing_link() {
+        let k = FakeKernel::default();
+        let connect = HostmodeCommand::Connect {
+            request: 9,
+            port: 2,
+            path: "DB0ABC".into(),
+            my_calls: vec!["DL1XYZ".into(), "DL1XYZ-1".into()],
+            deadline: Instant::now() + Duration::from_secs(8),
+        };
+        let script = vec![
+            Some(connect.clone()),
+            // the station answers and sends
+            None,
+            Some(HostmodeCommand::Send { handle: 1, data: vec![1; 300] }),
+            // a second connect to the same station takes the next own call
+            Some(connect),
+            None,
+        ];
+        let events = run(k.clone(), startup(), script, |n, s| match n {
+            1 => {
+                s.states.insert(1, 5);
+                s.rx.insert(1, VecDeque::from([b"hello".to_vec()]));
+            }
+            _ => {
+                s.states.insert(1, 1);
+            }
+        });
+        let results: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                HostmodeEvent::ConnectResult { request: 9, result } => Some(result.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(results, [Ok((1, "DL1XYZ".into())), Ok((2, "DL1XYZ-1".into()))]);
+        assert!(events.contains(&HostmodeEvent::Connected { handle: 1, path: "DB0ABC 2".into() }));
+        assert!(events.contains(&HostmodeEvent::Data { handle: 1, data: b"hello".to_vec() }));
+        assert!(events.contains(&HostmodeEvent::Disconnected {
+            handle: 1,
+            reason: Reason::Normal,
+            path: None
+        }));
+        let s = k.0.borrow();
+        let sent: Vec<usize> = s.sent.iter().map(|(_, d)| d.len()).collect();
+        assert_eq!(sent, [256, 44]);
+        assert!(s.cmds.contains(&(cmd::I_ACK, 1)));
+    }
+
+    #[test]
+    fn disconnect_in_progress_reported() {
+        let k = FakeKernel::default();
+        {
+            let mut s = k.0.borrow_mut();
+            s.states.insert(3, 5);
+            s.paths.insert(
+                3,
+                FramePath { src: "DL1XYZ".into(), dest: "DB0ABC".into(), digis: String::new() },
+            );
+        }
+        let mut st = startup();
+        st.restored =
+            vec![RestoredLink { handle: 3, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+        let events = run(k, st, vec![None, None], |n, s| {
+            s.states.insert(3, if n == 0 { 4 } else { 1 });
+        });
+        let disc: Vec<(u8, bool)> = events
+            .iter()
+            .filter_map(|e| match e {
+                HostmodeEvent::LinkStatus { handle: 3, status } => {
+                    Some((status.state, status.disconnecting))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(disc, [(4, true)]);
+        assert!(events.contains(&HostmodeEvent::Disconnected {
+            handle: 3,
+            reason: Reason::Normal,
+            path: None
+        }));
+    }
+
+    #[test]
+    fn long_ui_text_in_frames_of_256() {
+        let k = FakeKernel::default();
+        let ui = HostmodeCommand::SendUi {
+            port: 1,
+            dest: "CQ".into(),
+            my_call: "DL1XYZ".into(),
+            text: vec![b'x'; 600],
+        };
+        run(k.clone(), startup(), vec![Some(ui)], |_, _| {});
+        let s = k.0.borrow();
+        let sizes: Vec<usize> = s.ui.iter().map(|(_, _, t)| t.len()).collect();
+        assert_eq!(sizes, [256, 256, 88]);
+        assert!(s.ui.iter().all(|(src, dest, _)| src == "DL1XYZ" && dest == "CQ 1"));
+    }
+
+    #[test]
+    fn incoming_and_monitor() {
+        let k = FakeKernel::default();
+        {
+            let mut s = k.0.borrow_mut();
+            s.sabm.insert("DL1XYZ-1".into(), 7);
+            s.paths.insert(
+                7,
+                FramePath { src: "DL1XYZ-1".into(), dest: "DB0ABC".into(), digis: String::new() },
+            );
+            s.monitor.push_back(KernelMonitor {
+                frame_type: 10,
+                src: "DL1XYZ".into(),
+                dest: "CQ".into(),
+                text: b"cq".to_vec(),
+                ..Default::default()
+            });
+        }
+        let script = vec![
+            None,
+            Some(HostmodeCommand::Accept { handle: 7 }),
+            Some(HostmodeCommand::Disconnect { handle: 7, level: DiscLevel::Kill }),
+        ];
+        let events = run(k.clone(), startup(), script, |_, _| {});
+        let incoming: Vec<_> =
+            events.iter().filter(|e| matches!(e, HostmodeEvent::Incoming { .. })).collect();
+        // reported once while waiting for the answer
+        assert_eq!(
+            incoming,
+            [&HostmodeEvent::Incoming {
+                handle: 7,
+                path: "DB0ABC".into(),
+                my_call: "DL1XYZ-1".into(),
+                connect_text: true
+            }]
+        );
+        assert!(events.iter().any(|e| matches!(e, HostmodeEvent::Monitor(m) if m.text == b"cq")));
+        assert!(events.contains(&HostmodeEvent::Disconnected {
+            handle: 7,
+            reason: Reason::Normal,
+            path: None
+        }));
+        let s = k.0.borrow();
+        assert!(s.cmds.contains(&(cmd::SABM_RESP, 7)));
+        assert!(s.cmds.contains(&(cmd::KILL_QSO, 7)));
+    }
+
+    #[test]
+    fn restored_checked() {
+        let k = FakeKernel::default();
+        {
+            let mut s = k.0.borrow_mut();
+            s.states.insert(3, 5);
+            s.paths.insert(
+                3,
+                FramePath { src: "DL1XYZ".into(), dest: "DB0ABC".into(), digis: "1".into() },
+            );
+        }
+        let mut st = startup();
+        st.restored = vec![
+            RestoredLink { handle: 3, path: "DB0ABC 1".into(), my_call: "DL1XYZ".into() },
+            RestoredLink { handle: 4, path: "DB0XYZ".into(), my_call: "DL1XYZ".into() },
+        ];
+        let events = run(k, st, vec![None], |_, _| {});
+        let gone: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                HostmodeEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(gone, [(4, Reason::LinkFailure)]);
+    }
+
+    #[test]
+    fn device_thread_ends() {
+        let (tx, rx) = mpsc::channel();
+        let mut d = FlexnetDevice::open_kernel(
+            |_| Ok(SendKernel),
+            startup(),
+            HostmodeSink::new(move |e| tx.send(e).is_ok()),
+            Timing::default(),
+        );
+        // wait for Ready
+        loop {
+            if let HostmodeEvent::Device(DeviceEvent::Status {
+                status: DeviceStatus::Ready, ..
+            }) = rx.recv_timeout(Duration::from_secs(5)).unwrap()
+            {
+                break;
+            }
+        }
+        d.close(true);
+        let last = rx.try_iter().last();
+        assert_eq!(last, Some(HostmodeEvent::Device(DeviceEvent::Closed)));
+    }
+
+    #[test]
+    fn real_open_reports() {
+        let (tx, rx) = mpsc::channel();
+        let mut d = FlexnetDevice::open(startup(), HostmodeSink::new(move |e| tx.send(e).is_ok()));
+        // without FlexNet installed: an error, then the end
+        let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(
+            first,
+            HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, .. })
+        ));
+        d.close(false);
+    }
+
+    /// A kernel without links that can move to the device thread.
+    struct SendKernel;
+
+    impl Kernel for SendKernel {
+        type Frame = ();
+        fn version(&mut self) -> String {
+            "x".into()
+        }
+        fn digi(&self) -> bool {
+            true
+        }
+        fn channels(&mut self) -> Vec<(u8, String)> {
+            Vec::new()
+        }
+        fn cmd(&mut self, _: u8, _: u16) {}
+        fn stat(&mut self, _: u8, _: u16) -> u16 {
+            0
+        }
+        fn frame_path(&mut self, _: u16) -> Option<FramePath> {
+            None
+        }
+        fn get_i(&mut self, _: u16) -> Option<Vec<u8>> {
+            None
+        }
+        fn ialloc(&mut self, _: u16, _: usize) -> bool {
+            false
+        }
+        fn send_frame(&mut self, _: u16, _: &[u8]) {}
+        fn get_sabm(&mut self, _: &str) -> u16 {
+            0
+        }
+        fn send_ui(&mut self, _: &str, _: &str, _: &[u8]) -> bool {
+            false
+        }
+        fn build_frame(&mut self, _: &str, _: &str, _: u8) -> ((), FramePath) {
+            ((), FramePath::default())
+        }
+        fn qso_of(&mut self, _: &mut ()) -> u16 {
+            0
+        }
+        fn connect(&mut self, _: &mut ()) -> u16 {
+            0
+        }
+        fn set_monitor(&mut self, _: bool) {}
+        fn monitor_active(&mut self) -> bool {
+            false
+        }
+        fn next_monitor(&mut self) -> Option<KernelMonitor> {
+            None
+        }
+        fn exit(&mut self) {}
+    }
+}

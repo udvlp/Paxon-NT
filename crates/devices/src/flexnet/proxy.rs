@@ -1,0 +1,472 @@
+//! The FlexNet kernel in the helper process `paxon-flexnet` (a 64-bit Paxon cannot load the
+//! 32-bit `flxapi32.dll`). Every [`Kernel`] call becomes one request on the helper's stdin and
+//! one response on its stdout (`flexnet_api::proto`); the poll loop drives the timing.
+//!
+//! When the helper dies, hangs or answers nonsense, the kernel is lost: [`Kernel::failure`]
+//! names the reason, the poll loop puts the device into the error state and fails the links.
+
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use flexnet_api::proto::{
+    DecodeError, PROTOCOL_VERSION, Request, Response, read_message, write_message,
+};
+use flexnet_api::{FramePath, Kernel, KernelMonitor};
+
+/// Environment variable naming the helper (instead of the one next to the program).
+pub const HELPER_ENV: &str = "PAXON_FLEXNET_HELPER";
+/// File name of the helper.
+pub const HELPER_NAME: &str = if cfg!(windows) { "paxon-flexnet.exe" } else { "paxon-flexnet" };
+/// Longest wait for the handshake (the helper loads the DLL and starts the kernel).
+const HELLO_TIMEOUT: Duration = Duration::from_secs(20);
+/// Longest wait for the answer to a kernel call.
+const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long the helper may take to end after its stdin closed.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The helper: [`HELPER_ENV`] if set, else `paxon-flexnet.exe` next to the running program.
+pub fn helper_path() -> PathBuf {
+    if let Some(p) = std::env::var_os(HELPER_ENV).filter(|p| !p.is_empty()) {
+        return PathBuf::from(p);
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join(HELPER_NAME)))
+        .unwrap_or_else(|| PathBuf::from(HELPER_NAME))
+}
+
+/// A frame built in the helper, known by its id there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProxyFrame(u32);
+
+/// The kernel behind the pipe of a running helper.
+pub struct ProxyKernel {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    /// Messages from the helper's stdout, read by a thread of their own so that a hanging
+    /// helper cannot block the device thread.
+    responses: Receiver<io::Result<Vec<u8>>>,
+    timeout: Duration,
+    digi: bool,
+    failed: Option<HelperError>,
+}
+
+/// Why the helper gives no kernel, or why the kernel behind it is lost.
+#[derive(Debug)]
+pub enum HelperError {
+    /// The helper program does not exist.
+    NotFound { exe: PathBuf, source: io::Error },
+    /// The helper could not be started.
+    Start(io::Error),
+    /// The thread that reads the helper's answers could not be started.
+    Thread(io::Error),
+    /// The helper speaks another protocol version.
+    Version(u32),
+    /// The helper has no kernel; the reason it gives ("DLL nicht gefunden").
+    Kernel(String),
+    /// The helper could not read a request; its message.
+    Refused(String),
+    /// An answer that cannot be decoded.
+    Decode(DecodeError),
+    /// An answer of the wrong kind.
+    Unexpected(Box<Response>),
+    /// The helper has ended unasked.
+    Crashed(ExitStatus),
+    /// No answer in time.
+    NoAnswer,
+}
+
+impl fmt::Display for HelperError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const HELPER: &str = "FlexNet-Hilfsprogramm";
+        match self {
+            HelperError::NotFound { exe, .. } => {
+                write!(f, "{HELPER} nicht gefunden: {}", exe.display())
+            }
+            HelperError::Start(e) => write!(f, "{HELPER} nicht startbar: {e}"),
+            HelperError::Thread(e) => write!(f, "{e}"),
+            HelperError::Version(v) => {
+                write!(f, "{HELPER} passt nicht zu Paxon (Protokoll {v} statt {PROTOCOL_VERSION})")
+            }
+            HelperError::Kernel(reason) => f.write_str(reason),
+            HelperError::Refused(e) => write!(f, "{HELPER}: {e}"),
+            HelperError::Decode(e) => write!(f, "{HELPER}: {e}"),
+            HelperError::Unexpected(r) => write!(f, "{HELPER}: unerwartete Antwort {r:?}"),
+            HelperError::Crashed(status) => match status.code() {
+                // Windows exception codes (0xC0000005) read better in hex
+                Some(c) if !(0..=255).contains(&c) => {
+                    write!(f, "{HELPER} abgestürzt (Exitcode {:#010X})", c as u32)
+                }
+                Some(c) => write!(f, "{HELPER} abgestürzt (Exitcode {c})"),
+                None => write!(f, "{HELPER} abgestürzt ({status})"),
+            },
+            HelperError::NoAnswer => write!(f, "{HELPER} antwortet nicht"),
+        }
+    }
+}
+
+impl std::error::Error for HelperError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            HelperError::NotFound { source: e, .. }
+            | HelperError::Start(e)
+            | HelperError::Thread(e) => Some(e),
+            HelperError::Decode(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+/// What broke the pipe.
+enum Loss {
+    /// Write or read failed: the helper has ended.
+    Pipe,
+    Timeout,
+    /// The helper answered something it should not have.
+    Protocol(HelperError),
+}
+
+impl ProxyKernel {
+    /// Starts the helper `exe` with `args` and does the handshake; the error becomes the
+    /// device error (helper missing, "DLL nicht gefunden", …).
+    pub fn spawn(exe: &Path, args: &[&str]) -> Result<ProxyKernel, HelperError> {
+        let mut cmd = Command::new(exe);
+        cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = cmd.spawn().map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                HelperError::NotFound { exe: exe.to_path_buf(), source: e }
+            } else {
+                HelperError::Start(e)
+            }
+        })?;
+        let stdin = child.stdin.take();
+        let mut stdout = child.stdout.take().expect("piped stdout");
+        let (tx, responses) = mpsc::channel();
+        thread::Builder::new()
+            .name("flexnet-pipe".to_string())
+            .spawn(move || {
+                loop {
+                    let m = match read_message(&mut stdout) {
+                        Ok(Some(b)) => Ok(b),
+                        Ok(None) => Err(io::ErrorKind::UnexpectedEof.into()),
+                        Err(e) => Err(e),
+                    };
+                    let end = m.is_err();
+                    if tx.send(m).is_err() || end {
+                        break;
+                    }
+                }
+            })
+            .map_err(HelperError::Thread)?;
+        let mut k = ProxyKernel {
+            child,
+            stdin,
+            responses,
+            timeout: HELLO_TIMEOUT,
+            digi: false,
+            failed: None,
+        };
+        let hello = k.request(Request::Hello { version: PROTOCOL_VERSION });
+        k.timeout = CALL_TIMEOUT;
+        match hello {
+            Some(Response::Hello { version: PROTOCOL_VERSION, kernel }) => {
+                k.digi = kernel.map_err(HelperError::Kernel)?;
+                Ok(k)
+            }
+            Some(Response::Hello { version, .. }) => Err(HelperError::Version(version)),
+            Some(other) => Err(HelperError::Unexpected(Box::new(other))),
+            None => Err(k.failed.take().unwrap_or(HelperError::NoAnswer)),
+        }
+    }
+
+    /// One call; None when the kernel is (now) lost.
+    fn request(&mut self, r: Request) -> Option<Response> {
+        if self.failed.is_some() {
+            return None;
+        }
+        let Some(stdin) = self.stdin.as_mut() else {
+            self.lose(Loss::Pipe);
+            return None;
+        };
+        if write_message(stdin, &r.encode()).is_err() {
+            self.lose(Loss::Pipe);
+            return None;
+        }
+        match self.responses.recv_timeout(self.timeout) {
+            Ok(Ok(body)) => match Response::decode(&body) {
+                Ok(Response::Error(e)) => {
+                    self.lose(Loss::Protocol(HelperError::Refused(e)));
+                    None
+                }
+                Ok(resp) => Some(resp),
+                Err(e) => {
+                    self.lose(Loss::Protocol(HelperError::Decode(e)));
+                    None
+                }
+            },
+            Ok(Err(_)) | Err(RecvTimeoutError::Disconnected) => {
+                self.lose(Loss::Pipe);
+                None
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                self.lose(Loss::Timeout);
+                None
+            }
+        }
+    }
+
+    /// A call whose answer `f` takes apart; another kind of answer loses the kernel.
+    fn call<T: Default>(
+        &mut self,
+        r: Request,
+        f: impl FnOnce(Response) -> Result<T, Response>,
+    ) -> T {
+        match self.request(r).map(f) {
+            Some(Ok(v)) => v,
+            Some(Err(other)) => {
+                self.lose(Loss::Protocol(HelperError::Unexpected(Box::new(other))));
+                T::default()
+            }
+            None => T::default(),
+        }
+    }
+
+    fn unit(&mut self, r: Request) {
+        self.call(r, |a| match a {
+            Response::Unit => Ok(()),
+            a => Err(a),
+        })
+    }
+
+    fn flag(&mut self, r: Request) -> bool {
+        self.call(r, |a| match a {
+            Response::Bool(v) => Ok(v),
+            a => Err(a),
+        })
+    }
+
+    fn number(&mut self, r: Request) -> u16 {
+        self.call(r, |a| match a {
+            Response::U16(v) => Ok(v),
+            a => Err(a),
+        })
+    }
+
+    /// The kernel is lost: the helper is ended and the reason kept for [`Kernel::failure`].
+    fn lose(&mut self, loss: Loss) {
+        // closing stdin ends a helper that still runs
+        self.stdin = None;
+        let error = match loss {
+            Loss::Pipe => match self.wait(Duration::from_secs(1)) {
+                Some(status) => HelperError::Crashed(status),
+                None => {
+                    self.kill();
+                    HelperError::NoAnswer
+                }
+            },
+            Loss::Timeout => {
+                self.kill();
+                HelperError::NoAnswer
+            }
+            Loss::Protocol(e) => {
+                self.kill();
+                e
+            }
+        };
+        self.failed = Some(error);
+    }
+
+    /// Waits up to `limit` for the helper to end.
+    fn wait(&mut self, limit: Duration) -> Option<ExitStatus> {
+        let end = Instant::now() + limit;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(s)) => return Some(s),
+                Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
+                _ => return None,
+            }
+        }
+    }
+
+    fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for ProxyKernel {
+    fn drop(&mut self) {
+        // the helper ends when its stdin closes
+        self.stdin = None;
+        if self.wait(EXIT_TIMEOUT).is_none() {
+            self.kill();
+        }
+    }
+}
+
+impl Kernel for ProxyKernel {
+    type Frame = ProxyFrame;
+
+    fn version(&mut self) -> String {
+        self.call(Request::Version, |a| match a {
+            Response::Text(s) => Ok(s),
+            a => Err(a),
+        })
+    }
+
+    fn digi(&self) -> bool {
+        self.digi
+    }
+
+    fn channels(&mut self) -> Vec<(u8, String)> {
+        self.call(Request::Channels, |a| match a {
+            Response::Channels(v) => Ok(v),
+            a => Err(a),
+        })
+    }
+
+    fn cmd(&mut self, func: u8, qso: u16) {
+        self.unit(Request::Cmd { func, qso })
+    }
+
+    fn stat(&mut self, func: u8, qso: u16) -> u16 {
+        self.number(Request::Stat { func, qso })
+    }
+
+    fn frame_path(&mut self, qso: u16) -> Option<FramePath> {
+        self.call(Request::FramePath { qso }, |a| match a {
+            Response::Path(p) => Ok(p),
+            a => Err(a),
+        })
+    }
+
+    fn get_i(&mut self, qso: u16) -> Option<Vec<u8>> {
+        self.call(Request::GetI { qso }, |a| match a {
+            Response::Data(d) => Ok(d),
+            a => Err(a),
+        })
+    }
+
+    fn ialloc(&mut self, qso: u16, len: usize) -> bool {
+        let len = u32::try_from(len).unwrap_or(u32::MAX);
+        self.flag(Request::Ialloc { qso, len })
+    }
+
+    fn send_frame(&mut self, qso: u16, data: &[u8]) {
+        self.unit(Request::SendFrame { qso, data: data.to_vec() })
+    }
+
+    fn get_sabm(&mut self, call: &str) -> u16 {
+        self.number(Request::GetSabm { call: call.to_string() })
+    }
+
+    fn send_ui(&mut self, src: &str, dest: &str, text: &[u8]) -> bool {
+        self.flag(Request::SendUi {
+            src: src.to_string(),
+            dest: dest.to_string(),
+            text: text.to_vec(),
+        })
+    }
+
+    fn build_frame(&mut self, src: &str, path: &str, port: u8) -> (ProxyFrame, FramePath) {
+        let r = Request::BuildFrame { src: src.to_string(), path: path.to_string(), port };
+        // a lost kernel gives frame 0, which the helper never hands out
+        let (id, path) = self.call(r, |a| match a {
+            Response::Frame { id, path } => Ok((id, path)),
+            a => Err(a),
+        });
+        (ProxyFrame(id), path)
+    }
+
+    fn qso_of(&mut self, frame: &mut ProxyFrame) -> u16 {
+        self.number(Request::QsoOf { frame: frame.0 })
+    }
+
+    fn connect(&mut self, frame: &mut ProxyFrame) -> u16 {
+        self.number(Request::Connect { frame: frame.0 })
+    }
+
+    fn set_monitor(&mut self, on: bool) {
+        self.unit(Request::SetMonitor { on })
+    }
+
+    fn monitor_active(&mut self) -> bool {
+        self.flag(Request::MonitorActive)
+    }
+
+    fn next_monitor(&mut self) -> Option<KernelMonitor> {
+        self.call(Request::NextMonitor, |a| match a {
+            Response::Monitor(m) => Ok(m),
+            a => Err(a),
+        })
+    }
+
+    fn exit(&mut self) {
+        self.unit(Request::Exit)
+    }
+
+    fn failure(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.failed.as_ref().map(|e| e as _)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_helper() {
+        let p = Path::new("does-not-exist").join(HELPER_NAME);
+        let e = ProxyKernel::spawn(&p, &[]).err().unwrap();
+        assert!(matches!(e, HelperError::NotFound { .. }), "{e:?}");
+        assert!(e.to_string().starts_with("FlexNet-Hilfsprogramm nicht gefunden"), "{e}");
+    }
+
+    #[test]
+    fn default_path_is_next_to_the_program() {
+        if std::env::var_os(HELPER_ENV).is_none() {
+            let p = helper_path();
+            assert_eq!(p.file_name().unwrap(), HELPER_NAME);
+            assert_eq!(p.parent(), std::env::current_exe().unwrap().parent());
+        }
+    }
+
+    fn crashed(status: ExitStatus) -> String {
+        HelperError::Crashed(status).to_string()
+    }
+
+    #[test]
+    fn exit_codes() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::ExitStatusExt;
+            assert_eq!(
+                crashed(ExitStatus::from_raw(0xC000_0005)),
+                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 0xC0000005)"
+            );
+            assert_eq!(
+                crashed(ExitStatus::from_raw(3)),
+                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(
+                crashed(ExitStatus::from_raw(3 << 8)),
+                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"
+            );
+        }
+    }
+}

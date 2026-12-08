@@ -1,0 +1,622 @@
+//! Tests of the console: font sizes, painting, scrolling, selecting with the mouse and the
+//! keyboard, the caret, line headers, hints, the gutter, saving and loading. `fonts` serves
+//! the tests of other controls too.
+
+use super::*;
+use crate::font::Fonts;
+
+/// Fonts with Paxon.fon of the repository (`resources/fonts`).
+pub(crate) fn fonts() -> Option<Fonts> {
+    let fon =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
+    Some(Fonts::new(Some(&fon), &[]))
+}
+
+/// Every size of the console font has the cell and line of the embedded
+/// bitmaps of Paxon.ttf (EBLC: ascender and descender of each strike).
+#[test]
+fn console_font_sizes() {
+    let Some(fonts) = fonts() else { return };
+    let r = Rect::new(0, 0, 400, 300);
+    // name, Font.Height, cell width, cell height, line height, space above the cell
+    for (name, height, cw, h, line, above) in [
+        ("Paxon Small", -9, 8, 9, 11, 1),
+        ("Paxon", -12, 8, 12, 14, 1),
+        ("Paxon", -15, 10, 15, 18, 1),
+        ("Paxon", -18, 12, 18, 22, 2),
+        ("Paxon", -24, 16, 24, 28, 2),
+        ("Paxon", -30, 20, 30, 36, 3),
+        ("Paxon", -36, 24, 36, 42, 3),
+    ] {
+        let face = fonts.face(name, height, false);
+        let v = View::new(r, &face);
+        assert_eq!((v.cw, face.height(), v.ch, face.leading().0), (cw, h, line, above), "{height}");
+        // the glyphs fill their cell: "_" in the last row but one or so, "M" from near the top
+        let mut b = Bitmap::new(cw as u32, h as u32, Rgb::hex(0xFFFFFF));
+        face.draw(&mut b, 0, 0, "M", Rgb::hex(0));
+        let rows: Vec<i32> =
+            (0..h).filter(|&y| (0..cw).any(|x| b.get(x, y) == Some(Rgb::hex(0)))).collect();
+        assert!(rows.len() as i32 >= h * 2 / 3, "{height}: {rows:?}");
+    }
+}
+
+/// At drawing scale 2 a line of the console font looks like the font of twice the size
+/// (the strike GDI scaling takes), not like the font of the size enlarged.
+#[test]
+fn console_font_at_drawing_scale() {
+    let Some(fonts) = fonts() else { return };
+    let r = Rect::new(0, 0, 200, 40);
+    let text = "ABC gjq 019";
+    let line = |b: &mut Bitmap, face: &Face| {
+        face.draw(b, 0, face.leading().0, text, Rgb::hex(0));
+    };
+    for (name, height) in [("Paxon", -15), ("Paxon", -18), ("Paxon Small", -9)] {
+        fonts.set_scale(1);
+        let twice = fonts.face(name, height * 2, false);
+        let expected = render(Rect::new(0, 0, 400, 80), 1, |b| line(b, &twice));
+        fonts.set_scale(2);
+        let face = fonts.face(name, height, false);
+        let got = render(r, 2, |b| line(b, &face));
+        assert!(got.pixels() == expected.pixels(), "{name} {height}");
+    }
+    fonts.set_scale(1);
+}
+
+/// The painting before scrollback and selection existed (commit b2f9ef9), for comparison.
+fn old_paint(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: Rgb) {
+    const THUMB: Rgb = Rgb::hex(0x858585);
+    const THUMB_END: Rgb = Rgb::hex(0x929292);
+    let (above, below) = face.leading();
+    let (cw, ch) = (face.text_width("M").max(1), face.height().max(1) + above + below);
+    let client_rows = (r.h / ch).max(1) as usize;
+    let scrolls = buf.rows > client_rows;
+    let text_w = if scrolls { r.w - SCROLLBAR } else { r.w };
+    let origin = buf.rows.saturating_sub(client_rows);
+    let gutter = weighted(color::BTN_HIGHLIGHT, 0.8, color::BTN_FACE);
+    let gutter_line = weighted(color::BTN_SHADOW, 0.6, color::BTN_FACE);
+    bmp.with_clip(Rect::new(r.x, r.y, text_w, r.h), |b| {
+        b.fill_rect(Rect::new(0, 0, text_w, r.h), bg);
+        b.fill_rect(Rect::new(0, 0, GUTTER - 2, r.h), gutter);
+        b.vline(GUTTER - 2, 0, r.h, gutter_line);
+        let visible = (r.h + ch - 1) / ch;
+        for j in 0..visible {
+            let Some(line) = buf.lines.get(origin + j as usize) else { break };
+            let y = j * ch + above;
+            for (k, &(c, colour)) in line.iter().enumerate() {
+                let mut s = [0u8; 4];
+                face.draw(
+                    b,
+                    GUTTER + k as i32 * cw,
+                    y,
+                    c.encode_utf8(&mut s),
+                    PALETTE[colour as usize & 15],
+                );
+            }
+        }
+        let row = (buf.rows - 1 - origin) as i32;
+        let cx = buf.cursor_x as i32;
+        b.fill_rect(
+            Rect::new(cx * cw + 1 + GUTTER, (row + 1) * ch - 4, cw - 1, 2),
+            Rgb::hex(0x808080),
+        );
+    });
+    if scrolls {
+        let sb = Rect::new(r.x + text_w, r.y, SCROLLBAR, r.h);
+        bmp.fill_rect(sb, color::BTN_FACE);
+        let (range, page, pos) = (buf.rows, client_rows, origin);
+        let arrow = 17;
+        let track = (sb.h - 2 * arrow).max(0) as f32;
+        let len = (track * page as f32 / range as f32).round() as i32;
+        let top = sb.y + arrow + (track * pos as f32 / range as f32).round() as i32;
+        if len < 2 {
+            return;
+        }
+        for x in [sb.x + 7, sb.x + 8] {
+            bmp.vline(x, top, top + len, THUMB);
+            bmp.set(x, top, THUMB_END);
+            bmp.set(x, top + len - 1, THUMB_END);
+        }
+    }
+}
+
+fn sample(rows: usize) -> Buffer {
+    let mut buf = Buffer::new(80, rows);
+    for i in 0..rows + 7 {
+        buf.text_color = (i % 16) as u8;
+        buf.write(&format!("Line {i}: Paxon 3.7 - Packet-Radio-Terminal äöü\r\n"));
+    }
+    buf.write("DB0XYZ> ");
+    buf
+}
+
+fn render(r: Rect, scale: i32, f: impl Fn(&mut Bitmap)) -> Bitmap {
+    let mut b =
+        Bitmap::with_scale((r.x + r.w) as u32, (r.y + r.h) as u32, Rgb::hex(0x123456), scale);
+    f(&mut b);
+    b
+}
+
+#[test]
+fn painting_at_the_bottom_is_unchanged() {
+    let Some(fonts) = fonts() else { return };
+    for scale in [1, 2] {
+        fonts.set_scale(scale);
+        let face = fonts.face("Paxon", -12, false);
+        // sizes like the consoles of the main window, and odd ones (thumbs above the minimum
+        // length, which the old painting did not have)
+        for (rows, r) in [
+            (100, Rect::new(0, 0, 565, 135)),
+            (100, Rect::new(3, 2, 300, 161)),
+            (5, Rect::new(0, 0, 200, 100)),
+            (200, Rect::new(0, 0, 400, 250)),
+        ] {
+            let buf = sample(rows);
+            let bg = Rgb::hex(0xFFFFFF);
+            let new = render(r, scale, |b| paint(b, r, &buf, &face, bg));
+            let old = render(r, scale, |b| old_paint(b, r, &buf, &face, bg));
+            if scale == 1 {
+                assert!(new.pixels() == old.pixels(), "{rows} lines in {r:?}");
+            } else {
+                // at 200 % only the thumb differs (5 px with round ends, measured)
+                let text_w = (r.w - SCROLLBAR) as u32 * 2;
+                let w = new.width();
+                let diff = new
+                    .pixels()
+                    .iter()
+                    .zip(old.pixels())
+                    .enumerate()
+                    .filter(|(i, (a, b))| a != b && (*i as u32 % w) < (r.x as u32 * 2 + text_w))
+                    .count();
+                assert_eq!(diff, 0, "{rows} lines in {r:?}");
+            }
+        }
+    }
+}
+
+fn view() -> View {
+    // Paxon 08x12 with 2 px leading: 8 × 14 cells, 9 lines in 130 px
+    View { r: Rect::new(0, 0, 400, 130), cw: 8, ch: 14 }
+}
+
+#[test]
+fn scrolling_back_and_following() {
+    let v = view();
+    let mut buf = sample(100);
+    assert_eq!(v.client_rows(), 9);
+    assert_eq!(buf.origin(&v), 91);
+    assert!(buf.at_bottom());
+    assert!(buf.wheel(&v, 3));
+    assert_eq!(buf.origin(&v), 88);
+    assert!(!buf.at_bottom());
+    // new text keeps the view on its lines
+    let first = buf.line(88);
+    buf.write("one\r\ntwo\r\n");
+    assert_eq!(buf.origin(&v), 86);
+    assert_eq!(buf.line(86), first);
+    assert!(buf.scroll_page(&v, false));
+    assert_eq!(buf.origin(&v), 78);
+    assert!(buf.scroll_top(&v));
+    assert_eq!(buf.origin(&v), 0);
+    assert!(!buf.scroll_by(&v, -1));
+    // at the top, more text cannot move the view further
+    buf.write("three\r\n");
+    assert_eq!(buf.origin(&v), 0);
+    assert!(buf.scroll_bottom(&v));
+    assert!(buf.at_bottom());
+    buf.write("four\r\n");
+    assert_eq!(buf.origin(&v), 91);
+    assert!(!buf.wheel(&v, -3));
+}
+
+#[test]
+fn wheel_in_windows_units() {
+    let v = view();
+    let mut buf = sample(100);
+    // a notch (120) is 8 lines of 14 px, the rest is kept
+    assert!(buf.wheel_delta(&v, 120));
+    assert_eq!(buf.origin(&v), 83);
+    assert!(buf.wheel_delta(&v, 120));
+    assert_eq!(buf.origin(&v), 74);
+    // small steps add up; a change of direction drops the rest
+    assert!(!buf.wheel_delta(&v, -10));
+    assert!(buf.wheel_delta(&v, -10));
+    assert_eq!(buf.origin(&v), 75);
+}
+
+#[test]
+fn scroll_bar_drag_and_arrows() {
+    let v = view();
+    let mut buf = sample(100);
+    let bar = v.bar_rect();
+    // the up arrow
+    assert!(buf.mouse_down(&v, bar.x + 8, 5, MouseButton::Left));
+    assert_eq!(buf.origin(&v), 90);
+    assert!(!buf.repeat(&v, bar.x + 8, 5));
+    buf.bar.skip_repeat_delay();
+    assert!(buf.repeat(&v, bar.x + 8, 5));
+    assert_eq!(buf.origin(&v), 89);
+    buf.mouse_up(&v, bar.x + 8, 5, MouseButton::Left);
+    // drag the thumb to the top
+    let thumb = scrollbar::layout(bar, true, &buf.range(&v)).thumb.unwrap();
+    buf.mouse_down(&v, bar.x + 8, thumb.y + 2, MouseButton::Left);
+    assert!(buf.mouse_move(&v, bar.x + 8, -50));
+    assert_eq!(buf.origin(&v), 0);
+    buf.mouse_up(&v, bar.x + 8, -50, MouseButton::Left);
+    assert!(!buf.bar.captured());
+    // hot: the mouse over the bar shows the arrows
+    assert!(buf.mouse_move(&v, bar.x + 8, 60));
+    assert!(buf.bar.hot);
+    assert!(buf.mouse_leave());
+}
+
+#[test]
+fn selecting_with_the_mouse() {
+    let v = view();
+    let mut buf = sample(100);
+    let origin = buf.origin(&v) as i32;
+    // from line 1 of the window, column 2, to line 3, column 5 (cells: x = 14 + col * 8)
+    assert!(buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left));
+    assert_eq!(buf.caret(&v), (2, origin + 1));
+    assert!(buf.mouse_move(&v, 14 + 5 * 8, 3 * 14 + 3));
+    assert_eq!(buf.caret(&v), (5, origin + 3));
+    let s = buf.selection().unwrap();
+    assert_eq!(s, Selection { left: 2, top: origin + 1, right: 4, bottom: origin + 3 });
+    buf.mouse_up(&v, 14 + 5 * 8, 3 * 14 + 3, MouseButton::Left);
+    let l1 = buf.line(origin as usize + 1);
+    let l2 = buf.line(origin as usize + 2);
+    let l3 = buf.line(origin as usize + 3);
+    let want = format!(
+        "{}\r\n{}\r\n{}",
+        l1.chars().skip(2).collect::<String>().trim_end(),
+        l2.trim_end(),
+        l3.chars().take(5).collect::<String>().trim_end()
+    );
+    assert_eq!(buf.selected_text(), want);
+    // backwards over the line start
+    assert!(buf.unselect());
+    buf.mouse_down(&v, 14 + 3 * 8, 2 * 14 + 1, MouseButton::Left);
+    buf.mouse_move(&v, 0, 14 + 1);
+    assert_eq!(
+        buf.selection(),
+        Some(Selection { left: 0, top: origin + 1, right: 2, bottom: origin + 2 })
+    );
+    buf.mouse_up(&v, 0, 14 + 1, MouseButton::Left);
+    // a click on the selection unselects on release
+    buf.mouse_down(&v, 14 + 8, 14 + 1, MouseButton::Left);
+    assert!(buf.selection().is_some());
+    assert!(buf.mouse_up(&v, 14 + 8, 14 + 1, MouseButton::Left));
+    assert_eq!(buf.selection(), None);
+    assert_eq!(buf.selected_text(), "");
+}
+
+#[test]
+fn pressing_on_the_selection_and_moving_drags_it_out() {
+    let v = view();
+    let mut buf = sample(100);
+    buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left);
+    buf.mouse_move(&v, 14 + 5 * 8, 14 + 3);
+    buf.mouse_up(&v, 14 + 5 * 8, 14 + 3, MouseButton::Left);
+    let text = buf.selected_text();
+    assert!(!text.is_empty());
+    // pressed on the selection: 7 pixels are no drag yet, 8 are (on Windows)
+    buf.mouse_down(&v, 14 + 3 * 8, 14 + 3, MouseButton::Left);
+    buf.mouse_move(&v, 14 + 3 * 8 + 7, 14 + 3);
+    assert_eq!(buf.take_drag_out(), None);
+    buf.mouse_move(&v, 14 + 3 * 8, 14 + 3 + 8);
+    let dragged = buf.take_drag_out();
+    assert_eq!(buf.take_drag_out(), None);
+    // the release after the drag keeps the selection
+    buf.mouse_up(&v, 14 + 3 * 8, 14 + 3 + 8, MouseButton::Left);
+    if cfg!(windows) {
+        assert_eq!(dragged, Some(text.clone()));
+        assert_eq!(buf.selected_text(), text);
+    } else {
+        assert_eq!(dragged, None);
+        assert_eq!(buf.selected_text(), "");
+    }
+}
+
+#[test]
+fn selecting_above_the_window_scrolls() {
+    let v = view();
+    let mut buf = sample(100);
+    buf.mouse_down(&v, 14 + 8, 3 * 14, MouseButton::Left);
+    assert!(buf.mouse_move(&v, 14 + 8, -5));
+    assert_eq!(buf.origin(&v), 88);
+    assert!(buf.repeat(&v, 14 + 8, -5));
+    assert_eq!(buf.origin(&v), 85);
+    let s = buf.selection().unwrap();
+    assert_eq!(s.bottom, 91 + 3);
+    // selecting below the last line selects to the end
+    buf.scroll_bottom(&v);
+    buf.mouse_move(&v, 14 + 8, 500);
+    assert_eq!(buf.selection().unwrap().bottom, 100);
+    assert!(buf.selected_text().ends_with("DB0XYZ>"));
+}
+
+const NONE: Mods = Mods { shift: false, ctrl: false, alt: false };
+const SHIFT: Mods = Mods { shift: true, ctrl: false, alt: false };
+const CTRL: Mods = Mods { shift: false, ctrl: true, alt: false };
+
+#[test]
+fn keyboard_moves_the_caret_and_selects() {
+    let v = view();
+    let mut buf = sample(100);
+    let key = |buf: &mut Buffer, k: Key, m: Mods| {
+        buf.key(&v, k, m, &mut crate::edit::MemoryClipboard::default())
+    };
+    // the caret starts at the last visible line
+    assert_eq!(buf.caret(&v), (0, 99));
+    assert_eq!(key(&mut buf, Key::End, NONE), Some(true));
+    assert_eq!(buf.caret(&v), (8, 99));
+    // Up keeps the column within the line, Shift selects from the anchor
+    key(&mut buf, Key::Up, SHIFT);
+    assert_eq!(buf.caret(&v), (8, 98));
+    assert_eq!(buf.selection(), Some(Selection { left: 8, top: 98, right: 7, bottom: 99 }));
+    key(&mut buf, Key::Home, SHIFT);
+    assert_eq!(buf.selected_text(), format!("{}\r\nDB0XYZ>", buf.line(98).trim_end()));
+    // Ctrl+C copies (with plain line breaks)
+    let mut clip = crate::edit::MemoryClipboard::default();
+    assert_eq!(buf.key(&v, Key::Char('c'), CTRL, &mut clip), Some(false));
+    assert_eq!(clip.0.as_deref(), Some(format!("{}\nDB0XYZ>", buf.line(98).trim_end()).as_str()));
+    // a key without Shift drops the selection
+    key(&mut buf, Key::Right, NONE);
+    assert_eq!((buf.selection(), buf.caret(&v)), (None, (1, 98)));
+    // Page Up moves the caret a page and scrolls a page
+    key(&mut buf, Key::PageUp, NONE);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((1, 89), 82));
+    key(&mut buf, Key::PageUp, NONE);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((1, 80), 73));
+    // Ctrl+Page Down scrolls a line, the caret stays in the window
+    key(&mut buf, Key::PageDown, CTRL);
+    key(&mut buf, Key::PageDown, CTRL);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((1, 80), 75));
+    key(&mut buf, Key::PageUp, CTRL);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((1, 80), 74));
+    // Up above the window scrolls
+    for _ in 0..7 {
+        key(&mut buf, Key::Up, NONE);
+    }
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((1, 73), 73));
+    // Ctrl+Home, Ctrl+End
+    key(&mut buf, Key::Home, CTRL);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((0, 0), 0));
+    key(&mut buf, Key::End, CTRL);
+    assert_eq!((buf.caret(&v), buf.origin(&v)), ((8, 99), 91));
+    // Tab and letters are not the console's
+    assert_eq!(key(&mut buf, Key::Tab, NONE), None);
+    // new lines move the caret with the text
+    buf.write("\r\n");
+    assert_eq!(buf.caret(&v), (8, 98));
+}
+
+#[test]
+fn caret_is_painted_inverted() {
+    let Some(fonts) = fonts() else { return };
+    fonts.set_scale(1);
+    let face = fonts.face("Paxon", -12, false);
+    let r = Rect::new(0, 0, 400, 130);
+    let mut buf = sample(100);
+    let v = View::new(r, &face);
+    let origin = buf.origin(&v) as i32;
+    // after the prompt "DB0XYZ> " in the last line
+    buf.key(&v, Key::End, NONE, &mut crate::edit::MemoryClipboard::default());
+    let white = Rgb::hex(0xFFFFFF);
+    let mut b = render(r, 1, |b| paint(b, r, &buf, &face, white));
+    paint_caret(&mut b, r, &buf, &face);
+    let (row, x) = (99 - origin, GUTTER + 8 * v.cw);
+    assert_eq!(b.get(x, row * v.ch + 1), Some(Rgb::hex(0x000000)));
+    assert_eq!(b.get(x + 1, row * v.ch + 1), Some(white));
+    assert_eq!(b.get(x, (row + 1) * v.ch + 1), Some(white));
+}
+
+#[test]
+fn selection_moves_with_new_lines() {
+    let mut buf = sample(10);
+    buf.select(0, 5, 3, 6);
+    assert_eq!(buf.selection(), Some(Selection { left: 0, top: 5, right: 2, bottom: 6 }));
+    let text = buf.selected_text();
+    buf.write("x\r\n");
+    assert_eq!(buf.selection(), Some(Selection { left: 0, top: 4, right: 2, bottom: 5 }));
+    assert_eq!(buf.selected_text(), text);
+    for _ in 0..6 {
+        buf.write("\r\n");
+    }
+    assert_eq!(buf.selection(), None);
+}
+
+#[test]
+fn selection_is_painted_highlighted() {
+    let Some(fonts) = fonts() else { return };
+    fonts.set_scale(1);
+    let face = fonts.face("Paxon", -12, false);
+    let r = Rect::new(0, 0, 400, 130);
+    let mut buf = sample(100);
+    let v = View::new(r, &face);
+    let origin = buf.origin(&v) as i32;
+    buf.select(1, origin + 2, 4, origin + 2);
+    let b = render(r, 1, |b| paint(b, r, &buf, &face, Rgb::hex(0xFFFFFF)));
+    // the cells 1–3 of window line 2 over the full line height, not cell 4
+    assert_eq!(b.get(GUTTER + 8, 2 * 14), Some(color::HIGHLIGHT));
+    assert_eq!(b.get(GUTTER + 4 * 8 - 1, 3 * 14 - 1), Some(color::HIGHLIGHT));
+    assert_eq!(b.get(GUTTER + 4 * 8, 2 * 14), Some(Rgb::hex(0xFFFFFF)));
+    assert_eq!(b.get(GUTTER + 7, 2 * 14), Some(Rgb::hex(0xFFFFFF)));
+    let white = (GUTTER + 8..GUTTER + 32)
+        .flat_map(|x| (28..42).map(move |y| (x, y)))
+        .filter(|&(x, y)| b.get(x, y) == Some(color::HIGHLIGHT_TEXT))
+        .count();
+    assert!(white > 10, "{white}");
+}
+
+#[test]
+fn line_headers_move_with_the_text() {
+    let mut buf = Buffer::new(80, 5);
+    assert_eq!(buf.header(4), Some(LineHeader::default()));
+    buf.write_at("a\r\nb\r\n", 0);
+    assert_eq!(buf.last_abs_no(), 2);
+    assert_eq!(buf.header(4).unwrap().abs_no, 2);
+    buf.set_line_type(3, 1);
+    buf.set_gutter_image(3, 4);
+    buf.write_at("c\r\n", 0);
+    assert_eq!(buf.header(2), Some(LineHeader { abs_no: 1, line_type: 1, image: 4, time: 0 }));
+    assert_eq!(buf.line(2), "b");
+    assert_eq!(buf.header(4), Some(LineHeader { abs_no: 3, ..LineHeader::default() }));
+    assert_eq!(buf.header(5), None);
+    assert_eq!(buf.header(-1), None);
+}
+
+#[test]
+fn lines_written_to_carry_the_time() {
+    let mut buf = Buffer::new(10, 6);
+    buf.write_at("a\r\nb", 100);
+    buf.write_at("c", 200);
+    buf.write_at("\r\nd\r\n", 300);
+    let times: Vec<i64> = (0..6).map(|y| buf.header(y).unwrap().time).collect();
+    // the line continued gets the newer time, the line begun by the last LF as well
+    assert_eq!(times, [0, 0, 100, 300, 300, 300]);
+    buf.write_at("", 400);
+    assert_eq!(buf.header(5).unwrap().time, 300);
+}
+
+#[test]
+fn the_text_hint_names_the_word_under_the_mouse() {
+    let v = view();
+    let mut buf = Buffer::new(20, 3);
+    buf.write("a\r\nb\r\nDB0XYZ-1> hi");
+    let at = |col: i32| (GUTTER + col * 8 + 2, 2 * 14 + 3);
+    let (x, y) = at(3);
+    assert_eq!(buf.text_hint_at(&v, x, y), None, "no hint handler");
+    buf.text_hint = Some(|w| (w != "hi").then(|| format!("<{w}>")));
+    assert_eq!(buf.text_hint_at(&v, x, y), Some((2, 0, 8, "<DB0XYZ-1>".into())));
+    // on the '>' and the space: no word; "hi" has no hint
+    let (x, y) = at(9);
+    assert_eq!(buf.text_hint_at(&v, x, y), None);
+    let (x, y) = at(11);
+    assert_eq!(buf.text_hint_at(&v, x, y), None);
+    // the gutter is not text
+    assert_eq!(buf.text_hint_at(&v, 3, y), None);
+}
+
+#[test]
+fn the_gutter_hint_names_the_line_under_the_mouse() {
+    let v = view();
+    let mut buf = sample(100);
+    let origin = buf.origin(&v) as i32;
+    assert_eq!(buf.gutter_hint_at(&v, 3, 2 * 14 + 3), None, "no hint handler");
+    buf.gutter_hint = Some(|t| format!("t={t}"));
+    let (yt, text) = buf.gutter_hint_at(&v, 3, 2 * 14 + 3).unwrap();
+    assert_eq!(yt, origin + 2);
+    assert!(text.starts_with("t="), "{text}");
+    // in the text: none
+    assert_eq!(buf.gutter_hint_at(&v, GUTTER + 4, 2 * 14 + 3), None);
+    // a line never written to: none
+    let mut empty = Buffer::new(80, 100);
+    empty.gutter_hint = buf.gutter_hint;
+    assert_eq!(empty.gutter_hint_at(&v, 3, 3), None);
+}
+
+#[test]
+fn a_click_in_the_gutter_reports_its_line() {
+    let v = view();
+    let mut buf = sample(100);
+    let origin = buf.origin(&v) as i32;
+    buf.mouse_down(&v, 5, 2 * 14 + 3, MouseButton::Left);
+    assert_eq!(buf.caret(&v), (0, origin + 2));
+    buf.mouse_up(&v, 5, 2 * 14 + 3, MouseButton::Left);
+    assert_eq!(buf.take_gutter_click(), Some(origin + 2));
+    assert_eq!(buf.take_gutter_click(), None);
+    // in the text: none
+    buf.mouse_down(&v, 50, 3, MouseButton::Left);
+    buf.mouse_up(&v, 50, 3, MouseButton::Left);
+    assert_eq!(buf.take_gutter_click(), None);
+}
+
+#[test]
+fn gutter_images_and_list_lines_are_painted() {
+    let Some(fonts) = fonts() else { return };
+    fonts.set_scale(1);
+    let face = fonts.face("Paxon", -12, false);
+    let r = Rect::new(0, 0, 400, 130);
+    let mut buf = sample(100);
+    let v = View::new(r, &face);
+    let origin = buf.origin(&v) as i32;
+    for y in [origin + 1, origin + 2] {
+        buf.set_line_type(y, 1);
+    }
+    buf.set_gutter_image(origin + 1, 4);
+    buf.set_gutter_image(origin + 2, 1);
+    buf.move_caret(&v, 0, origin + 1);
+    let white = Rgb::hex(0xFFFFFF);
+    let list_bg = weighted(color::BTN_HIGHLIGHT, 0.4, color::BTN_FACE);
+    let unfocused = render(r, 1, |b| paint(b, r, &buf, &face, white));
+    let focused = render(r, 1, |b| paint_focused(b, r, &buf, &face, white, true));
+    // the dot (image 4, 8 × 9 at x 2, centred in the 14 px line) and the cross (image 1)
+    let gutter = weighted(color::BTN_HIGHLIGHT, 0.8, color::BTN_FACE);
+    assert_eq!(unfocused.get(2, 14 + 2 + 3), Some(gutter), "transparent beside the dot");
+    assert_ne!(unfocused.get(2 + 1, 14 + 2 + 3), Some(gutter), "the dot's ring");
+    assert_ne!(unfocused.get(2, 2 * 14 + 2 + 2), Some(gutter), "the cross");
+    assert_eq!(unfocused.get(2, 0), Some(gutter), "no image");
+    // the caret's list line is grey only while the console has the focus
+    let far = r.w - SCROLLBAR - 2;
+    assert_eq!(unfocused.get(far, 14 + 5), Some(white));
+    assert_eq!(focused.get(far, 14 + 5), Some(list_bg));
+    assert_eq!(focused.get(far, 2 * 14 + 5), Some(white), "a list line away from the caret");
+}
+
+#[test]
+fn changes_line_by_line() {
+    let mut b = Buffer::new(10, 4);
+    assert!(b.take_changes().all, "a new buffer");
+    assert_eq!(b.take_changes(), Changes::default());
+    b.write_at("ab", 1);
+    assert_eq!(b.take_changes(), Changes { all: false, lines: vec![3] });
+    b.write_at("c\r\nd", 2);
+    assert_eq!(b.scrolled(), 1);
+    assert_eq!(b.take_changes(), Changes { all: false, lines: vec![2, 3] });
+    assert_eq!(b.cells(2).iter().map(|c| c.0).collect::<String>(), "abc");
+    b.set_gutter_image(1, 3);
+    b.write_at("\n", 3);
+    // line 1 has moved up to 0 since
+    assert_eq!(b.take_changes(), Changes { all: false, lines: vec![0, 2, 3] });
+    b.write_at("\n\n\n\n", 4);
+    assert!(b.take_changes().all, "more lines than the buffer has");
+    let data = b.save();
+    assert!(b.load(&data));
+    assert!(b.take_changes().all, "loaded");
+    assert_eq!(b.scrolled(), 0);
+}
+
+#[test]
+fn saved_and_loaded() {
+    let mut b = Buffer::new(10, 4);
+    b.text_color = 3;
+    b.write_at("eins\r\nzwei ÄÖ\r\ndrei", 1000);
+    b.set_gutter_image(2, 5);
+    b.set_line_type(1, 1);
+    let s = b.stamp();
+    let data = b.save();
+    assert_eq!(b.stamp(), s, "saving changes nothing");
+
+    let mut c = Buffer::new(10, 4);
+    assert!(c.load(&data));
+    assert_ne!(c.stamp(), s);
+    assert_eq!((0..4).map(|y| c.line(y)).collect::<Vec<_>>(), ["", "eins", "zwei ÄÖ", "drei"]);
+    assert_eq!(c.header(2), b.header(2));
+    assert_eq!(c.header(2).unwrap().image, 5);
+    assert_eq!(c.header(1).unwrap().line_type, 1);
+    assert_eq!(c.header(3).unwrap().time, 1000);
+    assert_eq!(c.last_abs_no(), b.last_abs_no());
+    // the text goes on where it ended
+    c.write_at("!", 1001);
+    assert_eq!(c.line(3), "drei!");
+    assert_eq!(c.lines[3][4].1, 3);
+
+    // fewer rows and columns: the last lines, cut
+    let mut d = Buffer::new(3, 2);
+    assert!(d.load(&data));
+    assert_eq!((0..2).map(|y| d.line(y)).collect::<Vec<_>>(), ["zwe", "dre"]);
+    // anything else is refused
+    assert!(!d.load(b"PXCB1\x01"));
+    assert!(!d.load(b"other"));
+    assert_eq!(d.line(1), "dre");
+}

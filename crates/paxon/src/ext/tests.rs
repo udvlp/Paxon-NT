@@ -1,0 +1,383 @@
+use super::*;
+use crate::remote::{Context, DbStations};
+use services::remote::fs::DirFs;
+use services::remote::{Action, BinMode, RemoteCommands};
+use stationdb::{Entry, PasswordKey, TextSetting};
+
+fn db() -> StationDatabase {
+    let mut e = Entry::new("DB0XYZ");
+    e.name = "Box Frankfurt".into();
+    e.station_type = stationdb::StationType::Box;
+    e.incoming_connect = stationdb::IncomingConnect::Busy;
+    e.set_password(
+        PasswordKey::new("DG1FAZ", stationdb::PasswordKind::User, PasswordMethod::Md5),
+        "geheim",
+    );
+    e.set_password(
+        PasswordKey::new("DG1FAZ", stationdb::PasswordKind::Sysop, PasswordMethod::Baycom),
+        "abcdefghij",
+    );
+    let mut f = Entry::new("DL1ABC");
+    f.name = "Anna".into();
+    f.set_text(
+        text_kind::GREETING,
+        TextSetting { default_before: false, text: "Hallo %n, schön dich zu sehen!\r".into() },
+    );
+    f.set_text(
+        text_kind::INFO,
+        TextSetting { default_before: true, text: "Extra fuer %N\r".into() },
+    );
+    f.set_password(
+        PasswordKey::new("DG1FAZ", stationdb::PasswordKind::Sysop, PasswordMethod::Md5),
+        "sysop",
+    );
+    StationDatabase::from_entries([e, f])
+}
+
+fn shared() -> Arc<Shared> {
+    let c = config::Config::default();
+    let folders = Folders::new(&c.files, Some(&std::env::temp_dir()));
+    Arc::new(Shared::new(
+        db(),
+        ExtSettings::new(&c, folders),
+        Sounds::with_backend(Box::new(services::sounds::NullBackend)),
+    ))
+}
+
+fn info(call: &str) -> ConnectionInfo {
+    ConnectionInfo {
+        channel: 1,
+        my_call: "DG1FAZ-1".into(),
+        call: call.into(),
+        ..ConnectionInfo::default()
+    }
+}
+
+#[test]
+fn texts_with_variables() {
+    let db = db();
+    let t = config::Texts { info: "Info von DG1FAZ.\r".into(), ..Default::default() };
+    // the station's own greeting replaces the global one; %N is its name
+    assert_eq!(
+        station_text(&db, &t, text_kind::GREETING, Some("DL1ABC-3")),
+        "Hallo Anna, schön dich zu sehen!\r"
+    );
+    // the station's info follows the global one
+    assert_eq!(
+        station_text(&db, &t, text_kind::INFO, Some("DL1ABC")),
+        "Info von DG1FAZ.\rExtra fuer Anna\r"
+    );
+    // without an entry: the global text, %N the call
+    assert_eq!(station_text(&db, &t, text_kind::GREETING, Some("DK0AA")), "\rHallo DK0AA...\r");
+    assert_eq!(station_text(&db, &t, text_kind::GREETING, None), "\rHallo ?...\r");
+    assert_eq!(expand_variables("100%% %x%", "X"), "100% %x%");
+    assert_eq!(expand_variables("a\r\nb", "X"), "a\rb");
+}
+
+#[test]
+fn lookups_of_the_core() {
+    let ext = AppExtensions::new(shared());
+    assert_eq!(ext.incoming("DB0XYZ"), Some(IncomingConnect::Busy));
+    assert_eq!(ext.incoming("DB0XYZ-7"), Some(IncomingConnect::Busy));
+    assert_eq!(ext.incoming("DL1ABC"), None);
+    assert_eq!(ext.incoming("DK0AA"), None);
+    assert_eq!(ext.station_type("DB0XYZ"), Some(StationType::Box));
+    assert_eq!(ext.station_type("DL1ABC"), None);
+    assert!(ext.known_station("DL1ABC-2"));
+    assert!(!ext.known_station("DK0AA"));
+    assert_eq!(ext.sid_capabilities(), "D");
+    assert_eq!(
+        ext.greeting(&info("DL1ABC")).as_deref(),
+        Some("Hallo Anna, schön dich zu sehen!\r")
+    );
+    assert!(ext.start_protocol(b"#DIDADIT#\r", &info("DL1ABC")).is_some());
+    assert!(ext.start_protocol(b"hello\r", &info("DL1ABC")).is_none());
+}
+
+#[test]
+fn password_answers() {
+    let db = db();
+    let i = info("DB0XYZ");
+    // MD5 of challenge and password, the user password asked for
+    let a = password_answer(
+        &db,
+        &PasswordPrompt::Md5("1234567890".into()),
+        PasswordKind::User,
+        &i,
+        &mut |_| 0,
+    );
+    assert_eq!(a, Ok(Some(services::remote::md5_hex("1234567890geheim"))));
+    // no sysop MD5 password: the user one
+    let b = password_answer(
+        &db,
+        &PasswordPrompt::Md5("1234567890".into()),
+        PasswordKind::Sysop,
+        &i,
+        &mut |_| 0,
+    );
+    assert_eq!(a, b);
+    // BayCom: the characters at the positions, hidden in noise
+    let mut n = 0;
+    let mut rnd = |m: usize| {
+        n += 1;
+        n % m
+    };
+    let s = password_answer(
+        &db,
+        &PasswordPrompt::Baycom(vec![1, 3, 10, 2, 5]),
+        PasswordKind::User,
+        &i,
+        &mut rnd,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(s.chars().count(), 67 + 5);
+    assert!(s.contains("acjbe"), "{s}");
+    // no password for another own call
+    let mut other = info("DB0XYZ");
+    other.my_call = "DL9XX".into();
+    assert_eq!(
+        password_answer(
+            &db,
+            &PasswordPrompt::Md5("1".into()),
+            PasswordKind::User,
+            &other,
+            &mut |_| 0
+        ),
+        Ok(None)
+    );
+}
+
+#[test]
+fn baycom_answer_needs_the_positions() {
+    let mut r = |_m: usize| 0;
+    let s = baycom_answer(&[2, 1, 0, 9], "xyz", &mut r).unwrap();
+    // random(..) = 0: the answer after the first noise character
+    assert_eq!(&s[1..3], "yx");
+    // too short, too many values
+    let e = baycom_answer(&[4], "xyz", &mut r).unwrap_err();
+    assert_eq!(e, PasswordError::TooShort);
+    assert_eq!(e.to_string(), "Gespeichertes Passwort zu kurz.");
+    let e = baycom_answer(&[1, 1, 1, 1, 1, 1], "xyz", &mut r).unwrap_err();
+    assert_eq!(e, PasswordError::TooManyPositions);
+    assert_eq!(e.to_string(), "Passwort-Prompt enthält zu viele Positionen.");
+}
+
+fn run(
+    rc: &mut RemoteCommands,
+    db: &mut StationDatabase,
+    root: &Path,
+    line: &str,
+    rang: &mut bool,
+) -> Vec<Action> {
+    let texts = config::Texts { info: "Info: %N\r".into(), ..config::Texts::default() };
+    let mut settings = RemoteCommandSettings::default();
+    settings.set_enabled("read", true);
+    let i = info("DL1ABC");
+    let mut ring = |_: &StationDatabase| {
+        *rang = true;
+        true
+    };
+    let mut cx = Context {
+        info: &i,
+        queued: 0,
+        queued_files: 0,
+        bin_mode: BinMode::Didadit,
+        tick_ms: 5000,
+        texts: &texts,
+        settings: &settings,
+        stations: DbStations(db),
+        fs: DirFs::new(root),
+        connections: Vec::new(),
+        ring: &mut ring,
+    };
+    rc.call(line, &mut cx)
+}
+
+fn sent(actions: &[Action]) -> String {
+    actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::Send { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn remote_context_of_a_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("readme.txt"), "hallo").unwrap();
+    let mut db = db();
+    let mut rc = RemoteCommands::with_random(Box::new(|b: &mut [u8]| {
+        b.fill(1);
+        true
+    }));
+    let mut rang = false;
+    // //name stores the name in the database
+    let a = run(&mut rc, &mut db, dir.path(), "//name Anne\r", &mut rang);
+    assert_eq!(sent(&a), "<Paxon>: Hallo Anne.\r");
+    assert_eq!(db.name("DL1ABC"), "Anne");
+    // //info: the station text with its variables
+    let a = run(&mut rc, &mut db, dir.path(), "//info\r", &mut rang);
+    assert_eq!(sent(&a), "Info: Anne\rExtra fuer Anne\r");
+    // //version: the product version
+    let a = run(&mut rc, &mut db, dir.path(), "//version\r", &mut rang);
+    assert_eq!(sent(&a), "<Paxon>: Version 4.0.0\r");
+    // //ring plays the ring sound
+    let a = run(&mut rc, &mut db, dir.path(), "//ring\r", &mut rang);
+    assert!(rang);
+    assert_eq!(sent(&a), "<Paxon>: Es hat geklingelt.\r");
+    // //read sends the file with Didadit
+    let a = run(&mut rc, &mut db, dir.path(), "//read readme.txt\r", &mut rang);
+    assert!(
+        matches!(&a[..], [Action::SendFile { name, protocol: BinMode::Didadit, .. }] if name == "readme.txt"),
+        "{a:?}"
+    );
+    // //sys: the challenge with the sysop password of the station
+    let a = run(&mut rc, &mut db, dir.path(), "//sys\r", &mut rang);
+    assert_eq!(sent(&a), "DG1FAZ> [1111111111]\r");
+    let answer = services::remote::md5_hex("1111111111sysop");
+    let ok = rc.check_login(&answer).unwrap();
+    assert_eq!(sent(&ok), "<Paxon>: Sysop-Anmeldung erfolgreich.\r");
+    assert!(rc.sysop_logged_in());
+}
+
+#[test]
+fn station_database_next_to_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    // no folder: a database without file
+    let (db, note, report) = open_station_database(None, None).unwrap();
+    assert!(db.is_empty() && db.path().is_none() && note.is_none() && report.is_none());
+    // a new one
+    let (mut db, note, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert!(note.is_none() && report.is_none());
+    assert_eq!(db.path(), Some(dir.path().join("Database").join(stationdb::NATIVE_FILE).as_path()));
+    db.add("DL1ABC").unwrap();
+    db.save().unwrap();
+    // read again; an old Stations.pxd named now is not imported over the native one
+    let missing = dir.path().join("nothing.pxd");
+    let (db, _, report) = open_station_database(Some(dir.path()), Some(&missing)).unwrap();
+    assert!(db.get("DL1ABC").is_some() && report.is_none());
+    // opened as it is; the check (app::start) writes it anew
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    std::fs::write(
+        &native,
+        "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[{\"call\":\"DL1ABC\"}]}",
+    )
+    .unwrap();
+    let (mut db, _, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert!(report.is_none() && db.get("DL1ABC").is_some());
+    db.check().unwrap();
+    assert_eq!(std::fs::read_to_string(&native).unwrap(), db.to_json());
+    // a damaged file is set aside and reported
+    std::fs::write(&native, "{kaputt").unwrap();
+    let (db, note, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert!(db.is_empty() && note.is_some());
+    let report = report.unwrap();
+    assert!(report.starts_with("Die Stationsdatenbank \""), "{report}");
+    assert!(report.contains(&native.display().to_string()));
+    // a damaged Stations.pxd is set aside as well: the start goes on with an empty database
+    let other = tempfile::tempdir().unwrap();
+    let delphi = other.path().join("Stations.pxd");
+    std::fs::write(&delphi, "kein Verbunddokument").unwrap();
+    let (db, _, report) = open_station_database(Some(other.path()), Some(&delphi)).unwrap();
+    assert!(db.is_empty());
+    let legacy = other.path().join("Database").join(stationdb::LEGACY_FILE);
+    let report = report.unwrap();
+    assert!(report.starts_with("Die Stationsdatenbank \""), "{report}");
+    assert!(report.contains(&legacy.display().to_string()));
+    // the next start neither copies nor reports again
+    let (db, _, report) = open_station_database(Some(other.path()), Some(&delphi)).unwrap();
+    assert!(db.is_empty() && report.is_none());
+    // a database that cannot be opened at all: the start fails
+    let blocked = tempfile::tempdir().unwrap();
+    std::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
+    assert!(open_station_database(Some(blocked.path()), None).is_err());
+}
+
+#[test]
+fn sounds_of_the_settings() {
+    let db = db();
+    let mut sounds = config::default_sounds();
+    sounds.insert(
+        "ring".into(),
+        config::Sound {
+            signal: config::Signal::Wave,
+            wav_file: r"C:\Program Files\Paxon\Sound\Default\Paxon Ring.wav".into(),
+            announcement: config::Announcement::Undefined,
+        },
+    );
+    let folder = PathBuf::from("snd");
+    let src = SoundSource { db: &db, sounds: &sounds, folder: &folder };
+    let g = src.global(SoundEvent::ConnectedOut);
+    assert_eq!(g.signal, SignalType::Wave);
+    assert_eq!(g.wav_file, folder.join("Paxon Connected (outgoing).wav"));
+    // a default sound of an old program folder: the one of our folder
+    assert_eq!(src.global(SoundEvent::Ring).wav_file, folder.join("Paxon Ring.wav"));
+    assert_eq!(src.global(SoundEvent::Tx).signal, SignalType::Undefined);
+}
+
+#[test]
+fn stations_an_import_read_in_part_are_reported() {
+    let file = Path::new("Stations.pxd");
+    let mut r = stationdb::legacy::ImportReport::default();
+    assert_eq!(import_damaged_report(file, &r), None);
+    r.damaged.push(("DL1ABC".into(), "X: no stream".into()));
+    r.damaged.push(("DB0XY".into(), "N: unexpected end".into()));
+    let text = import_damaged_report(file, &r).unwrap();
+    assert!(text.starts_with("Aus der Stationsdatenbank \"Stations.pxd\""), "{text}");
+    assert!(text.ends_with(":\r\rDL1ABC (X: no stream)\rDB0XY (N: unexpected end)"), "{text}");
+    // a long list is cut short
+    r.damaged = (0..30).map(|i| (format!("DL{i}AA"), "kaputt".into())).collect();
+    let text = import_damaged_report(file, &r).unwrap();
+    assert!(text.contains("DL19AA (kaputt)\r…") && !text.contains("DL20AA"), "{text}");
+}
+
+#[test]
+fn the_entry_of_the_exact_call_is_final_for_sounds() {
+    let wave = |f: &str| stationdb::SoundSetting { signal: 3, wav_file: f.into(), announcement: 1 };
+    let mut base = Entry::new("DL1ABC");
+    base.set_sound(SoundEvent::Ring.id(), wave("base-ring.wav"));
+    base.set_sound(SoundEvent::ConnectedIn.id(), wave("base-in.wav"));
+    let mut ssid = Entry::new("DL1ABC-3");
+    ssid.set_sound(SoundEvent::ConnectedIn.id(), wave("ssid-in.wav"));
+    let db = StationDatabase::from_entries([base, ssid]);
+    let sounds = config::default_sounds();
+    let folder = PathBuf::from("snd");
+    let src = SoundSource { db: &db, sounds: &sounds, folder: &folder };
+    let resolve = |e, call| services::sounds::resolve(e, Some(call), &src);
+    // the entry with SSID has its own setting
+    assert_eq!(resolve(SoundEvent::ConnectedIn, "DL1ABC-3").wav_file, folder.join("ssid-in.wav"));
+    // it has none for the event: the global setting, not the one of the entry without SSID
+    let ring = resolve(SoundEvent::Ring, "DL1ABC-3");
+    assert_eq!(ring.wav_file, folder.join("Paxon Ring.wav"));
+    // without an entry of its own the one without SSID applies
+    assert_eq!(resolve(SoundEvent::Ring, "DL1ABC-5").wav_file, folder.join("base-ring.wav"));
+    assert_eq!(resolve(SoundEvent::Ring, "DL1ABC").wav_file, folder.join("base-ring.wav"));
+}
+
+#[test]
+fn connection_list_holds_established_connections_in_order() {
+    let line =
+        |call: &str| ConnectionLine { my_call: "DG1FAZ".into(), call: call.into(), outgoing: true };
+    let calls = |l: &ConnectionList| l.lines().into_iter().map(|c| c.call).collect::<Vec<_>>();
+    let mut l = ConnectionList::default();
+    // a connect attempt is no connection yet
+    l.update(5, ConnStatus::Connecting, line("DB0ABC"));
+    assert!(l.lines().is_empty());
+    l.update(5, ConnStatus::Connected, line("DB0ABC"));
+    l.update(2, ConnStatus::Connected, line("DL1XYZ"));
+    l.update(3, ConnStatus::Connecting, line("DB0FOO"));
+    // order of establishment, not of the channels
+    assert_eq!(calls(&l), ["DB0ABC", "DL1XYZ"]);
+    // being disconnected: still listed
+    l.update(5, ConnStatus::Disconnecting, line("DB0ABC"));
+    assert_eq!(calls(&l), ["DB0ABC", "DL1XYZ"]);
+    l.update(5, ConnStatus::Disconnected, line("DB0ABC"));
+    l.update(3, ConnStatus::Disconnected, line("DB0FOO"));
+    assert_eq!(calls(&l), ["DL1XYZ"]);
+    // the channel is used again: at the end
+    l.update(5, ConnStatus::Connected, line("DB0NEW"));
+    assert_eq!(calls(&l), ["DL1XYZ", "DB0NEW"]);
+}

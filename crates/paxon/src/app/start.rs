@@ -1,0 +1,382 @@
+//! Starting and ending the program: the core started with the settings and the ports of the
+//! devices, the end with the links kept for the next start, and writing what changed
+//! (`persist`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use config::Config;
+use paxcore::{ChannelInfo, Command, CoreHandle, Event as CoreEvent};
+use paxon::ext::{self, AppExtensions};
+use paxon::ports::DevicePort;
+use paxon::setup;
+use services::sounds::SoundEvent;
+use widgets::Control;
+use widgets::widget::DialogResult;
+use widgets::window::{Context, FormId};
+
+use super::main_window::store_placement;
+use super::{App, Splash, actions, splash};
+use crate::Forms;
+
+/// The station database opened by [`App::open_database`], with what the start reports about
+/// it, and whether it is still to be checked.
+pub struct OpenedDatabase {
+    data: Option<PathBuf>,
+    db: stationdb::StationDatabase,
+    note: Option<String>,
+    report: Option<String>,
+    fatal: Option<String>,
+    check: bool,
+}
+
+impl OpenedDatabase {
+    /// A check was asked for ("Stationsdatenbank reparieren") and the file can be checked.
+    pub fn needs_check(&self) -> bool {
+        self.check
+    }
+
+    /// The check, if [needed](Self::needs_check) (`DoCheck`): the stations are copied one by
+    /// one, `progress` gets the number copied and the number of all after each. A failed check
+    /// does not prevent the start, the file is used as it is (SCheckIncomplete).
+    pub fn check(&mut self, progress: &mut dyn FnMut(usize, usize)) {
+        if !std::mem::take(&mut self.check) {
+            return;
+        }
+        if let Err(e) = self.db.check_with(progress) {
+            let file = self.db.path().map(|p| p.display().to_string()).unwrap_or_default();
+            self.report =
+                Some(format!("{}\r\r{e}", i18n::tr!(i18n::station_db::CHECK_INCOMPLETE, file)));
+        }
+    }
+}
+
+/// The window "Überprüfe Datenbank..." (StationDatabaseProgressU) shown while the station
+/// database is checked during the start, over the place of the main window, which is not shown
+/// yet (`poOwnerFormCenter`, `fsStayOnTop`).
+pub struct CheckWindow(Option<FormId>);
+
+/// The pauses before and after the copying, in which the window is drawn (`DoCheck`: five
+/// times `Sleep (50)` and `ProcessMessages`).
+const CHECK_PAUSES: u32 = 5;
+const CHECK_PAUSE: Duration = Duration::from_millis(50);
+/// The window is drawn anew at most this often while the stations are copied.
+const CHECK_REDRAW: Duration = Duration::from_millis(50);
+
+impl CheckWindow {
+    /// Opens the window; it gets its own when the handler returns (`Context::prepare_again`).
+    pub fn open(forms: &Forms, cx: &mut Context) -> CheckWindow {
+        let main = cx.form();
+        let id = forms
+            .live_form(paxon::forms::station_progress::id::FORM, None, cx.fonts())
+            .ok()
+            .map(|d| cx.show_owned(main, d));
+        cx.prepare_again();
+        CheckWindow(id)
+    }
+
+    /// Checks the database while the window is shown, then closes it; the start goes on when
+    /// it has gone (`Context::prepare_again`).
+    pub fn run(self, cx: &mut Context, database: &mut OpenedDatabase) {
+        let pause = |cx: &mut Context| {
+            for _ in 0..CHECK_PAUSES {
+                std::thread::sleep(CHECK_PAUSE);
+                if let Some(id) = self.0 {
+                    cx.update(id);
+                }
+            }
+        };
+        pause(cx);
+        let mut drawn = Instant::now();
+        database.check(&mut |_, _| {
+            if let Some(id) = self.0
+                && drawn.elapsed() >= CHECK_REDRAW
+            {
+                cx.update(id);
+                drawn = Instant::now();
+            }
+        });
+        pause(cx);
+        if let Some(id) = self.0 {
+            cx.close(id, DialogResult::Cancel);
+        }
+        cx.prepare_again();
+    }
+}
+
+impl App {
+    /// The start is done: the splash screen shown during it closes later,
+    /// at once after a failed start.
+    pub fn started(&mut self, cx: &mut Context, mut splash: Splash, wake: paxcore::Waker) {
+        splash.ready(cx, !self.startup_error, wake);
+        self.splash = splash;
+    }
+
+    /// Starts the core with the settings and adds the ports of the configured devices.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn start(
+        config: Config,
+        config_path: Option<PathBuf>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> App {
+        Self::start_shown(config, config_path, Arc::new(wake), &mut |_| {})
+    }
+
+    /// [`App::start`]; `step` shows each step of the start as it begins. The database check
+    /// runs without a window.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn start_shown(
+        mut config: Config,
+        config_path: Option<PathBuf>,
+        wake: paxcore::Waker,
+        step: &mut dyn FnMut(&str),
+    ) -> App {
+        step(i18n::tr!(i18n::main::INIT_STATIONS));
+        let mut database = Self::open_database(&mut config, config_path.as_deref());
+        database.check(&mut |_, _| {});
+        Self::start_with(config, config_path, database, wake, step)
+    }
+
+    /// The first part of the start (`TStationDatabase.create`): opens the station database
+    /// next to the settings file. A check asked for once ("Stationsdatenbank reparieren") is
+    /// left to [`OpenedDatabase::check`]; the flag is cleared.
+    pub fn open_database(config: &mut Config, config_path: Option<&Path>) -> OpenedDatabase {
+        // numbers with the separators of the regional settings, as Delphi in every language
+        // (the tests keep those of the language)
+        #[cfg(not(test))]
+        i18n::set_separator_source(|| services::locale::current().number_separators());
+        // the data of the program next to the settings file; the station database of the
+        // earlier Paxon (Delphi) is taken over only for the settings in their usual place,
+        // not for a settings file given on the command line
+        let data = config_path.and_then(|p| p.parent()).map(Path::to_path_buf);
+        let delphi = (config_path.is_some() && config_path == Config::default_path().as_deref())
+            .then(ext::delphi_database_path)
+            .flatten();
+        let check = std::mem::take(&mut config.state.force_database_check);
+        let (db, note, report, fatal) =
+            match ext::open_station_database(data.as_deref(), delphi.as_deref()) {
+                Ok((db, note, report)) => (db, note, report, None),
+                // a fatal error, then the program ends (`startup_error`)
+                Err(e) => (
+                    stationdb::StationDatabase::new(),
+                    None,
+                    None,
+                    Some(i18n::tr!(i18n::main::ERROR_DATABASE, e.to_string())),
+                ),
+            };
+        // checked only a file read as it was: an imported or a damaged one (both with a note)
+        // has just been written anew
+        let check = check && fatal.is_none() && note.is_none() && db.has_file();
+        OpenedDatabase { data, db, note, report, fatal, check }
+    }
+
+    /// The rest of the start, after the station database: the core with the settings and the
+    /// ports of the configured devices.
+    pub fn start_with(
+        config: Config,
+        config_path: Option<PathBuf>,
+        database: OpenedDatabase,
+        wake: paxcore::Waker,
+        step: &mut dyn FnMut(&str),
+    ) -> App {
+        let OpenedDatabase { data, db, note, report, fatal, check: _ } = database;
+        let mut config = config;
+        let startup_error = fatal.is_some();
+        if let Some(n) = note {
+            eprintln!("{n}");
+        }
+        let ask_language = config.general.language.is_empty() && !startup_error && !cfg!(test);
+        if report.is_some() || startup_error || ask_language {
+            // shown once the main window runs
+            wake();
+        }
+        let folders = ext::Folders::new(&config.files, data.as_deref());
+        if data.is_some()
+            && let Err(e) = services::sounds::install_default_wavs(&folders.sounds)
+        {
+            eprintln!("{}: {e}", folders.sounds.display());
+        }
+        if data.is_some()
+            && let Some(dir) = folders.sounds.parent()
+            && let Err(e) = services::sounds::install_default_schemes(dir)
+        {
+            eprintln!("{}: {e}", dir.display());
+        }
+        // the tests stay silent
+        #[cfg(test)]
+        let sounds =
+            services::sounds::Sounds::with_backend(Box::new(services::sounds::NullBackend));
+        #[cfg(not(test))]
+        let sounds = services::sounds::Sounds::new();
+        let shared =
+            Arc::new(ext::Shared::new(db, ext::ExtSettings::new(&config, folders), sounds));
+        if !startup_error {
+            shared.play(SoundEvent::ProgramStart, None);
+        }
+        // the hints over the console text look up the station database
+        let _ = actions::HINT_DB.set(shared.clone());
+        let ext = Arc::new(AppExtensions::new(shared.clone()));
+        step(i18n::tr!(i18n::main::INIT_CHANNELS));
+        let settings = setup::core_settings(&config);
+        let channels = settings.channels;
+        let core = CoreHandle::spawn(settings, ext.clone(), Some(wake.clone()));
+        // shown from here on by `started`
+        let splash = splash::Splash::Off;
+        step(i18n::tr!(i18n::main::INIT_DEVICES));
+        // the devices run as ports numbered as they are in the settings
+        let mut link_ports = BTreeSet::new();
+        for no in 0..config.devices.len() {
+            if startup_error {
+                break;
+            }
+            let saved = std::mem::take(&mut config.devices[no].saved_connections);
+            if start_device(&core, &config, no, no as u32, &saved) {
+                link_ports.insert(no as u32);
+            }
+        }
+        let count = config.devices.len() as u32;
+        App {
+            core,
+            wake,
+            shared,
+            config,
+            config_path,
+            saved: None,
+            channels,
+            active: 1.min(channels),
+            infos: (0..=channels)
+                .map(|channel| ChannelInfo { channel, ..ChannelInfo::default() })
+                .collect(),
+            links: vec![None; channels + 1],
+            ports: BTreeMap::new(),
+            link_ports,
+            radio_ports: BTreeMap::new(),
+            link_versions: BTreeMap::new(),
+            pending: None,
+            connect_monitor: false,
+            connect_channel: None,
+            connect_error: None,
+            sounds_later: Vec::new(),
+            data,
+            buffer_files: Vec::new(),
+            settings_dialog: None,
+            popup_console: None,
+            info_moving: false,
+            splitter: None,
+            device_ports: (0..count).collect(),
+            next_port: count,
+            ui: actions::Ui::new(channels)
+                .with_report(report)
+                .with_fatal(fatal)
+                .with_ask_language(ask_language),
+            startup_error,
+            images: Default::default(),
+            splash,
+            drag_hover: None,
+        }
+    }
+
+    /// Ends the core, keeps the links in information transfer for the next start, saves the
+    /// settings with the place of the main window (`main`: its form after it has closed).
+    pub fn finish(mut self, main: Option<&Control>) {
+        if self.startup_error {
+            self.core.shutdown(false);
+            return;
+        }
+        if let Some(m) = main {
+            store_placement(m, &mut self.config.windows.main);
+            self.save_text_buffers_of(m);
+        }
+        for d in &mut self.config.devices {
+            d.saved_connections.clear();
+        }
+        for e in self.core.shutdown(true) {
+            if let CoreEvent::LinksSaved(links) = e {
+                for l in links {
+                    let index = self.device_ports.iter().position(|&p| p == l.port);
+                    if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
+                        d.saved_connections.push(setup::saved_connection(&l));
+                    }
+                }
+            }
+        }
+        self.shared.play(SoundEvent::ProgramEnd, None);
+        {
+            let mut db = self.shared.db();
+            if db.is_dirty()
+                && let Err(e) = db.save()
+            {
+                eprintln!("{e}");
+            }
+        }
+        self.config.state.dirty = false;
+        if let Some(p) = &self.config_path
+            && let Err(e) = self.config.save(p)
+        {
+            eprintln!("{}: {e}", p.display());
+        }
+        // the sounds still queued, the program-end sound last, for at most a few seconds
+        self.shared.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
+    }
+
+    /// Writes what changed at once, so that a crash loses nothing: the settings file when the
+    /// settings differ from those last written, the station database when it has changed.
+    pub fn persist(&mut self) {
+        if self.startup_error {
+            return;
+        }
+        if let Some(p) = &self.config_path
+            && self.saved.as_ref() != Some(&self.config)
+        {
+            match self.config.save(p) {
+                Ok(()) => self.saved = Some(self.config.clone()),
+                Err(e) => {
+                    eprintln!("{}: {e}", p.display());
+                    // not again for every event; the next change tries again
+                    self.saved = Some(self.config.clone());
+                }
+            }
+        }
+        // (a database only in memory, because its file could not be read, is not written)
+        let mut db = self.shared.db();
+        if db.is_dirty()
+            && db.path().is_some()
+            && let Err(e) = db.save()
+        {
+            eprintln!("{e}");
+        }
+    }
+}
+
+/// Starts the device `index` of the settings as `port` of the core, with the
+/// links kept at the last end of the program. Hostmode TNCs and FlexNet keep the links in the
+/// device, the core only their channels. Returns whether it is such a link device.
+pub(super) fn start_device(
+    core: &CoreHandle,
+    config: &Config,
+    index: usize,
+    port: u32,
+    saved: &[config::SavedConnection],
+) -> bool {
+    let Some(d) = config.devices.get(index) else {
+        return false;
+    };
+    let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
+    if let Some(spec) = setup::device_spec(&d.kind) {
+        let params = ax25::Params::parse(spec.ax25_text());
+        core.send(Command::AddPort {
+            port,
+            transport: Box::new(DevicePort::new(spec)),
+            params,
+            saved,
+        });
+        false
+    } else if let Some(spec) = setup::link_spec(&d.kind) {
+        core.send(Command::AddLinkPort { port, params: spec.params(), open: spec.opener(), saved });
+        true
+    } else {
+        false
+    }
+}

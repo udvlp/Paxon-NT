@@ -1,0 +1,567 @@
+//! The regional settings of Windows as Delphi 7 read them into its format variables
+//! (`SysUtils.GetFormatSettings`), and its `FormatDateTime`.
+//!
+//! Paxon formatted dates and times with those settings: the timestamp lines (`c`), `//dir`
+//! (`ddddd t`) and the hint over the console gutter (`ddddd, tt`); `Format` took the thousands
+//! and decimal separators from them. Delphi re-read the settings when Windows announced a
+//! change, so [`current`] reads them at each call. Off Windows [`Locale::fixed`] stands in
+//! (German formats); tests use it, or set it with [`set_current`], to get fixed output.
+
+use std::sync::RwLock;
+
+use jiff::civil::DateTime;
+
+// the LCTYPE values of GetLocaleInfo
+const LOCALE_SDECIMAL: u32 = 0x0E;
+const LOCALE_STHOUSAND: u32 = 0x0F;
+const LOCALE_SDATE: u32 = 0x1D;
+const LOCALE_STIME: u32 = 0x1E;
+const LOCALE_SSHORTDATE: u32 = 0x1F;
+const LOCALE_SLONGDATE: u32 = 0x20;
+const LOCALE_ITIME: u32 = 0x23;
+const LOCALE_ITLZERO: u32 = 0x25;
+const LOCALE_S1159: u32 = 0x28;
+const LOCALE_S2359: u32 = 0x29;
+/// Monday; Sunday is the seventh.
+const LOCALE_SDAYNAME1: u32 = 0x2A;
+const LOCALE_SABBREVDAYNAME1: u32 = 0x31;
+const LOCALE_SMONTHNAME1: u32 = 0x38;
+const LOCALE_SABBREVMONTHNAME1: u32 = 0x44;
+const LOCALE_ITIMEMARKPOSN: u32 = 0x1005;
+
+const DEF_SHORT_MONTHS: [&str; 12] =
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DEF_LONG_MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const DEF_SHORT_DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DEF_LONG_DAYS: [&str; 7] =
+    ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// Delphi's format variables.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Locale {
+    /// `ShortDateFormat`, a `FormatDateTime` pattern ("dd.MM.yyyy").
+    pub short_date_format: String,
+    pub long_date_format: String,
+    /// `ShortTimeFormat` ("hh:mm").
+    pub short_time_format: String,
+    /// `LongTimeFormat` ("hh:mm:ss").
+    pub long_time_format: String,
+    /// What '/' in a pattern stands for; '\0' for nothing.
+    pub date_separator: char,
+    /// What ':' in a pattern stands for.
+    pub time_separator: char,
+    pub time_am: String,
+    pub time_pm: String,
+    pub short_month_names: [String; 12],
+    pub long_month_names: [String; 12],
+    /// Sunday first, as in Delphi.
+    pub short_day_names: [String; 7],
+    pub long_day_names: [String; 7],
+    /// '\0' if the settings have none.
+    pub thousand_separator: char,
+    pub decimal_separator: char,
+}
+
+impl Locale {
+    /// The German formats Paxon NT used before it read the regional settings.
+    pub fn fixed() -> Locale {
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        Locale {
+            short_date_format: "dd.MM.yyyy".into(),
+            long_date_format: "dddd, d. MMMM yyyy".into(),
+            short_time_format: "hh:mm".into(),
+            long_time_format: "hh:mm:ss".into(),
+            date_separator: '.',
+            time_separator: ':',
+            time_am: String::new(),
+            time_pm: String::new(),
+            short_month_names: names(&[
+                "Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
+            ])
+            .try_into()
+            .unwrap(),
+            long_month_names: names(&[
+                "Januar",
+                "Februar",
+                "März",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember",
+            ])
+            .try_into()
+            .unwrap(),
+            short_day_names: names(&["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]).try_into().unwrap(),
+            long_day_names: names(&[
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag",
+            ])
+            .try_into()
+            .unwrap(),
+            thousand_separator: '.',
+            decimal_separator: ',',
+        }
+    }
+
+    /// The regional settings of the user as they are now ([`Locale::fixed`] off Windows).
+    pub fn user() -> Locale {
+        #[cfg(windows)]
+        {
+            Locale::from_info(windows::info)
+        }
+        #[cfg(not(windows))]
+        {
+            Locale::fixed()
+        }
+    }
+
+    /// The format variables from the values of `info` (GetLocaleInfo: None where it fails),
+    /// as `GetFormatSettings` of Delphi 7 builds them.
+    pub fn from_info(info: impl Fn(u32) -> Option<String>) -> Locale {
+        // GetLocaleStr
+        let text = |t: u32, default: &str| info(t).unwrap_or_else(|| default.to_string());
+        // GetLocaleChar: a buffer of one character and the 0, so a longer value fails
+        let one = |t: u32, default: char| match info(t) {
+            None => default,
+            Some(s) => {
+                let mut c = s.chars();
+                match (c.next(), c.next()) {
+                    (None, _) => '\0',
+                    (Some(c), None) => ansi_char(c),
+                    _ => default,
+                }
+            }
+        };
+        let int = |t: u32| info(t).and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(0);
+        let names = |first: u32, defaults: &[&str], order: &dyn Fn(u32) -> u32| -> Vec<String> {
+            (0..defaults.len() as u32)
+                .map(|i| text(first + order(i), defaults[i as usize]))
+                .collect()
+        };
+        let months = |i: u32| i;
+        // Delphi's day 1 is Sunday, Windows' Monday
+        let days = |i: u32| (i + 6) % 7;
+
+        let hour = if int(LOCALE_ITLZERO) == 0 { "h" } else { "hh" };
+        let (mut prefix, mut postfix) = ("", "");
+        if int(LOCALE_ITIME) == 0 {
+            if int(LOCALE_ITIMEMARKPOSN) == 0 {
+                postfix = " AMPM";
+            } else {
+                prefix = "AMPM ";
+            }
+        }
+        Locale {
+            short_date_format: translate_date_format(&text(LOCALE_SSHORTDATE, "m/d/yy")),
+            long_date_format: translate_date_format(&text(LOCALE_SLONGDATE, "mmmm d, yyyy")),
+            short_time_format: format!("{prefix}{hour}:mm{postfix}"),
+            long_time_format: format!("{prefix}{hour}:mm:ss{postfix}"),
+            date_separator: one(LOCALE_SDATE, '/'),
+            time_separator: one(LOCALE_STIME, ':'),
+            time_am: text(LOCALE_S1159, "am"),
+            time_pm: text(LOCALE_S2359, "pm"),
+            short_month_names: names(LOCALE_SABBREVMONTHNAME1, &DEF_SHORT_MONTHS, &months)
+                .try_into()
+                .unwrap(),
+            long_month_names: names(LOCALE_SMONTHNAME1, &DEF_LONG_MONTHS, &months)
+                .try_into()
+                .unwrap(),
+            short_day_names: names(LOCALE_SABBREVDAYNAME1, &DEF_SHORT_DAYS, &days)
+                .try_into()
+                .unwrap(),
+            long_day_names: names(LOCALE_SDAYNAME1, &DEF_LONG_DAYS, &days).try_into().unwrap(),
+            thousand_separator: one(LOCALE_STHOUSAND, ','),
+            decimal_separator: one(LOCALE_SDECIMAL, '.'),
+        }
+    }
+
+    /// Thousands separator (None: no grouping) and decimal separator, for `Format`'s `%n`.
+    pub fn number_separators(&self) -> (Option<char>, char) {
+        let t = self.thousand_separator;
+        ((t != '\0').then_some(t), self.decimal_separator)
+    }
+
+    /// `dt` as Delphi's `FormatDateTime(pattern, dt)` writes it with these settings.
+    pub fn format(&self, pattern: &str, dt: DateTime) -> String {
+        let mut f =
+            Formatter { locale: self, dt, out: String::new(), level: 0, last: ' ', twelve: false };
+        f.append(pattern);
+        f.out
+    }
+}
+
+/// Delphi read the settings through the ANSI functions: a separator Windows-1252 lacks came
+/// as its best fit (the narrow no-break space of French as the no-break space).
+fn ansi_char(c: char) -> char {
+    match c {
+        '\u{202F}' => '\u{A0}',
+        c => c,
+    }
+}
+
+/// `TranslateDateFormat`: outside the Japanese, Taiwanese and Korean calendars (whose era
+/// handling Paxon NT does not reproduce) the Windows pattern is the Delphi pattern.
+fn translate_date_format(s: &str) -> String {
+    s.to_string()
+}
+
+#[cfg(windows)]
+mod windows {
+    use windows_sys::Win32::Globalization::GetLocaleInfoEx;
+
+    /// A value of the user's default locale; None if Windows has none.
+    pub fn info(lctype: u32) -> Option<String> {
+        let mut buf = [0u16; 256];
+        // SAFETY: the buffer and its length in characters match; a null name is the user's
+        // default locale (LOCALE_NAME_USER_DEFAULT)
+        let n = unsafe {
+            GetLocaleInfoEx(std::ptr::null(), lctype, buf.as_mut_ptr(), buf.len() as i32)
+        };
+        // the count includes the terminating 0
+        (n > 0).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
+    }
+}
+
+static CURRENT: RwLock<Option<Locale>> = RwLock::new(None);
+
+/// The settings to format with: those given to [`set_current`], else the user's regional
+/// settings as they are now.
+pub fn current() -> Locale {
+    let set = CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone();
+    set.unwrap_or_else(Locale::user)
+}
+
+/// Formats with `locale` from now on (tests: [`Locale::fixed`]); None: the user's settings.
+pub fn set_current(locale: Option<Locale>) {
+    *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = locale;
+}
+
+/// `DateTimeToString` of Delphi 7.
+struct Formatter<'a> {
+    locale: &'a Locale,
+    dt: DateTime,
+    out: String,
+    /// Depth of the nested patterns (`ddddd`, `t`, `c`); Delphi stops at two.
+    level: u8,
+    /// The last letter token, upper case: 'm' right after 'h' means minutes.
+    last: char,
+    /// `Use12HourClock`
+    twelve: bool,
+}
+
+/// Whether `p` starts with `word`, ignoring case (`StrLIComp`).
+fn starts_with_ignore_case(p: &[char], word: &str) -> bool {
+    let w: Vec<char> = word.chars().collect();
+    p.len() >= w.len() && p.iter().zip(&w).all(|(a, b)| a.eq_ignore_ascii_case(b))
+}
+
+impl Formatter<'_> {
+    fn number(&mut self, n: i64, digits: usize) {
+        self.out.push_str(&format!("{n:0digits$}"));
+    }
+
+    fn append(&mut self, pattern: &str) {
+        if self.level >= 2 {
+            return;
+        }
+        self.level += 1;
+        let p: Vec<char> = pattern.chars().collect();
+        let dt = self.dt;
+        let mut i = 0;
+        while i < p.len() {
+            let starter = p[i];
+            i += 1;
+            let mut token = starter.to_ascii_uppercase();
+            if token.is_ascii_uppercase() {
+                if token == 'M' && self.last == 'H' {
+                    token = 'N';
+                }
+                self.last = token;
+            }
+            // GetCount: the run of the same character
+            let mut count = || {
+                let from = i;
+                while i < p.len() && p[i] == starter {
+                    i += 1;
+                }
+                i - from + 1
+            };
+            let loc = self.locale;
+            match token {
+                'Y' => {
+                    if count() <= 2 {
+                        self.number(i64::from(dt.year()) % 100, 2);
+                    } else {
+                        self.number(i64::from(dt.year()), 4);
+                    }
+                }
+                'M' => {
+                    let month = dt.month() as usize;
+                    match count() {
+                        c @ (1 | 2) => self.number(month as i64, c),
+                        3 => self.out.push_str(&loc.short_month_names[month - 1]),
+                        _ => self.out.push_str(&loc.long_month_names[month - 1]),
+                    }
+                }
+                'D' => {
+                    let weekday = dt.weekday().to_sunday_zero_offset() as usize;
+                    match count() {
+                        c @ (1 | 2) => self.number(i64::from(dt.day()), c),
+                        3 => self.out.push_str(&loc.short_day_names[weekday]),
+                        4 => self.out.push_str(&loc.long_day_names[weekday]),
+                        5 => self.append(&loc.short_date_format),
+                        _ => self.append(&loc.long_date_format),
+                    }
+                }
+                'H' => {
+                    let c = count().min(2);
+                    // an AM/PM before the next hour makes it a 12-hour clock
+                    let mut quoted = false;
+                    for (j, &ch) in p.iter().enumerate().skip(i) {
+                        match ch {
+                            'A' | 'a' if !quoted => {
+                                let rest = &p[j..];
+                                if ["AM/PM", "A/P", "AMPM"]
+                                    .iter()
+                                    .any(|w| starts_with_ignore_case(rest, w))
+                                {
+                                    self.twelve = true;
+                                }
+                                break;
+                            }
+                            'H' | 'h' => break,
+                            '\'' | '"' => quoted = !quoted,
+                            _ => {}
+                        }
+                    }
+                    let mut h = i64::from(dt.hour());
+                    if self.twelve {
+                        if h == 0 {
+                            h = 12;
+                        } else if h > 12 {
+                            h -= 12;
+                        }
+                    }
+                    self.number(h, c);
+                }
+                'N' => {
+                    let c = count().min(2);
+                    self.number(i64::from(dt.minute()), c);
+                }
+                'S' => {
+                    let c = count().min(2);
+                    self.number(i64::from(dt.second()), c);
+                }
+                'Z' => {
+                    let c = count().min(3);
+                    self.number(i64::from(dt.subsec_nanosecond() / 1_000_000), c);
+                }
+                'T' => {
+                    if count() == 1 {
+                        self.append(&loc.short_time_format);
+                    } else {
+                        self.append(&loc.long_time_format);
+                    }
+                }
+                'C' => {
+                    count();
+                    self.append(&loc.short_date_format);
+                    if dt.hour() != 0 || dt.minute() != 0 || dt.second() != 0 {
+                        self.out.push(' ');
+                        self.append(&loc.long_time_format);
+                    }
+                }
+                'A' => {
+                    let rest = &p[i - 1..];
+                    let pm = dt.hour() >= 12;
+                    if starts_with_ignore_case(rest, "AM/PM") {
+                        let at = if pm { 3 } else { 0 };
+                        self.out.extend(&rest[at..at + 2]);
+                        i += 4;
+                        self.twelve = true;
+                    } else if starts_with_ignore_case(rest, "A/P") {
+                        let at = if pm { 2 } else { 0 };
+                        self.out.push(rest[at]);
+                        i += 2;
+                        self.twelve = true;
+                    } else if starts_with_ignore_case(rest, "AMPM") {
+                        self.out.push_str(if pm { &loc.time_pm } else { &loc.time_am });
+                        i += 3;
+                        self.twelve = true;
+                    } else if starts_with_ignore_case(rest, "AAAA") {
+                        let weekday = dt.weekday().to_sunday_zero_offset() as usize;
+                        self.out.push_str(&loc.long_day_names[weekday]);
+                        i += 3;
+                    } else if starts_with_ignore_case(rest, "AAA") {
+                        let weekday = dt.weekday().to_sunday_zero_offset() as usize;
+                        self.out.push_str(&loc.short_day_names[weekday]);
+                        i += 2;
+                    } else {
+                        self.out.push(starter);
+                    }
+                }
+                '/' => {
+                    if loc.date_separator != '\0' {
+                        self.out.push(loc.date_separator);
+                    }
+                }
+                ':' => {
+                    if loc.time_separator != '\0' {
+                        self.out.push(loc.time_separator);
+                    }
+                }
+                '\'' | '"' => {
+                    while i < p.len() && p[i] != starter {
+                        self.out.push(p[i]);
+                        i += 1;
+                    }
+                    if i < p.len() {
+                        i += 1;
+                    }
+                }
+                _ => self.out.push(starter),
+            }
+        }
+        self.level -= 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use jiff::civil::date;
+
+    use super::*;
+
+    fn with(values: &[(u32, &str)]) -> Locale {
+        let map: HashMap<u32, String> = values.iter().map(|(k, v)| (*k, v.to_string())).collect();
+        Locale::from_info(|t| map.get(&t).cloned())
+    }
+
+    fn en_us() -> Locale {
+        with(&[
+            (LOCALE_SSHORTDATE, "M/d/yyyy"),
+            (LOCALE_SLONGDATE, "dddd, MMMM d, yyyy"),
+            (LOCALE_SDATE, "/"),
+            (LOCALE_STIME, ":"),
+            (LOCALE_ITIME, "0"),
+            (LOCALE_ITLZERO, "0"),
+            (LOCALE_ITIMEMARKPOSN, "0"),
+            (LOCALE_S1159, "AM"),
+            (LOCALE_S2359, "PM"),
+            (LOCALE_STHOUSAND, ","),
+            (LOCALE_SDECIMAL, "."),
+        ])
+    }
+
+    #[test]
+    fn fixed_is_the_german_format() {
+        let l = Locale::fixed();
+        let t = date(2026, 12, 7).at(14, 5, 9, 0);
+        assert_eq!(l.format("ddddd t", t), "07.12.2026 14:05");
+        assert_eq!(l.format("ddddd, tt", t), "07.12.2026, 14:05:09");
+        assert_eq!(l.format("c", t), "07.12.2026 14:05:09");
+        // no time at midnight
+        assert_eq!(l.format("c", date(2026, 12, 7).at(0, 0, 0, 0)), "07.12.2026");
+        assert_eq!(l.format("dddddd", t), "Montag, 7. Dezember 2026");
+        assert_eq!(l.number_separators(), (Some('.'), ','));
+    }
+
+    #[test]
+    fn twelve_hour_clock() {
+        let l = en_us();
+        assert_eq!(l.short_time_format, "h:mm AMPM");
+        assert_eq!(l.long_time_format, "h:mm:ss AMPM");
+        let t = date(2026, 12, 7).at(14, 5, 9, 0);
+        assert_eq!(l.format("ddddd t", t), "12/7/2026 2:05 PM");
+        assert_eq!(
+            l.format("ddddd, tt", date(2026, 1, 2).at(0, 30, 0, 0)),
+            "1/2/2026, 12:30:00 AM"
+        );
+        assert_eq!(l.format("dddddd", t), "Monday, December 7, 2026");
+        assert_eq!(l.format("hh:nn am/pm", t), "02:05 pm");
+        assert_eq!(l.format("h a/p", date(2026, 1, 2).at(9, 0, 0, 0)), "9 a");
+        assert_eq!(l.number_separators(), (Some(','), '.'));
+        // the AM/PM mark in front
+        let l = with(&[(LOCALE_ITIME, "0"), (LOCALE_ITIMEMARKPOSN, "1"), (LOCALE_S2359, "오후")]);
+        assert_eq!(l.long_time_format, "AMPM h:mm:ss");
+        assert_eq!(l.format("tt", t), "오후 2:05:09");
+    }
+
+    #[test]
+    fn separators_and_names() {
+        // Finnish: '.' between the hours and minutes, which ':' in the pattern stands for
+        let l = with(&[
+            (LOCALE_SSHORTDATE, "d.M.yyyy"),
+            (LOCALE_STIME, "."),
+            (LOCALE_ITIME, "1"),
+            (LOCALE_ITLZERO, "0"),
+            (LOCALE_STHOUSAND, "\u{A0}"),
+            (LOCALE_SDECIMAL, ","),
+        ]);
+        let t = date(2026, 3, 4).at(9, 7, 0, 0);
+        assert_eq!(l.format("ddddd t", t), "4.3.2026 9.07");
+        assert_eq!(l.number_separators(), (Some('\u{A0}'), ','));
+        // ISO dates, two-digit years, names, '/' and quoted text
+        let l = with(&[(LOCALE_SSHORTDATE, "yyyy-MM-dd"), (LOCALE_SDATE, "-")]);
+        assert_eq!(l.format("ddddd", t), "2026-03-04");
+        assert_eq!(l.format("yy/m/d", t), "26-3-4");
+        assert_eq!(l.format("ddd d mmm", t), "Wed 4 Mar");
+        assert_eq!(l.format("'d' \"mm\" dd", t), "d mm 04");
+        // French: the narrow no-break space comes as the no-break space; empty means none; a
+        // longer value does not fit into Delphi's buffer and gives the default
+        let l = with(&[(LOCALE_STHOUSAND, "\u{202F}")]);
+        assert_eq!(l.thousand_separator, '\u{A0}');
+        let l = with(&[(LOCALE_STHOUSAND, ""), (LOCALE_SDECIMAL, "<>")]);
+        assert_eq!(l.number_separators(), (None, '.'));
+    }
+
+    #[test]
+    fn defaults_without_settings() {
+        let l = Locale::from_info(|_| None);
+        assert_eq!(l.short_date_format, "m/d/yy");
+        assert_eq!(l.short_time_format, "h:mm AMPM");
+        let t = date(2026, 12, 7).at(14, 5, 9, 0);
+        assert_eq!(l.format("c", t), "12/7/26 2:05:09 pm");
+    }
+
+    #[test]
+    fn nesting_stops_at_two_levels() {
+        let mut l = Locale::fixed();
+        l.short_date_format = "ddddd".into();
+        // the inner ddddd is the second level, its own ddddd would be the third
+        assert_eq!(l.format("ddddd|", date(2026, 1, 1).at(0, 0, 0, 0)), "|");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn user_settings_are_read() {
+        let l = Locale::user();
+        assert!(!l.short_date_format.is_empty());
+        assert!(l.long_time_format.contains("mm:ss"));
+    }
+}

@@ -1,0 +1,424 @@
+//! The settings dialog: opening it, its replies (sound files and schemes, the device page)
+//! and applying the settings to the core, the devices and the main window.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use config::Config;
+use paxcore::{ChannelInfo, Command};
+use paxon::device_page::{DeviceContext, DeviceOp, PortView};
+use paxon::ext;
+use paxon::settings_form::{self, Reply, SettingsDialog};
+use paxon::setup;
+use widgets::widget::{DialogResult, Kind};
+use widgets::window::Context;
+use widgets::{Control, Fonts};
+
+use crate::Forms;
+use paxon::forms::main::id as main_win;
+use paxon::forms::remote_commands::id as remote_cmds;
+use paxon::forms::settings::id as settings;
+use paxon::forms::sounds::id as sounds;
+use paxon::forms::text_settings::id as text_set;
+use paxon::forms::texts::id as texts;
+
+use super::main_window::{
+    add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
+};
+use super::start::start_device;
+use super::{App, MONITOR_VIEW, actions, console_name, images, input_name, ui};
+
+impl App {
+    /// The dialog with the settings, the texts form on its page.
+    pub(super) fn open_settings(&mut self, forms: &Forms, cx: &mut Context) {
+        // open already: it comes to the front
+        if let Some(id) = cx.find(settings::FORM) {
+            cx.bring_to_front(id);
+            return;
+        }
+        let Some((dialog, d)) =
+            settings_dialog(forms, cx.fonts(), &self.config, self.device_context())
+        else {
+            return;
+        };
+        self.settings_dialog = Some(d);
+        cx.show(dialog);
+    }
+
+    /// The running devices as the device page shows them.
+    pub(super) fn device_context(&self) -> DeviceContext {
+        DeviceContext {
+            ports: self.device_ports.clone(),
+            next_port: self.next_port,
+            views: self.device_ports.iter().map(|&p| (p, self.port_view(p))).collect(),
+        }
+    }
+
+    pub(super) fn port_view(&self, port: u32) -> PortView {
+        let s = self.ports.get(&port);
+        PortView {
+            status: s.map(|s| s.status),
+            text: s.map(|s| s.text.clone()).unwrap_or_default(),
+            radio: self
+                .radio_ports
+                .get(&port)
+                .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
+                .unwrap_or_default(),
+            version: self.link_versions.get(&port).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// What a dialog of the settings asked for.
+    pub(super) fn settings_reply(&mut self, cx: &mut Context, reply: Reply) {
+        match reply {
+            Reply::Show(dialog) => {
+                cx.show_modal(dialog);
+            }
+            Reply::PlayWav(file) => {
+                // a bare name is one of the default sounds
+                let path = PathBuf::from(&file);
+                let path = if path.components().count() > 1 {
+                    path
+                } else {
+                    self.shared.settings().folders.sounds.join(path)
+                };
+                // at once, cutting off the sound playing
+                self.shared.sounds.play_now(&path);
+            }
+            Reply::PickFolder { edit, title } => {
+                let dir = PathBuf::from(
+                    paxon::controls::text(cx.root(), edit).unwrap_or_default().trim(),
+                );
+                if let Some(f) = self.ui.host.pick_folder(&title, &dir) {
+                    paxon::controls::set_text(cx.root(), edit, &f.to_string_lossy());
+                }
+            }
+            Reply::PickWav => {
+                if let Some(f) = self.pick_wav() {
+                    paxon::controls::set_text(cx.root(), sounds::WAVE_FILE, &f);
+                }
+            }
+            Reply::LoadScheme => {
+                if let Some(scheme) = self.pick_scheme_to_load()
+                    && let Some(mut d) = self.settings_dialog.take()
+                {
+                    d.scheme_loaded(cx.root(), &scheme);
+                    self.settings_dialog = Some(d);
+                }
+            }
+            Reply::SaveScheme => {
+                if let Some(path) = self.pick_scheme_to_save()
+                    && let Some(mut d) = self.settings_dialog.take()
+                {
+                    let sounds = d.scheme_sounds(cx.root());
+                    self.settings_dialog = Some(d);
+                    self.write_scheme(&path, &sounds);
+                }
+            }
+            Reply::Ignored | Reply::Done => {}
+        }
+    }
+
+    /// The folder `Sound` with the sound schemes, the default sounds in its subfolder
+    /// `Default`, in the data folder; the supplied schemes and sounds are installed into it.
+    fn sound_folder(&self) -> PathBuf {
+        let sounds = self.shared.settings().folders.sounds.clone();
+        sounds.parent().map(Path::to_path_buf).unwrap_or(sounds)
+    }
+
+    /// A wave file chosen.
+    pub(super) fn pick_wav(&mut self) -> Option<String> {
+        use i18n::{sounds as S, tr};
+        let dir = self.sound_folder();
+        let f =
+            self.ui.host.pick_file(tr!(S::OPEN_DIALOG_TITLE), &dir, tr!(S::OPEN_DIALOG_FILTER))?;
+        Some(f.to_string_lossy().into_owned())
+    }
+
+    /// The scheme chosen, read.
+    pub(super) fn pick_scheme_to_load(
+        &mut self,
+    ) -> Option<BTreeMap<u8, paxon::sound_scheme::SchemeSound>> {
+        use i18n::{sounds as S, tr};
+        let dir = self.sound_folder();
+        let path = self.ui.host.pick_file(
+            tr!(S::LOAD_DIALOG_TITLE),
+            &dir,
+            tr!(S::LOAD_SAVE_DIALOG_FILTER),
+        )?;
+        match paxon::sound_scheme::read(&path) {
+            Ok(s) => Some(s),
+            // a file that cannot be opened reads as an empty scheme
+            Err(e) => {
+                eprintln!("{}: {e}", path.display());
+                Some(BTreeMap::new())
+            }
+        }
+    }
+
+    /// The file to save the scheme to (default extension `pxs`),
+    /// the dialog in the folder of the schemes.
+    pub(super) fn pick_scheme_to_save(&mut self) -> Option<PathBuf> {
+        use i18n::{sounds as S, tr};
+        let dir = self.sound_folder();
+        let _ = std::fs::create_dir_all(&dir);
+        let mut path = self.ui.host.pick_save(
+            tr!(S::SAVE_DIALOG_TITLE),
+            &dir,
+            "",
+            tr!(S::LOAD_SAVE_DIALOG_FILTER),
+        )?;
+        if path.extension().is_none() {
+            path.set_extension("pxs");
+        }
+        Some(path)
+    }
+
+    /// Writes a scheme; a bare file name is one of the default sounds.
+    pub(super) fn write_scheme(
+        &self,
+        path: &Path,
+        sounds: &[(u8, paxon::sound_scheme::SchemeSound)],
+    ) {
+        let default = self.shared.settings().folders.sounds.clone();
+        if let Err(e) = paxon::sound_scheme::write(path, sounds, &default) {
+            eprintln!("{}: {e}", path.display());
+        }
+    }
+
+    /// The device page applied: removed devices end, changed ones
+    /// take their settings or start again, added ones start.
+    pub(super) fn devices_applied(&mut self, d: &SettingsDialog, ops: Vec<DeviceOp>) {
+        let pages = d.devices();
+        let ports = pages.ports();
+        self.device_ports = ports.iter().copied().flatten().collect();
+        // the devices numbered anew by their place
+        self.core.send(Command::DeviceNumbers(ports));
+        self.next_port = pages.next_port();
+        for op in ops {
+            match op {
+                DeviceOp::Remove { port } => {
+                    self.core.send(Command::RemovePort { port });
+                    self.link_ports.remove(&port);
+                    self.radio_ports.remove(&port);
+                    self.link_versions.remove(&port);
+                    self.ports.remove(&port);
+                }
+                DeviceOp::Start { port, index } => {
+                    if start_device(&self.core, &self.config, index, port, &[]) {
+                        self.link_ports.insert(port);
+                    }
+                }
+                DeviceOp::SetParams { port, ax25 } => {
+                    self.core.send(Command::SetParams { port, params: ax25::Params::parse(&ax25) });
+                }
+                DeviceOp::SetInit { port, lines } => {
+                    self.core.send(Command::SetInitCommands { port, lines });
+                }
+                DeviceOp::SetDeinit { port, lines } => {
+                    self.core.send(Command::SetDeinitCommands { port, lines });
+                }
+                DeviceOp::SetKeepalive { port, seconds } => {
+                    self.core.send(Command::SetKeepalive { port, seconds });
+                }
+            }
+        }
+    }
+
+    /// What follows a change of the settings (OK or Apply): the core and the extensions take
+    /// the new ones, the consoles their colours (the number of channels follows the core's
+    /// answer, rows and font `display_changed`).
+    pub(super) fn settings_changed(&mut self, cx: &mut Context) {
+        self.core.send(Command::Settings(setup::core_settings_for_ports(
+            &self.config,
+            &self.device_ports,
+        )));
+        let folders = ext::Folders::new(&self.config.files, self.data.as_deref());
+        *self.shared.settings() = ext::ExtSettings::new(&self.config, folders);
+        if let Some(id) = cx.find(main_win::FORM)
+            && let Some(root) = cx.get(id)
+        {
+            let mut c = self.config.clone();
+            // only the channels that have consoles
+            c.general.channels = self.channels as u32;
+            apply_colors(root, &c);
+            // the active channel again (Delphi's `ActivateChannel (true)` at the end of the
+            // general page): its status and actions, e.g. local echo without a connection
+            self.status_update(root);
+        }
+        // ... and the focus back on its input line
+        self.focus_input(cx, false);
+    }
+
+    /// Apply of the settings dialog (the event's form).
+    pub(super) fn settings_apply(&mut self, cx: &mut Context) {
+        if let Some(mut d) = self.settings_dialog.take() {
+            let old = self.config.clone();
+            let ops = d.apply(cx.root(), &mut self.config);
+            self.devices_applied(&d, ops);
+            self.settings_dialog = Some(d);
+            self.settings_changed(cx);
+            self.display_changed(cx, &old);
+        }
+    }
+
+    /// Other console rows clear the consoles, asked first; OK (`ok`) or Apply goes on after the
+    /// answer. False: nothing to ask.
+    pub(super) fn ask_rows(&mut self, forms: &Forms, cx: &mut Context, ok: bool) -> bool {
+        let changed =
+            self.settings_dialog.as_ref().and_then(|d| d.rows_changed(cx.root(), &self.config));
+        if changed.is_none() {
+            return false;
+        }
+        let text = i18n::general::ROWS_CHANGED.text();
+        let buttons = [ui::Button::Yes, ui::Button::No];
+        self.ask(forms, cx, "Paxon", text, &buttons, actions::Pending::ConsoleRows(ok));
+        true
+    }
+
+    /// The question about the console rows answered (the event's form is the settings
+    /// dialog): "Nein" keeps the rows.
+    pub(super) fn rows_answered(&mut self, cx: &mut Context, yes: bool, ok: bool) {
+        if cx.root().name != settings::FORM {
+            return;
+        }
+        if !yes && let Some(d) = self.settings_dialog.as_ref() {
+            d.keep_rows(cx.root(), &self.config);
+        }
+        if ok {
+            let id = cx.form();
+            cx.close(id, DialogResult::Ok);
+        } else {
+            self.settings_apply(cx);
+        }
+    }
+
+    /// What the settings change in the main window at once, without a restart: the console
+    /// rows (the consoles are cleared), the console font and the images.
+    pub(super) fn display_changed(&mut self, cx: &mut Context, old: &Config) {
+        let rows = self.config.general.console_rows != old.general.console_rows;
+        let font = self.config.display.font_percent != old.display.font_percent;
+        let high = self.config.extended.high_color != old.extended.high_color;
+        if !(rows || font || high) {
+            return;
+        }
+        if high && images::shown() {
+            images::image_list_init(&self.config);
+        }
+        let Some(id) = cx.find(main_win::FORM) else { return };
+        let fonts = cx.fonts();
+        let Some(root) = cx.get(id) else { return };
+        let (face, height) = settings_form::console_font(self.config.display.font_percent as i64);
+        let consoles = (0..=self.channels).map(console_name).chain([MONITOR_VIEW.to_string()]);
+        for name in consoles.collect::<Vec<_>>() {
+            let Some(c) = root.find_mut(&name) else { continue };
+            if font {
+                c.font.name = face.into();
+                c.font.height = height as i32;
+            }
+            if rows {
+                if let Kind::Console(k) = &mut c.kind {
+                    k.rows = self.config.general.console_rows as usize;
+                }
+                if c.console.is_some() {
+                    c.console = Some(console_buffer(&self.config));
+                }
+            }
+        }
+        if font {
+            for no in 0..=self.channels {
+                if let Some(c) = root.find_mut(&input_name(no)) {
+                    c.font.name = face.into();
+                    c.font.height = height as i32;
+                }
+            }
+        }
+        let mut c = self.config.clone();
+        c.general.channels = self.channels as u32;
+        apply_colors(root, &c);
+        self.update_channel_images(root);
+        root.layout(fonts);
+    }
+
+    /// The number of channels changed by the core's answer (channels in use at the end stay):
+    /// the consoles, input lines and buttons of the channels added or removed.
+    pub(super) fn channels_changed(&mut self, cx: &mut Context, n: usize) {
+        let old = self.channels;
+        self.config.general.channels = n as u32;
+        if n == old {
+            return;
+        }
+        if self.active > n {
+            self.activate(cx, n);
+        }
+        let Some(id) = cx.find(main_win::FORM) else { return };
+        let fonts = cx.fonts();
+        let Some(root) = cx.get(id) else { return };
+        for no in old + 1..=n {
+            add_channel_controls(root, &self.config, no, self.active);
+        }
+        for no in (n + 1..=old).rev() {
+            remove_channel_controls(root, no);
+            self.images.activated(no);
+            self.remove_text_buffer(no);
+        }
+        self.channels = n;
+        self.infos.resize_with(n + 1, ChannelInfo::default);
+        for (channel, i) in self.infos.iter_mut().enumerate() {
+            i.channel = channel;
+        }
+        self.links.resize(n + 1, None);
+        self.ui.channels.resize_with(n + 1, actions::ChannelUi::default);
+        apply_colors(root, &self.config);
+        self.update_channel_images(root);
+        root.layout(fonts);
+    }
+}
+
+/// The settings dialog with every page, the texts, remote
+/// commands and sounds forms on theirs, filled with the settings.
+pub(super) fn settings_dialog(
+    forms: &Forms,
+    fonts: &Fonts,
+    config: &Config,
+    devices: DeviceContext,
+) -> Option<(Control, SettingsDialog)> {
+    let mut dialog = match forms.live_form(settings::FORM, Some(0), fonts) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("settings: {e}");
+            return None;
+        }
+    };
+    let page = crate::SETTINGS_PAGES.iter().position(|p| *p == text_set::FORM).unwrap_or(0);
+    let tab =
+        dialog.find(settings::PAGES).and_then(|pc| pc.children.get(page)).map(|t| t.name.clone());
+    match (tab, forms.load(texts::FORM, fonts)) {
+        (Some(tab), Ok(texts)) => {
+            settings_form::embed_texts(&mut dialog, &tab, texts, fonts);
+        }
+        (_, Err(e)) => eprintln!("texts: {e}"),
+        _ => {}
+    }
+    for (unit, page) in [
+        (remote_cmds::FORM, settings_form::PAGE_REMOTE),
+        (sounds::FORM, settings_form::PAGE_SOUNDS),
+    ] {
+        let tab = dialog
+            .find(settings::PAGES)
+            .and_then(|pc| pc.children.get(page))
+            .map(|t| t.name.clone());
+        match (tab, forms.load(unit, fonts)) {
+            (Some(tab), Ok(sub)) => {
+                if let Some(p) = settings_form::embed_form(&mut dialog, &tab, sub, 51, fonts) {
+                    p.layout(fonts);
+                }
+            }
+            (_, Err(e)) => eprintln!("{unit}: {e}"),
+            _ => {}
+        }
+    }
+    let mut d = SettingsDialog::new(config, devices);
+    d.fill(&mut dialog, config);
+    Some((dialog, d))
+}

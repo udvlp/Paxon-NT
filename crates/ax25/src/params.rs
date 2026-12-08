@@ -1,0 +1,142 @@
+//! Layer 2 parameters. Stored as text in the notation of TheFirmware, one per
+//! line, times in 10 ms ("O 7"), so settings of earlier versions stay valid.
+
+use crate::frame::{MAX_INFO, parse_int};
+
+/// The stored text of a new device.
+pub const DEFAULT_PARAMS_TEXT: &str = "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0";
+
+/// Parameters of an [`Engine`](crate::Engine); times in ms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Params {
+    /// O: I frames per burst, 1..7.
+    pub max_frame: u32,
+    /// F: initial round trip time.
+    pub irtt: u32,
+    /// N: tries, 0 = unlimited.
+    pub n2: u32,
+    /// @T2: delay of the acknowledgement.
+    pub t2: u32,
+    /// @T3: link check, 0 = off.
+    pub t3: u32,
+    /// @I: poll with an I frame shorter than this (bytes).
+    pub ipoll: usize,
+    /// R: digipeater.
+    pub digipeat: bool,
+    /// Y: links at most; incoming SABMs above are refused.
+    pub max_links: usize,
+    /// @U: UI frames with poll bit.
+    pub ui_poll: bool,
+}
+
+impl Default for Params {
+    /// The default parameters.
+    fn default() -> Self {
+        Params {
+            max_frame: 2,
+            irtt: 5000,
+            n2: 10,
+            t2: 1500,
+            t3: 180_000,
+            ipoll: 60,
+            digipeat: false,
+            max_links: 10,
+            ui_poll: false,
+        }
+    }
+}
+
+impl Params {
+    /// Reads the text notation: O maxframe, F initial round trip time (below 16: x 50), N tries,
+    /// @T2, @T3, @I, R digipeater (0/1), Y links at most, @U UI with poll (0/1). Lines that
+    /// cannot be read are ignored; missing values keep the defaults.
+    pub fn parse(text: &str) -> Params {
+        let mut p = Params::default();
+        for line in text.lines() {
+            let mut s = line.trim().to_ascii_uppercase();
+            if let Some(i) = s.find(';') {
+                s = s[..i].trim().to_string();
+            }
+            let Some(i) = s.find(' ') else { continue };
+            let k = &s[..i];
+            let v = parse_int(&s[i + 1..]).unwrap_or(-1);
+            if v < 0 {
+                continue;
+            }
+            match k {
+                "O" if (1..=7).contains(&v) => p.max_frame = v as u32,
+                "F" => {
+                    let v = if v > 0 && v < 16 { v * 50 } else { v };
+                    if (10..=30000).contains(&v) {
+                        p.irtt = v as u32 * 10;
+                    }
+                }
+                "N" if v <= 127 => p.n2 = v as u32,
+                "@T2" if (1..=30000).contains(&v) => p.t2 = v as u32 * 10,
+                "@T3" if v <= 3_000_000 => p.t3 = v as u32 * 10,
+                "@I" if v <= MAX_INFO as i64 + 1 => p.ipoll = v as usize,
+                "R" => p.digipeat = v != 0,
+                "Y" if (1..=100).contains(&v) => p.max_links = v as usize,
+                "@U" => p.ui_poll = v != 0,
+                _ => {}
+            }
+        }
+        p
+    }
+
+    /// The text notation of these parameters (lines separated by LF).
+    pub fn to_text(&self) -> String {
+        format!(
+            "O {}\nF {}\nN {}\n@T2 {}\n@T3 {}\n@I {}\nR {}\nY {}\n@U {}",
+            self.max_frame,
+            self.irtt / 10,
+            self.n2,
+            self.t2 / 10,
+            self.t3 / 10,
+            self.ipoll,
+            u8::from(self.digipeat),
+            self.max_links,
+            u8::from(self.ui_poll)
+        )
+    }
+
+    /// The limits the engine applies.
+    pub(crate) fn clamped(mut self) -> Params {
+        self.max_frame = self.max_frame.clamp(1, 7);
+        self.irtt = self.irtt.max(100);
+        self.t2 = self.t2.max(10);
+        self.max_links = self.max_links.max(1);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_text() {
+        let p = Params::parse(DEFAULT_PARAMS_TEXT);
+        assert_eq!(p.max_frame, 7);
+        assert_eq!(p.irtt, 3000);
+        assert_eq!(p.t2, 100);
+        assert_eq!(p.t3, 180_000);
+        assert_eq!(p.to_text(), DEFAULT_PARAMS_TEXT);
+    }
+
+    #[test]
+    fn parse_rules() {
+        let p = Params::parse(
+            "o 9\r\nF 6 ; x 50\r\nN 200\r\n@T2 0\r\nR 1\r\nY 0\r\nbad\r\n@U 2\r\n@I 300",
+        );
+        assert_eq!(p.max_frame, 2);
+        assert_eq!(p.irtt, 3000);
+        assert_eq!(p.n2, 10);
+        assert_eq!(p.t2, 1500);
+        assert!(p.digipeat);
+        assert_eq!(p.max_links, 10);
+        assert!(p.ui_poll);
+        assert_eq!(p.ipoll, 60);
+        assert_eq!(Params::parse("@T3 0").t3, 0);
+    }
+}

@@ -1,0 +1,501 @@
+//! Tests of the main window's placement, the connect dialog's calls and the settings dialog
+//! with its device page.
+
+use super::*;
+use crate::Forms;
+use config::Config;
+use paxcore::DeviceStatus;
+use paxon::device_page::{DeviceContext, DeviceOp, PortView};
+use paxon::forms::add_device::id as add_dev;
+use paxon::forms::axudp_device::id as axudp;
+use paxon::forms::callsign::id as callsign;
+use paxon::forms::devices::id as dev;
+use paxon::forms::display::id as display;
+use paxon::forms::flexnet_device::id as flexnet;
+use paxon::forms::general::id as general;
+use paxon::forms::hostmode_device::id as hostmode;
+use paxon::forms::main::id as main_win;
+use paxon::forms::message_box::id as msg_box;
+use paxon::forms::settings::id as settings;
+use paxon::forms::texts::id as texts;
+use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
+use std::path::PathBuf;
+use widgets::form::Align;
+use widgets::lists;
+use widgets::widget::{self, DialogResult, Kind};
+use widgets::{Control, Fonts, Rect};
+
+use super::connect_dlg::parse_call;
+use super::core_events::sounds_for_received;
+use super::main_window::store_placement;
+use super::settings_dlg::settings_dialog;
+
+#[test]
+fn received_line_ends_alone_do_not_sound() {
+    assert!(sounds_for_received("Hallo\n"));
+    assert!(sounds_for_received("x"));
+    assert!(!sounds_for_received("\n"));
+    assert!(!sounds_for_received("\n\n"));
+    assert!(!sounds_for_received(""));
+}
+
+#[test]
+fn calls_of_the_connect_dialog() {
+    assert_eq!(parse_call("DB0XYZ-0", false).as_deref(), Some("DB0XYZ"));
+    assert_eq!(parse_call("DG1FAZ-0", true).as_deref(), Some("DG1FAZ-0"));
+    assert_eq!(parse_call("DB0XYZ-16", false), None);
+    assert_eq!(parse_call("DB0XYZ-7", false).as_deref(), Some("DB0XYZ-7"));
+}
+
+/// A main window of `w` × `h` with a client panel holding `panels` (name, align, top,
+/// height).
+fn main_window(w: i32, h: i32, panels: &[(&str, Align, i32, i32)]) -> Control {
+    let mut form = Control::new(
+        main_win::FORM,
+        Kind::Window(widget::Window::default()),
+        Rect::new(0, 0, w, h),
+    );
+    let panel = Kind::Panel(widget::Panel::default());
+    let mut client = form.new_child(main_win::CLIENT, panel.clone(), Rect::new(0, 0, w, 221));
+    client.align = Align::Fill;
+    for &(name, align, y, h) in panels {
+        let mut p = client.new_child(name, panel.clone(), Rect::new(0, y, w, h));
+        p.align = align;
+        client.children.push(p);
+    }
+    form.children.push(client);
+    form.layout(&Fonts::new(None, &[]));
+    form
+}
+
+#[test]
+fn main_window_where_it_was() {
+    let fonts = Fonts::new(None, &[]);
+    let mut form = main_window(
+        581,
+        300,
+        &[(main_win::INPUT, Align::Bottom, 0, 32), (main_win::MONITOR, Align::Bottom, 0, 32)],
+    );
+    let mut w = config::MainWindow {
+        x: Some(100),
+        y: Some(-20),
+        width: Some(900),
+        height: Some(700),
+        state: config::WindowState::Maximized,
+        input_height: 80,
+        monitor_height: 2,
+    };
+    restore_placement(&mut form, &w, &fonts);
+    let win = form.window().unwrap();
+    assert_eq!(win.outer_size, Some((900, 700)));
+    assert_eq!(win.placement, widget::Placement::Saved { x: 100, y: -20 });
+    assert_eq!(win.state, widget::WindowState::Maximized);
+    assert_eq!((win.min_width, win.min_height), (340, 280));
+    // below 4 pixels: the designed height
+    assert_eq!(form.find(main_win::MONITOR).unwrap().rect.h, 32);
+    assert_eq!(form.find(main_win::INPUT).unwrap().rect.h, 80);
+    // the window closed elsewhere, restored
+    let win = form.window_mut().unwrap();
+    win.placement = widget::Placement::Saved { x: 30, y: -20 };
+    win.state = widget::WindowState::Normal;
+    store_placement(&form, &mut w);
+    assert_eq!((w.x, w.y, w.width, w.height), (Some(30), Some(-20), Some(900), Some(700)));
+    assert_eq!(w.state, config::WindowState::Normal);
+    assert_eq!((w.input_height, w.monitor_height), (80, 32));
+}
+
+#[test]
+fn restored_panels_keep_their_order() {
+    // the bottom-aligned panels as designed: splitter, input, channel bar, monitor
+    let mut form = main_window(
+        800,
+        600,
+        &[
+            (main_win::OUTPUT, Align::Fill, 0, 128),
+            (main_win::INPUT, Align::Bottom, 132, 32),
+            (main_win::MONITOR, Align::Bottom, 189, 32),
+            (main_win::CHANNEL_SPLITTER, Align::Bottom, 164, 25),
+            (main_win::INPUT_SPLITTER, Align::Bottom, 128, 4),
+        ],
+    );
+    let w = config::MainWindow {
+        input_height: 142,
+        monitor_height: 120,
+        ..config::MainWindow::default()
+    };
+    restore_placement(&mut form, &w, &Fonts::new(None, &[]));
+    let r = |n: &str| form.find(n).unwrap().rect;
+    assert_eq!((r(main_win::INPUT).h, r(main_win::MONITOR).h), (142, 120));
+    assert!(r(main_win::OUTPUT).bottom() <= r(main_win::INPUT_SPLITTER).y);
+    assert_eq!(r(main_win::INPUT_SPLITTER).bottom(), r(main_win::INPUT).y);
+    assert_eq!(r(main_win::INPUT).bottom(), r(main_win::CHANNEL_SPLITTER).y);
+    assert_eq!(r(main_win::CHANNEL_SPLITTER).bottom(), r(main_win::MONITOR).y);
+}
+
+const FORMS: Forms = Forms { lang: i18n::Language::German };
+
+fn axudp(host: &str, local_port: u32) -> config::Device {
+    config::Device::new(config::DeviceKind::Axudp(config::AxudpSettings {
+        host: host.into(),
+        remote_port: 10093,
+        local_port,
+        ..Default::default()
+    }))
+}
+
+/// The running devices of `config`, each port in `status`.
+fn running(config: &Config, status: DeviceStatus) -> DeviceContext {
+    let mut ctx = DeviceContext::numbered(config.devices.len());
+    for p in ctx.ports.clone() {
+        let view = PortView {
+            status: Some(status),
+            text: status.text().to_string(),
+            ..PortView::default()
+        };
+        ctx.views.insert(p, view);
+    }
+    ctx
+}
+
+/// Clicks `button` of the settings dialog as the program does.
+fn click(d: &mut SettingsDialog, dialog: &mut Control, button: &str, fonts: &Fonts) -> Reply {
+    let load = |unit: &str| FORMS.load(unit, fonts).ok();
+    d.click(dialog, button, &Loader { fonts, load: &load })
+}
+
+/// Closes `modal` (shown by the settings dialog) with `result`.
+fn close(
+    d: &mut SettingsDialog,
+    dialog: &mut Control,
+    modal: &Control,
+    result: DialogResult,
+    fonts: &Fonts,
+) {
+    assert!(d.owns_modal(&modal.name), "{}", modal.name);
+    let load = |unit: &str| FORMS.load(unit, fonts).ok();
+    let reply = d.modal_closed(dialog, modal, result, &Loader { fonts, load: &load });
+    assert!(matches!(reply, Reply::Done));
+}
+
+fn shown(reply: Reply) -> Control {
+    match reply {
+        Reply::Show(c) => c,
+        _ => panic!("no dialog shown"),
+    }
+}
+
+fn select_device(dialog: &mut Control, i: usize) {
+    let lv = dialog.find_mut(paxon::device_page::LIST).unwrap();
+    lists::select_row(&mut lv.list, Some(i));
+}
+
+fn device_rows(dialog: &Control) -> usize {
+    dialog.find(paxon::device_page::LIST).unwrap().list.rows.len()
+}
+
+fn classes(form: &Control) -> Vec<String> {
+    paxon::controls::items(form, add_dev::KINDS)
+}
+
+fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
+    match &config.devices[i].kind {
+        config::DeviceKind::Axudp(a) => a.clone(),
+        k => panic!("{k:?}"),
+    }
+}
+
+/// Einstellungen, Geräte, Hinzufügen, AXUDP, OK: the settings get the device, the core
+/// its port.
+#[test]
+fn adding_a_device_starts_it() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10093)], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    assert_eq!(device_rows(&dialog), 1);
+    let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    assert_eq!(add.name, add_dev::FORM);
+    assert_eq!(classes(&add), ["6PACK", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
+    paxon::device_page::select_class(&mut add, 1);
+    close(&mut d, &mut dialog, &add, DialogResult::Ok, &fonts);
+    assert_eq!(device_rows(&dialog), 2);
+    // nothing applied yet
+    assert_eq!(config.devices.len(), 1);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Start { port: 1, index: 1 }]);
+    assert_eq!(config.devices.len(), 2);
+    assert!(matches!(config.devices[1].kind, config::DeviceKind::Axudp(_)));
+    assert_eq!(d.devices().ports(), [Some(0), Some(1)]);
+    // the core reports it ready; applied again: nothing more to do
+    let view = PortView {
+        status: Some(DeviceStatus::Ready),
+        text: "Bereit".into(),
+        ..PortView::default()
+    };
+    d.port_status(&mut dialog, 1, view);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+}
+
+/// Cancel in the class dialog: no device.
+#[test]
+fn a_cancelled_device_is_not_added() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    config.devices.clear();
+    let (mut dialog, mut d) =
+        settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(0)).unwrap();
+    let add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    close(&mut d, &mut dialog, &add, DialogResult::Cancel, &fonts);
+    assert_eq!(device_rows(&dialog), 0);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert!(config.devices.is_empty());
+}
+
+/// Only one FlexNet device; at most 32 devices.
+#[test]
+fn device_classes_and_the_limit() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
+    let (mut dialog, mut d) =
+        settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(1)).unwrap();
+    let add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    assert!(!classes(&add).iter().any(|c| c == "PC/FlexNet"));
+    close(&mut d, &mut dialog, &add, DialogResult::Cancel, &fonts);
+
+    config.devices = (0..32).map(|i| axudp("10.0.0.1", 10000 + i)).collect();
+    let (mut dialog, mut d) =
+        settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(32)).unwrap();
+    let msg = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    assert_eq!(msg.name, msg_box::FORM);
+    close(&mut d, &mut dialog, &msg, DialogResult::Ok, &fonts);
+    assert_eq!(device_rows(&dialog), 32);
+}
+
+/// Eigenschaften of a running FlexNet: the kernel's version and its channels.
+#[test]
+fn flexnet_properties_name_the_kernel() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
+    let mut ctx = running(&config, DeviceStatus::Ready);
+    let port = ctx.ports[0];
+    let view = ctx.views.get_mut(&port).unwrap();
+    view.version = "PC/FlexNet Kernel Version 3.3h mit Digipeater-Modul".into();
+    view.radio = vec![(16, "FlexNet Digi".into())];
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(
+        paxon::controls::caption(&props, flexnet::HEADING).as_deref(),
+        Some("PC/FlexNet Kernel Version 3.3h mit Digipeater-Modul")
+    );
+    assert_eq!(paxon::controls::items(&props, flexnet::CHANNELS), ["16 FlexNet Digi"]);
+}
+
+/// Entfernen asks first; the core ends the port when applied.
+#[test]
+fn removing_a_device_ends_its_port() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config {
+        devices: vec![axudp("10.0.0.1", 10093), axudp("10.0.0.2", 10094)],
+        ..Config::default()
+    };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
+    assert_eq!(ask.name, msg_box::FORM);
+    close(&mut d, &mut dialog, &ask, DialogResult::No, &fonts);
+    assert_eq!(device_rows(&dialog), 2);
+    select_device(&mut dialog, 0);
+    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
+    close(&mut d, &mut dialog, &ask, DialogResult::Yes, &fonts);
+    assert_eq!(device_rows(&dialog), 1);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Remove { port: 0 }]);
+    assert_eq!(config.devices.len(), 1);
+    assert_eq!(axudp_of(&config, 0).host, "10.0.0.2");
+    assert_eq!(d.devices().ports(), [Some(1)]);
+}
+
+/// Nach oben / Nach unten reorder the devices without restarting them.
+#[test]
+fn moving_a_device_keeps_it_running() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config {
+        devices: vec![axudp("10.0.0.1", 10093), axudp("10.0.0.2", 10094)],
+        ..Config::default()
+    };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 1);
+    click(&mut d, &mut dialog, dev::UP, &fonts);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(axudp_of(&config, 0).host, "10.0.0.2");
+    assert_eq!(axudp_of(&config, 1).host, "10.0.0.1");
+    assert_eq!(d.devices().ports(), [Some(1), Some(0)]);
+    click(&mut d, &mut dialog, dev::DOWN, &fonts);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(axudp_of(&config, 0).host, "10.0.0.1");
+}
+
+/// Eigenschaften of an AXUDP device: a new address restarts it, a new keepalive goes to the
+/// running device, numbers out of range are clamped or ignored.
+#[test]
+fn axudp_properties() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10093)], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(props.name, axudp::FORM);
+    assert_eq!(paxon::controls::text(&props, axudp::HOST).as_deref(), Some("10.0.0.1"));
+    paxon::controls::set_text(&mut props, axudp::KEEPALIVE, "100000");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::SetKeepalive { port: 0, seconds: devices::axudp::MAX_KEEPALIVE }]
+    );
+    assert_eq!(axudp_of(&config, 0).keepalive, devices::axudp::MAX_KEEPALIVE);
+
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "70000");
+    paxon::controls::set_text(&mut props, axudp::HOST, " 10.0.0.9 ");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::Remove { port: 0 }, DeviceOp::Start { port: 0, index: 0 }]
+    );
+    let a = axudp_of(&config, 0);
+    assert_eq!((a.host.as_str(), a.local_port), ("10.0.0.9", 10093));
+
+    // Abbrechen in the device dialog changes nothing
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    paxon::controls::set_text(&mut props, axudp::HOST, "10.0.0.3");
+    close(&mut d, &mut dialog, &props, DialogResult::Cancel, &fonts);
+    d.apply(&mut dialog, &mut config);
+    assert_eq!(axudp_of(&config, 0).host, "10.0.0.9");
+}
+
+/// New init and deinit commands of a running hostmode TNC go to it, nothing restarts.
+#[test]
+fn hostmode_init_commands() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::HostmodeSerial(
+        config::HostmodeSerialSettings {
+            port: "COM3".into(),
+            baudrate: 9600,
+            init: vec!["T 25".into()],
+            ..Default::default()
+        },
+    ))];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(paxon::controls::memo_lines(&props, hostmode::INIT), ["T 25"]);
+    // Windows lists COM1…COM255, other systems the port names with the current one
+    let ports = paxon::controls::items(&props, hostmode::PORT);
+    let port = paxon::controls::selected(&props, hostmode::PORT).map(|i| ports[i].clone());
+    let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { unreachable!() };
+    assert_eq!(port, Some(paxon::setup::hostmode_port(h)));
+    if cfg!(windows) {
+        assert_eq!(port.as_deref(), Some("COM3"));
+    }
+    paxon::controls::set_memo_lines(&mut props, hostmode::INIT, &["T 30".into(), "O 4".into()]);
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::SetInit { port: 0, lines: vec!["T 30".into(), "O 4".into()] }]
+    );
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    paxon::controls::set_memo_lines(&mut props, hostmode::DEINIT, &["Y 0".into()]);
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::SetDeinit { port: 0, lines: vec!["Y 0".into()] }]
+    );
+    let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { panic!() };
+    assert_eq!((h.port.as_str(), h.baudrate), ("COM3", 9600));
+}
+
+/// Rufzeichen hinzufügen, then Farbe of the received text: both reach the settings.
+#[test]
+fn callsign_and_colour_dialogs() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let calls = config.my_calls.len();
+    let (mut dialog, mut d) =
+        settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(0)).unwrap();
+    let mut call = shown(click(&mut d, &mut dialog, general::ADD_CALLSIGN, &fonts));
+    paxon::controls::set_text(&mut call, callsign::CALL, "dg1faz");
+    paxon::controls::set_checked(&mut call, callsign::SSID_07, true);
+    close(&mut d, &mut dialog, &call, DialogResult::Ok, &fonts);
+
+    let mut colour = shown(click(&mut d, &mut dialog, display::OUTPUT_RECEIVED, &fonts));
+    assert_eq!(colour.name, paxon::dialogs::COLOR_DIALOG);
+    paxon::dialogs::color_dialog_show(&mut colour, widgets::color::Rgb::new(10, 20, 30));
+    close(&mut d, &mut dialog, &colour, DialogResult::Ok, &fonts);
+
+    d.apply(&mut dialog, &mut config);
+    assert_eq!(config.my_calls.len(), calls + 1);
+    let c = config.my_calls.last().unwrap();
+    assert_eq!(c.call, "DG1FAZ");
+    assert!(c.ssids.contains(&7));
+    assert_eq!(config.display.colors.output_received, config::Color::Rgb(10, 20, 30));
+}
+
+/// A device that is not ready starts again when the settings are applied.
+#[test]
+fn a_failed_device_restarts_on_apply() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10093)], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Error);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    // the device page not shown: OK leaves the devices alone
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let pc = dialog.find_mut(settings::PAGES).unwrap();
+    let tab = pc.children[settings_form::PAGE_DEVICES].name.clone();
+    pc.set_active_page(&tab);
+    assert!(d.change(&mut dialog, settings::PAGES));
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::Remove { port: 0 }, DeviceOp::Start { port: 0, index: 0 }]
+    );
+}
+
+/// The settings dialog (built-in forms) with the settings.
+#[test]
+fn settings_dialog_of_the_sources() {
+    let forms = Forms::default();
+    let fonts = crate::resources::fonts();
+    let mut dialog = forms.live_form(settings::FORM, Some(5), &fonts).unwrap();
+    let texts = forms.load(texts::FORM, &fonts).unwrap();
+    let tab = dialog.find(settings::PAGES).unwrap().children[5].name.clone();
+    assert!(settings_form::embed_texts(&mut dialog, &tab, texts, &fonts));
+    let config = Config::default();
+    let mut d = SettingsDialog::new(&config, DeviceContext::numbered(0));
+    d.fill(&mut dialog, &config);
+    let page = dialog.find(&tab).unwrap();
+    // the texts form 6 pixels in, 48 pixels less high than the page
+    let group = page.find(texts::TEXTS_GROUP).unwrap();
+    assert_eq!((group.rect.x, group.rect.y), (6, 6));
+    assert_eq!(group.rect.h, page.rect.h - 48);
+    // the memo 18 pixels taller, within its group box
+    let memo = group.find(texts::TEXT).unwrap();
+    assert!(memo.rect.bottom() < group.rect.h, "{:?} in {:?}", memo.rect, group.rect);
+    assert!(!page.find(texts::DEFAULT_TEXT_FIRST).unwrap().visible);
+    assert_eq!(dialog.find(general::CALLSIGNS).unwrap().list.rows.len(), config.my_calls.len());
+    if let Some(out) = std::env::var_os("PAXON_SETTINGS_PNG") {
+        let out = PathBuf::from(out);
+        for (i, t) in [(5, texts::FORM), (0, general::FORM), (3, display::FORM)] {
+            let tab = dialog.find(settings::PAGES).unwrap().children[i].name.clone();
+            dialog.find_mut(settings::PAGES).unwrap().set_active_page(&tab);
+            dialog.render(&fonts).save_png(out.join(format!("settings-{t}.png"))).unwrap();
+        }
+    }
+}

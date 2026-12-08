@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.paxon.Paxon</id>
+  <name>Paxon</name>
+  <summary>Packet-radio terminal for AX.25</summary>
+  <developer id="app.paxon">
+    <name>Ulf Haueisen, DG1FAZ</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <update_contact>ulf@paxon.app</update_contact>
+  <description>
+    <p>Paxon is a packet-radio terminal for radio amateurs: AX.25 connections over AXUDP and over KISS, 6PACK and host-mode TNCs on a serial port, file transfer with Didadit, AutoBin and 7Plus, a station database and remote commands.</p>
+    <p>This is the Rust version of the Windows program of the same name. It looks like Paxon on Windows 11 and runs on Windows, macOS and Linux.</p>
+  </description>
+  <launchable type="desktop-id">app.paxon.Paxon.desktop</launchable>
+  <provides>
+    <binary>paxon</binary>
+  </provides>
+  <url type="homepage">https://www.paxon.app/</url>
+  <url type="bugtracker">https://github.com/udvlp/Paxon-NT/issues</url>
+  <url type="vcs-browser">https://github.com/udvlp/Paxon-NT</url>
+  <categories>
+    <category>Network</category>
+    <category>HamRadio</category>
+  </categories>
+  <keywords>
+    <keyword>packet</keyword>
+    <keyword>radio</keyword>
+    <keyword>ax25</keyword>
+    <keyword>amateur</keyword>
+    <keyword>ham</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="4.0.4001" date="2026-12-08">
+      <url type="details">https://github.com/udvlp/Paxon-NT/releases/tag/v4.0.4001</url>
+    </release>
+  </releases>
+</component>

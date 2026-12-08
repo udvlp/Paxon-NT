@@ -1,0 +1,646 @@
+//! Commands to the core and events from it, and the values they carry.
+
+use std::fmt;
+
+use ax25::Params;
+
+use devices::hostmode::{HostmodeSink, LinkDevice, RadioPort, Startup};
+
+use crate::ext::Protocol;
+use crate::port::{DeviceStatus, Port, PortInfo};
+
+/// Opens a link device (hostmode TNC, FlexNet) for [`Command::AddLinkPort`]: called in the
+/// core thread with the sink for the device's events and what the device needs at the start
+/// (monitor flags, own calls, the links kept at the last end of the program). Must not block:
+/// the device opens in its own thread.
+pub type LinkOpener = Box<dyn FnOnce(HostmodeSink, Startup) -> Box<dyn LinkDevice> + Send>;
+
+/// Settings of a link port.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinkParams {
+    /// Remote commands of a new link count only after the device has delivered all data the
+    /// link had received so far ([`devices::hostmode::HostmodeEvent::ReceiveIdle`]): hostmode
+    /// TNCs. FlexNet: false.
+    pub remote_after_idle: bool,
+}
+
+/// Monitor flags.
+pub mod monitor {
+    pub const STATUS: u32 = 2;
+    pub const INFORMATION: u32 = 4;
+    pub const INFORMATION_CONTENT: u32 = 8;
+    pub const UNPROTO: u32 = 16;
+    pub const LOCAL: u32 = 64;
+    pub const INFORMATION_BINARY: u32 = 128;
+    pub const PORT: u32 = 256;
+    /// The monitor runs when one of these is set.
+    pub const ENABLED: u32 = STATUS | INFORMATION | UNPROTO;
+    /// The default of a new installation.
+    pub const DEFAULT: u32 = STATUS | INFORMATION | INFORMATION_CONTENT | UNPROTO | LOCAL | PORT;
+}
+
+/// An own call and the SSIDs to use with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MyCall {
+    /// Without SSID.
+    pub call: String,
+    pub ssids: Vec<u8>,
+}
+
+impl MyCall {
+    pub fn new(call: &str, ssids: &[u8]) -> MyCall {
+        MyCall { call: call.trim().to_ascii_uppercase(), ssids: ssids.to_vec() }
+    }
+
+    /// The call with the SSID; without "-0".
+    pub fn with_ssid(&self, ssid: u8) -> String {
+        if ssid == 0 { self.call.clone() } else { format!("{}-{}", self.call, ssid) }
+    }
+}
+
+/// What happens to an incoming connect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IncomingConnect {
+    /// On the next free channel; without one the other station gets a message and is
+    /// disconnected.
+    #[default]
+    Accept,
+    /// No answer at all.
+    Ignore,
+    /// Answered with DM (busy).
+    Busy,
+}
+
+/// Kind of the other station.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StationType {
+    #[default]
+    Unknown,
+    Digi,
+    Box,
+    Convers,
+    Terminal,
+    Cluster,
+}
+
+impl StationType {
+    /// The number it is stored as.
+    pub fn code(self) -> u8 {
+        match self {
+            StationType::Unknown => 1,
+            StationType::Digi => 2,
+            StationType::Box => 3,
+            StationType::Convers => 4,
+            StationType::Terminal => 5,
+            StationType::Cluster => 6,
+        }
+    }
+
+    pub fn from_code(c: u8) -> Option<StationType> {
+        Some(match c {
+            1 => StationType::Unknown,
+            2 => StationType::Digi,
+            3 => StationType::Box,
+            4 => StationType::Convers,
+            5 => StationType::Terminal,
+            6 => StationType::Cluster,
+            _ => return None,
+        })
+    }
+}
+
+/// Settings of the core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Connection channels (1..=40); channel 0 is the monitor.
+    pub channels: usize,
+    pub my_calls: Vec<MyCall>,
+    /// [`monitor`] flags.
+    pub monitor: u32,
+    /// Default for stations without an entry of their own (see [`crate::Extensions`]).
+    pub incoming: IncomingConnect,
+    /// Send the SID on incoming connects and as answer to the SID of a station called.
+    pub send_sid: bool,
+    pub hide_sent_sid: bool,
+    pub hide_received_sid: bool,
+    /// Echo of sent text in the channel (default of new connections).
+    pub local_echo: bool,
+    /// A line with date and time below "Connected to" and "Disconnected from" (Timestamp).
+    pub timestamp: bool,
+    /// Sent after an incoming connect (after the SID); empty: none. Variables are not
+    /// expanded here (see [`crate::Extensions::greeting`]).
+    pub greeting: String,
+    /// Program version for the SID ("3.7").
+    pub version: String,
+    /// UI frames from the monitor channel: the stored radio ID (Config.UIPort: "AXUDP10093",
+    /// "HM31", "FLEX03"), looked up when sending among the open frame ports and the radio
+    /// ports of the link ports; failing that `ui_port`. Then destination path and own call.
+    pub ui_radio: String,
+    pub ui_port: Option<u32>,
+    pub ui_destination: String,
+    pub ui_my_call: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            channels: 8,
+            my_calls: Vec::new(),
+            monitor: monitor::DEFAULT,
+            incoming: IncomingConnect::Accept,
+            send_sid: true,
+            hide_sent_sid: true,
+            hide_received_sid: true,
+            local_echo: true,
+            timestamp: false,
+            greeting: String::new(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            ui_radio: String::new(),
+            ui_port: None,
+            ui_destination: String::new(),
+            ui_my_call: String::new(),
+        }
+    }
+}
+
+/// Least and most connection channels.
+pub const MIN_CHANNELS: usize = 1;
+pub const MAX_CHANNELS: usize = 40;
+
+/// The binary protocol of the other station: set by
+/// `//binmode`, or Didadit when its SID offers it; the send dialog starts with it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BinMode {
+    #[default]
+    Unknown,
+    Text,
+    AutoBin,
+    Didadit,
+}
+
+impl BinMode {
+    /// The number stored as BinMode of a saved connection.
+    pub fn code(self) -> i32 {
+        match self {
+            BinMode::Unknown => 0,
+            BinMode::Text => 1,
+            BinMode::AutoBin => 2,
+            BinMode::Didadit => 5,
+        }
+    }
+
+    pub fn from_code(c: i32) -> BinMode {
+        match c {
+            1 => BinMode::Text,
+            2 => BinMode::AutoBin,
+            5 => BinMode::Didadit,
+            _ => BinMode::Unknown,
+        }
+    }
+}
+
+/// A link kept across an end of the program: the layer 2 state from
+/// [`ax25::Engine::export_link`] and the connection.
+/// Storing it is the caller's business; it comes back with [`Command::AddPort`] or
+/// [`Command::AddLinkPort`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedLink {
+    pub port: u32,
+    /// Frame port: the handle of the engine; link port: the handle of the device (TNC
+    /// channel, FlexNet QSO).
+    pub handle: u32,
+    /// Frame port: the layer 2 state; link port: empty (the TNC or kernel keeps it).
+    pub l2: Vec<String>,
+    pub my_call: String,
+    /// Current path (after connects through digipeaters).
+    pub path: String,
+    /// The path the link was set up with.
+    pub real_path: String,
+    pub outgoing: bool,
+    pub history: Vec<String>,
+    pub channel: usize,
+    pub station_type: StationType,
+    pub local_echo: bool,
+    pub bin_mode: BinMode,
+}
+
+/// Requests to the core.
+pub enum Command {
+    /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
+    Settings(Settings),
+    /// Adds a port and opens it; `saved`: links of this port kept at the last end of the program.
+    AddPort {
+        port: u32,
+        transport: Box<dyn Port>,
+        params: Params,
+        saved: Vec<SavedLink>,
+    },
+    /// Adds a link port (hostmode TNC, FlexNet: layer 2 runs in the device) and opens it with
+    /// `open`; `saved`: links of this port kept at the last end of the program. Its radio
+    /// ports come as [`Event::RadioPorts`] once the device has started.
+    AddLinkPort {
+        port: u32,
+        open: LinkOpener,
+        params: LinkParams,
+        saved: Vec<SavedLink>,
+    },
+    /// Ends the links of the port and closes it.
+    RemovePort {
+        port: u32,
+    },
+    /// New links of the port use these parameters; existing ones keep theirs.
+    SetParams {
+        port: u32,
+        params: Params,
+    },
+    /// Sets the number of connection channels; channels in use at the end stay.
+    SetChannels(usize),
+    /// Sets up a link from `my_call` to `path` ("CALL DIGI DIGI", "VIA" allowed). Without SSID
+    /// in `my_call`, the first free SSID of the own call is used. `channel`: the channel to use
+    /// if it is free, else the next free one. Answered with [`Event::ConnectResult`].
+    /// On a link port the first radio port of [`Event::RadioPorts`] is used (see
+    /// [`Command::ConnectRadio`]) and the answer comes once the device has answered.
+    Connect {
+        channel: Option<usize>,
+        port: u32,
+        my_call: String,
+        path: String,
+    },
+    /// [`Command::Connect`] on a link port through the radio port `radio`
+    /// ([`RadioPort::handle`] of [`Event::RadioPorts`]). On a frame port `radio` is ignored.
+    ConnectRadio {
+        channel: Option<usize>,
+        port: u32,
+        radio: i32,
+        my_call: String,
+        path: String,
+    },
+    /// First call: disconnect after all data has gone; second: at once; third: without
+    /// waiting for the other station.
+    Disconnect {
+        channel: usize,
+    },
+    /// Text typed into the channel: line ends become CR, code page as set for the channel,
+    /// control characters ("^G"), wrapped at 78 columns for terminals and boxes, echoed.
+    /// In channel 0: UI frames to the destination of the settings.
+    SendText {
+        channel: usize,
+        text: String,
+    },
+    /// A text block (Ctrl+0..9) on the connection of the channel: as [`Command::SendText`], but
+    /// always in code page 1252, also when the channel sends DOS umlauts (Paxon converts only
+    /// typed text, TChannel.DoSendText). Nothing in channel 0.
+    SendTextBlock {
+        channel: usize,
+        text: String,
+    },
+    /// A command line of the program (the box commands): line ends become
+    /// CR, code page as set for the channel, echoed; no control characters, not wrapped.
+    SendCommand {
+        channel: usize,
+        text: String,
+    },
+    /// Bytes as they are: no conversion, no echo.
+    SendBytes {
+        channel: usize,
+        data: Vec<u8>,
+    },
+    /// Own busy: the link takes no more data (RNR) until switched off. Frame ports only.
+    SetBusy {
+        channel: usize,
+        busy: bool,
+    },
+    /// Send umlauts in code page 850 ("DOS-Umlaute senden").
+    SetSendDos {
+        channel: usize,
+        on: bool,
+    },
+    /// Show code page 850 umlauts in received text ("DOS-Umlaute anzeigen").
+    SetShowDos {
+        channel: usize,
+        on: bool,
+    },
+    SetLocalEcho {
+        channel: usize,
+        on: bool,
+    },
+    /// The ports of the devices in the order of the device list (None: a device without a
+    /// port): the monitor shows a port by its place there (renumbered when devices
+    /// are added, removed or moved); a port not listed by its own number.
+    DeviceNumbers(Vec<Option<u32>>),
+    /// Keeps a channel for a connect being entered in the connect dialog: incoming
+    /// connects and connects without a channel take another one; `Connect` to it still works.
+    Reserve {
+        channel: usize,
+        reserved: bool,
+    },
+    /// Puts a protocol (a file to send) into the send queue of the connection; it gets the
+    /// data stream once those before it have ended.
+    StartProtocol {
+        channel: usize,
+        protocol: Box<dyn Protocol>,
+    },
+    /// The user stops a transfer.
+    CancelTransfer {
+        channel: usize,
+    },
+    /// New init commands for the TNC of a link port, sent at once (hostmode).
+    SetInitCommands {
+        port: u32,
+        lines: Vec<String>,
+    },
+    /// New deinit commands for the TNC of a link port, sent when it ends (hostmode).
+    SetDeinitCommands {
+        port: u32,
+        lines: Vec<String>,
+    },
+    /// A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP).
+    SetKeepalive {
+        port: u32,
+        seconds: u32,
+    },
+    /// Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port).
+    PactorBreakIn {
+        channel: usize,
+    },
+    /// Pactor: change over ("%O") on the link of the channel.
+    PactorChangeOver {
+        channel: usize,
+    },
+    /// Ends the core. With `keep_links` the links in information transfer stay up and come
+    /// back as [`Event::LinksSaved`]; the others are disconnected. A link device is closed
+    /// with `keep_links` ([`LinkDevice::close`]): all its links stay in the TNC or kernel,
+    /// those not saved come back as incoming links at the next start.
+    Shutdown {
+        keep_links: bool,
+    },
+}
+
+/// State of a connection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ConnStatus {
+    #[default]
+    Disconnected,
+    Disconnecting,
+    Connecting,
+    Connected,
+}
+
+impl ConnStatus {
+    /// Text of the status line.
+    pub fn text(self) -> &'static str {
+        i18n::tr!(match self {
+            ConnStatus::Disconnected => i18n::channel::STATE_DISCONNECTED,
+            ConnStatus::Disconnecting => i18n::channel::STATE_DISCONNECT,
+            ConnStatus::Connecting => i18n::channel::STATE_CONNECT,
+            ConnStatus::Connected => i18n::channel::STATE_CONNECTED,
+        })
+    }
+}
+
+/// Why a connection ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisconnectReason {
+    Normal,
+    LinkFailure,
+    Busy,
+}
+
+/// Why a connect was not started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectError {
+    /// Invalid call or path.
+    Unknown,
+    /// No such port.
+    NoDevice,
+    ChannelAlreadyConnected,
+    /// Links exist with every SSID of the own call.
+    NoSsid,
+    /// The port is not open.
+    DeviceError,
+    NoFreeChannel,
+    /// The device did not answer in time (link ports).
+    DeviceTimeout,
+    /// Pactor and packet are not possible at once (PTC).
+    NotSimultaneous,
+}
+
+impl ConnectError {
+    /// The message of the connect dialog.
+    pub fn text(self) -> &'static str {
+        use i18n::connect as C;
+        i18n::tr!(match self {
+            ConnectError::DeviceTimeout => C::DEVICE_TIMEOUT,
+            ConnectError::NotSimultaneous => C::NOT_SIMULTANEOUS,
+            ConnectError::Unknown => C::UNKNOWN_ERROR,
+            ConnectError::NoDevice => C::NO_DEVICE,
+            ConnectError::ChannelAlreadyConnected => C::CHANNEL_ALREADY_CONNECTED,
+            ConnectError::NoSsid => C::NO_SSID,
+            ConnectError::DeviceError => C::DEVICE_ERROR,
+            ConnectError::NoFreeChannel => C::NO_FREE_CHANNEL,
+        })
+    }
+}
+
+impl fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.text())
+    }
+}
+
+impl std::error::Error for ConnectError {}
+
+/// Kind of console output; decides the colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputKind {
+    /// Text of the other station.
+    Received,
+    /// Echo of sent text.
+    Sent,
+    /// Connected, disconnected.
+    Status,
+    /// Messages of the program (prompts, transfers).
+    Info,
+    /// Monitor header of a received frame.
+    MonitorRx,
+    /// Monitor header of a sent frame.
+    MonitorTx,
+    /// Monitor: the content of a frame.
+    MonitorText,
+    /// Monitor: local events of a TNC (init answers, Pactor commands).
+    MonitorLocal,
+}
+
+impl OutputKind {
+    /// Index in the console palette.
+    pub fn color(self) -> u8 {
+        match self {
+            OutputKind::Received | OutputKind::MonitorRx => 10,
+            OutputKind::Sent | OutputKind::MonitorTx => 1,
+            OutputKind::Status => 15,
+            OutputKind::Info => 8,
+            OutputKind::MonitorText => 5,
+            OutputKind::MonitorLocal => 6,
+        }
+    }
+}
+
+/// What a channel shows about its connection (button caption and hint, status bar).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChannelInfo {
+    pub channel: usize,
+    pub status: ConnStatus,
+    pub port: u32,
+    pub my_call: String,
+    /// The other station (changes with connects through digipeaters).
+    pub call: String,
+    pub digis: String,
+    pub station_type: StationType,
+    pub outgoing: bool,
+    /// Own text is shown in the console.
+    pub local_echo: bool,
+    /// The link runs on the Pactor port of a PTC.
+    pub pactor: bool,
+    pub bin_mode: BinMode,
+}
+
+/// Layer 2 state of a connection for the status bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinkStatus {
+    /// Bits 0..2 3 = frmr, 6 = reject, 7 = polling; $08 own busy,
+    /// $10 remote busy.
+    pub state: u8,
+    /// Frames not yet acknowledged or waiting.
+    pub unack: usize,
+    pub tries: u32,
+    /// T1 in seconds.
+    pub frack: Option<u32>,
+    pub max_frame: Option<u32>,
+}
+
+impl LinkStatus {
+    /// "reject busy", "polling rbusy" ...
+    pub fn state_text(&self) -> String {
+        let mut v = Vec::new();
+        match self.state & 0x07 {
+            3 => v.push("frmr"),
+            6 => v.push("reject"),
+            7 => v.push("polling"),
+            _ => {}
+        }
+        if self.state & 0x08 != 0 {
+            v.push("busy");
+        }
+        if self.state & 0x10 != 0 {
+            v.push("rbusy");
+        }
+        v.join(" ")
+    }
+}
+
+/// Progress of a transfer (set by a [`Protocol`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TransferProgress {
+    pub file_name: String,
+    pub percent: f32,
+    pub bytes: u64,
+    /// Size of the file; 0 while not known.
+    pub total: u64,
+    /// Effective baud rate in bit/s; 0 while not known.
+    pub baud: u32,
+    /// The file is being prepared (its checksum computed) and nothing has gone out yet.
+    pub preparing: bool,
+}
+
+/// What the core reports.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    PortStatus {
+        port: u32,
+        status: DeviceStatus,
+        text: String,
+        info: Option<PortInfo>,
+    },
+    /// The radio ports of a link port, for the connect dialog (replacing earlier ones); sent
+    /// when the device has started.
+    RadioPorts {
+        port: u32,
+        /// "TNC2", "TNC3", "PTC-II", "Hostmode", "PC/FlexNet"
+        device_name: String,
+        /// What the TNC or kernel says about itself.
+        version: String,
+        ports: Vec<RadioPort>,
+    },
+    /// Text for the console of a channel (0: monitor). Lines end in "\n".
+    Output {
+        channel: usize,
+        kind: OutputKind,
+        text: String,
+    },
+    /// The line a mailbox just sent (the one above the console's cursor line, after its
+    /// `Output`) is a line of a message list.
+    BoxListLine {
+        channel: usize,
+    },
+    /// A digipeater connected on to another station ("*** connected to") or back to one on
+    /// the way ("*** reconnected to"); the `Channel` with the new call came before.
+    PathChanged {
+        channel: usize,
+        reconnect: bool,
+    },
+    /// The console's cursor line (after the `Output` so far) gets this image in its gutter
+    /// (5 connected, 6 disconnected).
+    GutterImage {
+        channel: usize,
+        image: u8,
+    },
+    /// The connection of a channel changed (status, call, station type).
+    Channel(ChannelInfo),
+    /// Layer 2 state of the connection of a channel changed.
+    LinkStatus {
+        channel: usize,
+        status: LinkStatus,
+    },
+    /// Answer to [`Command::Connect`]; `channel` is the one used (0 if none).
+    ConnectResult {
+        channel: usize,
+        result: Result<(), ConnectError>,
+    },
+    Connected {
+        channel: usize,
+        outgoing: bool,
+    },
+    Disconnected {
+        channel: usize,
+        reason: DisconnectReason,
+    },
+    /// Transfer progress; None when the transfer has ended.
+    Transfer {
+        channel: usize,
+        progress: Option<TransferProgress>,
+    },
+    /// Whether a transfer can be cancelled now.
+    CanCancel {
+        channel: usize,
+        can: bool,
+    },
+    /// The send queue of the connection of a channel changed (SendFileQueue): the names of
+    /// the files, the one being sent first until it is done.
+    SendQueue {
+        channel: usize,
+        files: Vec<String>,
+    },
+    /// A disconnect asked for again (the second level): the sound of
+    /// the disconnect once more; the first level shows as `ConnStatus::Disconnecting`.
+    DisconnectAgain {
+        channel: usize,
+    },
+    /// The number of connection channels changed.
+    Channels(usize),
+    /// A message for the user in a message box, e.g. why a UI frame was not sent.
+    Message(String),
+    /// The links kept by [`Command::Shutdown`].
+    LinksSaved(Vec<SavedLink>),
+    /// The core has ended; no more events follow.
+    Stopped,
+}

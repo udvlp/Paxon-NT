@@ -1,0 +1,539 @@
+//! Fonts: TrueType outlines (hinted, grayscale antialiasing) and Windows bitmap
+//! fonts, behind one interface.
+//!
+//! TrueType text is rendered by our own code on every system, so the same font file gives the
+//! same pixels on Windows, macOS and Linux. Tahoma ("MS Shell Dlg 2") is taken from the system:
+//! Windows and macOS have it; on Linux the metric-compatible Tahoma of Wine is found as well.
+
+use crate::bitmap::Bitmap;
+use crate::color::Rgb;
+use crate::fon::BitmapFont;
+use skrifa::outline::{
+    DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, SmoothMode, Target,
+};
+use skrifa::prelude::*;
+use skrifa::raw::TableProvider;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+/// A glyph rendered as coverage values (0–255).
+struct GlyphImage {
+    left: i32,
+    /// Top row relative to the baseline (negative is above).
+    top: i32,
+    width: i32,
+    height: i32,
+    coverage: Vec<u8>,
+    advance: i32,
+    /// The unrounded advance (used when drawing with natural widths).
+    advance_f: f32,
+}
+
+/// A TrueType font at one pixel size.
+pub struct OutlineFont {
+    data: Rc<Vec<u8>>,
+    ppem: f32,
+    hinting: Option<HintingInstance>,
+    /// Glyphs advance by their unrounded widths (GDI scaling draws enlarged text so).
+    natural: bool,
+    pub ascent: i32,
+    pub descent: i32,
+    cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
+}
+
+impl OutlineFont {
+    /// `height`: negative = character height (pixels per em), positive = cell height.
+    pub fn new(data: Rc<Vec<u8>>, height: i32) -> Result<Self, skrifa::raw::ReadError> {
+        let font = FontRef::new(&data)?;
+        let upem = font.head()?.units_per_em() as f32;
+        let (win_ascent, win_descent) = match font.os2() {
+            Ok(os2) => (os2.us_win_ascent() as f32, os2.us_win_descent() as f32),
+            Err(_) => {
+                let hhea = font.hhea()?;
+                (hhea.ascender().to_i16() as f32, -hhea.descender().to_i16() as f32)
+            }
+        };
+        let ppem = if height < 0 {
+            -height as f32
+        } else {
+            (height as f32 * upem / (win_ascent + win_descent)).round()
+        };
+        let outlines = font.outline_glyphs();
+        // Hinted for bilevel rendering (as GDI hints for ClearType), drawn with grayscale
+        // antialiasing; `PAXON_HINT` tries other hinting.
+        let target: Target = match std::env::var("PAXON_HINT").as_deref() {
+            Ok("normal") => SmoothMode::Normal.into(),
+            Ok("light") => SmoothMode::Light.into(),
+            Ok("lcd") => SmoothMode::Lcd.into(),
+            _ => Target::Mono,
+        };
+        let options = HintingOptions { engine: Engine::AutoFallback, target };
+        let hinting =
+            HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), options).ok();
+        // GDI: tmAscent and tmDescent are the rounded Windows metrics.
+        let ascent = (win_ascent * ppem / upem).round() as i32;
+        let descent = (win_descent * ppem / upem).round() as i32;
+        Ok(OutlineFont {
+            data,
+            ppem,
+            hinting,
+            natural: false,
+            ascent,
+            descent,
+            cache: RefCell::default(),
+        })
+    }
+
+    pub fn height(&self) -> i32 {
+        self.ascent + self.descent
+    }
+
+    fn glyph(&self, c: char) -> Rc<GlyphImage> {
+        if let Some(g) = self.cache.borrow().get(&c) {
+            return g.clone();
+        }
+        let g = Rc::new(self.render(c));
+        self.cache.borrow_mut().insert(c, g.clone());
+        g
+    }
+
+    fn render(&self, c: char) -> GlyphImage {
+        let font = FontRef::new(&self.data).expect("checked in new");
+        let gid = font.charmap().map(c).unwrap_or_default();
+        let outlines = font.outline_glyphs();
+        let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
+        let linear = font
+            .glyph_metrics(Size::new(self.ppem), LocationRef::default())
+            .advance_width(gid)
+            .unwrap_or(0.0);
+        let mut advance = linear;
+        if let Some(glyph) = outlines.get(gid) {
+            let drawn = match &self.hinting {
+                Some(h) => glyph.draw(DrawSettings::hinted(h, false), &mut pen),
+                None => glyph.draw(
+                    DrawSettings::unhinted(Size::new(self.ppem), LocationRef::default()),
+                    &mut pen,
+                ),
+            };
+            if let Ok(m) = drawn
+                && let Some(a) = m.advance_width
+            {
+                advance = a;
+            }
+        }
+        // GDI keeps the advances of bilevel rendering: the hdmx table where present.
+        let hdmx = font
+            .hdmx()
+            .ok()
+            .and_then(|t| t.record_for_size(self.ppem as u8))
+            .and_then(|r| r.widths().get(gid.to_u32() as usize).copied());
+        let advance = hdmx.map(i32::from).unwrap_or(advance.round() as i32);
+        let advance_f = if self.natural { linear } else { advance as f32 };
+        let empty = GlyphImage {
+            left: 0,
+            top: 0,
+            width: 0,
+            height: 0,
+            coverage: Vec::new(),
+            advance,
+            advance_f,
+        };
+        let Some(path) = pen.b.finish() else { return empty };
+        let b = path.bounds();
+        let (left, top) = (b.left().floor() as i32, b.top().floor() as i32);
+        let (w, h) = (b.right().ceil() as i32 - left, b.bottom().ceil() as i32 - top);
+        if w <= 0 || h <= 0 {
+            return empty;
+        }
+        let Some(mut mask) = tiny_skia::Mask::new(w as u32, h as u32) else { return empty };
+        let t = tiny_skia::Transform::from_translate(-left as f32, -top as f32);
+        mask.fill_path(&path, tiny_skia::FillRule::Winding, true, t);
+        GlyphImage {
+            left,
+            top,
+            width: w,
+            height: h,
+            coverage: mask.data().to_vec(),
+            advance,
+            advance_f,
+        }
+    }
+
+    pub fn text_width(&self, text: &str) -> i32 {
+        text.chars().map(|c| self.glyph(c).advance).sum()
+    }
+
+    /// Development aid: (char, linear advance, hinted advance, hdmx advance) per character.
+    pub fn debug_advances(&self, text: &str) -> Vec<(char, f32, Option<f32>, Option<u8>)> {
+        let font = FontRef::new(&self.data).expect("checked in new");
+        let outlines = font.outline_glyphs();
+        let gm = font.glyph_metrics(Size::new(self.ppem), LocationRef::default());
+        text.chars()
+            .map(|c| {
+                let gid = font.charmap().map(c).unwrap_or_default();
+                let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
+                let hinted = self.hinting.as_ref().and_then(|h| {
+                    outlines
+                        .get(gid)?
+                        .draw(DrawSettings::hinted(h, false), &mut pen)
+                        .ok()?
+                        .advance_width
+                });
+                let hdmx = font
+                    .hdmx()
+                    .ok()
+                    .and_then(|t| t.record_for_size(self.ppem as u8))
+                    .and_then(|r| r.widths().get(gid.to_u32() as usize).copied());
+                (c, gm.advance_width(gid).unwrap_or(0.0), hinted, hdmx)
+            })
+            .collect()
+    }
+
+    /// Draws `text` with the top of its cell at physical pixel (`x`, `y`); returns the x after
+    /// the text.
+    pub fn draw_px(&self, bmp: &mut Bitmap, x: i32, y: i32, text: &str, color: Rgb) -> i32 {
+        let base = y + self.ascent;
+        let mut pen = x as f32;
+        for c in text.chars() {
+            let g = self.glyph(c);
+            let x = pen.round() as i32;
+            for gy in 0..g.height {
+                for gx in 0..g.width {
+                    let cov = g.coverage[(gy * g.width + gx) as usize];
+                    bmp.blend_px(x + g.left + gx, base + g.top + gy, color, cov);
+                }
+            }
+            pen += g.advance_f;
+        }
+
+        pen.round() as i32
+    }
+}
+
+/// Collects a glyph outline as a path: x scaled by `sx` (samples per pixel), y downwards.
+struct Pen {
+    b: tiny_skia::PathBuilder,
+    sx: f32,
+}
+
+impl OutlinePen for Pen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.b.move_to(x * self.sx, -y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.b.line_to(x * self.sx, -y);
+    }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        self.b.quad_to(cx * self.sx, -cy, x * self.sx, -y);
+    }
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        self.b.cubic_to(cx0 * self.sx, -cy0, cx1 * self.sx, -cy1, x * self.sx, -y);
+    }
+    fn close(&mut self) {
+        self.b.close();
+    }
+}
+
+/// A font ready for drawing. Metrics are logical (96 dpi); an outline font and Paxon.ttf carry
+/// a second instance at the drawing scale, as GDI scaling draws text with a larger font (for
+/// Paxon.ttf the strike of twice the size, not the strike of the size doubled).
+#[derive(Clone)]
+pub enum Face {
+    Outline(Rc<OutlineFont>, Option<Rc<OutlineFont>>),
+    /// The font, a whole number it is enlarged by, the font at the drawing scale.
+    Bitmap(Rc<BitmapFont>, u32, Option<Rc<BitmapFont>>),
+}
+
+impl Face {
+    pub fn height(&self) -> i32 {
+        match self {
+            Face::Outline(f, _) => f.height(),
+            Face::Bitmap(f, s, _) => (f.height * s) as i32,
+        }
+    }
+
+    /// The cell height a program sees at drawing scale `s` under GDI scaling: the scaled font's
+    /// height in logical pixels, rounded up (13 at 100 %, 14 for Tahoma 8 at 200 %).
+    pub fn scaled_height(&self, s: i32) -> i32 {
+        match self {
+            Face::Outline(_, Some(big)) if s > 1 => (big.height() + s - 1) / s,
+            _ => self.height(),
+        }
+    }
+
+    /// Space a console adds to the line above and below the cell (a console line is as
+    /// high as the font: Paxon.ttf has a pixel more on each side at 12 px).
+    pub fn leading(&self) -> (i32, i32) {
+        match self {
+            Face::Outline(..) => (0, 0),
+            Face::Bitmap(f, s, _) => ((f.leading.0 * s) as i32, (f.leading.1 * s) as i32),
+        }
+    }
+
+    pub fn ascent(&self) -> i32 {
+        match self {
+            Face::Outline(f, _) => f.ascent,
+            Face::Bitmap(f, s, _) => (f.ascent * s) as i32,
+        }
+    }
+
+    pub fn text_width(&self, text: &str) -> i32 {
+        match self {
+            Face::Outline(f, _) => f.text_width(text),
+            Face::Bitmap(f, s, _) => f.text_width(text, *s),
+        }
+    }
+
+    /// Draws `text` with the top of its cell at `y`; returns the x after the text.
+    pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, text: &str, color: Rgb) -> i32 {
+        match self {
+            Face::Outline(f, big) => {
+                let s = bmp.scale();
+                big.as_ref().filter(|_| s > 1).unwrap_or(f).draw_px(bmp, x * s, y * s, text, color);
+                x + f.text_width(text)
+            }
+            Face::Bitmap(f, s, Some(big)) if bmp.scale() > 1 => {
+                // each cell where the logical font has it; the glyphs as far below the top of
+                // the line as in the big font
+                let p = bmp.scale();
+                let dy = big.leading.0 as i32 - (f.leading.0 * s) as i32 * p;
+                let mut x = x;
+                for c in text.chars() {
+                    let mut b = [0; 4];
+                    big.draw_px(bmp, x * p, y * p + dy, c.encode_utf8(&mut b), color);
+                    x += f.text_width(c.encode_utf8(&mut b), *s);
+                }
+                x
+            }
+            Face::Bitmap(f, s, _) => f.draw(bmp, x, y, text, color, None, *s),
+        }
+    }
+}
+
+/// Where a font name comes from.
+enum Source {
+    TrueType {
+        regular: &'static str,
+        bold: &'static str,
+    },
+    Bitmap(&'static str),
+    /// A system bitmap font file; Paxon's 8x12 font if it is missing.
+    FonFile(&'static str),
+}
+
+fn source(name: &str) -> Source {
+    match name.to_ascii_lowercase().as_str() {
+        "courier new" => Source::TrueType { regular: "cour.ttf", bold: "courbd.ttf" },
+        "arial" => Source::TrueType { regular: "arial.ttf", bold: "arialbd.ttf" },
+        // Windows' menu font (lfMenuFont), used by Paxon's menu bar and toolbars.
+        "segoe ui" => Source::TrueType { regular: "segoeui.ttf", bold: "segoeuib.ttf" },
+        "paxon" => Source::Bitmap("Paxon 08x12"),
+        "paxon small" => Source::Bitmap("Paxon 08x09"),
+        // Fixedsys at 96 dpi; not on macOS and Linux, where Paxon's 8x12 font stands in.
+        "fixedsys" => Source::FonFile("vgafix.fon"),
+        "terminal" => Source::FonFile("app850.fon"),
+        // "MS Shell Dlg" stands for "MS Shell Dlg 2": Tahoma.
+        _ => Source::TrueType { regular: "tahoma.ttf", bold: "tahomabd.ttf" },
+    }
+}
+
+/// Loads and caches fonts.
+pub struct Fonts {
+    search: Vec<PathBuf>,
+    bitmap: Vec<Rc<BitmapFont>>,
+    files: RefCell<HashMap<String, Option<Rc<Vec<u8>>>>>,
+    /// By name (lower case), bold, height and drawing scale.
+    sized: RefCell<HashMap<(String, bool, i32, i32), Face>>,
+    scale: std::cell::Cell<i32>,
+}
+
+impl Fonts {
+    /// `fon`: Paxon's console font file (`Paxon.fon`); `extra`: directories searched first.
+    pub fn new(fon: Option<&Path>, extra: &[PathBuf]) -> Self {
+        let bitmap = fon
+            .and_then(|p| std::fs::read(p).ok())
+            .and_then(|d| crate::fon::read_fon(&d).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(Rc::new)
+            .collect();
+        let mut search = extra.to_vec();
+        search.extend(system_font_dirs());
+        Fonts {
+            search,
+            bitmap,
+            files: RefCell::default(),
+            sized: RefCell::default(),
+            scale: std::cell::Cell::new(1),
+        }
+    }
+
+    /// As `new`, with the console font from memory (a `.fon` embedded in the program).
+    pub fn with_fon_data(fon: &[u8], extra: &[PathBuf]) -> Self {
+        let mut fonts = Self::new(None, extra);
+        fonts.bitmap =
+            crate::fon::read_fon(fon).unwrap_or_default().into_iter().map(Rc::new).collect();
+        fonts
+    }
+
+    pub fn scale(&self) -> i32 {
+        self.scale.get()
+    }
+
+    /// The scale text is drawn at (see `Bitmap::with_scale`).
+    pub fn set_scale(&self, scale: i32) {
+        // the faces are kept per scale, so windows on displays of different scales do not
+        // build them again at every switch
+        self.scale.set(scale.max(1));
+    }
+
+    /// An outline face at `height` with its instance for the drawing scale.
+    fn outline(&self, data: Rc<Vec<u8>>, height: i32) -> Option<Face> {
+        let f = OutlineFont::new(data.clone(), height).ok()?;
+        let s = self.scale.get();
+        let natural = std::env::var("PAXON_NATURAL").map(|v| v != "0").unwrap_or(true);
+        let big = if s > 1 {
+            OutlineFont::new(data, height * s).ok().map(|mut f| {
+                f.natural = natural;
+                Rc::new(f)
+            })
+        } else {
+            None
+        };
+        Some(Face::Outline(Rc::new(f), big))
+    }
+
+    fn file(&self, name: &str) -> Option<Rc<Vec<u8>>> {
+        if let Some(f) = self.files.borrow().get(name) {
+            return f.clone();
+        }
+        let data = self
+            .search
+            .iter()
+            .find_map(|dir| find_file(dir, name, 4))
+            .and_then(|p| std::fs::read(p).ok())
+            .map(Rc::new);
+        self.files.borrow_mut().insert(name.to_string(), data.clone());
+        data
+    }
+
+    /// Whether Tahoma is Microsoft's (OS/2 vendor `MS  `): tests measured against Windows need
+    /// it; Wine's Tahoma (vendor `Wine`, as in CI on Linux) puts some glyphs a pixel apart.
+    #[cfg(test)]
+    pub(crate) fn has_microsoft_tahoma(&self) -> bool {
+        self.file("tahoma.ttf").is_some_and(|d| {
+            FontRef::new(&d).ok().and_then(|f| f.os2().ok()).map(|t| t.ach_vend_id())
+                == Some(skrifa::raw::types::Tag::new(b"MS  "))
+        })
+    }
+
+    /// The font `name` in `height` (as for [`OutlineFont::new`]), bold or not.
+    pub fn face(&self, name: &str, height: i32, bold: bool) -> Face {
+        let key = (name.to_ascii_lowercase(), bold, height, self.scale.get());
+        if let Some(f) = self.sized.borrow().get(&key) {
+            return f.clone();
+        }
+        let face = self.load(name, height, bold);
+        self.sized.borrow_mut().insert(key, face.clone());
+        face
+    }
+
+    fn load(&self, name: &str, height: i32, bold: bool) -> Face {
+        match source(name) {
+            Source::Bitmap(face) => {
+                // Paxon.ttf: any size, with a pixel above and below the cell at its own size
+                if let Some(f) = self.bitmap.iter().find(|f| f.face == face) {
+                    let ppem = height.unsigned_abs().max(1);
+                    let s = self.scale.get() as u32;
+                    let big = (s > 1).then(|| Rc::new(f.resampled(ppem * s, (1, 1))));
+                    return Face::Bitmap(Rc::new(f.resampled(ppem, (1, 1))), 1, big);
+                }
+            }
+            Source::FonFile(file) => {
+                let font = self
+                    .file(file)
+                    .and_then(|d| crate::fon::read_fon(&d).ok())
+                    .and_then(|v| v.into_iter().next());
+                if let Some(f) = font {
+                    return Face::Bitmap(Rc::new(f), 1, None);
+                }
+                if let Some(f) = self.bitmap.iter().find(|f| f.face == "Paxon 08x12") {
+                    return Face::Bitmap(f.clone(), 1, None);
+                }
+            }
+            Source::TrueType { regular, bold: bold_file } => {
+                let data = if bold {
+                    self.file(bold_file).or_else(|| self.file(regular))
+                } else {
+                    self.file(regular)
+                };
+                if let Some(f) = data.and_then(|d| self.outline(d, height)) {
+                    return f;
+                }
+            }
+        }
+        // Fallbacks: Tahoma, then any bitmap font.
+        if let Some(f) = self.file("tahoma.ttf").and_then(|d| self.outline(d, height)) {
+            return f;
+        }
+        Face::Bitmap(
+            self.bitmap.first().cloned().expect("no font found: neither Tahoma nor Paxon.fon"),
+            1,
+            None,
+        )
+    }
+}
+
+fn system_font_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(p) = std::env::var_os("PAXON_FONTS") {
+        dirs.push(PathBuf::from(p));
+        // Only these fonts, the same on every system (CI compares renders across systems).
+        if std::env::var_os("PAXON_FONTS_ONLY").is_some() {
+            return dirs;
+        }
+    }
+    if let Some(w) = std::env::var_os("WINDIR") {
+        dirs.push(PathBuf::from(w).join("Fonts"));
+    }
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(l).join("Microsoft/Windows/Fonts"));
+    }
+    if let Some(h) = std::env::var_os("HOME") {
+        let h = PathBuf::from(h);
+        dirs.push(h.join("Library/Fonts"));
+        dirs.push(h.join(".local/share/fonts"));
+        dirs.push(h.join(".fonts"));
+    }
+    for d in [
+        "/System/Library/Fonts/Supplemental",
+        "/Library/Fonts",
+        "/usr/share/fonts",
+        "/usr/local/share/fonts",
+        "/usr/share/wine/fonts",
+        "/opt/wine-stable/share/wine/fonts",
+    ] {
+        dirs.push(PathBuf::from(d));
+    }
+    dirs
+}
+
+/// Finds a file by name (case-insensitive) in `dir` and its subdirectories.
+fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut subdirs = Vec::new();
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            subdirs.push(path);
+        } else if e.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
+            return Some(path);
+        }
+    }
+    if depth == 0 {
+        return None;
+    }
+    subdirs.iter().find_map(|d| find_file(d, name, depth - 1))
+}

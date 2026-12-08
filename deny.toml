@@ -1,0 +1,43 @@
+# cargo-deny: advisories, licenses and sources of the dependencies, checked on CI.
+# Run locally with `cargo deny check`.
+
+[graph]
+# The release targets (.github/workflows/release.yml); i686 for the FlexNet helper.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "i686-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+# The Linux packages build with sound (services/audio), see packaging/linux/build.sh.
+features = ["services/audio"]
+
+[advisories]
+unmaintained = "workspace"
+yanked = "warn"
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "0BSD",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+# The only wildcards are the path dependencies between the workspace crates (no version), and
+# none of them is published; a `*` from crates.io would still be one, so keep an eye on it.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

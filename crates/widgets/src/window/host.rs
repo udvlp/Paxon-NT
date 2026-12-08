@@ -1,0 +1,760 @@
+//! The window host: the window of each open form (`FormWindow`), opening windows, calling the
+//! program, carrying out closes and modality, painting, resizing and keys.
+
+use crate::bitmap::Rect;
+use crate::font::Fonts;
+use crate::form::Control;
+use crate::input::{Event, Key, Mods};
+use crate::interact::Interaction;
+use crate::widget::{Border, DialogResult, Placement, WindowState};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Instant;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{Key as WKey, NamedKey};
+use winit::window::{CursorIcon, UserAttentionType, Window, WindowId};
+
+use super::forms::{Context, Forms};
+use super::input::{
+    cursor_icon, mods_of, named_key, printable, shortcut_char, text_allowed, text_cursor_at,
+};
+use super::paint::{form_border, new_surface, paint_form};
+#[cfg(windows)]
+use super::placement::hwnd;
+use super::placement::{onto_monitor, outer_rect, place, share_of, window_buttons, work_area};
+use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, scale_of};
+
+/// The window of one form.
+pub(super) struct FormWindow {
+    /// Files and text dragged from other programs (revoked first, while the window exists).
+    #[cfg(windows)]
+    _drop_target: Option<crate::ole_drop::Registration>,
+    pub(super) window: Rc<Window>,
+    pub(super) surface: Surface,
+    /// Physical pixels per logical pixel.
+    pub(super) scale: i32,
+    /// The form's `border_width` (logical pixels) between the window's edge and the controls.
+    pub(super) border: i32,
+    pub(super) mods: Mods,
+    /// The mouse position in logical pixels, if it is over the window.
+    pub(super) mouse: Option<(i32, i32)>,
+    /// Where the mouse was last over the window: a button released outside still ends the
+    /// capture there.
+    pub(super) last_mouse: (i32, i32),
+    /// Files dropped and where (logical pixels), passed on once the drop is complete.
+    pub(super) dropped: Vec<std::path::PathBuf>,
+    pub(super) drop_at: Option<(i32, i32)>,
+    /// Files from another program are dragged over the window (winit's file hovering; on
+    /// Windows the drop target reports drags itself).
+    #[cfg(not(windows))]
+    pub(super) dragging: bool,
+    /// The drag has left the window without a drop; the program is told at the next pass.
+    #[cfg(not(windows))]
+    pub(super) drag_left: bool,
+    /// Wheel movement not yet passed on, in lines.
+    pub(super) wheel: f64,
+    pub(super) cursor: CursorIcon,
+    pub(super) focused: bool,
+    /// Whether the caret is shown in this blink phase (to be passed to painting).
+    pub(super) caret_visible: bool,
+    pub(super) next_blink: Instant,
+    /// Alt is down and nothing else was pressed since: releasing it enters menu mode.
+    pub(super) alt_alone: bool,
+    /// A modal dialog takes the input away (on Windows the window is disabled as well).
+    pub(super) blocked: bool,
+    /// The caret rectangle last given to the IME (logical pixels).
+    pub(super) ime_area: Option<Rect>,
+    /// The outer rectangle while neither maximized nor minimized (physical pixels), as
+    /// `GetWindowPlacement` gives `rcNormalPosition`.
+    normal: Option<Rect>,
+}
+
+impl FormWindow {
+    /// Remembers the outer rectangle if the window is in its normal state.
+    pub(super) fn track_normal(&mut self) {
+        if !self.window.is_maximized() && self.window.is_minimized() != Some(true) {
+            self.normal = outer_rect(&self.window).or(self.normal);
+        }
+    }
+
+    /// Writes where the window was into the form, for the program to store: position and outer
+    /// size of the normal (restored) window in logical pixels, frame included, and the state.
+    fn store_placement(&self, root: &mut Control) {
+        let Some(w) = root.window_mut() else { return };
+        w.state = if self.window.is_minimized() == Some(true) {
+            WindowState::Minimized
+        } else if self.window.is_maximized() {
+            WindowState::Maximized
+        } else {
+            WindowState::Normal
+        };
+        if let Some(r) = self.normal {
+            let k = self.scale.max(1);
+            w.placement = Placement::Saved { x: r.x / k, y: r.y / k };
+            w.outer_size = Some((r.w / k, r.h / k));
+        }
+    }
+
+    /// Where the mouse is now, in logical pixels of the client area (during a drag the window
+    /// gets no mouse moves).
+    #[cfg(windows)]
+    pub(super) fn cursor_now(&self) -> Option<(i32, i32)> {
+        #[repr(C)]
+        struct Point {
+            x: i32,
+            y: i32,
+        }
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn GetCursorPos(p: *mut Point) -> i32;
+        }
+        let mut p = Point { x: 0, y: 0 };
+        // SAFETY: a valid out pointer for the call
+        if unsafe { GetCursorPos(&mut p) } == 0 {
+            return self.mouse;
+        }
+        let o = self.window.inner_position().ok()?;
+        Some(self.logical(PhysicalPosition::new((p.x - o.x) as f64, (p.y - o.y) as f64)))
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn cursor_now(&self) -> Option<(i32, i32)> {
+        crate::desktop::pointer_in(&self.window).map(|p| self.logical(p)).or(self.mouse)
+    }
+
+    pub(super) fn logical(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
+        let s = self.scale as f64;
+        ((p.x / s).floor() as i32 - self.border, (p.y / s).floor() as i32 - self.border)
+    }
+
+    /// The caret is shown again and blinks from now (as `SetCaretPos` does after input).
+    pub(super) fn restart_caret(&mut self) {
+        self.caret_visible = true;
+        self.next_blink = Instant::now() + CARET_BLINK;
+    }
+
+    pub(super) fn update_cursor(&mut self, root: &Control, ia: &Interaction, fonts: &Fonts) {
+        let icon = match self.mouse {
+            Some((x, y)) => match ia.cursor_at(root, fonts, x, y).map(cursor_icon) {
+                Some(icon) => icon,
+                None if text_cursor_at(root, x, y) => CursorIcon::Text,
+                None => CursorIcon::Default,
+            },
+            None => CursorIcon::Default,
+        };
+        if icon != self.cursor {
+            self.cursor = icon;
+            self.window.set_cursor(icon);
+        }
+    }
+}
+
+pub(super) struct Host<'f, H> {
+    pub(super) fonts: &'f Fonts,
+    /// `AppEvent::Preparing` has been sent.
+    pub(super) prepared: bool,
+    pub(super) handler: H,
+    pub(super) forms: Forms,
+    pub(super) windows: HashMap<FormId, FormWindow>,
+    pub(super) ids: HashMap<WindowId, FormId>,
+    pub(super) main: FormId,
+    /// The main form's `DialogResult` and controls once it has closed.
+    pub(super) result: Option<(DialogResult, Control)>,
+    pub(super) error: Option<Error>,
+    /// A window lost the focus since the last `about_to_wait`, which hides the hints if no
+    /// window of the program has it then.
+    pub(super) focus_lost: bool,
+}
+
+impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
+    /// Creates the window of form `id`, placed as its `placement` says, owned by the owner's
+    /// window.
+    fn open_window(&mut self, el: &ActiveEventLoop, id: FormId) -> Result<(), Error> {
+        let slot = self.forms.get(id).expect("open form");
+        let root = &slot.root;
+        let fw = root.window().cloned().unwrap_or_default();
+        let border = form_border(root);
+        let (w, h) =
+            ((root.rect.w.max(1) + 2 * border) as u32, (root.rect.h.max(1) + 2 * border) as u32);
+        let owner = slot.owner.and_then(|o| self.windows.get(&o));
+        // the monitor of the owner, else of the main window, else the primary one; Wayland
+        // names no primary monitor (and no current one), so then the first
+        let monitor = owner
+            .or_else(|| self.windows.get(&self.main))
+            .and_then(|o| o.window.current_monitor())
+            .or_else(|| el.primary_monitor())
+            .or_else(|| el.available_monitors().next());
+        let guess = scale_of(monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0));
+        // Windows: in the guessed monitor's pixels. Elsewhere in logical pixels: a Wayland
+        // window has scale 1 until it is shown on a monitor, and a size in the monitor's pixels
+        // would first make it that factor larger.
+        let size: winit::dpi::Size = if cfg!(windows) {
+            PhysicalSize::new(w * guess as u32, h * guess as u32).into()
+        } else {
+            winit::dpi::LogicalSize::new(w, h).into()
+        };
+        #[allow(unused_mut)]
+        let mut attrs = Window::default_attributes()
+            .with_title(fw.caption.as_str())
+            .with_inner_size(size)
+            .with_resizable(matches!(fw.border, Border::Resizable | Border::ResizableToolWindow))
+            .with_decorations(fw.border != Border::None)
+            .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
+            .with_visible(false);
+        if fw.stay_on_top {
+            attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
+        }
+        #[cfg(windows)]
+        if let Some(handle) = owner.and_then(|o| hwnd(&o.window)) {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs = attrs.with_owner_window(handle);
+        }
+        // macOS: a child window of its owner's, kept above it (it moves along with it)
+        #[cfg(target_os = "macos")]
+        {
+            use winit::raw_window_handle::HasWindowHandle;
+            if let Some(handle) = owner.and_then(|o| o.window.window_handle().ok()) {
+                // SAFETY: the handle is the owner's window, which exists while this one is
+                // made.
+                attrs = unsafe { attrs.with_parent_window(Some(handle.as_raw())) };
+            }
+        }
+        // X11: owned windows are dialogs (tool windows utility windows); below they are made
+        // transient for their owner. Wayland ignores both.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if owner.is_some() {
+            use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+            let kind = match fw.border {
+                Border::ToolWindow | Border::ResizableToolWindow => WindowType::Utility,
+                _ => WindowType::Dialog,
+            };
+            attrs = attrs.with_x11_window_type(vec![kind]);
+        }
+        // The desktop file the window belongs to (its icon in the title bar and the task bar):
+        // Wayland's app ID and X11's WM_CLASS name it, "paxon" (paxon.desktop, whose
+        // StartupWMClass the Snap's copy keeps) or the Flatpak's ID. Without it KDE shows the
+        // Wayland logo.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            use winit::platform::{
+                wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11,
+            };
+            let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "paxon".into());
+            attrs = WindowAttributesExtWayland::with_name(attrs, id.clone(), "paxon");
+            attrs = WindowAttributesExtX11::with_name(attrs, id, "paxon");
+        }
+        // drops come through our own drop target (ole_drop), with text and positions
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs = attrs.with_drag_and_drop(false);
+        }
+        // The program's icon: icon resource 1 of the executable, if it has one (paxon's
+        // build.rs). Dialogs have none (`sysmenu`), as in Delphi.
+        #[cfg(windows)]
+        if fw.border != Border::Dialog {
+            use winit::platform::windows::IconExtWindows;
+            if let Ok(icon) = winit::window::Icon::from_resource(1, None) {
+                attrs = attrs.with_window_icon(Some(icon));
+            }
+        }
+        let window = Rc::new(el.create_window(attrs)?);
+        // no title bar buttons at all without biSystemMenu; no icon on a dialog. The client
+        // area keeps its size when the frame changes.
+        #[cfg(windows)]
+        if let Some(h) = hwnd(&window) {
+            let inner = window.inner_size();
+            super::sysmenu::apply(h, !fw.buttons.system_menu, fw.border == Border::Dialog);
+            if window.inner_size() != inner {
+                let _ = window.request_inner_size(inner);
+            }
+        }
+        // before it is shown, so that the window manager sees it at once
+        #[cfg(not(windows))]
+        if let Some(o) = owner {
+            crate::desktop::set_owner(&window, &o.window);
+        }
+        let scale = scale_of(window.scale_factor());
+        let wanted = PhysicalSize::new(w * scale as u32, h * scale as u32);
+        if window.inner_size() != wanted {
+            let _ = window.request_inner_size(wanted);
+        }
+        // a form given by its outer size: that size with the real frame, not the assumed one
+        // (the form follows the window)
+        if let Some((ow, oh)) = fw.outer_size.map(|(w, h)| (w as i64, h as i64)) {
+            let (outer, inner) = (window.outer_size(), window.inner_size());
+            let fw = outer.width.saturating_sub(inner.width) as i64;
+            let fh = outer.height.saturating_sub(inner.height) as i64;
+            let iw = (ow * scale as i64 - fw).max(1) as u32;
+            let ih = (oh * scale as i64 - fh).max(1) as u32;
+            if (iw, ih) != (inner.width, inner.height) {
+                let _ = window.request_inner_size(PhysicalSize::new(iw, ih));
+            }
+        }
+        // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
+        let limit = |v: i32| (v > 0).then_some(v as i64);
+        let (min_w, min_h) = (limit(fw.min_width), limit(fw.min_height));
+        let (max_w, max_h) = (limit(fw.max_width), limit(fw.max_height));
+        if min_w.is_some() || min_h.is_some() || max_w.is_some() || max_h.is_some() {
+            let (outer, inner) = (window.outer_size(), window.inner_size());
+            let fw = outer.width.saturating_sub(inner.width) as i64;
+            let fh = outer.height.saturating_sub(inner.height) as i64;
+            let size = |v: Option<i64>, frame: i64, none: i64| {
+                v.map_or(none, |v| (v * scale as i64 - frame).max(1)) as u32
+            };
+            // never above the form's own size: Delphi's limits hold Windows' frame, which a
+            // frame drawn by the program (Wayland) does not have
+            if min_w.is_some() || min_h.is_some() {
+                window.set_min_inner_size(Some(PhysicalSize::new(
+                    size(min_w, fw, 1).min(w * scale as u32),
+                    size(min_h, fh, 1).min(h * scale as u32),
+                )));
+            }
+            if max_w.is_some() || max_h.is_some() {
+                window.set_max_inner_size(Some(PhysicalSize::new(
+                    size(max_w, fw, 1 << 15),
+                    size(max_h, fh, 1 << 15),
+                )));
+            }
+        }
+        let outer = window.outer_size();
+        let screen = monitor.map(|m| {
+            Rect::new(m.position().x, m.position().y, m.size().width as i32, m.size().height as i32)
+        });
+        // a form without a window yet (opened in AppEvent::Starting): where it will be, at its
+        // stored position or else (roughly) in the middle of the screen
+        let planned = |f: FormId| {
+            let s = self.forms.get(f)?;
+            let b = form_border(&s.root);
+            let o = s.root.window()?;
+            if let Placement::WorkArea { num, den } = o.placement {
+                return work_area(screen).map(|a| share_of(a, num, den));
+            }
+            let (w, h) = o.outer_size.unwrap_or((s.root.rect.w + 2 * b, s.root.rect.h + 2 * b));
+            let (w, h) = (w * scale, h * scale);
+            let (x, y) = match o.placement.saved() {
+                Some((x, y)) => (x * scale, y * scale),
+                None => {
+                    let s = screen?;
+                    (s.x + (s.w - w) / 2, s.y + (s.h - h) / 2)
+                }
+            };
+            Some(Rect::new(x, y, w, h))
+        };
+        let main = match self.windows.get(&self.main) {
+            Some(m) => outer_rect(&m.window),
+            None => planned(self.main),
+        };
+        let owner_rect = match (owner, slot.owner) {
+            (Some(o), _) => outer_rect(&o.window),
+            (None, Some(o)) => planned(o),
+            (None, None) => None,
+        };
+        let position = fw.placement;
+        // a share of the work area: that outer size with the real frame, centred on it
+        if let Placement::WorkArea { num, den } = position
+            && let Some(r) = work_area(screen).map(|a| share_of(a, num, den))
+        {
+            let inner = window.inner_size();
+            let frame_w = outer.width.saturating_sub(inner.width) as i32;
+            let frame_h = outer.height.saturating_sub(inner.height) as i32;
+            let (iw, ih) = ((r.w - frame_w).max(1) as u32, (r.h - frame_h).max(1) as u32);
+            // Wayland: in pixels of the window's scale now, which becomes the monitor's only once
+            // it is shown on it; a size in the monitor's pixels would grow by that factor
+            let (iw, ih) = if cfg!(windows) {
+                (iw, ih)
+            } else {
+                (iw * scale as u32 / guess as u32, ih * scale as u32 / guess as u32)
+            };
+            let _ = window.request_inner_size(PhysicalSize::new(iw, ih));
+            window.set_outer_position(PhysicalPosition::new(r.x, r.y));
+        }
+        let outer = (outer.width as i32, outer.height as i32);
+        if let Some((mut x, mut y)) = place(position, outer, scale, owner_rect, main, screen) {
+            // a window at a stored place: on the monitor nearest to it
+            if position.saved().is_some() {
+                let monitors: Vec<Rect> = el
+                    .available_monitors()
+                    .map(|m| {
+                        Rect::new(
+                            m.position().x,
+                            m.position().y,
+                            m.size().width as i32,
+                            m.size().height as i32,
+                        )
+                    })
+                    .collect();
+                (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors);
+            }
+            window.set_outer_position(PhysicalPosition::new(x, y));
+        }
+        let dialog = slot.owner.is_some();
+        let state = fw.state;
+        self.fonts.set_scale(scale);
+        window.set_ime_allowed(true);
+        window.set_visible(true);
+        let normal = outer_rect(&window);
+        match state {
+            WindowState::Maximized => window.set_maximized(true),
+            WindowState::Minimized => window.set_minimized(true),
+            WindowState::Normal => {}
+        }
+        if dialog {
+            window.focus_window();
+        }
+        let surface = new_surface(&window);
+        self.ids.insert(window.id(), id);
+        self.windows.insert(
+            id,
+            FormWindow {
+                #[cfg(windows)]
+                _drop_target: hwnd(&window).and_then(crate::ole_drop::register),
+                window,
+                surface,
+                scale,
+                border,
+                mods: Mods::default(),
+                mouse: None,
+                last_mouse: (0, 0),
+                dropped: Vec::new(),
+                drop_at: None,
+                #[cfg(not(windows))]
+                dragging: false,
+                #[cfg(not(windows))]
+                drag_left: false,
+                wheel: 0.0,
+                cursor: CursorIcon::Default,
+                focused: true,
+                caret_visible: true,
+                next_blink: Instant::now() + CARET_BLINK,
+                alt_alone: false,
+                blocked: false,
+                ime_area: None,
+                normal,
+            },
+        );
+        Ok(())
+    }
+
+    /// Calls the program for form `id`.
+    pub(super) fn call(&mut self, id: FormId, event: AppEvent) -> Flow {
+        if let Some(f) = self.windows.get(&id) {
+            self.fonts.set_scale(f.scale);
+        }
+        let mut cx = Context {
+            forms: &mut self.forms,
+            fonts: self.fonts,
+            form: id,
+            windows: Some(&mut self.windows),
+        };
+        (self.handler)(&mut cx, event)
+    }
+
+    /// Carries out what the program asked for: windows for new forms, closes (reporting each
+    /// closed form to its owner, which may ask for more), and which windows take input.
+    pub(super) fn settle(&mut self, el: &ActiveEventLoop) {
+        'settle: loop {
+            let mut new: Vec<FormId> = self
+                .forms
+                .slots
+                .iter()
+                .map(|s| s.id)
+                .filter(|id| !self.windows.contains_key(id))
+                .collect();
+            // forms opened before the main window has one (AppEvent::Starting): theirs come
+            // first and are drawn at once (the splash screen)
+            let early = !self.windows.contains_key(&self.main);
+            new.sort_by_key(|&id| id == self.main);
+            for id in new {
+                // the forms of `Starting` are drawn; the rest of the start before the main
+                // window (what it opened or closed is looked at again)
+                if id == self.main && !self.prepared {
+                    // the forms closed meanwhile go first (a window of a step of the start)
+                    if !self.forms.closing.is_empty() {
+                        break;
+                    }
+                    self.prepared = true;
+                    if let Flow::Close(r) = self.call(id, AppEvent::Preparing) {
+                        self.forms.request_close(id, r);
+                    }
+                    // the forms opened now get their windows first, then it comes again
+                    self.prepared = !std::mem::take(&mut self.forms.prepare_again);
+                    continue 'settle;
+                }
+                if let Err(e) = self.open_window(el, id) {
+                    self.error = Some(e);
+                    el.exit();
+                    return;
+                }
+                if early && id != self.main {
+                    self.paint(id);
+                }
+            }
+            let Some((id, result)) = self.forms.closing.pop_front() else { break };
+            if self.forms.close_owned_first(id, result) {
+                continue;
+            }
+            let owner = self.forms.get(id).and_then(|s| s.owner);
+            let closed = self.forms.remove(id, result);
+            // enable the owner before its dialog goes, so that Windows activates it
+            self.update_blocked();
+            let mut notify = Vec::new();
+            for mut c in closed {
+                if let Some(w) = self.windows.remove(&c.id) {
+                    w.store_placement(&mut c.root);
+                    self.ids.remove(&w.window.id());
+                }
+                if c.id == self.main {
+                    self.result = Some((c.result, c.root));
+                } else {
+                    notify.push(c);
+                }
+            }
+            if self.result.is_some() {
+                el.exit();
+                return;
+            }
+            if let Some(o) = owner {
+                let active = self.forms.blocker(o).unwrap_or(o);
+                if let Some(w) = self.windows.get(&active) {
+                    w.window.focus_window();
+                }
+            }
+            for c in notify {
+                let Some(o) = c.owner.filter(|&o| self.forms.get(o).is_some()) else { continue };
+                if let Flow::Close(r) = self.call(
+                    o,
+                    AppEvent::Closed { form: c.id, result: c.result, root: Box::new(c.root) },
+                ) {
+                    self.forms.request_close(o, r);
+                }
+            }
+        }
+        for id in std::mem::take(&mut self.forms.flash) {
+            if let Some(w) = self.windows.get(&id)
+                && w.window.is_minimized() == Some(true)
+            {
+                w.window.request_user_attention(Some(UserAttentionType::Informational));
+            }
+        }
+        for id in std::mem::take(&mut self.forms.restore) {
+            if let Some(w) = self.windows.get(&id)
+                && w.window.is_minimized() == Some(true)
+            {
+                w.window.set_minimized(false);
+            }
+        }
+        for id in std::mem::take(&mut self.forms.front) {
+            if let Some(w) = self.windows.get(&id) {
+                w.window.focus_window();
+            }
+        }
+        self.update_blocked();
+    }
+
+    /// Windows under a modal dialog lose the mouse's hot and pressed state and take no input.
+    fn update_blocked(&mut self) {
+        for (&id, f) in self.windows.iter_mut() {
+            let blocked = self.forms.blocker(id).is_some();
+            if f.blocked == blocked {
+                continue;
+            }
+            f.blocked = blocked;
+            #[cfg(windows)]
+            {
+                use winit::platform::windows::WindowExtWindows;
+                f.window.set_enable(!blocked);
+            }
+            if blocked && let Some(s) = self.forms.get_mut(id) {
+                s.interaction.capture = None;
+                s.interaction.space = None;
+                s.interaction.mouse_leave(&mut s.root);
+                f.alt_alone = false;
+            }
+            f.window.request_redraw();
+        }
+    }
+
+    pub(super) fn redraw_all(&self) {
+        for f in self.windows.values() {
+            f.window.request_redraw();
+        }
+    }
+
+    /// Brings the dialog that blocks a form to the front.
+    fn focus_blocker(&self, blocker: FormId) {
+        if let Some(w) = self.windows.get(&blocker) {
+            w.window.focus_window();
+        }
+    }
+
+    /// Passes the events of form `id`'s controls to the program; closes the form on
+    /// `Event::Close` or `Flow::Close`.
+    pub(super) fn dispatch(&mut self, el: &ActiveEventLoop, id: FormId, events: Vec<Event>) {
+        for event in events {
+            if self.forms.get(id).is_none() || self.forms.closing.iter().any(|&(c, _)| c == id) {
+                break;
+            }
+            // a console's text dragged out: the drag runs here and is not an event of the program
+            if let Event::DragText(_, text) = event {
+                self.drag_out(id, &text);
+                continue;
+            }
+            let close = if let Event::Close(r) = event { Some(r) } else { None };
+            let flow = self.call(id, AppEvent::Control(event));
+            if let Some(r) = closes(flow, close) {
+                self.forms.request_close(id, r);
+            }
+        }
+        self.settle(el);
+        self.redraw_all();
+    }
+
+    /// Repaints after input and hands the events on (the controls' state may have changed).
+    pub(super) fn after_input(&mut self, el: &ActiveEventLoop, id: FormId, mut events: Vec<Event>) {
+        // `Exit` and `Enter` of the controls the input moved the focus from and to, before
+        // the input's events
+        if let Some(s) = self.forms.get_mut(id) {
+            let moved = s.interaction.focus_moved(&s.root);
+            events.splice(0..0, moved);
+        }
+        if events.is_empty() {
+            if let Some(f) = self.windows.get(&id) {
+                f.window.request_redraw();
+            }
+        } else {
+            self.dispatch(el, id, events);
+        }
+    }
+
+    pub(super) fn paint(&mut self, id: FormId) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        paint_form(self.fonts, s, f);
+    }
+
+    /// The window's client area changed: the form takes the new logical size.
+    pub(super) fn resize(&mut self, id: FormId, size: PhysicalSize<u32>) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        if size.width == 0 || size.height == 0 {
+            return; // minimised
+        }
+        let sc = f.scale as u32;
+        self.fonts.set_scale(f.scale);
+        let inside = |n: u32| ((n / sc) as i32 - 2 * f.border).max(1);
+        s.root.set_size(inside(size.width), inside(size.height), self.fonts);
+        f.update_cursor(&s.root, &s.interaction, self.fonts);
+        f.window.request_redraw();
+    }
+
+    pub(super) fn key(&mut self, el: &ActiveEventLoop, id: FormId, event: KeyEvent) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let mods = f.mods;
+        if event.state != ElementState::Pressed {
+            // buttons click when Space is released
+            if let Some(k) = named_key(&event.logical_key) {
+                let events = s.interaction.key_up(&mut s.root, self.fonts, k, mods);
+                self.after_input(el, id, events);
+            }
+            return;
+        }
+        if !matches!(event.logical_key, WKey::Named(NamedKey::Alt | NamedKey::AltGraph)) {
+            f.alt_alone = false;
+        }
+        f.restart_caret();
+        let named = named_key(&event.logical_key);
+        // A held Escape would close a dialog and open the next one (`key_preview`) many times a
+        // second: only the first press counts.
+        if event.repeat && named == Some(Key::Escape) {
+            return;
+        }
+        // `key_preview`: the form's `AppEvent::KeyDown` first (not while a menu is open)
+        if s.root.window().is_some_and(|w| w.key_preview)
+            && !s.interaction.menus.is_active()
+            && let Some(k) = named.or_else(|| shortcut_char(&event).map(Key::Char))
+        {
+            match self.call(id, AppEvent::KeyDown(k, mods)) {
+                Flow::Continue => {}
+                Flow::Handled => {
+                    self.settle(el);
+                    self.redraw_all();
+                    return;
+                }
+                Flow::Close(r) => {
+                    self.forms.request_close(id, r);
+                    self.settle(el);
+                    return;
+                }
+            }
+            self.settle(el);
+            if self.forms.blocker(id).is_some() {
+                return; // the key opened a dialog
+            }
+        }
+        let (Some(s), Some(_)) = (self.forms.get_mut(id), self.windows.get(&id)) else { return };
+        let (root, ia, fonts) = (&mut s.root, &mut s.interaction, self.fonts);
+        let text = if text_allowed(mods) {
+            event.text.as_deref().map(printable).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let mut events = Vec::new();
+        if let Some(k) = named {
+            events.extend(ia.key_down(root, fonts, k, mods));
+        } else if (mods.ctrl || mods.alt)
+            && text.is_empty()
+            && let Some(c) = shortcut_char(&event)
+        {
+            events.extend(ia.key_down(root, fonts, Key::Char(c), mods));
+        }
+        if !text.is_empty() {
+            events.extend(ia.text(root, fonts, &text));
+        }
+        self.after_input(el, id, events);
+    }
+
+    /// Input to a form under a modal dialog: none reaches the controls; a click, key or close
+    /// brings the dialog to the front. Returns whether the event is used up.
+    pub(super) fn blocked_event(
+        &mut self,
+        blocker: FormId,
+        id: FormId,
+        event: &WindowEvent,
+    ) -> bool {
+        let Some(f) = self.windows.get_mut(&id) else { return true };
+        match event {
+            WindowEvent::CloseRequested => self.focus_blocker(blocker),
+            WindowEvent::MouseInput { state: ElementState::Pressed, .. }
+            | WindowEvent::KeyboardInput {
+                event: KeyEvent { state: ElementState::Pressed, .. },
+                ..
+            } => self.focus_blocker(blocker),
+            WindowEvent::CursorMoved { position, .. } => {
+                f.mouse = Some(f.logical(*position));
+                f.last_mouse = f.logical(*position);
+            }
+            WindowEvent::CursorLeft { .. } => f.mouse = None,
+            WindowEvent::ModifiersChanged(m) => {
+                f.mods = mods_of(m.state());
+                f.alt_alone = false;
+            }
+            WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::KeyboardInput { .. }
+            | WindowEvent::Ime(_) => {}
+            WindowEvent::Focused(true) => {
+                f.focused = true;
+                self.focus_blocker(blocker);
+            }
+            _ => return false,
+        }
+        true
+    }
+}

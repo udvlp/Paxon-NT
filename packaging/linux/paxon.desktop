@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Paxon
+GenericName=Packet-Radio Terminal
+GenericName[de]=Packet-Radio-Terminal
+Comment=AX.25 packet-radio terminal (AXUDP, KISS, 6PACK, host mode)
+Comment[de]=AX.25-Packet-Radio-Terminal (AXUDP, KISS, 6PACK, Hostmode)
+Exec=paxon
+Icon=paxon
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=packet;radio;ax25;amateur;ham;
+StartupWMClass=paxon

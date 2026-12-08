@@ -1,0 +1,357 @@
+//! AX.25 frames: callsigns, digipeater paths, encoding and decoding (modulo 8, without FCS).
+
+use std::fmt;
+use std::str::FromStr;
+
+/// Digipeaters in a path at most.
+pub const MAX_DIGIS: usize = 8;
+/// Length of an information field at most.
+pub const MAX_INFO: usize = 256;
+/// PID "no layer 3": text.
+pub const PID_TEXT: u8 = 0xF0;
+
+pub(crate) const CTL_RR: u8 = 0x01;
+pub(crate) const CTL_RNR: u8 = 0x05;
+pub(crate) const CTL_REJ: u8 = 0x09;
+pub(crate) const CTL_SABM: u8 = 0x2F;
+pub(crate) const CTL_SABME: u8 = 0x6F;
+pub(crate) const CTL_DISC: u8 = 0x43;
+pub(crate) const CTL_DM: u8 = 0x0F;
+pub(crate) const CTL_UA: u8 = 0x63;
+pub(crate) const CTL_FRMR: u8 = 0x87;
+pub(crate) const CTL_UI: u8 = 0x03;
+pub(crate) const CTL_PF: u8 = 0x10;
+
+/// A station: call (1 to 6 letters and digits) and SSID 0..15.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Callsign {
+    call: String,
+    ssid: u8,
+}
+
+impl Callsign {
+    /// Parses "DG1FAZ-3" (case and surrounding blanks ignored). None if invalid.
+    pub fn parse(s: &str) -> Option<Callsign> {
+        let t = s.trim().to_ascii_uppercase();
+        let (call, ssid) = match t.find('-') {
+            Some(n) => (&t[..n], parse_int(&t[n + 1..])?),
+            None => (&t[..], 0),
+        };
+        if !(0..=15).contains(&ssid) || call.is_empty() || call.len() > 6 {
+            return None;
+        }
+        if !call.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+            return None;
+        }
+        Some(Callsign { call: call.to_string(), ssid: ssid as u8 })
+    }
+
+    /// The call without SSID.
+    pub fn call(&self) -> &str {
+        &self.call
+    }
+
+    pub fn ssid(&self) -> u8 {
+        self.ssid
+    }
+}
+
+impl fmt::Display for Callsign {
+    /// "DG1FAZ-3"; without "-0".
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.ssid != 0 {
+            write!(f, "{}-{}", self.call, self.ssid)
+        } else {
+            f.write_str(&self.call)
+        }
+    }
+}
+
+impl FromStr for Callsign {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, ()> {
+        Callsign::parse(s).ok_or(())
+    }
+}
+
+/// An integer: decimal or "$" hex, optional sign.
+pub(crate) fn parse_int(s: &str) -> Option<i64> {
+    let s = s.trim();
+    let (neg, s) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let v = if let Some(h) = s.strip_prefix('$') {
+        if h.is_empty() || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        i64::from_str_radix(h, 16).ok()?
+    } else {
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok()?
+    };
+    Some(if neg { -v } else { v })
+}
+
+/// A digipeater of a path; `repeated` is the H bit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Digi {
+    pub call: Callsign,
+    pub repeated: bool,
+}
+
+/// Parses "CALL DIGI DIGI", also with commas, "VIA" or "V". Returns the destination and the
+/// digipeaters (at most [`MAX_DIGIS`]).
+pub fn parse_path(s: &str) -> Option<(Callsign, Vec<Digi>)> {
+    let t = s.to_ascii_uppercase().replace([',', '\t'], " ");
+    let mut dest = None;
+    let mut via = Vec::new();
+    for w in t.split_whitespace() {
+        if w == "VIA" || w == "V" {
+            continue;
+        }
+        let c = Callsign::parse(w)?;
+        if dest.is_none() {
+            dest = Some(c);
+        } else {
+            if via.len() >= MAX_DIGIS {
+                return None;
+            }
+            via.push(Digi { call: c, repeated: false });
+        }
+    }
+    dest.map(|d| (d, via))
+}
+
+/// The digipeaters separated by blanks; `marks`: a star after the last one that has repeated.
+pub fn via_to_string(via: &[Digi], marks: bool) -> String {
+    let m = if marks { via.iter().rposition(|d| d.repeated) } else { None };
+    let mut s = String::new();
+    for (n, d) in via.iter().enumerate() {
+        if n > 0 {
+            s.push(' ');
+        }
+        s.push_str(&d.call.to_string());
+        if Some(n) == m {
+            s.push('*');
+        }
+    }
+    s
+}
+
+/// The path reversed (towards the sender), H bits cleared.
+pub(crate) fn reverse_path(via: &[Digi]) -> Vec<Digi> {
+    via.iter().rev().map(|d| Digi { call: d.call.clone(), repeated: false }).collect()
+}
+
+/// Same digipeaters in the same order (H bits ignored).
+pub(crate) fn same_path(a: &[Digi], b: &[Digi]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.call == y.call)
+}
+
+/// Frame kinds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FrameKind {
+    I,
+    RR,
+    RNR,
+    REJ,
+    SABM,
+    DISC,
+    DM,
+    UA,
+    FRMR,
+    UI,
+    SREJ,
+    SABME,
+    #[default]
+    Other,
+}
+
+impl FrameKind {
+    /// The kind a control field means.
+    pub fn from_ctl(ctl: u8) -> FrameKind {
+        if ctl & 0x01 == 0 {
+            FrameKind::I
+        } else if ctl & 0x03 == 0x01 {
+            match (ctl >> 2) & 0x03 {
+                0 => FrameKind::RR,
+                1 => FrameKind::RNR,
+                2 => FrameKind::REJ,
+                _ => FrameKind::SREJ,
+            }
+        } else {
+            match ctl & !CTL_PF {
+                CTL_SABM => FrameKind::SABM,
+                CTL_SABME => FrameKind::SABME,
+                CTL_DISC => FrameKind::DISC,
+                CTL_DM => FrameKind::DM,
+                CTL_UA => FrameKind::UA,
+                CTL_FRMR => FrameKind::FRMR,
+                CTL_UI => FrameKind::UI,
+                _ => FrameKind::Other,
+            }
+        }
+    }
+
+    /// The number of the kind (I = 1 .. other = 13); 1..10 are the frame types of the monitor.
+    pub fn code(self) -> u8 {
+        match self {
+            FrameKind::I => 1,
+            FrameKind::RR => 2,
+            FrameKind::RNR => 3,
+            FrameKind::REJ => 4,
+            FrameKind::SABM => 5,
+            FrameKind::DISC => 6,
+            FrameKind::DM => 7,
+            FrameKind::UA => 8,
+            FrameKind::FRMR => 9,
+            FrameKind::UI => 10,
+            FrameKind::SREJ => 11,
+            FrameKind::SABME => 12,
+            FrameKind::Other => 13,
+        }
+    }
+}
+
+/// A frame without FCS.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Frame {
+    pub dest: Callsign,
+    pub src: Callsign,
+    pub via: Vec<Digi>,
+    /// Decides whether a PID is encoded (I and UI); `decode` sets it from the control field.
+    pub kind: FrameKind,
+    /// Control field including the P/F bit.
+    pub ctl: u8,
+    /// Command (V2 only; V1 frames count as responses).
+    pub cmd: bool,
+    /// Poll/final (V2 only).
+    pub pf: bool,
+    pub v2: bool,
+    /// DAMA master marker.
+    pub dama: bool,
+    pub nr: u8,
+    pub ns: u8,
+    /// I and UI only.
+    pub pid: u8,
+    pub info: Vec<u8>,
+}
+
+fn put_id(out: &mut Vec<u8>, a: &Callsign, bit7: bool, last: bool) {
+    let c = a.call.as_bytes();
+    for n in 0..6 {
+        out.push(c.get(n).copied().unwrap_or(b' ') << 1);
+    }
+    let mut b = 0x60 | ((a.ssid & 0x0F) << 1);
+    if bit7 {
+        b |= 0x80;
+    }
+    if last {
+        b |= 0x01;
+    }
+    out.push(b);
+}
+
+fn get_id(s: &[u8]) -> Callsign {
+    let mut call: String = s[..6].iter().map(|&b| char::from(b >> 1)).collect();
+    // trailing control characters and blanks dropped
+    let len = call.trim_end_matches(|c: char| c <= ' ').len();
+    call.truncate(len);
+    Callsign { call, ssid: (s[6] >> 1) & 0x0F }
+}
+
+impl Frame {
+    /// The frame as sent on the air (without flags and FCS).
+    pub fn encode(&self) -> Vec<u8> {
+        let mut s = Vec::with_capacity(16 + 7 * self.via.len() + self.info.len());
+        put_id(&mut s, &self.dest, self.v2 && self.cmd, false);
+        put_id(&mut s, &self.src, self.v2 && !self.cmd, self.via.is_empty());
+        for (n, d) in self.via.iter().enumerate() {
+            put_id(&mut s, &d.call, d.repeated, n == self.via.len() - 1);
+        }
+        s.push(self.ctl);
+        if matches!(self.kind, FrameKind::I | FrameKind::UI) {
+            s.push(self.pid);
+        }
+        s.extend_from_slice(&self.info);
+        s
+    }
+
+    /// Decodes a received frame (without FCS). None if it is too short or has too many
+    /// digipeaters.
+    pub fn decode(s: &[u8]) -> Option<Frame> {
+        if s.len() < 15 || s[6] & 0x01 != 0 {
+            return None;
+        }
+        let mut f = Frame { dest: get_id(&s[0..7]), src: get_id(&s[7..14]), ..Frame::default() };
+        let cd = s[6] & 0x80 != 0;
+        let b = s[13];
+        let cs = b & 0x80 != 0;
+        f.dama = b & 0x20 == 0;
+        let mut last = b & 0x01 != 0;
+        let mut p = 14;
+        while !last {
+            if f.via.len() >= MAX_DIGIS || p + 8 > s.len() {
+                return None;
+            }
+            let b = s[p + 6];
+            f.via.push(Digi { call: get_id(&s[p..p + 7]), repeated: b & 0x80 != 0 });
+            last = b & 0x01 != 0;
+            p += 7;
+        }
+        if p >= s.len() {
+            return None;
+        }
+        f.ctl = s[p];
+        p += 1;
+        f.v2 = cd != cs;
+        f.cmd = f.v2 && cd;
+        f.pf = f.v2 && f.ctl & CTL_PF != 0;
+        f.nr = f.ctl >> 5;
+        f.ns = (f.ctl >> 1) & 0x07;
+        f.kind = FrameKind::from_ctl(f.ctl);
+        if matches!(f.kind, FrameKind::I | FrameKind::UI) {
+            if p >= s.len() {
+                return None;
+            }
+            f.pid = s[p];
+            p += 1;
+        }
+        f.info = s[p..].to_vec();
+        Some(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn callsigns() {
+        let c = Callsign::parse(" dg1faz-3 ").unwrap();
+        assert_eq!(c.to_string(), "DG1FAZ-3");
+        assert_eq!(Callsign::parse("DB0ABC-0").unwrap().to_string(), "DB0ABC");
+        assert!(Callsign::parse("DB0ABC-16").is_none());
+        assert!(Callsign::parse("TOOLONG").is_none());
+        assert!(Callsign::parse("DB-0").is_some());
+        assert!(Callsign::parse("D/B").is_none());
+        assert!(Callsign::parse("").is_none());
+        assert!(Callsign::parse("DB0-").is_none());
+    }
+
+    #[test]
+    fn decode_rejects_short_and_unterminated() {
+        assert!(Frame::decode(&[0x40; 14]).is_none());
+        let mut f = Frame { kind: FrameKind::UI, ctl: CTL_UI, ..Frame::default() };
+        f.dest = Callsign::parse("A").unwrap();
+        f.src = Callsign::parse("B").unwrap();
+        let s = f.encode();
+        // without PID
+        assert!(Frame::decode(&s[..15]).is_none());
+        assert!(Frame::decode(&s).is_some());
+    }
+}

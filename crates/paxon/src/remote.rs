@@ -1,0 +1,283 @@
+//! Remote commands of one connection: the commands
+//! of `services::remote` with the connection, the station database, the texts, the remote
+//! folder and the sounds behind their [`RemoteContext`].
+
+use std::sync::Arc;
+
+use paxcore::{ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType};
+use services::remote::fs::{DirFs, RemoteFs};
+use services::remote::{
+    Action, BinMode, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext,
+    Stations, TextItem,
+};
+use services::sounds::SoundEvent;
+use stationdb::StationDatabase;
+
+use crate::ext::{Shared, SoundSource, station_text, text_kind};
+use crate::transfers::TransferProtocol;
+
+/// The station database as the remote commands see it.
+pub struct DbStations<'a>(pub &'a mut StationDatabase);
+
+impl Stations for DbStations<'_> {
+    fn exists(&self, call: &str) -> bool {
+        self.0.get(call).is_some()
+    }
+
+    fn remote_command(&self, call: &str, command: &str) -> Option<bool> {
+        self.0.get(call)?.remote_command(command)
+    }
+
+    fn name(&self, call: &str) -> String {
+        self.0.get(call).map(|e| e.name.clone()).unwrap_or_default()
+    }
+
+    fn set_name(&mut self, call: &str, name: &str) {
+        if let Some(e) = self.0.get_mut(call) {
+            e.name = name.to_string();
+        }
+    }
+
+    fn add(&mut self, call: &str) -> bool {
+        self.0.add(call).is_ok()
+    }
+
+    fn sysop_password(&self, call: &str, my_call: &str) -> String {
+        self.0
+            .get(call)
+            .map(|e| {
+                e.password(my_call, stationdb::PasswordKind::Sysop, stationdb::PasswordMethod::Md5)
+                    .to_string()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// One call of the remote commands: the connection and the program as they are now.
+pub struct Context<'a> {
+    pub info: &'a ConnectionInfo,
+    pub queued: usize,
+    /// Files in the send queue of the connection (the user's and those of `//read`).
+    pub queued_files: usize,
+    pub bin_mode: BinMode,
+    pub tick_ms: u32,
+    pub texts: &'a config::Texts,
+    pub settings: &'a RemoteCommandSettings,
+    pub stations: DbStations<'a>,
+    pub fs: DirFs,
+    pub connections: Vec<ConnectionLine>,
+    /// Plays the ring sound with the database at hand; false if none is set up.
+    pub ring: &'a mut dyn FnMut(&StationDatabase) -> bool,
+}
+
+impl RemoteContext for Context<'_> {
+    fn call(&self) -> String {
+        self.info.call.clone()
+    }
+
+    fn my_call(&self) -> String {
+        self.info.my_call.clone()
+    }
+
+    fn queued_blocks(&self) -> usize {
+        self.queued
+    }
+
+    fn queued_files(&self) -> Option<usize> {
+        Some(self.queued_files)
+    }
+
+    fn bin_mode(&self) -> BinMode {
+        self.bin_mode
+    }
+
+    fn tick_ms(&self) -> u32 {
+        self.tick_ms
+    }
+
+    fn version(&self) -> String {
+        crate::version::PRODUCT.to_string()
+    }
+
+    fn text(&mut self, item: TextItem) -> String {
+        let kind = match item {
+            TextItem::Info => text_kind::INFO,
+            TextItem::News => text_kind::NEWS,
+        };
+        station_text(self.stations.0, self.texts, kind, Some(&self.info.call))
+    }
+
+    fn connections(&self) -> Vec<ConnectionLine> {
+        self.connections.clone()
+    }
+
+    fn ring(&mut self) -> bool {
+        (self.ring)(self.stations.0)
+    }
+
+    fn settings(&self) -> &RemoteCommandSettings {
+        self.settings
+    }
+
+    fn stations(&self) -> &dyn Stations {
+        &self.stations
+    }
+
+    fn stations_mut(&mut self) -> &mut dyn Stations {
+        &mut self.stations
+    }
+
+    fn remote_fs(&self) -> &dyn RemoteFs {
+        &self.fs
+    }
+
+    fn remote_fs_mut(&mut self) -> &mut dyn RemoteFs {
+        &mut self.fs
+    }
+
+    fn locale(&self) -> services::locale::Locale {
+        services::locale::current()
+    }
+}
+
+/// Text sent with echo (shown with local echo on): code page 1252, CR line
+/// ends, `^X` sequences expanded if `control_chars`.
+pub fn send_text(io: &mut ProtocolIo, text: &str, control_chars: bool) {
+    let mut b = paxcore::text::encode(text, false);
+    if control_chars {
+        b = paxcore::text::expand_control_chars(&b);
+    }
+    io.send(&b);
+    io.echo(&paxcore::text::decode_for_console(&b, false));
+}
+
+/// The remote commands of one connection.
+pub struct RemoteSession {
+    shared: Arc<Shared>,
+    commands: RemoteCommands,
+}
+
+impl RemoteSession {
+    pub fn new(shared: Arc<Shared>) -> RemoteSession {
+        RemoteSession { shared, commands: RemoteCommands::new() }
+    }
+
+    /// The binary protocol of the connection (`//binmode`, or Didadit from the SID).
+    fn bin_mode(info: &ConnectionInfo) -> BinMode {
+        match info.bin_mode {
+            paxcore::BinMode::Didadit => BinMode::Didadit,
+            paxcore::BinMode::AutoBin => BinMode::AutoBin,
+            _ => BinMode::Unknown,
+        }
+    }
+
+    /// Runs a received line through the commands and carries out what they ask for.
+    fn run(&mut self, line: &[u8], io: &mut ProtocolIo, login_only: bool) -> bool {
+        let text = paxcore::text::decode(line, false);
+        let info = io.info().clone();
+        let actions = if login_only {
+            match self.commands.check_login(&text) {
+                Some(a) => a,
+                None => return false,
+            }
+        } else {
+            let shared = self.shared.clone();
+            let mut db = shared.db();
+            let settings = shared.settings();
+            let connections = shared.connections.lock().map(|c| c.lines()).unwrap_or_default();
+            let call = info.call.clone();
+            let mut ring = |db: &StationDatabase| {
+                let src =
+                    SoundSource { db, sounds: &settings.sounds, folder: &settings.folders.sounds };
+                shared.sounds.play_event(SoundEvent::Ring, Some(&call), &src)
+            };
+            let mut cx = Context {
+                info: &info,
+                queued: io.queued(),
+                queued_files: io.queued_files(),
+                bin_mode: Self::bin_mode(&info),
+                tick_ms: shared.tick_ms(),
+                texts: &settings.texts,
+                settings: &settings.remote,
+                stations: DbStations(&mut db),
+                fs: DirFs::new(settings.folders.remote.clone()),
+                connections,
+                ring: &mut ring,
+            };
+            self.commands.call(&text, &mut cx)
+        };
+        self.apply(actions, &info, io);
+        true
+    }
+
+    fn apply(&mut self, actions: Vec<Action>, info: &ConnectionInfo, io: &mut ProtocolIo) {
+        for a in actions {
+            match a {
+                Action::Send { text, control_chars } => send_text(io, &text, control_chars),
+                Action::SendEndText => {
+                    let text = {
+                        let db = self.shared.db();
+                        let s = self.shared.settings();
+                        station_text(&db, &s.texts, text_kind::END, Some(&info.call))
+                    };
+                    if !text.is_empty() {
+                        send_text(io, &text, true);
+                    }
+                }
+                Action::Disconnect => io.disconnect(),
+                Action::SendSid => {
+                    let known = self.shared.db().lookup(&info.call, true).is_some();
+                    let sid = paxcore::own_sid(crate::version::PRODUCT, "D", known) + "\r";
+                    let b = paxcore::text::encode(&sid, false);
+                    io.send(&b);
+                    if !self.shared.settings().hide_sent_sid {
+                        io.echo(&paxcore::text::decode_for_console(&b, false));
+                    }
+                }
+                Action::SetBinMode(m) => io.set_bin_mode(match m {
+                    BinMode::Didadit => paxcore::BinMode::Didadit,
+                    BinMode::AutoBin => paxcore::BinMode::AutoBin,
+                    BinMode::Unknown => paxcore::BinMode::Unknown,
+                }),
+                // into the send queue of the connection, behind the files queued already; the
+                // file stays open (no writing) until it is sent
+                Action::SendFile { path, folder, protocol, .. } => {
+                    let protocol = match protocol {
+                        BinMode::Didadit => transfer::Protocol::Didadit,
+                        _ => transfer::Protocol::AutoBin,
+                    };
+                    match transfer::SendJob::open(&path, protocol) {
+                        Ok(job) => io.start_protocol(Box::new(TransferProtocol::send(
+                            self.shared.clone(),
+                            job,
+                            info,
+                        ))),
+                        Err(_) => {
+                            let t = i18n::tr!(
+                                i18n::remote::REMOTE_COMMAND_READ_FOLDER_ACCESS_DENIED,
+                                folder
+                            );
+                            send_text(io, &format!("{}{t}\r", transfer::REMOTE_PROMPT), false);
+                        }
+                    }
+                }
+                Action::Ignored => {}
+            }
+        }
+    }
+}
+
+impl CoreRemote for RemoteSession {
+    fn check_login(&mut self, line: &[u8], io: &mut ProtocolIo) -> bool {
+        self.run(line, io, true)
+    }
+
+    fn command(&mut self, line: &[u8], io: &mut ProtocolIo) {
+        self.run(line, io, false);
+    }
+}
+
+/// Whether the other station takes Paxon's status texts (a terminal, or not known yet).
+pub fn is_terminal(t: StationType) -> bool {
+    matches!(t, StationType::Unknown | StationType::Terminal)
+}

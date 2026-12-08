@@ -1,0 +1,11 @@
+[package]
+name = "flexnet-api"
+description = "PC/FlexNet kernel interface: flxapi32.dll binding and the pipe protocol of paxon-flexnet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# flxapi32.dll is loaded at run time
+libloading = "0.9"

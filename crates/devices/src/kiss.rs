@@ -1,0 +1,241 @@
+//! KISS: frames between FEND bytes, FEND and FESC in the data escaped. The first byte of a frame
+//! names the port of the TNC (high nibble) and the command (low nibble): 0 data, 1..5
+//! parameters, 6 SetHardware, 0xFF leaves KISS mode.
+
+use std::time::Instant;
+
+use crate::tnc::{Output, Protocol, TncParams};
+
+pub const FEND: u8 = 0xC0;
+pub const FESC: u8 = 0xDB;
+pub const TFEND: u8 = 0xDC;
+pub const TFESC: u8 = 0xDD;
+
+/// Commands (low nibble of the type byte).
+pub const CMD_DATA: u8 = 0;
+pub const CMD_TXDELAY: u8 = 1;
+pub const CMD_PERSISTENCE: u8 = 2;
+pub const CMD_SLOTTIME: u8 = 3;
+pub const CMD_TXTAIL: u8 = 4;
+pub const CMD_FULLDUPLEX: u8 = 5;
+pub const CMD_SETHARDWARE: u8 = 6;
+/// Leaves KISS mode (the whole type byte, for every port). Paxon does not send it.
+pub const CMD_RETURN: u8 = 0xFF;
+
+/// A received frame longer than this is discarded (AX.25 with 256 bytes of data and eight
+/// digipeaters is 330 bytes).
+pub const MAX_FRAME: usize = 400;
+
+/// One KISS frame for `port` (0..15). The type byte is escaped as well: port 12 gives FEND.
+pub fn encode(port: u8, command: u8, data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 * data.len() + 4);
+    out.push(FEND);
+    let kind = ((port as u32) << 4 | command as u32) as u8;
+    for &b in std::iter::once(&kind).chain(data) {
+        match b {
+            FEND => out.extend_from_slice(&[FESC, TFEND]),
+            FESC => out.extend_from_slice(&[FESC, TFESC]),
+            _ => out.push(b),
+        }
+    }
+    out.push(FEND);
+    out
+}
+
+/// The parameters Paxon sends to the TNC after opening the port (when `send_params` is set):
+/// TXDELAY, persistence, slot time, TXTAIL, full duplex.
+pub fn init_sequence(p: &TncParams) -> Vec<u8> {
+    let port = p.kiss_port;
+    let mut out = encode(port, CMD_TXDELAY, &[p.tx_delay]);
+    out.extend(encode(port, CMD_PERSISTENCE, &[p.persistence]));
+    out.extend(encode(port, CMD_SLOTTIME, &[p.slot_time]));
+    out.extend(encode(port, CMD_TXTAIL, &[p.tx_tail]));
+    out.extend(encode(port, CMD_FULLDUPLEX, &[p.full_duplex as u8]));
+    out
+}
+
+/// Takes the bytes from the TNC apart: data frames of one port.
+#[derive(Debug, Clone, Default)]
+pub struct Decoder {
+    port: u8,
+    frame: Vec<u8>,
+    escape: bool,
+    overflow: bool,
+}
+
+impl Decoder {
+    pub fn new(port: u8) -> Self {
+        Decoder { port, ..Default::default() }
+    }
+
+    /// Feeds bytes; the data frames of our port (without the type byte) go to `frames`.
+    /// Parameters and the like are not for the host.
+    pub fn input(&mut self, data: &[u8], mut frames: impl FnMut(Vec<u8>)) {
+        for &b in data {
+            if b == FEND {
+                if !self.overflow && self.frame.len() > 1 && self.frame[0] == self.port << 4 {
+                    frames(self.frame[1..].to_vec());
+                }
+                self.frame.clear();
+                self.escape = false;
+                self.overflow = false;
+            } else if b == FESC {
+                self.escape = true;
+            } else {
+                let mut c = b;
+                if self.escape {
+                    c = match b {
+                        TFEND => FEND,
+                        TFESC => FESC,
+                        _ => b,
+                    };
+                    self.escape = false;
+                }
+                if self.frame.len() <= MAX_FRAME {
+                    self.frame.push(c);
+                } else {
+                    self.overflow = true;
+                }
+            }
+        }
+    }
+}
+
+/// KISS for the TNC device thread.
+#[derive(Debug, Clone)]
+pub struct Kiss {
+    params: TncParams,
+    decoder: Decoder,
+}
+
+impl Kiss {
+    pub fn new(params: &TncParams) -> Self {
+        Kiss { params: params.clone(), decoder: Decoder::new(params.kiss_port) }
+    }
+}
+
+impl Protocol for Kiss {
+    fn start(&mut self, _now: Instant, out: &mut Output) {
+        self.decoder = Decoder::new(self.params.kiss_port);
+        if self.params.send_params {
+            out.write.extend(init_sequence(&self.params));
+        }
+    }
+
+    fn input(&mut self, data: &[u8], _now: Instant, out: &mut Output) {
+        self.decoder.input(data, |f| out.received(f));
+    }
+
+    fn send(&mut self, frames: &[Vec<u8>], _now: Instant, out: &mut Output) {
+        for f in frames {
+            out.write.extend(encode(self.params.kiss_port, CMD_DATA, f));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode_all(port: u8, data: &[u8]) -> Vec<Vec<u8>> {
+        let mut v = Vec::new();
+        Decoder::new(port).input(data, |f| v.push(f));
+        v
+    }
+
+    #[test]
+    fn encode_escapes() {
+        assert_eq!(encode(0, 0, &[1, 2]), [0xC0, 0x00, 1, 2, 0xC0]);
+        assert_eq!(
+            encode(0, 0, &[0xC0, 0xDB, 0xDC]),
+            [0xC0, 0x00, 0xDB, 0xDC, 0xDB, 0xDD, 0xDC, 0xC0]
+        );
+        // port 12, data: the type byte is FEND
+        assert_eq!(encode(12, 0, &[7]), [0xC0, 0xDB, 0xDC, 7, 0xC0]);
+        // port 13, data: the type byte is FESC
+        assert_eq!(encode(13, 11, &[]), [0xC0, 0xDB, 0xDD, 0xC0]);
+        assert_eq!(encode(3, CMD_RETURN, &[]), [0xC0, 0xFF, 0xC0]);
+    }
+
+    #[test]
+    fn init_bytes() {
+        // the defaults of Paxon: TXDELAY 25, persistence 63, slot time 10, TXTAIL 3, half duplex
+        let p = TncParams::default();
+        assert_eq!(
+            init_sequence(&p),
+            [
+                0xC0, 0x01, 25, 0xC0, 0xC0, 0x02, 63, 0xC0, 0xC0, 0x03, 10, 0xC0, 0xC0, 0x04, 3,
+                0xC0, 0xC0, 0x05, 0, 0xC0
+            ]
+        );
+        let p =
+            TncParams { kiss_port: 2, tx_delay: 0xC0, full_duplex: true, ..TncParams::default() };
+        let s = init_sequence(&p);
+        assert_eq!(&s[..5], &[0xC0, 0x21, 0xDB, 0xDC, 0xC0]);
+        assert_eq!(&s[s.len() - 4..], &[0xC0, 0x25, 1, 0xC0]);
+    }
+
+    #[test]
+    fn round_trip() {
+        let frames: Vec<Vec<u8>> = vec![
+            (0..=255).collect(),
+            vec![0xC0; 20],
+            vec![0xDB, 0xDC, 0xDD, 0xC0],
+            b"abcdefghijklmnop".to_vec(),
+        ];
+        for port in [0u8, 1, 12, 13, 15] {
+            let mut wire = Vec::new();
+            for f in &frames {
+                wire.extend(encode(port, CMD_DATA, f));
+            }
+            assert_eq!(decode_all(port, &wire), frames, "port {port}");
+            // byte by byte
+            let mut d = Decoder::new(port);
+            let mut got = Vec::new();
+            for b in &wire {
+                d.input(std::slice::from_ref(b), |f| got.push(f));
+            }
+            assert_eq!(got, frames);
+        }
+    }
+
+    #[test]
+    fn decoder_filters() {
+        let mut wire = vec![0xC0, 0xC0]; // empty frames
+        wire.extend(encode(1, CMD_DATA, b"other port"));
+        wire.extend(encode(0, CMD_TXDELAY, &[30])); // a parameter echoed back
+        wire.extend([0xC0, 0x00, 0xC0]); // only the type byte
+        wire.extend(b"noise before FEND");
+        wire.extend(encode(0, CMD_DATA, b"mine"));
+        assert_eq!(decode_all(0, &wire), vec![b"mine".to_vec()]);
+    }
+
+    #[test]
+    fn decoder_overflow() {
+        // the type byte and MAX_FRAME bytes still pass; one more is too long
+        let ok = vec![0x55; MAX_FRAME];
+        let long = vec![0x55; MAX_FRAME + 1];
+        let mut wire = encode(0, CMD_DATA, &long);
+        wire.extend(encode(0, CMD_DATA, &ok));
+        assert_eq!(decode_all(0, &wire), vec![ok]);
+    }
+
+    #[test]
+    fn protocol_filters_short_frames() {
+        let now = Instant::now();
+        let p = TncParams { send_params: false, ..TncParams::default() };
+        let mut k = Kiss::new(&p);
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        assert!(out.write.is_empty());
+        let long = vec![0x40; 15];
+        let mut wire = encode(0, 0, &[0x40; 14]);
+        wire.extend(encode(0, 0, &long));
+        k.input(&wire, now, &mut out);
+        assert_eq!(out.frames, vec![long.clone()]);
+        k.send(&[long.clone(), vec![0xC0]], now, &mut out);
+        let mut expect = encode(0, 0, &long);
+        expect.extend([0xC0, 0x00, 0xDB, 0xDC, 0xC0]);
+        assert_eq!(out.write, expect);
+    }
+}

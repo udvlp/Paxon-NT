@@ -1,0 +1,412 @@
+//! The event loop: winit's events for the host (window events, wake-ups, timers such as the
+//! caret's blinking) and the entry points `run_app`, `run_app_with_waker` and `run`.
+
+use crate::font::Fonts;
+use crate::form::Control;
+use crate::input::{Event, MouseButton};
+use crate::widget::DialogResult;
+use std::collections::HashMap;
+use std::time::Instant;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, Ime, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::WindowId;
+
+use super::forms::{Context, Forms};
+use super::host::Host;
+use super::input::{at_path, has_caret, mods_of, printable};
+use super::{
+    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, scale_of,
+};
+
+impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H> {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.windows.is_empty() && self.result.is_none() && self.error.is_none() {
+            let main = self.main;
+            if let Flow::Close(r) = self.call(main, AppEvent::Starting) {
+                self.forms.request_close(main, r);
+            }
+            self.settle(el);
+        }
+    }
+
+    fn user_event(&mut self, el: &ActiveEventLoop, _: ()) {
+        super::take_woken();
+        let main = self.main;
+        if self.forms.get(main).is_none() || self.result.is_some() {
+            return;
+        }
+        if let Flow::Close(r) = self.call(main, AppEvent::Wake) {
+            self.forms.request_close(main, r);
+        }
+        // before `resumed` the windows do not exist yet; `resumed` settles then
+        if !self.windows.is_empty() {
+            self.settle(el);
+            self.redraw_all();
+        }
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
+        let Some(&id) = self.ids.get(&window_id) else { return };
+        let Some(scale) = self.windows.get(&id).map(|f| f.scale) else { return };
+        // the fonts follow the scale of the window being handled
+        self.fonts.set_scale(scale);
+        if let Some(b) = self.forms.blocker(id)
+            && self.blocked_event(b, id, &event)
+        {
+            return;
+        }
+        let fonts = self.fonts;
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let (root, ia) = (&mut s.root, &mut s.interaction);
+        match event {
+            WindowEvent::CloseRequested => {
+                self.dispatch(el, id, vec![Event::Close(DialogResult::Cancel)])
+            }
+            WindowEvent::RedrawRequested => self.paint(id),
+            WindowEvent::Resized(size) => {
+                f.track_normal();
+                self.resize(id, size)
+            }
+            WindowEvent::Moved(_) => f.track_normal(),
+            // one event per file; passed on together in about_to_wait
+            WindowEvent::DroppedFile(path) => {
+                if f.dropped.is_empty() {
+                    f.drop_at = f.cursor_now();
+                }
+                f.dropped.push(path);
+                #[cfg(not(windows))]
+                {
+                    f.dragging = false;
+                }
+            }
+            // one event per file when the drag enters; where it is, is looked at in
+            // about_to_wait
+            #[cfg(not(windows))]
+            WindowEvent::HoveredFile(_) => f.dragging = true,
+            #[cfg(not(windows))]
+            WindowEvent::HoveredFileCancelled => {
+                f.drag_left |= std::mem::take(&mut f.dragging);
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, mut inner_size_writer } => {
+                let scale = scale_of(scale_factor);
+                f.scale = scale;
+                fonts.set_scale(scale);
+                let (w, h) = (
+                    (root.rect.w.max(1) + 2 * f.border) as u32,
+                    (root.rect.h.max(1) + 2 * f.border) as u32,
+                );
+                let _ = inner_size_writer
+                    .request_inner_size(PhysicalSize::new(w * scale as u32, h * scale as u32));
+                f.window.request_redraw();
+            }
+            WindowEvent::Focused(focused) => {
+                f.focused = focused;
+                // the hints go at once only when the program loses the focus
+                // (`ApplicationDeactivate`), not when another of its windows gets it: the
+                // `Focused(true)` of that one comes in the same batch, `about_to_wait` decides
+                if !focused {
+                    self.focus_lost = true;
+                }
+                f.restart_caret();
+                f.window.request_redraw();
+                if focused && !self.forms.closing.iter().any(|&(c, _)| c == id) {
+                    if let Flow::Close(r) = self.call(id, AppEvent::Activated) {
+                        self.forms.request_close(id, r);
+                    }
+                    self.settle(el);
+                    self.redraw_all();
+                }
+            }
+            WindowEvent::ModifiersChanged(m) => {
+                let (old, new) = (f.mods, mods_of(m.state()));
+                f.mods = new;
+                let mut repaint = false;
+                if new.alt != old.alt {
+                    repaint |= ia.set_alt_held(root, new.alt);
+                }
+                if new.alt && !old.alt {
+                    f.alt_alone = !new.ctrl && !new.shift;
+                } else if old.alt && !new.alt && std::mem::take(&mut f.alt_alone) {
+                    repaint |= ia.alt_tap(root, fonts);
+                } else if new.ctrl || new.shift {
+                    f.alt_alone = false;
+                }
+                if repaint {
+                    f.window.request_redraw();
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let (x, y) = f.logical(position);
+                if f.mouse != Some((x, y)) {
+                    f.mouse = Some((x, y));
+                    f.last_mouse = (x, y);
+                    let repaint = ia.mouse_move(root, fonts, x, y);
+                    f.update_cursor(root, ia, fonts);
+                    ia.hint.set_cursor(f.cursor);
+                    if repaint {
+                        f.window.request_redraw();
+                    }
+                    // `MouseMove` of a control with the mouse captured
+                    let moves = ia.take_moves();
+                    if !moves.is_empty() {
+                        self.after_input(el, id, moves);
+                    }
+                }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                f.mouse = None;
+                if ia.mouse_leave(root) {
+                    f.window.request_redraw();
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    winit::event::MouseButton::Left => MouseButton::Left,
+                    winit::event::MouseButton::Right => MouseButton::Right,
+                    winit::event::MouseButton::Middle => MouseButton::Middle,
+                    _ => return,
+                };
+                let pressed = state == ElementState::Pressed;
+                // a release outside the window still ends the capture
+                let Some((x, y)) = f.mouse.or((!pressed).then_some(f.last_mouse)) else { return };
+                let mods = f.mods;
+                let events = if pressed {
+                    f.restart_caret();
+                    f.alt_alone = false;
+                    ia.mouse_down(root, fonts, x, y, button, mods)
+                } else {
+                    ia.mouse_up(root, fonts, x, y, button, mods)
+                };
+                f.update_cursor(root, ia, fonts);
+                // the form's `AppEvent::MouseDown` / `MouseUp`
+                let form_event = root.mouse_events.then_some({
+                    if pressed {
+                        AppEvent::MouseDown(button, x, y)
+                    } else {
+                        AppEvent::MouseUp(button, x, y)
+                    }
+                });
+                self.after_input(el, id, events);
+                if let Some(ev) = form_event
+                    && self.forms.get(id).is_some()
+                    && !self.forms.closing.iter().any(|&(c, _)| c == id)
+                {
+                    if let Flow::Close(r) = self.call(id, ev) {
+                        self.forms.request_close(id, r);
+                    }
+                    if let Some(d) = self.forms.drag.take()
+                        && let Some(w) = self.windows.get(&d)
+                    {
+                        let _ = w.window.drag_window();
+                    }
+                    self.settle(el);
+                    self.redraw_all();
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                f.wheel += match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y as f64 * WHEEL_LINES,
+                    MouseScrollDelta::PixelDelta(p) => {
+                        p.y / f.window.scale_factor() / WHEEL_PIXELS_PER_LINE
+                    }
+                };
+                let lines = f.wheel.trunc();
+                f.wheel -= lines;
+                if lines != 0.0
+                    && let Some((x, y)) = f.mouse
+                    && ia.wheel(root, fonts, x, y, lines as i32)
+                {
+                    f.window.request_redraw();
+                }
+            }
+            // winit invents presses for keys held while a window gets the focus; Windows sends
+            // none (a dialog closed by a letter key would pass that letter to its owner)
+            WindowEvent::KeyboardInput { is_synthetic: true, .. } => {}
+            WindowEvent::KeyboardInput { event, .. } => self.key(el, id, event),
+            WindowEvent::Ime(Ime::Preedit(text, cursor)) => {
+                f.restart_caret();
+                // winit gives the cursor as byte offsets into the composition
+                let cursor = cursor.map(|(b, _)| text.get(..b).map_or(0, |s| s.chars().count()));
+                if ia.set_preedit(root, &text, cursor) {
+                    f.window.request_redraw();
+                }
+            }
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                f.restart_caret();
+                let text = printable(&text);
+                if !text.is_empty() {
+                    let events = ia.text(root, fonts, &text);
+                    self.after_input(el, id, events);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Timers of every form; caret blinking while a window is active and a text control has
+    /// the focus.
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.pass_drops(el);
+        #[cfg(windows)]
+        if self.result.is_none() {
+            self.pass_drags(el);
+        }
+        #[cfg(windows)]
+        let mut next: Option<Instant> = None;
+        #[cfg(not(windows))]
+        let mut next = if self.result.is_none() { self.pass_hover(el) } else { None };
+        let now = Instant::now();
+        let deactivated = program_deactivated(
+            std::mem::take(&mut self.focus_lost),
+            self.windows.values().map(|f| f.focused),
+        );
+        let mut timed = Vec::new();
+        for (&id, f) in self.windows.iter_mut() {
+            let Some(s) = self.forms.get_mut(id) else { continue };
+            if deactivated && s.interaction.hint.cancel() {
+                f.window.request_redraw();
+            }
+            self.fonts.set_scale(f.scale);
+            // submenus opening on hover, selection drags scrolling
+            if s.interaction.deadline(&s.root).is_some_and(|d| d <= now)
+                && s.interaction.tick(&mut s.root, self.fonts, now)
+            {
+                f.window.request_redraw();
+            }
+            let events = s.interaction.take_events();
+            if !events.is_empty() {
+                timed.push((id, events));
+            }
+            let blinking = f.focused
+                && s.interaction
+                    .focus
+                    .as_ref()
+                    .and_then(|p| at_path(&s.root, p))
+                    .is_some_and(has_caret);
+            if blinking && now >= f.next_blink {
+                f.caret_visible = !f.caret_visible;
+                f.next_blink = now + CARET_BLINK;
+                f.window.request_redraw();
+            }
+            let own = [blinking.then_some(f.next_blink), s.interaction.deadline(&s.root)]
+                .into_iter()
+                .flatten()
+                .min();
+            next = [next, own].into_iter().flatten().min();
+        }
+        // events of timed work (a held arrow of an up-down control)
+        for (id, events) in timed {
+            self.dispatch(el, id, events);
+        }
+        el.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+    }
+}
+
+/// Runs the program with `main` as its main form until that closes; returns its `DialogResult`
+/// (`DialogResult::Cancel` if closed by the frame) and its controls.
+///
+/// `handler` gets every event of every form together with a `Context` that names the form
+/// and can open dialogs (`show_modal`) and windows (`show`) and close forms. A closed form is
+/// reported to its owner as `AppEvent::Closed`; closing the main form ends the program and
+/// closes the others. `Flow::Close(r)` closes the form the event is about.
+///
+/// Every window's client area is its form's client size at its display's (rounded) scale;
+/// the form follows when the window is resized.
+pub fn run_app<H>(
+    main: Control,
+    fonts: &Fonts,
+    handler: H,
+) -> Result<(DialogResult, Control), Error>
+where
+    H: FnMut(&mut Context, AppEvent) -> Flow,
+{
+    run_app_with_waker(main, fonts, |_| handler)
+}
+
+/// `run_app` for programs that do work in other threads: `make` gets a `Waker` for them before
+/// the event loop starts and returns the handler. Each `Waker::wake` brings an
+/// `AppEvent::Wake` to the handler.
+pub fn run_app_with_waker<M, H>(
+    main: Control,
+    fonts: &Fonts,
+    make: M,
+) -> Result<(DialogResult, Control), Error>
+where
+    M: FnOnce(Waker) -> H,
+    H: FnMut(&mut Context, AppEvent) -> Flow,
+{
+    let event_loop = EventLoop::new()?;
+    let handler = make(Waker(event_loop.create_proxy()));
+    #[cfg(windows)]
+    {
+        let proxy = event_loop.create_proxy();
+        crate::ole_drop::set_waker(move || {
+            let _ = proxy.send_event(());
+        });
+    }
+    let mut forms = Forms::default();
+    let main = forms.open(main, fonts, None, false);
+    let mut host = Host {
+        fonts,
+        prepared: false,
+        handler,
+        forms,
+        windows: HashMap::new(),
+        ids: HashMap::new(),
+        main,
+        result: None,
+        error: None,
+        focus_lost: false,
+    };
+    event_loop.run_app(&mut host)?;
+    if let Some(e) = host.error {
+        return Err(e);
+    }
+    if let Some(r) = host.result {
+        return Ok(r);
+    }
+    let i = host.forms.index(main).ok_or(Error::MainFormLost)?;
+    Ok((DialogResult::Cancel, host.forms.slots.swap_remove(i).root))
+}
+
+/// Opens a window for the form `root` and runs it until it closes; `on_event` receives what the
+/// controls report and may close the window. Returns the `DialogResult` (`Cancel` if closed by the
+/// window frame). A single-form `run_app`.
+pub fn run<F>(root: &mut Control, fonts: &Fonts, mut on_event: F) -> Result<DialogResult, Error>
+where
+    F: FnMut(&mut Control, &Fonts, Event) -> Flow,
+{
+    let (result, last) = run_app(root.clone(), fonts, |cx, event| match event {
+        AppEvent::Control(e) => on_event(cx.root(), fonts, e),
+        _ => Flow::Continue,
+    })?;
+    *root = last;
+    Ok(result)
+}
+
+/// Whether the program as a whole lost the focus (`ApplicationDeactivate`): a window lost it in
+/// this batch of events and none of the program's windows has it now. Focus moving to another
+/// window of the program gives that one's `Focused(true)` in the same batch.
+fn program_deactivated(focus_lost: bool, mut focused: impl Iterator<Item = bool>) -> bool {
+    focus_lost && !focused.any(|f| f)
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::program_deactivated;
+
+    #[test]
+    fn hints_go_only_when_the_program_loses_the_focus() {
+        // the main window loses the focus to a dialog of the program: no deactivation
+        assert!(!program_deactivated(true, [false, true].into_iter()));
+        // to another program: deactivated
+        assert!(program_deactivated(true, [false, false].into_iter()));
+        // no window lost the focus in this batch
+        assert!(!program_deactivated(false, [false, false].into_iter()));
+        assert!(!program_deactivated(false, [true].into_iter()));
+    }
+}

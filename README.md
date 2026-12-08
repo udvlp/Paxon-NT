@@ -1,0 +1,245 @@
+# Paxon NT – Packet Radio Terminal
+
+> **Experimental.** Paxon NT is an experimental, platform-independent reimplementation of
+> [Paxon](https://github.com/udvlp/Paxon), the packet radio terminal for Windows written in
+> Delphi 7 since 1996. It is written in Rust and runs on Windows, macOS and Linux. It looks
+> like Paxon on Windows 11 on every system and keeps its features, settings and files. It is
+> not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
+> Windows.
+
+* **Version:** 4.0.4001 (continues Paxon 3.8)
+* **Platforms:** Windows (x64), macOS (universal), Linux (x64); no administrator rights needed
+* **Language:** Rust, own widget layer drawn in software (same pixels on every system)
+* **License:** [MIT](LICENSE.md)
+
+The user interface is available in German, English and French.
+
+---
+
+## Features
+
+**Connections**
+
+* Several simultaneous channels with channel switching, monitor and status line
+* Station database with callsigns, notes, passwords (user/sysop) and automatic password
+  response; the password window opens after the login and after your own commands such as
+  `SYS`, `SYSOP`, `PRIV` or `PW`
+* Remote commands: control your own station over the radio link; `//del` only after a sysop
+  login with `//sys` (MD5 over a random number and the sysop password from the station
+  database)
+* Several own callsigns with SSIDs
+
+**File transfer**
+
+* Send: AutoBIN, DIDADIT, text
+* Receive: AutoBIN, DIDADIT, 7Plus, GoText
+* Send queue, templates, splitting of large files (BinSplit), pre- and post-processing,
+  CRC and MD5 checks
+* Send files by drag and drop onto the console, a channel button or the send dialog
+
+**PGP**
+
+* Clear-signing of outgoing text with GnuPG (`gpg`); the passphrase is asked by GnuPG's own
+  pinentry window
+* Verification of incoming signed messages, optional import of received public key blocks
+  (off by default); blocks containing secret keys are refused
+
+**TNC or modem connection**
+
+* **FlexNet** via `flxapi32.dll` (Windows only, through the 32-bit helper `paxon-flexnet.exe`)
+* **Hostmode** over a serial port: TNCs with TheFirmware (TF) and other WA8DED-compatible TNCs;
+  on macOS and Linux the port is chosen by name (USB adapters)
+* **AXUDP**: AX.25 over UDP to a node or another station, without a TNC. Paxon NT handles
+  AX.25 layer 2 itself, with the scope and timing of TheFirmware 2.7b.
+* **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
+  transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
+  access (p-persistence with the TNC's DCD).
+
+**User interface**
+
+* German, English and French
+* Configurable sounds, colors and fonts; terminal font included
+* Printing of the console (Windows: default printer; macOS and Linux: PostScript to `lp`)
+
+---
+
+## Runtime requirements
+
+* Windows 10/11 (x64), macOS, or Linux with X11 or Wayland
+* Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
+* Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
+  hostmode, KISS or 6PACK, or an AXUDP remote station
+* For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
+  for `gpg` in `Program Files\GnuPG\bin` and on the path.
+
+FlexNet and GnuPG are separate programs by their respective authors. They are not part of this
+repository.
+
+**Settings** are stored in a file `paxon.toml` in the user's configuration folder
+(`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.config/paxon`), not in the
+registry. At the first start on Windows, Paxon NT takes over the settings of an installed
+Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. Command line:
+
+```
+paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]
+```
+
+`--import-registry` imports the Delphi settings again, `--import-reg` from a `.reg` export (for
+example to move them from Windows to another system); the old file is kept as `paxon.toml.bak`.
+
+Paxon NT installs next to the Delphi version: both can be installed at the same time.
+
+---
+
+## Layout
+
+| Crate | Content |
+|---|---|
+| `crates/paxon` | The program: windows, dialogs (`src/forms`, one module per form) and their logic |
+| `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
+| `crates/paxcore` | Channels, connections and their text streams |
+| `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, hostmode, FlexNet |
+| `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
+| `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
+| `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
+| `crates/services` | Remote commands, sounds, PGP |
+| `crates/stationdb` | Station database |
+| `crates/config` | Settings file and the import of the Delphi settings |
+| `crates/i18n` | The texts in German, English and French (`texts/de.toml`, `en.toml`, `fr.toml`) |
+
+The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the
+program by `crates/paxon/build.rs`.
+
+A form is a module of `crates/paxon/src/forms` whose `build` lays out the controls with the
+texts of a language; the texts are keys of the catalogs (`[form.<module>]`). German is the
+original: `de.toml` has every text, `en.toml` and `fr.toml` only translate them, and what they
+miss is shown in German. Texts with arguments have `{}` placeholders (`{0}` for the first
+argument, `{:02}` for two digits; `crates/i18n/src/format.rs`).
+
+The dialog font Tahoma is not free and never shipped: the system's Tahoma is used (Windows,
+macOS); otherwise Wine's metric-compatible Tahoma (LGPL), which the Linux packages carry in a
+`fonts` directory next to the program. `PAXON_FONTS` names a font directory searched first.
+
+The product version is set in `crates/paxon/src/version.rs`.
+
+## Build
+
+```
+cargo build
+cargo test
+cargo run -p paxon -- --render settings --page 0 --out out/settings.png --show
+cargo run -p paxon -- --render-all out/all --lang EN
+cargo run -p paxon -- --check reference/100
+```
+
+`--render` draws a form as it appears when opened (for the settings dialog with the page
+`--page` filled in), `--show` opens it in a window. `--check` compares every form with the
+images of the Delphi version in `reference/`. These were taken with FormShot, a local
+tool next to the sources of the Delphi version that is not published. Before a commit: `cargo fmt --all` and
+`cargo clippy --all-targets -- -D warnings` (the CI checks both).
+
+### FlexNet helper (Windows)
+
+PC/FlexNet's `flxapi32.dll` is a 32-bit DLL, which the 64-bit `paxon.exe` cannot load. Paxon NT
+starts the helper `paxon-flexnet.exe` (crate `crates/flexnet-helper`) and forwards the kernel
+calls through its stdin/stdout. Build it for i686 and put it next to `paxon.exe`:
+
+```
+rustup target add i686-pc-windows-msvc
+cargo build -p flexnet-helper --target i686-pc-windows-msvc --release
+copy target\i686-pc-windows-msvc\release\paxon-flexnet.exe target\debug\
+```
+
+The environment variable `PAXON_FLEXNET_HELPER` names a helper elsewhere. The plain `cargo build`
+also builds the helper for the host (64-bit): enough for the tests (`paxon-flexnet --fake` serves
+an in-memory kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the
+i686 helper runs `cargo test -p flexnet-helper` against it.
+
+## Building packages
+
+Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
+`out/stage`). `<version>` is the file version from `crates/paxon/src/version.rs`
+(4.0.0.4001), `<release>` the release version VERSION.BUILD (4.0.4001).
+
+| System | Command | Result |
+|---|---|---|
+| Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) and `Paxon-<version>-windows-x64.zip` |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage and Arch package `paxon-<release>-1-x86_64.pkg.tar.zst` |
+| Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source; `packaging/arch/build.sh` tries it in an Arch container |
+| Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` with `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` from the unpacked tar.gz in `out/flatpak` |
+| Snap | `snapcraft` in `packaging/linux` (`snap/snapcraft.yaml`) | `paxon_<release>_amd64.snap` from the tree in `packaging/linux/snap-root` (laid out by release.yml) |
+| macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
+
+`--no-build` (Windows `-NoBuild`) packages what is already in `target/`.
+
+**Windows** needs NSIS 3 (`makensis` in PATH or in `Program Files (x86)\NSIS`) and the Rust
+target `i686-pc-windows-msvc` for the FlexNet helper. The installer offers German, English and
+French, the MIT license per language, start-menu folder, desktop icon, file types (`.pxd`,
+`.pxf`, `.pxi`, `.pxs` with the document icon), uninstaller with "keep settings" or "uninstall
+completely". It installs the 64-bit program to `Program Files\Paxon` with its own uninstall
+entry in the 64-bit registry view, so an installed Delphi version (`Program Files (x86)\Paxon`)
+stays. Contents: `paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`; forms, console
+font, icons and sounds are built into `paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+lists them.
+
+**Linux** needs `libasound2-dev` for sound (`--no-audio` builds a silent program), `dpkg-deb`
+for the .deb (`dpkg-shlibdeps` from `dpkg-dev` fills in library versions). The packages carry
+Wine's Tahoma, taken from the installed Wine fonts (`fonts-wine`) or downloaded from Wine's
+repository (`packaging/linux/wine-tahoma.sh`); `cargo build` downloads nothing. The .deb
+installs `/usr/bin/paxon`, the fonts in `/usr/share/paxon/fonts`, the `.desktop` file and the
+hicolor icons, and depends on libasound2 (with sound) and the X11 or Wayland libraries.
+`--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`) as an Arch package, with
+the dependencies of `packaging/arch/PKGBUILD`. For a new release the PKGBUILD needs the new
+`pkgver`, `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`.
+
+**Flatpak**: app ID `app.paxon.Paxon` on the freedesktop runtime 25.08, with AppStream
+metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`). The sandbox has the network
+(AXUDP), all devices (serial TNCs), PulseAudio, the home folder and the gpg-agent socket. The
+runtime has `gpg`, `xdg-open` and `zenity`, but no `lp`: printing does not work there.
+
+**Snap**: strict confinement on core24 with the GNOME extension; ALSA plays through PulseAudio
+(`packaging/linux/snap/asound.conf`), `lp` and `gpg` come inside. USB serial adapters need the
+manual connection `raw-usb`; `/dev/ttyS*` is out of reach. Flatpak and Snap take their version
+from the newest `<release>` in the metainfo, which the release workflow checks against
+VERSION.BUILD.
+
+**macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`, dmg with `hdiutil`.
+
+**Signing** is prepared, not done without credentials: Windows signs `paxon.exe`,
+`paxon-flexnet.exe`, the uninstaller and the setup when `SIGN_THUMBPRINT` names a certificate in
+`CurrentUser\My` (`packaging/windows/sign.ps1`; `SIGN_TIMESTAMP`, `SIGNTOOL` optional). macOS
+signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain profile
+`MACOS_NOTARY_PROFILE` or an App Store Connect API key (`APPLE_API_KEY_FILE`,
+`APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
+
+## CI and releases
+
+`.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`),
+`cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux and
+macOS, and that all forms render bit-identically on the three systems.
+
+`.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
+and zip, macOS universal zip and dmg, Linux tar.gz, .deb, Arch package, AppImage, Flatpak and
+Snap.
+`.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
+packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
+(`crates/paxon/src/version.rs`, now `v4.0.4001`) runs the checks, signs (Certum
+SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
+the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`. The secrets are
+in the environment `release` (see the comments in the workflow). Without them the packages stay
+unsigned (on macOS signed ad hoc), the release is marked as a pre-release and its notes say so.
+Run by hand, the workflow only builds the packages as artifacts.
+
+---
+
+## License
+
+Paxon NT is licensed under the **MIT License**, see [LICENSE.md](LICENSE.md).
+
+The FlexNet interface follows the C headers of FlexNet (DK7WJ). The AX.25 layer reproduces the
+layer 2 behavior of TheFirmware 2.7b (NORD><LINK) without taking over its code.
+
+## Author
+
+Copyright 1996–2026 Ulf Haueisen, DG1FAZ, <ulf@paxon.app>

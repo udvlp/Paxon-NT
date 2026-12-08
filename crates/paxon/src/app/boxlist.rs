@@ -1,0 +1,643 @@
+//! Reading and erasing messages from a mailbox's lists.
+//!
+//! A line a mailbox sends that matches `BOX_LIST_EXPRESSION` is a line of a message list: the
+//! core reports it ([`paxcore::Event::BoxListLine`]), the console gives it type 1 and a dot in
+//! the gutter. In the console the user marks such lines for reading (R, Space, a click in the
+//! gutter: a tick) or erasing (E: a cross); Enter sends the commands for the marked lines in
+//! one line ("R BOARD 12;E BOARD 13") and the marks go back to dots. Ctrl+↑/↓ jump between the
+//! lists, F11 from the input line to the last one.
+
+use paxcore::Command;
+use widgets::console::{Buffer, View};
+use widgets::input::{Key, Mods};
+use widgets::window::{Context, Flow};
+
+use super::{App, input_name};
+use paxon::forms::main::id as main_win;
+
+/// The line type of a line of a list.
+const LIST_LINE: u8 = 1;
+/// The images of the gutter: marked for erasing, for reading, not marked.
+const IMAGE_ERASE: u8 = 1;
+const IMAGE_READ: u8 = 3;
+const IMAGE_LIST: u8 = 4;
+
+/// What a marked line asks of the mailbox.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BoxCommand {
+    Read,
+    Erase,
+}
+
+/// What a line of the console is to the box list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LineType {
+    Other,
+    Unchecked,
+    Read,
+    Erase,
+}
+
+/// The marked lines of a channel's console, by their number (`abs_no`), sorted.
+#[derive(Debug, Default)]
+pub(super) struct BoxList {
+    commands: Vec<(u32, BoxCommand)>,
+}
+
+/// How line `y` is marked.
+pub(super) fn checked(buf: &Buffer, y: i32) -> LineType {
+    match buf.header(y) {
+        Some(h) if h.line_type == LIST_LINE => match h.image {
+            IMAGE_ERASE => LineType::Erase,
+            IMAGE_READ => LineType::Read,
+            _ => LineType::Unchecked,
+        },
+        _ => LineType::Other,
+    }
+}
+
+/// The range within the lines of the console (a selection to the end has
+/// `bottom` = rows).
+fn clip_lines(buf: &Buffer, y1: i32, y2: i32) -> (i32, i32) {
+    (y1.max(0), y2.min(buf.rows as i32 - 1))
+}
+
+/// The line type of line `y`; -1 outside the buffer.
+fn line_type_at(buf: &Buffer, y: i32) -> i32 {
+    buf.header(y).map_or(-1, |h| h.line_type as i32)
+}
+
+/// Without a selection of several lines the caret goes to the next line.
+fn console_line_down(buf: &mut Buffer, view: &View) {
+    if buf.selection().is_none_or(|s| s.top == s.bottom) {
+        buf.caret_line_down(view);
+    }
+}
+
+/// Scrolls line `y` into the middle of the window.
+fn scroll_to_middle(buf: &mut Buffer, view: &View, y: i32) {
+    buf.scroll_to(view, y - (view.client_rows() as i32 / 2 + 1));
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-' || c == '_'
+}
+
+/// The digits of the expression as a number; -1 if they do not fit an `i32`.
+fn number(s: &str) -> i64 {
+    s.parse::<i32>().map_or(-1, i64::from)
+}
+
+impl BoxList {
+    /// Adds a command; it replaces a command of the same line.
+    fn add(&mut self, line_no: u32, command: BoxCommand) {
+        self.delete(line_no);
+        let i = self.commands.iter().position(|&(n, _)| line_no < n).unwrap_or(self.commands.len());
+        self.commands.insert(i, (line_no, command));
+    }
+
+    fn delete(&mut self, line_no: u32) {
+        self.commands.retain(|&(n, _)| n != line_no);
+    }
+
+    /// The console line of a command, `None` if it has left the buffer
+    /// or is no longer the marked one (after clearing the console the numbers start again).
+    fn command_line(buf: &Buffer, (line_no, command): (u32, BoxCommand)) -> Option<i32> {
+        let y = buf.cursor_y() - buf.last_abs_no().wrapping_sub(line_no) as i32;
+        if y < 0 || y >= buf.rows as i32 || buf.header(y)?.abs_no != line_no {
+            return None;
+        }
+        let t = checked(buf, y);
+        let marked = match command {
+            BoxCommand::Read => t == LineType::Read,
+            BoxCommand::Erase => t == LineType::Erase,
+        };
+        marked.then_some(y)
+    }
+
+    /// Drops the commands whose lines are gone.
+    fn drop_stale_commands(&mut self, buf: &Buffer) {
+        self.commands.retain(|&c| Self::command_line(buf, c).is_some());
+    }
+
+    /// The marked lines get their dot back.
+    fn clear_dots(&self, buf: &mut Buffer) {
+        for &c in self.commands.iter().rev() {
+            if let Some(y) = Self::command_line(buf, c) {
+                buf.set_gutter_image(y, IMAGE_LIST);
+            }
+        }
+    }
+
+    /// Ends the box list: the marked lines get their dot back.
+    pub(super) fn release(self, buf: &mut Buffer) {
+        self.clear_dots(buf);
+    }
+
+    /// Unmarks the list lines `y1..=y2`.
+    pub(super) fn uncheck(&mut self, buf: &mut Buffer, view: &View, y1: i32, y2: i32, down: bool) {
+        let (y1, y2) = clip_lines(buf, y1, y2);
+        for y in y1..=y2 {
+            if let Some(h) = buf.header(y).filter(|h| h.line_type == LIST_LINE) {
+                self.delete(h.abs_no);
+                buf.set_gutter_image(y, IMAGE_LIST);
+            }
+        }
+        if down {
+            console_line_down(buf, view);
+        }
+    }
+
+    /// Marks the list lines for reading; `toggle`: unmarks them if all are
+    /// marked so already.
+    pub(super) fn read(
+        &mut self,
+        buf: &mut Buffer,
+        view: &View,
+        y1: i32,
+        y2: i32,
+        toggle: bool,
+        down: bool,
+    ) {
+        self.mark(buf, view, y1, y2, toggle, down, BoxCommand::Read);
+    }
+
+    /// Marks for erasing, as `read`.
+    pub(super) fn erase(
+        &mut self,
+        buf: &mut Buffer,
+        view: &View,
+        y1: i32,
+        y2: i32,
+        toggle: bool,
+        down: bool,
+    ) {
+        self.mark(buf, view, y1, y2, toggle, down, BoxCommand::Erase);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mark(
+        &mut self,
+        buf: &mut Buffer,
+        view: &View,
+        y1: i32,
+        y2: i32,
+        toggle: bool,
+        down: bool,
+        command: BoxCommand,
+    ) {
+        let (y1, y2) = clip_lines(buf, y1, y2);
+        let (same, image) = match command {
+            BoxCommand::Read => (LineType::Read, IMAGE_READ),
+            BoxCommand::Erase => (LineType::Erase, IMAGE_ERASE),
+        };
+        let set = !toggle
+            || (y1..=y2)
+                .any(|y| !matches!(checked(buf, y), LineType::Other) && checked(buf, y) != same);
+        if set {
+            for y in y1..=y2 {
+                if let Some(h) = buf.header(y).filter(|h| h.line_type == LIST_LINE) {
+                    self.add(h.abs_no, command);
+                    buf.set_gutter_image(y, image);
+                }
+            }
+        } else {
+            self.uncheck(buf, view, y1, y2, false);
+        }
+        if down {
+            console_line_down(buf, view);
+        }
+    }
+
+    /// The marks go back to dots; the commands for the marked lines, as one line without its
+    /// CR ("" for none).
+    pub(super) fn execute(&mut self, buf: &mut Buffer) -> String {
+        self.drop_stale_commands(buf);
+        self.clear_dots(buf);
+        let mut text = String::new();
+        for &(line_no, command) in &self.commands {
+            let y = buf.cursor_y() - buf.last_abs_no().wrapping_sub(line_no) as i32;
+            if y < 0 || y >= buf.rows as i32 {
+                continue; // the line has meanwhile scrolled out of the buffer
+            }
+            let s = buf.line(y as usize);
+            let Some(m) = paxcore::boxlist::box_list_line(s.trim_end_matches(|c: char| c <= ' '))
+            else {
+                continue;
+            };
+            let (board, value) = if !m.board.is_empty() {
+                // CHECK or DIR NEWS
+                let t = if m.board_number.is_empty() { &m.number } else { &m.board_number };
+                (m.board, number(t))
+            } else {
+                // LIST: the board is the last word of the heading above the list
+                (list_board(buf, y), number(&m.number))
+            };
+            if !board.is_empty() && value > 0 {
+                if !text.is_empty() {
+                    text.push(';');
+                }
+                let c = match command {
+                    BoxCommand::Read => 'R',
+                    BoxCommand::Erase => 'E',
+                };
+                text.push_str(&format!("{c} {board} {value}"));
+            }
+        }
+        text
+    }
+
+    /// F11 in the input line: a list line at the caret comes into
+    /// the middle of the window, else the caret goes to the last list line.
+    pub(super) fn find_last_list(buf: &mut Buffer, view: &View) {
+        let (_, y) = buf.caret(view);
+        if buf.header(y).is_none() {
+            return;
+        }
+        if line_type_at(buf, y) == LIST_LINE as i32 {
+            scroll_to_middle(buf, view, y);
+        } else if let Some(y) =
+            (0..buf.rows as i32).rev().find(|&y| line_type_at(buf, y) == LIST_LINE as i32)
+        {
+            scroll_to_middle(buf, view, y);
+            buf.move_caret(view, 0, y);
+        }
+    }
+
+    /// Ctrl+↑: the last line of the list before the caret's.
+    pub(super) fn find_prev_list(buf: &mut Buffer, view: &View) {
+        let mut y = buf.caret(view).1;
+        while y >= 0 && line_type_at(buf, y) == LIST_LINE as i32 {
+            y -= 1;
+        }
+        while y >= 0 && line_type_at(buf, y) != LIST_LINE as i32 {
+            y -= 1;
+        }
+        if y >= 0 {
+            scroll_to_middle(buf, view, y);
+            buf.move_caret(view, 0, y);
+        }
+    }
+
+    /// Ctrl+↓: the first line of the next list after the caret's.
+    pub(super) fn find_next_list(buf: &mut Buffer, view: &View) {
+        let rows = buf.rows as i32;
+        let mut y = buf.caret(view).1.max(0);
+        while y < rows && line_type_at(buf, y) == LIST_LINE as i32 {
+            y += 1;
+        }
+        while y < rows && line_type_at(buf, y) != LIST_LINE as i32 {
+            y += 1;
+        }
+        if y < rows {
+            scroll_to_middle(buf, view, y);
+            buf.move_caret(view, 0, y);
+        }
+    }
+}
+
+/// The board of a list without boards in its lines (LIST): above line `y` the first line that
+/// does not start with a digit or blank – or the line before it, unless that ends in ">" (the
+/// prompt with the command) – and of it the last word before an "@".
+fn list_board(buf: &Buffer, y: i32) -> String {
+    let first = |n: i32| buf.line(n as usize).chars().next().unwrap_or(' ');
+    let Some(mut n) = (0..=y).rev().find(|&n| !(first(n).is_ascii_digit() || first(n) == ' '))
+    else {
+        return String::new();
+    };
+    if n >= 1 {
+        let len = buf.line_length(n - 1);
+        if len > 0 && buf.line((n - 1) as usize).chars().nth(len as usize - 1) != Some('>') {
+            n -= 1;
+        }
+    }
+    let line = buf.line(n as usize);
+    let s = line.trim_end_matches(|c: char| c <= ' ');
+    let s: Vec<char> = s.split('@').next().unwrap_or_default().chars().collect();
+    let Some(r) = s.iter().rposition(|&c| is_word_char(c)) else { return String::new() };
+    let l = s[..r].iter().rposition(|&c| !is_word_char(c)).map_or(0, |i| i + 1);
+    s[l..=r].iter().collect()
+}
+
+impl App {
+    /// The box list of the active channel with its console, made when first needed.
+    fn with_box_list<R>(
+        &mut self,
+        cx: &mut Context,
+        f: impl FnOnce(&mut BoxList, &mut Buffer, &View) -> R,
+    ) -> Option<R> {
+        let no = self.active;
+        let name = self.console_of(no);
+        let fonts = cx.fonts();
+        let main = cx.find(main_win::FORM)?;
+        let c = cx.get(main)?.find_mut(&name)?;
+        let face = c.face(fonts);
+        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let buf = c.console.as_mut()?;
+        let list = self.ui.channels.get_mut(no)?.box_list.get_or_insert_with(BoxList::default);
+        Some(f(list, buf, &view))
+    }
+
+    /// The lines the box commands work on: the selected ones, else the caret's.
+    fn box_lines(buf: &Buffer, view: &View) -> (i32, i32) {
+        match buf.selection() {
+            Some(s) => (s.top, s.bottom),
+            None => {
+                let y = buf.caret(view).1;
+                (y, y)
+            }
+        }
+    }
+
+    /// Marks for reading (from the menu: no toggle, the caret stays).
+    pub(super) fn box_read(&mut self, cx: &mut Context, toggle: bool, down: bool) {
+        self.with_box_list(cx, |l, buf, view| {
+            let (y1, y2) = Self::box_lines(buf, view);
+            l.read(buf, view, y1, y2, toggle, down);
+        });
+    }
+
+    /// Marks for erasing.
+    pub(super) fn box_erase(&mut self, cx: &mut Context, toggle: bool, down: bool) {
+        self.with_box_list(cx, |l, buf, view| {
+            let (y1, y2) = Self::box_lines(buf, view);
+            l.erase(buf, view, y1, y2, toggle, down);
+        });
+    }
+
+    /// Unmarks.
+    pub(super) fn box_uncheck(&mut self, cx: &mut Context, down: bool) {
+        self.with_box_list(cx, |l, buf, view| {
+            let (y1, y2) = Self::box_lines(buf, view);
+            l.uncheck(buf, view, y1, y2, down);
+        });
+    }
+
+    /// The commands go to the mailbox, the list is done; the input line gets
+    /// the focus.
+    pub(super) fn box_run(&mut self, cx: &mut Context) {
+        let no = self.active;
+        let Some(mut list) = self.ui.channels.get_mut(no).and_then(|c| c.box_list.take()) else {
+            return;
+        };
+        let name = self.console_of(no);
+        let Some(main) = cx.find(main_win::FORM) else { return };
+        let Some(buf) =
+            cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console.as_mut())
+        else {
+            return;
+        };
+        let text = list.execute(buf);
+        list.release(buf);
+        // one line with CR, only on a connection
+        let connected = no > 0
+            && self.infos.get(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
+        if connected && !text.is_empty() {
+            self.core.send(Command::SendCommand { channel: no, text: format!("{text}\r") });
+        }
+        cx.set_focus(main, &input_name(no));
+        // the console to its end
+        if cx.form() == main {
+            self.scroll(cx, &name, super::actions::Scroll::Bottom);
+        }
+    }
+
+    /// A click in the gutter: the selected lines, else the one clicked, toggled for
+    /// reading.
+    pub(super) fn box_gutter_click(&mut self, cx: &mut Context, console: &str, line: i32) {
+        if console != self.console_of(self.active) {
+            return;
+        }
+        self.with_box_list(cx, |l, buf, view| {
+            let (y1, y2) = buf.selection().map_or((line, line), |s| (s.top, s.bottom));
+            l.read(buf, view, y1, y2, true, false);
+        });
+    }
+
+    /// The line above the cursor of the channel's console
+    /// is a line of a list.
+    pub(super) fn box_list_line(&self, cx: &mut Context, channel: usize) {
+        let name = self.console_of(channel);
+        let Some(main) = cx.find(main_win::FORM) else { return };
+        let Some(buf) =
+            cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console.as_mut())
+        else {
+            return;
+        };
+        let y = buf.cursor_y() - 1;
+        if y >= 0 {
+            buf.set_gutter_image(y, IMAGE_LIST);
+            buf.set_line_type(y, LIST_LINE);
+        }
+    }
+
+    /// Whether the console's menu offers the box commands (the caret is
+    /// on a line of a list of a channel, not the monitor).
+    pub(super) fn box_popup(&self, cx: &mut Context, console: &str) -> bool {
+        let no = self.active;
+        if no == 0 || console != self.console_of(no) {
+            return false;
+        }
+        let fonts = cx.fonts();
+        let Some(c) = cx.root().find(console) else { return false };
+        let face = c.face(fonts);
+        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        c.console.as_ref().is_some_and(|buf| {
+            buf.header(buf.caret(&view).1).is_some_and(|h| h.line_type == LIST_LINE)
+        })
+    }
+
+    /// Keys of the focused console, after F11 and Tab: Ctrl+↑/↓ go to the lists,
+    /// R and Space mark for reading, E for erasing (toggling, then the next line), Enter sends;
+    /// other letters and digits beep.
+    pub(super) fn box_console_key(
+        &mut self,
+        cx: &mut Context,
+        key: Key,
+        mods: Mods,
+    ) -> Option<Flow> {
+        let ctrl = Mods { ctrl: true, ..Mods::default() };
+        match key {
+            Key::Up | Key::Down if mods == ctrl => {
+                let up = key == Key::Up;
+                self.with_box_list(cx, |_, buf, view| {
+                    if up {
+                        BoxList::find_prev_list(buf, view)
+                    } else {
+                        BoxList::find_next_list(buf, view)
+                    }
+                });
+                Some(Flow::Handled)
+            }
+            Key::Char('r') | Key::Space => {
+                self.box_read(cx, true, true);
+                // the key goes on: Alt+R still reaches the menu
+                Some(if mods.alt { Flow::Continue } else { Flow::Handled })
+            }
+            Key::Char('e') => {
+                self.box_erase(cx, true, true);
+                Some(if mods.alt { Flow::Continue } else { Flow::Handled })
+            }
+            Key::Enter => {
+                self.box_run(cx);
+                // the Enter must not reach the input line that now has the focus
+                Some(Flow::Handled)
+            }
+            Key::Char(c) if !mods.alt && (c.is_ascii_alphabetic() || c.is_ascii_digit()) => {
+                self.ui.host.beep();
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// F11 in the input line: the console to the last list, and the focus to it.
+    pub(super) fn box_find_last(&mut self, cx: &mut Context) {
+        self.with_box_list(cx, |_, buf, view| BoxList::find_last_list(buf, view));
+        let console = self.console_of(self.active);
+        let id = cx.form();
+        cx.set_focus(id, &console);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use widgets::Rect;
+
+    fn view() -> View {
+        View { r: Rect::new(0, 0, 400, 140), cw: 8, ch: 14 }
+    }
+
+    /// A console with `lines` written as a mailbox sends them; list lines marked as the core
+    /// reports them.
+    fn console(lines: &[&str]) -> Buffer {
+        let mut buf = Buffer::new(80, 30);
+        for l in lines {
+            buf.write(l);
+            buf.write("\r\n");
+            if paxcore::boxlist::box_list_line(l).is_some() {
+                let y = buf.cursor_y() - 1;
+                buf.set_gutter_image(y, IMAGE_LIST);
+                buf.set_line_type(y, LIST_LINE);
+            }
+        }
+        buf
+    }
+
+    fn row(buf: &Buffer, text: &str) -> i32 {
+        (0..buf.rows).find(|&y| buf.line(y).starts_with(text)).unwrap() as i32
+    }
+
+    const LIST: &[&str] = &[
+        "DB0FFM>",
+        "Board ALL:",
+        "12 DL1ABC 14.03.24 12:00 1234 Erste",
+        "13 DL2XYZ 14.03.24 12:30 999 Zweite",
+        "DB0FFM> check",
+        "  1 DL3QQ > TEST....7 15.03.24 08:00 DB0FFM 100 Dritte",
+        "DB0FFM> ",
+    ];
+
+    #[test]
+    fn marking_toggles_and_moves_down() {
+        let v = view();
+        let mut buf = console(LIST);
+        let mut l = BoxList::default();
+        let y = row(&buf, "12 ");
+        buf.move_caret(&v, 5, y);
+        l.read(&mut buf, &v, y, y, true, true);
+        assert_eq!(checked(&buf, y), LineType::Read);
+        assert_eq!(buf.caret(&v), (0, y + 1));
+        // again on the same line: unmarked
+        l.read(&mut buf, &v, y, y, true, false);
+        assert_eq!(checked(&buf, y), LineType::Unchecked);
+        assert!(l.commands.is_empty());
+        // erasing replaces reading
+        l.read(&mut buf, &v, y, y, false, false);
+        l.erase(&mut buf, &v, y, y, true, false);
+        assert_eq!(checked(&buf, y), LineType::Erase);
+        assert_eq!(l.commands.len(), 1);
+        // other lines are left alone
+        let p = row(&buf, "Board");
+        l.read(&mut buf, &v, p, p, true, false);
+        assert_eq!(checked(&buf, p), LineType::Other);
+    }
+
+    #[test]
+    fn commands_for_list_and_check_lines() {
+        let v = view();
+        let mut buf = console(LIST);
+        let mut l = BoxList::default();
+        let (a, b, c) = (row(&buf, "12 "), row(&buf, "13 "), row(&buf, "  1 "));
+        l.erase(&mut buf, &v, b, b, false, false);
+        l.read(&mut buf, &v, a, a, false, false);
+        l.read(&mut buf, &v, c, c, false, false);
+        assert_eq!(l.execute(&mut buf), "R ALL 12;E ALL 13;R TEST 7");
+        // the marks are dots again
+        for y in [a, b, c] {
+            assert_eq!(checked(&buf, y), LineType::Unchecked);
+        }
+    }
+
+    #[test]
+    fn stale_marks_send_nothing() {
+        let v = view();
+        let mut buf = console(LIST);
+        let mut l = BoxList::default();
+        let a = row(&buf, "12 ");
+        l.read(&mut buf, &v, a, a, false, false);
+        // cleared console: the numbers start again, the line is another one
+        let mut fresh = Buffer::new(80, 30);
+        for t in LIST {
+            fresh.write(t);
+            fresh.write("\r\n");
+        }
+        assert_eq!(l.execute(&mut fresh), "");
+        // a line that scrolled out of the buffer
+        let mut l = BoxList::default();
+        l.read(&mut buf, &v, a, a, false, false);
+        for _ in 0..30 {
+            buf.write("x\r\n");
+        }
+        assert_eq!(l.execute(&mut buf), "");
+    }
+
+    #[test]
+    fn board_of_a_list_from_its_heading() {
+        // the heading after the prompt, with "@" and punctuation
+        let buf = console(&["DB0FFM>", "Rubrik HAMRADIO@DL: ", "5 DL1ABC 01.01.25 Text"]);
+        assert_eq!(list_board(&buf, row(&buf, "5 ")), "HAMRADIO");
+        // the prompt line with the command as heading
+        let buf = console(&["DB0FFM> l FUNK", "5 DL1ABC 01.01.25 Text"]);
+        assert_eq!(list_board(&buf, row(&buf, "5 ")), "FUNK");
+        // the line before the heading counts unless it is the prompt
+        let buf = console(&["Liste fuer FUNK", "Nr Call Datum", "5 DL1ABC 01.01.25 Text"]);
+        assert_eq!(list_board(&buf, row(&buf, "5 ")), "FUNK");
+    }
+
+    #[test]
+    fn jumping_between_lists() {
+        let v = view();
+        let mut buf = console(&[
+            "DB0FFM> l",
+            "Board A:",
+            "1 DL1ABC 01.01.25 Eins",
+            "2 DL1ABC 01.01.25 Zwei",
+            "DB0FFM> l",
+            "Board B:",
+            "3 DL1ABC 01.01.25 Drei",
+            "DB0FFM> ",
+        ]);
+        let (one, three) = (row(&buf, "1 "), row(&buf, "3 "));
+        // F11: the last list line
+        BoxList::find_last_list(&mut buf, &v);
+        assert_eq!(buf.caret(&v), (0, three));
+        BoxList::find_prev_list(&mut buf, &v);
+        assert_eq!(buf.caret(&v).1, one + 1);
+        BoxList::find_prev_list(&mut buf, &v);
+        assert_eq!(buf.caret(&v).1, one + 1, "no list before the first");
+        BoxList::find_next_list(&mut buf, &v);
+        assert_eq!(buf.caret(&v).1, three);
+    }
+}

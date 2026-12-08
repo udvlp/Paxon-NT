@@ -1,0 +1,199 @@
+//! What the program asks of the operating system: open a web page or a folder in the
+//! programs the user has chosen for them, print a text, and the file dialogs.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// Starts `program` with `args` without waiting for it and without a console of its own.
+fn spawn(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
+    let mut c = Command::new(program);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW
+        c.creation_flags(0x0800_0000);
+    }
+    c.spawn().map(|_| ())
+}
+
+/// Opens `target` (a URL or a path) with the program the system has for it.
+fn open(target: &std::ffi::OsStr) -> io::Result<()> {
+    if cfg!(windows) {
+        // FileProtocolHandler takes URLs and paths and does not go through a shell
+        spawn("rundll32", &["url.dll,FileProtocolHandler".as_ref(), target])
+    } else if cfg!(target_os = "macos") {
+        spawn("open", &[target])
+    } else {
+        spawn("xdg-open", &[target])
+    }
+}
+
+/// Opens a web page in the browser.
+pub fn open_url(url: &str) -> io::Result<()> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a web address"));
+    }
+    open(url.as_ref())
+}
+
+/// Opens a folder in the file manager, or a file in its program.
+pub fn open_path(path: &Path) -> io::Result<()> {
+    if !path.exists() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, path.display().to_string()));
+    }
+    open(path.as_os_str())
+}
+
+/// The system's simple beep: `MessageBeep(0xFFFFFFFF)` on Windows, `NSBeep` on macOS, the
+/// X11 bell elsewhere (the desktop plays its alert sound for it; under Wayland through
+/// XWayland). Without an X display a BEL on the terminal.
+pub fn beep() {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn MessageBeep(kind: u32) -> i32;
+        }
+        // SAFETY: MessageBeep takes a plain number and has no other preconditions.
+        unsafe {
+            MessageBeep(0xFFFF_FFFF);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        #[link(name = "AppKit", kind = "framework")]
+        unsafe extern "C" {
+            fn NSBeep();
+        }
+        // SAFETY: NSBeep takes no arguments and has no preconditions.
+        unsafe {
+            NSBeep();
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if !x11_bell() {
+        use std::io::Write;
+        let _ = io::stderr().write_all(b"\x07");
+    }
+}
+
+/// Rings the bell of the X display (`$DISPLAY`) at the volume the user has set; false without
+/// libX11 or a display.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn x11_bell() -> bool {
+    let Ok(xlib) = x11_dl::xlib::Xlib::open() else { return false };
+    // SAFETY: the display is checked for null and closed again (which sends the request);
+    // XBell takes it and a percentage.
+    unsafe {
+        let display = (xlib.XOpenDisplay)(std::ptr::null());
+        if display.is_null() {
+            return false;
+        }
+        (xlib.XBell)(display, 0);
+        (xlib.XCloseDisplay)(display);
+    }
+    true
+}
+
+/// The pairs of a filter text (`Name|*.ext|Name|*.*`) as (name, extensions); `*.*` and
+/// `*` mean every file.
+pub fn delphi_filter(filter: &str) -> Vec<(String, Vec<String>)> {
+    let parts: Vec<&str> = filter.split('|').collect();
+    parts
+        .chunks(2)
+        .filter(|p| p.len() == 2)
+        .map(|p| {
+            let exts = p[1]
+                .split(';')
+                .map(|m| {
+                    let m = m.trim();
+                    if m == "*.*" || m == "*" {
+                        "*".to_string()
+                    } else {
+                        m.trim_start_matches("*.").to_string()
+                    }
+                })
+                .collect();
+            (p[0].to_string(), exts)
+        })
+        .collect()
+}
+
+fn with_filter(mut d: rfd::FileDialog, filter: &str) -> rfd::FileDialog {
+    for (name, exts) in delphi_filter(filter) {
+        d = d.add_filter(name, &exts);
+    }
+    d
+}
+
+/// The system's dialog to choose files to open (several at once), with the filter of the send
+/// wizard.
+pub fn pick_files(title: &str, dir: &Path) -> Vec<PathBuf> {
+    let mut d = with_filter(
+        rfd::FileDialog::new().set_title(title),
+        i18n::send_file::OPEN_DIALOG_FILTER.text(),
+    );
+    if dir.is_dir() {
+        d = d.set_directory(dir);
+    }
+    d.pick_files().unwrap_or_default()
+}
+
+/// The system's dialog to choose one file to open; `filter` as for [`delphi_filter`].
+pub fn pick_file(title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
+    let mut d = with_filter(rfd::FileDialog::new().set_title(title), filter);
+    if dir.is_dir() {
+        d = d.set_directory(dir);
+    }
+    d.pick_file()
+}
+
+/// The system's dialog to choose a folder, starting at `dir`.
+pub fn pick_folder(title: &str, dir: &Path) -> Option<PathBuf> {
+    let mut d = rfd::FileDialog::new().set_title(title);
+    if dir.is_dir() {
+        d = d.set_directory(dir);
+    }
+    d.pick_folder()
+}
+
+/// The system's dialog to choose a file to save to; `name` is suggested; `filter` as for
+/// [`delphi_filter`].
+pub fn pick_save(title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf> {
+    let mut d = with_filter(rfd::FileDialog::new().set_title(title).set_file_name(name), filter);
+    if dir.is_dir() {
+        d = d.set_directory(dir);
+    }
+    d.save_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_addresses_are_opened_as_urls() {
+        assert!(open_url("file:///etc/passwd").is_err());
+        assert!(open_url("calc.exe").is_err());
+    }
+
+    #[test]
+    fn missing_paths_are_not_opened() {
+        assert!(open_path(Path::new("/no/such/folder/paxon")).is_err());
+    }
+
+    #[test]
+    fn delphi_filters() {
+        let f = delphi_filter("Text Dateien (*.txt)|*.txt|Alle Dateien (*.*)|*.*");
+        assert_eq!(
+            f,
+            vec![
+                ("Text Dateien (*.txt)".to_string(), vec!["txt".to_string()]),
+                ("Alle Dateien (*.*)".to_string(), vec!["*".to_string()])
+            ]
+        );
+        assert_eq!(delphi_filter("Klang-Dateien (*.wav)|*.wav;*.WAV")[0].1, ["wav", "WAV"]);
+    }
+}

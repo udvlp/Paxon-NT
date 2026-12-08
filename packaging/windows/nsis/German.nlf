@@ -1,0 +1,192 @@
+﻿# Header, don't edit
+NLF v6
+# Paxon: NSIS 3.13 German.nlf, addressing the user with "du" (zlib license, see the NSIS
+# distribution); loaded by MUI_LANGUAGEEX in lang-german.nsh.
+# Language ID
+1031
+# Font and size - dash (-) means default
+-
+-
+# Codepage - dash (-) means ASCII code page
+1252
+# RTL - anything else than RTL means LTR
+-
+# Translation by L.King, changes by R. Bisswanger, Tim Kosse, Frederik Schwarzer & Sebastian Stange
+# ^Branding
+Nullsoft Install System %s
+# ^SetupCaption
+Installation von $(^Name)
+# ^UninstallCaption
+Deinstallation von $(^Name)
+# ^LicenseSubCaption
+: Lizenzabkommen
+# ^ComponentsSubCaption
+: Installationsoptionen
+# ^DirSubCaption
+: Zielverzeichnis
+# ^InstallingSubCaption
+: Wird installiert
+# ^CompletedSubCaption
+: Fertig
+# ^UnComponentsSubCaption
+: Deinstallationsoptionen
+# ^UnDirSubCaption
+: Quellverzeichnis
+# ^ConfirmSubCaption
+: Bestätigung
+# ^UninstallingSubCaption
+: Wird entfernt
+# ^UnCompletedSubCaption
+: Fertig
+# ^BackBtn
+< &Zurück
+# ^NextBtn
+&Weiter >
+# ^AgreeBtn
+&Annehmen
+# ^AcceptBtn
+Lizenzabkommen &akzeptieren
+# ^DontAcceptBtn
+Lizenzabkommen ab&lehnen
+# ^InstallBtn
+&Installieren
+# ^UninstallBtn
+&Deinstallieren
+# ^CancelBtn
+Abbrechen
+# ^CloseBtn
+&Beenden
+# ^BrowseBtn
+&Durchsuchen ...
+# ^ShowDetailsBtn
+&Details anzeigen
+# ^ClickNext
+Klicke auf Weiter, um fortzufahren.
+# ^ClickInstall
+Klicke auf Installieren, um die Installation zu starten.
+# ^ClickUninstall
+Klicke auf Deinstallieren, um die Deinstallation zu starten.
+# ^Name
+Name
+# ^Completed
+Fertig
+# ^LicenseText
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) installierst. Wenn du alle Bedingungen des Abkommens akzeptierst, klicke auf Annehmen.
+# ^LicenseTextCB
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) installierst. Wenn du alle Bedingungen des Abkommens akzeptierst, aktiviere das Kontrollkästchen. $_CLICK
+# ^LicenseTextRB
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) installierst. Wenn du alle Bedingungen des Abkommens akzeptierst, wähle die entsprechende Option. $_CLICK
+# ^UnLicenseText
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) entfernst. Wenn du alle Bedingungen des Abkommens akzeptierst, klicke auf Annehmen.
+# ^UnLicenseTextCB
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) entfernst. Wenn du alle Bedingungen des Abkommens akzeptierst, aktiviere das Kontrollkästchen. $_CLICK
+# ^UnLicenseTextRB
+Bitte lies das Lizenzabkommen, bevor du $(^NameDA) entfernst. Wenn du alle Bedingungen des Abkommens akzeptierst, wähle die entsprechende Option. $_CLICK
+# ^Custom
+Benutzerdefiniert
+# ^ComponentsText
+Wähle die Komponenten, die du installieren willst. $_CLICK
+# ^ComponentsSubText1
+Installationstyp bestimmen:
+# ^ComponentsSubText2_NoInstTypes
+Wähle die zu installierenden Komponenten:
+# ^ComponentsSubText2
+oder wähle zusätzliche zu installierende Komponenten:
+# ^UnComponentsText
+Wähle die Komponenten, die du entfernen willst. $_CLICK
+# ^UnComponentsSubText1
+Deinstallationstyp bestimmen:
+# ^UnComponentsSubText2_NoInstTypes
+Wähle die zu entfernenden Komponenten:
+# ^UnComponentsSubText2
+oder wähle zusätzliche Komponenten, die du entfernen möchtest:
+# ^DirText
+$(^NameDA) wird in das unten angegebene Verzeichnis installiert. Falls du in ein anderes Verzeichnis installieren möchtest, klicke auf Durchsuchen und wähle ein anderes Verzeichnis aus. $_CLICK
+# ^DirSubText
+Zielverzeichnis
+# ^DirBrowseText
+Wähle das Verzeichnis aus, in das du $(^NameDA) installieren möchtest:
+# ^UnDirText
+$(^NameDA) wird aus dem unten angegebenen Verzeichnis entfernt. Falls sich $(^NameDA) in einem anderen Verzeichnis befindet, klicke auf Durchsuchen und wähle das richtige Verzeichnis aus. $_CLICK
+# ^UnDirSubText
+""
+# ^UnDirBrowseText
+Wähle das Verzeichnis aus, in dem sich $(^NameDA) befindet:
+# ^SpaceAvailable
+"Verfügbarer Speicher: "
+# ^SpaceRequired
+"Benötigter Speicher: "
+# ^UninstallingText
+$(^NameDA) wird aus dem unten angegebenen Verzeichnis entfernt. $_CLICK
+# ^UninstallingSubText
+Wird entfernt aus:
+# ^FileError
+Fehler beim Überschreiben der Datei: \r\n\t"$0"\r\nKlicke auf Abbrechen, um abzubrechen,\r\nauf Wiederholen, um den Schreibvorgang erneut zu versuchen,\r\noder auf Ignorieren, um diese Datei zu überspringen.
+# ^FileError_NoIgnore
+Fehler beim Überschreiben der Datei: \r\n\t"$0"\r\nKlicke auf Wiederholen, um den Schreibvorgang erneut zu versuchen,\r\noder auf Abbrechen, um die Installation zu beenden.
+# ^CantWrite
+"Fehler beim Schreiben: "
+# ^CopyFailed
+Kopieren fehlgeschlagen
+# ^CopyTo
+"Wird kopiert nach "
+# ^Registering
+"Wird registriert: "
+# ^Unregistering
+"Wird deregistriert: "
+# ^SymbolNotFound
+"Symbol ist nicht vorhanden: "
+# ^CouldNotLoad
+"Fehler beim Laden von "
+# ^CreateFolder
+"Verzeichnis wird erstellt: "
+# ^CreateShortcut
+"Verknüpfung wird erstellt: "
+# ^CreatedUninstaller
+"Deinstallationsprogramm wird erstellt: "
+# ^Delete
+"Datei wird gelöscht: "
+# ^DeleteOnReboot
+"Datei wird nach Neustart gelöscht: "
+# ^ErrorCreatingShortcut
+"Fehler beim Erstellen der Verknüpfung: "
+# ^ErrorCreating
+"Fehler beim Erstellen: "
+# ^ErrorDecompressing
+Fehler beim Entpacken. Ist das Installationsprogramm beschädigt?
+# ^ErrorRegistering
+Fehler beim Registrieren der DLL
+# ^ExecShell
+"ExecShell: "
+# ^Exec
+"Wird gestartet: "
+# ^Extract
+"Wird entpackt: "
+# ^ErrorWriting
+"Entpacken: Fehler beim Schreiben der Datei "
+# ^InvalidOpcode
+Beschädigtes Installationsprogramm: ungültiger Befehlscode
+# ^NoOLE
+"Kein OLE für: "
+# ^OutputFolder
+"Zielverzeichnis: "
+# ^RemoveFolder
+"Verzeichnis wird entfernt: "
+# ^RenameOnReboot
+"Umbenennen nach Neustart: "
+# ^Rename
+"Umbenennen: "
+# ^Skipped
+"Übersprungen: "
+# ^CopyDetails
+Details in die Zwischenablage kopieren
+# ^LogInstall
+Installationsverlauf protokollieren
+# ^Byte
+B
+# ^Kilo
+ K
+# ^Mega
+ M
+# ^Giga
+ G

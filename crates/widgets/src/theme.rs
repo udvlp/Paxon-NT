@@ -1,0 +1,943 @@
+//! The look of the Common Controls 6 theme of Windows 10 and 11 (as Paxon's standard controls
+//! appear under Windows 11), drawn without the theme's bitmaps.
+//!
+//! Colours and sizes are first values; they are to be measured against the reference images.
+
+use crate::bitmap::{Bitmap, Rect};
+use crate::color::{self, Rgb};
+use crate::font::Face;
+
+/// Interaction state of a control.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct State {
+    pub hot: bool,
+    pub pressed: bool,
+    pub disabled: bool,
+    pub focused: bool,
+    /// The default button of a dialog.
+    pub default: bool,
+    /// Check box or radio button with the caption on the left.
+    pub left_text: bool,
+    /// Check box or radio button with `BS_MULTILINE | BS_TOP`: the
+    /// caption wraps, box and text start at the top.
+    pub multiline: bool,
+}
+
+const ACCENT: Rgb = Rgb::hex(0x0078D4);
+const ACCENT_BOTTOM: Rgb = Rgb::hex(0x006BBE);
+const ACCENT_DARK: Rgb = Rgb::hex(0x005499);
+const BUTTON_FILL: Rgb = Rgb::hex(0xFDFDFD);
+const BUTTON_BORDER: Rgb = Rgb::hex(0xD0D0D0);
+const BUTTON_BOTTOM: Rgb = Rgb::hex(0xBABABA);
+const HOT_FILL: Rgb = Rgb::hex(0xE5F1FB);
+const PRESSED_FILL: Rgb = Rgb::hex(0xCCE4F7);
+const DISABLED_FILL: Rgb = Rgb::hex(0xCCCCCC);
+const DISABLED_BORDER: Rgb = Rgb::hex(0xBFBFBF);
+const DISABLED_TEXT: Rgb = Rgb::hex(0x838383);
+const BOX_FILL: Rgb = Rgb::hex(0xF3F3F3);
+const BOX_BORDER: Rgb = Rgb::hex(0x626262);
+const CHECKED_FILL: Rgb = Rgb::hex(0x005FB8);
+/// The slightly darker ring around the dot of a checked radio button.
+const RADIO_DOT_RING: Rgb = Rgb::hex(0x0055A5);
+const EDIT_BORDER: Rgb = Rgb::hex(0xECECEC);
+const EDIT_BOTTOM: Rgb = Rgb::hex(0x838383);
+const GROUP_BORDER: Rgb = Rgb::hex(0xDCDCDC);
+const TAB_BORDER: Rgb = Rgb::hex(0xE5E5E5);
+/// Fill of the tab pane and the active tab (also the background of tab sheets).
+pub const TAB_PANE: Rgb = Rgb::hex(0xF9F9F9);
+const TAB_INACTIVE: Rgb = Rgb::hex(0xF3F3F3);
+/// Coverage of the border colour in the corner pixels of tabs: outermost, next to it. They are
+/// mixed with what lies behind the control (ECECEC and E6E6E6 on BTN_FACE).
+const TAB_CORNER_0: u8 = 93;
+const TAB_CORNER_1: u8 = 232;
+/// The pixel diagonally inside a corner of an inactive tab.
+const TAB_CORNER_2: Rgb = Rgb::hex(0xF2F2F2);
+const TAB_ACTIVE_CORNER: Rgb = Rgb::hex(0xF7F7F7);
+const LIST_BORDER: Rgb = Rgb::hex(0x828790);
+const HEADER_DIVIDER: Rgb = Rgb::hex(0xE5E5E5);
+const ARROW: Rgb = Rgb::hex(0x606060);
+
+/// The caption without `&` markers.
+pub fn strip_accel(caption: &str) -> String {
+    parse_accel(caption).0
+}
+
+/// The caption without `&` markers and the index (in chars) of the access key, if any.
+pub fn parse_accel(caption: &str) -> (String, Option<usize>) {
+    let mut out = String::with_capacity(caption.len());
+    let mut accel = None;
+    let mut chars = caption.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            match chars.peek() {
+                Some('&') => {
+                    out.push('&');
+                    chars.next();
+                }
+                Some(_) => accel = Some(out.chars().count()),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    (out, accel)
+}
+
+/// Whether access keys are underlined. Paxon's reference system has "Underline access keys"
+/// switched on (`SPI_GETKEYBOARDCUES`); `PAXON_KEYBOARD_CUES=0` hides them.
+fn keyboard_cues() -> bool {
+    std::env::var("PAXON_KEYBOARD_CUES").map(|v| v != "0").unwrap_or(true)
+}
+
+/// Draws a caption with `&` markers at (`x`, `y`) as `DrawText` does: the access key underlined.
+pub fn draw_caption(bmp: &mut Bitmap, x: i32, y: i32, caption: &str, face: &Face, c: Rgb) {
+    let (text, accel) = parse_accel(caption);
+    face.draw(bmp, x, y, &text, c);
+    if let Some(i) = accel.filter(|_| keyboard_cues()) {
+        let before: String = text.chars().take(i).collect();
+        if let Some(ch) = text.chars().nth(i) {
+            let ux = x + face.text_width(&before);
+            bmp.hline(
+                ux,
+                ux + face.text_width(ch.encode_utf8(&mut [0; 4])),
+                y + face.ascent() + 1,
+                c,
+            );
+        }
+    }
+}
+
+/// Width of a caption without its `&` markers.
+pub fn caption_width(caption: &str, face: &Face) -> i32 {
+    face.text_width(&strip_accel(caption))
+}
+
+/// A caption centred in `r` (`DT_CENTER | DT_VCENTER | DT_SINGLELINE`), access key underlined.
+pub fn caption_centered(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, c: Rgb) {
+    let w = caption_width(caption, face);
+    draw_caption(
+        bmp,
+        r.x + (r.w - w) / 2,
+        r.y + (r.h - face.scaled_height(bmp.scale())) / 2,
+        caption,
+        face,
+        c,
+    );
+}
+
+pub fn text_color(s: State, normal: Rgb) -> Rgb {
+    if s.disabled { DISABLED_TEXT } else { normal }
+}
+
+fn stroke(bmp: &mut Bitmap, points: &[(f32, f32)], width: f32, c: Rgb) {
+    let mut pb = tiny_skia::PathBuilder::new();
+    pb.move_to(points[0].0, points[0].1);
+    for p in &points[1..] {
+        pb.line_to(p.0, p.1);
+    }
+    let Some(path) = pb.finish() else { return };
+    let stroke = tiny_skia::Stroke { width, ..Default::default() };
+    if let Some(outline) = path.stroke(&stroke, 1.0) {
+        bmp.fill_path(&outline, c);
+    }
+}
+
+/// Radius of the rounded corners of Windows 11 buttons (outer edge).
+fn button_radius() -> f32 {
+    std::env::var("PAXON_RADIUS").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0)
+}
+
+/// A horizontal line of one physical pixel from `x1` to `x2` (logical) in logical row `y`: on
+/// its first physical row, or on its last for a bottom edge. Theme parts keep one-pixel lines
+/// at every scale, as the theme draws them at the display's resolution.
+fn hair_h(bmp: &mut Bitmap, x1: i32, x2: i32, y: i32, bottom: bool, c: Rgb) {
+    let s = bmp.scale();
+    let py = if bottom { (y + 1) * s - 1 } else { y * s };
+    bmp.fill_rect_px(Rect::new(x1 * s, py, (x2 - x1) * s, 1), c);
+}
+
+/// A vertical line of one physical pixel in logical column `x` (its last physical column for a
+/// right edge) from `y1` to `y2`.
+fn hair_v(bmp: &mut Bitmap, x: i32, y1: i32, y2: i32, right: bool, c: Rgb) {
+    let s = bmp.scale();
+    let px = if right { (x + 1) * s - 1 } else { x * s };
+    bmp.fill_rect_px(Rect::new(px, y1 * s, 1, (y2 - y1) * s), c);
+}
+
+/// A frame of one physical pixel on the outer edge of `r`.
+fn hair_frame(bmp: &mut Bitmap, r: Rect, c: Rgb) {
+    if r.is_empty() {
+        return;
+    }
+    hair_h(bmp, r.x, r.right(), r.y, false, c);
+    hair_h(bmp, r.x, r.right(), r.bottom() - 1, true, c);
+    hair_v(bmp, r.x, r.y, r.bottom(), false, c);
+    hair_v(bmp, r.right() - 1, r.y, r.bottom(), true, c);
+}
+
+/// A width in physical pixels for one logical pixel of a theme part's border: 1 at 100 %, 1.5
+/// at 200 % (check boxes and radio buttons, measured).
+fn box_border(s: i32) -> f32 {
+    if s > 1 { 0.75 * s as f32 } else { 1.0 }
+}
+
+/// A radius in physical pixels for `rad` at 100 %. Theme assets for high DPI do not scale their
+/// corners fully (`PAXON_RADIUS_SCALE`, measured for 200 %).
+fn scaled_radius(rad: f32, s: i32) -> f32 {
+    let k: f32 =
+        std::env::var("PAXON_RADIUS_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5);
+    rad * (1.0 + (s - 1) as f32 * k)
+}
+
+/// Coverage (0–1) of physical pixel (`px`, `py`) by a rounded rectangle with the edges
+/// (`x0`, `y0`, `x1`, `y1`) in physical pixels.
+fn rounded_coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, py: i32) -> f32 {
+    const N: i32 = 8;
+    let rad = rad.max(0.0);
+    let mut inside = 0;
+    for j in 0..N {
+        for i in 0..N {
+            let x = px as f32 + (i as f32 + 0.5) / N as f32;
+            let y = py as f32 + (j as f32 + 0.5) / N as f32;
+            if x < x0 || x >= x1 || y < y0 || y >= y1 {
+                continue;
+            }
+            let cx = x.clamp(x0 + rad, x1 - rad);
+            let cy = y.clamp(y0 + rad, y1 - rad);
+            if (x - cx).powi(2) + (y - cy).powi(2) <= rad * rad {
+                inside += 1;
+            }
+        }
+    }
+    inside as f32 / (N * N) as f32
+}
+
+fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t + 0.5) as u8;
+    Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// A Windows 11 push button face: 1 px margin, rounded border with a darker bottom edge.
+fn button_face(bmp: &mut Bitmap, r: Rect, fill: Rgb, border: Rgb, bottom: Rgb) {
+    let s = bmp.scale();
+    rounded_frame(bmp, r, 1, scaled_radius(button_radius(), s), 1.0, border, bottom, fill);
+}
+
+/// A rounded rectangle inside `b` (logical) less `margin` physical pixels: a border `bw`
+/// physical pixels wide (`bottom` on the last row) around `fill`, radius `rad` in physical
+/// pixels, anti-aliased over what is already there.
+#[allow(clippy::too_many_arguments)]
+fn rounded_frame(
+    bmp: &mut Bitmap,
+    b: Rect,
+    margin: i32,
+    rad: f32,
+    bw: f32,
+    border: Rgb,
+    bottom: Rgb,
+    fill: Rgb,
+) {
+    let s = bmp.scale();
+    let (x0, y0, x1, y1) =
+        (b.x * s + margin, b.y * s + margin, b.right() * s - margin, b.bottom() * s - margin);
+    let outer = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
+    let inner = (outer.0 + bw, outer.1 + bw, outer.2 - bw, outer.3 - bw);
+    for py in y0..y1 {
+        let edge = if (py as f32) + 0.5 >= outer.3 - bw { bottom } else { border };
+        for px in x0..x1 {
+            let Some(bg) = bmp.get_px(px, py) else { continue };
+            let a = rounded_coverage(outer, rad, px, py);
+            if a == 0.0 {
+                continue;
+            }
+            let c = mix(bg, edge, a);
+            let c = mix(c, fill, rounded_coverage(inner, rad - bw, px, py));
+            bmp.set_px(px, py, c);
+        }
+    }
+}
+
+/// Radius of the rounded check box (outer edge).
+fn box_radius() -> f32 {
+    std::env::var("PAXON_BOXRADIUS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.5)
+}
+
+/// A downward chevron centred in `r`.
+fn chevron_down(bmp: &mut Bitmap, r: Rect, c: Rgb) {
+    let (cx, cy) = (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0);
+    stroke(bmp, &[(cx - 3.5, cy - 1.5), (cx, cy + 2.0), (cx + 3.5, cy - 1.5)], 1.0, c);
+}
+
+fn chevron_up(bmp: &mut Bitmap, r: Rect, c: Rgb) {
+    let (cx, cy) = (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0);
+    stroke(bmp, &[(cx - 2.5, cy + 1.0), (cx, cy - 1.5), (cx + 2.5, cy + 1.0)], 1.0, c);
+}
+
+/// Text centred in `r` as `DrawText` with `DT_CENTER | DT_VCENTER | DT_SINGLELINE`.
+pub fn text_centered(bmp: &mut Bitmap, r: Rect, text: &str, face: &Face, c: Rgb) {
+    let w = face.text_width(text);
+    face.draw(bmp, r.x + (r.w - w) / 2, r.y + (r.h - face.height()) / 2, text, c);
+}
+
+pub fn button(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face: &Face, text: Rgb) {
+    let (fill, border, bottom) = if s.disabled {
+        (BUTTON_DISABLED_FILL, BUTTON_DISABLED_BORDER, BUTTON_DISABLED_BORDER)
+    } else if s.pressed {
+        (PRESSED_FILL, ACCENT_DARK, ACCENT_DARK)
+    } else if s.hot {
+        (HOT_FILL, ACCENT, ACCENT)
+    } else if s.default || s.focused {
+        (BUTTON_FILL, ACCENT, ACCENT_BOTTOM)
+    } else {
+        (BUTTON_FILL, BUTTON_BORDER, BUTTON_BOTTOM)
+    };
+    button_face(bmp, r, fill, border, bottom);
+    caption_centered(bmp, r, caption, face, if s.disabled { BUTTON_DISABLED_TEXT } else { text });
+}
+
+/// A disabled push button (measured): nearly the face colour, a faint border, grey text.
+const BUTTON_DISABLED_FILL: Rgb = Rgb::hex(0xF9F9F9);
+const BUTTON_DISABLED_BORDER: Rgb = Rgb::hex(0xE9E9E9);
+const BUTTON_DISABLED_TEXT: Rgb = Rgb::hex(0xA0A0A0);
+
+/// Check box state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    Unchecked,
+    Checked,
+    Grayed,
+}
+
+const BOX: i32 = 13;
+
+fn box_colors(s: State) -> (Rgb, Rgb, Rgb) {
+    // (fill, border, glyph) of an unchecked box or a radio button
+    if s.disabled {
+        (BOX_FILL, DISABLED_BORDER, DISABLED_BORDER)
+    } else if s.pressed {
+        (PRESSED_FILL, ACCENT_DARK, ACCENT_DARK)
+    } else {
+        (BOX_FILL, BOX_BORDER, CHECKED_FILL)
+    }
+}
+
+/// Check box: the box at the left, vertically centred, then the caption. Windows 11: a rounded
+/// box; checked and grayed boxes are filled with the accent colour and carry a white mark.
+pub fn checkbox(
+    bmp: &mut Bitmap,
+    r: Rect,
+    check: Check,
+    s: State,
+    caption: &str,
+    face: &Face,
+    text: Rgb,
+) {
+    let b = Rect::new(box_x(r, s), box_y(r, s), BOX, BOX);
+    let (fill, border, _) = box_colors(s);
+    let rad = box_radius();
+    match check {
+        Check::Unchecked => {
+            let sc = bmp.scale();
+            rounded_frame(bmp, b, 0, scaled_radius(rad, sc), box_border(sc), border, border, fill)
+        }
+        Check::Checked | Check::Grayed => {
+            let accent = if s.disabled { DISABLED_BORDER } else { CHECKED_FILL };
+            let sc = bmp.scale();
+            rounded_frame(
+                bmp,
+                b,
+                0,
+                scaled_radius(rad, sc),
+                box_border(sc),
+                accent,
+                accent,
+                accent,
+            );
+            if check == Check::Grayed {
+                // a dash, its ends half a pixel short
+                let y = b.y + 6;
+                for x in b.x + 3..b.x + 10 {
+                    let a = if x == b.x + 3 || x == b.x + 9 { 16 } else { 191 };
+                    bmp.blend(x, y, color::WINDOW, a);
+                }
+            } else {
+                let (x, y) = (b.x as f32, b.y as f32);
+                stroke(
+                    bmp,
+                    &[(x + 3.0, y + 6.5), (x + 5.5, y + 9.0), (x + 10.0, y + 4.0)],
+                    1.0,
+                    color::WINDOW,
+                );
+            }
+        }
+    }
+    caption_right_of_box(bmp, r, s, caption, face, text_color(s, text));
+}
+
+/// Radio button, Windows 11: a ring around a light disc, or an accent disc with a white dot.
+pub fn radio(
+    bmp: &mut Bitmap,
+    r: Rect,
+    checked: bool,
+    s: State,
+    caption: &str,
+    face: &Face,
+    text: Rgb,
+) {
+    let y = box_y(r, s);
+    let (cx, cy) = (box_x(r, s) as f32 + 6.5, y as f32 + 6.5);
+    let (fill, border, _) = box_colors(s);
+    let sc = bmp.scale() as f32;
+    let bw = box_border(bmp.scale());
+    if checked {
+        let accent = if s.disabled { DISABLED_BORDER } else { CHECKED_FILL };
+        fill_disc(bmp, cx, cy, 6.5 * sc, accent);
+        fill_disc(bmp, cx, cy, 3.5 * sc, RADIO_DOT_RING);
+        fill_disc(bmp, cx, cy, 2.5 * sc, color::WINDOW);
+    } else {
+        fill_disc(bmp, cx, cy, 6.5 * sc, border);
+        fill_disc(bmp, cx, cy, 6.5 * sc - bw, fill);
+    }
+    caption_right_of_box(bmp, r, s, caption, face, text_color(s, text));
+}
+
+/// An anti-aliased disc (8×8 samples per pixel) around the logical point (`cx`, `cy`) with
+/// the radius `rad` in physical pixels.
+fn fill_disc(bmp: &mut Bitmap, cx: f32, cy: f32, rad: f32, c: Rgb) {
+    const N: i32 = 8;
+    let s = bmp.scale() as f32;
+    let (cx, cy) = (cx * s, cy * s);
+    for py in (cy - rad).floor() as i32..(cy + rad).ceil() as i32 {
+        for px in (cx - rad).floor() as i32..(cx + rad).ceil() as i32 {
+            let mut inside = 0;
+            for j in 0..N {
+                for i in 0..N {
+                    let x = px as f32 + (i as f32 + 0.5) / N as f32 - cx;
+                    let y = py as f32 + (j as f32 + 0.5) / N as f32 - cy;
+                    if x * x + y * y <= rad * rad {
+                        inside += 1;
+                    }
+                }
+            }
+            if inside > 0
+                && let Some(bg) = bmp.get_px(px, py)
+            {
+                bmp.set_px(px, py, mix(bg, c, inside as f32 / (N * N) as f32));
+            }
+        }
+    }
+}
+
+fn box_x(r: Rect, s: State) -> i32 {
+    if s.left_text { r.right() - BOX } else { r.x }
+}
+
+fn box_y(r: Rect, s: State) -> i32 {
+    if s.multiline { r.y + MULTILINE_TOP } else { r.y + (r.h - BOX) / 2 }
+}
+
+/// Top margin of the box of a `BS_TOP` button; its text starts at the top (measured).
+const MULTILINE_TOP: i32 = 1;
+
+fn caption_right_of_box(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face: &Face, c: Rgb) {
+    let x = if s.left_text { r.x } else { r.x + BOX + 4 };
+    if s.multiline {
+        let width = r.w - BOX - 4;
+        for (i, line) in wrap_words(caption, width, face).iter().enumerate() {
+            draw_caption(bmp, x, r.y + i as i32 * face.scaled_height(bmp.scale()), line, face, c);
+        }
+        return;
+    }
+    draw_caption(bmp, x, r.y + (r.h - face.scaled_height(bmp.scale())) / 2, caption, face, c);
+}
+
+/// Greedy word wrap to `width` pixels as `DrawText` with `DT_WORDBREAK` does; `&` markers
+/// do not count.
+pub fn wrap_words(text: &str, width: i32, face: &Face) -> Vec<String> {
+    let mut lines = Vec::new();
+    for para in text.split('\n') {
+        let mut line = String::new();
+        for word in para.trim_end_matches('\r').split(' ') {
+            let candidate =
+                if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if !line.is_empty() && caption_width(&candidate, face) > width {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            } else {
+                line = candidate;
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// Group box: frame from half the text height down, caption on the line.
+pub fn groupbox(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, text: Rgb, bg: Rgb) {
+    // Themed: the frame from half the text height down, the
+    // caption rectangle (x = 8) excluded from it, no background.
+    // The theme part leaves its last physical row empty: the bottom line lies one physical
+    // pixel above the control's bottom edge (measured at 100 % and 200 %). The text height is
+    // the one GDI scaling reports (14 for Tahoma 8 at 200 %).
+    let _ = bg;
+    let s = bmp.scale();
+    let th = face.scaled_height(s);
+    let frame = Rect::new(r.x, r.y + th / 2, r.w, r.h - th / 2);
+    let w = if caption.is_empty() { 0 } else { caption_width(caption, face) };
+    let gap = Rect::new(r.x + 8, r.y, w, th);
+    let bottom_py = frame.bottom() * s - 2;
+    bmp.fill_rect_px(
+        Rect::new(frame.x * s, frame.y * s, 1, bottom_py + 1 - frame.y * s),
+        GROUP_BORDER,
+    );
+    bmp.fill_rect_px(
+        Rect::new(frame.right() * s - 1, frame.y * s, 1, bottom_py + 1 - frame.y * s),
+        GROUP_BORDER,
+    );
+    bmp.fill_rect_px(Rect::new(frame.x * s, bottom_py, frame.w * s, 1), GROUP_BORDER);
+    hair_h(bmp, frame.x, gap.x.min(frame.right()), frame.y, false, GROUP_BORDER);
+    hair_h(bmp, gap.right(), frame.right(), frame.y, false, GROUP_BORDER);
+    if w > 0 {
+        draw_caption(bmp, gap.x, r.y, caption, face, text);
+    }
+}
+
+/// Edit frame and background; returns the text area.
+pub fn edit(bmp: &mut Bitmap, r: Rect, s: State, bg: Rgb) -> Rect {
+    // Windows 11: a very light rounded border, a dark bottom line unless disabled.
+    let bottom = if s.disabled {
+        EDIT_BORDER
+    } else if s.focused {
+        ACCENT
+    } else {
+        EDIT_BOTTOM
+    };
+    let behind = fill_behind(bmp, r, bg);
+    edit_frame(bmp, r, bottom, if bg == color::WINDOW { EDIT_RING } else { bg }, behind);
+    r.inflate(-2, -1)
+}
+
+/// Light ring inside the border of an edit with a white background.
+const EDIT_RING: Rgb = Rgb::hex(0xFEFEFE);
+/// Its right column.
+const EDIT_RING_RIGHT: Rgb = Rgb::hex(0xF7F7F7);
+
+/// Fills `r` and returns the colour that was behind its top left corner (what the soft
+/// corners of a theme part are mixed with).
+fn fill_behind(bmp: &mut Bitmap, r: Rect, c: Rgb) -> Rgb {
+    let s = bmp.scale();
+    let behind = bmp.get_px(r.x * s, r.y * s).unwrap_or(color::BTN_FACE);
+    bmp.fill_rect(r, c);
+    behind
+}
+
+/// Sets physical pixel (`px`, `py`) to the grey `v` as measured on BTN_FACE, which the theme
+/// part draws with coverage `a`: on another background the pixel is mixed accordingly.
+fn put_grey(bmp: &mut Bitmap, px: i32, py: i32, v: u8, a: f32, behind: Rgb) {
+    let Some(bg) = bmp.get_px(px, py) else { return };
+    let bg = if a < 1.0 { behind } else { bg };
+    let base = color::BTN_FACE.r() as f32;
+    let c = (base + (v as f32 - base) / a).clamp(0.0, 255.0);
+    let m = |b: u8| (b as f32 * (1.0 - a) + c * a + 0.5) as u8;
+    bmp.set_px(px, py, Rgb::new(m(bg.r()), m(bg.g()), m(bg.b())));
+}
+
+/// The border of a Windows 11 edit (`EP_EDITBORDERNOSCROLL`) as measured: a one-pixel outline
+/// with soft corners, a `bottom` line, and inside it a ring of `ring` that fills the rest of the
+/// two-pixel border (three physical pixels at 200 %). The outline keeps its physical size.
+fn edit_frame(bmp: &mut Bitmap, r: Rect, bottom: Rgb, ring: Rgb, behind: Rgb) {
+    let s = bmp.scale();
+    let (x0, y0, w, h) = (r.x * s, r.y * s, r.w * s, r.h * s);
+    if w < 4 || h < 4 {
+        return;
+    }
+    let t = 2 * s - 1;
+    let (x1, y1) = (x0 + w - 1, y0 + h - 1);
+    // the ring, then the client area is left as it is
+    bmp.fill_rect_px(Rect::new(x0 + 1, y0 + 1, w - 2, t), ring);
+    bmp.fill_rect_px(Rect::new(x0 + 1, y1 - t, w - 2, t), ring);
+    bmp.fill_rect_px(Rect::new(x0 + 1, y0 + 1, t, h - 2), ring);
+    bmp.fill_rect_px(Rect::new(x1 - t, y0 + 1, t, h - 2), ring);
+    if ring == EDIT_RING {
+        bmp.fill_rect_px(Rect::new(x1 - 1, y0 + 2, 1, h - 4), EDIT_RING_RIGHT);
+    }
+    let edge = EDIT_BORDER.r();
+    // outline: left, top, right (darker), bottom line
+    bmp.fill_rect_px(Rect::new(x0, y0 + 2, 1, h - 4), EDIT_BORDER);
+    bmp.fill_rect_px(Rect::new(x0 + 2, y0, w - 4, 1), EDIT_BORDER);
+    bmp.fill_rect_px(Rect::new(x1, y0 + 2, 1, h - 4), Rgb::hex(0xE6E6E6));
+    bmp.fill_rect_px(Rect::new(x0 + 2, y1, w - 4, 1), bottom);
+    const A_CORNER: f32 = 1.0 / 3.0;
+    const A_NEXT: f32 = 8.0 / 9.0;
+    put_grey(bmp, x0, y0, 0xEF, A_CORNER, behind);
+    put_grey(bmp, x0 + 1, y0, edge, A_NEXT, behind);
+    put_grey(bmp, x0, y0 + 1, 0xED, A_NEXT, behind);
+    put_grey(bmp, x0 + 1, y0 + 1, 0xFA, 1.0, behind);
+    put_grey(bmp, x1, y0, 0xE8, A_CORNER, behind);
+    put_grey(bmp, x1 - 1, y0, 0xE6, A_NEXT, behind);
+    put_grey(bmp, x1, y0 + 1, 0xE6, A_NEXT, behind);
+    put_grey(bmp, x1 - 1, y0 + 1, 0xF3, 1.0, behind);
+    put_grey(bmp, x0, y1 - 1, edge, A_NEXT, behind);
+    put_grey(bmp, x0 + 1, y1 - 1, 0xDD, 1.0, behind);
+    put_grey(bmp, x0, y1, 0xEE, A_CORNER, behind);
+    put_grey(bmp, x1, y1 - 1, 0xE7, A_NEXT, behind);
+    put_grey(bmp, x1 - 1, y1 - 1, 0xDD, 1.0, behind);
+    put_grey(bmp, x1, y1, 0xEE, A_CORNER, behind);
+    // the ends of the bottom line
+    let end = mix(bottom, EDIT_BORDER, 0.14);
+    bmp.set_px(x0 + 1, y1, end);
+    bmp.set_px(x1 - 1, y1, end);
+}
+
+/// One-line text inside an edit area, vertically centred, with Windows' left margin.
+pub fn edit_text(bmp: &mut Bitmap, area: Rect, text: &str, face: &Face, c: Rgb) {
+    bmp.with_clip(area, |b| face.draw(b, 1, (area.h - face.height()) / 2, text, c));
+}
+
+/// Combo box. `list`: a drop-down list (looks like a button), otherwise an edit with an arrow.
+#[allow(clippy::too_many_arguments)]
+pub fn combobox(
+    bmp: &mut Bitmap,
+    r: Rect,
+    list: bool,
+    s: State,
+    text: &str,
+    face: &Face,
+    fg: Rgb,
+    bg: Rgb,
+) {
+    let arrow = Rect::new(r.right() - 17, r.y, 17, r.h);
+    if list {
+        let (fill, border, bottom) = if s.disabled {
+            (DISABLED_FILL, DISABLED_BORDER, DISABLED_BORDER)
+        } else if s.hot || s.focused {
+            (HOT_FILL, ACCENT, ACCENT)
+        } else {
+            (BUTTON_FILL, COMBO_BORDER, COMBO_BOTTOM)
+        };
+        let behind = fill_behind(bmp, r, fill);
+        soft_frame(bmp, r, border, bottom, 0.34, behind);
+        let area = Rect::new(r.x + 3, r.y + 1, r.w - 3 - arrow.w, r.h - 2);
+        edit_text(bmp, area, text, face, text_color(s, fg));
+    } else {
+        // Windows 11 draws an editable combo box with an even dark outline and the arrow
+        // inside the white field (no button).
+        let behind = fill_behind(bmp, r, bg);
+        let border = if s.disabled { DISABLED_BORDER } else { COMBO_EDIT_BORDER };
+        soft_frame(bmp, r, border, if s.focused { ACCENT } else { border }, 0.34, behind);
+        let area = r.inflate(-2, -1);
+        edit_text(
+            bmp,
+            Rect::new(area.x, area.y, area.w - arrow.w + 2, area.h),
+            text,
+            face,
+            text_color(s, fg),
+        );
+    }
+    combo_arrow(bmp, r, if s.disabled { DISABLED_BORDER } else { COMBO_ARROW });
+}
+
+const COMBO_BORDER: Rgb = Rgb::hex(0xD2D2D2);
+const COMBO_BOTTOM: Rgb = Rgb::hex(0xBCBCBC);
+const COMBO_EDIT_BORDER: Rgb = Rgb::hex(0x8D8D8D);
+const COMBO_ARROW: Rgb = Rgb::hex(0x474747);
+
+/// A one-physical-pixel frame with softened corners, as Windows 11 draws combo boxes at every
+/// scale: the corner pixel has coverage `corner`, its neighbours lighten towards the inside.
+fn soft_frame(bmp: &mut Bitmap, r: Rect, border: Rgb, bottom: Rgb, corner: f32, behind: Rgb) {
+    let s = bmp.scale();
+    let (x0, y0, w, h) = (r.x * s, r.y * s, r.w * s, r.h * s);
+    if w < 4 || h < 4 {
+        return;
+    }
+    let (x1, y1) = (x0 + w - 1, y0 + h - 1);
+    bmp.fill_rect_px(Rect::new(x0 + 2, y0, w - 4, 1), border);
+    bmp.fill_rect_px(Rect::new(x0, y0 + 2, 1, h - 4), border);
+    bmp.fill_rect_px(Rect::new(x1, y0 + 2, 1, h - 4), border);
+    bmp.fill_rect_px(Rect::new(x0 + 2, y1, w - 4, 1), bottom);
+    for (cx, cy, dx, dy) in [(x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)] {
+        let edge = if dy < 0 { bottom } else { border };
+        bmp.set_px(cx, cy, mix(behind, border, corner));
+        // next to the corner: the edge, slightly lighter (measured D4 for D2, 94 for 8D)
+        bmp.set_px(cx + dx, cy, mix(behind, edge, 0.93));
+        bmp.set_px(cx, cy + dy, mix(behind, border, 0.93));
+        // diagonally inside: a trace of the edge over the fill
+        if let Some(b) = bmp.get_px(cx + dx, cy + dy) {
+            bmp.set_px(cx + dx, cy + dy, mix(b, border, 0.18));
+        }
+    }
+}
+
+/// The drop-down arrow of a combo box: the theme glyph at 100 %, its larger form (drawn in
+/// 2×2 blocks) at 200 %. Values are the glyph over white; `ink` replaces its darkest grey.
+fn combo_arrow(bmp: &mut Bitmap, r: Rect, ink: Rgb) {
+    const SMALL: [&[u8]; 6] = [
+        &[0xFA, 0xDF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDF, 0xFA],
+        &[0xF9, 0x6F, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x6F, 0xF8],
+        &[0xFF, 0xF4, 0x6F, 0xCD, 0xFF, 0xFF, 0xCD, 0x6F, 0xF4, 0xFF],
+        &[0xFF, 0xFF, 0xF4, 0x6F, 0xCD, 0xCD, 0x6F, 0xF4, 0xFF, 0xFF],
+        &[0xFF, 0xFF, 0xFF, 0xF4, 0x6F, 0x6F, 0xF4, 0xFF, 0xFF, 0xFF],
+        &[0xFF, 0xFF, 0xFF, 0xFF, 0xF7, 0xF7, 0xFF, 0xFF, 0xFF, 0xFF],
+    ];
+    const LARGE: [&[u8]; 7] = [
+        &[0x70, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBA, 0x6E],
+        &[0xCD, 0x48, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBA, 0x48, 0xCD],
+        &[0xFF, 0xCD, 0x48, 0xB0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xB0, 0x48, 0xCD, 0xFF],
+        &[0xFF, 0xFF, 0xCD, 0x47, 0xB0, 0xFF, 0xFF, 0xFF, 0xB0, 0x47, 0xCD, 0xFF, 0xFF],
+        &[0xFF, 0xFF, 0xFF, 0xCD, 0x47, 0xB0, 0xFF, 0xB0, 0x47, 0xCD, 0xFF, 0xFF, 0xFF],
+        &[0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x47, 0x81, 0x47, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF],
+        &[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x4F, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+    ];
+    let s = bmp.scale();
+    let top = r.y + (r.h - 6) / 2 + 1;
+    // (glyph, its darkest value, cell size and top left in physical pixels)
+    let (rows, darkest, cell, px, py): (&[&[u8]], u8, i32, i32, i32) = if s == 1 {
+        (&SMALL, 0x6F, 1, r.right() - 14, top)
+    } else {
+        (&LARGE, 0x47, s, (r.right() - 15) * s, top * s + (r.h - 21) / 2)
+    };
+    let ink = if ink == COMBO_ARROW { Rgb::new(darkest, darkest, darkest) } else { ink };
+    for (j, row) in rows.iter().enumerate() {
+        for (i, &v) in row.iter().enumerate().filter(|&(_, &v)| v != 0xFF) {
+            let a = ((255 - v) as f32 / (255 - darkest) as f32).min(1.0);
+            for by in 0..cell {
+                for bx in 0..cell {
+                    let (x, y) = (px + i as i32 * cell + bx, py + j as i32 * cell + by);
+                    if let Some(b) = bmp.get_px(x, y) {
+                        bmp.set_px(x, y, mix(b, ink, a));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Up-down control: two buttons above each other.
+pub fn updown(bmp: &mut Bitmap, r: Rect, s: State) {
+    let half = r.h / 2;
+    let up = Rect::new(r.x, r.y, r.w, half);
+    let down = Rect::new(r.x, r.y + half, r.w, r.h - half);
+    let (fill, border, arrow) = if s.disabled {
+        (DISABLED_FILL, DISABLED_BORDER, DISABLED_BORDER)
+    } else {
+        (BUTTON_FILL, BUTTON_BORDER, ARROW)
+    };
+    for b in [up, down] {
+        bmp.fill_rect(b, fill);
+        hair_frame(bmp, b, border);
+    }
+    chevron_up(bmp, up, arrow);
+    chevron_down(bmp, down.inflate(0, -1), arrow);
+}
+
+/// Frame of a list view, list box or memo; returns the inside.
+pub fn list_frame(bmp: &mut Bitmap, r: Rect, bg: Rgb) -> Rect {
+    bmp.fill_rect(r, bg);
+    hair_frame(bmp, r, LIST_BORDER);
+    r.inflate(-1, -1)
+}
+
+/// Height of the header of a report-style list view (Windows 11, measured: 24 px for Tahoma 8).
+pub fn header_height(face: &Face) -> i32 {
+    face.height() + 11
+}
+
+/// Header of a report-style list view; returns its height.
+pub fn header(bmp: &mut Bitmap, r: Rect, columns: &[(String, i32)], face: &Face) -> i32 {
+    let h = header_height(face);
+    bmp.fill_rect(Rect::new(r.x, r.y, r.w, h), color::WINDOW);
+    let mut x = r.x;
+    for (caption, width) in columns {
+        bmp.with_clip(Rect::new(x, r.y, *width - 1, h), |b| {
+            face.draw(b, 6, (h - face.height()) / 2, &strip_accel(caption), color::WINDOW_TEXT)
+        });
+        x += width;
+        hair_v(bmp, x - 1, r.y, r.y + h, true, HEADER_DIVIDER);
+    }
+    h
+}
+
+/// Width of a tab (comctl32: text extent plus 6 px padding on each side, at least 42 px).
+fn tab_width(caption: &str, face: &Face) -> i32 {
+    (caption_width(caption, face) + 12).max(42)
+}
+
+/// A tab row with the page frame, as measured on Windows 11. `tabs`: captions; returns the
+/// client rectangle of a page.
+///
+/// Inactive tabs are `tab_height` high from `r.y + 2`, the active one is 2 px larger on the
+/// left, right and top. Tab corners are softened by single lighter pixels; the pane has a 2 px
+/// light strip at the right and 1 px at the bottom.
+pub fn tabs(
+    bmp: &mut Bitmap,
+    r: Rect,
+    tabs: &[String],
+    active: usize,
+    tab_height: i32,
+    face: &Face,
+) -> Rect {
+    let top = r.y + 2;
+    let pane_top = top + tab_height;
+    let behind = bmp.get(r.x, r.y).unwrap_or(color::BTN_FACE);
+    let corner = |a: u8| {
+        let mix =
+            |f: u8, b: u8| ((f as u32 * a as u32 + b as u32 * (255 - a as u32) + 127) / 255) as u8;
+        Rgb::new(
+            mix(TAB_BORDER.r(), behind.r()),
+            mix(TAB_BORDER.g(), behind.g()),
+            mix(TAB_BORDER.b(), behind.b()),
+        )
+    };
+    let (c0, c1) = (corner(TAB_CORNER_0), corner(TAB_CORNER_1));
+    let pane = Rect::new(r.x, pane_top, r.w - 2, r.bottom() - 1 - pane_top);
+    bmp.fill_rect(Rect::new(r.right() - 2, pane_top, 2, r.bottom() - pane_top), TAB_INACTIVE);
+    bmp.hline(r.x, r.right(), r.bottom() - 1, TAB_INACTIVE);
+    bmp.fill_rect(pane, TAB_PANE);
+    hair_frame(bmp, pane, TAB_BORDER);
+    // Corner pixels are measured at 100 %; at higher scales the corners stay square.
+    let corners = bmp.scale() == 1;
+
+    let rects = tab_rects(r, tabs, active, tab_height, face);
+    for (i, (item, caption)) in rects.iter().zip(tabs).enumerate() {
+        if i == active {
+            continue;
+        }
+        let (l, rt) = (item.x, item.right() - 1);
+        bmp.fill_rect(Rect::new(l, top, rt - l, tab_height), TAB_INACTIVE);
+        hair_h(bmp, l, rt + 1, top, false, TAB_BORDER);
+        hair_v(bmp, rt, top, pane_top, true, TAB_BORDER);
+        if corners {
+            bmp.set(rt - 1, top, c1);
+            bmp.set(rt, top, c0);
+            bmp.set(rt - 1, top + 1, TAB_CORNER_2);
+            bmp.set(rt, top + 1, c1);
+        }
+        if i == 0 {
+            hair_v(bmp, l, top, pane_top, false, TAB_BORDER);
+            if corners {
+                bmp.set(l, top, c0);
+                bmp.set(l + 1, top, c1);
+                bmp.set(l, top + 1, c1);
+                bmp.set(l + 1, top + 1, TAB_CORNER_2);
+            }
+        }
+        caption_centered(bmp, item.offset(0, 1), caption, face, color::WINDOW_TEXT);
+    }
+
+    if let (Some(&a), Some(caption)) = (rects.get(active), tabs.get(active)) {
+        let item = Rect::new(a.x + 2, top, a.w - 4, tab_height);
+        let rt = a.right() - 1;
+        bmp.fill_rect(a, TAB_PANE);
+        hair_h(bmp, a.x, a.right(), a.y, false, TAB_BORDER);
+        hair_v(bmp, a.x, a.y, pane_top + 1, false, TAB_BORDER);
+        hair_v(bmp, rt, a.y, pane_top + 1, true, TAB_BORDER);
+        for (x, inner) in [(a.x, a.x + 1), (rt, rt - 1)].into_iter().filter(|_| corners) {
+            bmp.set(x, a.y, c0);
+            bmp.set(inner, a.y, c1);
+            bmp.set(x, a.y + 1, c1);
+            bmp.set(inner, a.y + 1, TAB_ACTIVE_CORNER);
+        }
+        caption_centered(
+            bmp,
+            Rect::new(item.x, r.y, item.w, tab_height),
+            caption,
+            face,
+            color::WINDOW_TEXT,
+        );
+    }
+    tab_page_rect(r, tab_height)
+}
+
+/// The tabs of a tab row at `r` as `tabs` draws them: inactive tabs `tab_height` high from
+/// `r.y + 2`, the active one 2 px larger on the left, right and top and reaching 1 px into the
+/// pane.
+pub fn tab_rects(
+    r: Rect,
+    captions: &[String],
+    active: usize,
+    tab_height: i32,
+    face: &Face,
+) -> Vec<Rect> {
+    let top = r.y + 2;
+    let mut x = r.x + 2;
+    captions
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let w = tab_width(c, face);
+            let item = Rect::new(x, top, w, tab_height);
+            x += w;
+            if i == active {
+                Rect::new(item.x - 2, r.y, item.w + 4, top + tab_height + 1 - r.y)
+            } else {
+                item
+            }
+        })
+        .collect()
+}
+
+/// The focus rectangle on the active tab `a` (as returned by `tab_rects`).
+pub fn tab_focus_rect(a: Rect, tab_height: i32) -> Rect {
+    Rect::new(a.x + 3, a.y + 2, a.w - 6, tab_height - 1)
+}
+
+/// The focus rectangle around the caption of a check box or radio button at `r`.
+pub fn check_focus_rect(r: Rect, s: State, caption: &str, face: &Face) -> Rect {
+    let x = if s.left_text { r.x } else { r.x + BOX + 4 };
+    let y = r.y + (r.h - face.height()) / 2;
+    Rect::new(x - 1, y - 1, caption_width(caption, face) + 2, face.height() + 2).intersect(&r)
+}
+
+/// The focus rectangle inside a push button at `r`.
+pub fn button_focus_rect(r: Rect) -> Rect {
+    r.inflate(-3, -3)
+}
+
+/// Where the pages of a tab control at `r` lie (`TCM_ADJUSTRECT` on Windows 11).
+pub fn tab_page_rect(r: Rect, tab_height: i32) -> Rect {
+    let pane_top = r.y + 2 + tab_height;
+    Rect::new(r.x + 4, pane_top + 4, r.w - 8, r.bottom() - pane_top - 8)
+}
+
+/// Raised or sunken one-pixel edge (edges of panels).
+pub fn edge(bmp: &mut Bitmap, r: Rect, raised: bool) {
+    let (tl, br) = if raised {
+        (color::BTN_HIGHLIGHT, color::BTN_SHADOW)
+    } else {
+        (color::BTN_SHADOW, color::BTN_HIGHLIGHT)
+    };
+    bmp.frame2(r, tl, br);
+}
+
+/// The classic sunken 2-px edge of `WS_EX_CLIENTEDGE` windows that are not themed (panels with
+/// a single border).
+pub fn client_edge(bmp: &mut Bitmap, r: Rect) {
+    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
+    bmp.frame2(r.inflate(-1, -1), color::DK_SHADOW, color::LIGHT);
+}
+
+/// Horizontal progress bar: frame, bar, percentage.
+#[allow(clippy::too_many_arguments)]
+pub fn gauge(
+    bmp: &mut Bitmap,
+    r: Rect,
+    percent: i32,
+    fore: Rgb,
+    back: Rgb,
+    border: bool,
+    show_text: bool,
+    face: &Face,
+) {
+    bmp.fill_rect(r, back);
+    let inner = if border {
+        bmp.frame(r, color::WINDOW_TEXT);
+        r.inflate(-1, -1)
+    } else {
+        r
+    };
+    let w = inner.w * percent.clamp(0, 100) / 100;
+    bmp.fill_rect(Rect::new(inner.x, inner.y, w, inner.h), fore);
+    if show_text {
+        text_centered(bmp, inner, &format!("{percent}%"), face, color::WINDOW_TEXT);
+    }
+}

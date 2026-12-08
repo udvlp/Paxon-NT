@@ -1,0 +1,301 @@
+//! The main window's controls: the consoles, input lines and channel buttons of the channels,
+//! the place of its window and panels, and its colours.
+
+use config::Config;
+use paxon::settings_form::{self, rgb};
+use widgets::form::Align;
+use widgets::widget::{self, Kind};
+use widgets::{Control, Fonts, Rect};
+
+use paxon::forms::main::id as main_win;
+
+use super::{MONITOR_VIEW, actions, button_name, console_name, images, input_name};
+
+/// Fills the main window for every channel: a console, an input line and a channel button
+/// each; the monitor console in the monitor panel. Channel 1 is active.
+pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
+    let channels = config.general.channels as usize;
+    let active = 1;
+    let colors = &config.display.colors;
+    if let Some(parent) = form.find_mut(main_win::MONITOR) {
+        let mut c = console(parent, config, &console_name(0));
+        c.color = rgb(colors.monitor_background);
+        c.console = Some(console_buffer(config));
+        parent.children.push(c);
+    }
+    if let Some(parent) = form.find_mut(main_win::OUTPUT) {
+        let mut c = console(parent, config, MONITOR_VIEW);
+        c.visible = false;
+        parent.children.push(c);
+    }
+    add_input_line(form, config, 0, active);
+    if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
+        bar.items.push(channel_button(0, false));
+    }
+    for no in 1..=channels {
+        add_channel_controls(form, config, no, active);
+    }
+    apply_colors(form, config);
+    actions::prepare(form, config);
+    form.layout(fonts);
+}
+
+/// A console of the main window on `parent`: font and rows of the settings.
+pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control {
+    let (font, height) = settings_form::console_font(config.display.font_percent as i64);
+    let rows = config.general.console_rows as usize;
+    let kind = Kind::Console(widget::Console { cols: 80, rows });
+    let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
+    c.align = Align::Fill;
+    c.font.name = font.to_string();
+    c.font.height = height as i32;
+    c.tab_stop = Some(true);
+    c
+}
+
+/// The text of a console; its hints show the time of a line over the gutter.
+pub(super) fn console_buffer(config: &Config) -> widgets::console::Buffer {
+    let mut b = widgets::console::Buffer::new(80, config.general.console_rows as usize);
+    b.gutter_hint = Some(actions::gutter_hint);
+    b.text_hint = Some(actions::text_hint);
+    b
+}
+
+/// The input line of channel `no`.
+fn add_input_line(form: &mut Control, config: &Config, no: usize, active: usize) {
+    let (font, height) = settings_form::console_font(config.display.font_percent as i64);
+    let Some(parent) = form.find_mut(main_win::INPUT) else { return };
+    let mut edit = parent.new_child(&input_name(no), Kind::InputLine, Rect::new(0, 0, 10, 10));
+    edit.align = Align::Fill;
+    edit.font.name = font.to_string();
+    edit.font.height = height as i32;
+    edit.tab_order = Some(0);
+    let mut il = widgets::inputline::InputLine::new();
+    // the vertical scroll bar always shows
+    il.always_bar = true;
+    edit.input = Some(il);
+    edit.visible = no == active;
+    parent.children.push(edit);
+}
+
+/// The command bar of the channel buttons.
+pub(super) const CHANNEL_TOOLBAR: &str = main_win::CHANNEL_BAR;
+
+/// The button of channel `no`; the active channel's button is down.
+pub(super) fn channel_button(no: usize, down: bool) -> widget::MenuItem {
+    widget::MenuItem {
+        name: button_name(no),
+        caption: free_caption(no),
+        image_and_text: true,
+        image_index: Some(0),
+        checked: down,
+        ..widget::MenuItem::default()
+    }
+}
+
+/// Adds channel `no` > 0: its console, input line and button, the button
+/// inserted before the monitor's (which stays last).
+pub(super) fn add_channel_controls(form: &mut Control, config: &Config, no: usize, active: usize) {
+    if let Some(parent) = form.find_mut(main_win::OUTPUT) {
+        let mut c = console(parent, config, &console_name(no));
+        c.console = Some(console_buffer(config));
+        c.visible = no == active;
+        parent.children.push(c);
+    }
+    add_input_line(form, config, no, active);
+    let button = channel_button(no, no == active);
+    if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
+        let monitor = bar.items.iter().position(|b| b.name.eq_ignore_ascii_case(&button_name(0)));
+        bar.items.insert(monitor.unwrap_or(bar.items.len()), button);
+    }
+}
+
+/// Removes channel `no`: its console, input line and button go.
+pub(super) fn remove_channel_controls(form: &mut Control, no: usize) {
+    for (panel, name) in [(main_win::OUTPUT, console_name(no)), (main_win::INPUT, input_name(no))] {
+        if let Some(p) = form.find_mut(panel) {
+            p.children.retain(|c| !c.name.eq_ignore_ascii_case(&name));
+        }
+    }
+    if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
+        bar.items.retain(|b| !b.name.eq_ignore_ascii_case(&button_name(no)));
+    }
+}
+
+/// The main window where it was (its outer bounds and state), the
+/// monitor and input panels as high as they were if that fits.
+pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fonts) {
+    let Some(win) = form.window_mut() else { return };
+    win.min_width = 340;
+    win.min_height = 280;
+    win.state = match w.state {
+        config::WindowState::Normal => widget::WindowState::Normal,
+        config::WindowState::Minimized => widget::WindowState::Minimized,
+        config::WindowState::Maximized => widget::WindowState::Maximized,
+    };
+    let mut height = form.rect.h;
+    if let (Some(x), Some(y), Some(dx), Some(dy)) = (w.x, w.y, w.width, w.height)
+        && dx > 0
+        && dy > 0
+    {
+        form.set_outer_size(dx, dy, fonts);
+        if let Some(win) = form.window_mut() {
+            win.placement = widget::Placement::Saved { x, y };
+        }
+        height = dy;
+    } else if let Some(win) = form.window_mut() {
+        // the first start: two thirds of the work area, centred (the form keeps its designed
+        // size until the window has that)
+        win.placement = widget::Placement::WorkArea { num: 2, den: 3 };
+    }
+    // A panel grows upwards, and the panels above it move up with it, so
+    // that the bottom-aligned panels keep their order: input, channel bar, monitor.
+    let grow = |form: &mut Control, panel: &str, new: i32, above: &[&str]| {
+        let Some(old) = form.find(panel).map(|p| p.rect.h) else {
+            return;
+        };
+        let n = old - new;
+        for name in std::iter::once(panel).chain(above.iter().copied()) {
+            if let Some(p) = form.find_mut(name) {
+                p.rect.y += n;
+            }
+        }
+        if let Some(p) = form.find_mut(panel) {
+            p.rect.h = new;
+        }
+    };
+    if w.monitor_height >= 4 && w.monitor_height < height {
+        grow(
+            form,
+            main_win::MONITOR,
+            w.monitor_height,
+            &[main_win::CHANNEL_SPLITTER, main_win::INPUT, main_win::INPUT_SPLITTER],
+        );
+    }
+    let monitor = form.find(main_win::MONITOR).map(|p| p.rect.h).unwrap_or(0);
+    if w.input_height >= 4 && w.input_height < height - monitor {
+        grow(form, main_win::INPUT, w.input_height, &[main_win::INPUT_SPLITTER]);
+    }
+    form.layout(fonts);
+}
+
+/// The gutter of the input line, 13 pixels wide, almost
+/// white with a light grey line instead of the designed dark grey.
+pub fn editor_gutter(form: &mut Control, fonts: &Fonts) {
+    use widgets::color::{BTN_FACE, BTN_HIGHLIGHT, BTN_SHADOW};
+    let mix = |a: widgets::Rgb, b: widgets::Rgb, f: f64| {
+        let c = |x: u8, y: u8| (f64::from(x) * f + f64::from(y) * (1.0 - f)) as u8;
+        widgets::Rgb::new(c(a.r(), b.r()), c(a.g(), b.g()), c(a.b(), b.b()))
+    };
+    if let Some(p) = form.find_mut(main_win::GUTTER) {
+        p.rect.w = 13;
+        p.color = mix(BTN_HIGHLIGHT, BTN_FACE, 0.8);
+    }
+    if let Some(Kind::Shape(l)) = form.find_mut(main_win::GUTTER_LINE).map(|c| &mut c.kind) {
+        l.pen = mix(BTN_SHADOW, BTN_FACE, 0.6);
+    }
+    form.layout(fonts);
+}
+
+/// Where the main window was when it closed and the heights of the monitor and input panels.
+pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
+    if let Some(win) = form.window() {
+        w.state = match win.state {
+            widget::WindowState::Maximized => config::WindowState::Maximized,
+            widget::WindowState::Minimized => config::WindowState::Minimized,
+            widget::WindowState::Normal => config::WindowState::Normal,
+        };
+        // the bounds only as the window gave them
+        if let (Some((dx, dy)), Some((x, y))) = (win.outer_size, win.placement.saved()) {
+            w.x = Some(x);
+            w.y = Some(y);
+            w.width = Some(dx);
+            w.height = Some(dy);
+        }
+    }
+    if let Some(p) = form.find(main_win::MONITOR) {
+        w.monitor_height = p.rect.h;
+    }
+    if let Some(p) = form.find(main_win::INPUT) {
+        w.input_height = p.rect.h;
+    }
+}
+
+/// The console that has the keyboard focus, if one has.
+pub(super) fn focused_console(c: &Control) -> Option<String> {
+    if c.console.is_some() && c.ui.focused {
+        return Some(c.name.clone());
+    }
+    c.children.iter().find_map(focused_console)
+}
+
+/// The backgrounds and text colours of the consoles
+/// and input lines.
+pub fn apply_colors(form: &mut Control, config: &Config) {
+    let colors = &config.display.colors;
+    let channels = config.general.channels as usize;
+    let monitor = |c: &mut Control| {
+        c.color = rgb(colors.monitor_background);
+        if let Some(buf) = c.console.as_mut() {
+            buf.palette[1] = rgb(colors.monitor_header_sent);
+            buf.palette[5] = rgb(colors.monitor_data);
+            buf.palette[6] = rgb(colors.monitor_local);
+            buf.palette[10] = rgb(colors.monitor_header_received);
+        }
+    };
+    for name in [console_name(0), MONITOR_VIEW.to_string()] {
+        if let Some(c) = form.find_mut(&name) {
+            monitor(c);
+        }
+    }
+    for no in 1..=channels {
+        if let Some(c) = form.find_mut(&console_name(no)) {
+            c.color = rgb(colors.output_background);
+            if let Some(buf) = c.console.as_mut() {
+                buf.palette[1] = rgb(colors.output_sent);
+                buf.palette[8] = rgb(colors.output_local);
+                buf.palette[10] = rgb(colors.output_received);
+                buf.palette[15] = rgb(colors.output_status);
+            }
+        }
+    }
+    for no in 0..=channels {
+        if let Some(c) = form.find_mut(&input_name(no)) {
+            c.color = rgb(colors.input_background);
+            if let Some(il) = c.input.as_mut() {
+                il.background = rgb(colors.input_background);
+                il.set_new_color(rgb(colors.input_new));
+                il.sent_color = rgb(colors.input_sent);
+            }
+        }
+    }
+}
+
+/// The caption of a channel button without a connection: blanks beside the symbol; without
+/// the images the number.
+pub(super) fn free_caption(no: usize) -> String {
+    if no == 0 {
+        i18n::channel::MONITOR_CAPTION.text().into()
+    } else if images::shown() {
+        " ".repeat(9)
+    } else {
+        no.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_start_takes_two_thirds_of_the_work_area() {
+        let fonts = Fonts::new(None, &[]);
+        let mut form = paxon::forms::main::build(i18n::Language::German, &fonts);
+        let designed = form.rect;
+        restore_placement(&mut form, &config::MainWindow::default(), &fonts);
+        let placement = form.window().map(|w| w.placement);
+        assert_eq!(placement, Some(widget::Placement::WorkArea { num: 2, den: 3 }));
+        // drawn (--render) at the designed size
+        assert_eq!((form.rect.w, form.rect.h), (designed.w, designed.h));
+    }
+}

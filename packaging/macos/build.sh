@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Builds the macOS packages in out/:
+#   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md
+#   Paxon-<version>-macos-<arch>.dmg   the same as disk image (with --dmg)
+# The bundle:
+#   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from version.rs)
+#   Paxon.app/Contents/MacOS/paxon          (forms, console font and sounds built in)
+#   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
+# macOS has Tahoma (/System/Library/Fonts/Supplemental), so no font is shipped.
+#
+#   packaging/macos/build.sh [--no-build] [--universal] [--dmg]
+#
+# --universal builds for arm64 and x86_64 and joins them with lipo (needs both Rust targets:
+# rustup target add aarch64-apple-darwin x86_64-apple-darwin).
+#
+# Signing and notarization, only when configured (otherwise skipped with a note):
+#   MACOS_SIGN_IDENTITY   "Developer ID Application: <Name> (<TEAMID>)", a certificate in the
+#                         keychain: codesign with hardened runtime and timestamp
+#   MACOS_NOTARY_PROFILE  keychain profile for notarytool, stored once with
+#                           xcrun notarytool store-credentials <profile> --apple-id <Apple ID> \
+#                             --team-id <TEAMID>
+#                         notarizes the zip (and the dmg) and staples the ticket to the bundle
+#                         (and the dmg); needs MACOS_SIGN_IDENTITY
+#   APPLE_API_KEY_FILE, APPLE_API_KEY_ID, APPLE_API_ISSUER
+#                         instead of the profile: an App Store Connect API key (the .p8 file, its
+#                         key ID and issuer ID), as the release workflow passes it
+# Unsigned bundles run after right-click > Open (Gatekeeper asks once).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+. "$here/../version.sh"
+
+build=1
+universal=0
+dmg=0
+for a in "$@"; do
+    case $a in
+        --no-build) build=0 ;;
+        --universal) universal=1 ;;
+        --dmg) dmg=1 ;;
+        *) echo "unknown option $a" >&2; exit 2 ;;
+    esac
+done
+
+out="$root/out"
+target="${CARGO_TARGET_DIR:-$root/target}"
+mkdir -p "$out/stage"
+if [ $universal = 1 ]; then
+    arch=universal
+    if [ $build = 1 ]; then
+        for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release -p paxon --target "$t" --manifest-path "$root/Cargo.toml"
+        done
+    fi
+    exe="$out/stage/paxon-universal"
+    lipo -create -output "$exe" "$target/aarch64-apple-darwin/release/paxon" "$target/x86_64-apple-darwin/release/paxon"
+else
+    arch=$(uname -m)
+    if [ $build = 1 ]; then
+        cargo build --release -p paxon --manifest-path "$root/Cargo.toml"
+    fi
+    exe="$target/release/paxon"
+fi
+[ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
+
+name="Paxon-$PAXON_FULL-macos-$arch"
+stage="$out/stage/macos/$name"
+app="$stage/Paxon.app"
+rm -rf "$out/stage/macos"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+install -m 755 "$exe" "$app/Contents/MacOS/paxon"
+sed -e "s/@SHORT_VERSION@/$PAXON_PRODUCT/" -e "s/@BUILD@/$PAXON_BUILD/" "$here/Info.plist" > "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist" >/dev/null
+printf 'APPL????' > "$app/Contents/PkgInfo"
+
+# Icon: iconset from the PNGs (pixel-art upscales of the program icon)
+iconset="$out/stage/macos/paxon.iconset"
+mkdir -p "$iconset"
+icons="$root/resources/icons"
+cp "$icons/paxon-16.png" "$iconset/icon_16x16.png"
+cp "$icons/paxon-32.png" "$iconset/icon_16x16@2x.png"
+cp "$icons/paxon-32.png" "$iconset/icon_32x32.png"
+cp "$icons/paxon-64.png" "$iconset/icon_32x32@2x.png"
+cp "$icons/paxon-128.png" "$iconset/icon_128x128.png"
+cp "$icons/paxon-256.png" "$iconset/icon_128x128@2x.png"
+cp "$icons/paxon-256.png" "$iconset/icon_256x256.png"
+cp "$icons/paxon-512.png" "$iconset/icon_256x256@2x.png"
+cp "$icons/paxon-512.png" "$iconset/icon_512x512.png"
+iconutil -c icns -o "$app/Contents/Resources/paxon.icns" "$iconset"
+rm -rf "$iconset"
+
+install -m 644 "$root/LICENSE.md" "$stage/"
+sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
+
+# Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
+# offers "Open Anyway" rather than calling a downloaded app damaged
+if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+    codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$app"
+else
+    codesign --force --sign - "$app"
+    echo "MACOS_SIGN_IDENTITY not set: Paxon.app is signed ad hoc only"
+fi
+codesign --verify --strict --verbose=2 "$app"
+
+zip="$out/$name.zip"
+make_zip() {
+    # ditto keeps the bundle's attributes; zip is what notarytool accepts too
+    rm -f "$zip"
+    ditto -c -k --keepParent "$stage" "$zip"
+}
+make_zip
+
+notary=()
+if [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
+    notary=(--keychain-profile "$MACOS_NOTARY_PROFILE")
+elif [ -n "${APPLE_API_KEY_FILE:-}" ]; then
+    notary=(--key "$APPLE_API_KEY_FILE" --key-id "${APPLE_API_KEY_ID:?}" --issuer "${APPLE_API_ISSUER:?}")
+fi
+notarize() {
+    local result="$out/stage/notarize.json" id status
+    xcrun notarytool submit "$1" "${notary[@]}" --wait --timeout 30m --output-format json > "$result"
+    id=$(plutil -extract id raw "$result")
+    status=$(plutil -extract status raw "$result")
+    echo "notarization $id of $(basename "$1"): $status"
+    if [ "$status" != Accepted ]; then
+        # Apple's log names each file it refused and why
+        xcrun notarytool log "$id" "${notary[@]}" || true
+        exit 1
+    fi
+}
+if [ ${#notary[@]} -gt 0 ]; then
+    [ -n "${MACOS_SIGN_IDENTITY:-}" ] || { echo "notarization needs MACOS_SIGN_IDENTITY" >&2; exit 1; }
+    notarize "$zip"
+    xcrun stapler staple "$app"
+    make_zip
+else
+    echo "neither MACOS_NOTARY_PROFILE nor APPLE_API_KEY_FILE set: not notarized"
+fi
+echo "zip: $zip"
+
+if [ $dmg = 1 ]; then
+    image="$out/$name.dmg"
+    rm -f "$image"
+    # Paxon.app, a link to /Applications to drag it to, README and LICENSE
+    ln -s /Applications "$stage/Applications"
+    hdiutil create -volname "Paxon $PAXON_MAJOR_MINOR" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$image"
+    rm "$stage/Applications"
+    if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
+        codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$image"
+        if [ ${#notary[@]} -gt 0 ]; then
+            notarize "$image"
+            xcrun stapler staple "$image"
+        fi
+    fi
+    echo "dmg: $image"
+fi

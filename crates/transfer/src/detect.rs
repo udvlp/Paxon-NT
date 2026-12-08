@@ -1,0 +1,149 @@
+//! Recognising the start of a transfer in received text: a
+//! complete line beginning with `#BIN#`, `#DIDADIT#`, ` go_7+. `, ` go_text. ` or ` go_info. `.
+//! Paxon checks this only when the remote station is unknown, a digipeater, a box or a terminal
+//! (not in Convers); that is up to the caller.
+
+use std::time::Instant;
+
+use crate::common::{Context, Output, Transfer};
+
+/// Longest unfinished line kept.
+const MAX_LINE: usize = 8192;
+
+/// Kind of an incoming transfer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    AutoBin,
+    Didadit,
+    SevenPlus,
+    GoText,
+}
+
+/// The transfer a complete received line starts, if any.
+pub fn detect_line(line: &[u8]) -> Option<Kind> {
+    if line.starts_with(crate::autobin::HEADER) {
+        Some(Kind::AutoBin)
+    } else if line.starts_with(crate::didadit::HEADER) {
+        Some(Kind::Didadit)
+    } else if line.starts_with(crate::text::HEADER_7PLUS) {
+        Some(Kind::SevenPlus)
+    } else if line.starts_with(crate::text::HEADER_GOTEXT)
+        || line.starts_with(crate::text::HEADER_GOINFO)
+    {
+        Some(Kind::GoText)
+    } else {
+        None
+    }
+}
+
+/// A recognised transfer start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detected {
+    pub kind: Kind,
+    /// The whole header line with CR (possibly from several packets).
+    pub header: Vec<u8>,
+    /// Received bytes after the header line; they belong to the transfer.
+    pub rest: Vec<u8>,
+}
+
+/// Line collector for the received text stream of a connection in normal mode.
+#[derive(Debug, Default)]
+pub struct Detector {
+    line: Vec<u8>,
+}
+
+impl Detector {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Feeds received text. Returns the text for normal processing (all of it, or up to and
+    /// including a header line) and the transfer start, if a line started one.
+    pub fn feed(&mut self, data: &[u8]) -> (Vec<u8>, Option<Detected>) {
+        let mut rest = data;
+        while !rest.is_empty() {
+            let n = rest.iter().position(|&b| b == b'\r').map_or(rest.len(), |p| p + 1);
+            self.line.extend_from_slice(&rest[..n]);
+            rest = &rest[n..];
+            let l = self.line.len();
+            if l > MAX_LINE && self.line[l - 1] != b'\r' {
+                self.line.drain(..l - MAX_LINE);
+            }
+            if self.line.last() == Some(&b'\r') {
+                let line = std::mem::take(&mut self.line);
+                if let Some(kind) = detect_line(&line) {
+                    let text = data[..data.len() - rest.len()].to_vec();
+                    return (text, Some(Detected { kind, header: line, rest: rest.to_vec() }));
+                }
+            }
+        }
+        (data.to_vec(), None)
+    }
+
+    /// Forgets an unfinished line (after a transfer or a reconnect).
+    pub fn reset(&mut self) {
+        self.line.clear();
+    }
+}
+
+/// Starts the receiving module for a recognised header and feeds it the rest of the packet.
+/// If the transfer ends at once (e.g. `#BIN#0`), the rest is in `end.leftover`.
+pub fn start_receive(d: Detected, ctx: Context, now: Instant) -> (Box<dyn Transfer>, Output) {
+    let (mut t, mut out): (Box<dyn Transfer>, Output) = match d.kind {
+        Kind::AutoBin => {
+            let (t, o) = crate::autobin::AutoBinReceive::start(&d.header, ctx);
+            (Box::new(t), o)
+        }
+        Kind::Didadit => {
+            let (t, o) = crate::didadit::DidaditReceive::start(&d.header, ctx);
+            (Box::new(t), o)
+        }
+        Kind::SevenPlus => {
+            let (t, o) = crate::text::LineReceive::start_7plus(&d.header, ctx);
+            (Box::new(t), o)
+        }
+        Kind::GoText => {
+            let (t, o) = crate::text::LineReceive::start_gotext(&d.header, ctx);
+            (Box::new(t), o)
+        }
+    };
+    if !d.rest.is_empty() {
+        if let Some(end) = out.end.as_mut() {
+            end.leftover.extend_from_slice(&d.rest);
+        } else {
+            let o = t.receive(&d.rest, now);
+            out.actions.extend(o.actions);
+            out.end = o.end;
+        }
+    }
+    (t, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines() {
+        assert_eq!(detect_line(b"#BIN#12#|3#a\r"), Some(Kind::AutoBin));
+        assert_eq!(detect_line(b"#DIDADIT#\r"), Some(Kind::Didadit));
+        assert_eq!(detect_line(b" go_7+. 001 of 001 x\r"), Some(Kind::SevenPlus));
+        assert_eq!(detect_line(b" go_info. x.inf\r"), Some(Kind::GoText));
+        assert_eq!(detect_line(b"go_text. x\r"), None);
+        assert_eq!(detect_line(b"hello #BIN#\r"), None);
+    }
+
+    #[test]
+    fn header_across_packets() {
+        let mut d = Detector::new();
+        let (t, s) = d.feed(b"hello\r#DID");
+        assert_eq!(t, b"hello\r#DID");
+        assert!(s.is_none());
+        let (t, s) = d.feed(b"ADIT#\r\xC0\x01");
+        assert_eq!(t, b"ADIT#\r");
+        let s = s.unwrap();
+        assert_eq!(s.kind, Kind::Didadit);
+        assert_eq!(s.header, b"#DIDADIT#\r");
+        assert_eq!(s.rest, b"\xC0\x01");
+    }
+}

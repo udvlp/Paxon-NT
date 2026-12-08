@@ -1,0 +1,473 @@
+;------------------------------------------------------------------------------
+; Paxon NSIS script
+;------------------------------------------------------------------------------
+;
+; Built by build.ps1, which passes (makensis /INPUTCHARSET UTF8 /D...):
+;   Version      4.0           major.minor, as Paxon shows it
+;   Build        4000          build number
+;   FullVersion  4.0.0.4000    file version of paxon.exe
+;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md
+;   LicenseDir   License-de/en/fr.txt as UTF-8 with BOM (what the license page of a Unicode
+;                installer reads correctly)
+;   OutFile      the setup to write
+;   SignScript   (only when signing) sign.ps1: signs the uninstaller before it is embedded
+;                and the finished setup; paxon.exe and paxon-flexnet.exe are signed by
+;                build.ps1 before this script runs
+;
+; - 64-bit only: installs to "Program Files\Paxon" and writes the 64-bit registry view, so an
+;   installed earlier Paxon (Delphi; "Program Files (x86)\Paxon", uninstall key in
+;   WOW6432Node) is not touched and stays installed next to it.
+; - No sound files: the program carries the sounds, the forms in all three languages and the
+;   console font, and writes the sound schemes and WAV files to %APPDATA%\Paxon\Sound on its
+;   first start.
+; - The pages for additional tasks and the uninstallation mode use nsDialogs.
+; - Running Paxon is detected by trying to open paxon.exe for writing, not by window class.
+; - File types: only those the Rust version uses (.pxd, .pxf, .pxi, .pxs); the icon is the
+;   document icon, resource 2 of paxon.exe.
+
+Unicode true
+
+!macro Require NAME
+	!ifndef ${NAME}
+		!error "${NAME} is not defined: build with build.ps1"
+	!endif
+!macroend
+!insertmacro Require Version
+!insertmacro Require Build
+!insertmacro Require FullVersion
+!insertmacro Require SourceDir
+!insertmacro Require LicenseDir
+!insertmacro Require OutFile
+
+!ifdef SignScript
+	!define SignCmd 'powershell -NoProfile -ExecutionPolicy Bypass -File "${SignScript}"'
+	!uninstfinalize '${SignCmd} "%1"' = 0
+	!finalize '${SignCmd} "%1"' = 0
+!endif
+
+; Provisional: installed next to the earlier Paxon (Delphi), which keeps its folder,
+; uninstall entry, shortcuts and file-type ProgIDs (Paxon.*). Ours carry "64" in their names.
+!define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Paxon64"
+!define ShortcutName "Paxon (64-Bit)"
+!define ProgID "Paxon64"
+; Value under .pxd etc. holding the association we replaced (the earlier Paxon uses Paxon.Backup)
+!define BackupValue "Paxon64.Backup"
+
+Name "Paxon"
+OutFile "${OutFile}"
+InstallDir "$PROGRAMFILES64\Paxon"
+CRCCheck on
+SetCompressor /SOLID lzma
+; Writes to Program Files and HKLM
+RequestExecutionLevel admin
+ManifestDPIAware true
+
+VIProductVersion "${FullVersion}"
+VIFileVersion "${FullVersion}"
+VIAddVersionKey /LANG=0 "ProductName" "Paxon Packet Radio Terminal"
+VIAddVersionKey /LANG=0 "ProductVersion" "${Version}.0"
+VIAddVersionKey /LANG=0 "FileDescription" "Paxon Setup"
+VIAddVersionKey /LANG=0 "FileVersion" "${FullVersion}"
+VIAddVersionKey /LANG=0 "CompanyName" "Ulf Haueisen, Frankfurt am Main, Germany"
+VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Germany. MIT License."
+
+!include "MUI2.nsh"
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+!include "x64.nsh"
+
+
+;------------------------------------------------------------------------------
+; Configuration
+;------------------------------------------------------------------------------
+
+!define MUI_ICON "${NSISDIR}\Contrib\Graphics\Icons\box-install.ico"
+!define MUI_UNICON "${NSISDIR}\Contrib\Graphics\Icons\box-uninstall.ico"
+
+!define MUI_WELCOMEFINISHPAGE_BITMAP "setup.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "setup-header.bmp"
+!define MUI_HEADERIMAGE_RIGHT
+
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
+; Start Paxon via Explorer, i.e. as the logged-on user without elevation (an elevated
+; Paxon would use the admin's settings and could not receive drag and drop)
+!define MUI_FINISHPAGE_RUN ""
+!define MUI_FINISHPAGE_RUN_FUNCTION RunPaxon
+!define MUI_FINISHPAGE_RUN_NOTCHECKED
+
+!define MUI_LANGDLL_WINDOWTITLE "Paxon ${Version}.${Build} Setup"
+!define MUI_LANGDLL_INFO "Please select a language.$\r$\nBitte wähle eine Sprache.$\r$\nSélectionnez la langue, s'il vous plait."
+!define MUI_LANGDLL_ALWAYSSHOW
+; The uninstaller takes the language of the setup
+!define MUI_LANGDLL_REGISTRY_ROOT "HKLM"
+!define MUI_LANGDLL_REGISTRY_KEY "${UninstKey}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "SetupLanguage"
+
+Caption "$(CAPTION)"
+BrandingText "$(BRANDINGTEXT)"
+
+
+;------------------------------------------------------------------------------
+; Variables
+;------------------------------------------------------------------------------
+
+Var STARTMENU_FOLDER
+Var DesktopIcon      ; 1/0, state of the check box "Create Icon on Desktop"
+Var Filetypes        ; 1/0, state of the check box "Register Filetypes"
+Var DesktopCheck
+Var FiletypesCheck
+Var CompleteRadio
+Var Complete         ; 1: uninstall completely (with settings and station database)
+
+
+;------------------------------------------------------------------------------
+; Pages
+;------------------------------------------------------------------------------
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "$(LICENSE)"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
+!insertmacro MUI_PAGE_DIRECTORY
+
+; The page suggests the folder of the previous installation; the uninstaller reads it from there
+!define MUI_STARTMENUPAGE_REGISTRY_ROOT "HKLM"
+!define MUI_STARTMENUPAGE_REGISTRY_KEY "${UninstKey}"
+!define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "SetupStartMenu"
+!insertmacro MUI_PAGE_STARTMENU "Application" $STARTMENU_FOLDER
+
+Page custom OptionsPage OptionsLeave
+
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_CONFIRM
+UninstPage custom un.ModePage un.ModeLeave
+!insertmacro MUI_UNPAGE_INSTFILES
+
+
+;------------------------------------------------------------------------------
+; Languages (the first is the default)
+;------------------------------------------------------------------------------
+
+!include /CHARSET=UTF8 "lang-english.nsh"
+!include /CHARSET=UTF8 "lang-german.nsh"
+!include /CHARSET=UTF8 "lang-french.nsh"
+
+!insertmacro MUI_RESERVEFILE_LANGDLL
+
+
+;------------------------------------------------------------------------------
+; Macros
+;------------------------------------------------------------------------------
+
+; Waits until paxon.exe in $INSTDIR is no longer running: a running program cannot be opened
+; for writing. Aborts (stays on the page, or ends the uninstaller) on Cancel.
+!macro CheckRunning UN
+Function ${UN}CheckRunning
+	${IfNot} ${FileExists} "$INSTDIR\paxon.exe"
+		Return
+	${EndIf}
+	retry:
+	ClearErrors
+	FileOpen $0 "$INSTDIR\paxon.exe" a
+	${If} ${Errors}
+		MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(${UN}CLOSEPAXON)" IDOK retry
+		Abort
+	${EndIf}
+	FileClose $0
+FunctionEnd
+!macroend
+!insertmacro CheckRunning ""
+!insertmacro CheckRunning "un."
+
+!macro CreateFileAssociation EXTENSION INTERNALNAME DESCRIPTION
+	; Back up an existing association of another program, also that of the earlier Paxon
+	; (Paxon.*); it is restored on uninstall. Do not back up our own entry (on an update).
+	ReadRegStr $R0 HKCR "${EXTENSION}" ""
+	${If} $R0 != ""
+	${AndIf} $R0 != "${INTERNALNAME}"
+		WriteRegStr HKCR "${EXTENSION}" "${BackupValue}" $R0
+	${EndIf}
+	WriteRegStr HKCR "${EXTENSION}" "" "${INTERNALNAME}"
+	WriteRegStr HKCR "${INTERNALNAME}" "" "${DESCRIPTION}"
+	WriteRegStr HKCR "${INTERNALNAME}" "NoOpen" ""
+	; resource ID 2 of paxon.exe: the document icon (crates/paxon/build.rs)
+	WriteRegStr HKCR "${INTERNALNAME}\DefaultIcon" "" "$INSTDIR\paxon.exe,-2"
+!macroend
+
+!macro DeleteFileAssociation EXTENSION INTERNALNAME
+	; Only change the association if it still points to us; then restore the backed-up
+	; association if its program is still registered (the earlier Paxon may have been
+	; uninstalled in between) or else remove the entry
+	ReadRegStr $R0 HKCR "${EXTENSION}" ""
+	${If} $R0 == "${INTERNALNAME}"
+		ReadRegStr $R1 HKCR "${EXTENSION}" "${BackupValue}"
+		StrCpy $R2 ""
+		${If} $R1 != ""
+			EnumRegKey $R2 HKCR "$R1" 0
+			ReadRegStr $R3 HKCR "$R1" ""
+			StrCpy $R2 "$R2$R3"
+		${EndIf}
+		${If} $R2 == ""
+			DeleteRegValue HKCR "${EXTENSION}" ""
+			DeleteRegValue HKCR "${EXTENSION}" "${BackupValue}"
+			DeleteRegKey /ifempty HKCR "${EXTENSION}"
+		${Else}
+			WriteRegStr HKCR "${EXTENSION}" "" $R1
+			DeleteRegValue HKCR "${EXTENSION}" "${BackupValue}"
+		${EndIf}
+	${Else}
+		; now belongs to another program: only remove our own backup
+		DeleteRegValue HKCR "${EXTENSION}" "${BackupValue}"
+	${EndIf}
+	DeleteRegKey HKCR "${INTERNALNAME}"
+!macroend
+
+; SHChangeNotify(SHCNE_ASSOCCHANGED): Explorer shows the new icons at once
+!macro NotifyAssociations
+	System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+
+;------------------------------------------------------------------------------
+; Installer
+;------------------------------------------------------------------------------
+
+Section "Paxon"
+
+	SetShellVarContext all
+
+	SetOutPath "$INSTDIR"
+	File "${SourceDir}\paxon.exe"
+	; 32-bit helper that loads PC/FlexNet's flxapi32.dll for the 64-bit program
+	File "${SourceDir}\paxon-flexnet.exe"
+	File "${SourceDir}\README.txt"
+	File "${SourceDir}\LICENSE.md"
+
+	; Start menu: on an update to another folder (or without shortcuts: ">folder"), remove the
+	; old shortcut
+	ReadRegStr $R0 HKLM "${UninstKey}" "SetupStartMenu"
+	${If} $R0 != ""
+	${AndIf} $R0 != $STARTMENU_FOLDER
+		Delete "$SMPROGRAMS\$R0\${ShortcutName}.lnk"
+		RMDir "$SMPROGRAMS\$R0"
+	${EndIf}
+	; Also written when no shortcuts are created, so that the page remembers this choice
+	WriteRegStr HKLM "${UninstKey}" "SetupStartMenu" "$STARTMENU_FOLDER"
+	!insertmacro MUI_STARTMENU_WRITE_BEGIN "Application"
+		CreateDirectory "$SMPROGRAMS\$STARTMENU_FOLDER"
+		CreateShortCut "$SMPROGRAMS\$STARTMENU_FOLDER\${ShortcutName}.lnk" "$INSTDIR\paxon.exe"
+	!insertmacro MUI_STARTMENU_WRITE_END
+
+	; Desktop icon
+	WriteRegStr HKLM "${UninstKey}" "SetupDesktopIcon" $DesktopIcon
+	${If} $DesktopIcon == 1
+		CreateShortCut "$DESKTOP\${ShortcutName}.lnk" "$INSTDIR\paxon.exe"
+	${Else}
+		; deselected on an update: remove the shortcut of the previous installation
+		Delete "$DESKTOP\${ShortcutName}.lnk"
+	${EndIf}
+
+	; File types
+	WriteRegStr HKLM "${UninstKey}" "SetupRegisterFiletypes" $Filetypes
+	${If} $Filetypes == 1
+		!insertmacro CreateFileAssociation ".pxd" "${ProgID}.Database" "Paxon Database"
+		!insertmacro CreateFileAssociation ".pxf" "${ProgID}.IncompleteFile" "Paxon Incomplete File"
+		!insertmacro CreateFileAssociation ".pxi" "${ProgID}.IndexFile" "Paxon Index File"
+		!insertmacro CreateFileAssociation ".pxs" "${ProgID}.SoundScheme" "Paxon Sound Scheme"
+		!insertmacro NotifyAssociations
+	${EndIf}
+
+	; Uninstaller
+	WriteRegStr HKLM "${UninstKey}" "Comments" "Paxon Packet Radio Terminal"
+	WriteRegStr HKLM "${UninstKey}" "DisplayIcon" "$INSTDIR\paxon.exe"
+	WriteRegStr HKLM "${UninstKey}" "DisplayName" "Paxon ${Version} (64-Bit)"
+	WriteRegStr HKLM "${UninstKey}" "DisplayVersion" "${FullVersion}"
+	WriteRegStr HKLM "${UninstKey}" "SetupPath" "$INSTDIR"
+	WriteRegStr HKLM "${UninstKey}" "Publisher" "Ulf Haueisen"
+	WriteRegStr HKLM "${UninstKey}" "URLInfoAbout" "mailto:ulf@paxon.app"
+	WriteRegStr HKLM "${UninstKey}" "URLUpdateInfo" "https://www.paxon.app/"
+	WriteRegStr HKLM "${UninstKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+	WriteRegStr HKLM "${UninstKey}" "InstallLocation" "$INSTDIR"
+	WriteRegStr HKLM "${UninstKey}" "Version" "${Version}"
+	WriteRegDWORD HKLM "${UninstKey}" "NoModify" 1
+	WriteRegDWORD HKLM "${UninstKey}" "NoRepair" 1
+	WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+SectionEnd
+
+
+Function .onInit
+
+	${IfNot} ${RunningX64}
+		MessageBox MB_OK|MB_ICONSTOP "$(NEEDS64BIT)"
+		Abort
+	${EndIf}
+	SetRegView 64
+
+	!insertmacro MUI_LANGDLL_DISPLAY
+
+	UserInfo::GetAccountType
+	Pop $R0
+	${If} $R0 != "Admin"
+		MessageBox MB_OK|MB_ICONEXCLAMATION "$(MUSTBEADMIN)"
+		Abort
+	${EndIf}
+
+	; Update: the folder and the choices of the previous installation
+	ReadRegStr $R0 HKLM "${UninstKey}" "SetupPath"
+	${If} $R0 != ""
+		StrCpy $INSTDIR $R0
+	${EndIf}
+	ReadRegStr $DesktopIcon HKLM "${UninstKey}" "SetupDesktopIcon"
+	${If} $DesktopIcon == ""
+		StrCpy $DesktopIcon 1
+	${EndIf}
+	ReadRegStr $Filetypes HKLM "${UninstKey}" "SetupRegisterFiletypes"
+	${If} $Filetypes == ""
+		StrCpy $Filetypes 1
+	${EndIf}
+
+FunctionEnd
+
+
+Function DirectoryLeave
+	Call CheckRunning
+FunctionEnd
+
+
+Function OptionsPage
+
+	!insertmacro MUI_HEADER_TEXT "$(IOTITLE2)" "$(IOTITLE3)"
+	nsDialogs::Create 1018
+	Pop $0
+	${If} $0 == error
+		Abort
+	${EndIf}
+	${NSD_CreateLabel} 0 0 100% 20u "$(FIELD1)"
+	Pop $0
+	${NSD_CreateCheckbox} 0 24u 100% 10u "$(FIELD2)"
+	Pop $DesktopCheck
+	${If} $DesktopIcon == 1
+		${NSD_Check} $DesktopCheck
+	${EndIf}
+	${NSD_CreateCheckbox} 0 38u 100% 10u "$(FIELD3)"
+	Pop $FiletypesCheck
+	${If} $Filetypes == 1
+		${NSD_Check} $FiletypesCheck
+	${EndIf}
+	nsDialogs::Show
+
+FunctionEnd
+
+
+Function OptionsLeave
+	${NSD_GetState} $DesktopCheck $DesktopIcon
+	${NSD_GetState} $FiletypesCheck $Filetypes
+FunctionEnd
+
+
+Function RunPaxon
+	Exec '"$WINDIR\explorer.exe" "$INSTDIR\paxon.exe"'
+FunctionEnd
+
+
+;------------------------------------------------------------------------------
+; Uninstaller
+;------------------------------------------------------------------------------
+
+Section "Uninstall"
+
+	SetShellVarContext all
+
+	Delete "$INSTDIR\paxon.exe"
+	Delete "$INSTDIR\paxon-flexnet.exe"
+	Delete "$INSTDIR\README.txt"
+	Delete "$INSTDIR\LICENSE.md"
+	Delete "$INSTDIR\Uninstall.exe"
+	RMDir "$INSTDIR"
+
+	ReadRegStr $R0 HKLM "${UninstKey}" "SetupStartMenu"
+	${If} $R0 != ""
+		Delete "$SMPROGRAMS\$R0\${ShortcutName}.lnk"
+		RMDir "$SMPROGRAMS\$R0"
+	${EndIf}
+	Delete "$DESKTOP\${ShortcutName}.lnk"
+
+	!insertmacro DeleteFileAssociation ".pxd" "${ProgID}.Database"
+	!insertmacro DeleteFileAssociation ".pxf" "${ProgID}.IncompleteFile"
+	!insertmacro DeleteFileAssociation ".pxi" "${ProgID}.IndexFile"
+	!insertmacro DeleteFileAssociation ".pxs" "${ProgID}.SoundScheme"
+	!insertmacro NotifyAssociations
+
+	; Settings, station database, sounds: %APPDATA%\Paxon of the user running the uninstaller
+	; (with elevation by another account that account's). The earlier Paxon's data in
+	; %APPDATA%\Ulf Haueisen\Paxon and its registry branch stay.
+	SetShellVarContext current
+	RMDir /r "$APPDATA\Paxon\Incomplete Files"
+	${If} $Complete == 1
+		RMDir /r "$APPDATA\Paxon"
+	${EndIf}
+
+	; the App Paths entry the program writes at each start, unless another Paxon (the earlier
+	; one) has taken it over since
+	ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\paxon.exe" ""
+	${If} $0 == "$INSTDIR\paxon.exe"
+		DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\paxon.exe"
+	${EndIf}
+	DeleteRegKey HKLM "${UninstKey}"
+
+SectionEnd
+
+
+Function un.onInit
+
+	SetRegView 64
+	!insertmacro MUI_UNGETLANGUAGE
+
+	UserInfo::GetAccountType
+	Pop $R0
+	${If} $R0 != "Admin"
+		MessageBox MB_OK|MB_ICONEXCLAMATION "$(un.MUSTBEADMIN)"
+		Abort
+	${EndIf}
+	Call un.CheckRunning
+	StrCpy $Complete 0
+
+FunctionEnd
+
+
+Function un.ModePage
+
+	!insertmacro MUI_HEADER_TEXT "$(un.IOTITLE2)" "$(un.IOTITLE3)"
+	nsDialogs::Create 1018
+	Pop $0
+	${If} $0 == error
+		Abort
+	${EndIf}
+	${NSD_CreateLabel} 0 0 100% 16u "$(un.FIELD1)"
+	Pop $0
+	${NSD_CreateRadioButton} 0 24u 100% 12u "$(un.FIELD2)"
+	Pop $0
+	${NSD_AddStyle} $0 ${WS_GROUP}
+	${NSD_CreateLabel} 12u 36u -12u 27u "$(un.FIELD4)"
+	Pop $1
+	${NSD_CreateRadioButton} 0 64u 100% 12u "$(un.FIELD3)"
+	Pop $CompleteRadio
+	${NSD_CreateLabel} 12u 76u -12u 27u "$(un.FIELD5)"
+	Pop $1
+	${If} $Complete == 1
+		${NSD_Check} $CompleteRadio
+	${Else}
+		${NSD_Check} $0
+	${EndIf}
+	nsDialogs::Show
+
+FunctionEnd
+
+
+Function un.ModeLeave
+	${NSD_GetState} $CompleteRadio $Complete
+FunctionEnd

@@ -1,0 +1,515 @@
+# Builds the release packages for Windows (installer and zip), macOS (universal zip and disk
+# image) and Linux (.tar.gz, .deb, Arch package, AppImage, Flatpak, Snap) with the scripts in
+# packaging/.
+#
+# Pushing a tag `vVERSION.BUILD` (crates/paxon/src/version.rs, e.g. v4.0.4000) builds everything
+# and creates a draft GitHub release with the packages attached. Running the workflow by hand only
+# builds the packages and keeps them as workflow artifacts, to try packaging without a release.
+# Packages are signed when the secrets of the environment `release` are there; a release with
+# unsigned packages is marked as a pre-release and its notes say so.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      full: ${{ steps.version.outputs.full }}
+      display: ${{ steps.version.outputs.display }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        name: Read the product version
+        run: |
+          . packaging/version.sh
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$PAXON_RELEASE" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION.BUILD $PAXON_RELEASE in crates/paxon/src/version.rs"
+            exit 1
+          fi
+          # The Flatpak and the Snap take their version from the newest <release> there.
+          metainfo=packaging/linux/app.paxon.Paxon.metainfo.xml
+          if ! grep -m1 '<release ' "$metainfo" | grep -q "version=\"$PAXON_RELEASE\""; then
+            echo "::error::The first <release> in $metainfo is not $PAXON_RELEASE"
+            exit 1
+          fi
+          {
+            echo "release=$PAXON_RELEASE"
+            echo "full=$PAXON_FULL"
+            echo "display=$PAXON_DISPLAY"
+          } >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  # The builds start beside the checks instead of after them; `publish` waits for both.
+  build-windows:
+    name: Package (Windows x64)
+    needs: [version]
+    runs-on: windows-latest
+    # Holds the Certum code-signing secrets: CERTUM_EMAIL, the SimplySign account, and
+    # CERTUM_OTPAUTH, the otpauth://totp/… line of the SimplySign activation QR code, which gives
+    # the codes of the phone app. The variable CERTUM_THUMBPRINT pins the certificate.
+    environment: release
+    outputs:
+      signed: ${{ env.SIGN }}
+    env:
+      FULL: ${{ needs.version.outputs.full }}
+      # Whether the secrets are there; the secrets themselves reach only the login step, not the
+      # build scripts of the dependencies.
+      SIGN: ${{ secrets.CERTUM_EMAIL != '' && secrets.CERTUM_OTPAUTH != '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+
+      # paxon.exe (x64) and the FlexNet helper paxon-flexnet.exe (i686, for the 32-bit
+      # flxapi32.dll), where packaging/windows/build.ps1 looks for them.
+      - name: Build
+        run: |
+          cargo build --release --locked -p paxon
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Install NSIS
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      # Installs SimplySign Desktop (pinned, its hash and publisher checked), logs in with a code
+      # computed from CERTUM_OTPAUTH and waits until the certificate is in CurrentUser\My. Sets
+      # CODESIGN_THUMBPRINT and CODESIGN_SIGNTOOL. The action gets the secrets: read its scripts
+      # before moving the pin to a newer commit (as Dependabot proposes).
+      - name: Log in to Certum SimplySign
+        if: env.SIGN == 'true'
+        uses: TIANLI0/codesign@4d4b0a2902185764953a35ccf754f31e7179cbfb # main, 2026-11-17
+        with:
+          email: ${{ secrets.CERTUM_EMAIL }}
+          otpauth: ${{ secrets.CERTUM_OTPAUTH }}
+          thumbprint: ${{ vars.CERTUM_THUMBPRINT }}
+
+      # build.ps1 signs paxon.exe and paxon-flexnet.exe before packing them, and has NSIS sign
+      # the uninstaller and the setup (packaging/windows/sign.ps1).
+      - name: Package for Windows
+        run: |
+          if ($env:SIGN -eq 'true') {
+            $env:SIGN_THUMBPRINT = $env:CODESIGN_THUMBPRINT
+            $env:SIGNTOOL = $env:CODESIGN_SIGNTOOL
+          }
+          packaging/windows/build.ps1 -NoBuild
+
+      # Ends the SimplySign session, also when a step before failed.
+      - name: Log out of Certum SimplySign
+        if: always() && env.SIGN == 'true'
+        uses: TIANLI0/codesign/logout@4d4b0a2902185764953a35ccf754f31e7179cbfb # main, 2026-11-17
+
+      # The files in the zip and in the installer; the packaged program runs.
+      - name: Check the packages
+        run: |
+          $setup = "out\Paxon-$env:FULL-windows-x64-setup.exe"
+          $zip = "out\Paxon-$env:FULL-windows-x64.zip"
+          foreach ($package in $setup, $zip) {
+            $list = (& 7z l -slt $package) -join "`n"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md') {
+              if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
+            }
+          }
+          # paxon.exe is a GUI program, which PowerShell's & would not wait for.
+          $exe = (Resolve-Path out\stage\windows\Paxon\paxon.exe).Path
+          $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
+            -ArgumentList '--render', 'main', '--out', "$PWD\out\package-main.png"
+          if ($p.ExitCode) { throw "paxon.exe --render failed with exit code $($p.ExitCode)" }
+          if (-not (Test-Path out\package-main.png)) { throw 'paxon.exe rendered no image' }
+
+      # Installs silently (as administrator, which the runner is), checks the files, the
+      # signatures, the uninstall entry and a file type, and uninstalls again.
+      - name: Try the Windows installer
+        run: |
+          $setup = "out\Paxon-$env:FULL-windows-x64-setup.exe"
+          Start-Process $setup -Wait -ArgumentList '/S'
+          $dir = "$env:ProgramFiles\Paxon"
+          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
+            if (-not (Test-Path "$dir\$f")) { throw "$f is not in $dir" }
+          }
+          if ($env:SIGN -eq 'true') {
+            foreach ($file in $setup, "$dir\paxon.exe", "$dir\paxon-flexnet.exe", "$dir\Uninstall.exe",
+                'out\stage\windows\Paxon\paxon.exe') {
+              $signature = Get-AuthenticodeSignature $file
+              if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+                throw "$file is not signed with a timestamp: $($signature.Status)"
+              }
+            }
+          }
+          $uninstall = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Paxon64'
+          $version = (Get-Item $uninstall).GetValue('DisplayVersion')
+          if ($version -ne $env:FULL) { throw "Uninstall entry has version $version" }
+          if ((Get-Item 'Registry::HKEY_CLASSES_ROOT\.pxd').GetValue('') -ne 'Paxon64.Database') {
+            throw '.pxd is not associated'
+          }
+          $p = Start-Process "$dir\paxon.exe" -Wait -PassThru -NoNewWindow -ArgumentList '--version'
+          if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
+          # The uninstaller runs from a copy and returns at once; wait for it to finish.
+          Start-Process "$dir\Uninstall.exe" -Wait -ArgumentList '/S'
+          for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
+          if (Test-Path $dir) { throw "Uninstalling left $dir behind" }
+          if (Test-Path $uninstall) { throw 'Uninstalling left the uninstall entry behind' }
+          if (Test-Path 'Registry::HKEY_CLASSES_ROOT\Paxon64.Database') {
+            throw 'Uninstalling left the file type behind'
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Windows
+          path: |
+            out/*-setup.exe
+            out/*.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Package (macOS universal)
+    needs: [version]
+    runs-on: macos-latest
+    # Holds the Apple secrets: MACOS_CERTIFICATE, the Developer ID Application certificate with
+    # its key as a base64 .p12, and MACOS_CERTIFICATE_PASSWORD; APPLE_API_KEY (the text of the
+    # .p8 file), APPLE_API_KEY_ID and APPLE_API_ISSUER, an App Store Connect API key for the
+    # notarization.
+    environment: release
+    outputs:
+      signed: ${{ env.SIGN }}
+    env:
+      FULL: ${{ needs.version.outputs.full }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # See `build-windows`.
+      SIGN: >-
+        ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != ''
+        && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_ID != ''
+        && secrets.APPLE_API_ISSUER != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      # Both architectures; packaging/macos/build.sh joins them with lipo.
+      - name: Build
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p paxon --target "$target"
+          done
+
+      # Into a keychain of its own, which the runner throws away with the job.
+      - name: Import the Developer ID certificate
+        if: env.SIGN == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 16)
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Lets codesign use the key without asking.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" \
+            > /dev/null
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE holds no Developer ID Application certificate"
+            exit 1
+          fi
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_FILE=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # Signs Paxon.app (hardened runtime) and the disk image and has both notarized when
+      # MACOS_SIGN_IDENTITY and APPLE_API_KEY_FILE are set.
+      - name: Package for macOS
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: packaging/macos/build.sh --no-build --universal --dmg
+
+      - name: Check the packages
+        run: |
+          app="out/stage/macos/Paxon-$FULL-macos-universal/Paxon.app"
+          lipo -info "$app/Contents/MacOS/paxon"
+          # The hardened runtime must not keep the program from starting.
+          "$app/Contents/MacOS/paxon" --version
+          if [ "$SIGN" = true ]; then
+            spctl --assess --type execute --verbose=2 "$app"
+            spctl --assess --type open --context context:primary-signature --verbose=2 \
+              "out/Paxon-$FULL-macos-universal.dmg"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-macOS
+          path: |
+            out/*.zip
+            out/*.dmg
+          if-no-files-found: error
+
+  build-linux:
+    name: Package (Linux x64)
+    needs: [version]
+    # The oldest available Ubuntu keeps the glibc requirement low.
+    runs-on: ubuntu-22.04
+    env:
+      FULL: ${{ needs.version.outputs.full }}
+      APPIMAGETOOL_VERSION: 1.9.1
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      APPIMAGE_RUNTIME_VERSION: "20251108"
+      APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+      # appimagetool is an AppImage itself; the runner has no FUSE to mount it.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      # nfpm builds the Arch package, bsdtar (libarchive-tools) packs it again.
+      NFPM_VERSION: 2.47.0
+      NFPM_SHA256: 3f1cf344bd0b57373ca55636a78c08b0491f7293d609a456a9ac3b0b150fda97
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No fonts-wine: Ubuntu 22.04 has Wine 6's Tahoma, so packaging/linux/wine-tahoma.sh
+      # fetches the one of its pinned Wine tag instead.
+      - name: Install the build and packaging tools
+        run: |
+          curl -sSfL -o nfpm.deb \
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_amd64.deb"
+          echo "$NFPM_SHA256  nfpm.deb" | sha256sum -c
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev dpkg-dev libarchive-tools zstd ./nfpm.deb
+          curl -sSfL -o appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage"
+          echo "$APPIMAGETOOL_SHA256  appimagetool" | sha256sum -c
+          sudo install -m755 appimagetool /usr/local/bin/appimagetool
+          curl -sSfL -o "$RUNNER_TEMP/appimage-runtime" \
+            "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-x86_64"
+          echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/appimage-runtime" | sha256sum -c
+          echo "APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+
+      - name: Build
+        run: cargo build --release --locked -p paxon --features services/audio
+
+      - name: Package for Linux
+        run: packaging/linux/build.sh --no-build --appimage --arch
+
+      # The .deb installs with its dependencies; each package's program runs.
+      - name: Check the packages
+        run: |
+          dpkg-deb -I out/paxon_*.deb
+          sudo apt-get install -y ./out/paxon_*.deb
+          /usr/bin/paxon --version
+          "out/Paxon-$FULL-x86_64.AppImage" --version
+          tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$FULL-linux-x86_64.tar.gz"
+          "$RUNNER_TEMP/Paxon-$FULL-linux-x86_64/paxon" --render main --out out/package-main.png
+          test -s out/package-main.png
+
+      # pacman takes the Arch package with its dependencies, and the program starts.
+      - name: Try the Arch package
+        run: |
+          docker run --rm -v "$PWD/out:/out:ro" archlinux:base bash -euc "
+            pacman -Syu --noconfirm
+            pacman -U --noconfirm /out/paxon-*-x86_64.pkg.tar.zst
+            pacman -Qi paxon
+            paxon --version
+            test -f /usr/share/paxon/fonts/tahoma.ttf
+            test -f /usr/share/licenses/paxon/LICENSE.md
+            if ldd /usr/bin/paxon | grep 'not found'; then exit 1; fi
+          "
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Linux
+          path: |
+            out/*.tar.gz
+            out/*.deb
+            out/*.AppImage
+            out/*.pkg.tar.zst
+          if-no-files-found: error
+
+  # The Flatpak takes the program and the fonts from the Linux package's tar.gz, so it runs the
+  # same build.
+  build-flatpak:
+    name: Package (Linux Flatpak)
+    needs: [version, build-linux]
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    env:
+      FULL: ${{ needs.version.outputs.full }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-Linux
+          path: out/linux
+
+      # Where packaging/linux/flatpak/app.paxon.Paxon.yml looks for it.
+      - name: Unpack the Linux build
+        run: |
+          mkdir -p out/flatpak
+          tar -C out/flatpak --strip-components=1 -xzf "out/linux/Paxon-$FULL-linux-x86_64.tar.gz"
+
+      - name: Package Flatpak
+        run: |
+          flatpak-builder --disable-rofiles-fuse --force-clean --repo=repo build \
+            packaging/linux/flatpak/app.paxon.Paxon.yml
+          # The runtime repository lets `flatpak install` fetch the runtime from Flathub.
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "out/Paxon-$FULL-x86_64.flatpak" app.paxon.Paxon
+
+      # The bundle installs and the program starts in the sandbox; the log shows which of the
+      # programs Paxon calls the runtime has.
+      - name: Try the Flatpak
+        run: |
+          flatpak install --user --noninteractive -y "out/Paxon-$FULL-x86_64.flatpak"
+          flatpak run app.paxon.Paxon --version
+          flatpak run --command=sh app.paxon.Paxon -c \
+            'for p in gpg lp xdg-open zenity; do echo "$p: $(command -v "$p" || echo missing)"; done'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Flatpak
+          path: out/*.flatpak
+          if-no-files-found: error
+
+  # The Snap, like the Flatpak, from the Linux package's tar.gz.
+  build-snap:
+    name: Package (Linux Snap)
+    needs: [version, build-linux]
+    runs-on: ubuntu-24.04
+    env:
+      FULL: ${{ needs.version.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-Linux
+          path: out/linux
+
+      # snapcraft builds in a container that sees only its project folder.
+      - name: Put the program into the snap project
+        run: |
+          pkg=$RUNNER_TEMP/paxon
+          mkdir -p "$pkg"
+          tar -C "$pkg" --strip-components=1 -xzf "out/linux/Paxon-$FULL-linux-x86_64.tar.gz"
+          root=packaging/linux/snap-root
+          install -Dm755 "$pkg/paxon" "$root/usr/bin/paxon"
+          # found by the program as ../share/paxon/fonts next to usr/bin/paxon
+          mkdir -p "$root/usr/share/paxon"
+          cp -r "$pkg/fonts" "$root/usr/share/paxon/fonts"
+          mkdir -p "$root/usr/share/applications"
+          sed 's/^Icon=.*/Icon=app.paxon.Paxon/' "$pkg/paxon.desktop" \
+            > "$root/usr/share/applications/app.paxon.Paxon.desktop"
+          for s in 16 32 64 128 256 512; do
+            install -Dm644 "$pkg/icons/paxon-$s.png" \
+              "$root/usr/share/icons/hicolor/${s}x$s/apps/app.paxon.Paxon.png"
+          done
+          install -Dm644 packaging/linux/app.paxon.Paxon.metainfo.xml -t "$root/usr/share/metainfo"
+          install -Dm644 "$pkg/README.txt" "$pkg/LICENSE.md" -t "$root/usr/share/doc/paxon"
+          install -Dm644 packaging/linux/snap/asound.conf -t "$root/etc"
+
+      - name: Install snapcraft
+        run: sudo snap install --classic snapcraft
+
+      # Right on the runner instead of in an LXD container: the runner is Ubuntu 24.04 like
+      # the snap's base core24, and it is thrown away afterwards.
+      - name: Build the snap
+        working-directory: packaging/linux
+        run: sudo snapcraft --destructive-mode
+
+      # Installs it as a local snap (not from the store) and starts the program.
+      - name: Try the snap
+        run: |
+          sudo snap install --dangerous packaging/linux/paxon_*.snap
+          snap connections paxon
+          paxon --version
+          mkdir -p out
+          mv packaging/linux/paxon_*.snap "out/Paxon-$FULL-x86_64.snap"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Snap
+          path: out/*.snap
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [version, checks, build-windows, build-macos, build-linux, build-flatpak, build-snap]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE: ${{ needs.version.outputs.release }}
+      DISPLAY_VERSION: ${{ needs.version.outputs.display }}
+      WINDOWS_SIGNED: ${{ needs.build-windows.outputs.signed }}
+      MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      # The notes keep the blocks `<!-- if KEY -->` … `<!-- end KEY -->` whose KEY holds and drop
+      # the others, then the marker lines; unsigned packages make a pre-release.
+      - name: Create the draft release
+        run: |
+          keys=()
+          prerelease=()
+          if [ "$WINDOWS_SIGNED" = true ]; then keys+=(windows-signed); else keys+=(windows-unsigned); fi
+          if [ "$MACOS_SIGNED" = true ]; then keys+=(macos-signed); else keys+=(macos-unsigned); fi
+          if [ "$WINDOWS_SIGNED" != true ] || [ "$MACOS_SIGNED" != true ]; then
+            keys+=(unsigned)
+            prerelease=(--prerelease)
+          fi
+          awk -v keep=" ${keys[*]} " '
+            /^<!-- if [a-z-]+ -->$/ { skip = index(keep, " " $3 " ") == 0; next }
+            /^<!-- end [a-z-]+ -->$/ { skip = 0; next }
+            !skip
+          ' packaging/release-notes.md | sed "s/@VERSION@/$DISPLAY_VERSION/g" > release-notes.md
+          cat release-notes.md
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${prerelease[@]}" \
+            --title "Paxon NT $RELEASE" \
+            --notes-file ../release-notes.md --generate-notes \
+            *

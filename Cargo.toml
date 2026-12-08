@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/stationdb", "crates/paxon"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Ulf Haueisen"]
+
+[workspace.dependencies]
+widgets = { path = "crates/widgets" }
+i18n = { path = "crates/i18n" }
+encoding_rs = "0.8"
+# Dates and times (local time zone from the system; on Windows a bundled time zone database).
+jiff = "1.1"
+png = "0.18"
+skrifa = "0.50"
+tiny-skia = "0.12"
+winit = "0.30"
+softbuffer = "0.4"
+# Xlib loaded at run time (the bell, dialogs transient for their owner); winit uses it too.
+x11-dl = "2.21"

@@ -1,0 +1,430 @@
+//! Context menus (`PopupMenu`, the Windows edit menu, menus the program builds) and IME
+//! compositions on a small form built here.
+
+use widgets::edit::MemoryClipboard;
+use widgets::input::{Event, Key, Mods, MouseButton};
+use widgets::inputline::InputLine;
+use widgets::interact::{Interaction, find_path, origin};
+use widgets::{Control, Fonts, Rect};
+
+const NONE: Mods = Mods { shift: false, ctrl: false, alt: false };
+const SHIFT: Mods = Mods { shift: true, ctrl: false, alt: false };
+
+fn form(fonts: &widgets::Fonts) -> widgets::Control {
+    use widgets::widget::*;
+    use widgets::{Control, Rect};
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 400, 300));
+    form.child(
+        "E",
+        Kind::Edit(Edit { text: "hallo".into(), word_wrap: false, ..Default::default() }),
+        Rect::new(10, 10, 120, 21),
+        |c| {
+            c.tab_order = Some(0);
+        },
+    );
+    form.child("P", Kind::Panel(Panel::default()), Rect::new(10, 50, 380, 240), |c| {
+        c.tab_order = Some(1);
+        c.popup_menu = Some("panel_menu".into());
+        c.menus = vec![PopupMenu {
+            name: "panel_menu".into(),
+            items: vec![
+                MenuItem { name: "one".into(), caption: "&Eins".into(), ..Default::default() },
+                MenuItem {
+                    name: "separator".into(),
+                    caption: "-".into(),
+                    separator: true,
+                    ..Default::default()
+                },
+                MenuItem {
+                    name: "two".into(),
+                    caption: "&Zwei".into(),
+                    submenu: Some(vec![MenuItem {
+                        name: "two_sub".into(),
+                        caption: "&Unter".into(),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                },
+                MenuItem {
+                    name: "three".into(),
+                    caption: "&Drei".into(),
+                    enabled: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }];
+        c.child(
+            "E2",
+            Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+            Rect::new(10, 10, 120, 21),
+            |c| {
+                c.tab_order = Some(0);
+                c.popup_menu = Some("panel_menu".into());
+            },
+        );
+        c.child("IL", Kind::InputLine, Rect::new(10, 40, 200, 60), |c| {
+            c.tab_order = Some(1);
+        });
+    });
+    form.layout(fonts);
+    form
+}
+
+fn setup() -> (Control, Fonts, Interaction) {
+    let fonts = Fonts::new(None, &[]);
+    let mut form = form(&fonts);
+    form.find_mut("IL").unwrap().input = Some(InputLine::new());
+    let mut ia = Interaction::new(&mut form, &fonts);
+    ia.set_clipboard(MemoryClipboard(Some("xy".into())));
+    (form, fonts, ia)
+}
+
+fn right_click(
+    ia: &mut Interaction,
+    form: &mut Control,
+    fonts: &Fonts,
+    (x, y): (i32, i32),
+) -> Vec<Event> {
+    let mut events = ia.mouse_down(form, fonts, x, y, MouseButton::Right, NONE);
+    events.extend(ia.mouse_up(form, fonts, x, y, MouseButton::Right, NONE));
+    events
+}
+
+fn rect_of(form: &Control, name: &str) -> Rect {
+    let (x, y) = origin(form, &find_path(form, name).unwrap());
+    let c = form.find(name).unwrap();
+    Rect::new(x, y, c.rect.w, c.rect.h)
+}
+
+fn text(form: &Control, name: &str) -> String {
+    match &form.find(name).unwrap().kind {
+        widgets::widget::Kind::Edit(e) => e.text.clone(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn popup_menu_opens_on_right_click_and_reports_clicks() {
+    let (mut form, fonts, mut ia) = setup();
+    let closed = form.render_with(&fonts, &ia.menus, &ia.hint);
+    // a right click on the panel shows its popup menu one pixel up and left of the mouse
+    assert!(right_click(&mut ia, &mut form, &fonts, (300, 200)).is_empty());
+    assert!(ia.menus.is_active() && ia.menus.is_popup());
+    let r = ia.menus.popup_rects()[0];
+    assert_eq!((r.x, r.y), (299, 199));
+    assert_eq!(ia.context_point(), (300, 200));
+    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() != closed.pixels());
+    // Down selects the first entry, Down again skips the separator; Right opens the submenu,
+    // Enter chooses its entry
+    ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
+    ia.key_down(&mut form, &fonts, Key::Right, NONE);
+    assert_eq!(ia.menus.popup_selection(), [Some(2), Some(0)]);
+    assert_eq!(
+        ia.key_down(&mut form, &fonts, Key::Enter, NONE),
+        vec![Event::Click("two_sub".into())]
+    );
+    assert!(!ia.menus.is_active());
+    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() == closed.pixels());
+    // the mouse: a click on the first entry
+    right_click(&mut ia, &mut form, &fonts, (300, 100));
+    let r = ia.menus.popup_rects()[0];
+    let (x, y) = (r.x + 30, r.y + 8);
+    ia.mouse_move(&mut form, &fonts, x, y);
+    assert_eq!(ia.menus.popup_selection(), [Some(0)]);
+    let mut events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    events.extend(ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE));
+    assert_eq!(events, vec![Event::Click("one".into())]);
+    // a disabled entry does nothing; Escape closes
+    right_click(&mut ia, &mut form, &fonts, (300, 100));
+    assert!(ia.text(&mut form, &fonts, "d").is_empty());
+    assert!(ia.menus.is_active());
+    ia.key_down(&mut form, &fonts, Key::Escape, NONE);
+    assert!(!ia.menus.is_active());
+}
+
+#[test]
+fn popup_flips_at_the_form_bounds() {
+    let (mut form, fonts, mut ia) = setup();
+    // outside the panel the form has no menu
+    right_click(&mut ia, &mut form, &fonts, (395, 295));
+    assert!(!ia.menus.is_active());
+    right_click(&mut ia, &mut form, &fonts, (385, 285));
+    let r = ia.menus.popup_rects()[0];
+    // to the left of and above the mouse, inside the form
+    assert_eq!((r.right(), r.bottom()), (385, 286));
+    assert!(r.x >= 0 && r.y >= 0);
+}
+
+#[test]
+fn shift_f10_and_the_menu_key_open_at_the_control() {
+    let (mut form, fonts, mut ia) = setup();
+    assert!(ia.set_focus(&mut form, "E2"));
+    ia.key_down(&mut form, &fonts, Key::F(10), SHIFT);
+    assert!(ia.menus.is_popup());
+    let e = rect_of(&form, "E2");
+    let r = ia.menus.popup_rects()[0];
+    assert_eq!((r.x, r.y), (e.x - 1, e.y - 1));
+    // opened by keyboard: nothing selected yet, letters are access keys
+    assert_eq!(ia.menus.popup_selection(), [None]);
+    assert_eq!(ia.text(&mut form, &fonts, "e"), vec![Event::Click("one".into())]);
+    ia.key_down(&mut form, &fonts, Key::Apps, NONE);
+    assert!(ia.menus.is_popup());
+}
+
+#[test]
+fn input_line_reports_context_popup_and_the_program_opens_a_menu() {
+    let (mut form, fonts, mut ia) = setup();
+    let il = rect_of(&form, "IL");
+    let at = (il.x + 20, il.y + 10);
+    assert_eq!(right_click(&mut ia, &mut form, &fonts, at), vec![Event::ContextPopup("IL".into())]);
+    assert!(!ia.menus.is_active());
+    assert_eq!(ia.context_point(), at);
+    // from the keyboard at its top left corner
+    assert!(ia.set_focus(&mut form, "IL"));
+    assert_eq!(
+        ia.key_down(&mut form, &fonts, Key::Apps, NONE),
+        vec![Event::ContextPopup("IL".into())]
+    );
+    assert_eq!(ia.context_point(), (il.x, il.y));
+    // the program answers with a menu built at run time (as Paxon's channel does)
+    use widgets::widget::{MenuItem, PopupMenu};
+    let item = |name: &str, caption: &str| MenuItem {
+        name: name.into(),
+        caption: caption.into(),
+        ..MenuItem::default()
+    };
+    let menu = PopupMenu {
+        name: "menu".into(),
+        images: None,
+        items: vec![
+            item("A", "&Kopieren"),
+            MenuItem { name: "S".into(), separator: true, ..MenuItem::default() },
+            item("B", "E&infuegen"),
+        ],
+    };
+    assert!(ia.popup_menu(&mut form, &fonts, menu, at.0, at.1));
+    assert_eq!(ia.text(&mut form, &fonts, "i"), vec![Event::Click("B".into())]);
+    // and by name
+    assert!(ia.popup(&mut form, &fonts, "panel_menu", at.0, at.1));
+    assert!(!ia.popup(&mut form, &fonts, "panel_menu", at.0, at.1), "not while a menu is open");
+    ia.key_down(&mut form, &fonts, Key::Escape, NONE);
+    assert!(!ia.popup(&mut form, &fonts, "Nothing", 0, 0));
+}
+
+#[test]
+fn edits_without_popup_menu_show_the_windows_edit_menu() {
+    let (mut form, fonts, mut ia) = setup();
+    assert!(ia.set_focus(&mut form, "E2"));
+    // a right click focuses the edit and opens its menu; the item clicks run on the edit
+    let e = rect_of(&form, "E");
+    assert!(right_click(&mut ia, &mut form, &fonts, (e.x + 5, e.y + 5)).is_empty());
+    assert_eq!(ia.focused_name(&form), Some("E"));
+    assert!(ia.menus.is_popup());
+    assert_eq!(ia.menus.popup_rects()[0].x, e.x + 4);
+    // "Alles markieren"
+    assert!(ia.text(&mut form, &fonts, "m").is_empty());
+    assert!(!ia.menus.is_active());
+    assert_eq!(form.find("E").unwrap().ui.edit.selection(), (0, 5));
+    // "Ausschneiden" by the mouse
+    right_click(&mut ia, &mut form, &fonts, (e.x + 5, e.y + 5));
+    ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Enter, NONE), vec![Event::Change("E".into())]);
+    assert_eq!(text(&form, "E"), "");
+    // "Einfügen" from the keyboard (menu in the edit's centre), then "Rückgängig"
+    ia.key_down(&mut form, &fonts, Key::Apps, NONE);
+    let r = ia.menus.popup_rects()[0];
+    assert_eq!((r.x, r.y), (e.x + e.w / 2 - 1, e.y + e.h / 2 - 1));
+    assert_eq!(ia.text(&mut form, &fonts, "i"), vec![Event::Change("E".into())]);
+    assert_eq!(text(&form, "E"), "hallo");
+    ia.key_down(&mut form, &fonts, Key::Apps, NONE);
+    assert_eq!(ia.text(&mut form, &fonts, "r"), vec![Event::Change("E".into())]);
+    assert_eq!(text(&form, "E"), "");
+}
+
+#[test]
+fn edit_menu_entries_follow_the_state() {
+    use widgets::edit::{EditState, MenuCommand, Options, context_menu};
+    use widgets::widget::PopupMenu;
+    let caption = |o: &PopupMenu, i: usize| {
+        let item = &o.items[i];
+        if item.separator { "-".to_string() } else { item.caption.clone() }
+    };
+    let enabled = |o: &PopupMenu| {
+        o.items.iter().filter(|c| !c.separator).map(|c| c.enabled).collect::<Vec<_>>()
+    };
+    let mut st = EditState::default();
+    let opts = Options::single_line();
+    let m = context_menu("abc", &st, &opts, true);
+    let captions: Vec<String> = (0..m.items.len()).map(|i| caption(&m, i)).collect();
+    assert_eq!(
+        captions,
+        [
+            "&Rückgängig",
+            "-",
+            "&Ausschneiden",
+            "&Kopieren",
+            "E&infügen",
+            "&Löschen",
+            "-",
+            "Alles &markieren"
+        ]
+    );
+    // nothing selected: Paste and Select All
+    assert_eq!(enabled(&m), [false, false, false, true, false, true]);
+    // all selected, empty clipboard: Cut, Copy, Delete
+    st.select_all("abc");
+    assert_eq!(
+        enabled(&context_menu("abc", &st, &opts, false)),
+        [false, true, true, false, true, false]
+    );
+    // password: no Cut or Copy; read only: only Copy and Select All
+    let pw = Options { password: Some('*'), ..Options::single_line() };
+    assert_eq!(
+        enabled(&context_menu("abc", &st, &pw, true)),
+        [false, false, false, true, true, false]
+    );
+    let ro = Options { read_only: true, ..Options::single_line() };
+    st.anchor = 1;
+    assert_eq!(
+        enabled(&context_menu("abc", &st, &ro, true)),
+        [false, false, true, false, false, true]
+    );
+    assert_eq!(MenuCommand::from_name(MenuCommand::Paste.name()), Some(MenuCommand::Paste));
+}
+
+#[test]
+fn ime_composition_is_shown_at_the_caret_but_not_committed() {
+    let (mut form, fonts, mut ia) = setup();
+    assert!(ia.set_focus(&mut form, "E"));
+    ia.key_down(&mut form, &fonts, Key::End, NONE);
+    let plain = form.render(&fonts);
+    let caret = ia.caret_rect(&form, &fonts).unwrap();
+    let e = rect_of(&form, "E");
+    assert!(
+        caret.x > e.x
+            && caret.right() < e.right()
+            && caret.y >= e.y
+            && caret.bottom() <= e.bottom()
+    );
+    // the composition shows, the text stays
+    assert!(ia.set_preedit(&mut form, "かな", Some(2)));
+    assert!(!ia.set_preedit(&mut form, "かな", Some(2)));
+    assert_eq!(text(&form, "E"), "hallo");
+    assert!(form.render(&fonts).pixels() != plain.pixels());
+    // the IME's window stays at the start of the composition
+    assert_eq!(ia.caret_rect(&form, &fonts), Some(caret));
+    // ending it (or committing) leaves the edit as before
+    assert!(ia.set_preedit(&mut form, "", None));
+    assert!(form.render(&fonts).pixels() == plain.pixels());
+    // a composition belongs to the focused control: moving the focus drops it
+    ia.set_preedit(&mut form, "x", None);
+    assert!(ia.set_focus(&mut form, "IL"));
+    assert!(form.find("E").unwrap().ui.edit.preedit.is_none());
+    // the input line shows it as well
+    let plain = form.render(&fonts);
+    assert!(ia.caret_rect(&form, &fonts).is_some());
+    assert!(ia.set_preedit(&mut form, "ab", Some(1)));
+    assert!(form.render(&fonts).pixels() != plain.pixels());
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "");
+}
+
+#[test]
+fn consoles_report_context_popup_and_copy_their_selection() {
+    use widgets::edit::MenuCommand;
+    let fonts = Fonts::new(None, &[]);
+    fn console_form(fonts: &widgets::Fonts) -> widgets::Control {
+        use widgets::widget::*;
+        use widgets::{Control, Rect};
+        let mut form =
+            Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 400, 300));
+        form.child("C", Kind::Console(Console::default()), Rect::new(10, 10, 300, 150), |c| {
+            c.tab_stop = Some(true);
+        });
+        form.child("IL", Kind::InputLine, Rect::new(10, 200, 200, 30), |_| {});
+        form.layout(fonts);
+        form
+    }
+    let mut form = console_form(&fonts);
+    form.find_mut("IL").unwrap().input = Some(InputLine::new());
+    let mut buf = widgets::console::Buffer::new(40, 10);
+    buf.write("Hallo Welt");
+    // the text is on the line of the caret
+    let rows = (0..10).filter(|&y| {
+        buf.select(0, y, 5, y);
+        buf.selected_text() == "Hallo"
+    });
+    let y = rows.last().expect("a line with the text");
+    buf.select(0, y, 5, y);
+    let selected = buf.selected_text();
+    form.find_mut("C").unwrap().console = Some(buf);
+    let mut ia = Interaction::new(&mut form, &fonts);
+    ia.set_clipboard(MemoryClipboard(None));
+    // the right button over the console: the program builds the menu
+    let c = rect_of(&form, "C");
+    let at = (c.x + 30, c.y + 20);
+    assert_eq!(right_click(&mut ia, &mut form, &fonts, at), vec![Event::ContextPopup("C".into())]);
+    assert_eq!(ia.context_point(), at);
+    // (a right click outside the selection unselects)
+    let b = form.find_mut("C").unwrap().console.as_mut().unwrap();
+    b.select(0, y, 5, y);
+    // its Copy puts the selection on the clipboard; the other commands do nothing there
+    ia.input_command(&mut form, &fonts, "C", MenuCommand::Paste);
+    ia.input_command(&mut form, &fonts, "C", MenuCommand::Copy);
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), selected);
+}
+
+#[test]
+fn edit_commands_on_an_input_line() {
+    use widgets::edit::MenuCommand;
+    let (mut form, fonts, mut ia) = setup();
+    // paste "xy" from the clipboard, select all, cut: the clipboard gets it back
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "xy");
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::SelectAll);
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::Cut);
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "");
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
+    ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "xyxy");
+    // not an input line: nothing happens
+    assert!(ia.input_command(&mut form, &fonts, "E", MenuCommand::Paste).is_empty());
+    assert_eq!(text(&form, "E"), "hallo");
+}
+
+#[test]
+fn text_dropped_on_an_input_line_goes_in() {
+    let (mut form, fonts, mut ia) = setup();
+    let r = rect_of(&form, "IL");
+    let path = find_path(&form, "IL").unwrap();
+    let events = ia.drop_text(&mut form, &fonts, &path, r.x + 2, r.y + 2, "73 de\r\nDL1");
+    assert!(events.contains(&Event::Change("IL".into())));
+    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "73 de\nDL1");
+    // not an input line: nothing happens
+    let edit = find_path(&form, "E").unwrap();
+    assert!(ia.drop_text(&mut form, &fonts, &edit, 0, 0, "x").is_empty());
+    assert_eq!(text(&form, "E"), "hallo");
+}
+
+#[test]
+fn text_dragged_over_an_input_line_shows_its_drop_caret() {
+    let (mut form, fonts, mut ia) = setup();
+    let r = rect_of(&form, "IL");
+    let path = find_path(&form, "IL").unwrap();
+    let caret = |form: &Control| form.find("IL").unwrap().input.as_ref().unwrap().drop_caret();
+    assert!(ia.drag_over_input(&mut form, &fonts, Some(&path), r.x + 2, r.y + 2));
+    assert_eq!(caret(&form), Some(0));
+    assert!(!ia.drag_over_input(&mut form, &fonts, Some(&path), r.x + 2, r.y + 2));
+    // over something else it goes away
+    assert!(ia.drag_over_input(&mut form, &fonts, None, 0, 0));
+    assert_eq!(caret(&form), None);
+    ia.drag_over_input(&mut form, &fonts, Some(&path), r.x + 2, r.y + 2);
+    assert!(ia.drag_leave_inputs(&mut form));
+    assert!(!ia.drag_leave_inputs(&mut form));
+    assert_eq!(caret(&form), None);
+}

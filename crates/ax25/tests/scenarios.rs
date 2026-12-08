@@ -1,0 +1,884 @@
+//! Two engines on a simulated channel with a virtual clock, delay and frame loss; single
+//! frames put into an engine directly. The UDP scenarios belong to the devices crate.
+
+use ax25::{
+    Callsign, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, State,
+    parse_path, via_to_string,
+};
+
+const CALL_A: &str = "DG1FAZ-1";
+const CALL_B: &str = "DB0TST";
+
+struct Side {
+    call: &'static str,
+    engine: Engine,
+    handle: u32,
+    /// Connected events and accepted incoming connects.
+    connected: u32,
+    incoming: u32,
+    disconnected: bool,
+    reason: Option<Reason>,
+    resets: u32,
+    rejects_fm: u32,
+    rejects_to: u32,
+    requests: u32,
+    received: Vec<u8>,
+    to_send: Vec<u8>,
+    send_pos: usize,
+    /// Frames the host takes per step.
+    room: i64,
+    accept: bool,
+    /// Frames sent.
+    sent: u32,
+}
+
+fn new_engine(call: &str, p: Params) -> Engine {
+    let mut e = Engine::new();
+    e.set_params(p);
+    e.set_own_calls(&[call]);
+    e
+}
+
+impl Side {
+    fn new(call: &'static str, p: Params) -> Side {
+        Side {
+            call,
+            engine: new_engine(call, p),
+            handle: 0,
+            connected: 0,
+            incoming: 0,
+            disconnected: false,
+            reason: None,
+            resets: 0,
+            rejects_fm: 0,
+            rejects_to: 0,
+            requests: 0,
+            received: Vec::new(),
+            to_send: Vec::new(),
+            send_pos: 0,
+            room: 1000,
+            accept: true,
+            sent: 0,
+        }
+    }
+
+    /// The program ends: a new engine without links, as after the next start.
+    fn restart(&mut self) {
+        self.engine = new_engine(self.call, test_params());
+    }
+
+    fn connect(&mut self, path: &str) {
+        self.handle = self.engine.connect(self.call, path).unwrap();
+    }
+
+    fn send(&mut self, data: &[u8]) {
+        self.to_send = data.to_vec();
+        self.send_pos = 0;
+    }
+
+    fn handle_events(&mut self) {
+        for e in self.engine.take_events() {
+            match e.kind {
+                EventKind::Incoming => {
+                    self.incoming += 1;
+                    if self.accept {
+                        self.handle = e.handle;
+                        self.engine.accept(e.handle);
+                        self.connected += 1;
+                    } else {
+                        self.engine.refuse(e.handle, true);
+                    }
+                }
+                EventKind::Connected => self.connected += 1,
+                EventKind::Disconnected(r) => {
+                    self.disconnected = true;
+                    self.reason = Some(r);
+                }
+                EventKind::LinkReset { .. } => self.resets += 1,
+                EventKind::FrameReject { remote: true, .. } => self.rejects_fm += 1,
+                EventKind::FrameReject { remote: false, .. } => self.rejects_to += 1,
+                EventKind::ConnectRequest => self.requests += 1,
+                EventKind::Data(d) => self.received.extend_from_slice(&d),
+                EventKind::Monitor { .. } => {}
+            }
+        }
+    }
+
+    fn feed(&mut self) {
+        if self.connected == 0 || self.disconnected || self.send_pos >= self.to_send.len() {
+            return;
+        }
+        let Some(info) = self.engine.link_info(self.handle) else { return };
+        let mut unack = info.unack;
+        while unack < 8 && self.send_pos < self.to_send.len() {
+            let end = (self.send_pos + 200).min(self.to_send.len());
+            self.engine.send_data(self.handle, &self.to_send[self.send_pos..end]);
+            self.send_pos += 200;
+            unack += 1;
+        }
+    }
+
+    fn info(&self) -> Option<ax25::LinkInfo> {
+        self.engine.link_info(self.handle)
+    }
+}
+
+struct Packet {
+    due: u64,
+    data: Vec<u8>,
+    to_b: bool,
+}
+
+struct Sim {
+    a: Side,
+    b: Side,
+    channel: Vec<Packet>,
+    now: u64,
+    /// Percent.
+    loss_ab: u32,
+    loss_ba: u32,
+    /// A's frame with this number from now on (0: the next) gets lost; -1: none.
+    drop_a: i32,
+    delay: u64,
+    /// A's program does not run: frames to A get lost.
+    a_down: bool,
+    rng: u64,
+}
+
+impl Sim {
+    fn new(loss_ab: u32, loss_ba: u32, p: Params) -> Sim {
+        Sim {
+            a: Side::new(CALL_A, p),
+            b: Side::new(CALL_B, p),
+            channel: Vec::new(),
+            now: 0,
+            loss_ab,
+            loss_ba,
+            drop_a: -1,
+            delay: 40,
+            a_down: false,
+            rng: 4711,
+        }
+    }
+
+    fn random(&mut self, n: u32) -> u32 {
+        // xorshift64*
+        self.rng ^= self.rng >> 12;
+        self.rng ^= self.rng << 25;
+        self.rng ^= self.rng >> 27;
+        ((self.rng.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 32) % n as u64) as u32
+    }
+
+    fn transmit(&mut self, from_a: bool) {
+        let frames = if from_a { self.a.engine.take_outbox() } else { self.b.engine.take_outbox() };
+        let loss = if from_a { self.loss_ab } else { self.loss_ba };
+        for f in frames {
+            if from_a {
+                self.a.sent += 1
+            } else {
+                self.b.sent += 1
+            }
+            if self.random(100) < loss {
+                continue;
+            }
+            if from_a && self.drop_a >= 0 {
+                self.drop_a -= 1;
+                if self.drop_a < 0 {
+                    continue;
+                }
+            }
+            self.channel.push(Packet { due: self.now + self.delay, data: f, to_b: from_a });
+        }
+    }
+
+    /// One step of 10 ms.
+    fn step(&mut self) {
+        self.now += 10;
+        self.a.engine.advance(10);
+        self.b.engine.advance(10);
+        let now = self.now;
+        let (due, rest): (Vec<Packet>, Vec<Packet>) =
+            self.channel.drain(..).partition(|p| p.due <= now);
+        self.channel = rest;
+        for p in due {
+            if p.to_b {
+                self.b.engine.input(&p.data);
+            } else if !self.a_down {
+                self.a.engine.input(&p.data);
+            }
+        }
+        self.a.handle_events();
+        self.b.handle_events();
+        self.a.feed();
+        self.b.feed();
+        for s in [&mut self.a, &mut self.b] {
+            if s.handle != 0 {
+                s.engine.set_host_room(s.handle, s.room);
+            }
+        }
+        self.a.engine.process();
+        self.b.engine.process();
+        self.a.handle_events();
+        self.b.handle_events();
+        self.transmit(true);
+        self.transmit(false);
+    }
+
+    fn run_until(&mut self, t: u64) {
+        while self.now < t {
+            self.step();
+        }
+    }
+}
+
+fn test_params() -> Params {
+    Params { max_frame: 4, irtt: 500, t2: 100, ..Params::default() }
+}
+
+fn make_data(size: usize, seed: usize) -> Vec<u8> {
+    (1..=size).map(|n| (32 + ((n * 7 + seed * 13 + n / 97) % 90)) as u8).collect()
+}
+
+fn transfer(loss_ab: u32, loss_ba: u32, size: usize, max_frame: u32, busy: bool) {
+    let p = Params { max_frame, ..test_params() };
+    let mut s = Sim::new(loss_ab, loss_ba, p);
+    s.a.send(&make_data(size, 1));
+    s.b.send(&make_data(size / 2, 2));
+    s.a.connect(CALL_B);
+    let mut disc_sent = false;
+    while s.now < 4 * 3600 * 1000 {
+        if busy {
+            // B's host takes nothing for 5 s of every 20 s
+            s.b.room = if (s.now / 5000) % 4 == 1 { 0 } else { 1000 };
+        }
+        s.step();
+        if !disc_sent && s.a.received == s.b.to_send && s.b.received == s.a.to_send {
+            disc_sent = true;
+            s.a.engine.disconnect(s.a.handle, false);
+        }
+        if s.a.disconnected && s.b.disconnected {
+            break;
+        }
+    }
+    eprintln!(
+        "{} s simulated, frames A {}, B {}, link resets {}/{}, FRMR {}/{}",
+        s.now / 1000,
+        s.a.sent,
+        s.b.sent,
+        s.a.resets,
+        s.b.resets,
+        s.a.rejects_to + s.a.rejects_fm,
+        s.b.rejects_to + s.b.rejects_fm
+    );
+    assert_eq!(s.a.connected, 1, "A connected once");
+    assert_eq!(s.b.incoming, 1, "B asked once");
+    assert!(s.b.received == s.a.to_send, "B received all {} bytes in order", s.a.to_send.len());
+    assert!(s.a.received == s.b.to_send, "A received all {} bytes in order", s.b.to_send.len());
+    assert!(disc_sent && s.a.disconnected && s.b.disconnected, "both disconnected");
+    if loss_ab + loss_ba == 0 {
+        assert_eq!(s.a.reason, Some(Reason::Normal));
+        assert_eq!(s.b.reason, Some(Reason::Normal));
+    }
+}
+
+#[test]
+fn frames_and_paths() {
+    let (d, v) = parse_path("db0abc-3 via dg1faz,DB0XYZ-15").unwrap();
+    assert_eq!(d.to_string(), "DB0ABC-3");
+    assert_eq!(v.len(), 2);
+    assert_eq!(via_to_string(&v, false), "DG1FAZ DB0XYZ-15");
+    assert!(parse_path("DB0ABC-16").is_none(), "SSID 16 refused");
+    assert!(parse_path("TOOLONG7").is_none(), "call too long refused");
+    assert!(parse_path("A 1 2 3 4 5 6 7 8").is_some());
+    assert!(parse_path("A 1 2 3 4 5 6 7 8 9").is_none(), "nine digipeaters refused");
+
+    let (_, mut via) = parse_path("CQ DB0AB DB0CD").unwrap();
+    via[0].repeated = true;
+    let f = Frame {
+        src: Callsign::parse("DG1FAZ-1").unwrap(),
+        dest: Callsign::parse("CQ").unwrap(),
+        via,
+        kind: FrameKind::UI,
+        ctl: 0x03,
+        cmd: true,
+        v2: true,
+        pid: PID_TEXT,
+        info: b"Test".to_vec(),
+        ..Frame::default()
+    };
+    let s = f.encode();
+    assert_eq!(s.len(), 7 * 4 + 2 + 4, "UI frame length");
+    let g = Frame::decode(&s).unwrap();
+    assert_eq!(g.kind, FrameKind::UI);
+    assert!(g.cmd);
+    assert_eq!(g.info, b"Test");
+    assert_eq!(g.via.len(), 2);
+    assert!(g.via[0].repeated && !g.via[1].repeated);
+    assert_eq!(via_to_string(&g.via, true), "DB0AB* DB0CD");
+    assert_eq!(g.src.to_string(), "DG1FAZ-1");
+    assert_eq!(g.dest.to_string(), "CQ");
+}
+
+#[test]
+fn transfer_without_loss_maxframe_4() {
+    transfer(0, 0, 100_000, 4, false);
+}
+
+#[test]
+fn transfer_with_10_percent_loss() {
+    transfer(10, 10, 100_000, 4, false);
+}
+
+#[test]
+fn transfer_with_30_percent_loss_maxframe_7() {
+    transfer(30, 30, 50_000, 7, false);
+}
+
+#[test]
+fn transfer_with_20_percent_loss_and_own_busy() {
+    transfer(20, 20, 100_000, 3, true);
+}
+
+#[test]
+fn transfer_without_loss_maxframe_1() {
+    transfer(0, 0, 20_000, 1, false);
+}
+
+#[test]
+fn link_failure() {
+    // B stops hearing A after the connect
+    let mut s = Sim::new(0, 0, Params { n2: 5, ..test_params() });
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    assert_eq!(s.a.connected, 1);
+    s.a.send(&make_data(1000, 3));
+    s.loss_ab = 100;
+    while s.now < 600_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert_eq!(s.a.reason, Some(Reason::LinkFailure));
+}
+
+#[test]
+fn connect_without_answer() {
+    let mut s = Sim::new(0, 100, Params { n2: 3, ..test_params() });
+    s.a.connect(CALL_B);
+    while s.now < 600_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert_eq!(s.a.reason, Some(Reason::LinkFailure));
+}
+
+#[test]
+fn connect_refused() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.accept = false;
+    s.a.connect(CALL_B);
+    while s.now < 10_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert_eq!(s.a.reason, Some(Reason::Busy), "A reports busy");
+    assert_eq!(s.b.incoming, 1, "B was asked");
+}
+
+#[test]
+fn connect_to_a_call_that_is_not_ours() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect("DB0XXX");
+    while s.now < 60_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert_eq!(s.a.reason, Some(Reason::LinkFailure), "no answer, link failure");
+    assert_eq!(s.b.incoming, 0, "B was not asked");
+}
+
+#[test]
+fn collision() {
+    // both stations connect at the same time
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.b.connect(CALL_A);
+    s.run_until(10_000);
+    assert_eq!((s.a.connected, s.b.connected), (1, 1), "both connected");
+    assert!(!s.a.disconnected && !s.b.disconnected, "none disconnected");
+    s.a.send(b"hello");
+    s.run_until(20_000);
+    assert_eq!(s.b.received, b"hello");
+}
+
+#[test]
+fn reconnect_is_link_reset() {
+    // B restarts and connects A again
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(b"first");
+    // LINK RESET is reported only after an I or S frame has been received on the link
+    s.b.send(b"reply");
+    s.run_until(5000);
+    assert_eq!(s.b.received, b"first");
+    assert_eq!(s.a.received, b"reply");
+    // B forgets the link and connects A (without own calls)
+    s.b.engine = Engine::new();
+    s.b.engine.set_params(test_params());
+    s.b.handle = 0;
+    s.b.connect(CALL_A);
+    s.run_until(10_000);
+    assert_eq!(s.a.resets, 1, "A reports LINK RESET fm");
+    assert_eq!(s.b.connected, 2, "B connected");
+}
+
+#[test]
+fn reconnect_after_only_acknowledging_is_link_reset() {
+    // B has only acknowledged A's data and sent no I frame: its SABM is a link reset as well,
+    // otherwise A goes on with the old sequence numbers and B's REJ ends in an FRMR
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(b"first");
+    s.run_until(5000);
+    assert_eq!(s.b.received, b"first");
+    assert!(s.a.received.is_empty());
+    s.b.engine = Engine::new();
+    s.b.engine.set_params(test_params());
+    s.b.received.clear();
+    s.b.handle = 0;
+    s.b.connect(CALL_A);
+    s.run_until(8000);
+    assert_eq!(s.a.resets, 1, "A reports LINK RESET fm");
+    s.a.send(b"after");
+    s.run_until(15_000);
+    assert_eq!(s.b.received, b"after", "data after the reset arrives");
+    assert_eq!(
+        (s.a.rejects_to, s.a.rejects_fm, s.b.rejects_to, s.b.rejects_fm),
+        (0, 0, 0, 0),
+        "no FRMR"
+    );
+    assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
+}
+
+#[test]
+fn round_trip_after_repeated_frame() {
+    // The first of three I frames gets lost. B keeps the other two, asks for the first again
+    // and then acknowledges all three at once, more than the one frame A measures the round
+    // trip with. The measurement has to end there and must not go on into the pause.
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    let data = make_data(700, 1);
+    s.drop_a = 0;
+    s.a.send(&data[..600]);
+    s.run_until(10_000);
+    assert_eq!(s.b.received, &data[..600], "three frames arrive, the first one repeated");
+    assert!(s.a.sent >= 5, "A repeated a frame");
+    s.run_until(40_000);
+    s.a.to_send = data.clone();
+    s.a.send_pos = 600;
+    s.run_until(45_000);
+    assert_eq!(s.b.received, data, "data after the pause arrives");
+    let info = s.a.info().expect("link still exists");
+    assert!(info.t1 <= 2 * test_params().irtt, "T1 not lengthened by the pause ({} ms)", info.t1);
+}
+
+#[test]
+fn restart_during_transfer() {
+    // A's program ends during a transfer and starts again: the link leaves A's engine with
+    // export_link, A hears nothing for two seconds, then a new engine takes the link over with
+    // import_link. All data has to arrive in order, without a link reset.
+    let mut s = Sim::new(20, 20, test_params());
+    s.a.send(&make_data(60_000, 6));
+    s.b.send(&make_data(30_000, 7));
+    s.a.connect(CALL_B);
+    let mut v: Vec<String> = Vec::new();
+    let (mut restarts, mut carried, mut next_restart, mut down) = (0, 0, 5000, 0);
+    let (mut disc_sent, mut early, mut twice) = (false, false, false);
+    while s.now < 3600 * 1000 {
+        s.step();
+        if s.a_down && s.now >= down {
+            s.a_down = false;
+            s.a.restart();
+            assert!(s.a.engine.import_link(s.a.handle, &v), "link imported at {} s", s.now / 1000);
+            if restarts == 1 {
+                twice = !s.a.engine.import_link(s.a.handle, &v);
+            }
+        } else if !s.a_down
+            && restarts < 4
+            && s.now >= next_restart
+            && !s.a.disconnected
+            && let Some(e) = s.a.engine.export_link(s.a.handle)
+        {
+            v = e;
+            carried += v.iter().filter(|l| l.starts_with("S=")).count();
+            s.a.engine.forget(s.a.handle);
+            restarts += 1;
+            s.a_down = true;
+            down = s.now + 2000;
+            next_restart = s.now + 7000;
+        }
+        if (s.a.disconnected || s.b.disconnected) && !disc_sent {
+            early = true;
+        }
+        if !disc_sent && !s.a_down && s.a.received == s.b.to_send && s.b.received == s.a.to_send {
+            disc_sent = true;
+            s.a.engine.disconnect(s.a.handle, false);
+        }
+        if s.a.disconnected && s.b.disconnected {
+            break;
+        }
+    }
+    assert_eq!(restarts, 4, "four restarts");
+    assert!(carried > 0, "I frames waited for an acknowledgement at a restart");
+    assert!(twice, "the same link is not imported twice");
+    assert!(!early, "no disconnect before the end");
+    assert_eq!((s.a.resets, s.b.resets), (0, 0), "no link reset");
+    assert!(s.b.received == s.a.to_send, "B received all bytes in order");
+    assert!(s.a.received == s.b.to_send, "A received all bytes in order");
+    assert!(s.a.disconnected && s.b.disconnected, "both disconnected");
+}
+
+#[test]
+fn restart_of_both_forgets_link() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(b"before");
+    s.run_until(4000);
+    assert_eq!(s.b.received, b"before");
+    let v = s.a.engine.export_link(s.a.handle).expect("link exported");
+    s.a.restart();
+    s.b.restart();
+    s.b.handle = 0;
+    assert!(s.a.engine.import_link(s.a.handle, &v), "link imported");
+    while s.now < 10_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert!(s.a.disconnected, "A learns that the link is gone");
+    assert_eq!(s.b.incoming, 1, "B was not asked again");
+}
+
+#[test]
+fn ui_poll_on_connected_link() {
+    // the answer is RR or RNR with final, not DM (which would end the link)
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    assert_eq!(s.a.connected, 1);
+    s.a.engine.set_params(Params { ui_poll: true, ..test_params() });
+    assert!(s.a.engine.send_ui(CALL_A, CALL_B, b"beacon"), "UI frame sent");
+    s.run_until(4000);
+    assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
+    assert_eq!(s.a.info().unwrap().state, State::InfoTransfer);
+    s.a.send(b"after");
+    s.run_until(6000);
+    assert_eq!(s.b.received, b"after");
+}
+
+#[test]
+fn link_reset_drops_data_of_old_connection() {
+    // What A had received goes to A's host before the reset, what A had not got acknowledged
+    // belongs to the old connection and is not sent on the new one. A's own busy ends.
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(b"first");
+    s.b.send(b"reply");
+    s.run_until(5000);
+    assert_eq!(s.b.received, b"first");
+    assert_eq!(s.a.received, b"reply");
+    // A's host takes nothing: B's next data waits in A's layer 2, A reports busy
+    s.a.room = 0;
+    s.b.send(b"pending");
+    s.run_until(7000);
+    assert_eq!(s.a.received, b"reply", "A holds received data");
+    // A's next data gets lost
+    s.loss_ab = 100;
+    s.a.send(b"stale");
+    s.run_until(7500);
+    assert_eq!(s.a.info().unwrap().unack, 1, "A has unacknowledged data");
+    s.loss_ab = 0;
+    s.b.restart();
+    s.b.received.clear();
+    s.b.handle = 0;
+    s.b.connect(CALL_A);
+    s.run_until(8000);
+    assert_eq!(s.a.resets, 1, "A reports LINK RESET fm");
+    assert_eq!(s.a.received, b"replypending", "received data went to A's host at the reset");
+    s.a.room = 1000;
+    s.b.send(b"after");
+    s.run_until(12_000);
+    assert!(s.b.received.is_empty(), "old unacknowledged data not sent after the reset");
+    assert_eq!(s.a.received, b"replypendingafter", "data after the reset arrives");
+    let info = s.a.info().unwrap();
+    assert_eq!((info.state, info.unack), (State::InfoTransfer, 0));
+}
+
+#[test]
+fn import_with_empty_i_frame() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(b"before");
+    s.run_until(4000);
+    let mut v = s.a.engine.export_link(s.a.handle).expect("link exported");
+    s.a.restart();
+    v.push("R=4".into());
+    assert!(!s.a.engine.import_link(s.a.handle, &v), "invalid hex refused");
+    v.pop();
+    // as export_link writes an empty received I frame
+    v.push("R=".into());
+    assert!(s.a.engine.import_link(s.a.handle, &v), "link imported");
+    s.a.send(b"after");
+    s.run_until(8000);
+    assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
+    assert_eq!(s.b.received, b"beforeafter");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Single frames from A put into B's engine directly
+
+fn frame_a_to_b(ctl: u8, cmd: bool) -> Frame {
+    Frame {
+        src: Callsign::parse(CALL_A).unwrap(),
+        dest: Callsign::parse(CALL_B).unwrap(),
+        ctl,
+        cmd,
+        v2: true,
+        ..Frame::default()
+    }
+}
+
+fn input_i(s: &mut Sim, ns: u8, pid: u8, info: &[u8]) {
+    let f = Frame { kind: FrameKind::I, pid, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) };
+    s.b.engine.input(&f.encode());
+    s.b.engine.set_host_room(s.b.handle, 1000);
+    s.b.engine.process();
+    s.b.handle_events();
+}
+
+fn input_ctl(s: &mut Sim, ctl: u8, cmd: bool) {
+    s.b.engine.input(&frame_a_to_b(ctl, cmd).encode());
+    s.b.handle_events();
+}
+
+/// B's last frame sent since the last call.
+fn last_of_b(s: &mut Sim) -> Option<Frame> {
+    s.b.engine.take_outbox().last().and_then(|f| Frame::decode(f))
+}
+
+#[test]
+fn frame_collector_with_another_pid() {
+    // V(R) moves past the collected frames in any case, only text reaches the host
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(s.b.connected, 1, "B connected");
+    input_i(&mut s, 0, 0xF0, b"a");
+    // 1 is lost, 2 goes into the collector; 1 comes again with another PID
+    input_i(&mut s, 2, 0xF0, b"c");
+    input_i(&mut s, 1, 0xCF, b"b");
+    // A repeats 2 (it has not seen an acknowledgement yet): out of sequence now
+    input_i(&mut s, 2, 0xF0, b"c");
+    input_i(&mut s, 3, 0xF0, b"d");
+    assert_eq!(s.b.received, b"acd", "collected frame taken over once");
+    // 4 is lost, 5 (another PID) goes into the collector, 4 comes again
+    input_i(&mut s, 5, 0xCF, b"x");
+    input_i(&mut s, 4, 0xF0, b"e");
+    input_i(&mut s, 6, 0xF0, b"f");
+    assert_eq!(s.b.received, b"acdef", "collected frame of another PID not passed on");
+}
+
+#[test]
+fn answers_to_single_frames() {
+    let mut s = Sim::new(0, 0, test_params());
+    // regression 0647ddd: DISC in the disconnected state is always answered with DM
+    input_ctl(&mut s, 0x43, true);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::DM && !f.pf, "DISC without link and poll: DM");
+    input_ctl(&mut s, 0x53, true);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::DM && f.pf, "DISC without link with poll: DM with final");
+
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(s.b.connected, 1);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    assert_eq!(s.b.resets, 0, "repeated SABM: UA, no link reset");
+    // regression 0647ddd: an RR response from A: A has the UA, its next SABM is a link reset
+    input_ctl(&mut s, 0x01, false);
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    assert_eq!(s.b.resets, 1, "SABM after an RR from A: link reset");
+
+    // regression 0647ddd: I field too long gets FRMR with Y
+    input_i(&mut s, 0, 0xF0, &vec![b'x'; MAX_INFO + 1]);
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!(f.kind, FrameKind::FRMR);
+    assert_eq!(f.info.len(), 3);
+    assert_eq!(f.info[2], 0x04);
+    assert_eq!(s.b.rejects_to, 1);
+}
+
+#[test]
+fn sabme_gets_frmr() {
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x7F, true);
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!(f.kind, FrameKind::FRMR);
+    assert_eq!(f.info, [0x7F, 0x00, 0x01]);
+    assert_eq!(s.b.incoming, 0);
+}
+
+#[test]
+fn sabm_to_link_call_that_is_not_own() {
+    // a SABM to a call that has a link but is not an own call: DM and CONNECT REQUEST
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_own_calls(&[] as &[&str]);
+    s.b.connect("DL1XYZ");
+    s.b.engine.take_outbox();
+    s.b.engine.input(
+        &Frame {
+            src: Callsign::parse("DL9ABC").unwrap(),
+            dest: Callsign::parse(CALL_B).unwrap(),
+            ctl: 0x3F,
+            cmd: true,
+            v2: true,
+            ..Frame::default()
+        }
+        .encode(),
+    );
+    s.b.handle_events();
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::DM && f.pf);
+    assert_eq!(f.dest.to_string(), "DL9ABC");
+    assert_eq!(s.b.requests, 1);
+}
+
+#[test]
+fn timers_and_next_timeout() {
+    let mut e = new_engine(CALL_A, test_params());
+    assert_eq!(e.next_timeout(), None);
+    let h = e.connect(CALL_A, CALL_B).unwrap();
+    // SABM, T1 = 2 x SRTT = 2 x 500 ms
+    assert_eq!(e.take_outbox().len(), 1);
+    assert_eq!(e.next_timeout(), Some(1000));
+    e.tick(5_000);
+    e.tick(5_999);
+    assert!(e.take_outbox().is_empty());
+    e.tick(6_000);
+    let out = e.take_outbox();
+    assert_eq!(Frame::decode(&out[0]).unwrap().kind, FrameKind::SABM, "SABM again after T1");
+    assert_eq!(e.link_info(h).unwrap().tries, 1);
+    assert_eq!(e.connect(CALL_A, CALL_B), Err(ax25::ConnectError::Exists));
+    assert_eq!(e.connect(CALL_A, "DG1FAZ-1"), Err(ax25::ConnectError::BadCall));
+    assert!(e.link_exists(CALL_A, CALL_B));
+}
+
+#[test]
+fn digipeated_path() {
+    // A connects B via the digipeater D; every frame is heard by the other two stations
+    let p = test_params();
+    let mut a = new_engine(CALL_A, p);
+    let mut d = new_engine("DB0DIG", Params { digipeat: true, ..p });
+    let mut b = new_engine(CALL_B, p);
+    a.set_monitoring(true);
+    let ha = a.connect(CALL_A, "DB0TST via DB0DIG").unwrap();
+    let mut hb = 0;
+    let mut got = Vec::new();
+    let mut b_via = String::new();
+    let mut a_sent = false;
+    for _ in 0..1000 {
+        for e in [&mut a, &mut d, &mut b] {
+            e.advance(10);
+        }
+        let frames: Vec<(usize, Vec<u8>)> = [&mut a, &mut d, &mut b]
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, e)| e.take_outbox().into_iter().map(move |f| (i, f)))
+            .collect();
+        for (from, f) in frames {
+            for (i, e) in [&mut a, &mut d, &mut b].into_iter().enumerate() {
+                if i != from {
+                    e.input(&f);
+                }
+            }
+        }
+        for ev in b.take_events() {
+            match ev.kind {
+                EventKind::Incoming => {
+                    hb = ev.handle;
+                    b_via = ev.path.clone();
+                    b.accept(hb);
+                }
+                EventKind::Data(x) => got.extend_from_slice(&x),
+                _ => {}
+            }
+        }
+        let a_events = a.take_events();
+        if a_events.iter().any(|e| e.kind == EventKind::Connected) && !a_sent {
+            a_sent = true;
+            a.send_data(ha, b"via the digipeater");
+        }
+        for e in &a_events {
+            if let EventKind::Monitor { frame, sent: false } = &e.kind {
+                // frames from B reach A only after D has repeated them
+                if frame.src.to_string() == CALL_B && frame.via.iter().all(|v| v.repeated) {
+                    assert_eq!(via_to_string(&frame.via, true), "DB0DIG*");
+                }
+            }
+        }
+        for e in [&mut a, &mut d, &mut b] {
+            e.process();
+        }
+        d.take_events();
+    }
+    assert_ne!(hb, 0, "B was asked");
+    assert_eq!(b_via, "DG1FAZ-1 DB0DIG", "B answers on the reversed path");
+    assert_eq!(got, b"via the digipeater");
+    assert_eq!(a.link_info(ha).unwrap().state, State::InfoTransfer);
+    assert!(d.link_info(1).is_none(), "the digipeater has no link");
+}
+
+#[test]
+fn out_of_sequence_gets_rej_and_own_busy_rnr() {
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    last_of_b(&mut s);
+    input_i(&mut s, 0, 0xF0, b"a");
+    // 1 is lost: 2 is out of sequence, REJ response after T2
+    input_i(&mut s, 2, 0xF0, b"c");
+    assert!(s.b.engine.take_outbox().is_empty(), "no answer before T2");
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::REJ && !f.cmd && f.nr == 1, "REJ 1 after T2");
+    assert_eq!(s.b.info().unwrap().state, State::RejSent);
+    // 1 comes again: V(R) moves past the collected 2
+    input_i(&mut s, 1, 0xF0, b"b");
+    assert_eq!(s.b.received, b"abc");
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RR && f.nr == 3, "RR 3 after T2");
+    // the host takes nothing: own busy, the acknowledgement is RNR
+    s.b.engine.set_host_room(s.b.handle, 0);
+    s.b.engine.input(
+        &Frame {
+            kind: FrameKind::I,
+            pid: PID_TEXT,
+            info: b"d".to_vec(),
+            ..frame_a_to_b(3 << 1, true)
+        }
+        .encode(),
+    );
+    s.b.engine.process();
+    assert_eq!(s.b.info().unwrap().state, State::DeviceBusy);
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RNR && f.nr == 4, "RNR 4 in own busy");
+    // the host takes the data: busy ends with an RR command with poll
+    s.b.engine.set_host_room(s.b.handle, 10);
+    s.b.engine.process();
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RR && f.cmd && f.pf, "RR command with poll after busy");
+    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    s.b.handle_events();
+    assert_eq!(s.b.received, b"abcd");
+}

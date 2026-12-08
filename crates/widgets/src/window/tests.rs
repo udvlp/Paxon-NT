@@ -1,0 +1,346 @@
+//! Tests of the window host that need no windows: placement, forms and modality, copying
+//! into the frame buffer, keys and the mouse pointer.
+
+use super::*;
+use crate::bitmap::{Bitmap, Rect};
+use crate::color;
+use crate::font::Fonts;
+use crate::form::Control;
+use crate::input::{Event, Key, Mods};
+use crate::widget::{self, Border, DialogResult, Placement};
+use winit::keyboard::{Key as WKey, NamedKey};
+use winit::window::WindowButtons;
+
+use super::forms::Forms;
+use super::input::{
+    at_path, char_of, has_caret, hit_test, named_key, printable, text_allowed, text_cursor_at,
+};
+use super::paint::blit;
+use super::placement::{onto_monitor, place, share_of, window_buttons};
+
+fn form(fonts: &crate::Fonts) -> crate::Control {
+    use crate::form::Anchors;
+    use crate::widget::*;
+    use crate::{Control, Rect};
+    let mut form = Control::new(
+        "form",
+        Kind::Window(Window { caption: "Test".into(), ..Default::default() }),
+        Rect::new(0, 0, 200, 100),
+    );
+    form.child(
+        "label",
+        Kind::Label(Label { caption: "Label".into(), ..Default::default() }),
+        Rect::new(0, 0, 200, 20),
+        |_| {},
+    );
+    form.child(
+        "edit",
+        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+        Rect::new(10, 10, 80, 21),
+        |c| {
+            c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
+        },
+    );
+    form.child("combo", Kind::ComboBox(ComboBox::default()), Rect::new(10, 40, 100, 21), |_| {});
+    form.child(
+        "drop_down_list",
+        Kind::ComboBox(ComboBox { style: ComboStyle::DropDownList, ..Default::default() }),
+        Rect::new(10, 70, 100, 21),
+        |_| {},
+    );
+    form.child(
+        "disabled_edit",
+        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+        Rect::new(120, 10, 60, 21),
+        |c| {
+            c.enabled = false;
+        },
+    );
+    form.layout(fonts);
+    form
+}
+
+#[test]
+fn cursor_follows_controls() {
+    let fonts = Fonts::new(None, &[]);
+    let f = form(&fonts);
+    // The edit lies over the label (windowed above graphic).
+    assert_eq!(hit_test(&f, 20, 15).map(|h| h.0.name.as_str()), Some("edit"));
+    assert!(text_cursor_at(&f, 20, 15));
+    assert!(!text_cursor_at(&f, 150, 5)); // label
+    assert!(!text_cursor_at(&f, 130, 15)); // disabled edit
+    assert!(text_cursor_at(&f, 20, 45)); // combo's edit field
+    assert!(!text_cursor_at(&f, 105, 45)); // combo's button
+    assert!(!text_cursor_at(&f, 20, 75)); // drop-down list
+    assert!(!text_cursor_at(&f, 300, 15)); // outside
+    assert!(at_path(&f, &vec![1]).is_some_and(has_caret));
+    assert!(at_path(&f, &vec![9]).is_none());
+    // a dropped combo box list: the arrow over the edit beneath too
+    let mut f = f;
+    let ia = crate::interact::Interaction::default();
+    assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), None);
+    f.children[2].ui.dropped = true;
+    assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), Some(widget::Cursor::Arrow));
+}
+
+/// A dock's pointer shows beside its bars only; over a bar the arrow (the channel bar).
+#[test]
+fn dock_pointer_beside_its_bars() {
+    use crate::widget::{Cursor, Kind, MenuItem, Toolbar, Window};
+    let fonts = Fonts::new(None, &[]);
+    let mut f = Control::new("form", Kind::Window(Window::default()), Rect::new(0, 0, 400, 100));
+    f.child(
+        "dock",
+        Kind::Dock(vec![Toolbar {
+            name: "channels".into(),
+            items: vec![MenuItem { name: "one".into(), caption: "1".into(), ..Default::default() }],
+            ..Default::default()
+        }]),
+        Rect::new(0, 50, 400, 26),
+        |c| c.cursor = Some(Cursor::SizeNS),
+    );
+    f.layout(&fonts);
+    let ia = crate::interact::Interaction::default();
+    let dock = &f.children[0];
+    let bar = crate::menu::dock_bars(dock, &crate::menu::menu_face(&fonts))[0].rect;
+    assert!(bar.w > 0 && bar.right() < 390, "{bar:?}");
+    let y = dock.rect.y + bar.y + bar.h / 2;
+    assert_eq!(ia.cursor_at(&f, &fonts, bar.x + 2, y), Some(Cursor::Arrow));
+    assert_eq!(ia.cursor_at(&f, &fonts, 395, y), Some(Cursor::SizeNS));
+}
+
+#[test]
+fn resize_to_tiny_and_back() {
+    let fonts = Fonts::new(None, &[]);
+    // Text needs Tahoma: from Windows or, as in CI, from PAXON_FONTS.
+    let has_font = cfg!(windows) || std::env::var_os("PAXON_FONTS").is_some();
+    let mut f = form(&fonts);
+    f.set_size(1, 1, &fonts);
+    if has_font {
+        let bmp = f.render(&fonts);
+        assert_eq!((bmp.width(), bmp.height()), (1, 1));
+    }
+    f.set_size(300, 150, &fonts);
+    assert_eq!(f.find("edit").unwrap().rect.w, 180);
+    if !has_font {
+        return;
+    }
+    fonts.set_scale(2);
+    let bmp = f.render(&fonts);
+    assert_eq!((bmp.width(), bmp.height()), (600, 300));
+}
+
+fn named(fonts: &Fonts, name: &str) -> Control {
+    let mut c = form(fonts);
+    c.name = name.to_string();
+    c
+}
+
+#[test]
+fn stored_places_stay_on_a_monitor() {
+    let left = Rect::new(-1920, 0, 1920, 1080);
+    let main = Rect::new(0, 0, 2560, 1440);
+    let monitors = [left, main];
+    // inside: unchanged
+    assert_eq!(onto_monitor(Rect::new(100, 50, 800, 600), &monitors), (100, 50));
+    assert_eq!(onto_monitor(Rect::new(-1000, 100, 800, 600), &monitors), (-1000, 100));
+    // beyond the right edge of the main monitor: moved in
+    assert_eq!(onto_monitor(Rect::new(2400, 1300, 800, 600), &monitors), (1760, 840));
+    // a monitor that is gone (far left): onto the nearest one
+    assert_eq!(onto_monitor(Rect::new(-4000, -50, 800, 600), &monitors), (-1920, 0));
+    // larger than the monitor: at its corner
+    assert_eq!(onto_monitor(Rect::new(10, 10, 3000, 2000), &[main]), (0, 0));
+    assert_eq!(onto_monitor(Rect::new(10, 10, 300, 200), &[]), (10, 10));
+}
+
+#[test]
+fn modal_dialogs_block_the_forms_open_before() {
+    let fonts = Fonts::new(None, &[]);
+    let mut forms = Forms::default();
+    let main = forms.open(named(&fonts, "Main"), &fonts, None, false);
+    let tool = forms.open(named(&fonts, "Tool"), &fonts, Some(main), false);
+    assert_eq!(forms.blocker(main), None); // modeless windows block nothing
+    let dlg = forms.open(named(&fonts, "Dlg"), &fonts, Some(main), true);
+    assert_eq!(forms.blocker(main), Some(dlg));
+    assert_eq!(forms.blocker(tool), Some(dlg)); // a modal dialog disables every window
+    assert_eq!(forms.blocker(dlg), None);
+    // a dialog of the dialog blocks it and the rest; a window it shows stays usable
+    let sub = forms.open(named(&fonts, "Sub"), &fonts, Some(dlg), true);
+    let help = forms.open(named(&fonts, "Help"), &fonts, Some(sub), false);
+    assert_eq!(forms.blocker(main), Some(sub));
+    assert_eq!(forms.blocker(dlg), Some(sub));
+    assert_eq!(forms.blocker(help), None);
+
+    // closing the dialog closes what it owns, owned forms first, with `Cancel`
+    forms.request_close(sub, DialogResult::Yes);
+    forms.request_close(dlg, DialogResult::Ok);
+    forms.request_close(dlg, DialogResult::No); // asked twice: the first counts
+    assert_eq!(forms.closing.len(), 2);
+    let (id, r) = forms.closing.pop_front().unwrap();
+    let (id2, r2) = forms.closing.pop_front().unwrap();
+    assert_eq!((id, r, id2, r2), (sub, DialogResult::Yes, dlg, DialogResult::Ok));
+    forms.request_close(sub, DialogResult::Yes);
+    let closed = forms.remove(dlg, DialogResult::Ok);
+    let got: Vec<_> = closed.iter().map(|c| (c.root.name.as_str(), c.result, c.owner)).collect();
+    assert_eq!(
+        got,
+        vec![
+            ("Help", DialogResult::Cancel, Some(sub)),
+            ("Sub", DialogResult::Cancel, Some(dlg)),
+            ("Dlg", DialogResult::Ok, Some(main))
+        ]
+    );
+    assert!(forms.closing.is_empty()); // pending closes of removed forms are dropped
+    assert_eq!(forms.blocker(main), None);
+    assert_eq!(forms.blocker(tool), None);
+    assert!(forms.remove(dlg, DialogResult::Ok).is_empty());
+
+    let mut cx = Context { forms: &mut forms, fonts: &fonts, form: main, windows: None };
+    assert_eq!(cx.find("tool"), Some(tool));
+    assert_eq!(cx.root().name, "Main");
+    let d = cx.show_modal(named(&fonts, "Dlg2"));
+    assert_eq!(cx.get(d).map(|c| c.name.clone()), Some("Dlg2".into()));
+    assert!(cx.set_focus(d, "edit"));
+    cx.close(d, DialogResult::Ok);
+    assert_eq!(forms.blocker(main), Some(d)); // until the host carries out the close
+    assert_eq!(forms.closing.front(), Some(&(d, DialogResult::Ok)));
+}
+
+#[test]
+fn placement() {
+    let screen = Some(Rect::new(0, 0, 1920, 1080));
+    let owner = Some(Rect::new(100, 100, 600, 400));
+    let main = Some(Rect::new(1000, 500, 800, 500));
+    let p = |pos: Placement, o, m| place(pos, (200, 100), 1, o, m, screen);
+    let saved = Placement::Saved { x: 30, y: 40 };
+    assert_eq!(p(saved, owner, main), Some((30, 40)));
+    // stored in logical pixels
+    assert_eq!(place(saved, (200, 100), 2, owner, main, screen), Some((60, 80)));
+    assert_eq!(Placement::default(), Placement::CenterOnOwner);
+    assert_eq!(p(Placement::CenterOnScreen, owner, main), Some((860, 490)));
+    assert_eq!(p(Placement::CenterOnOwner, owner, main), Some((300, 250)));
+    assert_eq!(p(Placement::CenterOnOwner, None, main), Some((1300, 700)));
+    assert_eq!(p(Placement::CenterOnOwner, None, None), Some((860, 490)));
+    assert_eq!(p(Placement::CenterOnMain, owner, main), Some((1300, 700)));
+    assert_eq!(p(Placement::Default, owner, main), None);
+    // not beyond the screen's top left corner
+    assert_eq!(place(Placement::CenterOnOwner, (800, 600), 1, owner, None, screen), Some((0, 0)));
+    // two thirds of the work area, centred; placed by the host itself
+    let work = Placement::WorkArea { num: 2, den: 3 };
+    assert_eq!(p(work, owner, main), None);
+    assert_eq!(share_of(Rect::new(0, 0, 1920, 1040), 2, 3), Rect::new(320, 174, 1280, 693));
+    assert_eq!(share_of(Rect::new(1920, 40, 1200, 900), 2, 3), Rect::new(2120, 190, 800, 600));
+    let close_only =
+        widget::CaptionButtons { system_menu: true, minimize: false, maximize: false, help: false };
+    let none = widget::CaptionButtons { system_menu: false, ..close_only };
+    let all = widget::CaptionButtons::default();
+    assert_eq!(window_buttons(&close_only, Border::Resizable), WindowButtons::CLOSE);
+    assert_eq!(window_buttons(&close_only, Border::Dialog), WindowButtons::CLOSE);
+    assert_eq!(window_buttons(&all, Border::Single), WindowButtons::all());
+    // a dialog without a system menu has no close button (languages, command dialog); on
+    // Windows it has no system menu at all, and Alt+F4 closes it
+    let without = if cfg!(windows) { WindowButtons::CLOSE } else { WindowButtons::empty() };
+    assert_eq!(window_buttons(&none, Border::Single), without);
+    assert_eq!(window_buttons(&none, Border::Dialog), without);
+    assert_eq!(window_buttons(&all, Border::Dialog), WindowButtons::CLOSE);
+}
+
+#[test]
+fn handled_close_keeps_the_form_open() {
+    assert_eq!(closes(Flow::Continue, Some(DialogResult::Cancel)), Some(DialogResult::Cancel));
+    assert_eq!(closes(Flow::Handled, Some(DialogResult::Cancel)), None);
+    assert_eq!(
+        closes(Flow::Close(DialogResult::Ok), Some(DialogResult::Cancel)),
+        Some(DialogResult::Ok)
+    );
+    assert_eq!(closes(Flow::Continue, None), None);
+    let fonts = Fonts::new(None, &[]);
+    let mut h = Harness::new(&fonts);
+    let main = h.open(named(&fonts, "Main"));
+    let mut handler = |_: &mut Context, ev: AppEvent| match ev {
+        AppEvent::Control(Event::Close(_)) => Flow::Handled,
+        _ => Flow::Continue,
+    };
+    h.event(main, AppEvent::Control(Event::Close(DialogResult::Cancel)), &mut handler);
+    assert_eq!(h.names(), ["Main"]);
+    let mut handler = |_: &mut Context, _: AppEvent| Flow::Continue;
+    h.event(main, AppEvent::Control(Event::Close(DialogResult::Cancel)), &mut handler);
+    assert!(h.names().is_empty());
+}
+
+#[test]
+fn main_form_closes_its_forms_first() {
+    let fonts = Fonts::new(None, &[]);
+    let mut h = Harness::new(&fonts);
+    let main = h.open(named(&fonts, "Main"));
+    let mut open = |cx: &mut Context, _: AppEvent| {
+        cx.show(named(&fonts, "Stations"));
+        cx.show(named(&fonts, "Status"));
+        Flow::Continue
+    };
+    h.event(main, AppEvent::Wake, &mut open);
+    assert_eq!(h.names(), ["Main", "Stations", "Status"]);
+    // the main form ends: its forms are reported closed to it, last opened first
+    let mut seen = Vec::new();
+    let mut handler = |_: &mut Context, ev: AppEvent| {
+        if let AppEvent::Closed { root, result, .. } = ev {
+            seen.push((root.name.clone(), result));
+        }
+        Flow::Continue
+    };
+    h.event(main, AppEvent::Control(Event::Close(DialogResult::Ok)), &mut handler);
+    assert!(h.names().is_empty());
+    assert_eq!(
+        seen,
+        [
+            ("Status".to_string(), DialogResult::Cancel),
+            ("Stations".to_string(), DialogResult::Cancel)
+        ]
+    );
+}
+
+#[test]
+fn blit_fills_the_rest() {
+    let mut image = Bitmap::new(2, 2, color::Rgb(0x123456));
+    image.set(1, 1, color::Rgb(0xABCDEF));
+    let mut buf = vec![0u32; 3 * 3];
+    let face = color::BTN_FACE.0;
+    blit(&mut buf, 3, 3, &image, 0, face);
+    assert_eq!(buf, vec![0x123456, 0x123456, face, 0x123456, 0xABCDEF, face, face, face, face]);
+    // A window smaller than the image clips it.
+    let mut buf = vec![0u32; 1];
+    blit(&mut buf, 1, 1, &image, 0, face);
+    assert_eq!(buf, vec![0x123456]);
+    // the form's `border_width`: the image one pixel in, framed
+    let mut buf = vec![0u32; 4 * 4];
+    blit(&mut buf, 4, 4, &image, 1, 7);
+    assert_eq!(
+        buf,
+        vec![7, 7, 7, 7, 7, 0x123456, 0x123456, 7, 7, 0x123456, 0xABCDEF, 7, 7, 7, 7, 7]
+    );
+    // larger than the window
+    let mut buf = vec![0u32; 2 * 2];
+    blit(&mut buf, 2, 2, &image, 1, 7);
+    assert_eq!(buf, vec![7, 7, 7, 0x123456]);
+}
+
+#[test]
+fn keys_and_text() {
+    assert_eq!(named_key(&WKey::Named(NamedKey::F12)), Some(Key::F(12)));
+    assert_eq!(named_key(&WKey::Named(NamedKey::F24)), Some(Key::F(24)));
+    assert_eq!(named_key(&WKey::Named(NamedKey::F25)), None);
+    assert_eq!(named_key(&WKey::Named(NamedKey::ArrowUp)), Some(Key::Up));
+    assert_eq!(named_key(&WKey::Named(NamedKey::ContextMenu)), Some(Key::Apps));
+    assert_eq!(named_key(&WKey::Character("a".into())), None);
+    assert_eq!(char_of(&WKey::Character("A".into())), Some('a'));
+    assert_eq!(printable("a\tb\r\u{8}"), "ab");
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    assert!(text_allowed(Mods::default()));
+    assert!(!text_allowed(ctrl));
+    if !cfg!(target_os = "macos") {
+        assert!(text_allowed(Mods { ctrl: true, alt: true, ..Mods::default() }));
+    }
+    assert_eq!(scale_of(1.25), 1);
+    assert_eq!(scale_of(1.5), 2);
+    assert_eq!(scale_of(0.5), 1);
+}

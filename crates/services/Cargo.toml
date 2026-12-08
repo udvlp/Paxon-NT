@@ -1,0 +1,27 @@
+[package]
+name = "services"
+description = "Services around connections: remote commands, sounds, PGP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+# Sound output through rodio. Off by default: on Linux it needs the ALSA development package
+# (libasound2-dev). Without it the player runs and plays nothing.
+audio = ["dep:rodio"]
+
+[dependencies]
+i18n.workspace = true
+jiff.workspace = true
+encoding_rs.workspace = true
+getrandom = "0.4"
+md-5 = "0.11"
+# WAV files with PCM, A-law, µ-law, float, IMA and Microsoft ADPCM data
+rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "wav", "symphonia-adpcm"] }
+
+[target.'cfg(windows)'.dependencies]
+# the GnuPG install folder (Software\GnuPG, read only)
+winreg = "0.56"
+# the regional settings (GetLocaleInfoEx)
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

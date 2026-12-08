@@ -1,0 +1,115 @@
+//! The program's forms: the layout and the texts of each window, dialog and settings
+//! page. `build` makes a form with the texts of a language, laid out.
+
+use i18n::Language;
+use widgets::{Control, Fonts};
+
+pub mod add_device;
+pub mod axudp_device;
+pub mod callsign;
+pub mod command;
+pub mod connect;
+pub mod device_status;
+pub mod devices;
+pub mod display;
+pub mod extended;
+pub mod files;
+pub mod flexnet_device;
+pub mod general;
+pub mod hostmode_device;
+pub mod info;
+pub mod languages;
+pub mod languages_restart;
+pub mod languages_version;
+pub mod main;
+pub mod message_box;
+pub mod monitor;
+pub mod overwrite_append;
+pub mod remote_commands;
+pub mod remote_settings;
+pub mod send_file;
+pub mod send_file_parts;
+pub mod send_file_templates;
+pub mod settings;
+pub mod sound_settings;
+pub mod sounds;
+pub mod splash;
+pub mod station_edit;
+pub mod station_password;
+pub mod station_progress;
+pub mod stations;
+pub mod text_settings;
+pub mod texts;
+pub mod tnc_device;
+pub mod unhandled_exception;
+
+/// Names of the controls of the AX.25 page, which the AXUDP and the TNC device forms share.
+pub mod ax25_page {
+    pub const AX25_PAGE: &str = "ax25_page";
+    pub const MAX_FRAME_LABEL: &str = "max_frame_label";
+    pub const RTT_LABEL: &str = "rtt_label";
+    pub const TRIES_LABEL: &str = "tries_label";
+    pub const T2_LABEL: &str = "t2_label";
+    pub const T3_LABEL: &str = "t3_label";
+    pub const I_POLL_LABEL: &str = "i_poll_label";
+    pub const MAX_LINKS_LABEL: &str = "max_links_label";
+    pub const MAX_FRAME: &str = "max_frame";
+    pub const RTT: &str = "rtt";
+    pub const TRIES: &str = "tries";
+    pub const T2: &str = "t2";
+    pub const T3: &str = "t3";
+    pub const I_POLL: &str = "i_poll";
+    pub const MAX_LINKS: &str = "max_links";
+    pub const DIGIPEAT: &str = "digipeat";
+    pub const UI_POLL: &str = "ui_poll";
+}
+
+/// Makes a form with the texts of a language, laid out.
+pub type Build = fn(Language, &Fonts) -> Control;
+
+/// All forms by name.
+pub const ALL: &[(&str, Build)] = &[
+    (add_device::id::FORM, add_device::build),
+    (axudp_device::id::FORM, axudp_device::build),
+    (callsign::id::FORM, callsign::build),
+    (command::id::FORM, command::build),
+    (connect::id::FORM, connect::build),
+    (devices::id::FORM, devices::build),
+    (device_status::id::FORM, device_status::build),
+    (display::id::FORM, display::build),
+    (extended::id::FORM, extended::build),
+    (files::id::FORM, files::build),
+    (flexnet_device::id::FORM, flexnet_device::build),
+    (general::id::FORM, general::build),
+    (hostmode_device::id::FORM, hostmode_device::build),
+    (info::id::FORM, info::build),
+    (languages::id::FORM, languages::build),
+    (languages_restart::id::FORM, languages_restart::build),
+    (languages_version::id::FORM, languages_version::build),
+    (main::id::FORM, main::build),
+    (message_box::id::FORM, message_box::build),
+    (monitor::id::FORM, monitor::build),
+    (overwrite_append::id::FORM, overwrite_append::build),
+    (remote_settings::id::FORM, remote_settings::build),
+    (remote_commands::id::FORM, remote_commands::build),
+    (send_file::id::FORM, send_file::build),
+    (send_file_parts::id::FORM, send_file_parts::build),
+    (send_file_templates::id::FORM, send_file_templates::build),
+    (settings::id::FORM, settings::build),
+    (sound_settings::id::FORM, sound_settings::build),
+    (sounds::id::FORM, sounds::build),
+    (splash::id::FORM, splash::build),
+    (stations::id::FORM, stations::build),
+    (station_edit::id::FORM, station_edit::build),
+    (station_password::id::FORM, station_password::build),
+    (station_progress::id::FORM, station_progress::build),
+    (text_settings::id::FORM, text_settings::build),
+    (texts::id::FORM, texts::build),
+    (tnc_device::id::FORM, tnc_device::build),
+    (unhandled_exception::id::FORM, unhandled_exception::build),
+];
+
+/// The form `name` of [`ALL`].
+pub fn by_name(name: &str) -> Option<Build> {
+    ALL.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, b)| *b)
+}

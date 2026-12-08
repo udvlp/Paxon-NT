@@ -1,0 +1,46 @@
+# Snap of the Linux release build. The release workflow first lays out the program from
+# Paxon-<version>-linux-x86_64.tar.gz with the desktop integration in
+# packaging/linux/snap-root (usr/..., etc/asound.conf), then runs snapcraft in packaging/linux.
+# Name, summary, description, version and icon come from the AppStream metadata.
+#
+# Strict confinement: the network (AXUDP), sound through PulseAudio and files in the home
+# folder are connected on install; printing needs the `cups` interface connected (a slot of
+# the CUPS snap or the system). USB serial adapters (/dev/ttyUSB*,
+# /dev/ttyACM*) need `sudo snap connect paxon:raw-usb`; built-in serial ports (/dev/ttyS*) are
+# out of reach of a strict snap. The settings and gpg's keyring live in ~/snap/paxon.
+name: paxon
+base: core24
+adopt-info: paxon
+grade: stable
+confinement: strict
+license: MIT
+
+apps:
+  paxon:
+    command: usr/bin/paxon
+    common-id: app.paxon.Paxon
+    extensions: [gnome]
+    plugs: [network, network-bind, audio-playback, cups, home, raw-usb]
+
+# alsa-lib looks for its configuration and plugins under /usr; these come from the snap, and
+# /etc/asound.conf sends the default device to PulseAudio.
+layout:
+  /usr/share/alsa:
+    bind: $SNAP/usr/share/alsa
+  /usr/lib/x86_64-linux-gnu/alsa-lib:
+    bind: $SNAP/usr/lib/x86_64-linux-gnu/alsa-lib
+  /etc/asound.conf:
+    bind-file: $SNAP/etc/asound.conf
+
+parts:
+  paxon:
+    plugin: dump
+    source: snap-root
+    parse-info: [usr/share/metainfo/app.paxon.Paxon.metainfo.xml]
+    stage-packages:
+      - libasound2t64
+      - libasound2-data
+      - libasound2-plugins
+      # lp for printing, gpg for PGP
+      - cups-client
+      - gnupg

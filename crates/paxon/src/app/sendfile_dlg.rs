@@ -1,0 +1,1398 @@
+//! The send wizard with its templates and the choice of parts. Fertigstellen queues the jobs
+//! on the channel's connection (`App::send_jobs`).
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use paxon::sendfile::{self, FileEntry, Options, PgpSign, SendError, SendProtocol};
+use transfer::SendJob;
+use widgets::input::Event;
+use widgets::lists::{self, Row};
+use widgets::widget::{self, DialogResult, Kind, ScrollBars};
+use widgets::window::{AppEvent, Context, Flow, FormId};
+use widgets::{Control, Face, Rect, color};
+
+use i18n::{send_file as S, tr};
+
+use super::App;
+use super::actions::Pending;
+use super::ui::{self, Button};
+use crate::Forms;
+use paxon::forms::main::id as main_win;
+use paxon::forms::send_file::id as send;
+use paxon::forms::send_file_parts::id as parts;
+use paxon::forms::send_file_templates::id as templates;
+
+/// The image of "Vorlagen bearbeiten..." in the main window's image list.
+const EDIT_TEMPLATES_IMAGE: usize = 12;
+
+/// The pages of the wizard in their order.
+const PAGES: [&str; 5] =
+    [send::START_PAGE, send::FILES_PAGE, send::TEXT_PAGE, send::OPTIONS_PAGE, send::PGP_PAGE];
+
+/// A send wizard while it is open.
+pub(super) struct SendDialog {
+    pub(super) channel: usize,
+    /// Closing asks before the typed text is dropped.
+    pub(super) ask_close: bool,
+    files: Vec<FileEntry>,
+    protocol: SendProtocol,
+    /// There is something to send.
+    done: bool,
+    /// The fingerprints of the PGP key list; None without GnuPG.
+    pgp_keys: Option<Vec<String>>,
+    /// The part selection being edited and its file.
+    parts: Option<(FormId, usize)>,
+    /// The files of a Fertigstellen while they are queued.
+    sending: Option<Sending>,
+}
+
+/// The jobs made for a send: a file's path (as the list shows it) and its jobs or error, or
+/// the typed text's job. Signing waits for gpg (and its passphrase window).
+pub(super) enum Made {
+    File(String, Result<Vec<SendJob>, SendError>),
+    Text(Result<SendJob, SendError>),
+}
+
+/// The files of a Fertigstellen, one after the other: a message about one waits for its
+/// answer before the next follows (Delphi's messages were modal).
+pub(super) struct Sending {
+    files: VecDeque<FileEntry>,
+    opts: Options,
+    /// The files queued, as the list shows them.
+    sent: Vec<String>,
+    /// A file was refused or failed: the dialog stays open with the files not sent.
+    failed: bool,
+    /// The file that could not be opened while the user is asked whether to try again.
+    retry: Option<FileEntry>,
+}
+
+/// Moves the focus of the event's form to `name` if it can take it (shown and enabled).
+fn focus(cx: &mut Context, name: &str) -> bool {
+    let id = cx.form();
+    cx.set_focus(id, name)
+}
+
+/// An edit or list in the colour of its state: the window's when enabled, the button face's
+/// when not (as Delphi switched clWindow and clBtnFace).
+fn state_color(root: &mut Control, name: &str, on: bool) {
+    if let Some(c) = root.find_mut(name) {
+        c.color = if on { color::WINDOW } else { color::BTN_FACE };
+    }
+}
+
+/// A send wizard's files or text being signed by another thread.
+pub(super) struct Signing {
+    /// The send wizard.
+    form: FormId,
+    rx: mpsc::Receiver<Made>,
+    /// The forms that take no input until the end.
+    disabled: Vec<FormId>,
+}
+
+impl Signing {
+    /// Form `id` takes no mouse input (its root disabled) until the signing ends.
+    fn disable(&mut self, cx: &mut Context, id: FormId) {
+        if let Some(root) = cx.get(id)
+            && root.enabled
+        {
+            root.enabled = false;
+            self.disabled.push(id);
+        }
+    }
+}
+
+/// The templates dialog while it is open.
+pub(super) struct TemplatesDialog {
+    pub(super) form: FormId,
+    /// The send dialog it came from.
+    pub(super) owner: FormId,
+    /// The templates of the text after (else before).
+    pub(super) after: bool,
+    items: Vec<String>,
+    selected: Option<usize>,
+}
+
+/// Where control `name` is in its form.
+fn abs_rect(c: &Control, name: &str) -> Option<Rect> {
+    for ch in &c.children {
+        if ch.name.eq_ignore_ascii_case(name) {
+            return Some(ch.rect);
+        }
+        if let Some(r) = abs_rect(ch, name) {
+            return Some(r.offset(ch.rect.x, ch.rect.y));
+        }
+    }
+    None
+}
+
+/// A template as a menu item: its short text (`short_text`) at most 320 pixels wide in the
+/// menu font; "&" shows as itself.
+fn menu_caption(t: &str, fonts: &widgets::Fonts) -> String {
+    short_text_in(t, 320, &widgets::menu::menu_face(fonts)).replace('&', "&&")
+}
+
+impl SendDialog {
+    fn protocol_of(root: &Control) -> SendProtocol {
+        if ui::checked(root, send::PROTOCOL_TEXT) {
+            SendProtocol::Text
+        } else if ui::checked(root, send::PROTOCOL_DIDADIT) {
+            SendProtocol::Didadit
+        } else {
+            SendProtocol::AutoBin
+        }
+    }
+
+    /// Which pages Weiter and Zurück stop at.
+    fn page_enabled(root: &Control, page: &str) -> bool {
+        match page {
+            send::FILES_PAGE => {
+                ui::checked(root, send::SEND_FILES) && ui::enabled(root, send::FILES_PAGE)
+            }
+            send::TEXT_PAGE => {
+                ui::checked(root, send::SEND_TEXT) && ui::enabled(root, send::TEXT_PAGE)
+            }
+            _ => true,
+        }
+    }
+
+    fn active_page(root: &Control) -> usize {
+        let page = root
+            .find(send::PAGES)
+            .map(Control::active_page_name)
+            .filter(|p| !p.is_empty())
+            .unwrap_or(send::START_PAGE);
+        PAGES.iter().position(|p| p.eq_ignore_ascii_case(page)).unwrap_or(0)
+    }
+
+    fn set_page(root: &mut Control, i: usize) {
+        if let Some(pc) = root.find_mut(send::PAGES) {
+            pc.set_active_page(PAGES[i]);
+        }
+    }
+
+    /// A protocol chosen: its heading and description.
+    fn protocol_click(&mut self, root: &mut Control) {
+        self.protocol = Self::protocol_of(root);
+        let (heading, desc) = match self.protocol {
+            SendProtocol::Text => ("Text", tr!(S::DESC_TEXT)),
+            SendProtocol::Didadit => ("Didadit", tr!(S::DESC_DIDADIT)),
+            _ => ("AutoBin", tr!(S::DESC_AUTO_BIN)),
+        };
+        ui::set_caption(root, send::PROTOCOL_HEADING, heading);
+        ui::set_caption(root, send::PROTOCOL_INFO, desc);
+        self.pgp_enabled(root, self.protocol == SendProtocol::Text);
+    }
+
+    /// The PGP controls on or off (on only with GnuPG).
+    fn pgp_enabled(&self, root: &mut Control, on: bool) {
+        let on = on && self.pgp_keys.is_some();
+        ui::set_enabled(root, send::PGP_SIGN, on);
+        let b = on && ui::checked(root, send::PGP_SIGN);
+        for n in [
+            send::PGP_KEY_LABEL,
+            send::PGP_KEY,
+            send::PGP_PASSPHRASE_NOTE,
+            send::PGP_COMMENT_LABEL,
+            send::PGP_COMMENT,
+        ] {
+            ui::set_enabled(root, n, b);
+        }
+    }
+
+    /// Files or text chosen.
+    fn send_kind(&mut self, root: &mut Control, text: bool) {
+        if text {
+            ui::set_checked(root, send::PROTOCOL_TEXT, true);
+            ui::set_checked(root, send::PROTOCOL_AUTOBIN, false);
+            ui::set_checked(root, send::PROTOCOL_DIDADIT, false);
+            self.protocol_click(root);
+        }
+        ui::set_enabled(root, send::PROTOCOL_AUTOBIN, !text);
+        ui::set_enabled(root, send::PROTOCOL_DIDADIT, !text);
+        self.done = if text {
+            !ui::text(root, send::TEXT).is_empty()
+        } else {
+            !ui::list_items(root, send::FILES).is_empty()
+        };
+    }
+
+    /// The entries follow the list box, keeping what was set for a file.
+    fn update_files(&mut self, root: &Control) {
+        let old = std::mem::take(&mut self.files);
+        for name in ui::list_items(root, send::FILES) {
+            let path = PathBuf::from(&name);
+            match old.iter().find(|e| e.path.to_string_lossy().eq_ignore_ascii_case(&name)) {
+                Some(e) => self.files.push(e.clone()),
+                None => self.files.push(FileEntry::new(path)),
+            }
+        }
+    }
+
+    /// The part size typed, if valid.
+    fn part_kb(root: &Control) -> Option<u32> {
+        ui::text(root, send::PART_SIZE)
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (sendfile::MIN_PART_KB..=sendfile::MAX_PART_KB).contains(n))
+    }
+
+    /// The part size field left: a size that is no number or too small becomes the smallest,
+    /// one too large the largest.
+    fn part_size_exit(root: &mut Control) {
+        let n = ui::text(root, send::PART_SIZE).trim().parse::<i64>().unwrap_or(-1);
+        if n < sendfile::MIN_PART_KB as i64 {
+            ui::set_text(root, send::PART_SIZE, &sendfile::MIN_PART_KB.to_string());
+        } else if n > sendfile::MAX_PART_KB as i64 {
+            ui::set_text(root, send::PART_SIZE, &sendfile::MAX_PART_KB.to_string());
+        }
+    }
+
+    /// The part size changed: the number of parts per file; a selection of parts made for
+    /// another number is dropped.
+    fn parts_changed(&mut self, root: &mut Control) {
+        let kb = Self::part_kb(root);
+        let rows: Vec<Row> = self
+            .files
+            .iter_mut()
+            .map(|e| {
+                let count = match kb {
+                    Some(kb) => {
+                        let n = sendfile::part_count(e.size, kb);
+                        if e.parts.as_ref().is_some_and(|p| p.len() as u64 != n) {
+                            e.parts = None;
+                        }
+                        n.to_string()
+                    }
+                    None => "-".into(),
+                };
+                let remark = e.parts.as_deref().map(sendfile::parts_text).unwrap_or_default();
+                Row::new([
+                    e.name(),
+                    format!("{} kB", e.size.saturating_sub(1) / 1024 + 1),
+                    count,
+                    remark,
+                ])
+            })
+            .collect();
+        if let Some(lv) = root.find_mut(send::PARTS) {
+            let sel = lists::selected_row(&lv.list);
+            lv.list.rows = rows;
+            lists::select_row(&mut lv.list, sel);
+        }
+    }
+
+    /// The controls of the parts on or off.
+    fn enable_parts(root: &mut Control, on: bool) {
+        for n in [
+            send::PART_SIZE_LABEL,
+            send::PART_SIZE_UNIT,
+            send::PART_SIZE,
+            send::PART_SIZE_UPDOWN,
+            send::PARTS,
+        ] {
+            ui::set_enabled(root, n, on);
+        }
+        // off: nothing selected
+        if !on && let Some(lv) = root.find_mut(send::PARTS) {
+            lists::select_row(&mut lv.list, None);
+        }
+        state_color(root, send::PARTS, on);
+        state_color(root, send::PART_SIZE, on);
+        let selected =
+            root.find(send::PARTS).is_some_and(|lv| lists::selected_row(&lv.list).is_some());
+        ui::set_enabled(root, send::PARTS_PROPERTIES, on && selected);
+    }
+
+    fn binary(&self) -> bool {
+        matches!(self.protocol, SendProtocol::AutoBin | SendProtocol::Didadit)
+    }
+
+    /// The page with parts and mailbox texts is entered: as the mailbox text boxes were
+    /// clicked, their memos get the focus if they are on.
+    fn enter_options(&mut self, cx: &mut Context) {
+        let root = cx.root();
+        let b = self.binary();
+        ui::set_enabled(root, send::SPLIT, b);
+        if !b {
+            ui::set_checked(root, send::SPLIT, false);
+        }
+        Self::enable_parts(root, b && ui::checked(root, send::SPLIT));
+        self.parts_changed(root);
+        mailbox_text(cx, false);
+        mailbox_text(cx, true);
+    }
+
+    /// Weiter and Zurück: the first control of the page gets the focus.
+    fn go(&mut self, cx: &mut Context, forward: bool) {
+        let root = cx.root();
+        let cur = Self::active_page(root);
+        if PAGES[cur] == send::FILES_PAGE {
+            self.update_files(root);
+        }
+        let next = if forward {
+            (cur + 1..PAGES.len()).find(|&i| Self::page_enabled(root, PAGES[i]))
+        } else {
+            (0..cur).rev().find(|&i| Self::page_enabled(root, PAGES[i]))
+        };
+        let Some(i) = next else { return };
+        Self::set_page(root, i);
+        let more = (i + 1..PAGES.len()).any(|k| Self::page_enabled(root, PAGES[k]));
+        ui::set_enabled(root, send::NEXT, more);
+        ui::set_enabled(root, send::BACK, i >= 1);
+        if let Some(first) = paxon::dialogs::first_tab_stop(root, PAGES[i]) {
+            focus(cx, &first);
+        }
+        // (Delphi did this only for Weiter)
+        if forward && PAGES[i] == send::OPTIONS_PAGE {
+            self.enter_options(cx);
+        }
+    }
+
+    /// The options of the send.
+    fn options(&self, root: &Control) -> Options {
+        let mut o = Options::new(self.protocol);
+        if ui::checked(root, send::SEND_TEXT_BEFORE) {
+            o.text_before = Some(ui::text(root, send::TEXT_BEFORE));
+        }
+        if ui::checked(root, send::SEND_TEXT_AFTER) {
+            o.text_after = Some(ui::text(root, send::TEXT_AFTER));
+        }
+        if self.binary() && ui::checked(root, send::SPLIT) {
+            o.part_kb = Self::part_kb(root);
+        }
+        if self.pgp_keys.is_some()
+            && ui::enabled(root, send::PGP_SIGN)
+            && ui::checked(root, send::PGP_SIGN)
+        {
+            let i = root.find(send::PGP_KEY).and_then(Control::selected);
+            let key = i
+                .and_then(|i| self.pgp_keys.as_ref().and_then(|k| k.get(i).cloned()))
+                .unwrap_or_default();
+            o.pgp = Some(PgpSign { key, comment: ui::text(root, send::PGP_COMMENT) });
+        }
+        o
+    }
+}
+
+/// Adds a file, or the files in a folder and its subfolders (not those starting with a
+/// dot), each once.
+fn add_dropped(items: &mut Vec<String>, path: &Path) {
+    if path.is_dir() {
+        let Ok(rd) = std::fs::read_dir(path) else { return };
+        let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        entries.sort();
+        for e in entries {
+            let hidden = e.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+            if e.is_dir() && hidden {
+                continue;
+            }
+            add_dropped(items, &e);
+        }
+    } else if path.exists() {
+        let s = path.to_string_lossy().to_string();
+        if !items.iter().any(|i| i.eq_ignore_ascii_case(&s)) {
+            items.push(s);
+        }
+    }
+}
+
+/// The width a template's short text may take: the list's column less 8.
+fn template_width(root: &Control) -> i32 {
+    root.find(templates::TEMPLATES).map_or(100, |lv| lv.rect.w - 4 - 2 - 8)
+}
+
+/// The short text of a template: letters and digits as they are, a single space for
+/// line breaks and spaces, at most three other characters in a row; too wide, cut in the
+/// middle with "...".
+fn short_text(s: &str, width: i32, fonts: &widgets::Fonts) -> String {
+    short_text_in(s, width, &fonts.face("Tahoma", -11, false))
+}
+
+/// `short_text` in the font `face` (`TSendFileTemplates.GetShortString`).
+fn short_text_in(s: &str, width: i32, face: &Face) -> String {
+    let mut out: Vec<char> = Vec::new();
+    let (mut others, mut space) = (0, false);
+    for c in s.chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            others = 0;
+            space = false;
+            continue;
+        }
+        let c = if c == '\r' || c == '\n' {
+            others = 0;
+            ' '
+        } else {
+            c
+        };
+        if !space && c == ' ' {
+            if !out.is_empty() {
+                space = true;
+                out.push(' ');
+            }
+        } else if c > ' ' && others < 3 {
+            out.push(c);
+            others += 1;
+            space = false;
+        }
+    }
+    let width_of = |v: &[char]| face.text_width(&v.iter().collect::<String>());
+    let mut dots = 0;
+    let mut cut = false;
+    while !out.is_empty() && width_of(&out) > width - dots {
+        out.remove((out.len() / 2).saturating_sub(1));
+        if !cut {
+            cut = true;
+            dots = face.text_width("...");
+        }
+    }
+    if cut {
+        let at = out.len() / 2;
+        out.splice(at.saturating_sub(1)..at.saturating_sub(1), "...".chars());
+    }
+    out.into_iter().collect()
+}
+
+/// The selected parts all checked if one of them is not, else all unchecked.
+fn toggle_parts(root: &mut Control) {
+    let Some(lv) = root.find_mut(parts::PARTS) else { return };
+    let on = lv.list.rows.iter().any(|r| r.selected && r.state & 1 == 0);
+    for r in lv.list.rows.iter_mut().filter(|r| r.selected) {
+        r.state = on as u8;
+    }
+}
+
+/// Word wrap switched: the text wraps in the field, with only the vertical bar then.
+fn text_wrap(root: &mut Control) {
+    let wrap = ui::checked(root, send::TEXT_WORD_WRAP);
+    ui::set_word_wrap(root, send::TEXT, wrap);
+    if let Some(Kind::Edit(e)) = root.find_mut(send::TEXT).map(|c| &mut c.kind) {
+        e.scroll_bars = if wrap { ScrollBars::Vertical } else { ScrollBars::Both };
+    }
+}
+
+/// A mailbox text box switched (or the page entered): its memo and templates on or off; the
+/// memo gets the focus if it can.
+fn mailbox_text(cx: &mut Context, after: bool) {
+    let (check, memo, button) = if after {
+        (send::SEND_TEXT_AFTER, send::TEXT_AFTER, send::TEMPLATES_AFTER)
+    } else {
+        (send::SEND_TEXT_BEFORE, send::TEXT_BEFORE, send::TEMPLATES_BEFORE)
+    };
+    let root = cx.root();
+    let on = ui::checked(root, check);
+    ui::set_enabled(root, memo, on);
+    state_color(root, memo, on);
+    ui::set_enabled(root, button, on);
+    focus(cx, memo);
+}
+
+impl App {
+    /// Opens the send wizard: one per channel.
+    pub(super) fn open_send(&mut self, forms: &Forms, cx: &mut Context, no: usize) {
+        if no == 0 {
+            return;
+        }
+        // the channel's dialog is open already: it comes to the front
+        if let Some(&id) = self.ui.send.iter().find(|(_, d)| d.channel == no).map(|(id, _)| id) {
+            cx.bring_to_front(id);
+            return;
+        }
+        let mut f = match forms.load(send::FORM, cx.fonts()) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("send_file: {e}");
+                return;
+            }
+        };
+        // the picture of the head (Delphi left it out only on screens with 256 colours or
+        // fewer, as the connect dialog's)
+        super::images::load_picture(&mut f, send::HEADER_IMAGE, "SendFileWizard.jpg");
+        let mut d = SendDialog {
+            channel: no,
+            ask_close: true,
+            files: Vec::new(),
+            protocol: SendProtocol::AutoBin,
+            done: false,
+            pgp_keys: None,
+            parts: None,
+            sending: None,
+        };
+        SendDialog::set_page(&mut f, 0);
+        ui::set_enabled(&mut f, send::BACK, false);
+        ui::set_text(&mut f, send::TEXT_BEFORE, &self.config.history.send_text_before);
+        ui::set_text(&mut f, send::TEXT_AFTER, &self.config.history.send_text_after);
+        match services::pgp::Gpg::new() {
+            Ok(gpg) => {
+                let mut label = gpg.version();
+                match gpg.secret_keys() {
+                    Ok(keys) => {
+                        if let Some(c) = f.find_mut(send::PGP_KEY) {
+                            let names: Vec<&str> =
+                                keys.iter().map(|k| k.display.as_str()).collect();
+                            let i = keys
+                                .iter()
+                                .position(|k| k.fingerprint == self.config.extended.pgp.key)
+                                .or((!keys.is_empty()).then_some(0));
+                            c.set_items(&names, i);
+                        }
+                        d.pgp_keys = Some(keys.into_iter().map(|k| k.fingerprint).collect());
+                    }
+                    Err(e) => label = format!("{label}\r{e}"),
+                }
+                ui::set_caption(&mut f, send::PGP_INFO, &label);
+                ui::set_text(&mut f, send::PGP_COMMENT, &self.config.extended.pgp.comment);
+            }
+            Err(_) => ui::set_caption(&mut f, send::PGP_INFO, tr!(S::NEED_PGP)),
+        }
+        ui::set_checked(&mut f, send::SEND_FILES, true);
+        text_wrap(&mut f);
+        // the binary mode of the connection, AutoBin without one
+        let mode = if self.has_connection(no) {
+            self.infos.get(no).map_or(paxcore::BinMode::Unknown, |i| i.bin_mode)
+        } else {
+            paxcore::BinMode::Unknown
+        };
+        let button = match mode {
+            paxcore::BinMode::Text => send::PROTOCOL_TEXT,
+            paxcore::BinMode::Didadit => send::PROTOCOL_DIDADIT,
+            _ => send::PROTOCOL_AUTOBIN,
+        };
+        for r in [send::PROTOCOL_TEXT, send::PROTOCOL_AUTOBIN, send::PROTOCOL_DIDADIT] {
+            ui::set_checked(&mut f, r, r == button);
+        }
+        d.protocol_click(&mut f);
+        d.send_kind(&mut f, false);
+        let id = cx.show(f);
+        self.ui.send.insert(id, d);
+        self.update_send_dialogs(cx, no);
+    }
+
+    /// Files dropped on the channel. A new wizard sends only them; an open one gets them added.
+    pub(super) fn send_dropped(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        no: usize,
+        files: &[PathBuf],
+    ) {
+        let find = |app: &App| app.ui.send.iter().find(|(_, d)| d.channel == no).map(|(&id, _)| id);
+        let (id, new) = match find(self) {
+            Some(id) => (id, false),
+            None => {
+                self.open_send(forms, cx, no);
+                match find(self) {
+                    Some(id) => (id, true),
+                    None => return,
+                }
+            }
+        };
+        let (Some(mut d), Some(root)) = (self.ui.send.remove(&id), cx.get(id)) else { return };
+        if new {
+            for n in [send::SEND_FILES, send::SEND_TEXT, send::FILES_PAGE, send::TEXT_PAGE] {
+                ui::set_enabled(root, n, false);
+            }
+            ui::set_list_items(root, send::FILES, &[]);
+        }
+        // files are sent as files
+        if !ui::checked(root, send::SEND_FILES) {
+            ui::set_checked(root, send::SEND_FILES, true);
+            ui::set_checked(root, send::SEND_TEXT, false);
+            d.send_kind(root, false);
+        }
+        let mut items = ui::list_items(root, send::FILES);
+        for f in files {
+            add_dropped(&mut items, f);
+        }
+        ui::set_list_items(root, send::FILES, &items);
+        d.update_files(root);
+        d.done = !items.is_empty();
+        self.ui.send.insert(id, d);
+        self.update_send_dialogs(cx, no);
+    }
+
+    /// Text dropped on the channel. A new wizard sends it as text, on the text page; an open
+    /// one gets it appended on a line of its own and comes to the front.
+    pub(super) fn send_dropped_text(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        no: usize,
+        text: &str,
+    ) {
+        let find = |app: &App| app.ui.send.iter().find(|(_, d)| d.channel == no).map(|(&id, _)| id);
+        let (id, new) = match find(self) {
+            Some(id) => (id, false),
+            None => {
+                self.open_send(forms, cx, no);
+                match find(self) {
+                    Some(id) => (id, true),
+                    None => return,
+                }
+            }
+        };
+        let (Some(mut d), Some(root)) = (self.ui.send.remove(&id), cx.get(id)) else { return };
+        if !ui::checked(root, send::SEND_TEXT) {
+            ui::set_checked(root, send::SEND_FILES, false);
+            ui::set_checked(root, send::SEND_TEXT, true);
+            d.send_kind(root, true);
+        }
+        let mut s = if new { String::new() } else { ui::text(root, send::TEXT) };
+        if new {
+            ui::set_enabled(root, send::SEND_FILES, false);
+            ui::set_enabled(root, send::SEND_TEXT, false);
+        } else if !s.is_empty() && !s.ends_with(['\r', '\n']) {
+            s.push('\n');
+        }
+        s.push_str(text);
+        ui::set_text(root, send::TEXT, &s);
+        d.done = !s.is_empty();
+        SendDialog::set_page(root, 2);
+        ui::set_enabled(root, send::BACK, true);
+        ui::set_enabled(root, send::NEXT, true);
+        self.ui.send.insert(id, d);
+        self.update_send_dialogs(cx, no);
+        if !new {
+            cx.bring_to_front(id);
+        }
+    }
+
+    /// The wizards of a channel after a change of its connection or queue: caption, queue,
+    /// Fertigstellen.
+    pub(super) fn update_send_dialogs(&self, cx: &mut Context, channel: usize) {
+        let call = self
+            .infos
+            .get(channel)
+            .filter(|i| i.status != paxcore::ConnStatus::Disconnected)
+            .map(|i| i.call.clone());
+        let connected =
+            self.infos.get(channel).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
+        let names = self.queue_names(channel);
+        for (&id, d) in &self.ui.send {
+            if d.channel != channel {
+                continue;
+            }
+            let Some(root) = cx.get(id) else { continue };
+            root.set_caption(&tr!(S::SEND_TITLE, call.as_deref().unwrap_or(tr!(S::NOT_CONNECTED))));
+            let page = if call.is_none() {
+                2
+            } else if names.is_empty() {
+                1
+            } else {
+                0
+            };
+            if let Some(Kind::Stack(nb)) = root.find_mut(send::QUEUE_PAGES).map(|c| &mut c.kind) {
+                nb.page_index = page;
+            }
+            ui::set_list_items(root, send::QUEUE, &names);
+            // "Alle löschen" of the queue stays disabled and has no handler
+            let b = d.done && connected;
+            ui::set_enabled(root, send::DONE, b);
+            ui::set_default(root, send::DONE, b);
+            ui::set_default(root, send::NEXT, !b);
+        }
+    }
+
+    /// Events of a send wizard.
+    pub(super) fn send_dialog_event(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        event: &Event,
+    ) -> Option<Flow> {
+        let id = cx.form();
+        let mut d = self.ui.send.remove(&id)?;
+        let flow = self.send_dialog(forms, cx, &mut d, event);
+        let channel = d.channel;
+        self.ui.send.insert(id, d);
+        self.update_send_dialogs(cx, channel);
+        Some(flow)
+    }
+
+    fn send_dialog(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        d: &mut SendDialog,
+        event: &Event,
+    ) -> Flow {
+        let id = cx.form();
+        match event {
+            // closing (also by [X] and Alt+F4) asks before the typed text is dropped
+            Event::Close(_) => {
+                if d.ask_close
+                    && ui::checked(cx.root(), send::SEND_TEXT)
+                    && !ui::text(cx.root(), send::TEXT).is_empty()
+                {
+                    self.ask(
+                        forms,
+                        cx,
+                        "Paxon",
+                        tr!(S::REALLY_CANCEL_TEXT_INPUT),
+                        &[Button::Yes, Button::No],
+                        Pending::CloseSend(id),
+                    );
+                    return Flow::Handled;
+                }
+            }
+            // the templates open when the button goes down (the menu then takes the release)
+            Event::MouseDown(n, ..)
+                if (n == send::TEMPLATES_BEFORE || n == send::TEMPLATES_AFTER)
+                    && ui::enabled(cx.root(), n) =>
+            {
+                self.templates_popup(cx, n == send::TEMPLATES_AFTER)
+            }
+            Event::Click(n) => match n.as_str() {
+                send::NEXT => d.go(cx, true),
+                send::BACK => d.go(cx, false),
+                send::PROTOCOL_TEXT | send::PROTOCOL_AUTOBIN | send::PROTOCOL_DIDADIT => {
+                    d.protocol_click(cx.root())
+                }
+                send::SEND_FILES => d.send_kind(cx.root(), false),
+                send::SEND_TEXT => d.send_kind(cx.root(), true),
+                send::ADD_FILE => {
+                    let dir = self.shared.settings().folders.reception.clone();
+                    let picked = self.ui.host.pick_files(tr!(S::OPEN_DIALOG_TITLE), &dir);
+                    let mut items = ui::list_items(cx.root(), send::FILES);
+                    for p in picked {
+                        let s = p.to_string_lossy().to_string();
+                        if !items.contains(&s) {
+                            items.push(s);
+                        }
+                    }
+                    ui::set_list_items(cx.root(), send::FILES, &items);
+                    d.done = !items.is_empty();
+                }
+                send::REMOVE_FILE => {
+                    let root = cx.root();
+                    let mut items = ui::list_items(root, send::FILES);
+                    let selected = root
+                        .find(send::FILES)
+                        .and_then(|c| match &c.kind {
+                            Kind::ListBox(lb) => Some(lists::listbox_selected(lb, &c.list)),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    for i in selected.into_iter().rev() {
+                        if i < items.len() {
+                            items.remove(i);
+                        }
+                    }
+                    ui::set_list_items(root, send::FILES, &items);
+                    d.done = !items.is_empty();
+                }
+                send::TEXT_WORD_WRAP => text_wrap(cx.root()),
+                send::SPLIT => {
+                    let on = d.binary() && ui::checked(cx.root(), send::SPLIT);
+                    SendDialog::enable_parts(cx.root(), on);
+                }
+                send::SEND_TEXT_BEFORE => mailbox_text(cx, false),
+                send::SEND_TEXT_AFTER => mailbox_text(cx, true),
+                send::PGP_SIGN => {
+                    d.pgp_enabled(cx.root(), d.protocol == SendProtocol::Text);
+                    // checked: the key list gets the focus
+                    if ui::checked(cx.root(), send::PGP_SIGN) {
+                        focus(cx, send::PGP_KEY);
+                    }
+                }
+                send::TEMPLATES_BEFORE | send::TEMPLATES_AFTER => {
+                    self.templates_popup(cx, n == send::TEMPLATES_AFTER)
+                }
+                send::PARTS_PROPERTIES => self.open_parts(forms, cx, d),
+                // its dialog result brings the Event::Close that asks before closing
+                send::CANCEL => {}
+                send::DONE => return self.send_done(forms, cx, d),
+                t if t.starts_with(send::TEMPLATE_BEFORE_PREFIX)
+                    || t.starts_with(send::TEMPLATE_AFTER_PREFIX) =>
+                {
+                    let after = t.starts_with(send::TEMPLATE_AFTER_PREFIX);
+                    let prefix = if after {
+                        send::TEMPLATE_AFTER_PREFIX
+                    } else {
+                        send::TEMPLATE_BEFORE_PREFIX
+                    };
+                    let rest = &t[prefix.len()..];
+                    if rest == send::TEMPLATE_EDIT {
+                        self.open_templates(forms, cx, id, after);
+                    } else if let Ok(i) = rest.parse::<usize>() {
+                        let list = self.templates(after);
+                        if let Some(text) = list.get(i) {
+                            let memo = if after { send::TEXT_AFTER } else { send::TEXT_BEFORE };
+                            ui::set_text(cx.root(), memo, text);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Event::Change(n) => match n.as_str() {
+                send::TEXT => d.done = !ui::text(cx.root(), send::TEXT).is_empty(),
+                send::PART_SIZE => d.parts_changed(cx.root()),
+                send::PARTS => {
+                    let on = ui::enabled(cx.root(), send::PARTS);
+                    SendDialog::enable_parts(cx.root(), on);
+                }
+                _ => {}
+            },
+            Event::Exit(n) if n == send::PART_SIZE => {
+                SendDialog::part_size_exit(cx.root());
+                d.parts_changed(cx.root());
+            }
+            Event::DoubleClick(n) if n == send::PARTS => self.open_parts(forms, cx, d),
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    /// Fertigstellen: the history and PGP settings kept, the files (or the text) queued; on
+    /// an error the dialog stays open with what was not sent.
+    fn send_done(&mut self, forms: &Forms, cx: &mut Context, d: &mut SendDialog) -> Flow {
+        let id = cx.form();
+        if d.sending.is_some() {
+            return Flow::Continue;
+        }
+        let root = cx.root();
+        let opts = d.options(root);
+        if opts.pgp.as_ref().is_some_and(|p| p.key.is_empty()) {
+            self.ask(
+                forms,
+                cx,
+                tr!(S::NO_PGP_KEY_TITLE),
+                tr!(S::NO_PGP_KEY),
+                &[Button::Ok],
+                Pending::Info,
+            );
+            // the key list has the focus when the message is closed
+            focus(cx, send::PGP_KEY);
+            return Flow::Continue;
+        }
+        self.config.history.send_text_before = ui::text(root, send::TEXT_BEFORE);
+        self.config.history.send_text_after = ui::text(root, send::TEXT_AFTER);
+        self.config.extended.pgp.comment = ui::text(root, send::PGP_COMMENT);
+        if let Some(p) = &opts.pgp {
+            self.config.extended.pgp.key = p.key.clone();
+        }
+        if ui::checked(root, send::SEND_FILES) {
+            d.update_files(root);
+            d.sending = Some(Sending {
+                files: d.files.iter().cloned().collect(),
+                opts,
+                sent: Vec::new(),
+                failed: false,
+                retry: None,
+            });
+            return self.send_files(forms, cx, id, d);
+        }
+        let text = ui::text(root, send::TEXT);
+        let wrap = ui::checked(root, send::TEXT_WORD_WRAP);
+        if opts.pgp.is_none() {
+            let made = Made::Text(sendfile::text_job(&text, wrap, &opts));
+            return self.send_made(forms, cx, id, d, made);
+        }
+        // gpg and its passphrase window are waited for by another thread
+        self.start_signing(cx, id, move || Made::Text(sendfile::text_job(&text, wrap, &opts)));
+        Flow::Continue
+    }
+
+    /// Goes on with the files of a Fertigstellen until a message waits for its answer, a file
+    /// is being signed, or all are done: the dialog closes then, or stays open with the files
+    /// not sent if one was refused or failed. Each file is checked (size, parts) and opened,
+    /// a file that cannot be opened asked about until it opens or is left out.
+    fn send_files(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        id: FormId,
+        d: &mut SendDialog,
+    ) -> Flow {
+        let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+        loop {
+            let Some(run) = d.sending.as_mut() else { return Flow::Continue };
+            let (entry, checked) = match run.retry.take() {
+                Some(e) => (e, true),
+                None => match run.files.pop_front() {
+                    Some(e) => (e, false),
+                    None => return Self::send_files_end(cx, id, d),
+                },
+            };
+            if !checked && let Err(e) = sendfile::check(&entry, &run.opts) {
+                run.failed = true;
+                let text = e.to_string();
+                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Pending::SendNext(id));
+                return Flow::Continue;
+            }
+            let file = match sendfile::open(&entry) {
+                Ok(f) => f,
+                Err(_) => {
+                    run.retry = Some(entry);
+                    let buttons = [Button::Yes, Button::No];
+                    let text = tr!(S::FILE_OPEN_ERROR);
+                    self.ask_on(forms, cx, id, title, text, &buttons, Pending::SendRetry(id));
+                    return Flow::Continue;
+                }
+            };
+            let path = entry.path.to_string_lossy().to_string();
+            let opts = run.opts.clone();
+            if opts.pgp.is_some() {
+                self.start_signing(cx, id, move || {
+                    Made::File(path, sendfile::opened_file_jobs(&entry, file, &opts))
+                });
+                return Flow::Continue;
+            }
+            let made = sendfile::opened_file_jobs(&entry, file, &opts);
+            if !self.file_made(forms, cx, id, d, path, made) {
+                return Flow::Continue;
+            }
+        }
+    }
+
+    /// The jobs made for a file are queued, an error is reported. True: on with the next
+    /// file; false: a message waits for its answer.
+    fn file_made(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        id: FormId,
+        d: &mut SendDialog,
+        path: String,
+        made: Result<Vec<SendJob>, SendError>,
+    ) -> bool {
+        match made {
+            Ok(jobs) => {
+                self.send_jobs(d.channel, jobs);
+                if let Some(run) = d.sending.as_mut() {
+                    run.sent.push(path);
+                }
+                true
+            }
+            Err(e) => {
+                if let Some(run) = d.sending.as_mut() {
+                    run.failed = true;
+                }
+                let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+                let text = e.to_string();
+                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Pending::SendNext(id));
+                false
+            }
+        }
+    }
+
+    /// All files of a Fertigstellen done: those queued leave the list; the dialog closes,
+    /// or stays open with the others if one was refused or failed.
+    fn send_files_end(cx: &mut Context, id: FormId, d: &mut SendDialog) -> Flow {
+        let Some(run) = d.sending.take() else { return Flow::Continue };
+        let Some(root) = cx.get(id) else { return Flow::Continue };
+        let left: Vec<String> = ui::list_items(root, send::FILES)
+            .into_iter()
+            .filter(|f| !run.sent.contains(f))
+            .collect();
+        ui::set_list_items(root, send::FILES, &left);
+        if run.failed {
+            d.update_files(root);
+            d.done = !left.is_empty();
+            return Flow::Continue;
+        }
+        d.ask_close = false;
+        Flow::Close(DialogResult::Ok)
+    }
+
+    /// A message about a file of send wizard `id` answered (`retry`: the answer to "Noch
+    /// einmal versuchen?"): the files go on.
+    pub(super) fn send_resume(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        id: FormId,
+        retry: Option<bool>,
+    ) {
+        let Some(mut d) = self.ui.send.remove(&id) else { return };
+        if retry == Some(false)
+            && let Some(run) = d.sending.as_mut()
+        {
+            run.retry = None;
+        }
+        let flow = self.send_files(forms, cx, id, &mut d);
+        let channel = d.channel;
+        self.ui.send.insert(id, d);
+        if let Flow::Close(r) = flow {
+            cx.close(id, r);
+        }
+        self.update_send_dialogs(cx, channel);
+    }
+
+    /// Runs `make` for the send wizard `id` on another thread; meanwhile the windows keep
+    /// painting but take no input. Its result comes with `AppEvent::Wake` (`signed`).
+    pub(super) fn start_signing(
+        &mut self,
+        cx: &mut Context,
+        id: FormId,
+        make: impl FnOnce() -> Made + Send + 'static,
+    ) {
+        let (tx, rx) = mpsc::channel();
+        let wake = self.wake.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(make());
+            wake();
+        });
+        let mut signing = Signing { form: id, rx, disabled: Vec::new() };
+        let open: Vec<FormId> = cx
+            .find(main_win::FORM)
+            .into_iter()
+            .chain([id])
+            .chain(self.ui.send.keys().copied())
+            .collect();
+        for f in open {
+            signing.disable(cx, f);
+        }
+        self.ui.signing = Some(signing);
+    }
+
+    /// The jobs made for a send wizard are queued: a file's, then the next file follows; the
+    /// text's, then the dialog closes. An error is reported, the dialog stays open.
+    fn send_made(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        id: FormId,
+        d: &mut SendDialog,
+        made: Made,
+    ) -> Flow {
+        match made {
+            Made::File(path, r) => {
+                if self.file_made(forms, cx, id, d, path, r) {
+                    self.send_files(forms, cx, id, d)
+                } else {
+                    Flow::Continue
+                }
+            }
+            Made::Text(Ok(job)) => {
+                self.send_jobs(d.channel, vec![job]);
+                d.ask_close = false;
+                Flow::Close(DialogResult::Ok)
+            }
+            Made::Text(Err(e)) => {
+                let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+                self.ask_on(forms, cx, id, title, &e.to_string(), &[Button::Ok], Pending::Info);
+                Flow::Continue
+            }
+        }
+    }
+
+    /// While a send wizard's files or text are signed: keys and closing are refused, the other
+    /// input is dropped, and the form it was meant for takes no more input until the end.
+    pub(super) fn while_signing(&mut self, cx: &mut Context, event: &AppEvent) -> Option<Flow> {
+        let s = self.ui.signing.as_mut()?;
+        let flow = match event {
+            AppEvent::KeyDown(..) | AppEvent::Control(Event::Close(_)) => Flow::Handled,
+            AppEvent::Control(_)
+            | AppEvent::MouseDown(..)
+            | AppEvent::MouseUp(..)
+            | AppEvent::DroppedFiles { .. } => Flow::Continue,
+            _ => return None,
+        };
+        s.disable(cx, cx.form());
+        Some(flow)
+    }
+
+    /// The end of signing (`AppEvent::Wake`): the windows take input again, the wizard comes
+    /// to the front, the jobs are queued.
+    pub(super) fn signed(&mut self, forms: &Forms, cx: &mut Context) {
+        let Some(s) = &self.ui.signing else { return };
+        let made = match s.rx.try_recv() {
+            Ok(m) => Some(m),
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => None,
+        };
+        let Some(s) = self.ui.signing.take() else { return };
+        for id in s.disabled {
+            if let Some(root) = cx.get(id) {
+                root.enabled = true;
+            }
+        }
+        cx.bring_to_front(s.form);
+        let (Some(made), Some(mut d)) = (made, self.ui.send.remove(&s.form)) else { return };
+        let channel = d.channel;
+        let flow = self.send_made(forms, cx, s.form, &mut d, made);
+        self.ui.send.insert(s.form, d);
+        if let Flow::Close(r) = flow {
+            cx.close(s.form, r);
+        }
+        self.update_send_dialogs(cx, channel);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Templates
+
+    /// The templates of the text before or after. Templates stored by an older version get the
+    /// built-in ones they lack appended (and are stored so).
+    fn templates(&mut self, after: bool) -> Vec<String> {
+        let d = config::Templates::default();
+        let (t, defaults) = if after {
+            (&mut self.config.templates.send_text_after, d.send_text_after.items)
+        } else {
+            (&mut self.config.templates.send_text_before, d.send_text_before.items)
+        };
+        t.merge_defaults(&defaults);
+        t.items.clone()
+    }
+
+    /// The templates below their button, and "Vorlagen bearbeiten...".
+    fn templates_popup(&mut self, cx: &mut Context, after: bool) {
+        let prefix = if after { send::TEMPLATE_AFTER_PREFIX } else { send::TEMPLATE_BEFORE_PREFIX };
+        let item = |name: String, caption: String| widget::MenuItem {
+            name,
+            caption,
+            ..widget::MenuItem::default()
+        };
+        let fonts = cx.fonts();
+        let mut items: Vec<widget::MenuItem> = self
+            .templates(after)
+            .iter()
+            .enumerate()
+            .map(|(i, t)| item(format!("{prefix}{i}"), menu_caption(t, fonts)))
+            .collect();
+        items.push(widget::MenuItem {
+            name: format!("{prefix}{}", send::TEMPLATE_SEPARATOR),
+            separator: true,
+            ..widget::MenuItem::default()
+        });
+        let edit = format!("{prefix}{}", send::TEMPLATE_EDIT);
+        // with its image of the main window's list
+        items.push(widget::MenuItem {
+            image_index: Some(EDIT_TEMPLATES_IMAGE),
+            ..item(edit, tr!(S::EDIT_TEMPLATES).to_string())
+        });
+        let menu = widget::PopupMenu {
+            name: send::TEMPLATES_POPUP.into(),
+            images: Some(main_win::TOOLBAR_IMAGES.into()),
+            items,
+        };
+        let button = if after { send::TEMPLATES_AFTER } else { send::TEMPLATES_BEFORE };
+        let Some(r) = abs_rect(cx.root(), button) else { return };
+        cx.popup_menu(menu, r.x, r.bottom());
+    }
+
+    fn open_templates(&mut self, forms: &Forms, cx: &mut Context, owner: FormId, after: bool) {
+        let Ok(mut f) = forms.load(templates::FORM, cx.fonts()) else { return };
+        // the help on the placeholders, the first template selected
+        let help = crate::resources::send_file_variables(forms.lang);
+        if let Some(Kind::Edit(e)) = f.find_mut(templates::HELP).map(|c| &mut c.kind) {
+            e.rich_text = Some(String::from_utf8_lossy(help).into_owned());
+        }
+        let items = self.templates(after);
+        let width = template_width(&f);
+        if let Some(lv) = f.find_mut(templates::TEMPLATES) {
+            lv.list.rows =
+                items.iter().map(|t| Row::new([short_text(t, width, cx.fonts())])).collect();
+            lists::select_row(&mut lv.list, (!items.is_empty()).then_some(0));
+        }
+        let selected = (!items.is_empty()).then_some(0);
+        ui::set_text(&mut f, templates::TEXT, selected.map_or("", |i| items[i].as_str()));
+        ui::set_enabled(&mut f, templates::TEXT, selected.is_some());
+        let form = cx.show_modal(f);
+        self.ui.templates = Some(TemplatesDialog { form, owner, after, items, selected });
+    }
+
+    /// Events of the templates dialog.
+    pub(super) fn templates_event(&mut self, cx: &mut Context, event: &Event) -> Option<Flow> {
+        let t = self.ui.templates.as_mut().filter(|t| t.form == cx.form())?;
+        let fonts = cx.fonts();
+        let root = cx.root();
+        match event {
+            Event::Change(n) if n == templates::TEMPLATES => {
+                let sel =
+                    root.find(templates::TEMPLATES).and_then(|lv| lists::selected_row(&lv.list));
+                t.selected = sel;
+                let text = sel.and_then(|i| t.items.get(i)).cloned().unwrap_or_default();
+                ui::set_text(root, templates::TEXT, &text);
+                ui::set_enabled(root, templates::TEXT, sel.is_some());
+            }
+            Event::Change(n) if n == templates::TEXT => {
+                if let Some(i) = t.selected
+                    && let Some(item) = t.items.get_mut(i)
+                {
+                    // lines end in CR LF, as the templates are stored
+                    *item = ui::text(root, templates::TEXT).replace('\n', "\r\n");
+                    let short = short_text(item, template_width(root), fonts);
+                    if let Some(row) =
+                        root.find_mut(templates::TEMPLATES).and_then(|lv| lv.list.rows.get_mut(i))
+                    {
+                        row.cells = vec![short];
+                    }
+                }
+            }
+            Event::Click(n) if n == templates::ADD && t.items.len() < 100 => {
+                t.items.push(String::new());
+                let i = t.items.len() - 1;
+                t.selected = Some(i);
+                if let Some(lv) = root.find_mut(templates::TEMPLATES) {
+                    lv.list.rows.push(Row::new([""]));
+                    lists::select_row(&mut lv.list, Some(i));
+                }
+                ui::set_text(root, templates::TEXT, "");
+                ui::set_enabled(root, templates::TEXT, true);
+                let id = cx.form();
+                cx.set_focus(id, templates::TEXT);
+            }
+            Event::Click(n) if n == templates::REMOVE => {
+                // the entry that moves up into its place is selected (the last one if the last
+                // was removed)
+                if let Some(i) = t.selected.filter(|&i| i < t.items.len()) {
+                    t.items.remove(i);
+                    let next = (!t.items.is_empty()).then(|| i.min(t.items.len() - 1));
+                    t.selected = next;
+                    if let Some(lv) = root.find_mut(templates::TEMPLATES) {
+                        lv.list.rows.remove(i);
+                        lists::select_row(&mut lv.list, next);
+                    }
+                    let text = next.map_or("", |n| t.items[n].as_str());
+                    ui::set_text(root, templates::TEXT, text);
+                    ui::set_enabled(root, templates::TEXT, next.is_some());
+                }
+                // the list gets the focus
+                focus(cx, templates::TEMPLATES);
+            }
+            _ => return Some(Flow::Continue),
+        }
+        Some(Flow::Continue)
+    }
+
+    /// OK in the templates dialog: the templates are stored.
+    pub(super) fn templates_done(&mut self, t: TemplatesDialog) {
+        let list = if t.after {
+            &mut self.config.templates.send_text_after
+        } else {
+            &mut self.config.templates.send_text_before
+        };
+        // empty templates are not kept
+        list.items = t.items.into_iter().filter(|s| !s.is_empty()).collect();
+        list.version = config::TEMPLATES_VERSION.to_string();
+        let _ = t.owner;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Parts
+
+    /// The parts of the selected file to send.
+    fn open_parts(&mut self, forms: &Forms, cx: &mut Context, d: &mut SendDialog) {
+        if !ui::enabled(cx.root(), send::PARTS_PROPERTIES) {
+            return;
+        }
+        let Some(i) = cx.root().find(send::PARTS).and_then(|lv| lists::selected_row(&lv.list))
+        else {
+            return;
+        };
+        let Some(kb) = SendDialog::part_kb(cx.root()) else { return };
+        let Some(e) = d.files.get(i) else { return };
+        let count = sendfile::part_count(e.size, kb) as usize;
+        let parts = e.parts.clone().unwrap_or_else(|| vec![true; count]);
+        let Ok(mut f) = forms.load(parts::FORM, cx.fonts()) else { return };
+        // the keys come to the program before the list handles Space
+        if let Some(w) = f.window_mut() {
+            w.key_preview = true;
+        }
+        ui::set_caption(&mut f, parts::FILE_NAME, &e.name());
+        if let Some(lv) = f.find_mut(parts::PARTS) {
+            lv.list.rows = parts
+                .iter()
+                .enumerate()
+                .map(|(n, &on)| {
+                    let mut r = Row::new([tr!(i18n::send_file_parts::LIST_ITEM, n + 1)]);
+                    r.state = on as u8;
+                    r
+                })
+                .collect();
+        }
+        let id = cx.show_modal(f);
+        d.parts = Some((id, i));
+    }
+
+    /// Events of the part selection: the right button on a part's caption toggles the selected
+    /// parts.
+    pub(super) fn parts_event(&mut self, cx: &mut Context, event: &Event) -> Option<Flow> {
+        if let Event::RightMouseDown(n, x, y) = event
+            && n == parts::PARTS
+        {
+            let fonts = cx.fonts();
+            let root = cx.root();
+            let r = abs_rect(root, parts::PARTS)?;
+            let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
+                Kind::ListView(lv) => {
+                    lists::listview_label_at(lv, &c.ui, &c.list, r, &c.face(fonts), *x, *y)
+                }
+                _ => None,
+            });
+            if on_label.is_some() {
+                toggle_parts(root);
+            }
+        }
+        Some(Flow::Continue)
+    }
+
+    /// Space toggles the selected parts.
+    pub(super) fn parts_key(
+        &mut self,
+        cx: &mut Context,
+        form: &str,
+        key: widgets::input::Key,
+    ) -> Option<Flow> {
+        if form != parts::FORM
+            || key != widgets::input::Key::Space
+            || cx.focused().as_deref() != Some(parts::PARTS)
+        {
+            return None;
+        }
+        toggle_parts(cx.root());
+        Some(Flow::Handled)
+    }
+
+    /// The part selection closed: with OK the file sends only the parts checked.
+    pub(super) fn parts_closed(
+        &mut self,
+        cx: &mut Context,
+        closed: FormId,
+        result: DialogResult,
+        root: &Control,
+    ) -> bool {
+        let Some((&owner, d)) =
+            self.ui.send.iter_mut().find(|(_, d)| d.parts.is_some_and(|(f, _)| f == closed))
+        else {
+            return false;
+        };
+        let (_, i) = d.parts.take().unwrap_or((closed, 0));
+        if result == DialogResult::Ok
+            && let Some(e) = d.files.get_mut(i)
+            && let Some(lv) = root.find(parts::PARTS)
+        {
+            let parts: Vec<bool> = lv.list.rows.iter().map(|r| r.state & 1 == 1).collect();
+            e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
+        }
+        if let Some(mut d) = self.ui.send.remove(&owner) {
+            if let Some(r) = cx.get(owner) {
+                d.parts_changed(r);
+            }
+            self.ui.send.insert(owner, d);
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn template_menu_captions() {
+        let fonts = crate::resources::fonts();
+        assert_eq!(menu_caption("***end\r\n", &fonts), "***end ");
+        assert_eq!(menu_caption("a & b\r\nzweite", &fonts), "a && b zweite");
+        assert_eq!(menu_caption("it's", &fonts), "it's");
+        // at most 320 pixels: cut in the middle
+        let long = menu_caption(&"wort ".repeat(60), &fonts);
+        assert!(long.contains("...") && long.starts_with("wort") && long.ends_with("wort "));
+        let face = widgets::menu::menu_face(&fonts);
+        assert!(face.text_width(&long) <= 320, "{long}");
+    }
+}

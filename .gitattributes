@@ -1,0 +1,14 @@
+# Line endings in the repository: LF. Text files are converted on check-in.
+* text=auto eol=lf
+
+# Windows batch files need CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.bmp binary
+*.ico binary
+*.fon binary
+*.ttf binary
+*.wav binary

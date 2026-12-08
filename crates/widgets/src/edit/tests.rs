@@ -1,0 +1,667 @@
+//! Tests of the edit model: typing, caret moves and selection, deleting, the clipboard, the
+//! options (passwords, read-only, maximum length, case), undo, wrapping, the mouse, scrolling.
+
+use super::*;
+
+/// Every char 6 px wide, lines 13 px high.
+struct Mono;
+
+impl Measure for Mono {
+    fn char_width(&self, _: char) -> i32 {
+        6
+    }
+
+    fn line_height(&self) -> i32 {
+        13
+    }
+}
+
+/// An edit control for tests: 10 chars fit (view width 60 px), memos show 3 lines.
+struct T {
+    text: String,
+    st: EditState,
+    opts: Options,
+    clip: MemoryClipboard,
+}
+
+const AREA: Rect = Rect::new(0, 0, 62, 41);
+
+impl T {
+    fn edit(text: &str) -> T {
+        T {
+            text: text.into(),
+            st: EditState::default(),
+            opts: Options::single_line(),
+            clip: MemoryClipboard::default(),
+        }
+    }
+
+    fn memo(text: &str) -> T {
+        T { opts: Options::memo(), ..T::edit(text) }
+    }
+
+    fn ed(&mut self) -> Editor<'_> {
+        Editor {
+            text: &mut self.text,
+            state: &mut self.st,
+            opts: &self.opts,
+            measure: &Mono,
+            area: AREA,
+        }
+    }
+
+    fn key(&mut self, k: Key, m: Mods) -> Response {
+        let mut clip = std::mem::take(&mut self.clip);
+        let r = self.ed().key(k, m, &mut clip);
+        self.clip = clip;
+        r
+    }
+
+    fn k(&mut self, k: Key) -> Response {
+        self.key(k, Mods::default())
+    }
+
+    fn shift(&mut self, k: Key) -> Response {
+        self.key(k, Mods { shift: true, ..Mods::default() })
+    }
+
+    fn ctrl(&mut self, k: Key) -> Response {
+        self.key(k, Mods { ctrl: true, ..Mods::default() })
+    }
+
+    fn typ(&mut self, s: &str) -> Response {
+        self.ed().input(s)
+    }
+
+    fn at(&mut self, caret: usize) -> &mut Self {
+        self.st.caret = caret;
+        self.st.anchor = caret;
+        self
+    }
+
+    fn sel(&self) -> (usize, usize) {
+        (self.st.anchor, self.st.caret)
+    }
+}
+
+#[test]
+fn typing_inserts_and_replaces_the_selection() {
+    let mut t = T::edit("");
+    let r = t.typ("abc");
+    assert!(r.changed && r.handled);
+    assert_eq!(r.splice, Some(Splice { start: 0, removed: 0, inserted: 3 }));
+    t.at(1).typ("X");
+    assert_eq!(t.text, "aXbc");
+    assert_eq!(t.st.caret, 2);
+    t.st.anchor = 0;
+    t.typ("ü");
+    assert_eq!(t.text, "übc");
+    assert_eq!(t.sel(), (1, 1));
+    // Control chars are not typed.
+    assert!(!t.typ("\u{8}").handled);
+    assert_eq!(t.text, "übc");
+}
+
+#[test]
+fn numbers_only_takes_digits() {
+    let mut t = T::edit("1");
+    t.opts.numbers_only = true;
+    t.at(1).typ("2");
+    assert!(!t.typ("a").changed);
+    assert!(!t.typ("-").changed);
+    assert_eq!(t.text, "12");
+    let e = crate::widget::Edit { numbers_only: true, ..Default::default() };
+    assert!(Options::of(&e).numbers_only);
+}
+
+#[test]
+fn caret_moves_and_shift_selects() {
+    let mut t = T::edit("hello world");
+    t.at(5);
+    t.k(Key::Left);
+    assert_eq!(t.sel(), (4, 4));
+    t.shift(Key::Right);
+    t.shift(Key::Right);
+    assert_eq!(t.sel(), (4, 6));
+    // Without Shift the selection collapses to its end.
+    t.k(Key::Right);
+    assert_eq!(t.sel(), (6, 6));
+    t.shift(Key::Left);
+    t.k(Key::Left);
+    assert_eq!(t.sel(), (5, 5));
+    t.k(Key::End);
+    assert_eq!(t.st.caret, 11);
+    t.k(Key::Right);
+    assert_eq!(t.st.caret, 11);
+    t.shift(Key::Home);
+    assert_eq!(t.sel(), (11, 0));
+    // Up and Down in a single-line edit act like Left and Right.
+    t.at(3).k(Key::Up);
+    assert_eq!(t.st.caret, 2);
+    t.k(Key::Down);
+    assert_eq!(t.st.caret, 3);
+}
+
+#[test]
+fn word_moves() {
+    let mut t = T::memo("one two  three\nfour");
+    t.at(0);
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 4);
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 9);
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 14);
+    // The line break is a word of its own.
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 15);
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 19);
+    t.ctrl(Key::Left);
+    assert_eq!(t.st.caret, 15);
+    t.ctrl(Key::Left);
+    assert_eq!(t.st.caret, 14);
+    t.ctrl(Key::Left);
+    assert_eq!(t.st.caret, 9);
+    t.key(Key::Left, Mods { ctrl: true, shift: true, alt: false });
+    assert_eq!(t.sel(), (9, 4));
+    // Passwords are one word.
+    let mut p = T::edit("ab cd");
+    p.opts.password = Some('*');
+    p.at(4).ctrl(Key::Left);
+    assert_eq!(p.st.caret, 0);
+}
+
+#[test]
+fn home_end_and_vertical_moves_in_memos() {
+    let mut t = T::memo("abcdef\nab\nabcdefgh\nx\ny");
+    t.at(4);
+    t.k(Key::End);
+    assert_eq!(t.st.caret, 6);
+    t.k(Key::Home);
+    assert_eq!(t.st.caret, 0);
+    t.at(5).k(Key::Down);
+    // Line 1 is shorter: end of it; the goal column is kept for the next line.
+    assert_eq!(t.st.caret, 9);
+    t.k(Key::Down);
+    assert_eq!(t.st.caret, 15);
+    t.k(Key::Up);
+    t.k(Key::Up);
+    assert_eq!(t.st.caret, 5);
+    t.k(Key::Up);
+    assert_eq!(t.st.caret, 5);
+    t.ctrl(Key::End);
+    assert_eq!(t.st.caret, 22);
+    // Three lines are visible: the view followed the caret.
+    assert_eq!(t.st.top, 2);
+    t.ctrl(Key::Home);
+    assert_eq!((t.st.caret, t.st.top), (0, 0));
+    t.k(Key::PageDown);
+    assert_eq!((t.st.caret, t.st.top), (19, 2));
+    t.shift(Key::PageUp);
+    assert_eq!(t.sel(), (19, 0));
+    assert_eq!(t.st.top, 0);
+}
+
+#[test]
+fn deleting() {
+    let mut t = T::edit("one two three");
+    t.at(7).k(Key::Backspace);
+    assert_eq!(t.text, "one tw three");
+    t.k(Key::Delete);
+    assert_eq!(t.text, "one twthree");
+    t.ctrl(Key::Backspace);
+    assert_eq!(t.text, "one three");
+    assert_eq!(t.st.caret, 4);
+    t.ctrl(Key::Delete);
+    assert_eq!(t.text, "one ");
+    t.at(0).k(Key::Backspace);
+    assert_eq!(t.text, "one ");
+    t.st.caret = 2;
+    let r = t.k(Key::Delete);
+    assert_eq!(t.text, "e ");
+    assert_eq!(r.splice, Some(Splice { start: 0, removed: 2, inserted: 0 }));
+    let mut m = T::memo("ab\ncd");
+    m.at(3).k(Key::Backspace);
+    assert_eq!(m.text, "abcd");
+}
+
+#[test]
+fn enter_only_in_memos() {
+    let mut t = T::edit("ab");
+    assert!(!t.at(1).k(Key::Enter).handled);
+    let mut m = T::memo("ab");
+    assert!(m.at(1).k(Key::Enter).changed);
+    assert_eq!(m.text, "a\nb");
+    m.opts.want_returns = false;
+    assert!(!m.k(Key::Enter).handled);
+}
+
+#[test]
+fn clipboard() {
+    let mut t = T::edit("hello world");
+    t.ctrl(Key::Char('a'));
+    assert_eq!(t.sel(), (0, 11));
+    t.st.anchor = 6;
+    t.ctrl(Key::Char('c'));
+    assert_eq!(t.clip.0.as_deref(), Some("world"));
+    t.shift(Key::Delete);
+    assert_eq!(t.text, "hello ");
+    t.at(0).ctrl(Key::Char('v'));
+    assert_eq!(t.text, "worldhello ");
+    t.clip.0 = Some("a\r\nb".into());
+    t.shift(Key::Insert);
+    // A single-line edit takes the first line.
+    assert_eq!(t.text, "worldahello ");
+    let mut m = T::memo("");
+    m.clip.0 = Some("a\r\nb\rc".into());
+    m.ctrl(Key::Char('v'));
+    assert_eq!(m.text, "a\nb\nc");
+    m.st.anchor = 0;
+    m.key(Key::Insert, Mods { ctrl: true, ..Mods::default() });
+    assert_eq!(m.clip.0.as_deref(), Some("a\nb\nc"));
+    m.ctrl(Key::Char('x'));
+    assert_eq!(m.text, "");
+}
+
+#[test]
+fn passwords_are_not_copied() {
+    let mut t = T::edit("secret");
+    t.opts.password = Some('*');
+    t.ctrl(Key::Char('a'));
+    t.ctrl(Key::Char('c'));
+    t.ctrl(Key::Char('x'));
+    assert_eq!(t.clip.0, None);
+    assert_eq!(t.text, "secret");
+    let lay = t.ed().layout();
+    assert_eq!(lay.line_text(0), "******");
+}
+
+#[test]
+fn read_only() {
+    let mut t = T::edit("text");
+    t.opts.read_only = true;
+    let r = t.typ("x");
+    assert!(r.handled && !r.changed);
+    t.at(4).k(Key::Backspace);
+    t.clip.0 = Some("y".into());
+    t.ctrl(Key::Char('v'));
+    assert_eq!(t.text, "text");
+    // Moving and copying work.
+    t.shift(Key::Left);
+    t.ctrl(Key::Char('c'));
+    assert_eq!(t.clip.0.as_deref(), Some("t"));
+}
+
+#[test]
+fn max_length() {
+    let mut t = T::edit("abc");
+    t.opts.max_length = 5;
+    t.at(3).typ("de");
+    let r = t.typ("f");
+    assert!(r.handled && !r.changed);
+    assert_eq!(t.text, "abcde");
+    t.st.anchor = 1;
+    t.clip.0 = Some("XYZW".into());
+    t.ctrl(Key::Char('v'));
+    assert_eq!(t.text, "aXYZW");
+    // A line break counts two.
+    let mut m = T::memo("ab");
+    m.opts.max_length = 4;
+    m.clip.0 = Some("\nc".into());
+    m.at(2).ctrl(Key::Char('v'));
+    assert_eq!(m.text, "ab\n");
+}
+
+#[test]
+fn char_case() {
+    let mut t = T::edit("");
+    t.opts.char_case = CharCase::Upper;
+    t.typ("abß");
+    assert_eq!(t.text, "ABSS");
+}
+
+#[test]
+fn undo_is_single_level_and_merges_typing() {
+    let mut t = T::edit("x");
+    t.at(1);
+    for c in ["a", "b", "c"] {
+        t.typ(c);
+    }
+    assert_eq!(t.text, "xabc");
+    let r = t.ctrl(Key::Char('z'));
+    assert_eq!(t.text, "x");
+    assert_eq!(r.splice, Some(Splice { start: 1, removed: 3, inserted: 0 }));
+    assert_eq!(t.st.caret, 1);
+    // Undo again redoes.
+    t.key(Key::Backspace, Mods { alt: true, ..Mods::default() });
+    assert_eq!(t.text, "xabc");
+    // Backspaces merge, but not with typing before.
+    t.at(4).typ("d");
+    t.k(Key::Backspace);
+    t.k(Key::Backspace);
+    assert_eq!(t.text, "xab");
+    t.ctrl(Key::Char('z'));
+    assert_eq!(t.text, "xabcd");
+    // Typing over a selection and on is one step.
+    t.st.anchor = 0;
+    t.typ("q");
+    t.typ("r");
+    assert_eq!(t.text, "qr");
+    t.ctrl(Key::Char('z'));
+    assert_eq!(t.text, "xabcd");
+    assert_eq!(t.sel(), (0, 5));
+    // Moving the caret ends the group.
+    let mut u = T::edit("");
+    u.typ("a");
+    u.k(Key::Left);
+    u.k(Key::Right);
+    u.typ("b");
+    u.ctrl(Key::Char('z'));
+    assert_eq!(u.text, "a");
+}
+
+#[test]
+fn wrapping() {
+    let lines = |text: &str| {
+        let t = T::memo(text);
+        let lay = Layout::new(&t.text, &t.opts, &Mono, Some(60));
+        lay.lines.iter().map(|l| (l.start, l.end, l.hard)).collect::<Vec<_>>()
+    };
+    // 10 chars fit.
+    assert_eq!(lines("aaaa bbbb cccc"), [(0, 10, false), (10, 14, true)]);
+    assert_eq!(lines("aaaa bbbbb"), [(0, 10, true)]);
+    // Spaces hang over the edge.
+    assert_eq!(lines("aaaa bbbbb   c"), [(0, 13, false), (13, 14, true)]);
+    // A longer word breaks between chars.
+    assert_eq!(lines("abcdefghijklm"), [(0, 10, false), (10, 13, true)]);
+    assert_eq!(lines("ab\n\ncd"), [(0, 2, true), (3, 3, true), (4, 6, true)]);
+    assert_eq!(lines(""), [(0, 0, true)]);
+    // Without `word_wrap` nothing wraps.
+    let mut t = T::memo("aaaa bbbb cccc");
+    t.opts.word_wrap = false;
+    assert_eq!(t.ed().layout().lines.len(), 1);
+    // The caret at the end of a wrapped line: End stops before the space.
+    let mut t = T::memo("aaaa bbbb cccc");
+    t.at(2).k(Key::End);
+    assert_eq!(t.st.caret, 9);
+    t.k(Key::Down);
+    assert_eq!(t.st.caret, 14);
+}
+
+#[test]
+fn caret_from_mouse() {
+    let mut t = T::edit("abcdefghijklmnopqrst");
+    // Text starts at x 1; the nearest boundary wins.
+    t.ed().mouse_down(1 + 8, 5, false, 1);
+    assert_eq!(t.sel(), (1, 1));
+    t.ed().mouse_up();
+    t.ed().mouse_down(1 + 9, 5, false, 1);
+    assert_eq!(t.st.caret, 2);
+    t.ed().mouse_up();
+    t.ed().mouse_down(-20, 5, false, 1);
+    assert_eq!(t.st.caret, 0);
+    t.ed().mouse_up();
+    // Shift extends.
+    t.ed().mouse_down(1 + 30, 5, true, 1);
+    assert_eq!(t.sel(), (0, 5));
+    t.ed().mouse_up();
+    // Scrolled: the scroll position counts.
+    t.st.scroll_x = 30;
+    t.ed().mouse_down(1, 5, false, 1);
+    assert_eq!(t.st.caret, 5);
+    t.ed().mouse_up();
+    // Memos: the line from y, below the text the last line.
+    let mut m = T::memo("ab\ncdef\ng");
+    m.ed().mouse_down(1 + 12, 1 + 13 + 3, false, 1);
+    assert_eq!(m.st.caret, 5);
+    m.ed().mouse_up();
+    m.ed().mouse_down(100, 39, false, 1);
+    assert_eq!(m.st.caret, 9);
+}
+
+#[test]
+fn double_click_and_drag() {
+    let mut t = T::edit("one two three");
+    t.ed().mouse_down(1 + 6 * 5, 5, false, 1);
+    t.ed().mouse_up();
+    t.ed().mouse_down(1 + 6 * 5, 5, false, 2);
+    // The word with its trailing space.
+    assert_eq!(t.sel(), (4, 8));
+    // Dragging extends by words.
+    t.ed().mouse_move(1 + 6 * 10, 5);
+    assert_eq!(t.sel(), (4, 13));
+    // The view scrolled; left of the text is its start.
+    assert!(t.st.scroll_x > 0);
+    t.ed().mouse_move(-50, 5);
+    assert_eq!(t.sel(), (8, 0));
+    t.ed().mouse_up();
+    assert!(!t.ed().mouse_move(1 + 6 * 10, 5).repaint);
+    // Plain drag.
+    t.ed().mouse_down(1, 5, false, 1);
+    let r = t.ed().mouse_move(1 + 6 * 3, 5);
+    assert!(r.repaint);
+    assert_eq!(t.sel(), (0, 3));
+}
+
+#[test]
+fn drag_scrolls() {
+    let mut t = T::edit("abcdefghijklmnopqrstuvwxyz");
+    t.ed().mouse_down(1, 5, false, 1);
+    t.ed().mouse_move(100, 5);
+    assert_eq!(t.st.caret, 17);
+    assert!(t.st.scroll_x > 0);
+    let before = t.st.caret;
+    // The timer scrolls on while the mouse stays outside.
+    t.ed().drag_tick();
+    assert!(t.st.caret > before);
+    for _ in 0..10 {
+        t.ed().drag_tick();
+    }
+    assert_eq!(t.st.caret, 26);
+    assert_eq!(t.st.scroll_x, 26 * 6 - 60);
+    assert_eq!(t.sel(), (0, 26));
+}
+
+#[test]
+fn scrolling_keeps_the_caret_visible() {
+    let mut t = T::edit("");
+    t.typ("abcdefghij");
+    assert_eq!(t.st.scroll_x, 0);
+    t.typ("k");
+    // A third of the width further, but no space is shown after the text.
+    assert_eq!(t.st.scroll_x, 6);
+    t.typ("lmnopqrst");
+    assert_eq!(t.st.scroll_x, 60);
+    t.k(Key::Left);
+    assert_eq!(t.st.scroll_x, 60);
+    t.at(9).k(Key::Left);
+    assert_eq!(t.st.scroll_x, 48 - 20);
+    t.k(Key::Home);
+    assert_eq!(t.st.scroll_x, 0);
+    t.k(Key::End);
+    assert_eq!(t.st.scroll_x, 60);
+    // Deleting at the end scrolls back.
+    t.k(Key::Backspace);
+    assert_eq!(t.st.scroll_x, 54);
+    // Memos scroll by lines; the wheel moves the view only.
+    let mut m = T::memo("1\n2\n3\n4\n5");
+    m.at(0);
+    assert!(m.ed().wheel(-1));
+    assert_eq!((m.st.top, m.st.caret), (1, 0));
+    assert!(m.ed().wheel(-5));
+    assert_eq!(m.st.top, 2);
+    assert!(!m.ed().wheel(-1));
+    m.k(Key::Right);
+    assert_eq!(m.st.top, 0);
+}
+
+#[test]
+fn options_and_text() {
+    let mut memo = crate::widget::Edit {
+        multiline: true,
+        word_wrap: false,
+        max_length: 7,
+        text: "a\nb".into(),
+        ..Default::default()
+    };
+    let opts = Options::of(&memo);
+    assert!(opts.multiline && !opts.word_wrap && opts.want_returns);
+    assert_eq!(opts.max_length, 7);
+    set_text(&mut memo, "x\n\ny");
+    assert_eq!(memo.text, "x\n\ny");
+    // CR LF and CR break lines as LF does
+    set_text(&mut memo, "x\r\ny\rz");
+    assert_eq!(memo.text, "x\ny\nz");
+    let edit = crate::widget::Edit { password_char: Some('*'), ..Default::default() };
+    assert_eq!(Options::of(&edit).password, Some('*'));
+}
+
+mod pixels {
+    use super::super::*;
+    use crate::font::Fonts;
+    use crate::form::Control;
+    use crate::theme;
+
+    fn form(fonts: &crate::Fonts) -> crate::Control {
+        use crate::widget::*;
+        use crate::{Control, Rect};
+        let mut form =
+            Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 220, 120));
+        form.child(
+            "E",
+            Kind::Edit(Edit {
+                text: "Hello, World! Ã„gypten".into(),
+                word_wrap: false,
+                ..Default::default()
+            }),
+            Rect::new(8, 8, 121, 21),
+            |_| {},
+        );
+        form.child(
+            "P",
+            Kind::Edit(Edit {
+                text: "secret".into(),
+                word_wrap: false,
+                password_char: Some('*'),
+                ..Default::default()
+            }),
+            Rect::new(136, 8, 70, 21),
+            |_| {},
+        );
+        form.child(
+            "M",
+            Kind::Edit(Edit {
+                text: "First line of text\nSecond, MÃ¤ÃŸig\n\nFourth line".into(),
+                multiline: true,
+                auto_select: false,
+                ..Default::default()
+            }),
+            Rect::new(8, 36, 185, 60),
+            |_| {},
+        );
+        form.layout(fonts);
+        form
+    }
+
+    /// The form as form.rs paints it, and with the texts removed and painted by `paint`.
+    fn both(scale: i32, change: impl Fn(&str, &mut EditState, &mut Look)) -> (Bitmap, Bitmap) {
+        let fonts = Fonts::new(None, &[]);
+        fonts.set_scale(scale);
+        let form: Control = form(&fonts);
+        let reference = form.render(&fonts);
+        let mut empty = form.clone();
+        for c in &mut empty.children {
+            if let crate::widget::Kind::Edit(e) = &mut c.kind {
+                e.text.clear();
+            }
+        }
+        let mut bmp = empty.render(&fonts);
+        for c in &form.children {
+            let crate::widget::Kind::Edit(e) = &c.kind else { continue };
+            let opts = Options::of(e);
+            let text = e.text.clone();
+            let mut st = EditState::default();
+            let mut look = Look { fg: c.font.color, focused: false, caret_visible: false };
+            change(&c.name, &mut st, &mut look);
+            let face = c.face(&fonts);
+            // The area theme::edit returns (drawn into a scratch bitmap).
+            let mut scratch =
+                Bitmap::with_scale(c.rect.w as u32, c.rect.h as u32, color::WINDOW, scale);
+            let area = theme::edit(
+                &mut scratch,
+                Rect::new(0, 0, c.rect.w, c.rect.h),
+                theme::State::default(),
+                c.color,
+            );
+            assert_eq!(area, text_area(c.rect.w, c.rect.h));
+            bmp.with_clip(c.rect, |b| {
+                paint(b, &face, area, &text, &st, &opts, look);
+            });
+        }
+        (reference, bmp)
+    }
+
+    #[test]
+    fn unfocused_text_is_unchanged() {
+        for scale in [1, 2] {
+            let (reference, bmp) = both(scale, |_, _, _| {});
+            assert!(reference.pixels() == bmp.pixels(), "scale {scale}");
+            // A selection is hidden without focus.
+            let (reference, bmp) = both(scale, |_, st, _| st.anchor = 3);
+            assert!(reference.pixels() == bmp.pixels(), "scale {scale}");
+        }
+        // The test paints something at all.
+        let (reference, blank) = both(1, |_, _, look| look.fg = color::WINDOW);
+        assert!(reference.pixels() != blank.pixels());
+    }
+
+    #[test]
+    fn selection_and_caret() {
+        let fonts = Fonts::new(None, &[]);
+        for scale in [1, 2] {
+            fonts.set_scale(scale);
+            let face = fonts.face("MS Shell Dlg", -11, false);
+            let area = Rect::new(2, 1, 117, 19);
+            let paint_with = |st: &EditState, look: Look| {
+                let mut bmp = Bitmap::with_scale(121, 21, color::WINDOW, scale);
+                paint(&mut bmp, &face, area, "Hello", st, &Options::single_line(), look);
+                bmp
+            };
+            let look = Look { fg: color::WINDOW_TEXT, focused: true, caret_visible: false };
+            let st = EditState { caret: 5, anchor: 1, ..EditState::default() };
+            let bmp = paint_with(&st, look);
+            let lh = face.height();
+            let x0 = area.x + 1 + face.text_width("H");
+            let x1 = area.x + 1 + face.text_width("Hello");
+            let y = area.y + (area.h - lh) / 2;
+            // Highlight behind the selected chars, white text on it.
+            assert_eq!(bmp.get(x0, y), Some(color::HIGHLIGHT));
+            assert_eq!(bmp.get(x1 - 1, y + lh - 1), Some(color::HIGHLIGHT));
+            assert_eq!(bmp.get(x1, y), Some(color::WINDOW));
+            assert_eq!(bmp.get(x0 - 1, y), Some(color::WINDOW));
+            let white = (x0..x1)
+                .flat_map(|x| (y..y + lh).map(move |y| (x, y)))
+                .filter(|&(x, y)| bmp.get(x, y) == Some(color::HIGHLIGHT_TEXT))
+                .count();
+            assert!(white > 0);
+            // The caret: one logical pixel wide, font height, at the caret position.
+            let st = EditState { caret: 2, anchor: 2, ..EditState::default() };
+            let bmp = paint_with(&st, Look { caret_visible: true, ..look });
+            let off = paint_with(&st, look);
+            let cx = area.x + 1 + face.text_width("He");
+            for py in 0..lh * scale {
+                for px in 0..scale {
+                    assert_eq!(
+                        bmp.get_px(cx * scale + px, y * scale + py),
+                        Some(color::WINDOW_TEXT)
+                    );
+                }
+            }
+            let changed = bmp.pixels().iter().zip(off.pixels()).filter(|(a, b)| a != b).count();
+            assert!(changed as i32 <= lh * scale * scale);
+            assert_eq!(bmp.get(cx, y - 1), Some(color::WINDOW));
+            assert_eq!(bmp.get(cx, y + lh), Some(color::WINDOW));
+        }
+    }
+}

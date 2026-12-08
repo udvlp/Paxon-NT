@@ -1,0 +1,242 @@
+//! Native windows (winit + softbuffer). The frame is the system's own; the client area is a
+//! framebuffer drawn by our own code.
+//!
+//! `show` displays a fixed bitmap. `run_app` hosts live forms, each in its own window: it
+//! draws them at their display's scale, lays a form out again when its window is resized, and
+//! passes mouse and keyboard to its `Interaction`; the events controls report go to the
+//! program's callback, which may open modal dialogs and other windows. `run` hosts one form.
+//!
+//! Modal dialogs do not nest an event loop: `Context::show_modal` opens the dialog and returns
+//! at once; its `DialogResult` arrives later as `AppEvent::Closed`.
+
+use crate::bitmap::Bitmap;
+use crate::color;
+use crate::form::Control;
+use crate::input::{Event, Key, Mods, MouseButton};
+use crate::widget::DialogResult;
+use std::rc::Rc;
+use std::time::Duration;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::window::{Window, WindowId};
+
+use paint::{new_surface, present};
+
+mod drops;
+mod event_loop;
+mod forms;
+mod host;
+mod input;
+mod paint;
+mod placement;
+#[cfg(windows)]
+mod sysmenu;
+#[cfg(test)]
+mod tests;
+
+pub use event_loop::{run, run_app, run_app_with_waker};
+pub use forms::{Context, Harness};
+
+type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
+
+/// Why the windows of a program could not be shown.
+#[derive(Debug)]
+pub enum Error {
+    /// The event loop could not be created, or it failed.
+    EventLoop(winit::error::EventLoopError),
+    /// A window could not be created.
+    Window(winit::error::OsError),
+    /// The main form was no longer there when the event loop ended.
+    MainFormLost,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::EventLoop(e) => write!(f, "{e}"),
+            Error::Window(e) => write!(f, "{e}"),
+            Error::MainFormLost => f.write_str("main form lost"),
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    // the text is winit's own
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::EventLoop(e) => e.source(),
+            Error::Window(e) => e.source(),
+            Error::MainFormLost => None,
+        }
+    }
+}
+
+impl From<winit::error::EventLoopError> for Error {
+    fn from(e: winit::error::EventLoopError) -> Self {
+        Error::EventLoop(e)
+    }
+}
+
+impl From<winit::error::OsError> for Error {
+    fn from(e: winit::error::OsError) -> Self {
+        Error::Window(e)
+    }
+}
+
+/// Windows' default caret blink time (`GetCaretBlinkTime`).
+pub const CARET_BLINK: Duration = Duration::from_millis(530);
+/// Lines per wheel notch (`SPI_GETWHEELSCROLLLINES` default).
+const WHEEL_LINES: f64 = 3.0;
+/// How often the mouse position is looked at while files are dragged over a window (Linux,
+/// macOS).
+#[cfg(not(windows))]
+const DRAG_POLL: Duration = Duration::from_millis(50);
+/// Logical pixels of a pixel-precise wheel (touchpad) that count as one line.
+const WHEEL_PIXELS_PER_LINE: f64 = 16.0;
+/// Width of a combo box's drop-down button (`SM_CXVSCROLL` at 96 dpi).
+const COMBO_BUTTON: i32 = 17;
+
+struct Viewer {
+    title: String,
+    image: Bitmap,
+    window: Option<Rc<Window>>,
+    surface: Option<Surface>,
+}
+
+impl ApplicationHandler for Viewer {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title(self.title.clone())
+            .with_inner_size(PhysicalSize::new(self.image.width(), self.image.height()));
+        let window = Rc::new(el.create_window(attrs).expect("create window"));
+        self.surface = Some(new_surface(&window));
+        self.window = Some(window);
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::RedrawRequested => {
+                let (Some(window), Some(surface)) = (&self.window, &mut self.surface) else {
+                    return;
+                };
+                present(surface, window.inner_size(), &self.image, 0, color::BTN_FACE.0);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Shows `image` in a window until it is closed.
+pub fn show(title: &str, image: Bitmap) -> Result<(), Error> {
+    let event_loop = EventLoop::new()?;
+    let mut viewer = Viewer { title: title.to_string(), image, window: None, surface: None };
+    event_loop.run_app(&mut viewer)?;
+    Ok(())
+}
+
+/// What the program wants after an event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    /// For `AppEvent::KeyDown`: the key is used up and does not reach the controls.
+    /// For `Event::Close` (the frame's close button, Alt+F4, a button with a dialog result): the
+    /// form stays open.
+    Handled,
+    /// Close the form with this `DialogResult`. Closes asked for by the program are not
+    /// queried.
+    Close(DialogResult),
+}
+
+/// The `DialogResult` the form closes with after the program's answer `flow` to an event;
+/// `close`: the event was `Event::Close` with this result.
+fn closes(flow: Flow, close: Option<DialogResult>) -> Option<DialogResult> {
+    match flow {
+        Flow::Close(r) => Some(r),
+        Flow::Handled => None,
+        Flow::Continue => close,
+    }
+}
+
+/// A form shown by `run_app`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FormId(u32);
+
+/// What the program gets from `run_app`; each is about one form, `Context::form`.
+#[derive(Debug)]
+pub enum AppEvent {
+    /// A control of the form reported an event.
+    Control(Event),
+    /// A key pressed on a form with `key_preview`, before its controls get it; letters come as
+    /// `Key::Char` in lower case. Not while a menu is open.
+    KeyDown(Key, Mods),
+    /// A form this one opened (`Context::show_modal`, `Context::show`) has closed with
+    /// `result`; `root` holds its controls as they were (to read the entries of a dialog).
+    Closed { form: FormId, result: DialogResult, root: Box<Control> },
+    /// A `Waker` of `run_app_with_waker` was called (from any thread); about the main form.
+    /// The forms are repainted afterwards.
+    Wake,
+    /// A mouse button went down at (x, y) (form coordinates) on a form with `mouse_events`,
+    /// after its controls had it.
+    MouseDown(MouseButton, i32, i32),
+    /// A mouse button was released over a form with `mouse_events`, after its controls had it.
+    MouseUp(MouseButton, i32, i32),
+    /// Files were dropped on the form (`IDropTarget.Drop`); `target`: the name of the control
+    /// or toolbar element under the mouse, if known.
+    DroppedFiles { files: Vec<std::path::PathBuf>, target: Option<String> },
+    /// Text from another program was dropped on the form (`CF_TEXT`); `target` as for
+    /// `DroppedFiles`. Windows only.
+    DroppedText { text: String, target: Option<String> },
+    /// Files or text are dragged over the form (`IDropTarget.DragOver`), over `target` (as for
+    /// `DroppedFiles`). The answer `Flow::Handled` takes a drop there (`DROPEFFECT_COPY`),
+    /// anything else refuses it. On Linux (X11) and macOS only files, repeated every 50 ms
+    /// while the drag lasts, and every drop is taken whatever the answer; without a mouse
+    /// position `target` is None.
+    DragOver { target: Option<String> },
+    /// The drag has left the form or was cancelled (`IDropTarget.DragLeave`).
+    DragLeave,
+    /// The window of the form has become the active one; before a click that activated it is
+    /// handled.
+    Activated,
+    /// About the main form, once, before any window exists: forms opened now get their
+    /// windows, drawn at once, before the main window appears (the splash screen).
+    Starting,
+    /// About the main form, once, after the forms opened in `Starting` have their windows and
+    /// are drawn, before the main window gets its own: the work of the start can run here and
+    /// show its progress on those forms (`Context::update`). Once more after
+    /// `Context::prepare_again`, when the forms opened meanwhile have their windows.
+    Preparing,
+}
+
+/// Wakes the event loop of `run_app_with_waker` from another thread: the program's handler
+/// then gets `AppEvent::Wake`.
+#[derive(Clone)]
+pub struct Waker(EventLoopProxy<()>);
+
+/// A `Waker::wake` has not reached the handler yet (the program's own drag hands it on while
+/// the event loop waits in `DoDragDrop`).
+static WOKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Waker {
+    /// False once the event loop has ended.
+    pub fn wake(&self) -> bool {
+        WOKEN.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.0.send_event(()).is_ok()
+    }
+}
+
+/// Whether a wake is pending; it counts as handed on.
+fn take_woken() -> bool {
+    WOKEN.swap(false, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// The integer scale the form is drawn at: fractional display scales (125 %, 150 %) are
+/// rounded for now.
+fn scale_of(factor: f64) -> i32 {
+    (factor.round() as i32).max(1)
+}

@@ -1,0 +1,16 @@
+[package]
+name = "config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+i18n.workspace = true
+dirs = "7"
+encoding_rs.workspace = true
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"

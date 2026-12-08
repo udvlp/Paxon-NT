@@ -1,0 +1,16 @@
+//! AX.25 layer 2: frames, the link state machine with timers T1, T2, T3, digipeating. No I/O
+//! and no UI: the caller feeds frames and time and sends what it returns.
+//!
+//! The behaviour follows TheFirmware 2.7b: the same state tables, round trip measurement, poll
+//! with an I frame, frame collector after a single lost frame, own busy and digipeater. Modulo
+//! 8 only. See [`Engine`] for the deviations from TheFirmware.
+
+mod engine;
+mod frame;
+mod params;
+
+pub use engine::{ConnectError, Engine, Event, EventKind, LinkInfo, Reason, State, format_frmr};
+pub use frame::{
+    Callsign, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_TEXT, parse_path, via_to_string,
+};
+pub use params::{DEFAULT_PARAMS_TEXT, Params};

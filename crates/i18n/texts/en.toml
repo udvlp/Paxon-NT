@@ -1,0 +1,683 @@
+# The English translation of de.toml (missing keys are shown in German).
+
+[channel]
+save-dialog-title = "Save"
+overwrite-or-append = "Should the existing file \"{}\" be replaced or do you want to append to this file?"
+file-error = "Cannot open file for writing."
+channel = "Channel{:02}"
+waiting = "Waiting..."
+day = "day"
+days = "days"
+hour = "hour"
+hours = "hours"
+minute = "minute"
+minutes = "minutes"
+second = "second"
+seconds = "seconds"
+today = "Today"
+yesterday = "Yesterday"
+date-time-hint-format = "{}{}\r\n({} ago)"
+no-ui-mycall = "No mycall for UI frames selected."
+unknown-name = "Unknown"
+type = "Type"
+connected-to = "{}: Connected to {}"
+disconnected-from = "{}: Disconnected from {}"
+disconnected-from-failure = "{}: Link failure. Disconnected from {}"
+disconnected-from-busy = "{}: Busy. Disconnected from {}"
+state-disconnect = "Disconnecting..."
+state-disconnected = "Disconnected"
+state-connect = "Connecting..."
+state-connected = "Connected"
+filename-unknown = "(unknown)"
+save-dialog-filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*"
+no-ui-port = "No port for UI frames selected."
+no-ui-destination = "No destination for UI frames selected."
+
+[connect]
+not-simultaneous = "Selected operating modes are not available at the same time."
+ui-destination = "UI Destination"
+ui-destination-title = "Set UI Destination"
+messagebox-caption = "Connect"
+no-channel-selected = "No channel selected."
+device-timeout = "The device is not responding."
+no-device = "No device available."
+channel-already-connected = "The channel is already connected."
+no-ssid = "There is no SSID available."
+device-error = "Device error."
+unknown-error = "Unknown error."
+no-free-channel = "All channels are busy."
+
+[seven_plus_receive]
+s7-plus-receive-ok = "7Plus receive ok."
+s7-plus-receive-error = "7Plus receive error."
+received-file-saved = "Received file has been saved:"
+received-file-not-saved = "Received file has NOT been saved."
+
+[autobin_receive]
+autobin-ok = "Autobin receive ok."
+autobin-ok-without-crc = "Autobin receive ok. (without CRC check.)"
+autobin-canceled = "Autobin receive canceled."
+autobin-crc-err = "Autobin receive CRC error."
+
+[autobin_send]
+autobin-send-canceled = "Autobin send canceled."
+autobin-send-ok = "Autobin send ok."
+
+[didadit_receive]
+didadit-receive-ok = "Didadit receive ok."
+didadit-receive-abort = "Didadit receive canceled."
+
+[didadit_send]
+didadit-send-ok = "Didadit send ok."
+didadit-send-abort = "Didadit send canceled."
+
+[gotext_receive]
+go-text-receive-ok = "GoText receive ok."
+go-text-receive-error = "GoText receive error."
+received-file-saved = "Received file has been saved:"
+received-file-not-saved = "Received file has NOT been saved."
+
+[connection]
+no-remote = "Not processing remote commands."
+too-many-values = "The password-prompt contains too many positions."
+too-short = "The password saved in the database is too short."
+not-length1620 = "The password stored in the database does not have the required length of 1620 characters."
+
+[text_send]
+text-file-send-canceled = "Sending canceled."
+
+[devices]
+too-many-devices = "No more than {} devices can be set up."
+remove-device-caption = "Remove"
+remove-device = "Remove device?"
+
+[device]
+status-ready = "Ready"
+status-error = "Error"
+status-inactive = "Inactive"
+flexnet-inactive = "Inactive: Close this window with OK and then click 'Apply' to activate FlexNet."
+
+[display]
+example-connected-to = "DG1FAZ: Connected to DB0FT"
+example-disconnected-from = "DG1FAZ: Disconnected from DB0FT"
+
+[files]
+folder-for-downloaded-files = "Folder for received files"
+folder-for-remote-files = "Folder for remotely accessible files"
+
+[general]
+rows-changed = "Changing the line count will clear the receive buffers. Proceed?"
+
+
+[hostmode]
+opening-port = "Opening port"
+status-prefix = "Resynchronizing: "
+receiving = "Receiving"
+switching-to-hostmode = "Switching to hostmode"
+error-count = "{} Error(s)"
+all-ports-busy = "All ports are busy."
+is-in-hostmode-send-init = "Is in hostmode... sending init."
+
+[interfaces]
+password-type-user = "User"
+station-type-automatic = "Automatic"
+station-type-node = "Node"
+
+[main]
+init-fonts = "Initializing Fonts..."
+init-stations = "Initializing Database..."
+init-channels = "Initializing Channels..."
+init-devices = "Initializing Devices..."
+ready = "Ready."
+error-database = "Error while opening the database. ({})"
+hint-ready = "All devices are ready|"
+hint-not-ready = "A device is not ready|"
+database-repair = "The database will be repaired and/or optimized upon the next startup."
+clear-console = "Clear output window?"
+
+[message_box]
+yes = "&Yes"
+no = "&No"
+ok = "&OK"
+cancel = "Cancel"
+abort = "Abort"
+all = "&All"
+
+[my_calls]
+incoming-connect-accept = "accept"
+incoming-connect-ignore = "ignore"
+incoming-connect-busy = "reject"
+
+[pgp_check]
+no-auto-add-public-key = "Automatically adding received public keys to your keyring is disabled"
+pgp-message-too-big = "PGP signed message is too big."
+
+[pgp]
+keys-known = "The keys are already in the keyring."
+secret-key-refused = "The block contains a secret key and was not imported."
+gpg-not-found = "GnuPG (gpg) was not found."
+gpg-not-started = "gpg cannot be started: {}"
+gpg-timeout = "gpg does not respond and was terminated."
+gpg-exit-code = "gpg exited with code {}."
+signature-not-checked = "The signature has not been checked."
+unknown-key = "Unknown (ID={})"
+validity-unknown = "The authenticity of the signing key is unknown."
+signature-verified = "The signature is valid."
+signature-not-verified = "The signature is invalid, the message has been altered."
+creation-time = "Signed %m/%d/%Y %H:%M:%S utc."
+key-revoked = "The key has been revoked."
+key-expired = "This key is expired."
+signature-expired = "The signature has expired."
+signer = "Signer:"
+keys-added = "The following keys were added to the keyring:"
+
+[received_files]
+error-writing-destination-file = "Error writing destination file:\r{}\r"
+cannot-delete-file = "Cannot delete file:\r{}\r{}\r\r"
+cannot-delete-part = "Cannot delete part: \r{}\r\r"
+received-file-saved = "Received file has been saved:\r{}\r"
+file-saved = "Received file has been saved:\r{}"
+error-saving-file = "Error saving file:\r{}\rThe received file is still at:\r{}"
+error-creating-folder = "Received file has NOT been saved.\rCannot create folder:\r{}"
+part-received = "Received part {} of {}."
+all-parts-available = "All parts available. Combining..."
+parts-missing = "Missing parts:"
+dec = "dec:"
+crc-error = "CRC error:\r{}, part {} of {}"
+wrong-data-in-header = "ERROR: Wrong data in header."
+header-invalid-or-too-short = "ERROR: Header invalid or too short."
+error-in-accumulated-crc = "Error in accumulated CRC of part {}."
+received-file-not-saved-folder-could-not-create-folder = "Received file has NOT been saved.\rThe folder for received data could not be created:\r{}\r"
+cannot-open-destination-file = "Cannot open destination file:\r{}\r"
+
+[remote]
+remote-command-cd-help = "Changes the current directory"
+remote-command-read-folder-access-denied = "Access denied. Folder: {}"
+remote-command-read-help = "Downloads a file"
+remote-command-delete-no-param = "Parameter required"
+remote-command-delete-not-found = "File(s) not found"
+remote-command-delete-file-deleted = "{}: deleted"
+remote-command-delete-file-access-denied = "{}: access denied"
+remote-command-login-required = "Log in with //sys first."
+remote-command-delete-help = "Deletes a file"
+remote-command-binmode-help = "Chooses a transfer protocol"
+remote-command-sys-no-password = "No sysop password (MD5) stored for {}."
+remote-command-sys-help = "Sysop login (MD5), required for delete"
+name-hello = "Hello {}."
+name-error = "Error."
+remote-command-name-help = "Saves the name in the stations database"
+no-news = "No news."
+remote-command-news-help = "Shows current news"
+c-status-title = "Connect status:"
+remote-command-c-status-help = "Shows currently active connects"
+rtt-error = "Error."
+rtt-result = "Round trip time: {} sec."
+remote-command-rtt-help = "Measures the round trip time"
+remote-command-dir-folder-access-denied = "Access denied. Folder: {}"
+remote-command-dir-header = "Content of {}{}{}"
+remote-command-dir-summary = "{} files, {:.0n} bytes"
+remote-command-dir-help = "Shows the content of the current directory"
+remote-command-cd-current-directory = "Current folder: {}"
+remote-command-cd-invalid-parameter = "Invalid parameter"
+remote-command-error = "Error while executing remote command."
+remote-command-echo-help = "Sends text back to sender"
+help-enabled = "Available remote commands:"
+help-disabled = "Disabled remote commands:"
+remote-command-help-help = "Shows this help text"
+remote-command-quit-help = "Sends quit-text and cuts the connection"
+remote-command-version-help = "Prints the current version number"
+remote-command-disconnect-help = "Cuts the connection"
+remote-command-sid-help = "Sends the terminal station ID"
+did-ring = "The bell rang."
+didnt-ring = "The bell didn't ring."
+remote-command-ring-help = "Calls the station operator"
+no-info = "No text available."
+remote-command-info-help = "Shows informations about this station"
+name-unknown = "Name unknown."
+remote-command-sys-ok = "Sysop login successful."
+remote-command-sys-failed = "Sysop login failed."
+invalid-remote-command = "Invalid remote command."
+remote-command-denied = "Remote command disabled."
+
+[send_file]
+only-part = "only part {}."
+only-parts = "only parts {}."
+no-parts = "no parts selected"
+edit-templates = "Edit templates..."
+standard-text-before-template0 = "s board@dl #10 Title\r\n"
+standard-text-before-template1 = "s board@dl #10 %n (%p/%q)\r\n"
+send-title = "Send - {}"
+need-pgp = "For signing messages, you need GnuPG (e.g. Gpg4win)."
+really-cancel-text-input = "Abort text edit?"
+desc-text = "Send text (*.TXT) and 7plus-files (*.7pl, *.p01,...) with this protocol."
+desc-auto-bin = "Use this protocol for binary transfer (pictures, programs). Note: If your QSO-partner is able to use the newer DIDADIT-protocol, it is recommended to use DIDADIT"
+desc-didadit = "Use this enhanced protocol for binary transfer (pictures, programs)"
+open-dialog-filter = "All files (*)|*.*"
+open-dialog-title = "Add file(s)..."
+no-pgp-key = "No PGP key is selected."
+file-open-error = "Can not open file. Retry?"
+file-open-error-title = "Error"
+file-too-large = "The file \"{}\" is larger than 2 GB and cannot be sent."
+file-too-many-parts = "The file \"{}\" would result in more than 65535 parts. Please choose larger parts."
+not-connected = "not connected"
+
+[send_file_parts]
+list-item = "Part {0:03} (.B{0:02X})"
+
+[send_file_prepare]
+pgp-sign-error = "The message could not be signed with PGP and was not sent:\r{}"
+part-file-error = "The part file \"{}\" cannot be created, sending is cancelled:\r{}"
+no-pgp-key = "No PGP key is selected."
+
+[sound_names]
+sen-pgp-wrong = "PGP: Signature bad"
+sen-channelswitch = "Change channel"
+sen-programstart = "Program start"
+sen-programend = "Program end"
+sen-connecting = "Connection: Connecting"
+sen-connected-out = "Connection: Connected (outgoing)"
+sen-connected-in = "Connection: Connected (incoming)"
+sen-disconnecting = "Connection: Disconnecting"
+sen-disconnected = "Connection: Disconnected"
+sen-linkfailure = "Connection: Link failure"
+sen-ring = "Remote: //RING"
+sen-rx-active = "Line received (active channel)"
+sen-rx-inactive = "Line received (inactive channel)"
+sen-tx = "Line sent"
+sen-transfer-start = "File transfer: Start"
+sen-transfer-success = "File transfer: Success"
+sen-transfer-cancel = "File transfer: Cancel"
+sen-transfer-error = "File transfer: Error"
+sen-pgp-valid = "PGP: Signature valid"
+sen-pgp-unknown = "PGP: Signer/Validity unknown"
+
+[sounds]
+load-save-dialog-filter = "Paxon Sound Scheme (*.pxs)|*.pxs"
+open-dialog-filter = "Wave-File (*.wav)|*.wav|All Files (*.*)|*.*"
+open-dialog-title = "Select sound..."
+load-dialog-title = "Load scheme"
+save-dialog-title = "Save scheme"
+
+[stations]
+invalid-callsign = "Invalid callsign"
+station-exists = "The station already exists in the database."
+properties-of = "Settings for {}:"
+remove-caption = "Remove"
+remove = "Really remove station?"
+
+[station_password]
+add-password = "Add Password..."
+edit-password = "Edit Password..."
+
+[station_db]
+database-saved = "The station database \"{}\" cannot be read and is probably damaged.\r\rThe file was saved unchanged as \"{}\". A new, empty station database will be created."
+check-incomplete = "The station database could not be checked completely.\r\rThe existing file \"{}\" will continue to be used unchanged."
+import-damaged = "Not all stations of the station database \"{}\" could be read completely. Their readable parts have been taken over:\r\r{}"
+
+[text_names]
+ten-greeting = "Welcome"
+ten-end = "Quit (//Q)"
+ten-info = "Information about your station (//I)"
+ten-news = "News (//NE)"
+ten-n = "Textmacro {} (Ctrl+{})"
+
+[texts]
+default-connect-text = "\rHello %n...\r"
+default-quit-text = "<Paxon>: Bye...\r"
+
+[tnc]
+tnc-no-port = "No serial port entered"
+tnc-no-answer = "TNC does not answer"
+
+[form.add_device]
+title = "Add Device"
+ok = "&Add"
+cancel = "&Cancel"
+
+[form.axudp_device]
+title = "AXUDP - Properties"
+host-label = "&Remote station (address or name)"
+remote-port-label = "&UDP port of the remote station"
+local-port-label = "&Local UDP port"
+keepalive-label = "&Keepalive interval in seconds (0 = off)"
+rtt-label = "Initial &RTT (ms)"
+tries-label = "&Tries (0 = unlimited)"
+t2-label = "Ac&knowledgement delay T2 (ms)"
+t3-label = "&Link check T3 (s, 0 = off)"
+i-poll-label = "&Poll with I frame shorter than (bytes)"
+max-links-label = "Links at m&ost"
+ui-poll = "&UI frames with poll"
+cancel = "Cancel"
+
+[form.callsign]
+title = "Own call"
+call-label = "Call"
+cancel = "Cancel"
+all = "&All"
+none = "&None"
+
+[form.command]
+title = "Command"
+connect = "&Connect"
+disconnect = "&Disconnect"
+cancel = "Cancel"
+
+[form.connect]
+title = "Connect"
+ports-label = "Channels"
+my-call-label = "Own call"
+cancel = "Cancel"
+
+[form.devices]
+title = "Devices"
+drivers-group = "Device drivers"
+properties = "&Properties"
+add = "&Add"
+remove = "&Remove"
+device-list-column-1 = "Device"
+device-list-column-2 = "Parameters"
+
+[form.device_status]
+title = "Paxon - Device Status"
+device-list-column-1 = "Device"
+device-list-column-2 = "Parameters"
+
+[form.display]
+title = "Display"
+font-size-label = "Font Size"
+example-label = "Preview"
+output-colors-page = "Output"
+output-background-label = "Background"
+output-local-label = "Local messages"
+output-status-label = "Connect status"
+output-sent-label = "Sent text"
+output-received-label = "Received text"
+output-defaults = "Default colors"
+input-colors-page = "Input"
+input-new-label = "New text"
+monitor-header-received-label = "Header (received)"
+monitor-data-label = "Data"
+monitor-header-sent-label = "Header (sent)"
+
+[form.extended]
+title = "Advanced"
+station-id-group = "Station ID"
+send-sid = "Send own station ID"
+hide-sent-sid = "Hide sent station ID"
+hide-received-sid = "Hide received station ID"
+toolbar-group = "Toolbar"
+high-color = "Show icons in truecolor (not compatible with all display adapters)"
+pgp-collect-keys = "Automatically add received public keys to keyring"
+pgp-simple-output = "Show simplified results after checking signatures"
+
+[form.files]
+title = "Files"
+folders-group = "Folder"
+receive-folder-label = "&Download"
+remote-folder-label = "&Remote"
+transfer-group = "File transfer"
+transfer-window = "Show new window for file transfers"
+
+[form.flexnet_device]
+title = "PC/FlexNet - Properties"
+channels-label = "Channels"
+cancel = "Cancel"
+
+[form.general]
+title = "General"
+callsigns-group = "Originating Callsigns"
+callsigns-column-1 = "Call"
+edit-callsign = "&Edit"
+add-callsign = "&Add"
+remove-callsign = "&Remove"
+io-group = "In/Output"
+channels-label = "Channels"
+lines-label = "Lines"
+local-echo = "&Local echo"
+incoming-label = "Incoming connects"
+
+[form.hostmode_device]
+title = "Hostmode Properties"
+deinit-label = "&Deinitialization"
+init-label = "&Initialization"
+port-label = "&Port"
+cancel = "Cancel"
+
+[form.languages]
+language-list-column-1 = "Language"
+
+[form.main]
+box-read = "Mark message to be read"
+box-erase = "Mark message to be erased"
+box-uncheck = "Unmark message"
+box-run = "Execute commands"
+connect = "&Connect"
+connect-hint = "Connect"
+disconnect = "&Disconnect"
+disconnect-hint = "Disconnect"
+device-status = "&Device status"
+clear-console = "&Clear output window"
+show-dos-umlauts = "Show DOS umlauts"
+send-dos-umlauts = "Send DOS umlauts"
+copy = "&Copy"
+cut = "C&ut"
+delete = "&Delete"
+paste = "&Paste"
+select-all = "Select &all"
+exit = "E&xit"
+help = "&Contents..."
+info = "&About..."
+language = "&Language..."
+local-echo = "Local &echo"
+macros = "&Macros"
+send = "Se&nd"
+save = "&Save"
+settings = "Se&ttings"
+stations = "Stati&ons"
+repair-database = "&Repair database"
+add-stations = "&Add..."
+stop = "Sto&p"
+toolbar-no-text = "&Only icons"
+toolbar-text-right = "Caption &right"
+toolbar-text-bottom = "Caption &below"
+print = "&Print..."
+channel-bar = "Channels"
+menu-bar = "Menu"
+file-menu = "&File"
+connection-menu = "C&onnection"
+connect-item = "&Connect..."
+edit-menu = "&Edit"
+view-menu = "&View"
+toolbar-menu = "&Command bar"
+tools-menu = "&Tools"
+settings-item = "&Settings..."
+stations-menu = "Stati&ons"
+help-menu = "&Help"
+toolbar = "Command bar"
+status-bar-pane-8-hint = "AX.25 status"
+status-bar-pane-9-hint = "Own call"
+
+[form.monitor]
+example-label = "Preview"
+information-content = "Contents"
+information-binary = "Binary data"
+local = "Local messages"
+port-number = "Show port number"
+
+[form.overwrite_append]
+title = "Save"
+overwrite = "&Overwrite"
+append = "&Append"
+cancel = "Cancel"
+
+[form.remote_settings]
+title = "Remote Commands"
+database-link = "Individual permissions can be specified in the station database."
+
+[form.remote_commands]
+remote-commands-group = "Remote commands"
+commands-column-1 = "Command"
+commands-column-2 = "Description"
+
+[form.send_file]
+title = "Paxon - Send"
+protocol-group = "Protocol"
+protocol-binary = "&Binary"
+send-group = "Send"
+send-files = "&File(s)"
+send-text = "Text &input"
+queue-group = "Queue"
+queue-delete = "&Remove all"
+queue-empty = "There are no files in the send queue."
+not-connected = "The channel is not connected."
+files-group = "Files to send:"
+add-file = "&Add"
+remove-file = "&Remove"
+text-group = "Please enter the text:"
+text-word-wrap = "&Automatic word wrap"
+parts-group = "Parts"
+part-size-label = "Si&ze of each part:"
+split = "&Split"
+parts-column-1 = "File"
+parts-column-2 = "Size"
+parts-column-4 = "Comments"
+parts-properties = "&Properties"
+word-wrap-group = "Word wrap"
+word-wrap-unit = "Characters"
+word-wrap = "&Wrap at:"
+send-text-before = "Text &before"
+send-text-after = "Text &after"
+templates-before = "&Templates"
+templates-after = "T&emplates"
+pgp-key-label = "Private &key:"
+pgp-passphrase-note = "GnuPG asks for the passphrase in a window of its own when sending."
+pgp-sign = "&Sign"
+pgp-options-group = "Options"
+pgp-comment-label = "&Comment:"
+done = "&Finish"
+next = "&Next >"
+back = "< &Back"
+cancel = "Cancel"
+
+[form.send_file_parts]
+title = "Parts..."
+file-name = "File..."
+cancel = "Cancel"
+
+[form.send_file_templates]
+title = "Send - Templates"
+cancel = "Cancel"
+templates-group = "&Templates"
+add = "&Add"
+remove = "&Delete"
+
+[form.settings]
+title = "Settings"
+general-page = "General"
+devices-page = "Devices"
+files-page = "Files"
+display-page = "Display"
+texts-page = "Texts"
+remote-page = "Remote"
+sounds-page = "Sounds"
+extended-page = "Advanced"
+cancel = "Cancel"
+apply = "&Apply"
+
+[form.sound_settings]
+title = "Sounds"
+telegraphy-group = "CW"
+speed-label = "Speed:"
+pitch-label = "Pitch:"
+sound-card = "Soundcard"
+pc-speaker = "PC speaker"
+database-link = "Individual sounds can be specified in the station database."
+
+[form.sounds]
+events-group = "Events"
+event-label = "&Event"
+sound-group = "&Sound"
+sound-none = "None"
+sound-pc-speaker = "PC speaker"
+sound-wave = "Wave File"
+own-sound = "Specific &Sound"
+announcement-group = "&Announcement"
+announcement-none = "None"
+announcement-voice = "Voice"
+announcement-telegraphy = "CW"
+own-announcement = "Specific &Announcement"
+scheme-group = "Scheme"
+scheme-load = "Load..."
+scheme-save = "Save..."
+
+[form.stations]
+title = "Stations database"
+general-page = "General"
+station-type-label = "&Type"
+notes-group = "Notes"
+incoming-label = "Incoming connects"
+firewall = "&Firewall"
+passwords-page = "Passwords"
+passwords-column-1 = "Own call"
+passwords-column-2 = "User/Sysop"
+passwords-column-3 = "Method"
+add-password = "Add"
+remove-password = "Remove"
+edit-password = "&Edit"
+texts-page = "Texts"
+remote-page = "Remote"
+sounds-page = "Sounds"
+close = "&Close"
+add-callsign = "&Add"
+remove-callsign = "&Delete"
+callsigns-column-1 = "Stations"
+
+[form.station_edit]
+title = "New Call..."
+cancel = "Cancel"
+call-group = "Call"
+
+[form.station_password]
+title = "Password"
+my-call-label = "&Own call"
+kind-label = "&Type"
+method-label = "&Method"
+password-label = "&Password"
+cancel = "Cancel"
+
+[form.station_progress]
+message = "Checking database..."
+
+[form.text_settings]
+title = "Texts"
+database-link = "Individual texts can be specified in the station database."
+
+[form.texts]
+texts-group = "Texts"
+default-text-first = "&Send default text before"
+
+[form.tnc_device]
+title = "TNC - Properties"
+port-label = "&Serial port"
+baud-rate-label = "&Baud rate"
+persist-label = "&Persistence"
+kiss-port-label = "KISS p&ort"
+full-duplex = "F&ull duplex"
+rts-cts = "&RTS/CTS handshake"
+send-params = "Send para&meters to TNC"
+rtt-label = "Initial &RTT (ms)"
+tries-label = "&Tries (0 = unlimited)"
+t2-label = "Ac&knowledgement delay T2 (ms)"
+t3-label = "&Link check T3 (s, 0 = off)"
+i-poll-label = "&Poll with I frame shorter than (bytes)"
+max-links-label = "Links at m&ost"
+ui-poll = "&UI frames with poll"
+cancel = "Cancel"
+
+[form.unhandled_exception]
+title = "Unexpected Error"
+ignore = "&Ignore Error"
+quit = "&Close Paxon"
+intro = "The following error has occured:"
+advice = "This error could have negative effects on the operation of this Program. It is recommended to shutdown and restart Paxon as soon as possible."
+copy = "&Copy error message to clipboard"

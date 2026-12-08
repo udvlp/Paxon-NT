@@ -1,0 +1,351 @@
+//! Dispatch points: controls with their own model get their input here. Each function returns
+//! `None` when the input is not handled; then the dialog behaviour applies (Tab, Enter, Escape,
+//! arrows between buttons, access keys). Positions passed to `control_mouse` are in the
+//! control's coordinates.
+
+use crate::bitmap::Rect;
+use crate::edit;
+use crate::font::Fonts;
+use crate::form::Control;
+use crate::input::{Event, Key, Mods, MouseButton};
+use crate::lists;
+use crate::widget::Kind;
+
+use super::tree::{find_path, find_shown, has_model, is_shown, node, node_mut, origin};
+use super::{MouseAction, Path};
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn forward_mouse(
+    root: &mut Control,
+    fonts: &Fonts,
+    path: &[usize],
+    action: MouseAction,
+    x: i32,
+    y: i32,
+    mods: Mods,
+    clicks: u32,
+) -> Option<Vec<Event>> {
+    let (ox, oy) = origin(root, path);
+    let c = node_mut(root, path).filter(|c| has_model(&c.kind))?;
+    control_mouse(c, fonts, action, x - ox, y - oy, mods, clicks)
+}
+
+/// An edit that gets the focus other than by the mouse selects all (`auto_select`).
+pub(super) fn auto_select(root: &mut Control, path: &[usize]) {
+    let Some(c) = node_mut(root, path) else { return };
+    match &c.kind {
+        Kind::Edit(e) => c.ui.edit.focus_by_keyboard(&e.text, &edit::Options::of(e)),
+        // Windows selects a combo box's edit text when it gets the focus.
+        Kind::ComboBox(cb) if lists::is_editable(cb) => c.ui.edit.select_all(&cb.text),
+        _ => {}
+    }
+}
+
+/// A click on an arrow of the up-down control at `path` (`UDS_SETBUDDYINT`): the number in its
+/// buddy (else `position`) plus or minus `increment`, kept within `min` and `max`, goes
+/// into the buddy, which reports the change.
+pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<Event> {
+    let Some(Kind::UpDown(ud)) = node(root, path).map(|c| &c.kind) else { return Vec::new() };
+    let (min, max, inc, pos) = (ud.min, ud.max, ud.increment, ud.position);
+    let (lo, hi) = (min.min(max), min.max(max));
+    let Some(buddy) = ud.buddy.clone() else { return Vec::new() };
+    let Some(b) = find_path(root, &buddy).filter(|p| is_shown(root, p)) else { return Vec::new() };
+    let b = node_mut(root, &b).expect("buddy path");
+    let Kind::Edit(e) = &mut b.kind else { return Vec::new() };
+    let cur = e.text.trim().parse::<i64>().unwrap_or(pos);
+    let step = if up == (min <= max) { inc } else { -inc };
+    let new = (cur + step).clamp(lo, hi);
+    let new_text = new.to_string();
+    if new_text == e.text {
+        return Vec::new();
+    }
+    edit::set_text(e, &new_text);
+    b.ui.edit.select_all(&new_text);
+    let name = b.name.clone();
+    if let Some(Kind::UpDown(ud)) = node_mut(root, path).map(|c| &mut c.kind) {
+        ud.position = new;
+    }
+    vec![Event::Change(name)]
+}
+
+/// Controls where a held left button repeats (scroll bar arrows, selecting beyond the edge).
+pub(super) fn repeats(k: &Kind) -> bool {
+    matches!(k, Kind::ListBox(_) | Kind::ListView(_) | Kind::Console(_) | Kind::InputLine)
+}
+
+/// The combo box whose list is dropped down.
+pub(super) fn dropped_combo(root: &Control) -> Option<Path> {
+    find_shown(root, &|c| matches!(c.kind, Kind::ComboBox(_)) && c.ui.dropped)
+}
+
+/// Where the drop-down list of the combo box at `path` lies in the form.
+pub(super) fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect {
+    let (ox, oy) = origin(root, path);
+    let c = node(root, path).expect("combo box path");
+    c.dropdown_rect(
+        &c.face(fonts),
+        Rect::new(ox, oy, c.rect.w, c.rect.h),
+        Rect::new(0, 0, root.rect.w, root.rect.h),
+    )
+}
+
+/// The events of a list's response: `Event::Change` when the selection changed.
+pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
+    let mut events = Vec::new();
+    if r.changed {
+        events.push(Event::Change(c.name.clone()));
+    }
+    if r.double_click {
+        events.push(Event::DoubleClick(c.name.clone()));
+    }
+    if let Some(col) = r.column {
+        events.push(Event::ColumnClick(c.name.clone(), col));
+    }
+    events
+}
+
+/// The mouse left the window: lists and consoles drop their hot scroll bar parts.
+pub(super) fn leave_all(c: &mut Control) -> bool {
+    let mut changed = lists::mouse_leave(&mut c.list).repaint;
+    if let Some(b) = c.console.as_mut() {
+        changed |= b.mouse_leave();
+    }
+    if let Some(i) = c.input.as_mut() {
+        changed |= i.mouse_leave();
+    }
+    for child in &mut c.children {
+        changed |= leave_all(child);
+    }
+    changed
+}
+
+/// Runs an input through the edit model of an edit or memo; `None` if it did not use it.
+pub(super) fn edit_input(
+    c: &mut Control,
+    fonts: &Fonts,
+    f: impl FnOnce(&mut edit::Editor) -> edit::Response,
+) -> Option<Vec<Event>> {
+    let face = c.face(fonts);
+    let area = edit::text_area(c.rect.w, c.rect.h);
+    let Kind::Edit(e) = &mut c.kind else { return None };
+    let opts = edit::Options::of(e);
+    let mut text = e.text.clone();
+    let r = f(&mut edit::Editor {
+        text: &mut text,
+        state: &mut c.ui.edit,
+        opts: &opts,
+        measure: &face,
+        area,
+    });
+    if !r.handled {
+        return None;
+    }
+    let mut events = Vec::new();
+    if r.changed {
+        edit::set_text(e, &text);
+        events.push(Event::Change(c.name.clone()));
+    }
+    Some(events)
+}
+
+/// Runs an input through the input line; `None` if it did not use it.
+/// Shift+Tab counts as unused, so the dialog moves the focus back.
+pub(super) fn input_line(
+    c: &mut Control,
+    fonts: &Fonts,
+    f: impl FnOnce(
+        &mut crate::inputline::InputLine,
+        &crate::font::Face,
+        Rect,
+    ) -> crate::inputline::Response,
+) -> Option<Vec<Event>> {
+    let face = c.face(fonts);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    let il = c.input.as_mut()?;
+    let resp = f(il, &face, r);
+    if resp.focus_previous || (!resp.handled && !resp.repaint) {
+        return None;
+    }
+    let mut events = Vec::new();
+    if resp.changed {
+        events.push(Event::Change(c.name.clone()));
+    }
+    if let Some(text) = resp.send {
+        events.push(Event::SendText(c.name.clone(), text));
+    }
+    if resp.context_menu {
+        events.push(Event::ContextPopup(c.name.clone()));
+    }
+    Some(events)
+}
+
+/// DISPATCH: keys for the focused control with a model (`has_model`): edits and memos
+/// (edit/), the input line (inputline.rs), combo boxes and lists (lists/), consoles
+/// (console/).
+pub(super) fn control_key(
+    c: &mut Control,
+    fonts: &Fonts,
+    key: Key,
+    mods: Mods,
+    clip: &mut dyn edit::Clipboard,
+) -> Option<Vec<Event>> {
+    let face = c.face(fonts);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    if c.input.is_some() {
+        return input_line(c, fonts, |il, m, r| il.key(m, r, key, mods, clip));
+    }
+    let resp = match &mut c.kind {
+        Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.key(key, mods, clip)),
+        Kind::ListBox(lb) => lists::listbox_key(lb, &mut c.ui, &mut c.list, r, &face, key, mods),
+        Kind::ListView(lv) => {
+            lists::listview_key_down(lv, &mut c.ui, &mut c.list, r, &face, key, mods)
+        }
+        Kind::ComboBox(cb) => {
+            lists::combo_text_key(cb, &mut c.ui, &mut c.list, r, &face, key, mods, clip)
+        }
+        Kind::Console(_) => {
+            let view = crate::console::View::new(r, &face);
+            return c.console.as_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
+        }
+        _ => return None,
+    };
+    (resp.repaint || resp.changed).then(|| list_events(c, resp))
+}
+
+/// DISPATCH: typed text for the focused control that takes text (`takes_text`); the classes
+/// of `control_key`.
+pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option<Vec<Event>> {
+    let face = c.face(fonts);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    if c.input.is_some() {
+        return input_line(c, fonts, |il, m, r| il.input(m, r, text));
+    }
+    let resp = match &mut c.kind {
+        Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.input(text)),
+        Kind::ListBox(lb) => lists::listbox_text(lb, &mut c.ui, &mut c.list, r, &face, text),
+        Kind::ListView(lv) => lists::listview_text(lv, &mut c.ui, &mut c.list, r, &face, text),
+        Kind::ComboBox(cb) => lists::combo_text_input(cb, &mut c.ui, &mut c.list, r, &face, text),
+        _ => return None,
+    };
+    Some(list_events(c, resp))
+}
+
+/// DISPATCH: mouse on a control with a model: buttons down and up on the control under the
+/// mouse (up on the one with the capture), moves over it or while it has the capture; the
+/// classes of `control_key`. `(x, y)` in the control's coordinates; `clicks` counts a double
+/// click as 2. A left button down has already focused the control and captured the mouse.
+fn control_mouse(
+    c: &mut Control,
+    fonts: &Fonts,
+    action: MouseAction,
+    x: i32,
+    y: i32,
+    mods: Mods,
+    clicks: u32,
+) -> Option<Vec<Event>> {
+    let face = c.face(fonts);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    if c.input.is_some() {
+        return input_line(c, fonts, |il, m, r| match action {
+            MouseAction::Down(b) => il.mouse_down(m, r, x, y, b, mods.shift, clicks),
+            MouseAction::Move => il.mouse_move(m, r, x, y),
+            MouseAction::Up(b) => il.mouse_up(m, r, x, y, b),
+        });
+    }
+    let resp = match (&mut c.kind, action) {
+        (Kind::Edit(_), _) => {
+            return match action {
+                MouseAction::Down(MouseButton::Left) => {
+                    edit_input(c, fonts, |ed| ed.mouse_down(x, y, mods.shift, clicks))
+                }
+                MouseAction::Move => edit_input(c, fonts, |ed| ed.mouse_move(x, y)),
+                MouseAction::Up(MouseButton::Left) => edit_input(c, fonts, |ed| ed.mouse_up()),
+                _ => None,
+            };
+        }
+        (Kind::ListBox(lb), MouseAction::Down(b)) => {
+            lists::listbox_press(lb, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
+        }
+        (Kind::ListBox(lb), MouseAction::Move) => {
+            lists::listbox_mouse_move(lb, &mut c.ui, &mut c.list, r, &face, x, y)
+        }
+        (Kind::ListBox(_), MouseAction::Up(b)) => {
+            lists::listbox_mouse_up(&mut c.ui, &mut c.list, b)
+        }
+        (Kind::ListView(lv), MouseAction::Down(b)) => {
+            lists::listview_press(lv, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
+        }
+        (Kind::ListView(lv), MouseAction::Move) => {
+            lists::listview_mouse_move(lv, &mut c.ui, &mut c.list, r, &face, x, y)
+        }
+        (Kind::ListView(_), MouseAction::Up(b)) => lists::listview_mouse_up(&mut c.list, b),
+        (Kind::ComboBox(cb), MouseAction::Down(b)) => {
+            lists::combo_press(cb, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
+        }
+        (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, &mut c.ui, r, &face, x, y),
+        (Kind::ComboBox(cb), MouseAction::Up(b)) => {
+            lists::combo_release(cb, &mut c.ui, r, &face, b)
+        }
+        (Kind::Console(_), _) => {
+            let view = crate::console::View::new(r, &face);
+            let b = c.console.as_mut()?;
+            let repaint = match action {
+                MouseAction::Down(btn) => b.mouse_down(&view, x, y, btn),
+                MouseAction::Move => b.mouse_move(&view, x, y),
+                MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
+            };
+            if let Some(line) = b.take_gutter_click() {
+                return Some(vec![Event::GutterClick(c.name.clone(), line)]);
+            }
+            if let Some(text) = b.take_drag_out() {
+                return Some(vec![Event::DragText(c.name.clone(), text)]);
+            }
+            return repaint.then(Vec::new);
+        }
+        _ => return None,
+    };
+    Some(list_events(c, resp))
+        .filter(|e| !e.is_empty() || resp.repaint || !matches!(action, MouseAction::Move))
+}
+
+/// DISPATCH: mouse wheel over a control with a model; returns whether to repaint.
+pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool {
+    if c.input.is_some() {
+        let face = c.face(fonts);
+        let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+        return c.input.as_mut().is_some_and(|il| il.wheel(&face, r, lines));
+    }
+    let face = c.face(fonts);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    match &mut c.kind {
+        Kind::Edit(e) => {
+            let opts = edit::Options::of(e);
+            let mut text = e.text.clone();
+            let area = edit::text_area(c.rect.w, c.rect.h);
+            edit::Editor {
+                text: &mut text,
+                state: &mut c.ui.edit,
+                opts: &opts,
+                measure: &face,
+                area,
+            }
+            .wheel(lines)
+        }
+        Kind::ListBox(lb) => lists::listbox_wheel(lb, &mut c.ui, r, &face, lines).repaint,
+        Kind::ListView(lv) => {
+            lists::listview_wheel(lv, &mut c.ui, &c.list, r, &face, lines).repaint
+        }
+        // a notch is 3 lines
+        Kind::ComboBox(cb) => {
+            lists::combo_wheel(cb, &mut c.ui, &mut c.list, &face, lines / lists::WHEEL_LINES)
+                .repaint
+        }
+        Kind::Console(_) => {
+            let view = crate::console::View::new(r, &face);
+            c.console
+                .as_mut()
+                .is_some_and(|b| b.wheel_delta(&view, lines * 120 / lists::WHEEL_LINES))
+        }
+        _ => false,
+    }
+}

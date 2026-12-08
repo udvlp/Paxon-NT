@@ -1,0 +1,1145 @@
+//! TNCs on a serial port that only key the transmitter and do HDLC: KISS and 6PACK. Paxon runs
+//! layer 2 itself; this module adds the serial port, the settings and the device thread that
+//! drives a [`Protocol`] ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`]).
+//!
+//! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
+//! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
+
+use std::io::{self, ErrorKind, Read, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::axudp::DEFAULT_AX25_PARAMS;
+use crate::kiss::Kiss;
+use crate::shutdown::{CloseLimits, Progress, join_bounded};
+use crate::sixpack::Sixpack;
+use crate::{Device, DeviceEvent, DeviceStatus, EventSink, OpenError, StreamError};
+
+pub const DEFAULT_BAUDRATE: u32 = 9600;
+/// Offered in the settings dialog.
+pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+
+/// A write that does not finish in this time fails (hardware handshake stuck).
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// A read returns after this without bytes, so that the reader thread sees when to end.
+const READ_TIMEOUT: Duration = Duration::from_millis(100);
+
+/// The two protocols.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TncKind {
+    Kiss,
+    Sixpack,
+}
+
+impl TncKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            TncKind::Kiss => "KISS",
+            TncKind::Sixpack => "6PACK",
+        }
+    }
+
+    /// TXTAIL, KISS port and "send parameters" apply (shown in the dialog, stored).
+    pub fn kiss_options(self) -> bool {
+        self == TncKind::Kiss
+    }
+}
+
+/// Settings of a TNC device (stored as `Port`, `Baudrate`, `RtsCts`, `TxDelay`,
+/// `Persistence`, `SlotTime`, `TxTail`, `FullDuplex`, `KissPort`, `SendParams`, `Parameters`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TncParams {
+    /// "COM3", "/dev/ttyUSB0"
+    pub port: String,
+    pub baudrate: u32,
+    pub rts_cts: bool,
+    /// 10 ms
+    pub tx_delay: u8,
+    pub persistence: u8,
+    /// 10 ms
+    pub slot_time: u8,
+    /// 10 ms (KISS)
+    pub tx_tail: u8,
+    pub full_duplex: bool,
+    /// Port of a TNC with several, 0..15 (KISS).
+    pub kiss_port: u8,
+    /// Send TXDELAY and the others to the TNC (KISS).
+    pub send_params: bool,
+    /// Layer 2 parameters (see [`DEFAULT_AX25_PARAMS`]).
+    pub ax25: String,
+}
+
+impl Default for TncParams {
+    fn default() -> Self {
+        TncParams {
+            port: String::new(),
+            baudrate: DEFAULT_BAUDRATE,
+            rts_cts: false,
+            tx_delay: 25,
+            persistence: 63,
+            slot_time: 10,
+            tx_tail: 3,
+            full_duplex: false,
+            kiss_port: 0,
+            send_params: true,
+            ax25: DEFAULT_AX25_PARAMS.to_string(),
+        }
+    }
+}
+
+impl TncParams {
+    /// Shown as the radio channel's name.
+    pub fn radio_name(&self, kind: TncKind) -> String {
+        format!("{} {}", kind.name(), self.port)
+    }
+
+    /// Stored (UI channel, connect history): the port, which only one device can have.
+    pub fn radio_id(&self, kind: TncKind) -> String {
+        match kind {
+            TncKind::Kiss => format!("KISS:{}:{}", self.port, self.kiss_port),
+            TncKind::Sixpack => format!("6PACK:{}", self.port),
+        }
+    }
+
+    /// Status text when ready.
+    pub fn ready_text(&self) -> String {
+        format!("{}, {}", self.port, self.baudrate)
+    }
+
+    /// The device list's parameter column.
+    pub fn parameter_text(&self) -> String {
+        if self.port.is_empty() { "-".to_string() } else { self.ready_text() }
+    }
+
+    /// The device has to be opened again for `new` (otherwise only the layer 2 parameters
+    /// change).
+    pub fn needs_restart(&self, new: &TncParams) -> bool {
+        fn transport(p: &TncParams) -> impl PartialEq + '_ {
+            (
+                &p.port,
+                p.baudrate,
+                p.rts_cts,
+                p.tx_delay,
+                p.persistence,
+                p.slot_time,
+                p.tx_tail,
+                p.full_duplex,
+                p.kiss_port,
+                p.send_params,
+            )
+        }
+        transport(self) != transport(new)
+    }
+}
+
+/// A port name as typed in the settings dialog: "com3" becomes "COM3".
+pub fn normalize_port_name(text: &str) -> String {
+    let s = text.trim();
+    if s.len() >= 3 && s[..3].eq_ignore_ascii_case("COM") {
+        s.to_ascii_uppercase()
+    } else {
+        s.to_string()
+    }
+}
+
+/// A number typed in the settings dialog, limited to `min..=max`; `old` when it is no number.
+pub fn parse_clamped(text: &str, old: i64, min: i64, max: i64) -> i64 {
+    text.trim().parse::<i64>().unwrap_or(old).clamp(min, max)
+}
+
+/// The serial ports of this computer, COM ports sorted by number. On Windows the ports the
+/// drivers have entered under `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`.
+pub fn list_serial_ports() -> Vec<String> {
+    tidy_ports(system_ports())
+}
+
+#[cfg(windows)]
+fn system_ports() -> Vec<String> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::types::FromRegValue;
+
+    let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"HARDWARE\DEVICEMAP\SERIALCOMM", KEY_READ)
+    else {
+        return Vec::new();
+    };
+    // values that are no string are left out
+    key.enum_values()
+        .filter_map(Result::ok)
+        .filter_map(|(_, v)| String::from_reg_value(&v).ok())
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn system_ports() -> Vec<String> {
+    serialport::available_ports()
+        .map(|v| v.into_iter().map(|p| p.port_name).collect())
+        .unwrap_or_default()
+}
+
+/// Trimmed, without empty names and doubles (ignoring case), sorted.
+fn tidy_ports(raw: Vec<String>) -> Vec<String> {
+    let mut ports: Vec<String> = Vec::new();
+    for p in raw {
+        let p = p.trim();
+        if !p.is_empty() && !ports.iter().any(|q| q.eq_ignore_ascii_case(p)) {
+            ports.push(p.to_string());
+        }
+    }
+    sort_ports(&mut ports);
+    ports
+}
+
+/// "COM2" before "COM10"; other names after the COM ports, by name (ignoring case).
+pub fn sort_ports(ports: &mut [String]) {
+    fn com_number(s: &str) -> u32 {
+        match (s.get(..3), s.get(3..)) {
+            (Some(com), Some(n)) if com.eq_ignore_ascii_case("COM") => {
+                n.parse().unwrap_or(u32::MAX)
+            }
+            _ => u32::MAX,
+        }
+    }
+    ports.sort_by(|a, b| {
+        com_number(a)
+            .cmp(&com_number(b))
+            .then_with(|| a.to_ascii_uppercase().cmp(&b.to_ascii_uppercase()))
+    });
+}
+
+/// What a protocol step produced.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Output {
+    /// Bytes for the TNC.
+    pub write: Vec<u8>,
+    /// Received frames (AX.25 without FCS).
+    pub frames: Vec<Vec<u8>>,
+    /// A new device status.
+    pub status: Option<(DeviceStatus, String)>,
+    /// Notes for the debug log.
+    pub debug: Vec<String>,
+}
+
+impl Output {
+    /// A received frame; two addresses and the control byte at least, layer 2 checks the rest.
+    pub fn received(&mut self, frame: Vec<u8>) {
+        if frame.len() >= 15 {
+            self.frames.push(frame);
+        }
+    }
+
+    pub fn debug(&mut self, text: impl Into<String>) {
+        self.debug.push(text.into());
+    }
+}
+
+/// The protocol between host and TNC, without I/O. `now` is the time of the call.
+pub trait Protocol: Send {
+    /// After the port has been opened.
+    fn start(&mut self, now: Instant, out: &mut Output);
+    /// How long the device thread waits for [`Self::started`] after the start (reading
+    /// meanwhile) before it reports ready.
+    fn start_wait(&self) -> Duration {
+        Duration::ZERO
+    }
+    /// The TNC has answered.
+    fn started(&self) -> bool {
+        true
+    }
+    /// Bytes from the TNC.
+    fn input(&mut self, data: &[u8], now: Instant, out: &mut Output);
+    /// Frames from layer 2 (AX.25 without FCS).
+    fn send(&mut self, frames: &[Vec<u8>], now: Instant, out: &mut Output);
+    /// Timers; returns how long until it wants to be called again (`None`: no timer).
+    fn service(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
+        None
+    }
+}
+
+/// The byte stream to the TNC: a reader that returns after a while without bytes
+/// (`TimedOut`/`WouldBlock`), and a writer.
+pub struct Link {
+    pub reader: Box<dyn Read + Send>,
+    pub writer: Box<dyn Write + Send>,
+}
+
+/// How the RTS line of a serial port is driven.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rts {
+    /// Always on.
+    On,
+    /// Hardware handshake RTS/CTS.
+    Handshake,
+    /// On while bytes are sent, as Paxon's hostmode device (`RTS_CONTROL_TOGGLE`). Also sets
+    /// the driver queues to 512 bytes each (`SetupComm`). Windows only: elsewhere RTS is on,
+    /// because Unix serial drivers have no RTS toggle.
+    Toggle,
+}
+
+/// Opens a serial port: binary, 8N1, no software handshake, DTR on, RTS as `rts` says.
+///
+/// A name that is no serial port carries the bytes as they are, without line settings: on
+/// Windows a name starting with `\\` that is no character device (a named pipe,
+/// `\\.\pipe\...`), on Unix a FIFO or character device the serial settings fail on (a pty).
+pub fn open_serial(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenError> {
+    if let Some(link) = stream::open_unless_serial(port)? {
+        return Ok(link);
+    }
+    let result = open_serial_port(port, baudrate, rts);
+    if result.is_err()
+        && let Some(link) = stream::open_after_serial_failed(port)
+    {
+        return Ok(link);
+    }
+    result
+}
+
+fn open_serial_port(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenError> {
+    use serialport::SerialPort;
+
+    let fail = |source| OpenError::Serial { port: port.to_string(), source };
+    let mut p = serialport::new(port, baudrate)
+        .data_bits(serialport::DataBits::Eight)
+        .parity(serialport::Parity::None)
+        .stop_bits(serialport::StopBits::One)
+        .flow_control(if rts == Rts::Handshake {
+            serialport::FlowControl::Hardware
+        } else {
+            serialport::FlowControl::None
+        })
+        .timeout(READ_TIMEOUT)
+        .open_native()
+        .map_err(fail)?;
+    p.write_data_terminal_ready(true).map_err(fail)?;
+    match rts {
+        Rts::On => p.write_request_to_send(true).map_err(fail)?,
+        Rts::Handshake => {}
+        #[cfg(windows)]
+        Rts::Toggle => rts_toggle(&p).map_err(fail)?,
+        // Unix serial drivers cannot toggle RTS with the data: RTS stays on
+        #[cfg(not(windows))]
+        Rts::Toggle => p.write_request_to_send(true).map_err(fail)?,
+    }
+    p.clear(serialport::ClearBuffer::All).map_err(fail)?;
+    let writer = p.try_clone().map_err(fail)?;
+    Ok(Link { reader: Box::new(p), writer })
+}
+
+/// Driver queues of 512 bytes each and `fRtsControl = RTS_CONTROL_TOGGLE`, as Paxon's
+/// hostmode device opens the port.
+#[cfg(windows)]
+fn rts_toggle(p: &serialport::COMPort) -> serialport::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Devices::Communication::{DCB, GetCommState, SetCommState, SetupComm};
+
+    /// `fRtsControl` (bits 12 and 13 of the DCB flags); not in windows-sys.
+    const RTS_CONTROL_SHIFT: u32 = 12;
+    const RTS_CONTROL_TOGGLE: u32 = 3;
+
+    let handle = p.as_raw_handle();
+    // SAFETY: the handle belongs to `p` and stays open during the calls; `dcb` is a valid DCB
+    // with its length set
+    unsafe {
+        if SetupComm(handle, 512, 512) == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        let mut dcb: DCB = std::mem::zeroed();
+        dcb.DCBlength = size_of::<DCB>() as u32;
+        if GetCommState(handle, &mut dcb) == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        dcb._bitfield = (dcb._bitfield & !(0b11 << RTS_CONTROL_SHIFT))
+            | (RTS_CONTROL_TOGGLE << RTS_CONTROL_SHIFT);
+        if SetCommState(handle, &dcb) == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+    }
+    Ok(())
+}
+
+/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`].
+pub(crate) fn write_all(w: &mut dyn Write, mut data: &[u8]) -> Result<(), StreamError> {
+    let start = Instant::now();
+    while !data.is_empty() {
+        match w.write(data) {
+            Ok(0) => return Err(StreamError::WriteTimeout),
+            Ok(n) => data = &data[n..],
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+                ) =>
+            {
+                if start.elapsed() >= WRITE_TIMEOUT {
+                    return Err(StreamError::WriteTimeout);
+                }
+            }
+            Err(e) => return Err(StreamError::Write(e)),
+        }
+    }
+    w.flush().map_err(StreamError::Write)
+}
+
+/// Port names that are no serial port: a named pipe (Windows), a FIFO or pty (Unix). Reads
+/// do not block; they are polled, so that a read returns after [`READ_TIMEOUT`] without bytes
+/// as on a serial port.
+mod stream {
+    use std::fs::File;
+
+    use super::*;
+
+    /// Pause between two looks for bytes.
+    const POLL: Duration = Duration::from_millis(5);
+
+    struct Reader {
+        file: File,
+        /// A pipe: ask how many bytes wait before reading (a read would block).
+        #[cfg(windows)]
+        pipe: bool,
+    }
+
+    impl Read for Reader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let start = Instant::now();
+            loop {
+                if let Some(n) = self.try_read(buf)? {
+                    return Ok(n);
+                }
+                if start.elapsed() >= READ_TIMEOUT {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                thread::sleep(POLL);
+            }
+        }
+    }
+
+    impl Reader {
+        /// None: no bytes yet.
+        #[cfg(windows)]
+        fn try_read(&mut self, buf: &mut [u8]) -> io::Result<Option<usize>> {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::Foundation::{ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED};
+            use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+
+            if !self.pipe {
+                return self.file.read(buf).map(Some);
+            }
+            let mut waiting = 0u32;
+            // SAFETY: the handle belongs to `self.file`; only the number of waiting bytes is
+            // asked for, no buffer is passed
+            let ok = unsafe {
+                PeekNamedPipe(
+                    self.file.as_raw_handle(),
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                    &mut waiting,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                let e = io::Error::last_os_error();
+                // the other end has closed the pipe
+                return match e.raw_os_error().map(|c| c as u32) {
+                    Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED) => Ok(Some(0)),
+                    _ => Err(e),
+                };
+            }
+            if waiting == 0 {
+                return Ok(None);
+            }
+            let n = buf.len().min(waiting as usize);
+            self.file.read(&mut buf[..n]).map(Some)
+        }
+
+        #[cfg(not(windows))]
+        fn try_read(&mut self, buf: &mut [u8]) -> io::Result<Option<usize>> {
+            match self.file.read(buf) {
+                Ok(n) => Ok(Some(n)),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(None),
+                Err(e) => Err(e),
+            }
+        }
+    }
+
+    /// Writes; a write that would block is tried again for up to [`READ_TIMEOUT`], then it
+    /// times out (and [`write_all`] tries again).
+    struct Writer(File);
+
+    impl Write for Writer {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let start = Instant::now();
+            loop {
+                match self.0.write(buf) {
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                        if start.elapsed() >= READ_TIMEOUT {
+                            return Err(ErrorKind::TimedOut.into());
+                        }
+                        thread::sleep(POLL);
+                    }
+                    r => return r,
+                }
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+
+    /// A name starting with `\\` that is no character device: opened as it is.
+    #[cfg(windows)]
+    pub fn open_unless_serial(port: &str) -> Result<Option<Link>, OpenError> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_TYPE_CHAR, FILE_TYPE_PIPE, GetFileType,
+        };
+
+        if !port.starts_with(r"\\") {
+            return Ok(None);
+        }
+        let fail = |source| OpenError::File { port: port.to_string(), source };
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(port).map_err(fail)?;
+        // SAFETY: the handle belongs to `file`, which lives until the end of the call
+        let kind = unsafe { GetFileType(file.as_raw_handle()) };
+        if kind == FILE_TYPE_CHAR {
+            // a serial port: closed here, opened again with its settings
+            return Ok(None);
+        }
+        let writer = file.try_clone().map_err(fail)?;
+        Ok(Some(Link {
+            reader: Box::new(Reader { file, pipe: kind == FILE_TYPE_PIPE }),
+            writer: Box::new(Writer(writer)),
+        }))
+    }
+
+    #[cfg(not(windows))]
+    pub fn open_unless_serial(_port: &str) -> Result<Option<Link>, OpenError> {
+        Ok(None)
+    }
+
+    #[cfg(windows)]
+    pub fn open_after_serial_failed(_port: &str) -> Option<Link> {
+        None
+    }
+
+    /// A FIFO or a character device that is no serial port the settings work on (a pty).
+    #[cfg(unix)]
+    pub fn open_after_serial_failed(port: &str) -> Option<Link> {
+        use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+
+        let kind = std::fs::metadata(port).ok()?.file_type();
+        if !(kind.is_fifo() || kind.is_char_device()) {
+            return None;
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+            .open(port)
+            .ok()?;
+        let writer = file.try_clone().ok()?;
+        Some(Link { reader: Box::new(Reader { file }), writer: Box::new(Writer(writer)) })
+    }
+
+    #[cfg(not(any(windows, unix)))]
+    pub fn open_after_serial_failed(_port: &str) -> Option<Link> {
+        None
+    }
+}
+
+enum Command {
+    Input(Vec<u8>),
+    /// From the reader thread: the port has failed.
+    Failed(StreamError),
+    Send(Vec<Vec<u8>>),
+    Close,
+}
+
+/// A running KISS or 6PACK device.
+pub struct TncDevice {
+    tx: Sender<Command>,
+    thread: Option<JoinHandle<()>>,
+    limits: CloseLimits,
+}
+
+/// What the device thread needs besides the protocol and the link.
+struct Names {
+    radio_name: String,
+    radio_id: String,
+    ready_text: String,
+}
+
+impl TncDevice {
+    /// Starts the device thread on the serial port of `params`. It reports `Init`, then
+    /// `Opened` and `Ready` (6PACK: `Init` again while the TNC does not answer), or `Error`.
+    pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
+        let names = Names {
+            radio_name: params.radio_name(kind),
+            radio_id: params.radio_id(kind),
+            ready_text: params.ready_text(),
+        };
+        let protocol: Box<dyn Protocol> = match kind {
+            TncKind::Kiss => Box::new(Kiss::new(&params)),
+            TncKind::Sixpack => Box::new(Sixpack::new(&params)),
+        };
+        let init_text = params.port.clone();
+        let open = move || {
+            if params.port.is_empty() {
+                return Err(OpenError::NoPort);
+            }
+            let rts = if params.rts_cts { Rts::Handshake } else { Rts::On };
+            open_serial(&params.port, params.baudrate, rts)
+        };
+        Self::spawn(names, protocol, events, open, init_text)
+    }
+
+    /// Starts the device thread on another byte stream (tests, TCP-KISS later).
+    pub fn open_link(
+        radio_name: String,
+        radio_id: String,
+        ready_text: String,
+        protocol: Box<dyn Protocol>,
+        link: Link,
+        events: EventSink,
+    ) -> Self {
+        let names = Names { radio_name, radio_id, ready_text: ready_text.clone() };
+        Self::spawn(names, protocol, events, move || Ok(link), ready_text)
+    }
+
+    fn spawn(
+        names: Names,
+        protocol: Box<dyn Protocol>,
+        events: EventSink,
+        open: impl FnOnce() -> Result<Link, OpenError> + Send + 'static,
+        init_text: String,
+    ) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let reader_tx = tx.clone();
+        let thread = thread::Builder::new()
+            .name(format!("tnc-{}", names.radio_id))
+            .spawn(move || {
+                if !init_text.is_empty() {
+                    events.status(DeviceStatus::Init, init_text);
+                }
+                match open() {
+                    Ok(link) => run(&names, protocol, link, &events, rx, reader_tx),
+                    Err(e) => {
+                        events.status(DeviceStatus::Error, e.to_string());
+                    }
+                }
+                events.send(DeviceEvent::Closed);
+            })
+            .expect("spawn TNC thread");
+        TncDevice { tx, thread: Some(thread), limits: CloseLimits::default() }
+    }
+
+    /// How long [`Device::close`] waits for the device thread.
+    pub fn set_close_limits(&mut self, limits: CloseLimits) {
+        self.limits = limits;
+    }
+}
+
+impl Device for TncDevice {
+    fn send(&self, frames: Vec<Vec<u8>>) -> bool {
+        self.tx.send(Command::Send(frames)).is_ok()
+    }
+
+    /// A thread that does not end in time (a write stuck on the handshake) is left running;
+    /// it closes the port when the write gives up.
+    fn close(&mut self) {
+        let _ = self.tx.send(Command::Close);
+        if let Some(t) = self.thread.take() {
+            join_bounded(t, &Progress::default(), self.limits);
+        }
+    }
+}
+
+impl Drop for TncDevice {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// The device thread once the link is open.
+fn run(
+    names: &Names,
+    mut protocol: Box<dyn Protocol>,
+    link: Link,
+    events: &EventSink,
+    rx: Receiver<Command>,
+    reader_tx: Sender<Command>,
+) {
+    let Link { reader, mut writer } = link;
+    let stop = Arc::new(AtomicBool::new(false));
+    let reader = {
+        let stop = Arc::clone(&stop);
+        thread::Builder::new()
+            .name(format!("tnc-rx-{}", names.radio_id))
+            .spawn(move || read_loop(reader, &stop, &reader_tx))
+            .expect("spawn TNC reader")
+    };
+
+    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, &rx);
+
+    stop.store(true, Ordering::Relaxed);
+    let _ = reader.join();
+    if let Some(f) = failure {
+        events.status(DeviceStatus::Error, f.to_string());
+    }
+}
+
+/// Hands what a protocol step produced on. Err: the port has failed.
+fn flush(out: &mut Output, writer: &mut dyn Write, events: &EventSink) -> Result<(), StreamError> {
+    let o = std::mem::take(out);
+    for d in o.debug {
+        events.send(DeviceEvent::Debug(d));
+    }
+    for f in o.frames {
+        events.send(DeviceEvent::Frame(f));
+    }
+    if let Some((s, t)) = o.status {
+        events.status(s, t);
+    }
+    if !o.write.is_empty() {
+        write_all(writer, &o.write)?;
+    }
+    Ok(())
+}
+
+/// The loop of the device thread; returns the failure that ended it.
+fn drive(
+    names: &Names,
+    protocol: &mut dyn Protocol,
+    writer: &mut dyn Write,
+    events: &EventSink,
+    rx: &Receiver<Command>,
+) -> Option<StreamError> {
+    let mut out = Output::default();
+    let started_at = Instant::now();
+    protocol.start(started_at, &mut out);
+    if let Err(e) = flush(&mut out, writer, events) {
+        return Some(e);
+    }
+    let start_wait = protocol.start_wait();
+    let mut opened = false;
+
+    loop {
+        let now = Instant::now();
+        let mut wait = None;
+        if !opened {
+            let waited = now.duration_since(started_at);
+            if protocol.started() || waited >= start_wait {
+                opened = true;
+                events.send(DeviceEvent::Opened {
+                    radio_name: names.radio_name.clone(),
+                    radio_id: names.radio_id.clone(),
+                });
+                events.status(DeviceStatus::Ready, names.ready_text.clone());
+            } else {
+                wait = Some(start_wait - waited);
+            }
+        }
+        if opened {
+            wait = protocol.service(now, &mut out);
+            if let Err(e) = flush(&mut out, writer, events) {
+                return Some(e);
+            }
+        }
+
+        let cmd = match wait {
+            Some(w) => rx.recv_timeout(w),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        let now = Instant::now();
+        match cmd {
+            Ok(Command::Input(data)) => protocol.input(&data, now, &mut out),
+            Ok(Command::Send(frames)) => {
+                // layer 2 only sends once the device is ready
+                if opened {
+                    protocol.send(&frames, now, &mut out);
+                }
+            }
+            Ok(Command::Failed(e)) => return Some(e),
+            Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if let Err(e) = flush(&mut out, writer, events) {
+            return Some(e);
+        }
+    }
+}
+
+/// The reader thread: bytes from the TNC to the device thread.
+fn read_loop(mut reader: Box<dyn Read + Send>, stop: &AtomicBool, tx: &Sender<Command>) {
+    let mut buf = [0u8; 4096];
+    while !stop.load(Ordering::Relaxed) {
+        match reader.read(&mut buf) {
+            Ok(0) => {
+                let _ = tx.send(Command::Failed(StreamError::Closed));
+                return;
+            }
+            Ok(n) => {
+                if tx.send(Command::Input(buf[..n].to_vec())).is_err() {
+                    return;
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+                ) => {}
+            Err(e) => {
+                let _ = tx.send(Command::Failed(StreamError::Read(e)));
+                return;
+            }
+        }
+    }
+}
+
+/// An in-memory byte stream for tests: what one side writes, the other reads.
+pub mod pipe {
+    use super::*;
+
+    /// The reading end; returns `TimedOut` after a while without bytes.
+    pub struct PipeReader {
+        rx: Receiver<Vec<u8>>,
+        pending: Vec<u8>,
+    }
+
+    /// The writing end.
+    #[derive(Clone)]
+    pub struct PipeWriter {
+        tx: Sender<Vec<u8>>,
+    }
+
+    pub fn pipe() -> (PipeWriter, PipeReader) {
+        let (tx, rx) = mpsc::channel();
+        (PipeWriter { tx }, PipeReader { rx, pending: Vec::new() })
+    }
+
+    impl Read for PipeReader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.pending.is_empty() {
+                match self.rx.recv_timeout(Duration::from_millis(20)) {
+                    Ok(v) => self.pending = v,
+                    Err(RecvTimeoutError::Timeout) => return Err(ErrorKind::TimedOut.into()),
+                    Err(RecvTimeoutError::Disconnected) => return Ok(0),
+                }
+            }
+            let n = buf.len().min(self.pending.len());
+            buf[..n].copy_from_slice(&self.pending[..n]);
+            self.pending.drain(..n);
+            Ok(n)
+        }
+    }
+
+    impl Write for PipeWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.tx.send(buf.to_vec()).map_err(|_| io::Error::from(ErrorKind::BrokenPipe))?;
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pipe::*;
+    use super::*;
+    use crate::{DeviceMessage, kiss, sixpack};
+
+    #[test]
+    fn params_texts() {
+        let p = TncParams { port: "COM3".into(), kiss_port: 2, ..Default::default() };
+        assert_eq!(p.radio_name(TncKind::Kiss), "KISS COM3");
+        assert_eq!(p.radio_id(TncKind::Kiss), "KISS:COM3:2");
+        assert_eq!(p.radio_id(TncKind::Sixpack), "6PACK:COM3");
+        assert_eq!(p.ready_text(), "COM3, 9600");
+        assert_eq!(TncParams::default().parameter_text(), "-");
+        let mut q = p.clone();
+        q.ax25 = "O 2".into();
+        assert!(!p.needs_restart(&q));
+        q.tx_tail = 9;
+        assert!(p.needs_restart(&q));
+    }
+
+    #[test]
+    fn dialog_values() {
+        assert_eq!(normalize_port_name(" com12 "), "COM12");
+        assert_eq!(normalize_port_name("/dev/ttyUSB0"), "/dev/ttyUSB0");
+        assert_eq!(parse_clamped("300", 25, 0, 255), 255);
+        assert_eq!(parse_clamped("x", 25, 0, 255), 25);
+        assert_eq!(parse_clamped("16", 0, 0, 15), 15);
+    }
+
+    #[test]
+    fn port_order() {
+        let mut v: Vec<String> =
+            ["COM10", "/dev/ttyS0", "COM2", "com1", "COMx"].iter().map(|s| s.to_string()).collect();
+        sort_ports(&mut v);
+        assert_eq!(v, ["com1", "COM2", "COM10", "/dev/ttyS0", "COMx"]);
+        // ignoring case means upper case: "_" after the letters
+        let mut v: Vec<String> = ["_x", "ab", "Zz"].iter().map(|s| s.to_string()).collect();
+        sort_ports(&mut v);
+        assert_eq!(v, ["ab", "Zz", "_x"]);
+    }
+
+    #[test]
+    fn port_list_tidied() {
+        let raw = [" COM3 ", "", "COM10", "com3", "COM1", "Ä"].map(String::from).to_vec();
+        assert_eq!(tidy_ports(raw), ["COM1", "COM3", "COM10", "Ä"]);
+        // the system's list comes out the same way
+        let ports = list_serial_ports();
+        assert_eq!(tidy_ports(ports.clone()), ports);
+    }
+
+    /// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
+    #[cfg(windows)]
+    #[test]
+    fn kiss_over_named_pipe() {
+        use std::fs::File;
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+        use windows_sys::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+
+        let name = format!(r"\\.\pipe\paxon-nt-tnc-test-{}", std::process::id());
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // SAFETY: a 0-terminated name, default security
+        let h = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4096,
+                4096,
+                0,
+                std::ptr::null(),
+            )
+        };
+        assert_ne!(h, INVALID_HANDLE_VALUE);
+        // SAFETY: the pipe created above; `server` owns it from here on
+        let mut server = unsafe { File::from_raw_handle(h) };
+
+        let p = TncParams { port: name.clone(), ..Default::default() };
+        let (tx, events) = mpsc::channel();
+        let mut device = TncDevice::open(TncKind::Kiss, p.clone(), EventSink::new(1, tx));
+        let next = || events.recv_timeout(Duration::from_secs(5)).expect("event").event;
+        loop {
+            match next() {
+                DeviceEvent::Status { status: DeviceStatus::Ready, text } => {
+                    assert_eq!(text, format!("{name}, 9600"));
+                    break;
+                }
+                DeviceEvent::Status { status: DeviceStatus::Error, text } => panic!("{text}"),
+                _ => {}
+            }
+        }
+        // the device is connected already: this returns at once
+        // SAFETY: the pipe created above
+        unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) };
+
+        let read = |server: &mut File, n: usize| {
+            let mut v = vec![0u8; n];
+            server.read_exact(&mut v).unwrap();
+            v
+        };
+        let init = kiss::init_sequence(&p);
+        assert_eq!(read(&mut server, init.len()), init);
+        // a while without bytes: the reader polls and times out without failing
+        thread::sleep(READ_TIMEOUT * 3);
+        let wire = kiss::encode(0, 0, &frame());
+        server.write_all(&wire).unwrap();
+        assert_eq!(next(), DeviceEvent::Frame(frame()));
+        assert!(device.send(vec![frame()]));
+        assert_eq!(read(&mut server, wire.len()), wire);
+
+        // the other end goes away: the device fails and ends
+        drop(server);
+        let mut failed = false;
+        loop {
+            match next() {
+                DeviceEvent::Status { status: DeviceStatus::Error, .. } => failed = true,
+                DeviceEvent::Closed => break,
+                _ => {}
+            }
+        }
+        assert!(failed);
+        device.close();
+    }
+
+    #[test]
+    fn close_leaves_a_hanging_thread_behind() {
+        /// A writer that hangs until released.
+        struct Stuck(Arc<AtomicBool>);
+        impl Write for Stuck {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                while !self.0.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let release = Arc::new(AtomicBool::new(false));
+        let (_to_host, host_r) = pipe();
+        let (tx, events) = mpsc::channel();
+        let p = TncParams::default();
+        let mut device = TncDevice::open_link(
+            "KISS test".into(),
+            "KISS:test:0".into(),
+            "test".into(),
+            Box::new(Kiss::new(&p)),
+            Link { reader: Box::new(host_r), writer: Box::new(Stuck(Arc::clone(&release))) },
+            EventSink::new(3, tx),
+        );
+        device.set_close_limits(CloseLimits {
+            idle: Duration::from_millis(200),
+            total: Duration::from_secs(1),
+        });
+        let begun = Instant::now();
+        device.close();
+        assert!(begun.elapsed() < Duration::from_secs(2));
+        release.store(true, Ordering::SeqCst);
+        while events.recv_timeout(Duration::from_secs(5)).expect("the thread ends").event
+            != DeviceEvent::Closed
+        {}
+    }
+
+    struct Tnc {
+        /// what the device wrote
+        from_host: PipeReader,
+        /// what the "TNC" sends
+        to_host: PipeWriter,
+        events: Receiver<DeviceMessage>,
+        device: TncDevice,
+    }
+
+    fn start(protocol: Box<dyn Protocol>) -> Tnc {
+        let (host_w, from_host) = pipe();
+        let (to_host, host_r) = pipe();
+        let (tx, events) = mpsc::channel();
+        let device = TncDevice::open_link(
+            "KISS test".into(),
+            "KISS:test:0".into(),
+            "test".into(),
+            protocol,
+            Link { reader: Box::new(host_r), writer: Box::new(host_w) },
+            EventSink::new(3, tx),
+        );
+        Tnc { from_host, to_host, events, device }
+    }
+
+    fn event(t: &Tnc) -> DeviceEvent {
+        t.events.recv_timeout(Duration::from_secs(5)).expect("event").event
+    }
+
+    fn wait_ready(t: &Tnc) {
+        loop {
+            if let DeviceEvent::Status { status: DeviceStatus::Ready, .. } = event(t) {
+                return;
+            }
+        }
+    }
+
+    /// Reads at least `n` bytes the device wrote.
+    fn written(t: &mut Tnc, n: usize) -> Vec<u8> {
+        let mut v = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut buf = [0u8; 1024];
+        while v.len() < n && Instant::now() < deadline {
+            if let Ok(k) = t.from_host.read(&mut buf) {
+                v.extend_from_slice(&buf[..k]);
+            }
+        }
+        v
+    }
+
+    fn frame() -> Vec<u8> {
+        let mut f = Vec::new();
+        for (call, ssid) in [("DB0ABC", 0xE0u8), ("DL1XYZ", 0x61)] {
+            f.extend(call.bytes().map(|b| b << 1));
+            f.push(ssid);
+        }
+        f.extend_from_slice(&[0x03, 0xF0, 0xC0, 0xDB]);
+        f
+    }
+
+    #[test]
+    fn kiss_device() {
+        let p = TncParams::default();
+        let mut t = start(Box::new(Kiss::new(&p)));
+        assert!(matches!(event(&t), DeviceEvent::Status { status: DeviceStatus::Init, .. }));
+        assert_eq!(
+            event(&t),
+            DeviceEvent::Opened { radio_name: "KISS test".into(), radio_id: "KISS:test:0".into() }
+        );
+        wait_ready(&t);
+        let init = kiss::init_sequence(&p);
+        assert_eq!(written(&mut t, init.len()), init);
+
+        assert!(t.device.send(vec![frame()]));
+        let wire = kiss::encode(0, 0, &frame());
+        assert_eq!(written(&mut t, wire.len()), wire);
+
+        // the TNC sends the frame in two pieces
+        t.to_host.write_all(&wire[..5]).unwrap();
+        t.to_host.write_all(&wire[5..]).unwrap();
+        assert_eq!(event(&t), DeviceEvent::Frame(frame()));
+
+        t.device.close();
+        assert_eq!(event(&t), DeviceEvent::Closed);
+    }
+
+    #[test]
+    fn link_failure_ends_thread() {
+        let p = TncParams { send_params: false, ..Default::default() };
+        let t = start(Box::new(Kiss::new(&p)));
+        wait_ready(&t);
+        let Tnc { to_host, events, .. } = t;
+        // the TNC end goes away: reads return 0
+        drop(to_host);
+        let mut got_error = false;
+        loop {
+            match events.recv_timeout(Duration::from_secs(5)).expect("event").event {
+                DeviceEvent::Status { status: DeviceStatus::Error, .. } => got_error = true,
+                DeviceEvent::Closed => break,
+                _ => {}
+            }
+        }
+        assert!(got_error);
+    }
+
+    #[test]
+    fn sixpack_device_waits_for_tnc() {
+        let p = TncParams { full_duplex: true, ..Default::default() };
+        let mut t = start(Box::new(Sixpack::new(&p)));
+        // the resync byte goes out; the TNC answers at once
+        assert_eq!(written(&mut t, 1), [sixpack::RESYNC]);
+        t.to_host.write_all(&[sixpack::FOUND_TNC]).unwrap();
+        let begun = Instant::now();
+        wait_ready(&t);
+        assert!(begun.elapsed() < Duration::from_millis(1000));
+        // the watchdog answer to the priority byte
+        assert_eq!(written(&mut t, 1), [sixpack::LED_IDLE]);
+
+        assert!(t.device.send(vec![frame()]));
+        let mut wire = vec![sixpack::LED_TX];
+        wire.extend(sixpack::encode(p.tx_delay, &frame()));
+        wire.push(sixpack::LED_IDLE);
+        assert_eq!(written(&mut t, wire.len()), wire);
+    }
+}

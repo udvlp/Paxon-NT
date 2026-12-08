@@ -1,0 +1,17 @@
+[package]
+name = "flexnet-helper"
+description = "paxon-flexnet: 32-bit helper process that loads flxapi32.dll for a 64-bit Paxon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "paxon-flexnet"
+path = "src/main.rs"
+
+[dependencies]
+flexnet-api = { path = "../flexnet-api" }
+
+[dev-dependencies]
+devices = { path = "../devices" }

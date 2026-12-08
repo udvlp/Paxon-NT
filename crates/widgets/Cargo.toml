@@ -1,0 +1,21 @@
+[package]
+name = "widgets"
+description = "Paxon's widget layer: framebuffer, fonts, Windows 11 look"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+arboard = { version = "3.7", default-features = false }
+encoding_rs.workspace = true
+png.workspace = true
+skrifa.workspace = true
+tiny-skia.workspace = true
+winit.workspace = true
+softbuffer.workspace = true
+jpeg-decoder = { version = "0.3.2", default-features = false }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# dialogs transient for their owner on X11 (window/host.rs); libX11 is loaded at run time
+x11-dl.workspace = true

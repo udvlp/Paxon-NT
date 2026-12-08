@@ -1,0 +1,1004 @@
+//! The settings, grouped as in Paxon's settings dialog. Each field notes its meaning, unit,
+//! range and default.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::color::Color;
+use crate::compat;
+
+/// All settings of Paxon.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub general: General,
+    pub display: Display,
+    pub monitor: Monitor,
+    pub files: Files,
+    pub extended: Extended,
+    /// The own callsigns
+    pub my_calls: Vec<MyCall>,
+    pub texts: Texts,
+    /// Remote command name (lower case) -> allowed
+    pub remote_commands: BTreeMap<String, bool>,
+    /// Event name (see [`SOUND_EVENTS`]) -> sound
+    pub sounds: BTreeMap<String, Sound>,
+    /// The devices, in the order of their port numbers
+    pub devices: Vec<Device>,
+    pub windows: Windows,
+    pub history: History,
+    pub templates: Templates,
+    pub state: State,
+}
+
+// ------------------------------------------------------------------------------------------------
+// General
+
+/// What happens with incoming connects.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IncomingConnect {
+    #[default]
+    Accept,
+    Ignore,
+    Busy,
+}
+
+pub const MIN_CHANNELS: u32 = 1;
+pub const MAX_CHANNELS: u32 = 40;
+pub const MIN_CONSOLE_ROWS: u32 = 500;
+pub const MAX_CONSOLE_ROWS: u32 = 30000;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    /// Language of the program: "DE" or the suffix of a language file; "" until chosen
+    pub language: String,
+    /// What happens with incoming connects, default accept
+    pub incoming_connects: IncomingConnect,
+    /// Show sent text in the console of the channel, default true
+    pub local_echo: bool,
+    /// Lines kept per channel, 500..30000, default 1250
+    pub console_rows: u32,
+    /// Connection channels, 1..40, default 8
+    pub channels: u32,
+    /// Time stamps in the consoles, default false
+    pub timestamp: bool,
+    /// Splash screen at start, default true
+    pub splash_screen: bool,
+}
+
+impl Default for General {
+    fn default() -> Self {
+        General {
+            language: String::new(),
+            incoming_connects: IncomingConnect::Accept,
+            local_echo: true,
+            console_rows: 1250,
+            channels: 8,
+            timestamp: false,
+            splash_screen: true,
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Display
+
+/// Console font sizes in percent of 12 pixels.
+pub const CONSOLE_FONT_PERCENTS: [u32; 7] = [75, 100, 125, 150, 200, 250, 300];
+
+/// The colours of output, input and monitor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Colors {
+    pub output_background: Color,
+    /// Connect and disconnect messages
+    #[serde(alias = "output_connstat")]
+    pub output_status: Color,
+    pub output_received: Color,
+    pub output_sent: Color,
+    pub output_local: Color,
+    pub input_background: Color,
+    pub input_new: Color,
+    pub input_sent: Color,
+    pub monitor_background: Color,
+    pub monitor_header_received: Color,
+    pub monitor_header_sent: Color,
+    pub monitor_data: Color,
+    pub monitor_local: Color,
+}
+
+/// The default colours, in the order of [`Colors::as_array`]; also the custom colours of the
+/// colour dialog until some are chosen.
+pub const DEFAULT_COLORS: [Color; 13] = [
+    Color::WHITE,
+    Color::BLACK,
+    Color::Rgb(0x00, 0x00, 0x7F),
+    Color::Rgb(0x9F, 0x00, 0x00),
+    Color::Rgb(0x00, 0x6C, 0x7F),
+    Color::WHITE,
+    Color::BLACK,
+    Color::Rgb(0xC0, 0x00, 0x00),
+    Color::WHITE,
+    Color::Rgb(0x00, 0x00, 0x7F),
+    Color::Rgb(0x9F, 0x00, 0x00),
+    Color::Rgb(0x00, 0x7F, 0x00),
+    Color::Rgb(0x60, 0x60, 0x60),
+];
+
+impl Colors {
+    /// The colours in a fixed order: output, input, monitor, each background first.
+    pub fn as_array(&self) -> [Color; 13] {
+        [
+            self.output_background,
+            self.output_status,
+            self.output_received,
+            self.output_sent,
+            self.output_local,
+            self.input_background,
+            self.input_new,
+            self.input_sent,
+            self.monitor_background,
+            self.monitor_header_received,
+            self.monitor_header_sent,
+            self.monitor_data,
+            self.monitor_local,
+        ]
+    }
+
+    pub fn from_array(c: [Color; 13]) -> Colors {
+        Colors {
+            output_background: c[0],
+            output_status: c[1],
+            output_received: c[2],
+            output_sent: c[3],
+            output_local: c[4],
+            input_background: c[5],
+            input_new: c[6],
+            input_sent: c[7],
+            monitor_background: c[8],
+            monitor_header_received: c[9],
+            monitor_header_sent: c[10],
+            monitor_data: c[11],
+            monitor_local: c[12],
+        }
+    }
+}
+
+impl Default for Colors {
+    fn default() -> Self {
+        Colors::from_array(DEFAULT_COLORS)
+    }
+}
+
+/// Where the toolbar buttons show their captions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolbarText {
+    None,
+    #[default]
+    Right,
+    Bottom,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Display {
+    /// Console font size in percent, one of [`CONSOLE_FONT_PERCENTS`], default 100
+    pub font_percent: u32,
+    pub colors: Colors,
+    /// The custom colours of the colour dialog; empty means the default colours
+    pub custom_colors: Vec<Color>,
+    /// Toolbar captions, default right of the icons
+    pub toolbar_text: ToolbarText,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Display {
+            font_percent: 100,
+            colors: Colors::default(),
+            custom_colors: Vec::new(),
+            toolbar_text: ToolbarText::Right,
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Monitor
+
+/// What the monitor shows, and where UI frames typed in the monitor go.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Monitor {
+    /// Supervisory and unnumbered frames (connects, acknowledgements), default true
+    pub status: bool,
+    /// Information frames, default true
+    pub information: bool,
+    /// The data of information frames, default true
+    pub information_content: bool,
+    /// Binary data of information frames too, default false
+    pub information_binary: bool,
+    /// UI frames, default true
+    pub unproto: bool,
+    /// Frames of own connections, default true
+    pub local: bool,
+    /// The port number of each frame, default true
+    pub port: bool,
+    /// Destination of UI frames
+    pub ui_destination: String,
+    /// Radio port ID of UI frames ("AXUDP10093"); "" none
+    pub ui_port: String,
+    /// Source callsign of UI frames
+    pub ui_my_call: String,
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Monitor {
+            status: true,
+            information: true,
+            information_content: true,
+            information_binary: false,
+            unproto: true,
+            local: true,
+            port: true,
+            ui_destination: String::new(),
+            ui_port: String::new(),
+            ui_my_call: String::new(),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Files
+
+/// Folders; "" means the default below the user's documents.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Files {
+    /// Folder for received files
+    pub receive: String,
+    /// Root folder of the remote file commands
+    pub remote: String,
+}
+
+// ------------------------------------------------------------------------------------------------
+// Extended
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extended {
+    /// Pictures and gradients, default true
+    pub high_color: bool,
+    pub pgp: Pgp,
+    pub sid: Sid,
+}
+
+impl Default for Extended {
+    fn default() -> Self {
+        Extended { high_color: true, pgp: Pgp::default(), sid: Sid::default() }
+    }
+}
+
+/// PGP signatures and keys.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pgp {
+    /// Take public keys from received text into the key ring, default false
+    pub collect_public_keys: bool,
+    /// Show the full output of gpg, default false
+    pub detailed_output: bool,
+    /// Comment line of signed text
+    pub comment: String,
+    /// Fingerprint of the key last used for signing
+    pub key: String,
+}
+
+/// The system identifier ([PAXON-3.7-…$]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sid {
+    /// Send it after a connect, default true
+    pub send: bool,
+    /// Hide the sent one in the console, default true
+    pub hide_sent: bool,
+    /// Hide received ones in the console, default true
+    pub hide_received: bool,
+}
+
+impl Default for Sid {
+    fn default() -> Self {
+        Sid { send: true, hide_sent: true, hide_received: true }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Own callsigns
+
+/// An own callsign with the SSIDs it is used with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MyCall {
+    pub call: String,
+    /// 0..15, at least one (0 if none)
+    pub ssids: Vec<u8>,
+}
+
+// ------------------------------------------------------------------------------------------------
+// Texts
+
+/// The global texts; lines end with LF (sent as CR). A text not in the file has its default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Texts {
+    /// Sent on connect
+    #[serde(deserialize_with = "compat::text")]
+    pub greeting: String,
+    /// Sent on //quit
+    #[serde(deserialize_with = "compat::text")]
+    pub end: String,
+    /// Answer to //info
+    #[serde(deserialize_with = "compat::text")]
+    pub info: String,
+    /// Answer to //news
+    #[serde(deserialize_with = "compat::text")]
+    pub news: String,
+    /// The text keys 1..9, 0
+    #[serde(deserialize_with = "compat::text")]
+    pub text_1: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_2: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_3: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_4: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_5: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_6: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_7: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_8: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_9: String,
+    #[serde(deserialize_with = "compat::text")]
+    pub text_0: String,
+}
+
+/// The greeting until one is set (in the language set).
+fn default_greeting() -> String {
+    compat::lines_from_cr(i18n::tr!(i18n::texts::DEFAULT_CONNECT_TEXT))
+}
+
+/// The text of `//quit` until one is set (in the language set).
+fn default_end() -> String {
+    compat::lines_from_cr(i18n::tr!(i18n::texts::DEFAULT_QUIT_TEXT))
+}
+
+impl Texts {
+    /// The texts by text kind: greeting, end, info, news, text keys 1..9, 0.
+    pub fn by_id_mut(&mut self) -> [&mut String; 14] {
+        [
+            &mut self.greeting,
+            &mut self.end,
+            &mut self.info,
+            &mut self.news,
+            &mut self.text_1,
+            &mut self.text_2,
+            &mut self.text_3,
+            &mut self.text_4,
+            &mut self.text_5,
+            &mut self.text_6,
+            &mut self.text_7,
+            &mut self.text_8,
+            &mut self.text_9,
+            &mut self.text_0,
+        ]
+    }
+}
+
+impl Default for Texts {
+    fn default() -> Self {
+        let e = String::new;
+        Texts {
+            greeting: default_greeting(),
+            end: default_end(),
+            info: e(),
+            news: e(),
+            text_1: e(),
+            text_2: e(),
+            text_3: e(),
+            text_4: e(),
+            text_5: e(),
+            text_6: e(),
+            text_7: e(),
+            text_8: e(),
+            text_9: e(),
+            text_0: e(),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Remote commands
+
+/// The built-in remote commands with their default state.
+pub const REMOTE_COMMANDS: [(&str, bool); 18] = [
+    ("binmode", true),
+    ("cd", false),
+    ("cstatus", false),
+    ("delete", false),
+    ("dir", false),
+    ("disconnect", true),
+    ("echo", true),
+    ("help", true),
+    ("info", true),
+    ("name", true),
+    ("news", true),
+    ("quit", true),
+    ("read", false),
+    ("ring", true),
+    ("rtt", true),
+    ("sid", true),
+    ("sys", true),
+    ("version", true),
+];
+
+pub fn default_remote_commands() -> BTreeMap<String, bool> {
+    REMOTE_COMMANDS.iter().map(|&(n, on)| (n.to_string(), on)).collect()
+}
+
+// ------------------------------------------------------------------------------------------------
+// Sounds
+
+/// The sound events: number of the event and its name in the file.
+pub const SOUND_EVENTS: [(u8, &str); 20] = [
+    (0, "connecting"),
+    (1, "connected_out"),
+    (2, "connected_in"),
+    (3, "disconnecting"),
+    (4, "disconnected"),
+    (5, "link_failure"),
+    (6, "ring"),
+    (7, "rx_active"),
+    (8, "rx_inactive"),
+    (9, "tx"),
+    (10, "transfer_start"),
+    (11, "transfer_success"),
+    (12, "transfer_cancel"),
+    (13, "transfer_error"),
+    (14, "pgp_valid"),
+    (15, "pgp_unknown"),
+    (16, "pgp_wrong"),
+    (17, "channel_switch"),
+    (18, "program_start"),
+    (19, "program_end"),
+];
+
+/// The signal of a sound event; undefined: the default of the event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Signal {
+    #[default]
+    Undefined,
+    Silence,
+    PcSpeaker,
+    Wave,
+}
+
+/// The announcement of a sound event (voice or Morse code of the call); undefined: the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Announcement {
+    #[default]
+    Undefined,
+    Silence,
+    Voice,
+    Cw,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sound {
+    pub signal: Signal,
+    /// Wave file of the signal; a bare file name is in the program's Sound\Default folder
+    pub wav_file: String,
+    pub announcement: Announcement,
+}
+
+/// The sounds Paxon sets up when there are none.
+pub const DEFAULT_SOUNDS: [(&str, &str); 10] = [
+    ("connected_out", "Paxon Connected (outgoing).wav"),
+    ("connected_in", "Paxon Connected (incoming).wav"),
+    ("disconnected", "Paxon Disconnected.wav"),
+    ("link_failure", "Paxon Disconnected.wav"),
+    ("ring", "Paxon Ring.wav"),
+    ("rx_active", "Paxon Line Received (active).wav"),
+    ("rx_inactive", "Paxon Line Received (inactive).wav"),
+    ("transfer_success", "Paxon File Transfer Complete.wav"),
+    ("pgp_valid", "Paxon PGP Signature Valid.wav"),
+    ("channel_switch", "Paxon Channel Switch.wav"),
+];
+
+pub fn default_sounds() -> BTreeMap<String, Sound> {
+    DEFAULT_SOUNDS
+        .iter()
+        .map(|&(e, f)| {
+            (
+                e.to_string(),
+                Sound {
+                    signal: Signal::Wave,
+                    wav_file: f.into(),
+                    announcement: Announcement::Undefined,
+                },
+            )
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------
+// Devices
+
+/// Layer 2 parameters of the AX.25 devices, one per line in TNC command syntax ("O 7" maximum
+/// frames, "F 300" round trip time in 10 ms …).
+pub const DEFAULT_AX25_PARAMETERS: &str =
+    "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0";
+
+/// A device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    #[serde(flatten)]
+    pub kind: DeviceKind,
+    /// Connections kept over a restart of the program
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_connections: Vec<SavedConnection>,
+}
+
+impl Device {
+    pub fn new(kind: DeviceKind) -> Device {
+        Device { kind, saved_connections: Vec::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DeviceKind {
+    /// KISS TNC on a serial port; Paxon runs AX.25
+    Kiss(TncSettings),
+    /// 6PACK TNC on a serial port (TX tail, KISS port and sending the parameters unused)
+    Sixpack(TncSettings),
+    /// AX.25 over UDP
+    Axudp(AxudpSettings),
+    /// The FlexNet kernel: no settings of its own
+    Flexnet,
+    /// Hostmode TNC on a serial port; the TNC runs AX.25
+    HostmodeSerial(HostmodeSerialSettings),
+}
+
+/// KISS and 6PACK TNC on a serial port.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TncSettings {
+    /// Serial port: "COM3", "/dev/ttyUSB0"
+    pub port: String,
+    /// Bits per second, 50..4000000, default 9600
+    pub baudrate: u32,
+    /// RTS/CTS handshake, default false
+    pub rts_cts: bool,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..255, default 25
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Hold of the transmitter after the data (KISS), 10 ms, 0..255, default 3
+    pub tx_tail: u32,
+    /// Send without waiting for a free channel, default false
+    pub full_duplex: bool,
+    /// Port of a multi-port KISS TNC, 0..15, default 0
+    pub kiss_port: u32,
+    /// Send TX delay and the others to the TNC (KISS), default true
+    pub send_params: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    #[serde(deserialize_with = "compat::lines")]
+    pub parameters: String,
+}
+
+impl Default for TncSettings {
+    fn default() -> Self {
+        TncSettings {
+            port: String::new(),
+            baudrate: 9600,
+            rts_cts: false,
+            tx_delay: 25,
+            persistence: 63,
+            slot_time: 10,
+            tx_tail: 3,
+            full_duplex: false,
+            kiss_port: 0,
+            send_params: true,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+pub const AXUDP_DEFAULT_PORT: u32 = 10093;
+pub const AXUDP_DEFAULT_KEEPALIVE: u32 = 25;
+pub const AXUDP_MAX_KEEPALIVE: u32 = 3600;
+
+/// AX.25 over UDP.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AxudpSettings {
+    /// Host name or address of the other station
+    pub host: String,
+    /// UDP port of the other station, 1..65535, default 10093
+    pub remote_port: u32,
+    /// Own UDP port, 1..65535, default 10093
+    pub local_port: u32,
+    /// Seconds without a sent datagram until an empty one goes out, 0 never, 0..3600,
+    /// default 25
+    pub keepalive: u32,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    #[serde(deserialize_with = "compat::lines")]
+    pub parameters: String,
+}
+
+impl Default for AxudpSettings {
+    fn default() -> Self {
+        AxudpSettings {
+            host: String::new(),
+            remote_port: AXUDP_DEFAULT_PORT,
+            local_port: AXUDP_DEFAULT_PORT,
+            keepalive: AXUDP_DEFAULT_KEEPALIVE,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// Hostmode TNC on a serial port.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "compat::HostmodeSerialFile")]
+pub struct HostmodeSerialSettings {
+    /// Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
+    /// port. Default "COM1".
+    pub port: String,
+    /// Bits per second, default 38400
+    pub baudrate: u32,
+    /// Commands sent on start, at most 256 characters each
+    pub init: Vec<String>,
+    /// Commands sent on end, at most 256 characters each
+    pub deinit: Vec<String>,
+}
+
+impl Default for HostmodeSerialSettings {
+    fn default() -> Self {
+        HostmodeSerialSettings {
+            port: "COM1".into(),
+            baudrate: 38400,
+            init: Vec::new(),
+            deinit: Vec::new(),
+        }
+    }
+}
+
+/// Kind of the other station of a connection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StationType {
+    #[default]
+    Unknown,
+    Digi,
+    Box,
+    Convers,
+    Terminal,
+    Cluster,
+}
+
+/// The protocol the other station of a connection uses for files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BinaryProtocol {
+    Text,
+    #[serde(rename = "autobin")]
+    AutoBin,
+    Didadit,
+}
+
+/// A connection saved on exit and restored on the next start.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedConnection {
+    /// The device's number of the link (AX.25 link, TNC channel, FlexNet QSO)
+    pub handle: u32,
+    /// Current path (after connects through digipeaters and nodes)
+    pub path: String,
+    /// The path the link was set up with
+    pub real_path: String,
+    /// Own callsign of the link
+    pub my_call: String,
+    pub outgoing: bool,
+    /// Connect history: the stations connected through
+    pub history: Vec<String>,
+    /// Channel of the connection; none: no channel
+    #[serde(deserialize_with = "compat::channel")]
+    pub channel: Option<u32>,
+    /// Kind of the other station, default unknown
+    #[serde(deserialize_with = "compat::station_type")]
+    pub station_type: StationType,
+    /// The other station's protocol for files; none: not known yet
+    #[serde(alias = "bin_mode", deserialize_with = "compat::binary_protocol")]
+    pub binary_protocol: Option<BinaryProtocol>,
+    /// Show sent text in the console, default true
+    pub local_echo: bool,
+    /// Layer 2 state of the link as "Name=value" lines (AX.25 devices only; hostmode TNCs and
+    /// FlexNet keep it themselves)
+    #[serde(alias = "l2", deserialize_with = "compat::link_state")]
+    pub link_state: Vec<String>,
+}
+
+impl Default for SavedConnection {
+    fn default() -> Self {
+        SavedConnection {
+            handle: 0,
+            path: String::new(),
+            real_path: String::new(),
+            my_call: String::new(),
+            outgoing: false,
+            history: Vec::new(),
+            channel: None,
+            station_type: StationType::Unknown,
+            binary_protocol: None,
+            local_echo: true,
+            link_state: Vec::new(),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Window positions
+
+/// State of the main window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowState {
+    #[default]
+    Normal,
+    Minimized,
+    Maximized,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Windows {
+    pub main: MainWindow,
+    /// The device status window; none: centred
+    pub device_status: Position,
+}
+
+/// The main window in pixels; none: 2/3 of the screen, centred.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MainWindow {
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub state: WindowState,
+    /// Height of the input pane in pixels, default 64
+    pub input_height: i32,
+    /// Height of the monitor pane in pixels, default 64
+    pub monitor_height: i32,
+}
+
+impl Default for MainWindow {
+    fn default() -> Self {
+        MainWindow {
+            x: None,
+            y: None,
+            width: None,
+            height: None,
+            state: WindowState::Normal,
+            input_height: 64,
+            monitor_height: 64,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Position {
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+}
+
+// ------------------------------------------------------------------------------------------------
+// History (MRU lists)
+
+/// A station of the connect dialog with the port it was called on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MruStation {
+    pub call: String,
+    /// Radio channel ID; "" if none
+    pub port: String,
+}
+
+/// The lists of last used entries, newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct History {
+    /// Own callsigns of the connect dialog
+    pub own_callsigns: Vec<String>,
+    /// Stations of the connect dialog
+    pub stations: Vec<MruStation>,
+    /// Destinations of the monitor's connect dialog
+    pub ui_destinations: Vec<MruStation>,
+    /// Text sent before a file, as typed (sent byte for byte)
+    pub send_text_before: String,
+    /// Text sent after a file, as typed
+    pub send_text_after: String,
+}
+
+// ------------------------------------------------------------------------------------------------
+// Templates
+
+/// The templates of the texts sent before and after a file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Templates {
+    pub send_text_before: TemplateList,
+    pub send_text_after: TemplateList,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TemplateList {
+    /// The version of Paxon's built-in templates merged in last ("" never)
+    pub version: String,
+    pub items: Vec<String>,
+}
+
+/// The version of the built-in templates.
+pub const TEMPLATES_VERSION: &str = "1";
+
+impl TemplateList {
+    /// Templates stored with another version than [`TEMPLATES_VERSION`] get the built-in
+    /// `defaults` they lack (compared without regard to ASCII case) appended, and the version is
+    /// set. Returns whether the list changed.
+    pub fn merge_defaults(&mut self, defaults: &[String]) -> bool {
+        if self.version == TEMPLATES_VERSION {
+            return false;
+        }
+        for d in defaults {
+            if !self.items.iter().any(|t| t.eq_ignore_ascii_case(d)) {
+                self.items.push(d.clone());
+            }
+        }
+        self.version = TEMPLATES_VERSION.to_string();
+        true
+    }
+}
+
+impl Default for Templates {
+    fn default() -> Self {
+        use i18n::{send_file as S, tr};
+        let list = |items: &[i18n::Id]| TemplateList {
+            version: TEMPLATES_VERSION.into(),
+            items: items.iter().map(|&s| tr!(s).to_string()).collect(),
+        };
+        // the built-in templates, in the language set
+        Templates {
+            send_text_before: list(&[
+                S::STANDARD_TEXT_BEFORE_TEMPLATE0,
+                S::STANDARD_TEXT_BEFORE_TEMPLATE1,
+            ]),
+            send_text_after: list(&[
+                S::STANDARD_TEXT_AFTER_TEMPLATE0,
+                S::STANDARD_TEXT_AFTER_TEMPLATE1,
+                S::STANDARD_TEXT_AFTER_TEMPLATE2,
+                S::STANDARD_TEXT_AFTER_TEMPLATE3,
+            ]),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// State
+
+/// Values Paxon keeps for itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// Set while running, cleared on a clean exit
+    pub dirty: bool,
+    /// Check the station database on the next start
+    pub force_database_check: bool,
+    /// Version of the last start
+    pub last_version: String,
+}
+
+impl State {
+    /// A start of another version than the last one checks the station database once.
+    pub fn started(&mut self, version: &str) {
+        if self.last_version != version {
+            self.force_database_check = true;
+            self.last_version = version.to_string();
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            general: General::default(),
+            display: Display::default(),
+            monitor: Monitor::default(),
+            files: Files::default(),
+            extended: Extended::default(),
+            my_calls: Vec::new(),
+            texts: Texts::default(),
+            remote_commands: default_remote_commands(),
+            sounds: default_sounds(),
+            devices: Vec::new(),
+            windows: Windows::default(),
+            history: History::default(),
+            templates: Templates::default(),
+            state: State::default(),
+        }
+    }
+}
+
+impl Config {
+    /// Brings every value into its range, as Paxon does when it reads them.
+    pub fn normalize(&mut self) {
+        let g = &mut self.general;
+        g.channels = g.channels.clamp(MIN_CHANNELS, MAX_CHANNELS);
+        g.console_rows = g.console_rows.clamp(MIN_CONSOLE_ROWS, MAX_CONSOLE_ROWS);
+        if !CONSOLE_FONT_PERCENTS.contains(&self.display.font_percent) {
+            self.display.font_percent = 100;
+        }
+        for d in &mut self.devices {
+            match &mut d.kind {
+                DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
+                    t.baudrate = t.baudrate.clamp(50, 4_000_000);
+                    t.tx_delay = t.tx_delay.min(255);
+                    t.persistence = t.persistence.min(255);
+                    t.slot_time = t.slot_time.min(255);
+                    t.tx_tail = t.tx_tail.min(255);
+                    t.kiss_port = t.kiss_port.min(15);
+                }
+                DeviceKind::Axudp(a) => {
+                    for p in [&mut a.remote_port, &mut a.local_port] {
+                        if !(1..=65535).contains(p) {
+                            *p = AXUDP_DEFAULT_PORT;
+                        }
+                    }
+                    a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
+                }
+                DeviceKind::HostmodeSerial(h) => {
+                    for line in h.init.iter_mut().chain(h.deinit.iter_mut()) {
+                        if let Some((i, _)) = line.char_indices().nth(256) {
+                            line.truncate(i);
+                        }
+                    }
+                }
+                DeviceKind::Flexnet => {}
+            }
+        }
+        for c in &mut self.my_calls {
+            c.ssids.retain(|&s| s <= 15);
+            c.ssids.sort_unstable();
+            c.ssids.dedup();
+            if c.ssids.is_empty() {
+                c.ssids.push(0);
+            }
+        }
+    }
+}

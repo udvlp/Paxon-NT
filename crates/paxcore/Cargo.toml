@@ -1,0 +1,16 @@
+[package]
+name = "paxcore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+i18n.workspace = true
+ax25 = { path = "../ax25" }
+devices = { path = "../devices" }
+jiff.workspace = true
+# the regional settings for the timestamp lines
+services = { path = "../services" }
+# Box lists (BoxListExpression); the expression needs no Unicode classes.
+regex = { version = "1.13", default-features = false, features = ["std", "perf"] }
