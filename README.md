@@ -220,7 +220,7 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 macOS, and that all forms render bit-identically on the three systems.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
-and zip, macOS universal zip and dmg, Linux tar.gz, .deb, Arch package, AppImage, Flatpak and
+and zip, macOS universal dmg, Linux tar.gz, .deb, Arch package, AppImage, Flatpak and
 Snap.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`

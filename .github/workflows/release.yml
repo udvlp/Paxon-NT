@@ -1,6 +1,5 @@
-# Builds the release packages for Windows (installer and zip), macOS (universal zip and disk
-# image) and Linux (.tar.gz, .deb, Arch package, AppImage, Flatpak, Snap) with the scripts in
-# packaging/.
+# Builds the release packages for Windows (installer and zip), macOS (universal disk image) and
+# Linux (.tar.gz, .deb, Arch package, AppImage, Flatpak, Snap) with the scripts in packaging/.
 #
 # Pushing a tag `vVERSION.BUILD` (crates/paxon/src/version.rs, e.g. v4.0.4000) builds everything
 # and creates a draft GitHub release with the packages attached. Running the workflow by hand only
@@ -272,12 +271,11 @@ jobs:
               "out/Paxon-$FULL-macos-universal.dmg"
           fi
 
+      # Only the disk image goes out; the zip of build.sh carried the app to the notarization.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-macOS
-          path: |
-            out/*.zip
-            out/*.dmg
+          path: out/*.dmg
           if-no-files-found: error
 
   build-linux:

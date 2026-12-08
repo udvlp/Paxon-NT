@@ -13,7 +13,7 @@ lists their checksums.
 | --- | --- |
 | Windows 10/11 (x64) | `Paxon-*-windows-x64-setup.exe`: installs to `Program Files\Paxon` (administrator rights), next to an installed Delphi version |
 | Windows 10/11 (x64), without installing | `Paxon-*-windows-x64.zip`: unpack into a folder of its own and start `paxon.exe` |
-| macOS 11 or later (Apple Silicon and Intel) | `Paxon-*-macos-universal.dmg`: drag Paxon into Applications; `Paxon-*-macos-universal.zip` holds the same app |
+| macOS 11 or later (Apple Silicon and Intel) | `Paxon-*-macos-universal.dmg`: drag Paxon into Applications |
 | Debian, Ubuntu (x64) | `paxon_*_amd64.deb`: `sudo apt install ./paxon_*_amd64.deb` |
 | Arch Linux, Manjaro (x64) | `paxon-*-x86_64.pkg.tar.zst`: `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
 | Linux (x64), Flatpak | `Paxon-*-x86_64.flatpak`: `flatpak install --user ./Paxon-*-x86_64.flatpak` (takes the runtime from Flathub) |
