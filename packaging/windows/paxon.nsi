@@ -46,9 +46,12 @@ Unicode true
 !endif
 
 ; Provisional: installed next to the earlier Paxon (Delphi), which keeps its folder,
-; uninstall entry, shortcuts and file-type ProgIDs (Paxon.*). Ours carry "64" in their names.
+; uninstall entry, shortcuts and file-type ProgIDs (Paxon.*). Ours carry "64" in their keys and
+; "Paxon NT" in their names.
 !define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Paxon64"
-!define ShortcutName "Paxon (64-Bit)"
+!define ShortcutName "Paxon NT"
+; the shortcuts' name up to 4.0.4001, removed on an update
+!define OldShortcutName "Paxon (64-Bit)"
 !define ProgID "Paxon64"
 ; Value under .pxd etc. holding the association we replaced (the earlier Paxon uses Paxon.Backup)
 !define BackupValue "Paxon64.Backup"
@@ -250,6 +253,10 @@ Section "Paxon"
 	; old shortcut
 	ReadRegStr $R0 HKLM "${UninstKey}" "SetupStartMenu"
 	${If} $R0 != ""
+		Delete "$SMPROGRAMS\$R0\${OldShortcutName}.lnk"
+	${EndIf}
+	Delete "$DESKTOP\${OldShortcutName}.lnk"
+	${If} $R0 != ""
 	${AndIf} $R0 != $STARTMENU_FOLDER
 		Delete "$SMPROGRAMS\$R0\${ShortcutName}.lnk"
 		RMDir "$SMPROGRAMS\$R0"
@@ -283,7 +290,7 @@ Section "Paxon"
 	; Uninstaller
 	WriteRegStr HKLM "${UninstKey}" "Comments" "Paxon Packet Radio Terminal"
 	WriteRegStr HKLM "${UninstKey}" "DisplayIcon" "$INSTDIR\paxon.exe"
-	WriteRegStr HKLM "${UninstKey}" "DisplayName" "Paxon ${Version} (64-Bit)"
+	WriteRegStr HKLM "${UninstKey}" "DisplayName" "Paxon NT ${Version}"
 	WriteRegStr HKLM "${UninstKey}" "DisplayVersion" "${FullVersion}"
 	WriteRegStr HKLM "${UninstKey}" "SetupPath" "$INSTDIR"
 	WriteRegStr HKLM "${UninstKey}" "Publisher" "Ulf Haueisen"
@@ -392,9 +399,11 @@ Section "Uninstall"
 	ReadRegStr $R0 HKLM "${UninstKey}" "SetupStartMenu"
 	${If} $R0 != ""
 		Delete "$SMPROGRAMS\$R0\${ShortcutName}.lnk"
+		Delete "$SMPROGRAMS\$R0\${OldShortcutName}.lnk"
 		RMDir "$SMPROGRAMS\$R0"
 	${EndIf}
 	Delete "$DESKTOP\${ShortcutName}.lnk"
+	Delete "$DESKTOP\${OldShortcutName}.lnk"
 
 	!insertmacro DeleteFileAssociation ".pxd" "${ProgID}.Database"
 	!insertmacro DeleteFileAssociation ".pxf" "${ProgID}.IncompleteFile"
