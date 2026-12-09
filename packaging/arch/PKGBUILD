@@ -7,7 +7,7 @@
 # made from the release binary (packaging/linux/build.sh --arch).
 
 pkgname=paxon
-pkgver=4.0.4002
+pkgver=4.0.4003
 pkgrel=1
 pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon'
 arch=('x86_64')
@@ -52,7 +52,7 @@ source=(
   "tahomabd-$_winetag.ttf::$_wine/fonts/tahomabd.ttf"
   "COPYING-$_winetag.LIB::$_wine/COPYING.LIB"
 )
-sha256sums=('17353926ece1c0ea1ce13f62ab7a165277da7ce6d45a9b7a2e5a0a5f1914cb87'
+sha256sums=('21dcb7384224a3c8418501325d34db9a0e62a657f8b544a81d7a9abe1e88429b'
             '90f1abad4da0ce03da5d2277ee75a9600ce812d37c90eab76e0838ffa7937e55'
             'c29342ba99a04f983193756f01eb6de946fd4d33ba0bb7061aff11e70871b6f2'
             'e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c')
