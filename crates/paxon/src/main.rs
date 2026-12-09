@@ -352,7 +352,7 @@ fn run_program(
     let mut form = forms.load(main_win::FORM, fonts)?;
     app::restore_placement(&mut form, &config.windows.main, fonts);
     app::editor_gutter(&mut form, fonts);
-    // "Paxon NT 4.0.4002"
+    // "Paxon NT 4.0.4003"
     form.set_caption(&instance::window_caption());
     app::build_main_window(&mut form, fonts, &config);
     let data = path.as_deref().and_then(std::path::Path::parent);
