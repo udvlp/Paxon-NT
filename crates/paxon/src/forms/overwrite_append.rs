@@ -27,7 +27,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             border: Border::Dialog,
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
-            stay_on_top: true,
             ..Default::default()
         }),
         Rect::new(0, 0, 289, 129),

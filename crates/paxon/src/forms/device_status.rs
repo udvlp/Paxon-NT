@@ -23,7 +23,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnMain,
             outer_size: Some((391, 118)),
-            stay_on_top: true,
             key_preview: true,
             active_control: Some(id::DEVICE_LIST.into()),
             ..Default::default()

@@ -27,7 +27,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             },
             placement: Placement::CenterOnOwner,
-            stay_on_top: true,
             ..Default::default()
         }),
         Rect::new(0, 0, 285, 49),

@@ -217,8 +217,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
             .with_visible(false);
         // Windows keeps an owned window above its owner, also above one that stays on top.
-        // Elsewhere the window level decides: a dialog of a window that stays on top (the
-        // settings) would open behind it, out of sight, while its owner is blocked.
+        // Elsewhere the window level decides: a dialog of a window that stays on top would
+        // open behind it, out of sight, while its owner is blocked.
         let on_top = fw.stay_on_top || (!cfg!(windows) && owner.is_some_and(|o| o.on_top));
         if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);

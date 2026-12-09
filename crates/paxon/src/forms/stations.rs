@@ -51,7 +51,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             placement: Placement::CenterOnOwner,
             min_width: 501,
             min_height: 380,
-            stay_on_top: true,
             key_preview: true,
             ..Default::default()
         }),
