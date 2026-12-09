@@ -71,10 +71,20 @@ pub(super) struct FormWindow {
     normal: Option<Rect>,
 }
 
+/// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
+/// a window without a frame or not resizable by switching its style mask for a moment, which
+/// moves and resizes it, so asking at each move or resize never ended (the splash screen).
+fn is_maximized(w: &Window) -> bool {
+    if cfg!(target_os = "macos") && !w.is_resizable() {
+        return false;
+    }
+    w.is_maximized()
+}
+
 impl FormWindow {
     /// Remembers the outer rectangle if the window is in its normal state.
     pub(super) fn track_normal(&mut self) {
-        if !self.window.is_maximized() && self.window.is_minimized() != Some(true) {
+        if !is_maximized(&self.window) && self.window.is_minimized() != Some(true) {
             self.normal = outer_rect(&self.window).or(self.normal);
         }
     }
@@ -85,7 +95,7 @@ impl FormWindow {
         let Some(w) = root.window_mut() else { return };
         w.state = if self.window.is_minimized() == Some(true) {
             WindowState::Minimized
-        } else if self.window.is_maximized() {
+        } else if is_maximized(&self.window) {
             WindowState::Maximized
         } else {
             WindowState::Normal
