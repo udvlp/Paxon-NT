@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Paxon NT is a Rust reimplementation of Paxon, a packet radio terminal written in Delphi 7
+(source at `D:\Paxon\src`, build 3034, on this machine). Goal: look exactly like Paxon on
+Windows 11 on Windows, macOS and Linux, and keep its features, settings and files. The README
+covers runtime requirements, packaging and releases in detail; read it before touching
+`packaging/` or `.github/workflows/`.
+
+## Commands
+
+CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows/Linux/macOS:
+`cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings` and
+`cargo test --workspace --release --locked --features services/audio`. Format and Clippy must be
+clean before a commit.
+
+Rendering and comparing forms (the main visual check):
+
+```
+cargo run -p paxon -- --render settings --page 0 --out out/settings.png --show
+cargo run -p paxon -- --render-all out/all --lang EN
+cargo run -p paxon -- --check reference/100 [--diffs out/diffs]
+cargo run -p paxon -- --check reference/200 --scale 2
+cargo run -p paxon -- --run <form>           # one form interactive
+```
+
+`<form>` is a module name of `crates/paxon/src/forms`. `reference/100` and `reference/200` are
+screenshots of the Delphi forms at 100 % and 200 % display scaling; they cannot be regenerated
+here (FormShot is a local tool of the Delphi tree). CI also renders all forms on all three
+systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires bit-identical
+images, so rendering must stay deterministic and platform-independent.
+
+Font-dependent widget tests use the system's Tahoma and are skipped where there is none (Linux
+without `PAXON_FONTS`).
+
+## Architecture
+
+Workspace of crates under `crates/`; dependencies point down this list roughly:
+
+- `paxon` – the binary and a library. `src/main.rs` parses the modes (normal run, `--render`,
+  `--check`, `--selftest-axudp`, ...). `src/app/` is the running program (main window, channels,
+  dialogs, core events). `src/forms/` has one module per window/dialog/settings page; the
+  library part (`src/lib.rs`) holds everything testable without windows.
+- `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
+  (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
+  of controls with a `Kind` enum (`widget.rs`); `interact/` does focus, tab order, hit testing
+  and input dispatch; `window/` is the winit event loop and hosting of forms.
+- `paxcore` – Paxon without UI: ports, connections, channels, text streams. Runs in its own
+  thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
+  (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
+  6PACK; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs, FlexNet;
+  layer 2 in the device). Transfers, remote commands, passwords and the station database plug in
+  through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core thread,
+  shares state with the window thread via `Shared` behind a mutex).
+- `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
+  TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
+- `devices` – AXUDP, KISS, 6PACK, hostmode, FlexNet. Protocol logic is sans-I/O
+  (`fcs`, `axudp`, `kiss`, `sixpack`); I/O runs in per-device threads talking via channels
+  (`DeviceEvent`).
+- `flexnet-api` / `flexnet-helper` – the FlexNet kernel trait, the `flxapi32.dll` binding and the
+  stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
+- `transfer` – AutoBIN, DIDADIT, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
+  connection through `Transfer` and the returned `Action`s.
+- `services` – remote commands, sounds (feature `services/audio`), PGP via `gpg`, locale.
+- `stationdb` – station database (JSON file, import/export of the old OLE compound file).
+- `config` – `paxon.toml` settings and import of the Delphi registry settings / `.reg` files.
+- `i18n` – text catalogs.
+
+### Forms and texts
+
+A form module has a `pub mod id` with the control names as constants and a
+`build(lang, fonts) -> Control` that lays out the controls with pixel coordinates taken from
+the Delphi DFM; `forms::by_name` / `ALL` register every form (needed for `--render`, `--check`
+and the form tests). Logic refers to controls by the `id` constants, never by string literals.
+
+Texts live in `crates/i18n/texts/{de,en,fr}.toml`; `build.rs` turns them into constants
+(`[form.send_file_parts] file-name` → `i18n::form::send_file_parts::FILE_NAME`). German is the
+original: every key must exist in `de.toml`; missing English/French texts fall back to German.
+Placeholders `{}`, `{0}`, `{:02}` etc. are formatted by `crates/i18n/src/format.rs`. Use
+`i18n::tr!` for texts in the current language.
+
+Resources (console font `Paxon.fon`, images, icons) are in `resources/` and embedded by
+`crates/paxon/build.rs`. Tahoma is never shipped or committed.
+
+### Version
+
+The product version is set only in `crates/paxon/src/version.rs` (`VERSION`, `BUILD`); keep
+the `pub const NAME: type = value;` form, the packaging scripts parse it with sed. Release tag
+`vVERSION.BUILD`. A version bump also touches `packaging/arch/PKGBUILD`/`.SRCINFO` and the
+newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml` (checked by the release
+workflow).
+
+## Conventions
+
+- Code, comments, commit messages and README are English; commit subjects are short
+  descriptive sentences without prefix ("macOS: no endless loop while ...").
+- LF line endings everywhere (`.gitattributes`), except `*.cmd`/`*.bat`.
+- `docs/` (gitignored, German) holds the local planning notes: `PLAN.md`, `OFFEN.md` (open
+  points and decisions waiting for Ulf), `FUNKTIONSABGLEICH.md` (feature comparison with the
+  Delphi version). `out/` is gitignored build/render output.
