@@ -66,6 +66,9 @@ pub(super) struct FormWindow {
     pub(super) blocked: bool,
     /// The caret rectangle last given to the IME (logical pixels).
     pub(super) ime_area: Option<Rect>,
+    /// The window stays above the others: the form's `stay_on_top`, or (not on Windows) its
+    /// owner's.
+    on_top: bool,
     /// The outer rectangle while neither maximized nor minimized (physical pixels), as
     /// `GetWindowPlacement` gives `rcNormalPosition`.
     normal: Option<Rect>,
@@ -213,7 +216,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             .with_decorations(fw.border != Border::None)
             .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
             .with_visible(false);
-        if fw.stay_on_top {
+        // Windows keeps an owned window above its owner, also above one that stays on top.
+        // Elsewhere the window level decides: a dialog of a window that stays on top (the
+        // settings) would open behind it, out of sight, while its owner is blocked.
+        let on_top = fw.stay_on_top || (!cfg!(windows) && owner.is_some_and(|o| o.on_top));
+        if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
         #[cfg(windows)]
@@ -442,6 +449,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 alt_alone: false,
                 blocked: false,
                 ime_area: None,
+                on_top,
                 normal,
             },
         );
