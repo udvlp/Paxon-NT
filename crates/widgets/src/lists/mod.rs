@@ -269,8 +269,8 @@ fn sort_key(s: &str) -> SortKey {
     key
 }
 
-/// Compares two items as a sorted list does.
-#[cfg(test)]
+/// Compares two items as a sorted list does (for the test against the system's `lstrcmpi`).
+#[cfg(all(test, windows))]
 pub(crate) fn compare_items(a: &str, b: &str) -> std::cmp::Ordering {
     sort_key(a).cmp(&sort_key(b))
 }
