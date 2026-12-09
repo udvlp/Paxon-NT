@@ -17,7 +17,7 @@ pub const WINDOW_CAPTION: &str = "Paxon NT";
 
 /// The caption of the main window with major, minor version and build: "Paxon NT 4.0.4002".
 pub fn window_caption() -> String {
-    format!("{WINDOW_CAPTION} {}.{}", crate::version::VERSION, crate::version::BUILD)
+    format!("{WINDOW_CAPTION} {}", crate::version::release())
 }
 
 /// The lock of this start, held as long as the returned file is open. None when another

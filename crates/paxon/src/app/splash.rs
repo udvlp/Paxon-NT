@@ -88,7 +88,7 @@ impl Splash {
 
 /// The version, the first step of the start and the logo.
 fn fill(d: &mut widgets::Control) {
-    super::ui::set_caption(d, splash_win::VERSION, paxon::version::PRODUCT);
+    super::ui::set_caption(d, splash_win::VERSION, &paxon::version::release());
     super::ui::set_caption(d, splash_win::STATUS, i18n::tr!(i18n::main::INIT_FONTS));
     // no private build: the notice stays hidden
     if let Some(c) = d.find_mut(splash_win::NOT_FOR_DISTRIBUTION) {

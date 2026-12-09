@@ -585,7 +585,7 @@ fn open(forms: &Forms, cx: &mut Context, unit: &str) {
                 ui::set_caption(
                     &mut d,
                     info::VERSION,
-                    &format!("Version {}", paxon::version::PRODUCT),
+                    &format!("Version {}", paxon::version::release()),
                 );
                 if let Some(c) = d.find_mut(info::VERSION) {
                     c.font.bold = true;
