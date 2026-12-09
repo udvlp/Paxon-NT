@@ -1,11 +1,11 @@
 # Builds the release packages for Windows (installer and zip), macOS (universal disk image) and
-# Linux (.tar.gz, .deb, Arch package, AppImage, Flatpak, Snap) with the scripts in packaging/.
+# Linux (.tar.gz, .deb, .rpm, Arch package, AppImage, Flatpak, Snap) with the scripts in packaging/.
 #
 # Pushing a tag `vVERSION.BUILD` (crates/paxon/src/version.rs, e.g. v4.0.4000) builds everything
 # and creates a draft GitHub release with the packages attached. Running the workflow by hand only
 # builds the packages and keeps them as workflow artifacts, to try packaging without a release.
-# Packages are signed when the secrets of the environment `release` are there; a release with
-# unsigned packages is marked as a pre-release and its notes say so.
+# The Windows and macOS packages are signed with the secrets of the environment `release`; a tag
+# without them fails, a run by hand builds unsigned packages.
 
 name: Release
 
@@ -63,8 +63,6 @@ jobs:
     # CERTUM_OTPAUTH, the otpauth://totp/… line of the SimplySign activation QR code, which gives
     # the codes of the phone app. The variable CERTUM_THUMBPRINT pins the certificate.
     environment: release
-    outputs:
-      signed: ${{ env.SIGN }}
     env:
       FULL: ${{ needs.version.outputs.full }}
       # Whether the secrets are there; the secrets themselves reach only the login step, not the
@@ -74,6 +72,11 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Check for the signing secrets
+        if: github.ref_type == 'tag' && env.SIGN != 'true'
+        run: |
+          echo "::error::The release environment lacks CERTUM_EMAIL or CERTUM_OTPAUTH"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
@@ -195,8 +198,6 @@ jobs:
     # .p8 file), APPLE_API_KEY_ID and APPLE_API_ISSUER, an App Store Connect API key for the
     # notarization.
     environment: release
-    outputs:
-      signed: ${{ env.SIGN }}
     env:
       FULL: ${{ needs.version.outputs.full }}
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -206,6 +207,11 @@ jobs:
         && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_KEY_ID != ''
         && secrets.APPLE_API_ISSUER != '' }}
     steps:
+      - name: Check for the signing secrets
+        if: github.ref_type == 'tag' && env.SIGN != 'true'
+        run: |
+          echo "::error::The release environment lacks the MACOS_* or APPLE_* secrets"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
@@ -291,7 +297,7 @@ jobs:
       APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
       # appimagetool is an AppImage itself; the runner has no FUSE to mount it.
       APPIMAGE_EXTRACT_AND_RUN: 1
-      # nfpm builds the Arch package, bsdtar (libarchive-tools) packs it again.
+      # nfpm builds the Arch and rpm packages, bsdtar (libarchive-tools) packs the Arch one again.
       NFPM_VERSION: 2.47.0
       NFPM_SHA256: 3f1cf344bd0b57373ca55636a78c08b0491f7293d609a456a9ac3b0b150fda97
     steps:
@@ -321,7 +327,7 @@ jobs:
         run: cargo build --release --locked -p paxon --features services/audio
 
       - name: Package for Linux
-        run: packaging/linux/build.sh --no-build --appimage --arch
+        run: packaging/linux/build.sh --no-build --appimage --arch --rpm
 
       # The .deb installs with its dependencies; each package's program runs.
       - name: Check the packages
@@ -335,6 +341,26 @@ jobs:
           test -s out/package-main.png
 
       # pacman takes the Arch package with its dependencies, and the program starts.
+      # dnf and zypper take the rpm with its dependencies, and the program starts.
+      - name: Try the rpm package
+        run: |
+          check='
+            paxon --version
+            test -f /usr/share/paxon/fonts/tahoma.ttf
+            test -f /usr/share/licenses/paxon/LICENSE.md
+            rpm -V paxon
+            if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
+          '
+          docker run --rm -v "$PWD/out:/out:ro" fedora:latest bash -euc "
+            dnf install -y /out/paxon-*.x86_64.rpm
+            rpm -qi paxon
+            $check
+          "
+          docker run --rm -v "$PWD/out:/out:ro" opensuse/tumbleweed bash -euc "
+            zypper --non-interactive install --allow-unsigned-rpm /out/paxon-*.x86_64.rpm
+            $check
+          "
+
       - name: Try the Arch package
         run: |
           docker run --rm -v "$PWD/out:/out:ro" archlinux:base bash -euc "
@@ -353,6 +379,7 @@ jobs:
           path: |
             out/*.tar.gz
             out/*.deb
+            out/*.rpm
             out/*.AppImage
             out/*.pkg.tar.zst
           if-no-files-found: error
@@ -477,8 +504,6 @@ jobs:
     env:
       RELEASE: ${{ needs.version.outputs.release }}
       DISPLAY_VERSION: ${{ needs.version.outputs.display }}
-      WINDOWS_SIGNED: ${{ needs.build-windows.outputs.signed }}
-      MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -487,27 +512,12 @@ jobs:
           pattern: package-*
           merge-multiple: true
           path: dist
-      # The notes keep the blocks `<!-- if KEY -->` … `<!-- end KEY -->` whose KEY holds and drop
-      # the others, then the marker lines; unsigned packages make a pre-release.
       - name: Create the draft release
         run: |
-          keys=()
-          prerelease=()
-          if [ "$WINDOWS_SIGNED" = true ]; then keys+=(windows-signed); else keys+=(windows-unsigned); fi
-          if [ "$MACOS_SIGNED" = true ]; then keys+=(macos-signed); else keys+=(macos-unsigned); fi
-          if [ "$WINDOWS_SIGNED" != true ] || [ "$MACOS_SIGNED" != true ]; then
-            keys+=(unsigned)
-            prerelease=(--prerelease)
-          fi
-          awk -v keep=" ${keys[*]} " '
-            /^<!-- if [a-z-]+ -->$/ { skip = index(keep, " " $3 " ") == 0; next }
-            /^<!-- end [a-z-]+ -->$/ { skip = 0; next }
-            !skip
-          ' packaging/release-notes.md | sed "s/@VERSION@/$DISPLAY_VERSION/g" > release-notes.md
-          cat release-notes.md
+          sed "s/@VERSION@/$DISPLAY_VERSION/g" packaging/release-notes.md > release-notes.md
           cd dist
           sha256sum * > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${prerelease[@]}" \
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "Paxon NT $RELEASE" \
             --notes-file ../release-notes.md --generate-notes \
             *

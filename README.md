@@ -7,7 +7,7 @@
 > not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4001 (continues Paxon 3.8)
+* **Version:** 4.0.4002 (continues Paxon 3.8)
 * **Platforms:** Windows (x64), macOS (universal), Linux (x64); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
@@ -160,12 +160,12 @@ i686 helper runs `cargo test -p flexnet-helper` against it.
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` is the file version from `crates/paxon/src/version.rs`
-(4.0.0.4001), `<release>` the release version VERSION.BUILD (4.0.4001).
+(4.0.0.4002), `<release>` the release version VERSION.BUILD (4.0.4002).
 
 | System | Command | Result |
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) and `Paxon-<version>-windows-x64.zip` |
-| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage and Arch package `paxon-<release>-1-x86_64.pkg.tar.zst` |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch package `paxon-<release>-1-x86_64.pkg.tar.zst` and rpm `paxon-<release>-1.x86_64.rpm` |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source; `packaging/arch/build.sh` tries it in an Arch container |
 | Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` with `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` from the unpacked tar.gz in `out/flatpak` |
 | Snap | `snapcraft` in `packaging/linux` (`snap/snapcraft.yaml`) | `paxon_<release>_amd64.snap` from the tree in `packaging/linux/snap-root` (laid out by release.yml) |
@@ -190,7 +190,8 @@ repository (`packaging/linux/wine-tahoma.sh`); `cargo build` downloads nothing. 
 installs `/usr/bin/paxon`, the fonts in `/usr/share/paxon/fonts`, the `.desktop` file and the
 hicolor icons, and depends on libasound2 (with sound) and the X11 or Wayland libraries.
 `--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`) as an Arch package, with
-the dependencies of `packaging/arch/PKGBUILD`. For a new release the PKGBUILD needs the new
+the dependencies of `packaging/arch/PKGBUILD`, and `--rpm` as an rpm for Fedora and openSUSE,
+which requires the libraries by soname. For a new release the PKGBUILD needs the new
 `pkgver`, `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`.
 
 **Flatpak**: app ID `app.paxon.Paxon` on the freedesktop runtime 25.08, with AppStream
@@ -220,16 +221,16 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 macOS, and that all forms render bit-identically on the three systems.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
-and zip, macOS universal dmg, Linux tar.gz, .deb, Arch package, AppImage, Flatpak and
+and zip, macOS universal dmg, Linux tar.gz, .deb, .rpm, Arch package, AppImage, Flatpak and
 Snap.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(`crates/paxon/src/version.rs`, now `v4.0.4001`) runs the checks, signs (Certum
+(`crates/paxon/src/version.rs`, now `v4.0.4002`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`. The secrets are
-in the environment `release` (see the comments in the workflow). Without them the packages stay
-unsigned (on macOS signed ad hoc), the release is marked as a pre-release and its notes say so.
-Run by hand, the workflow only builds the packages as artifacts.
+in the environment `release` (see the comments in the workflow); a tag without them fails. Run
+by hand, the workflow only builds the packages as artifacts, unsigned (on macOS signed ad hoc)
+where the secrets are missing.
 
 ---
 

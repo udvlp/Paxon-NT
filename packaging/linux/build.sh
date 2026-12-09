@@ -14,8 +14,10 @@
 #   paxon-<release>-1-<arch>.pkg.tar.zst   with --arch: Arch Linux/Manjaro package, the same
 #                                          files as the .deb plus /usr/share/licenses/paxon
 #                                          (nfpm and bsdtar from PATH, packaging/linux/nfpm.yaml)
+#   paxon-<release>-1.<arch>.rpm           with --rpm: Fedora/openSUSE package, the same files
+#                                          as the Arch package (nfpm from PATH)
 #
-#   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch]
+#   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
 #
 # Build needs: Rust, a C toolchain, libasound2-dev (sound output, the `audio` feature of the
 # services crate; --no-audio builds without it: the program then stays silent), dpkg-deb for the
@@ -36,6 +38,7 @@ audio=1
 deb=1
 appimage=0
 archpkg=0
+rpm=0
 for a in "$@"; do
     case $a in
         --no-build) build=0 ;;
@@ -43,6 +46,7 @@ for a in "$@"; do
         --no-deb) deb=0 ;;
         --appimage) appimage=1 ;;
         --arch) archpkg=1 ;;
+        --rpm) rpm=1 ;;
         *) echo "unknown option $a" >&2; exit 2 ;;
     esac
 done
@@ -173,11 +177,12 @@ EOF
     echo "AppImage: $out/Paxon-$PAXON_FULL-$arch.AppImage"
 fi
 
-if [ $archpkg = 1 ]; then
-    command -v nfpm >/dev/null 2>&1 || { echo "nfpm not in PATH: no Arch package" >&2; exit 1; }
-    [ "$arch" = x86_64 ] || { echo "the Arch package is built for x86_64 only" >&2; exit 1; }
+if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
+    command -v nfpm >/dev/null 2>&1 || { echo "nfpm not in PATH: no Arch or rpm package" >&2; exit 1; }
+    [ "$arch" = x86_64 ] || { echo "the Arch and rpm packages are built for x86_64 only" >&2; exit 1; }
     # the tree nfpm.yaml names, laid out like packaging/arch/PKGBUILD's package()
-    usr="$stages/arch/usr"
+    tree="$stages/nfpm"
+    usr="$tree/usr"
     install -Dm755 "$stage/paxon" "$usr/bin/paxon"
     mkdir -p "$usr/share/paxon"
     cp -r "$stage/fonts" "$usr/share/paxon/fonts"
@@ -189,14 +194,23 @@ if [ $archpkg = 1 ]; then
     done
     install -Dm644 "$stage/README.txt" "$usr/share/doc/paxon/README.txt"
     install -Dm644 "$root/LICENSE.md" "$usr/share/licenses/paxon/LICENSE.md"
+fi
+
+if [ $rpm = 1 ]; then
+    pkgfile="$out/paxon-$PAXON_RELEASE-1.$arch.rpm"
+    rm -f "$pkgfile"
+    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f packaging/linux/nfpm.yaml -p rpm -t "$pkgfile")
+    echo "rpm package: $pkgfile"
+fi
+
+if [ $archpkg = 1 ]; then
     pkgfile="$out/paxon-$PAXON_RELEASE-1-$arch.pkg.tar.zst"
-    rm -f "$pkgfile" "$stages/nfpm.pkg.tar.zst"
+    rm -f "$pkgfile" "$stages/nfpm.pkg.tar.zst" "$tree/.PKGINFO" "$tree/.MTREE"
     (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t "$stages/nfpm.pkg.tar.zst")
     # nfpm gives the directories Go's directory bit in their mode (0o20000000755), so pacman
     # warns "directory permissions differ" on each. The package is made again as makepkg makes
     # it: from the same tree with nfpm's .PKGINFO, owned by root.
     command -v bsdtar >/dev/null 2>&1 || { echo "bsdtar not in PATH: no Arch package" >&2; exit 1; }
-    tree="$stages/arch"
     bsdtar -xf "$stages/nfpm.pkg.tar.zst" -C "$tree" .PKGINFO
     owner=(--uid 0 --gid 0 --uname root --gname root)
     (cd "$tree" &&

@@ -1,24 +1,31 @@
-# The Arch package (.pkg.tar.zst), built with nfpm (https://nfpm.goreleaser.com) by
-# `build.sh --arch` from the tree it fills in out/stage/linux/arch, with PAXON_RELEASE set:
-#   nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t out/paxon-4.0.4000-1-x86_64.pkg.tar.zst
-# It carries the name, contents and dependencies of packaging/arch/PKGBUILD, which builds the
-# same package from source for the AUR.
+# The Arch (.pkg.tar.zst) and rpm packages, built with nfpm (https://nfpm.goreleaser.com) by
+# `build.sh --arch --rpm` from the tree it fills in out/stage/linux/nfpm, with PAXON_RELEASE set:
+#   nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t out/paxon-4.0.4002-1-x86_64.pkg.tar.zst
+#   nfpm package -f packaging/linux/nfpm.yaml -p rpm -t out/paxon-4.0.4002-1.x86_64.rpm
+# The Arch package carries the name, contents and dependencies of packaging/arch/PKGBUILD, which
+# builds the same package from source for the AUR. The rpm requires sonames, which Fedora and
+# openSUSE both provide under different package names.
 name: paxon
 version: ${PAXON_RELEASE}
 release: 1
 arch: amd64
 platform: linux
 maintainer: Ulf Haueisen <ulf@paxon.app>
+vendor: Ulf Haueisen
 homepage: https://www.paxon.app/
 license: MIT
 description: Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon
 
 contents:
-  - src: out/stage/linux/arch/usr
+  - src: out/stage/linux/nfpm/usr
     dst: /usr
     type: tree
 
 archlinux:
+  packager: Ulf Haueisen <ulf@paxon.app>
+
+rpm:
+  group: Applications/Communications
   packager: Ulf Haueisen <ulf@paxon.app>
 
 overrides:
@@ -39,3 +46,26 @@ overrides:
       - wayland
     # The PKGBUILD's optional dependencies (xdg-desktop-portal or zenity, xdg-utils, gnupg,
     # cups) are named in the release notes instead.
+  # The program links libc, libgcc_s and libasound and loads the windowing libraries and libdbus
+  # when needed (see build.sh); like the .deb it needs xkbcommon and X11 or Wayland.
+  rpm:
+    depends:
+      - libc.so.6()(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libasound.so.2()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libX11.so.6()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - hicolor-icon-theme
+    recommends:
+      - libX11-xcb.so.1()(64bit)
+      - libxcb.so.1()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXrandr.so.2()(64bit)
+      - libXi.so.6()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+      - libwayland-cursor.so.0()(64bit)
+      - libdbus-1.so.3()(64bit)
+      - xdg-desktop-portal
+      - xdg-utils
+      - gnupg2

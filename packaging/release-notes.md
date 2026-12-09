@@ -1,11 +1,5 @@
 Paxon @VERSION@, the Rust version of the packet-radio terminal: it looks like Paxon on
 Windows 11 and runs on Windows, macOS and Linux.
-<!-- if unsigned -->
-
-**Pre-release:** some packages of this release are not signed yet (see the notes for each
-system below). They are built by GitHub Actions from the tagged source, and `SHA256SUMS.txt`
-lists their checksums.
-<!-- end unsigned -->
 
 ## Downloads
 
@@ -15,6 +9,7 @@ lists their checksums.
 | Windows 10/11 (x64), without installing | `Paxon-*-windows-x64.zip`: unpack into a folder of its own and start `paxon.exe` |
 | macOS 11 or later (Apple Silicon and Intel) | `Paxon-*-macos-universal.dmg`: drag Paxon into Applications |
 | Debian, Ubuntu (x64) | `paxon_*_amd64.deb`: `sudo apt install ./paxon_*_amd64.deb` |
+| Fedora, openSUSE (x64) | `paxon-*.x86_64.rpm`: `sudo dnf install ./paxon-*.x86_64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.x86_64.rpm` |
 | Arch Linux, Manjaro (x64) | `paxon-*-x86_64.pkg.tar.zst`: `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
 | Linux (x64), Flatpak | `Paxon-*-x86_64.flatpak`: `flatpak install --user ./Paxon-*-x86_64.flatpak` (takes the runtime from Flathub) |
 | Linux (x64), Snap | `Paxon-*-x86_64.snap`: `sudo snap install --dangerous ./Paxon-*-x86_64.snap` (not from the Snap Store) |
@@ -25,30 +20,15 @@ lists their checksums.
 
 Notes for each system:
 
-<!-- if windows-signed -->
 - **Windows:** Setup and the programs, also those in the zip, are signed (Certum, "Open Source
   Developer Ulf Haueisen"). SmartScreen may still warn about a new release for a while; choose
   *More info* › *Run anyway*. `paxon-flexnet.exe` is the 32-bit helper for PC/FlexNet's
   `flxapi32.dll`.
-<!-- end windows-signed -->
-<!-- if windows-unsigned -->
-- **Windows:** Setup and the programs are not signed in this release. SmartScreen warns about
-  them; choose *More info* › *Run anyway*. `paxon-flexnet.exe` is the 32-bit helper for
-  PC/FlexNet's `flxapi32.dll`.
-<!-- end windows-unsigned -->
-<!-- if macos-signed -->
 - **macOS:** the app and the disk image are signed and notarized by Apple; the app opens without
   a warning.
-<!-- end macos-signed -->
-<!-- if macos-unsigned -->
-- **macOS:** the app is not signed by a developer or notarized in this release, so macOS refuses
-  to open it at first. After the first attempt, choose *Open Anyway* under System Settings ›
-  Privacy & Security (on macOS 14 and earlier also: right-click Paxon › *Open*). Or, in
-  Terminal: `xattr -dr com.apple.quarantine /Applications/Paxon.app`.
-<!-- end macos-unsigned -->
 - **Linux:** the packages bring Wine's Tahoma (LGPL) for systems without Tahoma. Sound needs
   ALSA (`libasound2`, `alsa-lib`), the file dialogs xdg-desktop-portal or zenity. For a serial
-  TNC your user has to be in the group `dialout` (Debian, Ubuntu) or `uucp` (Arch, Manjaro);
+  TNC your user has to be in the group `dialout` (Debian, Ubuntu, Fedora, openSUSE) or `uucp` (Arch, Manjaro);
   log in again after `sudo usermod -aG <group> $USER`. On Arch the optional packages are
   `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups` (printing).
 - **Flatpak:** the sandbox may use the network (AXUDP), the serial ports, sound and your home
