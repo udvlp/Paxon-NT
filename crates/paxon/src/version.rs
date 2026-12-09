@@ -9,7 +9,7 @@ pub const VERSION: &str = "4.0";
 /// Build number: the fourth part of the file version and the third of the release version
 /// VERSION.BUILD ("4.0.4000"), which the main window's title shows, as Paxon 3.8 did
 /// ("Paxon 3.8.3034"). Paxon NT counts from 4000; raise it for every release.
-pub const BUILD: u32 = 4001;
+pub const BUILD: u32 = 4002;
 /// Major, minor and release. In the SID ("{Paxon-4.0.0-D}"), `//version` and the settings.
 pub const PRODUCT: &str = "4.0.0";
 /// Copyright line of the version resource and the bundles.

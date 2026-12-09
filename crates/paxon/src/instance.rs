@@ -15,7 +15,7 @@ use std::time::Duration;
 /// The name in the caption of the main window.
 pub const WINDOW_CAPTION: &str = "Paxon NT";
 
-/// The caption of the main window with major, minor version and build: "Paxon NT 4.0.4001".
+/// The caption of the main window with major, minor version and build: "Paxon NT 4.0.4002".
 pub fn window_caption() -> String {
     format!("{WINDOW_CAPTION} {}.{}", crate::version::VERSION, crate::version::BUILD)
 }
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn caption_with_the_version() {
-        assert_eq!(window_caption(), "Paxon NT 4.0.4001");
+        assert_eq!(window_caption(), "Paxon NT 4.0.4002");
     }
 
     #[test]
