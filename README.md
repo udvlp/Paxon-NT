@@ -14,6 +14,11 @@
 
 The user interface is available in German, English and French.
 
+Releases for Windows (x64: installer and `.zip`), macOS (universal `.dmg`) and Linux (x64:
+`.deb`, `.rpm`, Arch package, AppImage, Flatpak, Snap and `.tar.gz`) are on the
+[releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
+from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
+
 ---
 
 ## Features
@@ -231,6 +236,9 @@ the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`. 
 in the environment `release` (see the comments in the workflow); a tag without them fails. Run
 by hand, the workflow only builds the packages as artifacts, unsigned (on macOS signed ad hoc)
 where the secrets are missing.
+`.github/workflows/homebrew.yml` moves the cask `Casks/paxon.rb` in
+[udvlp/homebrew-tap](https://github.com/udvlp/homebrew-tap) to each published release (version
+and SHA-256 of the dmg), with the token `HOMEBREW_TAP_TOKEN` of the environment `homebrew`.
 
 ---
 
