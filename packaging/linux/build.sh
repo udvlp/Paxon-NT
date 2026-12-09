@@ -52,7 +52,7 @@ for a in "$@"; do
 done
 
 arch=$(uname -m)
-name="Paxon-$PAXON_FULL-linux-$arch"
+name="Paxon-$PAXON_RELEASE-linux-$arch"
 out="$root/out"
 stages="$out/stage/linux"
 stage="$stages/$name"
@@ -133,7 +133,7 @@ if [ $deb = 1 ]; then
     size=$(du -sk "$pkg/usr" | cut -f1)
     cat > "$pkg/DEBIAN/control" <<EOF
 Package: paxon
-Version: $PAXON_FULL
+Version: $PAXON_RELEASE
 Architecture: $debarch
 Maintainer: Ulf Haueisen <ulf@paxon.app>
 Installed-Size: $size
@@ -148,7 +148,7 @@ Description: Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode)
  station database and remote commands. This is the Rust version of the Windows
  program of the same name.
 EOF
-    debfile="$out/paxon_${PAXON_FULL}_$debarch.deb"
+    debfile="$out/paxon_${PAXON_RELEASE}_$debarch.deb"
     rm -f "$debfile"
     dpkg-deb --root-owner-group --build "$pkg" "$debfile"
     echo "deb: $debfile"
@@ -173,8 +173,8 @@ here=$(dirname "$(readlink -f "$0")")
 exec "$here/usr/bin/paxon" "$@"
 EOF
     chmod 755 "$appdir/AppRun"
-    ARCH=$arch "$tool" ${APPIMAGE_RUNTIME:+--runtime-file "$APPIMAGE_RUNTIME"} "$appdir" "$out/Paxon-$PAXON_FULL-$arch.AppImage"
-    echo "AppImage: $out/Paxon-$PAXON_FULL-$arch.AppImage"
+    ARCH=$arch "$tool" ${APPIMAGE_RUNTIME:+--runtime-file "$APPIMAGE_RUNTIME"} "$appdir" "$out/Paxon-$PAXON_RELEASE-$arch.AppImage"
+    echo "AppImage: $out/Paxon-$PAXON_RELEASE-$arch.AppImage"
 fi
 
 if [ $archpkg = 1 ] || [ $rpm = 1 ]; then

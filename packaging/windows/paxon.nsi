@@ -6,6 +6,7 @@
 ;   Version      4.0           major.minor, as Paxon shows it
 ;   Build        4000          build number
 ;   FullVersion  4.0.0.4000    file version of paxon.exe
+;   ReleaseVersion  4.0.4000   version in the uninstall entry
 ;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md
 ;   LicenseDir   License-de/en/fr.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
@@ -35,6 +36,7 @@ Unicode true
 !insertmacro Require Version
 !insertmacro Require Build
 !insertmacro Require FullVersion
+!insertmacro Require ReleaseVersion
 !insertmacro Require SourceDir
 !insertmacro Require LicenseDir
 !insertmacro Require OutFile
@@ -291,7 +293,7 @@ Section "Paxon"
 	WriteRegStr HKLM "${UninstKey}" "Comments" "Paxon Packet Radio Terminal"
 	WriteRegStr HKLM "${UninstKey}" "DisplayIcon" "$INSTDIR\paxon.exe"
 	WriteRegStr HKLM "${UninstKey}" "DisplayName" "Paxon NT ${Version}"
-	WriteRegStr HKLM "${UninstKey}" "DisplayVersion" "${FullVersion}"
+	WriteRegStr HKLM "${UninstKey}" "DisplayVersion" "${ReleaseVersion}"
 	WriteRegStr HKLM "${UninstKey}" "SetupPath" "$INSTDIR"
 	WriteRegStr HKLM "${UninstKey}" "Publisher" "Ulf Haueisen"
 	WriteRegStr HKLM "${UninstKey}" "URLInfoAbout" "mailto:ulf@paxon.app"

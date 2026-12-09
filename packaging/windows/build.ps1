@@ -78,12 +78,13 @@ foreach ($lang in 'de', 'en', 'fr') {
 & $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-flexnet.exe')
 
 New-Item -ItemType Directory -Force $out | Out-Null
-$setup = Join-Path $out "Paxon-$($v.Full)-windows-x64-setup.exe"
+$setup = Join-Path $out "Paxon-$($v.Release)-windows-x64-setup.exe"
 if (Test-Path $setup) { Remove-Item $setup }
 $defines = @(
     "/DVersion=$($v.Major).$($v.Minor)",
     "/DBuild=$($v.Build)",
     "/DFullVersion=$($v.Full)",
+    "/DReleaseVersion=$($v.Release)",
     "/DSourceDir=$files",
     "/DLicenseDir=$licenses",
     "/DOutFile=$setup"
@@ -93,7 +94,7 @@ if ($env:SIGN_THUMBPRINT) { $defines += "/DSignScript=$sign" }
 if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
 Write-Host "installer: $setup"
 
-$zip = Join-Path $out "Paxon-$($v.Full)-windows-x64.zip"
+$zip = Join-Path $out "Paxon-$($v.Release)-windows-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path (Join-Path $files '*') -DestinationPath $zip
 Write-Host "zip: $zip"

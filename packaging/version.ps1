@@ -9,8 +9,10 @@ function Get-PaxonVersion([string]$Root) {
         Major   = $major
         Minor   = $minor
         Build   = $build
-        # 4.0.0.4000: file versions, installer
+        # 4.0.0.4000: file versions of the programs and the installer
         Full    = "$major.$minor.0.$build"
+        # 4.0.4000: release tag, file names, version in the uninstall entry
+        Release = "$major.$minor.$build"
         # Paxon 4.0 (Build 4000)
         Display = "$major.$minor (Build $build)"
     }

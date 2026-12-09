@@ -164,8 +164,9 @@ i686 helper runs `cargo test -p flexnet-helper` against it.
 ## Building packages
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
-`out/stage`). `<version>` is the file version from `crates/paxon/src/version.rs`
-(4.0.0.4002), `<release>` the release version VERSION.BUILD (4.0.4002).
+`out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
+`crates/paxon/src/version.rs` (4.0.4002); only the Windows programs carry the four-part file
+version (4.0.0.4002).
 
 | System | Command | Result |
 |---|---|---|

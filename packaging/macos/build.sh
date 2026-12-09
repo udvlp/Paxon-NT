@@ -63,7 +63,7 @@ else
 fi
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 
-name="Paxon-$PAXON_FULL-macos-$arch"
+name="Paxon-$PAXON_RELEASE-macos-$arch"
 stage="$out/stage/macos/$name"
 app="$stage/Paxon.app"
 rm -rf "$out/stage/macos"

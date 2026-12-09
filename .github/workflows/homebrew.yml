@@ -1,6 +1,6 @@
 # Moves the cask in udvlp/homebrew-tap to each published release: version and the SHA-256 of the
-# macOS disk image. The cask's version is the release version VERSION.BUILD (4.0.4002); it makes
-# the disk image's name Paxon-4.0.0.4002-macos-universal.dmg from it.
+# macOS disk image. The cask's version is the release version VERSION.BUILD (4.0.4002), as in
+# the disk image's name Paxon-4.0.4002-macos-universal.dmg.
 #
 # Runs when a release is published (not for pre-releases), or by hand for a tag whose release
 # is already public.
@@ -39,9 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${TAG#v}"
-          # VERSION.BUILD -> VERSION.0.BUILD, as packaging/version.sh makes PAXON_FULL
-          full="${version%.*}.0.${version##*.}"
-          dmg="Paxon-$full-macos-universal.dmg"
+          dmg="Paxon-$version-macos-universal.dmg"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$dmg" -D "$RUNNER_TEMP"
           sha=$(sha256sum "$RUNNER_TEMP/$dmg" | cut -d' ' -f1)
           sed -i -E "s/^  version \"[^\"]*\"/  version \"$version\"/; s/^  sha256 \"[^\"]*\"/  sha256 \"$sha\"/" \
