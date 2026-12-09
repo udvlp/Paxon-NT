@@ -1,9 +1,11 @@
 //! Signed messages and public keys in the received text of a connection are checked
 //! with gpg (or the keys added to the key ring) and the result is shown on the channel. gpg
-//! runs in a thread of its own; the core asks for the result in its rounds.
+//! runs in one thread for all connections ([`Worker`]); the core asks for the result in its
+//! rounds. A remote station decides how many blocks arrive, so only a few may wait for the
+//! worker: a block beyond them is not checked, and the channel says so.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 
 use paxcore::{LineWatcher, ProtocolIo};
 use services::pgp::{Collected, PgpCollector};
@@ -25,40 +27,96 @@ pub fn gpg_check(
     Some(services::pgp::handle_collected(&gpg, c, collect_keys, details))
 }
 
+/// What a check gives: the text to show and the sound to play.
+type Outcome = Option<(String, Option<SoundEvent>)>;
+
+/// The blocks that may wait for the worker, of all connections together; one more is being
+/// checked.
+pub const MAX_PENDING: usize = 4;
+
+/// A block to check and where its result goes.
+struct Job {
+    collected: Collected,
+    collect_keys: bool,
+    details: bool,
+    check: Check,
+    reply: Sender<Outcome>,
+}
+
+/// The one thread that checks the blocks of all connections, one after the other, so that
+/// at most one gpg runs for them however many blocks arrive.
+pub struct Worker {
+    queue: SyncSender<Job>,
+}
+
+impl Worker {
+    /// Starts the thread; it ends when the worker is dropped.
+    pub fn start() -> Worker {
+        let (queue, jobs) = sync_channel::<Job>(MAX_PENDING);
+        // (a thread that cannot be started closes the queue: every block is skipped)
+        let _ = std::thread::Builder::new().name("pgp check".into()).spawn(move || {
+            for job in jobs {
+                // a check that panics answers nothing; the next block is checked all the same
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    (job.check)(&job.collected, job.collect_keys, job.details)
+                }));
+                let _ = job.reply.send(result.unwrap_or(None));
+            }
+        });
+        Worker { queue }
+    }
+
+    /// Queues the block; false when too many wait already.
+    fn submit(&self, job: Job) -> bool {
+        self.queue.try_send(job).is_ok()
+    }
+}
+
 /// The PGP check of one connection.
 pub struct PgpWatcher {
     shared: Arc<Shared>,
     check: Check,
     collector: PgpCollector,
-    tx: Sender<Option<(String, Option<SoundEvent>)>>,
-    rx: Receiver<Option<(String, Option<SoundEvent>)>>,
+    tx: Sender<Outcome>,
+    rx: Receiver<Outcome>,
     /// Checks not yet answered.
     pending: usize,
+    /// The channel was told that blocks are skipped; told again after the next block that
+    /// is checked.
+    told: bool,
 }
 
 impl PgpWatcher {
     pub fn new(shared: Arc<Shared>, check: Check) -> PgpWatcher {
         let (tx, rx) = channel();
-        PgpWatcher { shared, check, collector: PgpCollector::new(), tx, rx, pending: 0 }
+        PgpWatcher {
+            shared,
+            check,
+            collector: PgpCollector::new(),
+            tx,
+            rx,
+            pending: 0,
+            told: false,
+        }
     }
 }
 
 impl LineWatcher for PgpWatcher {
-    fn line(&mut self, line: &[u8], _io: &mut ProtocolIo) {
-        let Some(c) = self.collector.receive(line) else {
+    fn line(&mut self, line: &[u8], io: &mut ProtocolIo) {
+        let Some(collected) = self.collector.receive(line) else {
             return;
         };
         let (collect_keys, details) = {
             let s = self.shared.settings();
             (s.pgp_collect_keys, s.pgp_details)
         };
-        let (check, tx) = (self.check, self.tx.clone());
-        self.pending += 1;
-        let spawned = std::thread::Builder::new().name("pgp check".into()).spawn(move || {
-            let _ = tx.send(check(&c, collect_keys, details));
-        });
-        if spawned.is_err() {
-            self.pending -= 1;
+        let job =
+            Job { collected, collect_keys, details, check: self.check, reply: self.tx.clone() };
+        if self.shared.pgp_worker().submit(job) {
+            self.pending += 1;
+            self.told = false;
+        } else if !std::mem::replace(&mut self.told, true) {
+            io.prompt(i18n::tr!(i18n::pgp::CHECK_SKIPPED));
         }
     }
 
@@ -83,6 +141,7 @@ impl LineWatcher for PgpWatcher {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
     use paxcore::{Command, CoreHandle, Event, LoopbackPort, MyCall, OutputKind, Settings};
@@ -134,6 +193,73 @@ mod tests {
                 return;
             }
         }
+    }
+
+    static GATE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    static OPENED: std::sync::Condvar = std::sync::Condvar::new();
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    static RUNNING: AtomicUsize = AtomicUsize::new(0);
+    static MOST_RUNNING: AtomicUsize = AtomicUsize::new(0);
+
+    /// A check that waits for the gate and counts how many run at once.
+    fn gated_check(_: &Collected, _: bool, _: bool) -> Option<(String, Option<SoundEvent>)> {
+        CALLS.fetch_add(1, Ordering::SeqCst);
+        let now = RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
+        MOST_RUNNING.fetch_max(now, Ordering::SeqCst);
+        let mut open = GATE.lock().unwrap();
+        while !*open {
+            open = OPENED.wait(open).unwrap();
+        }
+        drop(open);
+        std::thread::sleep(Duration::from_millis(2));
+        RUNNING.fetch_sub(1, Ordering::SeqCst);
+        None
+    }
+
+    /// A station that sends PGP blocks in a loop gets one check at a time and a few waiting;
+    /// the rest is dropped, with no thread and no gpg process per block.
+    #[test]
+    fn a_flood_of_blocks_is_checked_one_at_a_time_and_the_rest_dropped() {
+        let c = config::Config::default();
+        let shared = Arc::new(Shared::new(
+            stationdb::StationDatabase::new(),
+            ExtSettings::new(&c, Folders::new(&c.files, Some(&std::env::temp_dir()))),
+            Sounds::with_backend(Box::new(NullBackend)),
+        ));
+        // two connections share the worker
+        let mut watchers = [
+            PgpWatcher::new(shared.clone(), gated_check),
+            PgpWatcher::new(shared.clone(), gated_check),
+        ];
+        let info = paxcore::ConnectionInfo::default();
+        let mut q = std::collections::VecDeque::new();
+        for i in 0..100 {
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            let w = &mut watchers[i % 2];
+            w.line(b"-----BEGIN PGP SIGNED MESSAGE-----\r", &mut io);
+            w.line(b"-----END PGP SIGNATURE-----\r", &mut io);
+        }
+        let accepted: usize = watchers.iter().map(|w| w.pending).sum();
+        // those waiting, and the one being checked if the worker has taken it already
+        assert!((MAX_PENDING..=MAX_PENDING + 1).contains(&accepted), "{accepted}");
+        assert!(watchers.iter().all(|w| w.told), "each channel is told once");
+        *GATE.lock().unwrap() = true;
+        OPENED.notify_all();
+        let end = Instant::now() + Duration::from_secs(10);
+        while watchers.iter().any(|w| w.busy()) {
+            assert!(Instant::now() < end, "timeout");
+            std::thread::sleep(Duration::from_millis(5));
+            for w in &mut watchers {
+                w.poll(&mut ProtocolIo::detached(&info, &mut q));
+            }
+        }
+        assert_eq!(CALLS.load(Ordering::SeqCst), accepted);
+        assert_eq!(MOST_RUNNING.load(Ordering::SeqCst), 1);
+        // the queue has room again: the next block is checked
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        watchers[0].line(b"-----BEGIN PGP SIGNED MESSAGE-----\r", &mut io);
+        watchers[0].line(b"-----END PGP SIGNATURE-----\r", &mut io);
+        assert!(watchers[0].busy() && !watchers[0].told);
     }
 
     #[test]

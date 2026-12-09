@@ -60,26 +60,35 @@ impl RegFile {
     }
 
     /// The Paxon branch (…\Software\Ulf Haueisen\Paxon) as a tree. If the file holds it under
-    /// several roots, the one under HKEY_CURRENT_USER wins.
+    /// several roots (HKEY_LOCAL_MACHINE, the VirtualStore), the one under HKEY_CURRENT_USER
+    /// wins and the others add what is missing there, in file order, as the import from the
+    /// registry does (`RegKey::merge_old_branches`).
     pub fn paxon_branch(&self) -> Option<RegKey> {
-        let needle = format!("\\{}", PAXON_KEY.to_ascii_lowercase());
-        let mut roots: Vec<String> = Vec::new();
+        let mut roots: Vec<&str> = Vec::new();
         for (path, _) in &self.keys {
-            let lower = path.to_ascii_lowercase();
-            if let Some(i) = lower.find(&needle) {
-                let end = i + needle.len();
-                if (lower.len() == end || lower.as_bytes()[end] == b'\\')
-                    && !roots.iter().any(|r| r.eq_ignore_ascii_case(&path[..end]))
-                {
-                    roots.push(path[..end].to_string());
-                }
+            if let Some(end) = paxon_root_len(path)
+                && !roots.iter().any(|r| r.eq_ignore_ascii_case(&path[..end]))
+            {
+                roots.push(&path[..end]);
             }
         }
         let hkcu = format!("HKEY_CURRENT_USER\\{PAXON_KEY}");
-        let root = roots.iter().find(|r| r.eq_ignore_ascii_case(&hkcu)).or(roots.first())?.clone();
+        let main = roots.iter().position(|r| r.eq_ignore_ascii_case(&hkcu)).unwrap_or(0);
+        if roots.is_empty() {
+            return None;
+        }
+        let main = roots.remove(main);
+        let mut tree = self.branch(main);
+        // equal times: the order of the file decides
+        tree.merge_old_branches(roots.iter().map(|r| (0, self.branch(r))).collect());
+        Some(tree)
+    }
+
+    /// The keys at and below `root` as a tree.
+    fn branch(&self, root: &str) -> RegKey {
         let mut tree = RegKey::default();
         for (path, values) in &self.keys {
-            let Some(rest) = strip_prefix_ci(path, &root) else {
+            let Some(rest) = strip_prefix_ci(path, root) else {
                 continue;
             };
             if !(rest.is_empty() || rest.starts_with('\\')) {
@@ -90,8 +99,17 @@ impl RegFile {
                 key.set_value(name, value.clone());
             }
         }
-        Some(tree)
+        tree
     }
+}
+
+/// The length of the part of a key path that ends with the Paxon branch, if the key is that
+/// branch or lies below it.
+fn paxon_root_len(path: &str) -> Option<usize> {
+    let needle = format!("\\{}", PAXON_KEY.to_ascii_lowercase());
+    let lower = path.to_ascii_lowercase();
+    let end = lower.find(&needle)? + needle.len();
+    (lower.len() == end || lower.as_bytes()[end] == b'\\').then_some(end)
 }
 
 fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
@@ -131,6 +149,11 @@ fn strip_nuls(mut s: String) -> String {
         s.pop();
     }
     s
+}
+
+/// The strings of a REG_MULTI_SZ without its closing NULs.
+fn multi_sz(s: &str) -> Vec<String> {
+    if s.is_empty() { Vec::new() } else { s.split('\0').map(String::from).collect() }
 }
 
 struct Parser {
@@ -186,6 +209,9 @@ impl Parser {
         let mut file = RegFile::default();
         // None after a [-key] (deleted key): its values are skipped
         let mut current: Option<usize> = None;
+        // value data of an unknown kind is an error only inside the Paxon branch; elsewhere
+        // (a full export of the hive, keys of other programs) the value is skipped
+        let mut strict = false;
         loop {
             while matches!(self.peek(), Some(c) if c.is_whitespace()) {
                 self.pos += 1;
@@ -200,6 +226,7 @@ impl Parser {
                         .trim_end()
                         .strip_suffix(']')
                         .ok_or_else(|| ParseError::KeyLine(line.clone()))?;
+                    strict = paxon_root_len(path).is_some();
                     if path.starts_with('-') {
                         current = None;
                     } else {
@@ -222,7 +249,20 @@ impl Parser {
                         return Err(ParseError::MissingEquals(name));
                     }
                     self.pos += 1;
-                    if let (Some(value), Some(k)) = (self.value()?, current) {
+                    // some writers put blanks after the '='
+                    while matches!(self.peek(), Some(' ' | '\t')) {
+                        self.pos += 1;
+                    }
+                    let value = match self.value() {
+                        Ok(v) => v,
+                        // nothing is left to read after an open string
+                        Err(e) if strict || e == ParseError::UnterminatedString => return Err(e),
+                        Err(_) => {
+                            self.skip_to_eol();
+                            None
+                        }
+                    };
+                    if let (Some(value), Some(k)) = (value, current) {
                         let values = &mut file.keys[k].1;
                         match values.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(&name)) {
                             Some(slot) => slot.1 = value,
@@ -264,6 +304,30 @@ impl Parser {
         }
     }
 
+    /// A quoted string of a Wine str(…) value after its opening quote: as `quoted`, and \0,
+    /// \n and \r stand for the control characters.
+    fn quoted_wine(&mut self) -> Result<String, ParseError> {
+        let mut s = String::new();
+        loop {
+            let c = self.peek().ok_or(ParseError::UnterminatedString)?;
+            self.pos += 1;
+            match c {
+                '"' => return Ok(s),
+                '\\' => {
+                    let e = self.peek().ok_or(ParseError::UnterminatedString)?;
+                    self.pos += 1;
+                    s.push(match e {
+                        '0' => '\0',
+                        'n' => '\n',
+                        'r' => '\r',
+                        other => other,
+                    });
+                }
+                c => s.push(c),
+            }
+        }
+    }
+
     /// The data after '='; None for a deletion ("name"=-).
     fn value(&mut self) -> Result<Option<RegValue>, ParseError> {
         match self.peek() {
@@ -283,6 +347,29 @@ impl Parser {
                 let d = u32::from_str_radix(line.trim(), 16)
                     .map_err(|_| ParseError::Dword(line.clone()))?;
                 Ok(Some(RegValue::Dword(d)))
+            }
+            // Wine writes the other string types as str(2):"…" and str(7):"a\0b\0"
+            _ if self.rest_starts_with("str(") => {
+                self.pos += 4;
+                let start = self.pos;
+                while matches!(self.peek(), Some(c) if c != ')' && c != '\r' && c != '\n') {
+                    self.pos += 1;
+                }
+                let t: String = self.chars[start..self.pos].iter().collect();
+                let vtype = u32::from_str_radix(t.trim(), 16)
+                    .map_err(|_| ParseError::HexType(t.clone()))?;
+                if !(self.rest_starts_with("):\"") && matches!(vtype, 1 | 2 | 7)) {
+                    let line = self.read_line();
+                    return Err(ParseError::ValueData(format!("str({t}{line}")));
+                }
+                self.pos += 3;
+                let s = strip_nuls(self.quoted_wine()?);
+                self.skip_to_eol();
+                Ok(Some(match vtype {
+                    1 => RegValue::Sz(s),
+                    2 => RegValue::ExpandSz(s),
+                    _ => RegValue::MultiSz(multi_sz(&s)),
+                }))
             }
             _ if self.rest_starts_with("hex") => {
                 self.pos += 3;
@@ -345,14 +432,7 @@ impl Parser {
             4 if bytes.len() == 4 => {
                 RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
             }
-            7 => {
-                let s = strip_nuls(bytes_to_string(&bytes, self.ansi));
-                RegValue::MultiSz(if s.is_empty() {
-                    Vec::new()
-                } else {
-                    s.split('\0').map(String::from).collect()
-                })
-            }
+            7 => RegValue::MultiSz(multi_sz(&strip_nuls(bytes_to_string(&bytes, self.ansi)))),
             0xB if bytes.len() == 8 => {
                 let mut b = [0u8; 8];
                 b.copy_from_slice(&bytes);
@@ -443,6 +523,75 @@ mod tests {
 \"A\"=\"other\"\n";
         let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
         assert_eq!(root.string("A"), Some("user"));
+        assert!(root.subkeys.is_empty());
+    }
+
+    const HEADER: &str = "Windows Registry Editor Version 5.00\n\n";
+    const PAXON: &str = "[HKEY_CURRENT_USER\\Software\\Ulf Haueisen\\Paxon]\n";
+
+    #[test]
+    fn unknown_value_data_outside_the_paxon_branch_is_skipped() {
+        let s = format!(
+            "{HEADER}[HKEY_CURRENT_USER\\Software\\Other]\n\
+\"Odd\"=whatever:1,2\n\"Bad\"=dword:xyz\n\"Hex\"=hex(zz):00\n\"Fine\"=\"kept\"\n\n\
+{PAXON}\"A\"=\"user\"\n"
+        );
+        let file = RegFile::parse(s.as_bytes()).unwrap();
+        assert_eq!(file.keys[0].1, vec![("Fine".to_string(), RegValue::Sz("kept".into()))]);
+        assert_eq!(file.paxon_branch().unwrap().string("A"), Some("user"));
+        // inside the branch it stays an error
+        let s = format!("{HEADER}{PAXON}\"Odd\"=whatever:1,2\n");
+        assert_eq!(RegFile::parse(s.as_bytes()), Err(ParseError::ValueData("whatever:1,2".into())));
+        let s = format!(
+            "{HEADER}[HKEY_LOCAL_MACHINE\\SOFTWARE\\Ulf Haueisen\\Paxon\\Devices\\0]\n\
+\"Odd\"=dword:xyz\n"
+        );
+        assert_eq!(RegFile::parse(s.as_bytes()), Err(ParseError::Dword("xyz".into())));
+    }
+
+    #[test]
+    fn blanks_after_the_equals_sign() {
+        let s = format!("{HEADER}{PAXON}\"A\"= \"x\"\n\"B\" =\tdword:00000002\n@ = \"d\"\n");
+        let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
+        assert_eq!(root.string("A"), Some("x"));
+        assert_eq!(root.dword("B"), Some(2));
+        assert_eq!(root.string(""), Some("d"));
+    }
+
+    #[test]
+    fn wine_string_types() {
+        let s = format!(
+            "{HEADER}{PAXON}\"E\"=str(2):\"%A%\\\\x\"\n\"M\"=str(7):\"a\\0b\\0\"\n\
+\"None\"=str(7):\"\"\n\"After\"=dword:00000001\n"
+        );
+        let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
+        assert_eq!(root.value("E"), Some(&RegValue::ExpandSz("%A%\\x".into())));
+        assert_eq!(root.value("M"), Some(&RegValue::MultiSz(vec!["a".into(), "b".into()])));
+        assert_eq!(root.value("None"), Some(&RegValue::MultiSz(Vec::new())));
+        assert_eq!(root.dword("After"), Some(1));
+        let s = format!("{HEADER}{PAXON}\"E\"=str(3):\"x\"\n");
+        assert!(matches!(RegFile::parse(s.as_bytes()), Err(ParseError::ValueData(_))));
+    }
+
+    #[test]
+    fn other_roots_add_what_is_missing() {
+        let s = format!(
+            "{HEADER}\
+[HKEY_LOCAL_MACHINE\\SOFTWARE\\Ulf Haueisen\\Paxon]\n\"A\"=\"machine\"\n\"B\"=\"machine\"\n\n\
+[HKEY_LOCAL_MACHINE\\SOFTWARE\\Ulf Haueisen\\Paxon\\Devices\\0]\n\"Host\"=\"m\"\n\n\
+{PAXON}\"A\"=\"user\"\n\n\
+[HKEY_CURRENT_USER\\Software\\Classes\\VirtualStore\\MACHINE\\SOFTWARE\\Ulf Haueisen\\Paxon]\n\
+\"B\"=\"virtual\"\n\"C\"=\"virtual\"\n"
+        );
+        let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
+        assert_eq!(root.string("A"), Some("user"));
+        assert_eq!(root.string("B"), Some("machine"));
+        assert_eq!(root.string("C"), Some("virtual"));
+        assert_eq!(root.key("Devices\\0").unwrap().string("Host"), Some("m"));
+        // once taken over by the earlier Paxon, the old branches are left alone
+        let s = s.replace("\"A\"=\"user\"", "\"A\"=\"user\"\n\"HKLMImported\"=dword:00000001");
+        let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
+        assert_eq!(root.string("B"), None);
         assert!(root.subkeys.is_empty());
     }
 }

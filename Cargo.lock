@@ -311,7 +311,6 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "encoding_rs",
- "i18n",
  "serde",
  "toml",
  "winreg",
@@ -2242,7 +2241,6 @@ version = "0.1.0"
 dependencies = [
  "cfb",
  "encoding_rs",
- "i18n",
  "serde",
  "serde_json",
  "tempfile",

@@ -12,8 +12,9 @@
 //! The functions return a `Response`; `changed` means the selection, a check state or the text
 //! changed (`Event::Change`).
 //!
-//! With `sorted` the items are read in sorted order (as `LBS_SORT`/`CBS_SORT` keep them);
-//! `selected` counts in that order. `add_item` returns where an item went.
+//! With `sorted` the items are kept in sorted order (as `LBS_SORT`/`CBS_SORT` keep them):
+//! `set_items` and `add_item` store them so, and `selected` counts in that order. `add_item`
+//! returns where an item went.
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -33,9 +34,9 @@ mod tests;
 
 pub use combo::{
     combo_drag, combo_drag_tick, combo_edit_area, combo_key_down, combo_mouse_down, combo_press,
-    combo_release, combo_text_input, combo_text_key, combo_wheel, drop_close, drop_open,
-    dropdown_mouse_down, dropdown_mouse_move, dropdown_mouse_up, dropdown_rect, dropdown_repeat,
-    paint_combo_text, paint_dropdown,
+    combo_release, combo_text_input, combo_text_key, combo_wheel, combo_wheel_lines, drop_close,
+    drop_open, dropdown_mouse_down, dropdown_mouse_move, dropdown_mouse_up, dropdown_rect,
+    dropdown_repeat, paint_combo_text, paint_dropdown,
 };
 pub use listbox::{
     listbox_key, listbox_key_down, listbox_mouse_down, listbox_mouse_move, listbox_mouse_up,
@@ -85,6 +86,9 @@ pub struct ListState {
     pub drop_hot: Option<usize>,
     /// Combo boxes: the first visible item of the drop-down list.
     pub drop_top: usize,
+    /// Combo boxes: wheel lines that are not a whole notch yet (touchpads scroll in small
+    /// steps).
+    pub wheel_rest: i32,
 }
 
 /// The mouse on a list view's header.
@@ -175,33 +179,138 @@ impl std::ops::BitOrAssign for Response {
 
 // --- items ---
 
-/// The sort key of an item: case-insensitive, as sorted list boxes compare.
-fn sort_key(s: &str) -> String {
-    s.to_lowercase()
+/// The sort key of an item, as sorted list boxes compare (`LBS_SORT`: `lstrcmpi`, the word
+/// sort of Windows without case), the same on every system: symbols come before digits and
+/// digits before letters; a letter with a mark sorts at its letter ("Ä" at "A", "ß" as "ss"),
+/// the mark counts only between texts that are the same otherwise; hyphen and apostrophe
+/// count last of all. Letters outside of code page 1252 compare by their lower case.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SortKey {
+    /// (class, char): symbols, digits, letters without their marks.
+    letters: Vec<(u8, char)>,
+    /// The marks of the letters.
+    marks: Vec<u8>,
+    /// Hyphens and apostrophes: how many, then where (a later one first).
+    ignored: (usize, Vec<(std::cmp::Reverse<usize>, char)>),
+    /// What keeps the order of texts that compare equal the same everywhere.
+    text: String,
 }
 
-/// The items of a list or combo box in the order shown (sorted if `sorted`).
-fn items<L: Items>(l: &L) -> Vec<&str> {
-    let mut v: Vec<&str> = l.raw().iter().map(String::as_str).collect();
-    if l.sorted() {
-        v.sort_by_cached_key(|s| sort_key(s));
+/// A letter of code page 1252 with a mark: its letters without, and the rank of the mark
+/// (acute, grave, circumflex, diaeresis, tilde, ring, the others).
+fn unmarked(c: char) -> Option<(&'static str, u8)> {
+    Some(match c {
+        'á' => ("a", 1),
+        'à' => ("a", 2),
+        'â' => ("a", 3),
+        'ä' => ("a", 4),
+        'ã' => ("a", 5),
+        'å' => ("a", 6),
+        'æ' => ("ae", 7),
+        'ç' => ("c", 7),
+        'é' => ("e", 1),
+        'è' => ("e", 2),
+        'ê' => ("e", 3),
+        'ë' => ("e", 4),
+        'í' => ("i", 1),
+        'ì' => ("i", 2),
+        'î' => ("i", 3),
+        'ï' => ("i", 4),
+        'ð' => ("d", 7),
+        'ñ' => ("n", 5),
+        'ó' => ("o", 1),
+        'ò' => ("o", 2),
+        'ô' => ("o", 3),
+        'ö' => ("o", 4),
+        'õ' => ("o", 5),
+        'ø' => ("o", 7),
+        'œ' => ("oe", 7),
+        'š' => ("s", 7),
+        'ß' => ("ss", 7),
+        'ú' => ("u", 1),
+        'ù' => ("u", 2),
+        'û' => ("u", 3),
+        'ü' => ("u", 4),
+        'ý' => ("y", 1),
+        'ÿ' => ("y", 4),
+        'ž' => ("z", 7),
+        _ => return None,
+    })
+}
+
+fn sort_key(s: &str) -> SortKey {
+    let text = s.to_lowercase();
+    let mut key = SortKey {
+        letters: Vec::with_capacity(text.len()),
+        marks: Vec::new(),
+        ignored: (0, Vec::new()),
+        text: String::new(),
+    };
+    for c in text.chars() {
+        let at = key.letters.len();
+        match c {
+            '-' | '\'' => key.ignored.1.push((std::cmp::Reverse(at), c)),
+            // these symbols come after the others
+            '+' | '<' | '=' | '>' => key.letters.push((1, c)),
+            _ if c.is_ascii_digit() => key.letters.push((2, c)),
+            _ if c.is_alphanumeric() => match unmarked(c) {
+                Some((letters, mark)) => {
+                    key.letters.extend(letters.chars().map(|l| (3, l)));
+                    key.marks.resize(at, 0);
+                    key.marks.push(mark);
+                }
+                None => key.letters.push((3, c)),
+            },
+            _ => key.letters.push((0, c)),
+        }
     }
-    v
+    key.ignored.0 = key.ignored.1.len();
+    key.text = text;
+    key
+}
+
+/// Compares two items as a sorted list does.
+#[cfg(test)]
+pub(crate) fn compare_items(a: &str, b: &str) -> std::cmp::Ordering {
+    sort_key(a).cmp(&sort_key(b))
+}
+
+/// The items of a list or combo box in the order shown: as they are stored. A list with
+/// `sorted` holds them sorted, which `set_items` and `add_item` see to; who writes the items
+/// of a sorted list directly calls `sort_items` after it.
+fn items<L: Items>(l: &L) -> &[String] {
+    l.raw()
 }
 
 /// The items of a list or combo box in the order shown.
 pub fn list_items<L: Items>(l: &L) -> Vec<String> {
-    items(l).into_iter().map(String::from).collect()
+    items(l).to_vec()
+}
+
+/// Puts the items of a list with `sorted` in order (items that compare equal stay as they
+/// are); the selection is not moved along.
+pub fn sort_items<L: Items>(l: &mut L) {
+    if l.sorted() {
+        l.raw_mut().sort_by_cached_key(|s| sort_key(s));
+    }
+}
+
+/// Replaces the items; a sorted list puts them in order. The selection is left as it is.
+pub fn set_items<L: Items, S: AsRef<str>>(l: &mut L, items: &[S]) {
+    *l.raw_mut() = items.iter().map(|s| s.as_ref().to_string()).collect();
+    sort_items(l);
 }
 
 /// Appends an item; a sorted list inserts it in order. Returns its index.
 pub fn add_item<L: Items>(l: &mut L, text: &str) -> usize {
     if l.sorted() {
         let key = sort_key(text);
-        let mut shown: Vec<String> = list_items(l);
-        let i = shown.partition_point(|s| sort_key(s) <= key);
-        shown.insert(i, text.to_string());
-        *l.raw_mut() = shown;
+        let i = l.raw().partition_point(|s| sort_key(s) <= key);
+        l.raw_mut().insert(i, text.to_string());
+        // the selected item stays the same one (`LB_ADDSTRING` moves the selection along)
+        if let Some(s) = l.index_mut().as_mut().filter(|s| **s >= i) {
+            *s += 1;
+        }
         i
     } else {
         l.raw_mut().push(text.to_string());
@@ -235,7 +344,7 @@ pub fn set_combo_index(cb: &mut ComboBox, index: Option<usize>) -> bool {
         return false;
     }
     if is_editable(cb)
-        && let Some(text) = index.and_then(|i| items(cb).get(i).map(|s| s.to_string()))
+        && let Some(text) = index.and_then(|i| items(cb).get(i).cloned())
     {
         cb.text = text;
     }
@@ -414,11 +523,7 @@ fn select_in(
 
 /// The focus rectangle: a dotted frame that inverts the pixels under it.
 fn focus_rect(bmp: &mut Bitmap, r: Rect) {
-    let mut dot = |x: i32, y: i32| {
-        if let Some(c) = bmp.get(x, y) {
-            bmp.set(x, y, Rgb::new(255 - c.r(), 255 - c.g(), 255 - c.b()));
-        }
-    };
+    let mut dot = |x: i32, y: i32| bmp.invert_rect(Rect::new(x, y, 1, 1));
     for x in (r.x..r.right()).step_by(2) {
         dot(x, r.y);
         if r.h > 1 {

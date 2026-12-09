@@ -246,9 +246,10 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
     (streams, lossy)
 }
 
-/// Writes the stations as a legacy station database (a new compound file).
+/// Writes the stations as a legacy station database (a new compound file; it holds the
+/// passwords, so on Unix only the owner may read it).
 pub fn export_file(entries: &[Entry], path: &Path) -> io::Result<ExportReport> {
-    let file = File::options().read(true).write(true).create(true).truncate(true).open(path)?;
+    let file = crate::file::create_private(path, true)?;
     export(entries, file)
 }
 

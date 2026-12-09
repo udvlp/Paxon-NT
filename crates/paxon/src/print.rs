@@ -42,20 +42,32 @@ pub fn print_lines(title: &str, lines: &[Line]) -> io::Result<()> {
     }
     #[cfg(not(windows))]
     {
-        let file = std::env::temp_dir().join(format!("paxon-print-{}.ps", std::process::id()));
-        std::fs::write(&file, postscript(title, lines))?;
-        let status = std::process::Command::new("lp")
-            .arg("-t")
-            .arg(title)
-            .arg(&file)
-            .stdout(std::process::Stdio::null())
-            .status();
-        let _ = std::fs::remove_file(&file);
-        match status? {
-            s if s.success() => Ok(()),
-            s => Err(io::Error::other(format!("lp: {s}"))),
-        }
+        // the pages go to `lp` through its standard input: no file with a name others can
+        // guess (and put a link in its place) in the folder for temporary files
+        let mut lp = std::process::Command::new("lp");
+        lp.arg("-t").arg(title);
+        pipe_to(lp, postscript(title, lines).as_bytes())
     }
+}
+
+/// Runs `command` with `data` as its standard input and waits for its end; an error when it
+/// cannot be started, does not take the data or ends with a failure.
+#[cfg(not(windows))]
+fn pipe_to(mut command: std::process::Command, data: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let name = command.get_program().to_string_lossy().into_owned();
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?;
+    // written and closed before the wait, so that the program sees the end of the data
+    let written = match child.stdin.take() {
+        Some(mut stdin) => stdin.write_all(data),
+        None => Ok(()),
+    };
+    let status = child.wait()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("{name}: {status}")));
+    }
+    written
 }
 
 /// A4 in points.
@@ -220,7 +232,7 @@ mod gdi {
         // SAFETY: a null buffer asks for the size only
         unsafe { GetDefaultPrinterW(std::ptr::null_mut(), &mut size) };
         if size == 0 {
-            return Err(io::Error::other("Es ist kein Standarddrucker gewählt."));
+            return Err(io::Error::other(i18n::tr!(i18n::main::NO_DEFAULT_PRINTER)));
         }
         let mut name = vec![0u16; size as usize];
         // SAFETY: the buffer holds `size` characters
@@ -378,5 +390,23 @@ mod tests {
         // many lines: several pages
         let many: Vec<Line> = (0..200).map(|_| line(&[(15, "x")])).collect();
         assert!(postscript("Paxon", &many).contains("%%Pages: 3\n"));
+    }
+
+    /// The pages reach the print command through its standard input, with no file in between.
+    #[cfg(not(windows))]
+    #[test]
+    fn data_goes_to_the_standard_input_of_the_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("got.ps");
+        let mut cat = std::process::Command::new("sh");
+        cat.arg("-c").arg("cat > \"$0\"").arg(&out);
+        pipe_to(cat, b"%!PS-Adobe-3.0\n").unwrap();
+        assert_eq!(std::fs::read(&out).unwrap(), b"%!PS-Adobe-3.0\n");
+        // a command that fails, and one that does not exist
+        let mut fails = std::process::Command::new("sh");
+        fails.arg("-c").arg("cat > /dev/null; exit 3");
+        assert!(pipe_to(fails, b"x").is_err());
+        let missing = std::process::Command::new("paxon-no-such-print-command");
+        assert!(pipe_to(missing, b"x").is_err());
     }
 }

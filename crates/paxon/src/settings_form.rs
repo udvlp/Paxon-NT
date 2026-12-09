@@ -34,7 +34,8 @@ use std::collections::BTreeMap;
 /// The console font sizes of the font box, in percent.
 pub const FONT_PERCENTS: [u32; 7] = [75, 100, 125, 150, 200, 250, 300];
 
-/// The pages in the order of the tab control.
+/// The pages the logic refers to: their places in `forms::settings::PAGES`, the one table
+/// of the dialog's pages and tabs (a test there keeps these numbers in step with it).
 pub const PAGE_GENERAL: usize = 0;
 pub const PAGE_DEVICES: usize = 1;
 pub const PAGE_DISPLAY: usize = 3;
@@ -270,6 +271,9 @@ fn fill_console(
 #[derive(Clone, Debug)]
 pub struct SettingsDialog {
     my_calls: Vec<MyCall>,
+    /// The language of the program when the dialog was opened: a greeting or end that is
+    /// not set is shown, and told from one typed in, as the program's text in it.
+    language: i18n::Language,
     texts: Vec<String>,
     /// The text shown in the memo.
     text_index: Option<usize>,
@@ -293,10 +297,23 @@ pub struct SettingsDialog {
 
 impl SettingsDialog {
     pub fn new(c: &Config, devices: DeviceContext) -> SettingsDialog {
-        let mut t = c.texts.clone();
+        Self::with_language(c, devices, i18n::language())
+    }
+
+    /// [`SettingsDialog::new`] with the program's texts in `language`.
+    pub fn with_language(
+        c: &Config,
+        devices: DeviceContext,
+        language: i18n::Language,
+    ) -> SettingsDialog {
+        // a greeting or end that is not set shows the program's, in its language
+        let texts = (0..config::Texts::COUNT)
+            .map(|kind| crate::ext::settings_text(&c.texts, kind as u8, language))
+            .collect();
         SettingsDialog {
             my_calls: c.my_calls.clone(),
-            texts: t.by_id_mut().iter().map(|s| s.to_string()).collect(),
+            language,
+            texts,
             text_index: None,
             devices: DevicePage::new(&c.devices, devices),
             pending: None,
@@ -697,7 +714,7 @@ impl SettingsDialog {
     /// A sound scheme was read: an event the scheme has
     /// takes its sound, the others become silent. The announcements stay (a scheme has none).
     pub fn scheme_loaded(&mut self, form: &mut Control, scheme: &BTreeMap<u8, SchemeSound>) {
-        self.sound_index = None;
+        // what the page shows for the current event is kept first
         self.event_change(form);
         for i in 0..self.sounds.len() {
             self.load_sound(i);
@@ -820,7 +837,7 @@ impl SettingsDialog {
         if form.find(sounds::EVENT).is_none() {
             return;
         }
-        self.sound_index = None;
+        // keeps what the page shows for the current event (`EventComboBoxChange (nil)`)
         self.event_change(form);
         for (i, e) in self.sounds.iter().enumerate() {
             if !e.loaded {
@@ -1173,8 +1190,10 @@ impl SettingsDialog {
         } else {
             Vec::new()
         };
-        // Files: only an absolute folder or none (the default); else the old one stays.
-        // The defaults are shown; unchanged they stay "the default" ("").
+        // Files: only an absolute folder or none (the default); else the old one stays and
+        // the field shows it again. The defaults are shown; unchanged they stay "the
+        // default" ("").
+        let mut kept = Vec::new();
         let defaults = crate::ext::Folders::new(&config::Files::default(), None);
         let defaults = [defaults.reception, defaults.remote];
         for ((name, folder), default) in [
@@ -1192,8 +1211,18 @@ impl SettingsDialog {
                     *folder = String::new();
                 } else if t.is_empty() || std::path::Path::new(t).is_absolute() {
                     *folder = t.to_string();
+                } else {
+                    let shown = if folder.is_empty() {
+                        default.to_string_lossy().into_owned()
+                    } else {
+                        folder.clone()
+                    };
+                    kept.push((name, shown));
                 }
             }
+        }
+        for (name, shown) in kept {
+            set_text(form, name, shown.trim_end_matches(['\\', '/']));
         }
         // Display
         if let Some(i) = selected(form, display::FONT_SIZE)
@@ -1228,8 +1257,13 @@ impl SettingsDialog {
         // Texts
         if form.find(texts::TEXT).is_some() {
             self.save_current_text(form);
-            for (slot, t) in c.texts.by_id_mut().into_iter().zip(&self.texts) {
-                *slot = t.clone();
+            // the program's own greeting or end is not kept as the user's: it stays the
+            // program's, also in another language (the language is the one the texts were
+            // shown in)
+            let language = self.language;
+            for (kind, t) in self.texts.iter().enumerate() {
+                let own = crate::ext::default_text(kind as u8, language).as_ref() != Some(t);
+                c.texts.set(kind, own.then(|| t.clone()));
             }
         }
         // Remote commands
@@ -1474,8 +1508,119 @@ mod tests {
         assert_eq!(c.general.incoming_connects, IncomingConnect::Ignore);
         assert_eq!(c.files.remote, "");
         assert_eq!(c.files.receive, receive);
-        assert_eq!(c.texts.greeting, "Hallo\nWelt\n");
+        assert_eq!(c.texts.greeting.as_deref(), Some("Hallo\nWelt\n"));
+        // the end was not touched: it stays the program's
+        assert_eq!(c.texts.end, None);
         assert_eq!(c.texts.news, "Nichts Neues");
         assert_eq!(c.display.colors, config::Colors::default());
+    }
+
+    /// The greeting shown for settings without one is the program's; OK does not make it the
+    /// user's, so that it follows the language. A text typed in is kept, also an empty one.
+    #[test]
+    fn the_programs_greeting_is_not_written_back() {
+        let mut c = config();
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        assert_eq!(text(&f, texts::TEXT).as_deref(), Some("\nHallo %n...\n"));
+        assert!(d.apply(&mut f, &mut c).is_empty());
+        assert_eq!((c.texts.greeting.as_deref(), c.texts.end.as_deref()), (None, None));
+        assert_eq!(c.texts.news, "Neu\nZweite Zeile\n");
+
+        set_text(&mut f, texts::TEXT, "");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.greeting.as_deref(), Some(""));
+        set_text(&mut f, texts::TEXT, "Moin %n\n");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.greeting.as_deref(), Some("Moin %n\n"));
+        // the program's text typed in again is the program's again
+        set_text(&mut f, texts::TEXT, "\nHallo %n...\n");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.greeting, None);
+
+        // a greeting kept by an earlier version in another language stays as it is
+        c.texts.greeting = Some("\nHello %n...\n".into());
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        assert_eq!(text(&f, texts::TEXT).as_deref(), Some("\nHello %n...\n"));
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.greeting.as_deref(), Some("\nHello %n...\n"));
+    }
+
+    /// The dialog knows the program's greeting in the language it was opened with: OK takes
+    /// the text it showed as the program's, whatever the language is by then.
+    #[test]
+    fn the_dialog_keeps_the_language_it_was_opened_with() {
+        let mut c = config();
+        let mut f = form();
+        // (the language of the tests is German)
+        let english = i18n::Language::English;
+        let mut d = SettingsDialog::with_language(&c, DeviceContext::numbered(0), english);
+        d.fill(&mut f, &c);
+        assert_eq!(text(&f, texts::TEXT).as_deref(), Some("\nHello %n...\n"));
+        d.apply(&mut f, &mut c);
+        assert_eq!((c.texts.greeting.as_deref(), c.texts.end.as_deref()), (None, None));
+        // the greeting of another language is a text of the user's
+        set_text(&mut f, texts::TEXT, "\nHallo %n...\n");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.greeting.as_deref(), Some("\nHallo %n...\n"));
+    }
+
+    /// OK or Apply keeps the sound chosen for the event that is shown, without choosing
+    /// another event first.
+    #[test]
+    fn sound_of_the_shown_event_is_applied() {
+        let mut c = Config::default();
+        let fonts = Fonts::new(None, &[]);
+        let mut f = crate::forms::sounds::build(i18n::Language::German, &fonts);
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        assert_eq!(selected(&f, sounds::EVENT), Some(0));
+        SettingsDialog::show_signal(&mut f, Signal::Wave, "ring.wav");
+        d.apply(&mut f, &mut c);
+        let s = &c.sounds[sound_key(SoundEvent::ALL[0])];
+        assert_eq!((s.signal, s.wav_file.as_str()), (Signal::Wave, "ring.wav"));
+        assert_eq!(checked(&f, sounds::SOUND_WAVE), Some(true));
+        assert_eq!(text(&f, sounds::WAVE_FILE).as_deref(), Some("ring.wav"));
+        // a second apply changes nothing
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.sounds[sound_key(SoundEvent::ALL[0])].signal, Signal::Wave);
+    }
+
+    /// A scheme keeps what was chosen for the shown event before it was loaded (the
+    /// announcement, which a scheme does not have).
+    #[test]
+    fn loading_a_scheme_keeps_the_shown_announcement() {
+        let mut c = Config::default();
+        let key = sound_key(SoundEvent::ALL[0]).to_string();
+        c.sounds.entry(key.clone()).or_default().announcement = Announcement::Voice;
+        let fonts = Fonts::new(None, &[]);
+        let mut f = crate::forms::sounds::build(i18n::Language::German, &fonts);
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        SettingsDialog::show_announcement(&mut f, Announcement::Silence);
+        d.scheme_loaded(&mut f, &BTreeMap::new());
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.sounds[&key].announcement, Announcement::Silence);
+    }
+
+    /// A relative folder is not taken; the field shows the folder in effect again.
+    #[test]
+    fn relative_folder_is_replaced_by_the_one_in_effect() {
+        let mut c = config();
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        let shown = text(&f, files::RECEIVE_FOLDER).unwrap();
+        let default = text(&f, files::REMOTE_FOLDER).unwrap();
+        set_text(&mut f, files::RECEIVE_FOLDER, "Empfang");
+        set_text(&mut f, files::REMOTE_FOLDER, r"..\Remote");
+        let before = c.files.clone();
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.files, before);
+        assert_eq!(text(&f, files::RECEIVE_FOLDER), Some(shown));
+        assert_eq!(text(&f, files::REMOTE_FOLDER), Some(default));
     }
 }

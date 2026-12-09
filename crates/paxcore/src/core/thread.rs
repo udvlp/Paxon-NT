@@ -1,0 +1,163 @@
+//! The core thread: the thin shell around [`Core`] in the running program. It waits for the
+//! input channel with the time of the next timer as timeout, hands the inputs and the time of
+//! the system clocks to the core, and passes the events on to the UI.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+use super::{Core, Input};
+use crate::api::{Command, Event, Settings};
+use crate::clock::Now;
+use crate::ext::Extensions;
+use crate::worker::Worker;
+
+/// Called after events have been queued (e.g. to wake a winit event loop through its
+/// EventLoopProxy).
+pub type Waker = Arc<dyn Fn() + Send + Sync>;
+
+/// The running core: send commands, take events.
+pub struct CoreHandle {
+    tx: Sender<Input>,
+    events: Receiver<Event>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl CoreHandle {
+    /// Starts the core thread. `waker` is called whenever events are waiting.
+    pub fn spawn(settings: Settings, ext: Arc<dyn Extensions>, waker: Option<Waker>) -> CoreHandle {
+        let (tx, rx) = mpsc::channel();
+        let (etx, erx) = mpsc::channel();
+        let core = Core::new(settings, ext, tx.clone(), Worker::default(), Now::system());
+        let thread = std::thread::Builder::new()
+            .name("paxcore".into())
+            .spawn(move || {
+                let out = Outlet { events: etx, waker };
+                // A program error outside the guarded hooks (reported by the panic hook) ends
+                // the core: the UI still gets the last event instead of waiting for ever.
+                if catch_unwind(AssertUnwindSafe(|| run(core, &rx, &out))).is_err() {
+                    let _ = out.events.send(Event::Stopped);
+                    if let Some(w) = &out.waker {
+                        w();
+                    }
+                }
+            })
+            .expect("start the core thread");
+        CoreHandle { tx, events: erx, thread: Some(thread) }
+    }
+
+    /// Queues a command; false if the core has ended.
+    pub fn send(&self, c: Command) -> bool {
+        self.tx.send(Input::Command(c)).is_ok()
+    }
+
+    /// The events, for blocking or polling reads.
+    pub fn events(&self) -> &Receiver<Event> {
+        &self.events
+    }
+
+    /// All events waiting now.
+    pub fn take_events(&self) -> Vec<Event> {
+        self.events.try_iter().collect()
+    }
+
+    /// Ends the core (see [`Command::Shutdown`]) and waits for its thread. Returns the events
+    /// not yet taken, the last one is [`Event::Stopped`].
+    pub fn shutdown(mut self, keep_links: bool) -> Vec<Event> {
+        self.send(Command::Shutdown { keep_links });
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        self.events.try_iter().collect()
+    }
+}
+
+impl Drop for CoreHandle {
+    fn drop(&mut self) {
+        if let Some(t) = self.thread.take() {
+            let _ = self.tx.send(Input::Command(Command::Shutdown { keep_links: false }));
+            let _ = t.join();
+        }
+    }
+}
+
+/// Where the events of the core go.
+struct Outlet {
+    events: Sender<Event>,
+    waker: Option<Waker>,
+}
+
+impl Outlet {
+    /// Passes the events of the core on and wakes the UI if there were any.
+    fn flush(&self, core: &mut Core) {
+        let mut any = false;
+        for e in core.drain_events() {
+            let _ = self.events.send(e);
+            any = true;
+        }
+        if any && let Some(w) = &self.waker {
+            w();
+        }
+    }
+}
+
+/// The loop of the core thread, until the end of the program has been asked for.
+fn run(mut core: Core, rx: &Receiver<Input>, out: &Outlet) {
+    out.flush(&mut core);
+    let mut next = core.poll(Now::system());
+    while !core.quit() {
+        let first = match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
+            Ok(i) => Some(i),
+            Err(RecvTimeoutError::Timeout) => None,
+            // cannot happen: the core holds a sender itself
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let now = Now::system();
+        if first.is_some() {
+            core.handle_waiting(first, rx, now);
+        }
+        if !core.quit() {
+            next = core.poll(now);
+        }
+        out.flush(&mut core);
+    }
+    core.finish(rx, Now::system());
+    out.flush(&mut core);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::INPUT_BATCH;
+    use crate::ext::NoExtensions;
+
+    #[test]
+    fn inputs_are_taken_in_bounded_batches() {
+        let (tx, rx) = mpsc::channel();
+        let now = Now::system();
+        let mut core = Core::new(
+            Settings::default(),
+            Arc::new(NoExtensions),
+            tx.clone(),
+            Worker::manual(),
+            now,
+        );
+        assert_eq!(core.drain_events().count(), 1, "the channels");
+        // each of these commands leaves one event
+        for _ in 0..3 * INPUT_BATCH {
+            tx.send(Input::Command(Command::SetChannels(4))).unwrap();
+        }
+        let first = rx.try_recv().ok();
+        assert_eq!(core.handle_waiting(first, &rx, now), INPUT_BATCH);
+        assert_eq!(core.drain_events().count(), INPUT_BATCH, "the rest waits for the next round");
+        assert_eq!(rx.try_iter().count(), 2 * INPUT_BATCH);
+
+        // the end of the program ends the batch
+        tx.send(Input::Command(Command::Shutdown { keep_links: false })).unwrap();
+        tx.send(Input::Command(Command::SetChannels(4))).unwrap();
+        assert_eq!(core.handle_waiting(None, &rx, now), 1);
+        assert!(core.quit() && core.drain_events().count() == 0);
+    }
+}

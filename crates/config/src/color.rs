@@ -94,9 +94,6 @@ impl std::str::FromStr for Color {
             }
             let v = u32::from_str_radix(h, 16).map_err(|_| bad())?;
             Ok(Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
-        } else if let Some(h) = s.strip_prefix('$') {
-            // written so before: a BGR colour value in hex
-            u32::from_str_radix(h, 16).map(Color::from_bgr_value).map_err(|_| bad())
         } else if let Some(n) = s.strip_prefix(SYSTEM_PREFIX) {
             n.parse().map(Color::System).map_err(|_| bad())
         } else {
@@ -111,7 +108,7 @@ impl std::str::FromStr for Color {
 }
 
 impl Color {
-    /// A colour value of the registry and older settings files: $00BBGGRR, or a
+    /// A colour value of the registry and of settings files of format 0: $00BBGGRR, or a
     /// system colour with the number in the low byte when the high byte is set.
     pub(crate) fn from_bgr_value(v: u32) -> Color {
         if v >> 24 == 0 {
@@ -149,12 +146,7 @@ mod tests {
         assert_eq!("system-25".parse::<Color>().unwrap(), Color::System(25));
         assert!("red".parse::<Color>().is_err());
         assert!("#12345".parse::<Color>().is_err());
-    }
-
-    #[test]
-    fn values_of_older_files() {
-        // $7F0000 is dark blue as a BGR value
-        assert_eq!("$7F0000".parse::<Color>().unwrap(), Color::Rgb(0, 0, 0x7F));
-        assert_eq!("$80000005".parse::<Color>().unwrap(), Color::System(5));
+        // the form of the settings files of format 0 (see `migrate`)
+        assert!("$7F0000".parse::<Color>().is_err());
     }
 }

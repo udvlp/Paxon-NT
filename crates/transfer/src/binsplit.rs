@@ -7,7 +7,7 @@
 //! digits and LF.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::common::{ansi, str_to_int_def};
@@ -15,12 +15,14 @@ use crate::crc;
 
 const MAX_HEADER_SIZE: usize = 1024;
 const MAX_PART_COUNT: i64 = 0xFFFF;
+/// The data of a part is read in blocks of this size.
+const BLOCK: usize = 64 * 1024;
 
-/// A parsed part file.
+/// A parsed part file. The file is open only while it is read: a set can have more parts
+/// than a process may have files open.
 #[derive(Debug)]
 pub struct BinSplitPart {
     pub path: PathBuf,
-    file: File,
     header: Vec<u8>,
     data_start: u64,
     pub part_number: i64,
@@ -42,10 +44,9 @@ impl BinSplitPart {
 
     /// Opens a file without reading anything yet.
     pub fn open_unchecked(path: &Path) -> Option<Self> {
-        let file = File::open(path).ok()?;
+        File::open(path).ok()?;
         Some(Self {
             path: path.to_path_buf(),
-            file,
             header: Vec::new(),
             data_start: 0,
             part_number: 0,
@@ -61,10 +62,10 @@ impl BinSplitPart {
     /// Reads the header up to #0 (searched in the first KiB) and its CRC line.
     pub fn read_header(&mut self) -> bool {
         let mut buf = vec![0u8; MAX_HEADER_SIZE];
-        if self.file.seek(SeekFrom::Start(0)).is_err() {
+        let Ok(mut file) = File::open(&self.path) else {
             return false;
-        }
-        let n = crate::didadit::read_full(&mut self.file, &mut buf).unwrap_or(0);
+        };
+        let n = crate::didadit::read_full(&mut file, &mut buf).unwrap_or(0);
         let Some(z) = buf[..n].iter().position(|&b| b == 0) else {
             return false;
         };
@@ -72,9 +73,7 @@ impl BinSplitPart {
         self.data_start = z as u64 + 1 + 5;
         let c = crc::crc16(&self.header, 0);
         let mut s = [0u8; 5];
-        if self.file.seek(SeekFrom::Start(z as u64 + 1)).is_err()
-            || self.file.read_exact(&mut s).is_err()
-        {
+        if file.seek(SeekFrom::Start(z as u64 + 1)).is_err() || file.read_exact(&mut s).is_err() {
             return false;
         }
         s[..4] == *format!("{c:04X}").as_bytes() && s[4] == b'\n'
@@ -125,20 +124,30 @@ impl BinSplitPart {
         } else {
             (self.original_size - 1) % self.split_size + 1
         };
-        let len = self.file.metadata().map(|m| m.len()).unwrap_or(0);
+        let len = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         len >= self.header.len() as u64 + 5 + self.bytes_in_part as u64 + 18
     }
 
-    fn read_data(&mut self, n: usize) -> Option<Vec<u8>> {
-        let mut buf = vec![0u8; n];
-        self.file.seek(SeekFrom::Start(self.data_start)).ok()?;
-        self.file.read_exact(&mut buf).ok()?;
-        Some(buf)
+    /// Feeds `n` bytes from the start of the data to `sink`, in blocks: a part can be as
+    /// large as a file, and is never read into memory as a whole. Returns the file, positioned
+    /// after these bytes.
+    fn stream(&self, n: u64, mut sink: impl FnMut(&[u8]) -> std::io::Result<()>) -> Option<File> {
+        let mut file = File::open(&self.path).ok()?;
+        file.seek(SeekFrom::Start(self.data_start)).ok()?;
+        let mut buf = vec![0u8; BLOCK.min(n as usize)];
+        let mut left = n;
+        while left > 0 {
+            let want = (left.min(BLOCK as u64)) as usize;
+            file.read_exact(&mut buf[..want]).ok()?;
+            sink(&buf[..want]).ok()?;
+            left -= want as u64;
+        }
+        Some(file)
     }
 
-    fn read_crc_line(&mut self) -> Option<u32> {
+    fn read_crc_line(file: &mut File) -> Option<u32> {
         let mut s = [0u8; 9];
-        self.file.read_exact(&mut s).ok()?;
+        file.read_exact(&mut s).ok()?;
         if s[8] != b'\n' {
             return None;
         }
@@ -148,27 +157,42 @@ impl BinSplitPart {
 
     /// CRC-32 over the data and the accumulated CRC line.
     pub fn check_part_crc(&mut self) -> bool {
-        let Some(d) = self.read_data(self.bytes_in_part as usize + 9) else {
-            return false;
-        };
-        let c = !crc::crc32_update(&d, 0xFFFF_FFFF);
-        self.read_crc_line() == Some(c)
+        let mut c = 0xFFFF_FFFF;
+        let file = self.stream(self.bytes_in_part as u64 + 9, |d| {
+            c = crc::crc32_update(d, c);
+            Ok(())
+        });
+        file.is_some_and(|mut f| Self::read_crc_line(&mut f) == Some(!c))
+    }
+
+    /// The CRC over all parts, `acc` after the parts before, continued with this part's
+    /// data: `None` if that is not what the accumulated CRC line of the part says.
+    pub fn accumulated_crc(&self, acc: u32) -> Option<u32> {
+        let mut acc = acc;
+        let mut file = self.stream(self.bytes_in_part as u64, |d| {
+            acc = crc::crc32_update(d, acc);
+            Ok(())
+        })?;
+        (Self::read_crc_line(&mut file) == Some(!acc)).then_some(acc)
     }
 
     /// Continues the CRC over all parts with this part's data and compares
     /// it with the accumulated CRC line.
     pub fn check_accumulated_crc(&mut self, acc: &mut u32) -> bool {
-        let Some(d) = self.read_data(self.bytes_in_part as usize) else {
-            return false;
-        };
-        *acc = crc::crc32_update(&d, *acc);
-        self.read_crc_line() == Some(!*acc)
+        match self.accumulated_crc(*acc) {
+            Some(a) => {
+                *acc = a;
+                true
+            }
+            None => false,
+        }
     }
 
-    /// The data of the part.
-    pub fn data(&mut self) -> std::io::Result<Vec<u8>> {
-        self.read_data(self.bytes_in_part as usize)
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "part too short"))
+    /// Writes the data of the part to `to`.
+    pub fn copy_data(&self, to: &mut dyn Write) -> std::io::Result<()> {
+        self.stream(self.bytes_in_part as u64, |d| to.write_all(d))
+            .map(|_| ())
+            .ok_or_else(|| std::io::Error::other("part not copied"))
     }
 
     /// Same set as `other`: count, sizes, name and date match.

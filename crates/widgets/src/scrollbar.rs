@@ -343,9 +343,35 @@ fn coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, py: i32) 
 /// A capsule (round ends) in physical pixels relative to the origin, anti-aliased.
 fn capsule_px(bmp: &mut Bitmap, r: Rect, c: Rgb) {
     let rad = r.w.min(r.h) as f32 / 2.0;
+    // only the round ends are sampled: the straight part between them is covered wholly
+    let cap = rad.ceil() as i32;
+    let (long, across) = (r.w.max(r.h), r.w.min(r.h));
+    if across <= 0 || long <= 2 * cap {
+        return capsule_part(bmp, r, rad, r, c);
+    }
+    let (first, straight, last) = if r.h >= r.w {
+        (
+            Rect::new(r.x, r.y, r.w, cap),
+            Rect::new(r.x, r.y + cap, r.w, r.h - 2 * cap),
+            Rect::new(r.x, r.bottom() - cap, r.w, cap),
+        )
+    } else {
+        (
+            Rect::new(r.x, r.y, cap, r.h),
+            Rect::new(r.x + cap, r.y, r.w - 2 * cap, r.h),
+            Rect::new(r.right() - cap, r.y, cap, r.h),
+        )
+    };
+    capsule_part(bmp, r, rad, first, c);
+    bmp.fill_rect_px(straight, c);
+    capsule_part(bmp, r, rad, last, c);
+}
+
+/// The pixels of `part` of the capsule `r`, each mixed in by its coverage.
+fn capsule_part(bmp: &mut Bitmap, r: Rect, rad: f32, part: Rect, c: Rgb) {
     let edges = (r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32);
-    for py in r.y..r.bottom() {
-        for px in r.x..r.right() {
+    for py in part.y..part.bottom() {
+        for px in part.x..part.right() {
             let a = coverage(edges, rad, px, py);
             if a > 0.0
                 && let Some(bg) = bmp.get_px(px, py)
@@ -503,6 +529,20 @@ mod tests {
         assert_eq!(mul_div(-1, 3, 2), -2);
         assert_eq!(mul_div(10, 10, 3), 33);
         assert_eq!(mul_div(5, 5, 0), 0);
+    }
+
+    #[test]
+    fn capsule_is_the_sampled_one_at_every_size() {
+        let c = Rgb::hex(0x336699);
+        for (w, h) in [(6, 40), (40, 6), (5, 17), (17, 5), (4, 4), (7, 8), (8, 7), (1, 9), (3, 6)] {
+            let r = Rect::new(3, 2, w, h);
+            let mut fast = Bitmap::new(50, 50, Rgb::hex(0xF0F0F0));
+            capsule_px(&mut fast, r, c);
+            // every pixel sampled
+            let mut slow = Bitmap::new(50, 50, Rgb::hex(0xF0F0F0));
+            capsule_part(&mut slow, r, w.min(h) as f32 / 2.0, r, c);
+            assert!(fast.pixels() == slow.pixels(), "{w} x {h}");
+        }
     }
 
     #[test]

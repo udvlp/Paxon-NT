@@ -374,7 +374,9 @@ pub enum PrepareError {
 impl std::fmt::Display for PrepareError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PrepareError::TooLarge => write!(f, "Datei zu groß"),
+            PrepareError::TooLarge => {
+                f.write_str(i18n::tr!(i18n::send_file_prepare::FILE_TOO_LARGE))
+            }
             PrepareError::Part(n, e) => {
                 f.write_str(&i18n::tr!(i18n::send_file_prepare::PART_FILE_ERROR, n, e.to_string()))
             }
@@ -456,7 +458,7 @@ impl Preprocessor {
                 if n as u64 != expected {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::UnexpectedEof,
-                        "Lesefehler",
+                        i18n::tr!(i18n::send_file_prepare::READ_ERROR),
                     ));
                 }
                 let mut crc: u32 = 0xFFFF_FFFF;

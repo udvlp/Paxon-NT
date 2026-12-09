@@ -25,6 +25,12 @@ pub trait Measure {
     fn leading(&self) -> (i32, i32) {
         (0, 0)
     }
+
+    /// What tells this measure from every other one that measures differently, for a
+    /// [`LayoutCache`]; `None`: its layouts are not kept.
+    fn cache_key(&self) -> Option<(usize, u32)> {
+        None
+    }
 }
 
 impl Measure for Face {
@@ -38,6 +44,14 @@ impl Measure for Face {
 
     fn leading(&self) -> (i32, i32) {
         Face::leading(self)
+    }
+
+    /// The font itself: `Fonts` keeps every font it made, so no other one comes to its place.
+    fn cache_key(&self) -> Option<(usize, u32)> {
+        Some(match self {
+            Face::Outline(f, _) => (std::rc::Rc::as_ptr(f) as usize, 0),
+            Face::Bitmap(f, s, _) => (std::rc::Rc::as_ptr(f) as usize, *s),
+        })
     }
 }
 
@@ -70,6 +84,9 @@ pub struct Options {
     pub auto_select: bool,
     /// Only digits can be typed (`ES_NUMBER`); pasted text is not checked.
     pub numbers_only: bool,
+    /// Changes can be undone; without it no copy of the text is kept at a change (the input
+    /// line, whose text grows all session long and which offers no undo).
+    pub undo: bool,
 }
 
 impl Default for Options {
@@ -91,6 +108,7 @@ impl Options {
             hide_selection: true,
             auto_select: true,
             numbers_only: false,
+            undo: true,
         }
     }
 
@@ -111,6 +129,7 @@ impl Options {
             hide_selection: e.hide_selection,
             auto_select: e.auto_select,
             numbers_only: e.numbers_only,
+            undo: true,
         }
     }
 
@@ -217,6 +236,9 @@ pub struct EditState {
     /// undo step.
     merge: Option<(Group, usize)>,
     drag: Option<Drag>,
+    /// The caret position this holds is shown at the end of a line wrapped inside a word, not
+    /// at the start of the next line, which is the same position (`EF_AFTER_WRAP`).
+    eol: Option<usize>,
     /// An IME composition in progress, shown at the caret but not part of the text.
     pub preedit: Option<Preedit>,
 }
@@ -264,6 +286,13 @@ impl EditState {
     pub fn select_all(&mut self, text: &str) {
         self.anchor = 0;
         self.caret = text.chars().count();
+        self.eol = None;
+    }
+
+    /// Whether the caret belongs to the end of the line before it: after End or a click
+    /// behind the last char of a line that is wrapped inside a word.
+    pub fn caret_after_wrap(&self) -> bool {
+        self.eol == Some(self.caret)
     }
 
     /// The program set the text (`WM_SETTEXT`): caret to the start, no undo.
@@ -297,6 +326,58 @@ pub struct Line {
     pub hard: bool,
 }
 
+/// The layouts of one text, kept between the inputs and the painting: laying out is work for
+/// the whole text, and one input asks for the layout several times (the control's geometry,
+/// the edit itself, scrolling the caret into view, painting).
+///
+/// It belongs to one text and one set of options. Whoever changes either calls `clear`;
+/// `Editor` does at every change it makes. Measure and wrap width are compared, so two layouts
+/// (with and without a scroll bar) stay side by side.
+#[derive(Debug, Clone, Default)]
+pub struct LayoutCache {
+    slots: std::cell::RefCell<Vec<(LayoutKey, std::rc::Rc<Layout>)>>,
+}
+
+/// Measure (`Measure::cache_key`), its line height, the wrap width.
+type LayoutKey = ((usize, u32), i32, Option<i32>);
+
+impl LayoutCache {
+    /// The text or the options changed.
+    pub fn clear(&self) {
+        self.slots.borrow_mut().clear();
+    }
+
+    /// The layout of `text` (see [`Layout::new`]), kept if the measure can be told apart.
+    pub fn layout(
+        &self,
+        text: &str,
+        opts: &Options,
+        m: &dyn Measure,
+        wrap: Option<i32>,
+    ) -> std::rc::Rc<Layout> {
+        let Some(measure) = m.cache_key() else {
+            return std::rc::Rc::new(Layout::new(text, opts, m, wrap));
+        };
+        let key = (measure, m.line_height(), wrap);
+        let mut slots = self.slots.borrow_mut();
+        if let Some((_, lay)) = slots.iter().find(|(k, _)| *k == key) {
+            return lay.clone();
+        }
+        let lay = std::rc::Rc::new(Layout::new(text, opts, m, wrap));
+        if slots.len() >= 2 {
+            slots.remove(0);
+        }
+        slots.push((key, lay.clone()));
+        lay
+    }
+}
+
+// Counts the layouts made in this thread (tests of how often a control lays out its text).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LAYOUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The text laid out in lines, with the char widths (of the masked text for passwords).
 #[derive(Debug, Clone)]
 pub struct Layout {
@@ -312,6 +393,8 @@ pub struct Layout {
 impl Layout {
     /// Lays out `text`; `wrap` is the width to wrap at.
     pub fn new(text: &str, opts: &Options, m: &dyn Measure, wrap: Option<i32>) -> Layout {
+        #[cfg(test)]
+        LAYOUTS.with(|n| n.set(n.get() + 1));
         let chars: Vec<char> = match opts.password {
             Some(p) => text.chars().map(|_| p).collect(),
             None => text.chars().collect(),
@@ -398,10 +481,31 @@ impl Layout {
     }
 
     /// The last caret position in a line: before the trailing space of a wrapped line, whose
-    /// end is the start of the next line.
+    /// end is the start of the next line; behind the last char of a line wrapped inside a
+    /// word (see [`Layout::wraps_at`]).
     pub fn line_end(&self, line: usize) -> usize {
         let l = self.lines[line];
-        if l.hard || l.end == l.start { l.end } else { l.end - 1 }
+        if l.hard || l.end == l.start || self.chars[l.end - 1] != ' ' { l.end } else { l.end - 1 }
+    }
+
+    /// Whether `pos` is the end of `line` where it is wrapped inside a word: the same position
+    /// is the start of the next line, and the caret needs to know which of the two it is at.
+    pub fn wraps_at(&self, line: usize, pos: usize) -> bool {
+        let l = self.lines[line];
+        !l.hard && pos == l.end && l.end > l.start && self.chars[l.end - 1] != ' '
+    }
+
+    /// The line the caret at `i` is shown in; `after_wrap`: at the end of the line before, if
+    /// that is wrapped inside a word ([`EditState::caret_after_wrap`]).
+    pub fn caret_line(&self, i: usize, after_wrap: bool) -> usize {
+        let line = self.line_of(i);
+        if after_wrap && line > 0 && self.wraps_at(line - 1, i) { line - 1 } else { line }
+    }
+
+    /// The x of the caret at `i` relative to the start of its line ([`Layout::caret_line`]).
+    pub fn caret_x(&self, i: usize, after_wrap: bool) -> i32 {
+        let l = self.lines[self.caret_line(i, after_wrap)];
+        self.widths[l.start..i.min(l.end)].iter().sum()
     }
 
     /// The char boundary in `line` nearest to `x` (relative to the line start).
@@ -503,11 +607,24 @@ pub struct Editor<'a> {
     pub measure: &'a dyn Measure,
     /// The edit area as `theme::edit` returns it, in the coordinates of the mouse positions.
     pub area: Rect,
+    /// Where the layouts of `text` are kept between inputs, if the control keeps them.
+    pub cache: Option<&'a LayoutCache>,
 }
 
 impl Editor<'_> {
-    pub fn layout(&self) -> Layout {
-        Layout::new(self.text, self.opts, self.measure, wrap_width(self.area, self.opts))
+    pub fn layout(&self) -> std::rc::Rc<Layout> {
+        let wrap = wrap_width(self.area, self.opts);
+        match self.cache {
+            Some(c) => c.layout(self.text, self.opts, self.measure, wrap),
+            None => std::rc::Rc::new(Layout::new(self.text, self.opts, self.measure, wrap)),
+        }
+    }
+
+    /// The text changed: its layouts are no longer the kept ones.
+    fn text_changed(&self) {
+        if let Some(c) = self.cache {
+            c.clear();
+        }
     }
 
     fn frame(&self) -> Frame {
@@ -534,7 +651,7 @@ impl Editor<'_> {
         let caret = self.state.caret;
         let (shift, ctrl, alt) = (mods.shift, mods.ctrl && !mods.alt, mods.alt && !mods.ctrl);
         let multi = self.opts.multiline;
-        let line = lay.line_of(caret);
+        let line = lay.caret_line(caret, self.state.caret_after_wrap());
         match key {
             Key::Left | Key::Up if key == Key::Left || !multi => {
                 let to = if ctrl {
@@ -559,8 +676,10 @@ impl Editor<'_> {
             Key::Home => {
                 self.move_to(&lay, if ctrl || !multi { 0 } else { lay.lines[line].start }, shift)
             }
+            Key::End if ctrl || !multi => self.move_to(&lay, n, shift),
             Key::End => {
-                self.move_to(&lay, if ctrl || !multi { n } else { lay.line_end(line) }, shift)
+                let to = lay.line_end(line);
+                self.move_with(&lay, to, lay.wraps_at(line, to), shift)
             }
             Key::Up => self.vertical(&lay, -1, false, shift),
             Key::Down => self.vertical(&lay, 1, false, shift),
@@ -628,17 +747,18 @@ impl Editor<'_> {
     /// The char boundary a click at (`x`, `y`) would put the caret on.
     pub fn position_at(&self, x: i32, y: i32) -> usize {
         let lay = self.layout();
-        self.hit(&lay, x, y).min(self.text.chars().count())
+        self.hit(&lay, x, y).0.min(self.text.chars().count())
     }
 
     /// Left button pressed at (`x`, `y`); `clicks` = 2 for a double click.
     pub fn mouse_down(&mut self, x: i32, y: i32, shift: bool, clicks: u32) -> Response {
         self.clamp();
         let lay = self.layout();
-        let pos = self.hit(&lay, x, y);
+        let (pos, after_wrap) = self.hit(&lay, x, y);
         let st = &mut *self.state;
         st.merge = None;
         st.goal_x = None;
+        st.eol = (after_wrap && clicks < 2).then_some(pos);
         if clicks >= 2 {
             let (s, e) = self.word_at(pos);
             let st = &mut *self.state;
@@ -701,6 +821,7 @@ impl Editor<'_> {
         let n = self.text.chars().count();
         let st = &mut *self.state;
         (st.anchor, st.caret) = (anchor.min(n), caret.min(n));
+        st.eol = None;
         st.goal_x = None;
         st.merge = None;
         self.scroll_to_caret();
@@ -717,8 +838,10 @@ impl Editor<'_> {
     fn drag_to(&mut self, x: i32, y: i32) -> Response {
         self.clamp();
         let lay = self.layout();
-        let pos = self.hit(&lay, x, y);
-        let before = (self.state.caret, self.state.anchor, self.state.top, self.state.scroll_x);
+        let (pos, after_wrap) = self.hit(&lay, x, y);
+        let st = &*self.state;
+        let before = (st.caret, st.anchor, st.top, st.scroll_x, st.eol);
+        self.state.eol = None;
         match self.state.drag.and_then(|d| d.word) {
             Some((s, e)) => {
                 let (ws, we) = self.word_at(pos);
@@ -731,15 +854,20 @@ impl Editor<'_> {
                     (st.anchor, st.caret) = (s, e);
                 }
             }
-            None => self.state.caret = pos,
+            None => {
+                self.state.caret = pos;
+                self.state.eol = after_wrap.then_some(pos);
+            }
         }
         self.ensure_visible(&lay);
-        let after = (self.state.caret, self.state.anchor, self.state.top, self.state.scroll_x);
+        let st = &*self.state;
+        let after = (st.caret, st.anchor, st.top, st.scroll_x, st.eol);
         Response { handled: true, repaint: before != after, ..Response::default() }
     }
 
-    /// The char boundary nearest to a point.
-    fn hit(&self, lay: &Layout, x: i32, y: i32) -> usize {
+    /// The char boundary nearest to a point, and whether it is the end of a line wrapped
+    /// inside a word ([`Layout::wraps_at`]).
+    fn hit(&self, lay: &Layout, x: i32, y: i32) -> (usize, bool) {
         let f = self.frame();
         let line = if self.opts.multiline {
             let row = (y - f.y0).div_euclid(lay.line_height) as i64;
@@ -747,7 +875,8 @@ impl Editor<'_> {
         } else {
             0
         };
-        lay.hit(line, x - f.x0 + self.state.scroll_x)
+        let pos = lay.hit(line, x - f.x0 + self.state.scroll_x);
+        (pos, lay.wraps_at(line, pos))
     }
 
     /// Start of the word before `i` (Ctrl+Left); a line break is a word of its own.
@@ -822,8 +951,14 @@ impl Editor<'_> {
     }
 
     fn move_to(&mut self, lay: &Layout, to: usize, shift: bool) -> Response {
+        self.move_with(lay, to, false, shift)
+    }
+
+    /// Moves the caret; `after_wrap`: to the end of a line wrapped inside a word.
+    fn move_with(&mut self, lay: &Layout, to: usize, after_wrap: bool, shift: bool) -> Response {
         let st = &mut *self.state;
         st.caret = to;
+        st.eol = after_wrap.then_some(to);
         if !shift {
             st.anchor = to;
         }
@@ -837,8 +972,9 @@ impl Editor<'_> {
     fn vertical(&mut self, lay: &Layout, delta: isize, page: bool, shift: bool) -> Response {
         let rows = self.frame().rows;
         let st = &mut *self.state;
-        let line = lay.line_of(st.caret);
-        let goal = st.goal_x.unwrap_or_else(|| lay.x_of(st.caret));
+        let after_wrap = st.caret_after_wrap();
+        let line = lay.caret_line(st.caret, after_wrap);
+        let goal = st.goal_x.unwrap_or_else(|| lay.caret_x(st.caret, after_wrap));
         let last = lay.lines.len() as isize - 1;
         let target = (line as isize + delta).clamp(0, last) as usize;
         if page {
@@ -847,6 +983,7 @@ impl Editor<'_> {
         }
         if target != line {
             st.caret = lay.hit(target, goal);
+            st.eol = lay.wraps_at(target, st.caret).then_some(st.caret);
         }
         if !shift {
             st.anchor = st.caret;
@@ -861,8 +998,9 @@ impl Editor<'_> {
     fn ensure_visible(&mut self, lay: &Layout) {
         let f = self.frame();
         let st = &mut *self.state;
+        let after_wrap = st.caret_after_wrap();
         if self.opts.multiline {
-            let line = lay.line_of(st.caret);
+            let line = lay.caret_line(st.caret, after_wrap);
             if line < st.top {
                 st.top = line;
             } else if line >= st.top + f.rows {
@@ -872,7 +1010,7 @@ impl Editor<'_> {
         } else {
             st.top = 0;
         }
-        let cx = lay.x_of(st.caret);
+        let cx = lay.caret_x(st.caret, after_wrap);
         if cx < st.scroll_x {
             st.scroll_x = (cx - f.view_w / 3).max(0);
         } else if cx > st.scroll_x + f.view_w {
@@ -911,14 +1049,16 @@ impl Editor<'_> {
         let st = &mut *self.state;
         let merging =
             group.is_some() && st.merge == group.map(|g| (g, st.caret)) && st.caret == st.anchor;
-        if !merging {
+        if !merging && self.opts.undo {
             st.undo = Some(Undo { text: self.text.clone(), caret: st.caret, anchor: st.anchor });
         }
         self.text.replace_range(bs..be, &ins);
+        self.text_changed();
         let inserted = ins.chars().count();
         let st = &mut *self.state;
         st.caret = start + inserted;
         st.anchor = st.caret;
+        st.eol = None;
         st.goal_x = None;
         st.merge = group.map(|g| (g, st.caret));
         let lay = self.layout();
@@ -938,9 +1078,11 @@ impl Editor<'_> {
         }
         let Some(u) = self.state.undo.take() else { return Response::HANDLED };
         let old = std::mem::replace(self.text, u.text);
+        self.text_changed();
         let st = &mut *self.state;
         st.undo = Some(Undo { text: old.clone(), caret: st.caret, anchor: st.anchor });
         (st.caret, st.anchor) = (u.caret, u.anchor);
+        st.eol = None;
         st.merge = None;
         st.goal_x = None;
         self.clamp();
@@ -1066,16 +1208,24 @@ impl MenuCommand {
         MenuCommand::ALL.into_iter().find(|c| c.name() == name)
     }
 
-    /// The caption on a German Windows (user32's menu resource).
-    pub fn caption(self) -> &'static str {
-        match self {
-            MenuCommand::Undo => "&Rückgängig",
-            MenuCommand::Cut => "&Ausschneiden",
-            MenuCommand::Copy => "&Kopieren",
-            MenuCommand::Paste => "E&infügen",
-            MenuCommand::Delete => "&Löschen",
-            MenuCommand::SelectAll => "Alles &markieren",
-        }
+    /// The caption the program has set ([`set_menu_captions`]); without one, that of a German
+    /// Windows (user32's menu resource).
+    pub fn caption(self) -> String {
+        let set = MENU_CAPTIONS.with(|c| {
+            let c = c.borrow();
+            c.iter().find(|(cmd, _)| *cmd == self).map(|(_, caption)| caption.clone())
+        });
+        set.unwrap_or_else(|| {
+            match self {
+                MenuCommand::Undo => "&Rückgängig",
+                MenuCommand::Cut => "&Ausschneiden",
+                MenuCommand::Copy => "&Kopieren",
+                MenuCommand::Paste => "E&infügen",
+                MenuCommand::Delete => "&Löschen",
+                MenuCommand::SelectAll => "Alles &markieren",
+            }
+            .to_string()
+        })
     }
 
     /// Whether the entry is enabled for this text and state; `can_paste`: the clipboard holds
@@ -1094,6 +1244,24 @@ impl MenuCommand {
     }
 }
 
+thread_local! {
+    static MENU_CAPTIONS: std::cell::RefCell<Vec<(MenuCommand, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Sets the captions of the edit context menu (with `&` before the access key), as the
+/// program has them in its language; a command without one keeps its caption. Like the
+/// image lists (`images::set_list`) they belong to the thread of the windows.
+pub fn set_menu_captions(captions: &[(MenuCommand, &str)]) {
+    MENU_CAPTIONS.with(|c| {
+        let mut c = c.borrow_mut();
+        for &(cmd, caption) in captions {
+            c.retain(|(have, _)| *have != cmd);
+            c.push((cmd, caption.to_string()));
+        }
+    });
+}
+
 /// The edit context menu for `menu::MenuState::popup_object`: Undo, separator, Cut, Copy,
 /// Paste, Delete, separator, Select All.
 pub fn context_menu(
@@ -1105,7 +1273,7 @@ pub fn context_menu(
     use crate::widget::{MenuItem, PopupMenu};
     let item = |c: MenuCommand| MenuItem {
         name: c.name().to_string(),
-        caption: c.caption().to_string(),
+        caption: c.caption(),
         enabled: c.enabled(text, st, opts, can_paste),
         ..MenuItem::default()
     };
@@ -1160,7 +1328,8 @@ pub fn paint(
         st2.preedit = None;
         st2.caret = caret + pre.cursor.unwrap_or(n).min(n);
         st2.anchor = st2.caret;
-        Editor { text: &mut shown, state: &mut st2, opts, measure: face, area }.scroll_to_caret();
+        Editor { text: &mut shown, state: &mut st2, opts, measure: face, area, cache: None }
+            .scroll_to_caret();
         let lay = Layout::new(&shown, opts, face, wrap_width(area, opts));
         let look = Look { caret_visible: look.caret_visible && pre.cursor.is_some(), ..look };
         paint_layout(bmp, face, area, &lay, &st2, opts, look);
@@ -1208,9 +1377,17 @@ pub fn caret_rect(text: &str, st: &EditState, opts: &Options, m: &dyn Measure, a
     let lh = lay.line_height;
     let f = frame(area, opts, lh);
     let caret = st.caret.min(lay.len());
+    let after_wrap = st.caret_after_wrap();
     let top = if opts.multiline { st.top.min(lay.lines.len() - 1) } else { 0 };
-    let row = lay.line_of(caret) as i32 - top as i32;
-    Rect::new(f.x0 - st.scroll_x + lay.x_of(caret), f.y0 + row * lh, 1, lh)
+    let row = lay.caret_line(caret, after_wrap) as i32 - top as i32;
+    let x = f.x0 - shown_scroll_x(st, &lay, &f) + lay.caret_x(caret, after_wrap);
+    Rect::new(x, f.y0 + row * lh, 1, lh)
+}
+
+/// `scroll_x` kept within the text: a text set by the program may be shorter than the one the
+/// position was for.
+fn shown_scroll_x(st: &EditState, lay: &Layout, f: &Frame) -> i32 {
+    st.scroll_x.min(lay.max_width - f.view_w).max(0)
 }
 
 /// `paint` with a layout already made.
@@ -1229,7 +1406,7 @@ pub fn paint_layout(
     let show_sel = sa != sb && (look.focused || !opts.hide_selection);
     let top = if opts.multiline { st.top.min(lay.lines.len() - 1) } else { 0 };
     // Positions relative to the clip rectangle.
-    let x = f.x0 - f.clip.x - st.scroll_x;
+    let x = f.x0 - f.clip.x - shown_scroll_x(st, lay, &f);
     let y0 = f.y0 - f.clip.y;
     bmp.with_clip(f.clip, |b| {
         for (row, li) in (top..lay.lines.len()).enumerate() {
@@ -1250,13 +1427,12 @@ pub fn paint_layout(
             }
         }
         if look.focused && look.caret_visible {
-            let li = lay.line_of(st.caret.min(lay.len()));
+            let (caret, after_wrap) = (st.caret.min(lay.len()), st.caret_after_wrap());
+            let li = lay.caret_line(caret, after_wrap);
             if li >= top {
                 let y = y0 + (li - top) as i32 * lh;
-                b.fill_rect(
-                    Rect::new(x + lay.x_of(st.caret.min(lay.len())), y, 1, lh),
-                    color::WINDOW_TEXT,
-                );
+                let cx = x + lay.caret_x(caret, after_wrap);
+                b.fill_rect(Rect::new(cx, y, 1, lh), color::WINDOW_TEXT);
             }
         }
     });

@@ -1,6 +1,12 @@
 //! Remote commands of one connection: the commands
 //! of `services::remote` with the connection, the station database, the texts, the remote
 //! folder and the sounds behind their [`RemoteContext`].
+//!
+//! The commands run in the core thread and read folders and files. The station database and
+//! the settings of [`Shared`], which the thread of the windows uses too, are not locked
+//! meanwhile: the settings are copied for a command, the database is locked for each
+//! question on its own ([`SharedStations`]). Where both are locked, the database comes first
+//! (as in `Shared::play`).
 
 use std::sync::Arc;
 
@@ -33,9 +39,7 @@ impl Stations for DbStations<'_> {
     }
 
     fn set_name(&mut self, call: &str, name: &str) {
-        if let Some(e) = self.0.get_mut(call) {
-            e.name = name.to_string();
-        }
+        self.0.update(call, |e| e.name = name.to_string());
     }
 
     fn add(&mut self, call: &str) -> bool {
@@ -53,8 +57,55 @@ impl Stations for DbStations<'_> {
     }
 }
 
+/// The station database behind [`Stations`], for the texts and the ring sound.
+pub trait Database: Stations {
+    fn read<R>(&self, f: impl FnOnce(&StationDatabase) -> R) -> R;
+}
+
+impl Database for DbStations<'_> {
+    fn read<R>(&self, f: impl FnOnce(&StationDatabase) -> R) -> R {
+        f(self.0)
+    }
+}
+
+/// The station database of the program as the remote commands see it: locked for each
+/// question only, not while a command reads folders or files.
+pub struct SharedStations<'a>(pub &'a Shared);
+
+impl Stations for SharedStations<'_> {
+    fn exists(&self, call: &str) -> bool {
+        DbStations(&mut self.0.db()).exists(call)
+    }
+
+    fn remote_command(&self, call: &str, command: &str) -> Option<bool> {
+        DbStations(&mut self.0.db()).remote_command(call, command)
+    }
+
+    fn name(&self, call: &str) -> String {
+        DbStations(&mut self.0.db()).name(call)
+    }
+
+    fn set_name(&mut self, call: &str, name: &str) {
+        DbStations(&mut self.0.db()).set_name(call, name);
+    }
+
+    fn add(&mut self, call: &str) -> bool {
+        DbStations(&mut self.0.db()).add(call)
+    }
+
+    fn sysop_password(&self, call: &str, my_call: &str) -> String {
+        DbStations(&mut self.0.db()).sysop_password(call, my_call)
+    }
+}
+
+impl Database for SharedStations<'_> {
+    fn read<R>(&self, f: impl FnOnce(&StationDatabase) -> R) -> R {
+        f(&self.0.db())
+    }
+}
+
 /// One call of the remote commands: the connection and the program as they are now.
-pub struct Context<'a> {
+pub struct Context<'a, S = DbStations<'a>> {
     pub info: &'a ConnectionInfo,
     pub queued: usize,
     /// Files in the send queue of the connection (the user's and those of `//read`).
@@ -63,14 +114,14 @@ pub struct Context<'a> {
     pub tick_ms: u32,
     pub texts: &'a config::Texts,
     pub settings: &'a RemoteCommandSettings,
-    pub stations: DbStations<'a>,
+    pub stations: S,
     pub fs: DirFs,
     pub connections: Vec<ConnectionLine>,
     /// Plays the ring sound with the database at hand; false if none is set up.
     pub ring: &'a mut dyn FnMut(&StationDatabase) -> bool,
 }
 
-impl RemoteContext for Context<'_> {
+impl<S: Database> RemoteContext for Context<'_, S> {
     fn call(&self) -> String {
         self.info.call.clone()
     }
@@ -104,7 +155,7 @@ impl RemoteContext for Context<'_> {
             TextItem::Info => text_kind::INFO,
             TextItem::News => text_kind::NEWS,
         };
-        station_text(self.stations.0, self.texts, kind, Some(&self.info.call))
+        self.stations.read(|db| station_text(db, self.texts, kind, Some(&self.info.call)))
     }
 
     fn connections(&self) -> Vec<ConnectionLine> {
@@ -112,7 +163,8 @@ impl RemoteContext for Context<'_> {
     }
 
     fn ring(&mut self) -> bool {
-        (self.ring)(self.stations.0)
+        let ring = &mut *self.ring;
+        self.stations.read(|db| ring(db))
     }
 
     fn settings(&self) -> &RemoteCommandSettings {
@@ -182,9 +234,9 @@ impl RemoteSession {
             }
         } else {
             let shared = self.shared.clone();
-            let mut db = shared.db();
-            let settings = shared.settings();
-            let connections = shared.connections.lock().map(|c| c.lines()).unwrap_or_default();
+            // nothing of `Shared` stays locked while the command runs (see the module)
+            let settings = shared.settings().clone();
+            let connections = shared.connections.lock().unwrap_or_else(|e| e.into_inner()).lines();
             let call = info.call.clone();
             let mut ring = |db: &StationDatabase| {
                 let src =
@@ -199,7 +251,7 @@ impl RemoteSession {
                 tick_ms: shared.tick_ms(),
                 texts: &settings.texts,
                 settings: &settings.remote,
-                stations: DbStations(&mut db),
+                stations: SharedStations(&shared),
                 fs: DirFs::new(settings.folders.remote.clone()),
                 connections,
                 ring: &mut ring,
@@ -280,4 +332,60 @@ impl CoreRemote for RemoteSession {
 /// Whether the other station takes Paxon's status texts (a terminal, or not known yet).
 pub fn is_terminal(t: StationType) -> bool {
     matches!(t, StationType::Unknown | StationType::Terminal)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ext::{ExtSettings, Folders};
+
+    /// A command reads folders and files while the thread of the windows uses the station
+    /// database and the settings.
+    #[test]
+    fn nothing_stays_locked_while_a_command_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = config::Config::default();
+        let folders = Folders::new(&config.files, Some(dir.path()));
+        let sounds =
+            services::sounds::Sounds::with_backend(Box::new(services::sounds::NullBackend));
+        let shared =
+            Shared::new(StationDatabase::new(), ExtSettings::new(&config, folders), sounds);
+        let settings = shared.settings().clone();
+        let info = ConnectionInfo {
+            call: "DL1ABC".into(),
+            my_call: "DG1FAZ".into(),
+            ..ConnectionInfo::default()
+        };
+        let mut rang = false;
+        let mut ring = |_: &StationDatabase| {
+            // the database is at hand for the sound of the station; the settings are free
+            assert!(shared.settings.try_lock().is_ok());
+            rang = true;
+            true
+        };
+        let mut cx = Context {
+            info: &info,
+            queued: 0,
+            queued_files: 0,
+            bin_mode: BinMode::Unknown,
+            tick_ms: 0,
+            texts: &settings.texts,
+            settings: &settings.remote,
+            stations: SharedStations(&shared),
+            fs: DirFs::new(dir.path()),
+            connections: Vec::new(),
+            ring: &mut ring,
+        };
+        assert!(shared.db.try_lock().is_ok() && shared.settings.try_lock().is_ok());
+        // what the commands ask and change reaches the database of the program
+        assert!(!cx.stations().exists("DL1ABC"));
+        assert!(cx.stations_mut().add("DL1ABC"));
+        cx.stations_mut().set_name("DL1ABC", "Hans");
+        assert_eq!(cx.stations().name("DL1ABC"), "Hans");
+        assert!(cx.ring());
+        let _ = cx.text(TextItem::Info);
+        assert!(shared.db.try_lock().is_ok() && shared.settings.try_lock().is_ok());
+        assert!(rang);
+        assert_eq!(shared.db().get("DL1ABC").map(|e| e.name.clone()), Some("Hans".to_string()));
+    }
 }

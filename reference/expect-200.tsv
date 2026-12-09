@@ -1,0 +1,53 @@
+# Differences between the forms as drawn and the reference images of this folder's scale,
+# recorded with Microsoft's Tahoma (another Tahoma gives other counts).
+# Compared by: paxon --check <reference dir> [--scale 2] --baseline <this file>
+# Rewritten with --bless added. No count may rise.
+# name	differing	strong	size_ok
+add_device	2912	2651	ok
+axudp_device	16382	11869	ok
+callsign	10220	6166	ok
+command	3582	2748	ok
+connect	9930	7627	ok
+device_status	3236	3004	ok
+devices	8676	6908	ok
+display	19222	12623	ok
+extended	31287	28932	ok
+files	1806	1446	ok
+flexnet_device	8050	4681	ok
+general	15847	13007	ok
+hostmode_device	11662	6411	ok
+info	10864	10372	ok
+languages	9389	8463	ok
+languages_restart	16563	15250	ok
+languages_version	18849	17106	ok
+main	19628	15433	ok
+main-menu	26779	19342	ok
+message_box	172	133	ok
+monitor	15587	13819	ok
+overwrite_append	2853	2350	ok
+remote_commands	4731	4494	ok
+remote_settings	11324	8826	ok
+send_file	35337	15869	ok
+send_file_parts	2950	2652	ok
+send_file_templates	8841	6108	ok
+settings	11661	6860	ok
+settings-0	27398	19788	ok
+settings-1	20395	13961	ok
+settings-2	13403	8357	ok
+settings-3	30832	19523	ok
+settings-4	27126	20619	ok
+settings-5	30334	16113	ok
+settings-6	29102	15935	ok
+settings-7	29573	16179	ok
+settings-8	50541	36211	ok
+sound_settings	11736	9177	ok
+sounds	10012	7373	ok
+splash	1221	1221	ok
+station_edit	1907	1596	ok
+station_password	5304	4353	ok
+station_progress	2184	2048	ok
+stations	20677	14526	ok
+text_settings	11551	8985	ok
+texts	3615	3008	ok
+tnc_device	19403	14331	ok
+unhandled_exception	29172	25025	ok

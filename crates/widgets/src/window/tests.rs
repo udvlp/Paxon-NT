@@ -16,7 +16,7 @@ use super::input::{
     at_path, char_of, has_caret, hit_test, named_key, printable, text_allowed, text_cursor_at,
 };
 use super::paint::blit;
-use super::placement::{onto_monitor, place, share_of, window_buttons};
+use super::placement::{onto_monitor, place, saved_scale, share_of, window_buttons};
 
 fn form(fonts: &crate::Fonts) -> crate::Control {
     use crate::form::Anchors;
@@ -204,6 +204,39 @@ fn modal_dialogs_block_the_forms_open_before() {
     cx.close(d, DialogResult::Ok);
     assert_eq!(forms.blocker(main), Some(d)); // until the host carries out the close
     assert_eq!(forms.closing.front(), Some(&(d, DialogResult::Ok)));
+}
+
+#[test]
+fn stored_position_returns_to_its_monitor_of_another_scale() {
+    // the primary monitor at 100 %, right of it one at 200 %
+    let monitors = [(Rect::new(0, 0, 1920, 1080), 1), (Rect::new(1920, 0, 3840, 2160), 2)];
+    let all = [monitors[0].0, monitors[1].0];
+    let restore = |x: i32, y: i32, scale: i32| {
+        let s = saved_scale(x, y, scale, &monitors);
+        let (px, py) = place(Placement::Saved { x, y }, (400, 300), s, None, None, None).unwrap();
+        onto_monitor(Rect::new(px, py, 400, 300), &all)
+    };
+    // closed at the physical position 5000, 400 on the second monitor: stored as 2500, 200.
+    // The new window is made on the primary monitor; with its scale the window would go to
+    // 2500, 200, left of where it was
+    let saved = Placement::Saved { x: 2500, y: 200 };
+    assert_eq!(place(saved, (400, 300), 1, None, None, None), Some((2500, 200)));
+    assert_eq!(restore(2500, 200, 1), (5000, 400));
+    // a position only the primary monitor holds stays, whichever monitor the window is made on
+    assert_eq!(restore(100, 50, 1), (100, 50));
+    assert_eq!(restore(100, 50, 2), (100, 50));
+    // a position both monitors could hold keeps the scale of the new window (the stored
+    // position does not say which monitor it was on)
+    assert_eq!(restore(1000, 500, 1), (1000, 500));
+    assert_eq!(restore(1000, 500, 2), (2000, 1000));
+    // on no monitor at any scale: as before
+    assert_eq!(saved_scale(-5000, 0, 2, &monitors), 2);
+    assert_eq!(saved_scale(10, 10, 2, &[]), 2);
+    // the other way round: the primary monitor at 200 %, one at 100 % right of it; a window
+    // stored there at 4000, 100 would go to 8000, 200 and be pushed to the monitor's edge
+    let monitors = [(Rect::new(0, 0, 3840, 2160), 2), (Rect::new(3840, 0, 1920, 1080), 1)];
+    assert_eq!(saved_scale(4000, 100, 2, &monitors), 1);
+    assert_eq!(saved_scale(200, 150, 2, &monitors), 2);
 }
 
 #[test]

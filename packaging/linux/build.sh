@@ -59,9 +59,9 @@ stage="$stages/$name"
 
 if [ $build = 1 ]; then
     if [ $audio = 1 ]; then
-        cargo build --release -p paxon --features services/audio --manifest-path "$root/Cargo.toml"
+        cargo build --release --locked -p paxon --features services/audio --manifest-path "$root/Cargo.toml"
     else
-        cargo build --release -p paxon --manifest-path "$root/Cargo.toml"
+        cargo build --release --locked -p paxon --manifest-path "$root/Cargo.toml"
     fi
 fi
 exe="${CARGO_TARGET_DIR:-$root/target}/release/paxon"

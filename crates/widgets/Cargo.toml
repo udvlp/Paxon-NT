@@ -5,6 +5,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [dependencies]
 arboard = { version = "3.7", default-features = false }
@@ -19,3 +21,6 @@ jpeg-decoder = { version = "0.3.2", default-features = false }
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # dialogs transient for their owner on X11 (window/host.rs); libX11 is loaded at run time
 x11-dl.workspace = true
+
+[lints]
+workspace = true

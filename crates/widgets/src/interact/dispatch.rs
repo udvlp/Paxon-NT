@@ -53,8 +53,9 @@ pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<E
     let b = node_mut(root, &b).expect("buddy path");
     let Kind::Edit(e) = &mut b.kind else { return Vec::new() };
     let cur = e.text.trim().parse::<i64>().unwrap_or(pos);
-    let step = if up == (min <= max) { inc } else { -inc };
-    let new = (cur + step).clamp(lo, hi);
+    // the number in the buddy is the user's: any i64
+    let new = if up == (min <= max) { cur.saturating_add(inc) } else { cur.saturating_sub(inc) };
+    let new = new.clamp(lo, hi);
     let new_text = new.to_string();
     if new_text == e.text {
         return Vec::new();
@@ -136,6 +137,7 @@ pub(super) fn edit_input(
         opts: &opts,
         measure: &face,
         area,
+        cache: None,
     });
     if !r.handled {
         return None;
@@ -328,6 +330,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
                 opts: &opts,
                 measure: &face,
                 area,
+                cache: None,
             }
             .wheel(lines)
         }
@@ -335,10 +338,8 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         Kind::ListView(lv) => {
             lists::listview_wheel(lv, &mut c.ui, &c.list, r, &face, lines).repaint
         }
-        // a notch is 3 lines
         Kind::ComboBox(cb) => {
-            lists::combo_wheel(cb, &mut c.ui, &mut c.list, &face, lines / lists::WHEEL_LINES)
-                .repaint
+            lists::combo_wheel_lines(cb, &mut c.ui, &mut c.list, &face, lines).repaint
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);

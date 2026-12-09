@@ -296,6 +296,51 @@ fn station_database_next_to_the_settings() {
     assert!(open_station_database(Some(blocked.path()), None).is_err());
 }
 
+/// A database written by a newer version is not opened and stays as it is; the message says
+/// so in the language of the program.
+#[test]
+fn station_database_of_a_newer_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    let text = r#"{"format":"paxon-stations","version":7,"stations":[]}"#;
+    std::fs::write(&native, text).unwrap();
+    let e = open_station_database(Some(dir.path()), None).unwrap_err();
+    let message = e.message();
+    assert!(message.contains("neueren Version"), "{message}");
+    assert!(message.contains(&native.display().to_string()), "{message}");
+    assert!(message.contains("Dateiversion 7"), "{message}");
+    assert_eq!(std::fs::read_to_string(&native).unwrap(), text);
+    // any other error: the general message with the error
+    let blocked = tempfile::tempdir().unwrap();
+    std::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
+    let e = open_station_database(Some(blocked.path()), None).unwrap_err();
+    assert!(e.message().starts_with("Fehler beim Öffnen der Datenbank. ("), "{}", e.message());
+}
+
+/// Stations of the file that could not be read are named to the user.
+#[test]
+fn station_database_reports_skipped_stations() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    std::fs::write(
+        &native,
+        r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DL1ABC"},
+           {"call":"DB0XYZ","type":"Raumschiff"},{"call":7}]}"#,
+    )
+    .unwrap();
+    let (db, _, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert!(db.get("DL1ABC").is_some() && db.len() == 1);
+    assert_eq!(db.skipped_stations().len(), 2);
+    let report = report.unwrap();
+    assert!(report.starts_with("Aus der Stationsdatenbank \""), "{report}");
+    assert!(report.contains(&native.display().to_string()), "{report}");
+    assert!(report.contains("\rDB0XYZ ("), "{report}");
+    assert!(report.contains("\rNr. 3 ("), "{report}");
+    assert_eq!(skipped_report(&native, &[]), None);
+}
+
 #[test]
 fn sounds_of_the_settings() {
     let db = db();

@@ -1,16 +1,20 @@
-# Checks every push and pull request: formatting, dependencies (cargo-deny), Clippy and the tests
+# Checks every push to main and every pull request: formatting, dependencies (cargo-deny), Clippy and the tests
 # on Windows, Linux and macOS. On each system it also renders all forms with the same font files
 # (Wine's Tahoma) and checks that the images are bit-identical.
 # The packages are built by release.yml.
 name: CI
 
 on:
+  # Other branches are checked through their pull request.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # The release workflow runs these checks on the tagged commit before it publishes.
   workflow_call:
+  # Mondays 05:00 UTC, cargo-deny only: new advisories also when nothing is pushed.
+  schedule:
+    - cron: "0 5 * * 1"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,6 +29,7 @@ env:
 jobs:
   fmt:
     name: Rustfmt
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +48,8 @@ jobs:
 
   fonts:
     name: Wine's Tahoma
+    # The scheduled run is for cargo-deny alone; the jobs that need this one are skipped with it.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - run: sudo apt-get update && sudo apt-get install -y fonts-wine

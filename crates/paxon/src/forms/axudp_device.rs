@@ -120,7 +120,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::REMOTE_PORT,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(12, 108, 80, 21),
                         |c| {
                             c.tab_order = Some(1);
@@ -128,7 +132,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::LOCAL_PORT,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(198, 108, 80, 21),
                         |c| {
                             c.tab_order = Some(2);
@@ -136,7 +144,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::KEEPALIVE,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(12, 154, 80, 21),
                         |c| {
                             c.tab_order = Some(3);
@@ -232,7 +244,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::MAX_FRAME,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 12, 60, 21),
                         |c| {
                             c.tab_order = Some(0);
@@ -240,7 +256,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::RTT,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 40, 60, 21),
                         |c| {
                             c.tab_order = Some(1);
@@ -248,7 +268,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::TRIES,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 68, 60, 21),
                         |c| {
                             c.tab_order = Some(2);
@@ -256,7 +280,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::T2,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 96, 60, 21),
                         |c| {
                             c.tab_order = Some(3);
@@ -264,7 +292,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::T3,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 124, 60, 21),
                         |c| {
                             c.tab_order = Some(4);
@@ -272,7 +304,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::I_POLL,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 152, 60, 21),
                         |c| {
                             c.tab_order = Some(5);
@@ -280,7 +316,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     );
                     c.child(
                         id::MAX_LINKS,
-                        Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
+                        Kind::Edit(Edit {
+                            word_wrap: false,
+                            numbers_only: true,
+                            ..Default::default()
+                        }),
                         Rect::new(280, 180, 60, 21),
                         |c| {
                             c.tab_order = Some(6);

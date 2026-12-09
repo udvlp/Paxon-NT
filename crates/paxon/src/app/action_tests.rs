@@ -141,6 +141,19 @@ impl<'f> Rig<'f> {
         self.event(id, AppEvent::Control(Event::Click(name.into())))
     }
 
+    /// Presses the button `name` as the mouse or the keyboard does: its click, then the close
+    /// with the button's dialog result if it has one (`widgets::interact`).
+    fn press(&mut self, id: FormId, name: &str) {
+        let result = match self.root(id).find(name).map(|c| &c.kind) {
+            Some(Kind::Button(b)) => b.dialog_result,
+            _ => panic!("{name} is no button"),
+        };
+        self.click(id, name);
+        if result != DialogResult::None {
+            self.close(id, result);
+        }
+    }
+
     /// Clicks a menu item of the main window.
     fn menu(&mut self, item: &str) {
         let main = self.main;
@@ -595,16 +608,24 @@ fn send_wizard_queues_files() {
     assert!(r.h.find(send::FORM).is_none());
     // the connection's send queue as the core reports it: the running file and those waiting
     let files = vec!["a.bin.p01".to_string(), "a.bin.p02".to_string(), "a.bin.p03".to_string()];
-    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone() });
+    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone(), waiting: 2 });
     assert_eq!(r.app.queue_names(1), files);
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
     let stack = &r.root(w).find(send::QUEUE_PAGES).unwrap().kind;
     assert!(matches!(stack, Kind::Stack(s) if s.page_index == 0), "{stack:?}");
-    r.core(CoreEvent::SendQueue { channel: 1, files: Vec::new() });
+    // "Alle löschen": only while a file waits behind the one being sent
+    assert!(ui::enabled(r.root(w), send::QUEUE_DELETE));
+    r.click(w, send::QUEUE_DELETE);
+    r.core(CoreEvent::SendQueue { channel: 1, files: files[..1].to_vec(), waiting: 0 });
+    assert_eq!(ui::list_items(r.root(w), send::QUEUE), files[..1]);
+    assert!(!ui::enabled(r.root(w), send::QUEUE_DELETE));
+    r.core(CoreEvent::SendQueue { channel: 1, files: Vec::new(), waiting: 0 });
     let stack = &r.root(w).find(send::QUEUE_PAGES).unwrap().kind;
     assert!(matches!(stack, Kind::Stack(s) if s.page_index == 1), "{stack:?}");
-    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone() });
+    assert!(!ui::enabled(r.root(w), send::QUEUE_DELETE));
+    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone(), waiting: 2 });
+    assert!(ui::enabled(r.root(w), send::QUEUE_DELETE));
     r.core(CoreEvent::Channel(ChannelInfo {
         channel: 1,
         status: ConnStatus::Disconnected,
@@ -672,6 +693,182 @@ fn send_wizard_waits_for_signing() {
             assert!(r.h.find(send::FORM).is_none());
         }
     }
+}
+
+/// A settings file that could not be read is told in a message box once the main window runs.
+#[test]
+fn a_message_of_the_start_is_shown_in_a_message_box() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.app.report_at_start("Die Einstellungsdatei kann nicht gelesen werden.".into());
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    assert!(r.h.is_modal(msg));
+    assert_eq!(
+        r.root(msg).find(msg_box::MESSAGE).unwrap().caption(),
+        "Die Einstellungsdatei kann nicht gelesen werden."
+    );
+    r.close(msg, DialogResult::Ok);
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "once");
+}
+
+/// The send wizard opens without waiting for gpg; the keys come to its PGP page when gpg has
+/// answered.
+#[test]
+fn send_wizard_opens_before_gpg_has_answered() {
+    use super::sendfile_dlg::PgpKeys;
+    use std::sync::{Condvar, Mutex};
+    static GATE: Mutex<bool> = Mutex::new(false);
+    static OPENED: Condvar = Condvar::new();
+    fn slow_gpg() -> PgpKeys {
+        let mut open = GATE.lock().unwrap();
+        while !*open {
+            open = OPENED.wait(open).unwrap();
+        }
+        PgpKeys {
+            info: Some("gpg (GnuPG) 2.4".into()),
+            keys: Some(vec![
+                ("Erika <erika@example.org>".into(), "AAAA".into()),
+                ("Max <max@example.org>".into(), "BBBB".into()),
+            ]),
+        }
+    }
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.app.ui.ask_gpg = slow_gpg;
+    r.app.config.extended.pgp.key = "BBBB".into();
+    // gpg has not answered: the wizard is open all the same, as without gpg
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    ui::set_checked(r.root(w), send::SEND_FILES, false);
+    ui::set_checked(r.root(w), send::SEND_TEXT, true);
+    r.click(w, send::SEND_TEXT);
+    r.event(main, AppEvent::Wake);
+    assert!(!ui::enabled(r.root(w), send::PGP_SIGN));
+    assert!(ui::list_items(r.root(w), send::PGP_KEY).is_empty());
+    *GATE.lock().unwrap() = true;
+    OPENED.notify_all();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ui::enabled(r.root(w), send::PGP_SIGN) && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        r.event(main, AppEvent::Wake);
+    }
+    assert!(ui::enabled(r.root(w), send::PGP_SIGN), "text may be signed");
+    assert_eq!(r.root(w).find(send::PGP_INFO).unwrap().caption(), "gpg (GnuPG) 2.4");
+    assert_eq!(ui::list_items(r.root(w), send::PGP_KEY).len(), 2);
+    assert_eq!(r.root(w).find(send::PGP_KEY).unwrap().selected(), Some(1));
+}
+
+/// The connection ends while a text is signed: nothing is sent, so the wizard says so and
+/// stays open with the text.
+#[test]
+fn send_wizard_stays_open_when_the_connection_has_gone() {
+    use super::sendfile_dlg::Made;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "DB0XYZ");
+    let main = r.main;
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    ui::set_text(r.root(w), send::TEXT, "Hallo");
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let mut wait = Some(wait);
+    let app = &mut r.app;
+    r.h.event(w, AppEvent::Wake, &mut |cx, _| {
+        let wait = wait.take().unwrap();
+        app.start_signing(cx, w, move || {
+            let _ = wait.recv();
+            Made::Text(Ok(transfer::SendJob::memory(
+                b"x".to_vec(),
+                Vec::new(),
+                transfer::Protocol::Text,
+            )))
+        });
+        Flow::Continue
+    });
+    r.core(CoreEvent::Channel(ChannelInfo {
+        channel: 1,
+        status: ConnStatus::Disconnected,
+        ..ChannelInfo::default()
+    }));
+    go.send(()).unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while r.app.ui.signing.is_some() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        r.event(main, AppEvent::Wake);
+    }
+    assert!(r.app.ui.signing.is_none());
+    assert!(r.h.find(send::FORM).is_some(), "the wizard stays open");
+    let msg = r.form(msg_box::FORM);
+    assert_eq!(
+        r.root(msg).find(msg_box::MESSAGE).unwrap().caption(),
+        "Der Kanal ist nicht verbunden."
+    );
+    r.close(msg, DialogResult::Ok);
+    assert_eq!(ui::text(r.root(w), send::TEXT), "Hallo");
+}
+
+/// The same for files: none counts as sent, they stay in the list.
+#[test]
+fn send_wizard_keeps_the_files_when_the_connection_has_gone() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("send-gone");
+    let (a, b) = (dir.join("eins.bin"), dir.join("zwei.bin"));
+    std::fs::write(&a, b"1").unwrap();
+    std::fs::write(&b, b"2").unwrap();
+    r.calls.borrow_mut().files = vec![a.clone(), b.clone()];
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    r.click(w, send::NEXT);
+    let listed = ui::list_items(r.root(w), send::FILES);
+    assert_eq!(listed.len(), 2);
+    // not connected (the button is disabled then; the connection may also end in between)
+    r.click(w, send::DONE);
+    let msg = r.form(msg_box::FORM);
+    assert_eq!(
+        r.root(msg).find(msg_box::MESSAGE).unwrap().caption(),
+        "Der Kanal ist nicht verbunden."
+    );
+    r.close(msg, DialogResult::Ok);
+    assert!(r.h.find(msg_box::FORM).is_none(), "one message, not one per file");
+    assert!(r.h.find(send::FORM).is_some());
+    assert_eq!(ui::list_items(r.root(w), send::FILES), listed);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Files whose names differ only in case are two files where the system tells them apart,
+/// and one file listed once where it does not.
+#[test]
+fn send_wizard_tells_files_apart_as_the_system_does() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("send-case");
+    let (upper, lower) = (dir.join("A.txt"), dir.join("a.txt"));
+    std::fs::write(&upper, b"1").unwrap();
+    std::fs::write(&lower, b"22").unwrap();
+    r.calls.borrow_mut().files = vec![upper.clone(), lower.clone()];
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    // picked again: nothing new
+    r.click(w, send::ADD_FILE);
+    r.click(w, send::NEXT);
+    let files: Vec<PathBuf> = r.app.ui.send[&w].files.iter().map(|e| e.path.clone()).collect();
+    if cfg!(windows) {
+        assert_eq!(files, [upper]);
+    } else {
+        assert_eq!(files.len(), 2, "{files:?}");
+        assert!(files.contains(&upper) && files.contains(&lower), "{files:?}");
+    }
+    assert_eq!(ui::list_items(r.root(w), send::FILES).len(), files.len());
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A file that cannot be opened is asked about, one message per file: "Ja" tries it again,
@@ -985,6 +1182,29 @@ fn station_database_password_list_double_click() {
     assert_eq!(ui::text(r.root(p), station_pw::PASSWORD), "geheim");
     assert_eq!(r.root(p).caption(), "Passwort bearbeiten...");
     assert!(!r.root(p).find(station_pw::MY_CALL).unwrap().enabled);
+}
+
+/// "Bearbeiten" opens the password and leaves the station database open.
+#[test]
+fn station_database_edit_password_button_keeps_the_window() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.shared.db().add("DB0PW").unwrap();
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.event(s, AppEvent::Control(Event::DoubleClick(stations_win::PASSWORDS.into())));
+    let p = r.form(station_pw::FORM);
+    ui::set_text(r.root(p), station_pw::MY_CALL, "DL1TEST");
+    ui::set_text(r.root(p), station_pw::PASSWORD, "geheim");
+    r.close(p, DialogResult::Ok);
+    let lv = r.root(s).find_mut(stations_win::PASSWORDS).unwrap();
+    widgets::lists::select_row(&mut lv.list, Some(0));
+    r.event(s, AppEvent::Control(Event::Change(stations_win::PASSWORDS.into())));
+    assert!(ui::enabled(r.root(s), stations_win::EDIT_PASSWORD));
+    r.press(s, stations_win::EDIT_PASSWORD);
+    assert!(r.h.find(stations_win::FORM).is_some(), "the station database stays open");
+    let p = r.form(station_pw::FORM);
+    assert_eq!(ui::text(r.root(p), station_pw::PASSWORD), "geheim");
 }
 
 #[test]
@@ -1661,10 +1881,10 @@ fn connect_dialog_ok_messages_and_reserve() {
     // without a port OK stays off
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
-    assert_eq!(r.app.connect_channel, Some(1));
+    assert_eq!(r.app.connect.as_ref().map(|d| d.channel), Some(1));
     assert!(!enabled(&mut r, d, connect::OK));
     r.close(d, DialogResult::Cancel);
-    assert_eq!(r.app.connect_channel, None);
+    assert!(r.app.connect.is_none());
 
     // a port the core does not know: the connect fails with a message on the dialog
     r.app.ports.insert(
@@ -1693,7 +1913,7 @@ fn connect_dialog_ok_messages_and_reserve() {
     // an invalid SSID: a beep, the dialog stays
     r.click(d, connect::OK);
     assert_eq!(r.calls.borrow().beeps, 1);
-    assert!(r.app.pending.is_none());
+    assert!(r.app.connect.as_ref().is_some_and(|d| d.pending.is_none()));
     ui::set_text(r.root(d), connect::CALL, "DB0TST");
     r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
     // no port selected: "Kein Kanal ausgewählt."
@@ -1763,6 +1983,82 @@ fn connect_dialog_function_keys_and_history() {
     assert_eq!(r.app.config.history.own_callsigns.len(), 50);
     assert_eq!(r.app.config.history.stations.len(), 50);
     assert_eq!(r.app.config.history.stations[0].call, "DB59ZZ");
+}
+
+#[test]
+fn connect_dialog_keeps_the_ports_it_shows() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let port = |name: &str, id: &str| super::PortState {
+        status: paxcore::DeviceStatus::Ready,
+        text: String::new(),
+        info: Some(paxcore::PortInfo {
+            name: name.into(),
+            id: id.into(),
+            ready_text: String::new(),
+        }),
+    };
+    r.app.ports.insert(99, port("Testport", "TEST99"));
+    // for the monitor: the port chosen becomes the port of the UI frames
+    r.app.active = 0;
+    let main = r.main;
+    r.click(main, main_win::CONNECT);
+    let d = r.form(connect::FORM);
+    ui::set_text(r.root(d), connect::MY_CALL, "DG1FAZ");
+    ui::set_text(r.root(d), connect::CALL, "CQ");
+    r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
+    // a device gets ready while the dialog is open: its port would come before the one shown
+    r.app.ports.insert(5, port("Neu", "NEW5"));
+    assert_eq!(r.click(d, connect::OK), Flow::Close(DialogResult::Ok));
+    assert_eq!(r.app.config.monitor.ui_port, "TEST99");
+    assert_eq!(r.app.config.history.ui_destinations[0].port, "TEST99");
+}
+
+#[test]
+fn settings_that_cannot_be_written_are_reported_once() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    // a folder where the settings file should be
+    let path = dir.path().join("paxon.toml");
+    std::fs::create_dir(&path).unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
+    let main = r.main;
+    r.app.persist();
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).map(|l| l.caption().to_string());
+    assert!(text.is_some_and(|t| t.contains("Einstellungen") && t.contains("paxon.toml")));
+    r.close(msg, DialogResult::Ok);
+    // the next change fails as well: no second message
+    r.app.config.general.channels = 5;
+    r.app.persist();
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
+}
+
+#[test]
+fn edit_context_menu_has_the_texts_of_the_program() {
+    use widgets::edit::MenuCommand as M;
+    let fonts = crate::resources::fonts();
+    let _r = Rig::new(&fonts);
+    // set at the start, from the catalog (the tests run in German)
+    let texts = i18n::edit_menu::UNDO;
+    assert_eq!(M::Undo.caption(), texts.text());
+    assert_eq!(M::SelectAll.caption(), i18n::edit_menu::SELECT_ALL.text());
+    assert_eq!(i18n::edit_menu::CUT.text_in(i18n::Language::English), "Cu&t");
+    assert_eq!(i18n::edit_menu::PASTE.text_in(i18n::Language::French), "C&oller");
+}
+
+#[test]
+fn f11_with_a_modifier_is_not_the_box_list_key() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let input = input_name(r.app.active);
+    r.h.set_focus(main, &input);
+    let shift = Mods { shift: true, ..Mods::default() };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::Handled);
+    assert_ne!(r.event(main, AppEvent::KeyDown(Key::F(11), shift)), Flow::Handled);
 }
 
 #[test]
@@ -2110,4 +2406,47 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
     assert_eq!(state(&mut r), [false; 4]);
     r.event(main, AppEvent::Control(Event::Enter(console_name(1))));
     assert_eq!(state(&mut r), [false, true, false, false]);
+}
+
+/// The hint over a callsign in a console looks the station up in the database of the program
+/// of this thread, not in that of the first program started in the process.
+#[test]
+fn console_text_hint_uses_the_database_of_its_program() {
+    let fonts = crate::resources::fonts();
+    let first = Rig::new(&fonts);
+    first.app.shared.db().add("DB0ONE").unwrap().name = "One".into();
+    assert_eq!(super::actions::text_hint("db0one").as_deref(), Some("DB0ONE\rOne"));
+    let second = Rig::new(&fonts);
+    second.app.shared.db().add("DB0TWO").unwrap().name = "Two".into();
+    assert_eq!(super::actions::text_hint("DB0TWO-3").as_deref(), Some("DB0TWO\rTwo"));
+    assert_eq!(super::actions::text_hint("DB0ONE"), None);
+    drop(first);
+}
+
+/// A part of the program taken out for a call is back in its place after the call, also when
+/// the call panics (the event loop catches the panic and the program goes on, PX-7).
+#[test]
+fn a_part_taken_out_comes_back_after_a_panic() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let app = &mut r.app;
+    app.popup_console = None;
+    let put = |app: &mut App, name: String| app.popup_console = Some(name);
+    // the result of the call, the part as the call left it
+    let n = super::with_taken(app, "a".to_string(), put, |app, part| {
+        assert_eq!(app.popup_console, None);
+        part.push('b');
+        7
+    });
+    assert_eq!((n, app.popup_console.as_deref()), (7, Some("ab")));
+    // a panic goes on to the caller, with the part in place
+    app.popup_console = None;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        super::with_taken(app, "c".to_string(), put, |_, part| {
+            part.push('d');
+            std::panic::resume_unwind(Box::new("stop"));
+        })
+    }));
+    assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"stop"));
+    assert_eq!(app.popup_console.as_deref(), Some("cd"));
 }

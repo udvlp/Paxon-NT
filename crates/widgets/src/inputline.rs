@@ -18,10 +18,11 @@
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
-use crate::edit::{self, Clipboard, EditState, Editor, Layout, Measure, Options};
+use crate::edit::{self, Clipboard, EditState, Editor, Layout, LayoutCache, Measure, Options};
 use crate::font::Face;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, ScrollBar};
+use std::rc::Rc;
 
 /// Default colours: background, new text, sent text.
 pub const BACKGROUND: Rgb = Rgb::hex(0xFFFFFF);
@@ -90,6 +91,9 @@ pub struct InputLine {
     /// While text is dragged over it: the char boundary a drop would go to, where the drop
     /// caret shows (RichEdit's drop caret), focused or not.
     drop_caret: Option<usize>,
+    /// The layouts of `text`: the text is never shortened and grows all session long, so it
+    /// is laid out once per change, not once per question about it.
+    cache: LayoutCache,
 }
 
 impl Default for InputLine {
@@ -111,6 +115,10 @@ impl Measure for Leaded<'_> {
     fn line_height(&self) -> i32 {
         let (above, below) = self.0.leading();
         self.0.line_height() + above + below
+    }
+
+    fn cache_key(&self) -> Option<(usize, u32)> {
+        self.0.cache_key()
     }
 }
 
@@ -147,9 +155,10 @@ impl InputLine {
             sent_color: SENT_TEXT,
             always_bar: false,
             overwrite: false,
-            opts: Options { hide_selection: true, ..Options::memo() },
+            opts: Options { hide_selection: true, undo: false, ..Options::memo() },
             mouse: (0, 0),
             drop_caret: None,
+            cache: LayoutCache::default(),
         }
     }
 
@@ -175,6 +184,7 @@ impl InputLine {
     /// Replaces the text (all in the new colour), caret at the start, nothing scrolled.
     pub fn set_text(&mut self, text: &str) {
         self.text = normalize(text);
+        self.cache.clear();
         self.colors = vec![self.new_color; self.text.chars().count()];
         self.state.reset();
     }
@@ -193,15 +203,21 @@ impl InputLine {
             rows,
         };
         let full = at(r.w);
-        if !self.always_bar && self.layout_in(m, &full).lines.len() as i32 * lh <= r.h {
+        // more paragraphs than lines fit: the bar is there, whatever the wrapping (and no
+        // layout of the full width is needed to know)
+        let fits = || {
+            self.text.bytes().filter(|&b| b == b'\n').take(rows).count() < rows
+                && self.layout_in(m, &full).lines.len() as i32 * lh <= r.h
+        };
+        if !self.always_bar && fits() {
             return full;
         }
         let w = (r.w - scrollbar::SIZE).max(0);
         Geometry { bar: Some(Rect::new(r.x + w, r.y, r.w - w, r.h)), ..at(w) }
     }
 
-    fn layout_in(&self, m: &dyn Measure, g: &Geometry) -> Layout {
-        Layout::new(&self.text, &self.opts, &Leaded(m), Some((g.area.w - 2).max(1)))
+    fn layout_in(&self, m: &dyn Measure, g: &Geometry) -> Rc<Layout> {
+        self.cache.layout(&self.text, &self.opts, &Leaded(m), Some((g.area.w - 2).max(1)))
     }
 
     fn range(&self, lay: &Layout, g: &Geometry) -> Range {
@@ -239,6 +255,7 @@ impl InputLine {
             opts: &self.opts,
             measure: &lm,
             area: g.area,
+            cache: Some(&self.cache),
         });
         if let Some(sp) = er.splice {
             self.colors
@@ -272,6 +289,7 @@ impl InputLine {
             opts: &self.opts,
             measure: &lm,
             area: g.area,
+            cache: Some(&self.cache),
         }
         .scroll_to_caret();
     }
@@ -381,6 +399,7 @@ impl InputLine {
             opts: &self.opts,
             measure: &lm,
             area: g.area,
+            cache: Some(&self.cache),
         }
         .position_at(x, y);
         self.drop_caret.replace(at) != Some(at)
@@ -568,6 +587,7 @@ impl InputLine {
             opts: &self.opts,
             measure: &lm,
             area: g.area,
+            cache: Some(&self.cache),
         }
         .wheel(lines)
     }
@@ -584,9 +604,11 @@ impl InputLine {
         let lay = self.layout_in(m, &g);
         let caret = self.state.caret.min(lay.len());
         let top = self.state.top.min(lay.lines.len() - 1);
-        let row = lay.line_of(caret) as i32 - top as i32;
+        let after_wrap = self.state.caret_after_wrap();
+        let row = lay.caret_line(caret, after_wrap) as i32 - top as i32;
         let lh = lay.line_height;
-        Rect::new(g.text.x + 1 - self.state.scroll_x + lay.x_of(caret), g.text.y + row * lh, 1, lh)
+        let x = g.text.x + 1 - self.state.scroll_x + lay.caret_x(caret, after_wrap);
+        Rect::new(x, g.text.y + row * lh, 1, lh)
     }
 
     /// The scroll bar's rectangle and range, if it is shown.
@@ -616,6 +638,7 @@ pub fn paint(bmp: &mut Bitmap, face: &Face, r: Rect, input: &InputLine, look: Lo
         let color = input.insertion_color();
         let at = input.text.char_indices().nth(caret).map_or(input.text.len(), |(b, _)| b);
         shown.text.insert_str(at, &pre.text);
+        shown.cache.clear();
         shown.colors.splice(caret..caret, std::iter::repeat_n(color, n));
         shown.state.caret = caret + pre.cursor.unwrap_or(n).min(n);
         shown.state.anchor = shown.state.caret;
@@ -688,10 +711,13 @@ pub fn paint(bmp: &mut Bitmap, face: &Face, r: Rect, input: &InputLine, look: Lo
         };
         if let Some(caret) = caret {
             let caret = caret.min(lay.len());
-            let li = lay.line_of(caret);
+            // at the end of a line wrapped inside a word (not the drop caret)
+            let after_wrap = input.drop_caret.is_none() && st.caret_after_wrap();
+            let li = lay.caret_line(caret, after_wrap);
             if li >= top {
                 let y = (li - top) as i32 * lh;
-                b.fill_rect(Rect::new(x + lay.x_of(caret), y, 1, lh), color::WINDOW_TEXT);
+                let cx = x + lay.caret_x(caret, after_wrap);
+                b.fill_rect(Rect::new(cx, y, 1, lh), color::WINDOW_TEXT);
             }
         }
     });
@@ -1166,6 +1192,81 @@ mod tests {
         t.il.drop_text(&Mono, R, 1 + 6, 2, "X");
         assert_eq!(t.il.drop_caret(), None);
         assert_eq!(t.text(), "aXbc");
+    }
+
+    /// `Mono` as a measure whose layouts are kept (as those of a font are).
+    struct Kept;
+
+    impl Measure for Kept {
+        fn char_width(&self, _: char) -> i32 {
+            6
+        }
+
+        fn line_height(&self) -> i32 {
+            13
+        }
+
+        fn cache_key(&self) -> Option<(usize, u32)> {
+            Some((1, 0))
+        }
+    }
+
+    /// The layouts made while `f` runs.
+    fn layouts(f: impl FnOnce()) -> usize {
+        let before = edit::LAYOUTS.with(|n| n.get());
+        f();
+        edit::LAYOUTS.with(|n| n.get()) - before
+    }
+
+    #[test]
+    fn a_key_lays_out_a_long_text_once() {
+        // the text of a long session: 200 000 chars in paragraphs
+        let text = "abcdefghi jklmnopqr\n".repeat(10_000);
+        for always_bar in [true, false] {
+            let mut il = InputLine::new();
+            il.always_bar = always_bar;
+            il.set_text(&text);
+            let mut clip = MemoryClipboard::default();
+            il.caret_to_end(&Kept, R);
+            // typing: one layout of the changed text, also for painting it afterwards
+            let n = layouts(|| {
+                assert!(il.input(&Kept, R, "x").changed);
+                il.caret_rect(&Kept, R);
+                il.scroll_bar(&Kept, R);
+            });
+            assert_eq!(n, 1, "always_bar {always_bar}");
+            // moving the caret, the mouse and the wheel: none
+            let n = layouts(|| {
+                il.key(&Kept, R, Key::Left, Mods::default(), &mut clip);
+                il.key(&Kept, R, Key::Up, Mods::default(), &mut clip);
+                il.mouse_move(&Kept, R, 5, 5);
+                il.mouse_down(&Kept, R, 5, 5, MouseButton::Left, false, 1);
+                il.mouse_up(&Kept, R, 5, 5, MouseButton::Left);
+                il.wheel(&Kept, R, 1);
+                il.caret_rect(&Kept, R);
+            });
+            assert_eq!(n, 0, "always_bar {always_bar}");
+            // Enter sends and adds a line: one again
+            il.caret_to_end(&Kept, R);
+            let n = layouts(|| {
+                assert!(il.key(&Kept, R, Key::Enter, Mods::default(), &mut clip).send.is_some());
+            });
+            assert_eq!(n, 1, "always_bar {always_bar}");
+            // no copy of the text is kept for an undo the input line does not offer
+            assert!(!il.state.can_undo());
+            // the kept layout is that of the text as it is now
+            let fresh = Layout::new(il.text(), &il.opts, &Leaded(&Kept), Some(46 - 2));
+            let kept = il.layout_in(&Kept, &il.geometry(&Kept, R));
+            assert_eq!((&kept.lines, &kept.chars), (&fresh.lines, &fresh.chars));
+            // a text set by the program is laid out anew
+            il.set_text("ab cd");
+            assert_eq!(il.layout_in(&Kept, &il.geometry(&Kept, R)).len(), 5);
+        }
+        // a text without paragraphs, the bar only when needed: the full width is tried too
+        let mut il = InputLine::new();
+        il.set_text(&"abcdefghi ".repeat(2_000));
+        il.caret_to_end(&Kept, R);
+        assert!(layouts(|| drop(il.input(&Kept, R, "x"))) <= 2);
     }
 
     mod pixels {

@@ -150,6 +150,9 @@ const LF_PEERUP: u8 = 0x20; // an I or S frame came in information transfer: the
 const A3: u32 = 2; // T1 = A3 x SRTT
 const RTT_MIN: u32 = 100;
 const RTT_MAX: u32 = 40950;
+/// Received I frames a link keeps for a host that takes nothing; further ones are not taken
+/// (and answered with RNR).
+const RCVD_MAX: usize = 64;
 
 // actions of the state tables
 const A_NULL: u8 = 0;
@@ -370,6 +373,9 @@ struct Core {
 ///   S frames on the link.
 /// * A DISC in the disconnected state is always answered with DM (final = its poll).
 /// * DAMA is not supported; the monitor only shows the marker.
+/// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
+///   answered with RNR.
+/// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
 ///
 /// [`advance`]: Engine::advance
 /// [`tick`]: Engine::tick
@@ -816,6 +822,21 @@ impl Core {
                 if !self.srxd_nr(l) {
                     return;
                 }
+                // The host takes nothing and the other station ignores our RNR: nothing more
+                // is kept. V(R) stays, so the frame is not acknowledged and comes again after
+                // the busy state; the answer is RNR (TheFirmware has no such limit).
+                if st >= State::InfoTransfer && l.rcvd_list.len() >= RCVD_MAX {
+                    if l.flags & LF_BUSY == 0 {
+                        l.flags |= LF_BUSY;
+                        self.stma(l, &NO_ACTS, &STBL21S);
+                    }
+                    if self.rx.pf {
+                        self.send_s(l, CTL_RNR, false);
+                    } else {
+                        self.set_t2(l, CTL_RNR);
+                    }
+                    return;
+                }
                 let next = self.is_nxt_i(l);
                 if next == NextI::Discard {
                     return;
@@ -1196,11 +1217,15 @@ impl Engine {
     }
 
     /// Queues data in I frames of [`MAX_INFO`] bytes; `process` sends them. False if the link
-    /// does not take data (none, pending, disconnected, being cleared).
+    /// does not take data (none, pending, disconnected, being cleared: the data would vanish
+    /// with the link).
     pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
         let Some(i) = self.link_index(handle) else { return false };
         let l = &mut self.links[i];
-        if l.pending || l.state == State::Disconnected || l.flags & LF_DSLE != 0 {
+        if l.pending
+            || matches!(l.state, State::Disconnected | State::DisconnectRequest)
+            || l.flags & LF_DSLE != 0
+        {
             return false;
         }
         l.send_list.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec));
@@ -1427,7 +1452,8 @@ impl Engine {
             }
 
             if l.rtt != 0 {
-                l.rtt += dt;
+                // with N2 = 0 a silent station keeps the measurement running without end
+                l.rtt = l.rtt.saturating_add(dt);
             }
 
             if l.rs_type != 0 {
@@ -1540,4 +1566,44 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
         return None;
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A link from DB0TST to DG1FAZ in information transfer with one I frame sent.
+    fn engine_with_sent_frame(p: Params) -> Engine {
+        let mut e = Engine::new();
+        e.set_params(p);
+        e.set_own_calls(&["DB0TST"]);
+        let sabm = Frame {
+            src: Callsign::parse("DG1FAZ").unwrap(),
+            dest: Callsign::parse("DB0TST").unwrap(),
+            ctl: CTL_SABM | CTL_PF,
+            cmd: true,
+            v2: true,
+            ..Frame::default()
+        };
+        e.input(&sabm.encode());
+        let h = e.take_events().iter().find(|ev| ev.kind == EventKind::Incoming).unwrap().handle;
+        e.accept(h);
+        assert!(e.send_data(h, b"x"));
+        e.process();
+        e
+    }
+
+    #[test]
+    fn round_trip_time_saturates() {
+        // N2 = 0 and a station that no longer answers: the measurement runs for ever
+        let mut e = engine_with_sent_frame(Params { n2: 0, ..Params::default() });
+        assert_eq!(e.links[0].rtt, 1);
+        // 50 days
+        for _ in 0..1200 {
+            e.advance(3_600_000);
+            e.take_outbox();
+        }
+        assert_eq!(e.links.len(), 1, "the link stays");
+        assert_eq!(e.links[0].rtt, u32::MAX);
+    }
 }

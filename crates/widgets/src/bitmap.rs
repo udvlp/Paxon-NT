@@ -53,6 +53,7 @@ impl Rect {
 /// `scale` × `scale` physical pixels, as Windows' GDI scaling draws a DPI-unaware program;
 /// anti-aliased shapes and text use the `_px` functions, which take physical pixels relative to
 /// the origin.
+#[derive(Clone)]
 pub struct Bitmap {
     width: i32,
     height: i32,
@@ -187,6 +188,21 @@ impl Bitmap {
         for y in abs.y..abs.bottom() {
             let row = (y * self.width) as usize;
             self.pixels[row + abs.x as usize..row + abs.right() as usize].fill(c.0);
+        }
+    }
+
+    /// Inverts every physical pixel of a rectangle (carets and focus rectangles of lists, as
+    /// `DSTINVERT` does).
+    pub fn invert_rect(&mut self, r: Rect) {
+        let abs = self.physical(r).intersect(&self.clip);
+        if abs.is_empty() {
+            return;
+        }
+        for y in abs.y..abs.bottom() {
+            let row = (y * self.width) as usize;
+            for p in &mut self.pixels[row + abs.x as usize..row + abs.right() as usize] {
+                *p ^= 0xFF_FFFF;
+            }
         }
     }
 

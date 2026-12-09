@@ -195,8 +195,9 @@ fn imports_every_group() {
     assert_eq!(c.my_calls[0], MyCall { call: "DL1ABC".into(), ssids: vec![0, 1, 15] });
     assert_eq!(c.my_calls[1], MyCall { call: "DB0XYZ".into(), ssids: vec![0] });
 
-    assert_eq!(c.texts.greeting, "\nMoin %n!\n");
-    assert_eq!(c.texts.end, "");
+    assert_eq!(c.texts.greeting.as_deref(), Some("\nMoin %n!\n"));
+    // a key without a text: an empty one, not the program's
+    assert_eq!(c.texts.end.as_deref(), Some(""));
     assert_eq!(c.texts.info, "Info-Text\nZeile 2\n");
     assert_eq!(c.texts.news, "");
 
@@ -375,7 +376,7 @@ fn earlier_format_loads() {
     let c = Config::from_toml(EARLIER_FORMAT).unwrap();
     assert_eq!(c.display.colors.output_background, Color::System(5));
     assert_eq!(c.display.colors.output_status, Color::Rgb(0, 0, 0x7F));
-    assert_eq!(c.texts.greeting, "\nMoin %n!\n");
+    assert_eq!(c.texts.greeting.as_deref(), Some("\nMoin %n!\n"));
     assert_eq!(c.texts.info, "Zeile 1\nZeile 2\n");
 
     let DeviceKind::Kiss(k) = &c.devices[0].kind else { panic!("{:?}", c.devices[0]) };
@@ -471,6 +472,33 @@ fn missing_values_get_defaults() {
     assert_eq!(c.texts, Texts::default());
     assert_eq!(c.sounds, default_sounds());
     assert_eq!(c.remote_commands.len(), REMOTE_COMMANDS.len());
+}
+
+#[test]
+fn normalize_closes_the_gaps() {
+    let mut text = String::from(
+        "my_calls = [{ call = \" dl1abc \", ssids = [3] }]\n\n\
+         [display]\ncustom_colors = [",
+    );
+    text.push_str(&"\"#010203\", ".repeat(40));
+    text.push_str(
+        "]\n\n[windows.main]\ninput_height = -5\nmonitor_height = -1\n\n\
+         [[devices]]\ntype = \"hostmode_serial\"\nport = \"COM1\"\nbaudrate = 4294967295\n\n\
+         [[devices]]\ntype = \"hostmode_serial\"\nport = \"COM2\"\nbaudrate = 0\n",
+    );
+    let c = Config::from_toml(&text).unwrap();
+    assert_eq!(c.my_calls, vec![MyCall { call: "DL1ABC".into(), ssids: vec![3] }]);
+    assert_eq!(c.display.custom_colors.len(), MAX_CUSTOM_COLORS);
+    assert_eq!((c.windows.main.input_height, c.windows.main.monitor_height), (0, 0));
+    let bauds: Vec<u32> = c
+        .devices
+        .iter()
+        .map(|d| match &d.kind {
+            DeviceKind::HostmodeSerial(h) => h.baudrate,
+            k => panic!("{k:?}"),
+        })
+        .collect();
+    assert_eq!(bauds, [4_000_000, 50]);
 }
 
 #[test]
@@ -583,4 +611,458 @@ fn templates_of_another_version_get_the_missing_built_in_ones() {
     list.items.remove(1);
     assert!(!list.merge_defaults(&defaults));
     assert_eq!(list.items, vec!["***END\r\n", "73\r\n"]);
+}
+
+/// A settings file as the versions before the `version` value wrote it (format 0, in its
+/// last form).
+const FORMAT_0_FILE: &str = include_str!("../testdata/paxon-format0.toml");
+
+/// Existing settings files load as before; writing them again adds the version and changes
+/// nothing else.
+#[test]
+fn a_file_without_version_is_written_back_with_the_version_only() {
+    assert!(!FORMAT_0_FILE.contains('\r'), "the file has LF line ends");
+    let c = Config::from_toml(FORMAT_0_FILE).unwrap();
+    let head = "# Paxon settings\n\n";
+    let expected = FORMAT_0_FILE.replacen(head, &format!("{head}version = 1\n\n"), 1);
+    assert_ne!(expected, FORMAT_0_FILE);
+    assert_eq!(c.to_toml().unwrap(), expected);
+    // what it holds, in a few places
+    assert_eq!(c.version, CURRENT_VERSION);
+    assert_eq!(c.general.channels, 10);
+    assert_eq!(c.texts.greeting.as_deref(), Some("\nHallo %n...\n"));
+    assert_eq!(c.history.send_text_before, "s test@dl\r\n");
+    assert_eq!(c.templates.send_text_after.items, vec!["***end\r\n", "NNNN\r\n"]);
+    assert_eq!(c.devices.len(), 4);
+    assert_eq!(c.devices[0].saved_connections[0].channel, Some(2));
+    // the tolerant reader takes the same, and the written file reads as itself
+    let l = Config::from_toml_tolerant(FORMAT_0_FILE).unwrap();
+    assert_eq!((&l.value, l.warnings.as_slice()), (&c, &[][..]));
+    assert_eq!(Config::from_toml(&expected).unwrap(), c);
+    assert_eq!(Config::from_toml_tolerant(&expected).unwrap().value, c);
+}
+
+#[test]
+fn a_cr_in_a_current_text_is_kept() {
+    let current = "version = 1\n\n[texts]\ninfo = \"A\\nB\\rC\"\n";
+    let c = Config::from_toml(current).unwrap();
+    assert_eq!(c.texts.info, "A\nB\rC");
+    let again = Config::from_toml(&c.to_toml().unwrap()).unwrap();
+    assert_eq!(again.texts.info, "A\nB\rC");
+    assert_eq!(Config::from_toml_tolerant(current).unwrap().value, c);
+    // only a file of format 0 has lines ending in CR
+    let c = Config::from_toml("[texts]\ninfo = \"A\\nB\\rC\"\n").unwrap();
+    assert_eq!(c.texts.info, "AB\nC");
+}
+
+/// The current format is read as it is written: what format 0 wrote in another way is no
+/// value of it.
+#[test]
+fn the_current_format_has_no_earlier_forms() {
+    for old in [
+        "[display.colors]\noutput_background = \"$80000005\"\n",
+        "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nstation_type = 3\n",
+        "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nchannel = -1\n",
+        "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nlink_state = \"a,b\"\n",
+    ] {
+        assert!(Config::from_toml(old).is_ok(), "{old}");
+        let current = format!("version = 1\n{old}");
+        assert!(matches!(Config::from_toml(&current), Err(Error::Parse(_))), "{old}");
+    }
+}
+
+#[test]
+fn a_newer_file_is_refused_or_read_as_far_as_known() {
+    let text = "version = 2\nfuture = true\n\n[general]\nchannels = 12\nmode = \"new\"\n";
+    assert!(matches!(Config::from_toml(text), Err(Error::Newer(2))));
+    let l = Config::from_toml_tolerant(text).unwrap();
+    assert_eq!(l.value.general.channels, 12);
+    assert_eq!(l.value.version, CURRENT_VERSION);
+    // told apart from values that could not be read: the caller must not write the file
+    assert_eq!(l.newer, Some(2));
+    assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+    let l = Config::from_toml_tolerant("version = 2\n\n[general]\nchannels = \"x\"\n").unwrap();
+    let sections: Vec<&str> = l.warnings.iter().map(|w| w.section.as_str()).collect();
+    assert_eq!((l.newer, sections), (Some(2), vec!["general.channels"]));
+    // a number no format will ever have is a newer one all the same
+    let l = Config::from_toml_tolerant("version = 99999999999\n").unwrap();
+    assert_eq!(l.newer, Some(u32::MAX));
+    assert_eq!(Config::from_toml_tolerant("version = 1\n").unwrap().newer, None);
+    assert_eq!(Config::from_toml_tolerant("").unwrap().newer, None);
+}
+
+/// A version that is no number from 0 on tells nothing about the format: the file is not
+/// read at all rather than read as a format guessed.
+#[test]
+fn a_version_that_is_no_format_is_an_error() {
+    for bad in ["version = \"x\"", "version = -1", "version = 1.5", "version = true"] {
+        let text = format!("{bad}\n\n[texts]\ninfo = \"A\\rB\"\n");
+        for result in
+            [Config::from_toml(&text).map(drop), Config::from_toml_tolerant(&text).map(drop)]
+        {
+            let Err(Error::Parse(e)) = result else { panic!("{bad}: no error") };
+            assert!(e.to_string().contains("version"), "{bad}: {e}");
+        }
+    }
+}
+
+/// A file of the current format saved by an editor with CR LF line ends: the texts and the
+/// layer 2 parameters have lines ending in LF, as those of a file with LF line ends.
+#[test]
+fn cr_lf_line_ends_of_a_current_file_are_lf() {
+    let lf = "version = 1\n\n[texts]\ngreeting = \"\"\"\nHello\nyou\n\"\"\"\ninfo = '''\nA\nB'''\n\
+        text_0 = \"x\\r\\ny\\rz\"\n\n\
+        [[devices]]\ntype = \"kiss\"\nparameters = \"\"\"\nO 7\nF 300\"\"\"\n\n\
+        [[devices]]\ntype = \"axudp\"\nparameters = \"O 1\\r\\nN 2\"\n";
+    let crlf = lf.replace('\n', "\r\n");
+    assert_eq!(crlf.matches("\r\n").count(), lf.matches('\n').count());
+    let strict = |t: &str| Config::from_toml(t).unwrap();
+    let tolerant = |t: &str| {
+        let l = Config::from_toml_tolerant(t).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        l.value
+    };
+    let readers: [&dyn Fn(&str) -> Config; 2] = [&strict, &tolerant];
+    for reader in readers {
+        let c = reader(&crlf);
+        assert_eq!(c.texts.greeting.as_deref(), Some("Hello\nyou\n"));
+        assert_eq!(c.texts.info, "A\nB");
+        // written as an escape, CR LF is a line end too; a CR alone stays
+        assert_eq!(c.texts.text_0, "x\ny\rz");
+        let parameters: Vec<&str> = c
+            .devices
+            .iter()
+            .map(|d| match &d.kind {
+                DeviceKind::Kiss(t) => t.parameters.as_str(),
+                DeviceKind::Axudp(a) => a.parameters.as_str(),
+                _ => "",
+            })
+            .collect();
+        assert_eq!(parameters, ["O 7\nF 300", "O 1\nN 2"]);
+        assert_eq!(c, reader(lf));
+    }
+}
+
+const ONE_BAD_VALUE: &str = r##"version = 1
+
+[general]
+language = "EN"
+channels = -1
+timestamp = true
+
+[display]
+font_percent = 150
+
+[display.colors]
+output_sent = "red"
+input_new = "#010203"
+
+[monitor]
+port = false
+
+[sounds.ring]
+signal = "wave"
+wav_file = "r.wav"
+
+[sounds.tx]
+signal = "trumpet"
+
+[windows]
+main = 5
+
+[state]
+last_version = "4.0.4003"
+"##;
+
+#[test]
+fn one_bad_value_keeps_the_rest() {
+    // all or nothing for the strict reader
+    assert!(matches!(Config::from_toml(ONE_BAD_VALUE), Err(Error::Parse(_))));
+    let Loaded { value: c, warnings, .. } = Config::from_toml_tolerant(ONE_BAD_VALUE).unwrap();
+    let sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
+    assert_eq!(
+        sections,
+        ["general.channels", "display.colors.output_sent", "sounds.tx", "windows.main"]
+    );
+    assert!(warnings.iter().all(|w| !w.error.is_empty() && !w.error.contains('\n')));
+    assert!(warnings[1].error.contains("red"), "{}", warnings[1]);
+    assert_eq!(
+        warnings[1].to_string(),
+        format!("display.colors.output_sent: {}", warnings[1].error)
+    );
+    // the value that cannot be read has its default, its neighbours are taken
+    let d = Config::default();
+    assert_eq!(c.general.channels, d.general.channels);
+    assert_eq!(c.general.language, "EN");
+    assert!(c.general.timestamp);
+    assert_eq!(c.display.font_percent, 150);
+    assert_eq!(c.display.colors.output_sent, d.display.colors.output_sent);
+    assert_eq!(c.display.colors.input_new, Color::Rgb(1, 2, 3));
+    assert!(!c.monitor.port);
+    // a sound that cannot be read is none; the defaults do not come back for the others
+    assert_eq!(c.sounds.keys().collect::<Vec<_>>(), ["ring"]);
+    assert_eq!(c.windows, d.windows);
+    assert_eq!(c.state.last_version, "4.0.4003");
+    // sections of another kind than expected
+    let l = Config::from_toml_tolerant("general = 1\ndevices = \"x\"\nsounds = []\n").unwrap();
+    let sections: Vec<&str> = l.warnings.iter().map(|w| w.section.as_str()).collect();
+    assert_eq!(sections, ["general", "sounds", "devices"]);
+    assert_eq!(l.value, d);
+    // only what is no TOML is an error
+    assert!(matches!(Config::from_toml_tolerant("[general\n"), Err(Error::Parse(_))));
+}
+
+#[test]
+fn unknown_device_type_is_skipped_and_reported() {
+    // entries that cannot be read at all: no table, a kind not known, no kind
+    let text = "version = 1\nmy_calls = [{ call = \"DL1ABC\" }, 7]\n\n\
+        [[devices]]\ntype = \"kiss\"\nport = \"COM3\"\n\n\
+        [[devices]]\ntype = \"agwpe\"\nhost = \"localhost\"\n\n\
+        [[devices]]\nhost = \"x\"\n\n\
+        [[devices]]\ntype = \"flexnet\"\n";
+    assert!(Config::from_toml(text).is_err());
+    let Loaded { value: c, warnings, .. } = Config::from_toml_tolerant(text).unwrap();
+    let kinds: Vec<&DeviceKind> = c.devices.iter().map(|d| &d.kind).collect();
+    assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet]), "{kinds:?}");
+    assert_eq!(c.my_calls, vec![MyCall { call: "DL1ABC".into(), ssids: vec![0] }]);
+    let sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
+    assert_eq!(sections, ["my_calls[2]", "devices[2]", "devices[3]"]);
+    assert!(warnings[1].error.contains("agwpe"), "{}", warnings[1]);
+}
+
+const BAD_VALUES_IN_LISTS: &str = r##"version = 1
+my_calls = [{ call = "DL1ABC", ssids = [1, 300, 2] }, { call = 7, ssids = [3] }]
+
+[display]
+font_percent = 150
+custom_colors = ["#010203", "red", "#040506"]
+
+[history]
+own_callsigns = ["DL1ABC", 5]
+
+[[history.stations]]
+call = "DB0AAA"
+port = "AXUDP10093"
+
+[[history.stations]]
+call = "DB0BBB"
+port = 3
+
+[[history.stations]]
+call = "DB0CCC"
+
+[[devices]]
+type = "kiss"
+port = "COM3"
+baudrate = "fast"
+tx_delay = 30
+
+[[devices.saved_connections]]
+handle = 1
+path = "DB0AAA"
+station_type = "box"
+
+[[devices.saved_connections]]
+handle = 2
+path = "DB0BBB"
+station_type = "repeater"
+link_state = ["V=1", 2, "N=3"]
+channel = 4
+
+[[devices]]
+type = "axudp"
+host = "example.org"
+saved_connections = [{ handle = 3, path = "DB0CCC" }, "x", { handle = "y", path = "DB0DDD" }]
+
+[[devices]]
+type = "flexnet"
+"##;
+
+/// A value of a list entry that cannot be read costs that value, not the entry: the devices
+/// after it keep their port numbers, a saved connection stays.
+#[test]
+fn one_bad_value_of_a_list_entry_keeps_the_entry() {
+    assert!(Config::from_toml(BAD_VALUES_IN_LISTS).is_err());
+    let Loaded { value: c, warnings, .. } =
+        Config::from_toml_tolerant(BAD_VALUES_IN_LISTS).unwrap();
+    let mut sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
+    sections.sort_unstable();
+    assert_eq!(
+        sections,
+        [
+            "devices[1].baudrate",
+            "devices[1].saved_connections[2].link_state[2]",
+            "devices[1].saved_connections[2].station_type",
+            "devices[2].saved_connections[2]",
+            "devices[2].saved_connections[3].handle",
+            "display.custom_colors[2]",
+            "history.own_callsigns[2]",
+            "history.stations[2].port",
+            "my_calls[1].ssids[2]",
+            "my_calls[2].call",
+        ]
+    );
+    assert!(warnings.iter().all(|w| !w.error.is_empty() && !w.error.contains('\n')));
+    let unknown = warnings.iter().find(|w| w.section.ends_with("station_type")).unwrap();
+    assert!(unknown.error.contains("repeater"), "{unknown}");
+    // sections: the list without the entry, the entry without the value
+    assert_eq!(c.display.font_percent, 150);
+    assert_eq!(c.display.custom_colors, [Color::Rgb(1, 2, 3), Color::Rgb(4, 5, 6)]);
+    assert_eq!(c.history.own_callsigns, ["DL1ABC"]);
+    let station = |call: &str, port: &str| MruStation { call: call.into(), port: port.into() };
+    assert_eq!(
+        c.history.stations,
+        [station("DB0AAA", "AXUDP10093"), station("DB0BBB", ""), station("DB0CCC", "")]
+    );
+    assert_eq!(
+        c.my_calls,
+        [
+            MyCall { call: "DL1ABC".into(), ssids: vec![1, 2] },
+            MyCall { call: String::new(), ssids: vec![3] }
+        ]
+    );
+    // every device is there, in its place
+    let [kiss, axudp, flexnet] = &c.devices[..] else { panic!("{:?}", c.devices) };
+    let DeviceKind::Kiss(t) = &kiss.kind else { panic!("{kiss:?}") };
+    let d = TncSettings::default();
+    assert_eq!((t.port.as_str(), t.baudrate, t.tx_delay), ("COM3", d.baudrate, 30));
+    let saved = &kiss.saved_connections;
+    assert_eq!(saved.len(), 2);
+    assert_eq!((saved[0].handle, saved[0].station_type), (1, StationType::Box));
+    assert_eq!((saved[1].handle, saved[1].path.as_str()), (2, "DB0BBB"));
+    assert_eq!(saved[1].station_type, StationType::Unknown);
+    assert_eq!(saved[1].link_state, ["V=1", "N=3"]);
+    assert_eq!(saved[1].channel, Some(4));
+    let DeviceKind::Axudp(a) = &axudp.kind else { panic!("{axudp:?}") };
+    assert_eq!(a.host, "example.org");
+    let saved: Vec<(u32, &str)> =
+        axudp.saved_connections.iter().map(|s| (s.handle, s.path.as_str())).collect();
+    assert_eq!(saved, [(3, "DB0CCC"), (0, "DB0DDD")]);
+    assert_eq!(flexnet.kind, DeviceKind::Flexnet);
+    // what was taken is a file without anything to report
+    let again = Config::from_toml_tolerant(&c.to_toml().unwrap()).unwrap();
+    assert_eq!((again.value, again.warnings), (c, vec![]));
+}
+
+/// Greeting, end and the send templates have no text of a language until one is set: the
+/// program puts in its own, in the language it has then.
+#[test]
+fn defaults_do_not_depend_on_language() {
+    let c = Config::default();
+    assert_eq!((c.texts.greeting.as_deref(), c.texts.end.as_deref()), (None, None));
+    assert_eq!(c.templates, Templates::default());
+    assert!(c.templates.send_text_before.items.is_empty());
+    assert!(c.templates.send_text_after.items.is_empty());
+    assert_eq!(c.templates.send_text_after.version, "", "the built-in ones are still to come");
+    let text = c.to_toml().unwrap();
+    for word in ["greeting", "\nend =", "Hallo", "Hello", "rubrik"] {
+        assert!(!text.contains(word), "{word} in {text}");
+    }
+    let again = Config::from_toml(&text).unwrap();
+    assert_eq!(again, c);
+    // a text that is set stays, also an empty one
+    let mut c = Config::default();
+    c.texts.set(0, Some(String::new()));
+    c.texts.set(1, Some("73\n".into()));
+    c.texts.set(2, Some("Info\n".into()));
+    c.texts.set(99, Some("nowhere".into()));
+    assert_eq!(
+        (c.texts.get(0), c.texts.get(1), c.texts.get(2)),
+        (Some(""), Some("73\n"), Some("Info\n"))
+    );
+    assert_eq!((c.texts.get(3), c.texts.get(13), c.texts.get(14)), (Some(""), Some(""), None));
+    assert_eq!(Config::from_toml(&c.to_toml().unwrap()).unwrap(), c);
+    c.texts.set(0, None);
+    c.texts.set(2, None);
+    assert_eq!((c.texts.get(0), c.texts.get(2)), (None, Some("")));
+    // the old settings without a greeting of their own: none here either
+    let old = from_registry_tree(&reg::RegKey::default());
+    assert_eq!((old.texts.greeting, old.texts.end), (None, None));
+    assert!(old.templates.send_text_before.items.is_empty());
+}
+
+/// Sounds and remote commands that were all removed do not come back as the defaults.
+#[test]
+fn emptied_maps_stay_empty() {
+    let mut c = Config::default();
+    c.sounds.clear();
+    c.remote_commands.clear();
+    c.my_calls.clear();
+    let text = c.to_toml().unwrap();
+    let again = Config::from_toml(&text).unwrap();
+    assert!(again.sounds.is_empty() && again.remote_commands.is_empty(), "{text}");
+    assert_eq!(again, c);
+    assert_eq!(Config::from_toml_tolerant(&text).unwrap().value, c);
+    // a file without them has the defaults
+    let d = Config::from_toml("version = 1\n").unwrap();
+    assert_eq!(d.sounds, default_sounds());
+    assert_eq!(d.remote_commands, default_remote_commands());
+}
+
+/// Pseudo-random numbers for the tests below (xorshift64).
+struct XorShift(u64);
+
+impl XorShift {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+/// Arbitrary bytes are no .reg file or some .reg file, never a panic.
+#[test]
+fn reg_file_parser_survives_arbitrary_bytes() {
+    let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
+    let sample = sample_bytes();
+    let ansi = SAMPLE.replace("<CR>", "\r").replace("<LF>", "\n").into_bytes();
+    // the characters the format is made of, to get past its first lines
+    let alphabet = b"[]\\\"=@:,;-\r\n \t0123456789abcdefhHKxdwor()\0\xff\xfe";
+    for round in 0..4000 {
+        let bytes: Vec<u8> = match round % 4 {
+            0 => (0..rng.below(300)).map(|_| rng.next() as u8).collect(),
+            1 => (0..rng.below(300)).map(|_| alphabet[rng.below(alphabet.len())]).collect(),
+            // a real file, cut off and with some bytes changed
+            n => {
+                let source = if n == 2 { &sample } else { &ansi };
+                let mut b = source[..rng.below(source.len() + 1)].to_vec();
+                for _ in 0..rng.below(8) {
+                    if !b.is_empty() {
+                        let at = rng.below(b.len());
+                        b[at] = alphabet[rng.below(alphabet.len())];
+                    }
+                }
+                b
+            }
+        };
+        if let Ok(file) = RegFile::parse(&bytes)
+            && let Some(tree) = file.paxon_branch()
+        {
+            let _ = from_registry_tree(&tree);
+        }
+        let _ = Config::import_reg_bytes(&bytes);
+    }
+}
+
+#[test]
+fn comma_text_parser_survives_arbitrary_text() {
+    let mut rng = XorShift(0x2545_F491_4F6C_DD1D);
+    let alphabet = ['"', ',', ' ', '\t', '\0', '\r', '\n', 'a', '#', '\u{1}', 'ä', '\u{10000}'];
+    for round in 0..4000 {
+        let text: String = if round % 2 == 0 {
+            (0..rng.below(40)).map(|_| alphabet[rng.below(alphabet.len())]).collect()
+        } else {
+            let bytes: Vec<u8> = (0..rng.below(60)).map(|_| rng.next() as u8).collect();
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        let items = comma_text::parse(&text);
+        assert!(items.len() <= text.chars().count() + 1, "{text:?}");
+        // every item is made of the text's characters
+        assert!(items.iter().all(|i| i.chars().all(|c| text.contains(c))), "{text:?}");
+    }
 }

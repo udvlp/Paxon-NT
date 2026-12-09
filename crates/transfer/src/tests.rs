@@ -342,7 +342,15 @@ fn didadit_resume_needs_same_call() {
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&b_root, "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
-    pump(&mut a, &mut b, |_, _| false, 8);
+    // until the first data is there (a partial file without data does not stay)
+    for _ in 0..100 {
+        pump(&mut a, &mut b, |_, _| false, 4);
+        if b.transfer.as_ref().is_some_and(|t| t.progress().0 > 0) {
+            break;
+        }
+    }
+    let got = b.transfer.as_ref().unwrap().progress().0;
+    assert!(got > 0 && got < 8_000, "{got}");
     let o = b.transfer.as_mut().unwrap().disconnected();
     b.apply(o);
     // Another station sends the same file: its own partial file, from 0.
@@ -822,4 +830,1210 @@ fn receivers_name_their_file() {
         b"A.7pl"
     );
     assert_eq!(start(Kind::GoText, b" go_text. notes.txt\r"), b"notes.txt");
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+// Limits and hardening
+
+fn md5_of(data: &[u8]) -> [u8; 16] {
+    use md5::{Digest, Md5};
+    Md5::digest(data).into()
+}
+
+fn didadit_info(name: &str, size: i64, md5: &[u8; 16]) -> Vec<u8> {
+    let s = format!(
+        "FILENAME={name}\rSIZE={size}\rMD5={}\rBLOCKSIZE=1750\rVERSION=0.9.1\r",
+        didadit_proto::md5_to_string(md5)
+    );
+    didadit_encode_block(didadit_proto::BLOCK_INFO, md5, s.as_bytes())
+}
+
+fn didadit_data(md5: &[u8; 16], offset: i32, bytes: &[u8]) -> Vec<u8> {
+    let mut d = offset.to_le_bytes().to_vec();
+    d.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+    d.extend_from_slice(bytes);
+    didadit_encode_block(didadit_proto::BLOCK_DATA, md5, &d)
+}
+
+/// A Didadit receiver after `#DIDADIT#`.
+fn didadit_receiver(c: &Context) -> Box<dyn Transfer> {
+    let det = Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: Vec::new() };
+    start_receive(det, c.clone(), Instant::now()).0
+}
+
+/// The Didadit blocks in the packets of `out` (each block in one piece).
+fn blocks_of(out: &Output) -> Vec<didadit_proto::Block> {
+    let all: Vec<u8> = out.packets().concat();
+    all.split(|&b| b == 0xC0).filter_map(didadit_decode_block).collect()
+}
+
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = match std::fs::read_dir(dir) {
+        Ok(rd) => rd.map(|e| e.unwrap().file_name().into_string().unwrap()).collect(),
+        Err(_) => Vec::new(),
+    };
+    v.sort();
+    v
+}
+
+/// Waits for the MD5 check of a receiver and returns its answer.
+fn finish_check(t: &mut dyn Transfer) -> Output {
+    for _ in 0..5000 {
+        if !t.wants_send_ready() {
+            break;
+        }
+        let out = t.send_ready(Instant::now());
+        if out.end.is_some() || !out.actions.is_empty() {
+            return out;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Output::default()
+}
+
+/// TR-2 (a): a reception that ends before any data leaves no empty partial file.
+#[test]
+fn didadit_empty_partial_file_is_removed() {
+    let dir = TempDir::new("did2a");
+    let c = ctx(dir.path(), "DL1ABC");
+    let md5 = md5_of(b"whatever");
+    let mut t = didadit_receiver(&c);
+    let out = t.receive(&didadit_info("x.bin", 2_000_000, &md5), Instant::now());
+    assert_eq!(blocks_of(&out)[0].id, didadit_proto::BLOCK_START);
+    assert_eq!(file_names(&c.incomplete_dir).len(), 1);
+    let out = t.disconnected();
+    assert_eq!(out.end.unwrap().reason, EndReason::Disconnected);
+    assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+
+    // with data the partial file and its index stay
+    let mut t = didadit_receiver(&c);
+    t.receive(&didadit_info("x.bin", 2_000_000, &md5), Instant::now());
+    t.receive(&didadit_data(&md5, 0, b"abc"), Instant::now());
+    t.disconnected();
+    assert_eq!(file_names(&c.incomplete_dir).len(), 2);
+}
+
+/// TR-9: a second transfer of the same file from the same station is refused and leaves the
+/// partial file of the running one alone.
+#[test]
+fn didadit_second_transfer_keeps_the_running_partial_file() {
+    let dir = TempDir::new("did9");
+    let c = ctx(dir.path(), "DL1ABC");
+    let data = test_data(3000, 21);
+    let md5 = md5_of(&data);
+    let now = Instant::now();
+    let mut first = didadit_receiver(&c);
+    first.receive(&didadit_info("x.bin", data.len() as i64, &md5), now);
+    first.receive(&didadit_data(&md5, 0, &data[..1500]), now);
+
+    let mut second = didadit_receiver(&c);
+    let out = second.receive(&didadit_info("x.bin", data.len() as i64, &md5), now);
+    let b = blocks_of(&out);
+    assert_eq!(b[0].id, didadit_proto::BLOCK_ERR);
+    assert!(b[0].data.starts_with(b"300 "), "{:?}", String::from_utf8_lossy(&b[0].data));
+    assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
+
+    // the first one goes on and stores the complete file
+    first.receive(&didadit_data(&md5, 1500, &data[1500..]), now);
+    first.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
+    let out = finish_check(first.as_mut());
+    assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
+    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+    assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+}
+
+/// TR-10: a DATA block that arrives while the MD5 of the complete file is checked does not
+/// change the file or the result.
+#[test]
+fn didadit_data_during_the_md5_check_is_ignored() {
+    let dir = TempDir::new("did10");
+    let c = ctx(dir.path(), "DL1ABC");
+    let data = test_data(200_000, 22);
+    let md5 = md5_of(&data);
+    let now = Instant::now();
+    let mut t = didadit_receiver(&c);
+    t.receive(&didadit_info("x.bin", data.len() as i64, &md5), now);
+    for (i, chunk) in data.chunks(10_000).enumerate() {
+        t.receive(&didadit_data(&md5, (i * 10_000) as i32, chunk), now);
+    }
+    let mut p = didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b"");
+    p.extend_from_slice(&didadit_data(&md5, 190_000, &[0x55; 10_000]));
+    let out = t.receive(&p, now);
+    assert!(out.end.is_none());
+    let out = finish_check(t.as_mut());
+    assert_eq!(blocks_of(&out)[0].id, didadit_proto::BLOCK_FINACK);
+    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+}
+
+/// TR-15: what follows the last block belongs to the text stream.
+#[test]
+fn didadit_rest_after_the_end_is_handed_back() {
+    let dir = TempDir::new("did15");
+    let src = dir.path().join("f.bin");
+    std::fs::write(&src, b"hello").unwrap();
+    let (mut t, _) =
+        start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
+    let md5 = md5_of(b"hello");
+    let now = Instant::now();
+    t.receive(b"#OK#\r", now);
+    t.receive(&didadit_encode_block(didadit_proto::BLOCK_START, &md5, b"OFFSET=0\r"), now);
+    let mut p = didadit_encode_block(didadit_proto::BLOCK_FINACK, &md5, b"");
+    p.extend_from_slice(b"next line\r");
+    let out = t.receive(&p, now);
+    assert!(!out.actions.contains(&Action::ShowReceived(b"next line\r".to_vec())));
+    let end = out.end.unwrap();
+    assert_eq!((end.reason, end.leftover.as_slice()), (EndReason::Finished, &b"next line\r"[..]));
+
+    // the receiver: text before the first block, then the remote station aborts
+    let mut r = didadit_receiver(&ctx(dir.path(), "Y"));
+    let mut p = didadit_encode_block(didadit_proto::BLOCK_ABORT, &md5, b"");
+    p.extend_from_slice(b"text\r");
+    let end = r.receive(&p, now).end.unwrap();
+    assert_eq!((end.reason, end.leftover.as_slice()), (EndReason::Aborted, &b"text\r"[..]));
+}
+
+/// TR-17: the sender does not take a block size below 256 and serves no REQ before START.
+#[test]
+fn didadit_sender_block_size_and_early_req() {
+    use didadit_proto::{BLOCK_DATA, BLOCK_ERR, BLOCK_REQ, BLOCK_START};
+    let dir = TempDir::new("did17");
+    let src = dir.path().join("f.bin");
+    let data = test_data(2000, 23);
+    std::fs::write(&src, &data).unwrap();
+    let md5 = md5_of(&data);
+    let now = Instant::now();
+    let start = || start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
+
+    let (mut t, _) = start();
+    t.receive(b"#OK#\r", now);
+    t.receive(&didadit_encode_block(BLOCK_START, &md5, b"OFFSET=0\rBLOCKSIZE=1\r"), now);
+    let b = blocks_of(&t.send_ready(now));
+    assert_eq!(b[0].id, BLOCK_DATA);
+    assert_eq!(b[0].data.len(), 6 + 256);
+
+    let (mut t, _) = start();
+    t.receive(b"#OK#\r", now);
+    let mut req = 0i32.to_le_bytes().to_vec();
+    req.extend_from_slice(&100i32.to_le_bytes());
+    let out = t.receive(&didadit_encode_block(BLOCK_REQ, &md5, &req), now);
+    let b = blocks_of(&out);
+    assert_eq!(b[0].id, BLOCK_ERR);
+    assert!(b[0].data.starts_with(b"100 "));
+    assert!(!t.wants_send_ready());
+}
+
+/// An empty file is a valid transfer (SIZE=0), as in Paxon.
+#[test]
+fn didadit_empty_file() {
+    let dir = TempDir::new("did0");
+    let src = dir.path().join("empty.txt");
+    std::fs::write(&src, b"").unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
+    pump(&mut a, &mut b, |_, _| false, 1000);
+    assert_eq!(b.ends[0].reason, EndReason::Finished);
+    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"");
+    assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
+}
+
+/// TR-16: a 7Plus header with garbage in the part columns gives a sane extension.
+#[test]
+fn seven_plus_garbage_header_extension() {
+    let dir = TempDir::new("7pg");
+    let c = ctx(dir.path(), "DL1ABC");
+    let det = Detected {
+        kind: Kind::SevenPlus,
+        header: b" go_7+. xxx of yyy A.ZIP        0000100 0040 (7PLUS v2.2)\r".to_vec(),
+        rest: Vec::new(),
+    };
+    let (_t, _) = start_receive(det, c.clone(), Instant::now());
+    assert_eq!(only_file(&c.reception_dir).file_name().unwrap(), "A.7pl");
+}
+
+/// TR-4: 7Plus ends as aborted when far more lines arrive than the header announced, or a
+/// line without end.
+#[test]
+fn seven_plus_limits() {
+    let dir = TempDir::new("7pl");
+    let c = ctx(dir.path(), "DL1ABC");
+    let header = b" go_7+. 001 of 002 TEST.ZIP     0012345 0080 (7PLUS v2.2)\r";
+    let start = || {
+        let det = Detected { kind: Kind::SevenPlus, header: header.to_vec(), rest: Vec::new() };
+        start_receive(det, c.clone(), Instant::now()).0
+    };
+    // 0x80 / 64 = 2 lines announced
+    let mut t = start();
+    let mut end = None;
+    for i in 0..100 {
+        let out = t.receive(format!("line {i}\rtail").as_bytes(), Instant::now());
+        if let Some(e) = out.end {
+            end = Some((i, e));
+            break;
+        }
+    }
+    let (i, e) = end.expect("ended");
+    assert_eq!((i, e.reason, e.leftover.as_slice()), (18, EndReason::Aborted, &b"tail"[..]));
+    assert_eq!(file_names(&c.reception_dir), Vec::<String>::new());
+
+    let mut t = start();
+    let mut reason = None;
+    for _ in 0..100 {
+        if let Some(e) = t.receive(&[b'x'; 200], Instant::now()).end {
+            reason = Some(e.reason);
+            break;
+        }
+    }
+    assert_eq!(reason, Some(EndReason::Aborted));
+    assert_eq!(file_names(&c.reception_dir), Vec::<String>::new());
+}
+
+/// TR-4: GoText keeps a line without end out of memory (it is written as it comes) and
+/// stops at 16 MiB.
+#[test]
+fn gotext_limits() {
+    let dir = TempDir::new("gtl");
+    let c = ctx(dir.path(), "DL1ABC");
+    let start = || {
+        let det = Detected {
+            kind: Kind::GoText,
+            header: b" go_text. big.txt\r".to_vec(),
+            rest: Vec::new(),
+        };
+        start_receive(det, c.clone(), Instant::now()).0
+    };
+    let now = Instant::now();
+    let mut t = start();
+    for _ in 0..100 {
+        assert!(t.receive(&[b'x'; 200], now).end.is_none());
+    }
+    // a stop line inside the long line is none
+    assert!(t.receive(b" stop_text.\rlast\r", now).end.is_none());
+    let end = t.receive(b" stop_text.\rrest", now).end.unwrap();
+    assert_eq!((end.reason, end.leftover.as_slice()), (EndReason::Finished, &b"rest"[..]));
+    let mut expected = vec![b'x'; 20_000];
+    expected
+        .extend_from_slice(" stop_text.\nlast\n".replace('\n', crate::common::LINE_END).as_bytes());
+    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), expected);
+    std::fs::remove_file(only_file(&c.reception_dir)).unwrap();
+
+    let mut t = start();
+    let block = [b"0123456789abcdef".repeat(4095), b"\r".to_vec()].concat();
+    let mut reason = None;
+    for _ in 0..400 {
+        if let Some(e) = t.receive(&block, now).end {
+            reason = Some(e.reason);
+            break;
+        }
+    }
+    assert_eq!(reason, Some(EndReason::Aborted));
+    assert_eq!(file_names(&c.reception_dir), Vec::<String>::new());
+}
+
+/// TR-3 (a): a line `#DIDADIT#` in a text is no transfer. What follows it without being a
+/// block ends the reception and goes back to the text stream.
+#[test]
+fn didadit_receiver_gives_up_on_text() {
+    let dir = TempDir::new("did3a");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let mut t = didadit_receiver(&c);
+    let out = t.receive(b"and this is the next line of the mail\r", now);
+    let end = out.end.expect("no block after #OK#: over");
+    assert_eq!(end.reason, EndReason::Aborted);
+    assert_eq!(end.leftover, b"and this is the next line of the mail\r");
+    assert!(t.is_done());
+    assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+
+    // the rest of the packet that held the header line
+    let det =
+        Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: b"x".to_vec() };
+    let (_, out) = start_receive(det, c.clone(), now);
+    assert_eq!(out.end.unwrap().leftover, b"x");
+}
+
+/// TR-3 (a): blocks that are no valid INFO block are tolerated for 512 bytes, and all of them
+/// come back; an INFO block within that is a transfer.
+#[test]
+fn didadit_receiver_gives_up_without_info_block() {
+    let dir = TempDir::new("did3b");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let md5 = md5_of(b"abc");
+
+    let mut t = didadit_receiver(&c);
+    let mut fed = Vec::new();
+    let mut end = None;
+    for _ in 0..10 {
+        // framed like a block, but with a wrong CRC
+        let junk = [&[0xC0u8][..], &[b'j'; 99], &[0xC0]].concat();
+        fed.extend_from_slice(&junk);
+        end = t.receive(&junk, now).end;
+        if end.is_some() {
+            break;
+        }
+    }
+    let end = end.expect("more than 512 bytes without INFO");
+    assert_eq!(end.reason, EndReason::Aborted);
+    assert_eq!(fed.len(), 606);
+    assert_eq!(end.leftover, fed);
+
+    // an echo request and some junk first, then INFO: the transfer runs, and later junk of any
+    // length does not end it
+    let mut t = didadit_receiver(&c);
+    let echo = didadit_encode_block(didadit_proto::BLOCK_ECHOREQ, &md5, b"hello");
+    assert!(t.receive(&echo, now).end.is_none());
+    assert!(t.receive(&[&[0xC0u8][..], &[b'j'; 200], &[0xC0]].concat(), now).end.is_none());
+    let out = t.receive(&didadit_info("a.txt", 3, &md5), now);
+    assert!(out.end.is_none());
+    assert_eq!(blocks_of(&out)[0].id, didadit_proto::BLOCK_START);
+    for _ in 0..20 {
+        assert!(t.receive(&[b'j'; 200], now).end.is_none());
+    }
+    assert!(t.poll(now + Duration::from_secs(3600)).end.is_none());
+    let _ = t.disconnected();
+}
+
+/// TR-3 (a): the INFO block has 60 seconds.
+#[test]
+fn didadit_receiver_waits_a_minute_for_the_info_block() {
+    let dir = TempDir::new("did3c");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let md5 = md5_of(b"abc");
+    let info = didadit_info("a.txt", 3, &md5);
+
+    let det = Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: Vec::new() };
+    let (mut t, _) = start_receive(det.clone(), c.clone(), now);
+    // the start of a block arrived
+    assert!(t.receive(&info[..10], now + Duration::from_secs(1)).end.is_none());
+    assert!(t.poll(now + Duration::from_secs(59)).end.is_none());
+    let out = t.poll(now + Duration::from_secs(60));
+    let end = out.end.expect("60 s without INFO");
+    assert_eq!(end.reason, EndReason::Aborted);
+    assert_eq!(end.leftover, &info[..10]);
+    assert!(out.actions.contains(&Action::Sound(Sound::Error)));
+    assert!(t.is_done());
+
+    // other limits
+    let limits = Limits { info_wait: Duration::from_secs(5), ..Limits::default() };
+    let (mut t, _) = start_receive_with(det.clone(), c.clone(), limits, now);
+    assert!(t.poll(now + Duration::from_secs(4)).end.is_none());
+    assert!(t.poll(now + Duration::from_secs(5)).end.is_some());
+
+    // with the INFO block in time the transfer waits as long as it takes
+    let (mut t, _) = start_receive(det, c.clone(), now);
+    assert!(t.receive(&info, now + Duration::from_secs(59)).end.is_none());
+    assert!(t.poll(now + Duration::from_secs(4000)).end.is_none());
+    let _ = t.disconnected();
+}
+
+/// TR-3 (b): an AutoBIN reception without data for ten minutes gives up and tells the sender.
+#[test]
+fn autobin_receiver_gives_up_after_ten_minutes_without_data() {
+    let dir = TempDir::new("ab3b");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let min = Duration::from_secs(60);
+    let det = Detected {
+        kind: Kind::AutoBin,
+        header: b"#BIN#99999999#|1#$00000000#big.bin\r".to_vec(),
+        rest: Vec::new(),
+    };
+    let (mut t, out) = start_receive(det.clone(), c.clone(), now);
+    assert!(out.end.is_none());
+    assert!(t.poll(now + 9 * min).end.is_none());
+    // data counts from its arrival
+    assert!(t.receive(b"some text of the bulletin\r", now + 9 * min).end.is_none());
+    assert!(t.poll(now + 18 * min).end.is_none());
+    let out = t.poll(now + 19 * min);
+    let end = out.end.clone().expect("ten minutes without data");
+    assert_eq!(end.reason, EndReason::Aborted);
+    assert!(out.packets().contains(&b"#ABORT#\r".to_vec()), "{:?}", out.actions);
+    assert!(t.is_done());
+    assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+    assert!(t.poll(now + 40 * min).end.is_none());
+
+    let limits = Limits { idle: Duration::from_secs(30), ..Limits::default() };
+    let (mut t, _) = start_receive_with(det, c.clone(), limits, now);
+    assert!(t.poll(now + Duration::from_secs(29)).end.is_none());
+    assert!(t.poll(now + Duration::from_secs(30)).end.is_some());
+}
+
+/// A part of the set of `real` (a part file) with other data: header and both CRC lines are
+/// valid, the accumulated CRC continues the one over `before`, the data of the parts in front.
+fn forged_part(real: &[u8], before: &[u8], seed: u32) -> Vec<u8> {
+    let data_start = real.iter().position(|&b| b == 0).unwrap() + 6;
+    let len = real.len() - data_start - 18;
+    let data = test_data(len, seed);
+    let acc = crc32_update(&data, crc32_update(before, 0xFFFF_FFFF));
+    let acc_line = format!("{:08X}\n", !acc);
+    let crc = crc32_update(acc_line.as_bytes(), crc32_update(&data, 0xFFFF_FFFF));
+    [&real[..data_start], &data, acc_line.as_bytes(), format!("{:08X}\n", !crc).as_bytes()].concat()
+}
+
+/// TR-6: a forged part of a set (anybody can make one, the header is on the air) does not keep
+/// the set from being combined: the parts whose accumulated CRCs fit each other are taken.
+#[test]
+fn binsplit_forged_part_does_not_block_the_set() {
+    let dir = TempDir::new("bs6");
+    let src = dir.path().join("archive.zip");
+    let data = test_data(3_500, 9);
+    std::fs::write(&src, &data).unwrap();
+    let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
+    pre.size_per_part = 1;
+    pre.temp_dir = dir.path().join("tmp");
+    let jobs = pre.prepare().unwrap();
+    assert_eq!(jobs.len(), 4);
+    let parts: Vec<Vec<u8>> = jobs
+        .iter()
+        .map(|j| match &j.source {
+            Source::File(p) => std::fs::read(p).unwrap(),
+            Source::Memory(_) => unreachable!(),
+        })
+        .collect();
+    // forged parts 2 and 3; the forged part 3 continues the forged part 2
+    let forged2 = forged_part(&parts[1], &data[..1024], 77);
+    let forged_data2 = &forged2[forged2.len() - 18 - 1024..forged2.len() - 18];
+    let forged3 = forged_part(&parts[2], &[&data[..1024], forged_data2].concat(), 78);
+
+    // `last` arrives when the other files are there
+    let run = |tag: &str, there: &[(&str, &[u8])], last: &[u8]| {
+        let c = ctx(&dir.path().join(tag), "DL1ABC");
+        std::fs::create_dir_all(&c.incomplete_dir).unwrap();
+        for (name, bytes) in there {
+            std::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
+        }
+        let path = c.incomplete_dir.join("last.pxf");
+        std::fs::write(&path, last).unwrap();
+        let mut out = Output::default();
+        crate::postprocess::execute(&path, b"archive.b0x", &c, &mut out);
+        let saved: Vec<&PathBuf> = out
+            .actions
+            .iter()
+            .filter_map(|a| if let Action::Saved(p) = a { Some(p) } else { None })
+            .collect();
+        assert_eq!(saved.len(), 1, "{tag}: {:?}", out.actions);
+        assert_eq!(std::fs::read(saved[0]).unwrap(), data, "{tag}");
+        assert_eq!(saved[0].file_name().unwrap(), "archive.zip", "{tag}");
+        // the parts are gone, and the forged ones of the combined set with them
+        assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new(), "{tag}");
+    };
+    // the forged part was there first (and comes first in the folder)
+    run(
+        "first",
+        &[("0.pxf", &forged2), ("a.pxf", &parts[0]), ("b.pxf", &parts[1]), ("c.pxf", &parts[2])],
+        &parts[3],
+    );
+    // the forged part arrives last, when the set is complete
+    run(
+        "last",
+        &[("a.pxf", &parts[0]), ("b.pxf", &parts[1]), ("c.pxf", &parts[2]), ("d.pxf", &parts[3])],
+        &forged2,
+    );
+    // two forged parts that fit each other, but not the last part
+    run(
+        "chain",
+        &[
+            ("0.pxf", &forged2),
+            ("1.pxf", &forged3),
+            ("a.pxf", &parts[0]),
+            ("b.pxf", &parts[1]),
+            ("c.pxf", &parts[2]),
+        ],
+        &parts[3],
+    );
+
+    // without the real part 2 the set stays as it is
+    let c = ctx(&dir.path().join("open"), "DL1ABC");
+    std::fs::create_dir_all(&c.incomplete_dir).unwrap();
+    for (name, bytes) in [("0.pxf", &forged2), ("a.pxf", &parts[0]), ("c.pxf", &parts[2])] {
+        std::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
+    }
+    let path = c.incomplete_dir.join("last.pxf");
+    std::fs::write(&path, &parts[3]).unwrap();
+    let mut out = Output::default();
+    crate::postprocess::execute(&path, b"archive.b04", &c, &mut out);
+    assert!(!out.actions.iter().any(|a| matches!(a, Action::Saved(_))), "{:?}", out.actions);
+    assert_eq!(file_names(&c.incomplete_dir).len(), 4);
+    assert_eq!(file_names(&c.reception_dir), Vec::<String>::new());
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+// Fuzz: whatever the remote station sends, the receiving machines keep their promises
+
+/// Random and half-valid input into every receiving machine, with fixed seeds (std only).
+/// Held throughout: nothing panics; a transfer that reports its end is done; a packet for
+/// the link has at most `PACK_LEN` bytes; files appear only in the incomplete and the
+/// reception folder; what is on the disk stays within what was fed; a Didadit reception
+/// without an INFO block lives neither longer than `Limits::info_wait` nor beyond
+/// `Limits::info_bytes`, an AutoBIN reception without data not longer than `Limits::idle`.
+mod fuzz {
+    use super::*;
+
+    /// xorshift64*.
+    struct Rng(u64);
+
+    impl Rng {
+        fn new(seed: u64) -> Rng {
+            Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+        }
+
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 16
+        }
+
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n.max(1) as u64) as usize
+        }
+
+        fn chance(&mut self, percent: usize) -> bool {
+            self.below(100) < percent
+        }
+
+        fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+            items[self.below(items.len())]
+        }
+
+        fn bytes(&mut self, max: usize) -> Vec<u8> {
+            let n = self.below(max + 1);
+            (0..n).map(|_| self.next() as u8).collect()
+        }
+
+        /// Text with line ends and the characters the protocols react to.
+        fn text(&mut self, max: usize) -> Vec<u8> {
+            let n = self.below(max + 1);
+            (0..n).map(|_| self.pick(b"\r\n #$|+._-\\/:abcXYZ019\x00\xC0\xDB\xE4")).collect()
+        }
+    }
+
+    /// File names a remote station may announce.
+    fn evil_name(rng: &mut Rng) -> Vec<u8> {
+        let long = [vec![b'a'; 300], b".bin".to_vec()].concat();
+        let umlauts = vec![0xE4; 300];
+        let names: [&[u8]; 20] = [
+            b"file.bin",
+            b"TEST.ZIP",
+            b"..\\..\\x",
+            b"../../x",
+            b"..\\..\\..\\..\\x.txt",
+            b"C:\\x.bin",
+            b"\\\\server\\share\\x",
+            b"/etc/x",
+            b"CON",
+            b"con.txt",
+            b"COM1",
+            b"nul .txt",
+            b"a\0b.txt",
+            b"\0",
+            b"",
+            b".",
+            b"..",
+            b"x. ",
+            &long,
+            &umlauts,
+        ];
+        let mut name = rng.pick(&names).to_vec();
+        if rng.chance(10) {
+            name = rng.bytes(40);
+            name.retain(|&b| b != b'\r');
+        }
+        name
+    }
+
+    /// A header line of the kind, with its CR.
+    fn header(kind: Kind, rng: &mut Rng) -> Vec<u8> {
+        let name = evil_name(rng);
+        let mut h: Vec<u8> = match kind {
+            Kind::Didadit => b"#DIDADIT#".to_vec(),
+            Kind::AutoBin => {
+                let len = rng.pick(&[
+                    "0",
+                    "1",
+                    "100",
+                    "5000",
+                    "5000",
+                    "70000",
+                    "-1",
+                    "x",
+                    "2147483647",
+                    "",
+                ]);
+                let mut h = format!("#BIN#{len}").into_bytes();
+                if rng.chance(70) {
+                    h.extend_from_slice(format!("#|{}", rng.below(70000)).as_bytes());
+                }
+                if rng.chance(70) {
+                    h.extend_from_slice(format!("#${:08X}", rng.next() as u32).as_bytes());
+                }
+                h.push(b'#');
+                h.extend_from_slice(&name);
+                h
+            }
+            Kind::SevenPlus => {
+                let part = rng.pick(&["001", "002", "255", "256", "xxx", "-01"]);
+                let parts = rng.pick(&["001", "002", "999", "yyy"]);
+                let chars = rng.pick(&["0080", "0000", "FFFF", "FFFF", "zzzz", "0400", "4000"]);
+                let mut h = format!(" go_7+. {part} of {parts} ").into_bytes();
+                h.extend_from_slice(&name);
+                h.extend_from_slice(format!(" 0012345 {chars} (7PLUS v2.2)").as_bytes());
+                h
+            }
+            Kind::GoText => {
+                let mut h = rng.pick(&[&b" go_text. "[..], b" go_info. "]).to_vec();
+                h.extend_from_slice(&name);
+                h
+            }
+        };
+        if rng.chance(10) {
+            // the prefix alone, or with anything behind it
+            h.truncate(rng.pick(&[5usize, 8, 9, 10]).min(h.len()));
+            h.extend(rng.bytes(60));
+        }
+        h.retain(|&b| b != b'\r');
+        h.push(b'\r');
+        h
+    }
+
+    /// What the fuzz knows of the Didadit file it announced.
+    #[derive(Default)]
+    struct Announced {
+        md5: [u8; 16],
+        size: i64,
+        content: Vec<u8>,
+        /// The INFO block, once sent.
+        info: Vec<u8>,
+        /// Where the DATA blocks in order have got to.
+        next: usize,
+    }
+
+    /// Offsets a DATA block may carry. Those far inside a forged SIZE are left out: the
+    /// receiver writes there (TR-2, see `didadit_forged_size_and_offset_stay_bounded`).
+    fn offsets(size: i64) -> Vec<i32> {
+        const NEAR: i64 = 1 << 20;
+        [0, 1, 256, size - 1, size - 100, size, i64::from(i32::MAX), -1]
+            .into_iter()
+            .filter(|&o| !(o > NEAR && o < size))
+            .filter_map(|o| i32::try_from(o).ok())
+            .collect()
+    }
+
+    /// Block types other than INFO, DATA and FIN, and some that do not exist.
+    const OTHER_IDS: [u16; 12] = {
+        use didadit_proto::*;
+        [
+            BLOCK_START,
+            BLOCK_ERR,
+            BLOCK_REQ,
+            BLOCK_FINACK,
+            BLOCK_ECHOREQ,
+            BLOCK_ECHOREP,
+            BLOCK_ABORT,
+            BLOCK_CHAT,
+            0,
+            8,
+            13,
+            0xFFFF,
+        ]
+    };
+
+    /// A Didadit block that fits what was announced, or nearly.
+    fn didadit_block(rng: &mut Rng, known: &mut Announced) -> Vec<u8> {
+        use didadit_proto::*;
+        let md5 = if rng.chance(90) {
+            known.md5
+        } else {
+            rng.next().to_le_bytes().repeat(2).try_into().unwrap()
+        };
+        // mostly what a sender does next (an unexpected block ends the transfer): INFO,
+        // then DATA in order, FIN at the end
+        let roll = rng.below(100);
+        let id = if known.info.is_empty() {
+            if roll < 80 { BLOCK_INFO } else { rng.pick(&OTHER_IDS) }
+        } else if roll < 3 {
+            return known.info.clone();
+        } else if roll < 5 {
+            BLOCK_INFO
+        } else if known.next >= known.content.len() && roll < 50 {
+            BLOCK_FIN
+        } else if roll < 83 {
+            BLOCK_DATA
+        } else if roll < 94 {
+            BLOCK_FIN
+        } else {
+            rng.pick(&OTHER_IDS)
+        };
+        match id {
+            BLOCK_INFO => {
+                let size =
+                    rng.pick(&[0i64, 1, 100, 3000, 70_000, 2_147_483_647, -1, 4_294_967_296]);
+                known.size = size;
+                known.content = if (0..=70_000).contains(&size) {
+                    test_data(size as usize, 9)
+                } else {
+                    Vec::new()
+                };
+                known.md5 = if rng.chance(80) { md5_of(&known.content) } else { md5 };
+                let mut s = Vec::new();
+                if rng.chance(95) {
+                    s.extend_from_slice(b"FILENAME=");
+                    s.extend_from_slice(&evil_name(rng));
+                    s.push(b'\r');
+                }
+                if rng.chance(95) {
+                    s.extend_from_slice(format!("SIZE={size}\r").as_bytes());
+                }
+                if rng.chance(95) {
+                    let text = md5_to_string(&known.md5);
+                    let text = if rng.chance(5) { &text[..20] } else { &text[..] };
+                    s.extend_from_slice(format!("MD5={text}\r").as_bytes());
+                }
+                if rng.chance(90) {
+                    let n = rng.pick(&["1750", "0", "256", "16384", "99999", "-1", "x"]);
+                    s.extend_from_slice(format!("BLOCKSIZE={n}\r").as_bytes());
+                }
+                s.extend_from_slice(b"VERSION=0.9.1\r");
+                if rng.chance(20) {
+                    s.extend(rng.text(40));
+                }
+                known.next = 0;
+                known.info = didadit_encode_block(BLOCK_INFO, &known.md5, &s);
+                known.info.clone()
+            }
+            BLOCK_DATA => {
+                let in_order = rng.chance(75) && known.next < known.content.len();
+                let offset =
+                    if in_order { known.next as i32 } else { rng.pick(&offsets(known.size)) };
+                let len = rng.pick(&[0usize, 1, 100, 256, 1750, 1750, 1750]);
+                if in_order {
+                    known.next += len;
+                }
+                let from = (offset.max(0) as usize).min(known.content.len());
+                let to = (from + len).min(known.content.len());
+                let mut bytes = known.content[from..to].to_vec();
+                if rng.chance(30) {
+                    bytes = rng.bytes(len);
+                }
+                let claimed = if rng.chance(10) { rng.next() as u16 } else { bytes.len() as u16 };
+                let mut d = offset.to_le_bytes().to_vec();
+                d.extend_from_slice(&claimed.to_le_bytes());
+                d.extend_from_slice(&bytes);
+                didadit_encode_block(BLOCK_DATA, &md5, &d)
+            }
+            id => {
+                let data = match rng.below(3) {
+                    0 => Vec::new(),
+                    1 => rng.text(60),
+                    _ => rng.bytes(60),
+                };
+                didadit_encode_block(id, &md5, &data)
+            }
+        }
+    }
+
+    /// Input the machine of `kind` understands, or nearly.
+    fn structured(kind: Kind, rng: &mut Rng, known: &mut Announced) -> Vec<u8> {
+        let lines: &[&[u8]] = match kind {
+            Kind::Didadit => {
+                let mut block = didadit_block(rng, known);
+                match rng.below(20) {
+                    // two blocks sharing a FEND, a block cut off, a block with a wrong CRC
+                    0 => block.extend(didadit_block(rng, known).split_off(1)),
+                    1 => block.truncate(rng.below(block.len())),
+                    2 => {
+                        let i = rng.below(block.len());
+                        block[i] ^= 1 << rng.below(8);
+                    }
+                    _ => {}
+                }
+                return block;
+            }
+            Kind::AutoBin => &[b"#ABORT#\r", b"#OK#\r", b"#NO#\r", b"#BIN#5#\r", b"SP\\-hello\r"],
+            Kind::SevenPlus => &[
+                b" stop_7+. (TEST.ZIP/01) [0123456789AB]\r",
+                b" stop_7+.\r",
+                b" stop_7+. ",
+                b"0123456789012345678901234567890123456789012345678901234567890123456789\r",
+                b"#ABORT#\r",
+            ],
+            Kind::GoText => &[
+                b" stop_text.\r",
+                b" stop_info.\r",
+                b" stop_text. ",
+                b"a line of text\r",
+                b"a line with \x1B[2J and \x07\r",
+                b"#ABORT#\r",
+            ],
+        };
+        let mut out = rng.pick(lines).to_vec();
+        if rng.chance(20) {
+            out.extend(rng.text(30));
+        }
+        out
+    }
+
+    /// The files below `dir` with their sizes, paths relative to `dir` with `/`.
+    fn files_below(dir: &Path, prefix: &str, out: &mut Vec<(String, u64)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries {
+            let e = e.unwrap();
+            let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+            let meta = e.metadata().unwrap();
+            if meta.is_dir() {
+                files_below(&e.path(), &format!("{name}/"), out);
+            } else {
+                out.push((name, meta.len()));
+            }
+        }
+    }
+
+    /// One run: the machines of `kind` one after the other, `steps` steps in all.
+    struct Run {
+        kind: Kind,
+        seed: u64,
+        dir: TempDir,
+        ctx: Context,
+        now: Instant,
+        /// Bytes handed to the machines.
+        fed: u64,
+        step: usize,
+        /// Transfers ended, and files reported as saved.
+        ends: std::cell::Cell<usize>,
+        saved: std::cell::Cell<usize>,
+        /// Transfers the timer ended.
+        timeouts: usize,
+        /// The running transfer: when it started, when it last got data, the bytes it got,
+        /// and whether it answered an INFO block with START (Didadit).
+        started: Instant,
+        last_data: Instant,
+        fed_here: usize,
+        accepted: std::cell::Cell<bool>,
+    }
+
+    impl Run {
+        fn new(kind: Kind, seed: u64) -> Run {
+            let dir = TempDir::new("fuzz");
+            // three folders down: a name with `..\..\` stays inside the temporary folder and
+            // is seen there
+            let root = dir.path().join("a").join("b").join("c");
+            let ctx = ctx(&root, "DL1ABC");
+            let (ends, saved, accepted) = Default::default();
+            let now = Instant::now();
+            Run {
+                kind,
+                seed,
+                dir,
+                ctx,
+                now,
+                fed: 0,
+                step: 0,
+                ends,
+                saved,
+                timeouts: 0,
+                started: now,
+                last_data: now,
+                fed_here: 0,
+                accepted,
+            }
+        }
+
+        fn at(&self) -> String {
+            format!("{:?}, seed {}, step {}", self.kind, self.seed, self.step)
+        }
+
+        /// The promises of one step; whether the transfer ended.
+        fn check(&self, out: &Output, t: &dyn Transfer) -> bool {
+            for a in &out.actions {
+                match a {
+                    Action::Send(p) => {
+                        assert!(p.len() <= PACK_LEN, "{}: packet of {} bytes", self.at(), p.len())
+                    }
+                    Action::Saved(p) => {
+                        assert_eq!(
+                            p.parent(),
+                            Some(self.ctx.reception_dir.as_path()),
+                            "{}: saved {p:?}",
+                            self.at()
+                        );
+                        assert!(p.is_file(), "{}: saved {p:?}, no such file", self.at());
+                        self.saved.set(self.saved.get() + 1);
+                    }
+                    _ => {}
+                }
+            }
+            if blocks_of(out).iter().any(|b| b.id == didadit_proto::BLOCK_START) {
+                self.accepted.set(true);
+            }
+            if out.end.is_some() {
+                assert!(t.is_done(), "{}: ended, but not done", self.at());
+                self.ends.set(self.ends.get() + 1);
+            }
+            out.end.is_some()
+        }
+
+        /// The promises of a transfer that goes on: it does not wait without end for a file
+        /// that a line in a text announced.
+        fn check_waiting(&self) {
+            let limits = Limits::default();
+            let at = self.at();
+            match self.kind {
+                Kind::Didadit if !self.accepted.get() => {
+                    let waited = self.now - self.started;
+                    assert!(waited < limits.info_wait, "{at}: {waited:?} without INFO block");
+                    let n = self.fed_here;
+                    assert!(n <= limits.info_bytes, "{at}: {n} bytes without INFO block");
+                }
+                Kind::AutoBin => {
+                    let idle = self.now - self.last_data;
+                    assert!(idle < limits.idle, "{at}: {idle:?} without data");
+                }
+                _ => {}
+            }
+        }
+
+        /// Files only in the two folders of the context, and no more than was fed.
+        fn check_files(&self) {
+            let mut files = Vec::new();
+            files_below(self.dir.path(), "", &mut files);
+            let mut total = 0;
+            for (name, len) in &files {
+                let inside = ["a/b/c/incomplete/", "a/b/c/reception/"]
+                    .iter()
+                    .any(|d| name.strip_prefix(d).is_some_and(|rest| !rest.contains('/')));
+                assert!(inside, "{}: file {name} outside the folders", self.at());
+                total += len;
+            }
+            // (line ends become CR LF, index files and header lines come on top)
+            let bound = 2 * self.fed + (2 << 20);
+            assert!(total <= bound, "{}: {total} bytes on disk, {} fed", self.at(), self.fed);
+            // what was received is checked: away with it, the folder stays small (partial
+            // files stay, a later transfer may take them up)
+            for (name, _) in files.iter().filter(|f| f.0.starts_with("a/b/c/reception/")) {
+                let _ = std::fs::remove_file(self.dir.path().join(name));
+            }
+        }
+
+        fn run(&mut self, steps: usize) {
+            let mut rng = Rng::new(self.seed ^ ((self.kind as u64 + 1) << 32));
+            let mut known = Announced::default();
+            let mut transfer: Option<Box<dyn Transfer>> = None;
+            while self.step < steps {
+                self.step += 1;
+                let Some(t) = transfer.as_mut() else {
+                    let header = header(self.kind, &mut rng);
+                    let rest = if rng.chance(30) { rng.text(40) } else { Vec::new() };
+                    self.fed += (header.len() + rest.len()) as u64;
+                    (self.started, self.last_data) = (self.now, self.now);
+                    self.fed_here = rest.len();
+                    self.accepted.set(false);
+                    // (the kind the header says, as the connection starts it)
+                    let kind = detect_line(&header).unwrap_or(self.kind);
+                    let det = Detected { kind, header, rest };
+                    let (t, out) = start_receive(det, self.ctx.clone(), self.now);
+                    known = Announced::default();
+                    if !self.check(&out, t.as_ref()) {
+                        self.check_waiting();
+                        transfer = Some(t);
+                    } else {
+                        self.check_files();
+                    }
+                    continue;
+                };
+                // a check running in a thread (the MD5 of a Didadit file): its answer is waited
+                // for, so that a run does not depend on how fast the thread is
+                let checking = t.wants_send_ready() && rng.chance(50);
+                let mut polled = false;
+                let out = match rng.below(100) {
+                    _ if checking => finish_check(t.as_mut()),
+                    0..35 => {
+                        let data = if rng.chance(50) { rng.bytes(300) } else { rng.text(300) };
+                        self.fed += data.len() as u64;
+                        self.fed_here += data.len();
+                        self.last_data = self.now;
+                        t.receive(&data, self.now)
+                    }
+                    35..78 => {
+                        // as the link delivers it: in packets
+                        let data = structured(self.kind, &mut rng, &mut known);
+                        self.fed += data.len() as u64;
+                        self.fed_here += data.len();
+                        self.last_data = self.now;
+                        let mut out = Output::default();
+                        for packet in data.chunks(PACK_LEN) {
+                            out = t.receive(packet, self.now);
+                            if self.check(&out, t.as_ref()) {
+                                break;
+                            }
+                        }
+                        out
+                    }
+                    78..86 if t.wants_send_ready() => t.send_ready(self.now),
+                    78..92 => {
+                        // mostly the timer of the connection, sometimes a long silence
+                        let secs = rng.pick(&[1, 1, 1, 1, 1, 1, 20, 45, 200, 400]);
+                        self.now += Duration::from_secs(secs);
+                        polled = true;
+                        t.poll(self.now)
+                    }
+                    92..98 => t.user_text(&rng.text(80)).unwrap_or_default(),
+                    98 => t.cancel(),
+                    _ => t.disconnected(),
+                };
+                let _ = (t.progress(), t.file_name(), t.shows_progress());
+                if self.check(&out, t.as_ref()) {
+                    transfer = None;
+                    self.timeouts += usize::from(polled);
+                    self.check_files();
+                } else {
+                    self.check_waiting();
+                }
+            }
+            // the connection goes away with a transfer running
+            if let Some(mut t) = transfer {
+                let out = t.disconnected();
+                self.check(&out, t.as_ref());
+            }
+            self.check_files();
+        }
+    }
+
+    /// 2000 steps per seed; the fuzz has to reach the end of transfers, the good one too.
+    fn fuzz_receiver(kind: Kind) {
+        let started = Instant::now();
+        let (mut ends, mut saved, mut timeouts) = (0, 0, 0);
+        for seed in 1..=3 {
+            let mut run = Run::new(kind, seed);
+            run.run(2000);
+            ends += run.ends.get();
+            saved += run.saved.get();
+            timeouts += run.timeouts;
+        }
+        let took = started.elapsed();
+        eprintln!("{kind:?}: {ends} transfers, {saved} saved, {timeouts} timeouts, {took:?}");
+        assert!(ends >= 30 && saved >= 1, "{kind:?}: {ends} transfers, {saved} saved");
+        // the machines with a timeout run into it
+        let has_timeout = matches!(kind, Kind::AutoBin | Kind::Didadit);
+        assert_eq!(timeouts > 0, has_timeout, "{kind:?}: {timeouts} timeouts");
+    }
+
+    #[test]
+    fn autobin_receiver_keeps_its_promises_on_any_input() {
+        fuzz_receiver(Kind::AutoBin);
+    }
+
+    #[test]
+    fn didadit_receiver_keeps_its_promises_on_any_input() {
+        fuzz_receiver(Kind::Didadit);
+    }
+
+    #[test]
+    fn seven_plus_receiver_keeps_its_promises_on_any_input() {
+        fuzz_receiver(Kind::SevenPlus);
+    }
+
+    #[test]
+    fn gotext_receiver_keeps_its_promises_on_any_input() {
+        fuzz_receiver(Kind::GoText);
+    }
+
+    /// The offsets left out above reach no file that grows.
+    #[test]
+    fn fuzz_offsets_stay_near() {
+        assert_eq!(offsets(100), [0, 1, 256, 99, 0, 100, i32::MAX, -1]);
+        assert_eq!(offsets(2_147_483_647), [0, 1, 256, i32::MAX, i32::MAX, -1]);
+        assert_eq!(offsets(4_294_967_296), [0, 1, 256, -1]);
+        assert_eq!(offsets(-1), [0, 1, 256, -2, -101, -1, i32::MAX, -1]);
+    }
+
+    /// TR-2 (b): an INFO block with a forged SIZE and one DATA block near its end. The
+    /// partial file must stay within what was received plus a bound.
+    #[test]
+    #[ignore = "TR-2 (b) is open (decision): the receiver writes at any offset up to SIZE, \
+                the partial file grows to 2 GB"]
+    fn didadit_forged_size_and_offset_stay_bounded() {
+        let dir = TempDir::new("fuzz-tr2");
+        let c = ctx(dir.path(), "DL1ABC");
+        let now = Instant::now();
+        let md5 = [7u8; 16];
+        let mut t = didadit_receiver(&c);
+        let mut fed = 0;
+        for block in [
+            didadit_info("big.bin", 2_147_483_647, &md5),
+            didadit_data(&md5, 2_147_483_000, &[b'x'; 100]),
+        ] {
+            fed += block.len() as u64;
+            let _ = t.receive(&block, now);
+        }
+        let _ = t.disconnected();
+        let mut files = Vec::new();
+        files_below(dir.path(), "", &mut files);
+        let total: u64 = files.iter().map(|f| f.1).sum();
+        assert!(total <= fed + 64 * 1750, "{total} bytes on disk after {fed} bytes: {files:?}");
+    }
+
+    /// Takes a packet on its way: mostly the oldest, sometimes a later one.
+    fn take(queue: &mut VecDeque<Vec<u8>>, rng: &mut Rng, reorder: usize) -> Option<Vec<u8>> {
+        let i = if rng.chance(reorder) { rng.below(queue.len().min(4)) } else { 0 };
+        queue.remove(i)
+    }
+
+    /// Didadit from A to B over a link that loses packets and delivers them out of order
+    /// (no AX.25 link does, a broken node may): the file arrives as it was sent or is not
+    /// reported as saved.
+    #[test]
+    fn didadit_pair_with_loss_and_reordering() {
+        let mut finished = 0;
+        for seed in 1..=24u64 {
+            let mut rng = Rng::new(seed);
+            let (loss, reorder) = (rng.pick(&[0usize, 1, 3, 10]), rng.pick(&[0usize, 5, 20]));
+            let dir = TempDir::new("fuzz-pair");
+            let src = dir.path().join("source.bin");
+            let data = test_data(rng.pick(&[0usize, 1, 1750, 6000, 20_000]), seed as u32);
+            std::fs::write(&src, &data).unwrap();
+            let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+            let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+            start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
+            let mut now = Instant::now();
+            let mut idle = 0;
+            for _ in 0..4000 {
+                now += Duration::from_millis(10);
+                if let Some(p) = take(&mut b.inbound, &mut rng, reorder) {
+                    if !rng.chance(loss) {
+                        let out = b.deliver(p, now);
+                        a.inbound.extend(out);
+                    }
+                } else if let Some(p) = take(&mut a.inbound, &mut rng, reorder) {
+                    if !rng.chance(loss) {
+                        let out = a.deliver(p, now);
+                        b.inbound.extend(out);
+                    }
+                } else if let Some(packets) = try_send(&mut a, now) {
+                    idle = if packets.is_empty() { idle + 1 } else { 0 };
+                    b.inbound.extend(packets);
+                } else if let Some(packets) = try_send(&mut b, now) {
+                    idle = if packets.is_empty() { idle + 1 } else { 0 };
+                    a.inbound.extend(packets);
+                } else {
+                    break;
+                }
+                // (a side that wants to send and has nothing: both wait for a lost packet)
+                if idle > 50 {
+                    break;
+                }
+            }
+            let at = format!("seed {seed}, loss {loss} %, reordering {reorder} %");
+            assert!(b.saved.len() <= 1, "{at}: saved {:?}", b.saved);
+            for saved in &b.saved {
+                assert_eq!(std::fs::read(saved).unwrap(), data, "{at}: another file saved");
+                finished += 1;
+            }
+            if loss == 0 && reorder == 0 {
+                assert_eq!(b.saved.len(), 1, "{at}: nothing lost, nothing saved");
+            }
+        }
+        assert!(finished >= 6, "only {finished} of 24 transfers arrived");
+    }
 }

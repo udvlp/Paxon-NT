@@ -22,12 +22,17 @@ cargo run -p paxon -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon -- --render-all out/all --lang EN
 cargo run -p paxon -- --check reference/100 [--diffs out/diffs]
 cargo run -p paxon -- --check reference/200 --scale 2
+cargo run -p paxon -- --check reference/100 --baseline reference/expect-100.tsv [--bless]
 cargo run -p paxon -- --run <form>           # one form interactive
 ```
 
 `<form>` is a module name of `crates/paxon/src/forms`. `reference/100` and `reference/200` are
 screenshots of the Delphi forms at 100 % and 200 % display scaling; they cannot be regenerated
-here (FormShot is a local tool of the Delphi tree). CI also renders all forms on all three
+here (FormShot is a local tool of the Delphi tree). `reference/expect-100.tsv` and
+`expect-200.tsv` hold the differing pixels per form as they are; with `--baseline` the check
+fails when a count rises, `--bless` records lower counts. `PAXON_BLESS=1` rewrites the form
+tree snapshot (`crates/paxon/tests/form_trees.txt`) and the AX.25 golden frames
+(`crates/ax25/tests/golden_frames.txt`). CI also renders all forms on all three
 systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires bit-identical
 images, so rendering must stay deterministic and platform-independent.
 
@@ -88,8 +93,8 @@ Resources (console font `Paxon.fon`, images, icons) are in `resources/` and embe
 The product version is set only in `crates/paxon/src/version.rs` (`VERSION`, `BUILD`); keep
 the `pub const NAME: type = value;` form, the packaging scripts parse it with sed. Release tag
 `vVERSION.BUILD`. A version bump also touches `packaging/arch/PKGBUILD`/`.SRCINFO` and the
-newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml` (checked by the release
-workflow).
+newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`; the release workflow
+checks only the metainfo, not `PKGBUILD`/`.SRCINFO`.
 
 ## Conventions
 

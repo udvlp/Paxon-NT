@@ -369,8 +369,10 @@ impl Buffer {
 
     fn line_feed(&mut self) {
         self.scrolled += 1;
-        self.lines.pop_front();
-        self.lines.push_back(Vec::new());
+        // the line scrolled out becomes the new one, keeping its memory
+        let mut line = self.lines.pop_front().unwrap_or_default();
+        line.clear();
+        self.lines.push_back(line);
         // the new line gets a cleared header with the next number
         self.heads.pop_front();
         self.last_abs_no = self.last_abs_no.wrapping_add(1);
@@ -1117,10 +1119,6 @@ pub fn paint_caret(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face) {
     let row = cy - buf.origin(&view) as i32;
     let x = GUTTER + cx * view.cw;
     bmp.with_clip(Rect::new(r.x, r.y, view.text_width(buf), r.h), |b| {
-        for y in row * view.ch..(row + 1) * view.ch {
-            if let Some(c) = b.get(x, y) {
-                b.set(x, y, Rgb::new(255 - c.r(), 255 - c.g(), 255 - c.b()));
-            }
-        }
+        b.invert_rect(Rect::new(x, row * view.ch, 1, view.ch));
     });
 }

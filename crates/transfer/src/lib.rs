@@ -8,7 +8,8 @@
 //! link queue is empty, offers user text with [`Transfer::user_text`] and calls
 //! [`Transfer::poll`] once a second; it executes the returned [`Action`]s in order. An
 //! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode.
-//! Files are written with `std::fs` into the folders of the [`Context`].
+//! Files are written with `std::fs` into the folders of the [`Context`]. How much a remote
+//! station can make a transfer collect, write and wait is in [`Limits`].
 
 mod autobin;
 mod binsplit;
@@ -26,12 +27,12 @@ pub use autobin::{
 };
 pub use binsplit::BinSplitPart;
 pub use common::{
-    Action, Context, End, EndReason, Output, PACK_LEN, REMOTE_PROMPT, RateMeter, Sound, Transfer,
-    ansi, expand_control_chars, receive_file_name, str_to_int_def, target_file_name, text_after,
-    text_before, to_ansi, unique_path,
+    Action, Context, End, EndReason, Limits, Output, PACK_LEN, REMOTE_PROMPT, RateMeter, Sound,
+    Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def, target_file_name,
+    text_after, text_before, to_ansi, unique_path,
 };
 pub use crc::{crc16, crc32_byte, crc32_update};
-pub use detect::{Detected, Detector, Kind, detect_line, start_receive};
+pub use detect::{Detected, Detector, Kind, detect_line, start_receive, start_receive_with};
 pub use didadit::{
     BlockList, DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
     encode_block as didadit_encode_block,

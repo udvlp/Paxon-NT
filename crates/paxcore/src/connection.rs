@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use crate::api::{ChannelInfo, ConnStatus, DisconnectReason, Event, OutputKind, StationType};
 use crate::channel::Out;
+use crate::clock::Now;
 use crate::ext::{
     ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
     Protocol, ProtocolIo, RemoteCommands,
@@ -29,18 +30,17 @@ const MAX_PASSWORD_LINES_LOGIN: i32 = 20;
 const MAX_PASSWORD_LINES_COMMAND: i32 = 3;
 /// Received lines after an own connect command in which "*** connected to" counts.
 const MAX_CONNECT_LINES: i32 = 25;
-/// How often a busy line watcher is asked whether its work is done.
 /// Gutter images of the status lines.
 pub const GUTTER_CONNECTED: u8 = 5;
 pub const GUTTER_DISCONNECTED: u8 = 6;
 
-/// The current time as a line, with its line end: short date and long time of the regional
+/// The time `now` as a line, with its line end: short date and long time of the regional
 /// settings (Paxon: `FormatDateTime('c', Now)`).
-fn timestamp_line() -> String {
-    let now = jiff::ZonedDateTime::now().datetime();
+fn timestamp_line(now: jiff::civil::DateTime) -> String {
     format!("{}\n", services::locale::current().format("c", now))
 }
 
+/// How often a busy line watcher is asked whether its work is done.
 const WATCHER_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 /// Own commands after which the answer may hold a password prompt.
 const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
@@ -128,6 +128,13 @@ pub(crate) fn split_path(path: &str) -> (String, String) {
         Some((c, rest)) => (c.clone(), rest.join(" ")),
         None => (String::new(), String::new()),
     }
+}
+
+/// Calls a hook of the program (protocol, remote command, line watcher). None: it failed with
+/// a program error (reported by the panic hook), which must not end the core thread and with
+/// it all connections.
+fn guarded<R>(f: impl FnOnce() -> R) -> Option<R> {
+    catch_unwind(AssertUnwindSafe(f)).ok()
 }
 
 /// The call without SSID.
@@ -279,6 +286,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub out: Out<'b>,
     pub ext: &'a dyn Extensions,
     pub settings: &'a crate::api::Settings,
+    /// The time of the call of the core that is being handled.
+    pub now: Now,
 }
 
 pub(crate) struct Connection {
@@ -313,8 +322,8 @@ pub(crate) struct Connection {
     /// Protocols waiting for the data stream (the send queue, SendFileQueue): files to send,
     /// started one after the other when no protocol runs.
     waiting: VecDeque<Box<dyn Protocol>>,
-    /// The send queue as last reported ([`Event::SendQueue`]).
-    shown_queue: Vec<String>,
+    /// The send queue as last reported ([`Event::SendQueue`]): the names and how many wait.
+    shown_queue: (Vec<String>, usize),
     pub remote: Option<Box<dyn RemoteCommands>>,
     /// Sees the received lines (PGPCheck).
     pub watcher: Option<Box<dyn LineWatcher>>,
@@ -380,7 +389,7 @@ impl Connection {
             link: None,
             protocol: None,
             waiting: VecDeque::new(),
-            shown_queue: Vec::new(),
+            shown_queue: (Vec::new(), 0),
             remote: None,
             watcher: None,
             watcher_wake: None,
@@ -482,7 +491,7 @@ impl Connection {
             }
             s.push('\n');
             if cx.settings.timestamp {
-                s += &timestamp_line();
+                s += &timestamp_line(cx.now.wall);
             }
             cx.out.status_image(&s, GUTTER_CONNECTED);
             cx.out.event(Event::Connected { channel: self.channel, outgoing: self.outgoing });
@@ -528,16 +537,21 @@ impl Connection {
         }
     }
 
-    /// The link has ended.
-    pub fn disconnected(&mut self, reason: DisconnectReason, timestamp: bool, out: &mut Out) {
-        if let Some(p) = self.protocol.as_mut() {
-            p.disconnected();
+    /// The link has ended. `timestamp`: the time for the line with date and time, if the
+    /// settings ask for one.
+    pub fn disconnected(
+        &mut self,
+        reason: DisconnectReason,
+        timestamp: Option<jiff::civil::DateTime>,
+        out: &mut Out,
+    ) {
+        if let Some(mut p) = self.protocol.take() {
+            let _ = guarded(|| p.disconnected());
             out.event(Event::Transfer { channel: self.channel, progress: None });
         }
-        self.protocol = None;
         // the send queue is released (SendFileQueue.Release)
         for mut p in self.waiting.drain(..) {
-            p.disconnected();
+            let _ = guarded(|| p.disconnected());
         }
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
@@ -554,7 +568,7 @@ impl Connection {
             &self.my_call,
             s
         );
-        let stamp = if timestamp { timestamp_line() } else { String::new() };
+        let stamp = timestamp.map(timestamp_line).unwrap_or_default();
         out.status_image(&format!("{t}\n{stamp}\n"), GUTTER_DISCONNECTED);
         out.event(Event::Disconnected { channel: self.channel, reason });
         out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
@@ -708,12 +722,12 @@ impl Connection {
             frack: self.link.and_then(|l| l.frack).unwrap_or(0),
             queued_files,
         };
-        let r = match catch_unwind(AssertUnwindSafe(|| f(p.as_mut(), &mut io))) {
-            Ok(r) => r,
-            Err(_) => {
-                // a program error in the protocol (reported by the panic hook) ends only this
-                // transfer: its files are closed, the connection goes on
-                let _ = catch_unwind(AssertUnwindSafe(|| p.disconnected()));
+        let r = match guarded(|| f(p.as_mut(), &mut io)) {
+            Some(r) => r,
+            None => {
+                // a program error in the protocol ends only this transfer: its files are
+                // closed, the connection goes on
+                let _ = guarded(|| p.disconnected());
                 drop(p);
                 self.protocol_done(Some(Flow::Done), cx);
                 return None;
@@ -721,7 +735,7 @@ impl Connection {
         };
         let (actions, wake) = (io.actions, io.wake);
         self.protocol = Some(p);
-        self.wake = wake.map(|d| Instant::now() + d);
+        self.wake = wake.map(|d| cx.now.at + d);
         self.apply(actions, cx);
         Some(r)
     }
@@ -814,13 +828,34 @@ impl Connection {
         self.protocol.iter().chain(self.waiting.iter()).filter_map(|p| p.send_name()).collect()
     }
 
+    /// The number of files of the send queue that are not being sent (WaitingCount).
+    pub fn waiting_files(&self) -> usize {
+        self.waiting.iter().filter(|p| p.send_name().is_some()).count()
+    }
+
     /// Reports the send queue if it changed.
     fn report_queue(&mut self, out: &mut Out) {
-        let names = self.queue_names();
-        if names != self.shown_queue {
-            self.shown_queue = names.clone();
-            out.event(Event::SendQueue { channel: self.channel, files: names });
+        let shown = (self.queue_names(), self.waiting_files());
+        if shown != self.shown_queue {
+            self.shown_queue = shown.clone();
+            let (files, waiting) = shown;
+            out.event(Event::SendQueue { channel: self.channel, files, waiting });
         }
+    }
+
+    /// Removes and releases every file of the send queue except the one being sent
+    /// (RemoveWaiting of the SendFileQueue); returns how many.
+    pub fn remove_waiting(&mut self, out: &mut Out) -> usize {
+        let (removed, kept): (Vec<_>, Vec<_>) =
+            self.waiting.drain(..).partition(|p| p.send_name().is_some());
+        self.waiting = kept.into();
+        let n = removed.len();
+        for mut p in removed {
+            // released as at the end of the connection: its temporary files go with it
+            let _ = guarded(|| p.disconnected());
+        }
+        self.report_queue(out);
+        n
     }
 
     pub fn poll_protocol(&mut self, cx: &mut Ctx) {
@@ -841,6 +876,7 @@ impl Connection {
         let queued_files = self.queue_names().len();
         let mut r = self.remote.take()?;
         let info = self.info();
+        let waiting = self.send_queue.len();
         // the answers go into the send queue, behind text already typed; the limit of a
         // remote command counts the send and the device queue (TRemoteCommands.Call)
         let mut io = ProtocolIo {
@@ -852,17 +888,20 @@ impl Connection {
             frack: self.link.and_then(|l| l.frack).unwrap_or(0),
             queued_files,
         };
-        // a program error in a remote command (reported by the panic hook) ends only that
-        // command; what it had asked for is dropped
-        let v = catch_unwind(AssertUnwindSafe(|| f(r.as_mut(), &mut io)));
+        // a program error in a remote command ends only that command; what it had asked for
+        // and what it had sent so far is dropped
+        let v = guarded(|| f(r.as_mut(), &mut io));
         self.remote = Some(r);
         let v = match v {
-            Ok(v) => {
+            Some(v) => {
                 let actions = io.actions;
                 self.apply(actions, cx);
                 Some(v)
             }
-            Err(_) => None,
+            None => {
+                self.send_queue.truncate(waiting);
+                None
+            }
         };
         // what it has sent
         self.pump_send_queue(cx);
@@ -889,17 +928,28 @@ impl Connection {
             frack: self.link.and_then(|l| l.frack).unwrap_or(0),
             queued_files,
         };
-        f(w.as_mut(), &mut io);
+        // a program error in the watcher ends only the watching of this connection; what it
+        // had asked for is dropped
+        let sent = io.queue.len();
+        let busy = guarded(|| {
+            f(w.as_mut(), &mut io);
+            w.busy()
+        });
+        let Some(busy) = busy else {
+            self.device_queue.truncate(sent);
+            self.watcher_wake = None;
+            return;
+        };
         let (actions, wake) = (io.actions, io.wake);
         self.watcher_wake =
-            if w.busy() { Some(Instant::now() + wake.unwrap_or(WATCHER_POLL)) } else { None };
+            if busy { Some(cx.now.at + wake.unwrap_or(WATCHER_POLL)) } else { None };
         self.watcher = Some(w);
         self.apply(actions, cx);
     }
 
     /// Whether the line watcher waits for work done elsewhere.
     pub fn watcher_busy(&self) -> bool {
-        self.watcher.as_ref().is_some_and(|w| w.busy())
+        self.watcher.as_ref().is_some_and(|w| guarded(|| w.busy()) == Some(true))
     }
 
     /// Lets the line watcher report work done elsewhere.
@@ -907,6 +957,10 @@ impl Connection {
         if self.watcher_busy() {
             self.with_watcher(cx, |w, io| w.poll(io));
             self.start_waiting(cx);
+        } else {
+            // no longer busy without having been asked: nothing to wake up for (a time in
+            // the past would keep the core from waiting)
+            self.watcher_wake = None;
         }
     }
 
@@ -1182,7 +1236,15 @@ impl Connection {
             rest.drain(..=k);
         }
         let s = String::from_utf8_lossy(&rest).trim().to_string();
-        let call = s.split(' ').next().unwrap_or("").to_string();
+        // Only a call: the text of the other station goes into the channel info, the path and
+        // the password lookup.
+        // Nodes may end the call with punctuation ("DB0XYZ." or "DB0XYZ,").
+        let word = s.split(' ').next().unwrap_or("");
+        let word = word.trim_end_matches(|c: char| c.is_ascii_punctuation());
+        let Some(call) = ax25::Callsign::parse(word) else {
+            return;
+        };
+        let call = call.to_string();
         if reconnect {
             let partner = self.station_type;
             if self.infobox_reconnect(&call) {
@@ -1228,8 +1290,12 @@ impl Connection {
         let mut u = self.digis.clone();
         for q in (n..self.history.len()).rev() {
             let s = &self.history[q];
-            if u.len() >= s.len() && u[u.len() - s.len()..].eq_ignore_ascii_case(s) {
-                u.truncate(u.len() - s.len());
+            let cut = u
+                .len()
+                .checked_sub(s.len())
+                .filter(|&i| u.get(i..).is_some_and(|end| end.eq_ignore_ascii_case(s)));
+            if let Some(cut) = cut {
+                u.truncate(cut);
                 if u.ends_with(' ') {
                     u.pop();
                 }
@@ -1273,6 +1339,7 @@ mod tests {
                 out: Out { events: &mut self.events, chan: &mut self.chan },
                 ext: &NoExtensions,
                 settings: &self.settings,
+                now: Now::system(),
             };
             self.c.receive(s, &mut cx);
         }
@@ -1378,6 +1445,7 @@ mod tests {
             out: Out { events: &mut t.events, chan: &mut t.chan },
             ext: &NoExtensions,
             settings: &t.settings,
+            now: Now::system(),
         };
         t.c.send_text("c db0xyz\n", false, &mut cx);
         t.rx(b"*** connected to DB0XYZ\r");
@@ -1401,6 +1469,140 @@ mod tests {
         assert_eq!(paths, [false, true]);
     }
 
+    /// A digipeater after an own connect command.
+    fn at_digi() -> T {
+        let mut t = T::new(true);
+        t.rx(b"TheNetNode DB0ABC\r");
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("c db0xyz\n", false, &mut cx);
+        t
+    }
+
+    #[test]
+    fn connected_to_takes_only_a_call() {
+        for line in [
+            &b"*** connected to \r"[..],
+            b"*** connected to DB0!XYZ\r",
+            b"*** connected to \xC4\xD6\xDC\r",
+            b"*** connected to DB0XYZABCDEFGHIJKLMNOPQRSTUVWXYZ\r",
+        ] {
+            let mut t = at_digi();
+            t.rx(line);
+            assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC", ""), "{line:?}");
+            assert!(t.c.history.is_empty());
+        }
+        let mut t = at_digi();
+        t.rx(b"*** connected to FFM:db0xyz-7 (JO40)\r");
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0XYZ-7", "DB0ABC"));
+        let mut t = at_digi();
+        t.rx(b"*** connected to DB0XYZ.\r");
+        assert_eq!(t.c.call.as_str(), "DB0XYZ");
+        // a path that does not end at a character boundary of the station gone back to
+        t.c.digis = "\u{20AC}".into();
+        t.c.history = vec!["DB0ABC".into(), "XY".into()];
+        t.rx(b"*** reconnected to DB0ABC\r");
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC", "\u{20AC}"));
+    }
+
+    struct FailingWatcher(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+    impl LineWatcher for FailingWatcher {
+        fn line(&mut self, line: &[u8], io: &mut ProtocolIo) {
+            if line == b"work\r" {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            } else if line == b"fail\r" {
+                io.send(b"half an answer");
+                panic!("test: line watcher fails");
+            }
+        }
+
+        fn busy(&self) -> bool {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    struct FailingEnd;
+
+    impl Protocol for FailingEnd {
+        fn name(&self) -> &str {
+            "test-failing-end"
+        }
+
+        fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
+            Flow::Continue
+        }
+
+        fn disconnected(&mut self) {
+            panic!("test: protocol fails at the disconnect");
+        }
+    }
+
+    #[test]
+    fn program_errors_in_hooks_do_not_reach_the_core() {
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        // the line watcher: it is gone, what it had sent is dropped, the text goes on
+        let mut t = T::new(false);
+        t.c.watcher = Some(Box::new(FailingWatcher(Arc::new(AtomicBool::new(false)))));
+        t.rx(b"fail\rmore\r");
+        assert!(t.c.watcher.is_none());
+        assert!(t.c.watcher_wake.is_none());
+        assert!(t.sent().is_empty());
+        assert_eq!(t.shown(), "fail\nmore\n");
+
+        // a remote command: what it had sent is dropped, typed text stays
+        struct HalfAnswer;
+        impl RemoteCommands for HalfAnswer {
+            fn command(&mut self, _line: &[u8], io: &mut ProtocolIo) {
+                io.send(b"half an answer");
+                panic!("test: remote command fails");
+            }
+        }
+        let mut t = T::new(false);
+        t.c.remote = Some(Box::new(HalfAnswer));
+        t.rx(b"//x\r");
+        assert!(t.c.remote.is_some());
+        assert!(t.sent().is_empty());
+
+        // protocols at the disconnect: the running one and one still waiting
+        let mut t = T::new(false);
+        t.c.protocol = Some(Box::new(FailingEnd));
+        t.c.waiting.push_back(Box::new(FailingEnd));
+        let mut out = Out { events: &mut t.events, chan: &mut t.chan };
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        assert_eq!(t.c.status, ConnStatus::Disconnected);
+        assert!(t.c.protocol.is_none() && t.c.waiting.is_empty());
+        assert!(t.events.iter().any(|e| matches!(e, Event::Disconnected { .. })));
+    }
+
+    #[test]
+    fn watcher_no_longer_busy_clears_its_wake_time() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let busy = Arc::new(AtomicBool::new(false));
+        let mut t = T::new(false);
+        t.c.watcher = Some(Box::new(FailingWatcher(busy.clone())));
+        t.rx(b"work\r");
+        assert!(t.c.watcher_busy() && t.c.watcher_wake.is_some());
+        // the work ends without the watcher having been asked
+        busy.store(false, Ordering::SeqCst);
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.poll_watcher(&mut cx);
+        assert!(t.c.watcher_wake.is_none(), "no wake time in the past left behind");
+    }
+
     #[test]
     fn long_lines_and_pieces() {
         let mut t = T::new(false);
@@ -1408,6 +1610,71 @@ mod tests {
         t.rx(b"c\rde");
         assert_eq!(t.shown(), "abc\nde");
         assert_eq!(t.c.text_line, b"de");
+    }
+
+    /// "Alle löschen" of the send queue: the files waiting are released and leave the queue,
+    /// the one being sent stays (RemoveWaiting of the SendFileQueue).
+    #[test]
+    fn remove_waiting_keeps_the_file_being_sent() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct File(&'static str, Arc<AtomicUsize>);
+        impl Protocol for File {
+            fn name(&self) -> &str {
+                self.0
+            }
+            fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
+                Flow::Continue
+            }
+            fn disconnected(&mut self) {
+                self.1.fetch_add(1, Ordering::SeqCst);
+            }
+            fn send_name(&self) -> Option<String> {
+                Some(self.0.into())
+            }
+        }
+
+        let mut t = T::new(false);
+        let released = Arc::new(AtomicUsize::new(0));
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        // nothing queued: nothing to remove
+        assert_eq!(t.c.remove_waiting(&mut cx.out), 0);
+        for name in ["a", "b", "c"] {
+            t.c.start_protocol(Box::new(File(name, released.clone())), &mut cx);
+        }
+        assert_eq!(t.c.waiting_files(), 2);
+        assert_eq!(t.c.remove_waiting(&mut cx.out), 2);
+        assert_eq!(released.load(Ordering::SeqCst), 2);
+        assert_eq!(t.c.waiting_files(), 0);
+        assert_eq!(t.c.protocol.as_ref().map(|p| p.name().to_string()).as_deref(), Some("a"));
+        // only the file being sent: nothing more to remove, no further report
+        assert_eq!(t.c.remove_waiting(&mut cx.out), 0);
+        let queues: Vec<(Vec<String>, usize)> = t
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::SendQueue { files, waiting, .. } => Some((files.clone(), *waiting)),
+                _ => None,
+            })
+            .collect();
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            queues,
+            [
+                // queued, then started: the same names, but none waits any more
+                (names(&["a"]), 1),
+                (names(&["a"]), 0),
+                (names(&["a", "b"]), 1),
+                (names(&["a", "b", "c"]), 2),
+                (names(&["a"]), 0),
+            ]
+        );
     }
 
     /// Remote command answers go into the send queue behind typed text; their limit counts the

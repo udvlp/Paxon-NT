@@ -45,39 +45,67 @@ const MAX_RTT: i64 = 300_000;
 const MAX_T2: i64 = 300_000;
 const MAX_T3: i64 = 30_000;
 
-/// The kinds of device as the add dialog lists them, sorted by name.
-pub const DEVICE_CLASSES: [&str; 5] = ["6PACK", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"];
-
-/// A new device of the kind with its default settings.
-pub fn new_device(class: &str) -> Option<DeviceKind> {
-    Some(match class {
-        "6PACK" => DeviceKind::Sixpack(TncSettings::default()),
-        "AXUDP" => DeviceKind::Axudp(AxudpSettings::default()),
-        "Hostmode" => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
-        "KISS" => DeviceKind::Kiss(TncSettings::default()),
-        "PC/FlexNet" => DeviceKind::Flexnet,
-        _ => return None,
-    })
+/// A kind of device, without its settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeviceClass {
+    Sixpack,
+    Axudp,
+    Hostmode,
+    Kiss,
+    Flexnet,
 }
 
-/// The name of the kind of device.
-pub fn kind_name(k: &DeviceKind) -> &'static str {
-    match k {
-        DeviceKind::Kiss(_) => "KISS",
-        DeviceKind::Sixpack(_) => "6PACK",
-        DeviceKind::Axudp(_) => "AXUDP",
-        DeviceKind::Flexnet => "PC/FlexNet",
-        DeviceKind::HostmodeSerial(_) => "Hostmode",
+impl DeviceClass {
+    /// The kinds as the add dialog lists them, sorted by name.
+    pub const ALL: [DeviceClass; 5] = [
+        DeviceClass::Sixpack,
+        DeviceClass::Axudp,
+        DeviceClass::Hostmode,
+        DeviceClass::Kiss,
+        DeviceClass::Flexnet,
+    ];
+
+    /// The kind of a device of the settings.
+    pub fn of(k: &DeviceKind) -> DeviceClass {
+        match k {
+            DeviceKind::Kiss(_) => DeviceClass::Kiss,
+            DeviceKind::Sixpack(_) => DeviceClass::Sixpack,
+            DeviceKind::Axudp(_) => DeviceClass::Axudp,
+            DeviceKind::Flexnet => DeviceClass::Flexnet,
+            DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
+        }
     }
-}
 
-/// The unit of the settings dialog of a kind of device.
-fn settings_unit(k: &DeviceKind) -> &'static str {
-    match k {
-        DeviceKind::Kiss(_) | DeviceKind::Sixpack(_) => tnc::FORM,
-        DeviceKind::Axudp(_) => axudp::FORM,
-        DeviceKind::Flexnet => flexnet::FORM,
-        DeviceKind::HostmodeSerial(_) => hostmode::FORM,
+    /// The name of the kind, as the lists show it (the same in every language).
+    pub fn name(self) -> &'static str {
+        match self {
+            DeviceClass::Sixpack => "6PACK",
+            DeviceClass::Axudp => "AXUDP",
+            DeviceClass::Hostmode => "Hostmode",
+            DeviceClass::Kiss => "KISS",
+            DeviceClass::Flexnet => "PC/FlexNet",
+        }
+    }
+
+    /// A new device of the kind with its default settings.
+    pub fn new_device(self) -> DeviceKind {
+        match self {
+            DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
+            DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
+            DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
+            DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
+            DeviceClass::Flexnet => DeviceKind::Flexnet,
+        }
+    }
+
+    /// The form of the settings dialog of the kind.
+    pub fn form(self) -> &'static str {
+        match self {
+            DeviceClass::Kiss | DeviceClass::Sixpack => tnc::FORM,
+            DeviceClass::Axudp => axudp::FORM,
+            DeviceClass::Flexnet => flexnet::FORM,
+            DeviceClass::Hostmode => hostmode::FORM,
+        }
     }
 }
 
@@ -149,7 +177,7 @@ struct Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceModal {
     /// The add dialog with these kinds in its list.
-    Add(Vec<&'static str>),
+    Add(Vec<DeviceClass>),
     /// "Gerät wirklich entfernen?" for the device in this row.
     Remove(usize),
     /// The settings dialog of the device in this row.
@@ -282,7 +310,11 @@ impl DevicePage {
     }
 
     fn row(&self, e: &Entry) -> Row {
-        Row::new([kind_name(&e.device.kind).to_string(), e.param_text.clone(), self.status_text(e)])
+        Row::new([
+            DeviceClass::of(&e.device.kind).name().to_string(),
+            e.param_text.clone(),
+            self.status_text(e),
+        ])
     }
 
     /// The devices listed, the first selected.
@@ -354,24 +386,29 @@ impl DevicePage {
         }
         let has_flexnet =
             self.entries.iter().chain(&self.deleted).any(|e| e.device.kind == DeviceKind::Flexnet);
-        let classes: Vec<&'static str> = DEVICE_CLASSES
-            .iter()
-            .copied()
-            .filter(|c| !(has_flexnet && *c == "PC/FlexNet"))
+        let classes: Vec<DeviceClass> = DeviceClass::ALL
+            .into_iter()
+            .filter(|c| !(has_flexnet && *c == DeviceClass::Flexnet))
             .collect();
+        let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
         let mut form = load(add_dev::FORM)?;
-        set_items(&mut form, add_dev::KINDS, &classes, Some(0));
+        set_items(&mut form, add_dev::KINDS, &names, Some(0));
         Some((DeviceModal::Add(classes), form))
     }
 
     /// The add dialog closed: the new device appended and selected.
-    pub fn add_closed(&mut self, page: &mut Control, classes: &[&str], dialog: &Control, ok: bool) {
+    pub fn add_closed(
+        &mut self,
+        page: &mut Control,
+        classes: &[DeviceClass],
+        dialog: &Control,
+        ok: bool,
+    ) {
         if !ok {
             return;
         }
-        let Some(kind) = selected(dialog, add_dev::KINDS)
-            .and_then(|i| classes.get(i))
-            .and_then(|c| new_device(c))
+        let Some(kind) =
+            selected(dialog, add_dev::KINDS).and_then(|i| classes.get(i)).map(|c| c.new_device())
         else {
             return;
         };
@@ -469,7 +506,7 @@ impl DevicePage {
     ) -> Option<(DeviceModal, Control)> {
         let i = Self::selected(page)?;
         let e = self.entries.get(i)?;
-        let mut form = load(settings_unit(&e.device.kind))?;
+        let mut form = load(DeviceClass::of(&e.device.kind).form())?;
         let status = self.status_text(e);
         match &e.device.kind {
             DeviceKind::Axudp(a) => {
@@ -481,7 +518,7 @@ impl DevicePage {
                 show_ax25(&mut form, &a.parameters);
             }
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
-                let name = kind_name(&e.device.kind);
+                let name = DeviceClass::of(&e.device.kind).name();
                 let kiss = matches!(e.device.kind, DeviceKind::Kiss(_));
                 let caption = form.caption().replacen("TNC", name, 1);
                 form.set_caption(&caption);
@@ -569,16 +606,18 @@ impl DevicePage {
             match &mut e.device.kind {
                 DeviceKind::Axudp(a) => {
                     a.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
-                    a.remote_port = devices::axudp::parse_port(
-                        &text(dialog, axudp::REMOTE_PORT).unwrap_or_default(),
+                    // every number as `read_number`: the old value for none, else limited
+                    let port =
+                        |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535);
+                    a.remote_port = port(axudp::REMOTE_PORT, a.remote_port) as u32;
+                    a.local_port = port(axudp::LOCAL_PORT, a.local_port) as u32;
+                    a.keepalive = read_number(
+                        dialog,
+                        axudp::KEEPALIVE,
+                        a.keepalive as i64,
+                        0,
+                        devices::axudp::MAX_KEEPALIVE as i64,
                     ) as u32;
-                    a.local_port = devices::axudp::parse_port(
-                        &text(dialog, axudp::LOCAL_PORT).unwrap_or_default(),
-                    ) as u32;
-                    a.keepalive = devices::axudp::parse_keepalive(
-                        &text(dialog, axudp::KEEPALIVE).unwrap_or_default(),
-                        a.keepalive,
-                    );
                     a.parameters = read_ax25(dialog, &a.parameters);
                 }
                 DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
@@ -813,5 +852,28 @@ mod hostmode_port_tests {
             let (ports, index) = hostmode_ports(&h);
             assert_eq!((ports.len(), index), (255, Some(3)));
         }
+    }
+}
+
+#[cfg(test)]
+mod device_class_tests {
+    use super::*;
+
+    #[test]
+    fn every_class_has_its_name_device_and_form() {
+        let names: Vec<&str> = DeviceClass::ALL.iter().map(|c| c.name()).collect();
+        assert_eq!(names, ["6PACK", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
+        // the list of the add dialog is sorted by name
+        assert!(names.is_sorted());
+        for c in DeviceClass::ALL {
+            // a new device is of the class it was asked for
+            assert_eq!(DeviceClass::of(&c.new_device()), c);
+            assert!(crate::forms::by_name(c.form()).is_some(), "{c:?}: no form {}", c.form());
+        }
+        // KISS and 6PACK share a dialog, the others have their own
+        assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Sixpack.form());
+        let forms: std::collections::BTreeSet<&str> =
+            DeviceClass::ALL.iter().map(|c| c.form()).collect();
+        assert_eq!(forms.len(), 4);
     }
 }

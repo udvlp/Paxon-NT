@@ -7,6 +7,7 @@ targets = [
     "x86_64-pc-windows-msvc",
     "i686-pc-windows-msvc",
     "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
 ]
@@ -33,10 +34,12 @@ allow = [
 confidence-threshold = 0.9
 
 [bans]
-multiple-versions = "allow"
-# The only wildcards are the path dependencies between the workspace crates (no version), and
-# none of them is published; a `*` from crates.io would still be one, so keep an eye on it.
-wildcards = "allow"
+# Reported, not refused: the duplicates come from the dependencies of the dependencies.
+multiple-versions = "warn"
+# The path dependencies between the workspace crates have no version; they are allowed because
+# no crate of the workspace is published (`publish = false`). A `*` from crates.io is refused.
+wildcards = "deny"
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

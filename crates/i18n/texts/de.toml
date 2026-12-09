@@ -9,6 +9,7 @@
 save-dialog-title = "Speichern"
 overwrite-or-append = "Soll die bereits existierende Datei \"{}\" überschrieben werden oder möchtest du den Text an diese anhängen?"
 file-error = "Datei kann nicht zum Schreiben geöffnet werden."
+save-write-error = "In die Datei \"{}\" kann nicht geschrieben werden, das Speichern wurde beendet.\r\r{}"
 channel = "Kanal{:02}"
 waiting = "Warte..."
 day = "Tag"
@@ -39,6 +40,7 @@ state-connected = "Verbunden"
 filename-unknown = "(unbekannt)"
 save-dialog-filter = "Text Dateien (*.txt)|*.txt|Alle Dateien (*.*)|*.*"
 monitor-caption = "Monitor"
+link-not-resumed = "Die Verbindung mit {} wurde getrennt, weil kein Kanal für sie frei ist."
 no-ui-port = "Kein Kanal für UI-Pakete ausgewählt."
 no-ui-destination = "Kein Ziel für UI-Pakete ausgewählt."
 
@@ -75,6 +77,7 @@ autobin-send-ok = "Autobin-Senden ok."
 [didadit_receive]
 didadit-receive-ok = "Didadit-Empfang ok."
 didadit-receive-abort = "Didadit-Empfang abgebrochen."
+received-err = "Empfange ERR: {}"
 
 [didadit_send]
 didadit-send-ok = "Didadit-Senden ok."
@@ -140,13 +143,31 @@ station-type-mailbox = "Mailbox"
 station-type-convers = "Convers"
 station-type-terminal = "Terminal"
 
+[edit_menu]
+undo = "&Rückgängig"
+cut = "&Ausschneiden"
+copy = "&Kopieren"
+paste = "E&infügen"
+delete = "&Löschen"
+select-all = "Alles &markieren"
+
 [main]
+settings-not-saved = "Die Einstellungen konnten nicht gespeichert werden.\r\r{}"
+database-not-saved = "Die Stationsdatenbank konnte nicht gespeichert werden.\r\r{}"
 init-fonts = "Initialisiere Schriften..."
 init-stations = "Initialisiere Datenbank..."
 init-channels = "Initialisiere Kanäle..."
 init-devices = "Initialisiere Geräte..."
 ready = "Bereit."
 error-database = "Fehler beim Öffnen der Datenbank. ({})"
+settings-damaged = "Die Einstellungsdatei \"{}\" kann nicht gelesen werden:\r{}\r\rDie Datei wurde unverändert als \"{}\" aufbewahrt. Paxon startet mit den Standardeinstellungen."
+settings-damaged-not-saved = "Die Einstellungsdatei \"{}\" kann nicht gelesen werden:\r{}\r\rPaxon startet mit den Standardeinstellungen. Die Datei bleibt unverändert, die Einstellungen dieses Starts werden nicht gespeichert."
+settings-incomplete = "Die Einstellungsdatei \"{}\" konnte nicht vollständig gelesen werden. Für diese Einträge gelten die Standardwerte:\r\r{}\r\rDie Datei wurde unverändert als \"{}\" aufbewahrt."
+settings-incomplete-not-saved = "Die Einstellungsdatei \"{}\" konnte nicht vollständig gelesen werden. Für diese Einträge gelten die Standardwerte:\r\r{}\r\rDie Datei bleibt unverändert, die Einstellungen dieses Starts werden nicht gespeichert."
+settings-newer = "Die Einstellungsdatei \"{}\" wurde von einer neueren Version von Paxon geschrieben (Format {}, diese Version kennt Format {}).\r\rPaxon verwendet die Einstellungen, die diese Version kennt. Die Datei bleibt unverändert, die Einstellungen dieses Starts werden nicht gespeichert."
+settings-newer-defaults = "Für diese Einträge gelten die Standardwerte:\r\r{}"
+print-title = "Drucken"
+no-default-printer = "Es ist kein Standarddrucker gewählt."
 hint-ready = "Alle Geräte sind bereit|"
 hint-not-ready = "Ein Gerät ist nicht bereit|"
 database-repair = "Die Datenbank wird beim nächsten Start von Paxon repariert und optimiert."
@@ -169,6 +190,7 @@ incoming-connect-busy = "abweisen"
 [pgp_check]
 no-auto-add-public-key = "Das automatische Hinzufügen von öffentlichen Schlüsseln zum Schlüsselbund ist ausgeschaltet."
 pgp-message-too-big = "PGP-signierte Nachricht zu groß."
+pgp-error = "PGP Fehler: \"{}\""
 
 [pgp]
 keys-known = "Die Schlüssel sind bereits im Schlüsselbund."
@@ -188,6 +210,7 @@ key-expired = "Der Schlüssel ist abgelaufen."
 signature-expired = "Die Unterschrift ist abgelaufen."
 signer = "Unterzeichner:"
 keys-added = "Folgende Schlüssel wurden dem Schlüsselring hinzugefügt:"
+check-skipped = "Zu viele PGP-Blöcke auf einmal: die PGP-Prüfung wurde übersprungen."
 
 [received_files]
 error-writing-destination-file = "Fehler beim Schreiben der Zieldatei:\r{}\r"
@@ -290,6 +313,8 @@ not-connected = "nicht verbunden"
 list-item = "Teil {0:03} (.B{0:02X})"
 
 [send_file_prepare]
+file-too-large = "Datei zu groß"
+read-error = "Lesefehler"
 pgp-sign-error = "Die Nachricht konnte nicht mit PGP signiert werden und wurde nicht gesendet:\r{}"
 part-file-error = "Die Teildatei \"{}\" kann nicht angelegt werden, das Senden wird abgebrochen:\r{}"
 no-pgp-key = "Es ist kein PGP-Schlüssel ausgewählt."
@@ -338,6 +363,9 @@ edit-password = "Passwort bearbeiten..."
 database-saved = "Die Stationsdatenbank \"{}\" kann nicht gelesen werden und ist vermutlich beschädigt.\r\rDie Datei wurde unverändert als \"{}\" gesichert. Es wird eine neue, leere Stationsdatenbank angelegt."
 check-incomplete = "Die Stationsdatenbank konnte nicht vollständig geprüft werden.\r\rDie bisherige Datei \"{}\" wird unverändert weiter verwendet."
 import-damaged = "Aus der Stationsdatenbank \"{}\" konnten nicht alle Stationen vollständig gelesen werden. Ihre lesbaren Teile wurden übernommen:\r\r{}"
+newer-version = "Die Stationsdatenbank \"{}\" wurde von einer neueren Version von Paxon geschrieben (Dateiversion {}) und kann mit dieser Version nicht geöffnet werden.\r\rDie Datei bleibt unverändert."
+stations-skipped = "Aus der Stationsdatenbank \"{}\" konnten nicht alle Stationen gelesen werden. Vor dem nächsten Speichern wird die Datei unverändert als Sicherungskopie (\".bak\") daneben abgelegt. Es fehlen:\r\r{}"
+station-number = "Nr. {}"
 
 [text_names]
 ten-greeting = "Begrüßung"

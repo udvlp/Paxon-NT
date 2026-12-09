@@ -124,6 +124,90 @@ fn placeholders_are_filled() {
 }
 
 #[test]
+fn width_and_precision_are_capped() {
+    // a text from outside (a language file, a remote station) must not ask for gigabytes
+    let wide = format("{:99999999999}", &["a".into()]);
+    assert_eq!(wide.len(), 4096);
+    assert!(wide.ends_with('a'));
+    assert_eq!(format("{:<5000}|", &["a".into()]).len(), 4097);
+    assert_eq!(format("{:099999}", &[7.into()]).len(), 4096);
+    let precise = format("{:.99999999999}", &[1.5.into()]);
+    assert_eq!(precise.len(), "1,".len() + 4096);
+    assert_eq!(format("{:.99999999999}", &["abc".into()]), "abc");
+}
+
+mod catalog_checks {
+    use crate::catalog::{check_original, check_translation, const_name, parse, placeholders};
+
+    const GERMAN: &str = "# Kommentar\n[form.send_file]\ntitle = \"Datei {} von {1:03}\"\n\
+                          8n1 = \"8N1 \\\"x\\\" {{}}\"\n\n[devices]\nremove-device = \"Weg?\"\n";
+
+    #[test]
+    fn a_catalog_is_read_with_its_lines() {
+        let entries = parse("de.toml", GERMAN).unwrap();
+        let seen: Vec<(&str, &str, usize)> =
+            entries.iter().map(|e| (e.name.as_str(), e.text.as_str(), e.line)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("form.send_file.title", "Datei {} von {1:03}", 3),
+                ("form.send_file.8n1", "8N1 \"x\" {{}}", 4),
+                ("devices.remove-device", "Weg?", 7),
+            ]
+        );
+        assert_eq!(check_original("de.toml", &entries), Ok(()));
+        assert_eq!(const_name("remove-device"), "REMOVE_DEVICE");
+        assert_eq!(const_name("8n1"), "N8N1");
+        assert_eq!(placeholders("{} {{x}} {0:03} {"), ["{}", "{0:03}", "{"]);
+    }
+
+    #[test]
+    fn section_names_must_give_modules() {
+        for bad in ["form.send-file", "Form", "form..x", "form.", "", "form.2x", "form.type", "ä"]
+        {
+            let e = parse("de.toml", &format!("[devices]\na = \"\"\n[{bad}]\n")).unwrap_err();
+            assert!(e.starts_with("de.toml:3: bad section"), "{bad}: {e}");
+        }
+        assert!(parse("de.toml", "[form.send_file2.x_1]\na = \"\"\n").is_ok());
+    }
+
+    #[test]
+    fn keys_must_not_collide() {
+        let twice = parse("de.toml", "[a]\nx = \"1\"\ny = \"2\"\nx = \"3\"\n").unwrap();
+        let e = check_original("de.toml", &twice).unwrap_err();
+        assert_eq!(e, "de.toml:4: a.x twice (first in line 2)");
+        for (first, second, name) in [("title", "Title", "TITLE"), ("1x", "n1x", "N1X")] {
+            let text =
+                format!("[a]\n{first} = \"1\"\n[b]\n{first} = \"\"\n[a]\n{second} = \"2\"\n");
+            let e = check_original("de.toml", &parse("de.toml", &text).unwrap()).unwrap_err();
+            assert_eq!(
+                e,
+                format!(
+                    "de.toml:6: a.{second} and a.{first} (line 2) give the same constant {name}"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn translations_are_checked_against_the_original() {
+        let german = parse("de.toml", GERMAN).unwrap();
+        let check = |text: &str| check_translation("en.toml", &german, &parse("en.toml", text)?);
+        assert_eq!(check("[devices]\nremove-device = \"Remove?\"\n"), Ok(()));
+        assert_eq!(check("[form.send_file]\ntitle = \"File {} of {1:03}\"\n"), Ok(()));
+        // the last of two would win silently
+        let e = check("[devices]\nremove-device = \"a\"\nremove-device = \"b\"\n").unwrap_err();
+        assert_eq!(e, "en.toml:3: devices.remove-device twice (first in line 2)");
+        let e = check("[devices]\nremove = \"a\"\n").unwrap_err();
+        assert_eq!(e, "en.toml:2: devices.remove is not in the German catalog");
+        for bad in ["File {} of {1}", "File {1:03} of {}", "File {}", "File {} of {1:03} {}"] {
+            let e = check(&format!("[form.send_file]\ntitle = \"{bad}\"\n")).unwrap_err();
+            assert!(e.starts_with("en.toml:2: form.send_file.title: placeholders"), "{e}");
+        }
+    }
+}
+
+#[test]
 fn separators_follow_the_language() {
     // the only test that sets the language; everything else uses text_in
     assert_eq!(language(), Language::German);

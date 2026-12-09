@@ -498,6 +498,17 @@ impl Loop {
         }
         let (Some(e), Some(bar)) = (e, c.bar) else { return };
         let (Some(item), Some(obj)) = (bar.items.get(e), bar.item_obj(e)) else { return };
+        // an item behind the chevron (reached by its access key) has no place on the bar: the
+        // chevron's menu opens, and from its entry the item's menu
+        if bar.layout(c.face).hidden.contains(&e) {
+            self.open_chevron(c);
+            let entry = c.chevron_entries().0.iter().position(|&i| i == bar.children[e]);
+            if let Some(k) = entry.filter(|_| !self.popups.is_empty()) {
+                self.select(0, Some(k), false);
+                self.open_submenu(c, 0, k, by_keyboard);
+            }
+            return;
+        }
         if is_submenu(item)
             && is_enabled(item)
             && has_visible_children(obj.submenu.as_deref().unwrap_or_default())

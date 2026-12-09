@@ -138,11 +138,19 @@ impl TncParams {
 /// A port name as typed in the settings dialog: "com3" becomes "COM3".
 pub fn normalize_port_name(text: &str) -> String {
     let s = text.trim();
-    if s.len() >= 3 && s[..3].eq_ignore_ascii_case("COM") {
-        s.to_ascii_uppercase()
-    } else {
-        s.to_string()
-    }
+    if com_suffix(s).is_some() { s.to_ascii_uppercase() } else { s.to_string() }
+}
+
+/// What follows "COM" (case ignored) in a port name; None for other names, also those with
+/// other than ASCII characters in front.
+fn com_suffix(port: &str) -> Option<&str> {
+    let (com, rest) = (port.get(..3)?, port.get(3..)?);
+    com.eq_ignore_ascii_case("COM").then_some(rest)
+}
+
+/// The number of a COM port ("com12": 12); None for other names.
+pub(crate) fn com_number(port: &str) -> Option<u32> {
+    com_suffix(port)?.parse().ok()
 }
 
 /// A number typed in the settings dialog, limited to `min..=max`; `old` when it is no number.
@@ -196,18 +204,9 @@ fn tidy_ports(raw: Vec<String>) -> Vec<String> {
 
 /// "COM2" before "COM10"; other names after the COM ports, by name (ignoring case).
 pub fn sort_ports(ports: &mut [String]) {
-    fn com_number(s: &str) -> u32 {
-        match (s.get(..3), s.get(3..)) {
-            (Some(com), Some(n)) if com.eq_ignore_ascii_case("COM") => {
-                n.parse().unwrap_or(u32::MAX)
-            }
-            _ => u32::MAX,
-        }
-    }
+    let number = |s: &str| com_number(s).unwrap_or(u32::MAX);
     ports.sort_by(|a, b| {
-        com_number(a)
-            .cmp(&com_number(b))
-            .then_with(|| a.to_ascii_uppercase().cmp(&b.to_ascii_uppercase()))
+        number(a).cmp(&number(b)).then_with(|| a.to_ascii_uppercase().cmp(&b.to_ascii_uppercase()))
     });
 }
 
@@ -242,11 +241,12 @@ pub trait Protocol: Send {
     /// After the port has been opened.
     fn start(&mut self, now: Instant, out: &mut Output);
     /// How long the device thread waits for [`Self::started`] after the start (reading
-    /// meanwhile) before it reports ready.
+    /// meanwhile) before it opens the device for layer 2.
     fn start_wait(&self) -> Duration {
         Duration::ZERO
     }
-    /// The TNC has answered.
+    /// The TNC has answered. The device thread reports ready only then; a protocol that is
+    /// not started after [`Self::start_wait`] sets the status itself in [`Self::service`].
     fn started(&self) -> bool {
         true
     }
@@ -284,7 +284,8 @@ pub enum Rts {
 ///
 /// A name that is no serial port carries the bytes as they are, without line settings: on
 /// Windows a name starting with `\\` that is no character device (a named pipe,
-/// `\\.\pipe\...`), on Unix a FIFO or character device the serial settings fail on (a pty).
+/// `\\.\pipe\...`), on Unix a FIFO or a character device without modem lines (a pty). A serial
+/// port that refuses its settings is an error.
 pub fn open_serial(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenError> {
     if let Some(link) = stream::open_unless_serial(port)? {
         return Ok(link);
@@ -527,7 +528,9 @@ mod stream {
         None
     }
 
-    /// A FIFO or a character device that is no serial port the settings work on (a pty).
+    /// A FIFO, or a character device that is no serial port (see [`no_serial_port`]). A real
+    /// serial port is not opened this way: there the failure was a setting the port refused
+    /// (the baud rate), and carrying bytes without line settings would hide it.
     #[cfg(unix)]
     pub fn open_after_serial_failed(port: &str) -> Option<Link> {
         use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
@@ -542,8 +545,27 @@ mod stream {
             .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
             .open(port)
             .ok()?;
+        if kind.is_char_device() && !no_serial_port(&file) {
+            return None;
+        }
         let writer = file.try_clone().ok()?;
         Some(Link { reader: Box::new(Reader { file }), writer: Box::new(Writer(writer)) })
+    }
+
+    /// The character device is no terminal, or a terminal without modem lines: a pty, on
+    /// which opening as a serial port fails when DTR is set (`TIOCMBIS` gives `ENOTTY`).
+    #[cfg(unix)]
+    pub(super) fn no_serial_port(file: &File) -> bool {
+        use std::os::unix::io::AsRawFd;
+
+        let fd = file.as_raw_fd();
+        let mut lines: libc::c_int = 0;
+        // SAFETY: the descriptor belongs to `file`; TIOCMGET writes one int to `lines`
+        unsafe {
+            libc::isatty(fd) == 0
+                || (libc::ioctl(fd, libc::TIOCMGET, &raw mut lines) == -1
+                    && io::Error::last_os_error().raw_os_error() == Some(libc::ENOTTY))
+        }
     }
 
     #[cfg(not(any(windows, unix)))]
@@ -576,7 +598,8 @@ struct Names {
 
 impl TncDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened` and `Ready` (6PACK: `Init` again while the TNC does not answer), or `Error`.
+    /// `Opened` and `Ready` (6PACK: `Init` with a note while the TNC does not answer), or
+    /// `Error`.
     pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
         let names = Names {
             radio_name: params.radio_name(kind),
@@ -739,7 +762,11 @@ fn drive(
                     radio_name: names.radio_name.clone(),
                     radio_id: names.radio_id.clone(),
                 });
-                events.status(DeviceStatus::Ready, names.ready_text.clone());
+                // a TNC that has not answered is not ready: the protocol reports its status
+                // from `service`, right below
+                if protocol.started() {
+                    events.status(DeviceStatus::Ready, names.ready_text.clone());
+                }
             } else {
                 wait = Some(start_wait - waited);
             }
@@ -875,6 +902,14 @@ mod tests {
     fn dialog_values() {
         assert_eq!(normalize_port_name(" com12 "), "COM12");
         assert_eq!(normalize_port_name("/dev/ttyUSB0"), "/dev/ttyUSB0");
+        // byte 3 is inside a character
+        assert_eq!(normalize_port_name("äö"), "äö");
+        assert_eq!(normalize_port_name("ä"), "ä");
+        assert_eq!(normalize_port_name("coä"), "coä");
+        assert_eq!(normalize_port_name("comä"), "COMä");
+        assert_eq!(com_number("com12"), Some(12));
+        assert_eq!(com_number("COM"), None);
+        assert_eq!(com_number("äöü"), None);
         assert_eq!(parse_clamped("300", 25, 0, 255), 255);
         assert_eq!(parse_clamped("x", 25, 0, 255), 25);
         assert_eq!(parse_clamped("16", 0, 0, 15), 15);
@@ -899,6 +934,44 @@ mod tests {
         // the system's list comes out the same way
         let ports = list_serial_ports();
         assert_eq!(tidy_ports(ports.clone()), ports);
+    }
+
+    /// Only a pty is carried without line settings, not whatever fails to open as a serial
+    /// port.
+    #[cfg(unix)]
+    #[test]
+    fn pty_is_no_serial_port() {
+        use std::ffi::CStr;
+        use std::fs::File;
+        use std::os::unix::io::{AsRawFd, FromRawFd};
+
+        let (mut master, mut slave) = (0, 0);
+        // SAFETY: openpty writes the two descriptors; no name, settings or size asked for
+        let r = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(r, 0);
+        // SAFETY: the descriptors opened above, owned by the files from here on
+        let (_master, slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+        assert!(stream::no_serial_port(&slave));
+        // SAFETY: ttyname gives a 0-terminated name or null
+        let name = unsafe {
+            let p = libc::ttyname(slave.as_raw_fd());
+            assert!(!p.is_null());
+            CStr::from_ptr(p).to_string_lossy().into_owned()
+        };
+        assert!(stream::open_after_serial_failed(&name).is_some());
+        // no FIFO and no character device
+        assert!(stream::open_after_serial_failed("/").is_none());
+        // no terminal
+        assert!(stream::no_serial_port(&File::open("/dev/null").unwrap()));
+        assert!(stream::open_after_serial_failed("/dev/null").is_some());
     }
 
     /// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
@@ -977,6 +1050,58 @@ mod tests {
         }
         assert!(failed);
         device.close();
+    }
+
+    /// Measurement for DEV-3 of the review, not a check: how long a write to a real serial
+    /// port takes while the reader thread waits in a read of [`READ_TIMEOUT`] on the cloned
+    /// handle. Needs a serial port that takes bytes without a device answering (one end of a
+    /// com0com pair, a USB adapter with nothing attached):
+    ///
+    /// `PAXON_TEST_COM=COM7 cargo test -p devices --release -- --ignored --nocapture
+    /// serial_write_beside_a_waiting_read`
+    ///
+    /// Writes of 20 bytes at 115200 baud take under 2 ms by themselves. If Windows serialises
+    /// the I/O of both handles, they take up to `READ_TIMEOUT` (100 ms) instead.
+    #[test]
+    #[ignore = "needs a serial port, named in PAXON_TEST_COM"]
+    fn serial_write_beside_a_waiting_read() {
+        let Ok(port) = std::env::var("PAXON_TEST_COM") else {
+            eprintln!("PAXON_TEST_COM is not set: nothing measured");
+            return;
+        };
+        let Link { mut reader, mut writer } = open_serial(&port, 115_200, Rts::On).expect("open");
+        let stop = Arc::new(AtomicBool::new(false));
+        let reading = {
+            let stop = Arc::clone(&stop);
+            thread::spawn(move || {
+                let mut buf = [0u8; 256];
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = reader.read(&mut buf);
+                }
+            })
+        };
+        let data = [0xC0u8; 20];
+        let mut times = Vec::new();
+        for i in 0..50u64 {
+            // at changing points of the reader's wait
+            thread::sleep(Duration::from_millis(7 + i % 13));
+            let t = Instant::now();
+            write_all(&mut *writer, &data).expect("write");
+            times.push(t.elapsed());
+        }
+        stop.store(true, Ordering::Relaxed);
+        reading.join().unwrap();
+        times.sort();
+        let total: Duration = times.iter().sum();
+        eprintln!(
+            "{port}: write of {} bytes beside a read of {READ_TIMEOUT:?}: min {:?}, median {:?}, \
+             mean {:?}, max {:?}",
+            data.len(),
+            times[0],
+            times[times.len() / 2],
+            total / times.len() as u32,
+            times[times.len() - 1],
+        );
     }
 
     #[test]
@@ -1121,6 +1246,23 @@ mod tests {
             }
         }
         assert!(got_error);
+    }
+
+    /// A TNC that does not answer: the device opens, but never says "ready".
+    #[test]
+    fn sixpack_device_without_tnc_is_not_ready() {
+        let t = start(Box::new(Sixpack::new(&TncParams::default())));
+        let mut opened = false;
+        let mut statuses = Vec::new();
+        while statuses.len() < 2 {
+            match event(&t) {
+                DeviceEvent::Opened { .. } => opened = true,
+                DeviceEvent::Status { status, .. } => statuses.push(status),
+                _ => {}
+            }
+        }
+        assert!(opened);
+        assert_eq!(statuses, [DeviceStatus::Init, DeviceStatus::Init]);
     }
 
     #[test]

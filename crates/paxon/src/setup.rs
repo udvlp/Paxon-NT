@@ -24,19 +24,251 @@ pub enum Import {
     RegFile(PathBuf),
 }
 
+/// The settings of a start and what happened to their file.
+#[derive(Debug)]
+pub struct Loaded {
+    pub config: Config,
+    /// The settings file of this start, read or not; the data of the program (station
+    /// database, text buffers) is in its folder. None: no config folder.
+    pub file: Option<PathBuf>,
+    /// Where to save the settings: `file`, or None: they are not saved (no config folder,
+    /// a settings file that could not be read and not be set aside or copied, a settings
+    /// file of a newer version). The data folder stays in use all the same.
+    pub path: Option<PathBuf>,
+    /// What happened, if anything worth telling (for the log).
+    pub note: Option<String>,
+    /// The settings file could not be read: the program starts with the defaults and tells
+    /// the user.
+    pub damaged: Option<Damaged>,
+    /// Parts of the settings file could not be read and have their defaults, or it is of a
+    /// newer version: the program tells the user.
+    pub incomplete: Option<Incomplete>,
+}
+
+impl Loaded {
+    fn new(config: Config, path: Option<PathBuf>, note: Option<String>) -> Loaded {
+        Loaded { config, file: path.clone(), path, note, damaged: None, incomplete: None }
+    }
+
+    /// The message of the start about the settings file, if there is one, in the current
+    /// language.
+    pub fn report(&self) -> Option<String> {
+        let damaged = self.damaged.as_ref().map(Damaged::message);
+        damaged.or_else(|| self.incomplete.as_ref().map(Incomplete::message))
+    }
+
+    /// The folder of the program's data: that of the settings file.
+    pub fn data_folder(&self) -> Option<&std::path::Path> {
+        self.file.as_deref().and_then(std::path::Path::parent)
+    }
+
+    /// Whether the settings do not tell how many channels there were: the file could not be
+    /// read, or not that value of it, and the number is the default.
+    pub fn channels_unknown(&self) -> bool {
+        let unread = |i: &Incomplete| {
+            i.warnings.iter().any(|w| w.section == "general" || w.section == "general.channels")
+        };
+        self.damaged.is_some() || self.incomplete.as_ref().is_some_and(unread)
+    }
+
+    /// With a number of channels that is not known ([`Loaded::channels_unknown`]): at least
+    /// as many channels as have a text buffer file in the data folder (`highest_buffer`:
+    /// the highest channel that has one), so that the channels are there again with their
+    /// text. Without this the default number would be saved, and the buffer files of the
+    /// channels above it removed at the next start as those of channels no longer there.
+    pub fn keep_channels(&mut self, highest_buffer: Option<usize>) {
+        if let Some(highest) = highest_buffer.filter(|_| self.channels_unknown()) {
+            let highest = u32::try_from(highest).unwrap_or(config::MAX_CHANNELS);
+            let channels = &mut self.config.general.channels;
+            *channels = (*channels).max(highest).clamp(config::MIN_CHANNELS, config::MAX_CHANNELS);
+        }
+    }
+}
+
+/// A settings file of which parts could not be read (a value this version does not know, a
+/// device of an unknown kind), or one of a newer version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Incomplete {
+    pub file: PathBuf,
+    /// What was not read, and why.
+    pub warnings: Vec<config::Warning>,
+    /// The copy of the file as it was, made before the settings are saved over it; None:
+    /// it could not be copied, or the file is of a newer version: the file stays as it is
+    /// and the settings of this start are not saved.
+    pub kept: Option<PathBuf>,
+    /// The format of the file, if it was written by a newer version of the program. Such
+    /// a file is never written over.
+    pub newer: Option<u32>,
+}
+
+impl Incomplete {
+    /// The warnings the message lists; more are counted.
+    const LISTED: usize = 8;
+
+    /// The message for the user, in the current language.
+    pub fn message(&self) -> String {
+        let file = self.file.display().to_string();
+        let mut lines: Vec<String> =
+            self.warnings.iter().take(Self::LISTED).map(|w| w.to_string()).collect();
+        if self.warnings.len() > Self::LISTED {
+            lines.push(format!("... (+{})", self.warnings.len() - Self::LISTED));
+        }
+        let list = lines.join("\r");
+        if let Some(format) = self.newer {
+            let mut text = i18n::tr!(
+                i18n::main::SETTINGS_NEWER,
+                file,
+                format.to_string(),
+                config::CURRENT_VERSION.to_string()
+            );
+            if !list.is_empty() {
+                text.push_str("\r\r");
+                text.push_str(&i18n::tr!(i18n::main::SETTINGS_NEWER_DEFAULTS, list.as_str()));
+            }
+            return text;
+        }
+        match &self.kept {
+            Some(k) => i18n::tr!(
+                i18n::main::SETTINGS_INCOMPLETE,
+                file,
+                list.as_str(),
+                k.display().to_string()
+            ),
+            None => i18n::tr!(i18n::main::SETTINGS_INCOMPLETE_NOT_SAVED, file, list.as_str()),
+        }
+    }
+}
+
+/// A settings file that could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Damaged {
+    pub file: PathBuf,
+    pub error: String,
+    /// Where the file was moved to, unchanged; None: it could not be moved, so it stays
+    /// where it is and the settings of this start are not saved over it.
+    pub kept: Option<PathBuf>,
+}
+
+impl Damaged {
+    /// The message for the user, in the current language.
+    pub fn message(&self) -> String {
+        let file = self.file.display().to_string();
+        match &self.kept {
+            Some(k) => i18n::tr!(
+                i18n::main::SETTINGS_DAMAGED,
+                file,
+                self.error.as_str(),
+                k.display().to_string()
+            ),
+            None => i18n::tr!(i18n::main::SETTINGS_DAMAGED_NOT_SAVED, file, self.error.as_str()),
+        }
+    }
+}
+
+/// `<path>.<ext>`, or `<path>.<n>.<ext>` with the first number that is free if that exists
+/// (as the backups of the station database): nothing kept earlier is overwritten.
+fn spare_name(path: &std::path::Path, ext: &str) -> PathBuf {
+    let mut n = 0;
+    loop {
+        let mut name = path.as_os_str().to_owned();
+        name.push(if n == 0 { format!(".{ext}") } else { format!(".{n}.{ext}") });
+        let candidate = PathBuf::from(name);
+        if !candidate.exists() {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// The start with a settings file that cannot be read (`error`): the file is moved aside as
+/// `<name>.damaged` (numbered if there is one already), the program starts with the defaults
+/// and saves them in its place. A file that cannot be moved stays untouched: the settings are
+/// not saved then. The data folder stays in use either way.
+///
+/// Only a file with contents that are no settings is moved. One that could not be read at
+/// all (locked by another program, no access) may be intact: it stays, and nothing is saved.
+fn damaged(p: &std::path::Path, error: config::Error, note: Option<String>) -> Loaded {
+    // (text that is no UTF-8 comes as an I/O error with this kind)
+    let contents = match &error {
+        config::Error::Parse(_) => true,
+        config::Error::Io(e) => e.kind() == std::io::ErrorKind::InvalidData,
+        _ => false,
+    };
+    let kept = contents
+        .then(|| {
+            let aside = spare_name(p, "damaged");
+            std::fs::rename(p, &aside)
+                .or_else(|_| std::fs::copy(p, &aside).map(|_| ()))
+                .is_ok()
+                .then_some(aside)
+        })
+        .flatten();
+    let error = error.to_string();
+    let log = format!("{}: {error}", p.display());
+    Loaded {
+        config: Config::default(),
+        file: Some(p.to_path_buf()),
+        path: kept.is_some().then(|| p.to_path_buf()),
+        note: Some(note.map_or(log.clone(), |n| format!("{n}; {log}"))),
+        damaged: Some(Damaged { file: p.to_path_buf(), error, kept }),
+        incomplete: None,
+    }
+}
+
+/// The start with the settings file `p`. It is read as far as it can be: a value, a device
+/// or a section that cannot be read has its default and is reported ([`Incomplete`]).
+/// Saving would lose what the file has there, so the file is copied first, unchanged, as
+/// `<name>.broken` (numbered if there is one already); without the copy the settings are
+/// not saved.
+///
+/// A file of a newer version of the program is read as far as this one knows it and never
+/// written: the newer program keeps settings there that this one would lose. The program
+/// runs with what it could read, and the settings of this start are not saved.
+///
+/// A file that is no settings file at all is set aside ([`damaged`]).
+fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
+    let config::Loaded { value, warnings, newer } = match Config::load_tolerant(p) {
+        Ok(l) => l,
+        Err(e) => return damaged(p, e, note),
+    };
+    if warnings.is_empty() && newer.is_none() {
+        return Loaded::new(value, Some(p.to_path_buf()), note);
+    }
+    let kept = match newer {
+        Some(_) => None,
+        None => {
+            let copy = spare_name(p, "broken");
+            std::fs::copy(p, &copy).is_ok().then_some(copy)
+        }
+    };
+    let mut list: Vec<String> = warnings.iter().map(|w| w.to_string()).collect();
+    if let Some(v) = newer {
+        list.insert(0, format!("written by a newer Paxon (format {v}), settings are not saved"));
+    }
+    let log = format!("{}: {}", p.display(), list.join("; "));
+    Loaded {
+        config: value,
+        file: Some(p.to_path_buf()),
+        path: kept.is_some().then(|| p.to_path_buf()),
+        note: Some(note.map_or(log.clone(), |n| format!("{n}; {log}"))),
+        damaged: None,
+        incomplete: Some(Incomplete { file: p.to_path_buf(), warnings, kept, newer }),
+    }
+}
+
 /// The settings at start: the settings file; without one, the old settings in the registry if
-/// there are any (Windows), else the defaults. Returns where to save them
-/// (None: no config folder) and a note about what happened, if anything worth telling.
+/// there are any (Windows), else the defaults. Returns the file, where to save them
+/// (see [`Loaded`]) and a note about what happened, if anything worth telling.
 /// `file`: another settings file than the one in the config folder. `import`: take the
 /// old settings even though the file exists; the old file is kept as
-/// `<name>.bak`. A failed import leaves the file alone and starts with it.
-pub fn load_config(
-    file: Option<PathBuf>,
-    import: Option<Import>,
-) -> (Config, Option<PathBuf>, Option<String>) {
+/// `<name>.bak` (numbered if there is one already). A failed import leaves the file alone and
+/// starts with it. A settings file that cannot be read is set aside ([`Damaged`]); one that
+/// can be read in parts only is copied before it is saved again ([`Incomplete`]).
+pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
     let path = file.or_else(Config::default_path);
     let Some(p) = &path else {
-        return (Config::default(), None, Some("no config folder: settings are not saved".into()));
+        let note = "no config folder: settings are not saved".to_string();
+        return Loaded::new(Config::default(), None, Some(note));
     };
     if let Some(i) = import {
         let imported = match &i {
@@ -47,46 +279,35 @@ pub fn load_config(
             Ok(c) => {
                 let mut note = String::from("settings imported");
                 if p.is_file() {
-                    let bak = p.with_extension("toml.bak");
+                    let bak = spare_name(p, "bak");
                     match std::fs::copy(p, &bak) {
                         Ok(_) => note += &format!(", old settings kept as {}", bak.display()),
                         // without the copy the file must stay: start with it unchanged
                         Err(e) => {
-                            return match Config::load(p) {
-                                Ok(c) => {
-                                    (c, path, Some(format!("{}: {e}; not imported", bak.display())))
-                                }
-                                Err(_) => (
-                                    Config::default(),
-                                    None,
-                                    Some(format!("{}: {e}", bak.display())),
-                                ),
-                            };
+                            let note = format!("{}: {e}; not imported", bak.display());
+                            return read(p, Some(note));
                         }
                     }
                 }
-                return (c, path, Some(note));
+                return Loaded::new(c, path, Some(note));
             }
             Err(e) => {
                 let note = format!("import failed: {e}");
-                return match p.is_file().then(|| Config::load(p)) {
-                    Some(Ok(c)) => (c, path, Some(note)),
-                    Some(Err(_)) => (Config::default(), None, Some(note)),
-                    None => (Config::default(), path, Some(note)),
+                return if p.is_file() {
+                    read(p, Some(note))
+                } else {
+                    Loaded::new(Config::default(), path, Some(note))
                 };
             }
         }
     }
     if p.is_file() {
-        return match Config::load(p) {
-            Ok(c) => (c, path, None),
-            Err(e) => (Config::default(), None, Some(format!("{}: {e}", p.display()))),
-        };
+        return read(p, None);
     }
     match Config::import_registry() {
-        Ok(c) => (c, path, Some("settings imported from the registry".into())),
+        Ok(c) => Loaded::new(c, path, Some("settings imported from the registry".into())),
         // no old key (or no registry): the defaults
-        Err(_) => (Config::default(), path, None),
+        Err(_) => Loaded::new(Config::default(), path, None),
     }
 }
 
@@ -106,7 +327,7 @@ pub fn core_settings(c: &Config) -> Settings {
         hide_received_sid: c.extended.sid.hide_received,
         local_echo: c.general.local_echo,
         timestamp: c.general.timestamp,
-        greeting: crate::ext::wire_text(&c.texts.greeting),
+        greeting: crate::ext::global_text(&c.texts, crate::ext::text_kind::GREETING),
         ui_radio: c.monitor.ui_port.clone(),
         ui_port: ui_port(c),
         ui_destination: c.monitor.ui_destination.clone(),
@@ -370,19 +591,240 @@ mod tests {
         )
         .unwrap();
         let expected = Config::import_reg_file(&reg).unwrap();
-        let (c, path, note) = load_config(Some(file.clone()), Some(Import::RegFile(reg)));
-        assert_eq!(c.to_toml().unwrap(), expected.to_toml().unwrap());
-        assert_eq!(path.as_deref(), Some(file.as_path()));
-        assert!(note.unwrap().contains("paxon.toml.bak"));
+        let l = load_config(Some(file.clone()), Some(Import::RegFile(reg.clone())));
+        assert_eq!(l.config.to_toml().unwrap(), expected.to_toml().unwrap());
+        assert_eq!(l.path.as_deref(), Some(file.as_path()));
+        assert!(l.note.unwrap().contains("paxon.toml.bak"));
+        assert!(l.damaged.is_none());
         let bak = Config::load(&dir.path().join("paxon.toml.bak")).unwrap();
         assert_eq!(bak.general.channels, 3);
 
         // a failed import starts with the file as it is
         let missing = Some(Import::RegFile(dir.path().join("missing.reg")));
-        let (c, path, note) = load_config(Some(file.clone()), missing);
-        assert_eq!(c.general.channels, 3);
-        assert!(path.is_some());
-        assert!(note.unwrap().starts_with("import failed"));
+        let l = load_config(Some(file.clone()), missing);
+        assert_eq!(l.config.general.channels, 3);
+        assert!(l.path.is_some());
+        assert!(l.note.unwrap().starts_with("import failed"));
+
+        // a second import keeps the first backup and numbers its own
+        old.general.channels = 5;
+        old.save(&file).unwrap();
+        let l = load_config(Some(file.clone()), Some(Import::RegFile(reg)));
+        assert!(l.note.unwrap().contains("paxon.toml.1.bak"));
+        let first = Config::load(&dir.path().join("paxon.toml.bak")).unwrap();
+        assert_eq!(first.general.channels, 3, "the first backup is not overwritten");
+        let second = Config::load(&dir.path().join("paxon.toml.1.bak")).unwrap();
+        assert_eq!(second.general.channels, 5);
+    }
+
+    /// A settings file that cannot be read is set aside unchanged; the program starts with
+    /// the defaults, saves them in its place and has a message for the user.
+    #[test]
+    fn an_unreadable_settings_file_is_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let broken = b"[general]\nchannels = \"viele\xe4\n";
+        std::fs::write(&file, broken).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
+        assert_eq!(l.data_folder(), Some(dir.path()));
+        assert_eq!(l.config.to_toml().unwrap(), Config::default().to_toml().unwrap());
+        let d = l.damaged.expect("reported");
+        let aside = dir.path().join("paxon.toml.damaged");
+        assert_eq!((d.file.as_path(), d.kept.as_deref()), (file.as_path(), Some(aside.as_path())));
+        assert!(!d.error.is_empty());
+        assert_eq!(std::fs::read(&aside).unwrap(), broken);
+        assert!(!file.exists(), "moved, not copied");
+        let text = d.message();
+        assert!(text.contains("paxon.toml.damaged") && text.contains(&d.error), "{text}");
+
+        // the next broken file does not overwrite the one kept
+        std::fs::write(&file, b"= 1\n").unwrap();
+        let l = load_config(Some(file.clone()), None);
+        let second = dir.path().join("paxon.toml.1.damaged");
+        assert_eq!(l.damaged.unwrap().kept.as_deref(), Some(second.as_path()));
+        assert_eq!(std::fs::read(&aside).unwrap(), broken);
+        assert_eq!(std::fs::read(&second).unwrap(), b"= 1\n");
+
+        // also when an import was asked for and failed
+        std::fs::write(&file, b"= 2\n").unwrap();
+        let missing = Some(Import::RegFile(dir.path().join("missing.reg")));
+        let l = load_config(Some(file.clone()), missing);
+        assert!(l.path.is_some());
+        assert!(l.note.unwrap().starts_with("import failed"));
+        assert!(l.damaged.unwrap().kept.unwrap().ends_with("paxon.toml.2.damaged"));
+    }
+
+    /// A settings file with a value and a device this version cannot read: the rest is
+    /// taken, the user is told, and the file is copied unchanged before it is saved again.
+    #[test]
+    fn a_settings_file_read_in_parts_is_copied_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let mut good = Config::default();
+        good.general.channels = 12;
+        good.my_calls.push(config::MyCall { call: "DL1ABC".into(), ssids: vec![0] });
+        good.devices.push(config::Device::new(DeviceKind::Flexnet));
+        let text =
+            good.to_toml().unwrap().replace("console_rows = 1250", "console_rows = \"many\"")
+                + "\n[[devices]]\ntype = \"agwpe\"\n";
+        assert!(text.contains("\"many\""));
+        std::fs::write(&file, &text).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
+        assert!(l.damaged.is_none());
+        // everything else is there
+        assert_eq!(l.config.general.channels, 12);
+        assert_eq!(l.config.general.console_rows, Config::default().general.console_rows);
+        assert_eq!(l.config.my_calls, good.my_calls);
+        assert_eq!(l.config.devices, good.devices);
+        let i = l.incomplete.clone().expect("reported");
+        let sections: Vec<&str> = i.warnings.iter().map(|w| w.section.as_str()).collect();
+        assert_eq!(sections, ["general.console_rows", "devices[2]"]);
+        let copy = dir.path().join("paxon.toml.broken");
+        assert_eq!(i.kept.as_deref(), Some(copy.as_path()));
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), text, "the file as it was");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "untouched until saved");
+        let message = l.report().unwrap();
+        for part in ["paxon.toml.broken", "general.console_rows", "devices[2]", "agwpe"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert!(l.note.unwrap().contains("general.console_rows"));
+
+        // saved, the file has no more to report and nothing is copied again
+        l.config.save(&file).unwrap();
+        let again = load_config(Some(file.clone()), None);
+        assert!(again.incomplete.is_none() && again.report().is_none());
+        assert_eq!(again.config, l.config);
+        assert!(!dir.path().join("paxon.toml.1.broken").exists());
+
+        // the next such file does not overwrite the copy; a value of a list entry counts too
+        let next = "version = 1\n\n[[devices]]\ntype = \"kiss\"\nbaudrate = \"fast\"\n\n\
+            [[devices]]\ntype = \"flexnet\"\n";
+        std::fs::write(&file, next).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        let kinds: Vec<&DeviceKind> = l.config.devices.iter().map(|d| &d.kind).collect();
+        assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet]), "{kinds:?}");
+        let i = l.incomplete.expect("reported");
+        assert_eq!(i.warnings[0].section, "devices[1].baudrate");
+        let second = dir.path().join("paxon.toml.1.broken");
+        assert_eq!(i.kept.as_deref(), Some(second.as_path()));
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), next);
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), text);
+    }
+
+    /// A settings file of a newer version is never written: the program runs with what it
+    /// could read and does not save the settings, the data folder stays in use, and the
+    /// user is told.
+    #[test]
+    fn a_settings_file_of_a_newer_version_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let newer = "version = 99\nfuture = true\n\n[general]\nchannels = 5\nmode = \"new\"\n";
+        std::fs::write(&file, newer).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert_eq!(l.config.general.channels, 5);
+        assert_eq!(l.path, None, "not saved");
+        assert_eq!(l.file.as_deref(), Some(file.as_path()));
+        assert_eq!(l.data_folder(), Some(dir.path()), "the data folder stays in use");
+        assert!(l.damaged.is_none() && !l.channels_unknown());
+        let i = l.incomplete.clone().expect("reported");
+        assert_eq!((i.newer, i.kept.as_ref(), i.warnings.len()), (Some(99), None, 0));
+        let message = l.report().unwrap();
+        // (the language of the tests is German)
+        for part in ["paxon.toml", "99", "nicht gespeichert"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert!(l.note.unwrap().contains("format 99"));
+        // nothing was written or copied
+        let names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["paxon.toml"]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+
+        // with values this version cannot read: they are listed too
+        let newer = "version = 2\n\n[general]\nchannels = \"many\"\n";
+        std::fs::write(&file, newer).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert_eq!((l.path.as_ref(), l.channels_unknown()), (None, true));
+        let message = l.report().unwrap();
+        assert!(message.contains("general.channels"), "{message}");
+        assert!(!dir.path().join("paxon.toml.broken").exists());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+    }
+
+    /// A `version` that names no format: the file is set aside as one that cannot be read,
+    /// its format is not guessed.
+    #[test]
+    fn a_settings_file_with_a_version_that_is_none_is_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let text = "version = \"new\"\n\n[general]\nchannels = 5\n";
+        std::fs::write(&file, text).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert_eq!(l.config.general.channels, Config::default().general.channels);
+        assert!(l.incomplete.is_none());
+        let d = l.damaged.expect("reported");
+        let aside = dir.path().join("paxon.toml.damaged");
+        assert_eq!(d.kept.as_deref(), Some(aside.as_path()));
+        assert!(d.error.contains("version"), "{}", d.error);
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), text);
+        assert_eq!((l.path.as_deref(), l.file.as_deref()), (Some(&*file), Some(&*file)));
+    }
+
+    /// Defaults in place of the number of channels: the channels that have a text buffer
+    /// file are kept, so that the files are not removed as those of channels no longer
+    /// there once the defaults are saved.
+    #[test]
+    fn channels_with_text_buffers_survive_settings_that_could_not_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let default = Config::default().general.channels;
+        let channels = |text: &[u8], highest: Option<usize>| {
+            std::fs::write(&file, text).unwrap();
+            let mut l = load_config(Some(file.clone()), None);
+            l.keep_channels(highest);
+            (l.channels_unknown(), l.config.general.channels)
+        };
+        // a file that cannot be read
+        assert_eq!(channels(b"= 1\n", Some(12)), (true, 12));
+        assert_eq!(channels(b"= 1\n", Some(3)), (true, default), "never fewer");
+        assert_eq!(channels(b"= 1\n", None), (true, default));
+        assert_eq!(channels(b"= 1\n", Some(255)), (true, config::MAX_CHANNELS));
+        // the value, or its section, could not be read
+        let bad_value = b"version = 1\n\n[general]\nchannels = \"many\"\n";
+        assert_eq!(channels(bad_value, Some(12)), (true, 12));
+        assert_eq!(channels(b"version = 1\ngeneral = 5\n", Some(12)), (true, 12));
+        // the number is known: it stays, also below the buffers there are
+        let other = b"version = 1\n\n[general]\nchannels = 4\nconsole_rows = \"many\"\n";
+        assert_eq!(channels(other, Some(12)), (false, 4));
+        assert_eq!(channels(b"version = 1\n\n[general]\nchannels = 4\n", Some(12)), (false, 4));
+    }
+
+    /// A greeting that was never set is the program's in its language, not a German one
+    /// kept in the settings.
+    #[test]
+    fn the_greeting_follows_the_language_until_it_is_set() {
+        use crate::ext::{settings_text, text_kind};
+        use i18n::Language::{English, German};
+        let mut c = Config::default();
+        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "\nHello %n...\n");
+        assert_eq!(settings_text(&c.texts, text_kind::GREETING, German), "\nHallo %n...\n");
+        assert_eq!(settings_text(&c.texts, text_kind::END, English), "<Paxon>: Bye...\n");
+        assert_eq!(settings_text(&c.texts, text_kind::INFO, English), "");
+        // as sent (the language of the tests is the default one, German)
+        assert_eq!(core_settings(&c).greeting, "\rHallo %n...\r");
+        // saving does not keep it
+        let text = c.to_toml().unwrap();
+        assert!(!text.contains("Hallo") && !text.contains("greeting"), "{text}");
+        // one that is set stays in every language, also an empty one
+        c.texts.greeting = Some("Moin\n".into());
+        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "Moin\n");
+        assert_eq!(core_settings(&c).greeting, "Moin\r");
+        c.texts.greeting = Some(String::new());
+        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "");
     }
 
     #[test]

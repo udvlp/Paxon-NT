@@ -47,19 +47,6 @@ impl StationType {
         }
     }
 
-    /// Text of the type, in the language set.
-    pub fn text(self) -> &'static str {
-        use i18n::interfaces as I;
-        i18n::tr!(match self {
-            StationType::Unknown => I::STATION_TYPE_AUTOMATIC,
-            StationType::Digi => I::STATION_TYPE_NODE,
-            StationType::Box => I::STATION_TYPE_MAILBOX,
-            StationType::Convers => I::STATION_TYPE_CONVERS,
-            StationType::Terminal => I::STATION_TYPE_TERMINAL,
-            StationType::Cluster => I::STATION_TYPE_CLUSTER,
-        })
-    }
-
     /// `Some` only for a set type; `Unknown` leaves the detected type alone.
     pub fn known(self) -> Option<StationType> {
         (self != StationType::Unknown).then_some(self)
@@ -121,14 +108,6 @@ impl PasswordKind {
 
     pub fn from_id(c: char) -> Option<PasswordKind> {
         PasswordKind::ALL.into_iter().find(|k| k.id() == c)
-    }
-
-    /// Text of the kind, in the language set.
-    pub fn text(self) -> &'static str {
-        i18n::tr!(match self {
-            PasswordKind::User => i18n::interfaces::PASSWORD_TYPE_USER,
-            PasswordKind::Sysop => i18n::interfaces::PASSWORD_TYPE_SYSOP,
-        })
     }
 }
 

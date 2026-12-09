@@ -86,7 +86,8 @@ impl App {
         let Ok(mut f) = forms.load(stations_win::FORM, fonts) else { return };
         station_pages::insert_forms(forms, &mut f, fonts);
         let pages = StationPages::init(&mut f, fonts, &self.config);
-        let types: Vec<&str> = STATION_TYPES.iter().map(|t| t.text()).collect();
+        let types: Vec<&str> =
+            STATION_TYPES.iter().map(|t| paxon::station_texts::station_type(*t)).collect();
         set_combo(&mut f, stations_win::STATION_TYPE, &types, Some(0));
         let incoming: Vec<&str> = INCOMING.iter().map(|(_, t)| t.text()).collect();
         set_combo(&mut f, stations_win::INCOMING, &incoming, Some(0));
@@ -129,15 +130,11 @@ impl App {
                 .unwrap_or(IncomingConnect::Default),
         };
         let mut db = self.shared.db();
-        let Some(old) = db.get(&call).cloned() else { return };
-        let mut e = old.clone();
-        fields.apply(&loaded, &mut e);
-        s.pages.save(root, &mut e, &self.config);
-        if e != old
-            && let Some(slot) = db.get_mut(&call)
-        {
-            *slot = e;
-        }
+        // the database counts as changed only if the station differs afterwards
+        db.update(&call, |e| {
+            fields.apply(&loaded, e);
+            s.pages.save(root, e, &self.config);
+        });
     }
 
     /// Shows station `call` (none: the pages empty).
@@ -173,7 +170,7 @@ impl App {
         let rows: Vec<Row> = entry
             .as_ref()
             .map(|e| {
-                stationdb::password_rows(e)
+                paxon::station_texts::password_rows(e)
                     .into_iter()
                     .map(|(c, k, m, _)| Row::new([c, k.to_string(), m.to_string()]))
                     .collect()
@@ -214,7 +211,9 @@ impl App {
         self.shared
             .db()
             .get(call)
-            .map(|e| stationdb::password_rows(e).into_iter().map(|(_, _, _, k)| k).collect())
+            .map(|e| {
+                paxon::station_texts::password_rows(e).into_iter().map(|(_, _, _, k)| k).collect()
+            })
             .unwrap_or_default()
     }
 
@@ -370,9 +369,7 @@ impl App {
                         i.and_then(|i| self.password_keys().get(i).cloned()),
                         self.ui.stations.as_ref().and_then(|s| s.current.clone()),
                     ) {
-                        if let Some(e) = self.shared.db().get_mut(&call) {
-                            e.delete_password(&k);
-                        }
+                        self.shared.db().update(&call, |e| e.delete_password(&k));
                         self.store_station(cx.root());
                         self.show_station(cx, Some(call));
                     }
@@ -458,7 +455,8 @@ impl App {
         let calls: Vec<String> = self.config.my_calls.iter().map(|m| m.call.clone()).collect();
         let call_refs: Vec<&str> = calls.iter().map(String::as_str).collect();
         set_combo(&mut f, station_pw::MY_CALL, &call_refs, None);
-        let kinds: Vec<&str> = PasswordKind::ALL.iter().map(|k| k.text()).collect();
+        let kinds: Vec<&str> =
+            PasswordKind::ALL.iter().map(|k| paxon::station_texts::password_kind(*k)).collect();
         set_combo(&mut f, station_pw::KIND, &kinds, Some(0));
         let methods: Vec<&str> = PasswordMethod::ALL.iter().map(|m| m.text()).collect();
         set_combo(&mut f, station_pw::METHOD, &methods, Some(0));
@@ -540,14 +538,14 @@ impl App {
                     .and_then(|i| PasswordMethod::ALL.get(i).copied())
                     .unwrap_or(PasswordMethod::Baycom);
                 let value = ui::text(root, station_pw::PASSWORD);
-                if stationdb::password_dialog_ok(&my_call, &value)
-                    && let Some(e) = self.shared.db().get_mut(&call)
-                {
-                    e.replace_password(
-                        old.as_ref(),
-                        PasswordKey::new(&my_call, kind, method),
-                        &value,
-                    );
+                if stationdb::password_dialog_ok(&my_call, &value) {
+                    self.shared.db().update(&call, |e| {
+                        e.replace_password(
+                            old.as_ref(),
+                            PasswordKey::new(&my_call, kind, method),
+                            &value,
+                        )
+                    });
                 }
                 if let Some(r) = cx.get(self.ui.stations.as_ref().map(|s| s.form).unwrap_or(closed))
                 {

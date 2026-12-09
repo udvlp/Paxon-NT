@@ -160,7 +160,7 @@ pub fn message_box(
     let form = match forms.load(msg_box::FORM, fonts) {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("message_box: {e}");
+            paxon::log::error(format_args!("message_box: {e}"));
             return None;
         }
     };

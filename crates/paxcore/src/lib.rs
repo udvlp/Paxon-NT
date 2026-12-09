@@ -2,6 +2,8 @@
 //!
 //! The core runs in its own thread ([`CoreHandle::spawn`]). The UI sends [`Command`]s and
 //! receives [`Event`]s; a waker callback tells it when events wait (winit's EventLoopProxy).
+//! The core itself has no thread and no clock (time and inputs are handed in, events come
+//! out); [`testing`] drives it that way on a virtual clock.
 //! A port is either a frame port ([`Port`]: AXUDP, KISS, 6PACK; layer 2 is the `ax25` engine
 //! of the core) or a link port ([`LinkDevice`]: hostmode TNCs, FlexNet; layer 2 runs in the
 //! device, see [`Command::AddLinkPort`]). Connections, channels, texts and hooks are the same
@@ -11,12 +13,15 @@
 mod api;
 pub mod boxlist;
 mod channel;
+mod clock;
 mod connection;
 mod core;
 mod ext;
 pub mod monitor;
 mod port;
+pub mod testing;
 pub mod text;
+mod worker;
 
 pub use api::{
     BinMode, ChannelInfo, Command, ConnStatus, ConnectError, DisconnectReason, Event,

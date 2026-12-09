@@ -49,6 +49,34 @@ struct Info {
     text: [u8; MAXTEXT],
 }
 
+/// The text of an info block of the kernel. Only the header and `len` bytes of text are
+/// read: the kernel vouches for no more (Paxon reads `PI^.Len` bytes as well).
+///
+/// # Safety
+/// `p` points to the header of an info block followed by the text its `len` gives (at most
+/// [`MAXTEXT`] bytes are read).
+unsafe fn info_text(p: *const Info) -> Vec<u8> {
+    // SAFETY: the header is readable; the text follows it with the length read first
+    unsafe {
+        let len = (&raw const (*p).len).read_unaligned();
+        let n = (len.max(0) as usize).min(MAXTEXT);
+        std::slice::from_raw_parts((&raw const (*p).text).cast::<u8>(), n).to_vec()
+    }
+}
+
+/// The text of a monitor frame; a length beyond what a frame can carry is cut to
+/// [`MAXTEXT`].
+///
+/// # Safety
+/// `text` is null or points to `len` bytes, [`MAXTEXT`] at least if `len` is larger.
+unsafe fn frame_text(text: *const u8, len: u16) -> Vec<u8> {
+    if text.is_null() || len == 0 {
+        return Vec::new();
+    }
+    // SAFETY: as the caller vouches
+    unsafe { std::slice::from_raw_parts(text, usize::from(len).min(MAXTEXT)).to_vec() }
+}
+
 /// `TTrace`
 #[repr(C, packed)]
 struct Trace {
@@ -391,13 +419,7 @@ impl Kernel for Dll {
         // SAFETY: the kernel gives an info block or null
         unsafe {
             let p = (self.l2_get_i)(qso);
-            if p.is_null() {
-                return None;
-            }
-            let info = ptr::read_unaligned(p);
-            let len = info.len;
-            let n = (len.max(0) as usize).min(MAXTEXT);
-            Some(info.text[..n].to_vec())
+            (!p.is_null()).then(|| info_text(p))
         }
     }
 
@@ -486,11 +508,7 @@ impl Kernel for Dll {
             let digi = f.digi;
             let digis = digi[..n].iter().map(|d| self.call(d)).collect();
             let (text_ptr, text_len) = (f.text, f.textlen);
-            let text = if text_ptr.is_null() || text_len == 0 {
-                Vec::new()
-            } else {
-                std::slice::from_raw_parts(text_ptr, text_len as usize).to_vec()
-            };
+            let text = frame_text(text_ptr, text_len);
             let m = KernelMonitor {
                 frame_type: f.frame_type,
                 src: self.call(&f.source),
@@ -530,6 +548,36 @@ mod tests {
         assert_eq!(std::mem::size_of::<Frame>(), 32 + ptr + 4 + 56);
         assert_eq!(std::mem::size_of::<Info>(), 303);
         assert_eq!(std::mem::size_of::<Trace>(), 13);
+    }
+
+    /// An info block is as long as its text: nothing behind it is read.
+    #[test]
+    fn info_text_reads_len_bytes() {
+        // header (len, pid) and five bytes of text, nothing more
+        let block: Vec<u8> = [&5i16.to_le_bytes()[..], &[0xF0], b"hello"].concat();
+        assert_eq!(block.len(), 8);
+        // SAFETY: the block holds the header and the five bytes its length gives
+        assert_eq!(unsafe { info_text(block.as_ptr().cast()) }, b"hello");
+
+        let mut full = Info { len: -1, pid: 0xF0, text: [b'x'; MAXTEXT] };
+        // SAFETY: a whole info block
+        unsafe {
+            assert!(info_text(&raw const full).is_empty());
+            full.len = i16::MAX;
+            assert_eq!(info_text(&raw const full).len(), MAXTEXT);
+        }
+    }
+
+    #[test]
+    fn monitor_text_is_limited() {
+        let text = [b'x'; MAXTEXT];
+        // SAFETY: MAXTEXT bytes, or null
+        unsafe {
+            assert_eq!(frame_text(text.as_ptr(), 3), b"xxx");
+            assert_eq!(frame_text(text.as_ptr(), u16::MAX).len(), MAXTEXT);
+            assert!(frame_text(text.as_ptr(), 0).is_empty());
+            assert!(frame_text(ptr::null(), 7).is_empty());
+        }
     }
 
     #[test]

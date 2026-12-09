@@ -84,10 +84,35 @@ pub fn parse_accel(caption: &str) -> (String, Option<usize>) {
     (out, accel)
 }
 
+/// Switches for trying out other renderings. Painting reads nothing from the environment:
+/// debug builds read the variables once, release builds always draw as measured.
+pub(crate) struct Tuning {
+    /// Access keys are underlined; `PAXON_KEYBOARD_CUES=0` hides them.
+    pub keyboard_cues: bool,
+    /// `PAXON_HINT` (`normal`, `light`, `lcd`): hinting other than for bilevel rendering.
+    pub hint: Option<String>,
+    /// Enlarged text advances by unrounded widths; `PAXON_NATURAL=0` rounds them.
+    pub natural: bool,
+}
+
+pub(crate) fn tuning() -> &'static Tuning {
+    static TUNING: std::sync::OnceLock<Tuning> = std::sync::OnceLock::new();
+    TUNING.get_or_init(|| {
+        let var = |name: &str| {
+            if cfg!(debug_assertions) { std::env::var(name).ok() } else { None }
+        };
+        Tuning {
+            keyboard_cues: var("PAXON_KEYBOARD_CUES").is_none_or(|v| v != "0"),
+            hint: var("PAXON_HINT"),
+            natural: var("PAXON_NATURAL").is_none_or(|v| v != "0"),
+        }
+    })
+}
+
 /// Whether access keys are underlined. Paxon's reference system has "Underline access keys"
-/// switched on (`SPI_GETKEYBOARDCUES`); `PAXON_KEYBOARD_CUES=0` hides them.
-fn keyboard_cues() -> bool {
-    std::env::var("PAXON_KEYBOARD_CUES").map(|v| v != "0").unwrap_or(true)
+/// switched on (`SPI_GETKEYBOARDCUES`).
+pub(crate) fn keyboard_cues() -> bool {
+    tuning().keyboard_cues
 }
 
 /// Draws a caption with `&` markers at (`x`, `y`) as `DrawText` does: the access key underlined.
@@ -143,10 +168,12 @@ fn stroke(bmp: &mut Bitmap, points: &[(f32, f32)], width: f32, c: Rgb) {
     }
 }
 
-/// Radius of the rounded corners of Windows 11 buttons (outer edge).
-fn button_radius() -> f32 {
-    std::env::var("PAXON_RADIUS").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0)
-}
+/// Radius of the rounded corners of Windows 11 buttons (outer edge), measured.
+const BUTTON_RADIUS: f32 = 4.0;
+/// How much of a radius is added per step of the drawing scale (measured for 200 %).
+const RADIUS_SCALE: f32 = 0.5;
+/// Radius of the rounded check box (outer edge), measured.
+const BOX_RADIUS: f32 = 3.5;
 
 /// A horizontal line of one physical pixel from `x1` to `x2` (logical) in logical row `y`: on
 /// its first physical row, or on its last for a bottom edge. Theme parts keep one-pixel lines
@@ -183,11 +210,9 @@ fn box_border(s: i32) -> f32 {
 }
 
 /// A radius in physical pixels for `rad` at 100 %. Theme assets for high DPI do not scale their
-/// corners fully (`PAXON_RADIUS_SCALE`, measured for 200 %).
+/// corners fully (`RADIUS_SCALE`).
 fn scaled_radius(rad: f32, s: i32) -> f32 {
-    let k: f32 =
-        std::env::var("PAXON_RADIUS_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5);
-    rad * (1.0 + (s - 1) as f32 * k)
+    rad * (1.0 + (s - 1) as f32 * RADIUS_SCALE)
 }
 
 /// Coverage (0–1) of physical pixel (`px`, `py`) by a rounded rectangle with the edges
@@ -205,7 +230,9 @@ fn rounded_coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, p
             }
             let cx = x.clamp(x0 + rad, x1 - rad);
             let cy = y.clamp(y0 + rad, y1 - rad);
-            if (x - cx).powi(2) + (y - cy).powi(2) <= rad * rad {
+            // plain products: `powi` is not specified to give the same on every system
+            let (dx, dy) = (x - cx, y - cy);
+            if dx * dx + dy * dy <= rad * rad {
                 inside += 1;
             }
         }
@@ -221,7 +248,7 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
 /// A Windows 11 push button face: 1 px margin, rounded border with a darker bottom edge.
 fn button_face(bmp: &mut Bitmap, r: Rect, fill: Rgb, border: Rgb, bottom: Rgb) {
     let s = bmp.scale();
-    rounded_frame(bmp, r, 1, scaled_radius(button_radius(), s), 1.0, border, bottom, fill);
+    rounded_frame(bmp, r, 1, scaled_radius(BUTTON_RADIUS, s), 1.0, border, bottom, fill);
 }
 
 /// A rounded rectangle inside `b` (logical) less `margin` physical pixels: a border `bw`
@@ -256,11 +283,6 @@ fn rounded_frame(
             bmp.set_px(px, py, c);
         }
     }
-}
-
-/// Radius of the rounded check box (outer edge).
-fn box_radius() -> f32 {
-    std::env::var("PAXON_BOXRADIUS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.5)
 }
 
 /// A downward chevron centred in `r`.
@@ -335,7 +357,7 @@ pub fn checkbox(
 ) {
     let b = Rect::new(box_x(r, s), box_y(r, s), BOX, BOX);
     let (fill, border, _) = box_colors(s);
-    let rad = box_radius();
+    let rad = BOX_RADIUS;
     match check {
         Check::Unchecked => {
             let sc = bmp.scale();
@@ -742,6 +764,33 @@ pub fn header_height(face: &Face) -> i32 {
     face.height() + 11
 }
 
+/// `text` as it is shown in `width` pixels (`DT_END_ELLIPSIS`): if it is wider, as many of
+/// its chars as fit together with "..." behind them, at least one.
+pub fn end_ellipsis<'a>(text: &'a str, width: i32, face: &Face) -> std::borrow::Cow<'a, str> {
+    if face.text_width(text) <= width {
+        return text.into();
+    }
+    const DOTS: &str = "...";
+    let mut shown = String::with_capacity(text.len() + DOTS.len());
+    let mut fits = 0;
+    for (n, c) in text.chars().enumerate() {
+        shown.truncate(fits);
+        shown.push(c);
+        shown.push_str(DOTS);
+        if n > 0 && face.text_width(&shown) > width {
+            break;
+        }
+        fits += c.len_utf8();
+    }
+    shown.truncate(fits);
+    shown.push_str(DOTS);
+    shown.into()
+}
+
+/// Space left and right of the text in a header item and in the cells of the columns after
+/// the first.
+pub const CELL_PADDING: i32 = 6;
+
 /// Header of a report-style list view; returns its height.
 pub fn header(bmp: &mut Bitmap, r: Rect, columns: &[(String, i32)], face: &Face) -> i32 {
     let h = header_height(face);
@@ -749,7 +798,9 @@ pub fn header(bmp: &mut Bitmap, r: Rect, columns: &[(String, i32)], face: &Face)
     let mut x = r.x;
     for (caption, width) in columns {
         bmp.with_clip(Rect::new(x, r.y, *width - 1, h), |b| {
-            face.draw(b, 6, (h - face.height()) / 2, &strip_accel(caption), color::WINDOW_TEXT)
+            let caption = strip_accel(caption);
+            let caption = end_ellipsis(&caption, *width - 2 * CELL_PADDING, face);
+            face.draw(b, CELL_PADDING, (h - face.height()) / 2, &caption, color::WINDOW_TEXT)
         });
         x += width;
         hair_v(bmp, x - 1, r.y, r.y + h, true, HEADER_DIVIDER);
@@ -935,7 +986,9 @@ pub fn gauge(
     } else {
         r
     };
-    let w = inner.w * percent.clamp(0, 100) / 100;
+    // TGauge keeps its progress within its limits: never "150%"
+    let percent = percent.clamp(0, 100);
+    let w = inner.w * percent / 100;
     bmp.fill_rect(Rect::new(inner.x, inner.y, w, inner.h), fore);
     if show_text {
         text_centered(bmp, inner, &format!("{percent}%"), face, color::WINDOW_TEXT);

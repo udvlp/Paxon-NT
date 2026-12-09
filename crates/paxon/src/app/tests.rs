@@ -369,7 +369,7 @@ fn axudp_properties() {
         [DeviceOp::Remove { port: 0 }, DeviceOp::Start { port: 0, index: 0 }]
     );
     let a = axudp_of(&config, 0);
-    assert_eq!((a.host.as_str(), a.local_port), ("10.0.0.9", 10093));
+    assert_eq!((a.host.as_str(), a.local_port), ("10.0.0.9", 65535));
 
     // Abbrechen in the device dialog changes nothing
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
@@ -377,6 +377,49 @@ fn axudp_properties() {
     close(&mut d, &mut dialog, &props, DialogResult::Cancel, &fonts);
     d.apply(&mut dialog, &mut config);
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.9");
+}
+
+/// The numbers of the device dialogs follow one rule (`controls::read_number`): a field that
+/// holds no number keeps the old value, a number out of range is limited; the fields take
+/// digits only.
+#[test]
+fn device_numbers_keep_the_old_value_or_are_limited() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10094)], ..Config::default() };
+    let old = axudp_of(&config, 0);
+    assert_ne!(old.local_port, u32::from(devices::axudp::DEFAULT_PORT));
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    for name in [axudp::REMOTE_PORT, axudp::LOCAL_PORT, axudp::KEEPALIVE, axudp::MAX_FRAME] {
+        let Kind::Edit(e) = &props.find(name).unwrap().kind else { panic!("{name}") };
+        assert!(e.numbers_only, "{name}");
+    }
+    let Kind::Edit(e) = &props.find(axudp::HOST).unwrap().kind else { panic!("host") };
+    assert!(!e.numbers_only);
+    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "");
+    paxon::controls::set_text(&mut props, axudp::REMOTE_PORT, "x");
+    paxon::controls::set_text(&mut props, axudp::KEEPALIVE, "");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(axudp_of(&config, 0), old);
+
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "0");
+    paxon::controls::set_text(&mut props, axudp::REMOTE_PORT, "70000");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok, &fonts);
+    d.apply(&mut dialog, &mut config);
+    let a = axudp_of(&config, 0);
+    assert_eq!((a.local_port, a.remote_port), (1, 65535));
+
+    // the fields of a TNC
+    let tnc = FORMS.load(paxon::forms::tnc_device::id::FORM, &fonts).unwrap();
+    use paxon::forms::tnc_device::id as tnc_id;
+    for name in [tnc_id::TX_DELAY, tnc_id::TX_TAIL, tnc_id::KISS_PORT, tnc_id::MAX_LINKS] {
+        let Kind::Edit(e) = &tnc.find(name).unwrap().kind else { panic!("{name}") };
+        assert!(e.numbers_only, "{name}");
+    }
 }
 
 /// New init and deinit commands of a running hostmode TNC go to it, nothing restarts.

@@ -167,9 +167,9 @@ pub fn encode_in(text: &str, oem: Option<OemCodePage>) -> Vec<u8> {
     out
 }
 
-/// Control characters in input lines: "^A".."^Z"
-/// and "^@", "^[" .. "^_" (also lower case letters) are the control codes, "^^" is "^",
-/// "^$hh" the byte with the hex value hh. Anything else stays as it is.
+/// Control characters in input lines: "^@" and "^A".."^Z" (also lower case letters) are the
+/// control codes 0..26, "^^" is "^", "^$hh" the byte with the hex value hh. Anything else stays
+/// as it is, "^[" .. "^_" too (as in Paxon).
 pub fn expand_control_chars(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     let mut n = 0;

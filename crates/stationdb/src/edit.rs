@@ -1,6 +1,6 @@
 //! Logic of the station database dialogs without UI.
 
-use crate::model::{Entry, IncomingConnect, MAX_NOTES_CHARS, PasswordKey, StationType};
+use crate::model::{Entry, IncomingConnect, MAX_NOTES_CHARS, StationType};
 
 /// Checks the callsign of a new station: upper case, not empty, only
 /// `0-9`, `A-Z` and `-`. `None` means "Ungültiges Rufzeichen".
@@ -80,13 +80,4 @@ impl GeneralFields {
 /// Notes as the dialog stores them: at most [`MAX_NOTES_CHARS`] characters.
 pub fn truncate_notes(notes: &str) -> String {
     notes.chars().take(MAX_NOTES_CHARS).collect()
-}
-
-/// Row of the password list of the dialog: own call, kind text, method text and the key.
-pub fn password_rows(entry: &Entry) -> Vec<(String, &'static str, &'static str, PasswordKey)> {
-    entry
-        .passwords_sorted()
-        .into_iter()
-        .map(|p| (p.key.my_call.clone(), p.key.kind.text(), p.key.method.text(), p.key.clone()))
-        .collect()
 }

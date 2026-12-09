@@ -411,6 +411,32 @@ fn caret_is_painted_inverted() {
 }
 
 #[test]
+fn caret_inverts_every_pixel_at_scale_2() {
+    let Some(fonts) = fonts() else { return };
+    fonts.set_scale(2);
+    let face = fonts.face("Paxon", -12, false);
+    let r = Rect::new(0, 0, 400, 130);
+    let buf = sample(100);
+    let v = View::new(r, &face);
+    // a background of two colours within each logical pixel
+    let mut b = Bitmap::with_scale(400, 130, Rgb::hex(0xFFFFFF), 2);
+    for py in (1..260).step_by(2) {
+        b.fill_rect_px(Rect::new(0, py, 800, 1), Rgb::hex(0x204060));
+    }
+    let before = b.clone();
+    paint_caret(&mut b, r, &buf, &face);
+    let (cx, cy) = buf.caret(&v);
+    let (row, x) = (cy - buf.origin(&v) as i32, GUTTER + cx * v.cw);
+    for py in row * v.ch * 2..(row + 1) * v.ch * 2 {
+        for px in [2 * x, 2 * x + 1] {
+            let was = before.get_px(px, py).unwrap();
+            assert_eq!(b.get_px(px, py), Some(Rgb(was.0 ^ 0xFF_FFFF)), "{px},{py}");
+        }
+        assert_eq!(b.get_px(2 * x + 2, py), before.get_px(2 * x + 2, py));
+    }
+}
+
+#[test]
 fn selection_moves_with_new_lines() {
     let mut buf = sample(10);
     buf.select(0, 5, 3, 6);

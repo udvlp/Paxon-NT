@@ -4,8 +4,9 @@
 
 mod color;
 mod comma_text;
-mod compat;
 mod import;
+mod load;
+pub mod migrate;
 pub mod reg;
 pub mod reg_file;
 #[cfg(windows)]
@@ -19,6 +20,8 @@ use std::path::{Path, PathBuf};
 
 pub use color::{Color, ParseColorError};
 pub use import::from_registry_tree;
+pub use load::{Loaded, Warning};
+pub use migrate::CURRENT_VERSION;
 pub use reg_file::RegFile;
 pub use settings::*;
 
@@ -29,6 +32,8 @@ pub const FILE_NAME: &str = "paxon.toml";
 pub enum Error {
     Io(io::Error),
     Parse(toml::de::Error),
+    /// A settings file of a newer format than this program knows ([`CURRENT_VERSION`])
+    Newer(u32),
     Serialize(toml::ser::Error),
     /// A .reg file that cannot be read
     RegFile(reg_file::ParseError),
@@ -43,6 +48,7 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Parse(e) => write!(f, "settings file: {e}"),
+            Error::Newer(v) => write!(f, "settings file: written by a newer Paxon (format {v})"),
             Error::Serialize(e) => write!(f, "settings: {e}"),
             Error::RegFile(e) => write!(f, ".reg file: {e}"),
             Error::NoPaxonKey => write!(f, ".reg file: no key …\\{}", reg_file::PAXON_KEY),
@@ -58,7 +64,7 @@ impl std::error::Error for Error {
             Error::Parse(e) => Some(e),
             Error::Serialize(e) => Some(e),
             Error::RegFile(e) => Some(e),
-            Error::NoPaxonKey | Error::Unsupported => None,
+            Error::Newer(_) | Error::NoPaxonKey | Error::Unsupported => None,
         }
     }
 }
@@ -84,7 +90,8 @@ impl Config {
     }
 
     /// Reads a settings file; missing values get their defaults, a missing file gives the
-    /// defaults altogether.
+    /// defaults altogether. Any value that cannot be read fails the whole file: the program
+    /// itself reads with [`Config::load_tolerant`].
     pub fn load(path: &Path) -> Result<Config, Error> {
         match fs::read_to_string(path) {
             Ok(text) => Config::from_toml(&text),
@@ -93,10 +100,41 @@ impl Config {
         }
     }
 
+    /// The settings of a file, all or nothing: a value that cannot be read is an error, and
+    /// so is a file of a newer format ([`Error::Newer`]). A file of an earlier format is
+    /// brought to the current one first ([`migrate`]).
     pub fn from_toml(text: &str) -> Result<Config, Error> {
-        let mut c: Config = toml::from_str(text).map_err(Error::Parse)?;
-        c.normalize();
-        Ok(c)
+        load::strict(text)
+    }
+
+    /// Reads a settings file as [`Config::from_toml_tolerant`]; a missing file gives the
+    /// defaults.
+    pub fn load_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
+        match fs::read_to_string(path) {
+            Ok(text) => Config::from_toml_tolerant(&text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                Ok(Loaded { value: Config::default(), warnings: Vec::new(), newer: None })
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// The settings of a file, as far as they can be read: only a file that is no TOML at
+    /// all, or has a `version` that is no number from 0 on, is an error. Every top-level
+    /// section is read on its own. A value that cannot be read (a number out of range, a
+    /// name this version does not know) keeps its default and is listed in the warnings,
+    /// also a value of a device, of a saved connection or of another entry of a list; an
+    /// entry that cannot be read at all (a device of an unknown `type`) is left out and
+    /// listed.
+    ///
+    /// Whoever saves after warnings writes a file without what was not read: keep the
+    /// original first. A file of a newer format is read as far as this program knows it
+    /// ([`Loaded::newer`]) and must not be written over.
+    ///
+    /// For every format, lines of the texts and of the layer 2 parameters that end in
+    /// CR LF (a file saved by an editor that way) end in LF.
+    pub fn from_toml_tolerant(text: &str) -> Result<Loaded<Config>, Error> {
+        load::tolerant(text)
     }
 
     pub fn to_toml(&self) -> Result<String, Error> {
@@ -119,7 +157,9 @@ impl Config {
             f.write_all(text.as_bytes())?;
             f.sync_all()?;
             drop(f);
-            fs::rename(&tmp, path)
+            fs::rename(&tmp, path)?;
+            sync_dir(path);
+            Ok::<(), io::Error>(())
         })();
         if result.is_err() {
             let _ = fs::remove_file(&tmp);
@@ -166,6 +206,20 @@ impl Config {
         let tree = file.paxon_branch().ok_or(Error::NoPaxonKey)?;
         Ok(from_registry_tree(&tree))
     }
+}
+
+/// Makes the new name of a renamed file durable: on Unix the rename lives in the folder, which
+/// is written on its own. Best effort, the file itself is in place already.
+fn sync_dir(file: &Path) {
+    #[cfg(unix)]
+    if let Some(dir) = file.parent() {
+        let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+        if let Ok(d) = fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = file;
 }
 
 #[cfg(test)]

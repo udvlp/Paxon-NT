@@ -150,7 +150,7 @@ pub fn item_in(m: &MenuItem, view: &View) -> Item {
 
 /// Whether access keys are underlined outside menu mode (as in theme.rs).
 fn keyboard_cues() -> bool {
-    std::env::var("PAXON_KEYBOARD_CUES").map(|v| v != "0").unwrap_or(true)
+    crate::theme::keyboard_cues()
 }
 
 /// A caption at (`x`, `y`), its access key underlined if `underline` (else `DT_HIDEPREFIX`).

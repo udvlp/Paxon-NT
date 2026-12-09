@@ -882,3 +882,60 @@ fn out_of_sequence_gets_rej_and_own_busy_rnr() {
     s.b.handle_events();
     assert_eq!(s.b.received, b"abcd");
 }
+
+#[test]
+fn own_busy_bounds_the_received_frames() {
+    // the host takes nothing and A ignores the RNR: B keeps a bounded number of frames, the
+    // rest is not acknowledged
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    last_of_b(&mut s);
+    s.b.engine.set_host_room(s.b.handle, 0);
+    let mut ns = 0;
+    let mut acknowledged = 0usize;
+    for n in 0..200u32 {
+        let f = Frame {
+            kind: FrameKind::I,
+            pid: PID_TEXT,
+            info: vec![n as u8],
+            ..frame_a_to_b(ns << 1, true)
+        };
+        s.b.engine.input(&f.encode());
+        s.b.engine.process();
+        s.b.engine.advance(100);
+        let f = last_of_b(&mut s).unwrap();
+        assert!(f.kind == FrameKind::RNR && !f.cmd, "RNR response after T2");
+        // A goes on with what B expects next
+        if f.nr != ns {
+            acknowledged += 1;
+        }
+        ns = f.nr;
+    }
+    s.b.handle_events();
+    assert_eq!(s.b.rejects_to, 0, "no FRMR");
+    assert!(s.b.received.is_empty());
+    assert_eq!(acknowledged, 64, "frames taken in own busy");
+    // the host takes the data: what was acknowledged, in order
+    s.b.engine.set_host_room(s.b.handle, 1000);
+    s.b.engine.process();
+    s.b.handle_events();
+    assert_eq!(s.b.received, (0..64).collect::<Vec<u8>>());
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RR && f.cmd && f.pf && f.nr == ns, "RR command after busy");
+    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    input_i(&mut s, ns, PID_TEXT, b"z");
+    assert_eq!(s.b.received.len(), 65);
+    assert_eq!(s.b.received.last(), Some(&b'z'));
+}
+
+#[test]
+fn send_after_disc_is_refused() {
+    // data handed over after the DISC would vanish when the UA comes
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.disconnect(s.b.handle, true);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::DISC);
+    assert_eq!(s.b.info().unwrap().state, State::DisconnectRequest);
+    assert!(!s.b.engine.send_data(s.b.handle, b"b"), "no data while disconnecting");
+    assert_eq!(s.b.info().unwrap().unack, 0);
+}

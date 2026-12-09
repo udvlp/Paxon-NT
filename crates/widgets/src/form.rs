@@ -138,6 +138,10 @@ pub struct Control {
     pub list: crate::lists::ListState,
     /// The model of an input line, set by the program.
     pub input: Option<crate::inputline::InputLine>,
+    /// A control anchored to neither side of a pair moves by half of what its parent grows:
+    /// the half pixel (0 or 1, horizontal and vertical) that was not moved yet, so that many
+    /// small changes of the size move it as far as one large change.
+    centre_rest: (i32, i32),
 }
 
 impl Control {
@@ -180,6 +184,7 @@ impl Control {
             ui: Ui::default(),
             list: Default::default(),
             input: None,
+            centre_rest: (0, 0),
         }
     }
 
@@ -258,10 +263,22 @@ impl Control {
     }
 
     /// Sets the text of an edit, memo or combo box; in a memo CR LF, CR and LF break lines.
+    /// A text other than the one it has starts the editing anew (`WM_SETTEXT`): caret and
+    /// scroll position at the start, nothing to undo. The same text changes nothing (as
+    /// Delphi's `TControl.SetText`).
     pub fn set_text(&mut self, text: &str) {
         match &mut self.kind {
-            Kind::Edit(e) => crate::edit::set_text(e, text),
-            Kind::ComboBox(cb) => cb.text = text.to_string(),
+            Kind::Edit(e) => {
+                let old = std::mem::take(&mut e.text);
+                crate::edit::set_text(e, text);
+                if e.text != old {
+                    self.ui.edit.reset();
+                }
+            }
+            Kind::ComboBox(cb) if cb.text != text => {
+                cb.text = text.to_string();
+                self.ui.edit.reset();
+            }
             _ => {}
         }
     }
@@ -279,18 +296,13 @@ impl Control {
     /// `index`.
     pub fn set_items<S: AsRef<str>>(&mut self, items: &[S], index: Option<usize>) {
         match &mut self.kind {
+            // the items are new ones: `index` is compared with the selection there was
             Kind::ListBox(lb) => {
-                lb.items.clear();
-                for i in items {
-                    crate::lists::add_item(lb, i.as_ref());
-                }
+                crate::lists::set_items(lb, items);
                 crate::lists::set_selected(lb, index);
             }
             Kind::ComboBox(cb) => {
-                cb.items.clear();
-                for i in items {
-                    crate::lists::add_item(cb, i.as_ref());
-                }
+                crate::lists::set_items(cb, items);
                 crate::lists::set_combo_index(cb, index);
             }
             _ => {}
@@ -586,16 +598,22 @@ impl Control {
                 continue;
             }
             let mut r = c.rect;
+            // half of the change, the odd pixel kept for the next one
+            let half = |d: i32, rest: &mut i32| {
+                let total = d + *rest;
+                *rest = total.rem_euclid(2);
+                total.div_euclid(2)
+            };
             match (c.anchors.left, c.anchors.right) {
                 (true, true) => r.w += dx,
                 (false, true) => r.x += dx,
-                (false, false) => r.x += dx / 2,
+                (false, false) => r.x += half(dx, &mut c.centre_rest.0),
                 (true, false) => {}
             }
             match (c.anchors.top, c.anchors.bottom) {
                 (true, true) => r.h += dy,
                 (false, true) => r.y += dy,
-                (false, false) => r.y += dy / 2,
+                (false, false) => r.y += half(dy, &mut c.centre_rest.1),
                 (true, false) => {}
             }
             c.rect.x = r.x;
@@ -1101,8 +1119,7 @@ impl Control {
                         theme::text_color(s, fg),
                     );
                 } else {
-                    let items = crate::lists::list_items(cb);
-                    let text = cb.selected.and_then(|i| items.get(i)).map_or("", String::as_str);
+                    let text = cb.selected.and_then(|i| cb.items.get(i)).map_or("", String::as_str);
                     theme::combobox(bmp, r, true, s, text, &face, fg, self.color);
                 }
                 bg
@@ -1153,11 +1170,7 @@ impl Control {
             }
             Kind::TabPage(_) | Kind::Stack(_) | Kind::StackPage => bg,
             Kind::Gauge(g) => {
-                let percent = if g.max > g.min {
-                    ((g.progress - g.min) * 100 / (g.max - g.min)) as i32
-                } else {
-                    0
-                };
+                let percent = gauge_percent(g);
                 theme::gauge(bmp, r, percent, g.fore, g.back, g.border, g.show_text, &face);
                 bg
             }
@@ -1327,4 +1340,79 @@ impl Control {
 /// Greedy word wrap to `width` pixels.
 fn wrap(text: &str, width: i32, face: &Face) -> Vec<String> {
     theme::wrap_words(text, width, face)
+}
+
+/// How far a gauge has come, 0 to 100: its progress kept within `min` and `max` (as TGauge
+/// keeps it), whatever the numbers are.
+fn gauge_percent(g: &widget::Gauge) -> i32 {
+    if g.max <= g.min {
+        return 0;
+    }
+    let done = g.progress.clamp(g.min, g.max) as i128 - g.min as i128;
+    (done * 100 / (g.max as i128 - g.min as i128)) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gauge_percent_stays_within_0_and_100() {
+        let gauge = |min, max, progress| widget::Gauge {
+            min,
+            max,
+            progress,
+            fore: color::HIGHLIGHT,
+            back: color::WINDOW,
+            border: true,
+            show_text: true,
+        };
+        assert_eq!(gauge_percent(&gauge(0, 200, 50)), 25);
+        assert_eq!(gauge_percent(&gauge(10, 110, 110)), 100);
+        // beyond the limits
+        assert_eq!(gauge_percent(&gauge(0, 100, 150)), 100);
+        assert_eq!(gauge_percent(&gauge(0, 100, -5)), 0);
+        // numbers whose difference or hundredfold does not fit an i64 (file sizes are the
+        // program's, not ours)
+        assert_eq!(gauge_percent(&gauge(0, i64::MAX, i64::MAX / 2)), 49);
+        assert_eq!(gauge_percent(&gauge(i64::MIN, i64::MAX, 0)), 50);
+        assert_eq!(gauge_percent(&gauge(5, 5, 5)), 0);
+    }
+
+    /// A panel holding a control anchored to no side, which stays centred.
+    fn centred() -> Control {
+        let mut p =
+            Control::new("P", Kind::Panel(widget::Panel::default()), Rect::new(0, 0, 100, 60));
+        p.child("C", Kind::Panel(widget::Panel::default()), Rect::new(40, 20, 20, 20), |c| {
+            c.anchors = Anchors { left: false, top: false, right: false, bottom: false };
+        });
+        p
+    }
+
+    #[test]
+    fn centre_anchors_lose_no_pixels() {
+        let fonts = Fonts::new(None, &[]);
+        let at = |p: &Control| (p.children[0].rect.x, p.children[0].rect.y);
+        // 100 steps of a pixel move it as far as one step of 100 pixels
+        let mut once = centred();
+        once.set_size(200, 160, &fonts);
+        assert_eq!(at(&once), (90, 70));
+        let mut steps = centred();
+        for i in 1..=100 {
+            steps.set_size(100 + i, 60 + i, &fonts);
+        }
+        assert_eq!(at(&steps), at(&once));
+        // and back again
+        for i in (0..100).rev() {
+            steps.set_size(100 + i, 60 + i, &fonts);
+        }
+        assert_eq!(at(&steps), (40, 20));
+        // smaller in odd steps, then the way back in one
+        let mut odd = centred();
+        for w in [97, 94, 91] {
+            odd.set_size(w, 60, &fonts);
+        }
+        odd.set_size(100, 60, &fonts);
+        assert_eq!(at(&odd), (40, 20));
+    }
 }

@@ -5,20 +5,22 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [dependencies]
 i18n.workspace = true
 widgets.workspace = true
-ax25 = { path = "../ax25" }
-config = { path = "../config" }
-devices = { path = "../devices" }
-paxcore = { path = "../paxcore" }
-services = { path = "../services" }
-stationdb = { path = "../stationdb" }
-transfer = { path = "../transfer" }
+ax25.workspace = true
+config.workspace = true
+devices.workspace = true
+paxcore.workspace = true
+services.workspace = true
+stationdb.workspace = true
+transfer.workspace = true
 jiff.workspace = true
-dirs = "7"
-getrandom = "0.4"
+dirs.workspace = true
+getrandom.workspace = true
 # The console buffers as files mapped into memory (they survive a crash).
 memmap2 = "0.9"
 # The system's file dialogs.
@@ -27,19 +29,22 @@ rfd = "0.18"
 # Sound output on the desktop systems; on Linux rodio needs the ALSA development package, so
 # there the player stays silent unless the feature is switched on by hand.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-services = { path = "../services", features = ["audio"] }
+services = { workspace = true, features = ["audio"] }
 
 [target.'cfg(unix)'.dependencies]
 # termination signals (session.rs)
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # the X11 bell (os::beep); libX11 is loaded at run time
 x11-dl.workspace = true
 
 [dev-dependencies]
-tempfile = "3.27.0"
+tempfile.workspace = true
 
 [build-dependencies]
 # Windows version resource and icon (build.rs); does nothing for other targets.
 embed-resource = "3"
+
+[lints]
+workspace = true

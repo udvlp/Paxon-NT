@@ -439,6 +439,13 @@ pub trait AudioBackend: Send {
         let _ = stop;
         self.play_samples(samples, rate)
     }
+
+    /// Whether a sound given to this backend can be heard. False for a backend without
+    /// output, or once the output device could not be opened: the player then takes no sounds
+    /// and says so (`//ring` must not answer that it rang).
+    fn available(&self) -> bool {
+        true
+    }
 }
 
 /// Plays nothing.
@@ -448,6 +455,36 @@ pub struct NullBackend;
 impl AudioBackend for NullBackend {
     fn play_wav(&mut self, _path: &Path) {}
     fn play_samples(&mut self, _samples: &[f32], _rate: u32) {}
+    fn available(&self) -> bool {
+        false
+    }
+}
+
+/// Polls `busy` every 10 ms until it is false. Ends early, with false, once `stop` is set or
+/// `limit` has passed.
+#[cfg(any(feature = "audio", test))]
+fn wait_while(busy: impl Fn() -> bool, stop: &StopFlag, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    while busy() {
+        if stop.is_set() || Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+/// How long a sound of `length` may take to play before it is given up: an output device that
+/// went away may never report the end, and the player thread must not wait for it for ever.
+/// Generous, because a busy device plays slower than the length says.
+#[cfg(any(feature = "audio", test))]
+fn play_limit(length: Option<Duration>) -> Duration {
+    /// For a sound that does not tell its length.
+    const UNKNOWN: Duration = Duration::from_secs(600);
+    match length {
+        Some(d) => d + d / 4 + Duration::from_secs(5),
+        None => UNKNOWN,
+    }
 }
 
 #[cfg(feature = "audio")]
@@ -457,21 +494,20 @@ mod rodio_backend {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{AudioBackend, StopFlag};
+    use rodio::Source;
+
+    use super::{AudioBackend, StopFlag, play_limit, wait_while};
 
     /// The decoder of a WAV file (PCM, A-law, µ-law, IEEE float, IMA and Microsoft ADPCM).
     pub fn decode(path: &Path) -> Option<rodio::Decoder<BufReader<std::fs::File>>> {
         rodio::Decoder::try_from(std::fs::File::open(path).ok()?).ok()
     }
 
-    /// Waits until the player has played everything or `stop` is set.
-    fn wait(player: &rodio::Player, stop: &StopFlag) {
-        while !player.empty() {
-            if stop.is_set() {
-                player.stop();
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
+    /// Waits until the player has played everything; stops it once `stop` is set or the sound
+    /// of `length` takes far longer than that (the device may be gone).
+    fn wait(player: &rodio::Player, stop: &StopFlag, length: Option<Duration>) {
+        if !wait_while(|| !player.empty(), stop, play_limit(length)) {
+            player.stop();
         }
     }
 
@@ -529,9 +565,14 @@ mod rodio_backend {
         fn play_wav_until(&mut self, path: &Path, stop: &StopFlag) {
             let Some(sink) = self.mixer() else { return };
             let Some(source) = decode(path) else { return };
+            let length = source.total_duration();
             let player = rodio::Player::connect_new(sink.mixer());
             player.append(source);
-            wait(&player, stop);
+            wait(&player, stop, length);
+        }
+
+        fn available(&self) -> bool {
+            !self.failed
         }
 
         fn play_samples_until(&mut self, samples: &[f32], rate: u32, stop: &StopFlag) {
@@ -540,9 +581,10 @@ mod rodio_backend {
                 return;
             };
             let data: Vec<rodio::Sample> = samples.iter().map(|&s| s as rodio::Sample).collect();
+            let length = Duration::from_secs_f64(data.len() as f64 / f64::from(rate.get()));
             let player = rodio::Player::connect_new(sink.mixer());
             player.append(rodio::buffer::SamplesBuffer::new(ch, rate, data));
-            wait(&player, stop);
+            wait(&player, stop, Some(length));
         }
     }
 }
@@ -577,6 +619,10 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(8);
 /// How long a stopped sound may take to end before the player thread is left behind.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 
+/// Sounds that may wait behind the one playing; further ones are dropped. Events can come much
+/// faster than sounds play (a remote station can cause one per received line).
+pub const MAX_QUEUE: usize = 8;
+
 /// What the caller and the player thread share.
 struct State {
     queue: VecDeque<Entry>,
@@ -593,6 +639,8 @@ struct Shared {
     state: Mutex<State>,
     changed: Condvar,
     stop: StopFlag,
+    /// [`AudioBackend::available`], as of the start and after each sound.
+    available: AtomicBool,
 }
 
 impl Shared {
@@ -640,6 +688,7 @@ impl Sounds {
             }),
             changed: Condvar::new(),
             stop: StopFlag::default(),
+            available: AtomicBool::new(backend.available()),
         });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
@@ -658,7 +707,8 @@ impl Sounds {
     }
 
     /// Plays `event` for a connection with `call` (`None`: no connection). False if nothing is
-    /// set up for it or it was dropped because another sound plays (the answer of `//ring`).
+    /// set up for it, there is no sound output, or it was dropped because another sound plays
+    /// or too many wait (the answer of `//ring`).
     pub fn play_event(
         &self,
         event: SoundEvent,
@@ -675,9 +725,12 @@ impl Sounds {
         {
             return false;
         }
+        if !self.shared.available.load(Ordering::SeqCst) {
+            return false;
+        }
         let info = event.info();
         let mut s = self.shared.lock();
-        if s.closing {
+        if s.closing || s.queue.len() >= MAX_QUEUE {
             return false;
         }
         if info.parallel {
@@ -794,6 +847,7 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
                 _ => {}
             },
         }
+        shared.available.store(backend.available(), Ordering::SeqCst);
         shared.lock().playing = Playing::None;
     }
 }
@@ -1164,6 +1218,69 @@ mod tests {
         let ms = decoded("ms.wav", &wav_file(&fmt, &data));
         assert_eq!(ms.len(), 2 * per_block);
         assert!(ms.iter().any(|&s| s > 0.01) && ms.iter().any(|&s| s < -0.01));
+    }
+
+    /// TR-13 (a): events that come faster than sounds play do not pile up.
+    #[test]
+    fn the_queue_is_limited() {
+        let (sounds, log, go) = endless();
+        assert!(sounds.play(SoundEvent::TransferError, tone()));
+        assert_eq!(log.recv().unwrap(), "start pcspk");
+        let taken = (0..1000).filter(|_| sounds.play(SoundEvent::TransferError, tone())).count();
+        assert_eq!(taken, MAX_QUEUE);
+        // once one has played there is room for one more
+        go.send(()).unwrap();
+        assert_eq!(log.recv().unwrap(), "ended pcspk");
+        assert_eq!(log.recv().unwrap(), "start pcspk");
+        assert!(sounds.play(SoundEvent::TransferError, tone()));
+        assert!(!sounds.play(SoundEvent::TransferError, tone()));
+        sounds.shutdown(Duration::from_millis(20));
+    }
+
+    /// Backend that loses its device with the first sound.
+    struct Failing(Arc<AtomicBool>);
+
+    impl AudioBackend for Failing {
+        fn play_wav(&mut self, _path: &Path) {}
+        fn play_samples(&mut self, _samples: &[f32], _rate: u32) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+        fn available(&self) -> bool {
+            !self.0.load(Ordering::SeqCst)
+        }
+    }
+
+    /// TR-13 (b): without sound output nothing is taken, so `//ring` does not claim to ring.
+    #[test]
+    fn play_tells_when_there_is_no_output() {
+        let sounds = Sounds::with_backend(Box::new(NullBackend));
+        assert!(!sounds.play(SoundEvent::Ring, tone()));
+        drop(sounds);
+
+        // an output that fails with the first sound: that one was taken, later ones are not
+        let failed = Arc::new(AtomicBool::new(false));
+        let sounds = Sounds::with_backend(Box::new(Failing(failed.clone())));
+        assert!(sounds.play(SoundEvent::ConnectedIn, tone()));
+        let t = Instant::now();
+        while sounds.shared.available.load(Ordering::SeqCst) {
+            assert!(t.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!sounds.play(SoundEvent::ConnectedIn, tone()));
+    }
+
+    /// TR-13 (c): waiting for the end of a sound has a deadline.
+    #[test]
+    fn waiting_for_a_sound_ends() {
+        let stop = StopFlag::default();
+        let t = Instant::now();
+        assert!(!wait_while(|| true, &stop, Duration::from_millis(30)));
+        assert!(t.elapsed() >= Duration::from_millis(30));
+        assert!(wait_while(|| false, &stop, Duration::ZERO));
+        stop.set();
+        assert!(!wait_while(|| true, &stop, Duration::from_secs(3600)));
+        assert_eq!(play_limit(Some(Duration::from_secs(4))), Duration::from_secs(10));
+        assert!(play_limit(None) >= Duration::from_secs(60));
     }
 
     #[test]

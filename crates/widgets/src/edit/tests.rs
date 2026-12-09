@@ -47,6 +47,7 @@ impl T {
             opts: &self.opts,
             measure: &Mono,
             area: AREA,
+            cache: None,
         }
     }
 
@@ -664,4 +665,73 @@ mod pixels {
             assert_eq!(bmp.get(cx, y + lh), Some(color::WINDOW));
         }
     }
+}
+
+#[test]
+fn end_of_a_line_wrapped_inside_a_word() {
+    // lines (0, 10) and (10, 13): position 10 is the end of the first and the start of the
+    // second line
+    let mut t = T::memo("abcdefghijklm");
+    let rect = |t: &T| caret_rect(&t.text, &t.st, &t.opts, &Mono, AREA);
+    let at9 = rect(t.at(9));
+    let at10 = rect(t.at(10));
+    assert_eq!((at10.x, at10.y), (at9.x - 9 * 6, at9.y + 13));
+    // End: behind the last char of the line, shown there
+    t.at(2).k(Key::End);
+    assert_eq!(t.st.caret, 10);
+    assert_eq!((rect(&t).x, rect(&t).y), (at9.x + 6, at9.y));
+    // again: it stays; Home is the start of the same line
+    t.k(Key::End);
+    assert_eq!(t.st.caret, 10);
+    t.k(Key::Home);
+    assert_eq!(t.st.caret, 0);
+    // Shift+End selects the whole line
+    t.shift(Key::End);
+    assert_eq!(t.sel(), (0, 10));
+    // Down from the end of the first line: the end of the second
+    t.at(0).k(Key::End);
+    t.k(Key::Down);
+    assert_eq!(t.st.caret, 13);
+    t.k(Key::Up);
+    assert_eq!((t.st.caret, rect(&t).y), (10, at9.y));
+    // Left and Right leave the end of the line
+    t.k(Key::Left);
+    assert_eq!(t.st.caret, 9);
+    t.k(Key::Right);
+    assert_eq!((t.st.caret, rect(&t).y), (10, at10.y));
+    // typed text goes behind the last char
+    t.at(0).k(Key::End);
+    t.typ("X");
+    assert_eq!((t.text.as_str(), t.st.caret), ("abcdefghijXklm", 11));
+    // a click behind the line's last char, then a drag to there
+    let mut t = T::memo("abcdefghijklm");
+    t.ed().mouse_down(at9.x + 20, at9.y + 2, false, 1);
+    assert_eq!((t.st.caret, rect(&t).y), (10, at9.y));
+    t.ed().mouse_up();
+    t.ed().mouse_down(at9.x - 9 * 6, at9.y + 2, false, 1);
+    t.ed().mouse_move(at9.x + 20, at9.y + 2);
+    assert_eq!(t.sel(), (0, 10));
+    assert_eq!(rect(&t).y, at9.y);
+    // a click at the start of the second line is the same position shown there
+    t.ed().mouse_up();
+    t.ed().mouse_down(at10.x, at10.y + 2, false, 1);
+    assert_eq!((t.st.caret, rect(&t).y), (10, at10.y));
+}
+
+#[test]
+fn context_menu_captions_come_from_the_program() {
+    // (thread-local: other tests keep the captions of Windows)
+    let captions = |st: &EditState| {
+        let menu = context_menu("abc", st, &Options::single_line(), false);
+        menu.items.iter().filter(|i| !i.separator).map(|i| i.caption.clone()).collect::<Vec<_>>()
+    };
+    let st = EditState::default();
+    assert_eq!(captions(&st)[1..3], ["&Ausschneiden", "&Kopieren"]);
+    set_menu_captions(&[(MenuCommand::Cut, "Cu&t"), (MenuCommand::SelectAll, "Select &All")]);
+    assert_eq!(
+        captions(&st),
+        ["&Rückgängig", "Cu&t", "&Kopieren", "E&infügen", "&Löschen", "Select &All"]
+    );
+    set_menu_captions(&[(MenuCommand::Cut, "Cou&per")]);
+    assert_eq!(captions(&st)[1], "Cou&per");
 }

@@ -1,7 +1,7 @@
 //! A port: something that carries raw AX.25 frames (without flags and FCS) to and from the
 //! radio, such as an AXUDP socket or a KISS TNC.
 //!
-//! The core owns the port and calls it from its own thread only. What the port receives it
+//! The core owns the port and calls it from one thread at a time. What the port receives it
 //! hands to a [`PortSink`] from whatever thread it reads in; the sink wakes the core.
 
 use std::sync::mpsc::Sender;
@@ -66,7 +66,9 @@ impl std::fmt::Display for PortError {
 
 impl std::error::Error for PortError {}
 
-/// A transport for AX.25 frames. All methods run in the core thread; none may block for long.
+/// A transport for AX.25 frames. `send`, `service` and `set_keepalive` run in the core thread
+/// and must not block for long. `open` and `close` may wait for the device: the core has them
+/// run in a thread of its own, one port after the other.
 pub trait Port: Send {
     /// Opens the transport. Frames received later go to `sink`, from any thread.
     fn open(&mut self, sink: PortSink) -> Result<PortInfo, PortError>;

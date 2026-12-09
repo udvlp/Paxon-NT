@@ -151,6 +151,21 @@ fn several_signatures_and_trust() {
     // an unchecked one makes the whole unchecked
     let s = format!("{VERIFY_UNKNOWN}{VERIFY_GOOD}");
     assert!(!parse_verify_status(&s).unwrap().checked);
+    // TR-21: the key named as unknown is that of the unchecked signature, not of the good one
+    let good = VERIFY_GOOD.replace("C993777AA7B82843", "1111222233334444");
+    let i = parse_verify_status(&format!("{VERIFY_UNKNOWN}{good}")).unwrap();
+    assert!(!i.checked);
+    assert_eq!(i.key_id, "C993777AA7B82843");
+    assert_eq!(i.created, 1796681066);
+    assert!(
+        format_check_result(&i, false)
+            .starts_with("Unterzeichner: Unbekannt (ID=0xC993777AA7B82843)\r")
+    );
+    // and of a wrong signature its own signer
+    let good = VERIFY_GOOD.replace("Test Station", "Other Station");
+    let i = parse_verify_status(&format!("{VERIFY_BAD}{good}")).unwrap();
+    assert!(i.checked && !i.verified);
+    assert_eq!(i.signer, "Test Station <test@example.org>");
     // good signature, unknown validity: valid text, but the "unknown" sound
     let s = VERIFY_GOOD.replace("TRUST_ULTIMATE", "TRUST_UNDEFINED");
     let i = parse_verify_status(&s).unwrap();

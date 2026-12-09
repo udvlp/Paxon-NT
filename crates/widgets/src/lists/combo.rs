@@ -239,13 +239,34 @@ pub fn combo_wheel(
     face: &Face,
     notches: i32,
 ) -> Response {
+    combo_wheel_lines(cb, ui, st, face, notches.saturating_mul(WHEEL_LINES))
+}
+
+/// The mouse wheel in lines (> 0 up, `WHEEL_LINES` a notch): the open list scrolls by them; on
+/// the closed combo box the lines add up to notches (a touchpad gives one or two lines at a
+/// time), each moving the selection one item.
+pub fn combo_wheel_lines(
+    cb: &mut ComboBox,
+    ui: &mut Ui,
+    st: &mut ListState,
+    face: &Face,
+    lines: i32,
+) -> Response {
     let count = items(cb).len();
     if ui.dropped {
+        st.wheel_rest = 0;
         let h = drop_count(cb).min(count).max(1) as i32 * face.height().max(1) + 2;
         let list = dropdown_list(Rect::new(0, 0, 100, h), count, face);
-        let top = list.clamp_top((st.drop_top as i32 - notches * WHEEL_LINES).max(0) as usize);
+        let top = list.clamp_top((st.drop_top as i32).saturating_sub(lines).max(0) as usize);
         return Response::repaint(std::mem::replace(&mut st.drop_top, top) != top);
     }
+    // a turn the other way starts anew
+    if (st.wheel_rest < 0 && lines > 0) || (st.wheel_rest > 0 && lines < 0) {
+        st.wheel_rest = 0;
+    }
+    st.wheel_rest = st.wheel_rest.saturating_add(lines);
+    let notches = st.wheel_rest / WHEEL_LINES;
+    st.wheel_rest -= notches * WHEEL_LINES;
     if count == 0 || notches == 0 {
         return Response::default();
     }
@@ -337,6 +358,7 @@ fn with_combo_edit<T>(
         opts: &opts,
         measure: face,
         area: combo_edit_area(r),
+        cache: None,
     });
     let changed = text != old;
     if changed {
@@ -404,7 +426,7 @@ pub fn combo_text_input(
     }
     let auto = cb.auto_complete;
     if !is_editable(cb) {
-        let labels = items(cb).into_iter().map(String::from).collect::<Vec<_>>();
+        let labels = items(cb);
         let found = if auto {
             // the letters typed so far, from the first item; else Windows' next item
             let now = Instant::now();

@@ -3,7 +3,10 @@
 //! `//del` needs the sysop login with `//sys` first: Paxon sends "MYCALL> [challenge]" with ten
 //! random digits, the remote station answers with the MD5 sum (hex) of challenge and the sysop
 //! password stored for it in the station database. The callsign of the remote station can be
-//! faked, so it alone never allows deleting.
+//! faked, so it alone never allows deleting. The login counts only for the callsign that asked
+//! for the challenge, and after [`MAX_FAILED_LOGINS`] wrong answers a connection gets no further
+//! challenge. The scheme itself is weak against a listener: with challenge and answer on the air
+//! the password can be searched offline, so it should be long and used for nothing else.
 //!
 //! Sans-I/O: `RemoteCommands::handle_line` takes one received line and returns what to do; the
 //! connection, station database and remote folder come in through `RemoteContext`.
@@ -28,6 +31,8 @@ pub const LOGIN_ANSWER_LINES: u32 = 5;
 /// can produce a long answer (help, dir), and the queues have no limit.
 pub const MAX_QUEUED_FOR_REMOTE: usize = 100;
 pub const LOGIN_CHALLENGE_DIGITS: usize = 10;
+/// Wrong answers to `//sys` challenges after which a connection gets no further challenge.
+pub const MAX_FAILED_LOGINS: u8 = 3;
 /// Files of one connection that may wait in the send queue (each stays open until it is sent).
 pub const MAX_QUEUED_FILES: usize = 50;
 const MAX_NAME_LENGTH: usize = 30;
@@ -359,6 +364,10 @@ pub struct RemoteCommands {
     login_digest: Option<String>,
     login_lines: u32,
     sysop_logged_in: bool,
+    /// The remote station that asked for the challenge; the login is its alone.
+    login_call: String,
+    /// Wrong answers on this connection.
+    failed_logins: u8,
     random: RandomSource,
 }
 
@@ -406,6 +415,8 @@ impl RemoteCommands {
             login_digest: None,
             login_lines: 0,
             sysop_logged_in: false,
+            login_call: String::new(),
+            failed_logins: 0,
             random,
         }
     }
@@ -441,8 +452,10 @@ impl RemoteCommands {
             self.login_digest = None;
             self.login_lines = 0;
             let text = if self.sysop_logged_in {
+                self.failed_logins = 0;
                 tr!(R::REMOTE_COMMAND_SYS_OK)
             } else {
+                self.failed_logins = self.failed_logins.saturating_add(1);
                 tr!(R::REMOTE_COMMAND_SYS_FAILED)
             };
             return Some(vec![prompt(text)]);
@@ -542,6 +555,10 @@ impl RemoteCommands {
     fn sys(&mut self, ctx: &mut dyn RemoteContext) -> Vec<Action> {
         self.sysop_logged_in = false;
         self.login_digest = None;
+        // No endless guessing: the answers of one connection are limited.
+        if self.failed_logins >= MAX_FAILED_LOGINS {
+            return vec![prompt(tr!(R::REMOTE_COMMAND_DENIED))];
+        }
         let call = ctx.call();
         let my_call = ctx.my_call();
         let st = ctx.stations();
@@ -559,6 +576,7 @@ impl RemoteCommands {
         };
         self.login_digest = Some(md5_hex(&(challenge.clone() + &pwd)));
         self.login_lines = LOGIN_ANSWER_LINES;
+        self.login_call = call.to_uppercase();
         vec![send(format!("{}> [{challenge}]\r", strip_ssid(&my_call)))]
     }
 
@@ -683,7 +701,12 @@ impl RemoteCommands {
 
     fn delete(&mut self, params: &str, ctx: &mut dyn RemoteContext) -> Vec<Action> {
         // The callsign of the remote station can be faked (over AXUDP by anyone): deleting needs
-        // the //sys login with the sysop password stored for the station.
+        // the //sys login with the sysop password stored for the station. The login is that of
+        // the station which asked for the challenge: once the connection leads to another one
+        // ("*** reconnected to"), it is gone.
+        if self.sysop_logged_in && ctx.call().to_uppercase() != self.login_call {
+            self.sysop_logged_in = false;
+        }
         if !self.sysop_logged_in {
             return vec![prompt(tr!(R::REMOTE_COMMAND_LOGIN_REQUIRED))];
         }
@@ -829,6 +852,8 @@ fn binmode(params: &str, ctx: &mut dyn RemoteContext) -> Vec<Action> {
             out.push(Action::SetBinMode(mode));
         }
     }
+    // German in every language, as Paxon sends it: these two texts are literals in its source,
+    // not resource strings, and a station may read the answer by program.
     let s = match mode {
         BinMode::Didadit => "DIDADIT",
         BinMode::AutoBin => "AUTOBIN",

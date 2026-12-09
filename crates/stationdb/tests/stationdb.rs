@@ -202,6 +202,202 @@ fn open_or_import_folder() {
     assert!(db.is_empty());
 }
 
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_newer_file_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join(NATIVE_FILE);
+    // stations of a shape this version does not know
+    let text = "{\"format\":\"paxon-stations\",\"version\":99,\"stations\":{\"DL2XX\":{}}}";
+    std::fs::write(&native, text).unwrap();
+    let e = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap_err();
+    assert_eq!(LoadError::newer_version(&e), Some(99));
+    assert!(e.to_string().contains("99"), "{e}");
+    assert_eq!(std::fs::read_to_string(&native).unwrap(), text);
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE]);
+    // other errors are none of a newer version
+    let e = StationDatabase::from_json("{kaputt").unwrap_err();
+    assert_eq!(LoadError::newer_version(&e), None);
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn one_bad_station_does_not_discard_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join(NATIVE_FILE);
+    let text = "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[\
+        {\"call\":\"DL2XX\",\"name\":\"Max\"},\
+        {\"call\":\"DB0SAT\",\"type\":\"satellite\"},\
+        7,\
+        {\"call\":\"DB0AB\"}]}";
+    std::fs::write(&native, text).unwrap();
+    let (mut db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert_eq!(outcome, OpenOutcome::Loaded);
+    assert_eq!(db.calls(), ["DB0AB", "DL2XX"]);
+    let skipped = db.skipped_stations();
+    assert_eq!(skipped.len(), 2);
+    assert_eq!((skipped[0].index, skipped[0].call.as_str()), (1, "DB0SAT"));
+    assert!(skipped[0].error.contains("satellite"), "{}", skipped[0].error);
+    assert_eq!((skipped[1].index, skipped[1].call.as_str()), (2, ""));
+    // nothing is written while nothing changes
+    assert!(!db.is_dirty());
+    db.save().unwrap();
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE]);
+    // the first save keeps the file with the unread stations
+    db.add("DK0WCY").unwrap();
+    db.save().unwrap();
+    let backup = format!("{NATIVE_FILE}.bak");
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE, backup.as_str()]);
+    assert_eq!(std::fs::read_to_string(dir.path().join(&backup)).unwrap(), text);
+    // once only
+    db.add("DK0XYZ").unwrap();
+    db.save().unwrap();
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE, backup.as_str()]);
+    let (db, _) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert_eq!(db.len(), 4);
+    assert!(db.skipped_stations().is_empty());
+}
+
+#[test]
+fn only_a_change_makes_the_database_dirty() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut db, _) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    db.add("DL2XX").unwrap().name = "Max".into();
+    db.save().unwrap();
+    assert!(!db.is_dirty());
+    assert_eq!(db.update("dl2xx", |e| e.name = "Max".into()), Some(()));
+    assert_eq!(db.update("DL2XX", |e| e.name.len()), Some(3));
+    assert!(!db.is_dirty());
+    assert_eq!(db.update("DB0AB", |e| e.name = "x".into()), None);
+    assert!(!db.is_dirty());
+    // //name with the name already stored, and one that is refused
+    assert_eq!(db.remote_name("DL2XX", "Max"), NameReply::Hello("Max".into()));
+    assert_eq!(db.remote_name("DL2XX-3", "Moritz"), NameReply::Error);
+    assert!(!db.is_dirty());
+    assert_eq!(db.update("DL2XX", |e| e.name = "Moritz".into()), Some(()));
+    assert!(db.is_dirty());
+    assert_eq!(db.name("DL2XX"), "Moritz");
+}
+
+#[test]
+fn a_failed_save_leaves_no_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    // a folder in place of the file: the new contents cannot be renamed over it
+    let target = dir.path().join(NATIVE_FILE);
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("x"), b"x").unwrap();
+    let mut db = db_with(&["DL2XX"]);
+    assert!(db.save_as(&target).is_err());
+    assert!(db.is_dirty());
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE]);
+}
+
+/// A save in two steps for a database behind a lock: the contents are taken with the lock
+/// held, written without it, and the database counts as saved only if the write worked and
+/// nothing changed meanwhile.
+#[test]
+fn snapshot_saves_outside_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join(NATIVE_FILE);
+    let (mut db, _) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    // nothing changed: nothing to write
+    assert!(db.snapshot().is_none());
+    assert!(StationDatabase::new().snapshot().is_none());
+    db.add("DL2XX").unwrap().name = "Max".into();
+    let snap = db.snapshot().unwrap();
+    // still dirty until the write is confirmed
+    assert!(db.is_dirty());
+    snap.write().unwrap();
+    assert_eq!(std::fs::read_to_string(&native).unwrap(), db.to_json());
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE]);
+    db.saved(&snap);
+    assert!(!db.is_dirty() && db.snapshot().is_none());
+
+    // changed between snapshot and confirmation: the change is still to be saved
+    db.update("DL2XX", |e| e.name = "Moritz".into());
+    let snap = db.snapshot().unwrap();
+    db.update("DL2XX", |e| e.name = "Fritz".into());
+    snap.write().unwrap();
+    db.saved(&snap);
+    assert!(db.is_dirty());
+    assert!(std::fs::read_to_string(&native).unwrap().contains("Moritz"));
+    let snap = db.snapshot().unwrap();
+    snap.write().unwrap();
+    db.saved(&snap);
+    assert!(!db.is_dirty());
+    assert_eq!(StationDatabase::load(&native).unwrap().name("DL2XX"), "Fritz");
+
+    // a failed write: no temporary file, the database stays dirty
+    let other = tempfile::tempdir().unwrap();
+    let target = other.path().join(NATIVE_FILE);
+    let mut db = db_with(&["DL2XX"]);
+    db.save_as(&target).unwrap();
+    db.add("DB0AB").unwrap();
+    let snap = db.snapshot().unwrap();
+    std::fs::remove_file(&target).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("x"), b"x").unwrap();
+    assert!(snap.write().is_err());
+    assert!(db.is_dirty());
+    assert_eq!(file_names(other.path()), [NATIVE_FILE]);
+}
+
+/// The file with stations that were not read is copied before a snapshot replaces it, once.
+#[test]
+fn snapshot_keeps_the_file_with_unread_stations() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join(NATIVE_FILE);
+    let text = "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[\
+        {\"call\":\"DL2XX\"},{\"call\":\"DB0SAT\",\"type\":\"satellite\"}]}";
+    std::fs::write(&native, text).unwrap();
+    let (mut db, _) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    db.add("DK0WCY").unwrap();
+    let snap = db.snapshot().unwrap();
+    snap.write().unwrap();
+    db.saved(&snap);
+    let backup = format!("{NATIVE_FILE}.bak");
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE, backup.as_str()]);
+    assert_eq!(std::fs::read_to_string(dir.path().join(&backup)).unwrap(), text);
+    db.add("DK0XYZ").unwrap();
+    let snap = db.snapshot().unwrap();
+    snap.write().unwrap();
+    db.saved(&snap);
+    assert_eq!(file_names(dir.path()), [NATIVE_FILE, backup.as_str()]);
+}
+
+#[cfg(unix)]
+#[test]
+fn files_with_passwords_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Database");
+    let (mut db, _) = StationDatabase::open_or_import(&folder, &mut |_, _| {}).unwrap();
+    assert_eq!(mode(&folder) & 0o077, 0);
+    db.add("DL2XX").unwrap();
+    db.save().unwrap();
+    let native = folder.join(NATIVE_FILE);
+    assert_eq!(mode(&native), 0o600);
+    // a file of an earlier version is readable for others: closed when it is opened
+    std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let (mut db, _) = StationDatabase::open_or_import(&folder, &mut |_, _| {}).unwrap();
+    assert_eq!(mode(&native), 0o600);
+    std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o644)).unwrap();
+    db.check().unwrap();
+    assert_eq!(mode(&native), 0o600);
+    let export = dir.path().join(LEGACY_FILE);
+    db.export_legacy(&export).unwrap();
+    assert_eq!(mode(&export), 0o600);
+}
+
 #[test]
 fn a_damaged_delphi_file_is_set_aside() {
     for garbage in [&b"kaputt"[..], &[0u8; 2048][..]] {
@@ -443,11 +639,12 @@ fn password_editing() {
         "d",
     );
     assert_eq!(e.password("DL1ABC", PasswordKind::User, PasswordMethod::Baycom), "");
-    let rows = password_rows(&e);
-    let names: Vec<String> = rows.iter().map(|r| r.3.stream_name()).collect();
+    // the order of the dialog's list (its texts are in paxon)
+    let keys: Vec<PasswordKey> = e.passwords_sorted().into_iter().map(|p| p.key.clone()).collect();
+    let names: Vec<String> = keys.iter().map(PasswordKey::stream_name).collect();
     assert_eq!(names, ["PSMDL1ABC", "PUDDL1ABC"]);
-    assert_eq!((rows[0].1, rows[0].2), ("Sysop", "MD5"));
-    assert!(e.delete_password(&rows[0].3));
+    assert_eq!((keys[0].kind, keys[0].method.text()), (PasswordKind::Sysop, "MD5"));
+    assert!(e.delete_password(&keys[0]));
     assert_eq!(PasswordKey::from_stream_name("PUB"), None);
     assert_eq!(PasswordKey::from_stream_name("PXBDL1ABC"), None);
 }

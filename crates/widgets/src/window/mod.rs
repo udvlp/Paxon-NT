@@ -48,6 +48,8 @@ pub enum Error {
     EventLoop(winit::error::EventLoopError),
     /// A window could not be created.
     Window(winit::error::OsError),
+    /// A window got no surface to draw on.
+    Surface(softbuffer::SoftBufferError),
     /// The main form was no longer there when the event loop ended.
     MainFormLost,
 }
@@ -57,19 +59,27 @@ impl std::fmt::Display for Error {
         match self {
             Error::EventLoop(e) => write!(f, "{e}"),
             Error::Window(e) => write!(f, "{e}"),
+            Error::Surface(e) => write!(f, "{e}"),
             Error::MainFormLost => f.write_str("main form lost"),
         }
     }
 }
 
 impl std::error::Error for Error {
-    // the text is winit's own
+    // the text is winit's or softbuffer's own
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::EventLoop(e) => e.source(),
             Error::Window(e) => e.source(),
+            Error::Surface(e) => e.source(),
             Error::MainFormLost => None,
         }
+    }
+}
+
+impl From<softbuffer::SoftBufferError> for Error {
+    fn from(e: softbuffer::SoftBufferError) -> Self {
+        Error::Surface(e)
     }
 }
 
@@ -103,19 +113,31 @@ struct Viewer {
     image: Bitmap,
     window: Option<Rc<Window>>,
     surface: Option<Surface>,
+    /// Why there is no window; ends `show`.
+    error: Option<Error>,
+}
+
+impl Viewer {
+    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), Error> {
+        let attrs = Window::default_attributes()
+            .with_title(self.title.clone())
+            .with_inner_size(PhysicalSize::new(self.image.width(), self.image.height()));
+        let window = Rc::new(el.create_window(attrs)?);
+        self.surface = Some(new_surface(&window)?);
+        self.window = Some(window);
+        Ok(())
+    }
 }
 
 impl ApplicationHandler for Viewer {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if self.window.is_some() || self.error.is_some() {
             return;
         }
-        let attrs = Window::default_attributes()
-            .with_title(self.title.clone())
-            .with_inner_size(PhysicalSize::new(self.image.width(), self.image.height()));
-        let window = Rc::new(el.create_window(attrs).expect("create window"));
-        self.surface = Some(new_surface(&window));
-        self.window = Some(window);
+        if let Err(e) = self.open(el) {
+            self.error = Some(e);
+            el.exit();
+        }
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -125,7 +147,8 @@ impl ApplicationHandler for Viewer {
                 let (Some(window), Some(surface)) = (&self.window, &mut self.surface) else {
                     return;
                 };
-                present(surface, window.inner_size(), &self.image, 0, color::BTN_FACE.0);
+                // a frame the system does not take is lost; the next redraw tries again
+                let _ = present(surface, window.inner_size(), &self.image, 0, color::BTN_FACE.0);
             }
             _ => {}
         }
@@ -135,9 +158,10 @@ impl ApplicationHandler for Viewer {
 /// Shows `image` in a window until it is closed.
 pub fn show(title: &str, image: Bitmap) -> Result<(), Error> {
     let event_loop = EventLoop::new()?;
-    let mut viewer = Viewer { title: title.to_string(), image, window: None, surface: None };
+    let mut viewer =
+        Viewer { title: title.to_string(), image, window: None, surface: None, error: None };
     event_loop.run_app(&mut viewer)?;
-    Ok(())
+    viewer.error.map_or(Ok(()), Err)
 }
 
 /// What the program wants after an event.

@@ -7,6 +7,9 @@
 
 # Binary files
 *.png binary
+*.jpg binary
+*.icns binary
+*.pxd binary
 *.bmp binary
 *.ico binary
 *.fon binary

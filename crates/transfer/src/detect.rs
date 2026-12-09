@@ -5,10 +5,7 @@
 
 use std::time::Instant;
 
-use crate::common::{Context, Output, Transfer};
-
-/// Longest unfinished line kept.
-const MAX_LINE: usize = 8192;
+use crate::common::{Context, Limits, Output, Transfer};
 
 /// Kind of an incoming transfer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,11 +47,18 @@ pub struct Detected {
 #[derive(Debug, Default)]
 pub struct Detector {
     line: Vec<u8>,
+    /// [`Limits::line`]: the longest unfinished line kept.
+    limits: Limits,
 }
 
 impl Detector {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A detector with other limits than [`Limits::default`].
+    pub fn with_limits(limits: Limits) -> Self {
+        Self { line: Vec::new(), limits }
     }
 
     /// Feeds received text. Returns the text for normal processing (all of it, or up to and
@@ -66,8 +70,9 @@ impl Detector {
             self.line.extend_from_slice(&rest[..n]);
             rest = &rest[n..];
             let l = self.line.len();
-            if l > MAX_LINE && self.line[l - 1] != b'\r' {
-                self.line.drain(..l - MAX_LINE);
+            let max = self.limits.line;
+            if l > max && self.line[l - 1] != b'\r' {
+                self.line.drain(..l - max);
             }
             if self.line.last() == Some(&b'\r') {
                 let line = std::mem::take(&mut self.line);
@@ -89,13 +94,25 @@ impl Detector {
 /// Starts the receiving module for a recognised header and feeds it the rest of the packet.
 /// If the transfer ends at once (e.g. `#BIN#0`), the rest is in `end.leftover`.
 pub fn start_receive(d: Detected, ctx: Context, now: Instant) -> (Box<dyn Transfer>, Output) {
+    start_receive_with(d, ctx, Limits::default(), now)
+}
+
+/// [`start_receive`] with other limits than [`Limits::default`].
+pub fn start_receive_with(
+    d: Detected,
+    ctx: Context,
+    limits: Limits,
+    now: Instant,
+) -> (Box<dyn Transfer>, Output) {
     let (mut t, mut out): (Box<dyn Transfer>, Output) = match d.kind {
         Kind::AutoBin => {
-            let (t, o) = crate::autobin::AutoBinReceive::start(&d.header, ctx);
+            let (mut t, o) = crate::autobin::AutoBinReceive::start(&d.header, ctx);
+            t.started(now);
             (Box::new(t), o)
         }
         Kind::Didadit => {
-            let (t, o) = crate::didadit::DidaditReceive::start(&d.header, ctx);
+            let (mut t, o) = crate::didadit::DidaditReceive::start(&d.header, ctx);
+            t.started(now);
             (Box::new(t), o)
         }
         Kind::SevenPlus => {
@@ -107,6 +124,7 @@ pub fn start_receive(d: Detected, ctx: Context, now: Instant) -> (Box<dyn Transf
             (Box::new(t), o)
         }
     };
+    t.set_limits(limits);
     if !d.rest.is_empty() {
         if let Some(end) = out.end.as_mut() {
             end.leftover.extend_from_slice(&d.rest);

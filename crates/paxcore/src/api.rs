@@ -9,10 +9,11 @@ use devices::hostmode::{HostmodeSink, LinkDevice, RadioPort, Startup};
 use crate::ext::Protocol;
 use crate::port::{DeviceStatus, Port, PortInfo};
 
-/// Opens a link device (hostmode TNC, FlexNet) for [`Command::AddLinkPort`]: called in the
-/// core thread with the sink for the device's events and what the device needs at the start
-/// (monitor flags, own calls, the links kept at the last end of the program). Must not block:
-/// the device opens in its own thread.
+/// Opens a link device (hostmode TNC, FlexNet) for [`Command::AddLinkPort`]: called with the
+/// sink for the device's events and what the device needs at the start (monitor flags, own
+/// calls, the links kept at the last end of the program). It runs in the thread of the core
+/// that opens and closes the ports one after the other, after the ports removed before have
+/// been closed; the device opens in its own thread.
 pub type LinkOpener = Box<dyn FnOnce(HostmodeSink, Startup) -> Box<dyn LinkDevice> + Send>;
 
 /// Settings of a link port.
@@ -229,6 +230,8 @@ pub enum Command {
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
     Settings(Settings),
     /// Adds a port and opens it; `saved`: links of this port kept at the last end of the program.
+    /// The port opens in the background ([`Event::PortStatus`] tells how it went); commands
+    /// that need it (a connect) wait until then, and the commands after them too.
     AddPort {
         port: u32,
         transport: Box<dyn Port>,
@@ -244,7 +247,8 @@ pub enum Command {
         params: LinkParams,
         saved: Vec<SavedLink>,
     },
-    /// Ends the links of the port and closes it.
+    /// Ends the links of the port and closes it. The port is gone at once; its device is
+    /// closed in the background, before the next port is opened.
     RemovePort {
         port: u32,
     },
@@ -342,6 +346,10 @@ pub enum Command {
     },
     /// The user stops a transfer.
     CancelTransfer {
+        channel: usize,
+    },
+    /// The user removes the files waiting in the send queue; the one being sent stays.
+    RemoveWaitingFiles {
         channel: usize,
     },
     /// New init commands for the TNC of a link port, sent at once (hostmode).
@@ -625,10 +633,12 @@ pub enum Event {
         can: bool,
     },
     /// The send queue of the connection of a channel changed (SendFileQueue): the names of
-    /// the files, the one being sent first until it is done.
+    /// the files, the one being sent first until it is done. `waiting` of them are not being
+    /// sent yet (WaitingCount).
     SendQueue {
         channel: usize,
         files: Vec<String>,
+        waiting: usize,
     },
     /// A disconnect asked for again (the second level): the sound of
     /// the disconnect once more; the first level shows as `ConnStatus::Disconnecting`.

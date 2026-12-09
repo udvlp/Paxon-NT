@@ -272,7 +272,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             self.fonts.set_scale(f.scale);
             // submenus opening on hover, selection drags scrolling
-            if s.interaction.deadline(&s.root).is_some_and(|d| d <= now)
+            if s.interaction.deadline(&s.root, now).is_some_and(|d| d <= now)
                 && s.interaction.tick(&mut s.root, self.fonts, now)
             {
                 f.window.request_redraw();
@@ -292,7 +292,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 f.next_blink = now + CARET_BLINK;
                 f.window.request_redraw();
             }
-            let own = [blinking.then_some(f.next_blink), s.interaction.deadline(&s.root)]
+            let own = [blinking.then_some(f.next_blink), s.interaction.deadline(&s.root, now)]
                 .into_iter()
                 .flatten()
                 .min();

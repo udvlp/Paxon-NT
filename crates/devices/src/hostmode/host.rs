@@ -418,6 +418,11 @@ impl<P: Port> Host<P> {
     }
 
     /// Puts the TNC into hostmode unless it is already there.
+    ///
+    /// After a resync nothing else is set again, as in Paxon (`THostmodeDevice.Resync` and
+    /// `SwitchToHostmode` only force the next full check of the links): a TNC that was
+    /// switched off and on has lost its calls (`I`), channel count (`Y`), monitor mode (`M`)
+    /// and the init commands until the device is started again.
     fn switch_to_hostmode(&mut self) -> Res<bool> {
         let mut ok = self.is_in_hostmode()?;
         if !ok {
@@ -1020,7 +1025,7 @@ impl<P: Port> Host<P> {
         let status = LinkStatus {
             state,
             ax25_state: super::state_bits(state),
-            unack: (st[2] + st[3]) as usize + l.queue.len(),
+            unack: (text::tnc_frames(&st) as usize).saturating_add(l.queue.len()),
             tries: st[4],
             max_frame,
             frack,
@@ -1038,7 +1043,7 @@ impl<P: Port> Host<P> {
             let r = self.cmd(ch, "@B")?;
             let free: i64 = r.text().trim().parse().unwrap_or(-1);
             if r.code == frame::MESSAGE && free > 300 {
-                let mut room = 14 - (st[2] + st[3]) as i64;
+                let mut room = 14 - i64::from(text::tnc_frames(&st));
                 while room > 0 {
                     let Some(data) = self.links.get(&ch).and_then(|l| l.queue.front().cloned())
                     else {

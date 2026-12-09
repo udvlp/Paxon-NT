@@ -9,6 +9,7 @@ use widgets::window::Context;
 
 use paxon::forms::main::id as main_win;
 
+use super::main_action::{self, FocusTarget};
 use super::main_window::{CHANNEL_TOOLBAR, free_caption};
 use super::{App, MONITOR_VIEW, PortState, button_name, console_name, images, input_name};
 
@@ -29,10 +30,11 @@ impl App {
         if self.active_connection() == before || self.active != before.0 {
             return;
         }
-        if let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
-            for a in [main_win::CUT, main_win::COPY, main_win::PASTE, main_win::DELETE] {
-                super::ui::set_action_enabled(root, a, false);
-            }
+        // no control has told the state of its edit actions
+        if let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id))
+            && let Some(s) = main_action::edit_states(FocusTarget::Other, true)
+        {
+            main_action::apply_edit_states(root, &s);
         }
     }
 

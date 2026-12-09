@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::host::{Host, Port, StopFlags, Timeouts};
 use super::{HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice, Reason, Startup};
 use crate::shutdown::CloseLimits;
-use crate::tnc::{Link, Rts, open_serial, write_all};
+use crate::tnc::{Link, Rts, com_number, open_serial, write_all};
 use crate::{DeviceEvent, DeviceStatus, OpenError, StreamError};
 
 pub const DEFAULT_BAUDRATE: u32 = 38400;
@@ -46,13 +46,10 @@ impl HostmodeParams {
     /// Paxon, other port names as they are.
     pub fn device_id(&self) -> String {
         let p = self.port.trim();
-        if p.len() > 3
-            && p[..3].eq_ignore_ascii_case("COM")
-            && let Ok(n) = p[3..].parse::<u32>()
-        {
-            return n.to_string();
+        match com_number(p) {
+            Some(n) => n.to_string(),
+            None => p.to_string(),
         }
-        p.to_string()
     }
 
     /// The device list's parameter column: "COM3, 38400".
@@ -135,11 +132,25 @@ impl Port for LinkPort {
         }
     }
 
+    /// Bounded: a device that never stops sending (a TNC in terminal mode with its monitor
+    /// on, noise at the wrong baud rate) must not hold the device thread here.
     fn purge(&mut self) {
+        let deadline = Instant::now() + PURGE_TIME;
         let mut buf = [0u8; 1024];
-        while matches!(self.reader.read(&mut buf), Ok(n) if n > 0) {}
+        let mut total = 0;
+        while total < PURGE_BYTES && Instant::now() < deadline {
+            match self.reader.read(&mut buf) {
+                Ok(n) if n > 0 => total += n,
+                _ => break,
+            }
+        }
     }
 }
+
+/// [`LinkPort::purge`] gives up after this many bytes ...
+const PURGE_BYTES: usize = 64 * 1024;
+/// ... or this time.
+const PURGE_TIME: Duration = Duration::from_millis(500);
 
 /// A running hostmode device.
 pub struct HostmodeDevice {
@@ -267,6 +278,48 @@ mod tests {
         }
 
         fn purge(&mut self) {}
+    }
+
+    #[test]
+    fn device_id_of_odd_port_names() {
+        let id =
+            |port: &str| HostmodeParams { port: port.into(), ..Default::default() }.device_id();
+        assert_eq!(id(" com3 "), "3");
+        assert_eq!(id("COM"), "COM");
+        assert_eq!(id("COMx"), "COMx");
+        // byte 3 is inside a character
+        assert_eq!(id("äöü"), "äöü");
+        assert_eq!(id("äö"), "äö");
+    }
+
+    #[test]
+    fn purge_ends_while_the_device_keeps_sending() {
+        /// A byte on every read, without end.
+        struct Babbling(Arc<AtomicBool>);
+        impl Read for Babbling {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                // the test ends even if purge does not
+                if self.0.load(Ordering::SeqCst) {
+                    return Ok(0);
+                }
+                buf[0] = b'x';
+                Ok(1)
+            }
+        }
+        let give_up = Arc::new(AtomicBool::new(false));
+        let mut port = LinkPort::new(Link {
+            reader: Box::new(Babbling(Arc::clone(&give_up))),
+            writer: Box::new(std::io::sink()),
+        });
+        let (tx, rx) = mpsc::channel();
+        let t = thread::spawn(move || {
+            port.purge();
+            let _ = tx.send(());
+        });
+        let ended = rx.recv_timeout(Duration::from_secs(5)).is_ok();
+        give_up.store(true, Ordering::SeqCst);
+        t.join().unwrap();
+        assert!(ended, "purge did not return");
     }
 
     #[test]

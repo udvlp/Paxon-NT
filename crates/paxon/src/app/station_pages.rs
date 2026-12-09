@@ -118,7 +118,7 @@ pub(super) fn insert_forms(forms: &Forms, form: &mut Control, fonts: &Fonts) {
         let mut sub = match forms.load(unit, fonts) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("{unit}: {e}");
+                paxon::log::error(format_args!("{unit}: {e}"));
                 continue;
             }
         };

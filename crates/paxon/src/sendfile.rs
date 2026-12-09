@@ -17,6 +17,8 @@ pub use transfer::Protocol as SendProtocol;
 /// Smallest and largest size of a BinSplit part in kB.
 pub const MIN_PART_KB: u32 = 5;
 pub const MAX_PART_KB: u32 = 10240;
+/// The most parts a file is split into (a receiver takes no more).
+pub const MAX_PARTS: u64 = 0xFFFF;
 
 /// Column at which typed text is wrapped.
 const WRAP_COLUMN: usize = 78;
@@ -110,6 +112,17 @@ impl FileEntry {
     }
 }
 
+/// Whether two paths are the same as the file system of the wizard's files compares names:
+/// without case on Windows, as they are written elsewhere ("A.txt" and "a.txt" are two files
+/// there).
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    } else {
+        a == b
+    }
+}
+
 pub fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -175,7 +188,7 @@ pub fn check(entry: &FileEntry, opts: &Options) -> Result<(), SendError> {
         return Err(SendError::TooLarge(entry.name()));
     }
     if let Some(kb) = part_kb(opts)
-        && part_count(size, kb) > 0xFFFF
+        && part_count(size, kb) > MAX_PARTS
     {
         return Err(SendError::TooManyParts(entry.name()));
     }
@@ -314,6 +327,16 @@ pub fn parts_text(parts: &[bool]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_compare_as_the_file_system_does() {
+        let p = Path::new;
+        assert!(same_path(p("/tmp/A.txt"), p("/tmp/A.txt")));
+        assert!(!same_path(p("/tmp/A.txt"), p("/tmp/B.txt")));
+        // two files except on Windows
+        assert_eq!(same_path(p("/tmp/A.txt"), p("/tmp/a.txt")), cfg!(windows));
+        assert_eq!(same_path(p("/tmp/Ärger.txt"), p("/tmp/ärger.txt")), cfg!(windows));
+    }
 
     #[test]
     fn parts_as_delphi_shows_them() {

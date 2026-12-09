@@ -4,6 +4,7 @@
 save-dialog-title = "Sauvegarder"
 overwrite-or-append = "Remplacer le fichier existant \"{}\" ou attacher à ce fichier?"
 file-error = "Le fichier ne peut pas être ouvert pour l''écriture."
+save-write-error = "Impossible d'écrire dans le fichier \"{}\", la sauvegarde a été arrêtée.\r\r{}"
 channel = "Canal{:02}"
 waiting = "Attente..."
 day = "jour"
@@ -32,6 +33,7 @@ state-connected = "Connecté"
 filename-unknown = "(inconnu)"
 save-dialog-filter = "Fichiers Texte (*.txt)|*.txt|Tous les fichiers (*.*)|*.*"
 monitor-caption = "Moniteur"
+link-not-resumed = "La connexion avec {} a été coupée, car aucun canal n'est libre pour elle."
 no-ui-port = "Pas de canal choisi pout les paquets UI."
 no-ui-destination = "Pas de destination choisi pout les paquets UI."
 
@@ -68,6 +70,7 @@ autobin-send-ok = "Emission Autobin ok."
 [didadit_receive]
 didadit-receive-ok = "Réception Didadit ok."
 didadit-receive-abort = "Réception Didadit annulée."
+received-err = "ERR reçu: {}"
 
 [didadit_send]
 didadit-send-ok = "Emission Didadit ok."
@@ -129,13 +132,31 @@ station-type-automatic = "Automatique"
 station-type-node = "Node"
 station-type-mailbox = "BBS"
 
+[edit_menu]
+undo = "&Annuler"
+cut = "Cou&per"
+copy = "&Copier"
+paste = "C&oller"
+delete = "&Supprimer"
+select-all = "Sélectionner &tout"
+
 [main]
+settings-not-saved = "Les paramètres n'ont pas pu être enregistrés.\r\r{}"
+database-not-saved = "La base de données des stations n'a pas pu être enregistrée.\r\r{}"
 init-fonts = "Initialisation des polices..."
 init-stations = "Initialisation de la base de donnée..."
 init-channels = "Initialisation des canaux..."
 init-devices = "Initialisation des péripheriques..."
 ready = "Prêt."
 error-database = "Error while opening the database. ({})"
+settings-damaged = "Le fichier de configuration \"{}\" ne peut pas être lu :\r{}\r\rLe fichier a été conservé tel quel sous \"{}\". Paxon démarre avec les paramètres par défaut."
+settings-damaged-not-saved = "Le fichier de configuration \"{}\" ne peut pas être lu :\r{}\r\rPaxon démarre avec les paramètres par défaut. Le fichier reste inchangé, les paramètres de ce démarrage ne sont pas enregistrés."
+settings-incomplete = "Le fichier de configuration \"{}\" n'a pas pu être lu entièrement. Ces entrées ont leurs valeurs par défaut :\r\r{}\r\rLe fichier a été conservé tel quel sous \"{}\"."
+settings-incomplete-not-saved = "Le fichier de configuration \"{}\" n'a pas pu être lu entièrement. Ces entrées ont leurs valeurs par défaut :\r\r{}\r\rLe fichier reste inchangé, les paramètres de ce démarrage ne sont pas enregistrés."
+settings-newer = "Le fichier de configuration \"{}\" a été écrit par une version plus récente de Paxon (format {}, cette version connaît le format {}).\r\rPaxon utilise les paramètres que cette version connaît. Le fichier reste inchangé, les paramètres de ce démarrage ne sont pas enregistrés."
+settings-newer-defaults = "Ces entrées ont leurs valeurs par défaut :\r\r{}"
+print-title = "Imprimer"
+no-default-printer = "Aucune imprimante par défaut n'est sélectionnée."
 hint-ready = "Tous les périphériques sont prêts|"
 hint-not-ready = "Un périphérique n'est pas prêt|"
 database-repair = "La base de données sera réparée lors du prochain démarrage."
@@ -157,6 +178,7 @@ incoming-connect-busy = "rejeter"
 [pgp_check]
 no-auto-add-public-key = "L'ajout automatique des clés publiques reçues à la liste est désactivé"
 pgp-message-too-big = "Le message signé PGP est trop grand."
+pgp-error = "Erreur PGP: \"{}\""
 
 [pgp]
 keys-known = "Les clés sont déjà dans le trousseau."
@@ -176,6 +198,7 @@ key-expired = "Cette clé a expirée."
 signature-expired = "La signature a expiré."
 signer = "Expéditeur:"
 keys-added = "The following keys were added to the keyring:"
+check-skipped = "Trop de blocs PGP à la fois : la vérification PGP a été ignorée."
 
 [received_files]
 error-writing-destination-file = "Erreur d'écriture du fichier destination:\r{}\r"
@@ -271,6 +294,8 @@ not-connected = "non connecté"
 list-item = "Partie {0:03} (.B{0:02X})"
 
 [send_file_prepare]
+file-too-large = "Fichier trop grand"
+read-error = "Erreur de lecture"
 pgp-sign-error = "Le message n'a pas pu être signé avec PGP et n'a pas été envoyé:\r{}"
 part-file-error = "Le fichier partiel \"{}\" ne peut pas être créé, l'envoi est annulé:\r{}"
 no-pgp-key = "Aucune clé PGP n'est sélectionnée."
@@ -319,6 +344,9 @@ edit-password = "Modifier le mot de passe..."
 database-saved = "La base de données des stations \"{}\" ne peut pas être lue et est probablement endommagée.\r\rLe fichier a été sauvegardé sans modification sous \"{}\". Une nouvelle base de données vide est créée."
 check-incomplete = "La base de données des stations n'a pas pu être entièrement vérifiée.\r\rLe fichier actuel \"{}\" reste utilisé sans modification."
 import-damaged = "Toutes les stations de la base de données \"{}\" n'ont pas pu être lues entièrement. Leurs parties lisibles ont été reprises :\r\r{}"
+newer-version = "La base de données des stations \"{}\" a été écrite par une version plus récente de Paxon (version du fichier {}) et ne peut pas être ouverte avec cette version.\r\rLe fichier reste inchangé."
+stations-skipped = "Toutes les stations de la base de données \"{}\" n'ont pas pu être lues. Avant le prochain enregistrement, le fichier est conservé sans modification comme copie de sauvegarde (\".bak\") à côté de lui. Il manque :\r\r{}"
+station-number = "n° {}"
 
 [text_names]
 ten-greeting = "Connexion"

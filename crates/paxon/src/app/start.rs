@@ -114,6 +114,13 @@ impl App {
         self.splash = splash;
     }
 
+    /// A message of the start that is not about the station database (a settings file that
+    /// could not be read): shown in a message box once the main window runs.
+    pub fn report_at_start(&mut self, text: String) {
+        self.ui.add_report(text);
+        (self.wake)();
+    }
+
     /// Starts the core with the settings and adds the ports of the configured devices.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn start(
@@ -159,12 +166,7 @@ impl App {
             match ext::open_station_database(data.as_deref(), delphi.as_deref()) {
                 Ok((db, note, report)) => (db, note, report, None),
                 // a fatal error, then the program ends (`startup_error`)
-                Err(e) => (
-                    stationdb::StationDatabase::new(),
-                    None,
-                    None,
-                    Some(i18n::tr!(i18n::main::ERROR_DATABASE, e.to_string())),
-                ),
+                Err(e) => (stationdb::StationDatabase::new(), None, None, Some(e.message())),
             };
         // checked only a file read as it was: an imported or a damaged one (both with a note)
         // has just been written anew
@@ -184,8 +186,15 @@ impl App {
         let OpenedDatabase { data, db, note, report, fatal, check: _ } = database;
         let mut config = config;
         let startup_error = fatal.is_some();
+        edit_menu_captions();
+        // the error log next to the settings (the tests write none)
+        if !cfg!(test)
+            && let Some(d) = &data
+        {
+            paxon::log::init(d);
+        }
         if let Some(n) = note {
-            eprintln!("{n}");
+            paxon::log::error(format_args!("{n}"));
         }
         let ask_language = config.general.language.is_empty() && !startup_error && !cfg!(test);
         if report.is_some() || startup_error || ask_language {
@@ -196,13 +205,13 @@ impl App {
         if data.is_some()
             && let Err(e) = services::sounds::install_default_wavs(&folders.sounds)
         {
-            eprintln!("{}: {e}", folders.sounds.display());
+            paxon::log::error(format_args!("{}: {e}", folders.sounds.display()));
         }
         if data.is_some()
             && let Some(dir) = folders.sounds.parent()
             && let Err(e) = services::sounds::install_default_schemes(dir)
         {
-            eprintln!("{}: {e}", dir.display());
+            paxon::log::error(format_args!("{}: {e}", dir.display()));
         }
         // the tests stay silent
         #[cfg(test)]
@@ -216,7 +225,7 @@ impl App {
             shared.play(SoundEvent::ProgramStart, None);
         }
         // the hints over the console text look up the station database
-        let _ = actions::HINT_DB.set(shared.clone());
+        actions::set_hint_db(shared.clone());
         let ext = Arc::new(AppExtensions::new(shared.clone()));
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let settings = setup::core_settings(&config);
@@ -254,13 +263,11 @@ impl App {
             link_ports,
             radio_ports: BTreeMap::new(),
             link_versions: BTreeMap::new(),
-            pending: None,
-            connect_monitor: false,
-            connect_channel: None,
-            connect_error: None,
+            connect: None,
             sounds_later: Vec::new(),
             data,
             buffer_files: Vec::new(),
+            buffer_failed: None,
             settings_dialog: None,
             popup_console: None,
             info_moving: false,
@@ -308,14 +315,14 @@ impl App {
             if db.is_dirty()
                 && let Err(e) = db.save()
             {
-                eprintln!("{e}");
+                paxon::log::error(format_args!("{e}"));
             }
         }
         self.config.state.dirty = false;
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save(p)
         {
-            eprintln!("{}: {e}", p.display());
+            paxon::log::error(format_args!("{}: {e}", p.display()));
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
         self.shared.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
@@ -333,21 +340,50 @@ impl App {
             match self.config.save(p) {
                 Ok(()) => self.saved = Some(self.config.clone()),
                 Err(e) => {
-                    eprintln!("{}: {e}", p.display());
+                    let what = format!("{}: {e}", p.display());
+                    paxon::log::error(&what);
+                    let text = i18n::tr!(i18n::main::SETTINGS_NOT_SAVED, &what);
+                    if self.ui.warn_once("settings", text) {
+                        (self.wake)();
+                    }
                     // not again for every event; the next change tries again
                     self.saved = Some(self.config.clone());
                 }
             }
         }
-        // (a database only in memory, because its file could not be read, is not written)
-        let mut db = self.shared.db();
-        if db.is_dirty()
-            && db.path().is_some()
-            && let Err(e) = db.save()
-        {
-            eprintln!("{e}");
+        // (a database only in memory, because its file could not be read, is not written);
+        // the core thread uses the database too: it is locked only while its contents are
+        // taken, not while the file is written
+        let snapshot = self.shared.db().snapshot();
+        if let Some(s) = snapshot {
+            match s.write() {
+                Ok(()) => self.shared.db().saved(&s),
+                Err(e) => {
+                    self.shared.db().original_kept(&s);
+                    paxon::log::error(&e);
+                    let text = i18n::tr!(i18n::main::DATABASE_NOT_SAVED, e.to_string());
+                    if self.ui.warn_once("database", text) {
+                        (self.wake)();
+                    }
+                }
+            }
         }
     }
+}
+
+/// The context menu of the edit controls in the language of the program (the widgets have
+/// only that of a German Windows). Called in the thread of the windows.
+fn edit_menu_captions() {
+    use i18n::edit_menu as t;
+    use widgets::edit::MenuCommand as M;
+    widgets::edit::set_menu_captions(&[
+        (M::Undo, t::UNDO.text()),
+        (M::Cut, t::CUT.text()),
+        (M::Copy, t::COPY.text()),
+        (M::Paste, t::PASTE.text()),
+        (M::Delete, t::DELETE.text()),
+        (M::SelectAll, t::SELECT_ALL.text()),
+    ]);
 }
 
 /// Starts the device `index` of the settings as `port` of the core, with the

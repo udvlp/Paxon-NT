@@ -6,12 +6,15 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::color::Color;
-use crate::compat;
+use crate::migrate::CURRENT_VERSION;
 
 /// All settings of Paxon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// The format of the settings file: [`CURRENT_VERSION`] once read and when written. A
+    /// file without it has the format 0 (see [`crate::migrate`]).
+    pub version: u32,
     pub general: General,
     pub display: Display,
     pub monitor: Monitor,
@@ -95,7 +98,6 @@ pub const CONSOLE_FONT_PERCENTS: [u32; 7] = [75, 100, 125, 150, 200, 250, 300];
 pub struct Colors {
     pub output_background: Color,
     /// Connect and disconnect messages
-    #[serde(alias = "output_connstat")]
     pub output_status: Color,
     pub output_received: Color,
     pub output_sent: Color,
@@ -330,61 +332,81 @@ pub struct MyCall {
 // ------------------------------------------------------------------------------------------------
 // Texts
 
-/// The global texts; lines end with LF (sent as CR). A text not in the file has its default.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// The global texts; lines end with LF (sent as CR).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Texts {
-    /// Sent on connect
-    #[serde(deserialize_with = "compat::text")]
-    pub greeting: String,
-    /// Sent on //quit
-    #[serde(deserialize_with = "compat::text")]
-    pub end: String,
+    /// Sent on connect; none: the greeting of the program in its current language
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub greeting: Option<String>,
+    /// Sent on //quit; none: the text of the program in its current language
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
     /// Answer to //info
-    #[serde(deserialize_with = "compat::text")]
     pub info: String,
     /// Answer to //news
-    #[serde(deserialize_with = "compat::text")]
     pub news: String,
     /// The text keys 1..9, 0
-    #[serde(deserialize_with = "compat::text")]
     pub text_1: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_2: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_3: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_4: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_5: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_6: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_7: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_8: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_9: String,
-    #[serde(deserialize_with = "compat::text")]
     pub text_0: String,
 }
 
-/// The greeting until one is set (in the language set).
-fn default_greeting() -> String {
-    compat::lines_from_cr(i18n::tr!(i18n::texts::DEFAULT_CONNECT_TEXT))
-}
-
-/// The text of `//quit` until one is set (in the language set).
-fn default_end() -> String {
-    compat::lines_from_cr(i18n::tr!(i18n::texts::DEFAULT_QUIT_TEXT))
-}
-
 impl Texts {
-    /// The texts by text kind: greeting, end, info, news, text keys 1..9, 0.
-    pub fn by_id_mut(&mut self) -> [&mut String; 14] {
+    /// The text kinds: greeting, end, info, news, text keys 1..9, 0.
+    pub const COUNT: usize = 14;
+
+    /// The text of a kind (0 greeting, 1 end, 2 info, 3 news, 4.. the text keys 1..9, 0) as
+    /// it is set. None: a greeting or end that is not set, so that the program's text in
+    /// its current language applies; also a kind there is not.
+    pub fn get(&self, kind: usize) -> Option<&str> {
+        match kind {
+            0 => self.greeting.as_deref(),
+            1 => self.end.as_deref(),
+            _ => self.plain().get(kind.wrapping_sub(2)).map(|s| s.as_str()),
+        }
+    }
+
+    /// Sets the text of a kind; None for greeting and end: the program's text again (the
+    /// other kinds are empty then).
+    pub fn set(&mut self, kind: usize, text: Option<String>) {
+        match kind {
+            0 => self.greeting = text,
+            1 => self.end = text,
+            _ => {
+                if let Some(slot) = self.plain_mut().into_iter().nth(kind.wrapping_sub(2)) {
+                    *slot = text.unwrap_or_default();
+                }
+            }
+        }
+    }
+
+    fn plain(&self) -> [&String; 12] {
         [
-            &mut self.greeting,
-            &mut self.end,
+            &self.info,
+            &self.news,
+            &self.text_1,
+            &self.text_2,
+            &self.text_3,
+            &self.text_4,
+            &self.text_5,
+            &self.text_6,
+            &self.text_7,
+            &self.text_8,
+            &self.text_9,
+            &self.text_0,
+        ]
+    }
+
+    fn plain_mut(&mut self) -> [&mut String; 12] {
+        [
             &mut self.info,
             &mut self.news,
             &mut self.text_1,
@@ -398,28 +420,6 @@ impl Texts {
             &mut self.text_9,
             &mut self.text_0,
         ]
-    }
-}
-
-impl Default for Texts {
-    fn default() -> Self {
-        let e = String::new;
-        Texts {
-            greeting: default_greeting(),
-            end: default_end(),
-            info: e(),
-            news: e(),
-            text_1: e(),
-            text_2: e(),
-            text_3: e(),
-            text_4: e(),
-            text_5: e(),
-            text_6: e(),
-            text_7: e(),
-            text_8: e(),
-            text_9: e(),
-            text_0: e(),
-        }
     }
 }
 
@@ -604,7 +604,6 @@ pub struct TncSettings {
     /// Send TX delay and the others to the TNC (KISS), default true
     pub send_params: bool,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
-    #[serde(deserialize_with = "compat::lines")]
     pub parameters: String,
 }
 
@@ -644,7 +643,6 @@ pub struct AxudpSettings {
     /// default 25
     pub keepalive: u32,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
-    #[serde(deserialize_with = "compat::lines")]
     pub parameters: String,
 }
 
@@ -662,7 +660,7 @@ impl Default for AxudpSettings {
 
 /// Hostmode TNC on a serial port.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(from = "compat::HostmodeSerialFile")]
+#[serde(default)]
 pub struct HostmodeSerialSettings {
     /// Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
     /// port. Default "COM1".
@@ -725,19 +723,15 @@ pub struct SavedConnection {
     /// Connect history: the stations connected through
     pub history: Vec<String>,
     /// Channel of the connection; none: no channel
-    #[serde(deserialize_with = "compat::channel")]
     pub channel: Option<u32>,
     /// Kind of the other station, default unknown
-    #[serde(deserialize_with = "compat::station_type")]
     pub station_type: StationType,
     /// The other station's protocol for files; none: not known yet
-    #[serde(alias = "bin_mode", deserialize_with = "compat::binary_protocol")]
     pub binary_protocol: Option<BinaryProtocol>,
     /// Show sent text in the console, default true
     pub local_echo: bool,
     /// Layer 2 state of the link as "Name=value" lines (AX.25 devices only; hostmode TNCs and
     /// FlexNet keep it themselves)
-    #[serde(alias = "l2", deserialize_with = "compat::link_state")]
     pub link_state: Vec<String>,
 }
 
@@ -847,8 +841,9 @@ pub struct History {
 // ------------------------------------------------------------------------------------------------
 // Templates
 
-/// The templates of the texts sent before and after a file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The templates of the texts sent before and after a file. None until the program has put
+/// in its built-in ones, in the language it has then ([`TemplateList::merge_defaults`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Templates {
     pub send_text_before: TemplateList,
@@ -884,29 +879,6 @@ impl TemplateList {
     }
 }
 
-impl Default for Templates {
-    fn default() -> Self {
-        use i18n::{send_file as S, tr};
-        let list = |items: &[i18n::Id]| TemplateList {
-            version: TEMPLATES_VERSION.into(),
-            items: items.iter().map(|&s| tr!(s).to_string()).collect(),
-        };
-        // the built-in templates, in the language set
-        Templates {
-            send_text_before: list(&[
-                S::STANDARD_TEXT_BEFORE_TEMPLATE0,
-                S::STANDARD_TEXT_BEFORE_TEMPLATE1,
-            ]),
-            send_text_after: list(&[
-                S::STANDARD_TEXT_AFTER_TEMPLATE0,
-                S::STANDARD_TEXT_AFTER_TEMPLATE1,
-                S::STANDARD_TEXT_AFTER_TEMPLATE2,
-                S::STANDARD_TEXT_AFTER_TEMPLATE3,
-            ]),
-        }
-    }
-}
-
 // ------------------------------------------------------------------------------------------------
 // State
 
@@ -937,6 +909,7 @@ impl State {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            version: CURRENT_VERSION,
             general: General::default(),
             display: Display::default(),
             monitor: Monitor::default(),
@@ -954,6 +927,9 @@ impl Default for Config {
         }
     }
 }
+
+/// The custom colours the colour dialog has room for; more are not kept.
+pub const MAX_CUSTOM_COLORS: usize = 16;
 
 impl Config {
     /// Brings every value into its range, as Paxon does when it reads them.
@@ -983,6 +959,7 @@ impl Config {
                     a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
                 }
                 DeviceKind::HostmodeSerial(h) => {
+                    h.baudrate = h.baudrate.clamp(50, 4_000_000);
                     for line in h.init.iter_mut().chain(h.deinit.iter_mut()) {
                         if let Some((i, _)) = line.char_indices().nth(256) {
                             line.truncate(i);
@@ -992,7 +969,12 @@ impl Config {
                 DeviceKind::Flexnet => {}
             }
         }
+        self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
+        let w = &mut self.windows.main;
+        w.input_height = w.input_height.max(0);
+        w.monitor_height = w.monitor_height.max(0);
         for c in &mut self.my_calls {
+            c.call = c.call.trim().to_ascii_uppercase();
             c.ssids.retain(|&s| s <= 15);
             c.ssids.sort_unstable();
             c.ssids.dedup();

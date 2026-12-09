@@ -200,6 +200,8 @@ pub struct FlexHost<K: Kernel> {
     links: Vec<Link>,
     /// SABMs reported and not yet answered.
     pending: HashSet<u16>,
+    /// SABMs Paxon does not answer ([`Refusal::Ignore`]), while the kernel still gives them.
+    ignored: HashSet<u16>,
     own_calls: Vec<String>,
     monitor: u32,
     ports: Vec<RadioPort>,
@@ -223,6 +225,7 @@ impl<K: Kernel> FlexHost<K> {
             timing,
             links: Vec::new(),
             pending: HashSet::new(),
+            ignored: HashSet::new(),
             own_calls: startup.own_calls.concat(),
             monitor: startup.monitor,
             ports: Vec::new(),
@@ -331,6 +334,7 @@ impl<K: Kernel> FlexHost<K> {
         self.debug(format!("Abbruch: {e}"));
         self.sink.status(DeviceStatus::Error, e);
         self.pending.clear();
+        self.ignored.clear();
         for l in std::mem::take(&mut self.links) {
             self.event(HostmodeEvent::Disconnected {
                 handle: l.qso,
@@ -476,9 +480,17 @@ impl<K: Kernel> FlexHost<K> {
 
     /// SABMs to the own calls.
     fn check_sabms(&mut self) {
+        let mut waiting = HashSet::new();
         for call in self.own_calls.clone() {
             let qso = self.kernel.get_sabm(&call);
-            if qso == 0 || self.pending.contains(&qso) || self.link_index(qso).is_some() {
+            if qso == 0 {
+                continue;
+            }
+            waiting.insert(qso);
+            if self.pending.contains(&qso)
+                || self.ignored.contains(&qso)
+                || self.link_index(qso).is_some()
+            {
                 continue;
             }
             let Some(fp) = self.kernel.frame_path(qso) else {
@@ -492,6 +504,10 @@ impl<K: Kernel> FlexHost<K> {
                 connect_text: true,
             });
         }
+        // the kernel has dropped the others (the station gave up); it uses their numbers
+        // again, for SABMs that have to be reported
+        self.pending.retain(|q| waiting.contains(q));
+        self.ignored.retain(|q| waiting.contains(q));
     }
 
     fn poll_monitor(&mut self, check: bool) {
@@ -530,20 +546,36 @@ impl<K: Kernel> FlexHost<K> {
                 self.event(HostmodeEvent::ConnectResult { request, result });
             }
             HostmodeCommand::Accept { handle } => {
-                if self.pending.remove(&handle) {
-                    let fp = self.kernel.frame_path(handle).unwrap_or_default();
-                    self.debug(format!("Verbindungswunsch von {} akzeptiert.", fp.dest));
-                    self.kernel.cmd(cmd::SABM_RESP, handle);
-                    self.kernel.cmd(cmd::PACK, handle);
-                    self.links.push(Link {
-                        qso: handle,
-                        my_call: fp.src.clone(),
-                        path: fp.path(),
-                        connecting: false,
-                        queue: VecDeque::new(),
-                        status: None,
-                    });
-                }
+                let known = self.pending.remove(&handle);
+                let linked = self.link_index(handle).is_some();
+                // Whether the kernel still has the SABM decides, not `pending`: that is
+                // pruned to what the kernel gave in the last poll, and it is not certain
+                // that it gives a waiting SABM in every poll.
+                // The SABM is gone (the station gave up meanwhile): Paxon has a connection
+                // for it already, which ends here.
+                let path = if known || !linked { self.kernel.frame_path(handle) } else { None };
+                let Some(fp) = path else {
+                    if !linked {
+                        self.debug(format!("Verbindungswunsch {handle} besteht nicht mehr."));
+                        self.event(HostmodeEvent::Disconnected {
+                            handle,
+                            reason: Reason::LinkFailure,
+                            path: None,
+                        });
+                    }
+                    return;
+                };
+                self.debug(format!("Verbindungswunsch von {} akzeptiert.", fp.dest));
+                self.kernel.cmd(cmd::SABM_RESP, handle);
+                self.kernel.cmd(cmd::PACK, handle);
+                self.links.push(Link {
+                    qso: handle,
+                    my_call: fp.src.clone(),
+                    path: fp.path(),
+                    connecting: false,
+                    queue: VecDeque::new(),
+                    status: None,
+                });
             }
             HostmodeCommand::Refuse { handle, how } => {
                 if self.pending.remove(&handle) {
@@ -552,8 +584,12 @@ impl<K: Kernel> FlexHost<K> {
                             self.debug("Verbindungswunsch abgelehnt.");
                             self.kernel.cmd(cmd::SABM_DM, handle);
                         }
-                        // not answered; the kernel may report it again
-                        Refusal::Ignore => self.debug("Verbindungswunsch ignoriert."),
+                        // not answered; the kernel keeps giving it until the station gives
+                        // up, and it is not reported again
+                        Refusal::Ignore => {
+                            self.debug("Verbindungswunsch ignoriert.");
+                            self.ignored.insert(handle);
+                        }
                     }
                 }
             }
@@ -1170,6 +1206,85 @@ mod tests {
         let s = k.0.borrow();
         assert!(s.cmds.contains(&(cmd::SABM_RESP, 7)));
         assert!(s.cmds.contains(&(cmd::KILL_QSO, 7)));
+    }
+
+    fn incoming_handles(events: &[HostmodeEvent]) -> Vec<u16> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                HostmodeEvent::Incoming { handle, .. } => Some(*handle),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn sabm(s: &mut State, qso: u16, from: &str) {
+        s.sabm.insert("DL1XYZ".into(), qso);
+        let path = FramePath { src: "DL1XYZ".into(), dest: from.into(), digis: String::new() };
+        s.paths.insert(qso, path);
+    }
+
+    /// A SABM nobody answered goes away; its number comes again for another station.
+    #[test]
+    fn reused_sabm_number_is_reported() {
+        let k = FakeKernel::default();
+        let events = run(k, startup(), vec![None, None, None, None], |n, s| match n {
+            0 => sabm(s, 7, "DB0ABC"),
+            1 => {
+                s.sabm.clear();
+                s.paths.clear();
+            }
+            2 => sabm(s, 7, "DB0XYZ"),
+            _ => {}
+        });
+        assert_eq!(incoming_handles(&events), [7, 7]);
+    }
+
+    /// An ignored SABM stays in the kernel and is reported once.
+    #[test]
+    fn ignored_sabm_is_reported_once() {
+        let k = FakeKernel::default();
+        let ignore = || Some(HostmodeCommand::Refuse { handle: 7, how: Refusal::Ignore });
+        let script = vec![None, ignore(), None, None, None, ignore(), None];
+        let events = run(k.clone(), startup(), script, |n, s| match n {
+            0 => sabm(s, 7, "DB0ABC"),
+            // the station gives up and tries again later
+            3 => s.sabm.clear(),
+            4 => sabm(s, 7, "DB0ABC"),
+            _ => {}
+        });
+        assert_eq!(incoming_handles(&events), [7, 7]);
+        assert!(k.0.borrow().cmds.is_empty());
+    }
+
+    /// The SABM has gone before Paxon's answer arrived: the connection Paxon made ends.
+    #[test]
+    fn accept_of_a_sabm_that_is_gone() {
+        let k = FakeKernel::default();
+        let script = vec![None, None, Some(HostmodeCommand::Accept { handle: 7 }), None];
+        let events = run(k.clone(), startup(), script, |n, s| match n {
+            0 => sabm(s, 7, "DB0ABC"),
+            1 => {
+                s.sabm.clear();
+                s.paths.clear();
+            }
+            _ => {}
+        });
+        let gone =
+            HostmodeEvent::Disconnected { handle: 7, reason: Reason::LinkFailure, path: None };
+        assert_eq!(events.iter().filter(|e| **e == gone).count(), 1);
+        assert!(k.0.borrow().cmds.is_empty());
+
+        // still in the kernel's list, but without a frame
+        let k = FakeKernel::default();
+        let script = vec![None, None, Some(HostmodeCommand::Accept { handle: 7 })];
+        let events = run(k.clone(), startup(), script, |n, s| match n {
+            0 => sabm(s, 7, "DB0ABC"),
+            1 => s.paths.clear(),
+            _ => {}
+        });
+        assert_eq!(events.iter().filter(|e| **e == gone).count(), 1);
+        assert!(k.0.borrow().cmds.is_empty());
     }
 
     #[test]

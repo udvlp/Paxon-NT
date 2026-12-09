@@ -201,6 +201,54 @@ fn the_chevron_runs_the_items_that_do_not_fit() {
     assert!(!st.is_active());
 }
 
+/// A window with a menu bar that puts the items that do not fit behind a chevron.
+fn chevron_menu_form(w: i32, fonts: &Fonts) -> Control {
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, w, 300));
+    form.child(
+        "top",
+        Kind::Dock(vec![Toolbar {
+            name: "menu".into(),
+            menu_bar: true,
+            items: ["Datei", "Verbindung", "Bearbeiten", "Ansicht", "Extras", "Hilfe"]
+                .iter()
+                .map(|n| button(n, true))
+                .collect(),
+            ..Default::default()
+        }]),
+        Rect::new(0, 0, w, 25),
+        |_| {},
+    );
+    form.layout(fonts);
+    form
+}
+
+#[test]
+fn an_access_key_reaches_a_menu_behind_the_chevron() {
+    use widgets::input::{Key, Mods};
+    let fonts = fonts();
+    let form = chevron_menu_form(150, &fonts);
+    let m = Menus::new(&form, &fonts);
+    let menu = m.bar("menu").unwrap();
+    let l = menu.layout(&m.face);
+    assert!(l.hidden.contains(&5), "{:?}", l.hidden);
+    let mut st = MenuState::new();
+    let out = st.key_down(&m, Key::Char('h'), Mods { alt: true, ..Mods::default() });
+    assert!(out.handled && st.is_active());
+    // the chevron's menu below the chevron with the item selected, and the item's menu
+    assert!(st.bar_look("menu").chevron_open);
+    let rects = st.popup_rects();
+    assert_eq!(rects.len(), 2, "{rects:?}");
+    assert_eq!(rects[0].y, l.chevron.bottom() - 1);
+    let entry = l.hidden.iter().position(|&i| i == 5).unwrap();
+    assert_eq!(st.popup_selection()[0], Some(entry));
+    let e = st.entry_rect(&m, 0, entry).unwrap();
+    assert_eq!(rects[1].y, e.y);
+    // Enter runs the first entry of the item's menu
+    let out = st.key_down(&m, Key::Enter, Mods::default());
+    assert_eq!(out.events, vec![Event::Click("Hilfe_sub".into())]);
+    assert!(!st.is_active());
+}
+
 #[test]
 fn the_chevron_is_hot_under_the_mouse_and_a_second_click_closes_its_menu() {
     let fonts = fonts();

@@ -3,7 +3,7 @@
 //! language, help; the progress of a transfer in the status bar; the keys of a channel (text
 //! blocks, scrolling, Ctrl+H).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -17,6 +17,7 @@ use widgets::window::{Context, Flow, FormId};
 
 use i18n::tr;
 
+use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
@@ -44,6 +45,8 @@ pub(super) struct ChannelUi {
     /// The connection's send queue as the core last reported it: the file being sent (until
     /// it is done), then those waiting; `//read` files included.
     queue: Vec<String>,
+    /// How many files of `queue` are not being sent yet.
+    waiting: usize,
     /// The lines of mailbox lists marked in the console, until they are sent.
     pub(super) box_list: Option<super::boxlist::BoxList>,
 }
@@ -86,10 +89,14 @@ pub(super) struct Ui {
     pub(super) templates: Option<super::sendfile_dlg::TemplatesDialog>,
     /// The files or the text of a send wizard being signed with PGP.
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
+    /// Asks gpg for its version and the secret keys (another thread of a send wizard runs it).
+    pub(super) ask_gpg: fn() -> super::sendfile_dlg::PgpKeys,
     pub(super) stations: Option<super::stations::StationsDialog>,
     /// A message of the start for the user (from the station database), shown once the main
     /// window runs.
     report: Option<String>,
+    /// The warnings shown already ([`Ui::warn_once`]).
+    warned: BTreeSet<&'static str>,
     /// The message of a failed start.
     fatal: Option<String>,
     /// No language in the settings: the language dialog opens once the main window runs.
@@ -105,6 +112,25 @@ impl Ui {
     /// A message for the user, shown in a message box after the events (Event::Message).
     pub(super) fn report(&mut self, text: String) {
         self.report = Some(text);
+    }
+
+    /// Another message for the user, shown before the one that waits already.
+    pub(super) fn add_report(&mut self, text: String) {
+        self.report = Some(match self.report.take() {
+            Some(r) => format!("{text}\r\r{r}"),
+            None => text,
+        });
+    }
+
+    /// A warning for the user about something that may go wrong with every event (a file
+    /// that cannot be written): shown as [`Ui::add_report`] the first time `key` warns, not
+    /// again while the program runs. True if it will be shown.
+    pub(super) fn warn_once(&mut self, key: &'static str, text: String) -> bool {
+        let new = self.warned.insert(key);
+        if new {
+            self.add_report(text);
+        }
+        new
     }
 
     pub(super) fn with_ask_language(mut self, ask: bool) -> Ui {
@@ -126,8 +152,14 @@ impl Ui {
             send: BTreeMap::new(),
             templates: None,
             signing: None,
+            // tests do not start the gpg of the machine
+            #[cfg(not(test))]
+            ask_gpg: super::sendfile_dlg::PgpKeys::ask,
+            #[cfg(test)]
+            ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
             stations: None,
             report: None,
+            warned: BTreeSet::new(),
             fatal: None,
             ask_language: false,
         }
@@ -231,14 +263,26 @@ fn log_bytes(text: &str) -> Vec<u8> {
     transfer::to_ansi(&s)
 }
 
-/// The station database for the hints over the console text (set by `App::start`).
-pub(super) static HINT_DB: std::sync::OnceLock<std::sync::Arc<paxon::ext::Shared>> =
-    std::sync::OnceLock::new();
+thread_local! {
+    /// The station database for the hints over the console text. The consoles take a plain
+    /// function for the hint (`Buffer::text_hint`), which cannot carry the database; they ask
+    /// in the thread of the windows, where the program has put it ([`set_hint_db`]). One per
+    /// thread and not per process: every program (every test) has its own.
+    static HINT_DB: std::cell::RefCell<Option<std::sync::Arc<paxon::ext::Shared>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// From now on the hints over the console text in this thread look up `shared` (the program
+/// started last).
+pub(super) fn set_hint_db(shared: std::sync::Arc<paxon::ext::Shared>) {
+    HINT_DB.with(|db| *db.borrow_mut() = Some(shared));
+}
 
 /// The hint over console text: callsign and name of the station the word under the mouse
 /// names, if it is in the database.
 pub(super) fn text_hint(word: &str) -> Option<String> {
-    let db = HINT_DB.get()?.db();
+    let shared = HINT_DB.with(|db| db.borrow().clone())?;
+    let db = shared.db();
     db.lookup(word, true).map(|e| format!("{}\r{}", e.call, e.name))
 }
 
@@ -290,7 +334,7 @@ fn gutter_hint_at(
 pub const LANGUAGES: [(&str, &str); 3] = [("DE", "Deutsch"), ("EN", "English"), ("FR", "Français")];
 
 impl App {
-    /// The channel the actions are about (the active one).
+    /// Whether the channel has an established connection.
     fn connected(&self, channel: usize) -> bool {
         self.infos.get(channel).is_some_and(|i| i.status == ConnStatus::Connected)
     }
@@ -335,17 +379,38 @@ impl App {
     /// Paste and Delete on its input line, Copy there and on its console. For other controls
     /// the actions stay as they are.
     pub(super) fn update_edit_actions(&self, root: &mut Control, focused: &str) {
+        if let Some(s) = main_action::edit_states(self.focus_target(focused), false) {
+            main_action::apply_edit_states(root, &s);
+        }
+    }
+
+    /// What the control `focused` of the main window is to the edit actions.
+    fn focus_target(&self, focused: &str) -> FocusTarget {
         let no = self.active;
         let console =
             if no == 0 { super::MONITOR_VIEW.to_string() } else { super::console_name(no) };
-        let input = focused == input_name(no);
-        if !input && focused != console {
-            return;
+        if focused == input_name(no) {
+            FocusTarget::Input
+        } else if focused == console {
+            FocusTarget::Console
+        } else {
+            FocusTarget::Other
         }
-        for a in [main_win::CUT, main_win::PASTE, main_win::DELETE] {
-            ui::set_action_enabled(root, a, input);
+    }
+
+    /// What the actions of the active channel depend on.
+    fn channel_facts(&self) -> ChannelFacts {
+        let no = self.active;
+        let info = self.infos.get(no);
+        ChannelFacts {
+            channel: no,
+            connection: self.has_connection(no),
+            connection_echo: info.is_some_and(|i| i.local_echo),
+            pactor: info.is_some_and(|i| i.pactor),
+            default_echo: self.config.general.local_echo,
+            logging: self.ui.channels.get(no).is_some_and(|c| c.log.is_some()),
+            device_status: self.ui.device_status.is_some(),
         }
-        ui::set_action_enabled(root, main_win::COPY, true);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -391,19 +456,20 @@ impl App {
             self.toggle_device_status(forms, cx);
             return Some(Flow::Continue);
         }
-        let action = crate::action_of(cx.root(), name);
+        use MainAction as A;
+        let action = MainAction::of(cx.root(), name)?;
         let no = self.active;
-        match action.as_str() {
-            main_win::SEND => self.open_send(forms, cx, no),
-            main_win::SAVE => self.save(forms, cx, no),
-            main_win::STOP => {
+        match action {
+            A::Send => self.open_send(forms, cx, no),
+            A::Save => self.save(forms, cx, no),
+            A::Stop => {
                 // cancels the file running; the others stay queued
                 if no > 0 && self.ui.channels.get(no).is_some_and(|c| c.busy) {
                     self.core.send(Command::CancelTransfer { channel: no });
                 }
             }
-            main_win::PRINT => self.print(forms, cx, no),
-            main_win::CLEAR_CONSOLE => self.ask(
+            A::Print => self.print(forms, cx, no),
+            A::ClearConsole => self.ask(
                 forms,
                 cx,
                 tr!(i18n::main::CLEAR_CONSOLE_TITLE),
@@ -411,28 +477,26 @@ impl App {
                 &[Button::Yes, Button::No],
                 Pending::ClearConsole(no),
             ),
-            main_win::LOCAL_ECHO => {
+            A::LocalEcho => {
                 if let Some(info) = self.infos.get(no).filter(|_| self.has_connection(no)) {
                     self.core.send(Command::SetLocalEcho { channel: no, on: !info.local_echo });
                 }
             }
-            main_win::CHANGEOVER | main_win::BREAKIN => {
+            A::Changeover | A::Breakin => {
                 if self.infos.get(no).is_some_and(|i| i.pactor) && self.has_connection(no) {
-                    self.core.send(if action == main_win::CHANGEOVER {
+                    self.core.send(if action == A::Changeover {
                         Command::PactorChangeOver { channel: no }
                     } else {
                         Command::PactorBreakIn { channel: no }
                     });
                 }
             }
-            main_win::DEVICE_STATUS => self.toggle_device_status(forms, cx),
-            main_win::TOOLBAR_NO_TEXT
-            | main_win::TOOLBAR_TEXT_RIGHT
-            | main_win::TOOLBAR_TEXT_BOTTOM => {
+            A::DeviceStatus => self.toggle_device_status(forms, cx),
+            A::ToolbarNoText | A::ToolbarTextRight | A::ToolbarTextBottom => {
                 use config::ToolbarText as T;
-                let t = match action.as_str() {
-                    main_win::TOOLBAR_NO_TEXT => T::None,
-                    main_win::TOOLBAR_TEXT_RIGHT => T::Right,
+                let t = match action {
+                    A::ToolbarNoText => T::None,
+                    A::ToolbarTextRight => T::Right,
                     _ => T::Bottom,
                 };
                 self.config.display.toolbar_text = t;
@@ -441,9 +505,9 @@ impl App {
                 let fonts = cx.fonts();
                 cx.root().layout(fonts);
             }
-            main_win::LANGUAGE => self.open_languages(forms, cx),
-            main_win::STATIONS => self.open_stations(forms, cx),
-            main_win::REPAIR_DATABASE => self.ask(
+            A::Language => self.open_languages(forms, cx),
+            A::Stations => self.open_stations(forms, cx),
+            A::RepairDatabase => self.ask(
                 forms,
                 cx,
                 "Paxon",
@@ -451,20 +515,30 @@ impl App {
                 &[Button::Ok, Button::Cancel],
                 Pending::RepairDatabase,
             ),
-            main_win::HELP => {
+            A::Help => {
                 // the version as major.minor.release
                 let url = format!("{HELP_URL}{}", paxon::version::PRODUCT);
                 if let Err(e) = self.ui.host.open_url(&url) {
-                    eprintln!("{url}: {e}");
+                    paxon::log::error(format_args!("{url}: {e}"));
                 }
             }
-            main_win::HINT => self.show_channel_hint(cx),
+            A::Hint => self.show_channel_hint(cx),
             // the console's menu on a line of a mailbox list: no toggle, no next line
-            main_win::BOX_READ => self.box_read(cx, false, false),
-            main_win::BOX_ERASE => self.box_erase(cx, false, false),
-            main_win::BOX_UNCHECK => self.box_uncheck(cx, false),
-            main_win::BOX_RUN => self.box_run(cx),
-            _ => return None,
+            A::BoxRead => self.box_read(cx, false, false),
+            A::BoxErase => self.box_erase(cx, false, false),
+            A::BoxUncheck => self.box_uncheck(cx, false),
+            A::BoxRun => self.box_run(cx),
+            // those of app.rs
+            A::Settings
+            | A::Connect
+            | A::Disconnect
+            | A::Cut
+            | A::Copy
+            | A::Paste
+            | A::Delete
+            | A::SelectAll
+            | A::Info
+            | A::Exit => return None,
         }
         self.popup_console = None;
         if let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
@@ -606,7 +680,7 @@ impl App {
                 _ => self.box_console_key(cx, key, mods),
             };
         }
-        if key == Key::F(11) {
+        if key == Key::F(11) && mods == Mods::default() {
             // to the last mailbox list in the console
             self.box_find_last(cx);
             return Some(Flow::Handled);
@@ -658,9 +732,15 @@ impl App {
             // the log: what the channel's console shows, but not the messages of the program
             CoreEvent::Output { channel, text, kind } if *kind != paxcore::OutputKind::Info => {
                 if let Some(c) = self.ui.channels.get_mut(*channel)
-                    && let Some((_, f)) = c.log.as_mut()
+                    && let Some((path, f)) = c.log.as_mut()
+                    && let Err(e) = f.write_all(&log_bytes(text))
                 {
-                    let _ = f.write_all(&log_bytes(text));
+                    // (a full disk:) the file is closed and the user told, once
+                    let file = path.display().to_string();
+                    paxon::log::error(format_args!("{file}: {e}"));
+                    let text = tr!(i18n::channel::SAVE_WRITE_ERROR, file, e.to_string());
+                    c.log = None;
+                    self.ui.add_report(text);
                 }
             }
             CoreEvent::Transfer { channel, progress } => {
@@ -678,9 +758,10 @@ impl App {
                 }
                 self.update_send_dialogs(cx, channel);
             }
-            CoreEvent::SendQueue { channel, files } => {
+            CoreEvent::SendQueue { channel, files, waiting } => {
                 if let Some(c) = self.ui.channels.get_mut(*channel) {
                     c.queue = files.clone();
+                    c.waiting = *waiting;
                 }
                 self.update_send_dialogs(cx, *channel);
             }
@@ -690,6 +771,7 @@ impl App {
                     && let Some(c) = self.ui.channels.get_mut(channel)
                 {
                     c.queue.clear();
+                    c.waiting = 0;
                     c.busy = false;
                     c.progress = None;
                 }
@@ -745,39 +827,28 @@ impl App {
             l.set_caption(&percent_text(percent));
         }
         // the actions of the channel
-        for a in [main_win::DISCONNECT, main_win::SEND, main_win::STOP] {
-            ui::set_action_enabled(root, a, no != 0);
-        }
         super::images::stop_image(root, busy);
-        ui::set_action_checked(root, main_win::SAVE, c.is_some_and(|c| c.log.is_some()));
-        let conn = self.has_connection(no);
-        let info = self.infos.get(no);
-        ui::set_action_enabled(root, main_win::LOCAL_ECHO, conn);
-        let echo =
-            if conn { info.is_some_and(|i| i.local_echo) } else { self.config.general.local_echo };
-        ui::set_action_checked(root, main_win::LOCAL_ECHO, echo);
-        let pactor = conn && info.is_some_and(|i| i.pactor);
-        ui::set_action_enabled(root, main_win::CHANGEOVER, pactor);
-        ui::set_action_enabled(root, main_win::BREAKIN, pactor);
-        ui::set_action_enabled(root, main_win::PACTOR_MENU, pactor);
-        ui::set_action_checked(root, main_win::DEVICE_STATUS, self.ui.device_status.is_some());
+        let states = main_action::action_states(&self.channel_facts());
+        main_action::apply_action_states(root, &states);
     }
 
     // ---------------------------------------------------------------------------------------
     // Sending
 
     /// Puts `jobs` into the send queue of the channel's connection; the core starts them one
-    /// after the other.
-    pub(super) fn send_jobs(&mut self, channel: usize, jobs: Vec<SendJob>) {
+    /// after the other. False: the channel is not connected (any more), nothing is queued.
+    #[must_use]
+    pub(super) fn send_jobs(&mut self, channel: usize, jobs: Vec<SendJob>) -> bool {
         if !self.connected(channel) {
-            return;
+            return false;
         }
-        let Some(info) = self.infos.get(channel).cloned() else { return };
+        let Some(info) = self.infos.get(channel).cloned() else { return false };
         let info = paxon::sendfile::connection_info(&info);
         for job in jobs {
             let protocol = paxon::sendfile::protocol(self.shared.clone(), job, &info);
             self.core.send(Command::StartProtocol { channel, protocol });
         }
+        true
     }
 
     /// The send queue of a channel's connection as the send wizard lists it: the file being
@@ -785,6 +856,18 @@ impl App {
     /// `//read` files included; never a file being received.
     pub(super) fn queue_names(&self, channel: usize) -> Vec<String> {
         self.ui.channels.get(channel).map(|c| c.queue.clone()).unwrap_or_default()
+    }
+
+    /// How many files of the channel's send queue wait: all but the one being sent.
+    pub(super) fn queue_waiting(&self, channel: usize) -> usize {
+        self.ui.channels.get(channel).map_or(0, |c| c.waiting)
+    }
+
+    /// "Alle löschen" of the send queue: the files waiting leave it, the one being sent stays.
+    pub(super) fn remove_waiting_files(&mut self, channel: usize) {
+        if self.queue_waiting(channel) > 0 {
+            self.core.send(Command::RemoveWaitingFiles { channel });
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -939,7 +1022,8 @@ impl App {
             })
             .collect();
         if let Err(e) = self.ui.host.print("Paxon", &lines) {
-            self.ask(forms, cx, "Drucken", &e.to_string(), &[Button::Ok], Pending::Info);
+            let title = tr!(i18n::main::PRINT_TITLE);
+            self.ask(forms, cx, title, &e.to_string(), &[Button::Ok], Pending::Info);
         }
     }
 
@@ -1000,7 +1084,6 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Windows of the View and Extras menus
 
-    /// Shows or closes the device status.
     /// F11 in the send wizard, as the channel takes it while its console does not have the
     /// focus (the wizard has it): to the last mailbox list in the console; the main window
     /// comes to the front with the focus on the console.
@@ -1012,6 +1095,7 @@ impl App {
         cx.bring_to_front(main);
     }
 
+    /// Shows or closes the device status.
     fn toggle_device_status(&mut self, forms: &Forms, cx: &mut Context) {
         if let Some(id) = self.ui.device_status {
             cx.close(id, DialogResult::Cancel);

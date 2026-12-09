@@ -8,6 +8,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        # The signing action gets the signing secrets: its updates come as a pull request of
+        # their own, to be read before merging.
+        exclude-patterns: ["TIANLI0/*"]
 
   - package-ecosystem: cargo
     directory: /

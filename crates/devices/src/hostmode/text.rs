@@ -48,10 +48,15 @@ pub fn tnc_status(text: &str) -> Option<[u32; 6]> {
         } else {
             // not a status line: no half-read values
             let d = c.to_digit(10)?;
-            st[k] = st[k].wrapping_mul(10).wrapping_add(d);
+            st[k] = st[k].saturating_mul(10).saturating_add(d);
         }
     }
     Some(st)
+}
+
+/// Frames of a link the TNC still holds: to send and unacknowledged (of [`tnc_status`]).
+pub fn tnc_frames(st: &[u32; 6]) -> u32 {
+    st[2].saturating_add(st[3])
 }
 
 /// The link status messages of code 3.
@@ -209,8 +214,9 @@ fn delete(h: &mut Vec<char>, index: usize, count: usize) {
     h.drain(index - 1..end);
 }
 
+/// The value of a digit; 0 for anything else.
 fn digit(c: char) -> u8 {
-    (c as u32 as u8).wrapping_sub(b'0')
+    c.to_digit(10).unwrap_or(0) as u8
 }
 
 /// Reads a monitor header ("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-") into `f`; false
@@ -329,6 +335,23 @@ mod tests {
         assert_eq!(tnc_status("0 0"), Some([0, 0, 0, 0, 0, 0]));
         assert_eq!(tnc_status("INVALID CHANNEL"), None);
         assert_eq!(tnc_status("1 2 3 4 5 6 7"), Some([1, 2, 3, 4, 5, 6]));
+    }
+
+    #[test]
+    fn status_line_with_huge_numbers() {
+        let st = tnc_status("0 0 4294967295 1 0 99999999999").unwrap();
+        assert_eq!(st, [0, 0, u32::MAX, 1, 0, u32::MAX]);
+        assert_eq!(tnc_frames(&st), u32::MAX);
+        assert_eq!(tnc_frames(&[0, 0, 2, 3, 0, 0]), 5);
+    }
+
+    #[test]
+    fn monitor_header_without_sequence_numbers() {
+        let mut f = MonitorFrame::default();
+        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl RRx-", &mut f));
+        assert_eq!((f.kind, f.rx_seq), (FrameType::Rr, 0));
+        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl Iäö^ pid F0", &mut f));
+        assert_eq!((f.kind, f.rx_seq, f.tx_seq), (FrameType::I, 0, 0));
     }
 
     #[test]

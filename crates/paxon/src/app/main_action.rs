@@ -1,0 +1,408 @@
+//! The actions of the main window (its menus, toolbar and console menus) as a type, and
+//! which of them are enabled and checked as functions of the state they depend on, apart from
+//! the form that shows it.
+
+use paxon::forms::main::id as main_win;
+use widgets::Control;
+
+use super::ui;
+
+/// What a menu or toolbar item of the main window does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum MainAction {
+    Send,
+    Save,
+    Stop,
+    Print,
+    Exit,
+    Connect,
+    Disconnect,
+    LocalEcho,
+    Changeover,
+    Breakin,
+    Cut,
+    Copy,
+    Paste,
+    Delete,
+    SelectAll,
+    ClearConsole,
+    DeviceStatus,
+    ToolbarNoText,
+    ToolbarTextRight,
+    ToolbarTextBottom,
+    Settings,
+    Language,
+    Stations,
+    RepairDatabase,
+    Help,
+    Info,
+    /// The hint of the channel (the menu of a channel button).
+    Hint,
+    BoxRead,
+    BoxErase,
+    BoxUncheck,
+    BoxRun,
+}
+
+impl MainAction {
+    pub(crate) const ALL: [MainAction; 31] = [
+        MainAction::Send,
+        MainAction::Save,
+        MainAction::Stop,
+        MainAction::Print,
+        MainAction::Exit,
+        MainAction::Connect,
+        MainAction::Disconnect,
+        MainAction::LocalEcho,
+        MainAction::Changeover,
+        MainAction::Breakin,
+        MainAction::Cut,
+        MainAction::Copy,
+        MainAction::Paste,
+        MainAction::Delete,
+        MainAction::SelectAll,
+        MainAction::ClearConsole,
+        MainAction::DeviceStatus,
+        MainAction::ToolbarNoText,
+        MainAction::ToolbarTextRight,
+        MainAction::ToolbarTextBottom,
+        MainAction::Settings,
+        MainAction::Language,
+        MainAction::Stations,
+        MainAction::RepairDatabase,
+        MainAction::Help,
+        MainAction::Info,
+        MainAction::Hint,
+        MainAction::BoxRead,
+        MainAction::BoxErase,
+        MainAction::BoxUncheck,
+        MainAction::BoxRun,
+    ];
+
+    /// The name of the action in the form (`Action` of its items, or the name of an item
+    /// without one).
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            MainAction::Send => main_win::SEND,
+            MainAction::Save => main_win::SAVE,
+            MainAction::Stop => main_win::STOP,
+            MainAction::Print => main_win::PRINT,
+            MainAction::Exit => main_win::EXIT,
+            MainAction::Connect => main_win::CONNECT,
+            MainAction::Disconnect => main_win::DISCONNECT,
+            MainAction::LocalEcho => main_win::LOCAL_ECHO,
+            MainAction::Changeover => main_win::CHANGEOVER,
+            MainAction::Breakin => main_win::BREAKIN,
+            MainAction::Cut => main_win::CUT,
+            MainAction::Copy => main_win::COPY,
+            MainAction::Paste => main_win::PASTE,
+            MainAction::Delete => main_win::DELETE,
+            MainAction::SelectAll => main_win::SELECT_ALL,
+            MainAction::ClearConsole => main_win::CLEAR_CONSOLE,
+            MainAction::DeviceStatus => main_win::DEVICE_STATUS,
+            MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
+            MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
+            MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
+            MainAction::Settings => main_win::SETTINGS,
+            MainAction::Language => main_win::LANGUAGE,
+            MainAction::Stations => main_win::STATIONS,
+            MainAction::RepairDatabase => main_win::REPAIR_DATABASE,
+            MainAction::Help => main_win::HELP,
+            MainAction::Info => main_win::INFO,
+            MainAction::Hint => main_win::HINT,
+            MainAction::BoxRead => main_win::BOX_READ,
+            MainAction::BoxErase => main_win::BOX_ERASE,
+            MainAction::BoxUncheck => main_win::BOX_UNCHECK,
+            MainAction::BoxRun => main_win::BOX_RUN,
+        }
+    }
+
+    /// The action of this name.
+    pub(crate) fn from_name(name: &str) -> Option<MainAction> {
+        MainAction::ALL.into_iter().find(|a| a.name() == name)
+    }
+
+    /// What a click on the menu or toolbar item `item` of the main window `root` runs: the
+    /// `Action` of the item, else the action named as the item; None for anything else that
+    /// is clicked there.
+    pub(crate) fn of(root: &Control, item: &str) -> Option<MainAction> {
+        MainAction::from_name(&crate::action_of(root, item))
+    }
+
+    /// The command of the edit menu this action gives to an input line or a console.
+    pub(crate) fn edit_command(self) -> Option<widgets::edit::MenuCommand> {
+        use widgets::edit::MenuCommand as M;
+        Some(match self {
+            MainAction::Cut => M::Cut,
+            MainAction::Copy => M::Copy,
+            MainAction::Paste => M::Paste,
+            MainAction::Delete => M::Delete,
+            MainAction::SelectAll => M::SelectAll,
+            _ => return None,
+        })
+    }
+}
+
+/// What the actions of the active channel depend on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ChannelFacts {
+    /// The active channel; 0 is the monitor.
+    pub channel: usize,
+    /// The channel has a connection (from the connect until the link is gone).
+    pub connection: bool,
+    /// Local echo of that connection.
+    pub connection_echo: bool,
+    /// The connection runs over PACTOR.
+    pub pactor: bool,
+    /// Local echo as set for new connections.
+    pub default_echo: bool,
+    /// The channel is written to a file ("Mitschreiben").
+    pub logging: bool,
+    /// The device status window is open.
+    pub device_status: bool,
+}
+
+/// The state of the actions that follow the active channel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ActionStates {
+    /// Disconnect, Send and Stop: on a channel, not on the monitor.
+    pub channel_enabled: bool,
+    pub save_checked: bool,
+    pub local_echo_enabled: bool,
+    pub local_echo_checked: bool,
+    /// Changeover, break-in and their menu.
+    pub pactor_enabled: bool,
+    pub device_status_checked: bool,
+}
+
+/// The state of the actions for the active channel.
+pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
+    ActionStates {
+        channel_enabled: f.channel != 0,
+        save_checked: f.logging,
+        local_echo_enabled: f.connection,
+        // without a connection the check mark shows what the next one starts with
+        local_echo_checked: if f.connection { f.connection_echo } else { f.default_echo },
+        pactor_enabled: f.connection && f.pactor,
+        device_status_checked: f.device_status,
+    }
+}
+
+/// Sets the actions of the main window `root` and the items that run them.
+pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
+    use MainAction as A;
+    for a in [A::Disconnect, A::Send, A::Stop] {
+        ui::set_action_enabled(root, a.name(), s.channel_enabled);
+    }
+    ui::set_action_checked(root, A::Save.name(), s.save_checked);
+    ui::set_action_enabled(root, A::LocalEcho.name(), s.local_echo_enabled);
+    ui::set_action_checked(root, A::LocalEcho.name(), s.local_echo_checked);
+    ui::set_action_enabled(root, A::Changeover.name(), s.pactor_enabled);
+    ui::set_action_enabled(root, A::Breakin.name(), s.pactor_enabled);
+    ui::set_action_enabled(root, main_win::PACTOR_MENU, s.pactor_enabled);
+    ui::set_action_checked(root, A::DeviceStatus.name(), s.device_status_checked);
+}
+
+/// Where the focus of the main window went, as far as the edit actions care.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FocusTarget {
+    /// The input line of the active channel.
+    Input,
+    /// The console of the active channel (the monitor's on channel 0).
+    Console,
+    /// Any other control.
+    Other,
+}
+
+/// Cut, Copy, Paste and Delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EditStates {
+    pub cut: bool,
+    pub copy: bool,
+    pub paste: bool,
+    pub delete: bool,
+}
+
+/// The edit actions after the focus went to `focus`: all of them on the input line, Copy
+/// only on the console; None: they stay as they are. With `edit_stale` no control has told
+/// its state – a connection was set up or ended on the active channel, Delphi's
+/// `UpdateActions(nil)` – and all are disabled until the focus moves again.
+pub(crate) fn edit_states(focus: FocusTarget, edit_stale: bool) -> Option<EditStates> {
+    if edit_stale {
+        return Some(EditStates { cut: false, copy: false, paste: false, delete: false });
+    }
+    let input = match focus {
+        FocusTarget::Input => true,
+        FocusTarget::Console => false,
+        FocusTarget::Other => return None,
+    };
+    Some(EditStates { cut: input, copy: true, paste: input, delete: input })
+}
+
+/// Sets the edit actions of the main window `root` and the items that run them.
+pub(crate) fn apply_edit_states(root: &mut Control, s: &EditStates) {
+    use MainAction as A;
+    for (a, on) in [(A::Cut, s.cut), (A::Copy, s.copy), (A::Paste, s.paste), (A::Delete, s.delete)]
+    {
+        ui::set_action_enabled(root, a.name(), on);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_action_has_its_own_name() {
+        let names: std::collections::BTreeSet<&str> =
+            MainAction::ALL.iter().map(|a| a.name()).collect();
+        assert_eq!(names.len(), MainAction::ALL.len());
+        for a in MainAction::ALL {
+            assert_eq!(MainAction::from_name(a.name()), Some(a));
+        }
+        assert_eq!(MainAction::from_name(""), None);
+        assert_eq!(MainAction::from_name(main_win::PACTOR_MENU), None);
+        assert_eq!(MainAction::from_name(&main_win::SEND.to_uppercase()), None);
+    }
+
+    /// Every action is in the main window, as an item's action or an item's name, and an
+    /// item is found by its own name as well as by its action.
+    #[test]
+    fn the_actions_are_those_of_the_main_window() {
+        let fonts = crate::resources::fonts();
+        let forms = crate::Forms { lang: i18n::Language::German };
+        let form = forms.load(main_win::FORM, &fonts).unwrap();
+        for a in MainAction::ALL {
+            // (an action without an item has its shortcut only)
+            let item = form.item_of_action(a.name());
+            assert!(item.is_some() || form.action(a.name()).is_some(), "{a:?} is not in the form");
+            if let Some(item) = item {
+                assert_eq!(MainAction::of(&form, &item.name), Some(a), "{}", item.name);
+            }
+        }
+        // every action of the window is one of these, but for those the program does not
+        // run (yet)
+        let unused: Vec<&str> = form
+            .window()
+            .unwrap()
+            .actions
+            .iter()
+            .map(|a| a.name.as_str())
+            .filter(|n| MainAction::from_name(n).is_none())
+            .collect();
+        assert_eq!(
+            unused,
+            [
+                main_win::SHOW_DOS_UMLAUTS,
+                main_win::SEND_DOS_UMLAUTS,
+                main_win::MACROS,
+                main_win::ADD_STATIONS
+            ]
+        );
+        // every item that runs an action runs one of these
+        let unknown = std::cell::RefCell::new(Vec::new());
+        form.find_item_by(&|i| {
+            if let Some(action) = &i.action
+                && MainAction::from_name(action).is_none()
+            {
+                unknown.borrow_mut().push(action.clone());
+            }
+            false
+        });
+        assert_eq!(unknown.into_inner(), Vec::<String>::new());
+        assert_eq!(MainAction::of(&form, main_win::PACTOR_MENU), None);
+        assert_eq!(MainAction::of(&form, main_win::STATUS_BAR), None);
+    }
+
+    #[test]
+    fn action_states_follow_the_channel() {
+        let facts = |channel, connection, connection_echo, pactor, default_echo| ChannelFacts {
+            channel,
+            connection,
+            connection_echo,
+            pactor,
+            default_echo,
+            ..ChannelFacts::default()
+        };
+        // (facts, channel, echo enabled, echo checked, pactor)
+        let table = [
+            // the monitor: nothing to disconnect, send or stop
+            (facts(0, false, false, false, false), false, false, false, false),
+            (facts(0, false, false, false, true), false, false, true, false),
+            // a channel without connection: the echo of the settings, shown but disabled
+            (facts(1, false, false, false, true), true, false, true, false),
+            (facts(1, false, true, true, false), true, false, false, false),
+            // connected: the echo of the connection
+            (facts(1, true, true, false, false), true, true, true, false),
+            (facts(1, true, false, false, true), true, true, false, false),
+            // PACTOR counts on a connection only
+            (facts(2, true, false, true, false), true, true, false, true),
+            (facts(2, false, false, true, false), true, false, false, false),
+        ];
+        for (f, channel, echo_enabled, echo_checked, pactor) in table {
+            let s = action_states(&f);
+            assert_eq!(
+                (s.channel_enabled, s.local_echo_enabled, s.local_echo_checked, s.pactor_enabled),
+                (channel, echo_enabled, echo_checked, pactor),
+                "{f:?}"
+            );
+            assert!(!s.save_checked && !s.device_status_checked);
+        }
+        let s = action_states(&ChannelFacts { logging: true, ..ChannelFacts::default() });
+        assert!(s.save_checked && !s.device_status_checked);
+        let s = action_states(&ChannelFacts { device_status: true, ..ChannelFacts::default() });
+        assert!(!s.save_checked && s.device_status_checked);
+    }
+
+    #[test]
+    fn edit_states_follow_the_focus() {
+        let all = |on| EditStates { cut: on, copy: on, paste: on, delete: on };
+        assert_eq!(edit_states(FocusTarget::Input, false), Some(all(true)));
+        assert_eq!(
+            edit_states(FocusTarget::Console, false),
+            Some(EditStates { copy: true, ..all(false) })
+        );
+        // another control leaves them as they are
+        assert_eq!(edit_states(FocusTarget::Other, false), None);
+        // no control has told: all off, wherever the focus is
+        for f in [FocusTarget::Input, FocusTarget::Console, FocusTarget::Other] {
+            assert_eq!(edit_states(f, true), Some(all(false)));
+        }
+    }
+
+    #[test]
+    fn the_states_reach_the_items() {
+        let fonts = crate::resources::fonts();
+        let forms = crate::Forms { lang: i18n::Language::German };
+        let mut form = forms.load(main_win::FORM, &fonts).unwrap();
+        let enabled = |f: &Control, a: MainAction| f.item_of_action(a.name()).unwrap().enabled;
+        let checked = |f: &Control, a: MainAction| f.item_of_action(a.name()).unwrap().checked;
+        let on = ActionStates {
+            channel_enabled: true,
+            save_checked: true,
+            local_echo_enabled: true,
+            local_echo_checked: true,
+            pactor_enabled: true,
+            device_status_checked: true,
+        };
+        for s in [on, ActionStates::default()] {
+            apply_action_states(&mut form, &s);
+            for a in [MainAction::Disconnect, MainAction::Send, MainAction::Stop] {
+                assert_eq!(enabled(&form, a), s.channel_enabled, "{a:?}");
+            }
+            assert_eq!(checked(&form, MainAction::Save), s.save_checked);
+            assert_eq!(enabled(&form, MainAction::LocalEcho), s.local_echo_enabled);
+            assert_eq!(checked(&form, MainAction::LocalEcho), s.local_echo_checked);
+            assert_eq!(enabled(&form, MainAction::Changeover), s.pactor_enabled);
+            assert_eq!(enabled(&form, MainAction::Breakin), s.pactor_enabled);
+            assert_eq!(form.find_item(main_win::PACTOR_MENU).unwrap().enabled, s.pactor_enabled);
+            assert_eq!(checked(&form, MainAction::DeviceStatus), s.device_status_checked);
+        }
+        apply_edit_states(
+            &mut form,
+            &EditStates { cut: false, copy: true, paste: false, delete: true },
+        );
+        assert!(!enabled(&form, MainAction::Cut) && enabled(&form, MainAction::Copy));
+        assert!(!enabled(&form, MainAction::Paste) && enabled(&form, MainAction::Delete));
+    }
+}

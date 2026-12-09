@@ -18,7 +18,7 @@ pub const MAX_FILE_COUNT: usize = 1000;
 pub struct FileEntry {
     pub name: String,
     pub is_dir: bool,
-    /// Symbolic link, junction or other reparse point: never listed or followed.
+    /// Symbolic link or junction: never listed or followed.
     pub is_link: bool,
     pub size: u64,
     /// Last change in local time.
@@ -167,8 +167,12 @@ pub fn find_remote_files(
         files = entries
             .into_iter()
             .filter(|e| !e.is_link && wildcard_match(&wildcard, &e.name))
-            .take(MAX_FILE_COUNT)
             .collect();
+        // By name without regard to case, as Delphi since build 3035; the order of the file
+        // system is arbitrary outside Windows. Sorted before the limit so that the result
+        // does not depend on that order either.
+        files.sort_by_cached_key(|e| (e.name.to_lowercase(), e.name.clone()));
+        files.truncate(MAX_FILE_COUNT);
     }
     Ok(Found { folder, wildcard, files })
 }
@@ -195,15 +199,10 @@ impl DirFs {
     }
 }
 
+/// Symbolic links and, on Windows, junctions (both are name surrogates, for which std reports a
+/// symlink). Other reparse points are no links: the folders and placeholder files of a cloud
+/// drive (OneDrive) carry one, and the remote folder may well be inside such a drive.
 fn is_link_meta(m: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
     m.file_type().is_symlink()
 }
 
@@ -364,6 +363,17 @@ mod tests {
     }
 
     #[test]
+    fn found_files_are_sorted_by_name_without_case() {
+        let mut fs = MemFs::default();
+        for name in ["c.txt", "B.txt", "a.txt", "Zeta", "alpha"] {
+            fs.add(name, false, 1);
+        }
+        let f = find_remote_files(&fs, &[], "").unwrap();
+        let names: Vec<&str> = f.files.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.txt", "alpha", "B.txt", "c.txt", "Zeta"]);
+    }
+
+    #[test]
     fn find_skips_links_and_outside() {
         let mut fs = MemFs::default();
         fs.add("a.txt", false, 10);
@@ -399,5 +409,62 @@ mod tests {
         assert!(!fs.delete(&v(&["sub"])));
         assert!(fs.delete(&v(&["sub", "x.txt"])));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A link to a folder inside `root`: a symbolic link, on Windows a junction (which needs
+    /// no privilege). False if the system cannot make one.
+    fn make_dir_link(target: &Path, link: &Path) -> bool {
+        #[cfg(windows)]
+        {
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(not(any(windows, unix)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
+
+    /// TR-8: only links count as links (a junction does, a plain folder or file does not);
+    /// they are neither listed by `find_remote_files` nor followed.
+    #[test]
+    fn dir_fs_links_on_disk() {
+        let base = std::env::temp_dir().join(format!("paxon-remote-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("root");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside").join("secret.txt"), b"x").unwrap();
+        std::fs::write(root.join("a.txt"), b"hello").unwrap();
+        let fs = DirFs::new(&root);
+        assert!(!fs.is_link(&v(&["sub"])));
+        assert!(!fs.is_link(&v(&["a.txt"])));
+        if make_dir_link(&base.join("outside"), &root.join("jump")) {
+            assert!(fs.is_link(&v(&["jump"])));
+            let list = fs.list(&[]).unwrap();
+            assert!(list.iter().any(|e| e.name == "jump" && e.is_link));
+            assert!(list.iter().any(|e| e.name == "sub" && !e.is_link));
+            let found = find_remote_files(&fs, &[], "").unwrap();
+            let mut names: Vec<&str> = found.files.iter().map(|e| e.name.as_str()).collect();
+            names.sort();
+            assert_eq!(names, ["a.txt", "sub"]);
+            assert!(find_remote_files(&fs, &[], "jump/*").is_err());
+            // removes the link, not what it points to
+            let _ = std::fs::remove_dir(root.join("jump"));
+            let _ = std::fs::remove_file(root.join("jump"));
+        }
+        assert!(base.join("outside").join("secret.txt").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

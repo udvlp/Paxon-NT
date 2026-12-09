@@ -61,17 +61,49 @@ pub fn listen(settings: &Path, asked: Arc<AtomicBool>, wake: impl Fn() + Send + 
     std::thread::Builder::new()
         .name("instance".into())
         .spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                let mut got = Vec::new();
-                let _ = (&mut stream).take(ACTIVATE.len() as u64).read_to_end(&mut got);
-                if got == ACTIVATE {
-                    asked.store(true, Ordering::SeqCst);
-                    wake();
-                }
-            }
+            let streams = listener.incoming().map(|s| {
+                s.inspect(|s| {
+                    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+                })
+            });
+            serve(streams, ACCEPT_PAUSE, || {
+                asked.store(true, Ordering::SeqCst);
+                wake();
+            });
         })
         .is_ok()
+}
+
+/// The pause after a failed `accept`: an error that stays (no file descriptors left) must
+/// not keep a processor busy.
+#[cfg_attr(windows, allow(dead_code))]
+const ACCEPT_PAUSE: Duration = Duration::from_secs(1);
+
+/// Reads the requests of `streams` and calls `activate` for each that asks for the window;
+/// a stream that could not be accepted is followed by `pause`.
+fn serve<S: Read>(
+    streams: impl Iterator<Item = std::io::Result<S>>,
+    pause: Duration,
+    mut activate: impl FnMut(),
+) {
+    for stream in streams {
+        let Ok(mut stream) = stream else {
+            std::thread::sleep(pause);
+            continue;
+        };
+        let mut got = Vec::new();
+        let _ = (&mut stream).take(ACTIVATE.len() as u64).read_to_end(&mut got);
+        if got == ACTIVATE {
+            activate();
+        }
+    }
+}
+
+/// The end of the first start (other systems than Windows): `paxon.port` goes, so that a
+/// later start does not ask a port nobody listens on (or another program has got).
+#[cfg_attr(windows, allow(dead_code))]
+pub fn stop_listening(settings: &Path) {
+    let _ = std::fs::remove_file(port_file(settings));
 }
 
 /// A second start (other systems than Windows): asks the running program for its window.
@@ -186,5 +218,23 @@ mod tests {
         drop(s);
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
         assert!(!asked.load(Ordering::SeqCst));
+        // at the end the port file goes: nobody is asked on a port that is not ours any more
+        stop_listening(&settings);
+        assert!(!port_file(&settings).exists());
+        assert!(!ask_running(&settings));
+    }
+
+    /// A failing `accept` is waited out, it does not spin; the requests after it still count.
+    #[test]
+    fn failed_accepts_pause_the_listener() {
+        let failed = || Err(std::io::Error::other("too many open files"));
+        let streams: Vec<std::io::Result<&[u8]>> =
+            vec![failed(), failed(), failed(), Ok(ACTIVATE), Ok(b"hallo\n"), Ok(ACTIVATE)];
+        let pause = Duration::from_millis(30);
+        let started = std::time::Instant::now();
+        let mut activated = 0;
+        serve(streams.into_iter(), pause, || activated += 1);
+        assert_eq!(activated, 2);
+        assert!(started.elapsed() >= pause * 3, "{:?}", started.elapsed());
     }
 }

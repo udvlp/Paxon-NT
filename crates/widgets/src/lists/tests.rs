@@ -32,9 +32,7 @@ fn listbox_with(items: &[&str], index: i64, f: impl FnOnce(&mut ListBox)) -> Lis
     let mut lb =
         ListBox { items: items.iter().map(|s| s.to_string()).collect(), ..ListBox::default() };
     f(&mut lb);
-    if lb.sorted {
-        lb.items.sort_by_key(|s| s.to_lowercase());
-    }
+    sort_items(&mut lb);
     lb.selected = usize::try_from(index).ok();
     lb
 }
@@ -392,6 +390,122 @@ fn owner_drawn_listbox() {
     );
     assert_eq!(b.get(3, 2 + 16), Some(Rgb::hex(0xFF0000)));
     assert_eq!(b.get(7, 2 + 16), Some(color::HIGHLIGHT));
+}
+
+#[test]
+fn add_item_to_a_sorted_list_keeps_the_selected_item() {
+    let mut obj = listbox_with(&["b", "d"], 1, |l| l.sorted = true);
+    // before the selected item: it moves down
+    assert_eq!(add_item(&mut obj, "a"), 0);
+    assert_eq!((selected(&obj), list_items(&obj)[2].as_str()), (Some(2), "d"));
+    // after it: it stays
+    assert_eq!(add_item(&mut obj, "e"), 3);
+    assert_eq!(selected(&obj), Some(2));
+    // an equal one goes behind it
+    assert_eq!(add_item(&mut obj, "D"), 3);
+    assert_eq!(selected(&obj), Some(2));
+    assert_eq!(add_item(&mut obj, "c"), 2);
+    assert_eq!((selected(&obj), list_items(&obj)[3].as_str()), (Some(3), "d"));
+    // an unsorted list appends
+    let mut obj = listbox(&["b", "d"], 1);
+    assert_eq!(add_item(&mut obj, "a"), 2);
+    assert_eq!(selected(&obj), Some(1));
+    // a combo box as well
+    let mut cb = ComboBox { sorted: true, ..ComboBox::default() };
+    add_item(&mut cb, "m");
+    cb.selected = Some(0);
+    add_item(&mut cb, "a");
+    assert_eq!((selected(&cb), list_items(&cb)[1].as_str()), (Some(1), "m"));
+}
+
+#[test]
+fn focus_rectangle_inverts_every_pixel_at_scale_2() {
+    // a background of two colours within each logical pixel
+    let mut b = Bitmap::with_scale(6, 4, Rgb::hex(0x102030), 2);
+    for px in (1..12).step_by(2) {
+        b.fill_rect_px(Rect::new(px, 0, 1, 8), Rgb::hex(0xF0E0D0));
+    }
+    let before = b.clone();
+    focus_rect(&mut b, Rect::new(0, 0, 6, 4));
+    // the dots (every other logical pixel of the frame) are the inverse of what was there
+    for (px, py) in [(0, 0), (1, 0), (0, 1), (1, 1), (4, 0), (5, 1), (0, 6), (1, 7)] {
+        let was = before.get_px(px, py).unwrap();
+        assert_eq!(b.get_px(px, py), Some(Rgb(was.0 ^ 0xFF_FFFF)), "{px},{py}");
+    }
+    // between the dots and inside nothing changed
+    for (px, py) in [(2, 0), (3, 1), (2, 2), (5, 4)] {
+        assert_eq!(b.get_px(px, py), before.get_px(px, py), "{px},{py}");
+    }
+}
+
+#[test]
+fn combo_wheel_adds_up_small_steps() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let mut obj = combo(ComboStyle::DropDownList, 12, 3);
+    let (mut ui, mut st) = (Ui::default(), ListState::default());
+    // a touchpad gives a line at a time: three make a notch
+    assert!(!combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -1).changed);
+    assert!(!combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -1).changed);
+    assert_eq!(selected(&obj), Some(3));
+    assert!(combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -1).changed);
+    assert_eq!(selected(&obj), Some(4));
+    // more than a notch keeps its rest
+    assert!(combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -4).changed);
+    assert_eq!(selected(&obj), Some(5));
+    assert!(combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -2).changed);
+    assert_eq!(selected(&obj), Some(6));
+    // the other way starts anew
+    combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -2);
+    assert!(!combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, 2).changed);
+    assert!(combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, 1).changed);
+    assert_eq!(selected(&obj), Some(5));
+    // whole notches as before
+    assert!(combo_wheel(&mut obj, &mut ui, &mut st, &face, 2).changed);
+    assert_eq!(selected(&obj), Some(3));
+    // the open list scrolls line by line
+    combo_mouse_down(&mut obj, &mut ui, &mut st, MouseButton::Left);
+    assert!(ui.dropped);
+    let top = st.drop_top;
+    assert!(combo_wheel_lines(&mut obj, &mut ui, &mut st, &face, -1).repaint);
+    assert_eq!(st.drop_top, top + 1);
+}
+
+#[test]
+fn listview_hit_test_follows_the_painted_rows_after_they_were_replaced() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let obj = listview(|_| {});
+    let r = Rect::new(0, 0, 200, 120);
+    // scrolled to the end of 30 rows, then the program replaces them by 8 (5 fit)
+    let (mut ui, mut st) = (Ui::default(), with_rows(30));
+    listview_key_down(&obj, &mut ui, &mut st, r, &face, Key::End, NONE);
+    assert!(ui.top > 20);
+    st.rows = rows(8);
+    let rep = Report::new(&obj, r, &face, &st);
+    let shown = rep.page();
+    assert!(shown < 8);
+    let first = 8 - shown;
+    let stale = ui.top;
+    // painting shows the rows from `first`; the label under the mouse is the one painted
+    let (x, y) = (rep.rows.x + rep.caption_x() + 2, rep.rows.y + rep.rh + 3);
+    assert_eq!(listview_label_at(&obj, &ui, &st, r, &face, x, y), Some(first + 1));
+    assert_eq!(ui.top, stale);
+    // the wheel moves from what is shown: a line up at once
+    let mut wheel = ui.clone();
+    assert!(listview_wheel(&obj, &mut wheel, &st, r, &face, 1).repaint);
+    assert_eq!(wheel.top, first - 1);
+    // a held arrow of the bar steps from there too
+    let bar = rep.vbar.unwrap();
+    let (bx, by) = (bar.x + bar.w / 2, bar.y + 4);
+    st.vbar.mouse_down(bar, true, &scrollbar::Range::lines(8, shown, first), bx, by);
+    st.vbar.skip_repeat_delay();
+    let mut held = ui.clone();
+    assert!(listview_repeat(&obj, &mut held, &mut st, r, &face, bx, by).repaint);
+    assert_eq!(held.top, first - 1);
+    // a horizontal position out of range is kept in range as well
+    let ui = Ui { scroll_x: 500, ..Ui::default() };
+    assert_eq!(listview_label_at(&obj, &ui, &st, r, &face, x, y), Some(1));
 }
 
 fn listview(f: impl FnOnce(&mut ListView)) -> ListView {
@@ -943,4 +1057,166 @@ fn navigation_rules() {
     assert_eq!(scroll_into_view(0, 9, 4), 6);
     assert_eq!(scroll_into_view(6, 2, 4), 2);
     assert_eq!(scroll_into_view(2, 3, 4), 2);
+}
+
+#[test]
+fn sorted_lists_compare_as_windows_does() {
+    // `LBS_SORT` compares with `lstrcmpi`: symbols first, letters with marks at their letter
+    let obj = listbox_with(&["Ärger.txt", "b.txt", "_x.txt", "Z.txt", "az.txt"], -1, |l| {
+        l.sorted = true
+    });
+    assert_eq!(list_items(&obj), ["_x.txt", "Ärger.txt", "az.txt", "b.txt", "Z.txt"]);
+    let sorted = |items: &[&str]| {
+        let obj = listbox_with(items, -1, |l| l.sorted = true);
+        list_items(&obj)
+    };
+    // digits before letters, symbols before digits; "ß" as "ss"; hyphens count last
+    assert_eq!(sorted(&["a1", "ab", "a b", "a.b", "a_b"]), ["a b", "a.b", "a_b", "a1", "ab"]);
+    assert_eq!(sorted(&["st", "ß", "sr", "ss"]), ["sr", "ss", "ß", "st"]);
+    assert_eq!(sorted(&["co-op", "cooq", "coop", "coo"]), ["coo", "coop", "co-op", "cooq"]);
+    assert_eq!(sorted(&["äb", "ab", "ac", "áb"]), ["ab", "áb", "äb", "ac"]);
+    // an inserted item finds its place
+    let mut obj = listbox_with(&["Z.txt", "b.txt"], -1, |l| l.sorted = true);
+    assert_eq!(add_item(&mut obj, "Ärger.txt"), 0);
+}
+
+#[test]
+fn sorted_lists_store_their_items_in_order() {
+    let names = ["b.txt", "Z.txt", "B.TXT", "Ärger.txt", "_x.txt", "a-b", "ab", "b.txt"];
+    // all at once as one after the other; equal ones stay in the order given
+    let mut all = ListBox { sorted: true, ..ListBox::default() };
+    set_items(&mut all, &names);
+    let mut each = ListBox { sorted: true, ..ListBox::default() };
+    for n in names {
+        add_item(&mut each, n);
+    }
+    assert_eq!(all.items, each.items);
+    assert_eq!(all.items, ["_x.txt", "ab", "a-b", "Ärger.txt", "b.txt", "B.TXT", "b.txt", "Z.txt"]);
+    // what is shown is what is stored
+    assert_eq!(list_items(&all), all.items);
+    // through the control: sorted, the selection set anew
+    let mut c = crate::form::Control::new(
+        "L",
+        crate::widget::Kind::ListBox(ListBox { sorted: true, ..ListBox::default() }),
+        Rect::new(0, 0, 100, 100),
+    );
+    c.set_items(&["m", "a", "z"], Some(1));
+    assert_eq!(c.items(), ["a", "m", "z"]);
+    assert_eq!(c.selected(), Some(1));
+    // an unsorted list keeps the order given
+    let mut plain = ListBox::default();
+    set_items(&mut plain, &["m", "a"]);
+    assert_eq!(plain.items, ["m", "a"]);
+    // many items take no time to speak of (one sort, not one per item)
+    let many: Vec<String> = (0..20_000).rev().map(|i| format!("file{i:05}.txt")).collect();
+    let mut big = ListBox { sorted: true, ..ListBox::default() };
+    set_items(&mut big, &many);
+    assert_eq!((big.items[0].as_str(), big.items.len()), ("file00000.txt", 20_000));
+}
+
+/// The order of sorted lists against `lstrcmpi` of the system the tests run on.
+#[cfg(windows)]
+#[test]
+fn sorted_lists_compare_as_lstrcmpi() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn lstrcmpiW(a: *const u16, b: *const u16) -> i32;
+    }
+    let system = |a: &str, b: &str| {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (a, b) = (wide(a), wide(b));
+        // SAFETY: NUL-terminated strings that live across the call
+        unsafe { lstrcmpiW(a.as_ptr(), b.as_ptr()) }.cmp(&0)
+    };
+    let names = [
+        "Ärger.txt",
+        "b.txt",
+        "_x.txt",
+        "Z.txt",
+        "a.txt",
+        "ab.txt",
+        "äb.txt",
+        "az.txt",
+        r"C:\a\b.txt",
+        r"C:\a b\a.txt",
+        r"C:\a-b\a.txt",
+        r"C:\a.b\a.txt",
+        r"C:\a_b\a.txt",
+        r"C:\ab\a.txt",
+        r"C:\a\Z.txt",
+        r"C:\A\c.txt",
+        r"C:\a1\a.txt",
+        r"D:\Daten\Übung 2.txt",
+        r"D:\Daten\Uebung (1).txt",
+        r"D:\Daten\übung 10.txt",
+        r"D:\Daten\Straße.txt",
+        r"D:\Daten\Strasse1.txt",
+        r"D:\Daten\Strast.txt",
+        "1.txt",
+        "10.txt",
+        "9.txt",
+        "é.txt",
+        "e.txt",
+        "f.txt",
+        "a+b",
+        "a=b",
+        "a~b",
+        "a#b",
+        "a b",
+        "a!b",
+        "a,b",
+        "a;b",
+        "a@b",
+        "a[b",
+        "a]b",
+        "a^b",
+        "a`b",
+        "a{b",
+        "a}b",
+        "a$b",
+        "a%b",
+        "a&b",
+        "a(b",
+        "a)b",
+    ];
+    for a in names {
+        for b in names {
+            let ours = super::compare_items(a, b);
+            let theirs = system(a, b);
+            if theirs != std::cmp::Ordering::Equal {
+                assert_eq!(ours, theirs, "{a:?} and {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn too_wide_cells_and_headers_end_in_an_ellipsis() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let r = Rect::new(0, 0, 200, 120);
+    let paint = |name: &str, value: &str, header: &str| {
+        let obj = listview(|l| l.columns[1].caption = header.into());
+        let st = ListState {
+            rows: vec![Row::new([name.to_string(), value.to_string()])],
+            ..ListState::default()
+        };
+        let mut b = bitmap(r, 1);
+        let ui = Ui::default();
+        paint_listview(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
+        b
+    };
+    let long = "Ein Text, der nicht in die Spalte passt";
+    let rep = Report::new(&listview(|_| {}), r, &face, &ListState::default());
+    // the first column (80 wide) from its caption, the second (100 wide) with 6 px each side
+    let name = theme::end_ellipsis(long, 80 - 2 - rep.caption_x(), &face);
+    let value = theme::end_ellipsis(long, 100 - 12, &face);
+    assert!(name.ends_with("...") && value.ends_with("...") && name.len() < value.len());
+    assert!(face.text_width(&value) <= 88 && face.text_width(&name) <= 80);
+    let a = paint(long, long, long);
+    let b = paint(&name, &value, &value);
+    assert!(a.pixels() == b.pixels());
+    // what fits stays as it is
+    assert_eq!(theme::end_ellipsis("Wert 1", 88, &face), "Wert 1");
+    assert_eq!(theme::end_ellipsis(long, 2, &face), "E...");
 }

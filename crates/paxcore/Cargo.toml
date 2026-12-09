@@ -4,13 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [dependencies]
 i18n.workspace = true
-ax25 = { path = "../ax25" }
-devices = { path = "../devices" }
+ax25.workspace = true
+devices.workspace = true
 jiff.workspace = true
 # the regional settings for the timestamp lines
-services = { path = "../services" }
+services.workspace = true
 # Box lists (BoxListExpression); the expression needs no Unicode classes.
 regex = { version = "1.13", default-features = false, features = ["std", "perf"] }
+
+[lints]
+workspace = true

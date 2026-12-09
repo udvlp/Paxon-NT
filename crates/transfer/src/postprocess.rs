@@ -2,8 +2,9 @@
 //! waits in the folder for incomplete files until all parts are there and is then combined;
 //! any other file is moved into the reception folder under the name the sender gave.
 
+use std::collections::HashSet;
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use i18n::{received_files as R, tr};
@@ -93,8 +94,12 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     let mut prompt =
         format!("{}\r", tr!(R::PART_RECEIVED, actual.part_number, ansi(&actual.file_name)));
     let dir = path.parent().unwrap_or(Path::new("."));
-    let mut others: Vec<Option<BinSplitPart>> = (0..count).map(|_| None).collect();
+    // All parts of the set in the folder, by part number; the one just received first. A
+    // part number can be there more than once: a part sent again, or one that somebody else
+    // made up (the header of a set is on the air, and a set is not bound to a station). Which
+    // of them belong together, the accumulated CRCs tell.
     let own_index = actual.part_number as usize - 1;
+    let mut candidates: Vec<Vec<BinSplitPart>> = (0..count).map(|_| Vec::new()).collect();
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let p = e.path();
@@ -107,14 +112,15 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
             if !other.same_set(&actual) {
                 continue;
             }
-            let i = other.part_number as usize - 1;
-            // A defective copy must not take the place of a good one.
-            if i != own_index && others[i].is_none() && other.check_part_crc() {
-                others[i] = Some(other);
+            let of_number = &mut candidates[other.part_number as usize - 1];
+            // A defective copy is no candidate.
+            if of_number.len() < MAX_CANDIDATES - 1 && other.check_part_crc() {
+                of_number.push(other);
             }
         }
     }
-    let missing: Vec<bool> = (0..count).map(|i| i != own_index && others[i].is_none()).collect();
+    candidates[own_index].insert(0, actual);
+    let missing: Vec<bool> = candidates.iter().map(Vec::is_empty).collect();
     if missing.iter().any(|&m| m) {
         prompt.push_str(&format!("{}\r", tr!(R::PARTS_MISSING)));
         prompt.push_str(&format!("{} {}\r", tr!(R::DEC), parts_as_string(&missing, false)));
@@ -123,90 +129,104 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
         return true;
     }
     prompt.push_str(&format!("{}\r\r", tr!(R::ALL_PARTS_AVAILABLE)));
-    let mut parts: Vec<&mut BinSplitPart> = Vec::with_capacity(count);
-    {
-        let mut own = Some(&mut actual);
-        for (i, o) in others.iter_mut().enumerate() {
-            if i == own_index {
-                parts.push(own.take().expect("own part"));
-            } else {
-                parts.push(o.as_mut().expect("all parts present"));
-            }
+    let parts: Vec<&BinSplitPart> = match choose_parts(&candidates) {
+        Ok(chosen) => candidates.iter().zip(chosen).map(|(c, k)| &c[k]).collect(),
+        Err(part_number) => {
+            prompt.push_str(&tr!(R::ERROR_IN_ACCUMULATED_CRC, part_number));
+            out.prompt(prompt);
+            return true;
         }
-    }
-    let mut has_error = false;
-    let mut acc: u32 = 0xFFFF_FFFF;
-    for p in parts.iter_mut() {
-        if !p.check_accumulated_crc(&mut acc) {
-            prompt.push_str(&tr!(R::ERROR_IN_ACCUMULATED_CRC, p.part_number));
-            has_error = true;
-            break;
-        }
-    }
-    if !has_error && std::fs::create_dir_all(&ctx.reception_dir).is_err() {
+    };
+    if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
         prompt.push_str(&tr!(
             R::RECEIVED_FILE_NOT_SAVED_FOLDER_COULD_NOT_CREATE_FOLDER,
             ctx.reception_dir.display().to_string()
         ));
-        has_error = true;
+        out.prompt(prompt);
+        return true;
     }
-    if !has_error {
-        let name = receive_file_name(&parts[0].file_name, "binsplit.bin", &ctx.reception_dir);
-        let target = unique_path(&ctx.reception_dir.join(name));
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&target) {
-            Err(_) => {
-                prompt
-                    .push_str(&tr!(R::CANNOT_OPEN_DESTINATION_FILE, target.display().to_string()));
+    let name = receive_file_name(&parts[0].file_name, "binsplit.bin", &ctx.reception_dir);
+    let wanted = ctx.reception_dir.join(name);
+    let Ok((target, mut f)) = create_unique(&wanted) else {
+        prompt.push_str(&tr!(R::CANNOT_OPEN_DESTINATION_FILE, wanted.display().to_string()));
+        out.prompt(prompt);
+        return true;
+    };
+    let written =
+        parts.iter().try_for_each(|p| p.copy_data(&mut f)).and_then(|_| f.sync_all()).is_ok();
+    drop(f);
+    if !written {
+        prompt.push_str(&tr!(R::ERROR_WRITING_DESTINATION_FILE, target.display().to_string()));
+        // only the target file created here goes; if it cannot, the user hears why
+        if let Err(e) = std::fs::remove_file(&target) {
+            prompt.push_str(&tr!(
+                R::CANNOT_DELETE_FILE,
+                target.display().to_string(),
+                e.to_string()
+            ));
+        }
+        out.prompt(prompt);
+        return true;
+    }
+    // The set is combined: its parts go, and with them the candidates that were not taken.
+    // They would never be combined, and would count as parts of the set should it come again.
+    for p in candidates.iter().flatten() {
+        if std::fs::remove_file(&p.path).is_err() {
+            prompt.push_str(&tr!(R::CANNOT_DELETE_PART, p.path.display().to_string()));
+        }
+    }
+    prompt.push_str(&tr!(R::RECEIVED_FILE_SAVED, target.display().to_string()));
+    out.prompt(prompt);
+    out.push(Action::Saved(target));
+    true
+}
+
+/// Files of one part number that are looked at; more of them are left alone. (Each candidate
+/// can cost a pass over its data for every candidate of the part before.)
+const MAX_CANDIDATES: usize = 16;
+
+/// One candidate per part number (its index), such that each accumulated CRC continues that of
+/// the part before: these parts were split from one file. `Err`: there is no such choice, with
+/// the number of the furthest part no candidate fitted for.
+fn choose_parts(candidates: &[Vec<BinSplitPart>]) -> Result<Vec<usize>, i64> {
+    // A search with stepping back, without recursion (a set has up to 0xFFFF parts).
+    // accs[i]: the CRC over the chosen parts before part i; next[i]: the candidate to try next.
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut accs: Vec<u32> = vec![0xFFFF_FFFF];
+    let mut next: Vec<usize> = vec![0];
+    // (part, CRC before it) from which there is no way to the end
+    let mut dead: HashSet<(usize, u32)> = HashSet::new();
+    let mut furthest = 0;
+    loop {
+        let i = chosen.len();
+        if i == candidates.len() {
+            return Ok(chosen);
+        }
+        let acc = accs[i];
+        let found = if dead.contains(&(i, acc)) {
+            None
+        } else {
+            (next[i]..candidates[i].len())
+                .find_map(|k| candidates[i][k].accumulated_crc(acc).map(|a| (k, a)))
+        };
+        match found {
+            Some((k, a)) => {
+                next[i] = k + 1;
+                chosen.push(k);
+                accs.push(a);
+                next.push(0);
             }
-            Ok(mut f) => {
-                let mut ok = true;
-                for p in parts.iter_mut() {
-                    if p.data().and_then(|d| f.write_all(&d)).is_err() {
-                        prompt.push_str(&tr!(
-                            R::ERROR_WRITING_DESTINATION_FILE,
-                            target.display().to_string()
-                        ));
-                        ok = false;
-                        break;
-                    }
-                }
-                if ok && f.sync_all().is_err() {
-                    prompt.push_str(&tr!(
-                        R::ERROR_WRITING_DESTINATION_FILE,
-                        target.display().to_string()
-                    ));
-                    ok = false;
-                }
-                drop(f);
-                if !ok {
-                    // only the target file created here goes; if it cannot, the user hears why
-                    if let Err(e) = std::fs::remove_file(&target) {
-                        prompt.push_str(&tr!(
-                            R::CANNOT_DELETE_FILE,
-                            target.display().to_string(),
-                            e.to_string()
-                        ));
-                    }
-                } else {
-                    let paths: Vec<PathBuf> = parts.iter().map(|p| p.path.clone()).collect();
-                    drop(parts);
-                    drop(others);
-                    drop(actual);
-                    for p in paths {
-                        if std::fs::remove_file(&p).is_err() {
-                            prompt.push_str(&tr!(R::CANNOT_DELETE_PART, p.display().to_string()));
-                        }
-                    }
-                    prompt.push_str(&tr!(R::RECEIVED_FILE_SAVED, target.display().to_string()));
-                    out.prompt(prompt);
-                    out.push(Action::Saved(target));
-                    return true;
+            None => {
+                furthest = furthest.max(i);
+                dead.insert((i, acc));
+                accs.pop();
+                next.pop();
+                if chosen.pop().is_none() {
+                    return Err(furthest as i64 + 1);
                 }
             }
         }
     }
-    out.prompt(prompt);
-    true
 }
 
 /// The missing parts as "1, 3..5, 8" (decimal or two-digit hex).

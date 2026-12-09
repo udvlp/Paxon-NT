@@ -18,7 +18,7 @@ use widgets::lists;
 use widgets::widget::{self, DialogResult};
 use widgets::window::{AppEvent, Context, Flow, FormId};
 
-use crate::{Forms, action_of};
+use crate::Forms;
 use paxon::forms::command::id as command;
 use paxon::forms::connect::id as connect;
 use paxon::forms::devices::id as dev;
@@ -27,6 +27,7 @@ use paxon::forms::main::id as main_win;
 use paxon::forms::settings::id as settings;
 
 use connect_dlg::check_connect_ok;
+use main_action::MainAction;
 use main_window::focused_console;
 
 #[cfg(test)]
@@ -38,6 +39,7 @@ mod connect_dlg;
 mod core_events;
 mod dragdrop;
 mod images;
+mod main_action;
 mod main_window;
 mod sendfile_dlg;
 mod settings_dlg;
@@ -95,10 +97,23 @@ struct RadioChannel {
 
 /// A connect asked for in the connect dialog, waiting for the core's answer.
 struct PendingConnect {
-    dialog: FormId,
     my_call: String,
     path: String,
     port_id: String,
+}
+
+/// The connect dialog while it is open.
+struct ConnectDialog {
+    form: FormId,
+    /// The channel it connects, kept reserved for it.
+    channel: usize,
+    /// Opened for the monitor: it sets the destination of the UI frames.
+    monitor: bool,
+    /// The ports of its list, row by row, as they were when it opened.
+    radio: Vec<RadioChannel>,
+    pending: Option<PendingConnect>,
+    /// A connect that failed: its message, shown on the dialog.
+    error: Option<String>,
 }
 
 pub struct App {
@@ -116,6 +131,8 @@ pub struct App {
     data: Option<PathBuf>,
     /// The buffer files of the consoles, by channel (textbuffers).
     buffer_files: Vec<Option<textbuffers::BufferFile>>,
+    /// When a buffer file could not be made last (textbuffers).
+    buffer_failed: Option<std::time::Instant>,
     /// The settings dialog while it is open.
     settings_dialog: Option<SettingsDialog>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
@@ -140,13 +157,8 @@ pub struct App {
     radio_ports: BTreeMap<u32, Vec<RadioPort>>,
     /// What those devices say about themselves (Event::RadioPorts).
     link_versions: BTreeMap<u32, String>,
-    pending: Option<PendingConnect>,
-    /// Whether the connect dialog is open for the monitor (UI destination).
-    connect_monitor: bool,
-    /// The channel the open connect dialog keeps reserved.
-    connect_channel: Option<usize>,
-    /// A connect of the dialog that failed: its message, shown on the dialog.
-    connect_error: Option<(FormId, String)>,
+    /// The connect dialog while it is open (connect_dlg.rs).
+    connect: Option<ConnectDialog>,
     /// The core's port of each device of the settings, in their order.
     device_ports: Vec<u32>,
     /// The next port number not used yet (a removed device's number is not used again).
@@ -180,6 +192,7 @@ impl App {
                 self.core_events(cx);
                 self.connection_changed_edit_actions(cx, before);
                 self.signed(forms, cx);
+                self.send_pgp_answered(cx);
                 self.connect_failed(forms, cx);
                 self.ui_report(forms, cx);
                 Flow::Continue
@@ -191,12 +204,11 @@ impl App {
                 if root.name == command::FORM && result == DialogResult::Ok {
                     self.open_connect(forms, cx);
                 }
-                if root.name == connect::FORM {
-                    self.pending = None;
+                if root.name == connect::FORM
+                    && let Some(d) = self.connect.take_if(|d| d.form == closed)
+                {
                     // the channel reserved for the dialog is free again
-                    if let Some(channel) = self.connect_channel.take() {
-                        self.core.send(Command::Reserve { channel, reserved: false });
-                    }
+                    self.core.send(Command::Reserve { channel: d.channel, reserved: false });
                 }
                 // OK: the pages applied; closed otherwise, the changes are dropped
                 if root.name == settings::FORM
@@ -210,16 +222,17 @@ impl App {
                     self.display_changed(cx, &old);
                 }
                 // a dialog opened from the settings (a device's and the others)
-                if let Some(mut d) = self.settings_dialog.take() {
-                    if d.owns_modal(&root.name) && cx.root().name == settings::FORM {
-                        let fonts = cx.fonts();
-                        let load = |unit: &str| forms.load(unit, fonts).ok();
-                        let loader = Loader { fonts, load: &load };
-                        let reply = d.modal_closed(cx.root(), &root, result, &loader);
-                        self.config.display.custom_colors = d.custom_colors.clone();
-                        self.settings_reply(cx, reply);
-                    }
-                    self.settings_dialog = Some(d);
+                // (the dialog stays where it is: an error in it must not lose it, PX-7)
+                if let Some(d) = self.settings_dialog.as_mut()
+                    && d.owns_modal(&root.name)
+                    && cx.root().name == settings::FORM
+                {
+                    let fonts = cx.fonts();
+                    let load = |unit: &str| forms.load(unit, fonts).ok();
+                    let loader = Loader { fonts, load: &load };
+                    let reply = d.modal_closed(cx.root(), &root, result, &loader);
+                    self.config.display.custom_colors = d.custom_colors.clone();
+                    self.settings_reply(cx, reply);
                 }
                 Flow::Continue
             }
@@ -358,12 +371,11 @@ impl App {
                 Flow::Continue
             }
             Event::DoubleClick(name) if form == settings::FORM => {
-                if let Some(mut d) = self.settings_dialog.take() {
+                if let Some(d) = self.settings_dialog.as_mut() {
                     let fonts = cx.fonts();
                     let load = |unit: &str| forms.load(unit, fonts).ok();
                     let loader = Loader { fonts, load: &load };
                     let reply = d.double_click(cx.root(), &name, &loader);
-                    self.settings_dialog = Some(d);
                     self.settings_reply(cx, reply);
                 }
                 Flow::Continue
@@ -408,22 +420,31 @@ impl App {
                     self.activate(cx, no);
                     return Flow::Continue;
                 }
-                let action = action_of(cx.root(), &name);
-                match (form, action.as_str()) {
-                    (main_win::FORM, main_win::SETTINGS) => self.open_settings(forms, cx),
-                    (main_win::FORM, main_win::CONNECT) => self.open_connect(forms, cx),
-                    (main_win::FORM, main_win::DISCONNECT) => self.disconnect(),
-                    // the edit commands: on the input line of the channel, Copy from the
-                    // console whose menu it came from
-                    (main_win::FORM, a) if edit_command(a).is_some() => {
-                        let target = match popup_console.or_else(|| focused_console(cx.root())) {
-                            Some(c) if a == main_win::COPY => c,
-                            _ => input_name(self.active),
-                        };
-                        cx.input_command(&target, edit_command(a).unwrap());
+                if form == main_win::FORM {
+                    match MainAction::of(cx.root(), &name) {
+                        Some(MainAction::Settings) => self.open_settings(forms, cx),
+                        Some(MainAction::Connect) => self.open_connect(forms, cx),
+                        Some(MainAction::Disconnect) => self.disconnect(),
+                        Some(MainAction::Info) => open(forms, cx, info::FORM),
+                        Some(MainAction::Exit) => return Flow::Close(DialogResult::None),
+                        // the edit commands: on the input line of the channel, Copy from
+                        // the console whose menu it came from
+                        Some(a) => {
+                            if let Some(command) = a.edit_command() {
+                                let console = popup_console.or_else(|| focused_console(cx.root()));
+                                let target = match console {
+                                    Some(c) if a == MainAction::Copy => c,
+                                    _ => input_name(self.active),
+                                };
+                                cx.input_command(&target, command);
+                            }
+                        }
+                        None => {}
                     }
-                    (main_win::FORM, main_win::INFO) => open(forms, cx, info::FORM),
-                    (main_win::FORM, main_win::EXIT) => return Flow::Close(DialogResult::None),
+                    return Flow::Continue;
+                }
+                // the buttons of the dialogs
+                match (form, name.as_str()) {
                     (settings::FORM, settings::OK) => {
                         if !self.ask_rows(forms, cx, true) {
                             return Flow::Close(DialogResult::Ok);
@@ -436,12 +457,11 @@ impl App {
                         }
                     }
                     (settings::FORM, _) => {
-                        if let Some(mut d) = self.settings_dialog.take() {
+                        if let Some(d) = self.settings_dialog.as_mut() {
                             let fonts = cx.fonts();
                             let load = |unit: &str| forms.load(unit, fonts).ok();
                             let loader = Loader { fonts, load: &load };
                             let reply = d.click(cx.root(), &name, &loader);
-                            self.settings_dialog = Some(d);
                             self.settings_reply(cx, reply);
                         }
                     }
@@ -564,17 +584,20 @@ fn action_item(root: &widgets::Control, action: &str) -> widget::MenuItem {
     }
 }
 
-/// The edit command of an Edit action of the main window.
-fn edit_command(action: &str) -> Option<widgets::edit::MenuCommand> {
-    use widgets::edit::MenuCommand as M;
-    Some(match action {
-        main_win::CUT => M::Cut,
-        main_win::COPY => M::Copy,
-        main_win::PASTE => M::Paste,
-        main_win::DELETE => M::Delete,
-        main_win::SELECT_ALL => M::SelectAll,
-        _ => return None,
-    })
+/// Runs `f` with `part`, a piece of the program's state taken out of `app` so that `f` can
+/// have both, and gives the piece back to `put` whatever happens: also when `f` panics. The
+/// panic guard of the event loop (`crash::guard`) lets the program go on after an error; a
+/// dialog whose state was lost on the way would stay open without anything behind it (PX-7).
+fn with_taken<T, R>(
+    app: &mut App,
+    mut part: T,
+    put: impl FnOnce(&mut App, T),
+    f: impl FnOnce(&mut App, &mut T) -> R,
+) -> R {
+    use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+    let result = catch_unwind(AssertUnwindSafe(|| f(app, &mut part)));
+    put(app, part);
+    result.unwrap_or_else(|panic| resume_unwind(panic))
 }
 
 fn open(forms: &Forms, cx: &mut Context, unit: &str) {
@@ -594,7 +617,7 @@ fn open(forms: &Forms, cx: &mut Context, unit: &str) {
             }
             cx.show_modal(d);
         }
-        Err(e) => eprintln!("{unit}: {e}"),
+        Err(e) => paxon::log::error(format_args!("{unit}: {e}")),
     }
 }
 

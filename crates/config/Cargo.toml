@@ -4,13 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [dependencies]
-i18n.workspace = true
-dirs = "7"
+dirs.workspace = true
 encoding_rs.workspace = true
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 toml = "1"
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.56"
+winreg.workspace = true
+
+[lints]
+workspace = true

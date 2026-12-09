@@ -3,13 +3,43 @@
 //! lines and `name=value` lists on the wire.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Longest packet Paxon hands to the link.
 pub const PACK_LEN: usize = 256;
 
 /// Prefix of the status lines Paxon sends to a terminal.
 pub const REMOTE_PROMPT: &str = "<Paxon>: ";
+
+/// How much a remote station may make a transfer do: what arrives is its decision, so nothing
+/// is collected, written or waited for without a limit. Every transfer starts with
+/// [`Limits::default`]; [`Transfer::set_limits`] and [`crate::Detector::with_limits`] set others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Longest line without its end that is collected in memory.
+    pub line: usize,
+    /// Didadit reception: how long the INFO block may take after `#OK#`.
+    pub info_wait: Duration,
+    /// Didadit reception: bytes that may arrive after `#OK#` without a valid INFO block.
+    pub info_bytes: usize,
+    /// AutoBIN reception: how long nothing may arrive before the transfer gives up.
+    pub idle: Duration,
+    /// Largest text file (7Plus part, GoText) written into the reception folder; these
+    /// formats announce no size that could be checked.
+    pub text_file: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            line: 8192,
+            info_wait: Duration::from_secs(60),
+            info_bytes: 512,
+            idle: Duration::from_secs(600),
+            text_file: 16 * 1024 * 1024,
+        }
+    }
+}
 
 /// The connection a transfer runs on.
 #[derive(Clone, Debug)]
@@ -145,6 +175,8 @@ pub trait Transfer: Send {
     /// FRACK of the link as it is now (Status.Frack), for the window of the effective baud
     /// rate; 0: not known.
     fn set_frack(&mut self, _frack: u32) {}
+    /// Other limits than [`Limits::default`], from now on.
+    fn set_limits(&mut self, _limits: Limits) {}
     /// Whether the transfer has a file the status bar shows with its progress;
     /// GoText has none.
     fn shows_progress(&self) -> bool {
@@ -576,10 +608,35 @@ pub fn receive_file_name(name: &[u8], replacement: &str, reception_dir: &Path) -
         p == b"COM" || p == b"LPT"
     };
     let mut s = ansi(&r);
+    // The length above counts characters of code page 1252, as Windows does; elsewhere a name
+    // is limited in UTF-8 bytes, of which a character outside ASCII takes two or three.
+    if cfg!(not(windows)) {
+        s = limit_name_bytes(s, MAX_NAME_BYTES);
+    }
     if device || digit_sup {
         s.insert(0, '_');
     }
     s
+}
+
+/// Longest file name in UTF-8 bytes on systems that count bytes (255 on Linux and macOS); the
+/// rest is room for the ` (n)` of a unique name.
+const MAX_NAME_BYTES: usize = 240;
+
+/// `name` shortened to at most `max` UTF-8 bytes; a short extension is kept.
+fn limit_name_bytes(name: String, max: usize) -> String {
+    if name.len() <= max {
+        return name;
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(p) if name[p..].chars().count() <= 16 && name.len() - p < max => name.split_at(p),
+        _ => (name.as_str(), ""),
+    };
+    let mut end = (max - ext.len()).min(stem.len());
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{ext}", stem[..end].trim_end_matches(['.', ' ']))
 }
 
 /// The line end of text files the program writes: CR LF on Windows, LF elsewhere.
@@ -599,44 +656,61 @@ pub fn recycle(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
-/// The path itself if free, else `name (n).ext` with the first free n.
+/// The names after `path` for a unique name: `name (1).ext`, `name (2).ext`, ...
+fn numbered(path: &Path) -> impl Iterator<Item = PathBuf> {
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
+    (1..).map(move |i| dir.join(format!("{stem} ({i}){ext}")))
+}
+
+/// The path itself if free, else `name (n).ext` with the first free n. Only a look: the name
+/// can be taken a moment later. To write a file use [`create_unique`].
 pub fn unique_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
     }
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    let dir = path.parent().unwrap_or(Path::new(""));
-    (1..).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|p| !p.exists()).expect("free name")
+    numbered(path).find(|p| !p.exists()).expect("free name")
 }
 
-/// Moves `from` to a free name based on `to`.
-pub(crate) fn move_unique(from: &Path, to: &Path) -> std::io::Result<PathBuf> {
-    let mut last = None;
-    for _ in 0..10 {
-        let target = unique_path(to);
-        if target.exists() {
-            continue;
-        }
-        match std::fs::rename(from, &target) {
-            Ok(()) => return Ok(target),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
-            Err(e) => {
-                // Across drives rename fails: copy (with the file date) and delete.
-                if std::fs::copy(from, &target).is_ok() {
-                    if let Ok(t) = std::fs::metadata(from).and_then(|m| m.modified())
-                        && let Ok(f) = std::fs::OpenOptions::new().write(true).open(&target)
-                    {
-                        let _ = f.set_modified(t);
-                    }
-                    let _ = std::fs::remove_file(from);
-                    return Ok(target);
-                }
-                return Err(e);
-            }
+/// Creates a new file: at `path` if that name is free, else at `name (n).ext` with the first
+/// free n. The file is created exclusively, so two receptions never get the same file and a
+/// file that exists is never overwritten.
+pub(crate) fn create_unique(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    for target in std::iter::once(path.to_path_buf()).chain(numbered(path)).take(100_000) {
+        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&target) {
+            Ok(f) => return Ok((target, f)),
+            // taken (a folder of that name gives another error on Windows)
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) if std::fs::symlink_metadata(&target).is_ok() => {}
+            Err(e) => return Err(e),
         }
     }
-    Err(last.unwrap_or_else(|| std::io::Error::other("no free file name")))
+    Err(std::io::Error::other("no free file name"))
+}
+
+/// Moves `from` to a free name based on `to`. The name is reserved with an empty file created
+/// exclusively; the move replaces that file of its own and never one of somebody else. If the
+/// move fails, nothing stays behind at the target.
+pub(crate) fn move_unique(from: &Path, to: &Path) -> std::io::Result<PathBuf> {
+    let (target, reserved) = create_unique(to)?;
+    drop(reserved);
+    let e = match std::fs::rename(from, &target) {
+        Ok(()) => return Ok(target),
+        Err(e) => e,
+    };
+    // Across drives rename fails: copy (with the file date) and delete.
+    if std::fs::copy(from, &target).is_ok() {
+        if let Ok(t) = std::fs::metadata(from).and_then(|m| m.modified())
+            && let Ok(f) = std::fs::OpenOptions::new().write(true).open(&target)
+        {
+            let _ = f.set_modified(t);
+        }
+        let _ = std::fs::remove_file(from);
+        return Ok(target);
+    }
+    let _ = std::fs::remove_file(&target);
+    Err(e)
 }
 
 /// `name` with its extension replaced by `ext`.
@@ -699,5 +773,54 @@ mod tests {
         assert_eq!(receive_file_name(&long, "e.bin", d).len(), 200);
         assert_eq!(change_ext("x.tar.gz", ".7pl"), "x.tar.7pl");
         assert_eq!(change_ext("x", ".p01"), "x.p01");
+    }
+
+    /// TR-11: where file names are limited in bytes, a name of characters outside ASCII is
+    /// shortened to fit.
+    #[test]
+    fn names_are_limited_in_utf8_bytes() {
+        let long = format!("{}.txt", "ä".repeat(200));
+        let s = limit_name_bytes(long.clone(), 240);
+        assert!(s.len() <= 240, "{}", s.len());
+        assert_eq!(s, format!("{}.txt", "ä".repeat(118)));
+        // the cut is never inside a character
+        let s = limit_name_bytes(long, 239);
+        assert_eq!(s, format!("{}.txt", "ä".repeat(117)));
+        assert_eq!(limit_name_bytes("€€€".into(), 4), "€");
+        assert_eq!(limit_name_bytes("short.txt".into(), 240), "short.txt");
+        // an "extension" longer than the limit is no extension
+        assert_eq!(limit_name_bytes(format!("a.{}", "b".repeat(10)), 5), "a.bbb");
+        if cfg!(not(windows)) {
+            let name = receive_file_name(&[0xE4; 200], "e.bin", Path::new("/x"));
+            assert!(name.len() <= 240 && name.chars().all(|c| c == 'ä'), "{name}");
+        }
+    }
+
+    /// TR-12: a unique file is created, not only looked for; a failed move leaves nothing.
+    #[test]
+    fn unique_files_are_created_exclusively() {
+        let dir = crate::tests::TempDir::new("uniq");
+        let base = dir.path().join("a.txt");
+        let (p1, _f1) = create_unique(&base).unwrap();
+        let (p2, _f2) = create_unique(&base).unwrap();
+        std::fs::create_dir(dir.path().join("a (2).txt")).unwrap();
+        let (p3, _f3) = create_unique(&base).unwrap();
+        assert_eq!(p1, base);
+        assert_eq!(p2, dir.path().join("a (1).txt"));
+        assert_eq!(p3, dir.path().join("a (3).txt"));
+        assert_eq!(unique_path(&base), dir.path().join("a (4).txt"));
+
+        // moving: the existing files keep their content
+        std::fs::write(&p1, b"old").unwrap();
+        let src = dir.path().join("src.tmp");
+        std::fs::write(&src, b"new").unwrap();
+        let moved = move_unique(&src, &base).unwrap();
+        assert_eq!(moved, dir.path().join("a (4).txt"));
+        assert_eq!(std::fs::read(&moved).unwrap(), b"new");
+        assert_eq!(std::fs::read(&p1).unwrap(), b"old");
+        assert!(!src.exists());
+        // a source that is not there: an error, and no empty file at the target
+        assert!(move_unique(&src, &base).is_err());
+        assert!(!dir.path().join("a (5).txt").exists());
     }
 }

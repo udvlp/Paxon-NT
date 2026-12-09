@@ -4,10 +4,11 @@
 //! Paxon formatted dates and times with those settings: the timestamp lines (`c`), `//dir`
 //! (`ddddd t`) and the hint over the console gutter (`ddddd, tt`); `Format` took the thousands
 //! and decimal separators from them. Delphi re-read the settings when Windows announced a
-//! change, so [`current`] reads them at each call. Off Windows [`Locale::fixed`] stands in
+//! change; [`current`] reads them again when its copy is older than a second. Off Windows [`Locale::fixed`] stands in
 //! (German formats); tests use it, or set it with [`set_current`], to get fixed output.
 
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use jiff::civil::DateTime;
 
@@ -247,11 +248,37 @@ mod windows {
 
 static CURRENT: RwLock<Option<Locale>> = RwLock::new(None);
 
+/// How long the settings read from the system are used before they are read again. Reading
+/// them takes some fifty calls of the system, and a `//dir` asks for them for every number
+/// and date of every file.
+const USER_SETTINGS_AGE: Duration = Duration::from_secs(1);
+
+/// The user's settings as last read, and when.
+static USER: Mutex<Option<(Instant, Locale)>> = Mutex::new(None);
+
+/// The settings in `cache` if they are younger than [`USER_SETTINGS_AGE`] at `now`, else those
+/// `read` returns, which are then kept.
+fn cached(
+    cache: &Mutex<Option<(Instant, Locale)>>,
+    now: Instant,
+    read: impl FnOnce() -> Locale,
+) -> Locale {
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    match &*cache {
+        Some((at, l)) if now.saturating_duration_since(*at) < USER_SETTINGS_AGE => l.clone(),
+        _ => {
+            let l = read();
+            *cache = Some((now, l.clone()));
+            l
+        }
+    }
+}
+
 /// The settings to format with: those given to [`set_current`], else the user's regional
-/// settings as they are now.
+/// settings as they were at most a second ago.
 pub fn current() -> Locale {
     let set = CURRENT.read().unwrap_or_else(|e| e.into_inner()).clone();
-    set.unwrap_or_else(Locale::user)
+    set.unwrap_or_else(|| cached(&USER, Instant::now(), Locale::user))
 }
 
 /// Formats with `locale` from now on (tests: [`Locale::fixed`]); None: the user's settings.
@@ -476,6 +503,29 @@ mod tests {
             (LOCALE_STHOUSAND, ","),
             (LOCALE_SDECIMAL, "."),
         ])
+    }
+
+    /// The settings of the system are read once a second at most, not for every number.
+    #[test]
+    fn user_settings_are_read_once_a_second() {
+        let cache = Mutex::new(None);
+        let reads = std::cell::Cell::new(0);
+        let read = |l: Locale| {
+            reads.set(reads.get() + 1);
+            l
+        };
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        assert_eq!(cached(&cache, t0, || read(Locale::fixed())), Locale::fixed());
+        for k in 0..1000 {
+            let l = cached(&cache, t0 + ms(k), || read(en_us()));
+            assert_eq!(l, Locale::fixed());
+        }
+        assert_eq!(reads.get(), 1);
+        // changed settings are seen after a second
+        assert_eq!(cached(&cache, t0 + ms(1000), || read(en_us())), en_us());
+        assert_eq!(cached(&cache, t0 + ms(1999), || read(Locale::fixed())), en_us());
+        assert_eq!(reads.get(), 2);
     }
 
     #[test]

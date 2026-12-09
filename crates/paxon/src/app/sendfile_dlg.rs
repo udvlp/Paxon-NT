@@ -36,16 +36,45 @@ pub(super) struct SendDialog {
     pub(super) channel: usize,
     /// Closing asks before the typed text is dropped.
     pub(super) ask_close: bool,
-    files: Vec<FileEntry>,
+    /// The files of the list, in its order (`update_files`).
+    pub(super) files: Vec<FileEntry>,
     protocol: SendProtocol,
     /// There is something to send.
     done: bool,
-    /// The fingerprints of the PGP key list; None without GnuPG.
+    /// The fingerprints of the PGP key list; None without GnuPG (and until it has answered).
     pgp_keys: Option<Vec<String>>,
+    /// gpg is being asked for its keys by another thread.
+    pgp_asked: Option<mpsc::Receiver<PgpKeys>>,
     /// The part selection being edited and its file.
     parts: Option<(FormId, usize)>,
     /// The files of a Fertigstellen while they are queued.
     sending: Option<Sending>,
+}
+
+/// What gpg says about itself for the PGP page of the wizard.
+pub(super) struct PgpKeys {
+    /// The version of gpg, with the error if the keys could not be listed; None without gpg.
+    pub(super) info: Option<String>,
+    /// The secret keys: what the list shows and the fingerprint. None: not listed.
+    pub(super) keys: Option<Vec<(String, String)>>,
+}
+
+impl PgpKeys {
+    /// Asks the installed gpg. It starts gpg twice and waits for it: not for the UI thread.
+    #[cfg_attr(test, allow(dead_code))]
+    pub(super) fn ask() -> PgpKeys {
+        let Ok(gpg) = services::pgp::Gpg::new() else {
+            return PgpKeys { info: None, keys: None };
+        };
+        let version = gpg.version();
+        match gpg.secret_keys() {
+            Ok(keys) => PgpKeys {
+                info: Some(version),
+                keys: Some(keys.into_iter().map(|k| (k.display, k.fingerprint)).collect()),
+            },
+            Err(e) => PgpKeys { info: Some(format!("{version}\r{e}")), keys: None },
+        }
+    }
 }
 
 /// The jobs made for a send: a file's path (as the list shows it) and its jobs or error, or
@@ -201,6 +230,27 @@ impl SendDialog {
         }
     }
 
+    /// gpg has answered: its version and its keys on the PGP page, the key `selected` (a
+    /// fingerprint) chosen, else the first; the PGP controls as the protocol allows them.
+    fn show_pgp(&mut self, root: &mut Control, pgp: PgpKeys, selected: &str) {
+        match pgp.info {
+            Some(info) => ui::set_caption(root, send::PGP_INFO, &info),
+            None => ui::set_caption(root, send::PGP_INFO, tr!(S::NEED_PGP)),
+        }
+        if let Some(keys) = pgp.keys {
+            if let Some(c) = root.find_mut(send::PGP_KEY) {
+                let names: Vec<&str> = keys.iter().map(|(name, _)| name.as_str()).collect();
+                let i = keys
+                    .iter()
+                    .position(|(_, fingerprint)| fingerprint == selected)
+                    .or((!keys.is_empty()).then_some(0));
+                c.set_items(&names, i);
+            }
+            self.pgp_keys = Some(keys.into_iter().map(|(_, fingerprint)| fingerprint).collect());
+        }
+        self.pgp_enabled(root, self.protocol == SendProtocol::Text);
+    }
+
     /// Files or text chosen.
     fn send_kind(&mut self, root: &mut Control, text: bool) {
         if text {
@@ -218,16 +268,33 @@ impl SendDialog {
         };
     }
 
-    /// The entries follow the list box, keeping what was set for a file.
+    /// The entries follow the list box, keeping what was set for a file. An item is the path
+    /// of its entry as text; each entry belongs to one item.
     fn update_files(&mut self, root: &Control) {
-        let old = std::mem::take(&mut self.files);
+        let mut old = std::mem::take(&mut self.files);
         for name in ui::list_items(root, send::FILES) {
-            let path = PathBuf::from(&name);
-            match old.iter().find(|e| e.path.to_string_lossy().eq_ignore_ascii_case(&name)) {
-                Some(e) => self.files.push(e.clone()),
-                None => self.files.push(FileEntry::new(path)),
+            match old.iter().position(|e| e.path.to_string_lossy() == name.as_str()) {
+                Some(i) => self.files.push(old.remove(i)),
+                None => self.files.push(FileEntry::new(PathBuf::from(&name))),
             }
         }
+    }
+
+    /// Adds files to the list, each once ([`sendfile::same_path`]); the entries keep the
+    /// paths as they came.
+    fn add_files(&mut self, root: &mut Control, paths: Vec<PathBuf>) {
+        self.update_files(root);
+        for p in paths {
+            if !self.files.iter().any(|e| sendfile::same_path(&e.path, &p)) {
+                self.files.push(FileEntry::new(p));
+            }
+        }
+        let items: Vec<String> =
+            self.files.iter().map(|e| e.path.to_string_lossy().into_owned()).collect();
+        ui::set_list_items(root, send::FILES, &items);
+        // (in the order of the list)
+        self.update_files(root);
+        self.done = !items.is_empty();
     }
 
     /// The part size typed, if valid.
@@ -379,7 +446,7 @@ impl SendDialog {
 
 /// Adds a file, or the files in a folder and its subfolders (not those starting with a
 /// dot), each once.
-fn add_dropped(items: &mut Vec<String>, path: &Path) {
+fn add_dropped(items: &mut Vec<PathBuf>, path: &Path) {
     if path.is_dir() {
         let Ok(rd) = std::fs::read_dir(path) else { return };
         let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
@@ -391,17 +458,32 @@ fn add_dropped(items: &mut Vec<String>, path: &Path) {
             }
             add_dropped(items, &e);
         }
-    } else if path.exists() {
-        let s = path.to_string_lossy().to_string();
-        if !items.iter().any(|i| i.eq_ignore_ascii_case(&s)) {
-            items.push(s);
-        }
+    } else if path.exists() && !items.iter().any(|i| sendfile::same_path(i, path)) {
+        items.push(path.to_path_buf());
     }
 }
 
 /// The width a template's short text may take: the list's column less 8.
 fn template_width(root: &Control) -> i32 {
     root.find(templates::TEMPLATES).map_or(100, |lv| lv.rect.w - 4 - 2 - 8)
+}
+
+/// The built-in templates of the text before or after a file, in the current language.
+/// The settings get them when the templates are first used
+/// (`config::TemplateList::merge_defaults`).
+fn built_in_templates(after: bool) -> Vec<String> {
+    use i18n::send_file as S;
+    let ids: &[i18n::Id] = if after {
+        &[
+            S::STANDARD_TEXT_AFTER_TEMPLATE0,
+            S::STANDARD_TEXT_AFTER_TEMPLATE1,
+            S::STANDARD_TEXT_AFTER_TEMPLATE2,
+            S::STANDARD_TEXT_AFTER_TEMPLATE3,
+        ]
+    } else {
+        &[S::STANDARD_TEXT_BEFORE_TEMPLATE0, S::STANDARD_TEXT_BEFORE_TEMPLATE1]
+    };
+    ids.iter().map(|&id| i18n::tr!(id).to_string()).collect()
 }
 
 /// The short text of a template: letters and digits as they are, a single space for
@@ -413,6 +495,77 @@ fn short_text(s: &str, width: i32, fonts: &widgets::Fonts) -> String {
 
 /// `short_text` in the font `face` (`TSendFileTemplates.GetShortString`).
 fn short_text_in(s: &str, width: i32, face: &Face) -> String {
+    let mut out: Vec<char> = Vec::new();
+    let (mut others, mut space) = (0, false);
+    for c in s.chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            others = 0;
+            space = false;
+            continue;
+        }
+        let c = if c == '\r' || c == '\n' {
+            others = 0;
+            ' '
+        } else {
+            c
+        };
+        if !space && c == ' ' {
+            if !out.is_empty() {
+                space = true;
+                out.push(' ');
+            }
+        } else if c > ' ' && others < 3 {
+            out.push(c);
+            others += 1;
+            space = false;
+        }
+    }
+    // Too wide: characters go from the middle, one at a time, until the rest fits beside the
+    // dots. The character before the middle goes each time, so those gone are one range
+    // `gone` of `out`, growing by one at its start or its end; nothing is moved until the end.
+    let width_of = |gone: &std::ops::Range<usize>| {
+        let rest: String = out[..gone.start].iter().chain(&out[gone.end..]).collect();
+        face.text_width(&rest)
+    };
+    let mut dots = 0;
+    let mut gone = 0..0;
+    loop {
+        let len = out.len() - gone.len();
+        if len == 0 {
+            break;
+        }
+        let limit = width - dots;
+        // Far more characters than pixels cannot fit (of four characters in a row at most
+        // three are not letters or digits, and those have a width): not measured, so that a
+        // long text costs one pass and not a measurement of the whole text per character.
+        let far_too_long = limit < 0 || len > 2 * limit as usize + 8;
+        if !far_too_long && width_of(&gone) <= limit {
+            break;
+        }
+        let at = (len / 2).saturating_sub(1);
+        if gone.is_empty() {
+            gone = at..at + 1;
+            dots = face.text_width("...");
+        } else if at < gone.start {
+            gone.start -= 1;
+        } else {
+            gone.end += 1;
+        }
+    }
+    if gone.is_empty() {
+        return out.into_iter().collect();
+    }
+    let len = out.len() - gone.len();
+    let rest: Vec<char> = out[..gone.start].iter().chain(&out[gone.end..]).copied().collect();
+    let at = (len / 2).saturating_sub(1);
+    rest[..at].iter().chain(&['.'; 3]).chain(&rest[at..]).collect()
+}
+
+/// `short_text_in` as it was written first: the middle character removed and the whole text
+/// measured again for each character too many. The reference of the tests.
+#[cfg(test)]
+fn short_text_slow(s: &str, width: i32, face: &Face) -> String {
     let mut out: Vec<char> = Vec::new();
     let (mut others, mut space) = (0, false);
     for c in s.chars() {
@@ -504,7 +657,7 @@ impl App {
         let mut f = match forms.load(send::FORM, cx.fonts()) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("send_file: {e}");
+                paxon::log::error(format_args!("send_file: {e}"));
                 return;
             }
         };
@@ -518,6 +671,7 @@ impl App {
             protocol: SendProtocol::AutoBin,
             done: false,
             pgp_keys: None,
+            pgp_asked: None,
             parts: None,
             sending: None,
         };
@@ -525,27 +679,19 @@ impl App {
         ui::set_enabled(&mut f, send::BACK, false);
         ui::set_text(&mut f, send::TEXT_BEFORE, &self.config.history.send_text_before);
         ui::set_text(&mut f, send::TEXT_AFTER, &self.config.history.send_text_after);
-        match services::pgp::Gpg::new() {
-            Ok(gpg) => {
-                let mut label = gpg.version();
-                match gpg.secret_keys() {
-                    Ok(keys) => {
-                        if let Some(c) = f.find_mut(send::PGP_KEY) {
-                            let names: Vec<&str> =
-                                keys.iter().map(|k| k.display.as_str()).collect();
-                            let i = keys
-                                .iter()
-                                .position(|k| k.fingerprint == self.config.extended.pgp.key)
-                                .or((!keys.is_empty()).then_some(0));
-                            c.set_items(&names, i);
-                        }
-                        d.pgp_keys = Some(keys.into_iter().map(|k| k.fingerprint).collect());
-                    }
-                    Err(e) => label = format!("{label}\r{e}"),
-                }
-                ui::set_caption(&mut f, send::PGP_INFO, &label);
-                ui::set_text(&mut f, send::PGP_COMMENT, &self.config.extended.pgp.comment);
-            }
+        ui::set_text(&mut f, send::PGP_COMMENT, &self.config.extended.pgp.comment);
+        // gpg is asked for its version and keys by another thread (two starts of gpg): the
+        // wizard opens at once and gets them when they have come (`send_pgp_answered`);
+        // until then it is as without gpg
+        ui::set_caption(&mut f, send::PGP_INFO, "");
+        let (tx, rx) = mpsc::channel();
+        let (ask, wake) = (self.ui.ask_gpg, self.wake.clone());
+        let asked = std::thread::Builder::new().name("gpg keys".into()).spawn(move || {
+            let _ = tx.send(ask());
+            wake();
+        });
+        match asked {
+            Ok(_) => d.pgp_asked = Some(rx),
             Err(_) => ui::set_caption(&mut f, send::PGP_INFO, tr!(S::NEED_PGP)),
         }
         ui::set_checked(&mut f, send::SEND_FILES, true);
@@ -571,6 +717,22 @@ impl App {
         self.update_send_dialogs(cx, no);
     }
 
+    /// gpg has answered a send wizard (`AppEvent::Wake`): its PGP page shows the keys.
+    pub(super) fn send_pgp_answered(&mut self, cx: &mut Context) {
+        for (&id, d) in self.ui.send.iter_mut() {
+            let answer = match d.pgp_asked.as_ref().map(mpsc::Receiver::try_recv) {
+                None | Some(Err(mpsc::TryRecvError::Empty)) => continue,
+                Some(Ok(pgp)) => pgp,
+                // the thread ended without an answer: as without gpg
+                Some(Err(mpsc::TryRecvError::Disconnected)) => PgpKeys { info: None, keys: None },
+            };
+            d.pgp_asked = None;
+            if let Some(root) = cx.get(id) {
+                d.show_pgp(root, answer, &self.config.extended.pgp.key);
+            }
+        }
+    }
+
     /// Files dropped on the channel. A new wizard sends only them; an open one gets them added.
     pub(super) fn send_dropped(
         &mut self,
@@ -590,7 +752,7 @@ impl App {
                 }
             }
         };
-        let (Some(mut d), Some(root)) = (self.ui.send.remove(&id), cx.get(id)) else { return };
+        let (Some(d), Some(root)) = (self.ui.send.get_mut(&id), cx.get(id)) else { return };
         if new {
             for n in [send::SEND_FILES, send::SEND_TEXT, send::FILES_PAGE, send::TEXT_PAGE] {
                 ui::set_enabled(root, n, false);
@@ -603,14 +765,11 @@ impl App {
             ui::set_checked(root, send::SEND_TEXT, false);
             d.send_kind(root, false);
         }
-        let mut items = ui::list_items(root, send::FILES);
+        let mut dropped = Vec::new();
         for f in files {
-            add_dropped(&mut items, f);
+            add_dropped(&mut dropped, f);
         }
-        ui::set_list_items(root, send::FILES, &items);
-        d.update_files(root);
-        d.done = !items.is_empty();
-        self.ui.send.insert(id, d);
+        d.add_files(root, dropped);
         self.update_send_dialogs(cx, no);
     }
 
@@ -634,7 +793,7 @@ impl App {
                 }
             }
         };
-        let (Some(mut d), Some(root)) = (self.ui.send.remove(&id), cx.get(id)) else { return };
+        let (Some(d), Some(root)) = (self.ui.send.get_mut(&id), cx.get(id)) else { return };
         if !ui::checked(root, send::SEND_TEXT) {
             ui::set_checked(root, send::SEND_FILES, false);
             ui::set_checked(root, send::SEND_TEXT, true);
@@ -653,7 +812,6 @@ impl App {
         SendDialog::set_page(root, 2);
         ui::set_enabled(root, send::BACK, true);
         ui::set_enabled(root, send::NEXT, true);
-        self.ui.send.insert(id, d);
         self.update_send_dialogs(cx, no);
         if !new {
             cx.bring_to_front(id);
@@ -671,6 +829,7 @@ impl App {
         let connected =
             self.infos.get(channel).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
         let names = self.queue_names(channel);
+        let waiting = self.queue_waiting(channel);
         for (&id, d) in &self.ui.send {
             if d.channel != channel {
                 continue;
@@ -688,7 +847,8 @@ impl App {
                 nb.page_index = page;
             }
             ui::set_list_items(root, send::QUEUE, &names);
-            // "Alle löschen" of the queue stays disabled and has no handler
+            // "Alle löschen": while a file waits behind the one being sent
+            ui::set_enabled(root, send::QUEUE_DELETE, call.is_some() && waiting >= 1);
             let b = d.done && connected;
             ui::set_enabled(root, send::DONE, b);
             ui::set_default(root, send::DONE, b);
@@ -704,10 +864,14 @@ impl App {
         event: &Event,
     ) -> Option<Flow> {
         let id = cx.form();
-        let mut d = self.ui.send.remove(&id)?;
-        let flow = self.send_dialog(forms, cx, &mut d, event);
+        let d = self.ui.send.remove(&id)?;
         let channel = d.channel;
-        self.ui.send.insert(id, d);
+        let flow = super::with_taken(
+            self,
+            d,
+            |app, d| drop(app.ui.send.insert(id, d)),
+            |app, d| app.send_dialog(forms, cx, d, event),
+        );
         self.update_send_dialogs(cx, channel);
         Some(flow)
     }
@@ -751,20 +915,13 @@ impl App {
                 send::PROTOCOL_TEXT | send::PROTOCOL_AUTOBIN | send::PROTOCOL_DIDADIT => {
                     d.protocol_click(cx.root())
                 }
+                send::QUEUE_DELETE => self.remove_waiting_files(d.channel),
                 send::SEND_FILES => d.send_kind(cx.root(), false),
                 send::SEND_TEXT => d.send_kind(cx.root(), true),
                 send::ADD_FILE => {
                     let dir = self.shared.settings().folders.reception.clone();
                     let picked = self.ui.host.pick_files(tr!(S::OPEN_DIALOG_TITLE), &dir);
-                    let mut items = ui::list_items(cx.root(), send::FILES);
-                    for p in picked {
-                        let s = p.to_string_lossy().to_string();
-                        if !items.contains(&s) {
-                            items.push(s);
-                        }
-                    }
-                    ui::set_list_items(cx.root(), send::FILES, &items);
-                    d.done = !items.is_empty();
+                    d.add_files(cx.root(), picked);
                 }
                 send::REMOVE_FILE => {
                     let root = cx.root();
@@ -948,8 +1105,9 @@ impl App {
         }
     }
 
-    /// The jobs made for a file are queued, an error is reported. True: on with the next
-    /// file; false: a message waits for its answer.
+    /// The jobs made for a file are queued, an error is reported; a file counts as sent only
+    /// when its jobs are queued. True: on with the next file; false: a message waits for its
+    /// answer.
     fn file_made(
         &mut self,
         forms: &Forms,
@@ -961,11 +1119,23 @@ impl App {
     ) -> bool {
         match made {
             Ok(jobs) => {
-                self.send_jobs(d.channel, jobs);
-                if let Some(run) = d.sending.as_mut() {
-                    run.sent.push(path);
+                if self.send_jobs(d.channel, jobs) {
+                    if let Some(run) = d.sending.as_mut() {
+                        run.sent.push(path);
+                    }
+                    return true;
                 }
-                true
+                // the connection has gone: this file and those after it are not sent, said
+                // once; they stay in the list
+                if let Some(run) = d.sending.as_mut() {
+                    run.failed = true;
+                    run.files.clear();
+                    run.retry = None;
+                }
+                let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+                let text = tr!(i18n::form::send_file::NOT_CONNECTED);
+                self.ask_on(forms, cx, id, title, text, &[Button::Ok], Pending::SendNext(id));
+                false
             }
             Err(e) => {
                 if let Some(run) = d.sending.as_mut() {
@@ -1013,9 +1183,13 @@ impl App {
         {
             run.retry = None;
         }
-        let flow = self.send_files(forms, cx, id, &mut d);
         let channel = d.channel;
-        self.ui.send.insert(id, d);
+        let flow = super::with_taken(
+            self,
+            d,
+            |app, d| drop(app.ui.send.insert(id, d)),
+            |app, d| app.send_files(forms, cx, id, d),
+        );
         if let Flow::Close(r) = flow {
             cx.close(id, r);
         }
@@ -1068,9 +1242,15 @@ impl App {
                 }
             }
             Made::Text(Ok(job)) => {
-                self.send_jobs(d.channel, vec![job]);
-                d.ask_close = false;
-                Flow::Close(DialogResult::Ok)
+                if self.send_jobs(d.channel, vec![job]) {
+                    d.ask_close = false;
+                    return Flow::Close(DialogResult::Ok);
+                }
+                // the connection has gone: the text is not sent, the dialog keeps it
+                let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+                let text = tr!(i18n::form::send_file::NOT_CONNECTED);
+                self.ask_on(forms, cx, id, title, text, &[Button::Ok], Pending::Info);
+                Flow::Continue
             }
             Made::Text(Err(e)) => {
                 let title = tr!(S::FILE_OPEN_ERROR_TITLE);
@@ -1112,10 +1292,14 @@ impl App {
             }
         }
         cx.bring_to_front(s.form);
-        let (Some(made), Some(mut d)) = (made, self.ui.send.remove(&s.form)) else { return };
+        let (Some(made), Some(d)) = (made, self.ui.send.remove(&s.form)) else { return };
         let channel = d.channel;
-        let flow = self.send_made(forms, cx, s.form, &mut d, made);
-        self.ui.send.insert(s.form, d);
+        let flow = super::with_taken(
+            self,
+            d,
+            |app, d| drop(app.ui.send.insert(s.form, d)),
+            |app, d| app.send_made(forms, cx, s.form, d, made),
+        );
         if let Flow::Close(r) = flow {
             cx.close(s.form, r);
         }
@@ -1126,15 +1310,15 @@ impl App {
     // Templates
 
     /// The templates of the text before or after. Templates stored by an older version get the
-    /// built-in ones they lack appended (and are stored so).
+    /// built-in ones they lack appended (and are stored so); new settings have none, so the
+    /// built-in ones come in the language the program has now.
     fn templates(&mut self, after: bool) -> Vec<String> {
-        let d = config::Templates::default();
-        let (t, defaults) = if after {
-            (&mut self.config.templates.send_text_after, d.send_text_after.items)
+        let t = if after {
+            &mut self.config.templates.send_text_after
         } else {
-            (&mut self.config.templates.send_text_before, d.send_text_before.items)
+            &mut self.config.templates.send_text_before
         };
-        t.merge_defaults(&defaults);
+        t.merge_defaults(&built_in_templates(after));
         t.items.clone()
     }
 
@@ -1286,8 +1470,15 @@ impl App {
         };
         let Some(kb) = SendDialog::part_kb(cx.root()) else { return };
         let Some(e) = d.files.get(i) else { return };
-        let count = sendfile::part_count(e.size, kb) as usize;
-        let parts = e.parts.clone().unwrap_or_else(|| vec![true; count]);
+        // more parts than a receiver takes are not listed (nor sent: `sendfile::check`)
+        let count = sendfile::part_count(e.size, kb);
+        if count > sendfile::MAX_PARTS {
+            let title = tr!(S::FILE_OPEN_ERROR_TITLE);
+            let text = SendError::TooManyParts(e.name()).to_string();
+            self.ask(forms, cx, title, &text, &[Button::Ok], Pending::Info);
+            return;
+        }
+        let parts = e.parts.clone().unwrap_or_else(|| vec![true; count as usize]);
         let Ok(mut f) = forms.load(parts::FORM, cx.fonts()) else { return };
         // the keys come to the program before the list handles Space
         if let Some(w) = f.window_mut() {
@@ -1369,11 +1560,10 @@ impl App {
             let parts: Vec<bool> = lv.list.rows.iter().map(|r| r.state & 1 == 1).collect();
             e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
         }
-        if let Some(mut d) = self.ui.send.remove(&owner) {
-            if let Some(r) = cx.get(owner) {
-                d.parts_changed(r);
-            }
-            self.ui.send.insert(owner, d);
+        if let Some(d) = self.ui.send.get_mut(&owner)
+            && let Some(r) = cx.get(owner)
+        {
+            d.parts_changed(r);
         }
         true
     }
@@ -1394,5 +1584,46 @@ mod tests {
         assert!(long.contains("...") && long.starts_with("wort") && long.ends_with("wort "));
         let face = widgets::menu::menu_face(&fonts);
         assert!(face.text_width(&long) <= 320, "{long}");
+    }
+
+    /// The short text is the one of the slow way, character for character, also for texts
+    /// far too long, without letters, or with no room at all.
+    #[test]
+    fn short_text_as_the_slow_way_gives_it() {
+        let fonts = crate::resources::fonts();
+        let face = fonts.face("Tahoma", -11, false);
+        let texts = [
+            String::new(),
+            "kurz".to_string(),
+            "s rubrik@dl #10 %n (%p/%q)\r\n".to_string(),
+            "wort ".repeat(60),
+            "i".repeat(400),
+            "W".repeat(400),
+            "a.-;:!b ".repeat(90),
+            "\u{e4}\u{f6}\u{fc} \u{20ac}\u{20ac}\u{20ac}\u{20ac} x".repeat(50),
+            (0..700).map(|i| char::from(b'a' + (i % 26) as u8)).collect(),
+        ];
+        for t in &texts {
+            for width in [-5, 0, 1, 7, 20, 33, 100, 101, 320, 446, 2000] {
+                assert_eq!(
+                    short_text_in(t, width, &face),
+                    short_text_slow(t, width, &face),
+                    "{width}: {t:?}"
+                );
+            }
+        }
+    }
+
+    /// A text of a megabyte is shortened in one pass, not measured once per character.
+    #[test]
+    fn a_very_long_template_is_shortened_quickly() {
+        let fonts = crate::resources::fonts();
+        let face = fonts.face("Tahoma", -11, false);
+        let long = "Paxon 73 de DG1FAZ ".repeat(60_000);
+        let started = std::time::Instant::now();
+        let short = short_text_in(&long, 446, &face);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        assert!(short.starts_with("Paxon 73") && short.contains("...") && short.len() < 200);
+        assert!(face.text_width(&short) <= 446);
     }
 }

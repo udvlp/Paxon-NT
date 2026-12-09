@@ -7,17 +7,8 @@
 //! controls have one) are printed; `cargo test --test forms -- --nocapture` shows them.
 //!
 
-use paxon::forms::devices::id as dev;
-use paxon::forms::display::id as display;
-use paxon::forms::extended::id as extended;
-use paxon::forms::files::id as files;
-use paxon::forms::general::id as general;
 use paxon::forms::main::id as main_win;
-use paxon::forms::monitor::id as monitor;
-use paxon::forms::remote_settings::id as remote_set;
 use paxon::forms::settings::id as settings;
-use paxon::forms::sound_settings::id as sound_set;
-use paxon::forms::text_settings::id as text_set;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use widgets::input::{Key, Mods, MouseButton};
@@ -37,31 +28,8 @@ fn fonts() -> Fonts {
     Fonts::new(Some(&fon), &[])
 }
 
-/// The pages of the settings dialog.
-const SETTINGS_PAGES: [&str; 9] = [
-    general::FORM,
-    dev::FORM,
-    files::FORM,
-    display::FORM,
-    monitor::FORM,
-    text_set::FORM,
-    remote_set::FORM,
-    sound_set::FORM,
-    extended::FORM,
-];
-
-/// The tab each page goes onto.
-const SETTINGS_TABS: [&str; 9] = [
-    settings::GENERAL_PAGE,
-    settings::DEVICES_PAGE,
-    settings::FILES_PAGE,
-    settings::DISPLAY_PAGE,
-    settings::MONITOR_PAGE,
-    settings::EXTENDED_PAGE,
-    settings::SOUNDS_PAGE,
-    settings::TEXTS_PAGE,
-    settings::REMOTE_PAGE,
-];
+// The pages of the settings dialog and the tab each goes onto: the table of the program.
+use paxon::forms::settings::PAGES as SETTINGS_PAGES;
 
 /// The main window with the consoles Paxon creates at start (as `paxon` fills it); the
 /// channel console takes the focus (`tab_stop` for channels other than 0).
@@ -98,10 +66,8 @@ fn forms() -> Vec<(String, Option<usize>)> {
 fn build(unit: &str, page: Option<usize>, fonts: &Fonts) -> Control {
     let mut form = if unit == main_win::FORM { main_window(fonts) } else { load(unit, fonts) };
     if let Some(page) = page {
-        let sub = load(SETTINGS_PAGES[page], fonts);
-        let tab = SETTINGS_TABS[page];
-        assert!(form.embed(tab, sub, fonts));
-        form.find_mut(settings::PAGES).unwrap().set_active_page(tab);
+        let sub = load(SETTINGS_PAGES[page].0, fonts);
+        assert!(paxon::forms::settings::embed_page(&mut form, page, sub, fonts));
     }
     fill_lists(&mut form);
     form
@@ -538,7 +504,7 @@ fn all_forms_are_operable() {
     assert!(all.len() >= 38 + 9, "{} forms", all.len());
     for (unit, page) in &all {
         let label = match page {
-            Some(p) => format!("{unit} + {}", SETTINGS_PAGES[*p]),
+            Some(p) => format!("{unit} + {}", SETTINGS_PAGES[*p].0),
             None => unit.clone(),
         };
         with_form(&fonts, unit, *page, &label, &mut out, |run| run.tab_cycle());

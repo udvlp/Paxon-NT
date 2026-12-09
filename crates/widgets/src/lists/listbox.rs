@@ -332,7 +332,7 @@ pub fn listbox_text(
 ) -> Response {
     let found = {
         let labels = items(lb);
-        search(st, labels.into_iter(), selected(lb), text, SEARCH_TIMEOUT)
+        search(st, labels.iter().map(String::as_str), selected(lb), text, SEARCH_TIMEOUT)
     };
     let Some(i) = found else { return Response::default() };
     let list = listbox_list(lb, r, face);

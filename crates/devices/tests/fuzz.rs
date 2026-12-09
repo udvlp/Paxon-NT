@@ -1,0 +1,431 @@
+//! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
+//! bytes and nearly valid ones into KISS, 6PACK, AXUDP and the hostmode readers and text
+//! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
+//! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
+//! stay bounded.
+
+use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
+use devices::hostmode::{MonitorFrame, latin1, text};
+use devices::tnc::{Output, Protocol, TncParams};
+use devices::{axudp, fcs, kiss, sixpack};
+use std::time::{Duration, Instant};
+
+/// xorshift64*.
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Rng {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 16
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len())]
+    }
+
+    /// `n` bytes, `percent` of them from `special` (the control bytes of a protocol).
+    fn stream(&mut self, n: usize, special: &[u8], percent: usize) -> Vec<u8> {
+        (0..n)
+            .map(|_| if self.chance(percent) { self.pick(special) } else { self.next() as u8 })
+            .collect()
+    }
+
+    /// The stream cut into pieces of 1 to 64 bytes.
+    fn pieces<'a>(&mut self, data: &'a [u8]) -> Vec<&'a [u8]> {
+        let mut out = Vec::new();
+        let mut rest = data;
+        while !rest.is_empty() {
+            let n = (1 + self.below(64)).min(rest.len());
+            out.push(&rest[..n]);
+            rest = &rest[n..];
+        }
+        out
+    }
+}
+
+const RUNS: u64 = 200;
+const STREAM: usize = 4096;
+
+/// The streams of a decoder: random ones, and ones with 30 % control bytes.
+fn streams(special: &[u8]) -> impl Iterator<Item = (u64, Rng, Vec<u8>)> + '_ {
+    (1..=RUNS).map(move |seed| {
+        let mut rng = Rng::new(seed);
+        let data = rng.stream(STREAM, special, if seed % 2 == 0 { 30 } else { 0 });
+        (seed, rng, data)
+    })
+}
+
+#[test]
+fn kiss_decoder_takes_any_bytes() {
+    let special = [kiss::FEND, kiss::FESC, kiss::TFEND, kiss::TFESC, 0x00, 0x10];
+    let mut frames_seen = 0;
+    for (seed, mut rng, data) in streams(&special) {
+        let port = (seed % 2) as u8;
+        let mut whole = Vec::new();
+        kiss::Decoder::new(port).input(&data, |f| whole.push(f));
+        let mut pieced = Vec::new();
+        let mut decoder = kiss::Decoder::new(port);
+        for piece in rng.pieces(&data) {
+            decoder.input(piece, |f| pieced.push(f));
+        }
+        assert_eq!(whole, pieced, "seed {seed}: the pieces change the frames");
+        for f in &whole {
+            assert!(!f.is_empty() && f.len() <= kiss::MAX_FRAME, "seed {seed}: {} bytes", f.len());
+        }
+        frames_seen += whole.len();
+
+        // the protocol of the device thread on the same bytes
+        let params = TncParams { kiss_port: port, ..TncParams::default() };
+        let mut k = kiss::Kiss::new(&params);
+        let mut out = Output::default();
+        let now = Instant::now();
+        k.start(now, &mut out);
+        k.input(&data, now, &mut out);
+        k.service(now, &mut out);
+        let long: Vec<Vec<u8>> = whole.into_iter().filter(|f| f.len() >= 15).collect();
+        assert_eq!(out.frames, long, "seed {seed}");
+    }
+    assert!(frames_seen > 1000, "the streams hold frames ({frames_seen})");
+}
+
+/// A frame in noise comes out as it went in.
+#[test]
+fn kiss_frames_survive_noise() {
+    for seed in 1..=RUNS {
+        let mut rng = Rng::new(seed);
+        let port = rng.below(16) as u8;
+        let n = 1 + rng.below(kiss::MAX_FRAME);
+        let frame = rng.stream(n, &[kiss::FEND, kiss::FESC, kiss::TFEND, kiss::TFESC], 20);
+        // noise that ends no frame of our port by itself: the FEND closes it
+        let noise = rng.below(600);
+        let mut data = rng.stream(noise, &[kiss::FESC], 5);
+        data.push(kiss::FEND);
+        data.extend(kiss::encode(port, kiss::CMD_DATA, &frame));
+        let mut got = Vec::new();
+        let mut decoder = kiss::Decoder::new(port);
+        for piece in rng.pieces(&data) {
+            decoder.input(piece, |f| got.push(f));
+        }
+        assert_eq!(got.last(), Some(&frame), "seed {seed}");
+    }
+}
+
+#[test]
+fn sixpack_takes_any_bytes() {
+    // priority and standard bytes of the protocol, and data characters
+    let special = [0x40, 0x48, 0x50, 0x58, 0xE8, 0xE9, 0x88, 0x98, 0x80, 0xA0, 0x60, 0x3F, 0x00];
+    for (seed, mut rng, data) in streams(&special) {
+        let now = Instant::now();
+        let run = |pieces: &[&[u8]]| {
+            let mut s = sixpack::Sixpack::new(&TncParams::default()).with_seed(seed as u32);
+            let mut out = Output::default();
+            s.start(now, &mut out);
+            for piece in pieces {
+                s.input(piece, now, &mut out);
+            }
+            (out.frames, out.write, s.in_sync())
+        };
+        let whole = run(&[&data]);
+        let pieced = run(&rng.pieces(&data));
+        assert_eq!(whole, pieced, "seed {seed}: the pieces change the result");
+        for f in &whole.0 {
+            assert!(f.len() <= kiss::MAX_FRAME, "seed {seed}: frame of {} bytes", f.len());
+        }
+        // an answer per priority byte at most, and the frames to send
+        assert!(whole.1.len() <= data.len() + 1, "seed {seed}: {} bytes written", whole.1.len());
+    }
+}
+
+/// Input, frames to send and timers mixed, the clock running: the queue stays bounded.
+#[test]
+fn sixpack_with_sending_and_timers_stays_bounded() {
+    /// `MAX_QUEUE` of the module.
+    const MAX_QUEUE: usize = 8192;
+    let special = [0x40, 0x48, 0x50, 0x58, 0xE8, 0xE9, 0x88, 0x98, 0x80, 0xA0];
+    for seed in 1..=RUNS {
+        let mut rng = Rng::new(seed);
+        let params = TncParams {
+            full_duplex: seed % 5 == 0,
+            persistence: rng.pick(&[0, 63, 255]),
+            slot_time: rng.pick(&[0, 1, 10, 255]),
+            tx_delay: rng.next() as u8,
+            ..TncParams::default()
+        };
+        let mut s = sixpack::Sixpack::new(&params).with_seed(seed as u32);
+        let mut now = Instant::now();
+        let mut out = Output::default();
+        s.start(now, &mut out);
+        for _ in 0..300 {
+            match rng.below(10) {
+                0..5 => {
+                    let n = rng.below(65);
+                    let data = rng.stream(n, &special, 30);
+                    s.input(&data, now, &mut out);
+                }
+                5..7 => {
+                    let frames: Vec<Vec<u8>> = (0..rng.below(4))
+                        .map(|_| {
+                            let n = rng.below(600);
+                            rng.stream(n, &[], 0)
+                        })
+                        .collect();
+                    s.send(&frames, now, &mut out);
+                }
+                7 => now += Duration::from_millis(rng.pick(&[0, 1, 10, 110, 1500, 6000])),
+                _ => {
+                    if let Some(wait) = s.service(now, &mut out) {
+                        now += wait.min(Duration::from_secs(10));
+                    }
+                }
+            }
+            assert!(s.queued() <= MAX_QUEUE, "seed {seed}: {} bytes queued", s.queued());
+            for f in out.frames.drain(..) {
+                assert!(f.len() <= kiss::MAX_FRAME, "seed {seed}: frame of {} bytes", f.len());
+            }
+            out.write.clear();
+            out.debug.clear();
+        }
+    }
+}
+
+#[test]
+fn sixpack_addresses_take_any_bytes() {
+    for seed in 1..=RUNS * 50 {
+        let mut rng = Rng::new(seed);
+        let n = rng.below(90);
+        // upper case letters shifted, as in an address field
+        let s = rng.stream(n, &[b'D' << 1, b'B' << 1, b'0' << 1, b' ' << 1, 0x61, 0xE1], 70);
+        if sixpack::valid_ax25_address(&s) {
+            let last = s.iter().position(|b| b & 1 != 0).unwrap() + 1;
+            assert!((14..=70).contains(&last) && last % 7 == 0 && s.len() > last, "seed {seed}");
+        }
+        // coding takes any frame and TXDELAY
+        let coded = sixpack::encode(rng.next() as u8, &s);
+        assert!(coded.len() >= 2, "seed {seed}");
+    }
+}
+
+#[test]
+fn axudp_decodes_only_what_has_its_fcs() {
+    let mut accepted = 0;
+    for seed in 1..=RUNS * 100 {
+        let mut rng = Rng::new(seed);
+        let n = rng.below(300);
+        let mut datagram = rng.stream(n, &[], 0);
+        match rng.below(4) {
+            // a frame as sent
+            0 => datagram = axudp::encode(&datagram),
+            // one with a bit turned over, or cut off
+            1 => {
+                datagram = axudp::encode(&datagram);
+                let i = rng.below(datagram.len());
+                datagram[i] ^= 1 << rng.below(8);
+            }
+            2 => {
+                datagram = axudp::encode(&datagram);
+                datagram.truncate(rng.below(datagram.len() + 1));
+            }
+            _ => {}
+        }
+        match axudp::decode(&datagram) {
+            Ok(frame) => {
+                assert!(fcs::check_fcs(&datagram), "seed {seed}: accepted without FCS");
+                assert_eq!(frame, &datagram[..datagram.len() - 2], "seed {seed}");
+                assert_eq!(axudp::encode(frame), datagram, "seed {seed}");
+                accepted += 1;
+            }
+            Err(axudp::Discard::TooShort) => assert!(datagram.len() < 17, "seed {seed}"),
+            Err(axudp::Discard::BadFcs) => assert!(!fcs::check_fcs(&datagram), "seed {seed}"),
+            Err(other) => panic!("seed {seed}: {other:?}"),
+        }
+    }
+    assert!(accepted > 1000, "valid datagrams among them ({accepted})");
+}
+
+/// A turned bit is always seen (CRC-16), so a frame never arrives changed.
+#[test]
+fn axudp_refuses_a_turned_bit() {
+    for seed in 1..=RUNS * 20 {
+        let mut rng = Rng::new(seed);
+        let n = 15 + rng.below(300);
+        let frame = rng.stream(n, &[], 0);
+        let mut datagram = axudp::encode(&frame);
+        assert_eq!(axudp::decode(&datagram), Ok(&frame[..]), "seed {seed}");
+        let i = rng.below(datagram.len());
+        datagram[i] ^= 1 << rng.below(8);
+        assert_eq!(axudp::decode(&datagram), Err(axudp::Discard::BadFcs), "seed {seed}");
+    }
+}
+
+#[test]
+fn hostmode_readers_end_within_a_frame() {
+    // channel, code, length, 256 bytes
+    const LONGEST: usize = 3 + MAX_DATA;
+    let (mut done, mut bad) = (0, 0);
+    for (seed, mut rng, data) in streams(&[0, 1, 2, 3, 4, 5, 6, 7, 255]) {
+        let mut rest = &data[..];
+        while !rest.is_empty() {
+            // mostly the channel the answer is waited for on
+            let channel = if rng.chance(80) { rest[0] } else { rng.next() as u8 };
+            let mut reader = ResponseReader::new(channel);
+            let mut used = 0;
+            let mut end = None;
+            for &b in rest {
+                used += 1;
+                match reader.push(b) {
+                    Read::More => {}
+                    other => {
+                        end = Some(other);
+                        break;
+                    }
+                }
+            }
+            rest = &rest[used..];
+            match end {
+                Some(Read::Done(r)) => {
+                    assert!(used <= LONGEST, "seed {seed}: done after {used} bytes");
+                    assert!(r.data.len() <= MAX_DATA, "seed {seed}: {} bytes", r.data.len());
+                    assert_eq!(r.channel, channel);
+                    // as text and coded again without panic
+                    let _ = (r.text(), r.encode());
+                    done += 1;
+                }
+                Some(Read::Bad(_)) => {
+                    assert!(used <= LONGEST, "seed {seed}: bad after {used} bytes");
+                    bad += 1;
+                }
+                // the stream ended in an answer
+                _ => assert!(used < LONGEST, "seed {seed}: no end after {used} bytes"),
+            }
+        }
+
+        // the TNC's side of the line
+        let mut host = HostReader::default();
+        for &b in &data {
+            if let Some(f) = host.push(b) {
+                assert!((1..=MAX_DATA).contains(&f.data.len()), "seed {seed}");
+            }
+        }
+    }
+    assert!(done > 1000 && bad > 1000, "answers and wrong bytes among them ({done}, {bad})");
+}
+
+/// Texts a firmware sends, to be cut and changed.
+const TEXTS: [&str; 24] = [
+    "1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-",
+    "fm DL1XYZ to DB0ABC ctl I32^ pid F0 [DAMA]",
+    "fm DL1XYZ to DB0ABC via DB0AA* DB0BB DB0CC-15 ctl I07+ pid CF",
+    "fm DL1XYZ to CQ ctl UI^ pid F0",
+    "fm DL1XYZ to DB0ABC ctl RNR3v",
+    "fm DL1XYZ to DB0ABC ctl SABM+",
+    "fm DL1XYZ to DB0ABC ctl FRMR-",
+    "fm DL1XYZ to DB0ABC ctl I\u{e4}\u{f6}^ pid F0",
+    "1:(3) CONNECTED to DB0ABC via DB0XYZ",
+    "(12) DISCONNECTED fm DL1XYZ",
+    "(2) LINK RESET to DB0ABC",
+    "(2) LINK RESET fm DB0ABC",
+    "(2) FRAME REJECT 87 00 01",
+    "(1) BUSY fm DB0ABC via DB0XYZ",
+    "(1) LINK FAILURE with DB0ABC",
+    "1:DB0ABC via DB0XYZ - 12.03.26 12:00:00",
+    "DB0ABC-0 V DB0XYZ-15  db0aa",
+    "CHANNEL NOT CONNECTED",
+    "1: CHANNEL NOT CONNECTED",
+    "0 0 1 2 0 4",
+    "4294967295 99999999999999999999 -1 0 0 0",
+    "Current port settings: SCS - 1200/2400 Bd AFSK MODEM at 1200 baud.",
+    "Current port settings: NO MODEM",
+    "TheFirmware Version 2.7b DAMA/SMACK TNC2 (10 Channel) TURBO-FIRMWARE PTC-II",
+];
+
+/// A text of the list, cut, with characters put in or replaced; or bytes as Latin-1.
+fn changed_text(rng: &mut Rng) -> String {
+    if rng.chance(15) {
+        let n = rng.below(120);
+        return latin1(&rng.stream(n, b" :()-*0123456789fmtoviactlpid", 40));
+    }
+    let mut chars: Vec<char> = rng.pick(&TEXTS).chars().collect();
+    let odd = [
+        '\0',
+        ' ',
+        ':',
+        '(',
+        ')',
+        '-',
+        '*',
+        '^',
+        '+',
+        '9',
+        '\u{80}',
+        '\u{e4}',
+        '\u{ff}',
+        '\u{df}',
+        '\u{130}',
+        '\u{1f600}',
+        '\u{fb03}',
+    ];
+    for _ in 0..rng.below(4) {
+        let at = rng.below(chars.len() + 1);
+        match rng.below(4) {
+            0 => chars.truncate(at),
+            1 => chars.insert(at, rng.pick(&odd)),
+            2 if at < chars.len() => chars[at] = rng.pick(&odd),
+            3 if at < chars.len() => {
+                chars.remove(at);
+            }
+            _ => {}
+        }
+    }
+    chars.into_iter().collect()
+}
+
+#[test]
+fn hostmode_text_parsers_take_any_text() {
+    let (mut headers, mut messages, mut statuses) = (0, 0, 0);
+    for seed in 1..=RUNS * 250 {
+        let mut rng = Rng::new(seed);
+        let s = changed_text(&mut rng);
+        let other = changed_text(&mut rng);
+        let fw = text::firmware(&s);
+        assert!(!fw.name.is_empty());
+        if let Some(st) = text::tnc_status(&s) {
+            let _ = text::tnc_frames(&st);
+            statuses += 1;
+        }
+        let _ = text::frack_seconds(rng.next() as u32, fw.millisec);
+        let _ = text::starts_text(&s, &other);
+        if let Some((_, rest)) = text::link_message(&s) {
+            let _ = text::connect_path(&rest);
+            messages += 1;
+        }
+        let _ = text::connect_path(&s);
+        let _ = text::command_c_path(&s);
+        let normal = text::normalize_path(&s);
+        assert_eq!(text::normalize_path(&normal), normal, "seed {seed}: {s:?}");
+        assert!(text::same_path(&s, &s), "seed {seed}: {s:?}");
+        let _ = text::same_path(&s, &other);
+        let _ = text::ptc_port_name(&s);
+        let mut f = MonitorFrame::default();
+        if text::monitor_header(&s, &mut f) {
+            headers += 1;
+        }
+    }
+    assert!(
+        headers > 1000 && messages > 1000 && statuses > 100,
+        "texts that are understood among them ({headers}, {messages}, {statuses})"
+    );
+}

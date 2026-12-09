@@ -16,6 +16,9 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
+// part of build.rs; here for its tests
+#[cfg(test)]
+mod catalog;
 mod format;
 #[cfg(test)]
 mod tests;

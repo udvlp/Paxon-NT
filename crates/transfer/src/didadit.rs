@@ -5,9 +5,12 @@
 //! with KISS escaping: block id (u16 LE), for ERR/DATA/FIN/REQ/FINACK the file MD5 (16 bytes),
 //! the data, then the CRC-16 of all that (u16 LE). DATA carries offset (i32 LE), length (u16 LE)
 //! and the bytes; REQ a list of (offset i32 LE, length i32 LE). The sender ends with FIN; the
-//! receiver answers REQ for gaps or FINACK when the MD5 of the file matches. There are no
-//! timeouts. A partial file stays in the folder for incomplete files, named after MD5 and
-//! callsign, with an index file (`.pxi`) of the received ranges for a later resume.
+//! receiver answers REQ for gaps or FINACK when the MD5 of the file matches. The only timeout
+//! is the receiver's wait for the INFO block: what follows `#OK#` without being one ends the
+//! reception and goes back to the text stream. A partial file stays in the folder for incomplete files, named after MD5 and
+//! callsign, with an index file (`.pxi`) of the received ranges for a later resume; one without
+//! any data is removed. An empty file (SIZE=0) is a valid transfer, as in Paxon, although the
+//! text of error 203 (missing SIZE) also speaks of an empty file.
 
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
@@ -43,6 +46,9 @@ pub const BLOCK_CHAT: u16 = 12;
 pub const VERSION: &str = "0.9.1";
 pub const FEATURE_CHAT: &str = "CHAT";
 pub const DEFAULT_BLOCKSIZE: usize = 1750;
+/// The block sizes a station may ask for.
+const MIN_BLOCKSIZE: usize = 256;
+const MAX_BLOCKSIZE: usize = 16384;
 
 /// Header line that starts a Didadit transfer.
 pub const HEADER: &[u8] = b"#DIDADIT#";
@@ -295,9 +301,13 @@ impl BlockList {
         if i64::from(str_to_int_def(&ini.get("File", "SIZE"), -1)) != self.size {
             return None;
         }
+        // The entries 0000, 0001, ... up to the first one missing; looked up in a map and merged
+        // in one pass, so a long index costs no more than its length.
+        let blocks = ini.section("Blocks");
+        let mut ranges = Vec::new();
         let mut result = 0;
         for n in 0.. {
-            let s = ini.get("Blocks", &format!("{n:04}"));
+            let Some(s) = blocks.get(format!("{n:04}").as_str()) else { break };
             let Some(i) = s.find(',') else { break };
             if i == 0 {
                 break;
@@ -305,8 +315,15 @@ impl BlockList {
             let from = i64::from(str_to_int_def(&s[..i], -1));
             let to = i64::from(str_to_int_def(&s[i + 1..], -1));
             if from >= 0 && to >= from && to < self.size {
-                self.add(from, to - from + 1);
+                ranges.push((from, to));
                 result = result.max(to + 1);
+            }
+        }
+        ranges.sort_unstable();
+        for (from, to) in ranges {
+            match self.ranges.last_mut() {
+                Some(last) if from <= last.1 + 1 => last.1 = last.1.max(to),
+                _ => self.ranges.push((from, to)),
             }
         }
         Some(result)
@@ -340,6 +357,17 @@ impl Ini {
             .find(|(s, k, _)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))
             .map(|(_, _, v)| v.clone())
             .unwrap_or_default()
+    }
+
+    /// The entries of a section by name (as written; the first of a name counts).
+    fn section(&self, section: &str) -> std::collections::HashMap<&str, &str> {
+        let mut map = std::collections::HashMap::new();
+        for (s, k, v) in &self.entries {
+            if s.eq_ignore_ascii_case(section) {
+                map.entry(k.as_str()).or_insert(v.as_str());
+            }
+        }
+        map
     }
 }
 
@@ -480,8 +508,11 @@ impl DidaditSend {
                 SendState::Start => {
                     let l = string_list(&b.data);
                     let n = str_to_int_def(&list_value(&l, "BLOCKSIZE"), 0);
+                    // A smaller block size is taken, but none below the smallest regular one:
+                    // with tiny blocks the transfer would be little more than block headers.
                     if n > 0 && (n as usize) < self.block_size {
-                        self.block_size = n as usize;
+                        // never above the own size
+                        self.block_size = (n as usize).max(MIN_BLOCKSIZE).min(self.block_size);
                     }
                     self.offset = str_to_int_def(&list_value(&l, "OFFSET"), 0).max(0) as u64;
                     let f = list_value(&l, "FEATURES");
@@ -497,7 +528,7 @@ impl DidaditSend {
                 _ => self.send_error(out, 100, "START"),
             },
             BLOCK_ERR => {
-                out.prompt(format!("Empfange ERR: {}", ansi(&b.data)));
+                out.prompt(tr!(i18n::didadit_receive::RECEIVED_ERR, ansi(&b.data)));
                 let code = err_code(&b.data);
                 if code < 0 || error_is_fatal(code as u32) {
                     self.abort();
@@ -505,6 +536,8 @@ impl DidaditSend {
             }
             BLOCK_DATA => self.send_error(out, 100, "DATA"),
             BLOCK_FIN => self.send_error(out, 100, "FIN"),
+            // Data is requested only once START has set offset and block size.
+            BLOCK_REQ if self.state != SendState::Data => self.send_error(out, 100, "REQ"),
             BLOCK_REQ => {
                 self.chat_now = self.chat;
                 self.req_block(&b.data, out);
@@ -563,15 +596,26 @@ impl DidaditSend {
                 out.prompt(format!("{aborted}\r"));
             }
         }
-        if !self.buffer.is_empty() {
-            out.push(Action::ShowReceived(std::mem::take(&mut self.buffer)));
-        }
+        let leftover = take_leftover(&mut self.buffer, why, out);
         out.push(Action::Baudrate(0));
         // a temporary part file is deleted with its guard
         drop(self.temp_file.take());
         push_sound(why, out);
-        out.end = Some(End { reason: why, leftover: Vec::new() });
+        out.end = Some(End { reason: why, leftover });
     }
+}
+
+/// What was received after the last block of a transfer: it belongs to the text stream again
+/// (`End::leftover`). Without a connection there is no text stream; then it is only shown.
+fn take_leftover(buffer: &mut Vec<u8>, why: EndReason, out: &mut Output) -> Vec<u8> {
+    let rest = std::mem::take(buffer);
+    if why == EndReason::Disconnected {
+        if !rest.is_empty() {
+            out.push(Action::ShowReceived(rest));
+        }
+        return Vec::new();
+    }
+    rest
 }
 
 fn push_sound(why: EndReason, out: &mut Output) {
@@ -758,12 +802,9 @@ pub(crate) fn read_full(r: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<usi
 ////////////////////////////////////////////////////////////////////////////////////////////////
 // Receiver
 
-/// Whether the first `size` bytes of the file (cut to that length) have the MD5 `md5`.
+/// Whether the first `size` bytes of the file have the MD5 `md5`.
 fn file_md5_ok(f: &mut File, size: u64, md5: &Md5Digest) -> bool {
     let mut check = || -> std::io::Result<bool> {
-        if f.metadata()?.len() > size {
-            f.set_len(size)?;
-        }
         f.seek(SeekFrom::Start(0))?;
         let mut h = Md5::new();
         let mut buf = vec![0u8; 65536];
@@ -793,10 +834,16 @@ enum RecvState {
 /// Receiving a file with Didadit.
 pub struct DidaditReceive {
     ctx: Context,
+    limits: Limits,
     state: RecvState,
     md5: Md5Digest,
     md5_error: bool,
     buffer: Vec<u8>,
+    /// Waiting for the INFO block: since when, and all that was received meanwhile. The header
+    /// line alone starts the reception, so a line `#DIDADIT#` in a text would otherwise
+    /// swallow whatever follows it ([`Limits::info_wait`], [`Limits::info_bytes`]).
+    info_since: Option<Instant>,
+    info_seen: Vec<u8>,
     block_size: usize,
     blocks: BlockList,
     index_name: String,
@@ -819,10 +866,13 @@ impl DidaditReceive {
         let mut out = Output::default();
         let me = Self {
             ctx,
+            limits: Limits::default(),
             state: RecvState::Info,
             md5: [0; 16],
             md5_error: false,
             buffer: Vec::new(),
+            info_since: None,
+            info_seen: Vec::new(),
             block_size: DEFAULT_BLOCKSIZE,
             blocks: BlockList::default(),
             index_name: String::new(),
@@ -841,6 +891,19 @@ impl DidaditReceive {
         out.push(Action::ShowSent(ok));
         out.push(Action::Sound(Sound::Start));
         (me, out)
+    }
+
+    /// The time of the start, from which the wait for the INFO block counts. Without it the
+    /// wait counts from the first packet or timer call.
+    pub fn started(&mut self, now: Instant) {
+        self.info_since = Some(now);
+    }
+
+    /// No INFO block came: what was received since `#OK#` was no Didadit and goes back to the
+    /// text stream.
+    fn give_up_waiting(&mut self) {
+        self.buffer = std::mem::take(&mut self.info_seen);
+        self.abort();
     }
 
     /// Path of the partial file while the transfer runs.
@@ -899,11 +962,13 @@ impl DidaditReceive {
         self.chat = comma_text(&list_value(&l, "FEATURES"))
             .iter()
             .any(|s| s.eq_ignore_ascii_case(FEATURE_CHAT));
-        let other_block_size = !(256..=16384).contains(&n);
+        let other_block_size = !(MIN_BLOCKSIZE as i32..=MAX_BLOCKSIZE as i32).contains(&n);
         self.block_size = if other_block_size { DEFAULT_BLOCKSIZE } else { n as usize };
 
         // The partial file is named after MD5 and callsign; it is resumed only if its index
-        // file names the same callsign and size.
+        // file names the same callsign and size. Otherwise it is emptied, but only once it is
+        // open and locked (`open_partial`): a file without index can also be the one a running
+        // transfer of the same file is writing, and that one must stay as it is.
         self.blocks.call = self.ctx.call.to_uppercase();
         let base = format!("{}_{}", md5_to_string(&self.md5), call_to_file_name(&self.ctx.call));
         let _ = std::fs::create_dir_all(&self.ctx.incomplete_dir);
@@ -912,9 +977,6 @@ impl DidaditReceive {
         let mut offset = None;
         if path.exists() {
             offset = self.blocks.read_index(&index);
-            if offset.is_none() {
-                let _ = std::fs::remove_file(&path);
-            }
         }
         // Data is written at the offsets the sender gives, up to SIZE: refuse a file that does
         // not fit on the drive (a forged SIZE would fill it with zeros). If the free space
@@ -964,6 +1026,10 @@ impl DidaditReceive {
         if data.len() < 6 || md5 != &self.md5 {
             return true;
         }
+        // The file is complete and its MD5 is being checked: nothing is written into it now.
+        if self.check.is_some() {
+            return true;
+        }
         let off = i64::from(i32::from_le_bytes([data[0], data[1], data[2], data[3]]));
         let len = usize::from(u16::from_le_bytes([data[4], data[5]]));
         if len == 0 {
@@ -1007,10 +1073,22 @@ impl DidaditReceive {
             send_block(out, BLOCK_REQ, &self.md5, &s);
         } else if self.check.is_none() {
             // the MD5 of a large file takes a while: in a thread, the answer comes with
-            // send_ready (a FIN repeated meanwhile is not checked twice)
+            // send_ready (a FIN repeated meanwhile is not checked twice). The thread reads
+            // through a handle of its own: a cloned one would share its position with the
+            // one that writes.
             let (tx, rx) = std::sync::mpsc::channel();
             let (size, md5) = (self.blocks.size as u64, self.md5);
-            match self.file.as_ref().and_then(|f| f.try_clone().ok()) {
+            // a resumed partial file may be longer than this transfer says
+            let ready = self.file.as_mut().is_some_and(|f| {
+                let cut = match f.metadata() {
+                    Ok(m) if m.len() > size => f.set_len(size),
+                    Ok(_) => Ok(()),
+                    Err(e) => Err(e),
+                };
+                cut.and_then(|_| f.flush()).is_ok()
+            });
+            let reader = if ready { File::open(&self.file_path).ok() } else { None };
+            match reader {
                 Some(mut f) => {
                     std::thread::spawn(move || {
                         let _ = tx.send(file_md5_ok(&mut f, size, &md5));
@@ -1044,7 +1122,7 @@ impl DidaditReceive {
             BLOCK_INFO => self.info_block(&b.data, out),
             BLOCK_START => self.send_error(out, 100, "START"),
             BLOCK_ERR => {
-                out.prompt(format!("Empfange ERR: {}", ansi(&b.data)));
+                out.prompt(tr!(i18n::didadit_receive::RECEIVED_ERR, ansi(&b.data)));
                 let code = err_code(&b.data);
                 if code < 0 || error_is_fatal(code as u32) {
                     self.abort();
@@ -1090,9 +1168,7 @@ impl DidaditReceive {
                 out.prompt(format!("{aborted}\r"));
             }
         }
-        if !self.buffer.is_empty() {
-            out.push(Action::ShowReceived(std::mem::take(&mut self.buffer)));
-        }
+        let leftover = take_leftover(&mut self.buffer, why, out);
         let opened = self.file.is_some();
         if let Some(f) = self.file.take() {
             let _ = f.sync_all();
@@ -1103,22 +1179,29 @@ impl DidaditReceive {
         if opened {
             let index = self.ctx.incomplete_dir.join(format!("{}.pxi", self.index_name));
             let _ = self.blocks.write_index(&index);
+            // Nothing received: there is nothing to resume, and no empty file stays behind
+            // for every INFO block a station sends. (Only a file this transfer had open; one
+            // it could not open belongs to another transfer.)
+            if why != EndReason::Finished && self.blocks.ranges().is_empty() {
+                let _ = std::fs::remove_file(&self.file_path);
+            }
         }
         out.push(Action::Baudrate(0));
         if self.md5_error {
             let _ = std::fs::remove_file(&self.file_path);
         }
         push_sound(why, out);
-        out.end = Some(End { reason: why, leftover: Vec::new() });
+        out.end = Some(End { reason: why, leftover });
     }
 }
 
 /// The partial file, kept open for the transfer: others may read it but not write it,
 /// so a second transfer of the same file from the same station fails
-/// (error 300) instead of writing into it as well. `create`: a new one.
-fn open_partial(path: &Path, create: bool) -> std::io::Result<File> {
+/// (error 300) instead of writing into it as well. `fresh`: not resumed; what the file holds is
+/// dropped, once it is certain that no other transfer has it.
+fn open_partial(path: &Path, fresh: bool) -> std::io::Result<File> {
     let mut o = OpenOptions::new();
-    o.read(true).write(true).create_new(create);
+    o.read(true).write(true).create(true).truncate(false);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
@@ -1130,6 +1213,9 @@ fn open_partial(path: &Path, create: bool) -> std::io::Result<File> {
     #[cfg(not(windows))]
     if f.try_lock().is_err() {
         return Err(std::io::Error::from(std::io::ErrorKind::WouldBlock));
+    }
+    if fresh {
+        f.set_len(0)?;
     }
     Ok(f)
 }
@@ -1155,6 +1241,16 @@ impl Transfer for DidaditReceive {
         if self.state == RecvState::End {
             return out;
         }
+        if self.state == RecvState::Info {
+            self.info_since.get_or_insert(now);
+            self.info_seen.extend_from_slice(packet);
+            // a sender starts its INFO block right after the header line
+            if self.info_seen.first().is_some_and(|&b| b != FEND) {
+                self.give_up_waiting();
+                self.terminate(&mut out);
+                return out;
+            }
+        }
         self.buffer.extend_from_slice(packet);
         while self.state != RecvState::End {
             let Some(i) = self.buffer.iter().position(|&b| b == FEND) else {
@@ -1166,6 +1262,14 @@ impl Transfer for DidaditReceive {
             {
                 self.handle_block(b, &mut out, now);
             }
+        }
+        match self.state {
+            // (checked after the blocks of the packet: an INFO block ending in it counts)
+            RecvState::Info if self.info_seen.len() > self.limits.info_bytes => {
+                self.give_up_waiting()
+            }
+            RecvState::Info => {}
+            _ => self.info_seen = Vec::new(),
         }
         if self.buffer.len() > MAX_RECEIVE_BUFFER {
             self.buffer.clear();
@@ -1205,9 +1309,20 @@ impl Transfer for DidaditReceive {
         self.ctx.frack = frack;
     }
 
+    fn set_limits(&mut self, limits: Limits) {
+        self.limits = limits;
+    }
+
     fn poll(&mut self, now: Instant) -> Output {
         let mut out = Output::default();
         self.rate.poll(now, self.ctx.frack, &mut out);
+        if self.state == RecvState::Info {
+            let since = *self.info_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= self.limits.info_wait {
+                self.give_up_waiting();
+                self.terminate(&mut out);
+            }
+        }
         out
     }
 
@@ -1305,6 +1420,23 @@ mod tests {
         std::fs::write(&p, "[File]\r\nCALL=DL1ABC\r\nSIZE=1000\r\n[Blocks]\r\n0000=5,9\r\n")
             .unwrap();
         assert_eq!(r.read_index(&p), Some(10));
+        // Entries in any order, overlapping and adjoining; the list ends at the first gap in
+        // the numbering.
+        let text = "[File]\nCALL=DL1ABC\nSIZE=1000\n[Blocks]\n0000=200,249\n0001=0,99\n\
+                    0002=100,150\n0003=120,130\n0005=500,600\n";
+        std::fs::write(&p, text).unwrap();
+        assert_eq!(r.read_index(&p), Some(250));
+        assert_eq!(r.ranges(), &[(0, 150), (200, 249)]);
+        // a long index
+        let mut text = "[File]\nCALL=DL1ABC\nSIZE=1000000\n[Blocks]\n".to_string();
+        for n in 0..5000 {
+            text.push_str(&format!("{n:04}={},{}\n", n * 100, n * 100 + 49));
+        }
+        std::fs::write(&p, text).unwrap();
+        let mut big = BlockList { size: 1_000_000, call: "DL1ABC".into(), ..Default::default() };
+        assert_eq!(big.read_index(&p), Some(499_950));
+        assert_eq!(big.ranges().len(), 5000);
+        assert_eq!(big.received(), 250_000);
         // Complete: the index file goes.
         l.add(0, 1000);
         l.write_index(&p).unwrap();

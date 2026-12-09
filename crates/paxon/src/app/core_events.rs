@@ -26,13 +26,14 @@ impl App {
     }
 
     pub(super) fn core_events(&mut self, cx: &mut Context) {
+        // without the main window (not there yet, or gone) the events wait for it
+        let Some(main) = cx.find(main_win::FORM) else {
+            return;
+        };
         let events = self.core.take_events();
         if events.is_empty() {
             return;
         }
-        let Some(main) = cx.find(main_win::FORM) else {
-            return;
-        };
         let mut activate = None;
         for e in events {
             self.ui_core_event(cx, &e);
@@ -66,7 +67,9 @@ impl App {
                             _ => {}
                         }
                     }
-                    self.shared.connections.lock().unwrap().update(
+                    // (a panic of the core thread while it read the list does not stop the
+                    // program here)
+                    self.shared.connections.lock().unwrap_or_else(|e| e.into_inner()).update(
                         info.channel,
                         info.status,
                         ConnectionLine {
@@ -116,19 +119,23 @@ impl App {
                     }
                 }
                 CoreEvent::ConnectResult { channel, result } => {
-                    if let Some(p) = self.pending.take() {
+                    let asked =
+                        self.connect.as_mut().and_then(|d| d.pending.take().map(|p| (d.form, p)));
+                    if let Some((dialog, p)) = asked {
                         match result {
                             Ok(()) => {
                                 self.remember(&p.my_call, &p.path, &p.port_id, false);
-                                cx.close(p.dialog, DialogResult::Ok);
+                                cx.close(dialog, DialogResult::Ok);
                                 activate = Some(channel);
                             }
                             Err(err) => {
                                 // the message on the dialog, which stays open
-                                if let Some(d) = cx.get(p.dialog) {
+                                if let Some(d) = cx.get(dialog) {
                                     lock_connect_dialog(d, false);
                                 }
-                                self.connect_error = Some((p.dialog, err.to_string()));
+                                if let Some(d) = self.connect.as_mut() {
+                                    d.error = Some(err.to_string());
+                                }
                             }
                         }
                     }

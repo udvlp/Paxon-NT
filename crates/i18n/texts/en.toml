@@ -4,6 +4,7 @@
 save-dialog-title = "Save"
 overwrite-or-append = "Should the existing file \"{}\" be replaced or do you want to append to this file?"
 file-error = "Cannot open file for writing."
+save-write-error = "Cannot write to the file \"{}\", saving has been stopped.\r\r{}"
 channel = "Channel{:02}"
 waiting = "Waiting..."
 day = "day"
@@ -30,6 +31,7 @@ state-connect = "Connecting..."
 state-connected = "Connected"
 filename-unknown = "(unknown)"
 save-dialog-filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*"
+link-not-resumed = "The connection with {} was disconnected because no channel is free for it."
 no-ui-port = "No port for UI frames selected."
 no-ui-destination = "No destination for UI frames selected."
 
@@ -66,6 +68,7 @@ autobin-send-ok = "Autobin send ok."
 [didadit_receive]
 didadit-receive-ok = "Didadit receive ok."
 didadit-receive-abort = "Didadit receive canceled."
+received-err = "Received ERR: {}"
 
 [didadit_send]
 didadit-send-ok = "Didadit send ok."
@@ -123,13 +126,31 @@ password-type-user = "User"
 station-type-automatic = "Automatic"
 station-type-node = "Node"
 
+[edit_menu]
+undo = "&Undo"
+cut = "Cu&t"
+copy = "&Copy"
+paste = "&Paste"
+delete = "&Delete"
+select-all = "Select &All"
+
 [main]
+settings-not-saved = "The settings could not be saved.\r\r{}"
+database-not-saved = "The station database could not be saved.\r\r{}"
 init-fonts = "Initializing Fonts..."
 init-stations = "Initializing Database..."
 init-channels = "Initializing Channels..."
 init-devices = "Initializing Devices..."
 ready = "Ready."
 error-database = "Error while opening the database. ({})"
+settings-damaged = "The settings file \"{}\" cannot be read:\r{}\r\rThe file was kept unchanged as \"{}\". Paxon starts with the default settings."
+settings-damaged-not-saved = "The settings file \"{}\" cannot be read:\r{}\r\rPaxon starts with the default settings. The file stays unchanged, the settings of this start are not saved."
+settings-incomplete = "The settings file \"{}\" could not be read completely. These entries have their default values:\r\r{}\r\rThe file was kept unchanged as \"{}\"."
+settings-incomplete-not-saved = "The settings file \"{}\" could not be read completely. These entries have their default values:\r\r{}\r\rThe file stays unchanged, the settings of this start are not saved."
+settings-newer = "The settings file \"{}\" was written by a newer version of Paxon (format {}, this version knows format {}).\r\rPaxon uses the settings this version knows. The file stays unchanged, the settings of this start are not saved."
+settings-newer-defaults = "These entries have their default values:\r\r{}"
+print-title = "Print"
+no-default-printer = "No default printer is selected."
 hint-ready = "All devices are ready|"
 hint-not-ready = "A device is not ready|"
 database-repair = "The database will be repaired and/or optimized upon the next startup."
@@ -151,6 +172,7 @@ incoming-connect-busy = "reject"
 [pgp_check]
 no-auto-add-public-key = "Automatically adding received public keys to your keyring is disabled"
 pgp-message-too-big = "PGP signed message is too big."
+pgp-error = "PGP error: \"{}\""
 
 [pgp]
 keys-known = "The keys are already in the keyring."
@@ -170,6 +192,7 @@ key-expired = "This key is expired."
 signature-expired = "The signature has expired."
 signer = "Signer:"
 keys-added = "The following keys were added to the keyring:"
+check-skipped = "Too many PGP blocks at once: the PGP check was skipped."
 
 [received_files]
 error-writing-destination-file = "Error writing destination file:\r{}\r"
@@ -265,6 +288,8 @@ not-connected = "not connected"
 list-item = "Part {0:03} (.B{0:02X})"
 
 [send_file_prepare]
+file-too-large = "File too large"
+read-error = "Read error"
 pgp-sign-error = "The message could not be signed with PGP and was not sent:\r{}"
 part-file-error = "The part file \"{}\" cannot be created, sending is cancelled:\r{}"
 no-pgp-key = "No PGP key is selected."
@@ -313,6 +338,9 @@ edit-password = "Edit Password..."
 database-saved = "The station database \"{}\" cannot be read and is probably damaged.\r\rThe file was saved unchanged as \"{}\". A new, empty station database will be created."
 check-incomplete = "The station database could not be checked completely.\r\rThe existing file \"{}\" will continue to be used unchanged."
 import-damaged = "Not all stations of the station database \"{}\" could be read completely. Their readable parts have been taken over:\r\r{}"
+newer-version = "The station database \"{}\" was written by a newer version of Paxon (file version {}) and cannot be opened with this version.\r\rThe file stays unchanged."
+stations-skipped = "Not all stations of the station database \"{}\" could be read. Before the next save the file is kept unchanged as a backup copy (\".bak\") next to it. Missing:\r\r{}"
+station-number = "No. {}"
 
 [text_names]
 ten-greeting = "Welcome"

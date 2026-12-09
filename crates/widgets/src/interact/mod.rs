@@ -31,6 +31,8 @@ use tree::{
 };
 
 mod dispatch;
+#[cfg(test)]
+mod tests;
 mod tree;
 
 pub use tree::{find_path, hit_test, origin, tab_stops};
@@ -95,6 +97,9 @@ pub struct Interaction {
     repeating: bool,
     /// The arrow of an up-down control held down: up or not, since when, steps so far.
     updown: Option<(bool, Instant, u32)>,
+    /// When a held button or a selection drag repeats next (`deadline` starts it, `tick` moves
+    /// it on).
+    repeat_due: Option<Instant>,
     /// Events of timed work, for `take_events`.
     pending: Vec<Event>,
     /// The focus last reported by `focus_entered`.
@@ -161,20 +166,28 @@ impl Interaction {
         self.mouse = (x, y);
         // the application's hint and a console's own one, side by side; over a console the
         // application's hint control is the console (with the hint text it inherits, if any)
+        // the bars of the form are collected once, for the hint and for the menus
+        let m = Menus::new(root, fonts);
         let (app, console) = if self.menus.is_active() || dropped_combo(root).is_some() {
             (None, None)
         } else {
-            (
-                crate::hint::target_at(root, &Menus::new(root, fonts), x, y),
-                console_hint(root, fonts, x, y),
-            )
+            (crate::hint::target_at(root, &m, x, y), console_hint(root, fonts, x, y))
         };
         let hint = self.hint.mouse_move(Instant::now(), app, console, x, y);
-        self.move_mouse(root, fonts, x, y) | hint
+        let menu = self.menus.mouse_move(&m, x, y);
+        self.move_mouse(root, fonts, menu, x, y) | hint
     }
 
-    fn move_mouse(&mut self, root: &mut Control, fonts: &Fonts, x: i32, y: i32) -> bool {
-        if self.menu_mouse(root, fonts, MouseAction::Move, x, y).is_some() {
+    /// `menu`: what the menus made of the move (they get the mouse before the controls).
+    fn move_mouse(
+        &mut self,
+        root: &mut Control,
+        fonts: &Fonts,
+        menu: Outcome,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        if self.menu_outcome(root, fonts, menu).is_some() {
             return true;
         }
         if self.dropdown_mouse(root, fonts, MouseAction::Move, x, y).is_some() {
@@ -255,6 +268,31 @@ impl Interaction {
     pub fn cancel_press(&mut self) {
         self.capture = None;
         self.repeating = false;
+        self.repeat_due = None;
+    }
+
+    /// Forgets the controls that are no longer in the tree (the program has removed controls):
+    /// a path that leads nowhere loses the focus, the mouse or the capture. The host calls it
+    /// after every call of the program. A path that now leads to another control stays.
+    pub fn validate(&mut self, root: &Control) {
+        let dead = |p: &Option<Path>| p.as_ref().is_some_and(|p| node(root, p).is_none());
+        if dead(&self.capture) {
+            self.capture = None;
+            self.repeating = false;
+            self.updown = None;
+            self.repeat_due = None;
+        }
+        for p in [
+            &mut self.focus,
+            &mut self.hot,
+            &mut self.space,
+            &mut self.edit_menu,
+            &mut self.entered,
+        ] {
+            if dead(p) {
+                *p = None;
+            }
+        }
     }
 
     /// The `Event::MouseMove` events of the moves since the last call.
@@ -365,6 +403,7 @@ impl Interaction {
         if button == MouseButton::Left {
             self.repeating = false;
             self.updown = None;
+            self.repeat_due = None;
         }
         if let Some(events) = self.menu_mouse(root, fonts, MouseAction::Up(button), x, y) {
             return events;
@@ -518,8 +557,9 @@ impl Interaction {
         self.sync(root)
     }
 
-    /// When `tick` wants to run next: a submenu opening on hover, a selection drag scrolling.
-    pub fn deadline(&self, root: &Control) -> Option<Instant> {
+    /// When `tick` wants to run next: a submenu opening on hover, a selection drag scrolling,
+    /// a held button repeating (every `DRAG_TICK` from `now` on, until `tick` has run it).
+    pub fn deadline(&mut self, root: &Control, now: Instant) -> Option<Instant> {
         let drag = self.focused_edit(root).is_some_and(|c| c.ui.edit.dragging())
             || self
                 .capture
@@ -527,7 +567,12 @@ impl Interaction {
                 .and_then(|p| node(root, p))
                 .and_then(|c| c.input.as_ref())
                 .is_some_and(|i| i.captured());
-        let repeat = (drag || self.repeating).then(|| Instant::now() + DRAG_TICK);
+        let repeat = if drag || self.repeating {
+            Some(*self.repeat_due.get_or_insert(now + DRAG_TICK))
+        } else {
+            self.repeat_due = None;
+            None
+        };
         [self.menus.deadline(), repeat, self.hint.deadline()].into_iter().flatten().min()
     }
 
@@ -539,14 +584,18 @@ impl Interaction {
     /// Runs timed work that is due; returns whether to repaint.
     pub fn tick(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> bool {
         let mut repaint = self.menus.tick(&Menus::new(root, fonts), now);
-        if let Some(path) = self.focus.clone()
-            && let Some(c) =
-                node_mut(root, &path).filter(|c| is_edit(&c.kind) && c.ui.edit.dragging())
-        {
-            repaint |= edit_input(c, fonts, |ed| ed.drag_tick()).is_some();
-        }
-        if self.repeating {
-            repaint |= self.repeat(root, fonts);
+        // drags and held buttons repeat when their time has come, not at every tick
+        if self.repeat_due.is_some_and(|due| due <= now) {
+            self.repeat_due = Some(now + DRAG_TICK);
+            if let Some(path) = self.focus.clone()
+                && let Some(c) =
+                    node_mut(root, &path).filter(|c| is_edit(&c.kind) && c.ui.edit.dragging())
+            {
+                repaint |= edit_input(c, fonts, |ed| ed.drag_tick()).is_some();
+            }
+            if self.repeating {
+                repaint |= self.repeat(root, fonts, now);
+            }
         }
         repaint |= self.hint.tick(
             now,
@@ -557,11 +606,11 @@ impl Interaction {
     }
 
     /// A held mouse button on a scroll bar arrow, a list or a console repeats its action.
-    fn repeat(&mut self, root: &mut Control, fonts: &Fonts) -> bool {
+    fn repeat(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> bool {
         let (x, y) = self.mouse;
         if let Some(path) = dropped_combo(root) {
             let rect = dropdown_at(root, fonts, &path);
-            let c = node_mut(root, &path).unwrap();
+            let Some(c) = node_mut(root, &path) else { return false };
             let face = c.face(fonts);
             let Kind::ComboBox(cb) = &c.kind else { return false };
             return lists::dropdown_repeat(cb, &mut c.list, rect, &face, x, y).repaint;
@@ -570,7 +619,9 @@ impl Interaction {
         if let Some((up, since, steps)) = self.updown {
             // comctl32: repeats after half a second, then about ten times a second
             let due = Duration::from_millis(500) + Duration::from_millis(100) * (steps - 1);
-            if since.elapsed() < due || hit_test(root, x, y).as_ref() != Some(&path) {
+            if now.saturating_duration_since(since) < due
+                || hit_test(root, x, y).as_ref() != Some(&path)
+            {
                 return false;
             }
             self.updown = Some((up, since, steps + 1));
@@ -677,7 +728,8 @@ impl Interaction {
     ) -> Option<Vec<Event>> {
         let m = Menus::new(root, fonts);
         let o = match action {
-            MouseAction::Move => self.menus.mouse_move(&m, x, y),
+            // `mouse_move` gives the menus the move itself
+            MouseAction::Move => return None,
             MouseAction::Down(b) => self.menus.mouse_down(&m, x, y, b),
             MouseAction::Up(b) => self.menus.mouse_up(&m, x, y, b),
         };

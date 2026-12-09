@@ -34,6 +34,23 @@ pub(super) fn place(
     }
 }
 
+/// The scale to restore a stored position (`Placement::Saved`, logical pixels) with. It was
+/// divided by the scale of the monitor the window was on, which need not be `scale`, that of
+/// the new window (made on the monitor of its owner or the primary one): with `scale` the
+/// window would land on another monitor or beside its place. `monitors`: every monitor's
+/// rectangle in physical pixels and its scale. The position stays as `scale` gives it if that
+/// is on a monitor of this scale; else it goes to the first monitor that holds the position
+/// at its own scale; `scale` if there is none.
+pub(super) fn saved_scale(x: i32, y: i32, scale: i32, monitors: &[(Rect, i32)]) -> i32 {
+    let holds = |&&(m, s): &&(Rect, i32)| {
+        let (px, py) = (x.saturating_mul(s), y.saturating_mul(s));
+        px >= m.x && px < m.right() && py >= m.y && py < m.bottom()
+    };
+    let mut fitting = monitors.iter().filter(holds).map(|&(_, s)| s).peekable();
+    let first = fitting.peek().copied();
+    if fitting.any(|s| s == scale) { scale } else { first.unwrap_or(scale) }
+}
+
 /// The outer rectangle of a window `num`/`den` as wide and high as `area`, centred on it
 /// (`TMainWindow.FormCreate` without stored bounds).
 pub(super) fn share_of(area: Rect, num: i32, den: i32) -> Rect {

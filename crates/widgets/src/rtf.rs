@@ -140,7 +140,8 @@ pub fn parse(rtf: &[u8]) -> Vec<Para> {
                     _ => {}
                 }
             }
-            _ => push(&mut para, &state, b as char),
+            // a raw byte of the ANSI code page, as `\'hh`
+            _ => push(&mut para, &state, cp1252(b)),
         }
     }
     if !para.runs.is_empty() {
@@ -321,6 +322,13 @@ mod tests {
         );
         assert_eq!((p[2].left, p[2].first, p[2].tabs.clone()), (398, -341, vec![398]));
         assert_eq!(p[3].runs[1].text, "\tDateiname");
+    }
+
+    #[test]
+    fn raw_bytes_are_windows_1252() {
+        // 0x80 is the euro sign and 0x96 the en dash, not the C1 controls of Latin-1
+        let p = parse(b"{\\rtf1 5 \x80 \x96 \xfc\\'80}");
+        assert_eq!(p[0].runs[0].text, "5 \u{20ac} \u{2013} \u{fc}\u{20ac}");
     }
 
     #[test]

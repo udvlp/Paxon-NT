@@ -143,14 +143,17 @@ pub(super) fn find_shown(c: &Control, pred: &impl Fn(&Control) -> bool) -> Optio
     })
 }
 
-/// Where the control's own coordinates start in the form (forms paint at 0, 0).
+/// Where the control's own coordinates start in the form (forms paint at 0, 0). A path that
+/// leads out of the tree (its control was removed) ends at the last control it reaches.
 pub fn origin(root: &Control, path: &[usize]) -> (i32, i32) {
-    let start = if root.is_window() { (0, 0) } else { (root.rect.x, root.rect.y) };
+    let (mut x, mut y) = if root.is_window() { (0, 0) } else { (root.rect.x, root.rect.y) };
     let mut c = root;
-    path.iter().fold(start, |(x, y), &i| {
-        c = &c.children[i];
-        (x + c.rect.x, y + c.rect.y)
-    })
+    for &i in path {
+        let Some(child) = c.children.get(i) else { break };
+        c = child;
+        (x, y) = (x + c.rect.x, y + c.rect.y);
+    }
+    (x, y)
 }
 
 /// The children on screen: the visible ones; of a tab control or stack the page shown.

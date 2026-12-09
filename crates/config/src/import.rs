@@ -8,7 +8,7 @@
 
 use crate::color::Color;
 use crate::comma_text;
-use crate::compat;
+use crate::migrate;
 use crate::reg::RegKey;
 use crate::settings::*;
 
@@ -127,10 +127,11 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         .collect();
 
     // texts: \Texts\"00".."13"\Text (REG_SZ, lines ending in CR) in the order of
-    // Texts::by_id_mut; a missing key gives the default, an existing one its value (also "")
-    for (id, text) in c.texts.by_id_mut().into_iter().enumerate() {
+    // Texts::get; an existing key gives its value (also ""). A missing one leaves the text
+    // unset: Paxon showed its greeting and end in the language of the program then
+    for id in 0..Texts::COUNT {
         if let Some(k) = r.key(&format!("Texts\\{id:02}")) {
-            *text = compat::lines_from_cr(&k.string_or_empty("Text"));
+            c.texts.set(id, Some(migrate::lines_from_cr(&k.string_or_empty("Text"))));
         }
     }
 
@@ -208,7 +209,8 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     };
 
     // templates: \Templates\SendTextBefore and SendTextAfter (before 3.0 \Vorlagen\…): values
-    // "00", "01" … with the templates, the default value with the template version
+    // "00", "01" … with the templates, the default value with the template version. Without
+    // the key there are none yet: the program adds its built-in ones, in its language
     if let Some(k) = r.key("Templates\\SendTextBefore") {
         c.templates.send_text_before = templates(k);
     }
@@ -450,8 +452,10 @@ fn saved_connection(handle: u32, k: &RegKey) -> SavedConnection {
         channel: k.int("K").and_then(|n| u32::try_from(n).ok()),
         station_type: k
             .int("T")
-            .map_or(StationType::Unknown, |n| compat::station_type_of_number(n.into())),
-        binary_protocol: k.int("BinMode").and_then(|n| compat::binary_protocol_of_number(n.into())),
+            .map_or(StationType::Unknown, |n| migrate::station_type_of_number(n.into())),
+        binary_protocol: k
+            .int("BinMode")
+            .and_then(|n| migrate::binary_protocol_of_number(n.into())),
         local_echo: k.dword("LocalEcho") != Some(0),
         link_state: comma_text::parse(&k.string_or_empty("L2")),
     }

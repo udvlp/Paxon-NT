@@ -4,7 +4,8 @@
 //! packet and waits for `#OK#` (or `#NO#` / `#ABORT#`). Then the file goes out raw in packets
 //! of `PACK_LEN`, exactly the announced length. The CRC is Paxon's CRC-16 over the file, decimal.
 //! `#ABORT#` CR as a whole packet aborts in both directions; text of the sender during the
-//! transfer comes in packets starting with `SP\-` and ending with CR.
+//! transfer comes in packets starting with `SP\-` and ending with CR. A receiver that gets
+//! nothing for [`Limits::idle`] aborts.
 
 use std::fs::File;
 use std::io::Write;
@@ -123,7 +124,11 @@ pub struct AutoBinSend {
     file_len: u64,
     bytes_sent: u64,
     stream: Box<dyn ReadSeek>,
+    limits: Limits,
+    /// The unfinished received line, at most [`Limits::line`] bytes.
     buffer: Vec<u8>,
+    /// The line being received was longer than that: its end is no control line.
+    overlong: bool,
     sending: bool,
     text_after: Vec<u8>,
     temp_file: Option<TempFile>,
@@ -147,12 +152,14 @@ impl AutoBinSend {
         let (mut stream, size, mtime) = job.open_source()?;
         let mut me = Self {
             ctx,
+            limits: Limits::default(),
             wait_for_ok: true,
             receiver_active: false,
             file_len: size,
             bytes_sent: 0,
             stream: Box::new(std::io::Cursor::new(Vec::new())),
             buffer: Vec::new(),
+            overlong: false,
             sending: false,
             text_after: job.text_after.clone(),
             temp_file: job.take_temp(),
@@ -237,6 +244,9 @@ impl Transfer for AutoBinSend {
             out.push(Action::ShowReceived(chunk.to_vec()));
             while let Some(i) = self.buffer.iter().position(|&b| b == b'\r') {
                 let s: Vec<u8> = self.buffer.drain(..=i).take(i).collect();
+                if std::mem::take(&mut self.overlong) {
+                    continue;
+                }
                 if self.wait_for_ok {
                     if s.starts_with(b"#NO#") || s.starts_with(b"#ABORT#") {
                         self.receiver_active = false;
@@ -251,6 +261,11 @@ impl Transfer for AutoBinSend {
                     self.fin.set(EndReason::Aborted);
                     break;
                 }
+            }
+            // Text without line end is shown but not collected: no control line is that long.
+            if self.buffer.len() > self.limits.line {
+                self.buffer.clear();
+                self.overlong = true;
             }
         }
         self.terminate(&mut out);
@@ -329,6 +344,10 @@ impl Transfer for AutoBinSend {
         self.ctx.frack = frack;
     }
 
+    fn set_limits(&mut self, limits: Limits) {
+        self.limits = limits;
+    }
+
     fn poll(&mut self, now: Instant) -> Output {
         let mut out = Output::default();
         self.rate.poll(now, self.ctx.frack, &mut out);
@@ -364,12 +383,17 @@ impl Transfer for AutoBinSend {
 /// Receiving a file with AutoBIN.
 pub struct AutoBinReceive {
     ctx: Context,
+    limits: Limits,
     header: Header,
     abort: bool,
     /// The sender got #OK# and has not aborted itself.
     sender_active: bool,
     my_crc: u16,
     remaining: i64,
+    /// When the last packet arrived (or the transfer started): after [`Limits::idle`] without
+    /// one the reception gives up. The header alone starts it, and a line `#BIN#...` in a
+    /// text would otherwise hold the connection until the announced length has arrived.
+    last_data: Option<Instant>,
     file: Option<File>,
     file_path: PathBuf,
     target_name: Vec<u8>,
@@ -393,9 +417,11 @@ impl AutoBinReceive {
             remaining: i64::from(header.length),
             header,
             ctx,
+            limits: Limits::default(),
             abort: false,
             sender_active: false,
             my_crc: 0,
+            last_data: None,
             file: None,
             file_path: PathBuf::new(),
             target_name,
@@ -435,6 +461,12 @@ impl AutoBinReceive {
 
     pub fn header(&self) -> &Header {
         &self.header
+    }
+
+    /// The time of the start, from which the time without data counts. Without it that time
+    /// counts from the first packet or timer call.
+    pub fn started(&mut self, now: Instant) {
+        self.last_data = Some(now);
     }
 
     fn terminate(&mut self, out: &mut Output, leftover: Vec<u8>) {
@@ -506,6 +538,7 @@ impl Transfer for AutoBinReceive {
             out.end = None;
             return out;
         }
+        self.last_data = Some(now);
         // Control packets are recognised as whole packets, before cutting to the rest length.
         let control =
             packet.last() == Some(&b'\r') && (packet == b"#ABORT#\r" || packet.starts_with(SP_ID));
@@ -565,9 +598,20 @@ impl Transfer for AutoBinReceive {
         self.ctx.frack = frack;
     }
 
+    fn set_limits(&mut self, limits: Limits) {
+        self.limits = limits;
+    }
+
     fn poll(&mut self, now: Instant) -> Output {
         let mut out = Output::default();
         self.rate.poll(now, self.ctx.frack, &mut out);
+        if !self.fin.done() {
+            let last = *self.last_data.get_or_insert(now);
+            if now.saturating_duration_since(last) >= self.limits.idle {
+                self.fin.set(EndReason::Aborted);
+                self.terminate(&mut out, Vec::new());
+            }
+        }
         out
     }
 
@@ -627,5 +671,32 @@ mod tests {
         let h = build_header(1, 2, 3, &long);
         assert_eq!(h.len(), PACK_LEN);
         assert!(h.ends_with(b"x.zip\r"));
+    }
+
+    /// TR-4: text without a line end from the receiver is not collected without limit.
+    #[test]
+    fn sender_limits_the_received_line() {
+        let dir = crate::tests::TempDir::new("abline");
+        let src = dir.path().join("f.bin");
+        std::fs::write(&src, b"abc").unwrap();
+        let ctx = Context {
+            call: "X".into(),
+            remote_terminal: false,
+            incomplete_dir: dir.path().join("incomplete"),
+            reception_dir: dir.path().join("reception"),
+            frack: 4,
+        };
+        let job = SendJob::new(&src, crate::send::Protocol::AutoBin);
+        let (mut t, _) = AutoBinSend::start(job, ctx).unwrap();
+        let now = Instant::now();
+        for _ in 0..1000 {
+            let out = t.receive(&[b'x'; 200], now);
+            assert!(out.end.is_none());
+            assert!(t.buffer.len() <= Limits::default().line, "{}", t.buffer.len());
+        }
+        // the end of the long line is no control line, the next line is one
+        assert!(t.receive(b"#ABORT#\r", now).end.is_none());
+        let out = t.receive(b"#ABORT#\r", now);
+        assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
     }
 }

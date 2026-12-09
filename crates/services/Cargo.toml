@@ -5,6 +5,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [features]
 # Sound output through rodio. Off by default: on Linux it needs the ALSA development package
@@ -15,13 +17,16 @@ audio = ["dep:rodio"]
 i18n.workspace = true
 jiff.workspace = true
 encoding_rs.workspace = true
-getrandom = "0.4"
-md-5 = "0.11"
+getrandom.workspace = true
+md-5.workspace = true
 # WAV files with PCM, A-law, µ-law, float, IMA and Microsoft ADPCM data
 rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "wav", "symphonia-adpcm"] }
 
 [target.'cfg(windows)'.dependencies]
 # the GnuPG install folder (Software\GnuPG, read only)
-winreg = "0.56"
+winreg.workspace = true
 # the regional settings (GetLocaleInfoEx)
-windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }
+
+[lints]
+workspace = true

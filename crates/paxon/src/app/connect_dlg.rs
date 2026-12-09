@@ -14,7 +14,9 @@ use crate::Forms;
 use paxon::forms::connect::id as connect;
 use paxon::forms::main::id as main_win;
 
-use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, images, ui};
+use super::{
+    App, ConnectDialog, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, images, ui,
+};
 
 impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
@@ -50,14 +52,13 @@ impl App {
         let mut dialog = match forms.live_form(connect::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
             Err(e) => {
-                eprintln!("connect: {e}");
+                paxon::log::error(format_args!("connect: {e}"));
                 return;
             }
         };
         // the picture on the left
         images::load_picture(&mut dialog, connect::IMAGE, "Connect.jpg");
         let monitor = self.active == 0;
-        self.connect_monitor = monitor;
         if monitor {
             dialog.set_caption(i18n::connect::UI_DESTINATION_TITLE.text());
             if let Some(l) = dialog.find_mut(connect::CALL_LABEL) {
@@ -98,15 +99,23 @@ impl App {
             }
         }
         check_connect_ok(&mut dialog);
-        cx.show_modal(dialog);
+        let form = cx.show_modal(dialog);
         // the channel is reserved; an incoming connect takes another channel
-        self.core.send(Command::Reserve { channel: self.active, reserved: true });
-        self.connect_channel = Some(self.active);
+        let channel = self.active;
+        self.core.send(Command::Reserve { channel, reserved: true });
+        // the ports stay those of the list: a device that gets ready meanwhile does not
+        // move them
+        self.connect =
+            Some(ConnectDialog { form, channel, monitor, radio, pending: None, error: None });
     }
 
     /// The connect of the dialog failed (a message box); the dialog stays open.
     pub(super) fn connect_failed(&mut self, forms: &Forms, cx: &mut Context) {
-        let Some((dialog, text)) = self.connect_error.take() else { return };
+        let Some((dialog, text)) =
+            self.connect.as_mut().and_then(|d| d.error.take().map(|e| (d.form, e)))
+        else {
+            return;
+        };
         if cx.get(dialog).is_none() {
             return;
         }
@@ -117,7 +126,8 @@ impl App {
     /// A station of the history selects its port.
     pub(super) fn call_combo_change(&self, dialog: &mut Control) {
         let text = dialog.find(connect::CALL).map(|c| c.text().to_string()).unwrap_or_default();
-        let stations = if self.connect_monitor {
+        let Some(d) = &self.connect else { return };
+        let stations = if d.monitor {
             &self.config.history.ui_destinations
         } else {
             &self.config.history.stations
@@ -125,8 +135,7 @@ impl App {
         let Some(s) = stations.iter().find(|s| s.call.eq_ignore_ascii_case(&text)) else {
             return;
         };
-        let radio = self.radio_channels();
-        if let Some(i) = radio.iter().position(|r| r.id == s.port)
+        if let Some(i) = d.radio.iter().position(|r| r.id == s.port)
             && let Some(lv) = dialog.find_mut(connect::PORTS)
         {
             lists::select_row(&mut lv.list, Some(i));
@@ -135,9 +144,11 @@ impl App {
 
     /// OK in the connect dialog.
     pub(super) fn connect_ok(&mut self, forms: &Forms, cx: &mut Context) -> Flow {
-        if self.pending.is_some() {
+        let Some(d) = self.connect.as_ref().filter(|d| d.form == cx.form() && d.pending.is_none())
+        else {
             return Flow::Continue;
-        }
+        };
+        let (channel, monitor) = (d.channel, d.monitor);
         let dialog = cx.root();
         let text =
             |name: &str| dialog.find(name).map(|c| c.text()).unwrap_or("").trim().to_uppercase();
@@ -158,11 +169,11 @@ impl App {
         if my_call.is_empty() || call.is_empty() {
             return Flow::Continue;
         }
-        let radio = self.radio_channels();
         let Some(info) = dialog
             .find(connect::PORTS)
             .and_then(|lv| lists::selected_row(&lv.list))
-            .and_then(|i| radio.get(i))
+            .and_then(|i| d.radio.get(i))
+            .cloned()
         else {
             let caption = i18n::connect::MESSAGEBOX_CAPTION.text();
             let text = i18n::connect::NO_CHANNEL_SELECTED.text();
@@ -171,7 +182,7 @@ impl App {
         };
         let port = info.port;
         let path = if digis.is_empty() { call } else { format!("{call} {digis}") };
-        if self.connect_monitor {
+        if monitor {
             let m = &mut self.config.monitor;
             m.ui_destination = path.clone();
             m.ui_my_call = my_call.clone();
@@ -190,21 +201,22 @@ impl App {
         }
         self.core.send(match info.radio {
             Some(radio) => Command::ConnectRadio {
-                channel: Some(self.active),
+                channel: Some(channel),
                 port,
                 radio,
                 my_call: my_call.clone(),
                 path: path.clone(),
             },
             None => Command::Connect {
-                channel: Some(self.active),
+                channel: Some(channel),
                 port,
                 my_call: my_call.clone(),
                 path: path.clone(),
             },
         });
-        self.pending =
-            Some(PendingConnect { dialog: cx.form(), my_call, path, port_id: info.id.clone() });
+        if let Some(d) = self.connect.as_mut() {
+            d.pending = Some(PendingConnect { my_call, path, port_id: info.id });
+        }
         // the dialog takes no input until the device has answered
         lock_connect_dialog(cx.root(), true);
         Flow::Continue

@@ -49,7 +49,7 @@ if [ $universal = 1 ]; then
     arch=universal
     if [ $build = 1 ]; then
         for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release -p paxon --target "$t" --manifest-path "$root/Cargo.toml"
+            cargo build --release --locked -p paxon --target "$t" --manifest-path "$root/Cargo.toml"
         done
     fi
     exe="$out/stage/paxon-universal"
@@ -57,7 +57,7 @@ if [ $universal = 1 ]; then
 else
     arch=$(uname -m)
     if [ $build = 1 ]; then
-        cargo build --release -p paxon --manifest-path "$root/Cargo.toml"
+        cargo build --release --locked -p paxon --manifest-path "$root/Cargo.toml"
     fi
     exe="$target/release/paxon"
 fi

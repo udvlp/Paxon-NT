@@ -228,21 +228,27 @@ pub struct SigInfo {
     pub created: i64,
 }
 
-/// The status lines of `--verify`. Several signatures: the last one is reported, but a wrong or
-/// unchecked one among them decides the result. `None` if there was no signature.
+/// The status lines of `--verify`. Several signatures: the last one is reported, unless a wrong
+/// or unchecked one is among them; that one decides the result and is the one reported (with
+/// its own key and signer). `None` if there was no signature.
 pub fn parse_verify_status(status: &str) -> Option<SigInfo> {
     let mut info = SigInfo::default();
-    let (mut any_bad, mut any_unchecked) = (false, false);
+    // the signatures before the last one
+    let mut earlier: Vec<SigInfo> = Vec::new();
     for line in status_lines(status) {
         let w = split_words(line, 3);
         let Some(&kw) = w.first() else { continue };
         match kw {
-            "NEWSIG" => info = SigInfo::default(),
+            "NEWSIG" => {
+                let done = std::mem::take(&mut info);
+                if done.found {
+                    earlier.push(done);
+                }
+            }
             "GOODSIG" | "EXPSIG" | "EXPKEYSIG" | "REVKEYSIG" | "BADSIG" => {
                 info.found = true;
                 info.checked = true;
                 info.verified = kw != "BADSIG";
-                any_bad |= kw == "BADSIG";
                 info.key_expired = kw == "EXPKEYSIG";
                 info.key_revoked = kw == "REVKEYSIG";
                 info.sig_expired = kw == "EXPSIG";
@@ -257,7 +263,6 @@ pub fn parse_verify_status(status: &str) -> Option<SigInfo> {
                 // ERRSIG <keyid> <pkalgo> <hashalgo> <class> <time> <rc> [<fpr>]
                 info.found = true;
                 info.checked = false;
-                any_unchecked = true;
                 if let Some(k) = w.get(1) {
                     info.key_id = k.to_string();
                 }
@@ -278,18 +283,17 @@ pub fn parse_verify_status(status: &str) -> Option<SigInfo> {
             _ => {}
         }
     }
-    if !info.found {
-        return None;
+    if info.found {
+        earlier.push(info);
     }
     // A message with a wrong signature is wrong, even if another one is correct; one with a
     // signature that could not be checked is not valid as a whole.
-    if any_bad {
-        info.checked = true;
-        info.verified = false;
-    } else if any_unchecked {
-        info.checked = false;
-    }
-    Some(info)
+    let pos = earlier
+        .iter()
+        .position(|s| s.checked && !s.verified)
+        .or_else(|| earlier.iter().position(|s| !s.checked))
+        .or(earlier.len().checked_sub(1))?;
+    Some(earlier.swap_remove(pos))
 }
 
 /// The text for the channel window (CR line ends). `details`: the English key/value form.
@@ -937,7 +941,7 @@ pub fn handle_collected(
             }
         }
     };
-    r.unwrap_or_else(|e| (format!("PGP Fehler: \"{e}\""), None))
+    r.unwrap_or_else(|e| (tr!(i18n::pgp_check::PGP_ERROR, e.to_string()), None))
 }
 
 #[cfg(test)]

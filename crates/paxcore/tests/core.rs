@@ -1,154 +1,68 @@
 //! Two cores connected through a loopback port: connect, text both ways, disconnect, refused
 //! connects, link failure, monitor, several channels, links kept across a restart.
+//!
+//! The cores have no threads and run on a virtual clock ([`TestNet`]): a test steps them
+//! until it has seen what it waits for, so nothing depends on how fast the machine is.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+mod common;
 
-use ax25::Params;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ax25::{Frame, FrameKind, Params};
+use common::{Station, settings};
+use paxcore::testing::TestNet;
 use paxcore::{
-    Command, ConnStatus, ConnectError, CoreHandle, DisconnectReason, Event, IncomingConnect,
-    LoopbackPort, MyCall, NoExtensions, OutputKind, Settings,
+    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
+    LoopbackPort, NoExtensions, OutputKind, Port, PortError, PortInfo, PortSink, Settings,
 };
-
-const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn params() -> Params {
     Params { irtt: 100, t2: 10, t3: 0, n2: 3, max_frame: 7, ..Params::default() }
 }
 
-fn settings(call: &str, ssids: &[u8]) -> Settings {
-    Settings {
-        my_calls: vec![MyCall::new(call, ssids)],
-        version: "3.7".into(),
-        ..Settings::default()
-    }
+/// A station with `port` as its port 0.
+fn station(net: &TestNet, s: Settings, port: impl Port + 'static) -> Station {
+    station_ext(net, s, port, Arc::new(NoExtensions))
 }
 
-struct Station {
-    core: CoreHandle,
-    log: Vec<Event>,
-    pending: Vec<Event>,
-    wakes: Arc<AtomicUsize>,
+fn station_ext(
+    net: &TestNet,
+    s: Settings,
+    port: impl Port + 'static,
+    ext: Arc<dyn paxcore::Extensions>,
+) -> Station {
+    let st = Station::new(net, s, ext);
+    add_port(&st, port);
+    st
 }
 
-impl Station {
-    fn new(s: Settings, port: LoopbackPort) -> Station {
-        Station::with_ext(s, port, Arc::new(NoExtensions))
-    }
-
-    fn with_ext(s: Settings, port: LoopbackPort, ext: Arc<dyn paxcore::Extensions>) -> Station {
-        let wakes = Arc::new(AtomicUsize::new(0));
-        let w = wakes.clone();
-        let core = CoreHandle::spawn(
-            s,
-            ext,
-            Some(Arc::new(move || {
-                w.fetch_add(1, Ordering::SeqCst);
-            })),
-        );
-        let st = Station { core, log: Vec::new(), pending: Vec::new(), wakes };
-        st.cmd(Command::AddPort {
-            port: 0,
-            transport: Box::new(port),
-            params: params(),
-            saved: Vec::new(),
-        });
-        st
-    }
-
-    fn cmd(&self, c: Command) {
-        assert!(self.core.send(c));
-    }
-
-    /// Waits until an event not yet waited for matches; all events go into the log.
-    fn wait(&mut self, what: &str, f: impl Fn(&Event) -> bool) -> Event {
-        if let Some(i) = self.pending.iter().position(&f) {
-            return self.pending.remove(i);
-        }
-        let end = Instant::now() + TIMEOUT;
-        loop {
-            let left = end.saturating_duration_since(Instant::now());
-            match self.core.events().recv_timeout(left) {
-                Ok(e) => {
-                    self.log.push(e.clone());
-                    if f(&e) {
-                        return e;
-                    }
-                    self.pending.push(e);
-                }
-                Err(_) => panic!("timeout waiting for {what}; events: {:#?}", self.log),
-            }
-        }
-    }
-
-    /// Waits until the received text of a channel contains `s`.
-    fn wait_text(&mut self, channel: usize, kind: OutputKind, s: &str) {
-        if self.text(channel, kind).contains(s) {
-            return;
-        }
-        let end = Instant::now() + TIMEOUT;
-        while !self.text(channel, kind).contains(s) {
-            let left = end.saturating_duration_since(Instant::now());
-            match self.core.events().recv_timeout(left) {
-                Ok(e) => {
-                    self.log.push(e.clone());
-                    self.pending.push(e);
-                }
-                Err(_) => panic!(
-                    "timeout waiting for {s:?} in channel {channel}: {:?}",
-                    self.text(channel, kind)
-                ),
-            }
-        }
-    }
-
-    fn text(&self, channel: usize, kind: OutputKind) -> String {
-        self.log
-            .iter()
-            .filter_map(|e| match e {
-                Event::Output { channel: c, kind: k, text } if *c == channel && *k == kind => {
-                    Some(text.as_str())
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn connected(&mut self, channel: usize) {
-        self.wait(
-            "connected",
-            |e| matches!(e, Event::Connected { channel: c, .. } if *c == channel),
-        );
-    }
-
-    fn disconnected(&mut self, channel: usize) -> DisconnectReason {
-        match self.wait(
-            "disconnected",
-            |e| matches!(e, Event::Disconnected { channel: c, .. } if *c == channel),
-        ) {
-            Event::Disconnected { reason, .. } => reason,
-            _ => unreachable!(),
-        }
-    }
-
-    fn connect(&mut self, my_call: &str, path: &str) -> Result<usize, ConnectError> {
-        self.cmd(Command::Connect {
-            channel: None,
-            port: 0,
-            my_call: my_call.into(),
-            path: path.into(),
-        });
-        match self.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-            Event::ConnectResult { channel, result } => result.map(|_| channel),
-            _ => unreachable!(),
-        }
-    }
+fn add_port(st: &Station, port: impl Port + 'static) {
+    st.cmd(Command::AddPort {
+        port: 0,
+        transport: Box::new(port),
+        params: params(),
+        saved: Vec::new(),
+    });
 }
 
 fn pair(sa: Settings, sb: Settings) -> (Station, Station) {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    (Station::new(sa, pa), Station::new(sb, pb))
+    (station(&net, sa, pa), station(&net, sb, pb))
+}
+
+/// Connects channel 1 of `a` (DG1FAZ) with channel 1 of `b` (DB0TST).
+fn connect_pair(a: &mut Station, b: &mut Station) {
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(1));
+    a.connected(1);
+    b.connected(1);
+}
+
+/// The frames a tap has seen since the last call.
+fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
+    tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
 }
 
 #[test]
@@ -200,7 +114,6 @@ fn connect_text_disconnect() {
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Getrennt von DB0TST\n\n"));
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Getrennt von DG1FAZ-1\n\n"));
-    assert!(a.wakes.load(Ordering::SeqCst) > 0);
 }
 
 #[test]
@@ -216,9 +129,10 @@ fn refused_connect() {
 
 #[test]
 fn link_failure() {
+    let net = TestNet::new();
     let (pa, pb, switch) = LoopbackPort::pair("A", "B");
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::new(settings("DB0TST", &[0]), pb);
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
@@ -335,38 +249,25 @@ fn all_channels_busy() {
 
 #[test]
 fn links_kept_across_restart() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
     let pa2 = pa.clone();
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::new(settings("DB0TST", &[0]), pb);
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
     a.cmd(Command::SendText { channel: 1, text: "vorher\n".into() });
     b.wait_text(1, OutputKind::Received, "vorher\n");
 
-    let events = std::mem::replace(
-        &mut a.core,
-        CoreHandle::spawn(Settings::default(), Arc::new(NoExtensions), None),
-    )
-    .shutdown(true);
-    let saved = events
-        .iter()
-        .find_map(|e| match e {
-            Event::LinksSaved(v) => Some(v.clone()),
-            _ => None,
-        })
-        .expect("links saved");
+    let events = a.shutdown(true);
+    assert!(matches!(events.last(), Some(Event::Stopped)));
+    let saved = Station::saved(&events);
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].path, "DB0TST");
     assert!(events.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
 
-    let mut a2 = Station {
-        core: CoreHandle::spawn(settings("DG1FAZ", &[0]), Arc::new(NoExtensions), None),
-        log: Vec::new(),
-        pending: Vec::new(),
-        wakes: Arc::new(AtomicUsize::new(0)),
-    };
+    let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
     a2.cmd(Command::AddPort { port: 0, transport: Box::new(pa2), params: params(), saved });
     a2.wait("restored", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     a2.cmd(Command::SendText { channel: 1, text: "nachher\n".into() });
@@ -374,6 +275,39 @@ fn links_kept_across_restart() {
     b.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
     a2.wait_text(1, OutputKind::Received, "auch hier\n");
     assert!(b.log.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
+}
+
+#[test]
+fn kept_link_without_a_channel_is_disconnected() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let pa2 = pa.clone();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    b.connected(1);
+    let mut saved = Station::saved(&a.shutdown(true));
+    assert_eq!(saved.len(), 1);
+
+    // the program comes back with one channel, taken by the connect dialog; the link had
+    // another one
+    saved[0].channel = 2;
+    let mut sa = settings("DG1FAZ", &[0]);
+    sa.channels = 1;
+    let mut a2 = Station::new(&net, sa, Arc::new(NoExtensions));
+    a2.cmd(Command::Reserve { channel: 1, reserved: true });
+    a2.cmd(Command::AddPort { port: 0, transport: Box::new(pa2), params: params(), saved });
+    // B does not keep the link until its link failure
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    // and the user is told why the connection is gone
+    a2.wait("message", |e| {
+        matches!(e, Event::Message(m)
+            if m == "Die Verbindung mit DB0TST wurde getrennt, weil kein Kanal für sie frei ist.")
+    });
+    assert!(
+        a2.log.iter().all(|e| !matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected))
+    );
 }
 
 /// A transfer that takes "#BIN#<n>" and then n bytes; remote command "//echo" answers.
@@ -509,9 +443,10 @@ impl paxcore::Extensions for TestExt {
 
 #[test]
 fn program_errors_end_only_the_transfer_or_command() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::with_ext(settings("DB0TST", &[0]), pb, Arc::new(TestExt));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, Arc::new(TestExt));
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
@@ -528,9 +463,10 @@ fn program_errors_end_only_the_transfer_or_command() {
 
 #[test]
 fn hooks() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::with_ext(settings("DB0TST", &[0]), pb, Arc::new(TestExt));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, Arc::new(TestExt));
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
@@ -569,9 +505,10 @@ fn hooks() {
 /// is shown without LocalEcho too.
 #[test]
 fn send_queue() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::with_ext(settings("DB0TST", &[0]), pb, Arc::new(TestExt));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, Arc::new(TestExt));
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
@@ -579,7 +516,7 @@ fn send_queue() {
     a.cmd(Command::SendText { channel: 1, text: "//read f\n".into() });
     let queue = |files: &[&str]| {
         let files: Vec<String> = files.iter().map(|s| s.to_string()).collect();
-        move |e: &Event| matches!(e, Event::SendQueue { channel: 1, files: f } if *f == files)
+        move |e: &Event| matches!(e, Event::SendQueue { channel: 1, files: f, .. } if *f == files)
     };
     b.wait("both queued", queue(&["f-0-0", "f-0-1"]));
     a.wait_text(1, OutputKind::Received, "#FILE f-0-0\n");
@@ -593,32 +530,31 @@ fn send_queue() {
     assert!(!b.text(1, OutputKind::Info).contains("Bytes empfangen"));
 }
 
-/// Watches the received lines: "pruefe" hands the work to a thread that answers later.
-struct WatchExt;
+/// Watches the received lines: "pruefe" starts work done elsewhere (a thread of the program);
+/// its result appears in `result` when the test says the work is done.
+struct WatchExt {
+    result: Arc<Mutex<Option<String>>>,
+}
 
 struct Watcher {
-    rx: Option<std::sync::mpsc::Receiver<String>>,
+    result: Arc<Mutex<Option<String>>>,
+    working: bool,
 }
 
 impl paxcore::LineWatcher for Watcher {
     fn line(&mut self, line: &[u8], _io: &mut paxcore::ProtocolIo) {
         if line == b"pruefe\r" {
-            let (tx, rx) = std::sync::mpsc::channel();
-            self.rx = Some(rx);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(300));
-                let _ = tx.send("geprueft".to_string());
-            });
+            self.working = true;
         }
     }
 
     fn busy(&self) -> bool {
-        self.rx.is_some()
+        self.working
     }
 
     fn poll(&mut self, io: &mut paxcore::ProtocolIo) {
-        if let Some(Ok(t)) = self.rx.as_ref().map(|r| r.try_recv()) {
-            self.rx = None;
+        if let Some(t) = self.result.lock().unwrap().take() {
+            self.working = false;
             io.prompt(&t);
         }
     }
@@ -626,22 +562,29 @@ impl paxcore::LineWatcher for Watcher {
 
 impl paxcore::Extensions for WatchExt {
     fn line_watcher(&self, _: &paxcore::ConnectionInfo) -> Option<Box<dyn paxcore::LineWatcher>> {
-        Some(Box::new(Watcher { rx: None }))
+        Some(Box::new(Watcher { result: self.result.clone(), working: false }))
     }
 }
 
 #[test]
 fn line_watcher_reports_later() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    let mut a = Station::new(settings("DG1FAZ", &[0]), pa);
-    let mut b = Station::with_ext(settings("DB0TST", &[0]), pb, Arc::new(WatchExt));
-    a.connect("DG1FAZ", "DB0TST").unwrap();
-    a.connected(1);
-    b.connected(1);
+    let result = Arc::new(Mutex::new(None));
+    let ext = Arc::new(WatchExt { result: result.clone() });
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, ext);
+    connect_pair(&mut a, &mut b);
     a.cmd(Command::SendText { channel: 1, text: "pruefe\n".into() });
     b.wait_text(1, OutputKind::Received, "pruefe\n");
-    // no traffic any more: the core asks the watcher on its own
+    // the work takes its time: nothing is reported meanwhile
+    b.advance(Duration::from_secs(3));
+    assert_eq!(b.text(1, OutputKind::Info), "");
+    // no traffic any more: the core asks the watcher on its own, ten times a second
+    *result.lock().unwrap() = Some("geprueft".to_string());
+    let before = net.elapsed();
     b.wait_text(1, OutputKind::Info, "<Paxon>: geprueft\n");
+    assert!(net.elapsed() - before <= Duration::from_millis(100), "{:?}", net.elapsed() - before);
 }
 
 /// Answers a DieBox login line with "PRIV" and the time.
@@ -663,10 +606,11 @@ impl paxcore::Extensions for DieboxExt {
 
 #[test]
 fn diebox_login_and_greeting_with_control_characters() {
+    let net = TestNet::new();
     let (pa, pb, _) = LoopbackPort::pair("A", "B");
-    let mut a = Station::with_ext(settings("DG1FAZ", &[0]), pa, Arc::new(DieboxExt));
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, Arc::new(DieboxExt));
     let sb = Settings { greeting: "Hallo^^DG1FAZ^M".into(), ..settings("DB0BOX", &[0]) };
-    let mut b = Station::new(sb, pb);
+    let mut b = station(&net, sb, pb);
     a.connect("DG1FAZ", "DB0BOX").unwrap();
     a.connected(1);
     b.connected(1);
@@ -729,6 +673,7 @@ fn status_lines_with_image_and_timestamp() {
     a.connect("DG1FAZ", "db0tst").unwrap();
     a.connected(1);
     b.connected(1);
+    a.advance(Duration::from_secs(90));
     a.cmd(Command::Disconnect { channel: 1 });
     a.disconnected(1);
     b.disconnected(1);
@@ -747,26 +692,420 @@ fn status_lines_with_image_and_timestamp() {
     assert_eq!(seq.len(), 4, "{seq:?}");
     assert_eq!(seq[0], "[5]");
     assert_eq!(seq[2], "[6]");
-    let date = regex_like_timestamp;
-    let lines: Vec<&str> = seq[1].lines().collect();
-    assert_eq!(lines[0], "DG1FAZ-1: Verbunden mit DB0TST");
-    assert!(date(lines[1]), "{lines:?}");
-    let lines: Vec<&str> = seq[3].split('\n').collect();
-    assert_eq!(lines[0], "DG1FAZ-1: Getrennt von DB0TST");
-    assert!(date(lines[1]), "{lines:?}");
-    assert_eq!(&lines[2..], ["", ""]);
+    // the clock of the net starts at TestNet::START; the disconnect comes 90 s later
+    assert_eq!(seq[1], "DG1FAZ-1: Verbunden mit DB0TST\n08.12.2026 14:05:33\n");
+    assert_eq!(seq[3], "DG1FAZ-1: Getrennt von DB0TST\n08.12.2026 14:07:03\n\n");
     // without Timestamp no such line
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Getrennt von DG1FAZ-1\n\n"));
 }
 
-/// "08.12.2026 14:05:33"
-fn regex_like_timestamp(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 19
-        && b.iter().enumerate().all(|(i, &c)| match i {
-            2 | 5 => c == b'.',
-            10 => c == b' ',
-            13 | 16 => c == b':',
-            _ => c.is_ascii_digit(),
+// ---------------------------------------------------------------------------------------------
+// Ports that come and go
+
+/// What the test sees and does of a [`WatchedPort`].
+#[derive(Default)]
+struct PortState {
+    sink: Option<PortSink>,
+    opened: usize,
+    closed: usize,
+    /// The next `service` fails with this text.
+    service_error: Option<String>,
+}
+
+/// A loopback end the test can watch and let fail.
+struct WatchedPort {
+    inner: LoopbackPort,
+    state: Arc<Mutex<PortState>>,
+}
+
+impl WatchedPort {
+    fn new(inner: LoopbackPort) -> (WatchedPort, Arc<Mutex<PortState>>) {
+        let state = Arc::new(Mutex::new(PortState::default()));
+        (WatchedPort { inner, state: state.clone() }, state)
+    }
+}
+
+impl Port for WatchedPort {
+    fn open(&mut self, sink: PortSink) -> Result<PortInfo, PortError> {
+        let mut s = self.state.lock().unwrap();
+        s.opened += 1;
+        s.sink = Some(sink.clone());
+        self.inner.open(sink)
+    }
+
+    fn send(&mut self, frame: &[u8]) {
+        self.inner.send(frame);
+    }
+
+    fn service(&mut self, _now: std::time::Instant) -> Result<Option<Duration>, PortError> {
+        match self.state.lock().unwrap().service_error.take() {
+            Some(text) => Err(PortError::Device(text)),
+            None => Ok(Some(Duration::from_millis(200))),
+        }
+    }
+
+    fn close(&mut self) {
+        self.state.lock().unwrap().closed += 1;
+        self.inner.close();
+    }
+}
+
+fn port_status(status: DeviceStatus) -> impl Fn(&Event) -> bool {
+    move |e| matches!(e, Event::PortStatus { status: s, .. } if *s == status)
+}
+
+/// A port is removed and one with the same number added while a connection runs on it (the
+/// settings of the device were changed): the connection ends, the other station is told, and
+/// the new port works.
+#[test]
+fn port_replaced_while_connected() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (pa, state) = WatchedPort::new(pa);
+    let (pa2, state2) = WatchedPort::new(pa.inner.clone());
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    connect_pair(&mut a, &mut b);
+
+    a.cmd(Command::RemovePort { port: 0 });
+    add_port(&a, pa2);
+    assert_eq!(a.disconnected(1), DisconnectReason::Normal);
+    a.wait("inactive", port_status(DeviceStatus::Inactive));
+    a.wait("init", port_status(DeviceStatus::Init));
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    // all of it at once: nothing waited for a timer
+    assert_eq!(net.elapsed(), Duration::ZERO);
+    // the old port was closed before the new one was opened
+    assert_eq!((state.lock().unwrap().closed, state2.lock().unwrap().opened), (1, 1));
+
+    // what the old port still reports is not taken for the new one
+    let old = state.lock().unwrap().sink.clone().unwrap();
+    old.fail("zu spät");
+    old.status(DeviceStatus::Error, "zu spät");
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::SendText { channel: 1, text: "neuer Port\n".into() });
+    b.wait_text(1, OutputKind::Received, "neuer Port\n");
+    assert!(!a.log.iter().any(port_status(DeviceStatus::Error)));
+
+    // a port added under a number in use replaces the port that has it
+    let (pa3, _, _) = LoopbackPort::pair("A3", "B3");
+    add_port(&a, pa3);
+    assert_eq!(a.disconnected(1), DisconnectReason::Normal);
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    assert_eq!(state2.lock().unwrap().closed, 1);
+}
+
+/// The transport of a port fails (PortSink::fail, or an error of its service): its
+/// connections end, the port shows the error and is closed.
+#[test]
+fn failed_port_ends_its_connections() {
+    for by_service in [false, true] {
+        let net = TestNet::new();
+        let (pa, pb, _) = LoopbackPort::pair("A", "B");
+        let (pa, state) = WatchedPort::new(pa);
+        let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+        let mut b = station(&net, settings("DB0TST", &[0]), pb);
+        connect_pair(&mut a, &mut b);
+
+        if by_service {
+            state.lock().unwrap().service_error = Some("Kabel ab".into());
+        } else {
+            let sink = state.lock().unwrap().sink.clone().unwrap();
+            assert!(sink.fail("Kabel ab"));
+        }
+        match a.wait("error", port_status(DeviceStatus::Error)) {
+            Event::PortStatus { text, info, .. } => {
+                assert_eq!((text.as_str(), info), ("Fehler - Kabel ab", None));
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(a.disconnected(1), DisconnectReason::Normal);
+        assert_eq!(state.lock().unwrap().closed, 1);
+        // the port is still there, but nothing goes through it
+        assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
+        // no frame told the other station: it finds out when it sends
+        b.cmd(Command::SendText { channel: 1, text: "noch da?\n".into() });
+        assert_eq!(b.disconnected(1), DisconnectReason::LinkFailure);
+    }
+}
+
+/// A station sets a link up again that the other side still has (it was restarted without its
+/// links): the old connection ends and a new one begins.
+#[test]
+fn link_reset_by_a_new_connect() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let pa2 = pa.clone();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    b.cmd(Command::SendText { channel: 1, text: "alt\n".into() });
+    a.wait_text(1, OutputKind::Received, "alt\n");
+    // A ends without a DISC and comes back without its links
+    a.shutdown(true);
+    assert!(b.log.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
+
+    let mut a2 = station(&net, settings("DG1FAZ", &[0]), pa2);
+    connect_pair(&mut a2, &mut b);
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    let order: Vec<&str> = b
+        .log
+        .iter()
+        .filter_map(|e| match e {
+            Event::Connected { channel: 1, .. } => Some("connected"),
+            Event::Disconnected { channel: 1, .. } => Some("disconnected"),
+            _ => None,
         })
+        .collect();
+    assert_eq!(order, ["connected", "disconnected", "connected"]);
+    a2.cmd(Command::SendText { channel: 1, text: "neu\n".into() });
+    b.wait_text(1, OutputKind::Received, "neu\n");
+}
+
+/// The three levels of a disconnect: after the data, at once, without waiting for the answer.
+#[test]
+fn disconnect_levels() {
+    let net = TestNet::new();
+    let (pa, pb, switch) = LoopbackPort::pair("A", "B");
+    let (tap_tx, tap) = mpsc::channel();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa.with_tap(tap_tx));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    let kinds = |tap: &mpsc::Receiver<Vec<u8>>| -> Vec<FrameKind> {
+        tapped(tap).iter().map(|f| f.kind).collect()
+    };
+    // connected, and the SIDs have been exchanged
+    let quiet = |a: &mut Station, b: &mut Station| {
+        connect_pair(a, b);
+        a.advance(Duration::from_secs(5));
+        kinds(&tap);
+    };
+    quiet(&mut a, &mut b);
+
+    // first level: the DISC follows the data, once they are acknowledged
+    a.cmd(Command::SendText { channel: 1, text: "noch schnell\n".into() });
+    a.cmd(Command::Disconnect { channel: 1 });
+    a.pump();
+    assert_eq!(kinds(&tap), [FrameKind::I], "no DISC while the data is on its way");
+    assert_eq!(a.disconnected(1), DisconnectReason::Normal);
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    assert!(b.text(1, OutputKind::Received).contains("noch schnell\n"));
+    assert_eq!(kinds(&tap), [FrameKind::DISC]);
+    assert!(!a.log.iter().any(|e| matches!(e, Event::DisconnectAgain { .. })));
+
+    // second level: the DISC goes out at once, whatever waits; the other station is gone
+    quiet(&mut a, &mut b);
+    switch.set_down(true);
+    a.cmd(Command::SendText { channel: 1, text: "ins Leere\n".into() });
+    a.cmd(Command::Disconnect { channel: 1 });
+    a.pump();
+    assert_eq!(kinds(&tap), [FrameKind::I]);
+    let before = net.elapsed();
+    a.cmd(Command::Disconnect { channel: 1 });
+    a.wait("the sound again", |e| matches!(e, Event::DisconnectAgain { channel: 1 }));
+    assert_eq!(kinds(&tap), [FrameKind::DISC]);
+    assert!(a.log.iter().filter(|e| matches!(e, Event::Disconnected { .. })).count() == 1);
+    // third level: the connection ends without the answer
+    a.cmd(Command::Disconnect { channel: 1 });
+    assert_eq!(a.disconnected(1), DisconnectReason::Normal);
+    assert_eq!(net.elapsed(), before, "neither level waited for anything");
+    assert_eq!(kinds(&tap), []);
+    assert_eq!(a.log.iter().filter(|e| matches!(e, Event::DisconnectAgain { .. })).count(), 1);
+}
+
+/// The end of the program without keeping the links: every link gets its DISC.
+#[test]
+fn shutdown_without_keeping_links_sends_disc() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (tap_tx, tap) = mpsc::channel();
+    let (pa, state) = WatchedPort::new(pa.with_tap(tap_tx));
+    let mut a = station(&net, settings("DG1FAZ", &[1, 2]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(1));
+    a.connected(1);
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(2));
+    a.connected(2);
+    tapped(&tap);
+
+    let events = a.shutdown(false);
+    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(!events.iter().any(|e| matches!(e, Event::LinksSaved(_))));
+    let mut ended: Vec<usize> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Disconnected { channel, reason: DisconnectReason::Normal } => Some(*channel),
+            _ => None,
+        })
+        .collect();
+    ended.sort_unstable();
+    assert_eq!(ended, [1, 2]);
+    let mut discs: Vec<String> = tapped(&tap)
+        .iter()
+        .filter(|f| f.kind == FrameKind::DISC)
+        .map(|f| format!("{}>{}", f.src, f.dest))
+        .collect();
+    discs.sort();
+    assert_eq!(discs, ["DG1FAZ-1>DB0TST", "DG1FAZ-2>DB0TST"]);
+    assert_eq!(state.lock().unwrap().closed, 1);
+    assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+    assert_eq!(b.disconnected(2), DisconnectReason::Normal);
+    assert!(!a.core.send(Command::SetChannels(3)), "the core has ended");
+}
+
+/// While a port is opened, what was asked of it waits, and what was asked after that too; the
+/// core goes on with everything else.
+#[test]
+fn commands_wait_for_a_port_that_opens() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    // the open takes its time
+    a.core.hold_jobs(true);
+    add_port(&a, pa);
+    a.wait("init", port_status(DeviceStatus::Init));
+    a.cmd(Command::SetChannels(5));
+    a.wait("channels", |e| matches!(e, Event::Channels(5)));
+    a.cmd(Command::Connect {
+        channel: Some(1),
+        port: 0,
+        my_call: "DG1FAZ".into(),
+        path: "DB0TST".into(),
+    });
+    a.cmd(Command::SetChannels(6));
+    a.advance(Duration::from_secs(30));
+    assert_eq!(a.core.jobs(), 1);
+    let waiting = |e: &Event| {
+        matches!(e, Event::ConnectResult { .. } | Event::Channels(6))
+            || port_status(DeviceStatus::Ready)(e)
+    };
+    assert!(!a.log.iter().any(waiting), "{:#?}", a.log);
+
+    assert!(a.core.run_job());
+    a.pump();
+    let order: Vec<&Event> = a.log.iter().filter(|e| waiting(e)).collect();
+    assert!(
+        matches!(
+            order[..],
+            [
+                Event::PortStatus { .. },
+                Event::ConnectResult { channel: 1, result: Ok(()) },
+                Event::Channels(6)
+            ]
+        ),
+        "{order:#?}"
+    );
+    a.connected(1);
+    b.connected(1);
+}
+
+/// A port removed before it has been opened is not opened any more.
+#[test]
+fn port_removed_before_it_opens() {
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let (pa, state) = WatchedPort::new(pa);
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.core.hold_jobs(true);
+    add_port(&a, pa);
+    a.cmd(Command::RemovePort { port: 0 });
+    a.wait("inactive", port_status(DeviceStatus::Inactive));
+    // nothing is there to connect on
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::NoDevice));
+    assert!(a.core.run_job());
+    a.advance(Duration::from_secs(5));
+    assert_eq!(a.core.jobs(), 0);
+    assert_eq!(state.lock().unwrap().opened, 0);
+    assert!(!a.log.iter().any(port_status(DeviceStatus::Ready)), "{:#?}", a.log);
+}
+
+/// A transfer for [`Command::StartProtocol`] that does nothing.
+struct Idle;
+
+impl paxcore::Protocol for Idle {
+    fn name(&self) -> &str {
+        "test-idle"
+    }
+
+    fn receive(&mut self, _data: &[u8], _io: &mut paxcore::ProtocolIo) -> paxcore::Flow {
+        paxcore::Flow::Continue
+    }
+}
+
+/// Every command for a channel or a port that does not exist, or a channel without a
+/// connection, is ignored; a connect is answered.
+#[test]
+fn commands_for_missing_channels_and_ports() {
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[0]), settings("DB0TST", &[0]));
+    connect_pair(&mut a, &mut b);
+    // the SIDs have been exchanged
+    a.advance(Duration::from_secs(5));
+    a.log.clear();
+    // channel 2 exists and is free, channel 99 and port 9 do not exist
+    for channel in [2, 99] {
+        let text = || "ins Nichts\n".to_string();
+        for c in [
+            Command::Disconnect { channel },
+            Command::SendText { channel, text: text() },
+            Command::SendTextBlock { channel, text: text() },
+            Command::SendCommand { channel, text: text() },
+            Command::SendBytes { channel, data: vec![1, 2, 3] },
+            Command::SetBusy { channel, busy: true },
+            Command::SetSendDos { channel, on: true },
+            Command::SetShowDos { channel, on: true },
+            Command::Reserve { channel: 99, reserved: true },
+            Command::SetLocalEcho { channel, on: false },
+            Command::StartProtocol { channel, protocol: Box::new(Idle) },
+            Command::CancelTransfer { channel },
+            Command::RemoveWaitingFiles { channel },
+            Command::PactorBreakIn { channel },
+            Command::PactorChangeOver { channel },
+        ] {
+            a.cmd(c);
+        }
+    }
+    a.cmd(Command::RemovePort { port: 9 });
+    a.cmd(Command::SetParams { port: 9, params: params() });
+    a.cmd(Command::SetInitCommands { port: 9, lines: vec!["K".into()] });
+    a.cmd(Command::SetDeinitCommands { port: 9, lines: vec!["K".into()] });
+    a.cmd(Command::SetKeepalive { port: 9, seconds: 30 });
+    // commands of a link port for a frame port
+    a.cmd(Command::SetInitCommands { port: 0, lines: vec!["K".into()] });
+    a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["K".into()] });
+    a.cmd(Command::PactorBreakIn { channel: 1 });
+    a.cmd(Command::PactorChangeOver { channel: 1 });
+    a.cmd(Command::Connect {
+        channel: Some(99),
+        port: 9,
+        my_call: "DG1FAZ".into(),
+        path: "DB0TST".into(),
+    });
+    a.cmd(Command::ConnectRadio {
+        channel: None,
+        port: 9,
+        radio: 1,
+        my_call: "DG1FAZ".into(),
+        path: "DB0TST".into(),
+    });
+    a.advance(Duration::from_secs(5));
+    b.pump();
+    let left: Vec<&Event> =
+        a.log.iter().filter(|e| !matches!(e, Event::LinkStatus { .. })).collect();
+    assert!(
+        matches!(
+            left[..],
+            [
+                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice) },
+                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice) }
+            ]
+        ),
+        "{left:#?}"
+    );
+    // the connection on channel 1 has not been touched
+    assert!(!b.log.iter().any(|e| matches!(e, Event::Disconnected { .. })));
+    a.cmd(Command::SendText { channel: 1, text: "noch da\n".into() });
+    b.wait_text(1, OutputKind::Received, "noch da\n");
+    assert!(!b.text(1, OutputKind::Received).contains("Nichts"));
 }

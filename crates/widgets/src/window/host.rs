@@ -23,7 +23,9 @@ use super::input::{
 use super::paint::{form_border, new_surface, paint_form};
 #[cfg(windows)]
 use super::placement::hwnd;
-use super::placement::{onto_monitor, outer_rect, place, share_of, window_buttons, work_area};
+use super::placement::{
+    onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
+};
 use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, scale_of};
 
 /// The window of one form.
@@ -389,20 +391,29 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             window.set_outer_position(PhysicalPosition::new(r.x, r.y));
         }
         let outer = (outer.width as i32, outer.height as i32);
-        if let Some((mut x, mut y)) = place(position, outer, scale, owner_rect, main, screen) {
-            // a window at a stored place: on the monitor nearest to it
+        // a stored place: on the monitor it was stored on (at that monitor's scale), else on
+        // the one nearest to it
+        let monitors: Vec<(Rect, i32)> = match position.saved() {
+            Some(_) => el
+                .available_monitors()
+                .map(|m| {
+                    let (p, s) = (m.position(), m.size());
+                    (
+                        Rect::new(p.x, p.y, s.width as i32, s.height as i32),
+                        scale_of(m.scale_factor()),
+                    )
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let place_scale = match position.saved() {
+            Some((x, y)) => saved_scale(x, y, scale, &monitors),
+            None => scale,
+        };
+        if let Some((mut x, mut y)) = place(position, outer, place_scale, owner_rect, main, screen)
+        {
             if position.saved().is_some() {
-                let monitors: Vec<Rect> = el
-                    .available_monitors()
-                    .map(|m| {
-                        Rect::new(
-                            m.position().x,
-                            m.position().y,
-                            m.size().width as i32,
-                            m.size().height as i32,
-                        )
-                    })
-                    .collect();
+                let monitors: Vec<Rect> = monitors.iter().map(|&(m, _)| m).collect();
                 (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors);
             }
             window.set_outer_position(PhysicalPosition::new(x, y));
@@ -421,7 +432,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if dialog {
             window.focus_window();
         }
-        let surface = new_surface(&window);
+        let surface = new_surface(&window)?;
         self.ids.insert(window.id(), id);
         self.windows.insert(
             id,
@@ -467,7 +478,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             form: id,
             windows: Some(&mut self.windows),
         };
-        (self.handler)(&mut cx, event)
+        let flow = (self.handler)(&mut cx, event);
+        // the program may have removed controls the mouse or the focus was on
+        for s in &mut self.forms.slots {
+            s.interaction.validate(&s.root);
+        }
+        flow
     }
 
     /// Carries out what the program asked for: windows for new forms, closes (reporting each

@@ -23,6 +23,9 @@ pub enum FontFileError {
     TruncatedFnt,
     /// A `.fnt` version other than 2.x and 3.x.
     FntVersion(u32),
+    /// Numbers of the file that no font has: a last character before the first one, a glyph
+    /// wider than 64 pixels, a resource shifted out of any file.
+    Invalid,
 }
 
 impl fmt::Display for FontFileError {
@@ -34,6 +37,7 @@ impl fmt::Display for FontFileError {
             FontFileError::ResourceOutside => f.write_str("font resource outside the file"),
             FontFileError::TruncatedFnt => f.write_str("truncated .fnt"),
             FontFileError::FntVersion(v) => write!(f, "unknown .fnt version {v:#x}"),
+            FontFileError::Invalid => f.write_str("invalid font file"),
         }
     }
 }
@@ -60,37 +64,68 @@ pub struct BitmapFont {
     pub leading: (u32, u32),
 }
 
+/// Reads little-endian numbers of a file; what lies outside it is the error `end`.
+struct Reader<'a> {
+    data: &'a [u8],
+    end: FontFileError,
+}
+
+impl Reader<'_> {
+    fn bytes(&self, at: usize, len: usize) -> Result<&[u8], FontFileError> {
+        at.checked_add(len).and_then(|to| self.data.get(at..to)).ok_or_else(|| self.end.clone())
+    }
+
+    fn u8_at(&self, at: usize) -> Result<u8, FontFileError> {
+        Ok(self.bytes(at, 1)?[0])
+    }
+
+    fn u16_at(&self, at: usize) -> Result<u16, FontFileError> {
+        let b = self.bytes(at, 2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn u32_at(&self, at: usize) -> Result<u32, FontFileError> {
+        let b = self.bytes(at, 4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+}
+
 /// All fonts of a `.fon` file.
 pub fn read_fon(data: &[u8]) -> Result<Vec<BitmapFont>, FontFileError> {
-    let u16_at = |p: usize| -> Result<usize, FontFileError> {
-        data.get(p..p + 2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
-            .ok_or(FontFileError::TruncatedFon)
-    };
+    let r = Reader { data, end: FontFileError::TruncatedFon };
     let ne = data
         .get(0x3C..0x40)
-        .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
         .ok_or(FontFileError::NotFon)?;
-    if data.get(ne..ne + 2) != Some(b"NE") {
+    if r.bytes(ne, 2).ok() != Some(b"NE") {
         return Err(FontFileError::NotNe);
     }
-    let mut p = ne + u16_at(ne + 0x24)?;
-    let shift = u16_at(p)?;
+    // positions only grow by what was read, so they stay far from overflowing
+    let mut p = ne.saturating_add(r.u16_at(ne.saturating_add(0x24))? as usize);
+    let shift = u32::from(r.u16_at(p)?);
     p += 2;
+    // a file offset shifted: within the file it fits an `usize`
+    let shifted = |v: u16| -> Result<usize, FontFileError> {
+        let wide = u64::from(v).checked_shl(shift).filter(|w| w >> shift == u64::from(v));
+        wide.and_then(|w| usize::try_from(w).ok()).ok_or(FontFileError::Invalid)
+    };
     let mut fonts = Vec::new();
     loop {
-        let type_id = u16_at(p)?;
+        let type_id = r.u16_at(p)?;
         if type_id == 0 {
             break;
         }
-        let count = u16_at(p + 2)?;
+        let count = r.u16_at(p + 2)?;
         p += 8;
         for _ in 0..count {
-            let (offset, length) = (u16_at(p)? << shift, u16_at(p + 2)? << shift);
+            let (offset, length) = (r.u16_at(p)?, r.u16_at(p + 2)?);
             p += 12;
             if type_id == 0x8008 {
-                let fnt =
-                    data.get(offset..offset + length).ok_or(FontFileError::ResourceOutside)?;
+                let (offset, length) = (shifted(offset)?, shifted(length)?);
+                let fnt = offset
+                    .checked_add(length)
+                    .and_then(|end| data.get(offset..end))
+                    .ok_or(FontFileError::ResourceOutside)?;
                 fonts.push(read_fnt(fnt)?);
             }
         }
@@ -100,44 +135,45 @@ pub fn read_fon(data: &[u8]) -> Result<Vec<BitmapFont>, FontFileError> {
 
 /// One `.fnt` font.
 pub fn read_fnt(data: &[u8]) -> Result<BitmapFont, FontFileError> {
-    let u16_at = |p: usize| data.get(p..p + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32);
-    let u32_at = |p: usize| data.get(p..p + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let r = Reader { data, end: FontFileError::TruncatedFnt };
     let bad = || FontFileError::TruncatedFnt;
-    let version = u16_at(0).ok_or_else(bad)?;
-    let ascent = u16_at(74).ok_or_else(bad)?;
-    let height = u16_at(88).ok_or_else(bad)?;
-    let (first, last, default_char) = (data[95], data[96], data[97].wrapping_add(data[95]));
-    let face_at = u32_at(105).ok_or_else(bad)? as usize;
-    let face_end =
-        data[face_at..].iter().position(|&b| b == 0).map(|n| face_at + n).ok_or_else(bad)?;
-    let face = encoding_rs::WINDOWS_1252
-        .decode_without_bom_handling(&data[face_at..face_end])
-        .0
-        .into_owned();
+    let version = u32::from(r.u16_at(0)?);
+    let ascent = u32::from(r.u16_at(74)?);
+    let height = u32::from(r.u16_at(88)?);
+    let (first, last) = (r.u8_at(95)?, r.u8_at(96)?);
+    let default_char = r.u8_at(97)?.wrapping_add(first);
+    let face_at = r.u32_at(105)? as usize;
+    let name = data.get(face_at..).ok_or_else(bad)?;
+    let name = &name[..name.iter().position(|&b| b == 0).ok_or_else(bad)?];
+    let face = encoding_rs::WINDOWS_1252.decode_without_bom_handling(name).0.into_owned();
     let (table, entry) = match version {
         0x200 => (118, 4),
         0x300 => (148, 6),
         v => return Err(FontFileError::FntVersion(v)),
     };
-    let mut glyphs = Vec::new();
-    for n in 0..=(last - first) as usize {
+    let count = usize::from(last.checked_sub(first).ok_or(FontFileError::Invalid)?) + 1;
+    let mut glyphs = Vec::with_capacity(count);
+    for n in 0..count {
         let e = table + n * entry;
-        let width = u16_at(e).ok_or_else(bad)?;
-        let offset = if entry == 4 {
-            u16_at(e + 2).ok_or_else(bad)?
-        } else {
-            u32_at(e + 2).ok_or_else(bad)?
-        } as usize;
-        let columns = width.div_ceil(8) as usize;
-        let mut rows = Vec::with_capacity(height as usize);
-        for row in 0..height as usize {
-            let mut bits = 0u64;
-            for col in 0..columns {
-                bits = bits << 8
-                    | *data.get(offset + col * height as usize + row).ok_or_else(bad)? as u64;
-            }
-            rows.push(bits >> (columns * 8 - width as usize));
+        let width = u32::from(r.u16_at(e)?);
+        // a row of a glyph is kept in 64 bits
+        if width > 64 {
+            return Err(FontFileError::Invalid);
         }
+        let offset =
+            if entry == 4 { usize::from(r.u16_at(e + 2)?) } else { r.u32_at(e + 2)? as usize };
+        let columns = width.div_ceil(8) as usize;
+        // the bitmap: column after column of bytes, each `height` rows (none for a glyph
+        // without width, wherever its offset points)
+        let bitmap =
+            if columns == 0 { &[][..] } else { r.bytes(offset, columns * height as usize)? };
+        let rows = (0..height as usize)
+            .map(|row| {
+                let bits = (0..columns)
+                    .fold(0u64, |bits, col| bits << 8 | bitmap[col * height as usize + row] as u64);
+                bits >> (columns * 8 - width as usize)
+            })
+            .collect();
         glyphs.push(Glyph { width, rows });
     }
     Ok(BitmapFont { face, ascent, height, first, glyphs, default_char, leading: (0, 0) })
@@ -159,7 +195,9 @@ impl BitmapFont {
                 let rows = (0..ppem)
                     .map(|y| {
                         let src = g.rows.get((y * h / ppem) as usize).copied().unwrap_or(0);
-                        (0..cw).fold(0u64, |acc, x| (acc << 1) | (src >> (w - 1 - x * w / cw) & 1))
+                        // a glyph without width stays empty
+                        let bit = |x: u32| if w == 0 { 0 } else { src >> (w - 1 - x * w / cw) & 1 };
+                        (0..cw).fold(0u64, |acc, x| (acc << 1) | bit(x))
                     })
                     .collect();
                 Glyph { width: cw, rows }
@@ -167,7 +205,7 @@ impl BitmapFont {
             .collect();
         let ascent = scale(self.ascent);
         let line_ascent = scale(self.ascent + leading.0);
-        let line_descent = scale(self.height - self.ascent + leading.1);
+        let line_descent = scale(self.height.saturating_sub(self.ascent) + leading.1);
         BitmapFont {
             face: self.face.clone(),
             ascent,
@@ -265,5 +303,127 @@ mod tests {
         assert!(fonts.iter().any(|f| f.face == "Paxon 08x09" && f.height == 9));
         // 'ä' is byte 0xE4 in Windows-1252
         assert_ne!(f.glyph('\u{e4}').rows, f.glyph('a').rows);
+    }
+
+    /// A version 2 `.fnt` with the chars `first..=last`, each `width` wide and 2 rows high,
+    /// all pixels set.
+    fn fnt(first: u8, last: u8, width: u16) -> Vec<u8> {
+        let count = last as usize - first as usize + 1;
+        let mut d = vec![0u8; 118 + count * 4];
+        d[0..2].copy_from_slice(&0x200u16.to_le_bytes());
+        d[74..76].copy_from_slice(&1u16.to_le_bytes());
+        d[88..90].copy_from_slice(&2u16.to_le_bytes());
+        (d[95], d[96]) = (first, last);
+        let face_at = d.len() as u32;
+        d[105..109].copy_from_slice(&face_at.to_le_bytes());
+        d.extend(b"Test\0");
+        let bitmap_at = d.len() as u16;
+        for n in 0..count {
+            let e = 118 + n * 4;
+            d[e..e + 2].copy_from_slice(&width.to_le_bytes());
+            d[e + 2..e + 4].copy_from_slice(&bitmap_at.to_le_bytes());
+        }
+        d.extend(vec![0xFF; width.div_ceil(8) as usize * 2]);
+        d
+    }
+
+    #[test]
+    fn a_small_fnt_is_read() {
+        let f = read_fnt(&fnt(b'A', b'B', 12)).unwrap();
+        assert_eq!((f.face.as_str(), f.height, f.ascent, f.first), ("Test", 2, 1, b'A'));
+        assert_eq!(f.glyphs.len(), 2);
+        assert_eq!((f.glyph('B').width, f.glyph('B').rows.clone()), (12, vec![0xFFF, 0xFFF]));
+    }
+
+    #[test]
+    fn truncated_fnt_is_an_error_not_a_panic() {
+        let d = fnt(b'A', b'C', 8);
+        // within the header (before, at and after the char range), within the glyph table
+        for len in [0, 91, 97, 120] {
+            assert_eq!(read_fnt(&d[..len]).err(), Some(FontFileError::TruncatedFnt), "{len}");
+        }
+        for len in 0..d.len() {
+            assert!(read_fnt(&d[..len]).is_err(), "{len}");
+        }
+        assert!(read_fnt(&d).is_ok());
+        // the face name outside the file
+        let mut far = d.clone();
+        far[105..109].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(read_fnt(&far).err(), Some(FontFileError::TruncatedFnt));
+    }
+
+    #[test]
+    fn numbers_no_font_has_are_an_error() {
+        // the last char before the first
+        let mut d = fnt(b'A', b'C', 8);
+        d[95] = b'F';
+        assert_eq!(read_fnt(&d).err(), Some(FontFileError::Invalid));
+        // a glyph wider than a row can hold
+        let mut d = fnt(b'A', b'A', 8);
+        d[118..120].copy_from_slice(&65u16.to_le_bytes());
+        assert_eq!(read_fnt(&d).err(), Some(FontFileError::Invalid));
+    }
+
+    #[test]
+    fn a_glyph_without_width_stays_empty_at_every_size() {
+        let mut d = fnt(b'A', b'A', 0);
+        // its offset points nowhere, and the ascent is beyond the height
+        d[120..122].copy_from_slice(&u16::MAX.to_le_bytes());
+        d[74..76].copy_from_slice(&9u16.to_le_bytes());
+        let f = read_fnt(&d).unwrap();
+        assert_eq!((f.glyph('A').width, f.glyph('A').rows.clone()), (0, vec![0, 0]));
+        let big = f.resampled(24, (1, 1));
+        assert_eq!(big.glyph('A').width, 1);
+        assert!(big.glyph('A').rows.iter().all(|&r| r == 0));
+        let mut bmp = Bitmap::new(8, 8, Rgb::hex(0xFFFFFF));
+        assert_eq!(f.draw(&mut bmp, 0, 0, "AxA", Rgb::hex(0), None, 1), 0);
+    }
+
+    /// A `.fon` whose resource table holds one font resource at `offset` << `shift`.
+    fn fon(shift: u16, offset: u16, length: u16) -> Vec<u8> {
+        let mut d = vec![0u8; 0x80];
+        d[0x3C] = 0x40;
+        d[0x40..0x42].copy_from_slice(b"NE");
+        // the resource table follows the header
+        d[0x64..0x66].copy_from_slice(&0x40u16.to_le_bytes());
+        d.extend(shift.to_le_bytes());
+        d.extend(0x8008u16.to_le_bytes());
+        d.extend(1u16.to_le_bytes());
+        d.extend([0; 4]);
+        d.extend(offset.to_le_bytes());
+        d.extend(length.to_le_bytes());
+        d.extend([0; 8]);
+        d.extend(0u16.to_le_bytes());
+        d
+    }
+
+    #[test]
+    fn broken_fon_is_an_error_not_a_panic() {
+        assert_eq!(read_fon(&[]).err(), Some(FontFileError::NotFon));
+        assert_eq!(read_fon(&[0; 0x40]).err(), Some(FontFileError::NotNe));
+        // the NE header beyond the file
+        let mut d = vec![0xFF; 0x40];
+        assert_eq!(read_fon(&d).err(), Some(FontFileError::NotNe));
+        d[0x3C..0x40].copy_from_slice(&0x3Eu32.to_le_bytes());
+        assert_eq!(read_fon(&d).err(), Some(FontFileError::NotNe));
+        // a shift no offset survives
+        assert_eq!(read_fon(&fon(200, 1, 1)).err(), Some(FontFileError::Invalid));
+        assert_eq!(read_fon(&fon(60, 0x100, 1)).err(), Some(FontFileError::Invalid));
+        // the resource outside the file, the file ending in its table
+        assert_eq!(read_fon(&fon(4, 0x100, 0x100)).err(), Some(FontFileError::ResourceOutside));
+        let whole = fon(0, 0, 0);
+        for len in 0x42..0x8E {
+            assert_eq!(read_fon(&whole[..len]).err(), Some(FontFileError::TruncatedFon), "{len}");
+        }
+        for len in 0..=whole.len() {
+            assert!(read_fon(&whole[..len]).is_err(), "{len}");
+        }
+        // a font inside it is read
+        let font = fnt(b'A', b'B', 8);
+        let mut d = fon(0, 0, font.len() as u16);
+        let at = d.len() as u16;
+        d[0x8A..0x8C].copy_from_slice(&at.to_le_bytes());
+        d.extend(&font);
+        assert_eq!(read_fon(&d).unwrap().len(), 1);
     }
 }

@@ -39,20 +39,22 @@ pub(super) fn blit(
     }
 }
 
+/// Shows `image` in the window of `surface`. An error is the system's (the window or its
+/// display is gone, a remote session was cut): the frame is lost, the program goes on.
 pub(super) fn present(
     surface: &mut Surface,
     size: PhysicalSize<u32>,
     image: &Bitmap,
     inset: usize,
     fill: u32,
-) {
+) -> Result<(), softbuffer::SoftBufferError> {
     let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
-        return;
+        return Ok(());
     };
-    surface.resize(w, h).expect("resize surface");
-    let mut buf = surface.buffer_mut().expect("surface buffer");
+    surface.resize(w, h)?;
+    let mut buf = surface.buffer_mut()?;
     blit(&mut buf, size.width as usize, size.height as usize, image, inset, fill);
-    buf.present().expect("present");
+    buf.present()
 }
 
 /// A frame of the form's colour around the client area, inside the window. The form's
@@ -61,9 +63,9 @@ pub(super) fn form_border(root: &Control) -> i32 {
     root.window().map_or(0, |w| w.border_width.max(0))
 }
 
-pub(super) fn new_surface(window: &Rc<Window>) -> Surface {
-    let context = softbuffer::Context::new(window.clone()).expect("softbuffer context");
-    softbuffer::Surface::new(&context, window.clone()).expect("softbuffer surface")
+pub(super) fn new_surface(window: &Rc<Window>) -> Result<Surface, softbuffer::SoftBufferError> {
+    let context = softbuffer::Context::new(window.clone())?;
+    softbuffer::Surface::new(&context, window.clone())
 }
 
 /// Draws a form into its window.
@@ -71,13 +73,20 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     fonts.set_scale(f.scale);
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
     let image = s.root.render_with(fonts, &s.interaction.menus, &s.interaction.hint);
-    present(
+    let shown = present(
         &mut f.surface,
         f.window.inner_size(),
         &image,
         (f.border * f.scale) as usize,
         s.root.color.0,
     );
+    // The frame is skipped and the next one gets a new surface. No redraw is asked for here:
+    // while the error lasts that would never end.
+    if shown.is_err()
+        && let Ok(surface) = new_surface(&f.window)
+    {
+        f.surface = surface;
+    }
     // the IME's candidate window follows the caret
     let area = s.interaction.caret_rect(&s.root, fonts);
     if let Some(r) = area.filter(|&r| Some(r) != f.ime_area) {

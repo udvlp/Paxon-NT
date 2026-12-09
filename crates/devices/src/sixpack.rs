@@ -305,7 +305,8 @@ impl Protocol for Sixpack {
         self.overflow = false;
         self.queue.clear();
         self.in_sync = false;
-        // the device thread shows "ready" after the start; service corrects it
+        // the device thread shows "ready" when the TNC has answered by the first call of
+        // service; otherwise service reports that it does not
         self.shown_sync = true;
         out.write.push(RESYNC);
         self.last_sync = now;

@@ -191,6 +191,10 @@ fn fixed(value: f64, decimals: Option<usize>, grouped: bool) -> String {
     out
 }
 
+/// The largest width and precision of a placeholder; more is cut to this, so that a pattern
+/// cannot ask for any amount of memory.
+const MAX_FIELD: usize = 4096;
+
 /// The format of a placeholder: `[<][0][width][.precision][type]`.
 #[derive(Default)]
 struct Spec {
@@ -217,12 +221,12 @@ impl Spec {
         }
         let digits = rest.chars().take_while(char::is_ascii_digit).count();
         if digits > 0 {
-            spec.width = rest[..digits].parse().ok()?;
+            spec.width = rest[..digits].parse::<usize>().ok()?.min(MAX_FIELD);
             rest = &rest[digits..];
         }
         if let Some(r) = rest.strip_prefix('.') {
             let digits = r.chars().take_while(char::is_ascii_digit).count();
-            spec.precision = Some(r[..digits].parse().ok()?);
+            spec.precision = Some(r[..digits].parse::<usize>().ok()?.min(MAX_FIELD));
             rest = &r[digits..];
         }
         let mut chars = rest.chars();

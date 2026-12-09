@@ -8,7 +8,7 @@
 //! paxon --render <form> [--page <n>] [--lang EN|FR] [--out <file.png>] [--show]
 //! paxon --run <form> [--page <n>] [--lang EN|FR]
 //! paxon --render-all <dir> [--lang EN|FR]
-//! paxon --check <reference dir> [--diffs <dir>] [--scale 2]
+//! paxon --check <reference dir> [--diffs <dir>] [--scale 2] [--baseline <file.tsv> [--bless]]
 //! paxon --version
 //! ```
 //!
@@ -18,6 +18,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod args;
 mod compare;
 mod crash;
 mod instance;
@@ -25,53 +26,20 @@ mod resources;
 mod session;
 use paxon::version;
 
+use args::{Args, Mode};
 use i18n::Language;
 use paxon::forms::command::id as command;
 use paxon::forms::connect::id as connect;
-use paxon::forms::devices::id as dev;
-use paxon::forms::display::id as display;
-use paxon::forms::extended::id as extended;
-use paxon::forms::files::id as files;
-use paxon::forms::general::id as general;
 use paxon::forms::info::id as info;
 use paxon::forms::main::id as main_win;
-use paxon::forms::monitor::id as monitor;
-use paxon::forms::remote_settings::id as remote_set;
 use paxon::forms::settings::id as settings;
-use paxon::forms::sound_settings::id as sound_set;
-use paxon::forms::text_settings::id as text_set;
+use paxon::forms::settings::{PAGES as SETTINGS_PAGES, embed_page};
 use paxon::forms::unhandled_exception::id as error_dlg;
 use std::path::{Path, PathBuf};
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
 use widgets::window::{AppEvent, Context, Flow};
 use widgets::{Control, Fonts};
-
-/// The pages of the settings dialog, in the order of its tabs' numbers.
-const SETTINGS_PAGES: [&str; 9] = [
-    general::FORM,
-    dev::FORM,
-    files::FORM,
-    display::FORM,
-    monitor::FORM,
-    text_set::FORM,
-    remote_set::FORM,
-    sound_set::FORM,
-    extended::FORM,
-];
-
-/// The tab of each page in `SETTINGS_PAGES`.
-const SETTINGS_TABS: [&str; 9] = [
-    settings::GENERAL_PAGE,
-    settings::DEVICES_PAGE,
-    settings::FILES_PAGE,
-    settings::DISPLAY_PAGE,
-    settings::MONITOR_PAGE,
-    settings::TEXTS_PAGE,
-    settings::REMOTE_PAGE,
-    settings::SOUNDS_PAGE,
-    settings::EXTENDED_PAGE,
-];
 
 /// The forms in the language of the program.
 #[derive(Clone, Copy, Debug, Default)]
@@ -108,12 +76,8 @@ impl Forms {
         }
         if let (true, Some(page)) = (name.eq_ignore_ascii_case(settings::FORM), page) {
             let page = page.min(SETTINGS_PAGES.len() - 1);
-            let sub = self.load(SETTINGS_PAGES[page], fonts)?;
-            let tab = SETTINGS_TABS[page];
-            form.embed(tab, sub, fonts);
-            if let Some(pc) = form.find_mut(settings::PAGES) {
-                pc.set_active_page(tab);
-            }
+            let sub = self.load(SETTINGS_PAGES[page].0, fonts)?;
+            embed_page(&mut form, page, sub, fonts);
         }
         Ok(form)
     }
@@ -130,17 +94,12 @@ impl Forms {
             return self.form(name, page, fonts);
         }
         let mut form = self.load(name, fonts)?;
-        let tabs: Vec<String> = form
-            .find(settings::PAGES)
-            .map(|pc| pc.children.iter().map(|t| t.name.clone()).collect())
-            .unwrap_or_default();
-        for (tab, sub) in tabs.iter().zip(SETTINGS_PAGES) {
+        for (sub, tab) in SETTINGS_PAGES {
             let sub = self.load(sub, fonts)?;
             form.embed(tab, sub, fonts);
         }
-        if let Some(tab) = tabs.get(page.unwrap_or(0).min(tabs.len().saturating_sub(1)))
-            && let Some(pc) = form.find_mut(settings::PAGES)
-        {
+        let (_, tab) = SETTINGS_PAGES[page.unwrap_or(0).min(SETTINGS_PAGES.len() - 1)];
+        if let Some(pc) = form.find_mut(settings::PAGES) {
             pc.set_active_page(tab);
         }
         Ok(form)
@@ -165,7 +124,7 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
             Ok(dialog) => {
                 cx.show(dialog);
             }
-            Err(e) => eprintln!("{unit}: {e}"),
+            Err(e) => paxon::log::error(format_args!("{unit}: {e}")),
         };
     let plain = Mods::default();
     match event {
@@ -284,13 +243,15 @@ fn fill_main_window(form: &mut Control, fonts: &Fonts) {
     form.layout(fonts);
 }
 
-/// The settings, their file and the station database opened with them.
+/// The settings, where they are saved (none: they are not) and the station database opened
+/// with them.
 type Opened = (config::Config, Option<PathBuf>, app::OpenedDatabase);
 
 /// How far the start before the main window has come (`AppEvent::Preparing`).
 enum Start {
-    /// Not begun: the settings and their file.
-    Settings(config::Config, Option<PathBuf>),
+    /// Not begun: the settings, their file (the data of the program is in its folder) and
+    /// where they are saved (none: they are not).
+    Settings(config::Config, Option<PathBuf>, Option<PathBuf>),
     /// The station database is opened and to be checked; its window is being opened.
     Checking(Opened, app::CheckWindow),
     /// The check is done and its window is closing.
@@ -314,6 +275,9 @@ fn run_program(
     };
     // a second start asks for the window (instance::listen, other systems than Windows)
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // ... on a port named in a file that goes at the end (instance::stop_listening)
+    #[cfg(not(windows))]
+    let listening = settings.clone();
     // the App Paths entry (HKEY_CURRENT_USER); not for a start with
     // --config (another settings file: a portable or test start leaves the registry alone)
     if file.is_none()
@@ -321,9 +285,22 @@ fn run_program(
     {
         let _ = config::Config::register_app_path(&exe);
     }
-    let (mut config, path, note) = paxon::setup::load_config(file, import);
+    let mut loaded = paxon::setup::load_config(file, import);
+    // the defaults in place of settings that could not be read do not tell how many channels
+    // there were: those that have a text buffer are there again
+    if loaded.channels_unknown() {
+        let highest = loaded.data_folder().and_then(app::App::highest_text_buffer);
+        loaded.keep_channels(highest);
+    }
+    // `file`: the settings file, in whose folder the data of the program is; `path`: where
+    // the settings are saved, none for a file that must stay as it is
+    let paxon::setup::Loaded { mut config, file, path, note, damaged, incomplete } = loaded;
+    // the error log next to the settings, from the first thing there is to tell
+    if let Some(d) = file.as_deref().and_then(Path::parent) {
+        paxon::log::init(d);
+    }
     if let Some(n) = note {
-        eprintln!("{n}");
+        paxon::log::error(format_args!("{n}"));
     }
     config.state.dirty = true;
     // the version of this start; another one checks the database
@@ -340,6 +317,10 @@ fn run_program(
     let lang = lang.or_else(|| Language::from_code(&config.general.language)).unwrap_or_default();
     i18n::set_language(lang);
     let forms = &Forms { lang };
+    // a settings file that could not be read, or in parts only: told in a message box once
+    // the main window runs
+    let mut settings_report =
+        damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -355,15 +336,15 @@ fn run_program(
     // "Paxon NT 4.0.4003"
     form.set_caption(&instance::window_caption());
     app::build_main_window(&mut form, fonts, &config);
-    let data = path.as_deref().and_then(std::path::Path::parent);
+    let data = file.as_deref().and_then(std::path::Path::parent);
     // the console buffers of the earlier Paxon (Delphi) are taken over only for the settings
     // in their usual place
-    let legacy = (path.is_some() && path == config::Config::default_path())
+    let legacy = (file.is_some() && file == config::Config::default_path())
         .then(app::legacy_text_buffers)
         .flatten();
     app::load_text_buffers(&mut form, data, legacy.as_deref(), config.general.channels as usize);
     let splash_enabled = config.general.splash_screen;
-    let mut start = Start::Settings(config, path);
+    let mut start = Start::Settings(config, file, path);
     let mut splash = app::Splash::Off;
     let mut errors = crash::Reporter::default();
     // the handler owns the program; it comes back here when the loop has ended
@@ -404,19 +385,23 @@ fn run_program(
                 // the station database first; a check asked for shows its own window and
                 // runs in the next Preparing, the rest of the start once that window has gone
                 (None, AppEvent::Preparing) => {
-                    let finish =
+                    let mut finish =
                         |cx: &mut Context, splash: &mut app::Splash, (config, path, db): Opened| {
                             let mut a =
                                 app::App::start_with(config, path, db, wake.clone(), &mut |t| {
                                     splash.status(cx, t)
                                 });
+                            if let Some(text) = settings_report.take() {
+                                a.report_at_start(text);
+                            }
                             a.started(cx, std::mem::take(splash), wake.clone());
                             a
                         };
                     start = match std::mem::replace(&mut start, Start::Done) {
-                        Start::Settings(mut config, path) => {
+                        Start::Settings(mut config, file, path) => {
                             splash.status(cx, i18n::tr!(i18n::main::INIT_STATIONS));
-                            let db = app::App::open_database(&mut config, path.as_deref());
+                            // (the database is next to the settings file, saved or not)
+                            let db = app::App::open_database(&mut config, file.as_deref());
                             if db.needs_check() {
                                 let window = app::CheckWindow::open(forms, cx);
                                 Start::Checking((config, path, db), window)
@@ -473,6 +458,10 @@ fn run_program(
     if let Some(app) = shared.borrow_mut().take() {
         app.finish(main);
     }
+    #[cfg(not(windows))]
+    if let Some(s) = &listening {
+        instance::stop_listening(s);
+    }
     session::done();
     result?;
     Ok(())
@@ -481,205 +470,220 @@ fn run_program(
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     instance::attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let value =
-        |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
-    if args.iter().any(|a| a == "--version") {
+    // nothing runs on a command line that is not understood
+    let Args { mode, lang, scale } = match args::parse(&args) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("paxon: {e}\n{}", args::USAGE);
+            std::process::exit(2);
+        }
+    };
+    if mode == Mode::Version {
         println!("Paxon {} (Build {})\n{}", version::VERSION, version::BUILD, version::COPYRIGHT);
         return Ok(());
     }
     // the texts in the language of --lang (the program's own setting comes in run_program)
-    let lang = match value("--lang") {
-        Some(code) => {
-            Some(Language::from_code(&code).ok_or_else(|| format!("unknown language {code}"))?)
-        }
-        None => None,
-    };
     let forms = Forms { lang: lang.unwrap_or_default() };
     i18n::set_language(forms.lang);
     let fonts = resources::fonts();
     // --scale 2: drawn as at 200 % display scaling (layout stays at 96 dpi)
-    if let Some(s) = value("--scale") {
-        fonts.set_scale(s.parse()?);
+    if let Some(s) = scale {
+        fonts.set_scale(s);
     }
-
-    // Development aid: advances of Tahoma 8 ("--advances text")
-    if let Some(text) = value("--advances") {
-        if let widgets::Face::Outline(f, _) = fonts.face("Tahoma", -11, false) {
-            let mut lin = 0.0;
-            for (c, l, h, d) in f.debug_advances(&text) {
-                println!("{c} linear {l:.3} (sum {lin:.3}) hinted {h:?} hdmx {d:?}");
-                lin += l;
-            }
-        }
-        return Ok(());
-    }
-
-    // Development aid: hex dump of a region of a PNG ("--pixels file.png x,y,w,h")
-    if let Some(file) = value("--pixels") {
-        let region: Vec<i32> =
-            args.last().unwrap().split(',').filter_map(|v| v.parse().ok()).collect();
-        let bmp = widgets::Bitmap::load_png(&file)?;
-        let [x, y, w, h] = region[..] else { return Err("region x,y,w,h expected".into()) };
-        print!("     ");
-        for i in x..x + w {
-            print!("{:>7}", i);
-        }
-        println!();
-        for j in y..y + h {
-            print!("{j:>4} ");
-            for i in x..x + w {
-                print!(" {:06X}", bmp.get(i, j).map(|c| c.0).unwrap_or(0));
-            }
-            println!();
-        }
-        return Ok(());
-    }
-
-    // Development aid: enlarged crop ("--zoom file.png x,y,w,h factor out.png")
-    if let Some(file) = value("--zoom") {
-        let i = args.iter().position(|a| a == "--zoom").unwrap();
-        let region: Vec<i32> = args[i + 2].split(',').filter_map(|v| v.parse().ok()).collect();
-        let f: i32 = args[i + 3].parse()?;
-        let bmp = widgets::Bitmap::load_png(&file)?;
-        let [x, y, w, h] = region[..] else { return Err("region x,y,w,h expected".into()) };
-        let mut out = widgets::Bitmap::new((w * f) as u32, (h * f) as u32, widgets::Rgb(0));
-        for j in 0..h {
-            for k in 0..w {
-                if let Some(c) = bmp.get(x + k, y + j) {
-                    out.fill_rect(widgets::Rect::new(k * f, j * f, f, f), c);
+    match mode {
+        Mode::Version => {}
+        // Development aid: advances of Tahoma 8 ("--advances text")
+        Mode::Advances { text } => {
+            if let widgets::Face::Outline(f, _) = fonts.face("Tahoma", -11, false) {
+                let mut lin = 0.0;
+                for (c, l, h, d) in f.debug_advances(&text) {
+                    println!("{c} linear {l:.3} (sum {lin:.3}) hinted {h:?} hdmx {d:?}");
+                    lin += l;
                 }
             }
         }
-        out.save_png(&args[i + 4])?;
-        return Ok(());
-    }
-
-    if let Some(refdir) = value("--check") {
-        let diffs = value("--diffs");
-        if let Some(d) = &diffs {
-            std::fs::create_dir_all(d)?;
-        }
-        let mut names: Vec<String> = std::fs::read_dir(&refdir)?
-            .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "png"))
-            .map(|p| p.file_stem().unwrap().to_string_lossy().to_string())
-            .collect();
-        names.sort();
-        println!("{:<32} {:>9} {:>8} {:>8}  strong area", "form", "size", "equal%", "strong%");
-        let (mut sum_equal, mut count) = (0.0, 0);
-        for name in names {
-            let reference =
-                widgets::Bitmap::load_png(Path::new(&refdir).join(format!("{name}.png")))?;
-            // `form-N`: settings dialog with page N embedded; `form`: the form as designed
-            let (form_name, page) = match name.rsplit_once('-') {
-                Some((f, p)) if p.parse::<usize>().is_ok() => {
-                    (f.to_string(), Some(p.parse().unwrap()))
-                }
-                _ => (name.clone(), None),
-            };
-            // `form-menu`: the form with a menu open
-            let (form_name, menu) = match name.strip_suffix("-menu") {
-                Some(f) => (f.to_string(), true),
-                None => (form_name, false),
-            };
-            let mut form = forms.form(&form_name, page, &fonts)?;
-            if menu {
-                form.open_menu(main_win::CONNECTION_MENU);
-            }
-            let rendered = form.render(&fonts);
-            let d = compare::compare(&reference, &rendered);
-            let size_ok = if (reference.width(), reference.height())
-                == (rendered.width(), rendered.height())
-            {
-                "ok".to_string()
-            } else {
-                format!("{}x{}", rendered.width(), rendered.height())
-            };
-            let area =
-                d.bounds.map(|(x0, y0, x1, y1)| format!("{x0},{y0}-{x1},{y1}")).unwrap_or_default();
-            println!(
-                "{:<32} {:>9} {:>8.2} {:>8.2}  {}",
-                name,
-                size_ok,
-                d.equal_percent(),
-                d.strong_percent(),
-                area
-            );
-            sum_equal += d.equal_percent();
-            count += 1;
-            if let Some(dir) = &diffs {
-                d.image.save_png(Path::new(dir).join(format!("{name}-diff.png")))?;
-                rendered.save_png(Path::new(dir).join(format!("{name}.png")))?;
+        // Development aid: hex dump of a region of a PNG ("--pixels file.png x,y,w,h")
+        Mode::Pixels { file, region } => pixels(&file, region)?,
+        // Development aid: enlarged crop ("--zoom file.png x,y,w,h factor out.png")
+        Mode::Zoom { file, region, factor, out } => zoom(&file, region, factor, &out)?,
+        Mode::Check { reference, diffs, baseline, bless } => {
+            let baseline = baseline.as_deref().map(|file| (file, bless));
+            if !check(&forms, &fonts, &reference, diffs.as_deref(), baseline)? {
+                std::process::exit(1);
             }
         }
-        println!("mean equal: {:.2}% over {count} forms", sum_equal / count.max(1) as f64);
-        return Ok(());
-    }
-
-    if let Some(dir) = value("--render-all") {
-        std::fs::create_dir_all(&dir)?;
-        for name in forms.names() {
-            let form = forms.form(name, Some(0), &fonts)?;
-            form.render(&fonts).save_png(Path::new(&dir).join(format!("{name}.png")))?;
-            println!("{name}");
+        Mode::RenderAll { dir } => {
+            std::fs::create_dir_all(&dir)?;
+            for name in forms.names() {
+                let form = forms.form(name, Some(0), &fonts)?;
+                form.render(&fonts).save_png(Path::new(&dir).join(format!("{name}.png")))?;
+                println!("{name}");
+            }
         }
-        return Ok(());
-    }
-
-    if args.iter().any(|a| a == "--selftest-axudp") {
-        paxon::selftest::axudp(|s| println!("{s}"))?;
-        println!("AXUDP self test passed");
-        return Ok(());
-    }
-
-    // the program: no arguments but these
-    let program_args = ["--lang", "--config", "--import-reg"];
-    let program_flags = ["--import-registry"];
-    if args.iter().enumerate().all(|(i, a)| {
-        program_args.contains(&a.as_str())
-            || program_flags.contains(&a.as_str())
-            || (i > 0 && program_args.contains(&args[i - 1].as_str()))
-    }) {
-        let import = match value("--import-reg") {
-            Some(f) => Some(paxon::setup::Import::RegFile(PathBuf::from(f))),
-            None => args
-                .iter()
-                .any(|a| a == "--import-registry")
-                .then_some(paxon::setup::Import::Registry),
-        };
-        return run_program(lang, &fonts, value("--config").map(PathBuf::from), import);
-    }
-
-    let page = value("--page").and_then(|p| p.parse().ok()).or(Some(0));
-
-    // A form live in a window; the events of its controls are printed, some menu items open
-    // dialogs.
-    if let Some(name) = value("--run") {
-        let form = forms.live_form(&name, page, &fonts)?;
-        let (result, _) =
-            widgets::window::run_app(form, &fonts, |cx, event| on_event(&forms, cx, event))?;
-        println!("DialogResult {result:?}");
-        return Ok(());
-    }
-
-    let Some(name) = value("--render") else {
-        eprintln!(
-            "usage: paxon --render <form> [--page <n>] [--lang EN|FR] [--out <file.png>] [--show]"
-        );
-        eprintln!("       paxon --run <form> [--page <n>] [--lang EN|FR]");
-        eprintln!("       paxon --render-all <dir> [--lang EN|FR]");
-        eprintln!("       paxon --check <reference dir> [--diffs <dir>] [--scale 2]");
-        std::process::exit(2);
-    };
-    let form = forms.form(&name, page, &fonts)?;
-    let bmp = form.render(&fonts);
-    if let Some(out) = value("--out") {
-        bmp.save_png(&out)?;
-    }
-    if args.iter().any(|a| a == "--show") {
-        let title = if form.caption().is_empty() { &name } else { form.caption() }.to_string();
-        widgets::window::show(&title, bmp)?;
+        Mode::SelfTest => {
+            paxon::selftest::axudp(|s| println!("{s}"))?;
+            println!("AXUDP self test passed");
+        }
+        Mode::Run { config, import } => run_program(lang, &fonts, config, import)?,
+        // A form live in a window; the events of its controls are printed, some menu items
+        // open dialogs.
+        Mode::RunForm { form, page } => {
+            let form = forms.live_form(&form, Some(page), &fonts)?;
+            let (result, _) =
+                widgets::window::run_app(form, &fonts, |cx, event| on_event(&forms, cx, event))?;
+            println!("DialogResult {result:?}");
+        }
+        Mode::Render { form: name, page, out, show } => {
+            let form = forms.form(&name, Some(page), &fonts)?;
+            let bmp = form.render(&fonts);
+            if let Some(out) = out {
+                bmp.save_png(&out)?;
+            }
+            if show {
+                let title =
+                    if form.caption().is_empty() { &name } else { form.caption() }.to_string();
+                widgets::window::show(&title, bmp)?;
+            }
+        }
     }
     Ok(())
+}
+
+/// Development aid: the hex dump of a region of a PNG.
+fn pixels(file: &str, [x, y, w, h]: args::Region) -> Result<(), Box<dyn std::error::Error>> {
+    let bmp = widgets::Bitmap::load_png(file)?;
+    print!("     ");
+    for i in x..x + w {
+        print!("{:>7}", i);
+    }
+    println!();
+    for j in y..y + h {
+        print!("{j:>4} ");
+        for i in x..x + w {
+            print!(" {:06X}", bmp.get(i, j).map(|c| c.0).unwrap_or(0));
+        }
+        println!();
+    }
+    Ok(())
+}
+
+/// Development aid: the region of a PNG enlarged `f` times, written to `out`.
+fn zoom(
+    file: &str,
+    [x, y, w, h]: args::Region,
+    f: i32,
+    out: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let bmp = widgets::Bitmap::load_png(file)?;
+    // (a region without pixels gives an image of one pixel, no size that wraps around)
+    let size = |n: i32| (n.max(0).saturating_mul(f)).clamp(1, 16384) as u32;
+    let mut big = widgets::Bitmap::new(size(w), size(h), widgets::Rgb(0));
+    for j in 0..h.min(16384) {
+        for k in 0..w.min(16384) {
+            if let Some(c) = bmp.get(x + k, y + j) {
+                big.fill_rect(widgets::Rect::new(k * f, j * f, f, f), c);
+            }
+        }
+    }
+    big.save_png(out)?;
+    Ok(())
+}
+
+/// `--check`: every image of the folder `refdir` compared with the form of its name as it
+/// is drawn now; with `diffs` the images drawn and their differences are written there.
+/// With `baseline` (the file, and whether to write it) the differing pixels of every image
+/// are held against the recorded ones (`reference/expect-100.tsv`, `expect-200.tsv`): false
+/// if a count rose.
+fn check(
+    forms: &Forms,
+    fonts: &Fonts,
+    refdir: &str,
+    diffs: Option<&str>,
+    baseline: Option<(&str, bool)>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    if let Some(d) = diffs {
+        std::fs::create_dir_all(d)?;
+    }
+    let mut names: Vec<String> = std::fs::read_dir(refdir)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "png"))
+        .map(|p| p.file_stem().unwrap().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    println!("{:<32} {:>9} {:>8} {:>8}  strong area", "form", "size", "equal%", "strong%");
+    let (mut sum_equal, mut count) = (0.0, 0);
+    let mut counts = compare::Baseline::new();
+    for name in names {
+        let reference = widgets::Bitmap::load_png(Path::new(refdir).join(format!("{name}.png")))?;
+        // `form-N`: settings dialog with page N embedded; `form`: the form as designed
+        let (form_name, page) = match name.rsplit_once('-') {
+            Some((f, p)) if p.parse::<usize>().is_ok() => (f.to_string(), Some(p.parse().unwrap())),
+            _ => (name.clone(), None),
+        };
+        // `form-menu`: the form with a menu open
+        let (form_name, menu) = match name.strip_suffix("-menu") {
+            Some(f) => (f.to_string(), true),
+            None => (form_name, false),
+        };
+        let mut form = forms.form(&form_name, page, fonts)?;
+        if menu {
+            form.open_menu(main_win::CONNECTION_MENU);
+        }
+        let rendered = form.render(fonts);
+        let d = compare::compare(&reference, &rendered);
+        let same_size =
+            (reference.width(), reference.height()) == (rendered.width(), rendered.height());
+        let size_ok = if same_size {
+            "ok".to_string()
+        } else {
+            format!("{}x{}", rendered.width(), rendered.height())
+        };
+        counts.insert(
+            name.clone(),
+            compare::Counts { differing: d.differing, strong: d.strong, size_ok: same_size },
+        );
+        let area =
+            d.bounds.map(|(x0, y0, x1, y1)| format!("{x0},{y0}-{x1},{y1}")).unwrap_or_default();
+        println!(
+            "{:<32} {:>9} {:>8.2} {:>8.2}  {}",
+            name,
+            size_ok,
+            d.equal_percent(),
+            d.strong_percent(),
+            area
+        );
+        sum_equal += d.equal_percent();
+        count += 1;
+        if let Some(dir) = diffs {
+            d.image.save_png(Path::new(dir).join(format!("{name}-diff.png")))?;
+            rendered.save_png(Path::new(dir).join(format!("{name}.png")))?;
+        }
+    }
+    println!("mean equal: {:.2}% over {count} forms", sum_equal / count.max(1) as f64);
+    let Some((file, bless)) = baseline else { return Ok(true) };
+    if bless {
+        std::fs::write(file, compare::format_baseline(&counts))?;
+        println!("baseline written: {file}");
+        return Ok(true);
+    }
+    let recorded = compare::parse_baseline(&std::fs::read_to_string(file)?)
+        .map_err(|e| format!("{file}: {e}"))?;
+    let verdict = compare::judge(&recorded, &counts);
+    for line in &verdict.better {
+        println!("better  {line}");
+    }
+    for line in &verdict.worse {
+        println!("WORSE   {line}");
+    }
+    if !verdict.worse.is_empty() {
+        println!("{} of {count} forms worse than the baseline {file}", verdict.worse.len());
+        return Ok(false);
+    }
+    if verdict.better.is_empty() {
+        println!("as the baseline {file}");
+    } else {
+        println!("better than the baseline {file}: record it with --bless");
+    }
+    Ok(true)
 }

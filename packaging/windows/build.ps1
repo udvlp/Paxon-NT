@@ -33,10 +33,10 @@ $files = Join-Path $stage 'Paxon'
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
 
 if (-not $NoBuild) {
-    cargo build --release -p paxon --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --release --locked -p paxon --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
     # FlexNet helper: flxapi32.dll is 32-bit, so the helper is built for i686
-    cargo build --release -p flexnet-helper --target i686-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build of paxon-flexnet (i686) failed (rustup target add i686-pc-windows-msvc?)' }
 }
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }

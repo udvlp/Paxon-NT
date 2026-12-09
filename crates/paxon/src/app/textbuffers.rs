@@ -280,7 +280,18 @@ pub fn load_text_buffers(
     }
 }
 
+/// After a buffer file could not be made, none is tried again for this long.
+const CREATE_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl App {
+    /// The highest channel that has a buffer file in the data folder `data` (the monitor,
+    /// 0, does not count): for a start that does not know the number of channels, see
+    /// `paxon::setup::Loaded::keep_channels`.
+    pub fn highest_text_buffer(data: &Path) -> Option<usize> {
+        let dir = folder(data);
+        (1..=255).rev().find(|&no| file(&dir, no).exists() || old_file(&dir, no).exists())
+    }
+
     /// The file of a channel removed.
     pub(super) fn remove_text_buffer(&mut self, no: usize) {
         // unmapped before it is removed
@@ -304,10 +315,16 @@ impl App {
         }
         let new = slot.is_none();
         if new {
+            // a file that cannot be made (no rights, a full disk) is not tried with every
+            // event
+            if self.buffer_failed.is_some_and(|at| at.elapsed() < CREATE_RETRY) {
+                return None;
+            }
             match BufferFile::create(&file(&dir, no), buf.cols, buf.rows) {
                 Ok(f) => *slot = Some(f),
                 Err(e) => {
-                    eprintln!("{}: {e}", file(&dir, no).display());
+                    paxon::log::error(format_args!("{}: {e}", file(&dir, no).display()));
+                    self.buffer_failed = Some(std::time::Instant::now());
                     return None;
                 }
             }
@@ -471,5 +488,45 @@ mod tests {
         super::super::build_main_window(&mut again, &fonts, &config);
         load_text_buffers(&mut again, Some(data.path()), Some(legacy.path()), 2);
         assert!(!text(&console(&again)).contains(&"ab".to_string()));
+    }
+
+    /// A settings file that cannot be read gives the default number of channels; the
+    /// buffer files of the channels above it are still there after the next start, which
+    /// reads the settings saved by this one.
+    #[test]
+    fn buffers_survive_a_start_with_settings_that_could_not_be_read() {
+        let fonts = crate::resources::fonts();
+        let forms = crate::Forms::default();
+        let data = tempfile::tempdir().unwrap();
+        let dir = folder(data.path());
+        assert_eq!(App::highest_text_buffer(data.path()), None);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(file(&dir, 0), b"monitor").unwrap();
+        assert_eq!(App::highest_text_buffer(data.path()), None, "the monitor is no channel");
+        for no in 1..=12 {
+            std::fs::write(file(&dir, no), b"text").unwrap();
+        }
+        std::fs::write(old_file(&dir, 14), b"text").unwrap();
+        assert_eq!(App::highest_text_buffer(data.path()), Some(14));
+        let settings = data.path().join(config::FILE_NAME);
+        std::fs::write(&settings, b"= 1\n").unwrap();
+        // two starts: the first with the damaged file, the second with what the first saved
+        for start in 0..2 {
+            let mut loaded = paxon::setup::load_config(Some(settings.clone()), None);
+            assert_eq!(loaded.channels_unknown(), start == 0);
+            if loaded.channels_unknown() {
+                let highest = loaded.data_folder().and_then(App::highest_text_buffer);
+                loaded.keep_channels(highest);
+            }
+            let channels = loaded.config.general.channels;
+            assert_eq!(channels, 14, "start {start}");
+            let mut form = forms.load(main_win::FORM, &fonts).unwrap();
+            super::super::build_main_window(&mut form, &fonts, &loaded.config);
+            load_text_buffers(&mut form, loaded.data_folder(), None, channels as usize);
+            for no in 0..=12 {
+                assert!(file(&dir, no).exists(), "start {start}, channel {no}");
+            }
+            loaded.config.save(loaded.path.as_deref().unwrap()).unwrap();
+        }
     }
 }

@@ -7,11 +7,42 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 authors = ["Ulf Haueisen"]
+# The toolchain the code is developed and checked with; CI builds with the current stable.
+rust-version = "1.100"
+# No crate of the workspace goes to crates.io.
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
 
 [workspace.dependencies]
-widgets = { path = "crates/widgets" }
+# The crates of the workspace.
+ax25 = { path = "crates/ax25" }
+config = { path = "crates/config" }
+devices = { path = "crates/devices" }
+flexnet-api = { path = "crates/flexnet-api" }
 i18n = { path = "crates/i18n" }
+paxcore = { path = "crates/paxcore" }
+services = { path = "crates/services" }
+stationdb = { path = "crates/stationdb" }
+transfer = { path = "crates/transfer" }
+widgets = { path = "crates/widgets" }
+
+# External crates used by more than one crate; features are named where they are used.
+dirs = "7"
 encoding_rs = "0.8"
+getrandom = "0.4"
+libc = "0.2"
+md-5 = "0.11"
+serde = "1.0.229"
+tempfile = "3.27.0"
+windows-sys = "0.61"
+winreg = "0.56"
 # Dates and times (local time zone from the system; on Windows a bundled time zone database).
 jiff = "1.1"
 png = "0.18"

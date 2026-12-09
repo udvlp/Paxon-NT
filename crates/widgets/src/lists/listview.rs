@@ -290,7 +290,14 @@ pub fn paint_listview(
             let mut x = -sx;
             for (c, (_, w)) in rep.columns.iter().enumerate() {
                 let text = row.cells.get(c).map(String::as_str).unwrap_or("");
-                let tx = if c == 0 { rep.caption_x() } else { 6 };
+                // a text too wide ends in "..." (`DT_END_ELLIPSIS`): the first column's in
+                // its label, the others' with the same space on both sides
+                let (tx, room) = if c == 0 {
+                    (rep.caption_x(), *w - 2 - rep.caption_x())
+                } else {
+                    (theme::CELL_PADDING, *w - 2 * theme::CELL_PADDING)
+                };
+                let text = &*theme::end_ellipsis(text, room, face);
                 let colour = if selected && (row_select || c == 0) { sel_fg } else { fg };
                 if c == 0 && rep.checks {
                     let (check, grey) = check_of(row.state);
@@ -499,8 +506,9 @@ pub fn listview_label_at(
     }
     let rep = Report::new(lv, r, face, st);
     inside(Some(rep.rows), x, y)?;
-    let i = rep.row_at(ui.top, y)?;
-    let cx = x - rep.rows.x + ui.scroll_x;
+    // where the rows are painted: the scroll positions kept in range
+    let i = rep.row_at(rep.clamp_top(ui.top), y)?;
+    let cx = x - rep.rows.x + rep.hrange(0).clamp(ui.scroll_x);
     let text = st.rows[i].cells.first().map_or("", String::as_str);
     let x0 = rep.caption_x();
     (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
@@ -603,6 +611,7 @@ pub fn listview_repeat(
         return Response::default();
     }
     let rep = Report::new(lv, r, face, st);
+    rep.normalise(ui);
     let v = rep.vbar.and_then(|b| st.vbar.repeat(b, true, &rep.vrange(ui.top), x, y));
     let h = rep.hbar.and_then(|b| st.hbar.repeat(b, false, &rep.hrange(ui.scroll_x), x, y));
     Response::repaint(rep.scroll(ui, v, h))
@@ -618,7 +627,9 @@ pub fn listview_wheel(
     lines: i32,
 ) -> Response {
     let rep = Report::new(lv, r, face, st);
-    let top = rep.clamp_top((ui.top as i32 - lines).max(0) as usize);
+    // from where the rows are painted (the rows may have been replaced by fewer)
+    let shown = rep.clamp_top(ui.top) as i32;
+    let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
     Response::repaint(std::mem::replace(&mut ui.top, top) != top)
 }
 

@@ -296,8 +296,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             c.child(
                                 id::EDIT_PASSWORD,
                                 Kind::Button(Button {
+                                    // (no dialog result: the DFM's `ModalResult = 1` did
+                                    // nothing in a window opened with `Show`)
                                     caption: tr(t::EDIT_PASSWORD),
-                                    dialog_result: DialogResult::Ok,
                                     ..Default::default()
                                 }),
                                 Rect::new(174, 226, 78, 23),

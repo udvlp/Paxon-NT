@@ -133,6 +133,8 @@ pub struct Shared {
     /// The established connections, for `//cstatus`.
     pub connections: Mutex<ConnectionList>,
     started: Instant,
+    /// The thread that checks PGP blocks, started with the first block.
+    pgp: std::sync::OnceLock<crate::pgpcheck::Worker>,
 }
 
 impl Shared {
@@ -143,7 +145,13 @@ impl Shared {
             sounds,
             connections: Mutex::new(ConnectionList::default()),
             started: Instant::now(),
+            pgp: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The one worker for the PGP checks of all connections.
+    pub fn pgp_worker(&self) -> &crate::pgpcheck::Worker {
+        self.pgp.get_or_init(crate::pgpcheck::Worker::start)
     }
 
     pub fn db(&self) -> MutexGuard<'_, StationDatabase> {
@@ -172,8 +180,29 @@ impl Shared {
 
 /// The global text of a kind (the settings' texts), with CR line ends as sent.
 pub fn global_text(texts: &config::Texts, kind: u8) -> String {
-    let mut t = texts.clone();
-    t.by_id_mut().get_mut(kind as usize).map(|s| wire_text(s)).unwrap_or_default()
+    wire_text(&settings_text(texts, kind, i18n::language()))
+}
+
+/// The global text of a kind as the settings keep it (lines ending in LF). A greeting or
+/// end that is not set is the program's in `language`: it follows the language of the
+/// program until the user sets a text.
+pub fn settings_text(texts: &config::Texts, kind: u8, language: i18n::Language) -> String {
+    match texts.get(kind as usize) {
+        Some(t) => t.to_string(),
+        None => default_text(kind, language).unwrap_or_default(),
+    }
+}
+
+/// The program's greeting and end (`//quit`) in `language`, lines ending in LF; None for
+/// the other kinds, which are empty until set.
+pub fn default_text(kind: u8, language: i18n::Language) -> Option<String> {
+    let id = match kind {
+        text_kind::GREETING => i18n::texts::DEFAULT_CONNECT_TEXT,
+        text_kind::END => i18n::texts::DEFAULT_QUIT_TEXT,
+        _ => return None,
+    };
+    // the catalog has them as they are sent
+    Some(id.text_in(language).replace('\r', "\n"))
 }
 
 /// A text of the settings (lines ending in LF) with the line ends of packet radio (CR).
@@ -613,6 +642,21 @@ impl std::fmt::Display for DatabaseError {
     }
 }
 
+impl DatabaseError {
+    /// The message for the user: a database written by a newer version of the program is
+    /// named as such (it is not damaged and stays as it is), anything else with its error.
+    pub fn message(&self) -> String {
+        match stationdb::LoadError::newer_version(&self.source) {
+            Some(version) => i18n::tr!(
+                i18n::station_db::NEWER_VERSION,
+                self.dir.join(stationdb::NATIVE_FILE).display().to_string(),
+                version
+            ),
+            None => i18n::tr!(i18n::main::ERROR_DATABASE, self.to_string()),
+        }
+    }
+}
+
 impl std::error::Error for DatabaseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(&self.source)
@@ -625,7 +669,7 @@ impl std::error::Error for DatabaseError {
 /// "Stationsdatenbank reparieren" runs afterwards, with its window (`app::start`).
 ///
 /// Returns a note worth telling on the console, if any, and a message for the user (a damaged
-/// file set aside, stations an import could read only in part).
+/// file set aside, stations that could not be read or only in part).
 pub fn open_station_database(
     data: Option<&Path>,
     delphi_database: Option<&Path>,
@@ -664,7 +708,11 @@ pub fn open_station_database(
                         backup.display()
                     ))
                 }
-                stationdb::OpenOutcome::New | stationdb::OpenOutcome::Loaded => None,
+                stationdb::OpenOutcome::Loaded => {
+                    report = skipped_report(&native, db.skipped_stations());
+                    None
+                }
+                stationdb::OpenOutcome::New => None,
             };
             Ok((db, note.or(n), report))
         }
@@ -691,6 +739,32 @@ pub fn import_damaged_report(
         lines.push("…".into());
     }
     Some(i18n::tr!(i18n::station_db::IMPORT_DAMAGED, file.display().to_string(), lines.join("\r")))
+}
+
+/// The message about the stations of the native file that could not be read, with the error
+/// of each; `None` if all were read.
+pub fn skipped_report(file: &Path, skipped: &[stationdb::SkippedStation]) -> Option<String> {
+    use i18n::{station_db as S, tr};
+    if skipped.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = skipped
+        .iter()
+        .take(REPORT_STATIONS)
+        .map(|s| {
+            // without a readable callsign: its place in the file
+            let name = if s.call.is_empty() {
+                tr!(S::STATION_NUMBER, s.index + 1)
+            } else {
+                s.call.clone()
+            };
+            format!("{name} ({})", s.error)
+        })
+        .collect();
+    if skipped.len() > REPORT_STATIONS {
+        lines.push("…".into());
+    }
+    Some(tr!(S::STATIONS_SKIPPED, file.display().to_string(), lines.join("\r")))
 }
 
 /// Where the earlier Paxon (Delphi) keeps its station database:

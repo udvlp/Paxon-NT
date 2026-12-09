@@ -41,22 +41,41 @@ pub fn serve<K: Kernel>(
         }
     };
 
+    requests(&mut kernel, input, output)
+}
+
+/// Serves requests until `input` ends, the pipe fails or Paxon sends [`Request::Exit`]. The
+/// kernel is always left: without `Exit` (Paxon crashed or was killed) the application would
+/// stay registered in the kernel.
+fn requests<K: Kernel>(
+    kernel: &mut K,
+    input: &mut impl Read,
+    output: &mut impl Write,
+) -> io::Result<()> {
     let mut frames: VecDeque<(u32, K::Frame)> = VecDeque::new();
     let mut next_id: u32 = 0;
-    while let Some(body) = read_message(input)? {
-        let (response, end) = match Request::decode(&body) {
-            Ok(r) => {
-                let end = r == Request::Exit;
-                (call(&mut kernel, &mut frames, &mut next_id, r), end)
+    let mut serve = || -> io::Result<bool> {
+        while let Some(body) = read_message(input)? {
+            let (response, end) = match Request::decode(&body) {
+                Ok(r) => {
+                    let end = r == Request::Exit;
+                    (call(kernel, &mut frames, &mut next_id, r), end)
+                }
+                Err(e) => (Response::Error(e.to_string()), false),
+            };
+            write_message(output, &response.encode())?;
+            if end {
+                return Ok(true);
             }
-            Err(e) => (Response::Error(e.to_string()), false),
-        };
-        write_message(output, &response.encode())?;
-        if end {
-            break;
         }
+        Ok(false)
+    };
+    let result = serve();
+    if !matches!(result, Ok(true)) {
+        kernel.set_monitor(false);
+        kernel.exit();
     }
-    Ok(())
+    result.map(|_| ())
 }
 
 /// One kernel call.
@@ -166,6 +185,45 @@ mod tests {
         );
         let r = exchange(Ok(FakeKernel::default()), &[Request::Hello { version: 999 }]);
         assert!(matches!(&r[0], Response::Hello { kernel: Err(e), .. } if e.contains("999")));
+    }
+
+    /// Paxon is gone without `Exit`: the helper leaves the kernel itself.
+    #[test]
+    fn kernel_left_when_input_ends() {
+        let pipe = |requests: &[Request]| {
+            let mut input = Vec::new();
+            for r in requests {
+                write_message(&mut input, &r.encode()).unwrap();
+            }
+            input
+        };
+        let mut k = FakeKernel::default();
+        let input = pipe(&[Request::SetMonitor { on: true }, Request::Version]);
+        requests(&mut k, &mut input.as_slice(), &mut Vec::new()).unwrap();
+        assert!(k.exited());
+        assert!(!k.monitor_active());
+
+        // the pipe to Paxon fails
+        struct Broken;
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut k = FakeKernel::default();
+        let input = pipe(&[Request::Version]);
+        assert!(requests(&mut k, &mut input.as_slice(), &mut Broken).is_err());
+        assert!(k.exited());
+
+        // with `Exit` the kernel is left once
+        let mut k = FakeKernel::default();
+        let input = pipe(&[Request::SetMonitor { on: true }, Request::Exit]);
+        requests(&mut k, &mut input.as_slice(), &mut Vec::new()).unwrap();
+        assert!(k.exited());
+        assert!(k.monitor_active());
     }
 
     #[test]

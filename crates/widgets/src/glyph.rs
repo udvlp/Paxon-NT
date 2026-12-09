@@ -112,11 +112,21 @@ impl Glyph {
     /// Draws the glyph with its top left corner at the logical point (x, y). `disabled`: in one
     /// grey (there is no separate disabled image).
     pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, disabled: Option<Rgb>) {
+        // row by row in runs of one colour
         for gy in 0..self.height {
-            for gx in 0..self.width {
-                if let Some(c) = self.pixels[(gy * self.width + gx) as usize] {
-                    bmp.fill_rect(Rect::new(x + gx, y + gy, 1, 1), disabled.unwrap_or(c));
-                }
+            let row = &self.pixels[(gy * self.width) as usize..((gy + 1) * self.width) as usize];
+            let mut gx = 0;
+            while gx < row.len() {
+                let Some(c) = row[gx] else {
+                    gx += 1;
+                    continue;
+                };
+                let c = disabled.unwrap_or(c);
+                let n =
+                    row[gx..].iter().take_while(|p| p.map(|p| disabled.unwrap_or(p)) == Some(c));
+                let n = n.count();
+                bmp.fill_rect(Rect::new(x + gx as i32, y + gy, n as i32, 1), c);
+                gx += n;
             }
         }
     }
@@ -145,6 +155,30 @@ const DISABLED: Rgb = Rgb::hex(0xA0A0A0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn draw_fills_every_pixel_of_the_glyph() {
+        let (a, b, mask) = (Rgb::hex(0x112233), Rgb::hex(0x445566), Rgb::hex(0xFF00FF));
+        // runs of one colour, of two, with gaps, to the end of the row
+        let rows = [[a, a, b, mask, a], [mask, mask, mask, mask, mask], [b, mask, b, b, b]];
+        let g = Glyph::masked(5, 3, rows.concat(), mask);
+        let bg = Rgb::hex(0xFFFFFF);
+        for scale in [1, 2] {
+            for disabled in [None, Some(Rgb::hex(0x808080))] {
+                let mut bmp = Bitmap::with_scale(8, 6, bg, scale);
+                g.draw(&mut bmp, 2, 1, disabled);
+                for y in 0..6 {
+                    for x in 0..8 {
+                        let inside = (2..7).contains(&x) && (1..4).contains(&y);
+                        let p =
+                            if inside { rows[(y - 1) as usize][(x - 2) as usize] } else { mask };
+                        let want = if p == mask { bg } else { disabled.unwrap_or(p) };
+                        assert_eq!(bmp.get(x, y), Some(want), "{x}, {y} at scale {scale}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn four_bit_arrow() {

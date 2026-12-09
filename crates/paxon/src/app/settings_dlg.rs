@@ -19,7 +19,6 @@ use paxon::forms::main::id as main_win;
 use paxon::forms::remote_commands::id as remote_cmds;
 use paxon::forms::settings::id as settings;
 use paxon::forms::sounds::id as sounds;
-use paxon::forms::text_settings::id as text_set;
 use paxon::forms::texts::id as texts;
 
 use super::main_window::{
@@ -100,18 +99,16 @@ impl App {
             }
             Reply::LoadScheme => {
                 if let Some(scheme) = self.pick_scheme_to_load()
-                    && let Some(mut d) = self.settings_dialog.take()
+                    && let Some(d) = self.settings_dialog.as_mut()
                 {
                     d.scheme_loaded(cx.root(), &scheme);
-                    self.settings_dialog = Some(d);
                 }
             }
             Reply::SaveScheme => {
                 if let Some(path) = self.pick_scheme_to_save()
-                    && let Some(mut d) = self.settings_dialog.take()
+                    && let Some(d) = self.settings_dialog.as_mut()
                 {
                     let sounds = d.scheme_sounds(cx.root());
-                    self.settings_dialog = Some(d);
                     self.write_scheme(&path, &sounds);
                 }
             }
@@ -150,7 +147,7 @@ impl App {
             Ok(s) => Some(s),
             // a file that cannot be opened reads as an empty scheme
             Err(e) => {
-                eprintln!("{}: {e}", path.display());
+                paxon::log::error(format_args!("{}: {e}", path.display()));
                 Some(BTreeMap::new())
             }
         }
@@ -182,7 +179,7 @@ impl App {
     ) {
         let default = self.shared.settings().folders.sounds.clone();
         if let Err(e) = paxon::sound_scheme::write(path, sounds, &default) {
-            eprintln!("{}: {e}", path.display());
+            paxon::log::error(format_args!("{}: {e}", path.display()));
         }
     }
 
@@ -252,11 +249,17 @@ impl App {
 
     /// Apply of the settings dialog (the event's form).
     pub(super) fn settings_apply(&mut self, cx: &mut Context) {
-        if let Some(mut d) = self.settings_dialog.take() {
+        if let Some(d) = self.settings_dialog.take() {
             let old = self.config.clone();
-            let ops = d.apply(cx.root(), &mut self.config);
-            self.devices_applied(&d, ops);
-            self.settings_dialog = Some(d);
+            super::with_taken(
+                self,
+                d,
+                |app, d| app.settings_dialog = Some(d),
+                |app, d| {
+                    let ops = d.apply(cx.root(), &mut app.config);
+                    app.devices_applied(d, ops);
+                },
+            );
             self.settings_changed(cx);
             self.display_changed(cx, &old);
         }
@@ -386,36 +389,29 @@ pub(super) fn settings_dialog(
     let mut dialog = match forms.live_form(settings::FORM, Some(0), fonts) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("settings: {e}");
+            paxon::log::error(format_args!("settings: {e}"));
             return None;
         }
     };
-    let page = crate::SETTINGS_PAGES.iter().position(|p| *p == text_set::FORM).unwrap_or(0);
-    let tab =
-        dialog.find(settings::PAGES).and_then(|pc| pc.children.get(page)).map(|t| t.name.clone());
-    match (tab, forms.load(texts::FORM, fonts)) {
-        (Some(tab), Ok(texts)) => {
-            settings_form::embed_texts(&mut dialog, &tab, texts, fonts);
+    // the tabs of the pages by the one table of the dialog
+    let tab = |page: usize| crate::SETTINGS_PAGES[page].1;
+    match forms.load(texts::FORM, fonts) {
+        Ok(texts) => {
+            settings_form::embed_texts(&mut dialog, tab(settings_form::PAGE_TEXTS), texts, fonts);
         }
-        (_, Err(e)) => eprintln!("texts: {e}"),
-        _ => {}
+        Err(e) => paxon::log::error(format_args!("texts: {e}")),
     }
     for (unit, page) in [
         (remote_cmds::FORM, settings_form::PAGE_REMOTE),
         (sounds::FORM, settings_form::PAGE_SOUNDS),
     ] {
-        let tab = dialog
-            .find(settings::PAGES)
-            .and_then(|pc| pc.children.get(page))
-            .map(|t| t.name.clone());
-        match (tab, forms.load(unit, fonts)) {
-            (Some(tab), Ok(sub)) => {
-                if let Some(p) = settings_form::embed_form(&mut dialog, &tab, sub, 51, fonts) {
+        match forms.load(unit, fonts) {
+            Ok(sub) => {
+                if let Some(p) = settings_form::embed_form(&mut dialog, tab(page), sub, 51, fonts) {
                     p.layout(fonts);
                 }
             }
-            (_, Err(e)) => eprintln!("{unit}: {e}"),
-            _ => {}
+            Err(e) => paxon::log::error(format_args!("{unit}: {e}")),
         }
     }
     let mut d = SettingsDialog::new(config, devices);

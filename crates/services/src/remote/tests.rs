@@ -554,3 +554,59 @@ fn misc_commands() {
     assert_eq!(rc.handle_line("//sid", &mut ctx), vec![Action::SendSid]);
     assert_eq!(rc.handle_line("//disc", &mut ctx), vec![Action::Disconnect]);
 }
+
+/// TR-5: after three wrong answers the connection gets no further challenge.
+#[test]
+fn sys_is_locked_after_three_failures() {
+    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.allow_all();
+    ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
+    for _ in 0..MAX_FAILED_LOGINS {
+        assert_eq!(run(&mut rc, &mut ctx, "//sys"), "DL0PAX> [1111111111]\r");
+        assert_eq!(
+            run(&mut rc, &mut ctx, &"0".repeat(32)),
+            "<Paxon>: Sysop-Anmeldung fehlgeschlagen.\r"
+        );
+    }
+    assert_eq!(run(&mut rc, &mut ctx, "//sys"), "<Paxon>: Fernsteuerbefehl gesperrt.\r");
+    // the right answer is no answer any more
+    assert!(rc.handle_line(&md5_hex("1111111111pw"), &mut ctx).is_empty());
+    assert!(!rc.sysop_logged_in());
+
+    // a challenge that ran out without an answer is no failure, a success clears the count
+    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    for _ in 0..2 {
+        run(&mut rc, &mut ctx, "//sys");
+        run(&mut rc, &mut ctx, &"0".repeat(32));
+    }
+    run(&mut rc, &mut ctx, "//sys");
+    run(&mut rc, &mut ctx, &md5_hex("1111111111pw"));
+    assert!(rc.sysop_logged_in());
+    for _ in 0..2 {
+        run(&mut rc, &mut ctx, "//sys");
+        run(&mut rc, &mut ctx, &"0".repeat(32));
+    }
+    assert_eq!(run(&mut rc, &mut ctx, "//sys"), "DL0PAX> [1111111111]\r");
+}
+
+/// TR-5: the login belongs to the station that answered the challenge.
+#[test]
+fn sys_login_is_bound_to_the_call() {
+    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.allow_all();
+    mem_fs(&mut ctx);
+    ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
+    run(&mut rc, &mut ctx, "//sys");
+    run(&mut rc, &mut ctx, &md5_hex("1111111111pw"));
+    assert!(rc.sysop_logged_in());
+    // the connection goes on to another station ("*** reconnected to")
+    ctx.call = "DL9ZZZ".into();
+    assert_eq!(run(&mut rc, &mut ctx, "//del sub/*.txt"), "<Paxon>: Erst mit //sys anmelden.\r");
+    assert!(ctx.fs.entries.contains_key("sub/x.txt"));
+    assert!(!rc.sysop_logged_in());
+    // and stays lost when the first call comes back
+    ctx.call = "DL1ABC".into();
+    assert_eq!(run(&mut rc, &mut ctx, "//del sub/*.txt"), "<Paxon>: Erst mit //sys anmelden.\r");
+}
