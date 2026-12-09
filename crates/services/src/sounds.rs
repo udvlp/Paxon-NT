@@ -483,10 +483,29 @@ mod rodio_backend {
         failed: bool,
     }
 
+    /// Errors of the open output stream. Buffer under- and overruns are not reported: macOS
+    /// signals every processor overload of the device (also one caused by another program) as
+    /// such, and rodio's default callback would print each of them to stderr.
+    fn stream_error(err: rodio::CpalError) {
+        if err.kind() != rodio::CpalErrorKind::Xrun {
+            eprintln!("audio stream error: {err}");
+        }
+    }
+
+    /// The default output device with [`stream_error`]; if that cannot be opened, rodio's own
+    /// search through the other devices.
+    fn open_sink() -> Result<rodio::MixerDeviceSink, rodio::DeviceSinkError> {
+        rodio::DeviceSinkBuilder::from_default_device()
+            .and_then(|b| {
+                b.with_error_callback(stream_error as fn(rodio::CpalError)).open_sink_or_fallback()
+            })
+            .or_else(|_| rodio::DeviceSinkBuilder::open_default_sink())
+    }
+
     impl RodioBackend {
         fn mixer(&mut self) -> Option<&rodio::MixerDeviceSink> {
             if self.sink.is_none() && !self.failed {
-                match rodio::DeviceSinkBuilder::open_default_sink() {
+                match open_sink() {
                     Ok(mut s) => {
                         s.log_on_drop(false);
                         self.sink = Some(s);
