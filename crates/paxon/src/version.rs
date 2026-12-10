@@ -9,7 +9,7 @@ pub const VERSION: &str = "4.0";
 /// Build number: the fourth part of the file version and the third of the release version
 /// VERSION.BUILD ("4.0.4000"), which the main window's title shows, as Paxon 3.8 did
 /// ("Paxon 3.8.3034"). Paxon NT counts from 4000; raise it for every release.
-pub const BUILD: u32 = 4004;
+pub const BUILD: u32 = 4005;
 /// The release version VERSION.BUILD ("4.0.4002"), as the title of the main window, the about
 /// dialog, the splash screen and the release files show it.
 pub fn release() -> String {

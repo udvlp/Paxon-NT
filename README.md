@@ -9,7 +9,7 @@
 > not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4004 (continues Paxon 3.8)
+* **Version:** 4.0.4005 (continues Paxon 3.8)
 * **Platforms:** Windows (x64), macOS (universal), Linux (x64); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
@@ -167,8 +167,8 @@ i686 helper runs `cargo test -p flexnet-helper` against it.
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-`crates/paxon/src/version.rs` (4.0.4004); only the Windows programs carry the four-part file
-version (4.0.0.4004).
+`crates/paxon/src/version.rs` (4.0.4005); only the Windows programs carry the four-part file
+version (4.0.0.4005).
 
 | System | Command | Result |
 |---|---|---|
@@ -233,7 +233,7 @@ and zip, macOS universal dmg, Linux tar.gz, .deb, .rpm, Arch package, AppImage, 
 Snap.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(`crates/paxon/src/version.rs`, now `v4.0.4004`) runs the checks, signs (Certum
+(`crates/paxon/src/version.rs`, now `v4.0.4005`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`. The secrets are
 in the environment `release` (see the comments in the workflow); a tag without them fails. Run

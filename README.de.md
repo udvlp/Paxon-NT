@@ -9,7 +9,7 @@
 > Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.8, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
-* **Version:** 4.0.4004 (setzt Paxon 3.8 fort)
+* **Version:** 4.0.4005 (setzt Paxon 3.8 fort)
 * **Plattformen:** Windows (x64), macOS (Universal), Linux (x64); keine Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
 * **Lizenz:** [MIT](LICENSE.md)
@@ -174,8 +174,8 @@ laden. Ist `PAXON_FLEXNET_TEST_HELPER` auf das i686-Hilfsprogramm gesetzt, läuf
 
 Skripte in `packaging/` (ein Verzeichnis je System), Ausgabe in `out/` (bereitgestellte Dateien
 in `out/stage`). `<version>` und `<release>` sind die Release-Version VERSION.BUILD aus
-`crates/paxon/src/version.rs` (4.0.4004); nur die Windows-Programme tragen die vierteilige
-Dateiversion (4.0.0.4004).
+`crates/paxon/src/version.rs` (4.0.4005); nur die Windows-Programme tragen die vierteilige
+Dateiversion (4.0.0.4005).
 
 | System | Befehl | Ergebnis |
 |---|---|---|
@@ -242,7 +242,7 @@ und macOS sowie, dass alle Formulare auf den drei Systemen bitgleich gezeichnet 
 -Zip, macOS-Universal-dmg, Linux-tar.gz, .deb, .rpm, Arch-Paket, AppImage, Flatpak und Snap.
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(`crates/paxon/src/version.rs`, derzeit `v4.0.4004`) führt die Prüfungen aus, signiert (Certum
+(`crates/paxon/src/version.rs`, derzeit `v4.0.4005`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
 `packaging/release-notes.md` an. Die Secrets liegen in der Umgebung `release` (siehe die
