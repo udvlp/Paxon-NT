@@ -79,6 +79,7 @@ fn main_window_where_it_was() {
     let mut w = config::MainWindow {
         x: Some(100),
         y: Some(-20),
+        dpi: None,
         width: Some(900),
         height: Some(700),
         state: config::WindowState::Maximized,
@@ -88,7 +89,8 @@ fn main_window_where_it_was() {
     restore_placement(&mut form, &w, &fonts);
     let win = form.window().unwrap();
     assert_eq!(win.outer_size, Some((900, 700)));
-    assert_eq!(win.placement, widget::Placement::Saved { x: 100, y: -20 });
+    // stored without a scale (an older version): the host infers it
+    assert_eq!(win.placement, widget::Placement::Saved { x: 100, y: -20, scale: None });
     assert_eq!(win.state, widget::WindowState::Maximized);
     assert_eq!((win.min_width, win.min_height), (340, 280));
     // below 4 pixels: the designed height
@@ -96,10 +98,16 @@ fn main_window_where_it_was() {
     assert_eq!(form.find(main_win::INPUT).unwrap().rect.h, 80);
     // the window closed elsewhere, restored
     let win = form.window_mut().unwrap();
-    win.placement = widget::Placement::Saved { x: 30, y: -20 };
+    let at_150 = Some(widgets::Scale::from_dpi(144));
+    win.placement = widget::Placement::Saved { x: 30, y: -20, scale: at_150 };
     win.state = widget::WindowState::Normal;
     store_placement(&form, &mut w);
     assert_eq!((w.x, w.y, w.width, w.height), (Some(30), Some(-20), Some(900), Some(700)));
+    // with the scale, which comes back with the position
+    assert_eq!(w.dpi, Some(144));
+    restore_placement(&mut form, &w, &fonts);
+    let saved = form.window().unwrap().placement;
+    assert_eq!(saved, widget::Placement::Saved { x: 30, y: -20, scale: at_150 });
     assert_eq!(w.state, config::WindowState::Normal);
     assert_eq!((w.input_height, w.monitor_height), (80, 32));
 }

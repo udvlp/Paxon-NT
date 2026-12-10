@@ -4,6 +4,7 @@
 
 use crate::color::Rgb;
 use crate::input::Mods;
+use crate::scale::Scale;
 
 /// A keyboard shortcut of a menu item or action: a virtual key code with modifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -119,8 +120,11 @@ pub enum Border {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Placement {
     /// Where the window was the last time: the top left corner of its outer rectangle in
-    /// logical pixels. A position off all monitors is moved onto the nearest one.
-    Saved { x: i32, y: i32 },
+    /// logical pixels at `scale`, the scale of the window when it was stored (the physical
+    /// position is `scale.px(x)`, `scale.px(y)`). Without a scale (stored by an older version)
+    /// the scale is taken from the monitor that holds the position. A position off all monitors
+    /// is moved onto the nearest one.
+    Saved { x: i32, y: i32, scale: Option<Scale> },
     /// The system chooses the position, the size is kept.
     DefaultPosition,
     /// The system chooses position and size.
@@ -145,7 +149,15 @@ impl Placement {
     /// The stored position, if the window has one.
     pub fn saved(self) -> Option<(i32, i32)> {
         match self {
-            Placement::Saved { x, y } => Some((x, y)),
+            Placement::Saved { x, y, .. } => Some((x, y)),
+            _ => None,
+        }
+    }
+
+    /// The scale a stored position was taken at, if it was stored with one.
+    pub fn saved_scale(self) -> Option<Scale> {
+        match self {
+            Placement::Saved { scale, .. } => scale,
             _ => None,
         }
     }

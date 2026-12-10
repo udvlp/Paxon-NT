@@ -183,6 +183,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     c.windows.main = MainWindow {
         x: main.int("X"),
         y: main.int("Y"),
+        dpi: None,
         width: main.int("DX"),
         height: main.int("DY"),
         state: match main.dword("S") {
@@ -194,7 +195,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         monitor_height: main.int("MonitorHeight").unwrap_or(64),
     };
     let ds = key("Windows\\DeviceStatus");
-    c.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y") };
+    c.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y"), dpi: None };
 
     // history: \History\OwnCallsign (comma list; before 3.0 "Eigenes Rufzeichen"), Station and
     // UI-Destination (comma list: call, "#port" …), SendTextBefore, SendTextAfter (REG_SZ; before

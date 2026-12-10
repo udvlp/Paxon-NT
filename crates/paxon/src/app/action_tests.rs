@@ -2323,11 +2323,19 @@ fn device_status_position_is_kept_at_the_end() {
     let mut r = Rig::new(&fonts);
     r.menu(main_win::DEVICE_STATUS_ITEM);
     let ds = r.form(dev_status::FORM);
-    r.root(ds).window_mut().unwrap().placement = widgets::widget::Placement::Saved { x: 12, y: 34 };
+    let scale = Some(widgets::Scale::from_dpi(120));
+    r.root(ds).window_mut().unwrap().placement =
+        widgets::widget::Placement::Saved { x: 12, y: 34, scale };
     r.menu(main_win::EXIT_ITEM);
     assert!(r.h.find(dev_status::FORM).is_none());
     let p = r.app.config.windows.device_status;
-    assert_eq!((p.x, p.y), (Some(12), Some(34)));
+    assert_eq!((p.x, p.y, p.dpi), (Some(12), Some(34), Some(120)));
+    // opened again at the next start: at the position with its scale
+    let mut r = Rig::with(&fonts, r.app.config.clone(), None);
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    let placement = r.root(ds).window().unwrap().placement;
+    assert_eq!(placement, widgets::widget::Placement::Saved { x: 12, y: 34, scale });
 }
 
 /// The station database: "Firewall" shows the global setting when unchecked and the

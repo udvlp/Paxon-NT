@@ -30,7 +30,7 @@ pub(super) fn place(
         Placement::CenterOnMain => main.map(centre).map(clamp).or_else(on_screen),
         Placement::CenterOnOwner => owner.or(main).map(centre).map(clamp).or_else(on_screen),
         Placement::Default | Placement::DefaultPosition => None,
-        Placement::Saved { x, y } => Some((scale.px(x), scale.px(y))),
+        Placement::Saved { x, y, .. } => Some((scale.px(x), scale.px(y))),
         // sized and placed by the host (`share_of`)
         Placement::WorkArea { .. } => None,
     }
@@ -39,13 +39,22 @@ pub(super) fn place(
 /// The scale to restore a stored position (`Placement::Saved`, logical pixels) with. It was
 /// divided by the scale of the monitor the window was on, which need not be `scale`, that of
 /// the new window (made on the monitor of its owner or the primary one): with `scale` the
-/// window would land on another monitor or beside its place. `monitors`: every monitor's
-/// rectangle in physical pixels and its scale. The position stays as `scale` gives it if that
-/// is on a monitor of this scale; else it goes to the first monitor that holds the position
-/// at its own scale; `scale` if there is none. Scales are whatever the monitors have, 125 %
-/// as well as 200 %; the position itself is stored as before (logical pixels), so places
-/// stored at whole scales load as they did.
-pub(super) fn saved_scale(x: i32, y: i32, scale: Scale, monitors: &[(Rect, Scale)]) -> Scale {
+/// window would land on another monitor or beside its place. A position stored with its scale
+/// (`stored`) goes back with that one, which gives the physical position exactly, whatever the
+/// monitors' scales are now. Without it (stored by an older version) the scale is inferred:
+/// `monitors` is every monitor's rectangle in physical pixels and its scale. The position
+/// stays as `scale` gives it if that is on a monitor of this scale; else it goes to the first
+/// monitor that holds the position at its own scale; `scale` if there is none.
+pub(super) fn saved_scale(
+    x: i32,
+    y: i32,
+    stored: Option<Scale>,
+    scale: Scale,
+    monitors: &[(Rect, Scale)],
+) -> Scale {
+    if let Some(s) = stored {
+        return s;
+    }
     let holds = |&&(m, s): &&(Rect, Scale)| {
         let (px, py) = (s.px(x), s.px(y));
         px >= m.x && px < m.right() && py >= m.y && py < m.bottom()

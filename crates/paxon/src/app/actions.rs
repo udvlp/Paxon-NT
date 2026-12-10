@@ -598,9 +598,13 @@ impl App {
         }
         if self.ui.device_status == Some(closed) {
             self.ui.device_status = None;
-            let saved = root.window().and_then(|w| w.placement.saved());
-            self.config.windows.device_status =
-                config::Position { x: saved.map(|(x, _)| x), y: saved.map(|(_, y)| y) };
+            let placement = root.window().map(|w| w.placement);
+            let saved = placement.and_then(|p| p.saved());
+            self.config.windows.device_status = config::Position {
+                x: saved.map(|(x, _)| x),
+                y: saved.map(|(_, y)| y),
+                dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+            };
             if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
                 ui::set_action_checked(m, main_win::DEVICE_STATUS, false);
             }
@@ -1106,7 +1110,7 @@ impl App {
         let Some(win) = form.window_mut() else { return };
         // where it was (kept on a monitor), else as the form says
         if let (Some(x), Some(y)) = (p.x, p.y) {
-            win.placement = widgets::widget::Placement::Saved { x, y };
+            win.placement = super::main_window::saved_placement(x, y, p.dpi);
         }
         // only the height can change
         let w = win.outer_size.map_or(width + 16, |(w, _)| w);

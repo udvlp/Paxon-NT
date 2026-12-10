@@ -399,6 +399,40 @@ mod tests {
         assert_eq!(l.warnings[0].section, "windows.main.x");
     }
 
+    /// Window positions keep the display scale they were stored at (WI-8); a state file
+    /// written before has none, which leaves the scale to the monitors.
+    #[test]
+    fn window_positions_keep_their_scale() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let mut c = Config::default();
+        c.windows.main.x = Some(-1200);
+        c.windows.main.y = Some(40);
+        c.windows.main.dpi = Some(144);
+        c.windows.device_status = Position { x: Some(5), y: Some(6), dpi: Some(120) };
+        c.save(&path).unwrap();
+        let state = fs::read_to_string(state_path(&path)).unwrap();
+        assert!(state.contains("dpi = 144"), "{state}");
+        let l = Config::load(&path).unwrap();
+        assert_eq!(l.windows, c.windows);
+        // an older state file: positions without a scale
+        let old = "version = 1\n[windows.main]\nx = 10\ny = 20\nwidth = 800\nheight = 600\n\
+                   [windows.device_status]\nx = 1\ny = 2\n";
+        fs::write(state_path(&path), old).unwrap();
+        let l = Config::load_tolerant(&path).unwrap();
+        assert_eq!(l.warnings, vec![]);
+        let w = &l.value.windows;
+        assert_eq!((w.main.x, w.main.y, w.main.dpi), (Some(10), Some(20), None));
+        assert_eq!(w.device_status, Position { x: Some(1), y: Some(2), dpi: None });
+        // and none is not written
+        let mut c = l.value;
+        c.save(&path).unwrap();
+        assert!(!fs::read_to_string(state_path(&path)).unwrap().contains("dpi"));
+        c.windows.main.dpi = Some(96);
+        c.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap().windows.main.dpi, Some(96));
+    }
+
     /// A state file that cannot be read at all (here: no UTF-8; also no access or locked by
     /// another program) is a warning about the state file for the tolerant reader, which reads
     /// the settings all the same; it is no error of the settings file.
