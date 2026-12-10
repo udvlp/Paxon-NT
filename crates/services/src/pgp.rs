@@ -664,8 +664,11 @@ pub mod args {
         a
     }
 
+    /// Only the key material and the self-signatures: no third-party signatures, no unusable
+    /// parts (as Paxon 3.10).
     pub fn import(status: &Path, input: &Path) -> Vec<OsString> {
-        let mut a = v(&["--batch", "--status-file"]);
+        let mut a =
+            v(&["--batch", "--import-options", "import-clean,import-minimal", "--status-file"]);
         a.push(status.into());
         a.push("--import".into());
         a.push(input.into());

@@ -272,6 +272,10 @@ fn command_lines() {
     assert!(a.iter().any(|s| s == "--no-auto-key-retrieve"));
     let a = args::import_show_only(Path::new("i"));
     assert!(a.windows(2).any(|w| w[0] == "--import-options" && w[1] == "show-only"));
+    let a = args::import(Path::new("s"), Path::new("i"));
+    assert!(
+        a.windows(2).any(|w| w[0] == "--import-options" && w[1] == "import-clean,import-minimal")
+    );
 }
 
 #[test]
