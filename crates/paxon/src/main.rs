@@ -115,7 +115,7 @@ fn run_program(
     // otherwise
     let lang = lang.or_else(|| Language::from_code(&config.general.language)).unwrap_or_default();
     i18n::set_language(lang);
-    let forms = &Forms { lang };
+    let forms = &Forms::default();
     // a settings file that could not be read, or in parts only: told in a message box once
     // the main window runs
     let mut settings_report =

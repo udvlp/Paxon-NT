@@ -82,6 +82,9 @@ pub(super) struct FormWindow {
     /// The outer rectangle while neither maximized nor minimized (physical pixels), as
     /// `GetWindowPlacement` gives `rcNormalPosition`.
     normal: Option<Rect>,
+    /// The title the window has: the form's caption, set again when that changes (another
+    /// language).
+    pub(super) title: String,
 }
 
 /// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
@@ -205,6 +208,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         } else {
             winit::dpi::LogicalSize::new(w, h).into()
         };
+        let title = fw.caption.clone();
         #[allow(unused_mut)]
         let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
@@ -466,6 +470,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 ime_area: None,
                 on_top,
                 normal,
+                title,
             },
         );
         Ok(())

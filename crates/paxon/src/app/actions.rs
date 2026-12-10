@@ -24,7 +24,6 @@ use crate::Forms;
 use paxon::forms::device_status::id as dev_status;
 use paxon::forms::devices::id as devices;
 use paxon::forms::languages::id as languages;
-use paxon::forms::languages_restart::id as lang_restart;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
 use paxon::forms::send_file::id as send;
@@ -1121,7 +1120,7 @@ impl App {
     }
 
     /// The device status: a line per device with its parameters and state.
-    fn fill_device_status(&self, cx: &mut Context) {
+    pub(super) fn fill_device_status(&self, cx: &mut Context) {
         let Some(id) = self.ui.device_status else { return };
         let rows = paxon::device_page::status_rows(&self.config.devices, self.device_context());
         if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
@@ -1142,7 +1141,8 @@ impl App {
         self.ui.pending.insert(id, Pending::Languages);
     }
 
-    /// OK in the language list: the choice is stored; a new one needs a restart.
+    /// OK in the language list: the choice is stored and the program shows it at once (Paxon
+    /// asked for a restart).
     fn language_chosen(&mut self, forms: &Forms, cx: &mut Context, root: &Control) {
         let Some(i) = root
             .find(languages::LANGUAGE_LIST)
@@ -1151,14 +1151,9 @@ impl App {
             return;
         };
         let Some((code, _)) = LANGUAGES.get(i) else { return };
-        let old = std::mem::replace(&mut self.config.general.language, code.to_string());
-        // no language yet: the program runs in German
-        let old = if old.is_empty() { "DE".to_string() } else { old };
-        if !old.eq_ignore_ascii_case(code)
-            && let Ok(f) = forms.load(lang_restart::FORM, cx.fonts())
-        {
-            let id = cx.show_modal(f);
-            self.ui.pending.insert(id, Pending::Info);
+        self.config.general.language = code.to_string();
+        if let Some(lang) = i18n::Language::from_code(code) {
+            self.switch_language(forms, cx, lang);
         }
     }
 

@@ -39,6 +39,7 @@ mod connect_dlg;
 mod core_events;
 mod dragdrop;
 mod images;
+mod language;
 mod main_action;
 mod main_window;
 mod sendfile_dlg;

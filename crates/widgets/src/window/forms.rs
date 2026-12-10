@@ -183,6 +183,11 @@ impl<'a> Context<'a> {
         self.forms.slots.iter().find(|s| s.root.name.eq_ignore_ascii_case(name)).map(|s| s.id)
     }
 
+    /// The open forms in the order they were opened (closes asked for not yet carried out).
+    pub fn open_forms(&self) -> Vec<FormId> {
+        self.forms.slots.iter().map(|s| s.id).collect()
+    }
+
     /// Opens `root` as a modal dialog of this form (without a nested loop): until
     /// it closes, the forms open now get no input. Its result comes as `AppEvent::Closed`.
     pub fn show_modal(&mut self, root: Control) -> FormId {

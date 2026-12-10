@@ -3,8 +3,9 @@
 //! The catalogs `texts/de.toml`, `en.toml` and `fr.toml` hold every text under a key; build.rs
 //! builds them in, a constant per text: `[connect] ui-destination` is
 //! `connect::UI_DESTINATION`, the texts of the forms are below `form`. A text missing in a
-//! translation is shown in German. The language is set once at the start ([`set_language`],
-//! German until then).
+//! translation is shown in German. The language is set at the start and again when the user
+//! chooses another one ([`set_language`], German until then); [`translate`] finds the
+//! translation of a text shown already.
 //!
 //! ```
 //! use i18n::{tr, devices, hostmode};
@@ -14,6 +15,9 @@
 //!
 //! [`format`] formats the texts with arguments (`{}`, `{0}`, `{:02}`, `{:08X}`, `{:.0n}` ...).
 
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 // part of build.rs; here for its tests
@@ -78,18 +82,70 @@ impl Language {
 
 static LANGUAGE: AtomicU8 = AtomicU8::new(0);
 
-/// Sets the language of all messages. Called once at the start.
+thread_local! {
+    /// The language of a thread that has one of its own ([`isolate_thread`]).
+    static THREAD_LANGUAGE: Cell<Option<Language>> = const { Cell::new(None) };
+}
+
+/// Sets the language of all messages: at the start and when the user chooses another one.
+/// In a thread with a language of its own ([`isolate_thread`]) only that one.
 pub fn set_language(language: Language) {
-    LANGUAGE.store(language.index(), Ordering::Relaxed);
+    if THREAD_LANGUAGE.with(Cell::get).is_some() {
+        THREAD_LANGUAGE.with(|t| t.set(Some(language)));
+    } else {
+        LANGUAGE.store(language.index(), Ordering::Relaxed);
+    }
 }
 
 /// The language of the messages.
 pub fn language() -> Language {
+    if let Some(l) = THREAD_LANGUAGE.with(Cell::get) {
+        return l;
+    }
     match LANGUAGE.load(Ordering::Relaxed) {
         1 => Language::English,
         2 => Language::French,
         _ => Language::German,
     }
+}
+
+/// For tests that switch the language while others run in the same process: the calling
+/// thread gets a language of its own, the current one, which [`set_language`] changes from
+/// now on; the other threads keep theirs.
+#[doc(hidden)]
+pub fn isolate_thread() {
+    let l = language();
+    THREAD_LANGUAGE.with(|t| t.set(Some(l)));
+}
+
+/// The translation into `to` of `text`, a text of the catalogs in `from` (a caption shown in
+/// the old language when the user chooses another one); `None` for a text the catalogs do not
+/// have in `from` (names, calls, texts with values in them). A text that several keys share
+/// takes the translation most of them have (the first key's of equally many).
+pub fn translate(text: &str, from: Language, to: Language) -> Option<&'static str> {
+    static TEXTS: [OnceLock<HashMap<&'static str, Vec<Id>>>; 3] =
+        [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    let texts = TEXTS[usize::from(from.index())].get_or_init(|| {
+        let mut m: HashMap<&'static str, Vec<Id>> = HashMap::new();
+        for id in Id::all() {
+            let t = id.text_in(from);
+            if !t.is_empty() {
+                m.entry(t).or_default().push(id);
+            }
+        }
+        m
+    });
+    let ids = texts.get(text)?;
+    let count = |t: &str| ids.iter().filter(|id| id.text_in(to) == t).count();
+    let mut best: Option<(&'static str, usize)> = None;
+    for id in ids {
+        let t = id.text_in(to);
+        let n = count(t);
+        if best.is_none_or(|(_, m)| n > m) {
+            best = Some((t, n));
+        }
+    }
+    best.map(|(t, _)| t)
 }
 
 impl Id {

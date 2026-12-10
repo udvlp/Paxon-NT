@@ -106,8 +106,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     };
-    let forms = Forms { lang: lang.unwrap_or_default() };
-    i18n::set_language(forms.lang);
+    let forms = Forms::new(lang.unwrap_or_default());
+    i18n::set_language(forms.lang());
     let fonts = resources::fonts();
     // the forms' buttons show their glyphs in every mode
     resources::register_glyphs(&fonts);

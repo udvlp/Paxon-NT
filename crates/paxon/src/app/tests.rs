@@ -140,7 +140,7 @@ fn restored_panels_keep_their_order() {
     assert_eq!(r(main_win::CHANNEL_SPLITTER).bottom(), r(main_win::MONITOR).y);
 }
 
-const FORMS: Forms = Forms { lang: i18n::Language::German };
+const FORMS: Forms = Forms::new(i18n::Language::German);
 
 fn axudp(host: &str, local_port: u32) -> config::Device {
     config::Device::new(config::DeviceKind::Axudp(config::AxudpSettings {
