@@ -5,9 +5,9 @@ use i18n::Language;
 
 /// The usage shown for a command line that cannot be understood.
 pub const USAGE: &str = "\
-usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--out <file.png>] [--show]
+usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
        paxon-dev --run <form> [--page <n>] [--lang EN|FR]
-       paxon-dev --render-all <dir> [--lang EN|FR]
+       paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
        paxon-dev --check <reference dir> [--diffs <dir>] [--scale 2] [--baseline <file.tsv> [--bless]]
        paxon-dev --selftest-axudp
        paxon-dev --advances <text>
@@ -67,8 +67,9 @@ pub struct Args {
     pub mode: Mode,
     /// `--lang`; None: German.
     pub lang: Option<Language>,
-    /// `--scale`: drawn as at this display scaling (2 = 200 %).
-    pub scale: Option<i32>,
+    /// `--scale`: drawn as at this display scaling: 2 or 200% for 200 %, 1.25 or 125% for
+    /// 125 % (no references exist for fractional scales; they are for looking).
+    pub scale: Option<widgets::Scale>,
 }
 
 /// The flags that take a value.
@@ -125,12 +126,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
         None => None,
     };
     let scale = match value("--scale")? {
-        Some(s) => Some(
-            number("--scale", s)
-                .ok()
-                .filter(|&n| n >= 1)
-                .ok_or_else(|| format!("--scale: a factor from 1 expected, not {s:?}"))?,
-        ),
+        Some(s) => Some(s.parse::<widgets::Scale>().map_err(|e| format!("--scale: {e}"))?),
         None => None,
     };
     let page = match value("--page")? {
@@ -214,6 +210,7 @@ mod tests {
         assert!(parse_line("--render settings --page x").is_err());
         assert!(parse_line("--check reference/200 --scale zwei").is_err());
         assert!(parse_line("--check reference/200 --scale 0").is_err());
+        assert!(parse_line("--check reference/200 --scale 0.9").is_err());
         // nothing to write the differences to
         assert!(parse_line("--check reference/100 --bless").unwrap_err().contains("--baseline"));
         // no mode
@@ -239,7 +236,10 @@ mod tests {
         );
         assert_eq!(mode("--run connect"), Mode::RunForm { form: "connect".into(), page: 0 });
         let a = parse_line("--check reference/200 --scale 2 --diffs out/diffs").unwrap();
-        assert_eq!(a.scale, Some(2));
+        assert_eq!(a.scale, Some(widgets::Scale::whole(2)));
+        let dpi = |line: &str| parse_line(line).unwrap().scale.map(|s| s.dpi());
+        assert_eq!(dpi("--render-all out/all --scale 1.25"), Some(120));
+        assert_eq!(dpi("--render main --scale 150%"), Some(144));
         assert_eq!(
             a.mode,
             Mode::Check {

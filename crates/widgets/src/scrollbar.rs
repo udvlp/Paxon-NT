@@ -385,8 +385,8 @@ fn capsule_part(bmp: &mut Bitmap, r: Rect, rad: f32, part: Rect, c: Rgb) {
 /// The thumb: a thin line without the mouse over the bar, wider with it. `t` is the thumb's
 /// rectangle (logical), `SIZE` across.
 fn paint_thumb(bmp: &mut Bitmap, t: Rect, vertical: bool, wide: bool, c: Rgb) {
-    let s = bmp.scale();
-    if !wide && s == 1 {
+    let scale = bmp.scale();
+    if !wide && scale.is_one() {
         // 2 px, the end pixels lighter (measured at 100 %)
         if vertical {
             for x in [t.x + 7, t.x + 8] {
@@ -403,13 +403,19 @@ fn paint_thumb(bmp: &mut Bitmap, t: Rect, vertical: bool, wide: bool, c: Rgb) {
         }
         return;
     }
-    // 200 %: 5 px from physical column 14 with round ends (measured); wide: centred
-    let (from, across) =
-        if wide { ((SIZE - WIDE_THUMB) / 2 * s, WIDE_THUMB * s) } else { (7 * s, 2 * s + s / 2) };
+    // 200 %: 5 px from physical column 14 with round ends (measured); wide: centred. In
+    // between, the thin thumb 2.5 logical pixels across (rounded down) from logical column 7.
+    let (from, across) = match scale.whole_factor() {
+        Some(s) if wide => ((SIZE - WIDE_THUMB) / 2 * s, WIDE_THUMB * s),
+        Some(s) => (7 * s, 2 * s + s / 2),
+        None if wide => (scale.px((SIZE - WIDE_THUMB) / 2), scale.min_len(WIDE_THUMB)),
+        None => (scale.px(7), (5 * scale.dpi() as i32) / (2 * 96)),
+    };
+    let p = bmp.px_rect(t);
     let r = if vertical {
-        Rect::new(t.x * s + from, t.y * s, across, t.h * s)
+        Rect::new(p.x + from, p.y, across, p.h)
     } else {
-        Rect::new(t.x * s, t.y * s + from, t.w * s, across)
+        Rect::new(p.x, p.y + from, p.w, across)
     };
     capsule_px(bmp, r, c);
 }

@@ -3,9 +3,9 @@
 //! version, tests the AXUDP path.
 //!
 //! ```text
-//! paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--out <file.png>] [--show]
+//! paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
 //! paxon-dev --run <form> [--page <n>] [--lang EN|FR]
-//! paxon-dev --render-all <dir> [--lang EN|FR]
+//! paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
 //! paxon-dev --check <reference dir> [--diffs <dir>] [--scale 2] [--baseline <file.tsv> [--bless]]
 //! paxon-dev --selftest-axudp
 //! paxon-dev --advances <text> | --pixels <file.png> <x,y,w,h> | --zoom <file.png> <x,y,w,h> <factor> <out.png>
@@ -111,8 +111,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fonts = resources::fonts();
     // the forms' buttons show their glyphs in every mode
     resources::register_glyphs(&fonts);
-    // --scale 2: the forms rendered as at 200 % display scaling (layout stays at 96 dpi)
-    let drawn = fonts.at(scale.unwrap_or(1));
+    // --scale 2: the forms rendered as at 200 % display scaling (layout stays at 96 dpi);
+    // --scale 1.25 as at 125 %
+    let drawn = fonts.at(scale.unwrap_or_default());
     match mode {
         // advances of Tahoma 8 ("--advances text")
         Mode::Advances { text } => {

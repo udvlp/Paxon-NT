@@ -2,6 +2,7 @@
 //! its outer rectangle.
 
 use crate::bitmap::Rect;
+use crate::scale::Scale;
 use crate::widget::{self, Border, Placement};
 use winit::monitor::MonitorHandle;
 use winit::window::{Window, WindowButtons};
@@ -12,7 +13,7 @@ use winit::window::{Window, WindowButtons};
 pub(super) fn place(
     position: Placement,
     outer: (i32, i32),
-    scale: i32,
+    scale: Scale,
     owner: Option<Rect>,
     main: Option<Rect>,
     screen: Option<Rect>,
@@ -29,7 +30,7 @@ pub(super) fn place(
         Placement::CenterOnMain => main.map(centre).map(clamp).or_else(on_screen),
         Placement::CenterOnOwner => owner.or(main).map(centre).map(clamp).or_else(on_screen),
         Placement::Default | Placement::DefaultPosition => None,
-        Placement::Saved { x, y } => Some((x * scale, y * scale)),
+        Placement::Saved { x, y } => Some((scale.px(x), scale.px(y))),
         // sized and placed by the host (`share_of`)
         Placement::WorkArea { .. } => None,
     }
@@ -41,10 +42,12 @@ pub(super) fn place(
 /// window would land on another monitor or beside its place. `monitors`: every monitor's
 /// rectangle in physical pixels and its scale. The position stays as `scale` gives it if that
 /// is on a monitor of this scale; else it goes to the first monitor that holds the position
-/// at its own scale; `scale` if there is none.
-pub(super) fn saved_scale(x: i32, y: i32, scale: i32, monitors: &[(Rect, i32)]) -> i32 {
-    let holds = |&&(m, s): &&(Rect, i32)| {
-        let (px, py) = (x.saturating_mul(s), y.saturating_mul(s));
+/// at its own scale; `scale` if there is none. Scales are whatever the monitors have, 125 %
+/// as well as 200 %; the position itself is stored as before (logical pixels), so places
+/// stored at whole scales load as they did.
+pub(super) fn saved_scale(x: i32, y: i32, scale: Scale, monitors: &[(Rect, Scale)]) -> Scale {
+    let holds = |&&(m, s): &&(Rect, Scale)| {
+        let (px, py) = (s.px(x), s.px(y));
         px >= m.x && px < m.right() && py >= m.y && py < m.bottom()
     };
     let mut fitting = monitors.iter().filter(holds).map(|&(_, s)| s).peekable();

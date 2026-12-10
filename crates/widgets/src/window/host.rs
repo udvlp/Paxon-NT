@@ -27,7 +27,8 @@ use super::placement::hwnd;
 use super::placement::{
     monitor_rect, onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
 };
-use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, scale_of};
+use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes};
+use crate::scale::Scale;
 
 /// The window of one form.
 pub(super) struct FormWindow {
@@ -36,8 +37,8 @@ pub(super) struct FormWindow {
     _drop_target: Option<crate::ole_drop::Registration>,
     pub(super) window: Rc<dyn Window>,
     pub(super) surface: Surface,
-    /// Physical pixels per logical pixel.
-    pub(super) scale: i32,
+    /// The scale the form is drawn at: its display's.
+    pub(super) scale: Scale,
     /// The form's `border_width` (logical pixels) between the window's edge and the controls.
     pub(super) border: i32,
     pub(super) mods: Mods,
@@ -113,9 +114,9 @@ impl FormWindow {
             WindowState::Normal
         };
         if let Some(r) = self.normal {
-            let k = self.scale.max(1);
-            w.placement = Placement::Saved { x: r.x / k, y: r.y / k };
-            w.outer_size = Some((r.w / k, r.h / k));
+            let k = self.scale;
+            w.placement = Placement::Saved { x: k.logical(r.x), y: k.logical(r.y) };
+            w.outer_size = Some((k.logical(r.w), k.logical(r.h)));
         }
     }
 
@@ -127,9 +128,12 @@ impl FormWindow {
         at.map(|p| self.logical(p)).or(self.mouse)
     }
 
+    /// A position in the window's client area in logical pixels of the form: the logical
+    /// pixel whose physical pixels (as painting rounds them) hold it.
     pub(super) fn logical(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
-        let s = self.scale as f64;
-        ((p.x / s).floor() as i32 - self.border, (p.y / s).floor() as i32 - self.border)
+        let (s, inset) = (self.scale, self.scale.px(self.border));
+        let at = |v: f64| s.logical(v.floor() as i32 - inset);
+        (at(p.x), at(p.y))
     }
 
     /// The caret is shown again and blinks from now (as `SetCaretPos` does after input).
@@ -191,12 +195,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             .and_then(|o| o.window.current_monitor())
             .or_else(|| el.primary_monitor())
             .or_else(|| el.available_monitors().next());
-        let guess = scale_of(monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0));
+        let guess = Scale::from_factor(monitor.as_ref().map_or(1.0, |m| m.scale_factor()));
         // Windows: in the guessed monitor's pixels. Elsewhere in logical pixels: a Wayland
         // window has scale 1 until it is shown on a monitor, and a size in the monitor's pixels
         // would first make it that factor larger.
         let size: winit::dpi::Size = if cfg!(windows) {
-            PhysicalSize::new(w * guess as u32, h * guess as u32).into()
+            PhysicalSize::<u32>::from(guess.size(w, h)).into()
         } else {
             winit::dpi::LogicalSize::new(w, h).into()
         };
@@ -293,41 +297,41 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Some(o) = owner {
             crate::desktop::set_owner(&*window, &*o.window);
         }
-        let scale = scale_of(window.scale_factor());
-        let wanted = PhysicalSize::new(w * scale as u32, h * scale as u32);
+        let scale = Scale::from_factor(window.scale_factor());
+        let wanted = PhysicalSize::from(scale.size(w, h));
         if window.surface_size() != wanted {
             let _ = window.request_surface_size(wanted.into());
         }
         // a form given by its outer size: that size with the real frame, not the assumed one
         // (the form follows the window)
-        if let Some((ow, oh)) = fw.outer_size.map(|(w, h)| (w as i64, h as i64)) {
+        if let Some((ow, oh)) = fw.outer_size {
             let (outer, inner) = (window.outer_size(), window.surface_size());
             let fw = outer.width.saturating_sub(inner.width) as i64;
             let fh = outer.height.saturating_sub(inner.height) as i64;
-            let iw = (ow * scale as i64 - fw).max(1) as u32;
-            let ih = (oh * scale as i64 - fh).max(1) as u32;
+            let iw = (scale.px(ow) as i64 - fw).max(1) as u32;
+            let ih = (scale.px(oh) as i64 - fh).max(1) as u32;
             if (iw, ih) != (inner.width, inner.height) {
                 let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
             }
         }
         // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
-        let limit = |v: i32| (v > 0).then_some(v as i64);
+        let limit = |v: i32| (v > 0).then_some(v);
         let (min_w, min_h) = (limit(fw.min_width), limit(fw.min_height));
         let (max_w, max_h) = (limit(fw.max_width), limit(fw.max_height));
         if min_w.is_some() || min_h.is_some() || max_w.is_some() || max_h.is_some() {
             let (outer, inner) = (window.outer_size(), window.surface_size());
             let fw = outer.width.saturating_sub(inner.width) as i64;
             let fh = outer.height.saturating_sub(inner.height) as i64;
-            let size = |v: Option<i64>, frame: i64, none: i64| {
-                v.map_or(none, |v| (v * scale as i64 - frame).max(1)) as u32
+            let size = |v: Option<i32>, frame: i64, none: i64| {
+                v.map_or(none, |v| (scale.px(v) as i64 - frame).max(1)) as u32
             };
             // never above the form's own size: Delphi's limits hold Windows' frame, which a
             // frame drawn by the program (Wayland) does not have
             if min_w.is_some() || min_h.is_some() {
                 window.set_min_surface_size(Some(
                     PhysicalSize::new(
-                        size(min_w, fw, 1).min(w * scale as u32),
-                        size(min_h, fh, 1).min(h * scale as u32),
+                        size(min_w, fw, 1).min(wanted.width),
+                        size(min_h, fh, 1).min(wanted.height),
                     )
                     .into(),
                 ));
@@ -350,9 +354,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 return work_area(screen).map(|a| share_of(a, num, den));
             }
             let (w, h) = o.outer_size.unwrap_or((s.root.rect.w + 2 * b, s.root.rect.h + 2 * b));
-            let (w, h) = (w * scale, h * scale);
+            let (w, h) = (scale.px(w), scale.px(h));
             let (x, y) = match o.placement.saved() {
-                Some((x, y)) => (x * scale, y * scale),
+                Some((x, y)) => (scale.px(x), scale.px(y)),
                 None => {
                     let s = screen?;
                     (s.x + (s.w - w) / 2, s.y + (s.h - h) / 2)
@@ -383,7 +387,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             let (iw, ih) = if cfg!(windows) {
                 (iw, ih)
             } else {
-                (iw * scale as u32 / guess as u32, ih * scale as u32 / guess as u32)
+                let k = |v: u32| (v as u64 * scale.dpi() as u64 / guess.dpi() as u64) as u32;
+                (k(iw), k(ih))
             };
             let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
             window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
@@ -391,10 +396,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let outer = (outer.width as i32, outer.height as i32);
         // a stored place: on the monitor it was stored on (at that monitor's scale), else on
         // the one nearest to it
-        let monitors: Vec<(Rect, i32)> = match position.saved() {
+        let monitors: Vec<(Rect, Scale)> = match position.saved() {
             Some(_) => el
                 .available_monitors()
-                .filter_map(|m| Some((monitor_rect(&m)?, scale_of(m.scale_factor()))))
+                .filter_map(|m| Some((monitor_rect(&m)?, Scale::from_factor(m.scale_factor()))))
                 .collect(),
             None => Vec::new(),
         };
@@ -675,8 +680,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if size.width == 0 || size.height == 0 {
             return; // minimised
         }
-        let sc = f.scale as u32;
-        let inside = |n: u32| ((n / sc) as i32 - 2 * f.border).max(1);
+        let sc = f.scale;
+        let inside = |n: u32| (sc.logical(n.min(i32::MAX as u32) as i32) - 2 * f.border).max(1);
         s.root.set_size(inside(size.width), inside(size.height), self.fonts);
         f.update_cursor(&s.root, &s.interaction, self.fonts);
         f.window.request_redraw();

@@ -40,8 +40,8 @@ impl MsgButton {
 }
 
 /// The height of the screen in the units of the forms (`Screen.Height` of a program that
-/// is not DPI-aware): the primary monitor's pixels divided by the drawing scale. 768 where it
-/// is not known.
+/// is not DPI-aware): the primary monitor's pixels in logical pixels at the system's scale
+/// (as the window layer draws, 125 % included). 768 where it is not known.
 fn screen_height() -> i32 {
     #[cfg(windows)]
     {
@@ -53,10 +53,8 @@ fn screen_height() -> i32 {
         const SM_CYSCREEN: i32 = 1;
         // SAFETY: both take a plain number or nothing and have no other preconditions.
         let (h, dpi) = unsafe { (GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem()) };
-        // the forms are drawn at whole scales (as the window layer rounds them)
-        let scale = ((dpi as f64 / 96.0).round() as i32).max(1);
         if h > 0 {
-            return h / scale;
+            return widgets::Scale::from_dpi(dpi).logical(h);
         }
     }
     768

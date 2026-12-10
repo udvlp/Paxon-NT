@@ -117,14 +117,14 @@ pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Glyph, img: &crate::wid
     }
     if img.stretch && (pw, ph) != (r.w, r.h) && r.w > 0 && r.h > 0 {
         // in physical pixels, so a scaled window samples the picture finer
-        let s = bmp.scale();
-        let (w, h) = (r.w * s, r.h * s);
+        let p = bmp.px_rect(r);
+        let (w, h) = (p.w, p.h);
         for y in 0..h {
             let sy = (y * ph / h) as usize;
             for x in 0..w {
                 let sx = (x * pw / w) as usize;
                 if let Some(c) = picture.pixels[sy * pw as usize + sx] {
-                    bmp.set_px(r.x * s + x, r.y * s + y, c);
+                    bmp.set_px(p.x + x, p.y + y, c);
                 }
             }
         }

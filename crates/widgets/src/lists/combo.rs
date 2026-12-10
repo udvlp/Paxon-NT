@@ -49,8 +49,7 @@ fn dropdown_list(rect: Rect, count: usize, face: &Face) -> ItemList {
 pub fn paint_dropdown(bmp: &mut Bitmap, rect: Rect, cb: &ComboBox, st: &ListState, face: &Face) {
     let texts = items(cb);
     bmp.fill_rect(rect, color::WINDOW);
-    let s = bmp.scale();
-    let (x, y, w, h) = (rect.x * s, rect.y * s, rect.w * s, rect.h * s);
+    let Rect { x, y, w, h } = bmp.px_rect(rect);
     for edge in [
         Rect::new(x, y, w, 1),
         Rect::new(x, y + h - 1, w, 1),

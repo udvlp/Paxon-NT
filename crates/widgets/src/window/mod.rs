@@ -288,9 +288,3 @@ impl Woken {
         self.0.swap(false, std::sync::atomic::Ordering::SeqCst)
     }
 }
-
-/// The integer scale the form is drawn at: fractional display scales (125 %, 150 %) are
-/// rounded for now.
-fn scale_of(factor: f64) -> i32 {
-    (factor.round() as i32).max(1)
-}

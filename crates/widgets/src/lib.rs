@@ -21,6 +21,7 @@ pub mod menu;
 #[cfg(windows)]
 pub mod ole_drop;
 pub mod rtf;
+pub mod scale;
 pub mod scrollbar;
 pub mod theme;
 pub mod toolbar;
@@ -31,3 +32,4 @@ pub use bitmap::{Bitmap, Rect};
 pub use color::Rgb;
 pub use font::{Face, Fonts, ScaledFonts};
 pub use form::Control;
+pub use scale::Scale;

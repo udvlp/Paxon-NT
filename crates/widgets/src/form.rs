@@ -925,7 +925,8 @@ impl Control {
         {
             let face = self.scaled_face(fonts);
             let s = bmp.scale();
-            let bounds = Rect::new(0, 0, bmp.width() as i32 / s, bmp.height() as i32 / s);
+            let (w, h) = (s.logical(bmp.width() as i32), s.logical(bmp.height() as i32));
+            let bounds = Rect::new(0, 0, w, h);
             let rect = self.dropdown_rect(&face, Rect::new(x, y, self.rect.w, self.rect.h), bounds);
             crate::lists::paint_dropdown(bmp, rect, cb, &self.list, &face);
         }
@@ -954,7 +955,7 @@ impl Control {
     /// font is a little taller (14 instead of 13 px at 200 %), and so are they.
     fn paint_height(&self, fonts: ScaledFonts<'_>) -> i32 {
         let s = fonts.scale();
-        if matches!(self.kind, Kind::ComboBox(_)) && s > 1 {
+        if matches!(self.kind, Kind::ComboBox(_)) && !s.is_one() {
             let face = self.scaled_face(fonts);
             return self.rect.h + face.scaled_height(s) - face.height();
         }

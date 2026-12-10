@@ -6,6 +6,7 @@
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::font::Face;
+use crate::scale::Scale;
 
 /// Interaction state of a control.
 #[derive(Debug, Clone, Copy, Default)]
@@ -179,17 +180,17 @@ const BOX_RADIUS: f32 = 3.5;
 /// its first physical row, or on its last for a bottom edge. Theme parts keep one-pixel lines
 /// at every scale, as the theme draws them at the display's resolution.
 fn hair_h(bmp: &mut Bitmap, x1: i32, x2: i32, y: i32, bottom: bool, c: Rgb) {
-    let s = bmp.scale();
-    let py = if bottom { (y + 1) * s - 1 } else { y * s };
-    bmp.fill_rect_px(Rect::new(x1 * s, py, (x2 - x1) * s, 1), c);
+    let py = if bottom { bmp.px_y(y + 1) - 1 } else { bmp.px_y(y) };
+    let (px1, px2) = (bmp.px_x(x1), bmp.px_x(x2));
+    bmp.fill_rect_px(Rect::new(px1, py, px2 - px1, 1), c);
 }
 
 /// A vertical line of one physical pixel in logical column `x` (its last physical column for a
 /// right edge) from `y1` to `y2`.
 fn hair_v(bmp: &mut Bitmap, x: i32, y1: i32, y2: i32, right: bool, c: Rgb) {
-    let s = bmp.scale();
-    let px = if right { (x + 1) * s - 1 } else { x * s };
-    bmp.fill_rect_px(Rect::new(px, y1 * s, 1, (y2 - y1) * s), c);
+    let px = if right { bmp.px_x(x + 1) - 1 } else { bmp.px_x(x) };
+    let (py1, py2) = (bmp.px_y(y1), bmp.px_y(y2));
+    bmp.fill_rect_px(Rect::new(px, py1, 1, py2 - py1), c);
 }
 
 /// A frame of one physical pixel on the outer edge of `r`.
@@ -204,15 +205,23 @@ fn hair_frame(bmp: &mut Bitmap, r: Rect, c: Rgb) {
 }
 
 /// A width in physical pixels for one logical pixel of a theme part's border: 1 at 100 %, 1.5
-/// at 200 % (check boxes and radio buttons, measured).
-fn box_border(s: i32) -> f32 {
-    if s > 1 { 0.75 * s as f32 } else { 1.0 }
+/// at 200 % (check boxes and radio buttons, measured); in between as much, at least 1.
+fn box_border(s: Scale) -> f32 {
+    match s.whole_factor() {
+        Some(1) => 1.0,
+        Some(n) => 0.75 * n as f32,
+        None => (0.75 * s.factor()).max(1.0),
+    }
 }
 
 /// A radius in physical pixels for `rad` at 100 %. Theme assets for high DPI do not scale their
 /// corners fully (`RADIUS_SCALE`).
-fn scaled_radius(rad: f32, s: i32) -> f32 {
-    rad * (1.0 + (s - 1) as f32 * RADIUS_SCALE)
+fn scaled_radius(rad: f32, s: Scale) -> f32 {
+    let steps = match s.whole_factor() {
+        Some(n) => (n - 1) as f32,
+        None => s.factor() - 1.0,
+    };
+    rad * (1.0 + steps * RADIUS_SCALE)
 }
 
 /// Coverage (0–1) of physical pixel (`px`, `py`) by a rounded rectangle with the edges
@@ -265,9 +274,8 @@ fn rounded_frame(
     bottom: Rgb,
     fill: Rgb,
 ) {
-    let s = bmp.scale();
-    let (x0, y0, x1, y1) =
-        (b.x * s + margin, b.y * s + margin, b.right() * s - margin, b.bottom() * s - margin);
+    let p = bmp.px_rect(b);
+    let (x0, y0, x1, y1) = (p.x + margin, p.y + margin, p.right() - margin, p.bottom() - margin);
     let outer = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
     let inner = (outer.0 + bw, outer.1 + bw, outer.2 - bw, outer.3 - bw);
     for py in y0..y1 {
@@ -407,10 +415,12 @@ pub fn radio(
     face: &Face,
     text: Rgb,
 ) {
-    let y = box_y(r, s);
-    let (cx, cy) = (box_x(r, s) as f32 + 6.5, y as f32 + 6.5);
+    // the centre of the box as drawn: between its rounded edges (exactly 6.5 logical pixels in
+    // at whole scales)
+    let b = bmp.px_rect(Rect::new(box_x(r, s), box_y(r, s), BOX, BOX));
+    let (cx, cy) = ((b.x + b.right()) as f32 / 2.0, (b.y + b.bottom()) as f32 / 2.0);
     let (fill, border, _) = box_colors(s);
-    let sc = bmp.scale() as f32;
+    let sc = bmp.scale().factor();
     let bw = box_border(bmp.scale());
     if checked {
         let accent = if s.disabled { DISABLED_BORDER } else { CHECKED_FILL };
@@ -424,12 +434,10 @@ pub fn radio(
     caption_right_of_box(bmp, r, s, caption, face, text_color(s, text));
 }
 
-/// An anti-aliased disc (8×8 samples per pixel) around the logical point (`cx`, `cy`) with
-/// the radius `rad` in physical pixels.
+/// An anti-aliased disc (8×8 samples per pixel) around the point (`cx`, `cy`) with the radius
+/// `rad`, all in physical pixels.
 fn fill_disc(bmp: &mut Bitmap, cx: f32, cy: f32, rad: f32, c: Rgb) {
     const N: i32 = 8;
-    let s = bmp.scale() as f32;
-    let (cx, cy) = (cx * s, cy * s);
     for py in (cy - rad).floor() as i32..(cy + rad).ceil() as i32 {
         for px in (cx - rad).floor() as i32..(cx + rad).ceil() as i32 {
             let mut inside = 0;
@@ -502,21 +510,15 @@ pub fn groupbox(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, text: Rgb
     // pixel above the control's bottom edge (measured at 100 % and 200 %). The text height is
     // the one GDI scaling reports (14 for Tahoma 8 at 200 %).
     let _ = bg;
-    let s = bmp.scale();
-    let th = face.scaled_height(s);
+    let th = face.scaled_height(bmp.scale());
     let frame = Rect::new(r.x, r.y + th / 2, r.w, r.h - th / 2);
     let w = if caption.is_empty() { 0 } else { caption_width(caption, face) };
     let gap = Rect::new(r.x + 8, r.y, w, th);
-    let bottom_py = frame.bottom() * s - 2;
-    bmp.fill_rect_px(
-        Rect::new(frame.x * s, frame.y * s, 1, bottom_py + 1 - frame.y * s),
-        GROUP_BORDER,
-    );
-    bmp.fill_rect_px(
-        Rect::new(frame.right() * s - 1, frame.y * s, 1, bottom_py + 1 - frame.y * s),
-        GROUP_BORDER,
-    );
-    bmp.fill_rect_px(Rect::new(frame.x * s, bottom_py, frame.w * s, 1), GROUP_BORDER);
+    let p = bmp.px_rect(frame);
+    let bottom_py = p.bottom() - 2;
+    bmp.fill_rect_px(Rect::new(p.x, p.y, 1, bottom_py + 1 - p.y), GROUP_BORDER);
+    bmp.fill_rect_px(Rect::new(p.right() - 1, p.y, 1, bottom_py + 1 - p.y), GROUP_BORDER);
+    bmp.fill_rect_px(Rect::new(p.x, bottom_py, p.w, 1), GROUP_BORDER);
     hair_h(bmp, frame.x, gap.x.min(frame.right()), frame.y, false, GROUP_BORDER);
     hair_h(bmp, gap.right(), frame.right(), frame.y, false, GROUP_BORDER);
     if w > 0 {
@@ -547,8 +549,7 @@ const EDIT_RING_RIGHT: Rgb = Rgb::hex(0xF7F7F7);
 /// Fills `r` and returns the colour that was behind its top left corner (what the soft
 /// corners of a theme part are mixed with).
 fn fill_behind(bmp: &mut Bitmap, r: Rect, c: Rgb) -> Rgb {
-    let s = bmp.scale();
-    let behind = bmp.get_px(r.x * s, r.y * s).unwrap_or(color::BTN_FACE);
+    let behind = bmp.get(r.x, r.y).unwrap_or(color::BTN_FACE);
     bmp.fill_rect(r, c);
     behind
 }
@@ -568,12 +569,11 @@ fn put_grey(bmp: &mut Bitmap, px: i32, py: i32, v: u8, a: f32, behind: Rgb) {
 /// with soft corners, a `bottom` line, and inside it a ring of `ring` that fills the rest of the
 /// two-pixel border (three physical pixels at 200 %). The outline keeps its physical size.
 fn edit_frame(bmp: &mut Bitmap, r: Rect, bottom: Rgb, ring: Rgb, behind: Rgb) {
-    let s = bmp.scale();
-    let (x0, y0, w, h) = (r.x * s, r.y * s, r.w * s, r.h * s);
+    let Rect { x: x0, y: y0, w, h } = bmp.px_rect(r);
     if w < 4 || h < 4 {
         return;
     }
-    let t = 2 * s - 1;
+    let t = bmp.scale().px(2) - 1;
     let (x1, y1) = (x0 + w - 1, y0 + h - 1);
     // the ring, then the client area is left as it is
     bmp.fill_rect_px(Rect::new(x0 + 1, y0 + 1, w - 2, t), ring);
@@ -667,8 +667,7 @@ const COMBO_ARROW: Rgb = Rgb::hex(0x474747);
 /// A one-physical-pixel frame with softened corners, as Windows 11 draws combo boxes at every
 /// scale: the corner pixel has coverage `corner`, its neighbours lighten towards the inside.
 fn soft_frame(bmp: &mut Bitmap, r: Rect, border: Rgb, bottom: Rgb, corner: f32, behind: Rgb) {
-    let s = bmp.scale();
-    let (x0, y0, w, h) = (r.x * s, r.y * s, r.w * s, r.h * s);
+    let Rect { x: x0, y: y0, w, h } = bmp.px_rect(r);
     if w < 4 || h < 4 {
         return;
     }
@@ -710,14 +709,23 @@ fn combo_arrow(bmp: &mut Bitmap, r: Rect, ink: Rgb) {
         &[0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x47, 0x81, 0x47, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF],
         &[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x4F, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
     ];
-    let s = bmp.scale();
     let top = r.y + (r.h - 6) / 2 + 1;
     // (glyph, its darkest value, cell size and top left in physical pixels)
-    let (rows, darkest, cell, px, py): (&[&[u8]], u8, i32, i32, i32) = if s == 1 {
-        (&SMALL, 0x6F, 1, r.right() - 14, top)
-    } else {
-        (&LARGE, 0x47, s, (r.right() - 15) * s, top * s + (r.h - 21) / 2)
-    };
+    let (rows, darkest, cell, px, py): (&[&[u8]], u8, i32, i32, i32) =
+        match bmp.scale().whole_factor() {
+            Some(1) => (&SMALL, 0x6F, 1, r.right() - 14, top),
+            Some(s) => (&LARGE, 0x47, s, (r.right() - 15) * s, top * s + (r.h - 21) / 2),
+            // between whole scales the larger glyph in blocks of the whole part of the factor
+            // (1 below 200 %), centred in the button's 17 px as at 200 %, one logical pixel
+            // below the middle as at 100 %
+            None => {
+                let cell = (bmp.scale().factor() as i32).max(1);
+                let (gw, gh) = (LARGE[0].len() as i32 * cell, LARGE.len() as i32 * cell);
+                let (left, right) = (bmp.px_x(r.right() - 17), bmp.px_x(r.right()));
+                let (y0, y1) = (bmp.px_y(r.y + 1), bmp.px_y(r.bottom() + 1));
+                (&LARGE, 0x47, cell, (left + right - gw) / 2, (y0 + y1 - gh) / 2)
+            }
+        };
     let ink = if ink == COMBO_ARROW { Rgb::new(darkest, darkest, darkest) } else { ink };
     for (j, row) in rows.iter().enumerate() {
         for (i, &v) in row.iter().enumerate().filter(|&(_, &v)| v != 0xFF) {
@@ -846,7 +854,7 @@ pub fn tabs(
     bmp.fill_rect(pane, TAB_PANE);
     hair_frame(bmp, pane, TAB_BORDER);
     // Corner pixels are measured at 100 %; at higher scales the corners stay square.
-    let corners = bmp.scale() == 1;
+    let corners = bmp.scale().is_one();
 
     let rects = tab_rects(r, tabs, active, tab_height, face);
     for (i, (item, caption)) in rects.iter().zip(tabs).enumerate() {

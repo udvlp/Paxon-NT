@@ -4,6 +4,7 @@
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, MouseButton};
+use crate::scale::Scale;
 use crate::widget::DialogResult;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -20,7 +21,7 @@ use super::host::Host;
 use super::input::{at_path, has_caret, mods_of, printable};
 use super::{
     AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
-    run_on_demand, scale_of,
+    run_on_demand,
 };
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H> {
@@ -124,14 +125,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, mut surface_size_writer } => {
-                let scale = scale_of(scale_factor);
+                let scale = Scale::from_factor(scale_factor);
                 f.scale = scale;
                 let (w, h) = (
                     (root.rect.w.max(1) + 2 * f.border) as u32,
                     (root.rect.h.max(1) + 2 * f.border) as u32,
                 );
-                let _ = surface_size_writer
-                    .request_surface_size(PhysicalSize::new(w * scale as u32, h * scale as u32));
+                let _ =
+                    surface_size_writer.request_surface_size(PhysicalSize::from(scale.size(w, h)));
                 f.window.request_redraw();
             }
             WindowEvent::Focused(focused) => {
@@ -352,7 +353,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
 /// reported to its owner as `AppEvent::Closed`; closing the main form ends the program and
 /// closes the others. `Flow::Close(r)` closes the form the event is about.
 ///
-/// Every window's client area is its form's client size at its display's (rounded) scale;
+/// Every window's client area is its form's client size at its display's scale;
 /// the form follows when the window is resized.
 pub fn run_app<H>(
     main: Control,

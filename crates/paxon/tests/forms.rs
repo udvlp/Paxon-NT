@@ -14,7 +14,7 @@ use std::path::Path;
 use widgets::input::{Key, Mods, MouseButton};
 use widgets::interact::{Interaction, Path as CPath, find_path, hit_test, origin, tab_stops};
 use widgets::widget::{ComboStyle, Kind};
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts, Rect, Scale};
 
 /// The form `name` of `paxon::forms`, in German.
 fn load(name: &str, fonts: &Fonts) -> Control {
@@ -184,6 +184,8 @@ fn shown_controls(root: &Control) -> Vec<CPath> {
 struct Run<'a> {
     label: String,
     fonts: &'a Fonts,
+    /// The scale the form is rendered at (100 % but in `all_forms_render_at_fractional_scales`).
+    scale: Scale,
     form: Control,
     ia: Interaction,
     /// Errors: the test fails.
@@ -196,7 +198,15 @@ impl<'a> Run<'a> {
     fn new(label: &str, form: Control, fonts: &'a Fonts) -> Self {
         let mut form = form;
         let ia = Interaction::new(&mut form, fonts);
-        Run { label: label.to_string(), fonts, form, ia, errors: Vec::new(), findings: Vec::new() }
+        Run {
+            label: label.to_string(),
+            fonts,
+            scale: Scale::ONE,
+            form,
+            ia,
+            errors: Vec::new(),
+            findings: Vec::new(),
+        }
     }
 
     fn name(&self, path: &[usize]) -> String {
@@ -235,9 +245,23 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Renders the form at `self.scale`: its size is the logical size times the factor,
+    /// rounded (± 1).
     fn render(&mut self, after: &str) {
-        let bmp = self.form.render_with(self.fonts, &self.ia.menus, &self.ia.hint);
-        if bmp.width() != self.form.rect.w as u32 || bmp.height() != self.form.rect.h as u32 {
+        let fonts = self.fonts.at(self.scale);
+        let bmp = self.form.render_with(fonts, &self.ia.menus, &self.ia.hint);
+        let f = self.scale.factor() as f64;
+        let near =
+            |got: u32, logical: i32| (got as f64 - (logical as f64 * f).round()).abs() <= 1.0;
+        let (w, h) = (self.form.rect.w, self.form.rect.h);
+        if !near(bmp.width(), w) || !near(bmp.height(), h) {
+            let (bw, bh) = (bmp.width(), bmp.height());
+            self.error(format!(
+                "after {after} the rendering at {} is {bw} × {bh} for {w} × {h}",
+                self.scale
+            ));
+        }
+        if self.scale.is_one() && (bmp.width(), bmp.height()) != (w as u32, h as u32) {
             self.error(format!("after {after} the rendering has the wrong size"));
         }
     }
@@ -427,6 +451,10 @@ impl<'a> Run<'a> {
             let focusable = takes_focus(&c.kind);
             let on_top = hit_test(&self.form, x, y).as_ref() == Some(&path);
             self.press(x, y, MouseButton::Left, &format!("a click on {name}"));
+            if !self.scale.is_one() {
+                // with what the click opened (a drop-down list, a menu)
+                self.render(&format!("a click on {name}"));
+            }
             if focusable && on_top && self.ia.focus.as_ref() != Some(&path) {
                 let got = self.focused();
                 self.error(format!("a click on {name} focuses {got}"));
@@ -529,6 +557,30 @@ fn all_forms_are_operable() {
     }
     for f in &out.1 {
         println!("finding: {f}");
+    }
+    assert!(out.0.is_empty(), "{} errors:\n{}", out.0.len(), out.0.join("\n"));
+}
+
+/// Every form, clicked through as in `all_forms_are_operable`, renders at 125 %, 150 % and
+/// 175 % (with what the clicks open) without a panic and at its logical size times the factor.
+/// There are no reference images for these scales.
+#[test]
+fn all_forms_render_at_fractional_scales() {
+    let fonts = fonts();
+    let mut out = (Vec::new(), Vec::new());
+    for (unit, page) in &forms() {
+        let label = match page {
+            Some(p) => format!("{unit} + {}", SETTINGS_PAGES[*p].0),
+            None => unit.clone(),
+        };
+        for scale in ["1.25", "1.5", "1.75"] {
+            let scale: Scale = scale.parse().unwrap();
+            with_form(&fonts, unit, *page, &label, &mut out, |run| {
+                run.scale = scale;
+                run.render("opening");
+                run.clicks();
+            });
+        }
     }
     assert!(out.0.is_empty(), "{} errors:\n{}", out.0.len(), out.0.join("\n"));
 }

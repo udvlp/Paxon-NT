@@ -540,10 +540,10 @@ pub fn paint(bmp: &mut Bitmap, hint: &Hint, face: &Face) {
     if r.w < 2 || r.h < 2 {
         return;
     }
-    let s = bmp.scale();
     let bg = background();
-    let (cw, ch) = ((r.w - 2) * s, (r.h - 2) * s);
-    let (ox, oy) = ((r.x + 1) * s, (r.y + 1) * s);
+    let client = bmp.px_rect(r.inflate(-1, -1));
+    let (cw, ch) = (client.w, client.h);
+    let (ox, oy) = (client.x, client.y);
     for py in 0..ch {
         let sy = ((2 * py + 1) * bg.height / (2 * ch)) as usize;
         for px in 0..cw {

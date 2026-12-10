@@ -76,7 +76,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         &mut f.surface,
         f.window.surface_size(),
         &image,
-        (f.border * f.scale) as usize,
+        f.scale.px(f.border).max(0) as usize,
         s.root.color.0,
     );
     // The frame is skipped and the next one gets a new surface. No redraw is asked for here:
@@ -89,10 +89,13 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     // the IME's candidate window follows the caret
     let area = s.interaction.caret_rect(&s.root, fonts);
     if let Some(r) = area.filter(|&r| Some(r) != f.ime_area) {
-        let (k, b) = (f.scale, f.border);
+        // the form's image lies `px(border)` in, its pixels rounded from the form's corner
+        let (k, inset) = (f.scale, f.scale.px(f.border));
+        let (x, y) = (k.px(r.x), k.px(r.y));
+        let (w, h) = (k.px(r.right()) - x, k.px(r.bottom()) - y);
         let data = winit::window::ImeRequestData::default().with_cursor_area(
-            PhysicalPosition::new((r.x + b) * k, (r.y + b) * k).into(),
-            PhysicalSize::new((r.w * k) as u32, (r.h * k) as u32).into(),
+            PhysicalPosition::new(x + inset, y + inset).into(),
+            PhysicalSize::new(w.max(0) as u32, h.max(0) as u32).into(),
         );
         let _ = f.window.request_ime_update(winit::window::ImeRequest::Update(data));
     }

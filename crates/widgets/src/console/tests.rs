@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::font::Fonts;
+use crate::scale::Scale;
 
 /// Fonts with Paxon.fon of the repository (`resources/fonts`).
 pub(crate) fn fonts() -> Option<Fonts> {
@@ -126,7 +127,7 @@ fn sample(rows: usize) -> Buffer {
     buf
 }
 
-fn render(r: Rect, scale: i32, f: impl Fn(&mut Bitmap)) -> Bitmap {
+fn render(r: Rect, scale: impl Into<Scale>, f: impl Fn(&mut Bitmap)) -> Bitmap {
     let mut b =
         Bitmap::with_scale((r.x + r.w) as u32, (r.y + r.h) as u32, Rgb::hex(0x123456), scale);
     f(&mut b);
@@ -698,7 +699,8 @@ fn lines_in_runs_paint_as_cell_by_cell() {
     let faces = faces.iter().chain([("Tahoma", -11), ("Fixedsys", -12)].iter());
     let mut runs = 0;
     for &(name, height) in faces {
-        for scale in [1, 2] {
+        // whole scales and those in between (the cells' edges rounded)
+        for scale in [96, 120, 144, 168, 192].map(Scale::from_dpi) {
             let face = fonts.at(scale).face(name, height, false);
             let r = Rect::new(0, 0, 520, 200);
             let view = View::new(r, &face);
@@ -729,9 +731,9 @@ fn lines_in_runs_paint_as_cell_by_cell() {
             }
         }
     }
-    // the console fonts take the runs, at both scales
+    // the console fonts take the runs, at every scale
     assert!(runs > 0);
-    for scale in [1, 2] {
+    for scale in [96, 120, 144, 168, 192].map(Scale::from_dpi) {
         let face = fonts.at(scale).face("Paxon", -12, false);
         let cw = View::new(Rect::new(0, 0, 100, 100), &face).cw;
         let mut chars = texts[..2].iter().flat_map(|t| t.chars());

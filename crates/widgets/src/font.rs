@@ -9,6 +9,7 @@ use crate::bitmap::Bitmap;
 use crate::color::Rgb;
 use crate::fon::BitmapFont;
 use crate::images::Assets;
+use crate::scale::Scale;
 use skrifa::outline::{
     DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, SmoothMode, Target,
 };
@@ -47,6 +48,12 @@ pub struct OutlineFont {
 impl OutlineFont {
     /// `height`: negative = character height (pixels per em), positive = cell height.
     pub fn new(data: Rc<Vec<u8>>, height: i32) -> Result<Self, skrifa::raw::ReadError> {
+        Self::sized(data, height as f32)
+    }
+
+    /// As `new` with a height in fractions of a pixel (a font height scaled to 125 %): the
+    /// size in pixels per em is that fraction, or for a cell height rounded as `new` rounds.
+    fn sized(data: Rc<Vec<u8>>, height: f32) -> Result<Self, skrifa::raw::ReadError> {
         let font = FontRef::new(&data)?;
         let upem = font.head()?.units_per_em() as f32;
         let (win_ascent, win_descent) = match font.os2() {
@@ -56,10 +63,10 @@ impl OutlineFont {
                 (hhea.ascender().to_i16() as f32, -hhea.descender().to_i16() as f32)
             }
         };
-        let ppem = if height < 0 {
-            -height as f32
+        let ppem = if height < 0.0 {
+            -height
         } else {
-            (height as f32 * upem / (win_ascent + win_descent)).round()
+            (height * upem / (win_ascent + win_descent)).round()
         };
         let outlines = font.outline_glyphs();
         // Hinted for bilevel rendering (as GDI hints for ClearType), drawn with grayscale
@@ -124,10 +131,12 @@ impl OutlineFont {
                 advance = a;
             }
         }
-        // GDI keeps the advances of bilevel rendering: the hdmx table where present.
+        // GDI keeps the advances of bilevel rendering: the hdmx table where present (it has
+        // whole sizes only).
         let hdmx = font
             .hdmx()
             .ok()
+            .filter(|_| self.ppem.fract() == 0.0)
             .and_then(|t| t.record_for_size(self.ppem as u8))
             .and_then(|r| r.widths().get(gid.to_u32() as usize).copied());
         let advance = hdmx.map(i32::from).unwrap_or(advance.round() as i32);
@@ -257,9 +266,9 @@ impl Face {
 
     /// The cell height a program sees at drawing scale `s` under GDI scaling: the scaled font's
     /// height in logical pixels, rounded up (13 at 100 %, 14 for Tahoma 8 at 200 %).
-    pub fn scaled_height(&self, s: i32) -> i32 {
+    pub fn scaled_height(&self, s: Scale) -> i32 {
         match self {
-            Face::Outline(_, Some(big)) if s > 1 => (big.height() + s - 1) / s,
+            Face::Outline(_, Some(big)) if !s.is_one() => s.logical_ceil(big.height()),
             _ => self.height(),
         }
     }
@@ -291,18 +300,24 @@ impl Face {
     /// pen moves on by exactly `cw` and no pixel left or right of the cell is touched. A text
     /// made of such characters draws the same in one `draw` as one character after the other
     /// at multiples of `cw`, and fills of other cells do not touch its pixels.
-    pub fn fits_cell(&self, c: char, cw: i32, scale: i32) -> bool {
+    pub fn fits_cell(&self, c: char, cw: i32, scale: Scale) -> bool {
         match self {
             Face::Outline(f, big) => {
-                // as `draw`: physical positions, the big instance's advances when it is used
-                let font = big.as_ref().filter(|_| scale > 1).unwrap_or(f);
+                // as `draw`: physical positions, the big instance's advances when it is used;
+                // at a fractional scale only where every cell is equally wide, a whole number
+                // of physical pixels (else a text's pen runs apart from the rounded cell edges)
+                let font = big.as_ref().filter(|_| !scale.is_one()).unwrap_or(f);
                 let g = font.glyph(c);
-                let cell = cw * scale;
-                g.advance_f == cell as f32
+                let cell = scale.min_len(cw);
+                (cw as i64 * scale.dpi() as i64) % 96 == 0
+                    && g.advance_f == cell as f32
                     && (g.width == 0 || (g.left >= 0 && g.left + g.width <= cell))
             }
-            Face::Bitmap(f, s, Some(big)) if scale > 1 => {
-                (f.glyph(c).width * s) as i32 == cw && big.glyph(c).width as i32 <= cw * scale
+            Face::Bitmap(f, s, Some(big)) if !scale.is_one() => {
+                // each glyph is drawn at its cell's left edge (`draw`): it must keep to the
+                // narrowest the cell can be
+                (f.glyph(c).width * s) as i32 == cw
+                    && big.glyph(c).width as i32 <= scale.min_len(cw)
             }
             Face::Bitmap(f, s, _) => (f.glyph(c).width * s) as i32 == cw,
         }
@@ -312,19 +327,19 @@ impl Face {
     pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, text: &str, color: Rgb) -> i32 {
         match self {
             Face::Outline(f, big) => {
-                let s = bmp.scale();
-                big.as_ref().filter(|_| s > 1).unwrap_or(f).draw_px(bmp, x * s, y * s, text, color);
+                let font = big.as_ref().filter(|_| !bmp.scale().is_one()).unwrap_or(f);
+                font.draw_px(bmp, bmp.px_x(x), bmp.px_y(y), text, color);
                 x + f.text_width(text)
             }
-            Face::Bitmap(f, s, Some(big)) if bmp.scale() > 1 => {
+            Face::Bitmap(f, s, Some(big)) if !bmp.scale().is_one() => {
                 // each cell where the logical font has it; the glyphs as far below the top of
                 // the line as in the big font
-                let p = bmp.scale();
-                let dy = big.leading.0 as i32 - (f.leading.0 * s) as i32 * p;
+                let lead = (f.leading.0 * s) as i32;
+                let py = bmp.px_y(y - lead) + big.leading.0 as i32;
                 let mut x = x;
                 for c in text.chars() {
                     let mut b = [0; 4];
-                    big.draw_px(bmp, x * p, y * p + dy, c.encode_utf8(&mut b), color);
+                    big.draw_px(bmp, bmp.px_x(x), py, c.encode_utf8(&mut b), color);
                     x += f.text_width(c.encode_utf8(&mut b), *s);
                 }
                 x
@@ -367,7 +382,7 @@ pub struct Fonts {
     bitmap: Vec<Rc<BitmapFont>>,
     files: RefCell<HashMap<String, Option<Rc<Vec<u8>>>>>,
     /// By name (lower case), bold, height and drawing scale.
-    sized: RefCell<HashMap<(String, bool, i32, i32), Face>>,
+    sized: RefCell<HashMap<(String, bool, i32, Scale), Face>>,
     /// The image lists and button pictures of the program: what laying out and painting the
     /// forms needs besides the fonts, so it goes where they go.
     assets: RefCell<Rc<Assets>>,
@@ -416,21 +431,27 @@ impl Fonts {
     /// The fonts for drawing at `scale` (see `Bitmap::with_scale`): their faces carry the
     /// instance for that scale. The faces are kept per scale, so windows on displays of
     /// different scales do not build them again at every switch.
-    pub fn at(&self, scale: i32) -> ScaledFonts<'_> {
-        ScaledFonts { fonts: self, scale: scale.max(1) }
+    pub fn at(&self, scale: impl Into<Scale>) -> ScaledFonts<'_> {
+        ScaledFonts { fonts: self, scale: scale.into() }
     }
 
-    /// An outline face at `height` with its instance for the drawing scale `s`.
-    fn outline(&self, data: Rc<Vec<u8>>, height: i32, s: i32) -> Option<Face> {
+    /// An outline face at `height` with its instance for the drawing scale `s`: the height
+    /// scaled exactly, a fraction of a pixel at 125 % (Tahoma 8, 11 px, is drawn at 13.75 px
+    /// per em), with the advances that size has.
+    fn outline(&self, data: Rc<Vec<u8>>, height: i32, s: Scale) -> Option<Face> {
         let f = OutlineFont::new(data.clone(), height).ok()?;
         let natural = crate::theme::tuning().natural;
-        let big = if s > 1 {
-            OutlineFont::new(data, height * s).ok().map(|mut f| {
+        let big = if s.is_one() {
+            None
+        } else {
+            let big = match s.whole_factor() {
+                Some(n) => OutlineFont::new(data, height * n),
+                None => OutlineFont::sized(data, height as f32 * s.factor()),
+            };
+            big.ok().map(|mut f| {
                 f.natural = natural;
                 Rc::new(f)
             })
-        } else {
-            None
         };
         Some(Face::Outline(Rc::new(f), big))
     }
@@ -462,20 +483,20 @@ impl Fonts {
     /// The font `name` in `height` (as for [`OutlineFont::new`]), bold or not, for measuring
     /// and for drawing at scale 1; drawing at another scale takes [`ScaledFonts::face`].
     pub fn face(&self, name: &str, height: i32, bold: bool) -> Face {
-        self.face_at(name, height, bold, 1)
+        self.face_at(name, height, bold, Scale::ONE)
     }
 
     /// As `face`, with the instance for drawing at `scale`.
-    fn face_at(&self, name: &str, height: i32, bold: bool, scale: i32) -> Face {
+    fn face_at(&self, name: &str, height: i32, bold: bool, scale: Scale) -> Face {
         let key = (name.to_ascii_lowercase(), bold, height, scale);
         if let Some(f) = self.sized.borrow().get(&key) {
             return f.clone();
         }
         let mut face = self.load(name, height, bold, scale);
-        if scale > 1 {
+        if !scale.is_one() {
             // the logical font is the one of scale 1 itself, not a second one like it: what
             // was measured with the one (a kept layout) holds for the other
-            face = match (self.face_at(name, height, bold, 1), face) {
+            face = match (self.face_at(name, height, bold, Scale::ONE), face) {
                 (Face::Outline(logical, _), Face::Outline(_, big)) => Face::Outline(logical, big),
                 (Face::Bitmap(logical, n, _), Face::Bitmap(_, m, big)) if n == m => {
                     Face::Bitmap(logical, n, big)
@@ -487,17 +508,25 @@ impl Fonts {
         face
     }
 
-    fn load(&self, name: &str, height: i32, bold: bool, scale: i32) -> Face {
+    fn load(&self, name: &str, height: i32, bold: bool, scale: Scale) -> Face {
         match source(name) {
             Source::Bitmap(face) => {
-                // Paxon.ttf: any size, with a pixel above and below the cell at its own size
+                // Paxon.ttf: any size, with a pixel above and below the cell at its own size.
+                // Drawn at a scale, the strike of the scaled size (as Delphi asks Windows for
+                // the font at that DPI: `MulDiv(Height, dpi, 96)`), 15 px for 12 px at 125 %,
+                // 18 px at 150 %; its glyphs are drawn at the rounded edges of their cells.
                 if let Some(f) = self.bitmap.iter().find(|f| f.face == face) {
                     let ppem = height.unsigned_abs().max(1);
-                    let s = scale as u32;
-                    let big = (s > 1).then(|| Rc::new(f.resampled(ppem * s, (1, 1))));
+                    let big = (!scale.is_one()).then(|| {
+                        let px = scale.px(ppem.min(i32::MAX as u32) as i32).max(1) as u32;
+                        Rc::new(f.resampled(px, (1, 1)))
+                    });
                     return Face::Bitmap(Rc::new(f.resampled(ppem, (1, 1))), 1, big);
                 }
             }
+            // A system bitmap font has one size: drawn at a scale, its pixels are enlarged to
+            // the rounded edges of the logical ones (as at 200 %, where GDI scaling doubles
+            // them; Windows' larger strikes such as 8514fix.fon are not looked for).
             Source::FonFile(file) => {
                 let font = self
                     .file(file)
@@ -538,7 +567,7 @@ impl Fonts {
 #[derive(Clone, Copy)]
 pub struct ScaledFonts<'a> {
     fonts: &'a Fonts,
-    scale: i32,
+    scale: Scale,
 }
 
 /// The fonts themselves draw at scale 1.
@@ -550,7 +579,7 @@ impl<'a> From<&'a Fonts> for ScaledFonts<'a> {
 
 impl<'a> ScaledFonts<'a> {
     /// The scale drawn at: that of the bitmap painted into.
-    pub fn scale(&self) -> i32 {
+    pub fn scale(&self) -> Scale {
         self.scale
     }
 
@@ -634,11 +663,11 @@ mod tests {
         };
         assert!(Rc::ptr_eq(&f, &logical));
         assert_eq!(big.height, 2 * logical.height);
-        assert_eq!((fonts.at(2).scale(), fonts.at(0).scale()), (2, 1));
+        assert_eq!((fonts.at(2).scale(), fonts.at(0).scale()), (Scale::whole(2), Scale::ONE));
         assert!(matches!(fonts.at(1).face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
         // `face` itself is the one of scale 1
         assert!(matches!(fonts.face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
-        assert_eq!(ScaledFonts::from(&fonts).scale(), 1);
+        assert_eq!(ScaledFonts::from(&fonts).scale(), Scale::ONE);
         assert!(std::ptr::eq(fonts.at(2).logical(), &fonts));
     }
 }

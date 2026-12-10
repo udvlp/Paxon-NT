@@ -7,6 +7,7 @@ use crate::color;
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, Key, Mods};
+use crate::scale::Scale;
 use crate::widget::{self, Border, DialogResult, Placement};
 use winit::keyboard::{Key as WKey, NamedKey};
 use winit::window::WindowButtons;
@@ -208,10 +209,12 @@ fn modal_dialogs_block_the_forms_open_before() {
 
 #[test]
 fn stored_position_returns_to_its_monitor_of_another_scale() {
+    let (one, two) = (Scale::ONE, Scale::whole(2));
     // the primary monitor at 100 %, right of it one at 200 %
-    let monitors = [(Rect::new(0, 0, 1920, 1080), 1), (Rect::new(1920, 0, 3840, 2160), 2)];
+    let monitors = [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 3840, 2160), two)];
     let all = [monitors[0].0, monitors[1].0];
     let restore = |x: i32, y: i32, scale: i32| {
+        let scale = Scale::whole(scale);
         let s = saved_scale(x, y, scale, &monitors);
         let (px, py) = place(Placement::Saved { x, y }, (400, 300), s, None, None, None).unwrap();
         onto_monitor(Rect::new(px, py, 400, 300), &all)
@@ -220,7 +223,7 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
     // The new window is made on the primary monitor; with its scale the window would go to
     // 2500, 200, left of where it was
     let saved = Placement::Saved { x: 2500, y: 200 };
-    assert_eq!(place(saved, (400, 300), 1, None, None, None), Some((2500, 200)));
+    assert_eq!(place(saved, (400, 300), one, None, None, None), Some((2500, 200)));
     assert_eq!(restore(2500, 200, 1), (5000, 400));
     // a position only the primary monitor holds stays, whichever monitor the window is made on
     assert_eq!(restore(100, 50, 1), (100, 50));
@@ -230,13 +233,37 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
     assert_eq!(restore(1000, 500, 1), (1000, 500));
     assert_eq!(restore(1000, 500, 2), (2000, 1000));
     // on no monitor at any scale: as before
-    assert_eq!(saved_scale(-5000, 0, 2, &monitors), 2);
-    assert_eq!(saved_scale(10, 10, 2, &[]), 2);
+    assert_eq!(saved_scale(-5000, 0, two, &monitors), two);
+    assert_eq!(saved_scale(10, 10, two, &[]), two);
     // the other way round: the primary monitor at 200 %, one at 100 % right of it; a window
     // stored there at 4000, 100 would go to 8000, 200 and be pushed to the monitor's edge
-    let monitors = [(Rect::new(0, 0, 3840, 2160), 2), (Rect::new(3840, 0, 1920, 1080), 1)];
-    assert_eq!(saved_scale(4000, 100, 2, &monitors), 1);
-    assert_eq!(saved_scale(200, 150, 2, &monitors), 2);
+    let monitors = [(Rect::new(0, 0, 3840, 2160), two), (Rect::new(3840, 0, 1920, 1080), one)];
+    assert_eq!(saved_scale(4000, 100, two, &monitors), one);
+    assert_eq!(saved_scale(200, 150, two, &monitors), two);
+}
+
+#[test]
+fn stored_position_at_a_fractional_scale() {
+    // the primary monitor at 100 %, right of it a 2560 px one at 125 %
+    let (one, five_fourths) = (Scale::ONE, Scale::from_dpi(120));
+    let monitors =
+        [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 2560, 1440), five_fourths)];
+    // closed at physical 2500, 300 on the second monitor: stored as the logical pixels the
+    // window's corner lies in, 2000, 240
+    let (x, y) = (five_fourths.logical(2500), five_fourths.logical(300));
+    assert_eq!((x, y), (2000, 240));
+    // made on the primary monitor, the position goes back at 125 %
+    let s = saved_scale(x, y, one, &monitors);
+    assert_eq!(s, five_fourths);
+    assert_eq!(
+        place(Placement::Saved { x, y }, (400, 300), s, None, None, None),
+        Some((2500, 300))
+    );
+    // an odd physical position comes back to the pixel the rounding gives it
+    let (x, y) = (five_fourths.logical(2503), five_fourths.logical(301));
+    assert_eq!((x, y), (2002, 241));
+    let back = place(Placement::Saved { x, y }, (400, 300), five_fourths, None, None, None);
+    assert_eq!(back, Some((2503, 301)));
 }
 
 #[test]
@@ -244,11 +271,11 @@ fn placement() {
     let screen = Some(Rect::new(0, 0, 1920, 1080));
     let owner = Some(Rect::new(100, 100, 600, 400));
     let main = Some(Rect::new(1000, 500, 800, 500));
-    let p = |pos: Placement, o, m| place(pos, (200, 100), 1, o, m, screen);
+    let p = |pos: Placement, o, m| place(pos, (200, 100), Scale::ONE, o, m, screen);
     let saved = Placement::Saved { x: 30, y: 40 };
     assert_eq!(p(saved, owner, main), Some((30, 40)));
     // stored in logical pixels
-    assert_eq!(place(saved, (200, 100), 2, owner, main, screen), Some((60, 80)));
+    assert_eq!(place(saved, (200, 100), Scale::whole(2), owner, main, screen), Some((60, 80)));
     assert_eq!(Placement::default(), Placement::CenterOnOwner);
     assert_eq!(p(Placement::CenterOnScreen, owner, main), Some((860, 490)));
     assert_eq!(p(Placement::CenterOnOwner, owner, main), Some((300, 250)));
@@ -257,7 +284,10 @@ fn placement() {
     assert_eq!(p(Placement::CenterOnMain, owner, main), Some((1300, 700)));
     assert_eq!(p(Placement::Default, owner, main), None);
     // not beyond the screen's top left corner
-    assert_eq!(place(Placement::CenterOnOwner, (800, 600), 1, owner, None, screen), Some((0, 0)));
+    assert_eq!(
+        place(Placement::CenterOnOwner, (800, 600), Scale::ONE, owner, None, screen),
+        Some((0, 0))
+    );
     // two thirds of the work area, centred; placed by the host itself
     let work = Placement::WorkArea { num: 2, den: 3 };
     assert_eq!(p(work, owner, main), None);
@@ -374,7 +404,8 @@ fn keys_and_text() {
     if !cfg!(target_os = "macos") {
         assert!(text_allowed(Mods { ctrl: true, alt: true, ..Mods::default() }));
     }
-    assert_eq!(scale_of(1.25), 1);
-    assert_eq!(scale_of(1.5), 2);
-    assert_eq!(scale_of(0.5), 1);
+    // the display's scale as it is, 125 % and 150 % too
+    assert_eq!(Scale::from_factor(1.25).dpi(), 120);
+    assert_eq!(Scale::from_factor(1.5).dpi(), 144);
+    assert_eq!(Scale::from_factor(0.5), Scale::ONE);
 }

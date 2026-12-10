@@ -1,6 +1,7 @@
 //! A 32-bit pixel buffer with clipping and a drawing origin.
 
 use crate::color::Rgb;
+use crate::scale::Scale;
 use std::path::Path;
 
 /// A rectangle in pixels.
@@ -54,17 +55,20 @@ impl Rect {
 
 /// Pixels as `0x00RRGGBB`, the format softbuffer presents.
 ///
-/// Drawing coordinates are logical (96 dpi). With a scale above 1 every logical pixel covers
-/// `scale` × `scale` physical pixels, as Windows' GDI scaling draws a DPI-unaware program;
-/// anti-aliased shapes and text use the `_px` functions, which take physical pixels relative to
-/// the origin.
+/// Drawing coordinates are logical (96 dpi). At a scale above 100 % a logical pixel covers the
+/// physical pixels between its edges, each edge rounded as [`Scale::px`] says (at 200 % the
+/// 2 × 2 pixels GDI scaling would draw); anti-aliased shapes and text use the `_px` functions,
+/// which take physical pixels relative to the origin ([`Bitmap::px_x`] and friends give them).
 #[derive(Clone)]
 pub struct Bitmap {
     width: i32,
     height: i32,
     pixels: Vec<u32>,
-    scale: i32,
-    /// Drawing origin and clip rectangle, both in absolute physical pixels.
+    scale: Scale,
+    /// Drawing origin in absolute logical pixels: edges are rounded at absolute positions.
+    at: (i32, i32),
+    /// Drawing origin and clip rectangle, both in absolute physical pixels (the origin is
+    /// `at` scaled).
     origin: (i32, i32),
     clip: Rect,
 }
@@ -72,25 +76,56 @@ pub struct Bitmap {
 impl Bitmap {
     /// A bitmap of `width` × `height` physical pixels at scale 1.
     pub fn new(width: u32, height: u32, fill: Rgb) -> Self {
-        Self::with_scale(width, height, fill, 1)
+        Self::with_scale(width, height, fill, Scale::ONE)
     }
 
     /// A bitmap for `width` × `height` logical pixels, drawn at `scale`.
-    pub fn with_scale(width: u32, height: u32, fill: Rgb, scale: i32) -> Self {
-        let s = scale.max(1);
-        let (w, h) = (width as i32 * s, height as i32 * s);
+    pub fn with_scale(width: u32, height: u32, fill: Rgb, scale: impl Into<Scale>) -> Self {
+        let s = scale.into();
+        let (w, h) = s.size(width, height);
+        let (w, h) = (w as i32, h as i32);
         Bitmap {
             width: w,
             height: h,
             pixels: vec![fill.0; (w * h) as usize],
             scale: s,
+            at: (0, 0),
             origin: (0, 0),
             clip: Rect::new(0, 0, w, h),
         }
     }
 
-    pub fn scale(&self) -> i32 {
+    pub fn scale(&self) -> Scale {
         self.scale
+    }
+
+    /// The physical column (relative to the origin) of the logical x coordinate `x`: where a
+    /// left edge at `x` lies, and one pixel after a right edge at `x`.
+    pub fn px_x(&self, x: i32) -> i32 {
+        self.scale.px(self.at.0 + x) - self.origin.0
+    }
+
+    /// The physical row (relative to the origin) of the logical y coordinate `y`.
+    pub fn px_y(&self, y: i32) -> i32 {
+        self.scale.px(self.at.1 + y) - self.origin.1
+    }
+
+    /// A logical rectangle in physical pixels relative to the origin (its edges scaled).
+    pub fn px_rect(&self, r: Rect) -> Rect {
+        let (x, y) = (self.px_x(r.x), self.px_y(r.y));
+        Rect::new(x, y, self.px_x(r.right()) - x, self.px_y(r.bottom()) - y)
+    }
+
+    /// A logical point given in fractions, in physical pixels relative to the origin (the
+    /// centre of a disc, a point of a path): scaled exactly, not rounded.
+    pub fn px_point(&self, x: f32, y: f32) -> (f32, f32) {
+        let f = self.scale.factor();
+        let exact = |at: i32, v: f32, origin: i32| (at as f32 + v) * f - origin as f32;
+        match self.scale.whole_factor() {
+            // as drawing at whole scales always did
+            Some(s) => (x * s as f32, y * s as f32),
+            None => (exact(self.at.0, x, self.origin.0), exact(self.at.1, y, self.origin.1)),
+        }
     }
 
     pub fn width(&self) -> u32 {
@@ -107,18 +142,18 @@ impl Bitmap {
 
     /// A logical rectangle in absolute physical pixels.
     fn physical(&self, r: Rect) -> Rect {
-        let s = self.scale;
-        Rect::new(r.x * s + self.origin.0, r.y * s + self.origin.1, r.w * s, r.h * s)
+        self.px_rect(r).offset(self.origin.0, self.origin.1)
     }
 
     /// Runs `f` with the origin moved to `r` (in current coordinates) and drawing clipped to it.
     pub fn with_clip<T>(&mut self, r: Rect, f: impl FnOnce(&mut Bitmap) -> T) -> T {
-        let saved = (self.origin, self.clip);
+        let saved = (self.at, self.origin, self.clip);
         let abs = self.physical(r);
         self.clip = self.clip.intersect(&abs);
+        self.at = (self.at.0 + r.x, self.at.1 + r.y);
         self.origin = (abs.x, abs.y);
         let result = f(self);
-        (self.origin, self.clip) = saved;
+        (self.at, self.origin, self.clip) = saved;
         result
     }
 
@@ -132,7 +167,7 @@ impl Bitmap {
 
     /// The colour of a logical pixel (its top left physical pixel).
     pub fn get(&self, x: i32, y: i32) -> Option<Rgb> {
-        self.get_px(x * self.scale, y * self.scale)
+        self.get_px(self.px_x(x), self.px_y(y))
     }
 
     pub fn get_px(&self, px: i32, py: i32) -> Option<Rgb> {
@@ -151,10 +186,10 @@ impl Bitmap {
 
     /// Mixes `c` into a logical pixel with coverage `a` (0–255).
     pub fn blend(&mut self, x: i32, y: i32, c: Rgb, a: u8) {
-        let s = self.scale;
-        for j in 0..s {
-            for i in 0..s {
-                self.blend_px(x * s + i, y * s + j, c, a);
+        let r = self.px_rect(Rect::new(x, y, 1, 1));
+        for py in r.y..r.bottom() {
+            for px in r.x..r.right() {
+                self.blend_px(px, py, c, a);
             }
         }
     }
@@ -237,8 +272,11 @@ impl Bitmap {
 
     /// Fills an anti-aliased path given in current (logical) coordinates, at full resolution.
     pub fn fill_path(&mut self, path: &tiny_skia::Path, c: Rgb) {
-        let s = self.scale as f32;
-        let Some(path) = path.clone().transform(tiny_skia::Transform::from_scale(s, s)) else {
+        let s = self.scale.factor();
+        // the logical origin's place among the physical pixels: 0 at whole scales
+        let (tx, ty) = self.px_point(0.0, 0.0);
+        let t = tiny_skia::Transform::from_row(s, 0.0, 0.0, s, tx, ty);
+        let Some(path) = path.clone().transform(t) else {
             return;
         };
         let b = path.bounds();
