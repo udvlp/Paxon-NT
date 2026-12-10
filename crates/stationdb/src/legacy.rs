@@ -44,7 +44,8 @@ pub struct ImportReport {
 pub struct ExportReport {
     /// Stations with characters outside Windows-1252 (written as `?`).
     pub lossy: Vec<String>,
-    /// Stations not written because the callsign is no valid storage name.
+    /// Stations not written because the callsign is no valid storage name, or one written
+    /// already names the same station (`DB0ABC-$F` after `DB0ABC-15`).
     pub skipped: Vec<String>,
 }
 
@@ -117,9 +118,12 @@ fn read_station<F: Read + Seek>(
     (streams, error)
 }
 
-/// Builds the entry from the streams of a station storage.
+/// Builds the entry from the streams of a station storage. The callsign is the name of the
+/// storage in upper case, its SSID as the old program wrote it (`-$F`): the repository
+/// normalizes it, and knows by it which of two entries of one station came from where
+/// ([`crate::Repository::from_entries_merged`]).
 pub fn entry_from_streams(storage: &str, streams: Vec<(String, Vec<u8>)>) -> Entry {
-    let mut entry = Entry::new(storage);
+    let mut entry = Entry { call: storage.trim().to_uppercase(), ..Entry::default() };
     for (name, data) in streams {
         if !apply_stream(&mut entry, &name, &data) {
             entry.extra.insert(name, data);
@@ -257,9 +261,12 @@ pub fn export_file(entries: &[Entry], path: &Path) -> io::Result<ExportReport> {
 pub fn export<F: Read + Write + Seek>(entries: &[Entry], inner: F) -> io::Result<ExportReport> {
     let mut cf = cfb::CompoundFile::create(inner)?;
     let mut report = ExportReport::default();
+    let mut written = std::collections::BTreeSet::new();
     for entry in entries {
         let call = normalize_call(&entry.call);
-        if !valid_name(&call) {
+        // two entries of one station (only entries not taken from a repository can be): the
+        // first is written, the second listed as skipped, not the export failed
+        if !valid_name(&call) || !written.insert(call.clone()) {
             report.skipped.push(entry.call.clone());
             continue;
         }

@@ -648,3 +648,56 @@ fn password_editing() {
     assert_eq!(PasswordKey::from_stream_name("PUB"), None);
     assert_eq!(PasswordKey::from_stream_name("PXBDL1ABC"), None);
 }
+
+/// Entries that are one station once their callsigns are normalized (the old program's
+/// `-$F` next to `-15` of Paxon NT, `-03` next to `-3`) are merged, not one of them dropped:
+/// in a legacy import, in the native file, and an export writes such entries once.
+#[test]
+fn entries_of_one_station_are_merged() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_path = dir.path().join(LEGACY_FILE);
+    std::fs::write(
+        &legacy_path,
+        delphi_file(&[
+            ("DB0ABC-$F", &[("N", b"Alt"), ("C", b"Notiz")]),
+            ("DB0ABC-15", &[("N", b"Neu")]),
+            ("DB0Q-03", &[("N", b"Q")]),
+            ("DB0Q-3", &[("C", b"q")]),
+        ]),
+    )
+    .unwrap();
+    let (db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert!(matches!(outcome, OpenOutcome::Imported(_)));
+    assert_eq!(db.calls(), ["DB0ABC-15", "DB0Q-3"]);
+    let e = db.get("DB0ABC-15").unwrap();
+    assert_eq!((e.name.as_str(), e.notes.as_str()), ("Neu", "Notiz"));
+    let e = db.get("DB0Q-3").unwrap();
+    assert_eq!((e.name.as_str(), e.notes.as_str()), ("Q", "q"));
+    // (in the order of the compound file)
+    let mut merged: Vec<String> = db.merged_stations().iter().map(|m| m.to_string()).collect();
+    merged.sort();
+    assert_eq!(merged, ["DB0ABC-$F merged into DB0ABC-15", "DB0Q-03 merged into DB0Q-3"]);
+
+    // the native file of an earlier version with both forms
+    let native = dir.path().join(NATIVE_FILE);
+    let text = "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[\
+        {\"call\":\"DB0ABC-15\",\"name\":\"Neu\"},\
+        {\"call\":\"DB0ABC-$F\",\"name\":\"Alt\",\"notes\":\"Notiz\"}]}";
+    std::fs::write(&native, text).unwrap();
+    let (mut db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert_eq!(outcome, OpenOutcome::Loaded);
+    assert_eq!(db.len(), 1);
+    assert_eq!(db.get("DB0ABC-15").unwrap().notes, "Notiz");
+    assert_eq!(db.merged_stations().len(), 1);
+    // the file as it was is kept by the first save
+    db.add("DK0WCY").unwrap();
+    db.save().unwrap();
+    let backup = dir.path().join(format!("{NATIVE_FILE}.bak"));
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), text);
+
+    // an export of two entries of one station writes the first and names the second
+    let entries = [Entry::new("DB0ABC-15"), Entry { call: "DB0ABC-$F".into(), ..Entry::default() }];
+    let mut out = Cursor::new(Vec::new());
+    let report = legacy::export(&entries, &mut out).unwrap();
+    assert_eq!(report.skipped, ["DB0ABC-$F"]);
+}

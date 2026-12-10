@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::file::{restrict, tmp_name, write_atomic};
 use crate::legacy::{self, ExportReport, ImportReport};
 use crate::model::Entry;
-use crate::repo::Repository;
+use crate::repo::{MergedStation, Repository};
 
 /// File name of the native database in the database folder.
 pub const NATIVE_FILE: &str = "Stations.json";
@@ -139,6 +139,8 @@ pub struct StationDatabase {
     unsaved: bool,
     /// Stations of the file that were not read.
     skipped: Vec<SkippedStation>,
+    /// Entries of the file that were one station and have been merged.
+    merged: Vec<MergedStation>,
     /// The file holds more than was read: it is copied before it is overwritten.
     keep_original: bool,
 }
@@ -208,7 +210,8 @@ impl StationDatabase {
         StationDatabase::default()
     }
 
-    /// Database from entries (e.g. an import); later duplicates replace earlier ones.
+    /// Database from entries (e.g. an import); entries that are one station are merged
+    /// ([`Repository::from_entries_merged`]).
     pub fn from_entries(entries: impl IntoIterator<Item = Entry>) -> StationDatabase {
         Repository::from_entries(entries).into()
     }
@@ -253,7 +256,7 @@ impl StationDatabase {
                 }
                 Err(e) => return Err(e),
             };
-            db.stations = Repository::from_entries(entries);
+            (db.stations, db.merged) = Repository::from_entries_merged(entries);
             db.unsaved = true;
             db.save()?;
             return Ok((db, OpenOutcome::Imported(report)));
@@ -285,7 +288,8 @@ impl StationDatabase {
         let text = fs::read_to_string(path)?;
         let mut db = StationDatabase::from_json(&text)?;
         db.path = Some(path.to_path_buf());
-        db.keep_original = !db.skipped.is_empty();
+        // (merged entries are written as one: the file as it was is kept too)
+        db.keep_original = !db.skipped.is_empty() || !db.merged.is_empty();
         Ok(db)
     }
 
@@ -328,9 +332,19 @@ impl StationDatabase {
                 Err(e) => skipped.push(SkippedStation { index, call, error: e.to_string() }),
             }
         }
-        let mut db = StationDatabase::from_entries(entries);
+        let (stations, merged) = Repository::from_entries_merged(entries);
+        let mut db = StationDatabase::from(stations);
+        db.merged = merged;
         db.skipped = skipped;
         Ok(db)
+    }
+
+    /// The entries of the file (native or legacy) that were one station once their callsigns
+    /// were normalized and have been merged ([`Repository::from_entries_merged`]). A native
+    /// file with them is kept as `Stations.json.bak` by the first save, as one with
+    /// [`skipped_stations`](Self::skipped_stations).
+    pub fn merged_stations(&self) -> &[MergedStation] {
+        &self.merged
     }
 
     /// The stations of the file that could not be read. The file with them is kept: the first

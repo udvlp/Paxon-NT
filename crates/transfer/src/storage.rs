@@ -225,7 +225,8 @@ pub fn tidy_incomplete(dir: &Path, now: SystemTime) -> u64 {
         .filter_map(|e| Some((e.path(), e.metadata().ok()?)))
         .filter(|(_, m)| m.is_file())
         .collect();
-    // (a BinSplit part waiting for the others has the date of the part file the sender made)
+    // (a BinSplit part waiting for the others has the time it was received, not the sender's
+    // date: see `commit`)
     let old = |m: &std::fs::Metadata| {
         m.modified().is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > INCOMPLETE_MAX_AGE))
     };
@@ -357,14 +358,13 @@ impl Storage for DiskStorage {
         Work::Combine(Commit::new(move || {
             let DiskPartial { file, path, index } = p;
             if let Ok(f) = file.into_inner() {
-                // the date after the last write, which would change it
-                if let Some(t) = mtime {
-                    let _ = f.set_modified(t);
-                }
                 let _ = f.sync_all();
             }
+            // The sender's date goes to the file only once it has left the folder for
+            // incomplete files: a BinSplit part waiting there for the others keeps the local
+            // time, else an old date would make `tidy_incomplete` remove it.
             let mut out = Output::default();
-            crate::postprocess::execute(&path, &name, &ctx, &mut out);
+            crate::postprocess::execute(&path, &name, &ctx, mtime, &mut out);
             // complete: there is nothing to resume
             if let Some(i) = index {
                 let _ = std::fs::remove_file(i);

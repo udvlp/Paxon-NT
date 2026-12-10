@@ -1056,6 +1056,47 @@ fn old_partial_files_are_removed() {
     assert_eq!(tidy_incomplete(&d.join("none"), now), 0);
 }
 
+/// TR-2 (c): a BinSplit part waiting for the others keeps the time it was received, not the
+/// old date the sender gave it, so the tidying of the folder does not take it; a file that
+/// goes to the reception folder gets the sender's date.
+#[test]
+fn a_waiting_binsplit_part_survives_an_old_sender_date() {
+    use std::time::SystemTime;
+    let dir = TempDir::new("did2b");
+    let src = dir.path().join("archive.zip");
+    std::fs::write(&src, test_data(3_500, 5)).unwrap();
+    let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
+    pre.size_per_part = 1;
+    pre.temp_dir = dir.path().join("tmp");
+    let jobs = pre.prepare().unwrap();
+    let Source::File(first) = &jobs[0].source else { unreachable!() };
+    let part = std::fs::read(first).unwrap();
+
+    let c = ctx(dir.path(), "DL1ABC");
+    let mut storage = DiskStorage::new(&c);
+    let old = SystemTime::now() - 400 * Duration::from_secs(86_400);
+    let commit = |storage: &mut DiskStorage, data: &[u8], name: &[u8]| {
+        let mut p = storage.create().unwrap();
+        p.append(data).unwrap();
+        let WorkDone::Combined(actions) = storage.commit(p, name, Some(old)).run() else {
+            unreachable!()
+        };
+        actions
+    };
+    let actions = commit(&mut storage, &part, b"archive.b01");
+    assert!(!actions.iter().any(|a| matches!(a, Action::Saved(_))), "{actions:?}");
+    assert_eq!(file_names(&c.incomplete_dir).len(), 1, "the part waits");
+    tidy_incomplete(&c.incomplete_dir, SystemTime::now());
+    assert_eq!(file_names(&c.incomplete_dir).len(), 1, "and stays");
+
+    // any other file: in the reception folder with the sender's date
+    let actions = commit(&mut storage, b"hello", b"hello.txt");
+    let saved = actions.iter().find_map(|a| if let Action::Saved(p) = a { Some(p) } else { None });
+    let modified = std::fs::metadata(saved.expect("saved")).unwrap().modified().unwrap();
+    let off = modified.duration_since(old).unwrap_or_else(|e| e.duration());
+    assert!(off < Duration::from_secs(2), "{modified:?}");
+}
+
 /// TR-2 (c): the folder for incomplete files holds at most min(8 GiB, half the free space).
 #[test]
 fn incomplete_files_quota() {
@@ -1484,7 +1525,7 @@ fn binsplit_forged_part_does_not_block_the_set() {
         let path = c.incomplete_dir.join("last.pxf");
         std::fs::write(&path, last).unwrap();
         let mut out = Output::default();
-        crate::postprocess::execute(&path, b"archive.b0x", &c, &mut out);
+        crate::postprocess::execute(&path, b"archive.b0x", &c, None, &mut out);
         let saved: Vec<&PathBuf> = out
             .actions
             .iter()
@@ -1530,7 +1571,7 @@ fn binsplit_forged_part_does_not_block_the_set() {
     let path = c.incomplete_dir.join("last.pxf");
     std::fs::write(&path, &parts[3]).unwrap();
     let mut out = Output::default();
-    crate::postprocess::execute(&path, b"archive.b04", &c, &mut out);
+    crate::postprocess::execute(&path, b"archive.b04", &c, None, &mut out);
     assert!(!out.actions.iter().any(|a| matches!(a, Action::Saved(_))), "{:?}", out.actions);
     assert_eq!(file_names(&c.incomplete_dir).len(), 4);
     assert_eq!(file_names(&c.reception_dir), Vec::<String>::new());

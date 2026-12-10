@@ -26,7 +26,7 @@ pub use load::{Loaded, Warning};
 pub use migrate::CURRENT_VERSION;
 pub use reg_file::RegFile;
 pub use settings::*;
-pub use store::{STATE_FILE_NAME, state_path};
+pub use store::{STATE_FILE_NAME, state_file_name, state_path};
 
 /// Name of the settings file in the config folder.
 pub const FILE_NAME: &str = "paxon.toml";
@@ -97,9 +97,11 @@ impl Config {
     /// be read fails the whole file: the program itself reads with [`Config::load_tolerant`].
     pub fn load(path: &Path) -> Result<Config, Error> {
         let state = read_if_there(&state_path(path))?;
+        let name = store::state_file_name(path);
+        let state = state.as_deref().map(|text| load::StateText { name: name.into(), text });
         match read_if_there(path)? {
-            Some(text) => load::strict(&text, state.as_deref()),
-            None => load::strict("", state.as_deref()),
+            Some(text) => load::strict(&text, state.as_ref()),
+            None => load::strict("", state.as_ref()),
         }
     }
 
@@ -113,16 +115,28 @@ impl Config {
     /// Reads a settings file as [`Config::from_toml_tolerant`], with the run state of the
     /// state file next to it ([`state_path`]) if there is one, else the run state the settings
     /// file has (written before there was a state file). A missing file gives the defaults. A
-    /// state file that cannot be read at all is listed in the warnings (section
-    /// [`STATE_FILE_NAME`]); its values are read as those of the settings file. Its format
-    /// counts as that of the settings: a newer one is [`Loaded::newer`].
+    /// state file that cannot be read at all (no access, locked, no UTF-8, no TOML) is listed
+    /// in the warnings, as a section named like the file ([`store::state_file_name`]), and
+    /// the run state is that of the settings file then; only the settings file itself can
+    /// make this an error. Its format counts as that of the settings: a newer one is
+    /// [`Loaded::newer`].
     pub fn load_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
-        let state = read_if_there(&state_path(path))?;
-        match read_if_there(path)? {
-            Some(text) => load::tolerant(&text, state.as_deref()),
-            None if state.is_some() => load::tolerant("", state.as_deref()),
-            None => Ok(Loaded { value: Config::default(), warnings: Vec::new(), newer: None }),
+        let name = store::state_file_name(path);
+        let (state, unread) = match read_if_there(&state_path(path)) {
+            Ok(state) => (state, None),
+            Err(e) => (None, Some(Warning { section: name.clone(), error: e.to_string() })),
+        };
+        let state =
+            state.as_deref().map(|text| load::StateText { name: name.as_str().into(), text });
+        let mut loaded = match read_if_there(path)? {
+            Some(text) => load::tolerant(&text, state.as_ref())?,
+            None if state.is_some() => load::tolerant("", state.as_ref())?,
+            None => Loaded { value: Config::default(), warnings: Vec::new(), newer: None },
+        };
+        if let Some(w) = unread {
+            loaded.warnings.insert(0, w);
         }
+        Ok(loaded)
     }
 
     /// The settings of a file, as far as they can be read: only a file that is no TOML at

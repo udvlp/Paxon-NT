@@ -278,6 +278,58 @@ impl Entry {
         Entry { call: normalize_call(call), ..Entry::default() }
     }
 
+    /// Takes from `other` (an entry of the same station) what this one does not have: the
+    /// texts that are empty here, the type and the incoming connects where they are the
+    /// default, and the passwords, sounds, texts, remote commands and unknown streams of
+    /// slots, events, IDs, commands and names this one has none of. The callsign stays.
+    pub fn fill_from(&mut self, other: Entry) {
+        let Entry {
+            call: _,
+            name,
+            station_type,
+            incoming_connect,
+            notes,
+            passwords,
+            sounds,
+            texts,
+            remote_commands,
+            extra,
+        } = other;
+        if self.name.is_empty() {
+            self.name = name;
+        }
+        if self.notes.is_empty() {
+            self.notes = notes;
+        }
+        if self.station_type == StationType::default() {
+            self.station_type = station_type;
+        }
+        if self.incoming_connect == IncomingConnect::default() {
+            self.incoming_connect = incoming_connect;
+        }
+        for p in passwords {
+            if !self.passwords.iter().any(|q| q.key.matches(&p.key)) {
+                self.passwords.push(p);
+            }
+        }
+        for (id, s) in sounds {
+            self.sounds.entry(id).or_insert(s);
+        }
+        for (id, t) in texts {
+            self.texts.entry(id).or_insert(t);
+        }
+        for (command, allowed) in remote_commands {
+            if !self.remote_commands.iter().any(|(c, _)| c.eq_ignore_ascii_case(&command)) {
+                self.remote_commands.push((command, allowed));
+            }
+        }
+        for (name, data) in extra {
+            if !self.extra.keys().any(|n| n.eq_ignore_ascii_case(&name)) {
+                self.extra.insert(name, data);
+            }
+        }
+    }
+
     /// Password for own call, kind and method; empty if none.
     pub fn password(&self, my_call: &str, kind: PasswordKind, method: PasswordMethod) -> &str {
         let key = PasswordKey::new(my_call, kind, method);

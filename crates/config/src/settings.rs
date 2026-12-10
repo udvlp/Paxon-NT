@@ -602,6 +602,39 @@ pub enum DeviceKind {
     HostmodeSerial(HostmodeSerialSettings),
 }
 
+impl DeviceKind {
+    /// Values out of range set to the nearest that is in range, or to the default.
+    pub fn normalize(&mut self) {
+        match self {
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
+                t.baudrate = t.baudrate.clamp(50, 4_000_000);
+                t.tx_delay = t.tx_delay.min(255);
+                t.persistence = t.persistence.min(255);
+                t.slot_time = t.slot_time.min(255);
+                t.tx_tail = t.tx_tail.min(255);
+                t.kiss_port = t.kiss_port.min(15);
+            }
+            DeviceKind::Axudp(a) => {
+                for p in [&mut a.remote_port, &mut a.local_port] {
+                    if !(1..=65535).contains(p) {
+                        *p = AXUDP_DEFAULT_PORT;
+                    }
+                }
+                a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
+            }
+            DeviceKind::HostmodeSerial(h) => {
+                h.baudrate = h.baudrate.clamp(50, 4_000_000);
+                for line in h.init.iter_mut().chain(h.deinit.iter_mut()) {
+                    if let Some((i, _)) = line.char_indices().nth(256) {
+                        line.truncate(i);
+                    }
+                }
+            }
+            DeviceKind::Flexnet => {}
+        }
+    }
+}
+
 /// KISS and 6PACK TNC on a serial port.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -964,33 +997,7 @@ impl Config {
             self.display.font_percent = 100;
         }
         for d in &mut self.devices {
-            match &mut d.kind {
-                DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
-                    t.baudrate = t.baudrate.clamp(50, 4_000_000);
-                    t.tx_delay = t.tx_delay.min(255);
-                    t.persistence = t.persistence.min(255);
-                    t.slot_time = t.slot_time.min(255);
-                    t.tx_tail = t.tx_tail.min(255);
-                    t.kiss_port = t.kiss_port.min(15);
-                }
-                DeviceKind::Axudp(a) => {
-                    for p in [&mut a.remote_port, &mut a.local_port] {
-                        if !(1..=65535).contains(p) {
-                            *p = AXUDP_DEFAULT_PORT;
-                        }
-                    }
-                    a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
-                }
-                DeviceKind::HostmodeSerial(h) => {
-                    h.baudrate = h.baudrate.clamp(50, 4_000_000);
-                    for line in h.init.iter_mut().chain(h.deinit.iter_mut()) {
-                        if let Some((i, _)) = line.char_indices().nth(256) {
-                            line.truncate(i);
-                        }
-                    }
-                }
-                DeviceKind::Flexnet => {}
-            }
+            d.kind.normalize();
         }
         self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
         let w = &mut self.windows.main;
@@ -1014,7 +1021,18 @@ impl Config {
         for s in h.stations.iter_mut().chain(h.ui_destinations.iter_mut()) {
             s.call = legacy_ssids(&s.call);
         }
+        // two entries the old program wrote differently (`-$F`, `-15`) are one now: the
+        // newest (first) stays, at its place
+        dedup_keep_first(&mut h.own_callsigns, |s| s.clone());
+        dedup_keep_first(&mut h.stations, |s| s.call.clone());
+        dedup_keep_first(&mut h.ui_destinations, |s| s.call.clone());
     }
+}
+
+/// Removes the entries of `list` whose key an earlier entry has; the order stays.
+fn dedup_keep_first<T, K: Ord>(list: &mut Vec<T>, key: impl Fn(&T) -> K) {
+    let mut seen = std::collections::BTreeSet::new();
+    list.retain(|e| seen.insert(key(e)));
 }
 
 /// The words of `text` with SSIDs as the old program took them (`-$F`, `-+3`, `--0`, `-03`)

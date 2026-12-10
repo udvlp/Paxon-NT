@@ -47,6 +47,7 @@ impl Owner {
     }
 
     /// What `paxon.lock` says; lines it does not know are passed over.
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn parse(text: &str) -> Owner {
         let mut owner = Owner::default();
         for line in text.lines() {
@@ -87,13 +88,15 @@ impl Lock {
     }
 }
 
-/// How long a lock whose owner has ended is tried again before the start goes on without it.
-const STALE_WAIT: Duration = Duration::from_secs(1);
-
-/// The lock of this start. None when a running program holds it. Without a settings folder,
-/// or when the lock file cannot be made, the program starts anyway (`Some(None)`). A lock
-/// file left by a program that has ended is taken over; so is one still held although the
-/// process it names has gone (whoever holds it is no Paxon).
+/// The lock of this start. None when another program holds it. Without a settings folder,
+/// or when the lock file cannot be made or locked at all, the program starts anyway
+/// (`Some(None)`). A lock file left by a program that has ended is no longer locked and is
+/// taken over.
+///
+/// A lock that is held is never taken over, whatever process the file names: the holder may
+/// run on another machine (settings on a network share) or in another PID namespace, where
+/// the process ID says nothing here. The process ID serves only to find the window to bring
+/// to the front ([`activate_running`]).
 pub fn claim(settings: Option<&Path>) -> Option<Option<Lock>> {
     let Some(path) = settings.map(lock_file) else {
         return Some(None);
@@ -104,30 +107,20 @@ pub fn claim(settings: Option<&Path>) -> Option<Option<Lock>> {
     let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(&path) else {
         return Some(None);
     };
-    let started = std::time::Instant::now();
-    loop {
-        match try_lock(&file) {
-            Ok(true) => {
-                let lock = Lock { file };
-                let _ = lock.write(Owner { pid: std::process::id(), window: 0 });
-                return Some(Some(lock));
-            }
-            Ok(false) => {}
-            Err(_) => return Some(None),
+    match try_lock(&file) {
+        Ok(true) => {
+            let lock = Lock { file };
+            let _ = lock.write(Owner { pid: std::process::id(), window: 0 });
+            Some(Some(lock))
         }
-        let owner = read_owner(&path);
-        // a running program, or one that is starting and has not written itself yet
-        if owner.pid == 0 || is_running(owner.pid) {
-            return None;
-        }
-        if started.elapsed() >= STALE_WAIT {
-            return Some(None);
-        }
-        std::thread::sleep(Duration::from_millis(100));
+        Ok(false) => None,
+        Err(_) => Some(None),
     }
 }
 
-/// What the lock file next to `settings` says about the program holding it.
+/// What the lock file next to `settings` says about the program holding it (Windows: the
+/// window to bring to the front; elsewhere the running program is asked on its port).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn read_owner(lock: &Path) -> Owner {
     std::fs::read_to_string(lock).map(|t| Owner::parse(&t)).unwrap_or_default()
 }
@@ -148,25 +141,6 @@ fn try_lock(file: &File) -> std::io::Result<bool> {
         Err(std::fs::TryLockError::WouldBlock) => Ok(false),
         Err(std::fs::TryLockError::Error(e)) => Err(e),
     }
-}
-
-/// Whether the process `pid` is running.
-#[cfg(windows)]
-fn is_running(pid: u32) -> bool {
-    win::is_running(pid)
-}
-
-#[cfg(unix)]
-fn is_running(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else { return false };
-    // SAFETY: signal 0 only checks that the process exists and may be signalled
-    let r = unsafe { libc::kill(pid, 0) };
-    r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-#[cfg(not(any(windows, unix)))]
-fn is_running(_pid: u32) -> bool {
-    true
 }
 
 /// What a second start sends to the first.
@@ -305,9 +279,6 @@ mod win {
             high: u32,
             overlapped: *mut Overlapped,
         ) -> i32;
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
-        fn GetExitCodeProcess(process: isize, code: *mut u32) -> i32;
-        fn CloseHandle(h: isize) -> i32;
     }
 
     #[link(name = "user32")]
@@ -326,9 +297,6 @@ mod win {
     const LOCKFILE_FAIL_IMMEDIATELY: u32 = 1;
     const LOCKFILE_EXCLUSIVE_LOCK: u32 = 2;
     const ERROR_LOCK_VIOLATION: i32 = 33;
-    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-    const ERROR_ACCESS_DENIED: i32 = 5;
-    const STILL_ACTIVE: u32 = 259;
     const GW_OWNER: u32 = 4;
     const SW_RESTORE: i32 = 9;
 
@@ -350,21 +318,6 @@ mod win {
         }
         let e = std::io::Error::last_os_error();
         if e.raw_os_error() == Some(ERROR_LOCK_VIOLATION) { Ok(false) } else { Err(e) }
-    }
-
-    pub fn is_running(pid: u32) -> bool {
-        // SAFETY: plain kernel32 calls; the handle is closed again
-        unsafe {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if h == 0 {
-                // a process of another user that may not be asked runs all the same
-                return std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
-            }
-            let mut code = 0;
-            let ok = GetExitCodeProcess(h, &mut code);
-            CloseHandle(h);
-            ok == 0 || code == STILL_ACTIVE
-        }
     }
 
     fn process_of(h: isize) -> u32 {
@@ -520,10 +473,24 @@ mod tests {
         assert_eq!(Owner::parse("pid x\nsomething else\n"), Owner::default());
     }
 
+    /// A lock that is held stays with its holder even when the process the file names is not
+    /// to be seen here (a program on another machine sharing the settings folder, or in
+    /// another PID namespace): the second start does not run.
     #[test]
-    fn running_processes() {
-        assert!(is_running(std::process::id()));
-        assert!(!is_running(u32::MAX - 1));
+    fn a_held_lock_is_never_taken_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let first = claim(Some(&settings)).expect("first start").expect("a lock");
+        // the holder as a process that does not run here
+        first.write(Owner { pid: u32::MAX - 1, window: 0 }).unwrap();
+        let started = std::time::Instant::now();
+        assert!(claim(Some(&settings)).is_none(), "the second start ends");
+        assert!(started.elapsed() < Duration::from_millis(500), "at once, without waiting");
+        // nor when it names no process at all
+        first.write(Owner::default()).unwrap();
+        assert!(claim(Some(&settings)).is_none());
+        drop(first);
+        assert!(claim(Some(&settings)).expect("not held").is_some());
     }
 
     /// The window named in the lock file counts only as a window of the process named there.

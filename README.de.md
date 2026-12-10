@@ -94,7 +94,8 @@ installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`
 Programm während des Laufs für sich festhält (Fensterpositionen, die Listen der zuletzt
 benutzten Einträge, die über einen Neustart gehaltenen Verbindungen), steht in `state.toml`
 daneben; eine `paxon.toml` einer früheren Version, die diese Werte noch enthält, gibt sie beim
-nächsten Speichern an `state.toml` ab. Kommandozeile:
+nächsten Speichern an `state.toml` ab. Eine andere Einstellungsdatei (`--config test.toml`) hat
+ihre eigene `test.state.toml`. Kommandozeile:
 
 ```
 paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]

@@ -29,6 +29,21 @@ pub enum NameReply {
     Error,
 }
 
+/// Two entries that are one station once their callsigns are normalized (`DB0ABC-$F` of the
+/// old program and `DB0ABC-15`, `-03` and `-3`, `--0` and `-0`): `merged` went into `kept`
+/// ([`Repository::from_entries_merged`]). The callsigns as the entries had them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergedStation {
+    pub kept: String,
+    pub merged: String,
+}
+
+impl std::fmt::Display for MergedStation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} merged into {}", self.merged, self.kept)
+    }
+}
+
 /// Maximum length of a name set by remote command.
 pub const MAX_REMOTE_NAME: usize = 30;
 
@@ -48,16 +63,51 @@ impl Repository {
         Repository::default()
     }
 
-    /// The stations of `entries` (e.g. an import); later duplicates replace earlier ones.
+    /// The stations of `entries` (e.g. an import); entries that are one station are merged
+    /// ([`from_entries_merged`](Self::from_entries_merged)).
     pub fn from_entries(entries: impl IntoIterator<Item = Entry>) -> Repository {
+        Repository::from_entries_merged(entries).0
+    }
+
+    /// The stations of `entries`, by their normalized callsign ([`normalize_call`]), and the
+    /// entries that were merged because they are one station then.
+    ///
+    /// Of two such entries the one whose callsign is written as Paxon NT writes it (stored or
+    /// edited by Paxon NT) is kept over one in the form of the old program (`-$F`, `-03`,
+    /// `--0`); of two alike the later one. The other one fills in what the kept one does not
+    /// have ([`Entry::fill_from`]), so that only a value both have is lost (the entries have
+    /// no date that would tell which one is newer).
+    pub fn from_entries_merged(
+        entries: impl IntoIterator<Item = Entry>,
+    ) -> (Repository, Vec<MergedStation>) {
         let mut repo = Repository::new();
+        let mut merged = Vec::new();
+        // the callsign the entry of each station had, and whether it was normalized
+        let mut written: BTreeMap<String, (String, bool)> = BTreeMap::new();
         for mut e in entries {
-            e.call = normalize_call(&e.call);
-            if !e.call.is_empty() {
-                repo.stations.insert(e.call.clone(), e);
+            let call = normalize_call(&e.call);
+            if call.is_empty() {
+                continue;
+            }
+            let original = std::mem::replace(&mut e.call, call.clone());
+            let canonical = original.trim().to_uppercase() == call;
+            let Some(old) = repo.stations.get_mut(&call) else {
+                repo.stations.insert(call.clone(), e);
+                written.insert(call, (original, canonical));
+                continue;
+            };
+            let (old_call, old_canonical) = written.get(&call).cloned().unwrap_or_default();
+            if canonical >= old_canonical {
+                let previous = std::mem::replace(old, e);
+                old.fill_from(previous);
+                merged.push(MergedStation { kept: original.clone(), merged: old_call });
+                written.insert(call, (original, canonical));
+            } else {
+                old.fill_from(e);
+                merged.push(MergedStation { kept: old_call, merged: original });
             }
         }
-        repo
+        (repo, merged)
     }
 
     /// The number of changes made so far. Every change raises it, as does every call that
@@ -378,6 +428,56 @@ mod tests {
         assert!(r.get_mut("DB0ABC").is_some());
         assert!(r.get_mut("DL1NONE").is_none());
         assert_eq!(r.revision(), 5);
+    }
+
+    /// Entries that are one station once normalized are merged: the one written as Paxon NT
+    /// writes it is kept, the other fills in what it lacks; nothing else is lost.
+    #[test]
+    fn entries_that_become_one_station_are_merged() {
+        use crate::model::{PasswordKey, PasswordKind, PasswordMethod};
+        let raw = |call: &str| Entry { call: call.into(), ..Entry::default() };
+        let key = |my: &str| PasswordKey::new(my, PasswordKind::User, PasswordMethod::Baycom);
+        // from the old program first, then the one of Paxon NT
+        let mut old = raw("DB0ABC-$F");
+        old.name = "Old box".into();
+        old.notes = "only here".into();
+        old.station_type = StationType::Box;
+        old.set_password(key("DL1ABC"), "old");
+        old.set_password(key("DL2ABC"), "second");
+        old.remote_commands = vec![("dir".into(), true), ("sys".into(), false)];
+        let mut new = raw("DB0ABC-15");
+        new.name = "New box".into();
+        new.set_password(key("DL1ABC"), "new");
+        new.remote_commands = vec![("dir".into(), false)];
+        for entries in [vec![old.clone(), new.clone()], vec![new.clone(), old.clone()]] {
+            let (r, merged) = Repository::from_entries_merged(entries);
+            assert_eq!(r.len(), 1);
+            let e = r.get("DB0ABC-15").unwrap();
+            assert_eq!(e.call, "DB0ABC-15");
+            assert_eq!(e.name, "New box", "the value of the canonical entry");
+            assert_eq!(e.notes, "only here", "what it lacks from the other");
+            assert_eq!(e.station_type, StationType::Box);
+            assert_eq!(e.password("DL1ABC", PasswordKind::User, PasswordMethod::Baycom), "new");
+            assert_eq!(e.password("DL2ABC", PasswordKind::User, PasswordMethod::Baycom), "second");
+            assert_eq!(e.remote_commands, [("dir".into(), false), ("sys".into(), false)]);
+            let m = MergedStation { kept: "DB0ABC-15".into(), merged: "DB0ABC-$F".into() };
+            assert_eq!(merged, [m]);
+        }
+        // two forms of the old program: the later one is kept
+        let mut a = raw("DB0Q-03");
+        a.name = "A".into();
+        let mut b = raw("DB0Q--0");
+        b.name = "B".into();
+        let mut c = raw("db0q-0");
+        c.notes = "C".into();
+        let (r, merged) = Repository::from_entries_merged([a, raw("DB0Q-3"), b, c]);
+        assert_eq!(r.get("DB0Q-3").unwrap().name, "A");
+        assert_eq!(
+            (r.get("DB0Q-0").unwrap().name.as_str(), r.get("DB0Q-0").unwrap().notes.as_str()),
+            ("B", "C")
+        );
+        assert_eq!(merged.len(), 2, "{merged:?}");
+        assert_eq!(merged[0].to_string(), "DB0Q-03 merged into DB0Q-3");
     }
 
     #[test]

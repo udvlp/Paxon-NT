@@ -25,7 +25,7 @@ pub use model::{
     SoundSetting, StationType, TextSetting, normalize_call, strip_ssid,
 };
 pub use repo::{
-    AddError, MAX_REMOTE_NAME, NameReply, Repository, compare_calls, find_prefix,
+    AddError, MAX_REMOTE_NAME, MergedStation, NameReply, Repository, compare_calls, find_prefix,
     sanitize_remote_name,
 };
 pub use store::{

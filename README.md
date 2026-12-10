@@ -92,7 +92,8 @@ registry. At the first start on Windows, Paxon NT takes over the settings of an 
 Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. What the program keeps
 for itself while it runs (window positions, the lists of last used entries, the connections
 kept over a restart) is in `state.toml` next to it; a `paxon.toml` of an earlier version that
-still holds these values hands them over to `state.toml` at the next save. Command line:
+still holds these values hands them over to `state.toml` at the next save. Another settings
+file (`--config test.toml`) has its own `test.state.toml`. Command line:
 
 ```
 paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]

@@ -39,8 +39,17 @@ fn random_name() -> String {
     d.iter().map(|b| format!("{b:02X}")).collect()
 }
 
-/// Execute: stores the received file `path` (closed) whose sender named it `target_name`.
-pub fn execute(path: &Path, target_name: &[u8], ctx: &Context, out: &mut Output) {
+/// Execute: stores the received file `path` (closed) whose sender named it `target_name` and
+/// dated it `mtime`. The date is given to the file in the reception folder only; a BinSplit
+/// part that waits for the others in the folder for incomplete files keeps the time it was
+/// received ([`crate::storage::tidy_incomplete`] goes by it).
+pub fn execute(
+    path: &Path,
+    target_name: &[u8],
+    ctx: &Context,
+    mtime: Option<std::time::SystemTime>,
+    out: &mut Output,
+) {
     let mut start = [0u8; 5];
     let is_binsplit =
         File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && &start == b">BS<\n";
@@ -56,6 +65,9 @@ pub fn execute(path: &Path, target_name: &[u8], ctx: &Context, out: &mut Output)
         ctx.reception_dir.join(receive_file_name(target_name, "empfang.bin", &ctx.reception_dir));
     match move_unique(path, &target) {
         Ok(p) => {
+            if let Some(t) = mtime {
+                let _ = File::options().write(true).open(&p).and_then(|f| f.set_modified(t));
+            }
             out.prompt(Notice::FileSaved(p.clone()));
             out.push(Action::Saved(p));
         }

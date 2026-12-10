@@ -89,6 +89,7 @@ impl Loaded {
 /// device of an unknown kind), or one of a newer version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Incomplete {
+    /// The settings file, or its state file when only that could not be read.
     pub file: PathBuf,
     /// What was not read, and why.
     pub warnings: Vec<config::Warning>,
@@ -234,25 +235,52 @@ fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
     if warnings.is_empty() && newer.is_none() {
         return Loaded::new(value, Some(p.to_path_buf()), note);
     }
-    let kept = match newer {
-        Some(_) => None,
+    // A state file that could not be read is no damage of the settings file: the settings are
+    // there, only the run state has its defaults. The state file is set aside as
+    // `<name>.broken` (moved, so that the next save writes a fresh one); one that cannot be
+    // moved or copied (locked, no access) stays as it is, and nothing is saved.
+    let state_name = config::state_file_name(p);
+    let state = config::state_path(p);
+    let state_bad = warnings.iter().any(|w| w.section == state_name);
+    let settings_bad = warnings.iter().any(|w| w.section != state_name);
+    let mut aside = Vec::new();
+    let saved = match newer {
+        Some(_) => false,
         None => {
-            let copy = spare_name(p, "broken");
-            std::fs::copy(p, &copy).is_ok().then_some(copy)
+            let mut ok = true;
+            if settings_bad {
+                let copy = spare_name(p, "broken");
+                ok &= std::fs::copy(p, &copy).is_ok();
+                aside.push(copy);
+            }
+            if state_bad {
+                let moved = spare_name(&state, "broken");
+                ok &= std::fs::rename(&state, &moved)
+                    .or_else(|_| std::fs::copy(&state, &moved).map(|_| ()))
+                    .is_ok();
+                aside.push(moved);
+            }
+            ok
         }
     };
+    let kept = saved.then(|| aside.first().cloned()).flatten();
     let mut list: Vec<String> = warnings.iter().map(|w| w.to_string()).collect();
     if let Some(v) = newer {
         list.insert(0, format!("written by a newer Paxon (format {v}), settings are not saved"));
     }
+    if saved && let [_, state_kept] = &aside[..] {
+        list.push(format!("{} kept as {}", state.display(), state_kept.display()));
+    }
     let log = format!("{}: {}", p.display(), list.join("; "));
+    // the message names the file that could not be read: the state file, if only that
+    let file = if state_bad && !settings_bad { state } else { p.to_path_buf() };
     Loaded {
         config: value,
         file: Some(p.to_path_buf()),
         path: kept.is_some().then(|| p.to_path_buf()),
         note: Some(note.map_or(log.clone(), |n| format!("{n}; {log}"))),
         damaged: None,
-        incomplete: Some(Incomplete { file: p.to_path_buf(), warnings, kept, newer }),
+        incomplete: Some(Incomplete { file, warnings, kept, newer }),
     }
 }
 
@@ -753,6 +781,44 @@ mod tests {
         assert!(message.contains("general.channels"), "{message}");
         assert!(!dir.path().join("paxon.toml.broken").exists());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+    }
+
+    /// A state file that cannot be read (no UTF-8 here; also locked or no access) costs the
+    /// run state only: the settings file is no damaged one and stays where it is, the state
+    /// file is set aside as `.broken` and written afresh by the next save.
+    #[test]
+    fn an_unreadable_state_file_leaves_the_settings_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let mut good = Config::default();
+        good.general.channels = 12;
+        good.windows.main.x = Some(5);
+        good.save(&file).unwrap();
+        let settings = std::fs::read(&file).unwrap();
+        let state = config::state_path(&file);
+        let broken = b"version = 1\n[windows.main]\nx = \"\xe4\"\n";
+        std::fs::write(&state, broken).unwrap();
+        let l = load_config(Some(file.clone()), None);
+        assert!(l.damaged.is_none(), "{:?}", l.damaged);
+        assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
+        assert_eq!(l.config.general.channels, 12);
+        assert_eq!(l.config.windows, config::Windows::default());
+        assert!(!l.channels_unknown());
+        assert_eq!(std::fs::read(&file).unwrap(), settings, "the settings file stays");
+        assert!(!dir.path().join("paxon.toml.damaged").exists());
+        assert!(!dir.path().join("paxon.toml.broken").exists(), "nothing wrong with it");
+        let aside = dir.path().join("state.toml.broken");
+        assert_eq!(std::fs::read(&aside).unwrap(), broken);
+        let i = l.incomplete.clone().expect("reported");
+        assert_eq!((i.file.as_path(), i.kept.as_deref()), (state.as_path(), Some(aside.as_path())));
+        assert_eq!(i.warnings[0].section, "state.toml");
+        let message = l.report().unwrap();
+        assert!(message.contains("state.toml.broken"), "{message}");
+        // saved, both files are read again as they should
+        l.config.save(&file).unwrap();
+        let again = load_config(Some(file.clone()), None);
+        assert!(again.report().is_none());
+        assert_eq!(again.config, l.config);
     }
 
     /// A `version` that names no format: the file is set aside as one that cannot be read,

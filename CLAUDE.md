@@ -75,8 +75,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `services` – remote commands, sounds (feature `services/audio`), PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
 - `config` – `paxon.toml` settings, the run state in `state.toml` next to it (`store.rs`:
-  windows, history, `state`, saved connections; one `Config` in memory) and import of the
-  Delphi registry settings / `.reg` files.
+  windows, history, `state`, saved connections; one `Config` in memory; another settings file
+  `<stem>.toml` has `<stem>.state.toml`, see `state_path`) and import of the Delphi registry
+  settings / `.reg` files.
 - `i18n` – text catalogs.
 
 ### Forms and texts

@@ -745,7 +745,15 @@ pub fn open_station_database(
                 }
                 stationdb::OpenOutcome::New => None,
             };
-            Ok((db, note.or(n), report))
+            let mut note = note.or(n);
+            // entries of one station (old and new form of the SSID) merged: for the log
+            let merged = db.merged_stations();
+            if !merged.is_empty() {
+                let list: Vec<String> = merged.iter().map(|m| m.to_string()).collect();
+                let text = format!("station database: {}", list.join(", "));
+                note = Some(note.map_or(text.clone(), |n| format!("{n}; {text}")));
+            }
+            Ok((db, note, report))
         }
         // no database: the program cannot start
         Err(source) => Err(DatabaseError { dir, source }),

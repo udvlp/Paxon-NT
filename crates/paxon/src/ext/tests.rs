@@ -368,6 +368,24 @@ fn station_database_reports_skipped_stations() {
     assert_eq!(skipped_report(&native, &[]), None);
 }
 
+/// Entries of one station merged on loading are named in the note for the log.
+#[test]
+fn station_database_logs_merged_stations() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    std::fs::write(
+        &native,
+        r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DB0ABC-15"},
+           {"call":"DB0ABC-$F","name":"Box"}]}"#,
+    )
+    .unwrap();
+    let (db, note, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert_eq!((db.len(), db.name("DB0ABC-15")), (1, "Box"));
+    assert_eq!(note.as_deref(), Some("station database: DB0ABC-$F merged into DB0ABC-15"));
+    assert_eq!(report, None);
+}
+
 #[test]
 fn sounds_of_the_settings() {
     let db = db();

@@ -1089,6 +1089,26 @@ ui_destinations = [{ call = "CQ-16", port = "" }]
     assert_eq!(t.value, c);
 }
 
+/// Entries of the lists that are one once their SSIDs are normalized are one entry: the
+/// newest (first) stays at its place.
+#[test]
+fn history_entries_that_become_one_are_one() {
+    let text = r#"
+[history]
+own_callsigns = ["DG1FAZ-2", "DG1FAZ-$F", "DG1FAZ-02", "DG1FAZ-15"]
+stations = [{ call = "DB0ABC-03", port = "1" }, { call = "DB0XYZ", port = "" }, { call = "DB0ABC-3", port = "2" }]
+ui_destinations = [{ call = "CQ--0", port = "" }, { call = "CQ-0", port = "3" }]
+"#;
+    for c in [Config::from_toml(text).unwrap(), Config::from_toml_tolerant(text).unwrap().value] {
+        assert_eq!(c.history.own_callsigns, ["DG1FAZ-2", "DG1FAZ-15"]);
+        let calls: Vec<_> =
+            c.history.stations.iter().map(|s| (s.call.as_str(), s.port.as_str())).collect();
+        assert_eq!(calls, [("DB0ABC-3", "1"), ("DB0XYZ", "")]);
+        assert_eq!(c.history.ui_destinations.len(), 1);
+        assert_eq!(c.history.ui_destinations[0].port, "");
+    }
+}
+
 /// TR-3c: files without the setting receive automatically as before; the choice is kept.
 #[test]
 fn auto_receive_defaults_to_always() {

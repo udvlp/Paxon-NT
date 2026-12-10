@@ -20,16 +20,38 @@ use crate::migrate::CURRENT_VERSION;
 use crate::settings::*;
 use crate::{Error, sync_dir};
 
-/// Name of the file of the run state, next to the settings file.
+/// Name of the file of the run state next to `paxon.toml` ([`crate::FILE_NAME`]).
 pub const STATE_FILE_NAME: &str = "state.toml";
 
 /// The sections of the run state, besides the `saved_connections` of every device.
 pub const STATE_SECTIONS: [&str; 3] = ["windows", "history", "state"];
 
-/// The file of the run state that belongs to the settings file `settings`: `state.toml` in
-/// its folder.
+/// The file of the run state that belongs to the settings file `settings`, in its folder:
+/// `state.toml` for `paxon.toml`, `<stem>.state.toml` for any other `<stem>.toml`, and
+/// `<name>.state.toml` for a file not named `.toml`. So every settings file has a state of
+/// its own: another one in the same folder (`--config test.toml`) does not share it, and a
+/// copy such as `paxon.toml.bak` or `paxon.toml.broken` has none (it is read with the run
+/// state it holds itself, if any) instead of the live one of `paxon.toml`.
 pub fn state_path(settings: &Path) -> PathBuf {
-    settings.with_file_name(STATE_FILE_NAME)
+    let name = settings.file_name().unwrap_or_default();
+    // (where file names do not tell case apart, neither does this)
+    let same = |a: &std::ffi::OsStr, b: &str| {
+        if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b }
+    };
+    if same(name, crate::FILE_NAME) {
+        return settings.with_file_name(STATE_FILE_NAME);
+    }
+    let mut state = match (settings.file_stem(), settings.extension()) {
+        (Some(stem), Some(ext)) if same(ext, "toml") => stem.to_owned(),
+        _ => name.to_owned(),
+    };
+    state.push(".state.toml");
+    settings.with_file_name(state)
+}
+
+/// The name of the state file of `settings` ([`state_path`]), as warnings name it.
+pub fn state_file_name(settings: &Path) -> String {
+    state_path(settings).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
 /// The settings without the run state, in the order of [`Config`].
@@ -63,14 +85,38 @@ struct StateFile<'a> {
     devices: Vec<DeviceState<'a>>,
 }
 
-/// The saved connections of a device, with its type: they are taken only for a device of the
-/// same type at the same place.
+/// The saved connections of a device, with its type and what tells it from the other devices
+/// of that type ([`device_id`]): they are taken only for a device of the same type and id
+/// ([`put_state`]).
 #[derive(Serialize)]
 struct DeviceState<'a> {
     #[serde(rename = "type")]
     kind: String,
+    id: String,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     saved_connections: &'a [SavedConnection],
+}
+
+/// What tells a device from the others of its type, as far as the settings have it: the
+/// serial port (with the port of a multi-port KISS TNC), the other station and both UDP
+/// ports; empty for the FlexNet kernel. Of the values as they are used ([`DeviceKind::normalize`]),
+/// so that a value the program corrects does not make another device of it.
+fn device_id(kind: &DeviceKind) -> String {
+    let mut kind = kind.clone();
+    kind.normalize();
+    match &kind {
+        DeviceKind::Kiss(t) => format!("{}#{}", t.port, t.kiss_port),
+        DeviceKind::Sixpack(t) => t.port.clone(),
+        DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
+        DeviceKind::HostmodeSerial(h) => h.port.clone(),
+        DeviceKind::Flexnet => String::new(),
+    }
+}
+
+/// [`device_id`] of a device of the settings file; None if the device cannot be read.
+fn table_device_id(device: &Table) -> Option<String> {
+    let kind: DeviceKind = Value::Table(device.clone()).try_into().ok()?;
+    Some(device_id(&kind))
 }
 
 /// The `type` of a device as the files name it (`kiss`, `axudp`, ...).
@@ -109,6 +155,7 @@ impl Config {
             .iter()
             .map(|d| DeviceState {
                 kind: type_name(&d.kind),
+                id: device_id(&d.kind),
                 saved_connections: &d.saved_connections,
             })
             .collect();
@@ -131,8 +178,15 @@ impl Config {
 
 /// Puts the run state of a state file (its table, in the current format) into the table of
 /// the settings file, in place of what that has of it: the sections of [`STATE_SECTIONS`] and
-/// the saved connections of each device. A device takes the saved connections of the entry
-/// at its place in the state file only if the types are the same.
+/// the saved connections of each device.
+///
+/// A device takes the saved connections of the entry of the same type and id
+/// ([`device_id`]): the one at its place if that fits, else the first other one no device has
+/// taken. So the connections stay with their device when the two files do not have the same
+/// devices (the program ended after writing the state file, before the settings file, with a
+/// device removed). A state file without ids (written before there were any), or a device
+/// that cannot be read, goes by the place alone: the entry at the device's place, if the
+/// types are the same.
 pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
     for key in STATE_SECTIONS {
         settings.remove(key);
@@ -144,14 +198,27 @@ pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
         Some(Value::Array(list)) => list,
         _ => Vec::new(),
     };
+    let with_ids = saved.iter().any(|e| e.get("id").is_some());
+    let mut taken = vec![false; saved.len()];
     let Some(Value::Array(devices)) = settings.get_mut("devices") else { return };
     for (i, device) in devices.iter_mut().enumerate() {
         let Some(device) = device.as_table_mut() else { continue };
         device.remove("saved_connections");
-        let Some(entry) = saved.get(i).and_then(Value::as_table) else { continue };
-        if entry.get("type") == device.get("type")
-            && let Some(c) = entry.get("saved_connections")
-        {
+        let kind = device.get("type").cloned();
+        let id = if with_ids { table_device_id(device) } else { None };
+        let fits = |j: usize| {
+            let Some(e) = saved.get(j).and_then(Value::as_table) else { return false };
+            !taken[j]
+                && e.get("type") == kind.as_ref()
+                && id.as_deref().is_none_or(|id| e.get("id").and_then(Value::as_str) == Some(id))
+        };
+        let found = match &id {
+            Some(_) => std::iter::once(i).chain(0..saved.len()).find(|&j| fits(j)),
+            None => Some(i).filter(|&j| fits(j)),
+        };
+        let Some(j) = found else { continue };
+        taken[j] = true;
+        if let Some(c) = saved[j].get("saved_connections") {
             device.insert("saved_connections".to_string(), c.clone());
         }
     }
@@ -246,7 +313,7 @@ mod tests {
             // the run state alone changes state.toml alone
             let mut moved = c.clone();
             moved.windows.main.x = Some(17);
-            moved.history.own_callsigns.insert(0, "DL1ABC".into());
+            moved.history.own_callsigns.insert(0, "DL9XYZ".into());
             moved.save(&path).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(), settings);
             assert_ne!(fs::read_to_string(state_path(&path)).unwrap(), state);
@@ -330,6 +397,111 @@ mod tests {
         assert_eq!((l.value.windows.main.x, l.value.windows.main.y), (None, Some(4)));
         assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
         assert_eq!(l.warnings[0].section, "windows.main.x");
+    }
+
+    /// A state file that cannot be read at all (here: no UTF-8; also no access or locked by
+    /// another program) is a warning about the state file for the tolerant reader, which reads
+    /// the settings all the same; it is no error of the settings file.
+    #[test]
+    fn an_unreadable_state_file_is_a_warning_about_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let mut c = Config::default();
+        c.general.channels = 7;
+        c.windows.main.x = Some(3);
+        c.save(&path).unwrap();
+        fs::write(state_path(&path), b"version = 1\n[windows.main]\nx = \"\xe4\"\n").unwrap();
+        let l = Config::load_tolerant(&path).unwrap();
+        assert_eq!(l.value.general.channels, 7);
+        assert_eq!(l.value.windows, Windows::default());
+        assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+        assert_eq!(l.warnings[0].section, STATE_FILE_NAME);
+        assert_eq!(l.newer, None);
+        // the strict reader takes all or nothing
+        assert!(matches!(Config::load(&path), Err(Error::Io(_))));
+        // a folder in place of the file cannot be read either
+        fs::remove_file(state_path(&path)).unwrap();
+        fs::create_dir(state_path(&path)).unwrap();
+        let l = Config::load_tolerant(&path).unwrap();
+        assert_eq!(l.value.general.channels, 7);
+        assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+        assert_eq!(l.warnings[0].section, STATE_FILE_NAME);
+    }
+
+    #[test]
+    fn every_settings_file_has_a_state_file_of_its_own() {
+        let dir = Path::new("cfg");
+        let state = |name: &str| state_path(&dir.join(name));
+        assert_eq!(state("paxon.toml"), dir.join("state.toml"));
+        assert_eq!(state("test.toml"), dir.join("test.state.toml"));
+        assert_eq!(state("paxon.toml.bak"), dir.join("paxon.toml.bak.state.toml"));
+        assert_eq!(state("paxon.toml.1.broken"), dir.join("paxon.toml.1.broken.state.toml"));
+        assert_eq!(state("settings"), dir.join("settings.state.toml"));
+        assert_eq!(state_file_name(&dir.join("test.toml")), "test.state.toml");
+        if cfg!(windows) {
+            assert_eq!(state("Paxon.TOML"), dir.join("state.toml"));
+        }
+
+        // another settings file in the folder of paxon.toml does not share its state, and a
+        // copy of paxon.toml does not read the live state of the original
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join(FILE_NAME);
+        let mut c = Config::default();
+        c.windows.main.x = Some(11);
+        c.save(&main).unwrap();
+        let test = dir.path().join("test.toml");
+        let mut t = Config::default();
+        t.windows.main.x = Some(22);
+        t.save(&test).unwrap();
+        assert!(dir.path().join("test.state.toml").is_file());
+        assert_eq!(Config::load(&main).unwrap().windows.main.x, Some(11));
+        assert_eq!(Config::load(&test).unwrap().windows.main.x, Some(22));
+        let bak = dir.path().join("paxon.toml.bak");
+        fs::copy(&main, &bak).unwrap();
+        let l = Config::load_tolerant(&bak).unwrap();
+        assert_eq!((l.value.windows.main.x, l.warnings), (None, vec![]));
+        // a copy that has the run state inside (written before the state file) keeps it
+        fs::write(&bak, FORMAT_1_WITH_STATE).unwrap();
+        assert_eq!(Config::load(&bak).unwrap().state.last_version, "4.0.4003");
+    }
+
+    /// The saved connections stay with their device when the state file was written for
+    /// other devices than the settings file has: the program ended between writing the state
+    /// file and the settings file, after a device was removed.
+    #[test]
+    fn saved_connections_follow_their_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let axudp = |host: &str| {
+            Device::new(DeviceKind::Axudp(AxudpSettings {
+                host: host.into(),
+                ..Default::default()
+            }))
+        };
+        let connection = |handle| SavedConnection { handle, ..Default::default() };
+        let devices = vec![axudp("a.example"), axudp("b.example"), axudp("c.example")];
+        let mut before = Config { devices, ..Config::default() };
+        before.devices[0].saved_connections.push(connection(1));
+        before.devices[1].saved_connections.push(connection(2));
+        before.save(&path).unwrap();
+        // the first device removed: only the state file is written
+        let mut after = before.clone();
+        after.devices.remove(0);
+        write_if_changed(&state_path(&path), &after.state_toml().unwrap()).unwrap();
+        let c = Config::load(&path).unwrap();
+        assert_eq!(c.devices.len(), 3);
+        assert!(c.devices[0].saved_connections.is_empty(), "not those of b.example");
+        assert_eq!(c.devices[1].saved_connections, [connection(2)]);
+        assert!(c.devices[2].saved_connections.is_empty());
+        // both files written: as saved
+        after.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), after);
+        // two devices alike take the entries in their order
+        let devices = vec![axudp("a.example"), axudp("a.example")];
+        let mut twins = Config { devices, ..Config::default() };
+        twins.devices[1].saved_connections.push(connection(7));
+        twins.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), twins);
     }
 
     /// The format of the state file counts as that of the settings file: a newer one is read as
