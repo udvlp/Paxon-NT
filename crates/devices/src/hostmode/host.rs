@@ -32,6 +32,7 @@ use super::{
 };
 use crate::shutdown::StopFlags;
 use crate::{Detail, DeviceEvent, DeviceStatus, ResyncStep, StreamError};
+use crate::{REOPEN_INTERVAL, is_gone};
 
 /// The byte stream to the TNC.
 pub trait Port: Send {
@@ -69,8 +70,6 @@ impl Default for Timeouts {
     }
 }
 
-/// How long a port that has gone waits before it is opened again.
-pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 /// Writes failing in a row (not timeouts) after which the port counts as gone: three rounds of
 /// a resync.
 const FAILED_WRITES: u32 = 3 * 264;
@@ -80,31 +79,6 @@ enum Halt {
     Stopped,
     /// The port has gone ([`is_gone`]).
     Failed(StreamError),
-}
-
-/// Whether the port has gone for good: the end of the stream, or an error a serial port gives
-/// once its device is no longer there (USB adapter pulled, Bluetooth link lost). Timeouts and
-/// other errors are resynced as in Paxon.
-pub fn is_gone(e: &StreamError) -> bool {
-    use std::io::ErrorKind as K;
-    let io = match e {
-        StreamError::Closed => return true,
-        StreamError::WriteTimeout => return false,
-        StreamError::Write(io) | StreamError::Read(io) => io,
-    };
-    // Windows: access denied, gen failure, bad command, no such device, operation aborted,
-    // device not connected; Unix: EIO, ENXIO, ENODEV
-    const GONE: &[i32] = if cfg!(windows) { &[5, 22, 31, 433, 995, 1167] } else { &[5, 6, 19] };
-    matches!(
-        io.kind(),
-        K::BrokenPipe
-            | K::NotFound
-            | K::PermissionDenied
-            | K::NotConnected
-            | K::ConnectionReset
-            | K::ConnectionAborted
-            | K::UnexpectedEof
-    ) || io.raw_os_error().is_some_and(|c| GONE.contains(&c))
 }
 
 /// How a run of the device on its port ended, and what the next run starts from.

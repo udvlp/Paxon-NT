@@ -48,8 +48,8 @@ pub enum Detail {
     SendingInit,
     /// Hostmode, ready again: the resyncs so far.
     ErrorCount(u32),
-    /// Hostmode: the port has gone (or cannot be opened again, the cause) and is opened again
-    /// shortly.
+    /// A serial device (hostmode, KISS, 6PACK): the port has gone (or cannot be opened again,
+    /// the cause) and is opened again shortly.
     Reopening(Box<Detail>),
     /// FlexNet: a step of the start.
     FlexStart(FlexStart),

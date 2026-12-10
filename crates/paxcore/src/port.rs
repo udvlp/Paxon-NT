@@ -124,6 +124,19 @@ impl PortSink {
         })
     }
 
+    /// The transport has gone (a serial port pulled) and opens itself again: the core ends the
+    /// links of the port as failed, starts its layer 2 afresh and shows this error status;
+    /// connects fail until the transport reports [`DeviceStatus::Ready`] again with
+    /// [`Self::status`]. Reported again while the transport keeps trying, it only updates the
+    /// status.
+    pub fn lost(&self, text: &str) -> bool {
+        self.put(Input::PortLost {
+            port: self.port,
+            generation: self.generation,
+            text: text.to_string(),
+        })
+    }
+
     fn put(&self, input: Input) -> bool {
         self.tx.send(input).is_ok()
     }

@@ -124,13 +124,13 @@ impl Core {
                 }
                 continue;
             }
-            if !self.ports[i].running {
-                continue;
+            if self.ports[i].running {
+                if keep_links {
+                    kept.extend(self.save_links(i));
+                }
+                self.stop_port(i, true, None, keep_links);
             }
-            if keep_links {
-                kept.extend(self.save_links(i));
-            }
-            self.stop_port(i, true, None, keep_links);
+            // also the transport of a port that has gone and waits to open again
             if let Some(t) = self.ports[i].frame().and_then(|f| f.transport.take()) {
                 self.worker.run(FrameLayer::close_job(t));
             }

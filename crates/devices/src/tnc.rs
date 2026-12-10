@@ -17,7 +17,7 @@ use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
 use crate::{
     DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, OpenError,
-    StreamError,
+    REOPEN_INTERVAL, StreamError, is_gone,
 };
 
 pub const DEFAULT_BAUDRATE: u32 = 9600;
@@ -614,32 +614,77 @@ struct Names {
     ready_text: String,
 }
 
+/// A new protocol object for `kind`: each run on a port (also after the port has been opened
+/// again) starts with the state of a fresh one (6PACK: the TNC is detected again).
+pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
+    match kind {
+        TncKind::Kiss => Box::new(Kiss::new(params)),
+        TncKind::Sixpack => Box::new(Sixpack::new(params)),
+    }
+}
+
+/// Waits `pause` before a port that has gone is opened again. What comes meanwhile is dropped:
+/// frames for links that are lost, what the reader of the old port still reported. False if
+/// the device is closed meanwhile.
+fn wait_to_reopen(rx: &Receiver<Command>, flags: &StopFlags, pause: Duration) -> bool {
+    let until = Instant::now() + pause;
+    loop {
+        if flags.stopped() {
+            return false;
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return true;
+        }
+        match rx.recv_timeout(left) {
+            Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return false,
+            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
 impl TncDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
     /// `Opened` and `Ready` (6PACK: `Init` with a note while the TNC does not answer), or
-    /// `Error`.
+    /// `Error`. A port that goes away while the device runs (USB adapter pulled, [`is_gone`])
+    /// is opened again every [`REOPEN_INTERVAL`] (status `Error` with [`Detail::Reopening`]
+    /// meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
+    /// reports `Opened` and `Ready` again.
     pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
+        let open = {
+            let (port, baudrate, rts_cts) = (params.port.clone(), params.baudrate, params.rts_cts);
+            move || {
+                if port.is_empty() {
+                    return Err(OpenError::NoPort);
+                }
+                let rts = if rts_cts { Rts::Handshake } else { Rts::On };
+                open_serial(&port, baudrate, rts)
+            }
+        };
+        Self::open_with(kind, params, events, REOPEN_INTERVAL, open)
+    }
+
+    /// As [`open`](Self::open) with the byte stream that `open` opens, again after it has gone;
+    /// `reopen` is the pause before each new try.
+    pub fn open_with(
+        kind: TncKind,
+        params: TncParams,
+        events: EventSink,
+        reopen: Duration,
+        open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
+    ) -> Self {
         let names = Names {
             radio_name: params.radio_name(kind),
             radio_id: params.radio_id(kind),
             ready_text: params.ready_text(),
         };
-        let protocol: Box<dyn Protocol> = match kind {
-            TncKind::Kiss => Box::new(Kiss::new(&params)),
-            TncKind::Sixpack => Box::new(Sixpack::new(&params)),
-        };
         let init_text = params.port.clone();
-        let open = move || {
-            if params.port.is_empty() {
-                return Err(OpenError::NoPort);
-            }
-            let rts = if params.rts_cts { Rts::Handshake } else { Rts::On };
-            open_serial(&params.port, params.baudrate, rts)
-        };
-        Self::spawn(names, protocol, events, open, init_text)
+        let protocols = move || new_protocol(kind, &params);
+        Self::spawn(names, protocols, events, open, init_text, Some(reopen))
     }
 
-    /// Starts the device thread on another byte stream (tests, TCP-KISS later).
+    /// Starts the device thread on another byte stream (tests, TCP-KISS later). It ends when the
+    /// stream fails.
     pub fn open_link(
         radio_name: String,
         radio_id: String,
@@ -649,28 +694,71 @@ impl TncDevice {
         events: EventSink,
     ) -> Self {
         let names = Names { radio_name, radio_id, ready_text: ready_text.clone() };
-        Self::spawn(names, protocol, events, move || Ok(link), ready_text)
+        let mut protocol = Some(protocol);
+        // without reopening each is taken once
+        let protocols = move || protocol.take().expect("one run");
+        let mut link = Some(link);
+        let open = move || link.take().ok_or(OpenError::NoPort);
+        Self::spawn(names, protocols, events, open, ready_text, None)
     }
 
     fn spawn(
         names: Names,
-        protocol: Box<dyn Protocol>,
+        mut protocols: impl FnMut() -> Box<dyn Protocol> + Send + 'static,
         events: EventSink,
-        open: impl FnOnce() -> Result<Link, OpenError> + Send + 'static,
+        mut open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
         init_text: String,
+        reopen: Option<Duration>,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let reader_tx = tx.clone();
         let name = format!("tnc-{}", names.radio_id);
         TncDevice(Handle::spawn_on(tx, rx, name, move |rx, flags| {
-            if !init_text.is_empty() {
-                events.status(DeviceStatus::Init, Detail::Text(init_text));
-            }
-            match open() {
-                Ok(link) => run(&names, protocol, link, &events, rx, reader_tx, &flags),
+            let init = || {
+                if !init_text.is_empty() {
+                    events.status(DeviceStatus::Init, Detail::Text(init_text.clone()));
+                }
+            };
+            init();
+            let mut link = match open() {
+                Ok(link) => link,
                 Err(e) => {
                     events.status(DeviceStatus::Error, Detail::from(&e));
+                    events.send(DeviceEvent::Closed);
+                    return;
                 }
+            };
+            loop {
+                let failure =
+                    run(&names, protocols(), link, &events, &rx, reader_tx.clone(), &flags);
+                let Some(e) = failure else { break };
+                let pause = match reopen {
+                    Some(pause) if is_gone(&e) => pause,
+                    _ => {
+                        events.status(DeviceStatus::Error, Detail::from(&e));
+                        break;
+                    }
+                };
+                // the port has gone: open it again until it is back or the device is closed
+                let mut cause = Detail::from(&e);
+                let next = loop {
+                    events.status(DeviceStatus::Error, Detail::Reopening(Box::new(cause)));
+                    if !wait_to_reopen(&rx, &flags, pause) {
+                        break None;
+                    }
+                    init();
+                    match open() {
+                        Ok(link) => break Some(link),
+                        Err(e) => {
+                            events.send(DeviceEvent::Debug(format!(
+                                "Schnittstelle nicht geöffnet: {e}"
+                            )));
+                            cause = Detail::from(&e);
+                        }
+                    }
+                };
+                let Some(next) = next else { break };
+                link = next;
             }
             events.send(DeviceEvent::Closed);
         }))
@@ -704,16 +792,18 @@ impl Drop for TncDevice {
     }
 }
 
-/// The device thread once the link is open.
+/// The device thread once the link is open. Returns the failure of the port that ended it;
+/// None when the device was closed (a write given up while closing is no failure of the
+/// port).
 fn run(
     names: &Names,
     mut protocol: Box<dyn Protocol>,
     link: Link,
     events: &EventSink,
-    rx: Receiver<Command>,
+    rx: &Receiver<Command>,
     reader_tx: Sender<Command>,
     flags: &StopFlags,
-) {
+) -> Option<StreamError> {
     let Link { reader, mut writer } = link;
     let stop = Arc::new(AtomicBool::new(false));
     let reader = {
@@ -724,16 +814,11 @@ fn run(
             .expect("spawn TNC reader")
     };
 
-    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, &rx, flags);
+    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, rx, flags);
 
     stop.store(true, Ordering::Relaxed);
     let _ = reader.join();
-    // a write given up while closing is no failure of the port
-    if let Some(f) = failure
-        && !flags.stopped()
-    {
-        events.status(DeviceStatus::Error, Detail::from(&f));
-    }
+    failure.filter(|_| !flags.stopped())
 }
 
 /// Hands what a protocol step produced on. Err: the port has failed.
@@ -1064,18 +1149,20 @@ mod tests {
         assert!(device.send(vec![frame()]));
         assert_eq!(read(&mut server, wire.len()), wire);
 
-        // the other end goes away: the device fails and ends
+        // the other end goes away: the device waits to open the pipe again
         drop(server);
-        let mut failed = false;
         loop {
             match next() {
-                DeviceEvent::Status { status: DeviceStatus::Error, .. } => failed = true,
-                DeviceEvent::Closed => break,
+                DeviceEvent::Status { status: DeviceStatus::Error, detail } => {
+                    assert!(matches!(detail, Detail::Reopening(_)), "{detail:?}");
+                    break;
+                }
+                DeviceEvent::Closed => panic!("closed"),
                 _ => {}
             }
         }
-        assert!(failed);
         device.close();
+        while next() != DeviceEvent::Closed {}
     }
 
     /// Measurement for DEV-3 of the review, not a check: how long a write to a real serial
@@ -1434,5 +1521,227 @@ mod tests {
         wire.extend(sixpack::encode(p.tx_delay, &frame()));
         wire.push(sixpack::LED_IDLE);
         assert_eq!(written(&mut t, wire.len()), wire);
+    }
+
+    /// A serial port that can go away (USB adapter pulled) and come back; counts its opens.
+    #[derive(Default)]
+    struct Serial {
+        gone: bool,
+        opened: u32,
+        /// What the device wrote.
+        written: Vec<u8>,
+        /// What the TNC sends.
+        to_host: std::collections::VecDeque<u8>,
+        /// A read fails with this once (an error that is no sign of a port gone).
+        read_error: Option<String>,
+    }
+
+    /// One end of an open [`Serial`]; dead once the port has gone, also after it is back (the
+    /// handle of a port pulled stays invalid).
+    struct SerialEnd(Arc<std::sync::Mutex<Serial>>, u32);
+
+    impl Read for SerialEnd {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            {
+                let mut s = self.0.lock().unwrap();
+                if s.gone || s.opened != self.1 {
+                    return Err(ErrorKind::BrokenPipe.into());
+                }
+                if let Some(e) = s.read_error.take() {
+                    return Err(io::Error::other(e));
+                }
+                if !s.to_host.is_empty() {
+                    let n = buf.len().min(s.to_host.len());
+                    for (b, v) in buf.iter_mut().zip(s.to_host.drain(..n)) {
+                        *b = v;
+                    }
+                    return Ok(n);
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+            Err(ErrorKind::TimedOut.into())
+        }
+    }
+
+    impl Write for SerialEnd {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let mut s = self.0.lock().unwrap();
+            if s.gone || s.opened != self.1 {
+                return Err(ErrorKind::BrokenPipe.into());
+            }
+            s.written.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Reopening {
+        serial: Arc<std::sync::Mutex<Serial>>,
+        events: Receiver<DeviceMessage>,
+        device: TncDevice,
+        /// Everything the device reported so far.
+        seen: Vec<DeviceEvent>,
+    }
+
+    impl Reopening {
+        /// A device on a [`Serial`] that opens it again `pause` after it has gone.
+        fn start(kind: TncKind, p: &TncParams, pause: Duration) -> Reopening {
+            let serial = Arc::new(std::sync::Mutex::new(Serial::default()));
+            let open = {
+                let serial = Arc::clone(&serial);
+                move || {
+                    let mut s = serial.lock().unwrap();
+                    if s.gone {
+                        let source = ErrorKind::NotFound.into();
+                        return Err(OpenError::File { port: "COM9".into(), source });
+                    }
+                    s.opened += 1;
+                    let end = || SerialEnd(Arc::clone(&serial), s.opened);
+                    Ok(Link { reader: Box::new(end()), writer: Box::new(end()) })
+                }
+            };
+            let (tx, events) = mpsc::channel();
+            let device = TncDevice::open_with(kind, p.clone(), EventSink::new(5, tx), pause, open);
+            Reopening { serial, events, device, seen: Vec::new() }
+        }
+
+        fn serial(&self) -> std::sync::MutexGuard<'_, Serial> {
+            self.serial.lock().unwrap()
+        }
+
+        fn wait<T>(&mut self, what: &str, f: impl Fn(&DeviceEvent) -> Option<T>) -> T {
+            loop {
+                let e = self.events.recv_timeout(Duration::from_secs(5)).expect(what).event;
+                let r = f(&e);
+                self.seen.push(e);
+                if let Some(r) = r {
+                    return r;
+                }
+            }
+        }
+
+        fn status(&mut self, status: DeviceStatus) -> Detail {
+            self.wait("status", |e| match e {
+                DeviceEvent::Status { status: s, detail } if *s == status => Some(detail.clone()),
+                _ => None,
+            })
+        }
+
+        /// Waits until the device has written `n` bytes since the last call and takes them.
+        fn written(&self, n: usize) -> Vec<u8> {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while self.serial().written.len() < n && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            std::mem::take(&mut self.serial().written)
+        }
+
+        fn closed(&mut self) {
+            self.wait("Closed", |e| (*e == DeviceEvent::Closed).then_some(()));
+        }
+    }
+
+    fn reopen_failed(d: &Detail) -> bool {
+        matches!(d, Detail::Reopening(c) if matches!(**c, Detail::OpenFailed { .. }))
+    }
+
+    fn com9() -> TncParams {
+        TncParams { port: "COM9".into(), ..Default::default() }
+    }
+
+    /// The serial port of a KISS TNC goes away (USB adapter pulled): the device says so, tries
+    /// to open it again and again, and once it is back sends the KISS parameters again and
+    /// carries frames as before.
+    #[test]
+    fn kiss_port_gone_is_reopened() {
+        let p = TncParams { tx_delay: 40, ..com9() };
+        let mut t = Reopening::start(TncKind::Kiss, &p, Duration::from_millis(50));
+        t.status(DeviceStatus::Ready);
+        let init = kiss::init_sequence(&p);
+        assert_eq!(t.written(init.len()), init);
+
+        t.serial().gone = true;
+        let begun = Instant::now();
+        // the reader notices it: nothing was being written
+        let pipe = io::Error::from(ErrorKind::BrokenPipe).to_string();
+        let gone = Detail::Reopening(Box::new(Detail::Stream(crate::StreamFault::Read(pipe))));
+        assert_eq!(t.status(DeviceStatus::Error), gone);
+        assert!(begun.elapsed() < Duration::from_secs(1));
+        // frames meanwhile are dropped
+        assert!(t.device.send(vec![frame()]));
+        // it tries again, and again
+        for _ in 0..2 {
+            let d = t.status(DeviceStatus::Error);
+            assert!(reopen_failed(&d), "{d:?}");
+        }
+        assert_eq!(t.serial().opened, 1);
+
+        // back: the device starts afresh
+        t.serial().gone = false;
+        t.wait("Opened", |e| matches!(e, DeviceEvent::Opened { .. }).then_some(()));
+        assert_eq!(t.status(DeviceStatus::Ready), Detail::Text("COM9, 9600".into()));
+        assert_eq!(t.serial().opened, 2);
+        assert_eq!(t.written(init.len()), init);
+        assert!(t.device.send(vec![frame()]));
+        let wire = kiss::encode(0, 0, &frame());
+        assert_eq!(t.written(wire.len()), wire);
+        t.serial().to_host.extend(&wire);
+        t.wait("Frame", |e| (*e == DeviceEvent::Frame(frame())).then_some(()));
+        assert!(!t.seen.contains(&DeviceEvent::Closed));
+
+        t.device.close();
+        t.closed();
+    }
+
+    /// The 6PACK TNC is looked for again after its port has come back.
+    #[test]
+    fn sixpack_port_gone_is_reopened() {
+        let mut t = Reopening::start(TncKind::Sixpack, &com9(), Duration::from_millis(50));
+        for run in 1..=2 {
+            assert_eq!(t.written(1), [sixpack::RESYNC], "run {run}");
+            t.serial().to_host.push_back(sixpack::FOUND_TNC);
+            t.status(DeviceStatus::Ready);
+            assert_eq!(t.serial().opened, run);
+            if run == 1 {
+                t.serial().gone = true;
+                let d = t.status(DeviceStatus::Error);
+                assert!(matches!(d, Detail::Reopening(_)), "{d:?}");
+                let d = t.status(DeviceStatus::Error);
+                assert!(reopen_failed(&d), "{d:?}");
+                t.serial().written.clear();
+                t.serial().gone = false;
+            }
+        }
+        t.device.close();
+        t.closed();
+    }
+
+    /// A close while the device waits to open the port again ends it at once.
+    #[test]
+    fn close_while_reopening() {
+        let mut t = Reopening::start(TncKind::Kiss, &com9(), Duration::from_secs(30));
+        t.status(DeviceStatus::Ready);
+        t.serial().gone = true;
+        let d = t.status(DeviceStatus::Error);
+        assert!(matches!(d, Detail::Reopening(_)), "{d:?}");
+        let begun = Instant::now();
+        t.device.close();
+        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
+        t.closed();
+        assert_eq!(t.serial().opened, 1);
+    }
+
+    /// An error that is no sign of the port gone ends the device as before.
+    #[test]
+    fn other_failure_is_not_reopened() {
+        let mut t = Reopening::start(TncKind::Kiss, &com9(), Duration::from_millis(50));
+        t.status(DeviceStatus::Ready);
+        t.serial().read_error = Some("parity".into());
+        let d = t.status(DeviceStatus::Error);
+        assert!(matches!(d, Detail::Stream(crate::StreamFault::Read(_))), "{d:?}");
+        t.closed();
+        assert_eq!(t.serial().opened, 1);
     }
 }
