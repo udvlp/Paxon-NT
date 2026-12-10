@@ -638,3 +638,103 @@ fn saved_and_loaded() {
     assert!(!d.load(b"other"));
     assert_eq!(d.line(1), "dre");
 }
+
+/// The text of one line painted cell by cell, as `paint_line` did before it drew runs.
+fn paint_line_by_cells(
+    b: &mut Bitmap,
+    view: &View,
+    j: i32,
+    buf: &Buffer,
+    y_line: usize,
+    face: &Face,
+) {
+    let (cw, ch) = (view.cw, view.ch);
+    let y = j * ch + face.leading().0;
+    for (k, &(c, colour)) in buf.lines[y_line].iter().enumerate() {
+        let x = GUTTER + k as i32 * cw;
+        let fg = if buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32)) {
+            b.fill_rect(Rect::new(x, j * ch, cw, ch), color::HIGHLIGHT);
+            color::HIGHLIGHT_TEXT
+        } else {
+            buf.palette[colour as usize & 15]
+        };
+        face.draw(b, x, y, c.encode_utf8(&mut [0u8; 4]), fg);
+    }
+}
+
+/// Lines in runs of one colour and the selection as one rectangle per line paint the same
+/// pixels as cell by cell: for the console fonts at both drawing scales, an outline font of
+/// fixed and one of varying width (cell by cell there), colours changing within lines,
+/// selections of parts of a line and across lines, characters the font lacks.
+#[test]
+fn lines_in_runs_paint_as_cell_by_cell() {
+    let Some(fonts) = fonts() else { return };
+    let mut buf = Buffer::new(60, 12);
+    let texts = [
+        "Plain text in one colour",
+        "DB0XYZ> ÄÖÜ äöü ß €‰ «»",
+        "box ─│┌┐ wide 中文 emoji 😀 tab\tbell\u{7} nul\u{0} del\u{7f}",
+        "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123",
+        "    leading blanks and trailing ones    ",
+    ];
+    for (i, t) in texts.iter().cycle().take(14).enumerate() {
+        // a colour change every few characters, some next to each other the same
+        for (n, chunk) in t.chars().collect::<Vec<_>>().chunks(3 + i % 4).enumerate() {
+            buf.text_color = ((i * 5 + n * (1 + i % 3)) % 16) as u8;
+            buf.write(&chunk.iter().collect::<String>());
+        }
+        buf.write("\r\n");
+    }
+    buf.write("x");
+    let selections = [
+        None,
+        Some((2, 3, 9, 3)),
+        Some((0, 1, 60, 1)),
+        Some((5, 2, 7, 6)),
+        Some((40, 0, 3, 11)),
+        Some((10, 4, 11, 4)),
+    ];
+    let faces = [("Paxon", -12), ("Paxon", -15), ("Paxon Small", -9), ("Courier New", -13)];
+    let faces = faces.iter().chain([("Tahoma", -11), ("Fixedsys", -12)].iter());
+    let mut runs = 0;
+    for &(name, height) in faces {
+        for scale in [1, 2] {
+            let face = fonts.at(scale).face(name, height, false);
+            let r = Rect::new(0, 0, 520, 200);
+            let view = View::new(r, &face);
+            for sel in selections {
+                match sel {
+                    Some((x0, y0, x1, y1)) => buf.select(x0, y0, x1, y1),
+                    None => {
+                        buf.unselect();
+                    }
+                }
+                for y_line in 0..buf.rows {
+                    let line = &buf.lines[y_line];
+                    if line.iter().all(|&(c, _)| face.fits_cell(c, view.cw, scale)) {
+                        runs += 1;
+                    }
+                    let j = (y_line % 3) as i32;
+                    let new = render(r, scale, |b| {
+                        paint_line(b, &view, j, &buf, (y_line, line), &face);
+                    });
+                    let old = render(r, scale, |b| {
+                        paint_line_by_cells(b, &view, j, &buf, y_line, &face);
+                    });
+                    assert!(
+                        new.pixels() == old.pixels(),
+                        "{name} {height} at {scale}: line {y_line}, selection {sel:?}"
+                    );
+                }
+            }
+        }
+    }
+    // the console fonts take the runs, at both scales
+    assert!(runs > 0);
+    for scale in [1, 2] {
+        let face = fonts.at(scale).face("Paxon", -12, false);
+        let cw = View::new(Rect::new(0, 0, 100, 100), &face).cw;
+        let mut chars = texts[..2].iter().flat_map(|t| t.chars());
+        assert!(chars.all(|c| face.fits_cell(c, cw, scale)), "{scale}");
+    }
+}

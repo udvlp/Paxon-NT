@@ -7,6 +7,7 @@
 //! the menus (a modal menu loop). Positions are logical pixels in the form's client
 //! area.
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::bitmap::{Bitmap, Rect};
@@ -28,41 +29,73 @@ pub fn menu_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
 }
 
 /// A toolbar of a dock.
+///
+/// Its geometry is fixed when it is made: `rect`, `items`, `toolbar` and `face` are private
+/// and only `place` sets the rectangle (which drops the layout), so the layout computed on
+/// first use always belongs to them.
 pub struct Bar<'a> {
-    pub toolbar: &'a Toolbar,
+    toolbar: &'a Toolbar,
     /// The bar's row (one dock row high).
-    pub rect: Rect,
+    rect: Rect,
     pub menu_bar: bool,
     /// Its visible items.
-    pub items: Vec<Item>,
+    items: Vec<Item>,
     /// The index in `toolbar.items` of each item.
     children: Vec<usize>,
     /// Its image list and caption placement, for the items of its submenus.
     view: toolbar::View,
+    /// The font its items are measured with.
+    face: Face,
+    /// `toolbar::bar_layout` of `rect`, `items` and `face`, computed on first use.
+    layout: std::cell::OnceCell<toolbar::BarLayout>,
 }
 
-impl Bar<'_> {
+impl<'a> Bar<'a> {
     pub fn name(&self) -> &str {
         &self.toolbar.name
     }
 
-    pub fn item_rects(&self, face: &Face) -> Vec<Rect> {
-        self.layout(face).rects
+    /// The toolbar object it shows.
+    pub fn toolbar(&self) -> &'a Toolbar {
+        self.toolbar
+    }
+
+    /// The bar's row (one dock row high).
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    /// Its visible items.
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Moves it to `r`; its layout follows.
+    fn place(&mut self, r: Rect) {
+        self.rect = r;
+        self.layout = std::cell::OnceCell::new();
+    }
+
+    pub fn item_rects(&self) -> &[Rect] {
+        &self.layout().rects
     }
 
     /// Its items wrapped or cut off for the chevron.
-    pub fn layout(&self, face: &Face) -> toolbar::BarLayout {
-        toolbar::bar_layout(self.rect, &self.items, face, self.toolbar.shrink)
+    pub fn layout(&self) -> &toolbar::BarLayout {
+        self.layout.get_or_init(|| {
+            toolbar::bar_layout(self.rect, &self.items, &self.face, self.toolbar.shrink)
+        })
     }
 
     /// The item at (`x`, `y`); separators and the chevron do not count.
-    pub fn item_at(&self, face: &Face, x: i32, y: i32) -> Option<usize> {
-        toolbar::item_at(self.rect, &self.items, face, self.toolbar.shrink, x, y)
+    pub fn item_at(&self, x: i32, y: i32) -> Option<usize> {
+        let i = self.item_rects().iter().position(|b| b.contains(x, y))?;
+        (self.items[i] != Item::Separator).then_some(i)
     }
 
     /// Whether (`x`, `y`) is on its chevron.
-    pub fn chevron_at(&self, face: &Face, x: i32, y: i32) -> bool {
-        self.layout(face).chevron.contains(x, y)
+    pub fn chevron_at(&self, x: i32, y: i32) -> bool {
+        self.layout().chevron.contains(x, y)
     }
 
     /// The `i`-th visible item.
@@ -84,14 +117,23 @@ pub fn dock_bars<'a>(dock: &'a Control, face: &Face, assets: &Assets) -> Vec<Bar
             let items: Vec<Item> =
                 children.iter().map(|&i| toolbar::item_in(&tb.items[i], &view)).collect();
             let menu_bar = tb.menu_bar;
-            Bar { toolbar: tb, rect: Rect::default(), menu_bar, items, children, view }
+            Bar {
+                toolbar: tb,
+                rect: Rect::default(),
+                menu_bar,
+                items,
+                children,
+                view,
+                face: face.clone(),
+                layout: std::cell::OnceCell::new(),
+            }
         })
         .collect();
     let refs: Vec<(&Toolbar, &[Item])> =
         bars.iter().map(|b| (b.toolbar, b.items.as_slice())).collect();
     let (rects, _) = toolbar::dock_layout(dock.rect.w, &refs, face);
     for (b, r) in bars.iter_mut().zip(rects) {
-        b.rect = r;
+        b.place(r);
     }
     bars
 }
@@ -121,7 +163,7 @@ impl<'a> Menus<'a> {
         ) {
             if matches!(c.kind, crate::widget::Kind::Dock(_)) {
                 out.extend(dock_bars(c, face, assets).into_iter().map(|mut b| {
-                    b.rect = b.rect.offset(x + c.rect.x, y + c.rect.y);
+                    b.place(b.rect.offset(x + c.rect.x, y + c.rect.y));
                     b
                 }));
             }
@@ -161,7 +203,7 @@ impl<'a> Menus<'a> {
     /// The bar at (`x`, `y`) and its item there.
     fn hit(&self, x: i32, y: i32) -> Option<(&Bar<'a>, Option<usize>)> {
         let bar = self.bars.iter().find(|b| b.rect.contains(x, y))?;
-        Some((bar, bar.item_at(&self.face, x, y)))
+        Some((bar, bar.item_at(x, y)))
     }
 
     /// The menu bar, if it has items.
@@ -278,12 +320,24 @@ fn next_index(n: usize, from: isize, step: isize, ok: impl Fn(usize) -> bool) ->
 }
 
 /// What a menu loop shows.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 enum Source {
     /// The menus of a bar, by name.
     Bar(String),
-    /// A context menu (of the form, or one built at run time).
-    Popup(Box<PopupMenu>),
+    /// A context menu (of the form, or one built at run time). Shared and never changed while
+    /// the loop runs, so the copy a handler compares against costs no deep clone.
+    Popup(Rc<PopupMenu>),
+}
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Source::Bar(a), Source::Bar(b)) => a == b,
+            // the same menu object needs no item-by-item comparison
+            (Source::Popup(a), Source::Popup(b)) => Rc::ptr_eq(a, b) || a == b,
+            _ => false,
+        }
+    }
 }
 
 /// The modal menu loop of one bar or context menu.
@@ -346,7 +400,7 @@ impl<'m> Ctx<'m, '_> {
     /// The entries of the chevron's menu: the bar's items that do not fit.
     fn chevron_entries(&self) -> (Vec<usize>, Vec<Item>) {
         let Some(bar) = self.bar else { return Default::default() };
-        let hidden = bar.layout(self.face).hidden.iter().map(|&i| bar.children[i]).collect();
+        let hidden = bar.layout().hidden.iter().map(|&i| bar.children[i]).collect();
         entries_of(self.root, hidden, &self.view)
     }
 }
@@ -469,7 +523,7 @@ impl Loop {
         self.open = None;
         self.selected = None;
         let Some(bar) = c.bar else { return };
-        let anchor = bar.layout(c.face).chevron;
+        let anchor = bar.layout().chevron;
         if anchor.is_empty() || c.chevron_entries().0.is_empty() {
             return;
         }
@@ -513,7 +567,7 @@ impl Loop {
         let (Some(item), Some(obj)) = (bar.items.get(e), bar.item_obj(e)) else { return };
         // an item behind the chevron (reached by its access key) has no place on the bar: the
         // chevron's menu opens, and from its entry the item's menu
-        if bar.layout(c.face).hidden.contains(&e) {
+        if bar.layout().hidden.contains(&e) {
             self.open_chevron(c);
             let entry = c.chevron_entries().0.iter().position(|&i| i == bar.children[e]);
             if let Some(k) = entry.filter(|_| !self.popups.is_empty()) {
@@ -528,7 +582,7 @@ impl Loop {
         {
             self.open = Some(e);
             self.selected = None;
-            let anchor = bar.item_rects(c.face)[e];
+            let anchor = bar.item_rects()[e];
             self.add_popup(c, None, vec![bar.children[e]], anchor);
             if by_keyboard {
                 self.select_step(c, 0, -1, 1);
@@ -617,7 +671,7 @@ impl Loop {
 
     fn bar_hit(&self, c: &Ctx, x: i32, y: i32) -> Option<Option<usize>> {
         let bar = c.bar?;
-        bar.rect.contains(x, y).then(|| bar.item_at(c.face, x, y))
+        bar.rect.contains(x, y).then(|| bar.item_at(x, y))
     }
 
     /// Whether bar item `e` opens a menu.
@@ -690,7 +744,7 @@ impl Loop {
     fn switch_bar(&mut self, c: &Ctx, step: isize) {
         let Some(bar) = c.bar else { return };
         let items = &bar.items;
-        let hidden = bar.layout(c.face).hidden;
+        let hidden = &bar.layout().hidden;
         let next = |from: Option<usize>| {
             next_index(items.len(), from.map_or(-1, |i| i as isize), step, |i| {
                 items[i] != Item::Separator && !hidden.contains(&i)
@@ -859,6 +913,11 @@ fn bar_shortcut(items: &[MenuItem], code: Shortcut) -> Option<String> {
 }
 
 /// Menu and toolbar state of a form.
+///
+/// The handlers report a repaint when the state differs from a copy taken before: exactly
+/// when something changed, also where a field is set to the value it had. The copy is cheap
+/// (names, popup positions; a context menu is shared through its `Rc` and compared by
+/// pointer first).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MenuState {
     /// Bar and item under the mouse, outside menu mode.
@@ -971,7 +1030,7 @@ impl MenuState {
         self.hot = None;
         self.pressed = None;
         let start = if keyboard { (i32::MIN, i32::MIN) } else { (x, y) };
-        self.lp = Some(Loop::new(Source::Popup(Box::new(menu)), keyboard, start.0, start.1));
+        self.lp = Some(Loop::new(Source::Popup(Rc::new(menu)), keyboard, start.0, start.1));
         self.with_loop(m, |lp, c| lp.add_popup(c, None, Vec::new(), Rect::new(x, y, 0, 0)));
         self.is_active()
     }
@@ -1001,7 +1060,7 @@ impl MenuState {
             Some((b.name().to_string(), e))
         });
         let Some((bar, e)) = found else { return false };
-        let r = m.bar(&bar).unwrap().item_rects(&m.face)[e];
+        let r = m.bar(&bar).unwrap().item_rects()[e];
         self.start(m, &bar, false, (r.x, r.y), |lp, c| lp.open_bar_item(c, Some(e), false));
         self.lp.as_ref().is_some_and(|lp| !lp.popups.is_empty())
     }
@@ -1015,14 +1074,14 @@ impl MenuState {
         let handled;
         if let Some((bar, _)) = &self.pressed {
             // the bar has the mouse captured
-            let item = m.bar(bar).and_then(|b| b.item_at(&m.face, x, y));
+            let item = m.bar(bar).and_then(|b| b.item_at(x, y));
             self.hot = item.map(|i| (bar.clone(), i));
             handled = true;
         } else {
             let hit = m.hit(x, y);
             handled = hit.is_some();
             self.hot_chevron =
-                hit.filter(|(b, _)| b.chevron_at(&m.face, x, y)).map(|(b, _)| b.name().to_string());
+                hit.filter(|(b, _)| b.chevron_at(x, y)).map(|(b, _)| b.name().to_string());
             self.hot = hit.and_then(|(b, i)| Some((b.name().to_string(), i?)));
         }
         self.outcome(&before, handled, Vec::new())
@@ -1045,7 +1104,7 @@ impl MenuState {
         let Some((bar, e)) = m.hit(x, y) else { return Outcome::default() };
         let mut events = Vec::new();
         // the chevron opens the menu of the items that do not fit
-        if button == MouseButton::Left && bar.chevron_at(&m.face, x, y) {
+        if button == MouseButton::Left && bar.chevron_at(x, y) {
             let name = bar.name().to_string();
             events = self.start(m, &name, false, (x, y), |lp, c| lp.open_chevron(c));
             return self.outcome(&before, true, events);
@@ -1080,7 +1139,7 @@ impl MenuState {
         };
         let mut events = Vec::new();
         if let Some(b) = m.bar(&bar)
-            && b.item_at(&m.face, x, y) == Some(e)
+            && b.item_at(x, y) == Some(e)
             && let Some(Item::Button { name, enabled: true, .. }) = b.items.get(e)
         {
             events.push(Event::Click(name.clone()));

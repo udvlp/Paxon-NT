@@ -679,7 +679,10 @@ impl Control {
     ) -> Bitmap {
         let fonts = fonts.into();
         let mut bmp = self.render(fonts);
-        menus.paint_popups(&crate::menu::Menus::new(self, fonts), &mut bmp);
+        // the bars are collected only while popups can be open
+        if menus.is_active() {
+            menus.paint_popups(&crate::menu::Menus::new(self, fonts), &mut bmp);
+        }
         let face = crate::hint::hint_face(fonts);
         for h in hint.visible() {
             crate::hint::paint(&mut bmp, h, &face);

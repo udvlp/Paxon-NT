@@ -579,24 +579,22 @@ pub fn target_at(root: &Control, menus: &Menus, x: i32, y: i32) -> Option<Target
     let key = |n: usize| format!("{:?}", &path[..n]);
     let (last, _, _, last_show) = *chain.last()?;
     // a toolbar of a dock under the mouse: it is a control of its own
-    if let Some(bar) = menus
-        .bars
-        .iter()
-        .find(|b| last.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && b.rect.contains(x, y))
-        && bar.toolbar.show_hint.unwrap_or(last_show)
+    if let Some(bar) = menus.bars.iter().find(|b| {
+        last.bars().iter().any(|t| std::ptr::eq(t, b.toolbar())) && b.rect().contains(x, y)
+    }) && bar.toolbar().show_hint.unwrap_or(last_show)
     {
         let key = format!("{}/{}", key(path.len()), bar.name());
-        let element = bar.item_at(&menus.face, x, y);
+        let element = bar.item_at(x, y);
         let hint = element.and_then(|i| {
             let item = bar.item_obj(i)?;
-            let rect = bar.item_rects(&menus.face)[i];
+            let rect = bar.item_rects()[i];
             Some(item.hint.as_str())
                 .filter(|h| !h.is_empty())
                 .map(|h| (short_hint(h).to_string(), rect))
         });
         return Some(match hint {
             Some((text, rect)) => Target::new(key, text, rect),
-            None => Target::new(key, String::new(), bar.rect),
+            None => Target::new(key, String::new(), bar.rect()),
         });
     }
     let n = chain.iter().rposition(|&(_, _, _, s)| s)?;
@@ -627,9 +625,9 @@ pub fn drop_target_at(root: &Control, menus: &Menus, x: i32, y: i32) -> Option<S
     if let Some(bar) = menus
         .bars
         .iter()
-        .find(|b| c.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && b.rect.contains(x, y))
+        .find(|b| c.bars().iter().any(|t| std::ptr::eq(t, b.toolbar())) && b.rect().contains(x, y))
     {
-        let element = bar.item_at(&menus.face, x, y).and_then(|i| bar.item_obj(i));
+        let element = bar.item_at(x, y).and_then(|i| bar.item_obj(i));
         return Some(element.map_or_else(|| bar.name().to_string(), |o| o.name.clone()));
     }
     Some(c.name.clone())
@@ -1275,17 +1273,17 @@ mod tests {
         let form = bars(&fonts);
         let menus = Menus::new(&form, &fonts);
         let bar = menus.bar("toolbar").unwrap();
-        let rects = bar.item_rects(&menus.face);
+        let rects = bar.item_rects();
         let at = |r: Rect| target_at(&form, &menus, r.x + 2, r.y + 2);
         // the menu bar does not show hints
-        let m = menus.bar("menu_bar").unwrap().item_rects(&menus.face)[0];
+        let m = menus.bar("menu_bar").unwrap().item_rects()[0];
         assert_eq!(at(m), None);
         // an element with a hint: its short part, the element as cursor rect
         let b1 = at(rects[0]).unwrap();
         assert_eq!((b1.text.as_str(), b1.rect), ("Verbinden (Alt+V)", rects[0]));
         // without a hint: refused, the same control
         let b2 = at(rects[2]).unwrap();
-        assert_eq!((b2.text.as_str(), b2.rect), ("", bar.rect));
+        assert_eq!((b2.text.as_str(), b2.rect), ("", bar.rect()));
         assert_eq!(b1.key, b2.key);
     }
 
@@ -1295,11 +1293,14 @@ mod tests {
         let form = bars(&fonts);
         let menus = Menus::new(&form, &fonts);
         let bar = menus.bar("toolbar").unwrap();
-        let rects = bar.item_rects(&menus.face);
+        let rects = bar.item_rects();
         let at = |x, y| drop_target_at(&form, &menus, x, y);
         // an element of a toolbar, the toolbar beside its elements, the form
         assert_eq!(at(rects[2].x + 2, rects[2].y + 2).as_deref(), Some("send"));
-        assert_eq!(at(bar.rect.x + bar.rect.w - 2, bar.rect.y + 2).as_deref(), Some("toolbar"));
+        assert_eq!(
+            at(bar.rect().x + bar.rect().w - 2, bar.rect().y + 2).as_deref(),
+            Some("toolbar")
+        );
         assert_eq!(at(200, 150).as_deref(), Some("form"));
         assert_eq!(at(500, 150), None);
     }

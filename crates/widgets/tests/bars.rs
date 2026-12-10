@@ -95,9 +95,9 @@ fn wide_enough_everything_on_one_row() {
     let bottom = form.find("bottom").unwrap().rect;
     assert_eq!((bottom.y, bottom.h), (300 - toolbar::ROW_HEIGHT, toolbar::ROW_HEIGHT));
     for b in &m.bars {
-        let l = b.layout(&m.face);
+        let l = b.layout();
         assert!(l.chevron.is_empty() && l.hidden.is_empty(), "{}", b.name());
-        assert!(l.rects.iter().all(|r| r.y == b.rect.y + 2), "{}", b.name());
+        assert!(l.rects.iter().all(|r| r.y == b.rect().y + 2), "{}", b.name());
     }
 }
 
@@ -107,27 +107,27 @@ fn narrow_bars_wrap_and_the_panel_follows() {
     let form = form(150, &fonts);
     let m = Menus::new(&form, &fonts);
     let menu = m.bar("menu").unwrap();
-    let rects = menu.item_rects(&m.face);
+    let rects = menu.item_rects();
     // several lines, each item inside the bar, the bar reaching across the dock
     let lines: std::collections::BTreeSet<i32> = rects.iter().map(|r| r.y).collect();
     assert!(lines.len() > 1);
-    assert_eq!((menu.rect.x, menu.rect.w), (0, 150));
-    assert_eq!(menu.rect.h, 2 * 2 + lines.len() as i32 * (toolbar::ROW_HEIGHT - 4));
-    for r in &rects {
+    assert_eq!((menu.rect().x, menu.rect().w), (0, 150));
+    assert_eq!(menu.rect().h, 2 * 2 + lines.len() as i32 * (toolbar::ROW_HEIGHT - 4));
+    for r in rects {
         assert!(
-            r.x >= menu.rect.x
-                && r.right() <= menu.rect.right()
-                && r.bottom() <= menu.rect.bottom()
+            r.x >= menu.rect().x
+                && r.right() <= menu.rect().right()
+                && r.bottom() <= menu.rect().bottom()
         );
     }
     let top = form.find("top").unwrap().rect;
     let tools = m.bar("tools").unwrap();
-    assert_eq!(top.h, menu.rect.h + tools.rect.h);
+    assert_eq!(top.h, menu.rect().h + tools.rect().h);
     // the channel bar wraps, its panel is as high as its dock and keeps its bottom
     let chan = m.bar("chan").unwrap();
-    assert!(chan.rect.h > toolbar::ROW_HEIGHT);
+    assert!(chan.rect().h > toolbar::ROW_HEIGHT);
     let bottom = form.find("bottom").unwrap().rect;
-    assert_eq!(bottom.h, chan.rect.h);
+    assert_eq!(bottom.h, chan.rect().h);
     assert_eq!(bottom.bottom(), 300);
     // the dock gets narrower again: back to one row
     let mut form = form;
@@ -157,9 +157,9 @@ fn the_chevron_runs_the_items_that_do_not_fit() {
     let form = form(150, &fonts);
     let m = Menus::new(&form, &fonts);
     let tools = m.bar("tools").unwrap();
-    let l = tools.layout(&m.face);
+    let l = tools.layout();
     assert_eq!(l.chevron.w, toolbar::CHEVRON_SIZE);
-    assert_eq!(l.chevron.right(), tools.rect.right() - 2);
+    assert_eq!(l.chevron.right(), tools.rect().right() - 2);
     assert!(!l.hidden.is_empty());
     for (i, r) in l.rects.iter().enumerate() {
         assert_eq!(r.is_empty(), l.hidden.contains(&i), "item {i}");
@@ -167,7 +167,7 @@ fn the_chevron_runs_the_items_that_do_not_fit() {
     }
     // no separator before the chevron
     let shown = l.rects.iter().rposition(|r| !r.is_empty()).unwrap();
-    assert_ne!(tools.items[shown], toolbar::Item::Separator);
+    assert_ne!(tools.items()[shown], toolbar::Item::Separator);
 
     // the arrows in the text colour
     let bmp = form.render(&fonts);
@@ -229,7 +229,7 @@ fn an_access_key_reaches_a_menu_behind_the_chevron() {
     let form = chevron_menu_form(150, &fonts);
     let m = Menus::new(&form, &fonts);
     let menu = m.bar("menu").unwrap();
-    let l = menu.layout(&m.face);
+    let l = menu.layout();
     assert!(l.hidden.contains(&5), "{:?}", l.hidden);
     let mut st = MenuState::new();
     let out = st.key_down(&m, Key::Char('h'), Mods { alt: true, ..Mods::default() });
@@ -254,7 +254,7 @@ fn the_chevron_is_hot_under_the_mouse_and_a_second_click_closes_its_menu() {
     let fonts = fonts();
     let form = form(150, &fonts);
     let m = Menus::new(&form, &fonts);
-    let c = m.bar("tools").unwrap().layout(&m.face).chevron;
+    let c = m.bar("tools").unwrap().layout().chevron;
     let (x, y) = (c.x + c.w / 2, c.y + c.h / 2);
     let mut st = MenuState::new();
     st.mouse_move(&m, x, y);
@@ -274,7 +274,7 @@ fn the_chevron_menu_works_with_the_keyboard() {
     let form = form(150, &fonts);
     let m = Menus::new(&form, &fonts);
     let tools = m.bar("tools").unwrap();
-    let l = tools.layout(&m.face);
+    let l = tools.layout();
     let hidden: Vec<String> = l
         .hidden
         .iter()
@@ -316,8 +316,8 @@ fn the_chevron_menu_works_with_the_keyboard() {
     assert_eq!(out.unwrap().events, vec![Event::Click(hidden[1].clone())]);
     // Left and right select the neighbouring items on the bar, cyclic, past separators and
     // not those behind the chevron; the menu stays open and Enter still runs its entry
-    let shown: Vec<usize> = (0..tools.items.len())
-        .filter(|&i| !l.hidden.contains(&i) && tools.items[i] != toolbar::Item::Separator)
+    let shown: Vec<usize> = (0..tools.items().len())
+        .filter(|&i| !l.hidden.contains(&i) && tools.items()[i] != toolbar::Item::Separator)
         .collect();
     assert!(shown.len() >= 2, "{shown:?}");
     let mut st = MenuState::new();

@@ -126,6 +126,13 @@ impl ConnectionList {
 }
 
 /// What the hooks and the program share.
+///
+/// Lock order: whoever holds `db` and `settings` together takes `db` first (`play`,
+/// `greeting`, the end text of the remote commands, the text blocks of the channels);
+/// `connections` is never held with another of them, and the sounds' own lock comes after
+/// both (`play`). The program saves the station database from a snapshot taken under the lock
+/// and written without it (`StationDatabase::snapshot`); the remote commands run on a copy of
+/// the settings.
 pub struct Shared {
     pub db: Mutex<StationDatabase>,
     pub settings: Mutex<ExtSettings>,
@@ -170,6 +177,7 @@ impl Shared {
     /// Plays the sound of `event` for a connection with `call` (None: none). False if none is
     /// set up or another one plays.
     pub fn play(&self, event: SoundEvent, call: Option<&str>) -> bool {
+        // the lock order of `Shared`: `db` before `settings`
         let db = self.db();
         let settings = self.settings();
         let src =

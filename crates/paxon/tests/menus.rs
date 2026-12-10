@@ -26,8 +26,8 @@ fn main_form_with(assets: impl FnOnce(&mut widgets::images::Assets)) -> Option<(
 /// Centre of the bar item named `name`.
 fn bar_item(m: &Menus, name: &str) -> (i32, i32) {
     for b in &m.bars {
-        if let Some(e) = (0..b.items.len()).find(|&i| b.item_obj(i).unwrap().name == name) {
-            let r = b.item_rects(&m.face)[e];
+        if let Some(e) = (0..b.items().len()).find(|&i| b.item_obj(i).unwrap().name == name) {
+            let r = b.item_rects()[e];
             return (r.x + r.w / 2, r.y + r.h / 2);
         }
     }
@@ -61,9 +61,9 @@ fn bars_of_the_main_window() {
     assert_eq!(names, [main_win::CHANNEL_BAR, main_win::MENU_BAR, main_win::TOOLBAR]);
     let menu = m.bar(main_win::MENU_BAR).unwrap();
     assert!(menu.menu_bar);
-    assert_eq!((menu.rect.x, menu.rect.y, menu.rect.w), (0, 0, form.rect.w));
-    assert_eq!(m.bar(main_win::TOOLBAR).unwrap().rect.y, toolbar::ROW_HEIGHT);
-    assert!(m.bar(main_win::CHANNEL_BAR).unwrap().rect.y > 2 * toolbar::ROW_HEIGHT);
+    assert_eq!((menu.rect().x, menu.rect().y, menu.rect().w), (0, 0, form.rect.w));
+    assert_eq!(m.bar(main_win::TOOLBAR).unwrap().rect().y, toolbar::ROW_HEIGHT);
+    assert!(m.bar(main_win::CHANNEL_BAR).unwrap().rect().y > 2 * toolbar::ROW_HEIGHT);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn click_opens_and_the_release_keeps_it_open() {
     assert_eq!(st.popup_rects().len(), 1);
     // below the button, overlapping its bottom row
     let r = st.popup_rects()[0];
-    let b = m.bar(main_win::MENU_BAR).unwrap().item_rects(&m.face)[1];
+    let b = m.bar(main_win::MENU_BAR).unwrap().item_rects()[1];
     assert_eq!((r.x, r.y), (b.x, b.bottom() - 1));
     let o = st.mouse_up(&m, x, y, MouseButton::Left);
     assert!(o.events.is_empty());
@@ -319,11 +319,11 @@ fn painting_matches_the_static_open_menu() {
     assert!(st.open_menu(&m, main_win::CONNECTION_MENU));
     let mut bmp = form.render(&fonts);
     let bar = m.bar(main_win::MENU_BAR).unwrap();
-    bmp.fill_rect(bar.rect, color::BTN_FACE);
+    bmp.fill_rect(bar.rect(), color::BTN_FACE);
     toolbar::paint_bar_look(
         &mut bmp,
-        bar.rect,
-        &bar.items,
+        bar.rect(),
+        bar.items(),
         &m.face,
         true,
         &st.bar_look(main_win::MENU_BAR),
@@ -344,7 +344,7 @@ fn painting_hot_items() {
     let slot = toolbar::popup_item_rects(
         p,
         &toolbar::items_in(
-            m.bar(main_win::MENU_BAR).unwrap().toolbar.items[1].submenu.as_deref().unwrap(),
+            m.bar(main_win::MENU_BAR).unwrap().toolbar().items[1].submenu.as_deref().unwrap(),
             &toolbar::View::default(),
         ),
         &m.face,
@@ -361,13 +361,13 @@ fn painting_hot_items() {
     let bar = m.bar(main_win::TOOLBAR).unwrap();
     toolbar::paint_bar_look(
         &mut bmp,
-        bar.rect,
-        &bar.items,
+        bar.rect(),
+        bar.items(),
         &m.face,
         false,
         &st.bar_look(main_win::TOOLBAR),
     );
-    let b = bar.item_rects(&m.face)[1];
+    let b = bar.item_rects()[1];
     assert_eq!(bmp.get(b.x, b.y), Some(color::HIGHLIGHT));
     assert_eq!(bmp.get(b.x + 1, b.y + 1), Some(HOT_FACE));
 }
@@ -396,16 +396,16 @@ fn bars_with_images_take_their_rows_from_the_items() {
     let m = Menus::new(&form, &fonts);
     // an image of 16 beside the text 16 + 6 high, the bar's frame 2 + 2
     let bar = m.bar(main_win::TOOLBAR).unwrap();
-    assert_eq!((bar.rect.y, bar.rect.h), (toolbar::ROW_HEIGHT, 26));
+    assert_eq!((bar.rect().y, bar.rect().h), (toolbar::ROW_HEIGHT, 26));
     // the channel buttons show no image without `image_index` in the main form
-    assert_eq!(m.bar(main_win::CHANNEL_BAR).unwrap().rect.h, toolbar::ROW_HEIGHT);
+    assert_eq!(m.bar(main_win::CHANNEL_BAR).unwrap().rect().h, toolbar::ROW_HEIGHT);
     // an image takes the width of 16 + 1 beside the text
-    let plain = toolbar::item(&bar.toolbar.items[0]);
-    let with_image = &bar.items[0];
+    let plain = toolbar::item(&bar.toolbar().items[0]);
+    let with_image = &bar.items()[0];
     let w = |i: &[Item]| toolbar::bar_width(i, &m.face) - toolbar::bar_width(&[], &m.face);
     assert_eq!(w(std::slice::from_ref(with_image)), w(&[plain]) + 17);
     // `over_text`: image above the text, the row 16 + 15 + 6 + 4 high
     let view =
         toolbar::View { images: fonts.assets().list(main_win::TOOLBAR_IMAGES), over_text: true };
-    assert_eq!(toolbar::bar_height(&toolbar::items_in(&bar.toolbar.items, &view), &m.face), 41);
+    assert_eq!(toolbar::bar_height(&toolbar::items_in(&bar.toolbar().items, &view), &m.face), 41);
 }

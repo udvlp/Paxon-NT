@@ -318,7 +318,7 @@ impl Interaction {
             let (ox, oy) = origin(root, &path);
             let face = crate::menu::menu_face(fonts);
             let bars = crate::menu::dock_bars(c, &face, &fonts.assets());
-            if bars.iter().any(|b| b.rect.contains(x - ox, y - oy)) {
+            if bars.iter().any(|b| b.rect().contains(x - ox, y - oy)) {
                 return Some(Cursor::Arrow);
             }
         }
@@ -584,7 +584,9 @@ impl Interaction {
 
     /// Runs timed work that is due; returns whether to repaint.
     pub fn tick(&mut self, root: &mut Control, fonts: &Fonts, now: Instant) -> bool {
-        let mut repaint = self.menus.tick(&Menus::new(root, fonts), now);
+        // the bars are collected only when a submenu timer is due (else `tick` does nothing)
+        let mut repaint = self.menus.deadline().is_some_and(|due| due <= now)
+            && self.menus.tick(&Menus::new(root, fonts), now);
         // drags and held buttons repeat when their time has come, not at every tick
         if self.repeat_due.is_some_and(|due| due <= now) {
             self.repeat_due = Some(now + DRAG_TICK);
@@ -762,7 +764,11 @@ impl Interaction {
 
     /// Typed text while a menu is open (access keys of its items).
     fn menu_text(&mut self, root: &mut Control, fonts: &Fonts, text: &str) -> Option<Vec<Event>> {
-        let o = self.menus.text(&Menus::new(root, fonts), text);
+        // outside menu mode text is not the menus' (no need to collect the bars)
+        let o = match self.menus.is_active() {
+            true => self.menus.text(&Menus::new(root, fonts), text),
+            false => Outcome::default(),
+        };
         self.menu_outcome(root, fonts, o)
     }
 

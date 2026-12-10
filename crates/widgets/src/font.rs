@@ -287,6 +287,27 @@ impl Face {
         }
     }
 
+    /// Whether `draw` keeps `c` in a cell `cw` wide on a bitmap of drawing scale `scale`: the
+    /// pen moves on by exactly `cw` and no pixel left or right of the cell is touched. A text
+    /// made of such characters draws the same in one `draw` as one character after the other
+    /// at multiples of `cw`, and fills of other cells do not touch its pixels.
+    pub fn fits_cell(&self, c: char, cw: i32, scale: i32) -> bool {
+        match self {
+            Face::Outline(f, big) => {
+                // as `draw`: physical positions, the big instance's advances when it is used
+                let font = big.as_ref().filter(|_| scale > 1).unwrap_or(f);
+                let g = font.glyph(c);
+                let cell = cw * scale;
+                g.advance_f == cell as f32
+                    && (g.width == 0 || (g.left >= 0 && g.left + g.width <= cell))
+            }
+            Face::Bitmap(f, s, Some(big)) if scale > 1 => {
+                (f.glyph(c).width * s) as i32 == cw && big.glyph(c).width as i32 <= cw * scale
+            }
+            Face::Bitmap(f, s, _) => (f.glyph(c).width * s) as i32 == cw,
+        }
+    }
+
     /// Draws `text` with the top of its cell at `y`; returns the x after the text.
     pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, text: &str, color: Rgb) -> i32 {
         match self {

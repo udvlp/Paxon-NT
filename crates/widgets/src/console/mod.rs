@@ -1042,7 +1042,6 @@ pub fn paint(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: Rgb) {
 /// at the caret or in the selection have a grey background.
 pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: Rgb, focused: bool) {
     let view = View::new(r, face);
-    let above = face.leading().0;
     let (cw, ch) = (view.cw, view.ch);
     let scrolls = view.scrolls(buf);
     let text_w = view.text_width(buf);
@@ -1082,19 +1081,7 @@ pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: R
                     None,
                 );
             }
-            let y = j * ch + above;
-            for (k, &(c, colour)) in line.iter().enumerate() {
-                let mut s = [0u8; 4];
-                let x = GUTTER + k as i32 * cw;
-                let fg = if buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32)) {
-                    // selected cells over the whole line height
-                    b.fill_rect(Rect::new(x, j * ch, cw, ch), color::HIGHLIGHT);
-                    color::HIGHLIGHT_TEXT
-                } else {
-                    buf.palette[colour as usize & 15]
-                };
-                face.draw(b, x, y, c.encode_utf8(&mut s), fg);
-            }
+            paint_line(b, &view, j, buf, (y_line, line), face);
         }
         let row = (buf.rows - 1) as i32 - origin as i32;
         if row < visible {
@@ -1107,6 +1094,61 @@ pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: R
     });
     if scrolls {
         scrollbar::paint(bmp, view.bar_rect(), true, &buf.range(&view), &buf.bar, true);
+    }
+}
+
+/// Paints `line`, line `y_line` of `buf`, in row `j` of the view, the selected cells over the
+/// whole line height. When every character keeps to its cell (`Face::fits_cell`) the
+/// selection is one rectangle and the text is drawn in runs of one colour; cells then share
+/// no pixels, so this paints exactly what drawing cell by cell paints (the fallback).
+fn paint_line(
+    b: &mut Bitmap,
+    view: &View,
+    j: i32,
+    buf: &Buffer,
+    (y_line, line): (usize, &[(char, u8)]),
+    face: &Face,
+) {
+    let (cw, ch) = (view.cw, view.ch);
+    let (top, y) = (j * ch, j * ch + face.leading().0);
+    let x = |k: usize| GUTTER + k as i32 * cw;
+    let selected = |k: usize| buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32));
+    let fg = |k: usize| match selected(k) {
+        true => color::HIGHLIGHT_TEXT,
+        false => buf.palette[line[k].1 as usize & 15],
+    };
+    let scale = b.scale();
+    if !line.iter().all(|&(c, _)| face.fits_cell(c, cw, scale)) {
+        for (k, &(c, _)) in line.iter().enumerate() {
+            if selected(k) {
+                b.fill_rect(Rect::new(x(k), top, cw, ch), color::HIGHLIGHT);
+            }
+            face.draw(b, x(k), y, c.encode_utf8(&mut [0u8; 4]), fg(k));
+        }
+        return;
+    }
+    // the cells from `k` on for which `key` is the same as for `k`
+    let run_end = |k: usize, key: &dyn Fn(usize) -> bool| {
+        (k..line.len()).find(|&e| !key(e)).unwrap_or(line.len())
+    };
+    let mut k = 0;
+    while k < line.len() {
+        let sel = selected(k);
+        let end = run_end(k, &|e| selected(e) == sel);
+        if sel {
+            b.fill_rect(Rect::new(x(k), top, x(end) - x(k), ch), color::HIGHLIGHT);
+        }
+        k = end;
+    }
+    let mut text = String::new();
+    let mut k = 0;
+    while k < line.len() {
+        let colour = fg(k);
+        let end = run_end(k, &|e| fg(e) == colour);
+        text.clear();
+        text.extend(line[k..end].iter().map(|&(c, _)| c));
+        face.draw(b, x(k), y, &text, colour);
+        k = end;
     }
 }
 
