@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn caption_with_the_version() {
-        assert_eq!(window_caption(), "Paxon NT 4.0.4005");
+        assert_eq!(window_caption(), format!("Paxon NT {}", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
