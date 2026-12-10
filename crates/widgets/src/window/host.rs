@@ -215,19 +215,19 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
-        // Windows: owned by the owner's window; drops come through our own drop target
-        // (ole_drop), with text and positions; the wheel in notches, not in the system's lines
-        // (WHEEL_LINES); the program's icon: icon resource 1 of the executable, if it has one
-        // (paxon's build.rs). Dialogs have none (`sysmenu`), as in Delphi.
+        // Windows: owned by the owner's window, which `sysmenu` sets once it is made; drops come
+        // through our own drop target (ole_drop), with text and positions; the wheel in notches,
+        // not in the system's lines (WHEEL_LINES); the program's icon: icon resource 1 of the
+        // executable, if it has one (paxon's build.rs). Dialogs have none (`sysmenu`), as in
+        // Delphi.
+        #[cfg(windows)]
+        let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
         #[cfg(windows)]
         {
-            use winit::platform::windows::{WinIcon, WindowAttributesWindows};
-            let mut win = WindowAttributesWindows::default()
+            use winit::platform::windows::WinIcon;
+            let win = super::sysmenu::attributes(owner_hwnd.is_some())
                 .with_drag_and_drop(false)
                 .with_use_system_scroll_speed(false);
-            if let Some(handle) = owner.and_then(|o| hwnd(&*o.window)) {
-                win = win.with_owner_window(handle as _);
-            }
             attrs = attrs.with_platform_attributes(Box::new(win));
             if fw.border != Border::Dialog
                 && let Ok(icon) = WinIcon::from_resource(1, None)
@@ -273,12 +273,17 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             };
         }
         let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
-        // no title bar buttons at all without biSystemMenu; no icon on a dialog. The client
-        // area keeps its size when the frame changes.
+        // its owner; no title bar buttons at all without biSystemMenu; no icon on a dialog. The
+        // client area keeps its size when the frame changes.
         #[cfg(windows)]
         if let Some(h) = hwnd(&*window) {
             let inner = window.surface_size();
-            super::sysmenu::apply(h, !fw.buttons.system_menu, fw.border == Border::Dialog);
+            super::sysmenu::apply(
+                h,
+                owner_hwnd,
+                !fw.buttons.system_menu,
+                fw.border == Border::Dialog,
+            );
             if window.surface_size() != inner {
                 let _ = window.request_surface_size(inner.into());
             }
