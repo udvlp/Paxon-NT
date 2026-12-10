@@ -364,7 +364,7 @@ impl<S: Storage> AutoBinReceive<S> {
         let mut s = Session::new(ctx, me);
         s.step(&mut out, |me, c, o| {
             if me.abort {
-                o.push(Action::Sound(Sound::Error));
+                // the error sound comes with the end (finish)
                 o.text(b"#NO#\r", true);
                 c.end(EndReason::Aborted);
             } else {
@@ -563,6 +563,32 @@ mod tests {
         let good = crate::crc::crc16(b"hello", 0);
         assert_eq!(sounds(format!("#BIN#5#|{good}#x.txt\r").as_bytes()), [Sound::Success]);
         assert_eq!(sounds(format!("#BIN#5#|{}#x.txt\r", good ^ 1).as_bytes()), [Sound::Error]);
+    }
+
+    /// A refused header (`#NO#`) sounds the error once, as Paxon 3.10 does.
+    #[test]
+    fn refused_header_sounds_one_error() {
+        let dir = crate::tests::TempDir::new("abno");
+        let ctx = Context {
+            call: "X".into(),
+            remote_terminal: false,
+            incomplete_dir: dir.path().join("incomplete"),
+            reception_dir: dir.path().join("reception"),
+            frack: 4,
+        };
+        let storage = crate::storage::MemStorage::new(&ctx);
+        let (_t, out) = AutoBinReceive::start_in(b"#BIN#-1#x.txt\r", ctx.clone(), storage);
+        assert!(
+            out.actions
+                .iter()
+                .any(|a| matches!(a, Action::SendText { text, .. } if text.starts_with(b"#NO#")))
+        );
+        let sounds: Vec<_> = out
+            .actions
+            .iter()
+            .filter_map(|a| if let Action::Sound(s) = a { Some(*s) } else { None })
+            .collect();
+        assert_eq!(sounds, [Sound::Error]);
     }
 
     /// TR-4: text without a line end from the receiver is not collected without limit.
