@@ -743,6 +743,8 @@ fn text_files_go_as_windows_1252() {
     // a BOM goes, also before plain ASCII
     assert_eq!(text_file_to_ansi(b"\xEF\xBB\xBFabc"), Some(b"abc".to_vec()));
     assert_eq!(text_file_to_ansi("\u{FEFF}ä".as_bytes()), Some(b"\xE4".to_vec()));
+    // a BOM before text that is no UTF-8: only the BOM goes
+    assert_eq!(text_file_to_ansi(b"\xEF\xBB\xBFGr\xFC\xDFe"), Some(b"Gr\xFC\xDFe".to_vec()));
     // ASCII and 8-bit text stay as they are
     assert_eq!(text_file_to_ansi(b"plain\r\n"), None);
     assert_eq!(text_file_to_ansi(b"Gr\xFC\xDFe"), None);

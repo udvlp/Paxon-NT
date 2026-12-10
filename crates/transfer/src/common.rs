@@ -627,11 +627,12 @@ pub fn to_ansi(s: &str) -> Vec<u8> {
 
 /// A text file as it goes on the air (TR-18): UTF-8 (with a BOM, or valid UTF-8 with
 /// characters beyond ASCII) becomes Windows-1252 without the BOM, characters outside the code
-/// page become `?`; `None` for any other file (ASCII, 8-bit text), which goes as it is.
+/// page become `?`; `None` for any other file (ASCII, 8-bit text), which goes as it is. A file
+/// with a BOM that is no valid UTF-8 goes as it is without the BOM (as Paxon 3.10).
 pub fn text_file_to_ansi(data: &[u8]) -> Option<Vec<u8>> {
     const BOM: &[u8] = b"\xEF\xBB\xBF";
     if let Some(rest) = data.strip_prefix(BOM) {
-        return Some(to_ansi(&String::from_utf8_lossy(rest)));
+        return Some(std::str::from_utf8(rest).map_or_else(|_| rest.to_vec(), to_ansi));
     }
     if data.is_ascii() {
         return None;
