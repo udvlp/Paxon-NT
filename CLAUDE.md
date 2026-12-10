@@ -3,8 +3,8 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Paxon NT is a Rust reimplementation of Paxon, a packet radio terminal written in Delphi 7
-(source at `D:\Paxon\src`, build 3034, on this machine). Goal: look exactly like Paxon on
-Windows 11 on Windows, macOS and Linux, and keep its features, settings and files. The README
+(source at `D:\Paxon\src`, version 3.10, build 3036, on this machine). Goal: look exactly like
+Paxon on Windows 11 on Windows, macOS and Linux, and keep its features, settings and files. The README
 covers runtime requirements, packaging and releases in detail; read it before touching
 `packaging/` or `.github/workflows/`.
 
