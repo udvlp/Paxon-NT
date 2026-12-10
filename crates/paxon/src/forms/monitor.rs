@@ -11,7 +11,7 @@ use widgets::{Control, Fonts};
 pub mod id {
     pub const FORM: &str = "monitor";
     pub const MONITOR_GROUP: &str = "monitor_group";
-    pub const EXAMPLE_LABEL: &str = "example_label";
+    pub const EXAMPLE_LABEL: &str = "monitor_example_label";
     pub const SEPARATOR: &str = "separator";
     pub const UNPROTO: &str = "unproto";
     pub const INFORMATION: &str = "information";
@@ -19,8 +19,8 @@ pub mod id {
     pub const INFORMATION_BINARY: &str = "information_binary";
     pub const LOCAL: &str = "local";
     pub const STATUS: &str = "status";
-    pub const EXAMPLE_PANEL: &str = "example_panel";
-    pub const EXAMPLE: &str = "example";
+    pub const EXAMPLE_PANEL: &str = "monitor_example_panel";
+    pub const EXAMPLE: &str = "monitor_example";
     pub const PORT_NUMBER: &str = "port_number";
 }
 

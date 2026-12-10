@@ -110,8 +110,8 @@ fn has(form: &Control, key: &str) -> bool {
 }
 
 /// The tab of page `index` of the dialog; the form itself if it has no such tab (a form of a
-/// single page). Only for the samples of the display and the monitor page, which have the
-/// same names (`example`, as the snapshot of the form trees records them).
+/// single page). The samples of the display and the monitor page look up their controls
+/// within their own page.
 fn page_mut(form: &mut Control, index: usize) -> &mut Control {
     let tab = crate::forms::settings::PAGES[index].1;
     if form.find(tab).is_some() { form.find_mut(tab).expect("found") } else { form }
@@ -702,12 +702,7 @@ mod tests {
             walk(&dialog, &mut seen);
             let twice: Vec<&str> =
                 seen.iter().filter(|(_, n)| **n > 1).map(|(name, _)| name.as_str()).collect();
-            // FM-B: to be renamed (display_example, texts_database_link, ...) once the
-            // snapshot of the form trees may be recorded anew; until then the logic reaches
-            // them by page (`page_mut`) or all at once (`DATABASE_LINKS`)
-            let known =
-                ["database_link", "database_panel", "example", "example_label", "example_panel"];
-            assert_eq!(twice, known, "{lang:?}");
+            assert_eq!(twice, Vec::<&str>::new(), "{lang:?}");
         }
     }
 

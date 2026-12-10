@@ -9,8 +9,8 @@ use widgets::{Control, Fonts};
 /// Names of the controls of this form.
 pub mod id {
     pub const FORM: &str = "remote_settings";
-    pub const DATABASE_PANEL: &str = "database_panel";
-    pub const DATABASE_LINK: &str = "database_link";
+    pub const DATABASE_PANEL: &str = "remote_database_panel";
+    pub const DATABASE_LINK: &str = "remote_database_link";
 }
 
 /// The form with the texts of `lang`, laid out.

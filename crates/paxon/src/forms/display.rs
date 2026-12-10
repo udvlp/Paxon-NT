@@ -12,10 +12,10 @@ pub mod id {
     pub const FORM: &str = "display";
     pub const DISPLAY_GROUP: &str = "display_group";
     pub const FONT_SIZE_LABEL: &str = "font_size_label";
-    pub const EXAMPLE_LABEL: &str = "example_label";
+    pub const EXAMPLE_LABEL: &str = "display_example_label";
     pub const FONT_SIZE: &str = "font_size";
-    pub const EXAMPLE_PANEL: &str = "example_panel";
-    pub const EXAMPLE: &str = "example";
+    pub const EXAMPLE_PANEL: &str = "display_example_panel";
+    pub const EXAMPLE: &str = "display_example";
     pub const COLOR_PAGES: &str = "color_pages";
     pub const OUTPUT_COLORS_PAGE: &str = "output_colors_page";
     pub const OUTPUT_BACKGROUND_LABEL: &str = "output_background_label";

@@ -21,8 +21,8 @@ pub mod id {
     pub const SPEED_UPDOWN: &str = "speed_updown";
     pub const PITCH: &str = "pitch";
     pub const PITCH_UPDOWN: &str = "pitch_updown";
-    pub const DATABASE_PANEL: &str = "database_panel";
-    pub const DATABASE_LINK: &str = "database_link";
+    pub const DATABASE_PANEL: &str = "sound_database_panel";
+    pub const DATABASE_LINK: &str = "sound_database_link";
 }
 
 /// The form with the texts of `lang`, laid out.
