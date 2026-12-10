@@ -881,9 +881,10 @@ impl Gpg {
 }
 
 /// Whether the key ring folder `dir` has a key ring (gpg makes `pubring.kbx` with the first
-/// key; an older one `pubring.gpg`).
+/// key; an older one `pubring.gpg`; one using keyboxd, as gpg 2.4.1 and later may set up,
+/// `public-keys.d/pubring.db`).
 fn has_keys(dir: &Path) -> bool {
-    ["pubring.kbx", "pubring.gpg"].iter().any(|f| dir.join(f).is_file())
+    ["pubring.kbx", "pubring.gpg", "public-keys.d/pubring.db"].iter().any(|f| dir.join(f).is_file())
 }
 
 /// Creates a key ring folder that gpg accepts: elsewhere than on Windows only its owner may
