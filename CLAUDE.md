@@ -95,12 +95,15 @@ The product version is set only in `crates/paxon/src/version.rs` (`VERSION`, `BU
 the `pub const NAME: type = value;` form, the packaging scripts parse it with sed. Release tag
 `vVERSION.BUILD`. A version bump also touches `packaging/arch/PKGBUILD`/`.SRCINFO` and the
 newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`; the release workflow
-checks only the metainfo, not `PKGBUILD`/`.SRCINFO`.
+checks only the metainfo, not `PKGBUILD`/`.SRCINFO`. `README.md` and `README.de.md` name the
+version too (`crates/paxon/tests/version.rs` checks both).
 
 ## Conventions
 
 - Code, comments, commit messages and README are English; commit subjects are short
   descriptive sentences without prefix ("macOS: no endless loop while ...").
+- `README.de.md` is the German translation of `README.md`; every change to `README.md`
+  (version bumps included) is made in `README.de.md` in the same commit.
 - LF line endings everywhere (`.gitattributes`), except `*.cmd`/`*.bat`.
 - `docs/` (gitignored, German) holds the local planning notes: `PLAN.md`, `OFFEN.md` (open
   points and decisions waiting for Ulf), `FUNKTIONSABGLEICH.md` (feature comparison with the

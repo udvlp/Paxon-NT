@@ -46,13 +46,16 @@ fn the_newest_release_of_the_metainfo_is_this_version() {
 }
 
 #[test]
-fn the_readme_names_this_version() {
-    let text = read("README.md");
-    let full = format!("{VERSION}.0.{BUILD}");
-    let found: Vec<&str> = numbers(&text).into_iter().filter(|n| has_build(n)).collect();
-    assert!(found.contains(&release().as_str()), "README.md does not name {}", release());
-    for n in found {
-        assert!(n == release() || n == full, "README.md names the version {n}, not {}", release());
+fn the_readmes_name_this_version() {
+    // README.de.md is the German translation of README.md and is bumped with it
+    for file in ["README.md", "README.de.md"] {
+        let text = read(file);
+        let full = format!("{VERSION}.0.{BUILD}");
+        let found: Vec<&str> = numbers(&text).into_iter().filter(|n| has_build(n)).collect();
+        assert!(found.contains(&release().as_str()), "{file} does not name {}", release());
+        for n in found {
+            assert!(n == release() || n == full, "{file} names the version {n}, not {}", release());
+        }
     }
 }
 

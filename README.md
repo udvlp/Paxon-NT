@@ -1,3 +1,5 @@
+[Deutsch](README.de.md)
+
 # Paxon NT – Packet Radio Terminal
 
 > **Experimental.** Paxon NT is an experimental, platform-independent reimplementation of
