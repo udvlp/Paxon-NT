@@ -70,6 +70,13 @@ pub(super) fn new_surface(window: &Rc<dyn Window>) -> Result<Surface, softbuffer
 
 /// Draws a form into its window.
 pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
+    // the title follows the form's caption (set anew in another language)
+    if let Some(w) = s.root.window()
+        && w.caption != f.title
+    {
+        f.window.set_title(&w.caption);
+        f.title.clone_from(&w.caption);
+    }
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
     let image = s.root.render_with(fonts.at(f.scale), &s.interaction.menus, &s.interaction.hint);
     let shown = present(

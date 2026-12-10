@@ -215,14 +215,15 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
     let all = [monitors[0].0, monitors[1].0];
     let restore = |x: i32, y: i32, scale: i32| {
         let scale = Scale::whole(scale);
-        let s = saved_scale(x, y, scale, &monitors);
-        let (px, py) = place(Placement::Saved { x, y }, (400, 300), s, None, None, None).unwrap();
+        let s = saved_scale(x, y, None, scale, &monitors);
+        let (px, py) =
+            place(Placement::Saved { x, y, scale: None }, (400, 300), s, None, None, None).unwrap();
         onto_monitor(Rect::new(px, py, 400, 300), &all)
     };
     // closed at the physical position 5000, 400 on the second monitor: stored as 2500, 200.
     // The new window is made on the primary monitor; with its scale the window would go to
     // 2500, 200, left of where it was
-    let saved = Placement::Saved { x: 2500, y: 200 };
+    let saved = Placement::Saved { x: 2500, y: 200, scale: None };
     assert_eq!(place(saved, (400, 300), one, None, None, None), Some((2500, 200)));
     assert_eq!(restore(2500, 200, 1), (5000, 400));
     // a position only the primary monitor holds stays, whichever monitor the window is made on
@@ -233,13 +234,13 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
     assert_eq!(restore(1000, 500, 1), (1000, 500));
     assert_eq!(restore(1000, 500, 2), (2000, 1000));
     // on no monitor at any scale: as before
-    assert_eq!(saved_scale(-5000, 0, two, &monitors), two);
-    assert_eq!(saved_scale(10, 10, two, &[]), two);
+    assert_eq!(saved_scale(-5000, 0, None, two, &monitors), two);
+    assert_eq!(saved_scale(10, 10, None, two, &[]), two);
     // the other way round: the primary monitor at 200 %, one at 100 % right of it; a window
     // stored there at 4000, 100 would go to 8000, 200 and be pushed to the monitor's edge
     let monitors = [(Rect::new(0, 0, 3840, 2160), two), (Rect::new(3840, 0, 1920, 1080), one)];
-    assert_eq!(saved_scale(4000, 100, two, &monitors), one);
-    assert_eq!(saved_scale(200, 150, two, &monitors), two);
+    assert_eq!(saved_scale(4000, 100, None, two, &monitors), one);
+    assert_eq!(saved_scale(200, 150, None, two, &monitors), two);
 }
 
 #[test]
@@ -253,17 +254,46 @@ fn stored_position_at_a_fractional_scale() {
     let (x, y) = (five_fourths.logical(2500), five_fourths.logical(300));
     assert_eq!((x, y), (2000, 240));
     // made on the primary monitor, the position goes back at 125 %
-    let s = saved_scale(x, y, one, &monitors);
+    let s = saved_scale(x, y, None, one, &monitors);
     assert_eq!(s, five_fourths);
     assert_eq!(
-        place(Placement::Saved { x, y }, (400, 300), s, None, None, None),
+        place(Placement::Saved { x, y, scale: None }, (400, 300), s, None, None, None),
         Some((2500, 300))
     );
     // an odd physical position comes back to the pixel the rounding gives it
     let (x, y) = (five_fourths.logical(2503), five_fourths.logical(301));
     assert_eq!((x, y), (2002, 241));
-    let back = place(Placement::Saved { x, y }, (400, 300), five_fourths, None, None, None);
+    let back =
+        place(Placement::Saved { x, y, scale: None }, (400, 300), five_fourths, None, None, None);
     assert_eq!(back, Some((2503, 301)));
+}
+
+/// A position stored with its scale goes back to its physical place also where the monitors
+/// leave the inference in doubt (WI-8).
+#[test]
+fn stored_position_with_its_scale() {
+    let (one, two) = (Scale::ONE, Scale::whole(2));
+    // the primary monitor at 100 %, right of it one at 200 %
+    let monitors = [(Rect::new(0, 0, 1920, 1080), one), (Rect::new(1920, 0, 3840, 2160), two)];
+    let all = [monitors[0].0, monitors[1].0];
+    // closed at physical 2000, 1000 on the second monitor: logical 1000, 500, which the first
+    // monitor holds at 100 % as well
+    let (x, y) = (two.logical(2000), two.logical(1000));
+    let restore = |stored: Option<Scale>, new: Scale| {
+        let s = saved_scale(x, y, stored, new, &monitors);
+        let saved = Placement::Saved { x, y, scale: stored };
+        let (px, py) = place(saved, (400, 300), s, None, None, None).unwrap();
+        onto_monitor(Rect::new(px, py, 400, 300), &all)
+    };
+    // without the scale the window made on the primary monitor stays there
+    assert_eq!(restore(None, one), (1000, 500));
+    // with it the window goes back whichever monitor it is made on
+    assert_eq!(restore(Some(two), one), (2000, 1000));
+    assert_eq!(restore(Some(two), two), (2000, 1000));
+    // a scale no monitor has any longer still gives the physical position
+    assert_eq!(saved_scale(x, y, Some(Scale::from_dpi(144)), one, &[]), Scale::from_dpi(144));
+    assert_eq!(Placement::Saved { x, y, scale: Some(two) }.saved_scale(), Some(two));
+    assert_eq!(Placement::CenterOnOwner.saved_scale(), None);
 }
 
 #[test]
@@ -272,7 +302,7 @@ fn placement() {
     let owner = Some(Rect::new(100, 100, 600, 400));
     let main = Some(Rect::new(1000, 500, 800, 500));
     let p = |pos: Placement, o, m| place(pos, (200, 100), Scale::ONE, o, m, screen);
-    let saved = Placement::Saved { x: 30, y: 40 };
+    let saved = Placement::Saved { x: 30, y: 40, scale: None };
     assert_eq!(p(saved, owner, main), Some((30, 40)));
     // stored in logical pixels
     assert_eq!(place(saved, (200, 100), Scale::whole(2), owner, main, screen), Some((60, 80)));

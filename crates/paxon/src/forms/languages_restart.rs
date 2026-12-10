@@ -1,4 +1,6 @@
-//! The note that a new language needs a restart.
+//! The note that a new language needs a restart (Delphi's `LanguagesRestartFormU`). The program no
+//! longer shows it, as a new language takes effect at once (`app/language.rs`); the form stays
+//! for the comparison with the reference screenshot (`paxon-dev --check`).
 
 use super::dsl::{label, ok, window};
 use i18n::Language;

@@ -1361,7 +1361,7 @@ impl App {
     fn open_templates(&mut self, forms: &Forms, cx: &mut Context, owner: FormId, after: bool) {
         let Ok(mut f) = forms.load(templates::FORM, cx.fonts()) else { return };
         // the help on the placeholders, the first template selected
-        let help = crate::resources::send_file_variables(forms.lang);
+        let help = crate::resources::send_file_variables(forms.lang());
         if let Some(Kind::Edit(e)) = f.find_mut(templates::HELP).map(|c| &mut c.kind) {
             e.rich_text = Some(String::from_utf8_lossy(help).into_owned());
         }

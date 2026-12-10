@@ -7,13 +7,24 @@ use crate::forms::settings::{PAGES as SETTINGS_PAGES, embed_page};
 use i18n::Language;
 use widgets::{Control, Fonts};
 
-/// The forms in the language of the program.
+/// The forms in a language: by default the program's ([`i18n::language`], which the user can
+/// change while the program runs), or a fixed one ([`Forms::new`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Forms {
-    pub lang: Language,
+    fixed: Option<Language>,
 }
 
 impl Forms {
+    /// The forms in `lang`, whatever language the program has.
+    pub const fn new(lang: Language) -> Forms {
+        Forms { fixed: Some(lang) }
+    }
+
+    /// The language the forms are built in.
+    pub fn lang(&self) -> Language {
+        self.fixed.unwrap_or_else(i18n::language)
+    }
+
     /// The names of all forms.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
         crate::forms::ALL.iter().map(|(n, _)| *n)
@@ -22,7 +33,7 @@ impl Forms {
     /// The form `name` (a module of `paxon::forms`), laid out.
     pub fn load(&self, name: &str, fonts: &Fonts) -> Result<Control, Box<dyn std::error::Error>> {
         let build = crate::forms::by_name(name).ok_or_else(|| format!("no form {name}"))?;
-        Ok(build(self.lang, fonts))
+        Ok(build(self.lang(), fonts))
     }
 
     /// A form as it appears when opened: the settings dialog with page `page` filled in, the

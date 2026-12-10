@@ -82,6 +82,9 @@ pub(super) struct FormWindow {
     /// The outer rectangle while neither maximized nor minimized (physical pixels), as
     /// `GetWindowPlacement` gives `rcNormalPosition`.
     normal: Option<Rect>,
+    /// The title the window has: the form's caption, set again when that changes (another
+    /// language).
+    pub(super) title: String,
 }
 
 /// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
@@ -115,7 +118,8 @@ impl FormWindow {
         };
         if let Some(r) = self.normal {
             let k = self.scale;
-            w.placement = Placement::Saved { x: k.logical(r.x), y: k.logical(r.y) };
+            // with the scale: the corner goes back to its physical place on any monitor
+            w.placement = Placement::Saved { x: k.logical(r.x), y: k.logical(r.y), scale: Some(k) };
             w.outer_size = Some((k.logical(r.w), k.logical(r.h)));
         }
     }
@@ -204,6 +208,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         } else {
             winit::dpi::LogicalSize::new(w, h).into()
         };
+        let title = fw.caption.clone();
         #[allow(unused_mut)]
         let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
@@ -356,7 +361,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             let (w, h) = o.outer_size.unwrap_or((s.root.rect.w + 2 * b, s.root.rect.h + 2 * b));
             let (w, h) = (scale.px(w), scale.px(h));
             let (x, y) = match o.placement.saved() {
-                Some((x, y)) => (scale.px(x), scale.px(y)),
+                Some((x, y)) => {
+                    let s = o.placement.saved_scale().unwrap_or(scale);
+                    (s.px(x), s.px(y))
+                }
                 None => {
                     let s = screen?;
                     (s.x + (s.w - w) / 2, s.y + (s.h - h) / 2)
@@ -394,8 +402,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
         }
         let outer = (outer.width as i32, outer.height as i32);
-        // a stored place: on the monitor it was stored on (at that monitor's scale), else on
-        // the one nearest to it
+        // a stored place: at the scale stored with it (without one: that of the monitor it
+        // was stored on, as far as the position tells), else on the monitor nearest to it
         let monitors: Vec<(Rect, Scale)> = match position.saved() {
             Some(_) => el
                 .available_monitors()
@@ -404,7 +412,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             None => Vec::new(),
         };
         let place_scale = match position.saved() {
-            Some((x, y)) => saved_scale(x, y, scale, &monitors),
+            Some((x, y)) => saved_scale(x, y, position.saved_scale(), scale, &monitors),
             None => scale,
         };
         if let Some((mut x, mut y)) = place(position, outer, place_scale, owner_rect, main, screen)
@@ -462,6 +470,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 ime_area: None,
                 on_top,
                 normal,
+                title,
             },
         );
         Ok(())

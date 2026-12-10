@@ -22,7 +22,6 @@ use paxon::forms::files::id as files;
 use paxon::forms::general::id as general;
 use paxon::forms::info::id as info;
 use paxon::forms::languages::id as languages;
-use paxon::forms::languages_restart::id as lang_restart;
 use paxon::forms::main::id as main_win;
 use paxon::forms::message_box::id as msg_box;
 use paxon::forms::overwrite_append::id as overwrite;
@@ -120,6 +119,8 @@ impl<'f> Rig<'f> {
 
     /// With these settings, from the settings file `path` (its folder holds the data).
     fn with(fonts: &'f Fonts, mut config: config::Config, path: Option<PathBuf>) -> Rig<'f> {
+        // a test that chooses another language changes only its own thread's
+        i18n::isolate_thread();
         let forms = Forms::default();
         config.general.channels = 4;
         let mut form = forms.load(main_win::FORM, fonts).unwrap();
@@ -369,9 +370,9 @@ fn help_repair_language_and_toolbar_text() {
     );
     r.close(lang, DialogResult::Ok);
     assert_eq!(r.app.config.general.language, "EN");
-    let restart = r.form(lang_restart::FORM);
-    r.close(restart, DialogResult::Ok);
+    // at once, without a restart
     assert_eq!(r.h.names(), vec![main_win::FORM.to_string()]);
+    assert_eq!(i18n::language(), i18n::Language::English);
 }
 
 #[test]
@@ -2323,11 +2324,85 @@ fn device_status_position_is_kept_at_the_end() {
     let mut r = Rig::new(&fonts);
     r.menu(main_win::DEVICE_STATUS_ITEM);
     let ds = r.form(dev_status::FORM);
-    r.root(ds).window_mut().unwrap().placement = widgets::widget::Placement::Saved { x: 12, y: 34 };
+    let scale = Some(widgets::Scale::from_dpi(120));
+    r.root(ds).window_mut().unwrap().placement =
+        widgets::widget::Placement::Saved { x: 12, y: 34, scale };
     r.menu(main_win::EXIT_ITEM);
     assert!(r.h.find(dev_status::FORM).is_none());
     let p = r.app.config.windows.device_status;
-    assert_eq!((p.x, p.y), (Some(12), Some(34)));
+    assert_eq!((p.x, p.y, p.dpi), (Some(12), Some(34), Some(120)));
+    // opened again at the next start: at the position with its scale
+    let mut r = Rig::with(&fonts, r.app.config.clone(), None);
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    let placement = r.root(ds).window().unwrap().placement;
+    assert_eq!(placement, widgets::widget::Placement::Saved { x: 12, y: 34, scale });
+}
+
+/// Another language takes effect at once: the main window's menus and status bar and the
+/// open settings dialog show it, and what the user did in the dialog stays.
+#[test]
+fn another_language_at_once() {
+    use i18n::Language::{English, French, German};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    // the user's changes: a page, a typed value, a choice, the window's place
+    r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(settings::TEXTS_PAGE);
+    let folder = temp_dir("language").to_string_lossy().into_owned();
+    ui::set_text(r.root(s), files::RECEIVE_FOLDER, &folder);
+    r.root(s).find_mut(general::INCOMING).unwrap().set_selected(Some(2));
+    let placed = widgets::widget::Placement::Saved { x: 40, y: 50, scale: None };
+    r.root(s).window_mut().unwrap().placement = placed;
+    let greeting = ui::text(r.root(s), texts::TEXT);
+    assert_eq!(i18n::language(), German);
+    for (row, lang) in [(1, English), (2, French), (0, German), (1, English)] {
+        r.menu(main_win::LANGUAGE_ITEM);
+        let l = r.form(languages::FORM);
+        let list = &mut r.root(l).find_mut(languages::LANGUAGE_LIST).unwrap().list;
+        widgets::lists::select_row(list, Some(row));
+        r.close(l, DialogResult::Ok);
+        let open = [main_win::FORM, dev_status::FORM, settings::FORM];
+        assert_eq!(r.h.names(), open, "no restart dialog");
+        assert_eq!(i18n::language(), lang);
+        // the main window
+        let item = |r: &mut Rig, name: &str| r.root(main).find_item(name).unwrap().caption.clone();
+        assert_eq!(item(&mut r, main_win::FILE_MENU), i18n::form::main::FILE_MENU.text_in(lang));
+        assert_eq!(item(&mut r, main_win::LANGUAGE_ITEM), i18n::form::main::LANGUAGE.text_in(lang));
+        assert_eq!(r.panel(0), paxcore::ConnStatus::Disconnected.text());
+        // a window beside it
+        assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(lang));
+        // the dialog: the form's texts and those the program filled in
+        assert_eq!(r.root(s).caption(), i18n::form::settings::TITLE.text_in(lang));
+        let label = r.root(s).find(general::CHANNELS_LABEL).unwrap().caption().to_string();
+        assert_eq!(label, i18n::form::general::CHANNELS_LABEL.text_in(lang));
+        let incoming = ui::list_items(r.root(s), general::INCOMING);
+        assert_eq!(incoming[2], i18n::my_calls::INCOMING_CONNECT_BUSY.text_in(lang));
+        let kinds = ui::list_items(r.root(s), texts::TEXT_KIND);
+        assert_eq!(kinds, paxon::settings_form::text_kind_names());
+        // what the user did
+        let root = r.root(s);
+        assert_eq!(root.find(settings::PAGES).unwrap().active_page_name(), settings::TEXTS_PAGE);
+        assert_eq!(ui::text(root, files::RECEIVE_FOLDER), folder);
+        assert_eq!(root.find(general::INCOMING).unwrap().selected(), Some(2));
+        assert_eq!(root.window().unwrap().placement, placed);
+        // the program's greeting shown when the dialog opened stays the program's (CF-2)
+        assert_eq!(ui::text(root, texts::TEXT), greeting);
+    }
+    // forms opened now come in the language
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    assert!(r.h.find(dev_status::FORM).is_none());
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(English));
+    // OK keeps the greeting the program's: it follows the language
+    r.press(s, settings::OK);
+    assert_eq!(r.app.config.texts.greeting, None);
+    assert_eq!(r.app.config.files.receive, folder);
 }
 
 /// The station database: "Firewall" shows the global setting when unchecked and the

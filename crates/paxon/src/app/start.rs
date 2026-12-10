@@ -394,7 +394,7 @@ fn save_database(shared: &ext::Shared) -> std::io::Result<()> {
 
 /// The context menu of the edit controls in the language of the program (the widgets have
 /// only that of a German Windows). Called in the thread of the windows.
-fn edit_menu_captions() {
+pub(super) fn edit_menu_captions() {
     use i18n::edit_menu as t;
     use widgets::edit::MenuCommand as M;
     widgets::edit::set_menu_captions(&[

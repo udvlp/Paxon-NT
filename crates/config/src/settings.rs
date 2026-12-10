@@ -830,12 +830,15 @@ pub struct Windows {
     pub device_status: Position,
 }
 
-/// The main window in pixels; none: 2/3 of the screen, centred.
+/// The main window in logical pixels; none: 2/3 of the screen, centred.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MainWindow {
     pub x: Option<i32>,
     pub y: Option<i32>,
+    /// The display scale `x` and `y` were stored at, in dots per inch (96: 100 %); none
+    /// (stored by an older version or imported): taken from the monitors.
+    pub dpi: Option<u32>,
     pub width: Option<i32>,
     pub height: Option<i32>,
     pub state: WindowState,
@@ -850,6 +853,7 @@ impl Default for MainWindow {
         MainWindow {
             x: None,
             y: None,
+            dpi: None,
             width: None,
             height: None,
             state: WindowState::Normal,
@@ -864,6 +868,8 @@ impl Default for MainWindow {
 pub struct Position {
     pub x: Option<i32>,
     pub y: Option<i32>,
+    /// The display scale the position was stored at (as [`MainWindow::dpi`]).
+    pub dpi: Option<u32>,
 }
 
 // ------------------------------------------------------------------------------------------------

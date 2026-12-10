@@ -22,8 +22,9 @@ use paxon::forms::unhandled_exception::id as error_dlg;
 /// A report repeated within this time is not shown again.
 const REPEAT: Duration = Duration::from_secs(2);
 
-/// The caption of the dialog and the line before the report, for the plain message box.
-static TEXTS: OnceLock<(String, String)> = OnceLock::new();
+/// The caption of the dialog and the line before the report, for the plain message box (in
+/// the language of the program, set again when it changes).
+static TEXTS: Mutex<Option<(String, String)>> = Mutex::new(None);
 /// The thread of the windows.
 static UI_THREAD: OnceLock<ThreadId> = OnceLock::new();
 /// Wakes the event loop (false once it has ended).
@@ -60,7 +61,7 @@ fn report_text(thread: &str, location: &str, message: &str) -> String {
 /// Installs the panic hook; `caption` and `intro` are the texts of
 /// the dialog for the plain message box. Called on the thread of the windows.
 pub fn install(caption: String, intro: String) {
-    let _ = TEXTS.set((caption, intro));
+    set_texts(caption, intro);
     let _ = UI_THREAD.set(std::thread::current().id());
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -107,10 +108,25 @@ pub fn take_reports() -> Vec<String> {
     std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// The texts of the plain message box: those of the error dialog in the language of `forms`.
+pub fn set_texts_of(forms: &Forms, fonts: &widgets::Fonts) {
+    if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
+        let caption = dlg.caption();
+        let caption = if caption.is_empty() { "Paxon" } else { caption }.to_string();
+        let intro = dlg.find(error_dlg::INTRO).map(|l| l.caption().to_string()).unwrap_or_default();
+        set_texts(caption, intro);
+    }
+}
+
+fn set_texts(caption: String, intro: String) {
+    *TEXTS.lock().unwrap_or_else(|e| e.into_inner()) = Some((caption, intro));
+}
+
 /// The report in a message box of the system (stderr has it already).
 fn show_plain(text: &str) {
-    let (caption, intro) = TEXTS.get().map_or(("Paxon", ""), |(c, i)| (c.as_str(), i.as_str()));
-    show_error(caption, &format!("{intro}\n\n{text}"));
+    let texts = TEXTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (caption, intro) = texts.unwrap_or_else(|| ("Paxon".into(), String::new()));
+    show_error(&caption, &format!("{intro}\n\n{text}"));
 }
 
 #[cfg(windows)]

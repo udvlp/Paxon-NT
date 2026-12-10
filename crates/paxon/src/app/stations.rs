@@ -55,6 +55,11 @@ pub(super) struct StationsDialog {
     own_incoming: Option<IncomingConnect>,
 }
 
+/// The header over the pages of station `call`.
+fn station_header(call: Option<&str>) -> String {
+    call.map(|c| tr!(D::PROPERTIES_OF, c)).unwrap_or_else(|| "·".into())
+}
+
 fn global_incoming(c: config::IncomingConnect) -> IncomingConnect {
     match c {
         config::IncomingConnect::Accept => IncomingConnect::Accept,
@@ -137,6 +142,15 @@ impl App {
         });
     }
 
+    /// The header of the station shown again, in the language of the program now.
+    pub(super) fn station_header_again(&self, cx: &mut Context) {
+        let Some(s) = self.ui.stations.as_ref() else { return };
+        let header = station_header(s.current.as_ref().map(|(c, _)| c.as_str()));
+        if let Some(root) = cx.get(s.form) {
+            ui::set_caption(root, stations_win::HEADER, &header);
+        }
+    }
+
     /// Shows station `call` (none: the pages empty).
     fn show_station(&mut self, cx: &mut Context, call: Option<String>) {
         let Some(form) = self.ui.stations.as_ref().map(|s| s.form) else { return };
@@ -144,11 +158,7 @@ impl App {
         let entry = call.as_deref().and_then(|c| self.shared.db().get(c).cloned());
         let Some(root) = cx.get(form) else { return };
         let fields = entry.as_ref().map(|e| GeneralFields::from_entry(e, global));
-        ui::set_caption(
-            root,
-            stations_win::HEADER,
-            &call.as_deref().map(|c| tr!(D::PROPERTIES_OF, c)).unwrap_or_else(|| "·".into()),
-        );
+        ui::set_caption(root, stations_win::HEADER, &station_header(call.as_deref()));
         let f = fields.clone().unwrap_or(GeneralFields {
             name: String::new(),
             notes: String::new(),

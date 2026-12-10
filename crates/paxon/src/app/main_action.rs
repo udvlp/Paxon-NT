@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn the_actions_are_those_of_the_main_window() {
         let fonts = crate::resources::fonts();
-        let forms = crate::Forms { lang: i18n::Language::German };
+        let forms = crate::Forms::new(i18n::Language::German);
         let form = forms.load(main_win::FORM, &fonts).unwrap();
         for a in MainAction::ALL {
             // (an action without an item has its shortcut only)
@@ -373,7 +373,7 @@ mod tests {
     #[test]
     fn the_states_reach_the_items() {
         let fonts = crate::resources::fonts();
-        let forms = crate::Forms { lang: i18n::Language::German };
+        let forms = crate::Forms::new(i18n::Language::German);
         let mut form = forms.load(main_win::FORM, &fonts).unwrap();
         let enabled = |f: &Control, a: MainAction| f.item_of_action(a.name()).unwrap().enabled;
         let checked = |f: &Control, a: MainAction| f.item_of_action(a.name()).unwrap().checked;

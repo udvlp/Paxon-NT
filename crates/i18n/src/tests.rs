@@ -231,3 +231,36 @@ fn separators_follow_the_language() {
     set_language(Language::German);
     assert_eq!(tr!(crate::device::STATUS_READY), "Bereit");
 }
+
+#[test]
+fn texts_shown_find_their_translation() {
+    let (de, en, fr) = (Language::German, Language::English, Language::French);
+    assert_eq!(translate("&Verbinden", de, en), Some("&Connect"));
+    assert_eq!(translate("Clear &output window", en, de), Some("Ausgabefenster lö&schen"));
+    // a text two keys share with two translations: one of them
+    let back = translate("&Connect", en, de);
+    assert!(matches!(back, Some("&Verbinden" | "Verbinden (&C)")), "{back:?}");
+    let fr_connect = crate::form::main::CONNECT.text_in(fr);
+    assert_eq!(translate("&Connect", en, fr), Some(fr_connect));
+    let back = translate(fr_connect, fr, de);
+    assert!(matches!(back, Some("&Verbinden" | "Verbinden (&C)")), "{back:?}");
+    // not a text of the catalogs, or one of another language
+    assert_eq!(translate("DB0XYZ", de, en), None);
+    assert_eq!(translate("", de, en), None);
+    assert_eq!(translate("&Connect", de, fr), None);
+}
+
+#[test]
+fn a_thread_of_its_own_switches_alone() {
+    let before = language();
+    std::thread::spawn(|| {
+        isolate_thread();
+        set_language(Language::French);
+        assert_eq!(language(), Language::French);
+        let connect = crate::form::main::CONNECT;
+        assert_eq!(tr!(connect), connect.text_in(Language::French));
+    })
+    .join()
+    .unwrap();
+    assert_eq!(language(), before);
+}

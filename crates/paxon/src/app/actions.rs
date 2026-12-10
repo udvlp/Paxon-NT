@@ -24,7 +24,6 @@ use crate::Forms;
 use paxon::forms::device_status::id as dev_status;
 use paxon::forms::devices::id as devices;
 use paxon::forms::languages::id as languages;
-use paxon::forms::languages_restart::id as lang_restart;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
 use paxon::forms::send_file::id as send;
@@ -598,9 +597,13 @@ impl App {
         }
         if self.ui.device_status == Some(closed) {
             self.ui.device_status = None;
-            let saved = root.window().and_then(|w| w.placement.saved());
-            self.config.windows.device_status =
-                config::Position { x: saved.map(|(x, _)| x), y: saved.map(|(_, y)| y) };
+            let placement = root.window().map(|w| w.placement);
+            let saved = placement.and_then(|p| p.saved());
+            self.config.windows.device_status = config::Position {
+                x: saved.map(|(x, _)| x),
+                y: saved.map(|(_, y)| y),
+                dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+            };
             if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
                 ui::set_action_checked(m, main_win::DEVICE_STATUS, false);
             }
@@ -1106,7 +1109,7 @@ impl App {
         let Some(win) = form.window_mut() else { return };
         // where it was (kept on a monitor), else as the form says
         if let (Some(x), Some(y)) = (p.x, p.y) {
-            win.placement = widgets::widget::Placement::Saved { x, y };
+            win.placement = super::main_window::saved_placement(x, y, p.dpi);
         }
         // only the height can change
         let w = win.outer_size.map_or(width + 16, |(w, _)| w);
@@ -1117,7 +1120,7 @@ impl App {
     }
 
     /// The device status: a line per device with its parameters and state.
-    fn fill_device_status(&self, cx: &mut Context) {
+    pub(super) fn fill_device_status(&self, cx: &mut Context) {
         let Some(id) = self.ui.device_status else { return };
         let rows = paxon::device_page::status_rows(&self.config.devices, self.device_context());
         if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
@@ -1138,7 +1141,8 @@ impl App {
         self.ui.pending.insert(id, Pending::Languages);
     }
 
-    /// OK in the language list: the choice is stored; a new one needs a restart.
+    /// OK in the language list: the choice is stored and the program shows it at once (Paxon
+    /// asked for a restart).
     fn language_chosen(&mut self, forms: &Forms, cx: &mut Context, root: &Control) {
         let Some(i) = root
             .find(languages::LANGUAGE_LIST)
@@ -1147,14 +1151,9 @@ impl App {
             return;
         };
         let Some((code, _)) = LANGUAGES.get(i) else { return };
-        let old = std::mem::replace(&mut self.config.general.language, code.to_string());
-        // no language yet: the program runs in German
-        let old = if old.is_empty() { "DE".to_string() } else { old };
-        if !old.eq_ignore_ascii_case(code)
-            && let Ok(f) = forms.load(lang_restart::FORM, cx.fonts())
-        {
-            let id = cx.show_modal(f);
-            self.ui.pending.insert(id, Pending::Info);
+        self.config.general.language = code.to_string();
+        if let Some(lang) = i18n::Language::from_code(code) {
+            self.switch_language(forms, cx, lang);
         }
     }
 

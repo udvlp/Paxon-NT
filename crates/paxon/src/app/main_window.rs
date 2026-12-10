@@ -130,6 +130,12 @@ pub(super) fn remove_channel_controls(form: &mut Control, no: usize) {
     }
 }
 
+/// A stored window position (logical pixels) with the display scale it was stored at (dots
+/// per inch; none: inferred from the monitors when the window opens).
+pub(super) fn saved_placement(x: i32, y: i32, dpi: Option<u32>) -> widget::Placement {
+    widget::Placement::Saved { x, y, scale: dpi.map(widgets::Scale::from_dpi) }
+}
+
 /// The main window where it was (its outer bounds and state), the
 /// monitor and input panels as high as they were if that fits.
 pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fonts) {
@@ -148,7 +154,7 @@ pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fon
     {
         form.set_outer_size(dx, dy, fonts);
         if let Some(win) = form.window_mut() {
-            win.placement = widget::Placement::Saved { x, y };
+            win.placement = saved_placement(x, y, w.dpi);
         }
         height = dy;
     } else if let Some(win) = form.window_mut() {
@@ -217,6 +223,7 @@ pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
         if let (Some((dx, dy)), Some((x, y))) = (win.outer_size, win.placement.saved()) {
             w.x = Some(x);
             w.y = Some(y);
+            w.dpi = win.placement.saved_scale().map(widgets::Scale::dpi);
             w.width = Some(dx);
             w.height = Some(dy);
         }
