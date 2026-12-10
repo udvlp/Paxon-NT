@@ -29,6 +29,11 @@ impl Rect {
         self.w <= 0 || self.h <= 0
     }
 
+    /// Whether the point (`x`, `y`) lies inside.
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+
     /// The rectangle made smaller by `dx` on the left and right and `dy` on top and bottom.
     pub fn inflate(&self, dx: i32, dy: i32) -> Rect {
         Rect::new(self.x - dx, self.y - dy, self.w + 2 * dx, self.h + 2 * dy)

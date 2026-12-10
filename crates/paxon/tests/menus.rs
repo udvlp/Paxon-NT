@@ -12,8 +12,14 @@ use widgets::menu::*;
 use widgets::toolbar::{self, BarLook, Item};
 
 fn main_form() -> Option<(Control, Fonts)> {
+    main_form_with(|_| {})
+}
+
+/// The main window built with the image lists `assets` registers.
+fn main_form_with(assets: impl FnOnce(&mut widgets::images::Assets)) -> Option<(Control, Fonts)> {
     let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
     let fonts = Fonts::new(Some(&fon), &[]);
+    fonts.update_assets(assets);
     Some((paxon::forms::main::build(i18n::Language::German, &fonts), fonts))
 }
 
@@ -381,10 +387,12 @@ fn solid_list(w: i32, h: i32, n: usize) -> widgets::images::ImageList {
 
 #[test]
 fn bars_with_images_take_their_rows_from_the_items() {
-    use widgets::images::set_list;
-    set_list(main_win::TOOLBAR_IMAGES, Some(solid_list(16, 16, 20)));
-    set_list(main_win::CHANNEL_IMAGES, Some(solid_list(10, 13, 3)));
-    let Some((form, fonts)) = main_form() else { return };
+    let Some((form, fonts)) = main_form_with(|a| {
+        a.set_list(main_win::TOOLBAR_IMAGES, Some(solid_list(16, 16, 20)));
+        a.set_list(main_win::CHANNEL_IMAGES, Some(solid_list(10, 13, 3)));
+    }) else {
+        return;
+    };
     let m = Menus::new(&form, &fonts);
     // an image of 16 beside the text 16 + 6 high, the bar's frame 2 + 2
     let bar = m.bar(main_win::TOOLBAR).unwrap();
@@ -398,8 +406,6 @@ fn bars_with_images_take_their_rows_from_the_items() {
     assert_eq!(w(std::slice::from_ref(with_image)), w(&[plain]) + 17);
     // `over_text`: image above the text, the row 16 + 15 + 6 + 4 high
     let view =
-        toolbar::View { images: widgets::images::list(main_win::TOOLBAR_IMAGES), over_text: true };
+        toolbar::View { images: fonts.assets().list(main_win::TOOLBAR_IMAGES), over_text: true };
     assert_eq!(toolbar::bar_height(&toolbar::items_in(&bar.toolbar.items, &view), &m.face), 41);
-    set_list(main_win::TOOLBAR_IMAGES, None);
-    set_list(main_win::CHANNEL_IMAGES, None);
 }

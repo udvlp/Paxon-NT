@@ -16,10 +16,8 @@ use widgets::{Control, Fonts};
 
 use crate::Forms;
 use paxon::forms::main::id as main_win;
-use paxon::forms::remote_commands::id as remote_cmds;
 use paxon::forms::settings::id as settings;
 use paxon::forms::sounds::id as sounds;
-use paxon::forms::texts::id as texts;
 
 use super::main_window::{
     add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
@@ -305,8 +303,8 @@ impl App {
         if !(rows || font || high) {
             return;
         }
-        if high && images::shown() {
-            images::image_list_init(&self.config);
+        if high && self.images.shown {
+            images::image_list_init(cx.fonts(), &self.config);
         }
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();
@@ -358,7 +356,7 @@ impl App {
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
         for no in old + 1..=n {
-            add_channel_controls(root, &self.config, no, self.active);
+            add_channel_controls(root, &self.config, no, self.active, self.images.shown);
         }
         for no in (n + 1..=old).rev() {
             remove_channel_controls(root, no);
@@ -393,27 +391,10 @@ pub(super) fn settings_dialog(
             return None;
         }
     };
-    // the tabs of the pages by the one table of the dialog
-    let tab = |page: usize| crate::SETTINGS_PAGES[page].1;
-    match forms.load(texts::FORM, fonts) {
-        Ok(texts) => {
-            settings_form::embed_texts(&mut dialog, tab(settings_form::PAGE_TEXTS), texts, fonts);
-        }
-        Err(e) => paxon::log::error(format_args!("texts: {e}")),
-    }
-    for (unit, page) in [
-        (remote_cmds::FORM, settings_form::PAGE_REMOTE),
-        (sounds::FORM, settings_form::PAGE_SOUNDS),
-    ] {
-        match forms.load(unit, fonts) {
-            Ok(sub) => {
-                if let Some(p) = settings_form::embed_form(&mut dialog, tab(page), sub, 51, fonts) {
-                    p.layout(fonts);
-                }
-            }
-            Err(e) => paxon::log::error(format_args!("{unit}: {e}")),
-        }
-    }
+    let load = |unit: &str| {
+        forms.load(unit, fonts).map_err(|e| paxon::log::error(format_args!("{unit}: {e}"))).ok()
+    };
+    settings_form::embed_extras(&mut dialog, &load, fonts);
     let mut d = SettingsDialog::new(config, devices);
     d.fill(&mut dialog, config);
     Some((dialog, d))

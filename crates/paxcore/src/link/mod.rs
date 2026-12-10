@@ -1,0 +1,267 @@
+//! The link layer of a port, behind one interface: the core sets up, feeds and ends links the
+//! same way whether layer 2 is the AX.25 engine of the core ([`FrameLayer`], frame ports:
+//! AXUDP, KISS, 6PACK) or runs in the device ([`DeviceLayer`], link ports: hostmode TNCs,
+//! FlexNet).
+//!
+//! A layer takes the requests of the core ([`LinkLayer`]) and reports what happened on its
+//! links as [`LayerEvent`]s. A link is named by a number the layer gives it: the handle of the
+//! engine, the TNC channel or the FlexNet QSO.
+
+mod device;
+mod frame;
+
+pub(crate) use device::DeviceLayer;
+pub(crate) use frame::FrameLayer;
+
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use crate::api::{ConnectError, DisconnectReason, LinkStatus, MyCall, Settings};
+use crate::port::PortInfo;
+use crate::text;
+use crate::worker::Job;
+
+/// I frames handed to layer 2 at most (sent, not yet acknowledged, or waiting).
+pub(crate) const TX_LIMIT: usize = 8;
+
+/// The time of a call of the core.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Time {
+    pub at: Instant,
+    /// Ms since the core began: the clock of the engines.
+    pub ms: u64,
+}
+
+/// What a connection knows of its link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinkRef {
+    /// A connect the device has not answered yet: its request number.
+    Pending(u32),
+    /// The link with this number.
+    Link(u32),
+}
+
+impl LinkRef {
+    /// The number of the link, if there is one yet.
+    pub fn link(self) -> Option<u32> {
+        match self {
+            LinkRef::Link(l) => Some(l),
+            LinkRef::Pending(_) => None,
+        }
+    }
+}
+
+/// The answer of a layer to a connect.
+pub(crate) enum Connecting {
+    /// The link is being set up.
+    Link { link: u32, my_call: String },
+    /// The device has the request; [`LayerEvent::ConnectResult`] follows.
+    Pending { request: u32 },
+}
+
+/// How an incoming link is turned away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// Without a word.
+    Ignore,
+    /// Busy: the station is not taken.
+    Busy,
+    /// No free channel: the station is told so ([`all_busy_text`]).
+    NoChannel,
+}
+
+/// How a link is ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DiscLevel {
+    /// After the data sent so far.
+    End,
+    /// At once.
+    Cancel,
+    /// Forgotten at once, without waiting for the other station.
+    Kill,
+}
+
+/// The state of a link for the status bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LinkState {
+    /// `unack`: the frames of layer 2 not yet sent or acknowledged (the send queue of the
+    /// connection not counted).
+    pub status: LinkStatus,
+    /// The link is being torn down.
+    pub disconnecting: bool,
+}
+
+/// A frame for the monitor channel, as the layer has it.
+pub(crate) enum Monitored {
+    Frame { frame: ax25::Frame, sent: bool },
+    Device(devices::hostmode::MonitorFrame),
+}
+
+/// What happened on the links of a layer.
+pub(crate) enum LayerEvent {
+    /// A link the core does not know: a station connected to us (`reset`: again, on a link
+    /// that existed; a link found in the device). Answer with [`LinkLayer::accept`] or
+    /// [`LinkLayer::refuse`]. `connect_text`: SID and greeting go out once accepted.
+    Incoming {
+        link: u32,
+        my_call: String,
+        path: String,
+        connect_text: bool,
+        reset: bool,
+    },
+    /// The answer to [`Connecting::Pending`]: the link and the own call used.
+    ConnectResult {
+        request: u32,
+        result: Result<(u32, String), ConnectError>,
+    },
+    /// An outgoing link is up.
+    Connected {
+        link: u32,
+    },
+    /// A link has ended; `path`: the station as the device names it.
+    Disconnected {
+        link: u32,
+        reason: DisconnectReason,
+        path: Option<String>,
+    },
+    Data {
+        link: u32,
+        data: Vec<u8>,
+    },
+    /// All data received so far has been delivered: remote commands may run.
+    ReceiveIdle {
+        link: u32,
+    },
+    Status {
+        link: u32,
+        state: LinkState,
+    },
+    /// A frame reject, as text.
+    FrameReject {
+        link: u32,
+        text: String,
+    },
+    Monitor(Monitored),
+    /// Local text of the device for the monitor.
+    Local {
+        title: String,
+        text: String,
+    },
+}
+
+/// How a stopped layer leaves.
+pub(crate) struct Stopped {
+    /// Why the links that are still there have ended.
+    pub reason: DisconnectReason,
+    /// Closes what the layer had open; the core hands it to its worker.
+    pub close: Option<Job>,
+}
+
+/// The link layer of a port.
+pub(crate) trait LinkLayer {
+    /// The own calls or the monitor setting may have changed.
+    fn apply_settings(&mut self, old: &Settings, new: &Settings);
+
+    /// Starts a connect to `path` with the first of `my_calls` that is free. `radio`: the
+    /// radio port of a device, None for its first.
+    fn connect(
+        &mut self,
+        radio: Option<i32>,
+        my_calls: Vec<String>,
+        path: &str,
+        now: Time,
+    ) -> Result<Connecting, ConnectError>;
+
+    /// Gives up a [`Connecting::Pending`] connect; a link the device sets up for it later is
+    /// ended again.
+    fn cancel_connect(&mut self, _request: u32) {}
+
+    /// Received lines may be remote commands from the start (else after
+    /// [`LayerEvent::ReceiveIdle`]).
+    fn remote_at_once(&self) -> bool {
+        true
+    }
+
+    /// The link runs on the Pactor port of a PTC.
+    fn is_pactor(&self, _link: u32) -> bool {
+        false
+    }
+
+    /// Takes an incoming link ([`LayerEvent::Incoming`]).
+    fn accept(&mut self, link: u32, reset: bool);
+
+    /// Turns an incoming link away.
+    fn refuse(&mut self, link: u32, how: Refusal, reset: bool);
+
+    /// Ends a link. Returns whether the layer reports the end ([`LayerEvent::Disconnected`]);
+    /// false: the connection ends at once.
+    fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool;
+
+    /// A UI frame from `my_call` to `dest`.
+    fn send_ui(&mut self, radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]);
+
+    /// Whether the radio channel with the stored ID `id` is on this port (`info`: what the
+    /// port told when it opened); Some(radio port) if so.
+    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<i32>>;
+
+    // The rounds: begin, then for every link set_busy and send, process, then link_state.
+
+    /// The start of a round.
+    fn begin_round(&mut self, _now: Time, _monitoring: bool, _out: &mut Vec<LayerEvent>) {}
+
+    /// The user holds the received data back (own busy).
+    fn set_busy(&mut self, _link: u32, _busy: bool) {}
+
+    /// Hands data of `queue` to the link as far as it takes it. `connected`: the connection is
+    /// up (a device takes data only then). Returns the frames now not yet acknowledged when
+    /// the layer counts them itself and has taken something.
+    fn send(&mut self, link: u32, connected: bool, queue: &mut VecDeque<Vec<u8>>) -> Option<usize>;
+
+    /// Layer 2 works on what it has been given.
+    fn process(&mut self, _out: &mut Vec<LayerEvent>) {}
+
+    /// Layer 2 has more to do at once.
+    fn has_output(&self) -> bool {
+        false
+    }
+
+    /// The state of a link as layer 2 has it now; None if it reports it by itself
+    /// ([`LayerEvent::Status`]).
+    fn link_state(&self, _link: u32) -> Option<LinkState> {
+        None
+    }
+
+    /// Work besides the links (the transport of a frame port); Err ends the port.
+    fn service(&mut self, _now: Time) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// The time until the layer wants a round at the latest.
+    fn next_timer(&self, now: Time) -> Option<Duration>;
+
+    /// Hands the rest of `queue` to the link and lets the layer forget it: the link continues
+    /// at the next start of the program. Returns its layer 2 state; None if it cannot be kept.
+    fn save(&mut self, link: u32, queue: &mut VecDeque<Vec<u8>>) -> Option<Vec<String>>;
+
+    /// Ends all links. `send`: the last frames still go out (frame port); `keep_links`: the
+    /// device keeps its links (link port).
+    fn stop(&mut self, send: bool, keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped;
+}
+
+/// What a station refused for lack of a free channel gets (remote prompt and "all busy").
+pub(crate) fn all_busy_text() -> Vec<u8> {
+    text::encode(
+        &format!("{}{}\r", text::REMOTE_PROMPT, i18n::tr!(i18n::hostmode::ALL_PORTS_BUSY)),
+        false,
+    )
+}
+
+/// The own calls with all their SSIDs.
+pub(crate) fn own_calls(my_calls: &[MyCall]) -> Vec<String> {
+    my_calls.iter().flat_map(|m| m.ssids.iter().map(|&s| m.with_ssid(s))).collect()
+}
+
+/// The own calls for a link device: each call with its SSIDs.
+pub(crate) fn link_calls(my_calls: &[MyCall]) -> Vec<Vec<String>> {
+    my_calls.iter().map(|m| m.ssids.iter().map(|&s| m.with_ssid(s)).collect()).collect()
+}

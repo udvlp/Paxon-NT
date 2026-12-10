@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 
-use crate::proto::{PROTOCOL_VERSION, Request, Response, read_message, write_message};
+use crate::proto::{PROTOCOL_VERSION, Request, Response, fault, read_message, write_message};
 use crate::{Kernel, KernelError};
 
 /// Frames built for a connect that the helper keeps. Paxon uses a frame only right after
@@ -20,14 +20,13 @@ pub fn serve<K: Kernel>(
     let Some(body) = read_message(input)? else {
         return Ok(());
     };
-    // the handshake answer carries the reason as text: Paxon shows it as the device error
+    // the handshake answer carries the reason as a code (`KernelError::code`, `fault`): Paxon
+    // shows it as the device error
     let kernel = match Request::decode(&body) {
-        Ok(Request::Hello { version: PROTOCOL_VERSION }) => kernel.map_err(|e| e.to_string()),
-        Ok(Request::Hello { version }) => Err(format!(
-            "paxon-flexnet: Protokollversion {PROTOCOL_VERSION}, Paxon erwartet {version}"
-        )),
-        Ok(other) => Err(format!("paxon-flexnet: Hello erwartet, nicht {other:?}")),
-        Err(e) => Err(e.to_string()),
+        Ok(Request::Hello { version: PROTOCOL_VERSION }) => kernel.map_err(|e| e.code()),
+        Ok(Request::Hello { version }) => Err(fault::version(PROTOCOL_VERSION, version)),
+        Ok(other) => Err(fault::no_hello(&format!("{other:?}"))),
+        Err(e) => Err(fault::invalid(&e)),
     };
     let mut kernel = match kernel {
         Ok(k) => {
@@ -61,7 +60,7 @@ fn requests<K: Kernel>(
                     let end = r == Request::Exit;
                     (call(kernel, &mut frames, &mut next_id, r), end)
                 }
-                Err(e) => (Response::Error(e.to_string()), false),
+                Err(e) => (Response::Error(fault::invalid(&e)), false),
             };
             write_message(output, &response.encode())?;
             if end {
@@ -89,7 +88,7 @@ fn call<K: Kernel>(
         frames.iter_mut().find(|(i, _)| *i == id).map(|(_, f)| f)
     }
     match r {
-        Request::Hello { .. } => Response::Error("Hello zweimal".to_string()),
+        Request::Hello { .. } => Response::Error(fault::HELLO_TWICE.to_string()),
         Request::Version => Response::Text(k.version()),
         Request::Channels => Response::Channels(k.channels()),
         Request::Cmd { func, qso } => {
@@ -178,13 +177,17 @@ mod tests {
         let r = exchange(Err(KernelError::DllNotFound), &[hello, Request::Version]);
         assert_eq!(
             r,
-            [Response::Hello {
-                version: PROTOCOL_VERSION,
-                kernel: Err("DLL nicht gefunden".into())
-            }]
+            [Response::Hello { version: PROTOCOL_VERSION, kernel: Err("dll-not-found".into()) }]
         );
         let r = exchange(Ok(FakeKernel::default()), &[Request::Hello { version: 999 }]);
-        assert!(matches!(&r[0], Response::Hello { kernel: Err(e), .. } if e.contains("999")));
+        let Response::Hello { kernel: Err(e), .. } = &r[0] else { panic!("{r:?}") };
+        assert_eq!(
+            fault::parse(e),
+            Some(fault::Fault::Version { helper: PROTOCOL_VERSION, paxon: 999 })
+        );
+        let r = exchange(Ok(FakeKernel::default()), &[Request::Version]);
+        let Response::Hello { kernel: Err(e), .. } = &r[0] else { panic!("{r:?}") };
+        assert_eq!(fault::parse(e), Some(fault::Fault::NoHello("Version".into())));
     }
 
     /// Paxon is gone without `Exit`: the helper leaves the kernel itself.

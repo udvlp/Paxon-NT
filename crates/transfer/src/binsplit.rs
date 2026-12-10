@@ -65,7 +65,7 @@ impl BinSplitPart {
         let Ok(mut file) = File::open(&self.path) else {
             return false;
         };
-        let n = crate::didadit::read_full(&mut file, &mut buf).unwrap_or(0);
+        let n = crate::common::read_full(&mut file, &mut buf).unwrap_or(0);
         let Some(z) = buf[..n].iter().position(|&b| b == 0) else {
             return false;
         };

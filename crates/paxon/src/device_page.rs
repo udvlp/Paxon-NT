@@ -506,93 +506,11 @@ impl DevicePage {
     ) -> Option<(DeviceModal, Control)> {
         let i = Self::selected(page)?;
         let e = self.entries.get(i)?;
-        let mut form = load(DeviceClass::of(&e.device.kind).form())?;
-        let status = self.status_text(e);
-        match &e.device.kind {
-            DeviceKind::Axudp(a) => {
-                set_caption(&mut form, axudp::STATUS, &status);
-                set_text(&mut form, axudp::HOST, &a.host);
-                set_text(&mut form, axudp::REMOTE_PORT, &a.remote_port.to_string());
-                set_text(&mut form, axudp::LOCAL_PORT, &a.local_port.to_string());
-                set_text(&mut form, axudp::KEEPALIVE, &a.keepalive.to_string());
-                show_ax25(&mut form, &a.parameters);
-            }
-            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
-                let name = DeviceClass::of(&e.device.kind).name();
-                let kiss = matches!(e.device.kind, DeviceKind::Kiss(_));
-                let caption = form.caption().replacen("TNC", name, 1);
-                form.set_caption(&caption);
-                set_caption(&mut form, tnc::DEVICE_PAGE, name);
-                set_caption(&mut form, tnc::STATUS, &status);
-                let ports = devices::tnc::list_serial_ports();
-                let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
-                set_items(&mut form, tnc::PORT, &ports, None);
-                set_combo_text(&mut form, tnc::PORT, &t.port);
-                let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
-                let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
-                set_items(&mut form, tnc::BAUD_RATE, &bauds, None);
-                set_combo_text(&mut form, tnc::BAUD_RATE, &t.baudrate.to_string());
-                set_checked(&mut form, tnc::RTS_CTS, t.rts_cts);
-                set_text(&mut form, tnc::TX_DELAY, &t.tx_delay.to_string());
-                set_text(&mut form, tnc::PERSIST, &t.persistence.to_string());
-                set_text(&mut form, tnc::SLOT_TIME, &t.slot_time.to_string());
-                set_text(&mut form, tnc::TX_TAIL, &t.tx_tail.to_string());
-                set_checked(&mut form, tnc::FULL_DUPLEX, t.full_duplex);
-                set_text(&mut form, tnc::KISS_PORT, &t.kiss_port.to_string());
-                set_checked(&mut form, tnc::SEND_PARAMS, t.send_params);
-                for c in [
-                    tnc::TX_TAIL_LABEL,
-                    tnc::TX_TAIL,
-                    tnc::KISS_PORT_LABEL,
-                    tnc::KISS_PORT,
-                    tnc::SEND_PARAMS,
-                ] {
-                    set_visible(&mut form, c, kiss);
-                }
-                show_ax25(&mut form, &t.parameters);
-            }
-            DeviceKind::HostmodeSerial(h) => {
-                // Windows numbers COM ports up to COM255
-                let (ports, port) = hostmode_ports(h);
-                let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
-                set_items(&mut form, hostmode::PORT, &ports, port);
-                // a baud rate not in the list is added, so that OK keeps it
-                let mut bauds: Vec<String> =
-                    HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
-                let mut index = HOSTMODE_BAUDRATES.iter().position(|&b| b == h.baudrate);
-                if index.is_none() && h.baudrate > 0 {
-                    bauds.push(h.baudrate.to_string());
-                    index = Some(bauds.len() - 1);
-                }
-                let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
-                set_items(&mut form, hostmode::BAUD_RATE, &bauds, index);
-                set_memo_lines(&mut form, hostmode::INIT, &h.init);
-                set_memo_lines(&mut form, hostmode::DEINIT, &h.deinit);
-            }
-            DeviceKind::Flexnet => {
-                let view = self.view(e);
-                let heading = match self.status(e) {
-                    // the kernel's version, else the status
-                    Some(DeviceStatus::Ready) => view
-                        .map(|v| v.version.clone())
-                        .filter(|v| !v.is_empty())
-                        .unwrap_or_else(|| status.clone()),
-                    Some(DeviceStatus::Inactive) | None => {
-                        i18n::device::FLEXNET_INACTIVE.text().to_string()
-                    }
-                    Some(_) => status.clone(),
-                };
-                set_caption(&mut form, flexnet::HEADING, &heading);
-                let channels: Vec<String> = if self.status(e) == Some(DeviceStatus::Ready) {
-                    view.map(|v| v.radio.iter().map(|(h, n)| format!("{h} {n}")).collect())
-                        .unwrap_or_default()
-                } else {
-                    Vec::new()
-                };
-                let channels: Vec<&str> = channels.iter().map(String::as_str).collect();
-                set_items(&mut form, flexnet::CHANNELS, &channels, None);
-            }
-        }
+        let class = DeviceClass::of(&e.device.kind);
+        let mut form = load(class.form())?;
+        let shown =
+            Shown { class, status: self.status_text(e), state: self.status(e), view: self.view(e) };
+        dialog_of(&e.device.kind).show(&mut form, &shown);
         Some((DeviceModal::Properties(i), form))
     }
 
@@ -602,65 +520,9 @@ impl DevicePage {
         let Some(e) = self.entries.get_mut(i) else {
             return;
         };
-        if ok {
-            match &mut e.device.kind {
-                DeviceKind::Axudp(a) => {
-                    a.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
-                    // every number as `read_number`: the old value for none, else limited
-                    let port =
-                        |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535);
-                    a.remote_port = port(axudp::REMOTE_PORT, a.remote_port) as u32;
-                    a.local_port = port(axudp::LOCAL_PORT, a.local_port) as u32;
-                    a.keepalive = read_number(
-                        dialog,
-                        axudp::KEEPALIVE,
-                        a.keepalive as i64,
-                        0,
-                        devices::axudp::MAX_KEEPALIVE as i64,
-                    ) as u32;
-                    a.parameters = read_ax25(dialog, &a.parameters);
-                }
-                DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
-                    t.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
-                    t.baudrate = devices::tnc::parse_clamped(
-                        &combo_text(dialog, tnc::BAUD_RATE),
-                        t.baudrate as i64,
-                        50,
-                        4_000_000,
-                    ) as u32;
-                    t.rts_cts = checked(dialog, tnc::RTS_CTS).unwrap_or(t.rts_cts);
-                    let byte =
-                        |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
-                    t.tx_delay = byte(tnc::TX_DELAY, t.tx_delay);
-                    t.persistence = byte(tnc::PERSIST, t.persistence);
-                    t.slot_time = byte(tnc::SLOT_TIME, t.slot_time);
-                    t.tx_tail = byte(tnc::TX_TAIL, t.tx_tail);
-                    t.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(t.full_duplex);
-                    t.kiss_port =
-                        read_number(dialog, tnc::KISS_PORT, t.kiss_port as i64, 0, 15) as u32;
-                    t.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(t.send_params);
-                    t.parameters = read_ax25(dialog, &t.parameters);
-                }
-                DeviceKind::HostmodeSerial(h) => {
-                    // nothing selected: the value stays
-                    let ports = items(dialog, hostmode::PORT);
-                    if let Some(p) = selected(dialog, hostmode::PORT).and_then(|i| ports.get(i)) {
-                        set_hostmode_port(h, p);
-                    }
-                    let bauds = items(dialog, hostmode::BAUD_RATE);
-                    if let Some(b) =
-                        selected(dialog, hostmode::BAUD_RATE).and_then(|i| bauds.get(i))
-                    {
-                        h.baudrate = b.parse().unwrap_or(38400);
-                    }
-                    h.init = memo_lines(dialog, hostmode::INIT);
-                    h.deinit = memo_lines(dialog, hostmode::DEINIT);
-                }
-                DeviceKind::Flexnet => {}
-            }
-            if !matches!(e.device.kind, DeviceKind::Flexnet) {
-                e.changed = true;
-            }
+        if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
+            d.read(dialog);
+            e.changed = true;
         }
         // a hostmode device shows its parameters anew after the dialog
         if let DeviceKind::HostmodeSerial(h) = &self.entries[i].device.kind {
@@ -758,6 +620,187 @@ impl DevicePage {
             self.refresh(page, i);
         }
         ops
+    }
+}
+
+/// What the settings dialog of a device shows besides its settings.
+struct Shown<'a> {
+    class: DeviceClass,
+    /// The device's state as the list shows it.
+    status: String,
+    state: Option<DeviceStatus>,
+    view: Option<&'a PortView>,
+}
+
+/// The settings dialog of a kind of device (the form of `DeviceClass::form`).
+trait DeviceDialog {
+    /// Puts the settings into the dialog.
+    fn show(&self, form: &mut Control, shown: &Shown);
+    /// Takes the values of the dialog, checked and limited.
+    fn read(&mut self, _dialog: &Control) {}
+}
+
+/// The FlexNet kernel: its version and radio ports, nothing to set.
+struct FlexnetDialog;
+
+/// The dialog of the device `kind`.
+fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
+    match kind {
+        DeviceKind::Axudp(a) => a,
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => t,
+        DeviceKind::HostmodeSerial(h) => h,
+        DeviceKind::Flexnet => &FlexnetDialog,
+    }
+}
+
+/// The dialog of the device `kind` to read its settings from; none for a kind without
+/// settings.
+fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
+    match kind {
+        DeviceKind::Axudp(a) => Some(a),
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => Some(t),
+        DeviceKind::HostmodeSerial(h) => Some(h),
+        DeviceKind::Flexnet => None,
+    }
+}
+
+impl DeviceDialog for AxudpSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, axudp::STATUS, &shown.status);
+        set_text(form, axudp::HOST, &self.host);
+        set_text(form, axudp::REMOTE_PORT, &self.remote_port.to_string());
+        set_text(form, axudp::LOCAL_PORT, &self.local_port.to_string());
+        set_text(form, axudp::KEEPALIVE, &self.keepalive.to_string());
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control) {
+        self.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
+        // every number as `read_number`: the old value for none, else limited
+        let port = |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535) as u32;
+        self.remote_port = port(axudp::REMOTE_PORT, self.remote_port);
+        self.local_port = port(axudp::LOCAL_PORT, self.local_port);
+        let max = devices::axudp::MAX_KEEPALIVE as i64;
+        self.keepalive =
+            read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for TncSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        let name = shown.class.name();
+        let kiss = shown.class == DeviceClass::Kiss;
+        let caption = form.caption().replacen("TNC", name, 1);
+        form.set_caption(&caption);
+        set_caption(form, tnc::DEVICE_PAGE, name);
+        set_caption(form, tnc::STATUS, &shown.status);
+        let ports = devices::tnc::list_serial_ports();
+        let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
+        set_items(form, tnc::PORT, &ports, None);
+        set_combo_text(form, tnc::PORT, &self.port);
+        let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
+        let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
+        set_items(form, tnc::BAUD_RATE, &bauds, None);
+        set_combo_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
+        set_checked(form, tnc::RTS_CTS, self.rts_cts);
+        set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
+        set_text(form, tnc::PERSIST, &self.persistence.to_string());
+        set_text(form, tnc::SLOT_TIME, &self.slot_time.to_string());
+        set_text(form, tnc::TX_TAIL, &self.tx_tail.to_string());
+        set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
+        set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
+        set_checked(form, tnc::SEND_PARAMS, self.send_params);
+        // TX tail, KISS port and sending the parameters are KISS only
+        for c in [
+            tnc::TX_TAIL_LABEL,
+            tnc::TX_TAIL,
+            tnc::KISS_PORT_LABEL,
+            tnc::KISS_PORT,
+            tnc::SEND_PARAMS,
+        ] {
+            set_visible(form, c, kiss);
+        }
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control) {
+        self.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
+        self.baudrate = devices::tnc::parse_clamped(
+            &combo_text(dialog, tnc::BAUD_RATE),
+            self.baudrate as i64,
+            50,
+            4_000_000,
+        ) as u32;
+        self.rts_cts = checked(dialog, tnc::RTS_CTS).unwrap_or(self.rts_cts);
+        let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
+        self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
+        self.persistence = byte(tnc::PERSIST, self.persistence);
+        self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
+        self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
+        self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
+        self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
+        self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for HostmodeSerialSettings {
+    fn show(&self, form: &mut Control, _shown: &Shown) {
+        // Windows numbers COM ports up to COM255
+        let (ports, port) = hostmode_ports(self);
+        let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
+        set_items(form, hostmode::PORT, &ports, port);
+        // a baud rate not in the list is added, so that OK keeps it
+        let mut bauds: Vec<String> = HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
+        let mut index = HOSTMODE_BAUDRATES.iter().position(|&b| b == self.baudrate);
+        if index.is_none() && self.baudrate > 0 {
+            bauds.push(self.baudrate.to_string());
+            index = Some(bauds.len() - 1);
+        }
+        let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
+        set_items(form, hostmode::BAUD_RATE, &bauds, index);
+        set_memo_lines(form, hostmode::INIT, &self.init);
+        set_memo_lines(form, hostmode::DEINIT, &self.deinit);
+    }
+
+    fn read(&mut self, dialog: &Control) {
+        // nothing selected: the value stays
+        let ports = items(dialog, hostmode::PORT);
+        if let Some(p) = selected(dialog, hostmode::PORT).and_then(|i| ports.get(i)) {
+            set_hostmode_port(self, p);
+        }
+        let bauds = items(dialog, hostmode::BAUD_RATE);
+        if let Some(b) = selected(dialog, hostmode::BAUD_RATE).and_then(|i| bauds.get(i)) {
+            self.baudrate = b.parse().unwrap_or(38400);
+        }
+        self.init = memo_lines(dialog, hostmode::INIT);
+        self.deinit = memo_lines(dialog, hostmode::DEINIT);
+    }
+}
+
+impl DeviceDialog for FlexnetDialog {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        let ready = shown.state == Some(DeviceStatus::Ready);
+        let heading = match shown.state {
+            // the kernel's version, else the status
+            Some(DeviceStatus::Ready) => shown
+                .view
+                .map(|v| v.version.clone())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| shown.status.clone()),
+            Some(DeviceStatus::Inactive) | None => {
+                i18n::device::FLEXNET_INACTIVE.text().to_string()
+            }
+            Some(_) => shown.status.clone(),
+        };
+        set_caption(form, flexnet::HEADING, &heading);
+        let channels: Vec<String> = match shown.view {
+            Some(v) if ready => v.radio.iter().map(|(h, n)| format!("{h} {n}")).collect(),
+            _ => Vec::new(),
+        };
+        let channels: Vec<&str> = channels.iter().map(String::as_str).collect();
+        set_items(form, flexnet::CHANNELS, &channels, None);
     }
 }
 

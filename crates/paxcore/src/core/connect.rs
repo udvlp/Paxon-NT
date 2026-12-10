@@ -1,0 +1,436 @@
+//! Connections: set up, ended, and what the links report.
+
+use ax25::Callsign;
+
+use super::Core;
+use crate::api::{
+    ChannelInfo, ConnStatus, ConnectError, DisconnectReason, Event, IncomingConnect, MAX_CHANNELS,
+    MIN_CHANNELS, OutputKind,
+};
+use crate::channel::{Channel, Out};
+use crate::connection::{Connection, DiscAction, split_path};
+use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitored, Refusal};
+use crate::monitor as mon;
+use crate::text;
+
+impl Core {
+    // -----------------------------------------------------------------------------------------
+    // Channels
+
+    /// Sets the number of channels: channels in use at the end stay.
+    pub(super) fn set_channels(&mut self, n: usize) {
+        let n = n.clamp(MIN_CHANNELS, MAX_CHANNELS);
+        let mut count = self.channels.len() - 1;
+        if n < count {
+            while count > n && !self.channels[count].used {
+                self.channels.pop();
+                count -= 1;
+            }
+        } else {
+            while count < n {
+                count += 1;
+                self.channels.push(Channel::new(count));
+            }
+        }
+        self.events.push(Event::Channels(count));
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Connections
+
+    /// A new connection with the defaults of the settings and its remote commands.
+    pub(super) fn new_connection(
+        &self,
+        port: u32,
+        handle: LinkRef,
+        channel: usize,
+        my_call: &str,
+        path: &str,
+        outgoing: bool,
+    ) -> Connection {
+        let mut c = Connection::new(port, handle, channel, my_call, path, outgoing);
+        c.local_echo = self.settings.local_echo;
+        c.pactor = self.is_pactor(port, handle);
+        c.remote = self.ext.remote_commands(&c.info());
+        c.watcher = self.ext.line_watcher(&c.info());
+        c
+    }
+
+    /// Whether `handle` is the Pactor channel of the link port `port`.
+    fn is_pactor(&self, port: u32, handle: LinkRef) -> bool {
+        let (Some(i), Some(link)) = (self.port_index(port), handle.link()) else {
+            return false;
+        };
+        self.ports[i].layer.get_ref().is_pactor(link)
+    }
+
+    /// The own calls to try for a connect: with SSID only this one, else the
+    /// SSIDs set for the call, else all.
+    fn ssid_candidates(&self, my_call: &str) -> Vec<String> {
+        let m = my_call.trim().to_ascii_uppercase();
+        if m.contains('-') {
+            return vec![Callsign::parse(&m).map(|c| c.to_string()).unwrap_or(m)];
+        }
+        match self.settings.my_calls.iter().find(|c| c.call == m) {
+            Some(c) => c.ssids.iter().map(|&s| c.with_ssid(s)).collect(),
+            None => (0..16).map(|s| if s == 0 { m.clone() } else { format!("{m}-{s}") }).collect(),
+        }
+    }
+
+    /// Command::Connect and Command::ConnectRadio: the answer now, or (link port) once the
+    /// device has answered.
+    pub(super) fn connect_command(
+        &mut self,
+        channel: Option<usize>,
+        port: u32,
+        radio: Option<i32>,
+        my_call: &str,
+        path: &str,
+    ) {
+        let (channel, result) = match self.connect(channel, port, radio, my_call, path) {
+            Ok(Some(ch)) => (ch, Ok(())),
+            Ok(None) => return,
+            Err((ch, e)) => (ch, Err(e)),
+        };
+        self.events.push(Event::ConnectResult { channel, result });
+    }
+
+    /// Starts a connect. Ok(Some): the channel used; Ok(None): a device has the request, the
+    /// answer follows.
+    fn connect(
+        &mut self,
+        channel: Option<usize>,
+        port: u32,
+        radio: Option<i32>,
+        my_call: &str,
+        path: &str,
+    ) -> Result<Option<usize>, (usize, ConnectError)> {
+        let pi = self.port_index(port).ok_or((0, ConnectError::NoDevice))?;
+        let ch = match channel {
+            Some(c) if c >= 1 && c < self.channels.len() && !self.channels[c].used => c,
+            _ => self.next_free_channel().ok_or((0, ConnectError::NoFreeChannel))?,
+        };
+        if !self.ports[pi].running {
+            return Err((ch, ConnectError::DeviceError));
+        }
+        let (call, digis) = split_path(path);
+        if call.is_empty() {
+            return Err((ch, ConnectError::Unknown));
+        }
+        let path = if digis.is_empty() { call.clone() } else { format!("{call} {digis}") };
+        // own calls already connected to the station are left out; layer 2 skips further ones
+        // it finds connected
+        let candidates: Vec<String> = self
+            .ssid_candidates(my_call)
+            .into_iter()
+            .filter(|me| {
+                !self.conns.iter().any(|c| {
+                    c.port == port && c.my_call == *me && split_path(&c.real_path).0 == call
+                })
+            })
+            .collect();
+        let Some(first) = candidates.first().cloned() else {
+            return Err((ch, ConnectError::NoSsid));
+        };
+        let now = self.time();
+        let started = self.ports[pi].layer().connect(radio, candidates, &path, now);
+        let (handle, me, done) = match started.map_err(|e| (ch, e))? {
+            Connecting::Link { link, my_call } => (LinkRef::Link(link), my_call, Some(ch)),
+            Connecting::Pending { request } => (LinkRef::Pending(request), first, None),
+        };
+        let remote_possible = self.ports[pi].layer.get_ref().remote_at_once();
+        let mut c = self.new_connection(port, handle, ch, &me, &path, true);
+        c.remote_possible = remote_possible;
+        let ci = self.add_connection(c);
+        self.with_conn(ci, |c, cx| c.report(&mut cx.out));
+        Ok(done)
+    }
+
+    /// The answer of a device to a connect.
+    fn connect_result(
+        &mut self,
+        pi: usize,
+        request: u32,
+        result: Result<(u32, String), ConnectError>,
+    ) {
+        let no = self.ports[pi].no;
+        let ci =
+            self.conns.iter().position(|c| c.port == no && c.handle == LinkRef::Pending(request));
+        let Some(ci) = ci else {
+            // given up meanwhile: a link set up late is ended again
+            if let Ok((link, _)) = result {
+                self.ports[pi].layer().disconnect(link, DiscLevel::Cancel);
+            }
+            return;
+        };
+        match result {
+            Ok((link, my_call)) => {
+                let pactor = self.is_pactor(no, LinkRef::Link(link));
+                let channel = self.with_conn(ci, |c, cx| {
+                    c.handle = LinkRef::Link(link);
+                    c.pactor = pactor;
+                    c.my_call = my_call.trim().to_ascii_uppercase();
+                    c.report(&mut cx.out);
+                    c.channel
+                });
+                self.events.push(Event::ConnectResult { channel, result: Ok(()) });
+            }
+            Err(e) => self.drop_pending_connection(ci, e),
+        }
+    }
+
+    /// A connect that failed before a link existed: the channel is free again without a
+    /// disconnect text.
+    fn drop_pending_connection(&mut self, ci: usize, e: ConnectError) {
+        let c = self.conns.remove(ci);
+        let channel = c.channel;
+        self.channels[channel].used = false;
+        self.events.push(Event::Channel(ChannelInfo { channel, ..ChannelInfo::default() }));
+        self.events.push(Event::ConnectResult { channel, result: Err(e) });
+    }
+
+    /// Disconnects a channel: the next disconnect level on its port.
+    pub(super) fn disconnect(&mut self, channel: usize) {
+        let Some(ci) = self.channel_conn(channel) else {
+            return;
+        };
+        let port = self.conns[ci].port;
+        let Some(pi) = self.port_index(port) else {
+            return;
+        };
+        let link = match self.conns[ci].handle {
+            LinkRef::Link(link) => link,
+            LinkRef::Pending(request) => {
+                // the device has not answered the connect yet: give it up; a link set up
+                // later is ended again
+                self.ports[pi].layer().cancel_connect(request);
+                self.end_connection(ci, DisconnectReason::Normal);
+                return;
+            }
+        };
+        let action = self.conns[ci].disconnect_step();
+        let level = match action {
+            DiscAction::Nothing => return,
+            DiscAction::Now => {
+                // the disconnect sound also on the second level, not on the kill
+                self.events.push(Event::DisconnectAgain { channel });
+                DiscLevel::Cancel
+            }
+            DiscAction::Kill => DiscLevel::Kill,
+        };
+        let reported = self.ports[pi].layer().disconnect(link, level);
+        self.with_conn(ci, |c, cx| c.disc_level_done(&mut cx.out));
+        if !reported {
+            // the connection ends at once, whatever the device reports later
+            self.end_connection(ci, DisconnectReason::Normal);
+        }
+    }
+
+    /// Removes a connection and frees its channel.
+    pub(super) fn end_connection(&mut self, ci: usize, reason: DisconnectReason) {
+        let mut c = self.conns.remove(ci);
+        let ch = c.channel;
+        self.channels[ch].used = false;
+        let stamp = self.settings.timestamp.then_some(self.now.wall);
+        let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
+        c.disconnected(reason, stamp, &mut out);
+    }
+
+    /// Text in the monitor channel: UI frames.
+    pub(super) fn send_ui(&mut self, text: &str) {
+        let s = &self.settings;
+        let msg = if s.ui_destination.is_empty() {
+            Some(i18n::tr!(i18n::channel::NO_UI_DESTINATION))
+        } else if s.ui_my_call.is_empty() {
+            Some(i18n::tr!(i18n::channel::NO_UI_MYCALL))
+        } else {
+            None
+        };
+        if let Some(m) = msg {
+            self.events.push(Event::Message(m.to_string()));
+            return;
+        }
+        // the radio channel whose ID is the UI port
+        let id = s.ui_radio.as_str();
+        let by_id = (!id.is_empty())
+            .then(|| {
+                self.ports.iter().enumerate().find_map(|(i, p)| {
+                    let radio = p.layer.get_ref().ui_radio(p.info.as_ref(), id);
+                    radio.filter(|_| p.running).map(|r| (i, r))
+                })
+            })
+            .flatten();
+        let target = by_id.or_else(|| {
+            s.ui_port
+                .and_then(|p| self.port_index(p))
+                .filter(|&i| self.ports[i].running)
+                .map(|i| (i, None))
+        });
+        let Some((pi, radio)) = target else {
+            self.events.push(Event::Message(i18n::tr!(i18n::channel::NO_UI_PORT).to_string()));
+            return;
+        };
+        let data = text::encode(text, self.channels[0].send_dos);
+        let (me, dest) = (self.settings.ui_my_call.clone(), self.settings.ui_destination.clone());
+        self.ports[pi].layer().send_ui(radio, &me, &dest, &data);
+    }
+
+    /// What happens to an incoming connect of `path`.
+    fn incoming_policy(&self, path: &str) -> IncomingConnect {
+        let (call, _) = split_path(path);
+        if self.quit {
+            IncomingConnect::Busy
+        } else {
+            self.ext.incoming(&call).unwrap_or(self.settings.incoming)
+        }
+    }
+
+    /// A link the core does not know: a station connected to us, a link set up again by a
+    /// SABM (`reset`), a link found on a TNC: a new connection on the next free channel.
+    fn incoming(
+        &mut self,
+        pi: usize,
+        link: u32,
+        my_call: &str,
+        path: &str,
+        connect_text: bool,
+        reset: bool,
+    ) {
+        let port = self.ports[pi].no;
+        if let Some(ci) = self.conn_index(port, link) {
+            // the old link on this number is gone
+            self.end_connection(ci, DisconnectReason::Normal);
+        }
+        let policy = self.incoming_policy(path);
+        let free = self.next_free_channel();
+        let how = match (policy, free) {
+            (IncomingConnect::Accept, Some(ch)) => {
+                let layer = self.ports[pi].layer();
+                layer.accept(link, reset);
+                let remote_possible = layer.remote_at_once();
+                let mut c =
+                    self.new_connection(port, LinkRef::Link(link), ch, my_call, path, false);
+                c.send_connect_text = connect_text;
+                c.remote_possible = remote_possible;
+                let ci = self.add_connection(c);
+                self.with_conn(ci, |c, cx| c.established(false, cx));
+                return;
+            }
+            (IncomingConnect::Accept, None) => Refusal::NoChannel,
+            (IncomingConnect::Ignore, _) => Refusal::Ignore,
+            (IncomingConnect::Busy, _) => Refusal::Busy,
+        };
+        self.ports[pi].layer().refuse(link, how, reset);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // What the links report
+
+    /// The events of the link layer of port `pi`.
+    pub(super) fn link_events(&mut self, pi: usize, evs: Vec<LayerEvent>) {
+        for e in evs {
+            self.link_event(pi, e);
+        }
+    }
+
+    fn link_event(&mut self, pi: usize, e: LayerEvent) {
+        let port = self.ports[pi].no;
+        match e {
+            LayerEvent::Monitor(m) => {
+                let device = self.device_number(port);
+                let flags = self.settings.monitor;
+                let line = match m {
+                    Monitored::Frame { frame, sent } => mon::format(&frame, sent, device, flags),
+                    Monitored::Device(m) => mon::format_link(&m, device, flags),
+                };
+                if let Some(m) = line {
+                    self.monitor_line(m);
+                }
+            }
+            LayerEvent::Data { link, data } => {
+                if let Some(ci) = self.conn_index(port, link) {
+                    self.with_conn(ci, |c, cx| c.receive(&data, cx));
+                }
+            }
+            LayerEvent::Incoming { link, my_call, path, connect_text, reset } => {
+                self.incoming(pi, link, &my_call, &path, connect_text, reset)
+            }
+            LayerEvent::ConnectResult { request, result } => {
+                self.connect_result(pi, request, result)
+            }
+            LayerEvent::Connected { link } => {
+                if let Some(ci) = self.conn_index(port, link)
+                    && self.conns[ci].status == ConnStatus::Connecting
+                {
+                    self.with_conn(ci, |c, cx| c.established(false, cx));
+                }
+            }
+            LayerEvent::Disconnected { link, reason, path } => {
+                if let Some(ci) = self.conn_index(port, link) {
+                    if let Some(p) = path {
+                        self.conns[ci].set_path(&p);
+                    }
+                    self.end_connection(ci, reason);
+                }
+            }
+            LayerEvent::FrameReject { link, text } => {
+                if let Some(ci) = self.conn_index(port, link) {
+                    let t = i18n::tr!(i18n::hostmode::FRAME_REJECT, text);
+                    self.with_conn(ci, |_, cx| cx.out.prompt(&t));
+                }
+            }
+            LayerEvent::ReceiveIdle { link } => {
+                if let Some(ci) = self.conn_index(port, link) {
+                    self.conns[ci].remote_possible = true;
+                }
+            }
+            LayerEvent::Status { link, state } => {
+                if let Some(ci) = self.conn_index(port, link) {
+                    self.apply_link_state(ci, state);
+                }
+            }
+            LayerEvent::Local { title, text } => {
+                let t = format!("\n{title}\n{}\n", text.replace("\r\n", "\n").replace('\r', "\n"));
+                self.out(0).write(OutputKind::MonitorLocal, &t);
+            }
+        }
+    }
+
+    /// The state of the link of a connection: the status bar; a link that is being torn down
+    /// shows in the channel.
+    pub(super) fn apply_link_state(&mut self, ci: usize, st: LinkState) {
+        let c = &mut self.conns[ci];
+        c.unack = st.status.unack;
+        let ls =
+            crate::api::LinkStatus { unack: st.status.unack + c.device_queue.len(), ..st.status };
+        self.show_link_status(ci, ls);
+        if st.disconnecting
+            && matches!(self.conns[ci].status, ConnStatus::Connecting | ConnStatus::Connected)
+        {
+            self.with_conn(ci, |c, cx| c.set_status(ConnStatus::Disconnecting, &mut cx.out));
+        }
+    }
+
+    /// Reports the link status of a connection if it has changed.
+    pub(super) fn show_link_status(&mut self, ci: usize, ls: crate::api::LinkStatus) {
+        let c = &mut self.conns[ci];
+        if c.link != Some(ls) {
+            c.link = Some(ls);
+            let channel = c.channel;
+            self.events.push(Event::LinkStatus { channel, status: ls });
+        }
+    }
+
+    /// A monitored frame into channel 0.
+    fn monitor_line(&mut self, m: mon::MonitorLine) {
+        let dos = self.channels[0].show_dos;
+        let mut out = self.out(0);
+        let kind = if m.sent { OutputKind::MonitorTx } else { OutputKind::MonitorRx };
+        out.write(kind, &format!("{}\n", m.header));
+        if !m.text.is_empty() {
+            let mut t = m.text;
+            t.push(b'\r');
+            out.write_bytes(OutputKind::MonitorText, &t, dos);
+        }
+    }
+}

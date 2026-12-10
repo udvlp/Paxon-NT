@@ -56,7 +56,6 @@ impl Forms {
     /// The form `name` (a module of `paxon::forms`), laid out.
     fn load(&self, name: &str, fonts: &Fonts) -> Result<Control, Box<dyn std::error::Error>> {
         let build = paxon::forms::by_name(name).ok_or_else(|| format!("no form {name}"))?;
-        resources::register_glyphs();
         Ok(build(self.lang, fonts))
     }
 
@@ -329,7 +328,7 @@ fn run_program(
         crash::install(caption, intro);
     }
     // the forms show images from here on
-    app::image_list_init(&config);
+    app::image_list_init(fonts, &config);
     let mut form = forms.load(main_win::FORM, fonts)?;
     app::restore_placement(&mut form, &config.windows.main, fonts);
     app::editor_gutter(&mut form, fonts);
@@ -486,10 +485,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let forms = Forms { lang: lang.unwrap_or_default() };
     i18n::set_language(forms.lang);
     let fonts = resources::fonts();
-    // --scale 2: drawn as at 200 % display scaling (layout stays at 96 dpi)
-    if let Some(s) = scale {
-        fonts.set_scale(s);
-    }
+    // the forms' buttons show their glyphs in every mode
+    resources::register_glyphs(&fonts);
+    // --scale 2: the forms rendered as at 200 % display scaling (layout stays at 96 dpi)
+    let drawn = fonts.at(scale.unwrap_or(1));
     match mode {
         Mode::Version => {}
         // Development aid: advances of Tahoma 8 ("--advances text")
@@ -508,7 +507,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Mode::Zoom { file, region, factor, out } => zoom(&file, region, factor, &out)?,
         Mode::Check { reference, diffs, baseline, bless } => {
             let baseline = baseline.as_deref().map(|file| (file, bless));
-            if !check(&forms, &fonts, &reference, diffs.as_deref(), baseline)? {
+            if !check(&forms, drawn, &reference, diffs.as_deref(), baseline)? {
                 std::process::exit(1);
             }
         }
@@ -516,7 +515,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::fs::create_dir_all(&dir)?;
             for name in forms.names() {
                 let form = forms.form(name, Some(0), &fonts)?;
-                form.render(&fonts).save_png(Path::new(&dir).join(format!("{name}.png")))?;
+                form.render(drawn).save_png(Path::new(&dir).join(format!("{name}.png")))?;
                 println!("{name}");
             }
         }
@@ -535,7 +534,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Mode::Render { form: name, page, out, show } => {
             let form = forms.form(&name, Some(page), &fonts)?;
-            let bmp = form.render(&fonts);
+            let bmp = form.render(drawn);
             if let Some(out) = out {
                 bmp.save_png(&out)?;
             }
@@ -596,7 +595,7 @@ fn zoom(
 /// if a count rose.
 fn check(
     forms: &Forms,
-    fonts: &Fonts,
+    drawn: widgets::ScaledFonts<'_>,
     refdir: &str,
     diffs: Option<&str>,
     baseline: Option<(&str, bool)>,
@@ -626,11 +625,11 @@ fn check(
             Some(f) => (f.to_string(), true),
             None => (form_name, false),
         };
-        let mut form = forms.form(&form_name, page, fonts)?;
+        let mut form = forms.form(&form_name, page, drawn.logical())?;
         if menu {
             form.open_menu(main_win::CONNECTION_MENU);
         }
-        let rendered = form.render(fonts);
+        let rendered = form.render(drawn);
         let d = compare::compare(&reference, &rendered);
         let same_size =
             (reference.width(), reference.height()) == (rendered.width(), rendered.height());

@@ -352,6 +352,49 @@ mod tests {
         assert_eq!(wrap(&long, 78), long.to_vec());
     }
 
+    /// Lines as the connection hands them over: with their CR, at 78 columns. As in Delphi
+    /// (WrapTextUlf): 78 characters and the CR stay on a line, the blank at the break stays at
+    /// its end.
+    #[test]
+    fn wrapping_at_the_line_end() {
+        // a line of `n` characters with a blank before the last word of 7
+        let line = |n: usize| {
+            let mut v = vec![b'a'; n - 8];
+            v.push(b' ');
+            v.extend_from_slice(b"bbbbbbb\r");
+            v
+        };
+        let broken = |n: usize| {
+            let mut v = vec![b'a'; n - 8];
+            v.extend_from_slice(b" \rbbbbbbb\r");
+            v
+        };
+        assert_eq!(wrap(&line(77), 78), line(77));
+        assert_eq!(wrap(&line(78), 78), line(78));
+        for n in [79, 80] {
+            assert_eq!(wrap(&line(n), 78), broken(n), "{n}");
+        }
+        // no blank to break at: the line stays as it is
+        for n in [77, 78, 79, 80] {
+            let mut v = vec![b'x'; n];
+            v.push(b'\r');
+            assert_eq!(wrap(&v, 78), v, "{n}");
+        }
+        // several blanks: the break is at the last one within the columns, the blanks after
+        // it start the next line (as in Delphi)
+        let mut v = vec![b'a'; 76];
+        v.extend_from_slice(b"   b\r");
+        let mut want = vec![b'a'; 76];
+        want.extend_from_slice(b"  \r b\r");
+        assert_eq!(wrap(&v, 78), want);
+        // without a CR at the end (the last piece of a text) alike
+        let mut v = vec![b'a'; 70];
+        v.extend_from_slice(b" bbbbbbbbb");
+        let mut want = vec![b'a'; 70];
+        want.extend_from_slice(b" \rbbbbbbbbb");
+        assert_eq!(wrap(&v, 78), want);
+    }
+
     #[test]
     fn prompt() {
         assert_eq!(

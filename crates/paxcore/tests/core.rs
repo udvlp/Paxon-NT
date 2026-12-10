@@ -1109,3 +1109,147 @@ fn commands_for_missing_channels_and_ports() {
     b.wait_text(1, OutputKind::Received, "noch da\n");
     assert!(!b.text(1, OutputKind::Received).contains("Nichts"));
 }
+
+/// Records the complete received lines of every connection.
+struct LinesExt {
+    lines: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+struct LineLog(Arc<Mutex<Vec<Vec<u8>>>>);
+
+impl paxcore::LineWatcher for LineLog {
+    fn line(&mut self, line: &[u8], _io: &mut paxcore::ProtocolIo) {
+        self.0.lock().unwrap().push(line.to_vec());
+    }
+}
+
+impl paxcore::Extensions for LinesExt {
+    fn line_watcher(&self, _: &paxcore::ConnectionInfo) -> Option<Box<dyn paxcore::LineWatcher>> {
+        Some(Box::new(LineLog(self.lines.clone())))
+    }
+}
+
+/// A station that logs the received lines (port 0 is `port`) and the log.
+fn line_logger(
+    net: &TestNet,
+    s: Settings,
+    port: impl Port + 'static,
+) -> (Station, Arc<Mutex<Vec<Vec<u8>>>>) {
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let st = station_ext(net, s, port, Arc::new(LinesExt { lines: lines.clone() }));
+    (st, lines)
+}
+
+#[test]
+fn sid_split_across_two_frames() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (mut a, lines) = line_logger(&net, settings("DG1FAZ", &[0]), pa);
+    let mut sb = settings("DB0TST", &[0]);
+    // B sends its SID by hand, and shows the one of A
+    sb.send_sid = false;
+    sb.hide_received_sid = false;
+    let mut b = station(&net, sb, pb);
+    connect_pair(&mut a, &mut b);
+    // two I frames: the SID breaks after its second dash
+    b.cmd(Command::SendBytes { channel: 1, data: b"{FBB-7.0-".to_vec() });
+    b.cmd(Command::SendBytes { channel: 1, data: b"ABDFHM$}\rHallo\r".to_vec() });
+    a.wait_text(1, OutputKind::Received, "Hallo\n");
+    // hidden in A, Didadit taken from its features, answered with the SID of A
+    assert_eq!(a.text(1, OutputKind::Received), "Hallo\n");
+    a.wait("didadit", |e| {
+        matches!(e, Event::Channel(i) if i.channel == 1 && i.bin_mode == paxcore::BinMode::Didadit)
+    });
+    b.wait_text(1, OutputKind::Received, "{Paxon-3.7-");
+    // the line after the SID is a line of its own
+    assert_eq!(*lines.lock().unwrap(), [b"Hallo\r".to_vec()]);
+}
+
+#[test]
+fn overlong_line_without_cr_keeps_its_end() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (mut a, lines) = line_logger(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    // 10 000 bytes without a CR, then the end of the line
+    let long: Vec<u8> = (0..10_000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    b.cmd(Command::SendBytes { channel: 1, data: long.clone() });
+    b.cmd(Command::SendBytes { channel: 1, data: b"!\r".to_vec() });
+    a.wait_text(1, OutputKind::Received, "!\n");
+    // the console shows all of it
+    let shown = a.text(1, OutputKind::Received);
+    assert!(shown.ends_with(&format!("{}!\n", String::from_utf8(long.clone()).unwrap())));
+    // the line handed on keeps the last 8192 bytes before the piece with the CR
+    // (MaxTextLineLength, cut only while the line is open, as in Delphi)
+    let lines = lines.lock().unwrap();
+    let line = lines.last().expect("a line");
+    assert_eq!(line.len(), 8194);
+    let mut end = long[long.len() - 8192..].to_vec();
+    end.extend_from_slice(b"!\r");
+    assert_eq!(*line, end);
+}
+
+#[test]
+fn peer_with_crlf_line_ends() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (mut a, lines) = line_logger(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    a.advance(Duration::from_secs(5));
+    lines.lock().unwrap().clear();
+    b.cmd(Command::SendBytes { channel: 1, data: b"Zeile 1\r\nZeile 2\r\n".to_vec() });
+    b.cmd(Command::SendBytes { channel: 1, data: b"Zeile 3\r\n".to_vec() });
+    a.wait_text(1, OutputKind::Received, "Zeile 3\n");
+    // the console drops the LF
+    assert!(a.text(1, OutputKind::Received).ends_with("Zeile 1\nZeile 2\nZeile 3\n"));
+    // as in Delphi, lines end at the CR: the LF starts the next line
+    assert_eq!(
+        *lines.lock().unwrap(),
+        [b"Zeile 1\r".to_vec(), b"\nZeile 2\r".to_vec(), b"\nZeile 3\r".to_vec()]
+    );
+}
+
+#[test]
+fn ssid_choice_until_no_ssid() {
+    let net = TestNet::new();
+    let (pa, _pb, switch) = LoopbackPort::pair("A", "B");
+    // nobody answers: the connects stay in link setup
+    switch.set_down(true);
+    let mut s = settings("DG1FAZ", &[1, 2]);
+    s.channels = 20;
+    let mut a = station(&net, s, pa);
+    // a call without own SSIDs: 0 to 15 one after the other
+    for ch in 1..=16 {
+        assert_eq!(a.connect("dl1abc", "DB0TST"), Ok(ch));
+    }
+    assert_eq!(a.connect("DL1ABC", "DB0TST"), Err(ConnectError::NoSsid));
+    let calls: Vec<String> = a
+        .log
+        .iter()
+        .filter_map(|e| match e {
+            Event::Channel(i) if i.status == ConnStatus::Connecting => Some(i.my_call.clone()),
+            _ => None,
+        })
+        .fold(Vec::new(), |mut v, c| {
+            if !v.contains(&c) {
+                v.push(c);
+            }
+            v
+        });
+    let want: Vec<String> = std::iter::once("DL1ABC".to_string())
+        .chain((1..16).map(|s| format!("DL1ABC-{s}")))
+        .collect();
+    assert_eq!(calls, want);
+    // with an SSID only this one
+    assert_eq!(a.connect("DL1ABC-5", "DB0TST"), Err(ConnectError::NoSsid));
+    // another station: the SSIDs are free for it
+    assert_eq!(a.connect("DL1ABC-5", "DB0XYZ"), Ok(17));
+    // an own call: its SSIDs, lower case too
+    assert_eq!(a.connect("dg1faz", "DB0TST"), Ok(18));
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(19));
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::NoSsid));
+    // a call that is none
+    assert_eq!(a.connect("DG1FAZ-16", "DB0TST"), Err(ConnectError::Unknown));
+}

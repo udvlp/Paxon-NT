@@ -1,9 +1,10 @@
 //! The note on a language of another version.
 
+use super::dsl::{label, ok, window};
 use i18n::Language;
 use i18n::form::languages_version as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -16,9 +17,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        331,
+        123,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons {
@@ -29,34 +32,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 331, 123),
-    );
-    form.child(
-        id::MESSAGE_DE,
-        Kind::Label(Label { caption: tr(t::MESSAGE_DE), word_wrap: true, ..Default::default() }),
-        Rect::new(6, 12, 319, 26),
-        |_| {},
-    );
-    form.child(
-        id::MESSAGE_EN,
-        Kind::Label(Label { caption: tr(t::MESSAGE_EN), word_wrap: true, ..Default::default() }),
-        Rect::new(6, 54, 319, 26),
-        |_| {},
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(126, 96, 79, 23),
-        |c| {
-            c.tab_order = Some(0);
         },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        label(id::MESSAGE_DE, tr(t::MESSAGE_DE)).wrap().at(6, 12, 319, 26),
+        label(id::MESSAGE_EN, tr(t::MESSAGE_EN)).wrap().at(6, 54, 319, 26),
+        ok(id::OK, tr(t::OK)).at(126, 96, 79, 23).tab(0),
+    ])
+    .finish(fonts)
 }

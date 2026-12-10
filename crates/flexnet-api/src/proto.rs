@@ -125,11 +125,66 @@ pub struct DecodeError(pub String);
 
 impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ungültige Nachricht: {}", self.0)
+        write!(f, "invalid message: {}", self.0)
     }
 }
 
 impl std::error::Error for DecodeError {}
+
+/// The errors the helper reports in the handshake ([`Response::Hello`]) and in
+/// [`Response::Error`], as codes: Paxon words them in its language. Besides these, the
+/// handshake carries the codes of [`crate::KernelError::code`].
+pub mod fault {
+    use super::DecodeError;
+
+    /// Paxon has sent [`super::Request::Hello`] a second time.
+    pub const HELLO_TWICE: &str = "hello-twice";
+    const VERSION: &str = "version:";
+    const NO_HELLO: &str = "no-hello:";
+    const INVALID: &str = "invalid:";
+
+    /// Paxon speaks protocol version `paxon`, the helper `helper`.
+    pub fn version(helper: u32, paxon: u32) -> String {
+        format!("{VERSION}{helper}:{paxon}")
+    }
+
+    /// The first request was no `Hello` (the request, as text).
+    pub fn no_hello(request: &str) -> String {
+        format!("{NO_HELLO}{request}")
+    }
+
+    /// A request that cannot be decoded.
+    pub fn invalid(e: &DecodeError) -> String {
+        format!("{INVALID}{}", e.0)
+    }
+
+    /// A code of this module, read back.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        HelloTwice,
+        Version { helper: u32, paxon: u32 },
+        NoHello(String),
+        Invalid(String),
+    }
+
+    /// The fault `code` names; None for any other text.
+    pub fn parse(code: &str) -> Option<Fault> {
+        if code == HELLO_TWICE {
+            return Some(Fault::HelloTwice);
+        }
+        if let Some(v) = code.strip_prefix(VERSION) {
+            let (helper, paxon) = v.split_once(':')?;
+            return Some(Fault::Version {
+                helper: helper.parse().ok()?,
+                paxon: paxon.parse().ok()?,
+            });
+        }
+        if let Some(r) = code.strip_prefix(NO_HELLO) {
+            return Some(Fault::NoHello(r.to_string()));
+        }
+        code.strip_prefix(INVALID).map(|e| Fault::Invalid(e.to_string()))
+    }
+}
 
 type Res<T> = Result<T, DecodeError>;
 

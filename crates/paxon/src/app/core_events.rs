@@ -80,7 +80,7 @@ impl App {
                     );
                     let name = self.shared.db().lookup(&info.call, true).map(|e| e.name.clone());
                     if let Some(root) = cx.get(main) {
-                        Self::update_button(root, &info, name.as_deref());
+                        Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
                     if info.status == ConnStatus::Disconnected
                         && let Some(l) = self.links.get_mut(info.channel)

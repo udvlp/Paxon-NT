@@ -1,10 +1,11 @@
 //! The texts sent on connect and as text blocks.
 
+use super::dsl::{anchor, check, ctl, group, window};
 use i18n::Language;
 use i18n::form::texts as t;
 use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -18,9 +19,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        193,
+        115,
+        Window {
             border: Border::None,
             buttons: CaptionButtons {
                 system_menu: false,
@@ -29,43 +32,30 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             },
             ..Default::default()
-        }),
-        Rect::new(0, 0, 193, 115),
-    );
-    form.child(
-        id::TEXTS_GROUP,
-        Kind::GroupBox(GroupBox { caption: tr(t::TEXTS_GROUP), ..Default::default() }),
-        Rect::new(0, 0, 193, 115),
-        |c| {
-            c.anchors = Anchors::ALL;
-            c.tab_order = Some(0);
-            c.tab_stop = Some(true);
-            c.child(
+        },
+    )
+    .children([group(id::TEXTS_GROUP, tr(t::TEXTS_GROUP))
+        .at(0, 0, 193, 115)
+        .anchors(Anchors::ALL)
+        .tab(0)
+        .tab_stop(true)
+        .children([
+            ctl(
                 id::TEXT_KIND,
                 Kind::ComboBox(ComboBox {
                     style: ComboStyle::DropDownList,
                     drop_count: 10,
                     ..Default::default()
                 }),
-                Rect::new(6, 18, 182, 21),
-                |c| {
-                    c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-                    c.tab_order = Some(0);
-                },
-            );
-            c.child(
-                id::DEFAULT_TEXT_FIRST,
-                Kind::CheckBox(CheckBox {
-                    caption: tr(t::DEFAULT_TEXT_FIRST),
-                    ..Default::default()
-                }),
-                Rect::new(6, 95, 265, 14),
-                |c| {
-                    c.anchors = Anchors { left: true, top: false, right: false, bottom: true };
-                    c.tab_order = Some(1);
-                },
-            );
-            c.child(
+            )
+            .at(6, 18, 182, 21)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(0),
+            check(id::DEFAULT_TEXT_FIRST, tr(t::DEFAULT_TEXT_FIRST))
+                .at(6, 95, 265, 14)
+                .anchors(anchor::LEFT_BOTTOM)
+                .tab(1),
+            ctl(
                 id::TEXT,
                 Kind::Edit(Edit {
                     multiline: true,
@@ -74,16 +64,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     auto_select: false,
                     ..Default::default()
                 }),
-                Rect::new(6, 48, 182, 42),
-                |c| {
-                    c.anchors = Anchors::ALL;
-                    c.font.name = "Paxon".into();
-                    c.font.height = -12;
-                    c.tab_order = Some(2);
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+            )
+            .at(6, 48, 182, 42)
+            .anchors(Anchors::ALL)
+            .font("Paxon", -12)
+            .tab(2),
+        ])])
+    .finish(fonts)
 }

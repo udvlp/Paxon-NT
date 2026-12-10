@@ -51,15 +51,12 @@ fn console_font_at_drawing_scale() {
         face.draw(b, 0, face.leading().0, text, Rgb::hex(0));
     };
     for (name, height) in [("Paxon", -15), ("Paxon", -18), ("Paxon Small", -9)] {
-        fonts.set_scale(1);
         let twice = fonts.face(name, height * 2, false);
         let expected = render(Rect::new(0, 0, 400, 80), 1, |b| line(b, &twice));
-        fonts.set_scale(2);
-        let face = fonts.face(name, height, false);
+        let face = fonts.at(2).face(name, height, false);
         let got = render(r, 2, |b| line(b, &face));
         assert!(got.pixels() == expected.pixels(), "{name} {height}");
     }
-    fonts.set_scale(1);
 }
 
 /// The painting before scrollback and selection existed (commit b2f9ef9), for comparison.
@@ -140,8 +137,7 @@ fn render(r: Rect, scale: i32, f: impl Fn(&mut Bitmap)) -> Bitmap {
 fn painting_at_the_bottom_is_unchanged() {
     let Some(fonts) = fonts() else { return };
     for scale in [1, 2] {
-        fonts.set_scale(scale);
-        let face = fonts.face("Paxon", -12, false);
+        let face = fonts.at(scale).face("Paxon", -12, false);
         // sizes like the consoles of the main window, and odd ones (thumbs above the minimum
         // length, which the old painting did not have)
         for (rows, r) in [
@@ -393,7 +389,6 @@ fn keyboard_moves_the_caret_and_selects() {
 #[test]
 fn caret_is_painted_inverted() {
     let Some(fonts) = fonts() else { return };
-    fonts.set_scale(1);
     let face = fonts.face("Paxon", -12, false);
     let r = Rect::new(0, 0, 400, 130);
     let mut buf = sample(100);
@@ -413,8 +408,7 @@ fn caret_is_painted_inverted() {
 #[test]
 fn caret_inverts_every_pixel_at_scale_2() {
     let Some(fonts) = fonts() else { return };
-    fonts.set_scale(2);
-    let face = fonts.face("Paxon", -12, false);
+    let face = fonts.at(2).face("Paxon", -12, false);
     let r = Rect::new(0, 0, 400, 130);
     let buf = sample(100);
     let v = View::new(r, &face);
@@ -454,7 +448,6 @@ fn selection_moves_with_new_lines() {
 #[test]
 fn selection_is_painted_highlighted() {
     let Some(fonts) = fonts() else { return };
-    fonts.set_scale(1);
     let face = fonts.face("Paxon", -12, false);
     let r = Rect::new(0, 0, 400, 130);
     let mut buf = sample(100);
@@ -560,7 +553,6 @@ fn a_click_in_the_gutter_reports_its_line() {
 #[test]
 fn gutter_images_and_list_lines_are_painted() {
     let Some(fonts) = fonts() else { return };
-    fonts.set_scale(1);
     let face = fonts.face("Paxon", -12, false);
     let r = Rect::new(0, 0, 400, 130);
     let mut buf = sample(100);

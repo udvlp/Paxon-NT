@@ -9,7 +9,6 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-i18n.workspace = true
 # without libudev: port enumeration on Linux reads sysfs, no system package needed
 serialport = { version = "4", default-features = false }
 # FlexNet: kernel interface, DLL binding and the protocol of the helper paxon-flexnet

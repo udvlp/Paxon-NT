@@ -1,0 +1,425 @@
+//! The core: the ports with their link layers, the connections and the channels.
+//!
+//! [`Core`] has no thread and reads no clock. Whoever drives it hands it what happened
+//! ([`Core::handle`]: commands, frames from the ports, events of the link devices) together
+//! with the time, lets it work ([`Core::poll`], which says when it wants to be called again at
+//! the latest) and takes what the UI needs as events ([`Core::drain_events`]). The program
+//! drives it from one thread ([`thread`]) that waits for one thing only, the input channel
+//! with the time of the next timer as timeout; tests drive it step by step on a virtual clock
+//! ([`crate::testing`]). Nothing in it waits for the UI, so device and connection work cannot
+//! deadlock against the UI.
+//!
+//! Nor does it wait for a device: ports are opened and closed by the [`Worker`], one after the
+//! other in a thread of its own. A frame port comes back opened as [`Input::PortOpened`], the
+//! device of a link port as [`Input::LinkOpened`]. Until then the port shows `Init`; commands
+//! that need the open port wait for it ([`Core::held`], or queued in the
+//! [`DeviceLayer`]), and with them the commands that follow, so that the order of the commands
+//! stays.
+//!
+//! Connections do not know their transport: a port has a link layer ([`crate::link`]) that
+//! sets up, feeds and ends its links, the engine of the core for a frame port, the device for
+//! a link port. The parts: [`commands`] runs the commands, [`ports`] adds, opens and ends
+//! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
+//! of the links, [`persist`] keeps links across the end of the program.
+
+mod commands;
+mod connect;
+mod persist;
+mod ports;
+mod thread;
+
+pub use thread::{CoreHandle, Waker};
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use devices::hostmode::{LinkDevice, LinkEvent};
+
+use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, SavedLink, Settings};
+use crate::channel::{Channel, Out};
+use crate::clock::Now;
+use crate::connection::{Connection, Ctx, DiscLevel};
+use crate::ext::Extensions;
+use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
+use crate::port::{DeviceStatus, Port, PortError, PortInfo};
+use crate::worker::Worker;
+
+/// Inputs handled in one go at most before the ports run and the events go out.
+const INPUT_BATCH: usize = 64;
+/// Longest time between two calls of [`Core::poll`] without a timer.
+const MAX_WAIT: Duration = Duration::from_secs(1);
+/// How often a connection that waits to disconnect looks at its queues.
+const DISC_CHECK: Duration = Duration::from_millis(500);
+
+/// What reaches the core.
+pub(crate) enum Input {
+    Command(Command),
+    Frame {
+        port: u32,
+        generation: u64,
+        frame: Vec<u8>,
+    },
+    PortStatus {
+        port: u32,
+        generation: u64,
+        status: DeviceStatus,
+        text: String,
+    },
+    PortFailed {
+        port: u32,
+        generation: u64,
+        text: String,
+    },
+    /// An event of a link device.
+    Link {
+        port: u32,
+        generation: u64,
+        event: LinkEvent,
+    },
+    /// From the worker: the transport of a frame port, opened or not.
+    PortOpened {
+        port: u32,
+        generation: u64,
+        transport: Box<dyn Port>,
+        result: Result<PortInfo, PortError>,
+    },
+    /// From the worker: the started device of a link port.
+    LinkOpened {
+        port: u32,
+        generation: u64,
+        device: Box<dyn LinkDevice>,
+    },
+}
+
+impl Input {
+    /// The port and generation of what a frame port reports.
+    fn of_frame_port(&self) -> Option<(u32, u64)> {
+        match self {
+            Input::Frame { port, generation, .. }
+            | Input::PortStatus { port, generation, .. }
+            | Input::PortFailed { port, generation, .. } => Some((*port, *generation)),
+            _ => None,
+        }
+    }
+}
+
+/// A frame port in the hands of the worker.
+struct Opening {
+    /// Set when the port is no longer wanted: the worker does not open it any more.
+    cancel: Arc<AtomicBool>,
+    /// The links kept at the last end of the program: they continue once the port is open.
+    saved: Vec<SavedLink>,
+    /// What the port has reported so far (it reports from its own threads as soon as it
+    /// opens), in order.
+    early: Vec<Input>,
+}
+
+/// The link layer of a port.
+enum Layer {
+    Frame(Box<FrameLayer>),
+    Device(DeviceLayer),
+}
+
+impl Layer {
+    fn get(&mut self) -> &mut dyn LinkLayer {
+        match self {
+            Layer::Frame(f) => f.as_mut(),
+            Layer::Device(d) => d,
+        }
+    }
+
+    fn get_ref(&self) -> &dyn LinkLayer {
+        match self {
+            Layer::Frame(f) => f.as_ref(),
+            Layer::Device(d) => d,
+        }
+    }
+}
+
+struct PortEntry {
+    no: u32,
+    generation: u64,
+    running: bool,
+    info: Option<PortInfo>,
+    /// A frame port the worker opens.
+    opening: Option<Opening>,
+    layer: Layer,
+}
+
+impl PortEntry {
+    fn frame(&mut self) -> Option<&mut FrameLayer> {
+        match &mut self.layer {
+            Layer::Frame(f) => Some(f),
+            Layer::Device(_) => None,
+        }
+    }
+
+    fn device(&mut self) -> Option<&mut DeviceLayer> {
+        match &mut self.layer {
+            Layer::Device(d) => Some(d),
+            Layer::Frame(_) => None,
+        }
+    }
+
+    fn layer(&mut self) -> &mut dyn LinkLayer {
+        self.layer.get()
+    }
+}
+
+pub(crate) struct Core {
+    settings: Settings,
+    ext: Arc<dyn Extensions>,
+    /// The sending end of the queue of inputs, for the ports and the worker: what they report
+    /// comes back through [`Core::handle`].
+    input_tx: Sender<Input>,
+    ports: Vec<PortEntry>,
+    /// The number the monitor shows for a port (`Command::DeviceNumbers`).
+    device_numbers: BTreeMap<u32, u32>,
+    channels: Vec<Channel>,
+    conns: Vec<Connection>,
+    events: Vec<Event>,
+    /// The time of the first call: the engines count their ms from here.
+    start: Instant,
+    /// The time of the call that is being handled.
+    now: Now,
+    generation: u64,
+    quit: bool,
+    /// Opens and closes the ports.
+    worker: Worker,
+    /// Commands waiting for a frame port that is opened, and all that came after them.
+    held: VecDeque<Command>,
+}
+
+impl Core {
+    /// A core at the time `now`. What the ports and the `worker` report is sent to `input_tx`;
+    /// the driver hands it on to [`Core::handle`]. The first event tells the channels.
+    pub fn new(
+        settings: Settings,
+        ext: Arc<dyn Extensions>,
+        input_tx: Sender<Input>,
+        worker: Worker,
+        now: Now,
+    ) -> Core {
+        let n = settings.channels.clamp(MIN_CHANNELS, MAX_CHANNELS);
+        Core {
+            settings,
+            ext,
+            input_tx,
+            ports: Vec::new(),
+            device_numbers: BTreeMap::new(),
+            channels: (0..=n).map(Channel::new).collect(),
+            conns: Vec::new(),
+            events: vec![Event::Channels(n)],
+            start: now.at,
+            now,
+            generation: 0,
+            quit: false,
+            worker,
+            held: VecDeque::new(),
+        }
+    }
+
+    /// Takes one input at the time `now`. The ports do not run yet: [`Core::poll`] follows.
+    pub fn handle(&mut self, input: Input, now: Now) {
+        self.now = now;
+        self.input(input);
+    }
+
+    /// Takes `first` and the inputs waiting in `rx`, [`INPUT_BATCH`] at most: under a flood of
+    /// frames the ports still get their rounds and the UI its events. The end of the program
+    /// ends the batch. Returns the number of inputs taken.
+    pub fn handle_waiting(
+        &mut self,
+        first: Option<Input>,
+        rx: &Receiver<Input>,
+        now: Now,
+    ) -> usize {
+        let mut n = 0;
+        let mut next = first;
+        while n < INPUT_BATCH && !self.quit {
+            let Some(i) = next.take().or_else(|| rx.try_recv().ok()) else {
+                break;
+            };
+            self.handle(i, now);
+            n += 1;
+        }
+        n
+    }
+
+    /// Lets the ports work at the time `now`: timers, data to send, frames out, the events of
+    /// the links. Returns when it is to be called again at the latest (sooner whenever an
+    /// input has been handled).
+    pub fn poll(&mut self, now: Now) -> Instant {
+        self.now = now;
+        if !self.quit {
+            self.run_ports();
+        }
+        now.at + self.next_wait()
+    }
+
+    /// The events for the UI since the last call, oldest first.
+    pub fn drain_events(&mut self) -> impl Iterator<Item = Event> + '_ {
+        self.events.drain(..)
+    }
+
+    /// The end of the program has been asked for ([`Command::Shutdown`]): no more inputs, no
+    /// more [`Core::poll`]; [`Core::finish`] is left.
+    pub fn quit(&self) -> bool {
+        self.quit
+    }
+
+    /// The end: waits for the ports to be closed; one whose open came through only now (it
+    /// waits in `rx`) is closed as well. The last event is [`Event::Stopped`].
+    pub fn finish(&mut self, rx: &Receiver<Input>, now: Now) {
+        self.now = now;
+        self.worker.finish();
+        let late: Vec<Input> = rx
+            .try_iter()
+            .filter(|i| matches!(i, Input::PortOpened { .. } | Input::LinkOpened { .. }))
+            .collect();
+        for i in late {
+            self.input(i);
+        }
+        self.worker.finish();
+        self.events.push(Event::Stopped);
+    }
+
+    /// The worker that opens and closes the ports (a driver without threads runs its jobs).
+    pub fn worker(&mut self) -> &mut Worker {
+        &mut self.worker
+    }
+
+    /// The time of the call for the link layers.
+    fn time(&self) -> Time {
+        let ms = self.now.at.saturating_duration_since(self.start).as_millis() as u64;
+        Time { at: self.now.at, ms }
+    }
+
+    /// The time until the next timer, [`MAX_WAIT`] at most.
+    fn next_wait(&self) -> Duration {
+        let now = self.time();
+        let mut d = MAX_WAIT;
+        for p in self.ports.iter().filter(|p| p.running) {
+            if let Some(t) = p.layer.get_ref().next_timer(now) {
+                d = d.min(t);
+            }
+        }
+        for c in &self.conns {
+            if c.disc_level == DiscLevel::End {
+                d = d.min(DISC_CHECK);
+            }
+            for t in [c.wake, c.watcher_wake].into_iter().flatten() {
+                d = d.min(t.saturating_duration_since(now.at));
+            }
+        }
+        d
+    }
+
+    /// The number of the device of port `no` as the monitor shows it.
+    fn device_number(&self, no: u32) -> u32 {
+        self.device_numbers.get(&no).copied().unwrap_or(no)
+    }
+
+    fn port_index(&self, no: u32) -> Option<usize> {
+        self.ports.iter().position(|p| p.no == no)
+    }
+
+    /// The port `no` of the generation `generation`.
+    fn port_of(&self, no: u32, generation: u64) -> Option<usize> {
+        self.ports.iter().position(|p| p.no == no && p.generation == generation)
+    }
+
+    /// The connection of the link `link` of port `port`.
+    fn conn_index(&self, port: u32, link: u32) -> Option<usize> {
+        self.conns.iter().position(|c| c.port == port && c.handle.link() == Some(link))
+    }
+
+    fn channel_conn(&self, channel: usize) -> Option<usize> {
+        self.conns.iter().position(|c| c.channel == channel)
+    }
+
+    /// Calls `f` with the connection and its channel output.
+    fn with_conn<R>(&mut self, ci: usize, f: impl FnOnce(&mut Connection, &mut Ctx) -> R) -> R {
+        let Core { conns, channels, events, settings, ext, now, .. } = self;
+        let c = &mut conns[ci];
+        let mut cx = Ctx {
+            out: Out { events, chan: &mut channels[c.channel] },
+            ext: ext.as_ref(),
+            settings,
+            now: *now,
+        };
+        f(c, &mut cx)
+    }
+
+    fn out(&mut self, channel: usize) -> Out<'_> {
+        Out { events: &mut self.events, chan: &mut self.channels[channel] }
+    }
+
+    /// The next free connection channel.
+    fn next_free_channel(&self) -> Option<usize> {
+        (1..self.channels.len()).find(|&n| !self.channels[n].used && !self.channels[n].reserved)
+    }
+
+    /// Takes a new connection into the list and its channel.
+    fn add_connection(&mut self, c: Connection) -> usize {
+        self.channels[c.channel].used = true;
+        self.conns.push(c);
+        self.conns.len() - 1
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Input
+
+    fn input(&mut self, i: Input) {
+        // what a port reports while it is opened follows the result of the open
+        if let Some((port, generation)) = i.of_frame_port()
+            && let Some(o) =
+                self.port_of(port, generation).and_then(|pi| self.ports[pi].opening.as_mut())
+        {
+            if o.early.len() < ports::EARLY_LIMIT {
+                o.early.push(i);
+            }
+            return;
+        }
+        match i {
+            Input::Command(c) => self.command(c),
+            Input::PortOpened { port, generation, transport, result } => {
+                self.port_opened(port, generation, transport, result)
+            }
+            Input::LinkOpened { port, generation, device } => {
+                self.link_opened(port, generation, device)
+            }
+            Input::Frame { port, generation, frame } => {
+                let now = self.time();
+                if let Some(f) = self
+                    .port_of(port, generation)
+                    .filter(|&pi| self.ports[pi].running)
+                    .and_then(|pi| self.ports[pi].frame())
+                {
+                    f.input(&frame, now);
+                }
+            }
+            Input::PortStatus { port, generation, status, text } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    let info = self.ports[pi].info.clone();
+                    self.events.push(Event::PortStatus { port, status, text, info });
+                }
+            }
+            Input::PortFailed { port, generation, text } => {
+                if let Some(pi) =
+                    self.port_of(port, generation).filter(|&pi| self.ports[pi].running)
+                {
+                    self.stop_port(pi, false, Some(text), false);
+                }
+            }
+            Input::Link { port, generation, event } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    self.device_event(pi, event);
+                }
+            }
+        }
+    }
+}

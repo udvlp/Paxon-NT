@@ -46,7 +46,7 @@ impl Splash {
         let Ok(mut d) = forms.live_form(splash_win::FORM, None, cx.fonts()) else {
             return Splash::Off;
         };
-        fill(&mut d);
+        fill(cx.fonts(), &mut d);
         let main = cx.form();
         Splash::Starting(cx.show_owned(main, d))
     }
@@ -87,12 +87,12 @@ impl Splash {
 }
 
 /// The version, the first step of the start and the logo.
-fn fill(d: &mut widgets::Control) {
+fn fill(fonts: &widgets::Fonts, d: &mut widgets::Control) {
     super::ui::set_caption(d, splash_win::VERSION, &paxon::version::release());
     super::ui::set_caption(d, splash_win::STATUS, i18n::tr!(i18n::main::INIT_FONTS));
     // no private build: the notice stays hidden
     if let Some(c) = d.find_mut(splash_win::NOT_FOR_DISTRIBUTION) {
         c.visible = false;
     }
-    super::images::load_picture(d, splash_win::IMAGE, "Logo.jpg");
+    super::images::load_picture(fonts, d, splash_win::IMAGE, "Logo.jpg");
 }

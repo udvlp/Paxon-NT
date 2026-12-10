@@ -237,9 +237,7 @@ impl<'a> Run<'a> {
 
     fn render(&mut self, after: &str) {
         let bmp = self.form.render_with(self.fonts, &self.ia.menus, &self.ia.hint);
-        let s = self.fonts.scale() as u32;
-        if bmp.width() != self.form.rect.w as u32 * s || bmp.height() != self.form.rect.h as u32 * s
-        {
+        if bmp.width() != self.form.rect.w as u32 || bmp.height() != self.form.rect.h as u32 {
             self.error(format!("after {after} the rendering has the wrong size"));
         }
     }

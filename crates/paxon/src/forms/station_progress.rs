@@ -1,10 +1,11 @@
 //! The progress of a station database operation.
 
+use super::dsl::{ctl, label, window};
 use i18n::Language;
 use i18n::form::station_progress as t;
 use widgets::form::Align;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect, color};
+use widgets::{Control, Fonts, color};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -16,9 +17,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        285,
+        49,
+        Window {
             border: Border::None,
             buttons: CaptionButtons {
                 system_menu: false,
@@ -28,29 +31,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 285, 49),
-    );
-    form.color = color::WINDOW;
-    form.child(
-        id::FRAME,
-        Kind::Shape(Shape { fill: Some(color::WINDOW), pen: color::WINDOW_TEXT, pen_width: 2 }),
-        Rect::new(0, 0, 285, 49),
-        |c| {
-            c.align = Align::Fill;
         },
-    );
-    form.child(
-        id::MESSAGE,
-        Kind::Label(Label {
-            caption: tr(t::MESSAGE),
-            align: HAlign::Center,
-            transparent: true,
-            ..Default::default()
-        }),
-        Rect::new(28, 18, 229, 13),
-        |_| {},
-    );
-    form.layout(fonts);
-    form
+    )
+    .color(color::WINDOW)
+    .children([
+        ctl(
+            id::FRAME,
+            Kind::Shape(Shape { fill: Some(color::WINDOW), pen: color::WINDOW_TEXT, pen_width: 2 }),
+        )
+        .at(0, 0, 285, 49)
+        .align(Align::Fill),
+        label(id::MESSAGE, tr(t::MESSAGE))
+            .text_align(HAlign::Center, VAlign::Top)
+            .transparent()
+            .at(28, 18, 229, 13),
+    ])
+    .finish(fonts)
 }

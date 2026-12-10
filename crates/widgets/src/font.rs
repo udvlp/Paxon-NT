@@ -8,6 +8,7 @@
 use crate::bitmap::Bitmap;
 use crate::color::Rgb;
 use crate::fon::BitmapFont;
+use crate::images::Assets;
 use skrifa::outline::{
     DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, SmoothMode, Target,
 };
@@ -346,7 +347,9 @@ pub struct Fonts {
     files: RefCell<HashMap<String, Option<Rc<Vec<u8>>>>>,
     /// By name (lower case), bold, height and drawing scale.
     sized: RefCell<HashMap<(String, bool, i32, i32), Face>>,
-    scale: std::cell::Cell<i32>,
+    /// The image lists and button pictures of the program: what laying out and painting the
+    /// forms needs besides the fonts, so it goes where they go.
+    assets: RefCell<Rc<Assets>>,
 }
 
 impl Fonts {
@@ -366,7 +369,7 @@ impl Fonts {
             bitmap,
             files: RefCell::default(),
             sized: RefCell::default(),
-            scale: std::cell::Cell::new(1),
+            assets: RefCell::default(),
         }
     }
 
@@ -378,20 +381,22 @@ impl Fonts {
         fonts
     }
 
+    /// The image lists and button pictures registered (see [`Fonts::update_assets`]).
+    pub fn assets(&self) -> Rc<Assets> {
+        self.assets.borrow().clone()
+    }
+
+    /// Registers or removes image lists and button pictures; the forms show them from their
+    /// next layout or paint on.
+    pub fn update_assets(&self, f: impl FnOnce(&mut Assets)) {
+        f(Rc::make_mut(&mut self.assets.borrow_mut()));
+    }
+
     /// The fonts for drawing at `scale` (see `Bitmap::with_scale`): their faces carry the
     /// instance for that scale. The faces are kept per scale, so windows on displays of
     /// different scales do not build them again at every switch.
     pub fn at(&self, scale: i32) -> ScaledFonts<'_> {
         ScaledFonts { fonts: self, scale: scale.max(1) }
-    }
-
-    pub fn scale(&self) -> i32 {
-        self.scale.get()
-    }
-
-    /// The scale `face` gives its faces for; who draws says the scale with [`Fonts::at`].
-    pub fn set_scale(&self, scale: i32) {
-        self.scale.set(scale.max(1));
     }
 
     /// An outline face at `height` with its instance for the drawing scale `s`.
@@ -433,9 +438,10 @@ impl Fonts {
         })
     }
 
-    /// The font `name` in `height` (as for [`OutlineFont::new`]), bold or not.
+    /// The font `name` in `height` (as for [`OutlineFont::new`]), bold or not, for measuring
+    /// and for drawing at scale 1; drawing at another scale takes [`ScaledFonts::face`].
     pub fn face(&self, name: &str, height: i32, bold: bool) -> Face {
-        self.face_at(name, height, bold, self.scale.get())
+        self.face_at(name, height, bold, 1)
     }
 
     /// As `face`, with the instance for drawing at `scale`.
@@ -514,6 +520,13 @@ pub struct ScaledFonts<'a> {
     scale: i32,
 }
 
+/// The fonts themselves draw at scale 1.
+impl<'a> From<&'a Fonts> for ScaledFonts<'a> {
+    fn from(fonts: &'a Fonts) -> Self {
+        fonts.at(1)
+    }
+}
+
 impl<'a> ScaledFonts<'a> {
     /// The scale drawn at: that of the bitmap painted into.
     pub fn scale(&self) -> i32 {
@@ -588,14 +601,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fonts_at_a_scale_do_not_follow_set_scale() {
+    fn fonts_at_a_scale() {
         let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
         let fonts = Fonts::new(Some(&fon), &[]);
         let Face::Bitmap(logical, 1, None) = fonts.at(1).face("Paxon", -12, false) else {
             panic!("the console font at scale 1");
         };
-        // whatever scale is set: the scale asked for, around the same logical font
-        fonts.set_scale(3);
+        // the scale asked for, around the same logical font
         let Face::Bitmap(f, 1, Some(big)) = fonts.at(2).face("Paxon", -12, false) else {
             panic!("the console font at scale 2");
         };
@@ -603,8 +615,9 @@ mod tests {
         assert_eq!(big.height, 2 * logical.height);
         assert_eq!((fonts.at(2).scale(), fonts.at(0).scale()), (2, 1));
         assert!(matches!(fonts.at(1).face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
-        // `face` itself still follows `set_scale`
-        assert!(matches!(fonts.face("Paxon", -12, false), Face::Bitmap(_, 1, Some(_))));
+        // `face` itself is the one of scale 1
+        assert!(matches!(fonts.face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
+        assert_eq!(ScaledFonts::from(&fonts).scale(), 1);
         assert!(std::ptr::eq(fonts.at(2).logical(), &fonts));
     }
 }

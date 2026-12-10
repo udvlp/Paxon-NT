@@ -12,29 +12,29 @@ use std::time::Duration;
 
 use common::{Station, TIMEOUT, settings};
 use devices::hostmode::{DiscLevel, LinkStatus as DevLinkStatus, MonitorFrame, Reason, Refusal};
-use devices::{DeviceEvent, DeviceStatus as DevStatus};
+use devices::{Detail, DeviceEvent, DeviceStatus as DevStatus};
 use paxcore::testing::TestNet;
 use paxcore::{
-    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, HostmodeCommand,
-    HostmodeEvent, HostmodeSink, IncomingConnect, LinkDevice, LinkParams, MyCall, NoExtensions,
-    OutputKind, RadioPort, RestoredLink, Settings, Startup,
+    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
+    LinkCommand, LinkDevice, LinkEvent, LinkParams, LinkSink, MyCall, NoExtensions, OutputKind,
+    RadioPort, RestoredLink, Settings, Startup,
 };
 
 /// The device side shared between the fake device and the test.
 #[derive(Default)]
 struct Shared {
-    sink: Option<HostmodeSink>,
+    sink: Option<LinkSink>,
     startup: Option<Startup>,
     closed: Option<bool>,
 }
 
 struct FakeDevice {
-    commands: Sender<HostmodeCommand>,
+    commands: Sender<LinkCommand>,
     shared: Arc<Mutex<Shared>>,
 }
 
 impl LinkDevice for FakeDevice {
-    fn command(&self, command: HostmodeCommand) -> bool {
+    fn command(&self, command: LinkCommand) -> bool {
         self.shared.lock().unwrap().closed.is_none() && self.commands.send(command).is_ok()
     }
 
@@ -52,7 +52,7 @@ impl LinkDevice for FakeDevice {
 /// The test's end of the fake device.
 struct Tnc {
     net: TestNet,
-    commands: Receiver<HostmodeCommand>,
+    commands: Receiver<LinkCommand>,
     shared: Arc<Mutex<Shared>>,
 }
 
@@ -80,7 +80,7 @@ impl Tnc {
     }
 
     /// An event of the device: the core takes it when the net settles next.
-    fn event(&self, e: HostmodeEvent) {
+    fn event(&self, e: LinkEvent) {
         assert!(self.is_open(), "the device is started");
         let g = self.shared.lock().unwrap();
         assert!(g.sink.as_ref().expect("device open").send(e));
@@ -88,15 +88,15 @@ impl Tnc {
 
     /// The start of a device: Init, Opened, its radio ports, Ready.
     fn start(&self) {
-        self.event(HostmodeEvent::Device(DeviceEvent::Status {
+        self.event(LinkEvent::Device(DeviceEvent::Status {
             status: DevStatus::Init,
-            text: "Öffnen der Schnittstelle".into(),
+            detail: Detail::OpeningPort,
         }));
-        self.event(HostmodeEvent::Device(DeviceEvent::Opened {
+        self.event(LinkEvent::Device(DeviceEvent::Opened {
             radio_name: "TNC3".into(),
             radio_id: "HM3".into(),
         }));
-        self.event(HostmodeEvent::Info {
+        self.event(LinkEvent::Info {
             device_name: "TNC3".into(),
             version: "TheFirmware 2.7".into(),
             ports: vec![
@@ -105,14 +105,14 @@ impl Tnc {
             ],
             pactor_channel: None,
         });
-        self.event(HostmodeEvent::Device(DeviceEvent::Status {
+        self.event(LinkEvent::Device(DeviceEvent::Status {
             status: DevStatus::Ready,
-            text: String::new(),
+            detail: Detail::None,
         }));
     }
 
     /// The next command the core gives the device that `f` accepts; others are skipped.
-    fn expect(&self, what: &str, f: impl Fn(&HostmodeCommand) -> bool) -> HostmodeCommand {
+    fn expect(&self, what: &str, f: impl Fn(&LinkCommand) -> bool) -> LinkCommand {
         let mut seen = Vec::new();
         let mut found = None;
         self.net.run_until(TIMEOUT, || {
@@ -134,8 +134,8 @@ impl Tnc {
     fn expect_data(&self, handle: u16, s: &[u8]) -> Vec<u8> {
         let mut all = Vec::new();
         while !all.windows(s.len()).any(|w| w == s) {
-            match self.expect("data", |c| matches!(c, HostmodeCommand::Send { .. })) {
-                HostmodeCommand::Send { handle: h, data } if h == handle => {
+            match self.expect("data", |c| matches!(c, LinkCommand::Send { .. })) {
+                LinkCommand::Send { handle: h, data } if h == handle => {
                     all.extend_from_slice(&data)
                 }
                 c => panic!("data for another link: {c:?}"),
@@ -145,7 +145,7 @@ impl Tnc {
     }
 
     /// The commands the core gives the device while the virtual time `d` passes.
-    fn during(&self, d: Duration) -> Vec<HostmodeCommand> {
+    fn during(&self, d: Duration) -> Vec<LinkCommand> {
         self.net.advance(d);
         self.commands.try_iter().collect()
     }
@@ -155,7 +155,7 @@ impl Tnc {
     }
 
     fn link_status_disc(&self, handle: u16, state: u8, unack: usize, disconnecting: bool) {
-        self.event(HostmodeEvent::LinkStatus {
+        self.event(LinkEvent::LinkStatus {
             handle,
             status: DevLinkStatus {
                 state,
@@ -214,17 +214,17 @@ fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
         my_call: "DG1FAZ".into(),
         path: "db0abc via db0xy".into(),
     });
-    let HostmodeCommand::Connect { request, port, path, my_calls, .. } =
-        tnc.expect("connect", |c| matches!(c, HostmodeCommand::Connect { .. }))
+    let LinkCommand::Connect { request, port, path, my_calls, .. } =
+        tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }))
     else {
         unreachable!()
     };
     // the first radio port, the SSIDs of the own call, the path without VIA
     assert_eq!((port, path.as_str()), (1, "DB0ABC DB0XY"));
     assert_eq!(my_calls, ["DG1FAZ-1", "DG1FAZ-2"]);
-    tnc.event(HostmodeEvent::ConnectResult { request, result: Ok((handle, "DG1FAZ-2".into())) });
+    tnc.event(LinkEvent::ConnectResult { request, result: Ok((handle, "DG1FAZ-2".into())) });
     assert_eq!(connect_result(a), (1, Ok(())));
-    tnc.event(HostmodeEvent::Connected { handle, path: "DB0ABC DB0XY".into() });
+    tnc.event(LinkEvent::Connected { handle, path: "DB0ABC DB0XY".into() });
     a.wait("connected", |e| matches!(e, Event::Connected { channel: 1, outgoing: true }));
 }
 
@@ -241,7 +241,7 @@ fn connect_data_disconnect() {
     }
     match a.wait("ready", |e| matches!(e, Event::PortStatus { .. })) {
         Event::PortStatus { text, info, .. } => {
-            assert!(text.starts_with("Init - Öffnen"), "{text}");
+            assert_eq!(text, "Init - opening the port");
             assert!(info.is_none());
         }
         _ => unreachable!(),
@@ -258,7 +258,7 @@ fn connect_data_disconnect() {
     });
 
     // data both ways; the SID of the other station is answered
-    tnc.event(HostmodeEvent::Data { handle: 3, data: b"{FBB-7.0-ABFHM$}\rHallo\r".to_vec() });
+    tnc.event(LinkEvent::Data { handle: 3, data: b"{FBB-7.0-ABFHM$}\rHallo\r".to_vec() });
     a.wait_text(1, OutputKind::Received, "Hallo\n");
     tnc.expect_data(3, b"{Paxon-3.7-?}\r");
     a.cmd(Command::SendText { channel: 1, text: "Antwort Grüße\n".into() });
@@ -276,11 +276,11 @@ fn connect_data_disconnect() {
     // first level: only when everything has been acknowledged
     a.cmd(Command::Disconnect { channel: 1 });
     let early = tnc.during(Duration::from_secs(60));
-    assert!(!early.iter().any(|c| matches!(c, HostmodeCommand::Disconnect { .. })), "{early:?}");
+    assert!(!early.iter().any(|c| matches!(c, LinkCommand::Disconnect { .. })), "{early:?}");
     tnc.link_status(3, 4, 0);
     assert_eq!(
-        tnc.expect("disconnect", |c| matches!(c, HostmodeCommand::Disconnect { .. })),
-        HostmodeCommand::Disconnect { handle: 3, level: DiscLevel::End }
+        tnc.expect("disconnect", |c| matches!(c, LinkCommand::Disconnect { .. })),
+        LinkCommand::Disconnect { handle: 3, level: DiscLevel::End }
     );
     a.wait(
         "disconnecting",
@@ -289,11 +289,11 @@ fn connect_data_disconnect() {
     // second level: at once
     a.cmd(Command::Disconnect { channel: 1 });
     assert_eq!(
-        tnc.expect("disconnect", |c| matches!(c, HostmodeCommand::Disconnect { .. })),
-        HostmodeCommand::Disconnect { handle: 3, level: DiscLevel::Cancel }
+        tnc.expect("disconnect", |c| matches!(c, LinkCommand::Disconnect { .. })),
+        LinkCommand::Disconnect { handle: 3, level: DiscLevel::Cancel }
     );
     // the TNC names the station
-    tnc.event(HostmodeEvent::Disconnected {
+    tnc.event(LinkEvent::Disconnected {
         handle: 3,
         reason: Reason::Normal,
         path: Some("DB0ABC".into()),
@@ -309,13 +309,13 @@ fn connect_data_disconnect() {
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
-    let HostmodeCommand::Connect { request, port, my_calls, .. } =
-        tnc.expect("connect", |c| matches!(c, HostmodeCommand::Connect { .. }))
+    let LinkCommand::Connect { request, port, my_calls, .. } =
+        tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }))
     else {
         unreachable!()
     };
     assert_eq!((port, my_calls), (2, vec!["DG1FAZ-1".to_string()]));
-    tnc.event(HostmodeEvent::ConnectResult {
+    tnc.event(LinkEvent::ConnectResult {
         request,
         result: Err(devices::hostmode::ConnectError::NoFreeChannel),
     });
@@ -330,11 +330,11 @@ fn connect_data_disconnect() {
         a.cmd(Command::Disconnect { channel: 1 });
     }
     tnc.expect("kill", |c| {
-        matches!(c, HostmodeCommand::Disconnect { handle: 4, level: DiscLevel::Kill })
+        matches!(c, LinkCommand::Disconnect { handle: 4, level: DiscLevel::Kill })
     });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     // the device's own report of the killed link changes nothing
-    tnc.event(HostmodeEvent::Disconnected { handle: 4, reason: Reason::Normal, path: None });
+    tnc.event(LinkEvent::Disconnected { handle: 4, reason: Reason::Normal, path: None });
 
     a.core.shutdown(false);
     assert_eq!(tnc.closed(), Some(false));
@@ -351,13 +351,13 @@ fn every_ssid_connected() {
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
     });
-    let HostmodeCommand::Connect { my_calls, request, .. } =
-        tnc.expect("connect", |c| matches!(c, HostmodeCommand::Connect { .. }))
+    let LinkCommand::Connect { my_calls, request, .. } =
+        tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }))
     else {
         unreachable!()
     };
     assert_eq!(my_calls, ["DG1FAZ-1"]);
-    tnc.event(HostmodeEvent::ConnectResult { request, result: Ok((5, "DG1FAZ-1".into())) });
+    tnc.event(LinkEvent::ConnectResult { request, result: Ok((5, "DG1FAZ-1".into())) });
     assert_eq!(connect_result(&mut a), (2, Ok(())));
     a.cmd(Command::Connect {
         channel: None,
@@ -375,15 +375,15 @@ fn incoming_accept_and_refuse() {
     s.greeting = "Willkommen\n".into();
     let (mut b, tnc) = with_tnc(s.clone(), LinkParams::default());
 
-    tnc.event(HostmodeEvent::Incoming {
+    tnc.event(LinkEvent::Incoming {
         handle: 5,
         path: "DG1FAZ DB0XY".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
     });
     assert_eq!(
-        tnc.expect("accept", |c| matches!(c, HostmodeCommand::Accept { .. })),
-        HostmodeCommand::Accept { handle: 5 }
+        tnc.expect("accept", |c| matches!(c, LinkCommand::Accept { .. })),
+        LinkCommand::Accept { handle: 5 }
     );
     b.wait("connected", |e| matches!(e, Event::Connected { channel: 1, outgoing: false }));
     // SID and greeting
@@ -392,47 +392,47 @@ fn incoming_accept_and_refuse() {
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Verbunden mit DG1FAZ (via DB0XY)\n"));
 
     // no channel left: the station is told and refused
-    tnc.event(HostmodeEvent::Incoming {
+    tnc.event(LinkEvent::Incoming {
         handle: 6,
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
     });
     assert_eq!(
-        tnc.expect("refuse", |c| matches!(c, HostmodeCommand::Refuse { .. })),
-        HostmodeCommand::Refuse {
+        tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
+        LinkCommand::Refuse {
             handle: 6,
             how: Refusal::Busy { text: b"<Paxon>: Alle Kan\xE4le sind belegt.\r".to_vec() }
         }
     );
 
-    tnc.event(HostmodeEvent::Disconnected { handle: 5, reason: Reason::Normal, path: None });
+    tnc.event(LinkEvent::Disconnected { handle: 5, reason: Reason::Normal, path: None });
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
 
     // ignored and busy by the settings
     s.incoming = IncomingConnect::Ignore;
     b.cmd(Command::Settings(s.clone()));
-    tnc.event(HostmodeEvent::Incoming {
+    tnc.event(LinkEvent::Incoming {
         handle: 7,
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
     });
     assert_eq!(
-        tnc.expect("refuse", |c| matches!(c, HostmodeCommand::Refuse { .. })),
-        HostmodeCommand::Refuse { handle: 7, how: Refusal::Ignore }
+        tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
+        LinkCommand::Refuse { handle: 7, how: Refusal::Ignore }
     );
     s.incoming = IncomingConnect::Busy;
     b.cmd(Command::Settings(s));
-    tnc.event(HostmodeEvent::Incoming {
+    tnc.event(LinkEvent::Incoming {
         handle: 8,
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
     });
     assert!(matches!(
-        tnc.expect("refuse", |c| matches!(c, HostmodeCommand::Refuse { .. })),
-        HostmodeCommand::Refuse { handle: 8, how: Refusal::Busy { .. } }
+        tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
+        LinkCommand::Refuse { handle: 8, how: Refusal::Busy { .. } }
     ));
     // the refused stations never had a connection
     let connected = b.log.iter().filter(|e| matches!(e, Event::Connected { .. })).count();
@@ -468,7 +468,7 @@ fn remote_commands_after_receive_idle() {
     let mut s = settings("DB0TST", &[0]);
     s.send_sid = false;
     let (mut b, tnc) = with_tnc_ext(s, LinkParams { remote_after_idle: true }, Arc::new(EchoExt));
-    tnc.event(HostmodeEvent::Incoming {
+    tnc.event(LinkEvent::Incoming {
         handle: 2,
         path: "DG1FAZ".into(),
         my_call: "DB0TST".into(),
@@ -476,10 +476,10 @@ fn remote_commands_after_receive_idle() {
     });
     b.wait("connected", |e| matches!(e, Event::Connected { .. }));
     // data the TNC had before: no remote commands yet
-    tnc.event(HostmodeEvent::Data { handle: 2, data: b"//echo alt\r".to_vec() });
+    tnc.event(LinkEvent::Data { handle: 2, data: b"//echo alt\r".to_vec() });
     b.wait_text(1, OutputKind::Info, "<Paxon>: Keine Auswertung von Fernsteuerbefehlen.");
-    tnc.event(HostmodeEvent::ReceiveIdle { handle: 2 });
-    tnc.event(HostmodeEvent::Data { handle: 2, data: b"//echo neu\r".to_vec() });
+    tnc.event(LinkEvent::ReceiveIdle { handle: 2 });
+    tnc.event(LinkEvent::Data { handle: 2, data: b"//echo neu\r".to_vec() });
     let sent = tnc.expect_data(2, b"<Paxon>: neu\r");
     assert!(!sent.windows(3).any(|w| w == b"alt"));
 }
@@ -495,7 +495,7 @@ fn device_reports_disconnect_in_progress() {
         "disconnecting",
         |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Disconnecting),
     );
-    tnc.event(HostmodeEvent::Disconnected { handle: 3, reason: Reason::Normal, path: None });
+    tnc.event(LinkEvent::Disconnected { handle: 3, reason: Reason::Normal, path: None });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
 }
 
@@ -503,9 +503,9 @@ fn device_reports_disconnect_in_progress() {
 fn link_failure_and_device_end() {
     let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
     connect_out(&mut a, &tnc, 3);
-    tnc.event(HostmodeEvent::FrameReject { handle: 3, text: "FRAME REJECT 01 02 03".into() });
+    tnc.event(LinkEvent::FrameReject { handle: 3, text: "FRAME REJECT 01 02 03".into() });
     a.wait_text(1, OutputKind::Info, "Frame Reject (FRAME REJECT 01 02 03)");
-    tnc.event(HostmodeEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });
+    tnc.event(LinkEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
     assert!(
         a.text(1, OutputKind::Status)
@@ -520,12 +520,12 @@ fn link_failure_and_device_end() {
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
-    tnc.expect("connect", |c| matches!(c, HostmodeCommand::Connect { .. }));
-    tnc.event(HostmodeEvent::Device(DeviceEvent::Status {
+    tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }));
+    tnc.event(LinkEvent::Device(DeviceEvent::Status {
         status: DevStatus::Error,
-        text: "Schnittstelle weg".into(),
+        detail: Detail::Text("Schnittstelle weg".into()),
     }));
-    tnc.event(HostmodeEvent::Device(DeviceEvent::Closed));
+    tnc.event(LinkEvent::Device(DeviceEvent::Closed));
     a.wait("error", |e| {
         matches!(e, Event::PortStatus { status: DeviceStatus::Error, text, .. }
             if text == "Fehler - Schnittstelle weg")
@@ -545,7 +545,7 @@ fn link_failure_and_device_end() {
 fn monitor_and_ui() {
     let mut s = settings("DG1FAZ", &[0]);
     let (mut a, tnc) = with_tnc(s.clone(), LinkParams::default());
-    tnc.event(HostmodeEvent::Monitor(MonitorFrame {
+    tnc.event(LinkEvent::Monitor(MonitorFrame {
         port: 1,
         src: "DB0ABC".into(),
         dest: "CQ".into(),
@@ -556,7 +556,7 @@ fn monitor_and_ui() {
     }));
     a.wait_text(0, OutputKind::MonitorRx, "[001: DB0ABC > CQ UI^]\n");
     a.wait_text(0, OutputKind::MonitorText, "Bake\n");
-    tnc.event(HostmodeEvent::LocalMonitor {
+    tnc.event(LinkEvent::LocalMonitor {
         title: "[TNC COM3, 38400: Init]".into(),
         text: "  K: ok\r".into(),
     });
@@ -570,20 +570,20 @@ fn monitor_and_ui() {
     s.ui_my_call = "DG1FAZ".into();
     a.cmd(Command::Settings(s.clone()));
     assert_eq!(
-        tnc.expect("own calls", |c| matches!(c, HostmodeCommand::OwnCalls(_))),
-        HostmodeCommand::OwnCalls(vec![
+        tnc.expect("own calls", |c| matches!(c, LinkCommand::OwnCalls(_))),
+        LinkCommand::OwnCalls(vec![
             vec!["DG1FAZ".into()],
             vec!["DB0TST".into(), "DB0TST-3".into()]
         ])
     );
     assert_eq!(
-        tnc.expect("monitor", |c| matches!(c, HostmodeCommand::Monitor(_))),
-        HostmodeCommand::Monitor(paxcore::monitor_flags::STATUS)
+        tnc.expect("monitor", |c| matches!(c, LinkCommand::Monitor(_))),
+        LinkCommand::Monitor(paxcore::monitor_flags::STATUS)
     );
     a.cmd(Command::SendText { channel: 0, text: "Hallo alle\n".into() });
     assert_eq!(
-        tnc.expect("ui", |c| matches!(c, HostmodeCommand::SendUi { .. })),
-        HostmodeCommand::SendUi {
+        tnc.expect("ui", |c| matches!(c, LinkCommand::SendUi { .. })),
+        LinkCommand::SendUi {
             port: 1,
             dest: "CQ DB0XY".into(),
             my_call: "DG1FAZ".into(),
@@ -596,8 +596,8 @@ fn monitor_and_ui() {
     a.cmd(Command::Settings(s));
     a.cmd(Command::SendText { channel: 0, text: "Port 2\n".into() });
     assert_eq!(
-        tnc.expect("ui on port 2", |c| matches!(c, HostmodeCommand::SendUi { .. })),
-        HostmodeCommand::SendUi {
+        tnc.expect("ui on port 2", |c| matches!(c, LinkCommand::SendUi { .. })),
+        LinkCommand::SendUi {
             port: 2,
             dest: "CQ DB0XY".into(),
             my_call: "DG1FAZ".into(),
@@ -605,11 +605,11 @@ fn monitor_and_ui() {
         }
     );
     a.cmd(Command::SetInitCommands { port: 0, lines: vec!["K".into()] });
-    tnc.expect("init", |c| matches!(c, HostmodeCommand::InitCommands(_)));
+    tnc.expect("init", |c| matches!(c, LinkCommand::InitCommands(_)));
     a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["Y 0".into()] });
     assert_eq!(
-        tnc.expect("deinit", |c| matches!(c, HostmodeCommand::DeinitCommands(_))),
-        HostmodeCommand::DeinitCommands(vec!["Y 0".into()])
+        tnc.expect("deinit", |c| matches!(c, LinkCommand::DeinitCommands(_))),
+        LinkCommand::DeinitCommands(vec!["Y 0".into()])
     );
 }
 
@@ -624,12 +624,12 @@ fn links_kept_across_restart() {
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
-    let HostmodeCommand::Connect { request, .. } =
-        tnc.expect("connect", |c| matches!(c, HostmodeCommand::Connect { .. }))
+    let LinkCommand::Connect { request, .. } =
+        tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }))
     else {
         unreachable!()
     };
-    tnc.event(HostmodeEvent::ConnectResult { request, result: Ok((6, "DG1FAZ-1".into())) });
+    tnc.event(LinkEvent::ConnectResult { request, result: Ok((6, "DG1FAZ-1".into())) });
     assert_eq!(connect_result(&mut a), (2, Ok(())));
     // data typed before the end still goes to the device
     a.cmd(Command::SendText { channel: 1, text: "zuletzt\n".into() });
@@ -666,12 +666,12 @@ fn links_kept_across_restart() {
     );
     assert!(!a2.log.iter().any(|e| matches!(e, Event::Connected { .. })));
     tnc2.start();
-    tnc2.event(HostmodeEvent::Data { handle: 3, data: b"weiter\r".to_vec() });
+    tnc2.event(LinkEvent::Data { handle: 3, data: b"weiter\r".to_vec() });
     a2.wait_text(1, OutputKind::Received, "weiter\n");
     a2.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
     tnc2.expect_data(3, b"auch hier\r");
     // the TNC no longer has it
-    tnc2.event(HostmodeEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });
+    tnc2.event(LinkEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });
     assert_eq!(a2.disconnected(1), DisconnectReason::LinkFailure);
 }
 
@@ -689,14 +689,49 @@ fn commands_for_a_starting_link_device_wait_for_it() {
     net.advance(Duration::from_secs(5));
     assert!(!tnc.is_open() && tnc.commands.try_recv().is_err());
     assert!(a.core.run_job());
-    tnc.expect(
-        "init commands",
-        |c| matches!(c, HostmodeCommand::InitCommands(l) if l == &["T 30"]),
-    );
+    tnc.expect("init commands", |c| matches!(c, LinkCommand::InitCommands(l) if l == &["T 30"]));
     tnc.expect(
         "deinit commands",
-        |c| matches!(c, HostmodeCommand::DeinitCommands(l) if l == &["T 20"]),
+        |c| matches!(c, LinkCommand::DeinitCommands(l) if l == &["T 20"]),
     );
     a.core.shutdown(false);
     assert_eq!(tnc.closed(), Some(false));
+}
+
+#[test]
+fn connect_the_device_does_not_answer() {
+    let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
+    let start = a.net().elapsed();
+    a.cmd(Command::Connect {
+        channel: None,
+        port: 0,
+        my_call: "DG1FAZ".into(),
+        path: "DB0ABC".into(),
+    });
+    let LinkCommand::Connect { request, .. } =
+        tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }))
+    else {
+        unreachable!()
+    };
+    a.wait("connecting", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connecting));
+    // the device has 8 s to begin the connect, the core waits 30 s longer for its answer
+    a.advance(Duration::from_secs(37));
+    assert!(!a.log.iter().any(|e| matches!(e, Event::ConnectResult { .. })), "{:#?}", a.log);
+    assert_eq!(connect_result(&mut a), (1, Err(ConnectError::DeviceTimeout)));
+    let waited = a.net().elapsed() - start;
+    assert!((Duration::from_secs(38)..=Duration::from_secs(39)).contains(&waited), "{waited:?}");
+    // the channel is free again, without a disconnect text
+    a.wait("channel free", |e| {
+        matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Disconnected)
+    });
+    assert_eq!(a.text(1, OutputKind::Status), "");
+    // the answer comes after all: the link is ended again
+    tnc.event(LinkEvent::ConnectResult { request, result: Ok((3, "DG1FAZ-1".into())) });
+    match tnc.expect("disconnect", |c| matches!(c, LinkCommand::Disconnect { .. })) {
+        LinkCommand::Disconnect { handle, level } => {
+            assert_eq!((handle, level), (3, DiscLevel::Cancel))
+        }
+        _ => unreachable!(),
+    }
+    assert!(!a.log.iter().any(|e| matches!(e, Event::Connected { .. })));
 }

@@ -1,9 +1,10 @@
 //! The dialog of a password of a station.
 
+use super::dsl::{cancel, combo, ctl, label, ok, window};
 use i18n::Language;
 use i18n::form::station_password as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -23,9 +24,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        397,
+        223,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons {
@@ -36,118 +39,45 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 397, 223),
-    );
-    form.child(
-        id::MY_CALL_LABEL,
-        Kind::Label(Label {
-            caption: tr(t::MY_CALL_LABEL),
-            transparent: true,
-            focus_control: Some(id::MY_CALL.into()),
-            ..Default::default()
-        }),
-        Rect::new(6, 9, 100, 13),
-        |_| {},
-    );
-    form.child(
-        id::KIND_LABEL,
-        Kind::Label(Label {
-            caption: tr(t::KIND_LABEL),
-            transparent: true,
-            focus_control: Some(id::KIND.into()),
-            ..Default::default()
-        }),
-        Rect::new(138, 9, 100, 13),
-        |_| {},
-    );
-    form.child(
-        id::METHOD_LABEL,
-        Kind::Label(Label {
-            caption: tr(t::METHOD_LABEL),
-            transparent: true,
-            focus_control: Some(id::METHOD.into()),
-            ..Default::default()
-        }),
-        Rect::new(270, 9, 100, 13),
-        |_| {},
-    );
-    form.child(
-        id::PASSWORD_LABEL,
-        Kind::Label(Label {
-            caption: tr(t::PASSWORD_LABEL),
-            transparent: true,
-            focus_control: Some(id::PASSWORD.into()),
-            ..Default::default()
-        }),
-        Rect::new(6, 57, 43, 13),
-        |_| {},
-    );
-    form.child(
-        id::MY_CALL,
-        Kind::ComboBox(ComboBox { char_case: CharCase::Upper, ..Default::default() }),
-        Rect::new(6, 24, 121, 21),
-        |c| {
-            c.tab_order = Some(0);
         },
-    );
-    form.child(
-        id::KIND,
-        Kind::ComboBox(ComboBox { style: ComboStyle::DropDownList, ..Default::default() }),
-        Rect::new(138, 24, 121, 21),
-        |c| {
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::METHOD,
-        Kind::ComboBox(ComboBox { style: ComboStyle::DropDownList, ..Default::default() }),
-        Rect::new(270, 24, 121, 21),
-        |c| {
-            c.tab_order = Some(2);
-        },
-    );
-    form.child(
-        id::PASSWORD,
-        Kind::Edit(Edit {
-            multiline: true,
-            scroll_bars: ScrollBars::Vertical,
-            want_returns: false,
-            auto_select: false,
-            ..Default::default()
-        }),
-        Rect::new(6, 72, 385, 109),
-        |c| {
-            c.font.name = "Courier New".into();
-            c.tab_order = Some(3);
-        },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(120, 192, 79, 23),
-        |c| {
-            c.tab_order = Some(4);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(204, 192, 79, 23),
-        |c| {
-            c.tab_order = Some(5);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL))
+            .transparent()
+            .focus(id::MY_CALL)
+            .at(6, 9, 100, 13),
+        label(id::KIND_LABEL, tr(t::KIND_LABEL)).transparent().focus(id::KIND).at(138, 9, 100, 13),
+        label(id::METHOD_LABEL, tr(t::METHOD_LABEL))
+            .transparent()
+            .focus(id::METHOD)
+            .at(270, 9, 100, 13),
+        label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
+            .transparent()
+            .focus(id::PASSWORD)
+            .at(6, 57, 43, 13),
+        ctl(
+            id::MY_CALL,
+            Kind::ComboBox(ComboBox { char_case: CharCase::Upper, ..Default::default() }),
+        )
+        .at(6, 24, 121, 21)
+        .tab(0),
+        combo(id::KIND, ComboStyle::DropDownList).at(138, 24, 121, 21).tab(1),
+        combo(id::METHOD, ComboStyle::DropDownList).at(270, 24, 121, 21).tab(2),
+        ctl(
+            id::PASSWORD,
+            Kind::Edit(Edit {
+                multiline: true,
+                scroll_bars: ScrollBars::Vertical,
+                want_returns: false,
+                auto_select: false,
+                ..Default::default()
+            }),
+        )
+        .at(6, 72, 385, 109)
+        .with(|c| c.font.name = "Courier New".into())
+        .tab(3),
+        ok(id::OK, tr(t::OK)).at(120, 192, 79, 23).tab(4),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(204, 192, 79, 23).tab(5),
+    ])
+    .finish(fonts)
 }

@@ -1,9 +1,10 @@
 //! The properties of a KISS or 6PACK TNC.
 
+use super::dsl::{cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::tnc_device as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -33,12 +34,28 @@ pub mod id {
     pub use crate::forms::ax25_page::*;
 }
 
+/// The texts of the AX.25 page.
+const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
+    page: t::AX25_PAGE,
+    max_frame: t::MAX_FRAME_LABEL,
+    rtt: t::RTT_LABEL,
+    tries: t::TRIES_LABEL,
+    t2: t::T2_LABEL,
+    t3: t::T3_LABEL,
+    i_poll: t::I_POLL_LABEL,
+    max_links: t::MAX_LINKS_LABEL,
+    digipeat: t::DIGIPEAT,
+    ui_poll: t::UI_POLL,
+};
+
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        403,
+        328,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons {
@@ -50,433 +67,55 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             placement: Placement::CenterOnOwner,
             key_preview: true,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 403, 328),
-    );
-    form.child(
-        id::PAGES,
-        Kind::Tabs(Tabs { active_page: id::DEVICE_PAGE.into(), ..Default::default() }),
-        Rect::new(6, 6, 391, 289),
-        |c| {
-            c.tab_order = Some(0);
-            c.child(
-                id::DEVICE_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::DEVICE_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::STATUS,
-                        Kind::Label(Label {
-                            caption: tr(t::STATUS),
-                            word_wrap: true,
-                            transparent: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 12, 355, 26),
-                        |_| {},
-                    );
-                    c.child(
-                        id::PORT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::PORT_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::PORT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 46, 169, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::BAUD_RATE_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::BAUD_RATE_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::BAUD_RATE.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(198, 46, 169, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::TX_DELAY_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::TX_DELAY_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::TX_DELAY.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 92, 85, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::PERSIST_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::PERSIST_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::PERSIST.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(101, 92, 85, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::SLOT_TIME_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::SLOT_TIME_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::SLOT_TIME.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(190, 92, 85, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::TX_TAIL_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::TX_TAIL_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::TX_TAIL.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(279, 92, 88, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::KISS_PORT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::KISS_PORT_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::KISS_PORT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(198, 166, 85, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::PORT,
-                        Kind::ComboBox(ComboBox::default()),
-                        Rect::new(12, 62, 169, 21),
-                        |c| {
-                            c.tab_order = Some(0);
-                        },
-                    );
-                    c.child(
-                        id::BAUD_RATE,
-                        Kind::ComboBox(ComboBox::default()),
-                        Rect::new(198, 62, 100, 21),
-                        |c| {
-                            c.tab_order = Some(1);
-                        },
-                    );
-                    c.child(
-                        id::TX_DELAY,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 108, 50, 21),
-                        |c| {
-                            c.tab_order = Some(2);
-                        },
-                    );
-                    c.child(
-                        id::PERSIST,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(101, 108, 50, 21),
-                        |c| {
-                            c.tab_order = Some(3);
-                        },
-                    );
-                    c.child(
-                        id::SLOT_TIME,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(190, 108, 50, 21),
-                        |c| {
-                            c.tab_order = Some(4);
-                        },
-                    );
-                    c.child(
-                        id::TX_TAIL,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(279, 108, 50, 21),
-                        |c| {
-                            c.tab_order = Some(5);
-                        },
-                    );
-                    c.child(
-                        id::FULL_DUPLEX,
-                        Kind::CheckBox(CheckBox {
-                            caption: tr(t::FULL_DUPLEX),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 140, 169, 17),
-                        |c| {
-                            c.tab_order = Some(6);
-                        },
-                    );
-                    c.child(
-                        id::RTS_CTS,
-                        Kind::CheckBox(CheckBox { caption: tr(t::RTS_CTS), ..Default::default() }),
-                        Rect::new(198, 140, 169, 17),
-                        |c| {
-                            c.tab_order = Some(7);
-                        },
-                    );
-                    c.child(
-                        id::SEND_PARAMS,
-                        Kind::CheckBox(CheckBox {
-                            caption: tr(t::SEND_PARAMS),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 164, 169, 17),
-                        |c| {
-                            c.tab_order = Some(8);
-                        },
-                    );
-                    c.child(
-                        id::KISS_PORT,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(290, 162, 40, 21),
-                        |c| {
-                            c.tab_order = Some(9);
-                        },
-                    );
-                },
-            );
-            c.child(
-                id::AX25_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::AX25_PAGE),
-                    image_index: Some(1),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::MAX_FRAME_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::MAX_FRAME_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::MAX_FRAME.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 16, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::RTT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::RTT_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::RTT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 44, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::TRIES_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::TRIES_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::TRIES.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 72, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::T2_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::T2_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::T2.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 100, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::T3_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::T3_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::T3.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 128, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::I_POLL_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::I_POLL_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::I_POLL.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 156, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::MAX_LINKS_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::MAX_LINKS_LABEL),
-                            transparent: true,
-                            focus_control: Some(id::MAX_LINKS.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 184, 260, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::MAX_FRAME,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 12, 60, 21),
-                        |c| {
-                            c.tab_order = Some(0);
-                        },
-                    );
-                    c.child(
-                        id::RTT,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 40, 60, 21),
-                        |c| {
-                            c.tab_order = Some(1);
-                        },
-                    );
-                    c.child(
-                        id::TRIES,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 68, 60, 21),
-                        |c| {
-                            c.tab_order = Some(2);
-                        },
-                    );
-                    c.child(
-                        id::T2,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 96, 60, 21),
-                        |c| {
-                            c.tab_order = Some(3);
-                        },
-                    );
-                    c.child(
-                        id::T3,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 124, 60, 21),
-                        |c| {
-                            c.tab_order = Some(4);
-                        },
-                    );
-                    c.child(
-                        id::I_POLL,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 152, 60, 21),
-                        |c| {
-                            c.tab_order = Some(5);
-                        },
-                    );
-                    c.child(
-                        id::MAX_LINKS,
-                        Kind::Edit(Edit {
-                            word_wrap: false,
-                            numbers_only: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(280, 180, 60, 21),
-                        |c| {
-                            c.tab_order = Some(6);
-                        },
-                    );
-                    c.child(
-                        id::DIGIPEAT,
-                        Kind::CheckBox(CheckBox { caption: tr(t::DIGIPEAT), ..Default::default() }),
-                        Rect::new(12, 210, 260, 17),
-                        |c| {
-                            c.tab_order = Some(7);
-                        },
-                    );
-                    c.child(
-                        id::UI_POLL,
-                        Kind::CheckBox(CheckBox { caption: tr(t::UI_POLL), ..Default::default() }),
-                        Rect::new(12, 234, 260, 17),
-                        |c| {
-                            c.tab_order = Some(8);
-                        },
-                    );
-                },
-            );
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(234, 300, 79, 23),
-        |c| {
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(318, 300, 79, 23),
-        |c| {
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289).tab(0).children([
+            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
+                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
+                label(id::PORT_LABEL, tr(t::PORT_LABEL))
+                    .transparent()
+                    .focus(id::PORT)
+                    .at(12, 46, 169, 13),
+                label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
+                    .transparent()
+                    .focus(id::BAUD_RATE)
+                    .at(198, 46, 169, 13),
+                label(id::TX_DELAY_LABEL, tr(t::TX_DELAY_LABEL))
+                    .transparent()
+                    .focus(id::TX_DELAY)
+                    .at(12, 92, 85, 13),
+                label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
+                    .transparent()
+                    .focus(id::PERSIST)
+                    .at(101, 92, 85, 13),
+                label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
+                    .transparent()
+                    .focus(id::SLOT_TIME)
+                    .at(190, 92, 85, 13),
+                label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
+                    .transparent()
+                    .focus(id::TX_TAIL)
+                    .at(279, 92, 88, 13),
+                label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
+                    .transparent()
+                    .focus(id::KISS_PORT)
+                    .at(198, 166, 85, 13),
+                ctl(id::PORT, Kind::ComboBox(ComboBox::default())).at(12, 62, 169, 21).tab(0),
+                ctl(id::BAUD_RATE, Kind::ComboBox(ComboBox::default())).at(198, 62, 100, 21).tab(1),
+                edit(id::TX_DELAY).numbers().at(12, 108, 50, 21).tab(2),
+                edit(id::PERSIST).numbers().at(101, 108, 50, 21).tab(3),
+                edit(id::SLOT_TIME).numbers().at(190, 108, 50, 21).tab(4),
+                edit(id::TX_TAIL).numbers().at(279, 108, 50, 21).tab(5),
+                check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 140, 169, 17).tab(6),
+                check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 140, 169, 17).tab(7),
+                check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 164, 169, 17).tab(8),
+                edit(id::KISS_PORT).numbers().at(290, 162, 40, 21).tab(9),
+            ]),
+            super::shared::ax25_page(lang, &AX25_TEXTS),
+        ]),
+        ok(id::OK, tr(t::OK)).at(234, 300, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 300, 79, 23).tab(2).no_tab_stop(),
+    ])
+    .finish(fonts)
 }

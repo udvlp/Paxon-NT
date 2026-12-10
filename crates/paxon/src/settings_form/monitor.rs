@@ -1,0 +1,152 @@
+//! The monitor page: what the monitor shows, with a sample.
+
+use super::bind::Bind;
+use super::{PAGE_MONITOR, Page, Reply, fill_console, page_mut, rgb};
+use crate::controls::{checked, set_enabled};
+use crate::forms::monitor::id as monitor;
+use config::Config;
+use widgets::Control;
+
+/// Binary data in the sample, as its bytes.
+const BINARY_EXAMPLE: &[u8] = b"\xc7\xc3f\x03\xa8\x8eXP\x01\x89\xa3f\x8f\x02\xbd\x9152z\x9e\x04c)\xad\xa9\xefl\xdc\xb8q\xd3\xc6\x8d\x9f\xee)\xbb\x04x\\\xfa\xf6\xe2ER#\xa5\xa5\xfd\xc3f\x03\xa8\x8eXP";
+
+static BINDS: [Bind; 7] = [
+    Bind::Check {
+        id: monitor::STATUS,
+        get: |c| c.monitor.status,
+        set: |c, on| c.monitor.status = on,
+    },
+    Bind::Check {
+        id: monitor::INFORMATION,
+        get: |c| c.monitor.information,
+        set: |c, on| c.monitor.information = on,
+    },
+    Bind::Check {
+        id: monitor::INFORMATION_CONTENT,
+        get: |c| c.monitor.information_content,
+        set: |c, on| c.monitor.information_content = on,
+    },
+    Bind::Check {
+        id: monitor::INFORMATION_BINARY,
+        get: |c| c.monitor.information_binary,
+        set: |c, on| c.monitor.information_binary = on,
+    },
+    Bind::Check {
+        id: monitor::UNPROTO,
+        get: |c| c.monitor.unproto,
+        set: |c, on| c.monitor.unproto = on,
+    },
+    Bind::Check { id: monitor::LOCAL, get: |c| c.monitor.local, set: |c, on| c.monitor.local = on },
+    Bind::Check {
+        id: monitor::PORT_NUMBER,
+        get: |c| c.monitor.port,
+        set: |c, on| c.monitor.port = on,
+    },
+];
+
+/// The colours of the sample: those of the settings (not of the display page before it is
+/// applied).
+#[derive(Clone, Debug)]
+pub(super) struct MonitorPage {
+    pub(super) colors: config::Colors,
+}
+
+impl MonitorPage {
+    /// The sample as the switches make it look.
+    fn example(&self, form: &mut Control) {
+        let on = |n: &str| checked(form, n).unwrap_or(false);
+        let port = if on(monitor::PORT_NUMBER) { "001: " } else { "" };
+        let mut s: Vec<(u8, String)> = Vec::new();
+        let mut w = |c: u8, t: String| s.push((c, t + "\n"));
+        if on(monitor::LOCAL) {
+            w(6, "[TNC COM2 38400: Init]".into());
+            w(6, "  T15: ok".into());
+        }
+        if on(monitor::STATUS) {
+            w(1, format!("[{port}DG1FAZ-1 > DB0DAR v DB0FT SABM+]"));
+            w(10, format!("[{port}DB0DAR > DG1FAZ-1 v DB0FT* UA-]"));
+        }
+        let info = on(monitor::INFORMATION);
+        let content = on(monitor::INFORMATION_CONTENT);
+        if info {
+            w(10, format!("[{port}DB0DAR > DG1FAZ-1 v DB0FT* I00^]"));
+            if content {
+                w(5, "RMNC/FlexNet V3.3h * Digipeater Technische Hochschule Darmstadt".into());
+            }
+        }
+        if on(monitor::UNPROTO) {
+            w(1, format!("[{port}DB0ZDF-8 > MAILS UI^]"));
+            w(5, "DG1FAZ".into());
+        }
+        if on(monitor::STATUS) {
+            w(1, format!("[{port}DG1FAZ-1 > DB0DAR v DB0FT RR1-]"));
+        }
+        if info {
+            if content {
+                if on(monitor::INFORMATION_BINARY) {
+                    w(1, format!("[{port}DB0ZDF-8 > DG1FAZ v DB0FT* I51^]"));
+                    w(5, BINARY_EXAMPLE.iter().map(|&b| b as char).collect());
+                } else {
+                    w(1, format!("[{port}DB0ZDF-8 > DG1FAZ v DB0FT* I51^ BIN230]"));
+                }
+            } else {
+                w(1, format!("[{port}DB0ZDF-8 > DG1FAZ v DB0FT* I51^]"));
+            }
+        }
+        let m = &self.colors;
+        let palette = [
+            (1, rgb(m.monitor_header_sent)),
+            (5, rgb(m.monitor_data)),
+            (6, rgb(m.monitor_local)),
+            (10, rgb(m.monitor_header_received)),
+        ];
+        let bg = rgb(m.monitor_background);
+        if let Some(c) = page_mut(form, PAGE_MONITOR).find_mut(monitor::EXAMPLE) {
+            fill_console(c, &s, 75, &palette, bg);
+        }
+    }
+
+    /// The information switch: enables the switches below it.
+    fn information_click(&self, form: &mut Control) {
+        let info = checked(form, monitor::INFORMATION).unwrap_or(false);
+        let content = checked(form, monitor::INFORMATION_CONTENT).unwrap_or(false);
+        set_enabled(form, monitor::INFORMATION_CONTENT, info);
+        set_enabled(form, monitor::INFORMATION_BINARY, info && content);
+        self.example(form);
+    }
+
+    /// The information content switch: enables the binary switch.
+    fn content_click(&self, form: &mut Control) {
+        let content = checked(form, monitor::INFORMATION_CONTENT).unwrap_or(false);
+        set_enabled(form, monitor::INFORMATION_BINARY, content);
+        self.example(form);
+    }
+}
+
+impl Page for MonitorPage {
+    fn key(&self) -> &'static str {
+        monitor::STATUS
+    }
+
+    fn binds(&self) -> &'static [Bind] {
+        &BINDS
+    }
+
+    fn fill(&mut self, form: &mut Control, _c: &Config) {
+        self.information_click(form);
+    }
+
+    fn click(&mut self, form: &mut Control, id: &str) -> Option<Reply> {
+        match id {
+            monitor::INFORMATION => self.information_click(form),
+            monitor::INFORMATION_CONTENT => self.content_click(form),
+            monitor::UNPROTO
+            | monitor::INFORMATION_BINARY
+            | monitor::LOCAL
+            | monitor::STATUS
+            | monitor::PORT_NUMBER => self.example(form),
+            _ => return None,
+        }
+        Some(Reply::Done)
+    }
+}

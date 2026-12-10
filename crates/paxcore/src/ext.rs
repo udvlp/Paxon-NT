@@ -128,6 +128,12 @@ pub trait Extensions: Send + Sync {
         DieboxLogin { done: true, ..DieboxLogin::default() }
     }
 
+    /// What a link device says about its status, in words in the language of the program
+    /// (the text after the state in the device list). The default is the English text.
+    fn device_detail(&self, detail: &devices::Detail) -> String {
+        detail.to_string()
+    }
+
     /// What watches the received lines of a new connection (PGPCheck).
     fn line_watcher(&self, _info: &ConnectionInfo) -> Option<Box<dyn LineWatcher>> {
         None
@@ -197,8 +203,10 @@ pub trait Protocol: Send {
         Flow::Done
     }
 
-    /// The connection has ended (also for a protocol still waiting for its turn).
-    fn disconnected(&mut self) {}
+    /// The connection has ended (also for a protocol still waiting for its turn). What the
+    /// running protocol still shows in `io` (the end of a file stored meanwhile) appears before
+    /// the disconnect line; nothing is sent any more. A waiting protocol's output is dropped.
+    fn disconnected(&mut self, _io: &mut ProtocolIo) {}
 
     /// The file this protocol sends, as the send queue lists it; None for a
     /// protocol that receives.
@@ -254,6 +262,21 @@ impl<'a> ProtocolIo<'a> {
 
     pub fn info(&self) -> &ConnectionInfo {
         self.info
+    }
+
+    /// The text shown so far ([`ProtocolIo::display`], [`ProtocolIo::prompt`], echo and what
+    /// was handed back), for tests of protocols outside the core.
+    #[doc(hidden)]
+    pub fn shown(&self) -> String {
+        let mut s = String::new();
+        for a in &self.actions {
+            match a {
+                IoAction::Output(_, t) | IoAction::Echo(t) => s.push_str(t),
+                IoAction::PassBack(d) => s.push_str(&crate::text::decode_for_console(d, false)),
+                _ => {}
+            }
+        }
+        s
     }
 
     /// FRACK of the link in seconds as the device reports it (Status.Frack); 0 if not known.

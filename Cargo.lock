@@ -472,7 +472,6 @@ name = "devices"
 version = "0.1.0"
 dependencies = [
  "flexnet-api",
- "i18n",
  "libc",
  "serialport",
  "windows-sys 0.61.2",
@@ -2555,7 +2554,6 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "fs4",
- "i18n",
  "jiff",
  "md-5",
  "trash",

@@ -183,10 +183,6 @@ pub(super) fn is_shown(root: &Control, path: &[usize]) -> bool {
     true
 }
 
-pub(super) fn contains(r: Rect, x: i32, y: i32) -> bool {
-    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
-}
-
 /// How far the mouse moves before a console's hint goes and starts again
 /// (`TConsole.MouseMove`).
 const CONSOLE_HINT_MOVE: i32 = 4;
@@ -224,7 +220,8 @@ pub(super) fn console_hint(
 /// through to their parent.
 pub fn hit_test(root: &Control, x: i32, y: i32) -> Option<Path> {
     let (ox, oy) = origin(root, &[]);
-    contains(Rect::new(0, 0, root.rect.w, root.rect.h), x - ox, y - oy)
+    Rect::new(0, 0, root.rect.w, root.rect.h)
+        .contains(x - ox, y - oy)
         .then(|| hit_in(root, x - ox, y - oy))
 }
 
@@ -234,7 +231,7 @@ fn hit_in(c: &Control, x: i32, y: i32) -> Path {
     let graphic = shown.iter().rev().filter(|&&i| c.children[i].kind.is_graphic());
     for &i in windowed.chain(graphic) {
         let ch = &c.children[i];
-        if ch.enabled && contains(ch.rect, x, y) {
+        if ch.enabled && ch.rect.contains(x, y) {
             let mut p = vec![i];
             p.extend(hit_in(ch, x - ch.rect.x, y - ch.rect.y));
             return p;
@@ -253,7 +250,7 @@ pub(super) fn tab_at(
 ) -> Option<usize> {
     let c = node(root, path)?;
     let (ox, oy) = origin(root, path);
-    c.tab_rects(fonts).into_iter().find(|(_, r)| contains(*r, x - ox, y - oy)).map(|(page, _)| page)
+    c.tab_rects(fonts).into_iter().find(|(_, r)| r.contains(x - ox, y - oy)).map(|(page, _)| page)
 }
 
 /// The windowed children on screen in tab order (`tab_order`, then the order of children).

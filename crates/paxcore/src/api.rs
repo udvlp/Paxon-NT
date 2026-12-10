@@ -4,7 +4,7 @@ use std::fmt;
 
 use ax25::Params;
 
-use devices::hostmode::{HostmodeSink, LinkDevice, RadioPort, Startup};
+use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
 use crate::ext::Protocol;
 use crate::port::{DeviceStatus, Port, PortInfo};
@@ -14,13 +14,13 @@ use crate::port::{DeviceStatus, Port, PortInfo};
 /// calls, the links kept at the last end of the program). It runs in the thread of the core
 /// that opens and closes the ports one after the other, after the ports removed before have
 /// been closed; the device opens in its own thread.
-pub type LinkOpener = Box<dyn FnOnce(HostmodeSink, Startup) -> Box<dyn LinkDevice> + Send>;
+pub type LinkOpener = Box<dyn FnOnce(LinkSink, Startup) -> Box<dyn LinkDevice> + Send>;
 
 /// Settings of a link port.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LinkParams {
     /// Remote commands of a new link count only after the device has delivered all data the
-    /// link had received so far ([`devices::hostmode::HostmodeEvent::ReceiveIdle`]): hostmode
+    /// link had received so far ([`devices::hostmode::LinkEvent::ReceiveIdle`]): hostmode
     /// TNCs. FlexNet: false.
     pub remote_after_idle: bool,
 }

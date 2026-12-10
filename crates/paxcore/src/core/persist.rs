@@ -1,0 +1,142 @@
+//! Links kept across the end of the program: saved at the end, resumed at the next start.
+
+use std::sync::atomic::Ordering;
+
+use super::{Core, FrameLayer};
+use crate::api::{ConnStatus, DisconnectReason, Event, SavedLink};
+use crate::channel::Out;
+use crate::connection::{Connection, split_path};
+use crate::link::{DiscLevel, LinkLayer, LinkRef};
+
+impl Core {
+    /// A saved link that cannot continue: its connection ends with a link failure.
+    pub(super) fn drop_saved(&mut self, s: &SavedLink) {
+        let Some(ch) = self.restore_channel(s.channel) else {
+            return;
+        };
+        let handle = LinkRef::Link(s.handle);
+        let mut c = Connection::new(s.port, handle, ch, &s.my_call, &s.path, s.outgoing);
+        c.status = ConnStatus::Connected;
+        let stamp = self.settings.timestamp.then_some(self.now.wall);
+        let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
+        c.disconnected(DisconnectReason::LinkFailure, stamp, &mut out);
+    }
+
+    /// The channel a restored connection had, if free, else the next free one.
+    pub(super) fn restore_channel(&self, ch: usize) -> Option<usize> {
+        if ch >= 1 && ch < self.channels.len() && !self.channels[ch].used {
+            Some(ch)
+        } else {
+            self.next_free_channel()
+        }
+    }
+
+    /// The connection of a saved link on port `port`, channel `ch`, up again without texts.
+    pub(super) fn restore_connection(&mut self, port: u32, ch: usize, s: &SavedLink) {
+        let handle = LinkRef::Link(s.handle);
+        let mut c = Connection::new(port, handle, ch, &s.my_call, &s.path, s.outgoing);
+        c.real_path = s.real_path.clone();
+        c.history = s.history.clone();
+        c.station_type = s.station_type;
+        c.local_echo = s.local_echo;
+        c.bin_mode = s.bin_mode;
+        c.send_connect_text = false;
+        c.remote = self.ext.remote_commands(&c.info());
+        c.watcher = self.ext.line_watcher(&c.info());
+        let ci = self.add_connection(c);
+        self.with_conn(ci, |c, cx| c.established(true, cx));
+    }
+
+    /// The links kept at the last end of the program continue on the frame port `pi`.
+    pub(super) fn resume_links(&mut self, pi: usize, saved: Vec<SavedLink>) {
+        let port = self.ports[pi].no;
+        for s in saved {
+            let imported =
+                self.ports[pi].frame().is_some_and(|f| f.engine.import_link(s.handle, &s.l2));
+            let Some(ch) = self.restore_channel(s.channel) else {
+                // no channel for it: the other station is told with a DISC instead of holding
+                // the link until its link failure, and the user learns why it is gone
+                if imported && let Some(f) = self.ports[pi].frame() {
+                    f.disconnect(s.handle, DiscLevel::Cancel);
+                    let (call, _) = split_path(&s.path);
+                    self.events
+                        .push(Event::Message(i18n::tr!(i18n::channel::LINK_NOT_RESUMED, call)));
+                }
+                continue;
+            };
+            if !imported {
+                self.drop_saved(&s);
+                continue;
+            }
+            self.restore_connection(port, ch, &s);
+        }
+    }
+
+    /// The links of port `pi` in information transfer leave layer 2 (a frame port without
+    /// DISC; a link port leaves them in the TNC or kernel, the data still waiting goes to the
+    /// device first).
+    fn save_links(&mut self, pi: usize) -> Vec<SavedLink> {
+        let no = self.ports[pi].no;
+        let mut kept = Vec::new();
+        let mut ci = 0;
+        while ci < self.conns.len() {
+            let c = &mut self.conns[ci];
+            let link = match c.handle {
+                LinkRef::Link(link) if c.port == no && c.status == ConnStatus::Connected => link,
+                _ => {
+                    ci += 1;
+                    continue;
+                }
+            };
+            let Some(l2) = self.ports[pi].layer().save(link, &mut c.device_queue) else {
+                ci += 1;
+                continue;
+            };
+            let c = self.conns.remove(ci);
+            self.channels[c.channel].used = false;
+            kept.push(SavedLink {
+                port: no,
+                handle: link,
+                l2,
+                my_call: c.my_call.clone(),
+                path: c.path(),
+                real_path: c.real_path.clone(),
+                outgoing: c.outgoing,
+                history: c.history.clone(),
+                channel: c.channel,
+                station_type: c.station_type,
+                local_echo: c.local_echo,
+                bin_mode: c.bin_mode,
+            });
+        }
+        kept
+    }
+
+    pub(super) fn shutdown(&mut self, keep_links: bool) {
+        self.quit = true;
+        let mut kept = Vec::new();
+        for i in 0..self.ports.len() {
+            // a port not yet open: its links stay as they were saved
+            if let Some(o) = self.ports[i].opening.take() {
+                o.cancel.store(true, Ordering::SeqCst);
+                if keep_links {
+                    kept.extend(o.saved);
+                }
+                continue;
+            }
+            if !self.ports[i].running {
+                continue;
+            }
+            if keep_links {
+                kept.extend(self.save_links(i));
+            }
+            self.stop_port(i, true, None, keep_links);
+            if let Some(t) = self.ports[i].frame().and_then(|f| f.transport.take()) {
+                self.worker.run(FrameLayer::close_job(t));
+            }
+        }
+        if keep_links {
+            self.events.push(Event::LinksSaved(kept));
+        }
+    }
+}

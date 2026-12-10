@@ -36,21 +36,36 @@ pub enum KernelError {
     Unavailable,
 }
 
+impl KernelError {
+    /// The reason as the helper sends it to Paxon: a code that Paxon puts into words, or the
+    /// text where there is none.
+    pub fn code(&self) -> String {
+        match self {
+            KernelError::DllNotFound => "dll-not-found".into(),
+            KernelError::Dll32Bit => "dll-32bit".into(),
+            KernelError::MissingFunctions(names) => format!("missing:{}", names.join("/")),
+            KernelError::NotLoaded => "not-loaded".into(),
+            KernelError::Unavailable => "unavailable".into(),
+            #[cfg(windows)]
+            KernelError::Symbol(e) => e.to_string(),
+        }
+    }
+}
+
 impl fmt::Display for KernelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KernelError::DllNotFound => f.write_str("DLL nicht gefunden"),
-            KernelError::Dll32Bit => write!(
-                f,
-                "{DLL_NAME} ist eine 32-Bit-DLL; ein 64-Bit-Programm kann sie nicht laden"
-            ),
+            KernelError::DllNotFound => f.write_str("DLL not found"),
+            KernelError::Dll32Bit => {
+                write!(f, "{DLL_NAME} is a 32-bit DLL; a 64-bit program cannot load it")
+            }
             KernelError::MissingFunctions(names) => {
-                write!(f, "Nicht in DLL: {}", names.join(" / "))
+                write!(f, "not in the DLL: {}", names.join(" / "))
             }
             #[cfg(windows)]
             KernelError::Symbol(e) => write!(f, "{e}"),
-            KernelError::NotLoaded => f.write_str("Kernel nicht geladen"),
-            KernelError::Unavailable => f.write_str("FlexNet ist nur unter Windows verfügbar"),
+            KernelError::NotLoaded => f.write_str("kernel not loaded"),
+            KernelError::Unavailable => f.write_str("FlexNet is available on Windows only"),
         }
     }
 }

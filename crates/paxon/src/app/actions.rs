@@ -31,7 +31,6 @@ use paxon::forms::send_file::id as send;
 use paxon::forms::send_file_parts::id as parts;
 use paxon::forms::send_file_templates::id as templates;
 use paxon::forms::settings::id as settings;
-use paxon::forms::text_settings::id as text_set;
 
 /// What the actions keep per channel.
 #[derive(Default)]
@@ -1196,7 +1195,9 @@ impl App {
             (templates::FORM, _) => self.templates_event(cx, event),
             (parts::FORM, _) => self.parts_event(cx, event),
             // the link to the station database on the texts, remote and sounds pages
-            (settings::FORM, Event::Click(n)) if n == text_set::DATABASE_LINK => {
+            (settings::FORM, Event::Click(n))
+                if paxon::settings_form::DATABASE_LINKS.contains(&n.as_str()) =>
+            {
                 self.open_stations(forms, cx);
                 Some(Flow::Continue)
             }

@@ -1,9 +1,10 @@
 //! The properties of a hostmode TNC.
 
+use super::dsl::{cancel, combo, ctl, label, ok, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::hostmode_device as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -25,9 +26,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        403,
+        286,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons {
@@ -40,141 +43,49 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             key_preview: true,
             active_control: Some(id::PORT.into()),
             ..Default::default()
-        }),
-        Rect::new(0, 0, 403, 286),
-    );
-    form.child(
-        id::PAGES,
-        Kind::Tabs(Tabs { active_page: id::DEVICE_PAGE.into(), ..Default::default() }),
-        Rect::new(6, 6, 391, 247),
-        |c| {
-            c.tab_order = Some(0);
-            c.child(
-                id::DEVICE_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::DEVICE_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::DEINIT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::DEINIT_LABEL),
-                            focus_control: Some(id::DEINIT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(198, 69, 169, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::INIT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::INIT_LABEL),
-                            focus_control: Some(id::INIT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 69, 169, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::BAUD_RATE_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::BAUD_RATE_LABEL),
-                            focus_control: Some(id::BAUD_RATE.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(102, 15, 73, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::PORT_LABEL,
-                        Kind::Label(Label {
-                            caption: tr(t::PORT_LABEL),
-                            focus_control: Some(id::PORT.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 15, 69, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::DEINIT,
-                        Kind::Edit(Edit {
-                            multiline: true,
-                            scroll_bars: ScrollBars::Both,
-                            word_wrap: false,
-                            auto_select: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(198, 84, 169, 121),
-                        |c| {
-                            c.tab_order = Some(3);
-                        },
-                    );
-                    c.child(
-                        id::INIT,
-                        Kind::Edit(Edit {
-                            multiline: true,
-                            scroll_bars: ScrollBars::Both,
-                            word_wrap: false,
-                            auto_select: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 84, 169, 121),
-                        |c| {
-                            c.tab_order = Some(2);
-                        },
-                    );
-                    c.child(
-                        id::BAUD_RATE,
-                        Kind::ComboBox(ComboBox {
-                            style: ComboStyle::DropDownList,
-                            ..Default::default()
-                        }),
-                        Rect::new(102, 30, 73, 21),
-                        |c| {
-                            c.tab_order = Some(1);
-                        },
-                    );
-                    c.child(
-                        id::PORT,
-                        Kind::ComboBox(ComboBox {
-                            style: ComboStyle::DropDownList,
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 30, 73, 21),
-                        |c| {
-                            c.tab_order = Some(0);
-                        },
-                    );
-                },
-            );
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(234, 258, 79, 23),
-        |c| {
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(318, 258, 79, 23),
-        |c| {
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 247).tab(0).children([tab_page(
+            id::DEVICE_PAGE,
+            tr(t::DEVICE_PAGE),
+        )
+        .children([
+            label(id::DEINIT_LABEL, tr(t::DEINIT_LABEL)).focus(id::DEINIT).at(198, 69, 169, 13),
+            label(id::INIT_LABEL, tr(t::INIT_LABEL)).focus(id::INIT).at(12, 69, 169, 13),
+            label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
+                .focus(id::BAUD_RATE)
+                .at(102, 15, 73, 13),
+            label(id::PORT_LABEL, tr(t::PORT_LABEL)).focus(id::PORT).at(12, 15, 69, 13),
+            ctl(
+                id::DEINIT,
+                Kind::Edit(Edit {
+                    multiline: true,
+                    scroll_bars: ScrollBars::Both,
+                    word_wrap: false,
+                    auto_select: false,
+                    ..Default::default()
+                }),
+            )
+            .at(198, 84, 169, 121)
+            .tab(3),
+            ctl(
+                id::INIT,
+                Kind::Edit(Edit {
+                    multiline: true,
+                    scroll_bars: ScrollBars::Both,
+                    word_wrap: false,
+                    auto_select: false,
+                    ..Default::default()
+                }),
+            )
+            .at(12, 84, 169, 121)
+            .tab(2),
+            combo(id::BAUD_RATE, ComboStyle::DropDownList).at(102, 30, 73, 21).tab(1),
+            combo(id::PORT, ComboStyle::DropDownList).at(12, 30, 73, 21).tab(0),
+        ])]),
+        ok(id::OK, tr(t::OK)).at(234, 258, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 258, 79, 23).tab(2).no_tab_stop(),
+    ])
+    .finish(fonts)
 }

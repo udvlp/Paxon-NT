@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use crate::common::{Context, Limits, Output, Transfer};
+use crate::storage::{DiskStorage, Storage};
 
 /// Kind of an incoming transfer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,10 +23,10 @@ pub fn detect_line(line: &[u8]) -> Option<Kind> {
         Some(Kind::AutoBin)
     } else if line.starts_with(crate::didadit::HEADER) {
         Some(Kind::Didadit)
-    } else if line.starts_with(crate::text::HEADER_7PLUS) {
+    } else if line.starts_with(crate::line_receive::HEADER_7PLUS) {
         Some(Kind::SevenPlus)
-    } else if line.starts_with(crate::text::HEADER_GOTEXT)
-        || line.starts_with(crate::text::HEADER_GOINFO)
+    } else if line.starts_with(crate::line_receive::HEADER_GOTEXT)
+        || line.starts_with(crate::line_receive::HEADER_GOINFO)
     {
         Some(Kind::GoText)
     } else {
@@ -104,23 +105,35 @@ pub fn start_receive_with(
     limits: Limits,
     now: Instant,
 ) -> (Box<dyn Transfer>, Output) {
+    let storage = DiskStorage::new(&ctx);
+    start_receive_in(d, ctx, limits, storage, now)
+}
+
+/// [`start_receive_with`], the files in `storage`.
+pub fn start_receive_in<S: Storage>(
+    d: Detected,
+    ctx: Context,
+    limits: Limits,
+    storage: S,
+    now: Instant,
+) -> (Box<dyn Transfer>, Output) {
     let (mut t, mut out): (Box<dyn Transfer>, Output) = match d.kind {
         Kind::AutoBin => {
-            let (mut t, o) = crate::autobin::AutoBinReceive::start(&d.header, ctx);
-            t.started(now);
+            let (mut t, o) = crate::autobin::AutoBinReceive::start_in(&d.header, ctx, storage);
+            t.machine_mut().started(now);
             (Box::new(t), o)
         }
         Kind::Didadit => {
-            let (mut t, o) = crate::didadit::DidaditReceive::start(&d.header, ctx);
-            t.started(now);
+            let (mut t, o) = crate::didadit::DidaditReceive::start_in(&d.header, ctx, storage);
+            t.machine_mut().started(now);
             (Box::new(t), o)
         }
         Kind::SevenPlus => {
-            let (t, o) = crate::text::LineReceive::start_7plus(&d.header, ctx);
+            let (t, o) = crate::line_receive::LineReceive::start_7plus_in(&d.header, ctx, storage);
             (Box::new(t), o)
         }
         Kind::GoText => {
-            let (t, o) = crate::text::LineReceive::start_gotext(&d.header, ctx);
+            let (t, o) = crate::line_receive::LineReceive::start_gotext_in(&d.header, ctx, storage);
             (Box::new(t), o)
         }
     };
@@ -131,7 +144,12 @@ pub fn start_receive_with(
         } else {
             let o = t.receive(&d.rest, now);
             out.actions.extend(o.actions);
-            out.end = o.end;
+            if o.end.is_some() {
+                out.end = o.end;
+            }
+            if o.work.is_some() {
+                out.work = o.work;
+            }
         }
     }
     (t, out)

@@ -18,20 +18,19 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use super::frame::{self, MAX_DATA, POLL_CHANNEL, Read, Response, ResponseReader};
 use super::text::{self, LinkMessage, starts_text};
 use super::{
-    ConnectError, DiscLevel, FrameType, HostmodeCommand, HostmodeEvent, HostmodeParams,
-    HostmodeSink, LinkStatus, MonitorFrame, RadioPort, Reason, Refusal, Startup, interleave_calls,
-    monitor, to_latin1,
+    ConnectError, DiscLevel, FrameType, HostmodeParams, LinkCommand, LinkEvent, LinkSink,
+    LinkStatus, MonitorFrame, RadioPort, Reason, Refusal, Startup, interleave_calls, monitor,
+    to_latin1,
 };
-use crate::shutdown::{CloseLimits, Progress, join_bounded};
-use crate::{DeviceEvent, DeviceStatus, StreamError};
+use crate::shutdown::StopFlags;
+use crate::{Detail, DeviceEvent, DeviceStatus, ResyncStep, StreamError};
 
 /// The byte stream to the TNC.
 pub trait Port: Send {
@@ -63,51 +62,6 @@ impl Default for Timeouts {
             poll: Duration::from_millis(50),
             resync_pause: Duration::from_millis(200),
         }
-    }
-}
-
-/// Set by the owner of the thread to end the loop; the thread reports the progress of its
-/// teardown back ([`Progress`]).
-#[derive(Debug, Default)]
-pub struct StopFlags {
-    stop: AtomicBool,
-    keep_links: AtomicBool,
-    progress: Progress,
-}
-
-impl StopFlags {
-    pub fn stop(&self, keep_links: bool) {
-        self.keep_links.store(keep_links, Ordering::SeqCst);
-        self.stop.store(true, Ordering::SeqCst);
-    }
-
-    pub fn stopped(&self) -> bool {
-        self.stop.load(Ordering::SeqCst)
-    }
-
-    pub fn keep_links(&self) -> bool {
-        self.keep_links.load(Ordering::SeqCst)
-    }
-
-    /// Stops the thread and waits for it within `limits`; false when it was left running.
-    pub fn stop_and_join(
-        &self,
-        thread: JoinHandle<()>,
-        keep_links: bool,
-        limits: CloseLimits,
-    ) -> bool {
-        self.stop(keep_links);
-        join_bounded(thread, &self.progress, limits)
-    }
-
-    /// A step of the teardown is done.
-    pub fn alive(&self) {
-        self.progress.alive();
-    }
-
-    /// The owner has stopped waiting: skip the rest of the teardown.
-    pub fn abandoned(&self) -> bool {
-        self.progress.abandoned()
     }
 }
 
@@ -154,13 +108,13 @@ impl Link {
 /// The device thread's state once the port is open.
 pub struct Host<P: Port> {
     port: P,
-    sink: HostmodeSink,
-    commands: Receiver<HostmodeCommand>,
+    sink: LinkSink,
+    commands: Receiver<LinkCommand>,
     flags: Arc<StopFlags>,
     timeouts: Timeouts,
     read_timeout: Duration,
     rx: VecDeque<u8>,
-    inbox: VecDeque<HostmodeCommand>,
+    inbox: VecDeque<LinkCommand>,
 
     params: HostmodeParams,
     links: BTreeMap<u8, Link>,
@@ -190,8 +144,8 @@ impl<P: Port> Host<P> {
         port: P,
         params: HostmodeParams,
         startup: Startup,
-        sink: HostmodeSink,
-        commands: Receiver<HostmodeCommand>,
+        sink: LinkSink,
+        commands: Receiver<LinkCommand>,
         flags: Arc<StopFlags>,
         timeouts: Timeouts,
     ) -> Self {
@@ -226,13 +180,13 @@ impl<P: Port> Host<P> {
 
     /// Runs until stopped or the port fails; afterwards the links are disconnected (or kept)
     /// and the TNC is put back into terminal mode. Returns the sink for the last event.
-    pub fn run(mut self) -> HostmodeSink {
+    pub fn run(mut self) -> LinkSink {
         for r in std::mem::take(&mut self.restored) {
             match u8::try_from(r.handle) {
                 Ok(ch) => {
                     self.links.insert(ch, Link::new(&r.path, true, true));
                 }
-                Err(_) => self.event(HostmodeEvent::Disconnected {
+                Err(_) => self.event(LinkEvent::Disconnected {
                     handle: r.handle,
                     reason: Reason::LinkFailure,
                     path: None,
@@ -242,7 +196,7 @@ impl<P: Port> Host<P> {
         match self.main() {
             Err(Halt::Failed(e)) => {
                 self.debug(format!("Abbruch: {e}"));
-                self.sink.status(DeviceStatus::Error, e.to_string());
+                self.sink.status(DeviceStatus::Error, Detail::from(&e));
                 for ch in self.links.keys().copied().collect::<Vec<_>>() {
                     self.remove_link(ch, Reason::LinkFailure, None);
                 }
@@ -258,7 +212,7 @@ impl<P: Port> Host<P> {
 
     // --- events
 
-    fn event(&self, e: HostmodeEvent) {
+    fn event(&self, e: LinkEvent) {
         self.sink.send(e);
     }
 
@@ -266,18 +220,18 @@ impl<P: Port> Host<P> {
         self.sink.debug(text);
     }
 
-    fn status_init(&self, text: impl Into<String>) {
-        self.sink.status(DeviceStatus::Init, text);
+    fn status_init(&self, detail: Detail) {
+        self.sink.status(DeviceStatus::Init, detail);
     }
 
     /// Reports the device as ready, with the number of resyncs if any.
     fn status_ready(&self) {
-        let text = if self.resync_count == 0 {
-            String::new()
+        let detail = if self.resync_count == 0 {
+            Detail::None
         } else {
-            i18n::tr!(i18n::hostmode::ERROR_COUNT, self.resync_count)
+            Detail::ErrorCount(self.resync_count)
         };
-        self.sink.status(DeviceStatus::Ready, text);
+        self.sink.status(DeviceStatus::Ready, detail);
     }
 
     fn stopped(&self) -> bool {
@@ -450,8 +404,6 @@ impl<P: Port> Host<P> {
 
     /// `Resync`: single bytes until the TNC answers, then back into hostmode.
     fn resync(&mut self) -> Res<()> {
-        use i18n::hostmode as H;
-        let prefix = i18n::tr!(H::STATUS_PREFIX);
         self.debug("Resync: Start...");
         self.resync_count += 1;
         self.read_timeout = self.timeouts.resync;
@@ -460,24 +412,24 @@ impl<P: Port> Host<P> {
                 self.read_timeout = self.timeouts.answer;
                 return Err(Halt::Stopped);
             }
-            self.status_init(format!("{prefix}{}", i18n::tr!(H::START)));
+            self.status_init(Detail::Resync(ResyncStep::Start));
             self.pause(self.timeouts.resync_pause);
             self.purge();
             for n in 0..=263 {
                 if self.stopped() {
                     break;
                 }
-                self.status_init(format!("{prefix}{n}"));
+                self.status_init(Detail::Resync(ResyncStep::Byte(n)));
                 // a refused byte is not answered; the round goes on (and the next one starts
                 // after the pause above)
                 if self.write(&[1]) && self.read_byte()?.is_some() {
-                    self.status_init(format!("{prefix}{}", i18n::tr!(H::RECEIVING)));
+                    self.status_init(Detail::Resync(ResyncStep::Receiving));
                     self.pause(self.timeouts.resync_pause / 2);
                     break;
                 }
             }
             if !self.stopped() {
-                self.status_init(format!("{prefix}{}", i18n::tr!(H::SWITCHING_TO_HOSTMODE)));
+                self.status_init(Detail::Resync(ResyncStep::SwitchingToHostmode));
                 if self.switch_to_hostmode()? {
                     break;
                 }
@@ -501,7 +453,7 @@ impl<P: Port> Host<P> {
             }
         }
 
-        self.status_init(i18n::tr!(i18n::hostmode::IS_IN_HOSTMODE_SEND_INIT));
+        self.status_init(Detail::SendingInit);
         let version = self.cmd(0, "V")?.text();
         let fw = text::firmware(&version);
         self.device_name = fw.name.to_string();
@@ -522,7 +474,7 @@ impl<P: Port> Host<P> {
             radio_name: self.device_name.clone(),
             radio_id: self.radio_id(""),
         });
-        self.event(HostmodeEvent::Info {
+        self.event(LinkEvent::Info {
             device_name: self.device_name.clone(),
             version,
             ports,
@@ -794,7 +746,7 @@ impl<P: Port> Host<P> {
                         && !l.idle_reported
                     {
                         l.idle_reported = true;
-                        self.event(HostmodeEvent::ReceiveIdle { handle: ch.into() });
+                        self.event(LinkEvent::ReceiveIdle { handle: ch.into() });
                     }
                     break;
                 }
@@ -856,7 +808,7 @@ impl<P: Port> Host<P> {
     fn monitor_body(&mut self, text: Vec<u8>) {
         let mut f = self.monitor_frame.clone();
         f.text = text;
-        self.event(HostmodeEvent::Monitor(f));
+        self.event(LinkEvent::Monitor(f));
     }
 
     /// "C" without arguments: the path of the link on `ch`.
@@ -925,7 +877,7 @@ impl<P: Port> Host<P> {
                 self.set_own_callsigns(false)?;
             }
             LinkMessage::FrameReject if has => {
-                self.event(HostmodeEvent::FrameReject { handle: ch.into(), text: rest });
+                self.event(LinkEvent::FrameReject { handle: ch.into(), text: rest });
             }
             _ => {}
         }
@@ -946,7 +898,7 @@ impl<P: Port> Host<P> {
             }
         }
         if self.links.contains_key(&ch) {
-            self.event(HostmodeEvent::Data { handle: ch.into(), data });
+            self.event(LinkEvent::Data { handle: ch.into(), data });
         } else {
             self.debug("AX25-Daten ohne Verbindung verworfen");
         }
@@ -957,11 +909,11 @@ impl<P: Port> Host<P> {
     fn connection_established(&mut self, ch: u8, path: &str, connect_text: bool) -> Res<()> {
         if let Some(l) = self.links.get_mut(&ch) {
             l.connected = true;
-            self.event(HostmodeEvent::Connected { handle: ch.into(), path: path.to_string() });
+            self.event(LinkEvent::Connected { handle: ch.into(), path: path.to_string() });
         } else {
             let my_call = self.cmd(ch, "I")?.text();
             self.links.insert(ch, Link::new(path, false, true));
-            self.event(HostmodeEvent::Incoming {
+            self.event(LinkEvent::Incoming {
                 handle: ch.into(),
                 path: path.to_string(),
                 my_call,
@@ -974,7 +926,7 @@ impl<P: Port> Host<P> {
 
     fn remove_link(&mut self, ch: u8, reason: Reason, path: Option<String>) {
         if self.links.remove(&ch).is_some() {
-            self.event(HostmodeEvent::Disconnected { handle: ch.into(), reason, path });
+            self.event(LinkEvent::Disconnected { handle: ch.into(), reason, path });
         }
     }
 
@@ -1034,7 +986,7 @@ impl<P: Port> Host<P> {
         let queued = !l.queue.is_empty();
         if l.status != Some(status) {
             l.status = Some(status);
-            self.event(HostmodeEvent::LinkStatus { handle: ch.into(), status });
+            self.event(LinkEvent::LinkStatus { handle: ch.into(), status });
         }
 
         // ask for free buffers only when there is something to send: every command is a
@@ -1097,14 +1049,14 @@ impl<P: Port> Host<P> {
         Ok(())
     }
 
-    fn handle(&mut self, c: HostmodeCommand) -> Res<()> {
+    fn handle(&mut self, c: LinkCommand) -> Res<()> {
         match c {
-            HostmodeCommand::Connect { .. } => self.connect(c)?,
-            HostmodeCommand::Accept { handle } => {
+            LinkCommand::Connect { .. } => self.connect(c)?,
+            LinkCommand::Accept { handle } => {
                 // the TNC has the link already
                 self.debug(format!("Verbindung auf Kanal {handle} angenommen"));
             }
-            HostmodeCommand::Refuse { handle, how } => {
+            LinkCommand::Refuse { handle, how } => {
                 let Ok(ch) = u8::try_from(handle) else {
                     return Ok(());
                 };
@@ -1128,7 +1080,7 @@ impl<P: Port> Host<P> {
                     }
                 }
             }
-            HostmodeCommand::Disconnect { handle, level } => {
+            LinkCommand::Disconnect { handle, level } => {
                 let Ok(ch) = u8::try_from(handle) else {
                     return Ok(());
                 };
@@ -1142,13 +1094,13 @@ impl<P: Port> Host<P> {
                     self.kill_pending[ch as usize] = true;
                 }
             }
-            HostmodeCommand::Send { handle, data } => {
+            LinkCommand::Send { handle, data } => {
                 match u8::try_from(handle).ok().and_then(|ch| self.links.get_mut(&ch)) {
                     Some(l) => l.queue.extend(data.chunks(MAX_DATA).map(<[u8]>::to_vec)),
                     None => self.debug(format!("Daten für Kanal {handle} ohne Verbindung")),
                 }
             }
-            HostmodeCommand::SendUi { port, dest, my_call, text } => {
+            LinkCommand::SendUi { port, dest, my_call, text } => {
                 if my_call.len() > MAX_ARGUMENT || dest.len() > MAX_ARGUMENT || text.is_empty() {
                     self.debug("UI: Ziel oder Rufzeichen zu lang");
                     return Ok(());
@@ -1162,25 +1114,25 @@ impl<P: Port> Host<P> {
                     self.request(0, false, chunk)?;
                 }
             }
-            HostmodeCommand::OwnCalls(calls) => {
+            LinkCommand::OwnCalls(calls) => {
                 self.own_calls = interleave_calls(&calls);
                 self.set_own_callsigns(true)?;
             }
-            HostmodeCommand::Monitor(m) => {
+            LinkCommand::Monitor(m) => {
                 if m != self.monitor {
                     self.monitor = m;
                     self.set_monitor()?;
                 }
             }
-            HostmodeCommand::InitCommands(lines) => {
+            LinkCommand::InitCommands(lines) => {
                 self.params.init = lines;
                 self.send_init()?;
             }
-            HostmodeCommand::DeinitCommands(lines) => self.params.deinit = lines,
-            HostmodeCommand::PactorBreakIn { handle } => {
+            LinkCommand::DeinitCommands(lines) => self.params.deinit = lines,
+            LinkCommand::PactorBreakIn { handle } => {
                 self.pactor_command(handle, "%I", "Pactor BreakIn")?
             }
-            HostmodeCommand::PactorChangeOver { handle } => {
+            LinkCommand::PactorChangeOver { handle } => {
                 self.pactor_command(handle, "%O", "Pactor ChangeOver")?
             }
         }
@@ -1189,7 +1141,7 @@ impl<P: Port> Host<P> {
 
     fn local_monitor(&self, what: &str, text: String) {
         if self.monitor & monitor::LOCAL != 0 {
-            self.event(HostmodeEvent::LocalMonitor {
+            self.event(LinkEvent::LocalMonitor {
                 title: format!("[TNC {}: {what}]", self.params.parameter_text()),
                 text,
             });
@@ -1231,12 +1183,12 @@ impl<P: Port> Host<P> {
     }
 
     /// `msg_connect`
-    fn connect(&mut self, c: HostmodeCommand) -> Res<()> {
-        let HostmodeCommand::Connect { request, port, ref path, ref my_calls, deadline } = c else {
+    fn connect(&mut self, c: LinkCommand) -> Res<()> {
+        let LinkCommand::Connect { request, port, ref path, ref my_calls, deadline } = c else {
             return Ok(());
         };
         let reply = |h: &Self, result| {
-            h.event(HostmodeEvent::ConnectResult { request, result });
+            h.event(LinkEvent::ConnectResult { request, result });
         };
         if Instant::now() > deadline {
             self.debug("Connect: abgelaufen");
@@ -1383,7 +1335,7 @@ impl<P: Port> Host<P> {
             if (1..=254).contains(&ch)
                 && let Err(Halt::Failed(e)) = self.transact(ch, true, b"D")
             {
-                self.sink.status(DeviceStatus::Error, e.to_string());
+                self.sink.status(DeviceStatus::Error, Detail::from(&e));
                 for ch in self.links.keys().copied().collect::<Vec<_>>() {
                     self.remove_link(ch, Reason::Normal, None);
                 }

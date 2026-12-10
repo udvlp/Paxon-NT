@@ -613,7 +613,7 @@ fn open(forms: &Forms, cx: &mut Context, unit: &str) {
                 if let Some(c) = d.find_mut(info::VERSION) {
                     c.font.bold = true;
                 }
-                images::load_picture(&mut d, info::LOGO, "Logo.jpg");
+                images::load_picture(cx.fonts(), &mut d, info::LOGO, "Logo.jpg");
             }
             cx.show_modal(d);
         }

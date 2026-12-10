@@ -1,0 +1,75 @@
+//! The extended page: PGP, the SID and the colours of the images.
+
+use super::bind::Bind;
+use super::{Page, Reply};
+use crate::controls::{checked, set_enabled};
+use crate::forms::extended::id as extended;
+use config::Config;
+use widgets::Control;
+
+static BINDS: [Bind; 6] = [
+    Bind::Check {
+        id: extended::PGP_COLLECT_KEYS,
+        get: |c| c.extended.pgp.collect_public_keys,
+        set: |c, on| c.extended.pgp.collect_public_keys = on,
+    },
+    // "simple output" is the opposite of the detailed output of the settings
+    Bind::Check {
+        id: extended::PGP_SIMPLE_OUTPUT,
+        get: |c| !c.extended.pgp.detailed_output,
+        set: |c, on| c.extended.pgp.detailed_output = !on,
+    },
+    Bind::Check {
+        id: extended::SEND_SID,
+        get: |c| c.extended.sid.send,
+        set: |c, on| c.extended.sid.send = on,
+    },
+    Bind::Check {
+        id: extended::HIDE_SENT_SID,
+        get: |c| c.extended.sid.hide_sent,
+        set: |c, on| c.extended.sid.hide_sent = on,
+    },
+    Bind::Check {
+        id: extended::HIDE_RECEIVED_SID,
+        get: |c| c.extended.sid.hide_received,
+        set: |c, on| c.extended.sid.hide_received = on,
+    },
+    Bind::Check {
+        id: extended::HIGH_COLOR,
+        get: |c| c.extended.high_color,
+        set: |c, on| c.extended.high_color = on,
+    },
+];
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct ExtendedPage;
+
+impl ExtendedPage {
+    /// Hiding the sent SID only applies while the SID is sent.
+    fn sid_enabled(form: &mut Control) {
+        let send = checked(form, extended::SEND_SID).unwrap_or(false);
+        set_enabled(form, extended::HIDE_SENT_SID, send);
+    }
+}
+
+impl Page for ExtendedPage {
+    fn key(&self) -> &'static str {
+        extended::SEND_SID
+    }
+
+    fn binds(&self) -> &'static [Bind] {
+        &BINDS
+    }
+
+    fn fill(&mut self, form: &mut Control, _c: &Config) {
+        Self::sid_enabled(form);
+    }
+
+    fn click(&mut self, form: &mut Control, id: &str) -> Option<Reply> {
+        match id {
+            extended::SEND_SID | extended::HIGH_COLOR => Self::sid_enabled(form),
+            _ => return None,
+        }
+        Some(Reply::Done)
+    }
+}

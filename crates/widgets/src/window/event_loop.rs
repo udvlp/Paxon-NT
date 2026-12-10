@@ -17,7 +17,7 @@ use super::forms::{Context, Forms};
 use super::host::Host;
 use super::input::{at_path, has_caret, mods_of, printable};
 use super::{
-    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, scale_of,
+    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken, scale_of,
 };
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H> {
@@ -32,7 +32,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, _: ()) {
-        super::take_woken();
+        self.woken.take();
         let main = self.main;
         if self.forms.get(main).is_none() || self.result.is_some() {
             return;
@@ -49,9 +49,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
 
     fn window_event(&mut self, el: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
         let Some(&id) = self.ids.get(&window_id) else { return };
-        let Some(scale) = self.windows.get(&id).map(|f| f.scale) else { return };
-        // the fonts follow the scale of the window being handled
-        self.fonts.set_scale(scale);
+        if !self.windows.contains_key(&id) {
+            return;
+        }
         if let Some(b) = self.forms.blocker(id)
             && self.blocked_event(b, id, &event)
         {
@@ -94,7 +94,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             WindowEvent::ScaleFactorChanged { scale_factor, mut inner_size_writer } => {
                 let scale = scale_of(scale_factor);
                 f.scale = scale;
-                fonts.set_scale(scale);
                 let (w, h) = (
                     (root.rect.w.max(1) + 2 * f.border) as u32,
                     (root.rect.h.max(1) + 2 * f.border) as u32,
@@ -270,7 +269,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             if deactivated && s.interaction.hint.cancel() {
                 f.window.request_redraw();
             }
-            self.fonts.set_scale(f.scale);
             // submenus opening on hover, selection drags scrolling
             if s.interaction.deadline(&s.root, now).is_some_and(|d| d <= now)
                 && s.interaction.tick(&mut s.root, self.fonts, now)
@@ -340,7 +338,8 @@ where
     H: FnMut(&mut Context, AppEvent) -> Flow,
 {
     let event_loop = EventLoop::new()?;
-    let handler = make(Waker(event_loop.create_proxy()));
+    let woken = Woken::default();
+    let handler = make(Waker { proxy: event_loop.create_proxy(), woken: woken.clone() });
     #[cfg(windows)]
     {
         let proxy = event_loop.create_proxy();
@@ -361,6 +360,7 @@ where
         result: None,
         error: None,
         focus_lost: false,
+        woken,
     };
     event_loop.run_app(&mut host)?;
     if let Some(e) = host.error {

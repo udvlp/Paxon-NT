@@ -7,8 +7,6 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use i18n::{received_files as R, tr};
-
 use crate::binsplit::BinSplitPart;
 use crate::common::*;
 
@@ -51,21 +49,17 @@ pub fn execute(path: &Path, target_name: &[u8], ctx: &Context, out: &mut Output)
         return;
     }
     if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
-        out.prompt(tr!(R::ERROR_CREATING_FOLDER, ctx.reception_dir.display().to_string()));
+        out.prompt(Notice::CreateFolderError(ctx.reception_dir.clone()));
         return;
     }
     let target =
         ctx.reception_dir.join(receive_file_name(target_name, "empfang.bin", &ctx.reception_dir));
     match move_unique(path, &target) {
         Ok(p) => {
-            out.prompt(tr!(R::FILE_SAVED, p.display().to_string()));
+            out.prompt(Notice::FileSaved(p.clone()));
             out.push(Action::Saved(p));
         }
-        Err(_) => out.prompt(tr!(
-            R::ERROR_SAVING_FILE,
-            target.display().to_string(),
-            path.display().to_string()
-        )),
+        Err(_) => out.prompt(Notice::SaveError { target, kept: path.to_path_buf() }),
     }
 }
 
@@ -76,23 +70,26 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
         return false;
     };
     if !actual.read_header() {
-        out.prompt(format!("{}\r", tr!(R::HEADER_INVALID_OR_TOO_SHORT)));
+        out.prompt(Notice::BinSplitHeaderInvalid);
         return false;
     }
     if !actual.parse() {
-        out.prompt(format!("{}\r", tr!(R::WRONG_DATA_IN_HEADER)));
+        out.prompt(Notice::BinSplitWrongHeaderData);
         return false;
     }
     if !actual.check_part_crc() {
-        out.prompt(format!(
-            "{}\r",
-            tr!(R::CRC_ERROR, ansi(&actual.file_name), actual.part_number, actual.part_count)
-        ));
+        out.prompt(Notice::BinSplitPartCrcError {
+            name: ansi(&actual.file_name),
+            part: actual.part_number,
+            count: actual.part_count,
+        });
         return false;
     }
     let count = actual.part_count as usize;
-    let mut prompt =
-        format!("{}\r", tr!(R::PART_RECEIVED, actual.part_number, ansi(&actual.file_name)));
+    let mut prompt = vec![Notice::BinSplitPartReceived {
+        part: actual.part_number,
+        name: ansi(&actual.file_name),
+    }];
     let dir = path.parent().unwrap_or(Path::new("."));
     // All parts of the set in the folder, by part number; the one just received first. A
     // part number can be there more than once: a part sent again, or one that somebody else
@@ -122,61 +119,52 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     candidates[own_index].insert(0, actual);
     let missing: Vec<bool> = candidates.iter().map(Vec::is_empty).collect();
     if missing.iter().any(|&m| m) {
-        prompt.push_str(&format!("{}\r", tr!(R::PARTS_MISSING)));
-        prompt.push_str(&format!("{} {}\r", tr!(R::DEC), parts_as_string(&missing, false)));
-        prompt.push_str(&format!("{} {}\r", tr!(R::HEX), parts_as_string(&missing, true)));
-        out.prompt(prompt);
+        prompt.push(Notice::BinSplitPartsMissing(missing));
+        out.prompt(Notice::Joined(prompt));
         return true;
     }
-    prompt.push_str(&format!("{}\r\r", tr!(R::ALL_PARTS_AVAILABLE)));
+    prompt.push(Notice::BinSplitAllParts);
     let parts: Vec<&BinSplitPart> = match choose_parts(&candidates) {
         Ok(chosen) => candidates.iter().zip(chosen).map(|(c, k)| &c[k]).collect(),
         Err(part_number) => {
-            prompt.push_str(&tr!(R::ERROR_IN_ACCUMULATED_CRC, part_number));
-            out.prompt(prompt);
+            prompt.push(Notice::BinSplitAccumulatedCrcError(part_number));
+            out.prompt(Notice::Joined(prompt));
             return true;
         }
     };
     if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
-        prompt.push_str(&tr!(
-            R::RECEIVED_FILE_NOT_SAVED_FOLDER_COULD_NOT_CREATE_FOLDER,
-            ctx.reception_dir.display().to_string()
-        ));
-        out.prompt(prompt);
+        prompt.push(Notice::BinSplitFolderError(ctx.reception_dir.clone()));
+        out.prompt(Notice::Joined(prompt));
         return true;
     }
     let name = receive_file_name(&parts[0].file_name, "binsplit.bin", &ctx.reception_dir);
     let wanted = ctx.reception_dir.join(name);
     let Ok((target, mut f)) = create_unique(&wanted) else {
-        prompt.push_str(&tr!(R::CANNOT_OPEN_DESTINATION_FILE, wanted.display().to_string()));
-        out.prompt(prompt);
+        prompt.push(Notice::BinSplitCannotOpenTarget(wanted));
+        out.prompt(Notice::Joined(prompt));
         return true;
     };
     let written =
         parts.iter().try_for_each(|p| p.copy_data(&mut f)).and_then(|_| f.sync_all()).is_ok();
     drop(f);
     if !written {
-        prompt.push_str(&tr!(R::ERROR_WRITING_DESTINATION_FILE, target.display().to_string()));
+        prompt.push(Notice::BinSplitWriteError(target.clone()));
         // only the target file created here goes; if it cannot, the user hears why
         if let Err(e) = std::fs::remove_file(&target) {
-            prompt.push_str(&tr!(
-                R::CANNOT_DELETE_FILE,
-                target.display().to_string(),
-                e.to_string()
-            ));
+            prompt.push(Notice::BinSplitCannotDeleteFile(target, e.to_string()));
         }
-        out.prompt(prompt);
+        out.prompt(Notice::Joined(prompt));
         return true;
     }
     // The set is combined: its parts go, and with them the candidates that were not taken.
     // They would never be combined, and would count as parts of the set should it come again.
     for p in candidates.iter().flatten() {
         if std::fs::remove_file(&p.path).is_err() {
-            prompt.push_str(&tr!(R::CANNOT_DELETE_PART, p.path.display().to_string()));
+            prompt.push(Notice::BinSplitCannotDeletePart(p.path.clone()));
         }
     }
-    prompt.push_str(&tr!(R::RECEIVED_FILE_SAVED, target.display().to_string()));
-    out.prompt(prompt);
+    prompt.push(Notice::BinSplitSaved(target.clone()));
+    out.prompt(Notice::Joined(prompt));
     out.push(Action::Saved(target));
     true
 }

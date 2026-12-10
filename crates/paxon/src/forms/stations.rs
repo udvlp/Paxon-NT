@@ -1,10 +1,13 @@
 //! The station database.
 
+use super::dsl::{
+    anchor, button, check, combo, ctl, edit, group, label, panel, tab_page, tabs, window,
+};
 use i18n::Language;
 use i18n::form::stations as t;
 use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -43,9 +46,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        493,
+        353,
+        Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
@@ -53,364 +58,174 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             min_height: 380,
             key_preview: true,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 493, 353),
-    );
-    form.child(
-        id::PAGES,
-        Kind::Tabs(Tabs { active_page: id::GENERAL_PAGE.into(), ..Default::default() }),
-        Rect::new(114, 30, 373, 292),
-        |c| {
-            c.anchors = Anchors::ALL;
-            c.tab_order = Some(1);
-            c.tab_stop = Some(false);
-            c.child(
-                id::GENERAL_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::GENERAL_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::GENERAL_GROUP,
-                        Kind::GroupBox(GroupBox {
-                            caption: tr(t::GENERAL_PAGE),
+        },
+    )
+    .children([
+        tabs(id::PAGES, id::GENERAL_PAGE)
+            .at(114, 30, 373, 292)
+            .anchors(Anchors::ALL)
+            .tab(1)
+            .no_tab_stop()
+            .children([
+                tab_page(id::GENERAL_PAGE, tr(t::GENERAL_PAGE)).children([
+                    group(id::GENERAL_GROUP, tr(t::GENERAL_PAGE))
+                        .at(6, 3, 353, 61)
+                        .anchors(anchor::LEFT_TOP_RIGHT)
+                        .tab(0)
+                        .children([
+                            label(id::NAME_LABEL, tr(t::NAME_LABEL))
+                                .transparent()
+                                .focus(id::NAME)
+                                .at(6, 18, 49, 13),
+                            label(id::STATION_TYPE_LABEL, tr(t::STATION_TYPE_LABEL))
+                                .transparent()
+                                .focus(id::STATION_TYPE)
+                                .at(244, 18, 37, 13)
+                                .anchors(anchor::TOP_RIGHT),
+                            combo(id::STATION_TYPE, ComboStyle::DropDownList)
+                                .at(244, 33, 103, 21)
+                                .anchors(anchor::TOP_RIGHT)
+                                .tab(1),
+                            edit(id::NAME)
+                                .at(6, 33, 227, 21)
+                                .anchors(anchor::LEFT_TOP_RIGHT)
+                                .tab(0),
+                        ]),
+                    group(id::NOTES_GROUP, tr(t::NOTES_GROUP))
+                        .at(6, 72, 353, 116)
+                        .anchors(Anchors::ALL)
+                        .tab(1)
+                        .children([ctl(
+                            id::NOTES,
+                            Kind::Edit(Edit {
+                                multiline: true,
+                                max_length: 16384,
+                                auto_select: false,
+                                ..Default::default()
+                            }),
+                        )
+                        .at(6, 18, 341, 91)
+                        .anchors(Anchors::ALL)
+                        .tab(0)]),
+                    group(id::FIREWALL_GROUP, " ".into())
+                        .at(6, 196, 172, 61)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(2)
+                        .children([
+                            label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL))
+                                .transparent()
+                                .at(6, 18, 142, 13),
+                            combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 160, 21).tab(1),
+                            check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 14).tab(0),
+                        ]),
+                ]),
+                tab_page(id::PASSWORDS_PAGE, tr(t::PASSWORDS_PAGE)).children([group(
+                    id::PASSWORDS_GROUP,
+                    tr(t::PASSWORDS_PAGE),
+                )
+                .at(6, 3, 353, 254)
+                .anchors(Anchors::ALL)
+                .tab(0)
+                .children([
+                    ctl(
+                        id::PASSWORDS,
+                        Kind::ListView(ListView {
+                            columns: vec![
+                                Column {
+                                    caption: tr(t::PASSWORDS_COLUMN_1),
+                                    width: 113,
+                                    ..Default::default()
+                                },
+                                Column {
+                                    caption: tr(t::PASSWORDS_COLUMN_2),
+                                    width: 98,
+                                    ..Default::default()
+                                },
+                                Column {
+                                    caption: tr(t::PASSWORDS_COLUMN_3),
+                                    width: 98,
+                                    ..Default::default()
+                                },
+                            ],
+                            row_select: true,
+                            read_only: true,
+                            hide_selection: false,
+                            double_click_events: true,
                             ..Default::default()
                         }),
-                        Rect::new(6, 3, 353, 61),
-                        |c| {
-                            c.anchors =
-                                Anchors { left: true, top: true, right: true, bottom: false };
-                            c.tab_order = Some(0);
-                            c.child(
-                                id::NAME_LABEL,
-                                Kind::Label(Label {
-                                    caption: tr(t::NAME_LABEL),
-                                    transparent: true,
-                                    focus_control: Some(id::NAME.into()),
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 18, 49, 13),
-                                |_| {},
-                            );
-                            c.child(
-                                id::STATION_TYPE_LABEL,
-                                Kind::Label(Label {
-                                    caption: tr(t::STATION_TYPE_LABEL),
-                                    transparent: true,
-                                    focus_control: Some(id::STATION_TYPE.into()),
-                                    ..Default::default()
-                                }),
-                                Rect::new(244, 18, 37, 13),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: false,
-                                        top: true,
-                                        right: true,
-                                        bottom: false,
-                                    };
-                                },
-                            );
-                            c.child(
-                                id::STATION_TYPE,
-                                Kind::ComboBox(ComboBox {
-                                    style: ComboStyle::DropDownList,
-                                    ..Default::default()
-                                }),
-                                Rect::new(244, 33, 103, 21),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: false,
-                                        top: true,
-                                        right: true,
-                                        bottom: false,
-                                    };
-                                    c.tab_order = Some(1);
-                                },
-                            );
-                            c.child(
-                                id::NAME,
-                                Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
-                                Rect::new(6, 33, 227, 21),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: true,
-                                        top: true,
-                                        right: true,
-                                        bottom: false,
-                                    };
-                                    c.tab_order = Some(0);
-                                },
-                            );
-                        },
-                    );
-                    c.child(
-                        id::NOTES_GROUP,
-                        Kind::GroupBox(GroupBox {
-                            caption: tr(t::NOTES_GROUP),
+                    )
+                    .at(6, 18, 343, 203)
+                    .anchors(Anchors::ALL)
+                    .tab(0),
+                    button(id::ADD_PASSWORD, tr(t::ADD_PASSWORD))
+                        .at(6, 226, 78, 23)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(1),
+                    button(id::REMOVE_PASSWORD, tr(t::REMOVE_PASSWORD))
+                        .at(90, 226, 78, 23)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(2),
+                    ctl(
+                        id::EDIT_PASSWORD,
+                        Kind::Button(Button {
+                            // (no dialog result: the DFM's `ModalResult = 1` did
+                            // nothing in a window opened with `Show`)
+                            caption: tr(t::EDIT_PASSWORD),
                             ..Default::default()
                         }),
-                        Rect::new(6, 72, 353, 116),
-                        |c| {
-                            c.anchors = Anchors::ALL;
-                            c.tab_order = Some(1);
-                            c.child(
-                                id::NOTES,
-                                Kind::Edit(Edit {
-                                    multiline: true,
-                                    max_length: 16384,
-                                    auto_select: false,
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 18, 341, 91),
-                                |c| {
-                                    c.anchors = Anchors::ALL;
-                                    c.tab_order = Some(0);
-                                },
-                            );
-                        },
-                    );
-                    c.child(
-                        id::FIREWALL_GROUP,
-                        Kind::GroupBox(GroupBox { caption: " ".into(), ..Default::default() }),
-                        Rect::new(6, 196, 172, 61),
-                        |c| {
-                            c.anchors =
-                                Anchors { left: true, top: false, right: false, bottom: true };
-                            c.tab_order = Some(2);
-                            c.child(
-                                id::INCOMING_LABEL,
-                                Kind::Label(Label {
-                                    caption: tr(t::INCOMING_LABEL),
-                                    transparent: true,
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 18, 142, 13),
-                                |_| {},
-                            );
-                            c.child(
-                                id::INCOMING,
-                                Kind::ComboBox(ComboBox {
-                                    style: ComboStyle::DropDownList,
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 33, 160, 21),
-                                |c| {
-                                    c.tab_order = Some(1);
-                                },
-                            );
-                            c.child(
-                                id::FIREWALL,
-                                Kind::CheckBox(CheckBox {
-                                    caption: tr(t::FIREWALL),
-                                    ..Default::default()
-                                }),
-                                Rect::new(8, 0, 85, 14),
-                                |c| {
-                                    c.tab_order = Some(0);
-                                },
-                            );
-                        },
-                    );
-                },
-            );
-            c.child(
-                id::PASSWORDS_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::PASSWORDS_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::PASSWORDS_GROUP,
-                        Kind::GroupBox(GroupBox {
-                            caption: tr(t::PASSWORDS_PAGE),
-                            ..Default::default()
-                        }),
-                        Rect::new(6, 3, 353, 254),
-                        |c| {
-                            c.anchors = Anchors::ALL;
-                            c.tab_order = Some(0);
-                            c.child(
-                                id::PASSWORDS,
-                                Kind::ListView(ListView {
-                                    columns: vec![
-                                        Column {
-                                            caption: tr(t::PASSWORDS_COLUMN_1),
-                                            width: 113,
-                                            ..Default::default()
-                                        },
-                                        Column {
-                                            caption: tr(t::PASSWORDS_COLUMN_2),
-                                            width: 98,
-                                            ..Default::default()
-                                        },
-                                        Column {
-                                            caption: tr(t::PASSWORDS_COLUMN_3),
-                                            width: 98,
-                                            ..Default::default()
-                                        },
-                                    ],
-                                    row_select: true,
-                                    read_only: true,
-                                    hide_selection: false,
-                                    double_click_events: true,
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 18, 343, 203),
-                                |c| {
-                                    c.anchors = Anchors::ALL;
-                                    c.tab_order = Some(0);
-                                },
-                            );
-                            c.child(
-                                id::ADD_PASSWORD,
-                                Kind::Button(Button {
-                                    caption: tr(t::ADD_PASSWORD),
-                                    ..Default::default()
-                                }),
-                                Rect::new(6, 226, 78, 23),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: true,
-                                        top: false,
-                                        right: false,
-                                        bottom: true,
-                                    };
-                                    c.tab_order = Some(1);
-                                },
-                            );
-                            c.child(
-                                id::REMOVE_PASSWORD,
-                                Kind::Button(Button {
-                                    caption: tr(t::REMOVE_PASSWORD),
-                                    ..Default::default()
-                                }),
-                                Rect::new(90, 226, 78, 23),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: true,
-                                        top: false,
-                                        right: false,
-                                        bottom: true,
-                                    };
-                                    c.tab_order = Some(2);
-                                },
-                            );
-                            c.child(
-                                id::EDIT_PASSWORD,
-                                Kind::Button(Button {
-                                    // (no dialog result: the DFM's `ModalResult = 1` did
-                                    // nothing in a window opened with `Show`)
-                                    caption: tr(t::EDIT_PASSWORD),
-                                    ..Default::default()
-                                }),
-                                Rect::new(174, 226, 78, 23),
-                                |c| {
-                                    c.anchors = Anchors {
-                                        left: true,
-                                        top: false,
-                                        right: false,
-                                        bottom: true,
-                                    };
-                                    c.tab_order = Some(3);
-                                },
-                            );
-                        },
-                    );
-                },
-            );
-            c.child(
-                id::TEXTS_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::TEXTS_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::REMOTE_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::REMOTE_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::SOUNDS_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::SOUNDS_PAGE),
-                    image_index: Some(4),
+                    )
+                    .at(174, 226, 78, 23)
+                    .anchors(anchor::LEFT_BOTTOM)
+                    .tab(3),
+                ])]),
+                tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)),
+                tab_page(id::REMOTE_PAGE, tr(t::REMOTE_PAGE)),
+                tab_page(id::SOUNDS_PAGE, tr(t::SOUNDS_PAGE)).image(4),
+            ]),
+        ctl(
+            id::CLOSE,
+            Kind::Button(Button { caption: tr(t::CLOSE), cancel: true, ..Default::default() }),
+        )
+        .at(408, 327, 79, 23)
+        .anchors(anchor::RIGHT_BOTTOM)
+        .tab(4),
+        button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN))
+            .at(6, 327, 49, 23)
+            .anchors(anchor::LEFT_BOTTOM)
+            .tab(2)
+            .no_tab_stop(),
+        button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN))
+            .at(60, 327, 49, 23)
+            .anchors(anchor::LEFT_BOTTOM)
+            .tab(3)
+            .no_tab_stop(),
+        ctl(
+            id::CALLSIGNS,
+            Kind::ListView(ListView {
+                columns: vec![Column {
+                    caption: tr(t::CALLSIGNS_COLUMN_1),
+                    width: 75,
                     ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-        },
-    );
-    form.child(
-        id::CLOSE,
-        Kind::Button(Button { caption: tr(t::CLOSE), cancel: true, ..Default::default() }),
-        Rect::new(408, 327, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(4);
-        },
-    );
-    form.child(
-        id::ADD_CALLSIGN,
-        Kind::Button(Button { caption: tr(t::ADD_CALLSIGN), ..Default::default() }),
-        Rect::new(6, 327, 49, 23),
-        |c| {
-            c.anchors = Anchors { left: true, top: false, right: false, bottom: true };
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.child(
-        id::REMOVE_CALLSIGN,
-        Kind::Button(Button { caption: tr(t::REMOVE_CALLSIGN), ..Default::default() }),
-        Rect::new(60, 327, 49, 23),
-        |c| {
-            c.anchors = Anchors { left: true, top: false, right: false, bottom: true };
-            c.tab_order = Some(3);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.child(
-        id::CALLSIGNS,
-        Kind::ListView(ListView {
-            columns: vec![Column {
-                caption: tr(t::CALLSIGNS_COLUMN_1),
-                width: 75,
+                }],
+                show_headers: false,
+                read_only: true,
+                hide_selection: false,
+                column_click: false,
+                small_images: Some(id::STATION_TYPE_IMAGES.into()),
                 ..Default::default()
-            }],
-            show_headers: false,
-            read_only: true,
-            hide_selection: false,
-            column_click: false,
-            small_images: Some(id::STATION_TYPE_IMAGES.into()),
-            ..Default::default()
-        }),
-        Rect::new(6, 6, 103, 316),
-        |c| {
-            c.anchors = Anchors { left: true, top: true, right: false, bottom: true };
-            c.tab_order = Some(0);
-        },
-    );
-    form.child(
-        id::HEADER_PANEL,
-        Kind::Panel(Panel {
-            outer_edge: Edge::Sunken,
-            inner_edge: Edge::Raised,
-            ..Default::default()
-        }),
-        Rect::new(114, 6, 373, 20),
-        |c| {
-            c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-            c.tab_order = Some(5);
-            c.child(
-                id::HEADER,
-                Kind::Label(Label { caption: "·".into(), ..Default::default() }),
-                Rect::new(6, 3, 358, 13),
-                |c| {
-                    c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+            }),
+        )
+        .at(6, 6, 103, 316)
+        .anchors(anchor::LEFT_TOP_BOTTOM)
+        .tab(0),
+        panel(id::HEADER_PANEL, Edge::Sunken)
+            .inner(Edge::Raised)
+            .at(114, 6, 373, 20)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(5)
+            .children([label(id::HEADER, "·".into())
+                .at(6, 3, 358, 13)
+                .anchors(anchor::LEFT_TOP_RIGHT)]),
+    ])
+    .finish(fonts)
 }

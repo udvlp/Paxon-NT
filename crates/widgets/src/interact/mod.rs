@@ -25,9 +25,9 @@ use dispatch::{
     forward_mouse, input_line, leave_all, list_events, repeats, updown_step,
 };
 use tree::{
-    Accel, check_radio, console_hint, contains, cycle, dialog_result, find_accel, find_shown,
-    focus_list, has_edit_menu, has_model, is_button, is_clickable, is_edit, is_radio, is_shown,
-    is_tab_stop, node, node_mut, tab_at, tab_order, takes_focus, takes_text, toggle,
+    Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
+    has_edit_menu, has_model, is_button, is_clickable, is_edit, is_radio, is_shown, is_tab_stop,
+    node, node_mut, tab_at, tab_order, takes_focus, takes_text, toggle,
 };
 
 mod dispatch;
@@ -317,7 +317,8 @@ impl Interaction {
         if matches!(c.kind, Kind::Dock(_)) {
             let (ox, oy) = origin(root, &path);
             let face = crate::menu::menu_face(fonts);
-            if crate::menu::dock_bars(c, &face).iter().any(|b| contains(b.rect, x - ox, y - oy)) {
+            let bars = crate::menu::dock_bars(c, &face, &fonts.assets());
+            if bars.iter().any(|b| b.rect.contains(x - ox, y - oy)) {
                 return Some(Cursor::Arrow);
             }
         }
@@ -638,7 +639,17 @@ impl Interaction {
                 lists::listbox_repeat(lb, &mut c.ui, &mut c.list, r, &face, lx, ly).repaint
             }
             Kind::ListView(lv) => {
-                lists::listview_repeat(lv, &mut c.ui, &mut c.list, r, &face, lx, ly).repaint
+                lists::listview_repeat(
+                    lv,
+                    &mut c.ui,
+                    &mut c.list,
+                    r,
+                    &face,
+                    &fonts.assets(),
+                    lx,
+                    ly,
+                )
+                .repaint
             }
             Kind::Console(_) => {
                 let view = crate::console::View::new(r, &face);
@@ -664,7 +675,7 @@ impl Interaction {
         let (ox, oy) = origin(root, &path);
         let c = node_mut(root, &path)?;
         let face = c.face(fonts);
-        let on_combo = contains(Rect::new(ox, oy, c.rect.w, c.rect.h), x, y);
+        let on_combo = Rect::new(ox, oy, c.rect.w, c.rect.h).contains(x, y);
         let Kind::ComboBox(cb) = &mut c.kind else { return None };
         let r = match action {
             MouseAction::Move => lists::dropdown_mouse_move(cb, &mut c.list, rect, &face, x, y),

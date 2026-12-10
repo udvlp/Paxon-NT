@@ -1,11 +1,11 @@
 //! The main window: menus, toolbars, consoles, input and status bar.
 
+use super::dsl::{VK_DELETE, action, ctl, ctrl, item, key, label, separator, window};
 use i18n::Language;
 use i18n::form::main as t;
 use widgets::form::Align;
-use widgets::input::Mods;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect, Rgb, color};
+use widgets::{Control, Fonts, Rgb, color};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -146,259 +146,123 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        581,
+        300,
+        Window {
             caption: "...".into(),
             placement: Placement::CenterOnScreen,
             key_preview: true,
             active_control: Some(id::INPUT.into()),
             border_width: 3,
             actions: vec![
+                Action { image_index: Some(18), ..action(id::BOX_READ, tr(t::BOX_READ)) },
+                Action { image_index: Some(19), ..action(id::BOX_ERASE, tr(t::BOX_ERASE)) },
+                Action { image_index: Some(17), ..action(id::BOX_UNCHECK, tr(t::BOX_UNCHECK)) },
+                Action { image_index: Some(20), ..action(id::BOX_RUN, tr(t::BOX_RUN)) },
                 Action {
-                    name: id::BOX_READ.into(),
-                    caption: tr(t::BOX_READ),
-                    image_index: Some(18),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::BOX_ERASE.into(),
-                    caption: tr(t::BOX_ERASE),
-                    image_index: Some(19),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::BOX_UNCHECK.into(),
-                    caption: tr(t::BOX_UNCHECK),
-                    image_index: Some(17),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::BOX_RUN.into(),
-                    caption: tr(t::BOX_RUN),
-                    image_index: Some(20),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::CONNECT.into(),
-                    caption: tr(t::CONNECT),
                     hint: tr(t::CONNECT_HINT),
                     image_index: Some(0),
-                    ..Default::default()
+                    ..action(id::CONNECT, tr(t::CONNECT))
                 },
                 Action {
-                    name: id::DISCONNECT.into(),
-                    caption: tr(t::DISCONNECT),
                     hint: tr(t::DISCONNECT_HINT),
                     image_index: Some(1),
-                    ..Default::default()
+                    ..action(id::DISCONNECT, tr(t::DISCONNECT))
                 },
+                action(id::DEVICE_STATUS, tr(t::DEVICE_STATUS)),
+                action(id::CLEAR_CONSOLE, tr(t::CLEAR_CONSOLE)),
+                action(id::SHOW_DOS_UMLAUTS, tr(t::SHOW_DOS_UMLAUTS)),
+                action(id::SEND_DOS_UMLAUTS, tr(t::SEND_DOS_UMLAUTS)),
                 Action {
-                    name: id::DEVICE_STATUS.into(),
-                    caption: tr(t::DEVICE_STATUS),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::CLEAR_CONSOLE.into(),
-                    caption: tr(t::CLEAR_CONSOLE),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::SHOW_DOS_UMLAUTS.into(),
-                    caption: tr(t::SHOW_DOS_UMLAUTS),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::SEND_DOS_UMLAUTS.into(),
-                    caption: tr(t::SEND_DOS_UMLAUTS),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::COPY.into(),
-                    caption: tr(t::COPY),
-                    shortcut: Some(Shortcut {
-                        key: 67,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
+                    shortcut: ctrl(b'C'),
                     image_index: Some(14),
-                    ..Default::default()
+                    ..action(id::COPY, tr(t::COPY))
                 },
                 Action {
-                    name: id::CUT.into(),
-                    caption: tr(t::CUT),
-                    shortcut: Some(Shortcut {
-                        key: 88,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
+                    shortcut: ctrl(b'X'),
                     image_index: Some(13),
-                    ..Default::default()
+                    ..action(id::CUT, tr(t::CUT))
                 },
                 Action {
-                    name: id::DELETE.into(),
-                    caption: tr(t::DELETE),
-                    shortcut: Some(Shortcut {
-                        key: 46,
-                        mods: Mods { shift: false, ctrl: false, alt: false },
-                    }),
+                    shortcut: key(VK_DELETE),
                     image_index: Some(16),
-                    ..Default::default()
+                    ..action(id::DELETE, tr(t::DELETE))
                 },
                 Action {
-                    name: id::PASTE.into(),
-                    caption: tr(t::PASTE),
-                    shortcut: Some(Shortcut {
-                        key: 86,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
+                    shortcut: ctrl(b'V'),
                     image_index: Some(15),
-                    ..Default::default()
+                    ..action(id::PASTE, tr(t::PASTE))
                 },
                 Action {
-                    name: id::SELECT_ALL.into(),
-                    caption: tr(t::SELECT_ALL),
                     enabled: false,
-                    shortcut: Some(Shortcut {
-                        key: 65,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
+                    shortcut: ctrl(b'A'),
+                    ..action(id::SELECT_ALL, tr(t::SELECT_ALL))
                 },
-                Action { name: id::EXIT.into(), caption: tr(t::EXIT), ..Default::default() },
-                Action { name: id::HELP.into(), caption: tr(t::HELP), ..Default::default() },
-                Action { name: id::INFO.into(), caption: tr(t::INFO), ..Default::default() },
+                action(id::EXIT, tr(t::EXIT)),
+                action(id::HELP, tr(t::HELP)),
+                action(id::INFO, tr(t::INFO)),
+                Action { name: id::HINT.into(), shortcut: ctrl(b'H'), ..Default::default() },
+                Action { image_index: Some(6), ..action(id::LANGUAGE, tr(t::LANGUAGE)) },
                 Action {
-                    name: id::HINT.into(),
-                    shortcut: Some(Shortcut {
-                        key: 72,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::LANGUAGE.into(),
-                    caption: tr(t::LANGUAGE),
-                    image_index: Some(6),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::LOCAL_ECHO.into(),
-                    caption: tr(t::LOCAL_ECHO),
                     enabled: false,
-                    shortcut: Some(Shortcut {
-                        key: 69,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
+                    shortcut: ctrl(b'E'),
+                    ..action(id::LOCAL_ECHO, tr(t::LOCAL_ECHO))
                 },
-                Action { name: id::MACROS.into(), caption: tr(t::MACROS), ..Default::default() },
+                action(id::MACROS, tr(t::MACROS)),
                 Action {
-                    name: id::CHANGEOVER.into(),
-                    caption: tr(t::CHANGEOVER),
                     enabled: false,
-                    shortcut: Some(Shortcut {
-                        key: 89,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
+                    shortcut: ctrl(b'Y'),
+                    ..action(id::CHANGEOVER, tr(t::CHANGEOVER))
                 },
                 Action {
-                    name: id::BREAKIN.into(),
-                    caption: tr(t::BREAKIN),
                     enabled: false,
-                    shortcut: Some(Shortcut {
-                        key: 66,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
+                    shortcut: ctrl(b'B'),
+                    ..action(id::BREAKIN, tr(t::BREAKIN))
                 },
+                Action { image_index: Some(2), ..action(id::SEND, tr(t::SEND)) },
+                Action { image_index: Some(3), ..action(id::SAVE, tr(t::SAVE)) },
+                Action { image_index: Some(5), ..action(id::SETTINGS, tr(t::SETTINGS)) },
+                Action { image_index: Some(11), ..action(id::STATIONS, tr(t::STATIONS)) },
+                action(id::REPAIR_DATABASE, tr(t::REPAIR_DATABASE)),
+                action(id::ADD_STATIONS, tr(t::ADD_STATIONS)),
+                Action { image_index: Some(10), ..action(id::STOP, tr(t::STOP)) },
                 Action {
-                    name: id::SEND.into(),
-                    caption: tr(t::SEND),
-                    image_index: Some(2),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::SAVE.into(),
-                    caption: tr(t::SAVE),
-                    image_index: Some(3),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::SETTINGS.into(),
-                    caption: tr(t::SETTINGS),
-                    image_index: Some(5),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::STATIONS.into(),
-                    caption: tr(t::STATIONS),
-                    image_index: Some(11),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::REPAIR_DATABASE.into(),
-                    caption: tr(t::REPAIR_DATABASE),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::ADD_STATIONS.into(),
-                    caption: tr(t::ADD_STATIONS),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::STOP.into(),
-                    caption: tr(t::STOP),
-                    image_index: Some(10),
-                    ..Default::default()
-                },
-                Action {
-                    name: id::TOOLBAR_NO_TEXT.into(),
-                    caption: tr(t::TOOLBAR_NO_TEXT),
                     auto_check: true,
                     group: 22,
-                    ..Default::default()
+                    ..action(id::TOOLBAR_NO_TEXT, tr(t::TOOLBAR_NO_TEXT))
                 },
                 Action {
-                    name: id::TOOLBAR_TEXT_RIGHT.into(),
-                    caption: tr(t::TOOLBAR_TEXT_RIGHT),
                     auto_check: true,
                     group: 22,
-                    ..Default::default()
+                    ..action(id::TOOLBAR_TEXT_RIGHT, tr(t::TOOLBAR_TEXT_RIGHT))
                 },
                 Action {
-                    name: id::TOOLBAR_TEXT_BOTTOM.into(),
-                    caption: tr(t::TOOLBAR_TEXT_BOTTOM),
                     auto_check: true,
                     group: 22,
-                    ..Default::default()
+                    ..action(id::TOOLBAR_TEXT_BOTTOM, tr(t::TOOLBAR_TEXT_BOTTOM))
                 },
-                Action {
-                    name: id::PRINT.into(),
-                    caption: tr(t::PRINT),
-                    shortcut: Some(Shortcut {
-                        key: 80,
-                        mods: Mods { shift: false, ctrl: true, alt: false },
-                    }),
-                    ..Default::default()
-                },
+                Action { shortcut: ctrl(b'P'), ..action(id::PRINT, tr(t::PRINT)) },
             ],
             ..Default::default()
-        }),
-        Rect::new(0, 0, 581, 300),
-    );
-    form.child(
-        id::CLIENT,
-        Kind::Panel(Panel {
-            outer_edge: Edge::None,
-            no_paint: true,
-            resize_events: true,
-            ..Default::default()
-        }),
-        Rect::new(9, 50, 563, 221),
-        |c| {
-            c.align = Align::Fill;
-            c.tab_order = Some(0);
-            c.child(
+        },
+    )
+    .children([
+        ctl(
+            id::CLIENT,
+            Kind::Panel(Panel {
+                outer_edge: Edge::None,
+                no_paint: true,
+                resize_events: true,
+                ..Default::default()
+            }),
+        )
+        .at(9, 50, 563, 221)
+        .align(Align::Fill)
+        .tab(0)
+        .children([
+            ctl(
                 id::OUTPUT,
                 Kind::Panel(Panel {
                     outer_edge: Edge::None,
@@ -406,14 +270,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     no_paint: true,
                     ..Default::default()
                 }),
-                Rect::new(0, 0, 563, 128),
-                |c| {
-                    c.align = Align::Fill;
-                    c.color = color::WINDOW;
-                    c.tab_order = Some(1);
-                },
-            );
-            c.child(
+            )
+            .at(0, 0, 563, 128)
+            .align(Align::Fill)
+            .color(color::WINDOW)
+            .tab(1),
+            ctl(
                 id::INPUT,
                 Kind::Panel(Panel {
                     outer_edge: Edge::None,
@@ -421,55 +283,47 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     no_paint: true,
                     ..Default::default()
                 }),
-                Rect::new(0, 132, 563, 32),
-                |c| {
-                    c.align = Align::Bottom;
-                    c.color = color::WINDOW;
-                    c.tab_order = Some(0);
-                    c.child(
-                        id::GUTTER,
-                        Kind::Panel(Panel {
-                            outer_edge: Edge::None,
-                            inherit_background: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(0, 0, 15, 28),
-                        |c| {
-                            c.align = Align::Left;
-                            c.color = color::DK_SHADOW;
-                            c.tab_order = Some(0);
-                            c.cursor = Some(Cursor::Arrow);
-                            c.child(
-                                id::GUTTER_LINE,
-                                Kind::Shape(Shape {
-                                    fill: Some(color::WINDOW),
-                                    pen: Rgb::new(128, 128, 128),
-                                    pen_width: 1,
-                                }),
-                                Rect::new(14, 0, 1, 28),
-                                |c| {
-                                    c.align = Align::Right;
-                                },
-                            );
-                        },
-                    );
-                },
-            );
-            c.child(
+            )
+            .at(0, 132, 563, 32)
+            .align(Align::Bottom)
+            .color(color::WINDOW)
+            .tab(0)
+            .children([ctl(
+                id::GUTTER,
+                Kind::Panel(Panel {
+                    outer_edge: Edge::None,
+                    inherit_background: false,
+                    ..Default::default()
+                }),
+            )
+            .at(0, 0, 15, 28)
+            .align(Align::Left)
+            .color(color::DK_SHADOW)
+            .tab(0)
+            .cursor(Cursor::Arrow)
+            .children([ctl(
+                id::GUTTER_LINE,
+                Kind::Shape(Shape {
+                    fill: Some(color::WINDOW),
+                    pen: Rgb::new(128, 128, 128),
+                    pen_width: 1,
+                }),
+            )
+            .at(14, 0, 1, 28)
+            .align(Align::Right)])]),
+            ctl(
                 id::MONITOR,
                 Kind::Panel(Panel {
                     outer_edge: Edge::None,
                     single_border: true,
                     ..Default::default()
                 }),
-                Rect::new(0, 189, 563, 32),
-                |c| {
-                    c.align = Align::Bottom;
-                    c.color = color::WINDOW;
-                    c.tab_order = Some(2);
-                },
-            );
-            c.child(
+            )
+            .at(0, 189, 563, 32)
+            .align(Align::Bottom)
+            .color(color::WINDOW)
+            .tab(2),
+            ctl(
                 id::CHANNEL_SPLITTER,
                 Kind::Panel(Panel {
                     outer_edge: Edge::None,
@@ -479,60 +333,54 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     fit_dock: true,
                     ..Default::default()
                 }),
-                Rect::new(0, 164, 563, 25),
-                |c| {
-                    c.align = Align::Bottom;
-                    c.tab_order = Some(4);
-                    c.cursor = Some(Cursor::SizeNS);
-                    c.child(
-                        id::CHANNEL_SPLITTER_CORNER,
-                        Kind::Panel(Panel {
-                            outer_edge: Edge::None,
-                            inherit_background: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(548, 0, 15, 25),
-                        |c| {
-                            c.align = Align::Right;
-                            c.tab_order = Some(0);
-                            c.mouse_events = true;
-                            c.cursor = Some(Cursor::SizeNS);
-                        },
-                    );
-                    c.child(
-                        id::CHANNEL_SPLITTER_BAR,
-                        Kind::Panel(Panel {
-                            outer_edge: Edge::None,
-                            inherit_background: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(0, 0, 548, 25),
-                        |c| {
-                            c.align = Align::Fill;
-                            c.tab_order = Some(1);
-                            c.mouse_events = true;
-                            c.cursor = Some(Cursor::SizeNS);
-                            c.child(
-                                id::CHANNEL_DOCK,
-                                Kind::Dock(vec![Toolbar {
-                                    name: id::CHANNEL_BAR.into(),
-                                    caption: tr(t::CHANNEL_BAR),
-                                    images: Some(id::CHANNEL_IMAGES.into()),
-                                    shrink: Shrink::Wrap,
-                                    show_hint: Some(true),
-                                    ..Default::default()
-                                }]),
-                                Rect::new(0, 0, 548, 26),
-                                |c| {
-                                    c.mouse_events = true;
-                                    c.cursor = Some(Cursor::SizeNS);
-                                },
-                            );
-                        },
-                    );
-                },
-            );
-            c.child(
+            )
+            .at(0, 164, 563, 25)
+            .align(Align::Bottom)
+            .tab(4)
+            .cursor(Cursor::SizeNS)
+            .children([
+                ctl(
+                    id::CHANNEL_SPLITTER_CORNER,
+                    Kind::Panel(Panel {
+                        outer_edge: Edge::None,
+                        inherit_background: false,
+                        ..Default::default()
+                    }),
+                )
+                .at(548, 0, 15, 25)
+                .align(Align::Right)
+                .tab(0)
+                .mouse_events()
+                .cursor(Cursor::SizeNS),
+                ctl(
+                    id::CHANNEL_SPLITTER_BAR,
+                    Kind::Panel(Panel {
+                        outer_edge: Edge::None,
+                        inherit_background: false,
+                        ..Default::default()
+                    }),
+                )
+                .at(0, 0, 548, 25)
+                .align(Align::Fill)
+                .tab(1)
+                .mouse_events()
+                .cursor(Cursor::SizeNS)
+                .children([ctl(
+                    id::CHANNEL_DOCK,
+                    Kind::Dock(vec![Toolbar {
+                        name: id::CHANNEL_BAR.into(),
+                        caption: tr(t::CHANNEL_BAR),
+                        images: Some(id::CHANNEL_IMAGES.into()),
+                        shrink: Shrink::Wrap,
+                        show_hint: Some(true),
+                        ..Default::default()
+                    }]),
+                )
+                .at(0, 0, 548, 26)
+                .mouse_events()
+                .cursor(Cursor::SizeNS)]),
+            ]),
+            ctl(
                 id::INPUT_SPLITTER,
                 Kind::Panel(Panel {
                     outer_edge: Edge::None,
@@ -541,498 +389,361 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     resize_events: true,
                     ..Default::default()
                 }),
-                Rect::new(0, 128, 563, 4),
-                |c| {
-                    c.align = Align::Bottom;
-                    c.tab_order = Some(3);
-                    c.cursor = Some(Cursor::SizeNS);
-                    c.child(
-                        id::INPUT_SPLITTER_BAR,
-                        Kind::Panel(Panel {
-                            outer_edge: Edge::None,
-                            inherit_background: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(0, 0, 548, 4),
-                        |c| {
-                            c.align = Align::Fill;
-                            c.tab_order = Some(0);
-                            c.mouse_events = true;
-                            c.cursor = Some(Cursor::SizeNS);
+            )
+            .at(0, 128, 563, 4)
+            .align(Align::Bottom)
+            .tab(3)
+            .cursor(Cursor::SizeNS)
+            .children([
+                ctl(
+                    id::INPUT_SPLITTER_BAR,
+                    Kind::Panel(Panel {
+                        outer_edge: Edge::None,
+                        inherit_background: false,
+                        ..Default::default()
+                    }),
+                )
+                .at(0, 0, 548, 4)
+                .align(Align::Fill)
+                .tab(0)
+                .mouse_events()
+                .cursor(Cursor::SizeNS),
+                ctl(
+                    id::INPUT_SPLITTER_CORNER,
+                    Kind::Panel(Panel {
+                        outer_edge: Edge::None,
+                        inherit_background: false,
+                        ..Default::default()
+                    }),
+                )
+                .at(548, 0, 15, 4)
+                .align(Align::Right)
+                .tab(1)
+                .mouse_events()
+                .cursor(Cursor::SizeNS),
+            ]),
+        ]),
+        ctl(
+            id::TOP_DOCK,
+            Kind::Dock(vec![
+                Toolbar {
+                    name: id::MENU_BAR.into(),
+                    caption: tr(t::MENU_BAR),
+                    stretch: true,
+                    menu_bar: true,
+                    shrink: Shrink::Wrap,
+                    images: Some(id::TOOLBAR_IMAGES.into()),
+                    items: vec![
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    image_index: Some(2),
+                                    action: Some(id::SEND.into()),
+                                    ..item(id::SEND_ITEM, tr(t::SEND))
+                                },
+                                MenuItem {
+                                    image_index: Some(3),
+                                    action: Some(id::SAVE.into()),
+                                    ..item(id::SAVE_ITEM, tr(t::SAVE))
+                                },
+                                MenuItem {
+                                    image_index: Some(10),
+                                    action: Some(id::STOP.into()),
+                                    ..item(id::STOP_ITEM, tr(t::STOP))
+                                },
+                                separator(id::FILE_SEPARATOR_1),
+                                MenuItem {
+                                    shortcut: ctrl(b'P'),
+                                    action: Some(id::PRINT.into()),
+                                    ..item(id::PRINT_ITEM, tr(t::PRINT))
+                                },
+                                separator(id::FILE_SEPARATOR_2),
+                                MenuItem {
+                                    action: Some(id::EXIT.into()),
+                                    ..item(id::EXIT_ITEM, tr(t::EXIT))
+                                },
+                            ]),
+                            ..item(id::FILE_MENU, tr(t::FILE_MENU))
                         },
-                    );
-                    c.child(
-                        id::INPUT_SPLITTER_CORNER,
-                        Kind::Panel(Panel {
-                            outer_edge: Edge::None,
-                            inherit_background: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(548, 0, 15, 4),
-                        |c| {
-                            c.align = Align::Right;
-                            c.tab_order = Some(1);
-                            c.mouse_events = true;
-                            c.cursor = Some(Cursor::SizeNS);
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    hint: tr(t::CONNECT_HINT),
+                                    image_index: Some(0),
+                                    action: Some(id::CONNECT.into()),
+                                    ..item(id::CONNECT_ITEM, tr(t::CONNECT_ITEM))
+                                },
+                                MenuItem {
+                                    hint: tr(t::DISCONNECT_HINT),
+                                    image_index: Some(1),
+                                    action: Some(id::DISCONNECT.into()),
+                                    ..item(id::DISCONNECT_ITEM, tr(t::DISCONNECT))
+                                },
+                                separator(id::CONNECTION_SEPARATOR_1),
+                                MenuItem {
+                                    enabled: false,
+                                    shortcut: ctrl(b'E'),
+                                    action: Some(id::LOCAL_ECHO.into()),
+                                    ..item(id::LOCAL_ECHO_ITEM, tr(t::LOCAL_ECHO))
+                                },
+                                separator(id::CONNECTION_SEPARATOR_2),
+                                MenuItem {
+                                    submenu: Some(vec![
+                                        MenuItem {
+                                            enabled: false,
+                                            shortcut: ctrl(b'Y'),
+                                            action: Some(id::CHANGEOVER.into()),
+                                            ..item(id::CHANGEOVER_ITEM, tr(t::CHANGEOVER))
+                                        },
+                                        MenuItem {
+                                            enabled: false,
+                                            shortcut: ctrl(b'B'),
+                                            action: Some(id::BREAKIN.into()),
+                                            ..item(id::BREAKIN_ITEM, tr(t::BREAKIN))
+                                        },
+                                    ]),
+                                    ..item(id::PACTOR_MENU, tr(t::PACTOR_MENU))
+                                },
+                            ]),
+                            ..item(id::CONNECTION_MENU, tr(t::CONNECTION_MENU))
                         },
-                    );
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    shortcut: ctrl(b'X'),
+                                    image_index: Some(13),
+                                    action: Some(id::CUT.into()),
+                                    ..item(id::CUT_ITEM, tr(t::CUT))
+                                },
+                                MenuItem {
+                                    shortcut: ctrl(b'C'),
+                                    image_index: Some(14),
+                                    action: Some(id::COPY.into()),
+                                    ..item(id::COPY_ITEM, tr(t::COPY))
+                                },
+                                MenuItem {
+                                    shortcut: ctrl(b'V'),
+                                    image_index: Some(15),
+                                    action: Some(id::PASTE.into()),
+                                    ..item(id::PASTE_ITEM, tr(t::PASTE))
+                                },
+                                MenuItem {
+                                    shortcut: key(VK_DELETE),
+                                    image_index: Some(16),
+                                    action: Some(id::DELETE.into()),
+                                    ..item(id::DELETE_ITEM, tr(t::DELETE))
+                                },
+                                separator(id::EDIT_SEPARATOR),
+                                MenuItem {
+                                    action: Some(id::CLEAR_CONSOLE.into()),
+                                    ..item(id::CLEAR_CONSOLE_ITEM, tr(t::CLEAR_CONSOLE))
+                                },
+                            ]),
+                            ..item(id::EDIT_MENU, tr(t::EDIT_MENU))
+                        },
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    action: Some(id::DEVICE_STATUS.into()),
+                                    ..item(id::DEVICE_STATUS_ITEM, tr(t::DEVICE_STATUS))
+                                },
+                                MenuItem {
+                                    submenu: Some(vec![
+                                        MenuItem {
+                                            group: 1,
+                                            action: Some(id::TOOLBAR_NO_TEXT.into()),
+                                            ..item(id::TOOLBAR_NO_TEXT_ITEM, tr(t::TOOLBAR_NO_TEXT))
+                                        },
+                                        MenuItem {
+                                            group: 1,
+                                            action: Some(id::TOOLBAR_TEXT_RIGHT.into()),
+                                            ..item(
+                                                id::TOOLBAR_TEXT_RIGHT_ITEM,
+                                                tr(t::TOOLBAR_TEXT_RIGHT),
+                                            )
+                                        },
+                                        MenuItem {
+                                            group: 1,
+                                            action: Some(id::TOOLBAR_TEXT_BOTTOM.into()),
+                                            ..item(
+                                                id::TOOLBAR_TEXT_BOTTOM_ITEM,
+                                                tr(t::TOOLBAR_TEXT_BOTTOM),
+                                            )
+                                        },
+                                    ]),
+                                    ..item(id::TOOLBAR_MENU, tr(t::TOOLBAR_MENU))
+                                },
+                            ]),
+                            ..item(id::VIEW_MENU, tr(t::VIEW_MENU))
+                        },
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    image_index: Some(5),
+                                    action: Some(id::SETTINGS.into()),
+                                    ..item(id::SETTINGS_ITEM, tr(t::SETTINGS_ITEM))
+                                },
+                                MenuItem {
+                                    image_index: Some(6),
+                                    action: Some(id::LANGUAGE.into()),
+                                    ..item(id::LANGUAGE_ITEM, tr(t::LANGUAGE))
+                                },
+                            ]),
+                            ..item(id::TOOLS_MENU, tr(t::TOOLS_MENU))
+                        },
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    image_index: Some(11),
+                                    action: Some(id::STATIONS.into()),
+                                    ..item(id::STATIONS_ITEM, tr(t::STATIONS))
+                                },
+                                MenuItem {
+                                    action: Some(id::REPAIR_DATABASE.into()),
+                                    ..item(id::REPAIR_DATABASE_ITEM, tr(t::REPAIR_DATABASE))
+                                },
+                            ]),
+                            ..item(id::STATIONS_MENU, tr(t::STATIONS_MENU))
+                        },
+                        MenuItem {
+                            submenu: Some(vec![
+                                MenuItem {
+                                    action: Some(id::HELP.into()),
+                                    ..item(id::HELP_ITEM, tr(t::HELP))
+                                },
+                                separator(id::HELP_SEPARATOR),
+                                MenuItem {
+                                    action: Some(id::INFO.into()),
+                                    ..item(id::INFO_ITEM, tr(t::INFO))
+                                },
+                            ]),
+                            ..item(id::HELP_MENU, tr(t::HELP_MENU))
+                        },
+                    ],
+                    ..Default::default()
                 },
-            );
-        },
-    );
-    form.child(
-        id::TOP_DOCK,
-        Kind::Dock(vec![
-            Toolbar {
-                name: id::MENU_BAR.into(),
-                caption: tr(t::MENU_BAR),
-                stretch: true,
-                menu_bar: true,
-                shrink: Shrink::Wrap,
-                images: Some(id::TOOLBAR_IMAGES.into()),
-                items: vec![
-                    MenuItem {
-                        name: id::FILE_MENU.into(),
-                        caption: tr(t::FILE_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::SEND_ITEM.into(),
-                                caption: tr(t::SEND),
-                                image_index: Some(2),
-                                action: Some(id::SEND.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::SAVE_ITEM.into(),
-                                caption: tr(t::SAVE),
-                                image_index: Some(3),
-                                action: Some(id::SAVE.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::STOP_ITEM.into(),
-                                caption: tr(t::STOP),
-                                image_index: Some(10),
-                                action: Some(id::STOP.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::FILE_SEPARATOR_1.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::PRINT_ITEM.into(),
-                                caption: tr(t::PRINT),
-                                shortcut: Some(Shortcut {
-                                    key: 80,
-                                    mods: Mods { shift: false, ctrl: true, alt: false },
-                                }),
-                                action: Some(id::PRINT.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::FILE_SEPARATOR_2.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::EXIT_ITEM.into(),
-                                caption: tr(t::EXIT),
-                                action: Some(id::EXIT.into()),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::CONNECTION_MENU.into(),
-                        caption: tr(t::CONNECTION_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::CONNECT_ITEM.into(),
-                                caption: tr(t::CONNECT_ITEM),
-                                hint: tr(t::CONNECT_HINT),
-                                image_index: Some(0),
-                                action: Some(id::CONNECT.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::DISCONNECT_ITEM.into(),
-                                caption: tr(t::DISCONNECT),
-                                hint: tr(t::DISCONNECT_HINT),
-                                image_index: Some(1),
-                                action: Some(id::DISCONNECT.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::CONNECTION_SEPARATOR_1.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::LOCAL_ECHO_ITEM.into(),
-                                caption: tr(t::LOCAL_ECHO),
-                                enabled: false,
-                                shortcut: Some(Shortcut {
-                                    key: 69,
-                                    mods: Mods { shift: false, ctrl: true, alt: false },
-                                }),
-                                action: Some(id::LOCAL_ECHO.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::CONNECTION_SEPARATOR_2.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::PACTOR_MENU.into(),
-                                caption: tr(t::PACTOR_MENU),
-                                submenu: Some(vec![
-                                    MenuItem {
-                                        name: id::CHANGEOVER_ITEM.into(),
-                                        caption: tr(t::CHANGEOVER),
-                                        enabled: false,
-                                        shortcut: Some(Shortcut {
-                                            key: 89,
-                                            mods: Mods { shift: false, ctrl: true, alt: false },
-                                        }),
-                                        action: Some(id::CHANGEOVER.into()),
-                                        ..Default::default()
-                                    },
-                                    MenuItem {
-                                        name: id::BREAKIN_ITEM.into(),
-                                        caption: tr(t::BREAKIN),
-                                        enabled: false,
-                                        shortcut: Some(Shortcut {
-                                            key: 66,
-                                            mods: Mods { shift: false, ctrl: true, alt: false },
-                                        }),
-                                        action: Some(id::BREAKIN.into()),
-                                        ..Default::default()
-                                    },
-                                ]),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::EDIT_MENU.into(),
-                        caption: tr(t::EDIT_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::CUT_ITEM.into(),
-                                caption: tr(t::CUT),
-                                shortcut: Some(Shortcut {
-                                    key: 88,
-                                    mods: Mods { shift: false, ctrl: true, alt: false },
-                                }),
-                                image_index: Some(13),
-                                action: Some(id::CUT.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::COPY_ITEM.into(),
-                                caption: tr(t::COPY),
-                                shortcut: Some(Shortcut {
-                                    key: 67,
-                                    mods: Mods { shift: false, ctrl: true, alt: false },
-                                }),
-                                image_index: Some(14),
-                                action: Some(id::COPY.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::PASTE_ITEM.into(),
-                                caption: tr(t::PASTE),
-                                shortcut: Some(Shortcut {
-                                    key: 86,
-                                    mods: Mods { shift: false, ctrl: true, alt: false },
-                                }),
-                                image_index: Some(15),
-                                action: Some(id::PASTE.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::DELETE_ITEM.into(),
-                                caption: tr(t::DELETE),
-                                shortcut: Some(Shortcut {
-                                    key: 46,
-                                    mods: Mods { shift: false, ctrl: false, alt: false },
-                                }),
-                                image_index: Some(16),
-                                action: Some(id::DELETE.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::EDIT_SEPARATOR.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::CLEAR_CONSOLE_ITEM.into(),
-                                caption: tr(t::CLEAR_CONSOLE),
-                                action: Some(id::CLEAR_CONSOLE.into()),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::VIEW_MENU.into(),
-                        caption: tr(t::VIEW_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::DEVICE_STATUS_ITEM.into(),
-                                caption: tr(t::DEVICE_STATUS),
-                                action: Some(id::DEVICE_STATUS.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::TOOLBAR_MENU.into(),
-                                caption: tr(t::TOOLBAR_MENU),
-                                submenu: Some(vec![
-                                    MenuItem {
-                                        name: id::TOOLBAR_NO_TEXT_ITEM.into(),
-                                        caption: tr(t::TOOLBAR_NO_TEXT),
-                                        group: 1,
-                                        action: Some(id::TOOLBAR_NO_TEXT.into()),
-                                        ..Default::default()
-                                    },
-                                    MenuItem {
-                                        name: id::TOOLBAR_TEXT_RIGHT_ITEM.into(),
-                                        caption: tr(t::TOOLBAR_TEXT_RIGHT),
-                                        group: 1,
-                                        action: Some(id::TOOLBAR_TEXT_RIGHT.into()),
-                                        ..Default::default()
-                                    },
-                                    MenuItem {
-                                        name: id::TOOLBAR_TEXT_BOTTOM_ITEM.into(),
-                                        caption: tr(t::TOOLBAR_TEXT_BOTTOM),
-                                        group: 1,
-                                        action: Some(id::TOOLBAR_TEXT_BOTTOM.into()),
-                                        ..Default::default()
-                                    },
-                                ]),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::TOOLS_MENU.into(),
-                        caption: tr(t::TOOLS_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::SETTINGS_ITEM.into(),
-                                caption: tr(t::SETTINGS_ITEM),
-                                image_index: Some(5),
-                                action: Some(id::SETTINGS.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::LANGUAGE_ITEM.into(),
-                                caption: tr(t::LANGUAGE),
-                                image_index: Some(6),
-                                action: Some(id::LANGUAGE.into()),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::STATIONS_MENU.into(),
-                        caption: tr(t::STATIONS_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::STATIONS_ITEM.into(),
-                                caption: tr(t::STATIONS),
-                                image_index: Some(11),
-                                action: Some(id::STATIONS.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::REPAIR_DATABASE_ITEM.into(),
-                                caption: tr(t::REPAIR_DATABASE),
-                                action: Some(id::REPAIR_DATABASE.into()),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::HELP_MENU.into(),
-                        caption: tr(t::HELP_MENU),
-                        submenu: Some(vec![
-                            MenuItem {
-                                name: id::HELP_ITEM.into(),
-                                caption: tr(t::HELP),
-                                action: Some(id::HELP.into()),
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::HELP_SEPARATOR.into(),
-                                separator: true,
-                                ..Default::default()
-                            },
-                            MenuItem {
-                                name: id::INFO_ITEM.into(),
-                                caption: tr(t::INFO),
-                                action: Some(id::INFO.into()),
-                                ..Default::default()
-                            },
-                        ]),
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            },
-            Toolbar {
-                name: id::TOOLBAR.into(),
-                caption: tr(t::TOOLBAR),
-                row: 1,
-                images: Some(id::TOOLBAR_IMAGES.into()),
-                process_shortcuts: true,
-                show_hint: Some(true),
-                items: vec![
-                    MenuItem {
-                        name: id::CONNECT_BUTTON.into(),
-                        caption: tr(t::CONNECT),
-                        hint: tr(t::CONNECT_HINT),
-                        image_index: Some(0),
-                        image_and_text: true,
-                        action: Some(id::CONNECT.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::DISCONNECT_BUTTON.into(),
-                        caption: tr(t::DISCONNECT),
-                        hint: tr(t::DISCONNECT_HINT),
-                        image_index: Some(1),
-                        image_and_text: true,
-                        action: Some(id::DISCONNECT.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::TOOLBAR_SEPARATOR_1.into(),
-                        separator: true,
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::SEND_BUTTON.into(),
-                        caption: tr(t::SEND),
-                        image_index: Some(2),
-                        image_and_text: true,
-                        action: Some(id::SEND.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::SAVE_BUTTON.into(),
-                        caption: tr(t::SAVE),
-                        image_index: Some(3),
-                        image_and_text: true,
-                        group: 1,
-                        action: Some(id::SAVE.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::STOP_BUTTON.into(),
-                        caption: tr(t::STOP),
-                        image_index: Some(10),
-                        image_and_text: true,
-                        action: Some(id::STOP.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::TOOLBAR_SEPARATOR_2.into(),
-                        separator: true,
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::SETTINGS_BUTTON.into(),
-                        caption: tr(t::SETTINGS),
-                        image_index: Some(5),
-                        image_and_text: true,
-                        action: Some(id::SETTINGS.into()),
-                        ..Default::default()
-                    },
-                    MenuItem {
-                        name: id::STATIONS_BUTTON.into(),
-                        caption: tr(t::STATIONS),
-                        image_index: Some(11),
-                        image_and_text: true,
-                        action: Some(id::STATIONS.into()),
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            },
-        ]),
-        Rect::new(0, 0, 581, 50),
-        |_| {},
-    );
-    form.child(
-        id::STATUS_BAR,
-        Kind::StatusBar(vec![
-            Pane { size: 102, ..Default::default() },
-            Pane { size: 135, ..Default::default() },
-            Pane {
-                size: 70,
-                hint: tr(t::STATUS_BAR_PANE_3_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 27,
-                caption: tr(t::STATUS_BAR_PANE_4),
-                hint: tr(t::STATUS_BAR_PANE_4_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 27,
-                caption: tr(t::STATUS_BAR_PANE_5),
-                hint: tr(t::STATUS_BAR_PANE_5_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 33,
-                caption: tr(t::STATUS_BAR_PANE_6),
-                hint: tr(t::STATUS_BAR_PANE_6_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 22,
-                caption: tr(t::STATUS_BAR_PANE_7),
-                hint: tr(t::STATUS_BAR_PANE_7_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 67,
-                caption: tr(t::STATUS_BAR_PANE_8),
-                hint: tr(t::STATUS_BAR_PANE_8_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane {
-                size: 67,
-                caption: tr(t::STATUS_BAR_PANE_9),
-                hint: tr(t::STATUS_BAR_PANE_9_HINT),
-                centered: true,
-                ..Default::default()
-            },
-            Pane { size: 19, framed: false, ..Default::default() },
-            Pane { size: 67, framed: false, ..Default::default() },
-        ]),
-        Rect::new(0, 280, 581, 20),
-        |c| {
-            c.show_hint = Some(true);
-            c.child(
+                Toolbar {
+                    name: id::TOOLBAR.into(),
+                    caption: tr(t::TOOLBAR),
+                    row: 1,
+                    images: Some(id::TOOLBAR_IMAGES.into()),
+                    process_shortcuts: true,
+                    show_hint: Some(true),
+                    items: vec![
+                        MenuItem {
+                            hint: tr(t::CONNECT_HINT),
+                            image_index: Some(0),
+                            image_and_text: true,
+                            action: Some(id::CONNECT.into()),
+                            ..item(id::CONNECT_BUTTON, tr(t::CONNECT))
+                        },
+                        MenuItem {
+                            hint: tr(t::DISCONNECT_HINT),
+                            image_index: Some(1),
+                            image_and_text: true,
+                            action: Some(id::DISCONNECT.into()),
+                            ..item(id::DISCONNECT_BUTTON, tr(t::DISCONNECT))
+                        },
+                        separator(id::TOOLBAR_SEPARATOR_1),
+                        MenuItem {
+                            image_index: Some(2),
+                            image_and_text: true,
+                            action: Some(id::SEND.into()),
+                            ..item(id::SEND_BUTTON, tr(t::SEND))
+                        },
+                        MenuItem {
+                            image_index: Some(3),
+                            image_and_text: true,
+                            group: 1,
+                            action: Some(id::SAVE.into()),
+                            ..item(id::SAVE_BUTTON, tr(t::SAVE))
+                        },
+                        MenuItem {
+                            image_index: Some(10),
+                            image_and_text: true,
+                            action: Some(id::STOP.into()),
+                            ..item(id::STOP_BUTTON, tr(t::STOP))
+                        },
+                        separator(id::TOOLBAR_SEPARATOR_2),
+                        MenuItem {
+                            image_index: Some(5),
+                            image_and_text: true,
+                            action: Some(id::SETTINGS.into()),
+                            ..item(id::SETTINGS_BUTTON, tr(t::SETTINGS))
+                        },
+                        MenuItem {
+                            image_index: Some(11),
+                            image_and_text: true,
+                            action: Some(id::STATIONS.into()),
+                            ..item(id::STATIONS_BUTTON, tr(t::STATIONS))
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ]),
+        )
+        .at(0, 0, 581, 50),
+        ctl(
+            id::STATUS_BAR,
+            Kind::StatusBar(vec![
+                Pane { size: 102, ..Default::default() },
+                Pane { size: 135, ..Default::default() },
+                Pane {
+                    size: 70,
+                    hint: tr(t::STATUS_BAR_PANE_3_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 27,
+                    caption: tr(t::STATUS_BAR_PANE_4),
+                    hint: tr(t::STATUS_BAR_PANE_4_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 27,
+                    caption: tr(t::STATUS_BAR_PANE_5),
+                    hint: tr(t::STATUS_BAR_PANE_5_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 33,
+                    caption: tr(t::STATUS_BAR_PANE_6),
+                    hint: tr(t::STATUS_BAR_PANE_6_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 22,
+                    caption: tr(t::STATUS_BAR_PANE_7),
+                    hint: tr(t::STATUS_BAR_PANE_7_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 67,
+                    caption: tr(t::STATUS_BAR_PANE_8),
+                    hint: tr(t::STATUS_BAR_PANE_8_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane {
+                    size: 67,
+                    caption: tr(t::STATUS_BAR_PANE_9),
+                    hint: tr(t::STATUS_BAR_PANE_9_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                Pane { size: 19, framed: false, ..Default::default() },
+                Pane { size: 67, framed: false, ..Default::default() },
+            ]),
+        )
+        .at(0, 280, 581, 20)
+        .with(|c| c.show_hint = Some(true))
+        .children([
+            ctl(
                 id::PROGRESS,
                 Kind::Gauge(Gauge {
                     min: 0,
@@ -1043,32 +754,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     border: false,
                     show_text: false,
                 }),
-                Rect::new(2, 4, 96, 13),
-                |_| {},
-            );
-            c.child(
-                id::PROGRESS_TEXT,
-                Kind::Label(Label {
-                    caption: "0%".into(),
-                    align: HAlign::Center,
-                    valign: VAlign::Center,
-                    transparent: true,
-                    accel: false,
-                    ..Default::default()
-                }),
-                Rect::new(2, 4, 96, 12),
-                |c| {
-                    c.visible = false;
-                },
-            );
-            c.child(
+            )
+            .at(2, 4, 96, 13),
+            label(id::PROGRESS_TEXT, "0%".into())
+                .text_align(HAlign::Center, VAlign::Center)
+                .no_accel()
+                .transparent()
+                .at(2, 4, 96, 12)
+                .hidden(),
+            ctl(
                 id::DEVICE_IMAGE,
                 Kind::Image(Image { center: true, clickable: true, ..Default::default() }),
-                Rect::new(550, 2, 19, 18),
-                |_| {},
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+            )
+            .at(550, 2, 19, 18),
+        ]),
+    ])
+    .finish(fonts)
 }

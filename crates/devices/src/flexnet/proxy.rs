@@ -18,6 +18,8 @@ use flexnet_api::proto::{
 };
 use flexnet_api::{FramePath, Kernel, KernelMonitor};
 
+use crate::FlexFault;
+
 /// Environment variable naming the helper (instead of the one next to the program).
 pub const HELPER_ENV: &str = "PAXON_FLEXNET_HELPER";
 /// File name of the helper.
@@ -67,7 +69,7 @@ pub enum HelperError {
     Thread(io::Error),
     /// The helper speaks another protocol version.
     Version(u32),
-    /// The helper has no kernel; the reason it gives ("DLL nicht gefunden").
+    /// The helper has no kernel; the reason it gives (`KernelError::code`, or a text).
     Kernel(String),
     /// The helper could not read a request; its message.
     Refused(String),
@@ -81,32 +83,37 @@ pub enum HelperError {
     NoAnswer,
 }
 
-impl fmt::Display for HelperError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const HELPER: &str = "FlexNet-Hilfsprogramm";
+impl HelperError {
+    /// The failure as the status of the device shows it.
+    pub fn fault(&self) -> FlexFault {
         match self {
             HelperError::NotFound { exe, .. } => {
-                write!(f, "{HELPER} nicht gefunden: {}", exe.display())
+                FlexFault::HelperNotFound(exe.display().to_string())
             }
-            HelperError::Start(e) => write!(f, "{HELPER} nicht startbar: {e}"),
-            HelperError::Thread(e) => write!(f, "{e}"),
-            HelperError::Version(v) => {
-                write!(f, "{HELPER} passt nicht zu Paxon (Protokoll {v} statt {PROTOCOL_VERSION})")
-            }
-            HelperError::Kernel(reason) => f.write_str(reason),
-            HelperError::Refused(e) => write!(f, "{HELPER}: {e}"),
-            HelperError::Decode(e) => write!(f, "{HELPER}: {e}"),
-            HelperError::Unexpected(r) => write!(f, "{HELPER}: unerwartete Antwort {r:?}"),
+            HelperError::Start(e) => FlexFault::HelperStart(e.to_string()),
+            HelperError::Thread(e) => FlexFault::Other(e.to_string()),
+            HelperError::Version(v) => FlexFault::HelperVersion(*v),
+            HelperError::Kernel(reason) => FlexFault::from_code(reason),
+            HelperError::Refused(e) => FlexFault::from_refusal(e),
+            HelperError::Decode(e) => FlexFault::HelperInvalid(e.0.clone()),
+            HelperError::Unexpected(r) => FlexFault::HelperUnexpected(format!("{r:?}")),
             HelperError::Crashed(status) => match status.code() {
                 // Windows exception codes (0xC0000005) read better in hex
                 Some(c) if !(0..=255).contains(&c) => {
-                    write!(f, "{HELPER} abgestürzt (Exitcode {:#010X})", c as u32)
+                    FlexFault::HelperCrashed(format!("{:#010X}", c as u32))
                 }
-                Some(c) => write!(f, "{HELPER} abgestürzt (Exitcode {c})"),
-                None => write!(f, "{HELPER} abgestürzt ({status})"),
+                Some(c) => FlexFault::HelperCrashed(c.to_string()),
+                // killed by a signal (Unix)
+                None => FlexFault::HelperKilled(status.to_string()),
             },
-            HelperError::NoAnswer => write!(f, "{HELPER} antwortet nicht"),
+            HelperError::NoAnswer => FlexFault::HelperNoAnswer,
         }
+    }
+}
+
+impl fmt::Display for HelperError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.fault().fmt(f)
     }
 }
 
@@ -133,7 +140,7 @@ enum Loss {
 
 impl ProxyKernel {
     /// Starts the helper `exe` with `args` and does the handshake; the error becomes the
-    /// device error (helper missing, "DLL nicht gefunden", …).
+    /// device error (helper missing, DLL not found, …).
     pub fn spawn(exe: &Path, args: &[&str]) -> Result<ProxyKernel, HelperError> {
         let mut cmd = Command::new(exe);
         cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -430,7 +437,7 @@ mod tests {
         let p = Path::new("does-not-exist").join(HELPER_NAME);
         let e = ProxyKernel::spawn(&p, &[]).err().unwrap();
         assert!(matches!(e, HelperError::NotFound { .. }), "{e:?}");
-        assert!(e.to_string().starts_with("FlexNet-Hilfsprogramm nicht gefunden"), "{e}");
+        assert!(matches!(e.fault(), FlexFault::HelperNotFound(_)), "{e}");
     }
 
     #[test]
@@ -442,8 +449,12 @@ mod tests {
         }
     }
 
-    fn crashed(status: ExitStatus) -> String {
-        HelperError::Crashed(status).to_string()
+    fn crashed(status: ExitStatus) -> FlexFault {
+        HelperError::Crashed(status).fault()
+    }
+
+    fn code(c: &str) -> FlexFault {
+        FlexFault::HelperCrashed(c.into())
     }
 
     #[test]
@@ -451,22 +462,15 @@ mod tests {
         #[cfg(windows)]
         {
             use std::os::windows::process::ExitStatusExt;
-            assert_eq!(
-                crashed(ExitStatus::from_raw(0xC000_0005)),
-                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 0xC0000005)"
-            );
-            assert_eq!(
-                crashed(ExitStatus::from_raw(3)),
-                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"
-            );
+            assert_eq!(crashed(ExitStatus::from_raw(0xC000_0005)), code("0xC0000005"));
+            assert_eq!(crashed(ExitStatus::from_raw(3)), code("3"));
         }
         #[cfg(unix)]
         {
             use std::os::unix::process::ExitStatusExt;
-            assert_eq!(
-                crashed(ExitStatus::from_raw(3 << 8)),
-                "FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"
-            );
+            assert_eq!(crashed(ExitStatus::from_raw(3 << 8)), code("3"));
+            let killed = ExitStatus::from_raw(9);
+            assert_eq!(crashed(killed), FlexFault::HelperKilled(killed.to_string()));
         }
     }
 }

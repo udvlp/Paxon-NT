@@ -3,6 +3,8 @@
 use std::fmt;
 use std::io;
 
+use crate::{Detail, StreamFault};
+
 /// Why the port of a TNC could not be opened.
 #[derive(Debug)]
 pub enum OpenError {
@@ -17,7 +19,7 @@ pub enum OpenError {
 impl fmt::Display for OpenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OpenError::NoPort => f.write_str(i18n::tr!(i18n::tnc::TNC_NO_PORT)),
+            OpenError::NoPort => f.write_str("no port set"),
             OpenError::Serial { port, source } => write!(f, "{port}: {source}"),
             OpenError::File { port, source } => write!(f, "{port}: {source}"),
         }
@@ -45,13 +47,40 @@ pub enum StreamError {
     Read(io::Error),
 }
 
+impl StreamError {
+    /// The failure as the status of the device shows it.
+    pub fn fault(&self) -> StreamFault {
+        match self {
+            StreamError::WriteTimeout => StreamFault::WriteTimeout,
+            StreamError::Write(e) => StreamFault::Write(e.to_string()),
+            StreamError::Closed => StreamFault::Closed,
+            StreamError::Read(e) => StreamFault::Read(e.to_string()),
+        }
+    }
+}
+
 impl fmt::Display for StreamError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            StreamError::WriteTimeout => f.write_str("WriteFile: Timeout"),
-            StreamError::Write(e) => write!(f, "WriteFile: {e}"),
-            StreamError::Closed => f.write_str("ReadFile: Verbindung beendet"),
-            StreamError::Read(e) => write!(f, "ReadFile: {e}"),
+        self.fault().fmt(f)
+    }
+}
+
+impl From<&StreamError> for Detail {
+    fn from(e: &StreamError) -> Detail {
+        Detail::Stream(e.fault())
+    }
+}
+
+impl From<&OpenError> for Detail {
+    fn from(e: &OpenError) -> Detail {
+        match e {
+            OpenError::NoPort => Detail::NoPort,
+            OpenError::Serial { port, source } => {
+                Detail::OpenFailed { port: port.clone(), error: source.to_string() }
+            }
+            OpenError::File { port, source } => {
+                Detail::OpenFailed { port: port.clone(), error: source.to_string() }
+            }
         }
     }
 }

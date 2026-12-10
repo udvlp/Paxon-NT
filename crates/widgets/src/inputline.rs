@@ -17,8 +17,10 @@
 //! coordinates; `r` is its client rectangle (it has no border).
 
 use crate::bitmap::{Bitmap, Rect};
-use crate::color::{self, Rgb};
-use crate::edit::{self, Clipboard, EditState, Editor, Layout, LayoutCache, Measure, Options};
+use crate::color::Rgb;
+use crate::edit::{
+    self, Clipboard, EditState, Editor, Geometry, Layout, LayoutCache, Measure, Options,
+};
 use crate::font::Face;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, ScrollBar};
@@ -122,22 +124,10 @@ impl Measure for Leaded<'_> {
     }
 }
 
-/// Where text and scroll bar go.
-struct Geometry {
-    /// The text's clip rectangle.
-    text: Rect,
-    bar: Option<Rect>,
-    /// The area for `Editor`: its memo frame is `text`, the text starting at x 1.
-    area: Rect,
-    /// Lines that fit completely.
-    rows: usize,
-}
-
 /// Text as typed or pasted: CR LF and CR become line breaks, other control chars except Tab
 /// are dropped.
 fn normalize(s: &str) -> String {
-    s.replace("\r\n", "\n")
-        .replace('\r', "\n")
+    edit::normalize_newlines(s)
         .chars()
         .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
         .collect()
@@ -195,25 +185,12 @@ impl InputLine {
 
     fn geometry(&self, m: &dyn Measure, r: Rect) -> Geometry {
         let lh = Leaded(m).line_height().max(1);
-        let rows = (r.h / lh).max(1) as usize;
-        let at = |w: i32| Geometry {
-            text: Rect::new(r.x, r.y, w, r.h),
-            bar: None,
-            area: Rect::new(r.x, r.y - 1, w, r.h + 2),
-            rows,
-        };
-        let full = at(r.w);
         // more paragraphs than lines fit: the bar is there, whatever the wrapping (and no
         // layout of the full width is needed to know)
-        let fits = || {
-            self.text.bytes().filter(|&b| b == b'\n').take(rows).count() < rows
-                && self.layout_in(m, &full).lines.len() as i32 * lh <= r.h
-        };
-        if !self.always_bar && fits() {
-            return full;
-        }
-        let w = (r.w - scrollbar::SIZE).max(0);
-        Geometry { bar: Some(Rect::new(r.x + w, r.y, r.w - w, r.h)), ..at(w) }
+        Geometry::new(r, lh, self.always_bar, |full| {
+            self.text.bytes().filter(|&b| b == b'\n').take(full.rows).count() < full.rows
+                && self.layout_in(m, full).lines.len() as i32 * lh <= r.h
+        })
     }
 
     fn layout_in(&self, m: &dyn Measure, g: &Geometry) -> Rc<Layout> {
@@ -221,7 +198,7 @@ impl InputLine {
     }
 
     fn range(&self, lay: &Layout, g: &Geometry) -> Range {
-        Range::lines(lay.lines.len(), g.rows, self.state.top)
+        g.range(lay.lines.len(), self.state.top)
     }
 
     /// The colour typed text gets: that of the first selected char, else of the char before
@@ -492,7 +469,7 @@ impl InputLine {
             return Response::handled();
         }
         let g = self.geometry(m, r);
-        if let Some(bar) = g.bar.filter(|b| contains(*b, x, y)) {
+        if let Some(bar) = g.bar.filter(|b| b.contains(x, y)) {
             let lay = self.layout_in(m, &g);
             let range = self.range(&lay, &g);
             let out = self.bar.mouse_down(bar, true, &range, x, y);
@@ -544,7 +521,7 @@ impl InputLine {
                 resp
             }
             MouseButton::Right => {
-                let on_bar = self.geometry(m, r).bar.is_some_and(|b| contains(b, x, y));
+                let on_bar = self.geometry(m, r).bar.is_some_and(|b| b.contains(x, y));
                 Response { context_menu: !on_bar, ..Response::handled() }
             }
             MouseButton::Middle => Response::default(),
@@ -619,36 +596,28 @@ impl InputLine {
     }
 }
 
-fn contains(r: Rect, x: i32, y: i32) -> bool {
-    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
-}
-
 /// Paints the input line into `r` (its client rectangle): background, text in its colours,
 /// selection and caret while focused, the scroll bar.
 pub fn paint(bmp: &mut Bitmap, face: &Face, r: Rect, input: &InputLine, look: Look) {
     if look.focused
-        && let Some(pre) = input.state.preedit.as_ref().filter(|p| !p.text.is_empty())
+        && let Some(pre) = edit::with_preedit(&input.text, &input.state)
     {
         // The IME composition as if typed at the caret (in the colour typing would give),
         // scrolled into view and underlined.
-        let mut shown = input.clone();
-        shown.state.preedit = None;
-        let caret = input.state.caret.min(input.colors.len());
-        let n = pre.text.chars().count();
+        let (caret, end) = pre.range;
         let color = input.insertion_color();
-        let at = input.text.char_indices().nth(caret).map_or(input.text.len(), |(b, _)| b);
-        shown.text.insert_str(at, &pre.text);
+        let mut shown = input.clone();
+        shown.text = pre.text;
+        shown.state = pre.state;
         shown.cache.clear();
-        shown.colors.splice(caret..caret, std::iter::repeat_n(color, n));
-        shown.state.caret = caret + pre.cursor.unwrap_or(n).min(n);
-        shown.state.anchor = shown.state.caret;
+        shown.colors.splice(caret..caret, std::iter::repeat_n(color, end - caret));
         shown.scroll_to_caret(face, r);
         paint(
             bmp,
             face,
             r,
             &shown,
-            Look { caret_visible: look.caret_visible && pre.cursor.is_some(), ..look },
+            Look { caret_visible: look.caret_visible && pre.caret_shown, ..look },
         );
         let g = shown.geometry(face, r);
         let lay = shown.layout_in(face, &g);
@@ -660,7 +629,7 @@ pub fn paint(bmp: &mut Bitmap, face: &Face, r: Rect, input: &InputLine, look: Lo
             g.text.x + 1 - shown.state.scroll_x,
             g.text.y,
             top,
-            (caret, caret + n),
+            pre.range,
             color,
         );
         return;
@@ -668,59 +637,29 @@ pub fn paint(bmp: &mut Bitmap, face: &Face, r: Rect, input: &InputLine, look: Lo
     let g = input.geometry(face, r);
     let lay = input.layout_in(face, &g);
     bmp.fill_rect(g.text, input.background);
-    let lh = lay.line_height;
-    let dy = face.leading().0;
     let st = &input.state;
     let (sa, sb) = st.selection();
     let show_sel = sa != sb && look.focused;
-    let top = st.top.min(lay.lines.len() - 1);
-    // Positions relative to the clip rectangle (the text at x 1).
-    let x = 1 - st.scroll_x;
-    bmp.with_clip(g.text, |b| {
-        for (row, li) in (top..lay.lines.len()).enumerate() {
-            let y = row as i32 * lh;
-            if y >= g.text.h {
-                break;
-            }
-            let l = lay.lines[li];
-            // Runs of one colour.
-            let mut i = l.start;
-            let mut cx = x;
-            while i < l.end {
-                let c = input.colors[i];
-                let j = (i..l.end).find(|&j| input.colors[j] != c).unwrap_or(l.end);
-                let s: String = lay.chars[i..j].iter().collect();
-                face.draw(b, cx, y + dy, &s, c);
-                cx += lay.widths[i..j].iter().sum::<i32>();
-                i = j;
-            }
-            let (s0, s1) = (sa.max(l.start), sb.min(l.end));
-            if show_sel && s0 < s1 {
-                let x0 = x + lay.widths[l.start..s0].iter().sum::<i32>();
-                let x1 = x0 + lay.widths[s0..s1].iter().sum::<i32>();
-                let sel = Rect::new(x0, y, x1 - x0, lh);
-                b.fill_rect(sel, color::HIGHLIGHT);
-                let s = lay.line_text(li);
-                b.with_clip(sel, |c| face.draw(c, x - x0, dy, &s, color::HIGHLIGHT_TEXT));
-            }
-        }
-        // while text is dragged over: the drop caret instead of the caret, focused or not
-        let caret = match input.drop_caret {
-            Some(at) => Some(at),
-            None => (look.focused && look.caret_visible).then_some(st.caret),
-        };
-        if let Some(caret) = caret {
-            let caret = caret.min(lay.len());
-            // at the end of a line wrapped inside a word (not the drop caret)
-            let after_wrap = input.drop_caret.is_none() && st.caret_after_wrap();
-            let li = lay.caret_line(caret, after_wrap);
-            if li >= top {
-                let y = (li - top) as i32 * lh;
-                let cx = x + lay.caret_x(caret, after_wrap);
-                b.fill_rect(Rect::new(cx, y, 1, lh), color::WINDOW_TEXT);
-            }
-        }
-    });
+    // the text at x 1
+    let at = edit::Origin {
+        clip: g.text,
+        x: g.text.x + 1 - st.scroll_x,
+        y: g.text.y,
+        top: st.top.min(lay.lines.len() - 1),
+    };
+    // while text is dragged over: the drop caret instead of the caret, focused or not; the
+    // caret at the end of a line wrapped inside a word (not the drop caret)
+    let caret = match input.drop_caret {
+        Some(at) => Some((at, false)),
+        None => (look.focused && look.caret_visible).then(|| (st.caret, st.caret_after_wrap())),
+    };
+    let style = edit::Style {
+        color_at: &|i| input.colors[i],
+        text_dy: face.leading().0,
+        selection: show_sel.then_some((sa, sb)),
+        caret,
+    };
+    edit::paint_text(bmp, face, &lay, at, &style);
     if let Some(bar) = g.bar {
         scrollbar::paint(bmp, bar, true, &input.range(&lay, &g), &input.bar, true);
     }
@@ -1271,6 +1210,7 @@ mod tests {
 
     mod pixels {
         use super::super::*;
+        use crate::color;
         use crate::edit::MemoryClipboard;
         use crate::font::Fonts;
 
@@ -1282,8 +1222,7 @@ mod tests {
         fn empty_is_the_background() {
             let fonts = Fonts::new(None, &[]);
             for scale in [1, 2] {
-                fonts.set_scale(scale);
-                let face = fonts.face("MS Shell Dlg", -11, false);
+                let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
                 let r = Rect::new(0, 0, 200, 29);
                 let mut expected = Bitmap::with_scale(200, 29, color::BTN_FACE, scale);
                 expected.fill_rect(r, BACKGROUND);

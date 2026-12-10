@@ -1,10 +1,11 @@
 //! The settings page of the sounds.
 
+use super::dsl::{anchor, ctl, group, label, line, panel, radio, window};
 use i18n::Language;
 use i18n::form::sound_settings as t;
 use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect, Rgb};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -27,159 +28,84 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
-        id::FORM,
-        Kind::Window(Window { caption: tr(t::TITLE), ..Default::default() }),
-        Rect::new(0, 0, 443, 281),
-    );
-    form.child(
-        id::SOUNDS_PANEL,
-        Kind::Panel(Panel { outer_edge: Edge::None, ..Default::default() }),
-        Rect::new(6, 6, 431, 227),
-        |c| {
-            c.anchors = Anchors::ALL;
-            c.visible = false;
-            c.tab_order = Some(0);
-            c.child(
-                id::TELEGRAPHY_GROUP,
-                Kind::GroupBox(GroupBox { caption: tr(t::TELEGRAPHY_GROUP), ..Default::default() }),
-                Rect::new(298, 6, 127, 121),
-                |c| {
-                    c.anchors = Anchors { left: false, top: true, right: true, bottom: false };
-                    c.visible = false;
-                    c.enabled = false;
-                    c.tab_order = Some(0);
-                    c.child(
-                        id::TELEGRAPHY_LINE,
-                        Kind::Line(Line { shape: LineShape::Top, ..Default::default() }),
-                        Rect::new(12, 54, 103, 7),
-                        |_| {},
-                    );
-                    c.child(
-                        id::SPEED_LABEL,
-                        Kind::Label(Label { caption: tr(t::SPEED_LABEL), ..Default::default() }),
-                        Rect::new(12, 66, 36, 13),
-                        |c| {
-                            c.enabled = false;
-                        },
-                    );
-                    c.child(
-                        id::PITCH_LABEL,
-                        Kind::Label(Label { caption: tr(t::PITCH_LABEL), ..Default::default() }),
-                        Rect::new(12, 93, 46, 13),
-                        |c| {
-                            c.enabled = false;
-                        },
-                    );
-                    c.child(
-                        id::SOUND_CARD,
-                        Kind::RadioButton(RadioButton {
-                            caption: tr(t::SOUND_CARD),
-                            checked: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 18, 109, 15),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(0);
-                            c.tab_stop = Some(true);
-                        },
-                    );
-                    c.child(
-                        id::PC_SPEAKER,
-                        Kind::RadioButton(RadioButton {
-                            caption: tr(t::PC_SPEAKER),
-                            ..Default::default()
-                        }),
-                        Rect::new(12, 33, 109, 15),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(1);
-                        },
-                    );
-                    c.child(
-                        id::SPEED,
-                        Kind::Edit(Edit {
-                            text: "0".into(),
-                            word_wrap: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(66, 63, 37, 21),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(2);
-                        },
-                    );
-                    c.child(
-                        id::SPEED_UPDOWN,
-                        Kind::UpDown(UpDown {
-                            buddy: Some(id::SPEED.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(103, 63, 16, 21),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(3);
-                        },
-                    );
-                    c.child(
-                        id::PITCH,
-                        Kind::Edit(Edit {
-                            text: "0".into(),
-                            word_wrap: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(66, 90, 37, 21),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(4);
-                        },
-                    );
-                    c.child(
-                        id::PITCH_UPDOWN,
-                        Kind::UpDown(UpDown {
-                            buddy: Some(id::PITCH.into()),
-                            ..Default::default()
-                        }),
-                        Rect::new(103, 90, 16, 21),
-                        |c| {
-                            c.enabled = false;
-                            c.tab_order = Some(5);
-                        },
-                    );
-                },
-            );
-        },
-    );
-    form.child(
-        id::DATABASE_PANEL,
-        Kind::Panel(Panel {
-            outer_edge: Edge::Sunken,
-            inner_edge: Edge::Raised,
-            ..Default::default()
-        }),
-        Rect::new(6, 244, 431, 25),
-        |c| {
-            c.anchors = Anchors { left: true, top: false, right: true, bottom: true };
-            c.color = Rgb::new(255, 255, 225);
-            c.tab_order = Some(1);
-            c.child(
+    window(id::FORM, 443, 281, Window { caption: tr(t::TITLE), ..Default::default() })
+        .children([
+            panel(id::SOUNDS_PANEL, Edge::None)
+                .at(6, 6, 431, 227)
+                .anchors(Anchors::ALL)
+                .hidden()
+                .tab(0)
+                .children([group(id::TELEGRAPHY_GROUP, tr(t::TELEGRAPHY_GROUP))
+                    .at(298, 6, 127, 121)
+                    .anchors(anchor::TOP_RIGHT)
+                    .hidden()
+                    .disabled()
+                    .tab(0)
+                    .children([
+                        line(id::TELEGRAPHY_LINE, LineShape::Top).at(12, 54, 103, 7),
+                        label(id::SPEED_LABEL, tr(t::SPEED_LABEL)).at(12, 66, 36, 13).disabled(),
+                        label(id::PITCH_LABEL, tr(t::PITCH_LABEL)).at(12, 93, 46, 13).disabled(),
+                        radio(id::SOUND_CARD, tr(t::SOUND_CARD))
+                            .checked()
+                            .at(12, 18, 109, 15)
+                            .disabled()
+                            .tab(0)
+                            .tab_stop(true),
+                        radio(id::PC_SPEAKER, tr(t::PC_SPEAKER))
+                            .at(12, 33, 109, 15)
+                            .disabled()
+                            .tab(1),
+                        ctl(
+                            id::SPEED,
+                            Kind::Edit(Edit {
+                                text: "0".into(),
+                                word_wrap: false,
+                                ..Default::default()
+                            }),
+                        )
+                        .at(66, 63, 37, 21)
+                        .disabled()
+                        .tab(2),
+                        ctl(
+                            id::SPEED_UPDOWN,
+                            Kind::UpDown(UpDown {
+                                buddy: Some(id::SPEED.into()),
+                                ..Default::default()
+                            }),
+                        )
+                        .at(103, 63, 16, 21)
+                        .disabled()
+                        .tab(3),
+                        ctl(
+                            id::PITCH,
+                            Kind::Edit(Edit {
+                                text: "0".into(),
+                                word_wrap: false,
+                                ..Default::default()
+                            }),
+                        )
+                        .at(66, 90, 37, 21)
+                        .disabled()
+                        .tab(4),
+                        ctl(
+                            id::PITCH_UPDOWN,
+                            Kind::UpDown(UpDown {
+                                buddy: Some(id::PITCH.into()),
+                                ..Default::default()
+                            }),
+                        )
+                        .at(103, 90, 16, 21)
+                        .disabled()
+                        .tab(5),
+                    ])]),
+            super::shared::database_panel(
+                id::DATABASE_PANEL,
                 id::DATABASE_LINK,
-                Kind::Label(Label {
-                    caption: tr(t::DATABASE_LINK),
-                    transparent: true,
-                    own_color: true,
-                    clickable: true,
-                    ..Default::default()
-                }),
-                Rect::new(12, 6, 371, 13),
-                |c| {
-                    c.font.color = Rgb::new(0, 0, 128);
-                    c.cursor = Some(Cursor::Hand);
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+                tr(t::DATABASE_LINK),
+                371,
+                Some(Cursor::Hand),
+            )
+            .tab(1),
+        ])
+        .finish(fonts)
 }

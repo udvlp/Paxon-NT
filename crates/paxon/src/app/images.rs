@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use config::{Config, ToolbarText};
 use paxcore::{ConnStatus, DeviceStatus};
-use widgets::Control;
 use widgets::glyph::Glyph;
-use widgets::images::{self, ImageList, MASK_COLOR};
+use widgets::images::{ImageList, MASK_COLOR};
+use widgets::{Control, Fonts};
 
 use super::ui;
 use paxon::forms::main::id as main_win;
@@ -33,20 +33,22 @@ const IMAGE_RECEIVED: i64 = 2;
 const IMAGE_STOP: i64 = 9;
 const IMAGE_STOP_DISABLED: i64 = 10;
 
-/// The image lists from the built-in bitmaps, the 24-bit ones with `high_color`. Without this
-/// the forms show no images, as in `--render`.
-pub fn image_list_init(config: &Config) {
-    for (name, low, high, width) in LISTS {
-        let file = if config.extended.high_color { high } else { low };
-        let list =
-            crate::resources::image(file).and_then(|b| ImageList::from_bmp(b, width, MASK_COLOR));
-        images::set_list(name, list);
-    }
+/// The image lists from the built-in bitmaps, the 24-bit ones with `high_color`, registered
+/// with `fonts`. Without this the forms show no images, as in `--render`.
+pub fn image_list_init(fonts: &Fonts, config: &Config) {
+    fonts.update_assets(|assets| {
+        for (name, low, high, width) in LISTS {
+            let file = if config.extended.high_color { high } else { low };
+            let list = crate::resources::image(file)
+                .and_then(|b| ImageList::from_bmp(b, width, MASK_COLOR));
+            assets.set_list(name, list);
+        }
+    });
 }
 
-/// Whether the main window shows images ([`image_list_init`] ran).
-pub fn shown() -> bool {
-    images::list(main_win::CHANNEL_IMAGES).is_some()
+/// Whether the forms drawn with `fonts` show images ([`image_list_init`] ran).
+pub fn shown(fonts: &Fonts) -> bool {
+    fonts.assets().list(main_win::CHANNEL_IMAGES).is_some()
 }
 
 /// The picture of the device state: `DeviceStatus2` if a device is not ready, else
@@ -58,8 +60,8 @@ fn device_picture(not_ready: bool) -> Option<Arc<Glyph>> {
 
 /// A JPEG picture of the resources put into the picture control `image` of a form; only where
 /// the program shows images (not in `--render`).
-pub fn load_picture(form: &mut Control, image: &str, file: &str) {
-    if !shown() {
+pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) {
+    if !shown(fonts) {
         return;
     }
     let picture = crate::resources::image(file).and_then(Glyph::from_jpeg).map(Arc::new);
@@ -71,6 +73,8 @@ pub fn load_picture(form: &mut Control, image: &str, file: &str) {
 /// What the images show besides the forms' properties.
 #[derive(Debug, Default)]
 pub struct State {
+    /// The program shows images ([`shown`] of its fonts, taken when the start is done).
+    pub shown: bool,
     /// Per channel: something came while it was not the active one.
     received: Vec<bool>,
     /// A device is not ready; the picture changes only when it does,
@@ -112,7 +116,7 @@ impl State {
     /// The device picture of the status bar, after a device's state
     /// changed (`not_ready`: one is not ready).
     pub fn devices_ready(&mut self, root: &mut Control, not_ready: bool) {
-        if not_ready == self.devices_not_ready || !shown() {
+        if not_ready == self.devices_not_ready || !self.shown {
             return;
         }
         self.devices_not_ready = not_ready;
@@ -161,7 +165,7 @@ impl super::App {
 
     /// The symbols of the channel buttons.
     pub(super) fn update_channel_images(&self, root: &mut Control) {
-        if !shown() {
+        if !self.images.shown {
             return;
         }
         for no in 1..=self.channels {
@@ -179,26 +183,31 @@ mod tests {
     #[test]
     fn image_lists_are_built_in() {
         let mut config = Config::default();
+        let fonts = Fonts::new(None, &[]);
+        assert!(!shown(&fonts));
         for high in [true, false] {
             config.extended.high_color = high;
-            image_list_init(&config);
-            let bar = images::list(main_win::TOOLBAR_IMAGES).unwrap();
+            image_list_init(&fonts, &config);
+            let assets = fonts.assets();
+            let bar = assets.list(main_win::TOOLBAR_IMAGES).unwrap();
             assert_eq!((bar.width, bar.height), (16, 16));
             assert!(bar.get(IMAGE_STOP_DISABLED).is_some());
-            let channels = images::list(main_win::CHANNEL_IMAGES).unwrap();
+            let channels = assets.list(main_win::CHANNEL_IMAGES).unwrap();
             assert_eq!((channels.width, channels.height, channels.count()), (10, 13, 3));
-            let gutter = images::list(main_win::GUTTER_IMAGES).unwrap();
+            let gutter = assets.list(main_win::GUTTER_IMAGES).unwrap();
             assert_eq!((gutter.width, gutter.height), (8, 9));
-            assert!(shown());
+            assert!(shown(&fonts));
         }
         for d in [false, true] {
             let p = device_picture(d).unwrap();
             assert_eq!((p.width, p.height), (13, 13));
         }
-        for (name, ..) in LISTS {
-            images::set_list(name, None);
-        }
-        assert!(!shown());
+        fonts.update_assets(|a| {
+            for (name, ..) in LISTS {
+                a.set_list(name, None);
+            }
+        });
+        assert!(!shown(&fonts));
     }
 
     #[test]

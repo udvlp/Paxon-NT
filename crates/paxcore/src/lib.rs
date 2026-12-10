@@ -17,6 +17,7 @@ mod clock;
 mod connection;
 mod core;
 mod ext;
+mod link;
 pub mod monitor;
 mod port;
 pub mod testing;
@@ -32,7 +33,7 @@ pub use connection::{GUTTER_CONNECTED, GUTTER_DISCONNECTED, own_sid, parse_passw
 pub use core::{CoreHandle, Waker};
 /// The link device interface of the devices crate, for [`Command::AddLinkPort`].
 pub use devices::hostmode::{
-    HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice, RadioPort, RestoredLink, Startup,
+    LinkCommand, LinkDevice, LinkEvent, LinkSink, RadioPort, RestoredLink, Startup,
 };
 pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,

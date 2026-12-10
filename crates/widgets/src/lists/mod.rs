@@ -407,7 +407,7 @@ fn apply_x(pos: &mut i32, range: &Range, s: Scroll, page_step: i32) -> bool {
 }
 
 fn inside(r: Option<Rect>, x: i32, y: i32) -> Option<Rect> {
-    r.filter(|r| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
+    r.filter(|r| r.contains(x, y))
 }
 
 /// Incremental search (typing in a list): the item whose text starts with the letters typed

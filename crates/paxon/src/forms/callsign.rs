@@ -1,9 +1,10 @@
 //! The dialog of an own callsign and where it is used.
 
+use super::dsl::{button, cancel, ctl, label, ok, panel, window};
 use i18n::Language;
 use i18n::form::callsign as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -43,300 +44,51 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    // the box of SSID n: in column n / 4, row n % 4 (put in in the order of the DFM)
+    let ssid = |n: usize| {
+        let caption = if n < 10 { format!("  -{n}") } else { format!("-{n}") };
+        let kind = Kind::CheckBox(CheckBox {
+            caption,
+            left_text: true,
+            tag: n as i64,
+            ..Default::default()
+        });
+        let (column, row) = ((n / 4) as i32, (n % 4) as i32);
+        ctl(id::SSID_BOXES[n], kind).at(8 + 40 * column, 8 + 24 * row, 35, 16).tab(n as i32)
+    };
+    window(
         id::FORM,
-        Kind::Window(Window {
+        277,
+        214,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 277, 214),
-    );
-    form.child(
-        id::SSIDS_LABEL,
-        Kind::Label(Label { caption: tr(t::SSIDS_LABEL), ..Default::default() }),
-        Rect::new(6, 57, 175, 13),
-        |_| {},
-    );
-    form.child(
-        id::CALL_LABEL,
-        Kind::Label(Label { caption: tr(t::CALL_LABEL), ..Default::default() }),
-        Rect::new(6, 9, 175, 13),
-        |_| {},
-    );
-    form.child(
-        id::CALL,
-        Kind::Edit(Edit { word_wrap: false, char_case: CharCase::Upper, ..Default::default() }),
-        Rect::new(6, 24, 176, 21),
-        |c| {
-            c.font.name = "Fixedsys".into();
-            c.font.height = -12;
-            c.tab_order = Some(0);
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(192, 24, 79, 23),
-        |c| {
-            c.tab_order = Some(2);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(192, 54, 79, 23),
-        |c| {
-            c.tab_order = Some(3);
-        },
-    );
-    form.child(
-        id::SSIDS,
-        Kind::Panel(Panel {
-            outer_edge: Edge::Sunken,
-            inner_edge: Edge::Raised,
-            ..Default::default()
-        }),
-        Rect::new(6, 72, 177, 137),
-        |c| {
-            c.tab_order = Some(1);
-            c.child(
-                id::SSID_06,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -6".into(),
-                    left_text: true,
-                    tag: 6,
-                    ..Default::default()
-                }),
-                Rect::new(48, 56, 35, 16),
-                |c| {
-                    c.tab_order = Some(6);
-                },
-            );
-            c.child(
-                id::SSID_10,
-                Kind::CheckBox(CheckBox {
-                    caption: "-10".into(),
-                    left_text: true,
-                    tag: 10,
-                    ..Default::default()
-                }),
-                Rect::new(88, 56, 35, 16),
-                |c| {
-                    c.tab_order = Some(10);
-                },
-            );
-            c.child(
-                id::SSID_14,
-                Kind::CheckBox(CheckBox {
-                    caption: "-14".into(),
-                    left_text: true,
-                    tag: 14,
-                    ..Default::default()
-                }),
-                Rect::new(128, 56, 35, 16),
-                |c| {
-                    c.tab_order = Some(14);
-                },
-            );
-            c.child(
-                id::SSID_03,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -3".into(),
-                    left_text: true,
-                    tag: 3,
-                    ..Default::default()
-                }),
-                Rect::new(8, 80, 35, 16),
-                |c| {
-                    c.tab_order = Some(3);
-                },
-            );
-            c.child(
-                id::SSID_08,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -8".into(),
-                    left_text: true,
-                    tag: 8,
-                    ..Default::default()
-                }),
-                Rect::new(88, 8, 35, 16),
-                |c| {
-                    c.tab_order = Some(8);
-                },
-            );
-            c.child(
-                id::SSID_07,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -7".into(),
-                    left_text: true,
-                    tag: 7,
-                    ..Default::default()
-                }),
-                Rect::new(48, 80, 35, 16),
-                |c| {
-                    c.tab_order = Some(7);
-                },
-            );
-            c.child(
-                id::SSID_11,
-                Kind::CheckBox(CheckBox {
-                    caption: "-11".into(),
-                    left_text: true,
-                    tag: 11,
-                    ..Default::default()
-                }),
-                Rect::new(88, 80, 35, 16),
-                |c| {
-                    c.tab_order = Some(11);
-                },
-            );
-            c.child(
-                id::SSID_15,
-                Kind::CheckBox(CheckBox {
-                    caption: "-15".into(),
-                    left_text: true,
-                    tag: 15,
-                    ..Default::default()
-                }),
-                Rect::new(128, 80, 35, 16),
-                |c| {
-                    c.tab_order = Some(15);
-                },
-            );
-            c.child(
-                id::SSID_04,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -4".into(),
-                    left_text: true,
-                    tag: 4,
-                    ..Default::default()
-                }),
-                Rect::new(48, 8, 35, 16),
-                |c| {
-                    c.tab_order = Some(4);
-                },
-            );
-            c.child(
-                id::SSID_00,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -0".into(),
-                    left_text: true,
-                    ..Default::default()
-                }),
-                Rect::new(8, 8, 35, 16),
-                |c| {
-                    c.tab_order = Some(0);
-                },
-            );
-            c.child(
-                id::SSID_05,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -5".into(),
-                    left_text: true,
-                    tag: 5,
-                    ..Default::default()
-                }),
-                Rect::new(48, 32, 35, 16),
-                |c| {
-                    c.tab_order = Some(5);
-                },
-            );
-            c.child(
-                id::SSID_09,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -9".into(),
-                    left_text: true,
-                    tag: 9,
-                    ..Default::default()
-                }),
-                Rect::new(88, 32, 35, 16),
-                |c| {
-                    c.tab_order = Some(9);
-                },
-            );
-            c.child(
-                id::SSID_02,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -2".into(),
-                    left_text: true,
-                    tag: 2,
-                    ..Default::default()
-                }),
-                Rect::new(8, 56, 35, 16),
-                |c| {
-                    c.tab_order = Some(2);
-                },
-            );
-            c.child(
-                id::SSID_13,
-                Kind::CheckBox(CheckBox {
-                    caption: "-13".into(),
-                    left_text: true,
-                    tag: 13,
-                    ..Default::default()
-                }),
-                Rect::new(128, 32, 35, 16),
-                |c| {
-                    c.tab_order = Some(13);
-                },
-            );
-            c.child(
-                id::SSID_01,
-                Kind::CheckBox(CheckBox {
-                    caption: "  -1".into(),
-                    left_text: true,
-                    tag: 1,
-                    ..Default::default()
-                }),
-                Rect::new(8, 32, 35, 16),
-                |c| {
-                    c.tab_order = Some(1);
-                },
-            );
-            c.child(
-                id::SSID_12,
-                Kind::CheckBox(CheckBox {
-                    caption: "-12".into(),
-                    left_text: true,
-                    tag: 12,
-                    ..Default::default()
-                }),
-                Rect::new(128, 8, 35, 16),
-                |c| {
-                    c.tab_order = Some(12);
-                },
-            );
-            c.child(
-                id::ALL,
-                Kind::Button(Button { caption: tr(t::ALL), ..Default::default() }),
-                Rect::new(6, 105, 79, 23),
-                |c| {
-                    c.tab_order = Some(16);
-                },
-            );
-            c.child(
-                id::NONE,
-                Kind::Button(Button { caption: tr(t::NONE), ..Default::default() }),
-                Rect::new(90, 105, 79, 23),
-                |c| {
-                    c.tab_order = Some(17);
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        label(id::SSIDS_LABEL, tr(t::SSIDS_LABEL)).at(6, 57, 175, 13),
+        label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 9, 175, 13),
+        ctl(
+            id::CALL,
+            Kind::Edit(Edit { word_wrap: false, char_case: CharCase::Upper, ..Default::default() }),
+        )
+        .at(6, 24, 176, 21)
+        .font("Fixedsys", -12)
+        .tab(0),
+        ok(id::OK, tr(t::OK)).at(192, 24, 79, 23).tab(2),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(192, 54, 79, 23).tab(3),
+        panel(id::SSIDS, Edge::Sunken)
+            .inner(Edge::Raised)
+            .at(6, 72, 177, 137)
+            .tab(1)
+            .children([6, 10, 14, 3, 8, 7, 11, 15, 4, 0, 5, 9, 2, 13, 1, 12].map(ssid))
+            .children([
+                button(id::ALL, tr(t::ALL)).at(6, 105, 79, 23).tab(16),
+                button(id::NONE, tr(t::NONE)).at(90, 105, 79, 23).tab(17),
+            ]),
+    ])
+    .finish(fonts)
 }

@@ -31,8 +31,9 @@ screenshots of the Delphi forms at 100 % and 200 % display scaling; they cannot 
 here (FormShot is a local tool of the Delphi tree). `reference/expect-100.tsv` and
 `expect-200.tsv` hold the differing pixels per form as they are; with `--baseline` the check
 fails when a count rises, `--bless` records lower counts. `PAXON_BLESS=1` rewrites the form
-tree snapshot (`crates/paxon/tests/form_trees.txt`) and the AX.25 golden frames
-(`crates/ax25/tests/golden_frames.txt`). CI also renders all forms on all three
+tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
+(`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
+(`crates/transfer/tests/action_sequences.txt`). CI also renders all forms on all three
 systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires bit-identical
 images, so rendering must stay deterministic and platform-independent.
 

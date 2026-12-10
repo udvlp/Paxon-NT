@@ -181,6 +181,8 @@ pub(super) struct Host<'f, H> {
     /// A window lost the focus since the last `about_to_wait`, which hides the hints if no
     /// window of the program has it then.
     pub(super) focus_lost: bool,
+    /// Set by the program's wakers.
+    pub(super) woken: super::Woken,
 }
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
@@ -420,7 +422,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         let dialog = slot.owner.is_some();
         let state = fw.state;
-        self.fonts.set_scale(scale);
         window.set_ime_allowed(true);
         window.set_visible(true);
         let normal = outer_rect(&window);
@@ -469,9 +470,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
 
     /// Calls the program for form `id`.
     pub(super) fn call(&mut self, id: FormId, event: AppEvent) -> Flow {
-        if let Some(f) = self.windows.get(&id) {
-            self.fonts.set_scale(f.scale);
-        }
         let mut cx = Context {
             forms: &mut self.forms,
             fonts: self.fonts,
@@ -679,7 +677,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             return; // minimised
         }
         let sc = f.scale as u32;
-        self.fonts.set_scale(f.scale);
         let inside = |n: u32| ((n / sc) as i32 - 2 * f.border).max(1);
         s.root.set_size(inside(size.width), inside(size.height), self.fonts);
         f.update_cursor(&s.root, &s.interaction, self.fonts);

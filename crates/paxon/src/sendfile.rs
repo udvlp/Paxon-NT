@@ -156,7 +156,7 @@ impl std::fmt::Display for SendError {
             }
             // (the wizard asks whether to try again instead, see `open`)
             SendError::Open(n, e) => write!(f, "{n}: {e}"),
-            SendError::Prepare(e) => write!(f, "{e}"),
+            SendError::Prepare(e) => f.write_str(&crate::transfers::prepare_error_text(e)),
             SendError::Pgp(e) => f.write_str(&tr!(i18n::send_file_prepare::PGP_SIGN_ERROR, e)),
         }
     }

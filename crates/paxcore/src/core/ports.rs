@@ -1,0 +1,403 @@
+//! Ports: adding, opening and ending them, and their rounds.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use devices::DeviceEvent;
+use devices::hostmode::{LinkDevice, LinkEvent, LinkSink, RestoredLink, Startup};
+
+use super::{Core, Input, Layer, Opening, PortEntry};
+use crate::api::{ConnStatus, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor};
+use crate::connection::DiscLevel;
+use crate::link::{self, DeviceLayer, DiscLevel as LinkDisc, FrameLayer};
+use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
+
+/// Rounds of a port in one go at most, while layer 2 has more to do.
+const MAX_ROUNDS: usize = 8;
+/// What a port reports while it is opened is kept for afterwards, up to this many inputs.
+pub(super) const EARLY_LIMIT: usize = 256;
+
+/// The status of the devices crate as the core reports it.
+fn device_status(s: devices::DeviceStatus) -> DeviceStatus {
+    match s {
+        devices::DeviceStatus::Ready => DeviceStatus::Ready,
+        devices::DeviceStatus::Init => DeviceStatus::Init,
+        devices::DeviceStatus::Error => DeviceStatus::Error,
+        devices::DeviceStatus::Inactive => DeviceStatus::Inactive,
+    }
+}
+
+impl Core {
+    /// A port status event with the info of the port.
+    fn port_status(&mut self, no: u32, status: DeviceStatus, text: String, info: Option<PortInfo>) {
+        self.events.push(Event::PortStatus { port: no, status, text, info });
+    }
+
+    /// A new generation for a port added as `no`; an old port of that number goes.
+    fn new_generation(&mut self, no: u32) -> u64 {
+        if let Some(i) = self.port_index(no) {
+            self.remove_port(i);
+        }
+        self.generation += 1;
+        self.port_status(no, DeviceStatus::Init, DeviceStatus::Init.text().into(), None);
+        self.generation
+    }
+
+    /// Adds a frame port. The worker opens it; [`Self::port_opened`] goes on.
+    pub(super) fn add_port(
+        &mut self,
+        no: u32,
+        transport: Box<dyn Port>,
+        params: ax25::Params,
+        saved: Vec<SavedLink>,
+    ) {
+        let generation = self.new_generation(no);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let opening = Opening { cancel: Arc::clone(&cancel), saved, early: Vec::new() };
+        self.ports.push(PortEntry {
+            no,
+            generation,
+            running: false,
+            info: None,
+            opening: Some(opening),
+            layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
+        });
+        let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
+        let tx = self.input_tx.clone();
+        self.worker.run(Box::new(move || {
+            let mut transport = transport;
+            if cancel.load(Ordering::SeqCst) {
+                return;
+            }
+            let result = catch_unwind(AssertUnwindSafe(|| transport.open(sink)))
+                .unwrap_or(Err(PortError::Lost));
+            let _ = tx.send(Input::PortOpened { port: no, generation, transport, result });
+        }));
+    }
+
+    /// The worker has opened the transport of a frame port, or failed to.
+    pub(super) fn port_opened(
+        &mut self,
+        no: u32,
+        generation: u64,
+        transport: Box<dyn Port>,
+        result: Result<PortInfo, PortError>,
+    ) {
+        let now = self.time();
+        let entry = self.port_of(no, generation);
+        let Some((pi, o)) = entry.and_then(|pi| Some((pi, self.ports[pi].opening.take()?))) else {
+            // removed or replaced in the meantime
+            self.worker.run(FrameLayer::close_job(transport));
+            return;
+        };
+        match result {
+            Ok(info) => {
+                let text = if info.ready_text.is_empty() {
+                    DeviceStatus::Ready.text().to_string()
+                } else {
+                    format!("{} - {}", DeviceStatus::Ready.text(), info.ready_text)
+                };
+                let p = &mut self.ports[pi];
+                p.running = true;
+                p.info = Some(info.clone());
+                if let Some(f) = p.frame() {
+                    f.opened(transport, now);
+                }
+                self.port_status(no, DeviceStatus::Ready, text, Some(info));
+                self.resume_links(pi, o.saved);
+            }
+            Err(e) => {
+                let text = format!("{} - {e}", DeviceStatus::Error.text());
+                self.port_status(no, DeviceStatus::Error, text, None);
+                self.worker.run(FrameLayer::close_job(transport));
+                // the saved links are lost
+                for s in o.saved {
+                    self.drop_saved(&s);
+                }
+            }
+        }
+        for i in o.early {
+            self.input(i);
+        }
+        self.release_held();
+    }
+
+    /// Adds a link port: the worker starts the device ([`Self::link_opened`]), which runs in
+    /// its own thread and reports through the input channel of the core. The saved links come
+    /// back as connections at once; the device checks them and reports those the TNC no longer
+    /// has as disconnected.
+    pub(super) fn add_link_port(
+        &mut self,
+        no: u32,
+        open: LinkOpener,
+        params: LinkParams,
+        saved: Vec<SavedLink>,
+    ) {
+        let generation = self.new_generation(no);
+
+        // the connections of the saved links (Restore)
+        let mut restored = Vec::new();
+        for s in saved {
+            let ch = self.restore_channel(s.channel);
+            let (Some(ch), Ok(handle)) = (ch, u16::try_from(s.handle)) else {
+                self.drop_saved(&s);
+                continue;
+            };
+            restored.push(RestoredLink {
+                handle,
+                path: s.real_path.clone(),
+                my_call: s.my_call.clone(),
+            });
+            self.restore_connection(no, ch, &s);
+        }
+
+        let tx = self.input_tx.clone();
+        let sink = LinkSink::new(move |event| {
+            tx.send(Input::Link { port: no, generation, event }).is_ok()
+        });
+        let startup = Startup {
+            monitor: self.settings.monitor,
+            own_calls: link::link_calls(&self.settings.my_calls),
+            restored,
+        };
+        self.ports.push(PortEntry {
+            no,
+            generation,
+            running: true,
+            info: None,
+            opening: None,
+            layer: Layer::Device(DeviceLayer::new(params)),
+        });
+        let tx = self.input_tx.clone();
+        self.worker.run(Box::new(move || {
+            let device = open(sink, startup);
+            let _ = tx.send(Input::LinkOpened { port: no, generation, device });
+        }));
+    }
+
+    /// The worker has started the device of a link port.
+    pub(super) fn link_opened(&mut self, no: u32, generation: u64, device: Box<dyn LinkDevice>) {
+        let layer = self.port_of(no, generation).and_then(|pi| self.ports[pi].device());
+        let close = match layer {
+            Some(d) => d.opened(device),
+            // removed or replaced in the meantime
+            None => Some(DeviceLayer::close_job(device, false)),
+        };
+        if let Some(job) = close {
+            self.worker.run(job);
+        }
+    }
+
+    /// Ends the links and connections of a port. Frame port: `send`: the last frames (DISC)
+    /// still go out; `failure` closes the transport with this error status. Link port: the
+    /// device is closed; `keep_links` leaves its links in the TNC or kernel.
+    pub(super) fn stop_port(
+        &mut self,
+        i: usize,
+        send: bool,
+        failure: Option<String>,
+        keep_links: bool,
+    ) {
+        let no = self.ports[i].no;
+        let mut evs = Vec::new();
+        let stopped = self.ports[i].layer().stop(send, keep_links, &mut evs);
+        if let Some(job) = stopped.close {
+            self.worker.run(job);
+        }
+        self.link_events(i, evs);
+        // connections whose link did not exist (any more)
+        while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
+            self.end_connection(ci, stopped.reason);
+        }
+        let p = &mut self.ports[i];
+        p.running = false;
+        let failed = match (&failure, p.frame()) {
+            (Some(_), Some(f)) => f.transport.take(),
+            _ => None,
+        };
+        if let Some(t) = failed {
+            self.worker.run(FrameLayer::close_job(t));
+        }
+        if let Some(t) = failure {
+            let text = format!("{} - {t}", DeviceStatus::Error.text());
+            self.port_status(no, DeviceStatus::Error, text, None);
+        }
+    }
+
+    /// Ends the links of a port, closes it and takes it out of the list.
+    pub(super) fn remove_port(&mut self, i: usize) {
+        if self.ports[i].running {
+            self.stop_port(i, true, None, false);
+        }
+        let mut p = self.ports.remove(i);
+        if let Some(o) = p.opening.take() {
+            // the worker leaves it unopened, or it is closed when it comes back
+            o.cancel.store(true, Ordering::SeqCst);
+            for s in o.saved {
+                self.drop_saved(&s);
+            }
+        }
+        if let Some(t) = p.frame().and_then(|f| f.transport.take()) {
+            self.worker.run(FrameLayer::close_job(t));
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The rounds
+
+    pub(super) fn run_ports(&mut self) {
+        for i in 0..self.ports.len() {
+            if !self.ports[i].running {
+                continue;
+            }
+            for _ in 0..MAX_ROUNDS {
+                self.round(i);
+                let more = self
+                    .ports
+                    .get_mut(i)
+                    .is_some_and(|p| p.running && p.layer.get_ref().has_output());
+                if !more {
+                    break;
+                }
+            }
+            self.service(i);
+        }
+    }
+
+    fn service(&mut self, i: usize) {
+        if !self.ports.get(i).is_some_and(|p| p.running) {
+            return;
+        }
+        let now = self.time();
+        if let Err(e) = self.ports[i].layer().service(now) {
+            self.stop_port(i, false, Some(e), false);
+        }
+    }
+
+    /// One round of a port: its timers, the protocols of its connections, their data to
+    /// layer 2 as far as it takes it, the work of layer 2 and its events, the state of the
+    /// links and the disconnect after the data.
+    fn round(&mut self, i: usize) {
+        let now = self.time();
+        let no = self.ports[i].no;
+        let mon = self.settings.monitor & monitor::ENABLED != 0;
+        let mut evs = Vec::new();
+        self.ports[i].layer().begin_round(now, mon, &mut evs);
+        self.link_events(i, evs);
+        if !self.ports.get(i).is_some_and(|p| p.running && p.no == no) {
+            return;
+        }
+
+        for ci in 0..self.conns.len() {
+            let c = &self.conns[ci];
+            let Some(link) = c.handle.link().filter(|_| c.port == no) else {
+                continue;
+            };
+            // a running protocol may send more now or has a timer due
+            if c.protocol.is_some() {
+                self.with_conn(ci, |c, cx| c.poll_protocol(cx));
+            }
+            if self.conns[ci].watcher_busy() || self.conns[ci].watcher_wake.is_some() {
+                self.with_conn(ci, |c, cx| c.poll_watcher(cx));
+            }
+            let Core { ports, conns, .. } = self;
+            let c = &mut conns[ci];
+            let layer = ports[i].layer();
+            layer.set_busy(link, c.busy);
+            let up = matches!(c.status, ConnStatus::Connected | ConnStatus::Disconnecting);
+            // a layer that counts the frames itself: the status bar at once
+            if let Some(unack) = layer.send(link, up, &mut c.device_queue) {
+                c.unack = unack;
+                if let Some(ls) = c.link {
+                    let ls = LinkStatus { unack: unack + c.device_queue.len(), ..ls };
+                    self.show_link_status(ci, ls);
+                }
+            }
+        }
+
+        let mut evs = Vec::new();
+        self.ports[i].layer().process(&mut evs);
+        self.link_events(i, evs);
+        self.link_states(i);
+    }
+
+    /// The state of the links of a port for the status bar, and the disconnect after the
+    /// data.
+    fn link_states(&mut self, i: usize) {
+        let Some(no) = self.ports.get(i).filter(|p| p.running).map(|p| p.no) else {
+            return;
+        };
+        let mut ci = 0;
+        while ci < self.conns.len() {
+            let c = &self.conns[ci];
+            let Some(link) = c.handle.link().filter(|_| c.port == no) else {
+                ci += 1;
+                continue;
+            };
+            if let Some(st) = self.ports[i].layer.get_ref().link_state(link) {
+                self.apply_link_state(ci, st);
+            }
+            // first disconnect level: when everything has gone
+            if self.conns[ci].disc_level == DiscLevel::End && self.conns[ci].idle() {
+                self.ports[i].layer().disconnect(link, LinkDisc::End);
+                self.with_conn(ci, |c, cx| c.disc_level_done(&mut cx.out));
+            }
+            ci += 1;
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Link devices
+
+    /// An event of a link device: about the device itself here, about its links to the layer.
+    pub(super) fn device_event(&mut self, pi: usize, e: LinkEvent) {
+        let port = self.ports[pi].no;
+        let running = self.ports[pi].running;
+        match e {
+            LinkEvent::Device(DeviceEvent::Status { status, detail }) => {
+                let status = device_status(status);
+                let text = self.ext.device_detail(&detail);
+                let text = if text.is_empty() {
+                    status.text().to_string()
+                } else {
+                    format!("{} - {text}", status.text())
+                };
+                let info = self.ports[pi].info.clone();
+                self.port_status(port, status, text, info);
+            }
+            LinkEvent::Device(DeviceEvent::Opened { radio_name, radio_id }) => {
+                self.ports[pi].info =
+                    Some(PortInfo { name: radio_name, id: radio_id, ready_text: String::new() });
+            }
+            LinkEvent::Device(DeviceEvent::Closed) => {
+                // the device has ended by itself (after an error): what is left of its links
+                if running {
+                    if let Some(d) = self.ports[pi].device() {
+                        d.closed();
+                    }
+                    self.stop_port(pi, false, None, false);
+                }
+            }
+            // diagnostics (e.g. why a port could not be opened) go to stderr
+            LinkEvent::Device(DeviceEvent::Debug(t)) => {
+                eprintln!("port {port}: {t}");
+            }
+            LinkEvent::Device(DeviceEvent::Frame(_)) => {}
+            _ if !running => {}
+            LinkEvent::Info { device_name, version, ports, pactor_channel } => {
+                if let Some(d) = self.ports[pi].device() {
+                    d.set_info(ports.clone(), pactor_channel);
+                }
+                self.events.push(Event::RadioPorts { port, device_name, version, ports });
+            }
+            e => {
+                let mut evs = Vec::new();
+                if let Some(d) = self.ports[pi].device() {
+                    d.event(e, &mut evs);
+                }
+                self.link_events(pi, evs);
+            }
+        }
+    }
+}

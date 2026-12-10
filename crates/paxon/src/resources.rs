@@ -18,14 +18,13 @@ pub fn image(name: &str) -> Option<&'static [u8]> {
     embedded::IMAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, data)| *data)
 }
 
-/// Makes the button glyphs `glyph-<name>.bmp` of `resources/images` known as `<name>`, the
-/// `glyph` of the forms' buttons. Once; later calls do nothing.
-pub fn register_glyphs() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
+/// Makes the button glyphs `glyph-<name>.bmp` of `resources/images` known to the forms drawn
+/// with `fonts` as `<name>`, the `glyph` of the forms' buttons.
+pub fn register_glyphs(fonts: &Fonts) {
+    fonts.update_assets(|assets| {
         for (file, data) in embedded::IMAGES {
             if let Some(name) = file.strip_prefix("glyph-").and_then(|f| f.strip_suffix(".bmp")) {
-                widgets::images::set_glyph(name, widgets::glyph::Glyph::from_bmp(data));
+                assets.set_glyph(name, widgets::glyph::Glyph::from_bmp(data));
             }
         }
     });

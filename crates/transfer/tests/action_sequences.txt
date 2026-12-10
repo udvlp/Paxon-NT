@@ -1,0 +1,1029 @@
+== autobin finished, console: A
+SendText "before\r" echo true
+Progress 0/600
+Send #BIN# 600 crc "pic.jpg"
+ShowSent #BIN# 600 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/600
+Send <256 bytes>
+Progress 512/600
+Send <256 bytes>
+Progress 600/600
+Send <88 bytes>
+Sound Success
+SendText "after\r" echo true
+Baudrate 0
+End Finished ""
+== autobin finished, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/600
+Progress 256/600
+Progress 512/600
+Progress 600/600
+Sound Success
+Prompt FileSaved("<root>/reception/pic.jpg")
+Saved pic.jpg
+Baudrate 0
+End Finished ""
+
+== autobin crc error, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/5
+Progress 5/5
+Sound Success
+Prompt AutoBinCrcError
+Baudrate 0
+End Finished ""
+
+== autobin without crc, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/5
+Progress 5/5
+Sound Success
+Prompt FileSaved("<root>/reception/x.txt")
+Saved x.txt
+Baudrate 0
+End Finished ""
+
+== autobin cancelled by the sender, console: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+Sound Cancel
+Send "#ABORT#\r"
+Prompt AutoBinSendCancelled
+Baudrate 0
+End Cancelled ""
+== autobin cancelled by the sender, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Progress 512/2000
+Progress 768/2000
+Progress 1024/2000
+Progress 1280/2000
+Sound Error
+Prompt AutoBinReceiveCancelled
+Baudrate 0
+End Aborted ""
+
+== autobin cancelled by the receiver, console: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+ShowReceived "#ABORT#\r"
+Sound Error
+Prompt AutoBinSendCancelled
+Baudrate 0
+End Aborted ""
+== autobin cancelled by the receiver, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Sound Cancel
+Send "#ABORT#\r"
+Prompt AutoBinReceiveCancelled
+Baudrate 0
+End Cancelled ""
+
+== autobin refused, console: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#NO#\r"
+Sound Error
+Prompt AutoBinSendCancelled
+Baudrate 0
+End Aborted ""
+
+== autobin disconnected, console: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+Baudrate 0
+End Disconnected ""
+== autobin disconnected, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Baudrate 0
+End Disconnected ""
+
+== didadit finished, console: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/3000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/3000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\x9C\xC0"
+Progress 3000/3000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send " \x9E]\xE4 \xC0"
+Send block FIN ""
+SendText "after\r" echo true
+Prompt DidaditSendOk
+Baudrate 0
+Sound Success
+End Finished ""
+== didadit finished, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/3000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Progress 1750/3000
+Progress 3000/3000
+Send block FINACK ""
+Prompt FileSaved("<root>/reception/data.bin")
+Saved data.bin
+Baudrate 0
+Sound Success
+End Finished ""
+
+== didadit cancelled by the sender, console: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+Send block ABORT ""
+Prompt DidaditSendAborted
+Baudrate 0
+Sound Cancel
+End Cancelled ""
+== didadit cancelled by the sender, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Progress 1750/6000
+Prompt DidaditReceiveAborted
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== didadit cancelled by the receiver, console: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+Prompt DidaditSendAborted
+Baudrate 0
+Sound Error
+End Aborted ""
+== didadit cancelled by the receiver, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Send block ABORT ""
+Prompt DidaditReceiveAborted
+Baudrate 0
+Sound Cancel
+End Cancelled <255 bytes>
+
+== didadit disconnected, console: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+Baudrate 0
+End Disconnected ""
+== didadit disconnected, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+ShowReceived <255 bytes>
+Baudrate 0
+End Disconnected ""
+
+== didadit error, console: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/100
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Prompt DidaditError("202 INFO block without MD5 info")
+Prompt DidaditSendAborted
+Baudrate 0
+Sound Error
+End Aborted ""
+== didadit error, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Send block ERR "202 INFO block without MD5 info"
+Prompt DidaditReceiveAborted
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== didadit md5 error, console: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/3
+Send block START "OFFSET=0\rVERSION=0.9.1\r"
+Progress 3/3
+Send block ERR "102 MD5 validation error"
+Prompt DidaditReceiveAborted
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== text finished, console: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Progress 512/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Progress 700/700
+Send <188 bytes>
+ShowSent <188 bytes>
+Sound Success
+SendText "/EX\r" echo true
+Baudrate 0
+End Finished ""
+
+== text cancelled, console: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Sound Cancel
+Baudrate 0
+End Cancelled ""
+
+== text aborted, console: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Sound Error
+Baudrate 0
+End Aborted ""
+
+== text disconnected, console: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Baudrate 0
+End Disconnected ""
+
+== 7plus finished, console: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Progress 2/2
+ShowReceived " stop_7+. (TEST.P01/02)\r"
+Sound Success
+Prompt LineReceiveSaved(SevenPlus, "<root>/reception/TEST.p01")
+Saved TEST.p01
+Baudrate 0
+End Finished "text\r"
+
+== 7plus cancelled, console: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Sound Cancel
+Prompt LineReceiveNotSaved(SevenPlus)
+Baudrate 0
+End Cancelled ""
+
+== 7plus aborted, console: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Progress 2/2
+Sound Error
+Prompt LineReceiveNotSaved(SevenPlus)
+Baudrate 0
+End Aborted "line\r"
+
+== 7plus disconnected, console: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Baudrate 0
+End Disconnected ""
+
+== gotext finished, console: B
+Sound Start
+ShowReceived "first\r"
+ShowReceived "second\r"
+ShowReceived " stop_text.\r"
+Sound Success
+Prompt LineReceiveSaved(GoText, "<root>/reception/notes.txt")
+Saved notes.txt
+Baudrate 0
+End Finished "rest"
+
+== gotext cancelled, console: B
+Sound Start
+ShowReceived "first\r"
+Sound Cancel
+Prompt LineReceiveNotSaved(GoText)
+Baudrate 0
+End Cancelled ""
+
+== gotext aborted, console: B
+Sound Start
+ShowReceived "first\r"
+ShowReceived "second\r"
+Sound Error
+Prompt LineReceiveNotSaved(GoText)
+Baudrate 0
+End Aborted ""
+
+== gotext disconnected, console: B
+Sound Start
+ShowReceived "first\r"
+Baudrate 0
+End Disconnected ""
+
+== binsplit, console: A
+Progress 0/1105
+Send #BIN# 1105 crc "archive.b01"
+ShowSent #BIN# 1105 crc "archive.b01"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/1105
+Send <256 bytes>
+Progress 512/1105
+Send <256 bytes>
+Progress 768/1105
+Send <256 bytes>
+Progress 1024/1105
+Send <256 bytes>
+Progress 1105/1105
+Send <81 bytes>
+Sound Success
+Baudrate 0
+End Finished ""
+Progress 0/557
+Send #BIN# 557 crc "archive.b02"
+ShowSent #BIN# 557 crc "archive.b02"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/557
+Send <256 bytes>
+Progress 512/557
+Send <256 bytes>
+Progress 557/557
+Send "7\x89\xCD\xCD\xD54\x00\x86\x04\xE3\x80;\xC5\x86K\x86 \x8A!\xFD\x0F\xC8*\xFF\x02\x9DQ7E36FDFF\n0D59D9CC\n"
+Sound Success
+Baudrate 0
+End Finished ""
+== binsplit, console: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/1105
+Progress 256/1105
+Progress 512/1105
+Progress 768/1105
+Progress 1024/1105
+Progress 1105/1105
+Sound Success
+Prompt Joined([BinSplitPartReceived { part: 1, name: "archive.zip" }, BinSplitPartsMissing([false, true])])
+Baudrate 0
+End Finished ""
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/557
+Progress 256/557
+Progress 512/557
+Progress 557/557
+Sound Success
+Prompt Joined([BinSplitPartReceived { part: 2, name: "archive.zip" }, BinSplitAllParts, BinSplitSaved("<root>/reception/archive.zip")])
+Saved archive.zip
+Baudrate 0
+End Finished ""
+
+== autobin finished, terminal: A
+SendText "before\r" echo true
+Progress 0/600
+Send #BIN# 600 crc "pic.jpg"
+ShowSent #BIN# 600 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/600
+Send <256 bytes>
+Progress 512/600
+Send <256 bytes>
+Progress 600/600
+Send <88 bytes>
+Sound Success
+SendText "after\r" echo true
+SendNotice AutoBinSendOk new_line false
+Baudrate 0
+End Finished ""
+== autobin finished, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/600
+Progress 256/600
+Progress 512/600
+Progress 600/600
+Sound Success
+SendNotice AutoBinReceiveOk new_line false
+Prompt FileSaved("<root>/reception/pic.jpg")
+Saved pic.jpg
+Baudrate 0
+End Finished ""
+
+== autobin crc error, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/5
+Progress 5/5
+Sound Success
+SendNotice AutoBinCrcError new_line false
+Baudrate 0
+End Finished ""
+
+== autobin without crc, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/5
+Progress 5/5
+Sound Success
+SendNotice AutoBinReceiveOkWithoutCrc new_line false
+Prompt FileSaved("<root>/reception/x.txt")
+Saved x.txt
+Baudrate 0
+End Finished ""
+
+== autobin cancelled by the sender, terminal: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+Sound Cancel
+Send "#ABORT#\r"
+SendNotice AutoBinSendCancelled new_line true
+Baudrate 0
+End Cancelled ""
+== autobin cancelled by the sender, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Progress 512/2000
+Progress 768/2000
+Progress 1024/2000
+Progress 1280/2000
+Sound Error
+SendNotice AutoBinReceiveCancelled new_line true
+Baudrate 0
+End Aborted ""
+
+== autobin cancelled by the receiver, terminal: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+ShowReceived "#ABORT#\r"
+Sound Error
+SendNotice AutoBinSendCancelled new_line true
+Baudrate 0
+End Aborted ""
+== autobin cancelled by the receiver, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Sound Cancel
+Send "#ABORT#\r"
+SendNotice AutoBinReceiveCancelled new_line true
+Baudrate 0
+End Cancelled ""
+
+== autobin refused, terminal: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#NO#\r"
+Sound Error
+SendNotice AutoBinSendCancelled new_line true
+Baudrate 0
+End Aborted ""
+
+== autobin disconnected, terminal: A
+Progress 0/2000
+Send #BIN# 2000 crc "pic.jpg"
+ShowSent #BIN# 2000 crc "pic.jpg"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/2000
+Send <256 bytes>
+Progress 512/2000
+Send <256 bytes>
+Progress 768/2000
+Send <256 bytes>
+Progress 1024/2000
+Send <256 bytes>
+Progress 1280/2000
+Send <256 bytes>
+Baudrate 0
+End Disconnected ""
+== autobin disconnected, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/2000
+Progress 256/2000
+Baudrate 0
+End Disconnected ""
+
+== didadit finished, terminal: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/3000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/3000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\x9C\xC0"
+Progress 3000/3000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send " \x9E]\xE4 \xC0"
+Send block FIN ""
+SendText "after\r" echo true
+SendNotice DidaditSendOk new_line false
+Baudrate 0
+Sound Success
+End Finished ""
+== didadit finished, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/3000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Progress 1750/3000
+Progress 3000/3000
+Send block FINACK ""
+SendNotice DidaditReceiveOk new_line false
+Prompt FileSaved("<root>/reception/data.bin")
+Saved data.bin
+Baudrate 0
+Sound Success
+End Finished ""
+
+== didadit cancelled by the sender, terminal: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+Send block ABORT ""
+SendNotice DidaditSendAborted new_line true
+Baudrate 0
+Sound Cancel
+End Cancelled ""
+== didadit cancelled by the sender, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Progress 1750/6000
+SendNotice DidaditReceiveAborted new_line true
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== didadit cancelled by the receiver, terminal: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+SendNotice DidaditSendAborted new_line true
+Baudrate 0
+Sound Error
+End Aborted ""
+== didadit cancelled by the receiver, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+Send block ABORT ""
+SendNotice DidaditReceiveAborted new_line true
+Baudrate 0
+Sound Cancel
+End Cancelled <255 bytes>
+
+== didadit disconnected, terminal: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/6000
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Progress 1750/6000
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send <256 bytes>
+Send "\xB1\xC0"
+Baudrate 0
+End Disconnected ""
+== didadit disconnected, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/6000
+Send block START "OFFSET=0\rVERSION=0.9.1\rFEATURES=CHAT\r"
+ShowReceived <255 bytes>
+Baudrate 0
+End Disconnected ""
+
+== didadit error, terminal: A
+Progress 0/0
+Send "#DIDADIT#\r"
+ShowSent "#DIDADIT#\r"
+Progress 0/100
+Send block INFO
+Sound Start
+ShowReceived "#OK#\r"
+Prompt DidaditError("202 INFO block without MD5 info")
+SendNotice DidaditSendAborted new_line true
+Baudrate 0
+Sound Error
+End Aborted ""
+== didadit error, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Send block ERR "202 INFO block without MD5 info"
+SendNotice DidaditReceiveAborted new_line true
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== didadit md5 error, terminal: B
+Send "#OK#\r"
+ShowSent "#OK#\r"
+Sound Start
+Progress 0/3
+Send block START "OFFSET=0\rVERSION=0.9.1\r"
+Progress 3/3
+Send block ERR "102 MD5 validation error"
+SendNotice DidaditReceiveAborted new_line true
+Baudrate 0
+Sound Error
+End Aborted ""
+
+== text finished, terminal: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Progress 512/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Progress 700/700
+Send <188 bytes>
+ShowSent <188 bytes>
+Sound Success
+SendText "/EX\r" echo true
+Baudrate 0
+End Finished ""
+
+== text cancelled, terminal: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Sound Cancel
+Baudrate 0
+End Cancelled ""
+
+== text aborted, terminal: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+SendNotice TextSendCancelled new_line false
+Sound Error
+Baudrate 0
+End Aborted ""
+
+== text disconnected, terminal: A
+Sound Start
+Progress 0/700
+Progress 256/700
+Send <256 bytes>
+ShowSent <256 bytes>
+Baudrate 0
+End Disconnected ""
+
+== 7plus finished, terminal: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Progress 2/2
+ShowReceived " stop_7+. (TEST.P01/02)\r"
+Sound Success
+SendText "\r" echo true
+SendNotice LineReceiveOk(SevenPlus) new_line false
+Prompt LineReceiveSaved(SevenPlus, "<root>/reception/TEST.p01")
+Saved TEST.p01
+Baudrate 0
+End Finished "text\r"
+
+== 7plus cancelled, terminal: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Sound Cancel
+Prompt LineReceiveNotSaved(SevenPlus)
+Baudrate 0
+End Cancelled ""
+
+== 7plus aborted, terminal: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Progress 2/2
+Sound Error
+Prompt LineReceiveNotSaved(SevenPlus)
+Baudrate 0
+End Aborted "line\r"
+
+== 7plus disconnected, terminal: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Baudrate 0
+End Disconnected ""
+
+== gotext finished, terminal: B
+Sound Start
+ShowReceived "first\r"
+ShowReceived "second\r"
+ShowReceived " stop_text.\r"
+Sound Success
+SendText "\r" echo true
+SendNotice LineReceiveOk(GoText) new_line false
+Prompt LineReceiveSaved(GoText, "<root>/reception/notes.txt")
+Saved notes.txt
+Baudrate 0
+End Finished "rest"
+
+== gotext cancelled, terminal: B
+Sound Start
+ShowReceived "first\r"
+Sound Cancel
+Prompt LineReceiveNotSaved(GoText)
+Baudrate 0
+End Cancelled ""
+
+== gotext aborted, terminal: B
+Sound Start
+ShowReceived "first\r"
+ShowReceived "second\r"
+Sound Error
+Prompt LineReceiveNotSaved(GoText)
+Baudrate 0
+End Aborted ""
+
+== gotext disconnected, terminal: B
+Sound Start
+ShowReceived "first\r"
+Baudrate 0
+End Disconnected ""
+
+== binsplit, terminal: A
+Progress 0/1105
+Send #BIN# 1105 crc "archive.b01"
+ShowSent #BIN# 1105 crc "archive.b01"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/1105
+Send <256 bytes>
+Progress 512/1105
+Send <256 bytes>
+Progress 768/1105
+Send <256 bytes>
+Progress 1024/1105
+Send <256 bytes>
+Progress 1105/1105
+Send <81 bytes>
+Sound Success
+SendNotice AutoBinSendOk new_line false
+Baudrate 0
+End Finished ""
+Progress 0/557
+Send #BIN# 557 crc "archive.b02"
+ShowSent #BIN# 557 crc "archive.b02"
+Sound Start
+ShowReceived "#OK#\r"
+Progress 256/557
+Send <256 bytes>
+Progress 512/557
+Send <256 bytes>
+Progress 557/557
+Send "7\x89\xCD\xCD\xD54\x00\x86\x04\xE3\x80;\xC5\x86K\x86 \x8A!\xFD\x0F\xC8*\xFF\x02\x9DQ7E36FDFF\n0D59D9CC\n"
+Sound Success
+SendNotice AutoBinSendOk new_line false
+Baudrate 0
+End Finished ""
+== binsplit, terminal: B
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/1105
+Progress 256/1105
+Progress 512/1105
+Progress 768/1105
+Progress 1024/1105
+Progress 1105/1105
+Sound Success
+SendNotice AutoBinReceiveOk new_line false
+Prompt Joined([BinSplitPartReceived { part: 1, name: "archive.zip" }, BinSplitPartsMissing([false, true])])
+Baudrate 0
+End Finished ""
+Sound Start
+SendText "#OK#\r" echo true
+Progress 0/557
+Progress 256/557
+Progress 512/557
+Progress 557/557
+Sound Success
+SendNotice AutoBinReceiveOk new_line false
+Prompt Joined([BinSplitPartReceived { part: 2, name: "archive.zip" }, BinSplitAllParts, BinSplitSaved("<root>/reception/archive.zip")])
+Saved archive.zip
+Baudrate 0
+End Finished ""
+

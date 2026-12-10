@@ -29,11 +29,12 @@ pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
         parent.children.push(c);
     }
     add_input_line(form, config, 0, active);
+    let shown = images::shown(fonts);
     if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
-        bar.items.push(channel_button(0, false));
+        bar.items.push(channel_button(0, false, shown));
     }
     for no in 1..=channels {
-        add_channel_controls(form, config, no, active);
+        add_channel_controls(form, config, no, active, shown);
     }
     apply_colors(form, config);
     actions::prepare(form, config);
@@ -81,11 +82,12 @@ fn add_input_line(form: &mut Control, config: &Config, no: usize, active: usize)
 /// The command bar of the channel buttons.
 pub(super) const CHANNEL_TOOLBAR: &str = main_win::CHANNEL_BAR;
 
-/// The button of channel `no`; the active channel's button is down.
-pub(super) fn channel_button(no: usize, down: bool) -> widget::MenuItem {
+/// The button of channel `no`; the active channel's button is down. `shown`: the program shows
+/// images.
+pub(super) fn channel_button(no: usize, down: bool, shown: bool) -> widget::MenuItem {
     widget::MenuItem {
         name: button_name(no),
-        caption: free_caption(no),
+        caption: free_caption(no, shown),
         image_and_text: true,
         image_index: Some(0),
         checked: down,
@@ -94,8 +96,14 @@ pub(super) fn channel_button(no: usize, down: bool) -> widget::MenuItem {
 }
 
 /// Adds channel `no` > 0: its console, input line and button, the button
-/// inserted before the monitor's (which stays last).
-pub(super) fn add_channel_controls(form: &mut Control, config: &Config, no: usize, active: usize) {
+/// inserted before the monitor's (which stays last). `shown`: the program shows images.
+pub(super) fn add_channel_controls(
+    form: &mut Control,
+    config: &Config,
+    no: usize,
+    active: usize,
+    shown: bool,
+) {
     if let Some(parent) = form.find_mut(main_win::OUTPUT) {
         let mut c = console(parent, config, &console_name(no));
         c.console = Some(console_buffer(config));
@@ -103,7 +111,7 @@ pub(super) fn add_channel_controls(form: &mut Control, config: &Config, no: usiz
         parent.children.push(c);
     }
     add_input_line(form, config, no, active);
-    let button = channel_button(no, no == active);
+    let button = channel_button(no, no == active, shown);
     if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
         let monitor = bar.items.iter().position(|b| b.name.eq_ignore_ascii_case(&button_name(0)));
         bar.items.insert(monitor.unwrap_or(bar.items.len()), button);
@@ -271,12 +279,12 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
     }
 }
 
-/// The caption of a channel button without a connection: blanks beside the symbol; without
-/// the images the number.
-pub(super) fn free_caption(no: usize) -> String {
+/// The caption of a channel button without a connection: blanks beside the symbol (`shown`:
+/// the program shows images); without the images the number.
+pub(super) fn free_caption(no: usize, shown: bool) -> String {
     if no == 0 {
         i18n::channel::MONITOR_CAPTION.text().into()
-    } else if images::shown() {
+    } else if shown {
         " ".repeat(9)
     } else {
         no.to_string()

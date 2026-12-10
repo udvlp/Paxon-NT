@@ -10,8 +10,9 @@
 use std::time::{Duration, Instant};
 
 use crate::bitmap::{Bitmap, Rect};
-use crate::font::{Face, Fonts};
+use crate::font::{Face, ScaledFonts};
 use crate::form::Control;
+use crate::images::Assets;
 use crate::input::{Event, Key, Mods, MouseButton};
 use crate::toolbar::{self, BarLook, Item, PopupLook};
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
@@ -20,9 +21,10 @@ use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 /// Windows' default).
 pub const SUBMENU_DELAY: Duration = Duration::from_millis(400);
 
-/// The font of bars and menus (`lfMenuFont`).
-pub fn menu_face(fonts: &Fonts) -> Face {
-    fonts.face("Segoe UI", -12, false)
+/// The font of bars and menus (`lfMenuFont`); `fonts`: the fonts themselves for measuring, or
+/// the fonts at the scale drawn at.
+pub fn menu_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
+    fonts.into().face("Segoe UI", -12, false)
 }
 
 /// A toolbar of a dock.
@@ -35,6 +37,8 @@ pub struct Bar<'a> {
     pub items: Vec<Item>,
     /// The index in `toolbar.items` of each item.
     children: Vec<usize>,
+    /// Its image list and caption placement, for the items of its submenus.
+    view: toolbar::View,
 }
 
 impl Bar<'_> {
@@ -58,7 +62,7 @@ impl Bar<'_> {
 
     /// Whether (`x`, `y`) is on its chevron.
     pub fn chevron_at(&self, face: &Face, x: i32, y: i32) -> bool {
-        toolbar::contains(self.layout(face).chevron, x, y)
+        self.layout(face).chevron.contains(x, y)
     }
 
     /// The `i`-th visible item.
@@ -67,8 +71,8 @@ impl Bar<'_> {
     }
 }
 
-/// The visible bars of a dock, in the dock's coordinates.
-pub fn dock_bars<'a>(dock: &'a Control, face: &Face) -> Vec<Bar<'a>> {
+/// The visible bars of a dock, in the dock's coordinates; their images from `assets`.
+pub fn dock_bars<'a>(dock: &'a Control, face: &Face, assets: &Assets) -> Vec<Bar<'a>> {
     let mut bars: Vec<Bar<'a>> = dock
         .bars()
         .iter()
@@ -76,10 +80,11 @@ pub fn dock_bars<'a>(dock: &'a Control, face: &Face) -> Vec<Bar<'a>> {
         .map(|tb| {
             let children: Vec<usize> =
                 (0..tb.items.len()).filter(|&i| tb.items[i].visible).collect();
-            let view = toolbar::View::of(tb);
+            let view = toolbar::View::of(tb, assets);
             let items: Vec<Item> =
                 children.iter().map(|&i| toolbar::item_in(&tb.items[i], &view)).collect();
-            Bar { toolbar: tb, rect: Rect::default(), menu_bar: tb.menu_bar, items, children }
+            let menu_bar = tb.menu_bar;
+            Bar { toolbar: tb, rect: Rect::default(), menu_bar, items, children, view }
         })
         .collect();
     let refs: Vec<(&Toolbar, &[Item])> =
@@ -99,19 +104,29 @@ pub struct Menus<'a> {
     pub face: Face,
     /// Popups open within this rectangle; the form's client area.
     pub bounds: Rect,
+    /// The image lists of the bars and menus.
+    assets: std::rc::Rc<Assets>,
 }
 
 impl<'a> Menus<'a> {
-    pub fn new(root: &'a Control, fonts: &Fonts) -> Self {
-        fn collect<'a>(c: &'a Control, x: i32, y: i32, face: &Face, out: &mut Vec<Bar<'a>>) {
+    /// The bars of `root`; `fonts` as for [`menu_face`].
+    pub fn new<'f>(root: &'a Control, fonts: impl Into<ScaledFonts<'f>>) -> Self {
+        fn collect<'a>(
+            c: &'a Control,
+            x: i32,
+            y: i32,
+            face: &Face,
+            assets: &Assets,
+            out: &mut Vec<Bar<'a>>,
+        ) {
             if matches!(c.kind, crate::widget::Kind::Dock(_)) {
-                out.extend(dock_bars(c, face).into_iter().map(|mut b| {
+                out.extend(dock_bars(c, face, assets).into_iter().map(|mut b| {
                     b.rect = b.rect.offset(x + c.rect.x, y + c.rect.y);
                     b
                 }));
             }
             for child in c.children.iter().filter(|c| c.visible) {
-                collect(child, x + c.rect.x, y + c.rect.y, face, out);
+                collect(child, x + c.rect.x, y + c.rect.y, face, assets, out);
             }
         }
         fn popups<'a>(c: &'a Control, out: &mut Vec<&'a PopupMenu>) {
@@ -120,15 +135,18 @@ impl<'a> Menus<'a> {
                 popups(child, out);
             }
         }
+        let fonts = fonts.into();
         let face = menu_face(fonts);
+        let assets = fonts.logical().assets();
         let mut bars = Vec::new();
         // The form's own rectangle is not an offset.
         for child in root.children.iter().filter(|c| c.visible) {
-            collect(child, 0, 0, &face, &mut bars);
+            collect(child, 0, 0, &face, &assets, &mut bars);
         }
         let mut menus = Vec::new();
         popups(root, &mut menus);
-        Menus { bars, popups: menus, face, bounds: Rect::new(0, 0, root.rect.w, root.rect.h) }
+        let bounds = Rect::new(0, 0, root.rect.w, root.rect.h);
+        Menus { bars, popups: menus, face, bounds, assets }
     }
 
     pub fn bar(&self, name: &str) -> Option<&Bar<'a>> {
@@ -142,7 +160,7 @@ impl<'a> Menus<'a> {
 
     /// The bar at (`x`, `y`) and its item there.
     fn hit(&self, x: i32, y: i32) -> Option<(&Bar<'a>, Option<usize>)> {
-        let bar = self.bars.iter().find(|b| toolbar::contains(b.rect, x, y))?;
+        let bar = self.bars.iter().find(|b| b.rect.contains(x, y))?;
         Some((bar, bar.item_at(&self.face, x, y)))
     }
 
@@ -301,17 +319,12 @@ struct Ctx<'m, 'a> {
 
 impl<'m> Ctx<'m, '_> {
     fn of_bar(bar: &'m Bar<'_>, face: &'m Face, bounds: Rect) -> Ctx<'m, 'm> {
-        Ctx {
-            bar: Some(bar),
-            root: &bar.toolbar.items,
-            view: toolbar::View::of(bar.toolbar),
-            face,
-            bounds,
-        }
+        Ctx { bar: Some(bar), root: &bar.toolbar.items, view: bar.view.clone(), face, bounds }
     }
 
-    fn of_menu(menu: &'m PopupMenu, face: &'m Face, bounds: Rect) -> Ctx<'m, 'm> {
-        Ctx { bar: None, root: &menu.items, view: toolbar::View::of_menu(menu), face, bounds }
+    fn of_menu(menu: &'m PopupMenu, m: &'m Menus) -> Ctx<'m, 'm> {
+        let view = toolbar::View::of_menu(menu, &m.assets);
+        Ctx { bar: None, root: &menu.items, view, face: &m.face, bounds: m.bounds }
     }
 
     /// The items of the submenu at `path` (indices from the bar's or context menu's items).
@@ -593,7 +606,7 @@ impl Loop {
     }
 
     fn window_at(&self, x: i32, y: i32) -> Option<usize> {
-        (0..self.popups.len()).rev().find(|&l| toolbar::contains(self.popups[l].rect, x, y))
+        (0..self.popups.len()).rev().find(|&l| self.popups[l].rect.contains(x, y))
     }
 
     fn entry_at(&self, c: &Ctx, level: usize, x: i32, y: i32) -> Option<usize> {
@@ -604,7 +617,7 @@ impl Loop {
 
     fn bar_hit(&self, c: &Ctx, x: i32, y: i32) -> Option<Option<usize>> {
         let bar = c.bar?;
-        toolbar::contains(bar.rect, x, y).then(|| bar.item_at(c.face, x, y))
+        bar.rect.contains(x, y).then(|| bar.item_at(c.face, x, y))
     }
 
     /// Whether bar item `e` opens a menu.
@@ -876,7 +889,7 @@ impl MenuState {
         let lp = self.lp.as_ref()?;
         let c = match &lp.source {
             Source::Bar(name) => Ctx::of_bar(m.bar(name)?, &m.face, m.bounds),
-            Source::Popup(menu) => Ctx::of_menu(menu, &m.face, m.bounds),
+            Source::Popup(menu) => Ctx::of_menu(menu, m),
         };
         let popup = lp.popups.get(level)?;
         let (_, items) = c.entries(popup);
@@ -896,7 +909,7 @@ impl MenuState {
                 Some(bar) => f(lp, &Ctx::of_bar(bar, &m.face, m.bounds)),
                 None => lp.quit = true,
             },
-            Source::Popup(menu) => f(lp, &Ctx::of_menu(menu, &m.face, m.bounds)),
+            Source::Popup(menu) => f(lp, &Ctx::of_menu(menu, m)),
         }
         lp.source = source;
         if lp.quit || lp.is_empty() {
@@ -1233,7 +1246,7 @@ impl MenuState {
                 let Some(bar) = m.bar(name) else { return };
                 Ctx::of_bar(bar, &m.face, m.bounds)
             }
-            Source::Popup(menu) => Ctx::of_menu(menu, &m.face, m.bounds),
+            Source::Popup(menu) => Ctx::of_menu(menu, m),
         };
         for p in &lp.popups {
             let (_, items) = c.entries(p);

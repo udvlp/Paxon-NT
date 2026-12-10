@@ -240,23 +240,33 @@ pub enum AppEvent {
 /// Wakes the event loop of `run_app_with_waker` from another thread: the program's handler
 /// then gets `AppEvent::Wake`.
 #[derive(Clone)]
-pub struct Waker(EventLoopProxy<()>);
-
-/// A `Waker::wake` has not reached the handler yet (the program's own drag hands it on while
-/// the event loop waits in `DoDragDrop`).
-static WOKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub struct Waker {
+    proxy: EventLoopProxy<()>,
+    woken: Woken,
+}
 
 impl Waker {
     /// False once the event loop has ended.
     pub fn wake(&self) -> bool {
-        WOKEN.store(true, std::sync::atomic::Ordering::SeqCst);
-        self.0.send_event(()).is_ok()
+        self.woken.set();
+        self.proxy.send_event(()).is_ok()
     }
 }
 
-/// Whether a wake is pending; it counts as handed on.
-fn take_woken() -> bool {
-    WOKEN.swap(false, std::sync::atomic::Ordering::SeqCst)
+/// Whether a `Waker::wake` has not reached the handler yet (the program's own drag hands it
+/// on while the event loop waits in `DoDragDrop`); shared by the wakers and the host.
+#[derive(Clone, Default)]
+struct Woken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Woken {
+    fn set(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Whether a wake is pending; it counts as handed on.
+    fn take(&self) -> bool {
+        self.0.swap(false, std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// The integer scale the form is drawn at: fractional display scales (125 %, 150 %) are

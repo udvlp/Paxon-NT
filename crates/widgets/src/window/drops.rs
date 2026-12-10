@@ -31,7 +31,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
             let target = match (at, self.forms.get(id)) {
                 (Some((x, y)), Some(s)) => {
-                    self.fonts.set_scale(f.scale);
                     let menus = crate::menu::Menus::new(&s.root, self.fonts);
                     crate::hint::drop_target_at(&s.root, &menus, x, y)
                 }
@@ -53,7 +52,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     fn drop_target(&self, id: FormId, x: i32, y: i32) -> Option<String> {
         let (f, s) = (self.windows.get(&id)?, self.forms.get(id)?);
         let (x, y) = f.logical(PhysicalPosition::new(x as f64, y as f64));
-        self.fonts.set_scale(f.scale);
         let menus = crate::menu::Menus::new(&s.root, self.fonts);
         crate::hint::drop_target_at(&s.root, &menus, x, y)
     }
@@ -80,8 +78,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let input = self.drop_input(id, x, y);
         let accepted = if input.is_some() { text } else { flow == Flow::Handled };
         let caret = input.filter(|_| text);
-        if let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get(&id)) {
-            self.fonts.set_scale(f.scale);
+        if let Some(s) = self.forms.get_mut(id) {
             let (path, lx, ly) = match &caret {
                 Some((p, lx, ly)) => (Some(p.as_slice()), *lx, *ly),
                 None => (None, 0, 0),
@@ -140,7 +137,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 false
             }
             DragCall::Feedback => {
-                if super::take_woken() {
+                if self.woken.take() {
                     let main = self.main;
                     if let Flow::Close(r) = self.call(main, AppEvent::Wake) {
                         self.forms.request_close(main, r);
@@ -232,7 +229,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                         (Some((path, lx, ly)), Some(text)) => {
                             let _ = self.call(id, AppEvent::DragLeave);
                             if let Some(s) = self.forms.get_mut(id) {
-                                self.fonts.set_scale(self.windows[&id].scale);
                                 let events = s.interaction.drop_text(
                                     &mut s.root,
                                     self.fonts,

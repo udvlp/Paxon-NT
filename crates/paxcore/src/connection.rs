@@ -17,6 +17,7 @@ use crate::ext::{
     ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
     Protocol, ProtocolIo, RemoteCommands,
 };
+use crate::link::LinkRef;
 use crate::text;
 
 const MAX_DIEBOX_LOGIN_LINES: i32 = 4;
@@ -135,6 +136,14 @@ pub(crate) fn split_path(path: &str) -> (String, String) {
 /// it all connections.
 fn guarded<R>(f: impl FnOnce() -> R) -> Option<R> {
     catch_unwind(AssertUnwindSafe(f)).ok()
+}
+
+/// A protocol that ends without being shown (waiting in the send queue, failed): its files are
+/// released, what it would still show is dropped.
+fn release(p: &mut dyn Protocol) {
+    let info = ConnectionInfo::default();
+    let mut queue = VecDeque::new();
+    let _ = guarded(|| p.disconnected(&mut ProtocolIo::detached(&info, &mut queue)));
 }
 
 /// The call without SSID.
@@ -292,7 +301,7 @@ pub(crate) struct Ctx<'a, 'b> {
 
 pub(crate) struct Connection {
     pub port: u32,
-    pub handle: u32,
+    pub handle: LinkRef,
     pub channel: usize,
     pub my_call: String,
     pub call: String,
@@ -334,10 +343,6 @@ pub(crate) struct Connection {
     /// Received lines may be remote commands: false on a hostmode
     /// link until the TNC has delivered what it had received before.
     pub remote_possible: bool,
-    /// Link ports: frames not yet sent or acknowledged as the last link status said, and
-    /// pieces handed to the device since then.
-    pub link_unack: usize,
-    pub link_sent: usize,
     /// Poll the protocol at this time.
     pub wake: Option<Instant>,
     // Standard text processing
@@ -356,7 +361,7 @@ pub(crate) struct Connection {
 impl Connection {
     pub fn new(
         port: u32,
-        handle: u32,
+        handle: LinkRef,
         channel: usize,
         my_call: &str,
         path: &str,
@@ -395,8 +400,6 @@ impl Connection {
             watcher_wake: None,
             passed_back: Vec::new(),
             remote_possible: true,
-            link_unack: 0,
-            link_sent: 0,
             wake: None,
             text_line: Vec::new(),
             ctext: MAX_CTEXT_LINES,
@@ -546,12 +549,17 @@ impl Connection {
         out: &mut Out,
     ) {
         if let Some(mut p) = self.protocol.take() {
-            let _ = guarded(|| p.disconnected());
+            let info = self.info();
+            let mut queue = VecDeque::new();
+            let mut io = ProtocolIo::detached(&info, &mut queue);
+            if guarded(|| p.disconnected(&mut io)).is_some() {
+                self.show_last(io.actions, out);
+            }
             out.event(Event::Transfer { channel: self.channel, progress: None });
         }
         // the send queue is released (SendFileQueue.Release)
         for mut p in self.waiting.drain(..) {
-            let _ = guarded(|| p.disconnected());
+            release(p.as_mut());
         }
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
@@ -572,6 +580,31 @@ impl Connection {
         out.status_image(&format!("{t}\n{stamp}\n"), GUTTER_DISCONNECTED);
         out.event(Event::Disconnected { channel: self.channel, reason });
         out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
+    }
+
+    /// What the running protocol shows at the disconnect: its text and progress. The link is
+    /// gone: nothing goes out, what it hands back to the text stream is only shown.
+    fn show_last(&self, actions: Vec<IoAction>, out: &mut Out) {
+        for a in actions {
+            match a {
+                IoAction::Output(k, t) => out.write(k, &t),
+                IoAction::Echo(t) => {
+                    if self.local_echo {
+                        out.write(OutputKind::Sent, &t);
+                    }
+                }
+                IoAction::Progress(p) => {
+                    out.event(Event::Transfer { channel: self.channel, progress: p })
+                }
+                IoAction::PassBack(d) => {
+                    out.write(OutputKind::Received, &text::decode_for_console(&d, false))
+                }
+                IoAction::CanCancel(_)
+                | IoAction::Disconnect
+                | IoAction::StartProtocol(_)
+                | IoAction::SetBinMode(_) => {}
+            }
+        }
     }
 
     /// Disconnect: the next level.
@@ -727,7 +760,7 @@ impl Connection {
             None => {
                 // a program error in the protocol ends only this transfer: its files are
                 // closed, the connection goes on
-                let _ = guarded(|| p.disconnected());
+                release(p.as_mut());
                 drop(p);
                 self.protocol_done(Some(Flow::Done), cx);
                 return None;
@@ -852,7 +885,7 @@ impl Connection {
         let n = removed.len();
         for mut p in removed {
             // released as at the end of the connection: its temporary files go with it
-            let _ = guarded(|| p.disconnected());
+            release(p.as_mut());
         }
         self.report_queue(out);
         n
@@ -1324,7 +1357,7 @@ mod tests {
 
     impl T {
         fn new(outgoing: bool) -> T {
-            let mut c = Connection::new(0, 1, 1, "DG1FAZ", "DB0ABC", outgoing);
+            let mut c = Connection::new(0, LinkRef::Link(1), 1, "DG1FAZ", "DB0ABC", outgoing);
             c.status = ConnStatus::Connected;
             T {
                 c,
@@ -1537,7 +1570,7 @@ mod tests {
             Flow::Continue
         }
 
-        fn disconnected(&mut self) {
+        fn disconnected(&mut self, _io: &mut ProtocolIo) {
             panic!("test: protocol fails at the disconnect");
         }
     }
@@ -1579,6 +1612,37 @@ mod tests {
         assert_eq!(t.c.status, ConnStatus::Disconnected);
         assert!(t.c.protocol.is_none() && t.c.waiting.is_empty());
         assert!(t.events.iter().any(|e| matches!(e, Event::Disconnected { .. })));
+    }
+
+    /// What the running protocol shows at the disconnect (a file stored meanwhile) comes before
+    /// the disconnect line; a waiting protocol's is dropped, nothing goes out.
+    #[test]
+    fn protocol_output_at_the_disconnect_is_shown() {
+        struct Storing(&'static str);
+        impl Protocol for Storing {
+            fn name(&self) -> &str {
+                "test-storing"
+            }
+            fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
+                Flow::Continue
+            }
+            fn disconnected(&mut self, io: &mut ProtocolIo) {
+                io.display(self.0, OutputKind::Received);
+                io.send(b"gone");
+            }
+        }
+        let mut t = T::new(false);
+        t.c.protocol = Some(Box::new(Storing("stored\n")));
+        t.c.waiting.push_back(Box::new(Storing("waiting\n")));
+        let mut out = Out { events: &mut t.events, chan: &mut t.chan };
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        assert_eq!(t.shown(), "stored\n");
+        assert!(t.c.device_queue.is_empty());
+        let shown_at = t.events.iter().position(
+            |e| matches!(e, Event::Output { kind: OutputKind::Received, text, .. } if text == "stored\n"),
+        );
+        let disconnected_at = t.events.iter().position(|e| matches!(e, Event::Disconnected { .. }));
+        assert!(shown_at < disconnected_at, "{:?}", t.events);
     }
 
     #[test]
@@ -1627,7 +1691,7 @@ mod tests {
             fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
                 Flow::Continue
             }
-            fn disconnected(&mut self) {
+            fn disconnected(&mut self, _io: &mut ProtocolIo) {
                 self.1.fetch_add(1, Ordering::SeqCst);
             }
             fn send_name(&self) -> Option<String> {

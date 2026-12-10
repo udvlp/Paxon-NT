@@ -16,8 +16,8 @@
 
 use std::time::{Duration, Instant};
 
-use crate::DeviceStatus;
 use crate::tnc::{Output, Protocol, TncParams};
+use crate::{Detail, DeviceStatus};
 
 pub const FOUND_TNC: u8 = 0xE9;
 pub const RESYNC: u8 = 0xE8;
@@ -396,12 +396,10 @@ impl Protocol for Sixpack {
         if self.in_sync != self.shown_sync {
             self.shown_sync = self.in_sync;
             if self.in_sync {
-                out.status = Some((DeviceStatus::Ready, self.ready_text.clone()));
+                out.status = Some((DeviceStatus::Ready, Detail::Text(self.ready_text.clone())));
             } else {
-                out.status = Some((
-                    DeviceStatus::Init,
-                    format!("{} - {}", self.params.port, i18n::tr!(i18n::tnc::TNC_NO_ANSWER)),
-                ));
+                let port = self.params.port.clone();
+                out.status = Some((DeviceStatus::Init, Detail::TncNoAnswer { port }));
             }
         }
         Some(result)
@@ -654,7 +652,10 @@ mod tests {
         s.start(t0, &mut out);
         // no TNC: "ready" is shown first, the first service corrects it
         s.service(t0, &mut out);
-        assert_eq!(out.status, Some((DeviceStatus::Init, "COM3 - TNC antwortet nicht".into())));
+        assert_eq!(
+            out.status,
+            Some((DeviceStatus::Init, Detail::TncNoAnswer { port: "COM3".into() }))
+        );
         // resync after 5 s
         out = Output::default();
         let wait = s.service(t0 + Duration::from_secs(5), &mut out).unwrap();
@@ -665,7 +666,7 @@ mod tests {
         out = Output::default();
         s.input(&[FOUND_TNC], t1, &mut out);
         s.service(t1, &mut out);
-        assert_eq!(out.status, Some((DeviceStatus::Ready, "COM3, 9600".into())));
+        assert_eq!(out.status, Some((DeviceStatus::Ready, Detail::Text("COM3, 9600".into()))));
         // in step: priority bytes keep it so; without them a resync follows after 1.5 s
         out = Output::default();
         s.input(&[0x80], t1 + Duration::from_millis(1000), &mut out);

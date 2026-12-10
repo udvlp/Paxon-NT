@@ -16,40 +16,28 @@ pub mod fcs;
 pub mod flexnet;
 pub mod hostmode;
 pub mod kiss;
+pub mod link;
 pub mod shutdown;
 pub mod sixpack;
+mod status;
 pub mod tnc;
 
 use std::sync::mpsc::Sender;
 
 pub use error::{OpenError, StreamError};
+pub use status::{Detail, DeviceStatus, FlexFault, FlexStart, ResyncStep, StreamFault};
 
-/// State of a device, as the device list shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DeviceStatus {
-    Ready,
-    Init,
-    Error,
-    Inactive,
-}
-
-impl DeviceStatus {
-    /// The text Paxon shows, in the language set.
-    pub fn text(self) -> &'static str {
-        i18n::tr!(match self {
-            DeviceStatus::Ready => i18n::device::STATUS_READY,
-            DeviceStatus::Init => i18n::device::STATUS_INIT,
-            DeviceStatus::Error => i18n::device::STATUS_ERROR,
-            DeviceStatus::Inactive => i18n::device::STATUS_INACTIVE,
-        })
-    }
-}
+/// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.
+/// Layer 2 reads them; the devices only keep them.
+pub const DEFAULT_AX25_PARAMS: &str =
+    "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0";
 
 /// What a device thread reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceEvent {
-    /// New state; `text` is the detail after the state ("Bereit - host:port").
-    Status { status: DeviceStatus, text: String },
+    /// New state and what goes with it ("Ready - host:port"); the program puts the detail
+    /// into words.
+    Status { status: DeviceStatus, detail: Detail },
     /// The transport is open. `radio_name` is shown, `radio_id` is stored (UI channel, connect
     /// history) and names what only one device can have (the local UDP port, the serial port).
     Opened { radio_name: String, radio_id: String },
@@ -85,8 +73,8 @@ impl EventSink {
         self.tx.send(DeviceMessage { device: self.device, event }).is_ok()
     }
 
-    pub fn status(&self, status: DeviceStatus, text: impl Into<String>) -> bool {
-        self.send(DeviceEvent::Status { status, text: text.into() })
+    pub fn status(&self, status: DeviceStatus, detail: Detail) -> bool {
+        self.send(DeviceEvent::Status { status, detail })
     }
 }
 

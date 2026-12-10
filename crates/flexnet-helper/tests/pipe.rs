@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use devices::flexnet::{FlexnetDevice, Kernel, KernelMonitor, ProxyKernel, Timing, cmd, stat};
 use devices::hostmode::{
-    DiscLevel, HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice, Reason, Startup, monitor,
+    DiscLevel, LinkCommand, LinkDevice, LinkEvent, LinkSink, Reason, Startup, monitor,
 };
-use devices::{DeviceEvent, DeviceStatus};
+use devices::{Detail, DeviceEvent, DeviceStatus, FlexFault};
 use flexnet_api::fake::FakeKernel;
 
 fn helper() -> PathBuf {
@@ -91,22 +91,19 @@ fn startup() -> Startup {
     }
 }
 
-fn open() -> (FlexnetDevice, Receiver<HostmodeEvent>) {
+fn open() -> (FlexnetDevice, Receiver<LinkEvent>) {
     let (tx, rx) = mpsc::channel();
     let d = FlexnetDevice::open_kernel(
         |_| Ok(ProxyKernel::spawn(&helper(), &["--fake"])?),
         startup(),
-        HostmodeSink::new(move |e| tx.send(e).is_ok()),
+        LinkSink::new(move |e| tx.send(e).is_ok()),
         Timing::default(),
     );
     (d, rx)
 }
 
 /// Collects events until `pred` matches one (which is returned last).
-fn until(
-    rx: &Receiver<HostmodeEvent>,
-    pred: impl Fn(&HostmodeEvent) -> bool,
-) -> Vec<HostmodeEvent> {
+fn until(rx: &Receiver<LinkEvent>, pred: impl Fn(&LinkEvent) -> bool) -> Vec<LinkEvent> {
     let end = Instant::now() + Duration::from_secs(10);
     let mut seen = Vec::new();
     loop {
@@ -124,29 +121,29 @@ fn until(
     }
 }
 
-fn is_status(e: &HostmodeEvent, want: DeviceStatus) -> bool {
-    matches!(e, HostmodeEvent::Device(DeviceEvent::Status { status, .. }) if *status == want)
+fn is_status(e: &LinkEvent, want: DeviceStatus) -> bool {
+    matches!(e, LinkEvent::Device(DeviceEvent::Status { status, .. }) if *status == want)
 }
 
-fn connect(d: &FlexnetDevice, rx: &Receiver<HostmodeEvent>) -> u16 {
-    assert!(d.command(HostmodeCommand::Connect {
+fn connect(d: &FlexnetDevice, rx: &Receiver<LinkEvent>) -> u16 {
+    assert!(d.command(LinkCommand::Connect {
         request: 1,
         port: 3,
         path: "DB0ABC".into(),
         my_calls: vec!["DL1XYZ".into()],
         deadline: Instant::now() + Duration::from_secs(10),
     }));
-    let ev = until(rx, |e| matches!(e, HostmodeEvent::Connected { .. }));
+    let ev = until(rx, |e| matches!(e, LinkEvent::Connected { .. }));
     let handle = ev
         .iter()
         .find_map(|e| match e {
-            HostmodeEvent::ConnectResult { request: 1, result } => Some(result.clone()),
+            LinkEvent::ConnectResult { request: 1, result } => Some(result.clone()),
             _ => None,
         })
         .expect("connect result")
         .expect("connect ok")
         .0;
-    assert_eq!(ev.last(), Some(&HostmodeEvent::Connected { handle, path: "DB0ABC 3".into() }));
+    assert_eq!(ev.last(), Some(&LinkEvent::Connected { handle, path: "DB0ABC 3".into() }));
     handle
 }
 
@@ -157,7 +154,7 @@ fn device_over_the_pipe() {
     let ports = ev
         .iter()
         .find_map(|e| match e {
-            HostmodeEvent::Info { ports, version, .. } => {
+            LinkEvent::Info { ports, version, .. } => {
                 assert_eq!(version, "PC/FlexNet Kernel Version 3.3h (Fake)");
                 Some(ports.iter().map(|p| p.id.clone()).collect::<Vec<_>>())
             }
@@ -168,40 +165,37 @@ fn device_over_the_pipe() {
 
     let h = connect(&d, &rx);
     // the fake kernel echoes the text
-    d.command(HostmodeCommand::Send { handle: h, data: b"hallo\r".to_vec() });
-    until(&rx, |e| *e == HostmodeEvent::Data { handle: h, data: b"hallo\r".to_vec() });
+    d.command(LinkCommand::Send { handle: h, data: b"hallo\r".to_vec() });
+    until(&rx, |e| *e == LinkEvent::Data { handle: h, data: b"hallo\r".to_vec() });
 
     // an incoming connect, and the monitor shows the UI frame that triggered it
-    d.command(HostmodeCommand::SendUi {
+    d.command(LinkCommand::SendUi {
         port: 0,
         dest: "SABM".into(),
         my_call: "DL1XYZ-1".into(),
         text: b"DB0IN".to_vec(),
     });
-    let ev = until(&rx, |e| matches!(e, HostmodeEvent::Incoming { .. }));
-    let HostmodeEvent::Incoming { handle: incoming, path, my_call, .. } =
-        ev.last().unwrap().clone()
+    let ev = until(&rx, |e| matches!(e, LinkEvent::Incoming { .. }));
+    let LinkEvent::Incoming { handle: incoming, path, my_call, .. } = ev.last().unwrap().clone()
     else {
         unreachable!()
     };
     assert_eq!((path.as_str(), my_call.as_str()), ("DB0IN", "DL1XYZ-1"));
-    d.command(HostmodeCommand::Accept { handle: incoming });
-    until(&rx, |e| matches!(e, HostmodeEvent::Monitor(m) if m.dest == "SABM"));
+    d.command(LinkCommand::Accept { handle: incoming });
+    until(&rx, |e| matches!(e, LinkEvent::Monitor(m) if m.dest == "SABM"));
 
-    d.command(HostmodeCommand::Disconnect { handle: h, level: DiscLevel::End });
-    until(&rx, |e| {
-        *e == HostmodeEvent::Disconnected { handle: h, reason: Reason::Normal, path: None }
-    });
+    d.command(LinkCommand::Disconnect { handle: h, level: DiscLevel::End });
+    until(&rx, |e| *e == LinkEvent::Disconnected { handle: h, reason: Reason::Normal, path: None });
     d.close(false);
     let rest: Vec<_> = rx.try_iter().collect();
     // the accepted link is ended on close, no error on the way
-    assert!(rest.contains(&HostmodeEvent::Disconnected {
+    assert!(rest.contains(&LinkEvent::Disconnected {
         handle: incoming,
         reason: Reason::Normal,
         path: None
     }));
     assert!(!rest.iter().any(|e| is_status(e, DeviceStatus::Error)));
-    assert_eq!(rest.last(), Some(&HostmodeEvent::Device(DeviceEvent::Closed)));
+    assert_eq!(rest.last(), Some(&LinkEvent::Device(DeviceEvent::Closed)));
 }
 
 /// A helper that dies is a hard device error: the links fail.
@@ -211,35 +205,33 @@ fn helper_crash_is_a_device_error() {
     until(&rx, |e| is_status(e, DeviceStatus::Ready));
     let h = connect(&d, &rx);
     // the fake helper exits on a UI frame to CRASH
-    d.command(HostmodeCommand::SendUi {
+    d.command(LinkCommand::SendUi {
         port: 0,
         dest: "CRASH".into(),
         my_call: "DL1XYZ".into(),
         text: Vec::new(),
     });
-    let ev = until(&rx, |e| *e == HostmodeEvent::Device(DeviceEvent::Closed));
+    let ev = until(&rx, |e| *e == LinkEvent::Device(DeviceEvent::Closed));
     let error = ev.iter().find_map(|e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, text }) => {
-            Some(text.clone())
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+            Some(detail.clone())
         }
         _ => None,
     });
-    assert_eq!(error.as_deref(), Some("FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"));
-    assert!(ev.contains(&HostmodeEvent::Disconnected {
+    assert_eq!(error, Some(Detail::Flex(FlexFault::HelperCrashed("3".into()))));
+    assert!(ev.contains(&LinkEvent::Disconnected {
         handle: h,
         reason: Reason::LinkFailure,
         path: None
     }));
     // the device thread has ended: commands are refused
-    assert!(!d.command(HostmodeCommand::Disconnect { handle: h, level: DiscLevel::End }));
+    assert!(!d.command(LinkCommand::Disconnect { handle: h, level: DiscLevel::End }));
     d.close(false);
 }
 
 /// The errors of a helper without a kernel.
-fn no_kernel(e: &str) -> bool {
-    e == "DLL nicht gefunden"
-        || e.contains("32-Bit-DLL")
-        || e == "FlexNet ist nur unter Windows verfügbar"
+fn no_kernel(e: &FlexFault) -> bool {
+    matches!(e, FlexFault::DllNotFound | FlexFault::Dll32Bit(_) | FlexFault::Unavailable)
 }
 
 /// Without FlexNet the helper reports why it has no kernel, and ends. (Where FlexNet is
@@ -247,7 +239,7 @@ fn no_kernel(e: &str) -> bool {
 #[test]
 fn real_mode_without_flexnet() {
     if let Err(e) = ProxyKernel::spawn(&helper(), &[]) {
-        assert!(no_kernel(&e.to_string()), "{e}");
+        assert!(no_kernel(&e.fault()), "{e}");
     }
 }
 
@@ -260,19 +252,19 @@ fn open_uses_the_helper() {
     unsafe { std::env::set_var(devices::flexnet::HELPER_ENV, helper()) };
     assert_eq!(devices::flexnet::helper_path(), helper());
     let (tx, rx) = mpsc::channel();
-    let mut d = FlexnetDevice::open(startup(), HostmodeSink::new(move |e| tx.send(e).is_ok()));
+    let mut d = FlexnetDevice::open(startup(), LinkSink::new(move |e| tx.send(e).is_ok()));
     let ev = until(&rx, |e| {
-        *e == HostmodeEvent::Device(DeviceEvent::Closed) || is_status(e, DeviceStatus::Ready)
+        *e == LinkEvent::Device(DeviceEvent::Closed) || is_status(e, DeviceStatus::Ready)
     });
     if !is_status(ev.last().unwrap(), DeviceStatus::Ready) {
         let error = ev.iter().find_map(|e| match e {
-            HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, text }) => {
-                Some(text.clone())
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+                Some(detail.clone())
             }
             _ => None,
         });
         let error = error.expect("an error");
-        assert!(no_kernel(&error), "{error}");
+        assert!(matches!(&error, Detail::Flex(f) if no_kernel(f)), "{error}");
     }
     d.close(false);
 }

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use ax25::Params;
 use paxcore::{
     Command, ConnStatus, ConnectError, CoreHandle, DeviceStatus, DisconnectReason, Event,
-    HostmodeCommand, IncomingConnect, LinkDevice, LinkParams, LoopbackPort, MyCall, NoExtensions,
+    IncomingConnect, LinkCommand, LinkDevice, LinkParams, LoopbackPort, MyCall, NoExtensions,
     OutputKind, Port, PortError, PortInfo, PortSink, Settings,
 };
 
@@ -402,7 +402,7 @@ struct SlowDevice {
 }
 
 impl LinkDevice for SlowDevice {
-    fn command(&self, _: HostmodeCommand) -> bool {
+    fn command(&self, _: LinkCommand) -> bool {
         true
     }
 

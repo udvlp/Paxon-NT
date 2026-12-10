@@ -50,7 +50,6 @@ fn form(fonts: &Fonts) -> Control {
 
 fn setup() -> Option<(Control, Fonts, Interaction)> {
     let fonts = crate::console::tests::fonts()?;
-    fonts.set_scale(1);
     let mut form = form(&fonts);
     let mut ia = Interaction::new(&mut form, &fonts);
     ia.set_clipboard(edit::MemoryClipboard::default());

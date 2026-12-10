@@ -29,5 +29,5 @@ pub mod window;
 
 pub use bitmap::{Bitmap, Rect};
 pub use color::Rgb;
-pub use font::{Face, Fonts};
+pub use font::{Face, Fonts, ScaledFonts};
 pub use form::Control;

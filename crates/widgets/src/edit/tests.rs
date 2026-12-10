@@ -2,6 +2,8 @@
 //! options (passwords, read-only, maximum length, case), undo, wrapping, the mouse, scrolling.
 
 use super::*;
+use crate::bitmap::Rect;
+use crate::input::{Key, Mods};
 
 /// Every char 6 px wide, lines 13 px high.
 struct Mono;
@@ -520,6 +522,8 @@ fn options_and_text() {
 
 mod pixels {
     use super::super::*;
+    use crate::bitmap::{Bitmap, Rect};
+    use crate::color;
     use crate::font::Fonts;
     use crate::form::Control;
     use crate::theme;
@@ -568,16 +572,15 @@ mod pixels {
     /// The form as form.rs paints it, and with the texts removed and painted by `paint`.
     fn both(scale: i32, change: impl Fn(&str, &mut EditState, &mut Look)) -> (Bitmap, Bitmap) {
         let fonts = Fonts::new(None, &[]);
-        fonts.set_scale(scale);
         let form: Control = form(&fonts);
-        let reference = form.render(&fonts);
+        let reference = form.render(fonts.at(scale));
         let mut empty = form.clone();
         for c in &mut empty.children {
             if let crate::widget::Kind::Edit(e) = &mut c.kind {
                 e.text.clear();
             }
         }
-        let mut bmp = empty.render(&fonts);
+        let mut bmp = empty.render(fonts.at(scale));
         for c in &form.children {
             let crate::widget::Kind::Edit(e) = &c.kind else { continue };
             let opts = Options::of(e);
@@ -585,7 +588,7 @@ mod pixels {
             let mut st = EditState::default();
             let mut look = Look { fg: c.font.color, focused: false, caret_visible: false };
             change(&c.name, &mut st, &mut look);
-            let face = c.face(&fonts);
+            let face = fonts.at(scale).face(&c.font.name, c.font.height, c.font.bold);
             // The area theme::edit returns (drawn into a scratch bitmap).
             let mut scratch =
                 Bitmap::with_scale(c.rect.w as u32, c.rect.h as u32, color::WINDOW, scale);
@@ -621,8 +624,7 @@ mod pixels {
     fn selection_and_caret() {
         let fonts = Fonts::new(None, &[]);
         for scale in [1, 2] {
-            fonts.set_scale(scale);
-            let face = fonts.face("MS Shell Dlg", -11, false);
+            let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
             let area = Rect::new(2, 1, 117, 19);
             let paint_with = |st: &EditState, look: Look| {
                 let mut bmp = Bitmap::with_scale(121, 21, color::WINDOW, scale);

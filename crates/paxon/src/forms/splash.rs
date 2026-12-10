@@ -1,9 +1,10 @@
 //! The window shown while the program starts.
 
+use super::dsl::{ctl, label, panel, window};
 use i18n::Language;
 use widgets::form::Align;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect, color};
+use widgets::{Control, Fonts, color};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -18,9 +19,11 @@ pub mod id {
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(_lang: Language, fonts: &Fonts) -> Control {
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        389,
+        221,
+        Window {
             border: Border::None,
             buttons: CaptionButtons {
                 system_menu: false,
@@ -31,55 +34,29 @@ pub fn build(_lang: Language, fonts: &Fonts) -> Control {
             placement: Placement::CenterOnOwner,
             stay_on_top: true,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 389, 221),
-    );
-    form.color = color::WINDOW;
-    form.child(
-        id::CLIENT,
-        Kind::Panel(Panel { outer_edge: Edge::None, ..Default::default() }),
-        Rect::new(0, 0, 389, 221),
-        |c| {
-            c.align = Align::Fill;
-            c.tab_order = Some(0);
-            c.child(
+        },
+    )
+    .color(color::WINDOW)
+    .children([panel(id::CLIENT, Edge::None)
+        .at(0, 0, 389, 221)
+        .align(Align::Fill)
+        .tab(0)
+        .children([
+            ctl(
                 id::FRAME,
                 Kind::Shape(Shape { fill: None, pen: color::WINDOW_TEXT, pen_width: 2 }),
-                Rect::new(0, 0, 389, 221),
-                |c| {
-                    c.align = Align::Fill;
-                },
-            );
-            c.child(
-                id::IMAGE,
-                Kind::Image(Image { center: true, ..Default::default() }),
-                Rect::new(2, 2, 385, 217),
-                |_| {},
-            );
-            c.child(
-                id::STATUS,
-                Kind::Label(Label {
-                    caption: "-".into(),
-                    transparent: true,
-                    accel: false,
-                    ..Default::default()
-                }),
-                Rect::new(10, 201, 271, 13),
-                |_| {},
-            );
-            c.child(
-                id::VERSION,
-                Kind::Label(Label {
-                    caption: "-".into(),
-                    align: HAlign::Right,
-                    transparent: true,
-                    accel: false,
-                    ..Default::default()
-                }),
-                Rect::new(58, 201, 318, 13),
-                |_| {},
-            );
-            c.child(
+            )
+            .at(0, 0, 389, 221)
+            .align(Align::Fill),
+            ctl(id::IMAGE, Kind::Image(Image { center: true, ..Default::default() }))
+                .at(2, 2, 385, 217),
+            label(id::STATUS, "-".into()).no_accel().transparent().at(10, 201, 271, 13),
+            label(id::VERSION, "-".into())
+                .text_align(HAlign::Right, VAlign::Top)
+                .no_accel()
+                .transparent()
+                .at(58, 201, 318, 13),
+            ctl(
                 id::NOT_FOR_DISTRIBUTION,
                 Kind::Label(Label {
                     align: HAlign::Center,
@@ -87,11 +64,8 @@ pub fn build(_lang: Language, fonts: &Fonts) -> Control {
                     accel: false,
                     ..Default::default()
                 }),
-                Rect::new(59, 174, 271, 13),
-                |_| {},
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+            )
+            .at(59, 174, 271, 13),
+        ])])
+    .finish(fonts)
 }

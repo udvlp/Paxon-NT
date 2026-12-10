@@ -624,6 +624,10 @@ impl Extensions for AppExtensions {
         diebox_login_answer(&self.shared.db(), line, info, &mut os_random)
     }
 
+    fn device_detail(&self, detail: &devices::Detail) -> String {
+        crate::ports::detail_text(detail)
+    }
+
     fn line_watcher(&self, _info: &ConnectionInfo) -> Option<Box<dyn LineWatcher>> {
         Some(Box::new(crate::pgpcheck::PgpWatcher::new(self.shared.clone(), self.pgp_check)))
     }

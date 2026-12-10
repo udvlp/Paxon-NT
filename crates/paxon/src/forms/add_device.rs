@@ -1,9 +1,10 @@
 //! The dialog that picks the kind of a new device.
 
+use super::dsl::{cancel, ctl, ok, window};
 use i18n::Language;
 use i18n::form::add_device as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -16,9 +17,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        175,
+        127,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             buttons: CaptionButtons {
@@ -29,50 +32,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 175, 127),
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(6, 102, 79, 23),
-        |c| {
-            c.tab_order = Some(1);
         },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(90, 102, 79, 23),
-        |c| {
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.child(
-        id::KINDS,
-        Kind::ListBox(ListBox {
-            extended_select: false,
-            item_height: 15,
-            owner_draw: true,
-            double_click_events: true,
-            ..Default::default()
-        }),
-        Rect::new(6, 6, 165, 91),
-        |c| {
-            c.tab_order = Some(0);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        ok(id::OK, tr(t::OK)).at(6, 102, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 102, 79, 23).tab(2).no_tab_stop(),
+        ctl(
+            id::KINDS,
+            Kind::ListBox(ListBox {
+                extended_select: false,
+                item_height: 15,
+                owner_draw: true,
+                double_click_events: true,
+                ..Default::default()
+            }),
+        )
+        .at(6, 6, 165, 91)
+        .tab(0),
+    ])
+    .finish(fonts)
 }

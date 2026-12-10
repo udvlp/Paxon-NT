@@ -1,10 +1,11 @@
 //! The about box.
 
+use super::dsl::{ctl, label, panel, window};
 use i18n::Language;
 use i18n::form::info as t;
 use widgets::form::Align;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect, color};
+use widgets::{Control, Fonts, color};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -19,9 +20,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        389,
+        270,
+        Window {
             border: Border::None,
             buttons: CaptionButtons {
                 system_menu: false,
@@ -32,71 +35,41 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             placement: Placement::CenterOnOwner,
             key_preview: true,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 389, 270),
-    );
-    form.color = color::WINDOW;
-    form.mouse_events = true;
-    form.child(
+        },
+    )
+    .color(color::WINDOW)
+    .mouse_events()
+    .children([ctl(
         id::OUTER_PANEL,
         Kind::Panel(Panel { outer_edge: Edge::None, border_width: 2, ..Default::default() }),
-        Rect::new(0, 0, 389, 270),
-        |c| {
-            c.align = Align::Fill;
-            c.color = color::WINDOW_TEXT;
-            c.tab_order = Some(0);
-            c.mouse_events = true;
-            c.child(
-                id::INNER_PANEL,
-                Kind::Panel(Panel { outer_edge: Edge::None, ..Default::default() }),
-                Rect::new(2, 2, 385, 266),
-                |c| {
-                    c.align = Align::Fill;
-                    c.color = color::WINDOW;
-                    c.tab_order = Some(0);
-                    c.mouse_events = true;
-                    c.child(
-                        id::LOGO,
-                        Kind::Image(Image { center: true, ..Default::default() }),
-                        Rect::new(32, 35, 320, 148),
-                        |c| {
-                            c.mouse_events = true;
-                        },
-                    );
-                    c.child(
-                        id::VERSION,
-                        Kind::Label(Label {
-                            caption: tr(t::VERSION),
-                            align: HAlign::Center,
-                            valign: VAlign::Center,
-                            transparent: true,
-                            accel: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(6, 186, 373, 15),
-                        |c| {
-                            c.mouse_events = true;
-                        },
-                    );
-                    c.child(
-                        id::COPYRIGHT,
-                        Kind::Label(Label {
-                            caption: tr(t::COPYRIGHT),
-                            align: HAlign::Center,
-                            valign: VAlign::Center,
-                            transparent: true,
-                            accel: false,
-                            ..Default::default()
-                        }),
-                        Rect::new(6, 222, 373, 15),
-                        |c| {
-                            c.mouse_events = true;
-                        },
-                    );
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .at(0, 0, 389, 270)
+    .align(Align::Fill)
+    .color(color::WINDOW_TEXT)
+    .tab(0)
+    .mouse_events()
+    .children([panel(id::INNER_PANEL, Edge::None)
+        .at(2, 2, 385, 266)
+        .align(Align::Fill)
+        .color(color::WINDOW)
+        .tab(0)
+        .mouse_events()
+        .children([
+            ctl(id::LOGO, Kind::Image(Image { center: true, ..Default::default() }))
+                .at(32, 35, 320, 148)
+                .mouse_events(),
+            label(id::VERSION, tr(t::VERSION))
+                .text_align(HAlign::Center, VAlign::Center)
+                .no_accel()
+                .transparent()
+                .at(6, 186, 373, 15)
+                .mouse_events(),
+            label(id::COPYRIGHT, tr(t::COPYRIGHT))
+                .text_align(HAlign::Center, VAlign::Center)
+                .no_accel()
+                .transparent()
+                .at(6, 222, 373, 15)
+                .mouse_events(),
+        ])])])
+    .finish(fonts)
 }

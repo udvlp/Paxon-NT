@@ -1,10 +1,10 @@
 //! The settings page of the folders and file transfers.
 
+use super::dsl::{anchor, button, check, edit, group, label, window};
 use i18n::Language;
 use i18n::form::files as t;
-use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -23,9 +23,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        443,
+        281,
+        Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
             buttons: CaptionButtons {
@@ -35,95 +37,48 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             },
             ..Default::default()
-        }),
-        Rect::new(0, 0, 443, 281),
-    );
-    form.child(
-        id::FOLDERS_GROUP,
-        Kind::GroupBox(GroupBox { caption: tr(t::FOLDERS_GROUP), ..Default::default() }),
-        Rect::new(6, 6, 431, 97),
-        |c| {
-            c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-            c.tab_order = Some(0);
-            c.child(
-                id::RECEIVE_FOLDER_LABEL,
-                Kind::Label(Label {
-                    caption: tr(t::RECEIVE_FOLDER_LABEL),
-                    transparent: true,
-                    focus_control: Some(id::RECEIVE_FOLDER.into()),
-                    ..Default::default()
-                }),
-                Rect::new(12, 27, lang.pick(67, 67, 74), 13),
-                |_| {},
-            );
-            c.child(
-                id::REMOTE_FOLDER_LABEL,
-                Kind::Label(Label {
-                    caption: tr(t::REMOTE_FOLDER_LABEL),
-                    transparent: true,
-                    focus_control: Some(id::REMOTE_FOLDER.into()),
-                    ..Default::default()
-                }),
-                Rect::new(12, 63, lang.pick(67, 67, 74), 13),
-                |_| {},
-            );
-            c.child(
-                id::RECEIVE_FOLDER,
-                Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
-                Rect::new(lang.pick(78, 78, 88), 24, lang.pick(317, 317, 307), 21),
-                |c| {
-                    c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-                    c.tab_order = Some(0);
-                },
-            );
-            c.child(
-                id::REMOTE_FOLDER,
-                Kind::Edit(Edit { word_wrap: false, ..Default::default() }),
-                Rect::new(lang.pick(78, 78, 88), 60, lang.pick(317, 317, 307), 21),
-                |c| {
-                    c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-                    c.tab_order = Some(1);
-                },
-            );
-            c.child(
-                id::RECEIVE_BROWSE,
-                Kind::Button(Button { caption: "...".into(), ..Default::default() }),
-                Rect::new(400, 24, 21, 21),
-                |c| {
-                    c.anchors = Anchors { left: false, top: true, right: true, bottom: false };
-                    c.tab_order = Some(2);
-                },
-            );
-            c.child(
-                id::REMOTE_BROWSE,
-                Kind::Button(Button { caption: "...".into(), ..Default::default() }),
-                Rect::new(400, 60, 21, 21),
-                |c| {
-                    c.anchors = Anchors { left: false, top: true, right: true, bottom: false };
-                    c.tab_order = Some(3);
-                },
-            );
         },
-    );
-    form.child(
-        id::TRANSFER_GROUP,
-        Kind::GroupBox(GroupBox { caption: tr(t::TRANSFER_GROUP), ..Default::default() }),
-        Rect::new(6, 210, 431, 61),
-        |c| {
-            c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
-            c.visible = false;
-            c.tab_order = Some(1);
-            c.child(
-                id::TRANSFER_WINDOW,
-                Kind::CheckBox(CheckBox { caption: tr(t::TRANSFER_WINDOW), ..Default::default() }),
-                Rect::new(12, 26, 241, 16),
-                |c| {
-                    c.enabled = false;
-                    c.tab_order = Some(0);
-                },
-            );
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        group(id::FOLDERS_GROUP, tr(t::FOLDERS_GROUP))
+            .at(6, 6, 431, 97)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(0)
+            .children([
+                label(id::RECEIVE_FOLDER_LABEL, tr(t::RECEIVE_FOLDER_LABEL))
+                    .transparent()
+                    .focus(id::RECEIVE_FOLDER)
+                    .at(12, 27, lang.pick(67, 67, 74), 13),
+                label(id::REMOTE_FOLDER_LABEL, tr(t::REMOTE_FOLDER_LABEL))
+                    .transparent()
+                    .focus(id::REMOTE_FOLDER)
+                    .at(12, 63, lang.pick(67, 67, 74), 13),
+                edit(id::RECEIVE_FOLDER)
+                    .at(lang.pick(78, 78, 88), 24, lang.pick(317, 317, 307), 21)
+                    .anchors(anchor::LEFT_TOP_RIGHT)
+                    .tab(0),
+                edit(id::REMOTE_FOLDER)
+                    .at(lang.pick(78, 78, 88), 60, lang.pick(317, 317, 307), 21)
+                    .anchors(anchor::LEFT_TOP_RIGHT)
+                    .tab(1),
+                button(id::RECEIVE_BROWSE, "...".into())
+                    .at(400, 24, 21, 21)
+                    .anchors(anchor::TOP_RIGHT)
+                    .tab(2),
+                button(id::REMOTE_BROWSE, "...".into())
+                    .at(400, 60, 21, 21)
+                    .anchors(anchor::TOP_RIGHT)
+                    .tab(3),
+            ]),
+        group(id::TRANSFER_GROUP, tr(t::TRANSFER_GROUP))
+            .at(6, 210, 431, 61)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .hidden()
+            .tab(1)
+            .children([check(id::TRANSFER_WINDOW, tr(t::TRANSFER_WINDOW))
+                .at(12, 26, 241, 16)
+                .disabled()
+                .tab(0)]),
+    ])
+    .finish(fonts)
 }

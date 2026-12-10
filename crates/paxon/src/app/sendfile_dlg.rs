@@ -663,7 +663,7 @@ impl App {
         };
         // the picture of the head (Delphi left it out only on screens with 256 colours or
         // fewer, as the connect dialog's)
-        super::images::load_picture(&mut f, send::HEADER_IMAGE, "SendFileWizard.jpg");
+        super::images::load_picture(cx.fonts(), &mut f, send::HEADER_IMAGE, "SendFileWizard.jpg");
         let mut d = SendDialog {
             channel: no,
             ask_close: true,
@@ -1510,9 +1510,16 @@ impl App {
             let root = cx.root();
             let r = abs_rect(root, parts::PARTS)?;
             let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
-                Kind::ListView(lv) => {
-                    lists::listview_label_at(lv, &c.ui, &c.list, r, &c.face(fonts), *x, *y)
-                }
+                Kind::ListView(lv) => lists::listview_label_at(
+                    lv,
+                    &c.ui,
+                    &c.list,
+                    r,
+                    &c.face(fonts),
+                    &fonts.assets(),
+                    *x,
+                    *y,
+                ),
                 _ => None,
             });
             if on_label.is_some() {

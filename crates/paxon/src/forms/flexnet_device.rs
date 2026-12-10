@@ -1,9 +1,10 @@
 //! The properties of a PC/FlexNet device.
 
+use super::dsl::{cancel, ctl, label, ok, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::flexnet_device as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -20,87 +21,39 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        404,
+        285,
+        Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
             placement: Placement::CenterOnOwner,
             active_control: Some(id::CHANNELS.into()),
             ..Default::default()
-        }),
-        Rect::new(0, 0, 404, 285),
-    );
-    form.child(
-        id::PAGES,
-        Kind::Tabs(Tabs { active_page: id::DEVICE_PAGE.into(), ..Default::default() }),
-        Rect::new(6, 6, 391, 247),
-        |c| {
-            c.tab_order = Some(0);
-            c.child(
-                id::DEVICE_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::DEVICE_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |c| {
-                    c.child(
-                        id::CHANNELS_LABEL,
-                        Kind::Label(Label { caption: tr(t::CHANNELS_LABEL), ..Default::default() }),
-                        Rect::new(24, 56, 33, 13),
-                        |_| {},
-                    );
-                    c.child(
-                        id::HEADING,
-                        Kind::Label(Label {
-                            caption: tr(t::HEADING),
-                            word_wrap: true,
-                            ..Default::default()
-                        }),
-                        Rect::new(24, 24, 345, 31),
-                        |_| {},
-                    );
-                    c.child(
-                        id::CHANNELS,
-                        Kind::ListBox(ListBox {
-                            extended_select: false,
-                            item_height: 13,
-                            ..Default::default()
-                        }),
-                        Rect::new(24, 72, 337, 116),
-                        |c| {
-                            c.tab_order = Some(0);
-                        },
-                    );
-                },
-            );
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(234, 258, 79, 23),
-        |c| {
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(318, 258, 79, 23),
-        |c| {
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 247).tab(0).children([tab_page(
+            id::DEVICE_PAGE,
+            tr(t::DEVICE_PAGE),
+        )
+        .children([
+            label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).at(24, 56, 33, 13),
+            label(id::HEADING, tr(t::HEADING)).wrap().at(24, 24, 345, 31),
+            ctl(
+                id::CHANNELS,
+                Kind::ListBox(ListBox {
+                    extended_select: false,
+                    item_height: 13,
+                    ..Default::default()
+                }),
+            )
+            .at(24, 72, 337, 116)
+            .tab(0),
+        ])]),
+        ok(id::OK, tr(t::OK)).at(234, 258, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 258, 79, 23).tab(2).no_tab_stop(),
+    ])
+    .finish(fonts)
 }

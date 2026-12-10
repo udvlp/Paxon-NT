@@ -156,9 +156,7 @@ impl<'a> Context<'a> {
     pub fn update(&mut self, id: FormId) {
         let Some(windows) = self.windows.as_deref_mut() else { return };
         let (Some(s), Some(f)) = (self.forms.get_mut(id), windows.get_mut(&id)) else { return };
-        let scale = self.fonts.scale();
         paint_form(self.fonts, s, f);
-        self.fonts.set_scale(scale);
     }
 
     /// The form the event is about (for `AppEvent::Closed` the owner of the closed form).

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::font::Face;
-use crate::images::{self, ImageList};
+use crate::images::{Assets, ImageList};
 use crate::theme;
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 pub use crate::widget::{Pane, Shrink};
@@ -95,22 +95,22 @@ pub struct View {
 }
 
 impl View {
-    /// The view of a bar: its registered image list.
-    pub fn of(bar: &Toolbar) -> View {
-        View { images: images::images_of(bar.images.as_deref()), over_text: bar.image_over_text }
+    /// The view of a bar: its image list of `assets`.
+    pub fn of(bar: &Toolbar, assets: &Assets) -> View {
+        View { images: assets.images_of(bar.images.as_deref()), over_text: bar.image_over_text }
     }
 
-    /// The view of a context menu: its registered image list.
-    pub fn of_menu(menu: &PopupMenu) -> View {
-        View { images: images::images_of(menu.images.as_deref()), over_text: false }
+    /// The view of a context menu: its image list of `assets`.
+    pub fn of_menu(menu: &PopupMenu, assets: &Assets) -> View {
+        View { images: assets.images_of(menu.images.as_deref()), over_text: false }
     }
 }
 
 /// The visible items of a bar. Items that run an action show its caption, state and shortcut
 /// (copied in when the form is built). A bar shows the images of its own image list
-/// (`View::of`); submenus take `items_in` with their bar's view.
-pub fn items(bar: &Toolbar) -> Vec<Item> {
-    items_in(&bar.items, &View::of(bar))
+/// of `assets` (`View::of`); submenus take `items_in` with their bar's view.
+pub fn items(bar: &Toolbar, assets: &Assets) -> Vec<Item> {
+    items_in(&bar.items, &View::of(bar, assets))
 }
 
 /// The visible ones of `items` (of a bar, submenu or context menu) with images from `view`.
@@ -779,12 +779,8 @@ pub fn item_at(
     y: i32,
 ) -> Option<usize> {
     let rects = item_rects(r, items, face, shrink);
-    let i = rects.iter().position(|b| contains(*b, x, y))?;
+    let i = rects.iter().position(|b| b.contains(x, y))?;
     (items[i] != Item::Separator).then_some(i)
-}
-
-pub fn contains(r: Rect, x: i32, y: i32) -> bool {
-    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
 }
 
 fn menu_item_height(item: &Item, face: &Face) -> i32 {
@@ -866,7 +862,7 @@ pub fn popup_item_at_for(
     y: i32,
 ) -> Option<usize> {
     let rects = popup_item_rects_for(r, items, face, chevron);
-    let i = rects.iter().position(|b| contains(*b, x, y))?;
+    let i = rects.iter().position(|b| b.contains(x, y))?;
     (items[i] != Item::Separator).then_some(i)
 }
 
@@ -1034,8 +1030,12 @@ mod tests {
 
     /// A 2 × 1 image: grey (808080), transparent.
     fn image() -> ItemImage {
-        let g =
-            Glyph::masked(2, 1, vec![Rgb::hex(0x808080), images::MASK_COLOR], images::MASK_COLOR);
+        let g = Glyph::masked(
+            2,
+            1,
+            vec![Rgb::hex(0x808080), crate::images::MASK_COLOR],
+            crate::images::MASK_COLOR,
+        );
         ItemImage {
             list: Arc::new(ImageList { width: 2, height: 1, images: vec![g] }),
             index: 0,

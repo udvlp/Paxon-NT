@@ -598,7 +598,8 @@ fn main_window_bars_report_the_mouse() {
     let p = find_path(&form, main_win::CHANNEL_DOCK).unwrap();
     let (dx, dy) = origin(&form, &p);
     let dock = form.find(main_win::CHANNEL_DOCK).unwrap();
-    let bar = widgets::menu::dock_bars(dock, &widgets::menu::menu_face(&fonts))[0].rect;
+    let face = widgets::menu::menu_face(&fonts);
+    let bar = widgets::menu::dock_bars(dock, &face, &fonts.assets())[0].rect;
     let by = dy + bar.y + bar.h / 2;
     assert_eq!(ia.cursor_at(&form, &fonts, dx + bar.x + 2, by), Some(Cursor::Arrow));
     let beside = dx + dock.rect.w - 2;

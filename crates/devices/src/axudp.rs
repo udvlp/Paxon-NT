@@ -17,19 +17,15 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+pub use crate::DEFAULT_AX25_PARAMS;
 use crate::fcs::{append_fcs, check_fcs};
-use crate::shutdown::{CloseLimits, Progress, join_bounded};
-use crate::{Device, DeviceEvent, DeviceStatus, EventSink};
+use crate::shutdown::{CloseLimits, Handle};
+use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink};
 
 pub const DEFAULT_PORT: u16 = 10093;
 /// s; NAT routers often forget a UDP port mapping after 30 s without traffic.
 pub const DEFAULT_KEEPALIVE: u32 = 25;
 pub const MAX_KEEPALIVE: u32 = 3600;
-
-/// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.
-/// Layer 2 reads them; the devices only keep them.
-pub const DEFAULT_AX25_PARAMS: &str =
-    "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0";
 
 /// The name of the remote station is looked up again at most this often.
 const RESOLVE_INTERVAL: Duration = Duration::from_secs(30);
@@ -147,12 +143,19 @@ pub enum ResolveError {
     NotFound { host: String, source: Option<io::Error> },
 }
 
+impl ResolveError {
+    /// The failure as the status of the device shows it.
+    pub fn detail(&self) -> Detail {
+        match self {
+            ResolveError::NoAddress => Detail::NoAddress,
+            ResolveError::NotFound { host, .. } => Detail::HostNotFound(host.clone()),
+        }
+    }
+}
+
 impl fmt::Display for ResolveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ResolveError::NoAddress => f.write_str("Keine Adresse angegeben"),
-            ResolveError::NotFound { host, .. } => write!(f, "Adresse {host} nicht gefunden"),
-        }
+        self.detail().fmt(f)
     }
 }
 
@@ -315,16 +318,13 @@ enum Command {
     /// last lookup.
     Foreign,
     /// From a lookup thread: the address of the remote station, or why it has none.
-    Resolved(Result<Ipv4Addr, String>),
+    Resolved(Result<Ipv4Addr, Detail>),
+    /// From [`Device::close`]: the commands before it are done.
     Close,
 }
 
 /// A running AXUDP device.
-pub struct AxudpDevice {
-    tx: Sender<Command>,
-    thread: Option<JoinHandle<()>>,
-    limits: CloseLimits,
-}
+pub struct AxudpDevice(Handle<Command>);
 
 impl AxudpDevice {
     /// Starts the device thread. It reports `Init` and `Opened` (the socket is open), then
@@ -344,36 +344,37 @@ impl AxudpDevice {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let own_tx = tx.clone();
-        let thread = thread::Builder::new()
-            .name(format!("axudp-{}", params.local_port))
-            .spawn(move || {
-                run(&params, &events, rx, own_tx, resolver, interval);
-                events.send(DeviceEvent::Closed);
-            })
-            .expect("spawn AXUDP thread");
-        AxudpDevice { tx, thread: Some(thread), limits: CloseLimits::default() }
+        let name = format!("axudp-{}", params.local_port);
+        AxudpDevice(Handle::spawn_on(tx, rx, name, move |rx, _| {
+            run(&params, &events, rx, own_tx, resolver, interval);
+            events.send(DeviceEvent::Closed);
+        }))
+    }
+
+    /// How long [`Device::close`] waits for the device thread.
+    pub fn set_close_limits(&mut self, limits: CloseLimits) {
+        self.0.set_close_limits(limits);
     }
 }
 
 impl Device for AxudpDevice {
     fn send(&self, frames: Vec<Vec<u8>>) -> bool {
-        self.tx.send(Command::Send(frames)).is_ok()
+        self.0.send(Command::Send(frames))
     }
 
     fn set_keepalive(&self, seconds: u32) {
-        let _ = self.tx.send(Command::Keepalive(seconds));
+        self.0.send(Command::Keepalive(seconds));
     }
 
     /// The frames handed over before still go out. Nothing in the device thread waits for
     /// long (name lookups run in threads of their own), so it ends at once.
     fn close(&mut self) {
-        let _ = self.tx.send(Command::Close);
-        if let Some(t) = self.thread.take() {
-            join_bounded(t, &Progress::default(), self.limits);
-        }
+        self.0.close_waking(Command::Close);
     }
 }
 
+/// Dropped without [`Device::close`]: the thread still needs the wake command, it does not
+/// look at the stop flag while it waits for commands.
 impl Drop for AxudpDevice {
     fn drop(&mut self) {
         self.close();
@@ -422,25 +423,25 @@ impl Running<'_> {
         let spawned = thread::Builder::new()
             .name(format!("axudp-dns-{}", self.params.local_port))
             .spawn(move || {
-                let r = resolver(&host, port).map(|a| *a.ip()).map_err(|e| e.to_string());
+                let r = resolver(&host, port).map(|a| *a.ip()).map_err(|e| e.detail());
                 let _ = tx.send(Command::Resolved(r));
             });
         match spawned {
             Ok(_) => self.looking = true,
-            Err(e) => self.resolved(Err(e.to_string()), Instant::now()),
+            Err(e) => self.resolved(Err(Detail::Text(e.to_string())), Instant::now()),
         }
     }
 
     /// The result of a lookup.
-    fn resolved(&mut self, result: Result<Ipv4Addr, String>, now: Instant) {
+    fn resolved(&mut self, result: Result<Ipv4Addr, Detail>, now: Instant) {
         self.looking = false;
         match (result, &self.link) {
             (Ok(ip), Some(link)) => link.lock().unwrap().set_remote_ip(ip),
             (Ok(ip), None) => self.start(ip, now),
             // the station keeps the address it has
             (Err(_), Some(_)) => {}
-            (Err(text), None) => {
-                self.events.status(DeviceStatus::Init, text);
+            (Err(detail), None) => {
+                self.events.status(DeviceStatus::Init, detail);
                 self.retry_at = Some(now + self.interval);
             }
         }
@@ -468,7 +469,7 @@ impl Running<'_> {
         });
         self.link = Some(link);
         self.retry_at = None;
-        self.events.status(DeviceStatus::Ready, self.params.ready_text());
+        self.events.status(DeviceStatus::Ready, Detail::Text(self.params.ready_text()));
         // opens the port mapping of a router at once, so that connects can come in
         if self.keepalive > 0 {
             let _ = self.socket.send_to(&[], remote);
@@ -547,28 +548,31 @@ fn run(
 ) {
     let host = params.host.trim();
     if host.is_empty() {
-        events.status(DeviceStatus::Error, "Keine Gegenstation eingetragen");
+        events.status(DeviceStatus::Error, Detail::NoRemote);
         return;
     }
-    let init_text = format!("UDP-Port {}", params.local_port);
-    events.status(DeviceStatus::Init, init_text.clone());
+    events.status(DeviceStatus::Init, Detail::UdpPort(params.local_port));
 
     let socket = match UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, params.local_port))
     {
         Ok(s) => s,
         Err(e) => {
-            events.status(DeviceStatus::Error, format!("UDP-Port {}: {e}", params.local_port));
+            let error = e.to_string();
+            events.status(
+                DeviceStatus::Error,
+                Detail::UdpPortFailed { port: params.local_port, error },
+            );
             return;
         }
     };
     if let Err(e) = socket.set_read_timeout(Some(READ_TIMEOUT)) {
-        events.status(DeviceStatus::Error, e.to_string());
+        events.status(DeviceStatus::Error, Detail::Text(e.to_string()));
         return;
     }
     let reader_socket = match socket.try_clone() {
         Ok(s) => s,
         Err(e) => {
-            events.status(DeviceStatus::Error, e.to_string());
+            events.status(DeviceStatus::Error, Detail::Text(e.to_string()));
             return;
         }
     };
@@ -594,7 +598,7 @@ fn run(
         Ok(ip) => dev.start(ip, Instant::now()),
         Err(_) => {
             // the socket is open, the station not yet known
-            events.status(DeviceStatus::Init, init_text);
+            events.status(DeviceStatus::Init, Detail::UdpPort(params.local_port));
             dev.lookup();
         }
     }
@@ -737,7 +741,7 @@ mod tests {
         assert_eq!(resolve(" 127.0.0.1 ", 5).ok(), Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5)));
         let e = resolve("", 5).unwrap_err();
         assert!(matches!(e, ResolveError::NoAddress));
-        assert_eq!(e.to_string(), "Keine Adresse angegeben");
+        assert_eq!(e.detail(), Detail::NoAddress);
     }
 
     #[test]
@@ -810,6 +814,28 @@ mod tests {
         d.close();
     }
 
+    /// A device dropped without a close ends its thread at once and frees its port.
+    #[test]
+    fn drop_closes_the_device() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let local_port = free_port();
+        let params = AxudpParams {
+            host: "127.0.0.1".into(),
+            remote_port: peer.local_addr().unwrap().port(),
+            local_port,
+            keepalive: 0,
+            ..Default::default()
+        };
+        let d = AxudpDevice::open(params, EventSink::new(1, tx));
+        wait_ready(&rx, 1);
+        let begun = Instant::now();
+        drop(d);
+        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
+        assert_eq!(next_event(&rx).event, DeviceEvent::Closed);
+        UdpSocket::bind(("0.0.0.0", local_port)).expect("the port is free again");
+    }
+
     fn free_port() -> u16 {
         UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
     }
@@ -824,7 +850,7 @@ mod tests {
             assert_eq!(m.device, device);
             match m.event {
                 DeviceEvent::Status { status: DeviceStatus::Ready, .. } => return,
-                DeviceEvent::Status { status: DeviceStatus::Error, text } => panic!("{text}"),
+                DeviceEvent::Status { status: DeviceStatus::Error, detail } => panic!("{detail}"),
                 _ => {}
             }
         }
@@ -962,7 +988,10 @@ mod tests {
         // the lookup hangs now: frames still go out, to the address known
         assert!(d.send(vec![frame()]));
         assert_eq!(peer.recv_from(&mut buf).unwrap().0, frame().len() + 2);
-        d.limits = CloseLimits { idle: Duration::from_secs(5), total: Duration::from_secs(5) };
+        d.set_close_limits(CloseLimits {
+            idle: Duration::from_secs(5),
+            total: Duration::from_secs(5),
+        });
         let t = Instant::now();
         d.close();
         assert!(t.elapsed() < Duration::from_secs(2), "close waited for the lookup");
@@ -1039,18 +1068,21 @@ mod tests {
         let mut texts = Vec::new();
         loop {
             match next_event(&rx).event {
-                DeviceEvent::Status { status: DeviceStatus::Ready, text } => {
-                    assert_eq!(text, ready_text);
+                DeviceEvent::Status { status: DeviceStatus::Ready, detail } => {
+                    assert_eq!(detail, Detail::Text(ready_text));
                     break;
                 }
-                DeviceEvent::Status { status: DeviceStatus::Init, text } => texts.push(text),
-                DeviceEvent::Opened { .. } => texts.push("opened".into()),
+                DeviceEvent::Status { status: DeviceStatus::Init, detail } => texts.push(detail),
+                DeviceEvent::Opened { .. } => texts.push(Detail::Text("opened".into())),
                 e => panic!("{e:?}"),
             }
         }
-        let port = format!("UDP-Port {local_port}");
-        let missing = "Adresse peer.test nicht gefunden".to_string();
-        assert_eq!(texts, [port.clone(), "opened".into(), port, missing.clone(), missing]);
+        let port = Detail::UdpPort(local_port);
+        let missing = Detail::HostNotFound("peer.test".into());
+        assert_eq!(
+            texts,
+            [port.clone(), Detail::Text("opened".into()), port, missing.clone(), missing]
+        );
         assert!(d.send(vec![frame()]));
         let mut buf = [0u8; 64];
         assert_eq!(peer.recv_from(&mut buf).unwrap().0, frame().len() + 2);
@@ -1063,10 +1095,7 @@ mod tests {
         let mut d = AxudpDevice::open(AxudpParams::default(), EventSink::new(7, tx));
         assert_eq!(
             next_event(&rx).event,
-            DeviceEvent::Status {
-                status: DeviceStatus::Error,
-                text: "Keine Gegenstation eingetragen".into()
-            }
+            DeviceEvent::Status { status: DeviceStatus::Error, detail: Detail::NoRemote }
         );
         assert_eq!(next_event(&rx).event, DeviceEvent::Closed);
         d.close();
@@ -1084,9 +1113,10 @@ mod tests {
             DeviceEvent::Status { status: DeviceStatus::Init, .. }
         ));
         match next_event(&rx).event {
-            DeviceEvent::Status { status: DeviceStatus::Error, text } => {
-                assert!(text.starts_with(&format!("UDP-Port {port}: ")), "{text}")
-            }
+            DeviceEvent::Status {
+                status: DeviceStatus::Error,
+                detail: Detail::UdpPortFailed { port: p, .. },
+            } => assert_eq!(p, port),
             e => panic!("{e:?}"),
         }
     }

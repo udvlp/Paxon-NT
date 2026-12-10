@@ -18,7 +18,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, splash};
+use super::{App, Splash, actions, images, splash};
 use crate::Forms;
 
 /// The station database opened by [`App::open_database`], with what the start reports about
@@ -110,6 +110,7 @@ impl App {
     /// The start is done: the splash screen shown during it closes later,
     /// at once after a failed start.
     pub fn started(&mut self, cx: &mut Context, mut splash: Splash, wake: paxcore::Waker) {
+        self.images.shown = images::shown(cx.fonts());
         splash.ready(cx, !self.startup_error, wake);
         self.splash = splash;
     }

@@ -12,7 +12,10 @@ use std::time::{Duration, Instant};
 use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::shutdown::{CloseLimits, Progress, join_bounded};
 use devices::tnc::{TncDevice, TncKind, TncParams};
-use devices::{Device, DeviceEvent, DeviceMessage, EventSink};
+use devices::{
+    Detail, Device, DeviceEvent, DeviceMessage, EventSink, FlexFault, FlexStart, ResyncStep,
+    StreamFault,
+};
 use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
 /// How long `open` waits for the device to report that it is open. A device still starting
@@ -82,6 +85,75 @@ fn status_of(s: devices::DeviceStatus) -> DeviceStatus {
     }
 }
 
+/// What a device says about its status, in the language of the program.
+pub fn detail_text(detail: &Detail) -> String {
+    use i18n::device as D;
+    use i18n::tr;
+    match detail {
+        Detail::None => String::new(),
+        Detail::Text(t) => t.clone(),
+        Detail::UdpPort(p) => tr!(D::UDP_PORT, *p),
+        Detail::UdpPortFailed { port, error } => tr!(D::UDP_PORT_FAILED, *port, error.as_str()),
+        Detail::NoRemote => tr!(D::NO_REMOTE).to_string(),
+        Detail::NoAddress => tr!(D::NO_ADDRESS).to_string(),
+        Detail::HostNotFound(h) => tr!(D::HOST_NOT_FOUND, h.as_str()),
+        Detail::NoPort => tr!(i18n::tnc::TNC_NO_PORT).to_string(),
+        Detail::OpeningPort => tr!(i18n::hostmode::OPENING_PORT).to_string(),
+        Detail::OpenFailed { port, error } => format!("{port}: {error}"),
+        Detail::Stream(f) => match f {
+            StreamFault::WriteTimeout => tr!(D::WRITE_TIMEOUT).to_string(),
+            StreamFault::Write(e) => tr!(D::WRITE_FAILED, e.as_str()),
+            StreamFault::Closed => tr!(D::STREAM_CLOSED).to_string(),
+            StreamFault::Read(e) => tr!(D::READ_FAILED, e.as_str()),
+        },
+        Detail::TncNoAnswer { port } => format!("{port} - {}", tr!(i18n::tnc::TNC_NO_ANSWER)),
+        Detail::Resync(step) => {
+            use i18n::hostmode as H;
+            let step = match step {
+                ResyncStep::Start => tr!(H::START).to_string(),
+                ResyncStep::Byte(n) => n.to_string(),
+                ResyncStep::Receiving => tr!(H::RECEIVING).to_string(),
+                ResyncStep::SwitchingToHostmode => tr!(H::SWITCHING_TO_HOSTMODE).to_string(),
+            };
+            format!("{}{step}", tr!(H::STATUS_PREFIX))
+        }
+        Detail::SendingInit => tr!(i18n::hostmode::IS_IN_HOSTMODE_SEND_INIT).to_string(),
+        Detail::ErrorCount(n) => tr!(i18n::hostmode::ERROR_COUNT, *n),
+        Detail::FlexStart(s) => match s {
+            FlexStart::LoadingDll => tr!(D::FLEX_LOADING_DLL).to_string(),
+            FlexStart::KernelInit => tr!(D::FLEX_KERNEL_INIT).to_string(),
+            FlexStart::StartingHelper => tr!(D::FLEX_STARTING_HELPER).to_string(),
+        },
+        Detail::Flex(f) => match f {
+            FlexFault::DllNotFound => tr!(D::FLEX_DLL_NOT_FOUND).to_string(),
+            FlexFault::Dll32Bit(dll) => tr!(D::FLEX_DLL_32BIT, dll.as_str()),
+            FlexFault::MissingFunctions(names) => {
+                tr!(D::FLEX_MISSING_FUNCTIONS, names.join(" / ").as_str())
+            }
+            FlexFault::NotLoaded => tr!(D::FLEX_NOT_LOADED).to_string(),
+            FlexFault::Unavailable => tr!(D::FLEX_UNAVAILABLE).to_string(),
+            FlexFault::HelperNotFound(exe) => tr!(D::FLEX_HELPER_NOT_FOUND, exe.as_str()),
+            FlexFault::HelperStart(e) => tr!(D::FLEX_HELPER_START, e.as_str()),
+            FlexFault::HelperVersion(v) => {
+                tr!(D::FLEX_HELPER_VERSION, *v, devices::flexnet::PROTOCOL_VERSION)
+            }
+            FlexFault::HelperCrashed(code) => tr!(D::FLEX_HELPER_CRASHED, code.as_str()),
+            FlexFault::HelperKilled(how) => tr!(D::FLEX_HELPER_KILLED, how.as_str()),
+            FlexFault::HelperNoAnswer => tr!(D::FLEX_HELPER_NO_ANSWER).to_string(),
+            FlexFault::HelperUnexpected(r) => tr!(D::FLEX_HELPER_UNEXPECTED, r.as_str()),
+            FlexFault::HelperInvalid(e) => tr!(D::FLEX_HELPER_INVALID, e.as_str()),
+            FlexFault::HelperHelloTwice => tr!(D::FLEX_HELPER_HELLO_TWICE).to_string(),
+            FlexFault::HelperProtocol { helper, paxon } => {
+                tr!(D::FLEX_HELPER_PROTOCOL, *helper, *paxon)
+            }
+            FlexFault::HelperNoHello(r) => tr!(D::FLEX_HELPER_NO_HELLO, r.as_str()),
+            FlexFault::InvalidHello(e) => tr!(D::FLEX_INVALID_HELLO, e.as_str()),
+            FlexFault::Helper(t) => tr!(D::FLEX_HELPER, t.as_str()),
+            FlexFault::Other(t) => t.clone(),
+        },
+    }
+}
+
 /// "Bereit - host:port" as the device list shows it.
 fn status_text(s: DeviceStatus, detail: &str) -> String {
     if detail.is_empty() { s.text().to_string() } else { format!("{} - {detail}", s.text()) }
@@ -91,12 +163,12 @@ fn status_text(s: DeviceStatus, detail: &str) -> String {
 fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
         DeviceEvent::Frame(f) => sink.frame(f),
-        DeviceEvent::Status { status, text } => match status_of(status) {
+        DeviceEvent::Status { status, detail } => match status_of(status) {
             DeviceStatus::Error => {
-                sink.fail(&text);
+                sink.fail(&detail_text(&detail));
                 true
             }
-            s => sink.status(s, &status_text(s, &text)),
+            s => sink.status(s, &status_text(s, &detail_text(&detail))),
         },
         DeviceEvent::Opened { .. } => true,
         // diagnostics go to stderr and the error log
@@ -132,9 +204,9 @@ impl Port for DevicePort {
             match rx.recv_timeout(wait) {
                 Ok(m) => match m.event {
                     DeviceEvent::Opened { .. } => break,
-                    DeviceEvent::Status { status: devices::DeviceStatus::Error, text } => {
+                    DeviceEvent::Status { status: devices::DeviceStatus::Error, detail } => {
                         device.close();
-                        return Err(PortError::Device(text));
+                        return Err(PortError::Device(detail_text(&detail)));
                     }
                     DeviceEvent::Closed => {
                         device.close();
@@ -187,5 +259,46 @@ impl Port for DevicePort {
 impl Drop for DevicePort {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devices::flexnet::HelperError;
+    use devices::flexnet::proto::{DecodeError, Response, fault};
+
+    fn text(f: FlexFault) -> String {
+        detail_text(&Detail::Flex(f))
+    }
+
+    /// The failures of the FlexNet helper in the program's language (German in the tests),
+    /// worded as before.
+    #[test]
+    fn helper_failures_are_translated() {
+        let e = HelperError::Unexpected(Box::new(Response::Unit));
+        assert_eq!(text(e.fault()), "FlexNet-Hilfsprogramm: unerwartete Antwort Unit");
+        let e = HelperError::Decode(DecodeError("Tag 99".into()));
+        assert_eq!(text(e.fault()), "FlexNet-Hilfsprogramm: ungültige Nachricht: Tag 99");
+        let e = HelperError::Refused(fault::invalid(&DecodeError("Tag 99".into())));
+        assert_eq!(text(e.fault()), "FlexNet-Hilfsprogramm: ungültige Nachricht: Tag 99");
+        let e = HelperError::Refused(fault::HELLO_TWICE.into());
+        assert_eq!(text(e.fault()), "FlexNet-Hilfsprogramm: Hello zweimal");
+        let e = HelperError::Kernel(fault::version(1, 2));
+        assert_eq!(text(e.fault()), "paxon-flexnet: Protokollversion 1, Paxon erwartet 2");
+        let e = HelperError::Kernel(fault::no_hello("Version"));
+        assert_eq!(text(e.fault()), "paxon-flexnet: Hello erwartet, nicht Version");
+        let e = HelperError::Kernel(fault::invalid(&DecodeError("leer".into())));
+        assert_eq!(text(e.fault()), "ungültige Nachricht: leer");
+        let e = HelperError::Kernel("dll-not-found".into());
+        assert_eq!(text(e.fault()), "DLL nicht gefunden");
+        assert_eq!(
+            text(FlexFault::HelperKilled("signal: 9 (SIGKILL)".into())),
+            "FlexNet-Hilfsprogramm abgestürzt (signal: 9 (SIGKILL))"
+        );
+        assert_eq!(
+            text(FlexFault::HelperCrashed("3".into())),
+            "FlexNet-Hilfsprogramm abgestürzt (Exitcode 3)"
+        );
     }
 }

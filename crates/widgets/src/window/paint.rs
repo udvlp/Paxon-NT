@@ -70,9 +70,8 @@ pub(super) fn new_surface(window: &Rc<Window>) -> Result<Surface, softbuffer::So
 
 /// Draws a form into its window.
 pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
-    fonts.set_scale(f.scale);
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
-    let image = s.root.render_with(fonts, &s.interaction.menus, &s.interaction.hint);
+    let image = s.root.render_with(fonts.at(f.scale), &s.interaction.menus, &s.interaction.hint);
     let shown = present(
         &mut f.surface,
         f.window.inner_size(),

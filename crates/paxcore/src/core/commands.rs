@@ -1,0 +1,213 @@
+//! The commands of the UI.
+
+use devices::hostmode::LinkCommand;
+
+use super::{Core, Layer, PortEntry};
+use crate::api::{Command, ConnStatus, Event};
+use crate::port::DeviceStatus;
+use crate::text;
+
+impl Core {
+    /// A command needs a frame port that is still opened.
+    fn needs_opening(&self, c: &Command) -> bool {
+        let opening = |p: &PortEntry| p.opening.is_some();
+        match c {
+            Command::Connect { port, .. }
+            | Command::ConnectRadio { port, .. }
+            | Command::SetKeepalive { port, .. } => {
+                self.ports.iter().any(|p| p.no == *port && opening(p))
+            }
+            // a UI frame goes out on one of the ports
+            Command::SendText { channel: 0, .. } => self.ports.iter().any(opening),
+            _ => false,
+        }
+    }
+
+    /// Runs a command, or holds it until the port it needs is open. Commands behind a held
+    /// one wait too: they may build on it (text for the connection a held connect sets up).
+    /// The end of the program does not wait.
+    pub(super) fn command(&mut self, c: Command) {
+        if matches!(c, Command::Shutdown { .. }) {
+            self.held.clear();
+        } else if !self.held.is_empty() || self.needs_opening(&c) {
+            self.held.push_back(c);
+            return;
+        }
+        self.execute(c);
+    }
+
+    /// A port has been opened (or not): the commands that waited for it.
+    pub(super) fn release_held(&mut self) {
+        while !self.quit && self.held.front().is_some_and(|c| !self.needs_opening(c)) {
+            if let Some(c) = self.held.pop_front() {
+                self.execute(c);
+            }
+        }
+    }
+
+    fn execute(&mut self, c: Command) {
+        match c {
+            Command::Settings(s) => {
+                let n = s.channels;
+                let old = std::mem::replace(&mut self.settings, s);
+                for p in &mut self.ports {
+                    p.layer().apply_settings(&old, &self.settings);
+                }
+                if n != self.channels.len() - 1 {
+                    self.set_channels(n);
+                }
+            }
+            Command::AddPort { port, transport, params, saved } => {
+                self.add_port(port, transport, params, saved)
+            }
+            Command::AddLinkPort { port, open, params, saved } => {
+                self.add_link_port(port, open, params, saved)
+            }
+            Command::RemovePort { port } => {
+                if let Some(i) = self.port_index(port) {
+                    self.remove_port(i);
+                    self.events.push(Event::PortStatus {
+                        port,
+                        status: DeviceStatus::Inactive,
+                        text: DeviceStatus::Inactive.text().into(),
+                        info: None,
+                    });
+                }
+            }
+            Command::SetParams { port, params } => {
+                if let Some(f) = self.port_index(port).and_then(|i| self.ports[i].frame()) {
+                    f.engine.set_params(params);
+                }
+            }
+            Command::SetChannels(n) => self.set_channels(n),
+            Command::Connect { channel, port, my_call, path } => {
+                self.connect_command(channel, port, None, &my_call, &path)
+            }
+            Command::ConnectRadio { channel, port, radio, my_call, path } => {
+                self.connect_command(channel, port, Some(radio), &my_call, &path)
+            }
+            Command::Disconnect { channel } => self.disconnect(channel),
+            Command::SendText { channel, text } => {
+                if channel == 0 {
+                    self.send_ui(&text);
+                } else if let Some(ci) = self.channel_conn(channel) {
+                    let dos = self.channels[channel].send_dos;
+                    self.with_conn(ci, |c, cx| c.send_text(&text, dos, cx));
+                }
+            }
+            Command::SendTextBlock { channel, text } => {
+                if channel > 0
+                    && let Some(ci) = self.channel_conn(channel)
+                {
+                    self.with_conn(ci, |c, cx| c.send_text(&text, false, cx));
+                }
+            }
+            Command::SendCommand { channel, text } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    let dos = self.channels[channel].send_dos;
+                    self.with_conn(ci, |c, cx| {
+                        c.send_text_data(&text::encode(&text, dos), true, false, false, cx)
+                    });
+                }
+            }
+            Command::SendBytes { channel, data } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.conns[ci].send_raw(&data);
+                }
+            }
+            Command::SetBusy { channel, busy } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.conns[ci].busy = busy;
+                }
+            }
+            Command::SetSendDos { channel, on } => {
+                if let Some(c) = self.channels.get_mut(channel) {
+                    c.send_dos = on;
+                }
+            }
+            Command::SetShowDos { channel, on } => {
+                if let Some(c) = self.channels.get_mut(channel) {
+                    c.show_dos = on;
+                }
+            }
+            Command::Reserve { channel, reserved } => {
+                if let Some(c) = self.channels.get_mut(channel).filter(|_| channel > 0) {
+                    c.reserved = reserved;
+                }
+            }
+            Command::DeviceNumbers(ports) => {
+                self.device_numbers = ports
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, p)| Some((p?, i as u32)))
+                    .collect();
+            }
+            Command::SetLocalEcho { channel, on } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.with_conn(ci, |c, cx| {
+                        c.local_echo = on;
+                        c.report(&mut cx.out);
+                    });
+                }
+            }
+            Command::StartProtocol { channel, protocol } => {
+                if let Some(ci) = self.channel_conn(channel)
+                    && self.conns[ci].status == ConnStatus::Connected
+                {
+                    self.with_conn(ci, |c, cx| c.start_protocol(protocol, cx));
+                }
+            }
+            Command::CancelTransfer { channel } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.with_conn(ci, |c, cx| c.cancel_protocol(cx));
+                }
+            }
+            Command::RemoveWaitingFiles { channel } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.with_conn(ci, |c, cx| {
+                        c.remove_waiting(&mut cx.out);
+                    });
+                }
+            }
+            Command::SetInitCommands { port, lines } => {
+                if let Some(d) = self.port_index(port).and_then(|i| self.ports[i].device()) {
+                    d.command(LinkCommand::InitCommands(lines));
+                }
+            }
+            Command::SetDeinitCommands { port, lines } => {
+                if let Some(d) = self.port_index(port).and_then(|i| self.ports[i].device()) {
+                    d.command(LinkCommand::DeinitCommands(lines));
+                }
+            }
+            Command::SetKeepalive { port, seconds } => {
+                if let Some(i) = self.port_index(port)
+                    && let Layer::Frame(f) = &mut self.ports[i].layer
+                    && let Some(t) = &mut f.transport
+                {
+                    t.set_keepalive(seconds);
+                }
+            }
+            Command::PactorBreakIn { channel } => {
+                self.device_command(channel, |handle| LinkCommand::PactorBreakIn { handle })
+            }
+            Command::PactorChangeOver { channel } => {
+                self.device_command(channel, |handle| LinkCommand::PactorChangeOver { handle })
+            }
+            Command::Shutdown { keep_links } => self.shutdown(keep_links),
+        }
+    }
+
+    /// A command for the link of a channel on a link port.
+    fn device_command(&mut self, channel: usize, f: impl FnOnce(u16) -> LinkCommand) {
+        let Some(ci) = self.channel_conn(channel) else {
+            return;
+        };
+        let port = self.conns[ci].port;
+        let Some(h) = self.conns[ci].handle.link().and_then(|l| u16::try_from(l).ok()) else {
+            return;
+        };
+        if let Some(d) = self.port_index(port).and_then(|i| self.ports[i].device()) {
+            d.command(f(h));
+        }
+    }
+}

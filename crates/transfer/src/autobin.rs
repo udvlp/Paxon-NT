@@ -7,17 +7,13 @@
 //! transfer comes in packets starting with `SP\-` and ending with CR. A receiver that gets
 //! nothing for [`Limits::idle`] aborts.
 
-use std::fs::File;
-use std::io::Write;
-use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use i18n::tr;
-
 use crate::common::*;
-use crate::postprocess;
 use crate::send::{ReadSeek, SendJob, TempFile};
+use crate::session::{Core, Finish, Machine, Session};
+use crate::storage::{DiskStorage, PartialFile, Storage};
 
 /// Header line that starts an AutoBIN transfer.
 pub const HEADER: &[u8] = b"#BIN#";
@@ -103,42 +99,30 @@ pub fn build_header(length: u32, crc: u16, date: u32, name: &[u8]) -> Vec<u8> {
     s
 }
 
-fn push_sound(why: EndReason, out: &mut Output) {
-    match why {
-        EndReason::Finished => out.push(Action::Sound(Sound::Success)),
-        EndReason::Cancelled => out.push(Action::Sound(Sound::Cancel)),
-        EndReason::Aborted => out.push(Action::Sound(Sound::Error)),
-        EndReason::Disconnected => {}
-    }
-}
-
 ////////////////////////////////////////////////////////////////////////////////////////////////
 // Sender
 
 /// Sending a file with AutoBIN.
 pub struct AutoBinSend {
-    ctx: Context,
     wait_for_ok: bool,
     /// Header sent, the receiver has not refused or aborted.
     receiver_active: bool,
     file_len: u64,
     bytes_sent: u64,
     stream: Box<dyn ReadSeek>,
-    limits: Limits,
     /// The unfinished received line, at most [`Limits::line`] bytes.
     buffer: Vec<u8>,
     /// The line being received was longer than that: its end is no control line.
     overlong: bool,
     sending: bool,
+    /// The remote station is a terminal: text typed during the transfer goes to it.
+    remote_terminal: bool,
     text_after: Vec<u8>,
     temp_file: Option<TempFile>,
-    progress: Progress,
-    rate: RateMeter,
-    fin: Finishing,
 }
 
 impl AutoBinSend {
-    pub fn start(job: SendJob, ctx: Context) -> std::io::Result<(Self, Output)> {
+    pub fn start(job: SendJob, ctx: Context) -> std::io::Result<(Session<Self>, Output)> {
         Self::start_until(job, ctx, &AtomicBool::new(false))
     }
 
@@ -147,36 +131,38 @@ impl AutoBinSend {
         mut job: SendJob,
         ctx: Context,
         stop: &AtomicBool,
-    ) -> std::io::Result<(Self, Output)> {
+    ) -> std::io::Result<(Session<Self>, Output)> {
         let mut out = Output::default();
         let (mut stream, size, mtime) = job.open_source()?;
-        let mut me = Self {
+        let remote_terminal = ctx.remote_terminal;
+        let mut s = Session::new(
             ctx,
-            limits: Limits::default(),
-            wait_for_ok: true,
-            receiver_active: false,
-            file_len: size,
-            bytes_sent: 0,
-            stream: Box::new(std::io::Cursor::new(Vec::new())),
-            buffer: Vec::new(),
-            overlong: false,
-            sending: false,
-            text_after: job.text_after.clone(),
-            temp_file: job.take_temp(),
-            progress: Progress::default(),
-            rate: RateMeter::default(),
-            fin: Finishing::default(),
-        };
+            Self {
+                wait_for_ok: true,
+                receiver_active: false,
+                file_len: size,
+                bytes_sent: 0,
+                stream: Box::new(std::io::Cursor::new(Vec::new())),
+                buffer: Vec::new(),
+                overlong: false,
+                sending: false,
+                remote_terminal,
+                text_after: job.text_after.clone(),
+                temp_file: job.take_temp(),
+            },
+        );
         if size > i32::MAX as u64 {
-            me.fin.set(EndReason::Aborted);
-            me.terminate(&mut out);
-            return Ok((me, out));
+            s.step(&mut out, |_, c, _| c.end(EndReason::Aborted));
+            return Ok((s, out));
         }
         out.text(&expand_control_chars(&job.text_before), true);
-        me.progress.set_total(size);
-        me.progress.set(0, &mut out);
         let mut crc = 0u16;
+        s.step(&mut out, |_, c, o| {
+            c.progress.set_total(size);
+            c.progress.set(0, o);
+        });
         crate::send::checksum(stream.as_mut(), 4096, stop, |b| crc = crate::crc::crc16(b, crc))?;
+        let me = s.machine_mut();
         me.stream = stream;
         let date = mtime.map(crate::send::dos_date_time).unwrap_or(0);
         let hdr = build_header(size as u32, crc, date, &target_file_name(&job.target_name()));
@@ -184,59 +170,15 @@ impl AutoBinSend {
         out.push(Action::ShowSent(hdr));
         me.receiver_active = true;
         out.push(Action::Sound(Sound::Start));
-        Ok((me, out))
-    }
-
-    fn terminate(&mut self, out: &mut Output) {
-        let Some(why) = self.fin.take() else { return };
-        push_sound(why, out);
-        match why {
-            EndReason::Cancelled | EndReason::Aborted => {
-                // Also on an own abort: the receiver would otherwise wait for the rest.
-                if self.receiver_active {
-                    out.send(b"#ABORT#\r".to_vec());
-                }
-                if self.ctx.remote_terminal {
-                    out.text(
-                        format!(
-                            "\r{REMOTE_PROMPT}{}\r",
-                            tr!(i18n::autobin_send::AUTOBIN_SEND_CANCELED)
-                        )
-                        .as_bytes(),
-                        true,
-                    );
-                } else {
-                    out.prompt(format!("{}\r", tr!(i18n::autobin_send::AUTOBIN_SEND_CANCELED)));
-                }
-            }
-            EndReason::Finished => {
-                out.text(&expand_control_chars(&self.text_after), true);
-                if self.ctx.remote_terminal {
-                    out.text(
-                        format!("{REMOTE_PROMPT}{}\r", tr!(i18n::autobin_send::AUTOBIN_SEND_OK))
-                            .as_bytes(),
-                        true,
-                    );
-                }
-            }
-            EndReason::Disconnected => {}
-        }
-        out.push(Action::Baudrate(0));
-        // a temporary part file is deleted with its guard
-        drop(self.temp_file.take());
-        out.end = Some(End { reason: why, leftover: Vec::new() });
+        Ok((s, out))
     }
 }
 
-impl Transfer for AutoBinSend {
-    fn receive(&mut self, packet: &[u8], _now: Instant) -> Output {
-        let mut out = Output::default();
-        if self.fin.done() {
-            return out;
-        }
+impl Machine for AutoBinSend {
+    fn receive(&mut self, core: &mut Core, packet: &[u8], _now: Instant, out: &mut Output) {
         // line by line; all of it is shown.
         let mut rest = packet;
-        while !rest.is_empty() && !self.fin.is_set() {
+        while !rest.is_empty() && !core.ending() {
             let n = rest.iter().position(|&b| b == b'\r').map_or(rest.len(), |p| p + 1);
             let chunk = &rest[..n];
             rest = &rest[n..];
@@ -250,7 +192,7 @@ impl Transfer for AutoBinSend {
                 if self.wait_for_ok {
                     if s.starts_with(b"#NO#") || s.starts_with(b"#ABORT#") {
                         self.receiver_active = false;
-                        self.fin.set(EndReason::Aborted);
+                        core.end(EndReason::Aborted);
                         break;
                     } else if s.starts_with(b"#OK#") {
                         self.wait_for_ok = false;
@@ -258,31 +200,26 @@ impl Transfer for AutoBinSend {
                     }
                 } else if s.starts_with(b"#ABORT#") {
                     self.receiver_active = false;
-                    self.fin.set(EndReason::Aborted);
+                    core.end(EndReason::Aborted);
                     break;
                 }
             }
             // Text without line end is shown but not collected: no control line is that long.
-            if self.buffer.len() > self.limits.line {
+            if self.buffer.len() > core.limits.line {
                 self.buffer.clear();
                 self.overlong = true;
             }
         }
-        self.terminate(&mut out);
-        out
     }
 
-    fn send_ready(&mut self, now: Instant) -> Output {
-        let mut out = Output::default();
-        if self.fin.is_set() || !self.sending {
-            self.terminate(&mut out);
-            return out;
+    fn send_ready(&mut self, core: &mut Core, now: Instant, out: &mut Output) {
+        if core.ending() || !self.sending {
+            return;
         }
         if self.bytes_sent >= self.file_len {
             // Only now, with the last packets gone: until then an #ABORT# still counts.
-            self.fin.set(EndReason::Finished);
-            self.terminate(&mut out);
-            return out;
+            core.end(EndReason::Finished);
+            return;
         }
         let mut n = 0;
         for _ in 0..5 {
@@ -292,30 +229,28 @@ impl Transfer for AutoBinSend {
                 break;
             }
             let mut s = vec![0u8; want];
-            n = crate::didadit::read_full(&mut self.stream, &mut s).unwrap_or(0);
+            n = read_full(&mut self.stream, &mut s).unwrap_or(0);
             if n == 0 {
                 break;
             }
             s.truncate(n);
             self.bytes_sent += n as u64;
-            self.rate.transfer(n, now);
-            self.progress.set(self.bytes_sent, &mut out);
+            core.rate.transfer(n, now);
+            core.progress.set(self.bytes_sent, out);
             out.send(s);
         }
         if self.bytes_sent < self.file_len && n == 0 {
             // Read error or file shortened: not "ok", and the receiver must not wait.
-            self.fin.set(EndReason::Aborted);
-            self.terminate(&mut out);
+            core.end(EndReason::Aborted);
         }
-        out
     }
 
     fn wants_send_ready(&self) -> bool {
-        self.sending && !self.fin.done()
+        self.sending
     }
 
-    fn user_text(&mut self, text: &[u8]) -> Option<Output> {
-        if !self.ctx.remote_terminal || self.fin.done() {
+    fn user_text(&mut self, _core: &mut Core, text: &[u8]) -> Option<Output> {
+        if !self.remote_terminal {
             return None;
         }
         // Each packet starts with 'SP\-' and ends with CR, at most PACK_LEN bytes together.
@@ -340,40 +275,28 @@ impl Transfer for AutoBinSend {
         Some(out)
     }
 
-    fn set_frack(&mut self, frack: u32) {
-        self.ctx.frack = frack;
-    }
-
-    fn set_limits(&mut self, limits: Limits) {
-        self.limits = limits;
-    }
-
-    fn poll(&mut self, now: Instant) -> Output {
-        let mut out = Output::default();
-        self.rate.poll(now, self.ctx.frack, &mut out);
-        out
-    }
-
-    fn cancel(&mut self) -> Output {
-        let mut out = Output::default();
-        self.fin.set(EndReason::Cancelled);
-        self.terminate(&mut out);
-        out
-    }
-
-    fn disconnected(&mut self) -> Output {
-        let mut out = Output::default();
-        self.fin.set(EndReason::Disconnected);
-        self.terminate(&mut out);
-        out
-    }
-
-    fn is_done(&self) -> bool {
-        self.fin.done()
-    }
-
-    fn progress(&self) -> (u64, u64) {
-        (self.progress.done, self.progress.total)
+    fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
+        push_sound(why, out);
+        match why {
+            EndReason::Cancelled | EndReason::Aborted => {
+                // Also on an own abort: the receiver would otherwise wait for the rest.
+                if self.receiver_active {
+                    out.send(b"#ABORT#\r".to_vec());
+                }
+                out.tell_or_prompt(core.ctx.remote_terminal, Notice::AutoBinSendCancelled, true);
+            }
+            EndReason::Finished => {
+                out.text(&expand_control_chars(&self.text_after), true);
+                if core.ctx.remote_terminal {
+                    out.tell(Notice::AutoBinSendOk, false);
+                }
+            }
+            EndReason::Disconnected => {}
+        }
+        out.push(Action::Baudrate(0));
+        // a temporary part file is deleted with its guard
+        drop(self.temp_file.take());
+        Finish::Ended(Vec::new())
     }
 }
 
@@ -381,9 +304,7 @@ impl Transfer for AutoBinSend {
 // Receiver
 
 /// Receiving a file with AutoBIN.
-pub struct AutoBinReceive {
-    ctx: Context,
-    limits: Limits,
+pub struct AutoBinReceive<S: Storage = DiskStorage> {
     header: Header,
     abort: bool,
     /// The sender got #OK# and has not aborted itself.
@@ -394,18 +315,25 @@ pub struct AutoBinReceive {
     /// one the reception gives up. The header alone starts it, and a line `#BIN#...` in a
     /// text would otherwise hold the connection until the announced length has arrived.
     last_data: Option<Instant>,
-    file: Option<File>,
-    file_path: PathBuf,
+    storage: S,
+    file: Option<S::Partial>,
     target_name: Vec<u8>,
-    progress: Progress,
-    rate: RateMeter,
-    fin: Finishing,
+    /// What came after the last byte of the file, for the text stream.
+    leftover: Vec<u8>,
 }
 
 impl AutoBinReceive {
     /// Starts reception after a `#BIN#` header line: answers `#OK#`, or `#NO#` if the header
     /// is invalid or the file cannot be created.
-    pub fn start(header_line: &[u8], ctx: Context) -> (Self, Output) {
+    pub fn start(header_line: &[u8], ctx: Context) -> (Session<Self>, Output) {
+        let storage = DiskStorage::new(&ctx);
+        Self::start_in(header_line, ctx, storage)
+    }
+}
+
+impl<S: Storage> AutoBinReceive<S> {
+    /// [`AutoBinReceive::start`], the file in `storage`.
+    pub fn start_in(header_line: &[u8], ctx: Context, storage: S) -> (Session<Self>, Output) {
         let mut out = Output::default();
         let header = parse_header(header_line);
         let target_name = if header.file_name.is_empty() {
@@ -416,47 +344,42 @@ impl AutoBinReceive {
         let mut me = Self {
             remaining: i64::from(header.length),
             header,
-            ctx,
-            limits: Limits::default(),
             abort: false,
             sender_active: false,
             my_crc: 0,
             last_data: None,
+            storage,
             file: None,
-            file_path: PathBuf::new(),
             target_name,
-            progress: Progress::default(),
-            rate: RateMeter::default(),
-            fin: Finishing::default(),
+            leftover: Vec::new(),
         };
         if me.header.length >= 0 {
-            match crate::postprocess::create_incomplete_file(&me.ctx.incomplete_dir) {
-                Ok((p, f)) => {
-                    me.file_path = p;
-                    me.file = Some(f);
-                }
+            match me.storage.create() {
+                Ok(p) => me.file = Some(p),
                 Err(_) => me.abort = true,
             }
         } else {
             me.abort = true;
         }
-        if me.abort {
-            out.push(Action::Sound(Sound::Error));
-            out.text(b"#NO#\r", true);
-            me.fin.set(EndReason::Aborted);
-        } else {
-            out.push(Action::Sound(Sound::Start));
-            out.text(b"#OK#\r", true);
-            me.sender_active = true;
-            me.progress.set_total(me.header.length as u64);
-            me.progress.set(0, &mut out);
-            // #BIN#0: no data packet follows.
-            if me.header.length == 0 {
-                me.fin.set(EndReason::Finished);
+        let mut s = Session::new(ctx, me);
+        s.step(&mut out, |me, c, o| {
+            if me.abort {
+                o.push(Action::Sound(Sound::Error));
+                o.text(b"#NO#\r", true);
+                c.end(EndReason::Aborted);
+            } else {
+                o.push(Action::Sound(Sound::Start));
+                o.text(b"#OK#\r", true);
+                me.sender_active = true;
+                c.progress.set_total(me.header.length as u64);
+                c.progress.set(0, o);
+                // #BIN#0: no data packet follows.
+                if me.header.length == 0 {
+                    c.end(EndReason::Finished);
+                }
             }
-        }
-        me.terminate(&mut out, Vec::new());
-        (me, out)
+        });
+        (s, out)
     }
 
     pub fn header(&self) -> &Header {
@@ -468,81 +391,19 @@ impl AutoBinReceive {
     pub fn started(&mut self, now: Instant) {
         self.last_data = Some(now);
     }
-
-    fn terminate(&mut self, out: &mut Output, leftover: Vec<u8>) {
-        let Some(why) = self.fin.take() else { return };
-        push_sound(why, out);
-        match why {
-            EndReason::Cancelled | EndReason::Aborted => {
-                // Otherwise the sender sends the rest, which would arrive as text.
-                if self.sender_active {
-                    out.send(b"#ABORT#\r".to_vec());
-                }
-            }
-            EndReason::Finished => {
-                let s = match self.header.crc {
-                    Some(c) if c == self.my_crc => tr!(i18n::autobin_receive::AUTOBIN_OK),
-                    Some(_) => {
-                        self.abort = true;
-                        tr!(i18n::autobin_receive::AUTOBIN_CRC_ERR)
-                    }
-                    None => tr!(i18n::autobin_receive::AUTOBIN_OK_WITHOUT_CRC),
-                };
-                if self.ctx.remote_terminal {
-                    out.text(format!("{REMOTE_PROMPT}{s}\r").as_bytes(), true);
-                } else if self.abort {
-                    out.prompt(format!("{s}\r"));
-                }
-                if !self.abort {
-                    if let Some(f) = self.file.take() {
-                        // the date of the header after the last write, which would change it
-                        if let Some(t) = self.header.date.and_then(crate::send::dos_to_system_time)
-                        {
-                            let _ = f.set_modified(t);
-                        }
-                        let _ = f.sync_all();
-                    }
-                    postprocess::execute(&self.file_path, &self.target_name, &self.ctx, out);
-                }
-            }
-            EndReason::Disconnected => {}
-        }
-        if matches!(why, EndReason::Cancelled | EndReason::Aborted) {
-            if self.ctx.remote_terminal {
-                out.text(
-                    format!("\r{REMOTE_PROMPT}{}\r", tr!(i18n::autobin_receive::AUTOBIN_CANCELED))
-                        .as_bytes(),
-                    true,
-                );
-            } else {
-                out.prompt(format!("{}\r", tr!(i18n::autobin_receive::AUTOBIN_CANCELED)));
-            }
-        }
-        out.push(Action::Baudrate(0));
-        self.file = None;
-        if (why != EndReason::Finished || self.abort) && !self.file_path.as_os_str().is_empty() {
-            crate::common::recycle(&self.file_path);
-        }
-        out.end = Some(End { reason: why, leftover });
-    }
 }
 
-impl Transfer for AutoBinReceive {
+impl<S: Storage> Machine for AutoBinReceive<S> {
     fn file_name(&self) -> Vec<u8> {
         self.target_name.clone()
     }
 
-    fn receive(&mut self, packet: &[u8], now: Instant) -> Output {
-        let mut out = Output::default();
-        if self.fin.done() {
-            out.end = None;
-            return out;
-        }
+    fn receive(&mut self, core: &mut Core, packet: &[u8], now: Instant, out: &mut Output) {
         self.last_data = Some(now);
+        self.leftover.clear();
         // Control packets are recognised as whole packets, before cutting to the rest length.
         let control =
             packet.last() == Some(&b'\r') && (packet == b"#ABORT#\r" || packet.starts_with(SP_ID));
-        let mut leftover = Vec::new();
         if control {
             if packet == b"#ABORT#\r" {
                 self.abort = true;
@@ -553,88 +414,82 @@ impl Transfer for AutoBinReceive {
         } else if !packet.is_empty() {
             let n = (self.remaining.max(0) as usize).min(packet.len());
             let data = &packet[..n];
-            leftover = packet[n..].to_vec();
+            self.leftover = packet[n..].to_vec();
             if n >= 1 {
                 self.my_crc = crate::crc::crc16(data, self.my_crc);
                 // A write error aborts: the CRC runs over the received bytes.
-                let ok = self.file.as_mut().is_some_and(|f| f.write_all(data).is_ok());
+                let ok = self.file.as_mut().is_some_and(|f| f.append(data).is_ok());
                 if !ok {
                     self.abort = true;
                 } else {
-                    self.rate.transfer(n, now);
+                    core.rate.transfer(n, now);
                     self.remaining -= n as i64;
-                    self.progress
-                        .set((i64::from(self.header.length) - self.remaining) as u64, &mut out);
+                    let done = (i64::from(self.header.length) - self.remaining) as u64;
+                    core.progress.set(done, out);
                 }
             }
         }
         if self.abort {
-            self.fin.set(EndReason::Aborted);
+            core.end(EndReason::Aborted);
         } else if self.remaining <= 0 {
-            self.fin.set(EndReason::Finished);
+            core.end(EndReason::Finished);
         }
-        self.terminate(&mut out, leftover);
-        out
     }
 
-    fn send_ready(&mut self, _now: Instant) -> Output {
-        Output::default()
-    }
-
-    fn wants_send_ready(&self) -> bool {
-        false
-    }
-
-    fn user_text(&mut self, text: &[u8]) -> Option<Output> {
-        if self.fin.done() {
-            return None;
-        }
+    fn user_text(&mut self, _core: &mut Core, text: &[u8]) -> Option<Output> {
         let mut out = Output::default();
         out.send(text.to_vec());
         Some(out)
     }
 
-    fn set_frack(&mut self, frack: u32) {
-        self.ctx.frack = frack;
-    }
-
-    fn set_limits(&mut self, limits: Limits) {
-        self.limits = limits;
-    }
-
-    fn poll(&mut self, now: Instant) -> Output {
-        let mut out = Output::default();
-        self.rate.poll(now, self.ctx.frack, &mut out);
-        if !self.fin.done() {
-            let last = *self.last_data.get_or_insert(now);
-            if now.saturating_duration_since(last) >= self.limits.idle {
-                self.fin.set(EndReason::Aborted);
-                self.terminate(&mut out, Vec::new());
-            }
+    fn poll(&mut self, core: &mut Core, now: Instant, _out: &mut Output) {
+        let last = *self.last_data.get_or_insert(now);
+        if now.saturating_duration_since(last) >= core.limits.idle {
+            core.end(EndReason::Aborted);
         }
-        out
     }
 
-    fn cancel(&mut self) -> Output {
-        let mut out = Output::default();
-        self.fin.set(EndReason::Cancelled);
-        self.terminate(&mut out, Vec::new());
-        out
-    }
-
-    fn disconnected(&mut self) -> Output {
-        let mut out = Output::default();
-        self.fin.set(EndReason::Disconnected);
-        self.terminate(&mut out, Vec::new());
-        out
-    }
-
-    fn is_done(&self) -> bool {
-        self.fin.done()
-    }
-
-    fn progress(&self) -> (u64, u64) {
-        (self.progress.done, self.progress.total)
+    fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
+        let leftover = std::mem::take(&mut self.leftover);
+        push_sound(why, out);
+        match why {
+            EndReason::Cancelled | EndReason::Aborted => {
+                // Otherwise the sender sends the rest, which would arrive as text.
+                if self.sender_active {
+                    out.send(b"#ABORT#\r".to_vec());
+                }
+                out.tell_or_prompt(core.ctx.remote_terminal, Notice::AutoBinReceiveCancelled, true);
+            }
+            EndReason::Finished => {
+                let n = match self.header.crc {
+                    Some(c) if c == self.my_crc => Notice::AutoBinReceiveOk,
+                    Some(_) => {
+                        self.abort = true;
+                        Notice::AutoBinCrcError
+                    }
+                    None => Notice::AutoBinReceiveOkWithoutCrc,
+                };
+                if core.ctx.remote_terminal {
+                    out.tell(n, false);
+                } else if self.abort {
+                    out.prompt(n);
+                }
+                if !self.abort
+                    && let Some(p) = self.file.take()
+                {
+                    // the date of the header, set after the last write, which would change it
+                    let mtime = self.header.date.and_then(crate::send::dos_to_system_time);
+                    let work = self.storage.commit(p, &self.target_name, mtime);
+                    return Finish::Storing(work, leftover);
+                }
+            }
+            EndReason::Disconnected => {}
+        }
+        out.push(Action::Baudrate(0));
+        if let Some(p) = self.file.take() {
+            self.storage.discard(p);
+        }
+        Finish::Ended(leftover)
     }
 }
 
@@ -692,7 +547,8 @@ mod tests {
         for _ in 0..1000 {
             let out = t.receive(&[b'x'; 200], now);
             assert!(out.end.is_none());
-            assert!(t.buffer.len() <= Limits::default().line, "{}", t.buffer.len());
+            let n = t.machine().buffer.len();
+            assert!(n <= Limits::default().line, "{n}");
         }
         // the end of the long line is no control line, the next line is one
         assert!(t.receive(b"#ABORT#\r", now).end.is_none());

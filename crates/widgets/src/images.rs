@@ -1,10 +1,10 @@
 //! Image lists and pictures the program loads at run time.
 //!
-//! The program registers the lists by name ([`set_list`]) and controls look them up by the
-//! name in their `images` field, so the forms show images only when the program has registered
-//! them (not in `--render`). The registry belongs to the thread that paints the forms.
+//! The program registers the lists by name in the [`Assets`] of its fonts
+//! ([`crate::Fonts::update_assets`]) and controls look them up by the name in their `images`
+//! field, so the forms show images only when the program has registered them (not in
+//! `--render`).
 
-use std::cell::RefCell;
 use std::sync::Arc;
 
 use crate::bitmap::{Bitmap, Rect};
@@ -60,53 +60,52 @@ impl ImageList {
     }
 }
 
-thread_local! {
-    static LISTS: RefCell<Vec<(String, Arc<ImageList>)>> = const { RefCell::new(Vec::new()) };
+/// The image lists and button pictures the program has registered, by name (names compare
+/// without case). The Delphi forms held them as components; here the program puts them in.
+#[derive(Debug, Clone, Default)]
+pub struct Assets {
+    lists: Vec<(String, Arc<ImageList>)>,
+    glyphs: Vec<(String, Arc<Glyph>)>,
 }
 
-/// Registers the image list component `name` (`None`: removes it). Names compare without case.
-pub fn set_list(name: &str, list: Option<ImageList>) {
-    LISTS.with(|l| {
-        let mut l = l.borrow_mut();
-        l.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
-        if let Some(list) = list {
-            l.push((name.to_string(), Arc::new(list)));
-        }
-    });
+/// Puts `value` under `name` into `entries`, or removes the entry (`None`).
+fn put<T>(entries: &mut Vec<(String, Arc<T>)>, name: &str, value: Option<T>) {
+    entries.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
+    if let Some(v) = value {
+        entries.push((name.to_string(), Arc::new(v)));
+    }
 }
 
-/// The registered image list `name` (as a control's `images` names it).
-pub fn list(name: &str) -> Option<Arc<ImageList>> {
-    LISTS.with(|l| {
-        l.borrow().iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, list)| list.clone())
-    })
+/// The entry `name` of `entries`.
+fn get<T>(entries: &[(String, Arc<T>)], name: &str) -> Option<Arc<T>> {
+    entries.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone())
 }
 
-/// The image list `name`, if there is a name and it is registered.
-pub fn images_of(name: Option<&str>) -> Option<Arc<ImageList>> {
-    name.and_then(list)
-}
+impl Assets {
+    /// Registers the image list component `name` (`None`: removes it).
+    pub fn set_list(&mut self, name: &str, list: Option<ImageList>) {
+        put(&mut self.lists, name, list);
+    }
 
-thread_local! {
-    static GLYPHS: RefCell<Vec<(String, Arc<Glyph>)>> = const { RefCell::new(Vec::new()) };
-}
+    /// The registered image list `name` (as a control's `images` names it).
+    pub fn list(&self, name: &str) -> Option<Arc<ImageList>> {
+        get(&self.lists, name)
+    }
 
-/// Registers the picture `name` of buttons (`None`: removes it). Names compare without case.
-pub fn set_glyph(name: &str, glyph: Option<Glyph>) {
-    GLYPHS.with(|l| {
-        let mut l = l.borrow_mut();
-        l.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
-        if let Some(g) = glyph {
-            l.push((name.to_string(), Arc::new(g)));
-        }
-    });
-}
+    /// The image list `name`, if there is a name and it is registered.
+    pub fn images_of(&self, name: Option<&str>) -> Option<Arc<ImageList>> {
+        name.and_then(|n| self.list(n))
+    }
 
-/// The registered button picture `name`.
-pub fn glyph(name: &str) -> Option<Arc<Glyph>> {
-    GLYPHS.with(|l| {
-        l.borrow().iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, g)| g.clone())
-    })
+    /// Registers the picture `name` of buttons (`None`: removes it).
+    pub fn set_glyph(&mut self, name: &str, glyph: Option<Glyph>) {
+        put(&mut self.glyphs, name, glyph);
+    }
+
+    /// The registered button picture `name`.
+    pub fn glyph(&self, name: &str) -> Option<Arc<Glyph>> {
+        get(&self.glyphs, name)
+    }
 }
 
 /// An image control: `stretch` fills `r` (nearest pixel), `center` centres the picture, else
@@ -180,9 +179,15 @@ pub(crate) mod tests {
     #[test]
     fn registry_by_name() {
         let data = bmp24(4, 1, |_, _| Rgb::new(1, 2, 3));
-        set_list("Test_Images", ImageList::from_bmp(&data, 4, MASK_COLOR));
-        assert_eq!(images_of(Some("test_images")).unwrap().count(), 1);
-        set_list("TEST_IMAGES", None);
-        assert!(images_of(Some("test_images")).is_none());
+        let mut assets = Assets::default();
+        assets.set_list("Test_Images", ImageList::from_bmp(&data, 4, MASK_COLOR));
+        assert_eq!(assets.images_of(Some("test_images")).unwrap().count(), 1);
+        assert!(assets.images_of(None).is_none());
+        assets.set_list("TEST_IMAGES", None);
+        assert!(assets.images_of(Some("test_images")).is_none());
+        assets.set_glyph("Ok", Glyph::from_bmp(&data));
+        assert_eq!(assets.glyph("OK").unwrap().width, 4);
+        assets.set_glyph("ok", None);
+        assert!(assets.glyph("Ok").is_none());
     }
 }

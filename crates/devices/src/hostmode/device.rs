@@ -1,16 +1,13 @@
 //! A hostmode TNC on a serial port: settings and the device thread.
 
 use std::io::{ErrorKind, Read, Write};
-use std::sync::Arc;
-use std::sync::mpsc::{self, Sender};
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use super::host::{Host, Port, StopFlags, Timeouts};
-use super::{HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice, Reason, Startup};
-use crate::shutdown::CloseLimits;
+use super::host::{Host, Port, Timeouts};
+use super::{LinkCommand, LinkDevice, LinkEvent, LinkSink, Reason, Startup};
+use crate::shutdown::{CloseLimits, Handle};
 use crate::tnc::{Link, Rts, com_number, open_serial, write_all};
-use crate::{DeviceEvent, DeviceStatus, OpenError, StreamError};
+use crate::{Detail, DeviceEvent, DeviceStatus, OpenError, StreamError};
 
 pub const DEFAULT_BAUDRATE: u32 = 38400;
 /// Offered in the settings dialog.
@@ -62,7 +59,7 @@ impl HostmodeParams {
     }
 
     /// The device has to be opened again for `new`; otherwise changed init commands go to the
-    /// running device ([`HostmodeCommand::InitCommands`]).
+    /// running device ([`LinkCommand::InitCommands`]).
     pub fn needs_restart(&self, new: &HostmodeParams) -> bool {
         self.port != new.port || self.baudrate != new.baudrate
     }
@@ -153,17 +150,12 @@ const PURGE_BYTES: usize = 64 * 1024;
 const PURGE_TIME: Duration = Duration::from_millis(500);
 
 /// A running hostmode device.
-pub struct HostmodeDevice {
-    tx: Sender<HostmodeCommand>,
-    flags: Arc<StopFlags>,
-    thread: Option<JoinHandle<()>>,
-    limits: CloseLimits,
-}
+pub struct HostmodeDevice(Handle<LinkCommand>);
 
 impl HostmodeDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened`, [`HostmodeEvent::Info`] and `Ready`, or `Error`.
-    pub fn open(params: HostmodeParams, startup: Startup, sink: HostmodeSink) -> Self {
+    /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`.
+    pub fn open(params: HostmodeParams, startup: Startup, sink: LinkSink) -> Self {
         let open = {
             let (port, baudrate) = (params.port.clone(), params.baudrate);
             move || {
@@ -182,7 +174,7 @@ impl HostmodeDevice {
         params: HostmodeParams,
         port: impl Port + 'static,
         startup: Startup,
-        sink: HostmodeSink,
+        sink: LinkSink,
         timeouts: Timeouts,
     ) -> Self {
         Self::spawn(params, startup, sink, timeouts, move || Ok(port))
@@ -191,74 +183,61 @@ impl HostmodeDevice {
     fn spawn<P: Port + 'static>(
         params: HostmodeParams,
         startup: Startup,
-        sink: HostmodeSink,
+        sink: LinkSink,
         timeouts: Timeouts,
         open: impl FnOnce() -> Result<P, OpenError> + Send + 'static,
     ) -> Self {
-        let (tx, rx) = mpsc::channel();
-        let flags = Arc::new(StopFlags::default());
-        let thread_flags = Arc::clone(&flags);
-        let thread = thread::Builder::new()
-            .name(format!("hostmode-{}", params.port))
-            .spawn(move || {
-                sink.status(DeviceStatus::Init, i18n::tr!(i18n::hostmode::OPENING_PORT));
-                match open() {
-                    Ok(port) => {
-                        let host =
-                            Host::new(port, params, startup, sink, rx, thread_flags, timeouts);
-                        let sink = host.run();
-                        sink.device(DeviceEvent::Closed);
-                    }
-                    Err(e) => {
-                        // the status line names the step that failed; why goes to the debug
-                        // log
-                        sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
-                        sink.status(DeviceStatus::Error, i18n::tr!(i18n::hostmode::OPENING_PORT));
-                        // links restored before the start would stay in their channels
-                        for r in startup.restored {
-                            sink.send(HostmodeEvent::Disconnected {
-                                handle: r.handle,
-                                reason: Reason::Normal,
-                                path: None,
-                            });
-                        }
-                        sink.device(DeviceEvent::Closed);
-                    }
+        let name = format!("hostmode-{}", params.port);
+        HostmodeDevice(Handle::spawn(name, move |rx, flags| {
+            sink.status(DeviceStatus::Init, Detail::OpeningPort);
+            match open() {
+                Ok(port) => {
+                    let host = Host::new(port, params, startup, sink, rx, flags, timeouts);
+                    let sink = host.run();
+                    sink.device(DeviceEvent::Closed);
                 }
-            })
-            .expect("spawn hostmode thread");
-        HostmodeDevice { tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+                Err(e) => {
+                    // the status line names the step that failed; why goes to the debug
+                    // log
+                    sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
+                    sink.status(DeviceStatus::Error, Detail::OpeningPort);
+                    // links restored before the start would stay in their channels
+                    for r in startup.restored {
+                        sink.send(LinkEvent::Disconnected {
+                            handle: r.handle,
+                            reason: Reason::Normal,
+                            path: None,
+                        });
+                    }
+                    sink.device(DeviceEvent::Closed);
+                }
+            }
+        }))
     }
 
     /// How long [`LinkDevice::close`] waits for the device thread.
     pub fn set_close_limits(&mut self, limits: CloseLimits) {
-        self.limits = limits;
+        self.0.set_close_limits(limits);
     }
 }
 
 impl LinkDevice for HostmodeDevice {
-    fn command(&self, command: HostmodeCommand) -> bool {
-        self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.tx.send(command).is_ok()
+    fn command(&self, command: LinkCommand) -> bool {
+        self.0.send(command)
     }
 
     /// A thread that does not end in time is left running; it skips the rest of its teardown
     /// and closes the port when it gets to it.
     fn close(&mut self, keep_links: bool) {
-        if let Some(t) = self.thread.take() {
-            self.flags.stop_and_join(t, keep_links, self.limits);
-        }
-    }
-}
-
-impl Drop for HostmodeDevice {
-    fn drop(&mut self) {
-        self.close(false);
+        self.0.close(keep_links);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
 
     use super::*;
 
@@ -330,22 +309,19 @@ mod tests {
         let mut d = HostmodeDevice::open(
             params,
             Startup::default(),
-            HostmodeSink::new(move |e| tx.send(e).is_ok()),
+            LinkSink::new(move |e| tx.send(e).is_ok()),
         );
         let mut debug = Vec::new();
         let error = loop {
             match rx.recv_timeout(Duration::from_secs(5)).expect("event") {
-                HostmodeEvent::Device(DeviceEvent::Debug(t)) => debug.push(t),
-                HostmodeEvent::Device(DeviceEvent::Status {
-                    status: DeviceStatus::Error,
-                    text,
-                }) => {
-                    break text;
+                LinkEvent::Device(DeviceEvent::Debug(t)) => debug.push(t),
+                LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+                    break detail;
                 }
                 _ => {}
             }
         };
-        assert_eq!(error, i18n::tr!(i18n::hostmode::OPENING_PORT));
+        assert_eq!(error, Detail::OpeningPort);
         // the cause is in the debug log
         assert!(debug.iter().any(|t| t.contains("paxon-nt-no-such-port")), "{debug:?}");
         d.close(false);
@@ -359,7 +335,7 @@ mod tests {
             HostmodeParams { port: "COM9".into(), ..Default::default() },
             Stuck(Arc::clone(&release)),
             Startup::default(),
-            HostmodeSink::new(move |e| tx.send(e).is_ok()),
+            LinkSink::new(move |e| tx.send(e).is_ok()),
             Timeouts::default(),
         );
         d.set_close_limits(CloseLimits {
@@ -370,13 +346,13 @@ mod tests {
         d.close(false);
         let waited = begun.elapsed();
         assert!(waited >= Duration::from_millis(200) && waited < Duration::from_secs(2));
-        assert!(!d.command(HostmodeCommand::Monitor(0)));
+        assert!(!d.command(LinkCommand::Monitor(0)));
 
         // the thread ends by itself once the port gives up
         release.store(true, Ordering::SeqCst);
         loop {
             let e = rx.recv_timeout(Duration::from_secs(5)).expect("the thread ends");
-            if e == HostmodeEvent::Device(DeviceEvent::Closed) {
+            if e == LinkEvent::Device(DeviceEvent::Closed) {
                 break;
             }
         }

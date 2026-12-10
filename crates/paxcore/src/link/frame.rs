@@ -1,0 +1,309 @@
+//! The link layer of a frame port: the AX.25 engine of the core and the transport that carries
+//! its frames.
+
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use ax25::{Engine, EventKind, Reason, State, format_frmr};
+
+use super::{
+    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
+    Time, all_busy_text, own_calls,
+};
+use crate::api::{ConnectError, DisconnectReason, LinkStatus, Settings, monitor};
+use crate::port::{Port, PortInfo};
+
+/// Received frames a connection may have waiting before the link reports busy.
+const RX_LIMIT: i64 = 32;
+
+pub(crate) struct FrameLayer {
+    /// None while the worker opens it, and after it has been given to the worker to close.
+    pub transport: Option<Box<dyn Port>>,
+    pub engine: Engine,
+    service_at: Option<Instant>,
+}
+
+/// The link state as bits of [`LinkStatus::state`].
+fn map_state(s: State) -> u8 {
+    use State::*;
+    let mut r = match s {
+        FrameReject => 3,
+        RejSent | RejSentDeviceBusy | RejSentRemoteBusy | RejSentBothBusy => 6,
+        WaitAck | WaitAckDeviceBusy | WaitAckRemoteBusy | WaitAckBothBusy => 7,
+        _ => 0,
+    };
+    if matches!(
+        s,
+        DeviceBusy
+            | BothBusy
+            | WaitAckDeviceBusy
+            | WaitAckBothBusy
+            | RejSentDeviceBusy
+            | RejSentBothBusy
+    ) {
+        r |= 0x08;
+    }
+    if matches!(
+        s,
+        RemoteBusy
+            | BothBusy
+            | WaitAckRemoteBusy
+            | WaitAckBothBusy
+            | RejSentRemoteBusy
+            | RejSentBothBusy
+    ) {
+        r |= 0x10;
+    }
+    r
+}
+
+fn reason(r: Reason) -> DisconnectReason {
+    match r {
+        Reason::Normal => DisconnectReason::Normal,
+        Reason::Busy => DisconnectReason::Busy,
+        Reason::LinkFailure => DisconnectReason::LinkFailure,
+    }
+}
+
+impl FrameLayer {
+    /// An engine for the port, its transport still to be opened.
+    pub fn new(params: ax25::Params, settings: &Settings) -> FrameLayer {
+        let mut engine = Engine::new();
+        engine.set_params(params);
+        engine.set_own_calls(&own_calls(&settings.my_calls));
+        engine.set_monitoring(settings.monitor & monitor::ENABLED != 0);
+        FrameLayer { transport: None, engine, service_at: None }
+    }
+
+    /// The transport has been opened.
+    pub fn opened(&mut self, transport: Box<dyn Port>, now: Time) {
+        self.transport = Some(transport);
+        // the first tick only sets the start
+        self.engine.tick(now.ms);
+    }
+
+    /// A frame from the transport.
+    pub fn input(&mut self, frame: &[u8], now: Time) {
+        if !frame.is_empty() {
+            self.engine.tick(now.ms);
+            self.engine.input(frame);
+        }
+    }
+
+    /// The events of the engine as events of the layer.
+    fn take_events(&mut self, out: &mut Vec<LayerEvent>) {
+        for e in self.engine.take_events() {
+            let link = e.handle;
+            out.push(match e.kind {
+                EventKind::Monitor { frame, sent } => {
+                    LayerEvent::Monitor(Monitored::Frame { frame, sent })
+                }
+                EventKind::Data(data) => LayerEvent::Data { link, data },
+                EventKind::Incoming => LayerEvent::Incoming {
+                    link,
+                    my_call: e.my_call,
+                    path: e.path,
+                    connect_text: true,
+                    reset: false,
+                },
+                EventKind::Connected => LayerEvent::Connected { link },
+                EventKind::Disconnected(r) => {
+                    LayerEvent::Disconnected { link, reason: reason(r), path: None }
+                }
+                EventKind::LinkReset { .. } => LayerEvent::Incoming {
+                    link,
+                    my_call: e.my_call,
+                    path: e.path,
+                    connect_text: true,
+                    reset: true,
+                },
+                EventKind::FrameReject { frmr, .. } => {
+                    LayerEvent::FrameReject { link, text: format_frmr(&frmr) }
+                }
+                EventKind::ConnectRequest => continue,
+            });
+        }
+    }
+
+    /// The frames of the engine out to the transport (dropped with `send` false).
+    fn send_outbox(&mut self, send: bool) {
+        let out = self.engine.take_outbox();
+        if send && let Some(t) = &mut self.transport {
+            for f in out {
+                t.send(&f);
+            }
+        }
+    }
+
+    /// Closes the transport in a job (a device may take seconds to end).
+    pub fn close_job(transport: Box<dyn Port>) -> crate::worker::Job {
+        Box::new(move || {
+            let mut transport = transport;
+            transport.close();
+        })
+    }
+}
+
+impl LinkLayer for FrameLayer {
+    fn apply_settings(&mut self, _old: &Settings, new: &Settings) {
+        self.engine.set_own_calls(&own_calls(&new.my_calls));
+        self.engine.set_monitoring(new.monitor & monitor::ENABLED != 0);
+    }
+
+    fn connect(
+        &mut self,
+        _radio: Option<i32>,
+        my_calls: Vec<String>,
+        path: &str,
+        _now: Time,
+    ) -> Result<Connecting, ConnectError> {
+        for me in my_calls {
+            match self.engine.connect(&me, path) {
+                Ok(link) => return Ok(Connecting::Link { link, my_call: me }),
+                Err(ax25::ConnectError::Exists) => continue,
+                Err(ax25::ConnectError::BadCall) => return Err(ConnectError::Unknown),
+            }
+        }
+        Err(ConnectError::NoSsid)
+    }
+
+    fn accept(&mut self, link: u32, reset: bool) {
+        if !reset {
+            self.engine.accept(link);
+        }
+    }
+
+    fn refuse(&mut self, link: u32, how: Refusal, reset: bool) {
+        let e = &mut self.engine;
+        match how {
+            Refusal::NoChannel => {
+                if !reset {
+                    e.accept(link);
+                }
+                e.send_data(link, &all_busy_text());
+                e.disconnect(link, false);
+            }
+            Refusal::Ignore | Refusal::Busy if reset => e.disconnect(link, true),
+            Refusal::Ignore => e.refuse(link, false),
+            Refusal::Busy => e.refuse(link, true),
+        }
+    }
+
+    fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool {
+        match level {
+            DiscLevel::End => self.engine.disconnect(link, false),
+            DiscLevel::Cancel => self.engine.disconnect(link, true),
+            DiscLevel::Kill => self.engine.kill(link),
+        }
+        true
+    }
+
+    fn send_ui(&mut self, _radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]) {
+        self.engine.send_ui(my_call, dest, data);
+    }
+
+    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<i32>> {
+        info.is_some_and(|info| info.id == id).then_some(None)
+    }
+
+    fn begin_round(&mut self, now: Time, monitoring: bool, _out: &mut Vec<LayerEvent>) {
+        self.engine.set_monitoring(monitoring);
+        self.engine.tick(now.ms);
+    }
+
+    fn set_busy(&mut self, link: u32, busy: bool) {
+        self.engine.set_host_room(link, if busy { 0 } else { RX_LIMIT });
+    }
+
+    fn send(
+        &mut self,
+        link: u32,
+        _connected: bool,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<usize> {
+        let info = self.engine.link_info(link)?;
+        let mut unack = info.unack;
+        while unack < TX_LIMIT {
+            let Some(d) = queue.front() else {
+                break;
+            };
+            if !self.engine.send_data(link, d) {
+                break;
+            }
+            queue.pop_front();
+            unack += 1;
+        }
+        // the status follows from the engine after the round
+        None
+    }
+
+    fn process(&mut self, out: &mut Vec<LayerEvent>) {
+        self.engine.process();
+        self.send_outbox(true);
+        self.take_events(out);
+    }
+
+    fn has_output(&self) -> bool {
+        self.engine.has_output()
+    }
+
+    fn link_state(&self, link: u32) -> Option<LinkState> {
+        let info = self.engine.link_info(link)?;
+        Some(LinkState {
+            status: LinkStatus {
+                state: map_state(info.state),
+                unack: info.unack,
+                tries: info.tries,
+                frack: Some((info.t1 + 500) / 1000),
+                max_frame: Some(info.max_frame),
+            },
+            disconnecting: info.state == State::DisconnectRequest,
+        })
+    }
+
+    fn service(&mut self, now: Time) -> Result<(), String> {
+        if self.service_at.is_some_and(|t| t > now.at) {
+            return Ok(());
+        }
+        let Some(t) = &mut self.transport else {
+            return Ok(());
+        };
+        match t.service(now.at) {
+            Ok(d) => {
+                self.service_at = d.map(|d| now.at + d);
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn next_timer(&self, now: Time) -> Option<Duration> {
+        let engine = self.engine.next_timeout().map(|t| Duration::from_millis(t as u64));
+        let service = self.service_at.map(|t| t.saturating_duration_since(now.at));
+        match (engine, service) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    fn save(&mut self, link: u32, queue: &mut VecDeque<Vec<u8>>) -> Option<Vec<String>> {
+        let e = &mut self.engine;
+        while let Some(d) = queue.front() {
+            if !e.send_data(link, d) {
+                break;
+            }
+            queue.pop_front();
+        }
+        let l2 = e.export_link(link)?;
+        e.forget(link);
+        Some(l2)
+    }
+
+    fn stop(&mut self, send: bool, _keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped {
+        self.engine.kill_all();
+        self.send_outbox(send);
+        self.take_events(out);
+        self.service_at = None;
+        Stopped { reason: DisconnectReason::Normal, close: None }
+    }
+}

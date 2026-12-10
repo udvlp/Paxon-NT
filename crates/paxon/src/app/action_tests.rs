@@ -1066,7 +1066,16 @@ fn parts_selection_toggles_the_selected_parts() {
     let rect = lv.rect;
     let Kind::ListView(view) = &lv.kind else { panic!("a list view") };
     let label = |x: i32, y: i32| {
-        widgets::lists::listview_label_at(view, &lv.ui, &lv.list, rect, &lv.face(&fonts), x, y)
+        widgets::lists::listview_label_at(
+            view,
+            &lv.ui,
+            &lv.list,
+            rect,
+            &lv.face(&fonts),
+            &fonts.assets(),
+            x,
+            y,
+        )
     };
     let (x, y) = (rect.x..rect.right())
         .flat_map(|x| (rect.y..rect.bottom()).map(move |y| (x, y)))
@@ -2172,7 +2181,7 @@ fn channel_button_hint_names_the_station() {
     };
     let hint = |r: &mut Rig, name: Option<&str>| {
         let root = r.root(main);
-        App::update_button(root, &info, name);
+        App::update_button(root, &info, name, false);
         root.find_item(&super::button_name(1)).unwrap().hint.clone()
     };
     assert!(hint(&mut r, None).starts_with("DB0TST\rName: Unbekannt\rTyp: "));

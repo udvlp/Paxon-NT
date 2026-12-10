@@ -9,14 +9,16 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::axudp::DEFAULT_AX25_PARAMS;
 use crate::kiss::Kiss;
-use crate::shutdown::{CloseLimits, Progress, join_bounded};
+use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
-use crate::{Device, DeviceEvent, DeviceStatus, EventSink, OpenError, StreamError};
+use crate::{
+    DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, OpenError,
+    StreamError,
+};
 
 pub const DEFAULT_BAUDRATE: u32 = 9600;
 /// Offered in the settings dialog.
@@ -218,7 +220,7 @@ pub struct Output {
     /// Received frames (AX.25 without FCS).
     pub frames: Vec<Vec<u8>>,
     /// A new device status.
-    pub status: Option<(DeviceStatus, String)>,
+    pub status: Option<(DeviceStatus, Detail)>,
     /// Notes for the debug log.
     pub debug: Vec<String>,
 }
@@ -362,20 +364,39 @@ fn rts_toggle(p: &serialport::COMPort) -> serialport::Result<()> {
     Ok(())
 }
 
+/// Once the device is closing, a TNC that holds the handshake gets this long (from the
+/// close on) to take what was handed over before.
+const CLOSE_GRACE: Duration = Duration::from_secs(1);
+
 /// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`].
-pub(crate) fn write_all(w: &mut dyn Write, mut data: &[u8]) -> Result<(), StreamError> {
+pub(crate) fn write_all(w: &mut dyn Write, data: &[u8]) -> Result<(), StreamError> {
+    write_until(w, data, || None)
+}
+
+/// As [`write_all`]; once the device is closing (`stopped_at`), gives up when the TNC holds
+/// the handshake past [`CLOSE_GRACE`] after the close, so that the close does not wait for it.
+/// `data` (whole frames) goes out whole or not at all: once the TNC has taken a part of it,
+/// the rest gets the full [`WRITE_TIMEOUT`], so that no frame is cut off.
+fn write_until(
+    w: &mut dyn Write,
+    data: &[u8],
+    stopped_at: impl Fn() -> Option<Instant>,
+) -> Result<(), StreamError> {
     let start = Instant::now();
-    while !data.is_empty() {
-        match w.write(data) {
+    let mut rest = data;
+    while !rest.is_empty() {
+        match w.write(rest) {
             Ok(0) => return Err(StreamError::WriteTimeout),
-            Ok(n) => data = &data[n..],
+            Ok(n) => rest = &rest[n..],
             Err(e)
                 if matches!(
                     e.kind(),
                     ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
                 ) =>
             {
-                if start.elapsed() >= WRITE_TIMEOUT {
+                let untouched = rest.len() == data.len();
+                let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
+                if start.elapsed() >= WRITE_TIMEOUT || (untouched && grace_over) {
                     return Err(StreamError::WriteTimeout);
                 }
             }
@@ -579,15 +600,12 @@ enum Command {
     /// From the reader thread: the port has failed.
     Failed(StreamError),
     Send(Vec<Vec<u8>>),
+    /// From [`Device::close`], after the stop flag: the commands before it are done.
     Close,
 }
 
 /// A running KISS or 6PACK device.
-pub struct TncDevice {
-    tx: Sender<Command>,
-    thread: Option<JoinHandle<()>>,
-    limits: CloseLimits,
-}
+pub struct TncDevice(Handle<Command>);
 
 /// What the device thread needs besides the protocol and the link.
 struct Names {
@@ -643,45 +661,43 @@ impl TncDevice {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let reader_tx = tx.clone();
-        let thread = thread::Builder::new()
-            .name(format!("tnc-{}", names.radio_id))
-            .spawn(move || {
-                if !init_text.is_empty() {
-                    events.status(DeviceStatus::Init, init_text);
+        let name = format!("tnc-{}", names.radio_id);
+        TncDevice(Handle::spawn_on(tx, rx, name, move |rx, flags| {
+            if !init_text.is_empty() {
+                events.status(DeviceStatus::Init, Detail::Text(init_text));
+            }
+            match open() {
+                Ok(link) => run(&names, protocol, link, &events, rx, reader_tx, &flags),
+                Err(e) => {
+                    events.status(DeviceStatus::Error, Detail::from(&e));
                 }
-                match open() {
-                    Ok(link) => run(&names, protocol, link, &events, rx, reader_tx),
-                    Err(e) => {
-                        events.status(DeviceStatus::Error, e.to_string());
-                    }
-                }
-                events.send(DeviceEvent::Closed);
-            })
-            .expect("spawn TNC thread");
-        TncDevice { tx, thread: Some(thread), limits: CloseLimits::default() }
+            }
+            events.send(DeviceEvent::Closed);
+        }))
     }
 
     /// How long [`Device::close`] waits for the device thread.
     pub fn set_close_limits(&mut self, limits: CloseLimits) {
-        self.limits = limits;
+        self.0.set_close_limits(limits);
     }
 }
 
 impl Device for TncDevice {
     fn send(&self, frames: Vec<Vec<u8>>) -> bool {
-        self.tx.send(Command::Send(frames)).is_ok()
+        self.0.send(Command::Send(frames))
     }
 
-    /// A thread that does not end in time (a write stuck on the handshake) is left running;
-    /// it closes the port when the write gives up.
+    /// The frames handed over before still go out while the TNC takes them; a TNC that holds
+    /// the handshake gets [`CLOSE_GRACE`] for them, frames it has not begun to take by then are
+    /// dropped whole. A thread that does not end in time is left
+    /// running; it closes the port when it gets to it.
     fn close(&mut self) {
-        let _ = self.tx.send(Command::Close);
-        if let Some(t) = self.thread.take() {
-            join_bounded(t, &Progress::default(), self.limits);
-        }
+        self.0.close_waking(Command::Close);
     }
 }
 
+/// Dropped without [`Device::close`]: the thread still needs the wake command, it does not
+/// look at the stop flag while it waits for commands.
 impl Drop for TncDevice {
     fn drop(&mut self) {
         self.close();
@@ -696,6 +712,7 @@ fn run(
     events: &EventSink,
     rx: Receiver<Command>,
     reader_tx: Sender<Command>,
+    flags: &StopFlags,
 ) {
     let Link { reader, mut writer } = link;
     let stop = Arc::new(AtomicBool::new(false));
@@ -707,17 +724,25 @@ fn run(
             .expect("spawn TNC reader")
     };
 
-    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, &rx);
+    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, &rx, flags);
 
     stop.store(true, Ordering::Relaxed);
     let _ = reader.join();
-    if let Some(f) = failure {
-        events.status(DeviceStatus::Error, f.to_string());
+    // a write given up while closing is no failure of the port
+    if let Some(f) = failure
+        && !flags.stopped()
+    {
+        events.status(DeviceStatus::Error, Detail::from(&f));
     }
 }
 
 /// Hands what a protocol step produced on. Err: the port has failed.
-fn flush(out: &mut Output, writer: &mut dyn Write, events: &EventSink) -> Result<(), StreamError> {
+fn flush(
+    out: &mut Output,
+    writer: &mut dyn Write,
+    events: &EventSink,
+    flags: &StopFlags,
+) -> Result<(), StreamError> {
     let o = std::mem::take(out);
     for d in o.debug {
         events.send(DeviceEvent::Debug(d));
@@ -729,7 +754,7 @@ fn flush(out: &mut Output, writer: &mut dyn Write, events: &EventSink) -> Result
         events.status(s, t);
     }
     if !o.write.is_empty() {
-        write_all(writer, &o.write)?;
+        write_until(writer, &o.write, || flags.stopped_at())?;
     }
     Ok(())
 }
@@ -741,11 +766,12 @@ fn drive(
     writer: &mut dyn Write,
     events: &EventSink,
     rx: &Receiver<Command>,
+    flags: &StopFlags,
 ) -> Option<StreamError> {
     let mut out = Output::default();
     let started_at = Instant::now();
     protocol.start(started_at, &mut out);
-    if let Err(e) = flush(&mut out, writer, events) {
+    if let Err(e) = flush(&mut out, writer, events, flags) {
         return Some(e);
     }
     let start_wait = protocol.start_wait();
@@ -765,7 +791,7 @@ fn drive(
                 // a TNC that has not answered is not ready: the protocol reports its status
                 // from `service`, right below
                 if protocol.started() {
-                    events.status(DeviceStatus::Ready, names.ready_text.clone());
+                    events.status(DeviceStatus::Ready, Detail::Text(names.ready_text.clone()));
                 }
             } else {
                 wait = Some(start_wait - waited);
@@ -773,7 +799,7 @@ fn drive(
         }
         if opened {
             wait = protocol.service(now, &mut out);
-            if let Err(e) = flush(&mut out, writer, events) {
+            if let Err(e) = flush(&mut out, writer, events, flags) {
                 return Some(e);
             }
         }
@@ -795,7 +821,7 @@ fn drive(
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return None,
             Err(RecvTimeoutError::Timeout) => {}
         }
-        if let Err(e) = flush(&mut out, writer, events) {
+        if let Err(e) = flush(&mut out, writer, events, flags) {
             return Some(e);
         }
     }
@@ -1011,11 +1037,11 @@ mod tests {
         let next = || events.recv_timeout(Duration::from_secs(5)).expect("event").event;
         loop {
             match next() {
-                DeviceEvent::Status { status: DeviceStatus::Ready, text } => {
-                    assert_eq!(text, format!("{name}, 9600"));
+                DeviceEvent::Status { status: DeviceStatus::Ready, detail } => {
+                    assert_eq!(detail, Detail::Text(format!("{name}, 9600")));
                     break;
                 }
-                DeviceEvent::Status { status: DeviceStatus::Error, text } => panic!("{text}"),
+                DeviceEvent::Status { status: DeviceStatus::Error, detail } => panic!("{detail}"),
                 _ => {}
             }
         }
@@ -1203,6 +1229,117 @@ mod tests {
         f
     }
 
+    /// A TNC that holds the handshake: every write times out.
+    struct Held;
+
+    impl Write for Held {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            thread::sleep(Duration::from_millis(10));
+            Err(ErrorKind::TimedOut.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// DEV-14: the close waits for writes the TNC holds up no longer than [`CLOSE_GRACE`], and
+    /// it is no failure.
+    #[test]
+    fn close_while_the_tnc_holds_the_handshake() {
+        let (_to_host, host_r) = pipe();
+        let (tx, events) = mpsc::channel();
+        let p = TncParams::default();
+        let mut device = TncDevice::open_link(
+            "KISS test".into(),
+            "KISS:test:0".into(),
+            "test".into(),
+            Box::new(Kiss::new(&p)),
+            Link { reader: Box::new(host_r), writer: Box::new(Held) },
+            EventSink::new(3, tx),
+        );
+        assert!(device.send(vec![frame()]));
+        thread::sleep(Duration::from_millis(50));
+        let begun = Instant::now();
+        device.close();
+        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
+        let seen: Vec<DeviceEvent> = events.try_iter().map(|m| m.event).collect();
+        assert_eq!(seen.last(), Some(&DeviceEvent::Closed));
+        assert!(
+            !seen
+                .iter()
+                .any(|e| matches!(e, DeviceEvent::Status { status: DeviceStatus::Error, .. })),
+            "{seen:?}"
+        );
+    }
+
+    /// A TNC that holds the handshake for a moment while the device closes still gets the
+    /// frames handed over before the close, whole.
+    #[test]
+    fn close_waits_briefly_for_a_held_handshake() {
+        /// Times out while `held`, keeps what it takes.
+        struct Brief {
+            held: Arc<AtomicBool>,
+            taken: Arc<std::sync::Mutex<Vec<u8>>>,
+        }
+        impl Write for Brief {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if self.held.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(10));
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                self.taken.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let held = Arc::new(AtomicBool::new(false));
+        let taken = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (_to_host, host_r) = pipe();
+        let (tx, events) = mpsc::channel();
+        let p = TncParams::default();
+        let mut device = TncDevice::open_link(
+            "KISS test".into(),
+            "KISS:test:0".into(),
+            "test".into(),
+            Box::new(Kiss::new(&p)),
+            Link {
+                reader: Box::new(host_r),
+                writer: Box::new(Brief { held: Arc::clone(&held), taken: Arc::clone(&taken) }),
+            },
+            EventSink::new(3, tx),
+        );
+        loop {
+            let e = events.recv_timeout(Duration::from_secs(5)).expect("event").event;
+            if let DeviceEvent::Status { status: DeviceStatus::Ready, .. } = e {
+                break;
+            }
+        }
+        held.store(true, Ordering::SeqCst);
+        assert!(device.send(vec![frame()]));
+        assert!(device.send(vec![frame(), frame()]));
+        thread::sleep(Duration::from_millis(50));
+        let release = {
+            let held = Arc::clone(&held);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(300));
+                held.store(false, Ordering::SeqCst);
+            })
+        };
+        let begun = Instant::now();
+        device.close();
+        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
+        release.join().unwrap();
+        let mut expected = kiss::init_sequence(&p);
+        for _ in 0..3 {
+            expected.extend(kiss::encode(0, 0, &frame()));
+        }
+        assert_eq!(*taken.lock().unwrap(), expected);
+        let seen: Vec<DeviceEvent> = events.try_iter().map(|m| m.event).collect();
+        assert_eq!(seen.last(), Some(&DeviceEvent::Closed));
+    }
+
     #[test]
     fn kiss_device() {
         let p = TncParams::default();
@@ -1227,6 +1364,20 @@ mod tests {
 
         t.device.close();
         assert_eq!(event(&t), DeviceEvent::Closed);
+    }
+
+    /// A device dropped without a close ends its thread at once.
+    #[test]
+    fn drop_closes_the_device() {
+        let p = TncParams::default();
+        let t = start(Box::new(Kiss::new(&p)));
+        wait_ready(&t);
+        let Tnc { events, device, .. } = t;
+        let begun = Instant::now();
+        drop(device);
+        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
+        let seen: Vec<DeviceEvent> = events.try_iter().map(|m| m.event).collect();
+        assert_eq!(seen.last(), Some(&DeviceEvent::Closed), "{seen:?}");
     }
 
     #[test]

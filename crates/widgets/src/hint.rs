@@ -14,7 +14,7 @@ use winit::window::CursorIcon;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
-use crate::font::{Face, Fonts};
+use crate::font::{Face, ScaledFonts};
 use crate::form::Control;
 use crate::menu::Menus;
 use crate::widget::Kind;
@@ -46,8 +46,10 @@ const EDGE_DARK: Rgb = Rgb::hex(0x646464);
 const TEXT: Rgb = Rgb::hex(0x000000);
 
 /// The hint font: `lfStatusFont` (Segoe UI 9 on Windows 11).
-pub fn hint_face(fonts: &Fonts) -> Face {
-    fonts.face("Segoe UI", -12, false)
+///
+/// `fonts`: the fonts themselves for measuring, or the fonts at the scale drawn at.
+pub fn hint_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
+    fonts.into().face("Segoe UI", -12, false)
 }
 
 /// The short hint: the part before the first `|`.
@@ -312,7 +314,7 @@ impl Slot {
                 return self.shown.take().is_some();
             }
         }
-        if same && contains(self.cursor_rect, x, y) {
+        if same && self.cursor_rect.contains(x, y) {
             // the text may have changed; it is read when the timer runs out
             self.control = Some(target);
             return false;
@@ -433,10 +435,6 @@ impl Slot {
         }
         (repaint, true)
     }
-}
-
-fn contains(r: Rect, x: i32, y: i32) -> bool {
-    x >= r.x && x < r.right() && y >= r.y && y < r.bottom()
 }
 
 /// The lines `DrawText` with `DT_WORDBREAK` makes of `text`: CR, LF and CR LF break lines,
@@ -584,7 +582,7 @@ pub fn target_at(root: &Control, menus: &Menus, x: i32, y: i32) -> Option<Target
     if let Some(bar) = menus
         .bars
         .iter()
-        .find(|b| last.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && contains(b.rect, x, y))
+        .find(|b| last.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && b.rect.contains(x, y))
         && bar.toolbar.show_hint.unwrap_or(last_show)
     {
         let key = format!("{}/{}", key(path.len()), bar.name());
@@ -629,7 +627,7 @@ pub fn drop_target_at(root: &Control, menus: &Menus, x: i32, y: i32) -> Option<S
     if let Some(bar) = menus
         .bars
         .iter()
-        .find(|b| c.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && contains(b.rect, x, y))
+        .find(|b| c.bars().iter().any(|t| std::ptr::eq(t, b.toolbar)) && b.rect.contains(x, y))
     {
         let element = bar.item_at(&menus.face, x, y).and_then(|i| bar.item_obj(i));
         return Some(element.map_or_else(|| bar.name().to_string(), |o| o.name.clone()));
@@ -647,7 +645,7 @@ pub fn drop_path_at(root: &Control, x: i32, y: i32) -> Option<Vec<usize>> {
 /// Returns its path and the form's origin.
 fn drag_target(root: &Control, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)> {
     let (ox, oy) = if root.is_window() { (0, 0) } else { (root.rect.x, root.rect.y) };
-    if !contains(Rect::new(0, 0, root.rect.w, root.rect.h), x - ox, y - oy) {
+    if !Rect::new(0, 0, root.rect.w, root.rect.h).contains(x - ox, y - oy) {
         return None;
     }
     let mut path = Vec::new();
@@ -656,7 +654,7 @@ fn drag_target(root: &Control, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)>
         let shown = shown(c);
         for &i in shown.iter().rev().filter(|&&i| !c.children[i].kind.is_graphic()) {
             let ch = &c.children[i];
-            if ch.enabled && contains(ch.rect, lx, ly) {
+            if ch.enabled && ch.rect.contains(lx, ly) {
                 path.push(i);
                 (c, lx, ly) = (ch, lx - ch.rect.x, ly - ch.rect.y);
                 continue 'down;
@@ -665,7 +663,7 @@ fn drag_target(root: &Control, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)>
         if let Some(&i) = shown
             .iter()
             .rev()
-            .find(|&&i| c.children[i].kind.is_graphic() && contains(c.children[i].rect, lx, ly))
+            .find(|&&i| c.children[i].kind.is_graphic() && c.children[i].rect.contains(lx, ly))
         {
             path.push(i);
         }
@@ -692,7 +690,7 @@ fn status_panel_at(bar: &Control, x: i32, y: i32) -> Option<(String, Rect)> {
     let mut left = 0;
     for pane in panes {
         let r = Rect::new(left, 2, pane.size, bar.rect.h - 2);
-        if contains(r, x, y) {
+        if r.contains(x, y) {
             return Some((pane.hint.clone(), r));
         }
         left += pane.size;
@@ -706,6 +704,7 @@ fn status_panel_at(bar: &Control, x: i32, y: i32) -> Option<(String, Rect)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::font::Fonts;
 
     fn t(key: &str, text: &str, rect: Rect) -> Option<Target> {
         Some(Target::new(key.into(), text.into(), rect))
@@ -1119,8 +1118,7 @@ mod tests {
     #[test]
     fn paints_at_scale_two() {
         let (fonts, _) = face();
-        fonts.set_scale(2);
-        let f = hint_face(&fonts);
+        let f = hint_face(fonts.at(2));
         let mut bmp = Bitmap::with_scale(60, 30, Rgb::hex(0xFF00FF), 2);
         let hint = Hint { text: "Wg".into(), rect: Rect::new(0, 0, 28, 21) };
         paint(&mut bmp, &hint, &f);

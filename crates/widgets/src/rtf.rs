@@ -5,7 +5,7 @@
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
-use crate::font::{Face, Fonts};
+use crate::font::{Face, Fonts, ScaledFonts};
 
 /// A piece of text in one look.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,11 +169,15 @@ fn px(twips: i32) -> i32 {
     (twips as f32 / 15.0).round() as i32
 }
 
+/// The font height of `size` half points: points to pixels at 96 dpi, negative (the
+/// character height).
+fn height(size: i32) -> i32 {
+    -((size as f32 * 96.0 / 144.0).round() as i32).max(1)
+}
+
 /// The face of `font` in `size` half points.
 fn face(fonts: &Fonts, font: &str, size: i32, bold: bool) -> Face {
-    // points to pixels at 96 dpi, negative: the character height
-    let height = -((size as f32 * 96.0 / 144.0).round() as i32).max(1);
-    fonts.face(font, height, bold)
+    fonts.face(font, height(size), bold)
 }
 
 /// A word (or a tab, or the space after a word) placed on a line.
@@ -254,7 +258,7 @@ fn layout(fonts: &Fonts, font: &str, p: &Para, width: i32) -> Vec<(Vec<Piece>, i
 /// number of lines.
 pub fn paint(
     bmp: &mut Bitmap,
-    fonts: &Fonts,
+    fonts: ScaledFonts<'_>,
     r: Rect,
     paras: &[Para],
     font: &str,
@@ -266,16 +270,16 @@ pub fn paint(
     bmp.with_clip(r, |bmp| {
         for p in paras {
             let width = r.w - px(p.right);
-            for (pieces, h) in layout(fonts, font, p, width) {
+            for (pieces, h) in layout(fonts.logical(), font, p, width) {
                 if n >= top {
                     // the pieces of a line share their baseline
                     let ascent = pieces
                         .iter()
-                        .map(|q| face(fonts, font, q.size, q.bold).ascent())
+                        .map(|q| face(fonts.logical(), font, q.size, q.bold).ascent())
                         .max()
                         .unwrap_or(0);
                     for q in &pieces {
-                        let f = face(fonts, font, q.size, q.bold);
+                        let f = fonts.face(font, height(q.size), q.bold);
                         f.draw(bmp, r.x + q.x, y + ascent - f.ascent(), &q.text, color);
                     }
                     y += h;

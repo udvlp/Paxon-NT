@@ -7,9 +7,13 @@
 //! the connection hands it every received packet, calls [`Transfer::send_ready`] whenever the
 //! link queue is empty, offers user text with [`Transfer::user_text`] and calls
 //! [`Transfer::poll`] once a second; it executes the returned [`Action`]s in order. An
-//! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode.
-//! Files are written with `std::fs` into the folders of the [`Context`]. How much a remote
-//! station can make a transfer collect, write and wait is in [`Limits`].
+//! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode. An
+//! [`Output`] with `work` asks the connection for work that may take long (an MD5, storing a
+//! file); the connection runs it where it does not hold up the link and hands the result to
+//! [`Transfer::work_done`]. Received files are written through a [`Storage`]: the folders of
+//! the [`Context`] ([`DiskStorage`]) or memory ([`MemStorage`]). How much a remote station can
+//! make a transfer collect, write and wait is in [`Limits`]. What a transfer has to say is a
+//! [`Notice`]; the caller words it.
 
 mod autobin;
 mod binsplit;
@@ -17,9 +21,12 @@ mod common;
 mod crc;
 mod detect;
 mod didadit;
+mod line_receive;
 mod postprocess;
 mod send;
-mod text;
+mod session;
+mod storage;
+mod text_send;
 
 pub use autobin::{
     AutoBinReceive, AutoBinSend, Header as AutoBinHeader, build_header as autobin_header,
@@ -27,22 +34,30 @@ pub use autobin::{
 };
 pub use binsplit::BinSplitPart;
 pub use common::{
-    Action, Context, End, EndReason, Limits, Output, PACK_LEN, REMOTE_PROMPT, RateMeter, Sound,
-    Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def, target_file_name,
-    text_after, text_before, to_ansi, unique_path,
+    Action, Context, End, EndReason, Limits, LineKind, Notice, Output, PACK_LEN, REMOTE_PROMPT,
+    RateMeter, Sound, Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def,
+    target_file_name, text_after, text_before, to_ansi, unique_path,
 };
 pub use crc::{crc16, crc32_byte, crc32_update};
-pub use detect::{Detected, Detector, Kind, detect_line, start_receive, start_receive_with};
+pub use detect::{
+    Detected, Detector, Kind, detect_line, start_receive, start_receive_in, start_receive_with,
+};
 pub use didadit::{
     BlockList, DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
     encode_block as didadit_encode_block,
 };
+pub use line_receive::{LineReceive, SevenPlusHeader, parse_7plus_header};
 pub use postprocess::{create_incomplete_file, parts_as_string};
 pub use send::{
     PrepareError, Preprocessor, Protocol, SendFileQueue, SendJob, Source, TempFile, dos_date_time,
     dos_to_system_time, insert_values, open_deny_write, start_send, start_send_until,
 };
-pub use text::{LineReceive, SevenPlusHeader, TextSend, parse_7plus_header};
+pub use session::{Core, Finish, Machine, Session};
+pub use storage::{
+    Commit, DiskPartial, DiskStorage, Md5Check, MemPartial, MemStorage, OpenError, PartialFile,
+    PartialKey, Storage, Work, WorkDone,
+};
+pub use text_send::TextSend;
 
 /// Didadit wire constants and block helpers.
 pub mod didadit_proto {

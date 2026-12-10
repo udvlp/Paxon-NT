@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+pub use crate::storage::{Work, WorkDone};
+
 /// Longest packet Paxon hands to the link.
 pub const PACK_LEN: usize = 256;
 
@@ -81,8 +83,15 @@ pub enum Action {
     ShowSent(Vec<u8>),
     /// Received text for the console.
     ShowReceived(Vec<u8>),
-    /// Status line in the console. Lines are separated by CR.
-    Prompt(String),
+    /// Status text in the console, worded by the caller in the program's language.
+    Prompt(Notice),
+    /// Status text for the remote station (a terminal): `<Paxon>: text` and CR, preceded by
+    /// a CR if `new_line`; sent like [`Action::SendText`] with echo. The caller words it in
+    /// the program's language, as Paxon does.
+    SendNotice {
+        notice: Notice,
+        new_line: bool,
+    },
     /// Transfer progress, in bytes or lines.
     Progress {
         done: u64,
@@ -93,6 +102,73 @@ pub enum Action {
     Sound(Sound),
     /// A received file was stored here.
     Saved(PathBuf),
+}
+
+/// The kind of a text file received line by line, which names it in its notices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineKind {
+    SevenPlus,
+    GoText,
+}
+
+/// What a transfer has to tell the user or the remote station. The transfer only says what;
+/// the caller words it ([`Action::Prompt`], [`Action::SendNotice`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    AutoBinSendOk,
+    AutoBinSendCancelled,
+    AutoBinReceiveOk,
+    AutoBinReceiveOkWithoutCrc,
+    AutoBinCrcError,
+    AutoBinReceiveCancelled,
+    DidaditSendOk,
+    DidaditSendAborted,
+    DidaditReceiveOk,
+    DidaditReceiveAborted,
+    /// An ERR block of the remote station, with its text.
+    DidaditError(String),
+    TextSendCancelled,
+    LineReceiveOk(LineKind),
+    LineReceiveError(LineKind),
+    /// The file received line by line was stored here.
+    LineReceiveSaved(LineKind, PathBuf),
+    LineReceiveNotSaved(LineKind),
+    /// Writing a received file failed, with the system's error text.
+    WriteError(String),
+    /// A received file was stored here.
+    FileSaved(PathBuf),
+    /// A received file could not be stored at `target`; it is still at `kept`.
+    SaveError {
+        target: PathBuf,
+        kept: PathBuf,
+    },
+    /// The reception folder could not be created; the file is not stored.
+    CreateFolderError(PathBuf),
+    /// A BinSplit part with a header that is no header.
+    BinSplitHeaderInvalid,
+    BinSplitWrongHeaderData,
+    BinSplitPartCrcError {
+        name: String,
+        part: i64,
+        count: i64,
+    },
+    /// The report on a BinSplit part: [`Notice::Joined`] of the following.
+    BinSplitPartReceived {
+        part: i64,
+        name: String,
+    },
+    /// Parts still missing (index: part number - 1).
+    BinSplitPartsMissing(Vec<bool>),
+    BinSplitAllParts,
+    BinSplitAccumulatedCrcError(i64),
+    BinSplitFolderError(PathBuf),
+    BinSplitCannotOpenTarget(PathBuf),
+    BinSplitWriteError(PathBuf),
+    BinSplitCannotDeleteFile(PathBuf, String),
+    BinSplitCannotDeletePart(PathBuf),
+    BinSplitSaved(PathBuf),
+    /// Several notices as one text, one after the other.
+    Joined(Vec<Notice>),
 }
 
 /// Why a transfer ended.
@@ -118,11 +194,14 @@ pub struct End {
 }
 
 /// Result of one step of a transfer.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct Output {
     pub actions: Vec<Action>,
     /// Set once, by the step that ended the transfer.
     pub end: Option<End>,
+    /// Work the caller does after the actions, away from the connection if it takes long; its
+    /// result goes to [`Transfer::work_done`]. Until then the transfer waits for it.
+    pub work: Option<Work>,
 }
 
 impl Output {
@@ -140,8 +219,18 @@ impl Output {
         }
     }
 
-    pub(crate) fn prompt(&mut self, s: impl Into<String>) {
-        self.actions.push(Action::Prompt(s.into()));
+    pub(crate) fn prompt(&mut self, n: Notice) {
+        self.actions.push(Action::Prompt(n));
+    }
+
+    /// A notice for the remote terminal (see [`Action::SendNotice`]).
+    pub(crate) fn tell(&mut self, notice: Notice, new_line: bool) {
+        self.actions.push(Action::SendNotice { notice, new_line });
+    }
+
+    /// A notice for the remote station if it is a terminal, else in the console.
+    pub(crate) fn tell_or_prompt(&mut self, remote_terminal: bool, notice: Notice, new_line: bool) {
+        if remote_terminal { self.tell(notice, new_line) } else { self.prompt(notice) }
     }
 
     /// The packets of all `Send` actions (for tests and simple callers).
@@ -172,6 +261,11 @@ pub trait Transfer: Send {
     fn user_text(&mut self, text: &[u8]) -> Option<Output>;
     /// Timer: reports the effective baud rate once a second.
     fn poll(&mut self, now: Instant) -> Output;
+    /// The result of the [`Work`] of an earlier [`Output`].
+    fn work_done(&mut self, done: WorkDone, now: Instant) -> Output {
+        let _ = (done, now);
+        Output::default()
+    }
     /// FRACK of the link as it is now (Status.Frack), for the window of the effective baud
     /// rate; 0: not known.
     fn set_frack(&mut self, _frack: u32) {}
@@ -194,6 +288,45 @@ pub trait Transfer: Send {
     fn file_name(&self) -> Vec<u8> {
         Vec::new()
     }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////
+
+/// The sound for the end of a transfer.
+pub(crate) fn push_sound(why: EndReason, out: &mut Output) {
+    match why {
+        EndReason::Finished => out.push(Action::Sound(Sound::Success)),
+        EndReason::Cancelled => out.push(Action::Sound(Sound::Cancel)),
+        EndReason::Aborted => out.push(Action::Sound(Sound::Error)),
+        EndReason::Disconnected => {}
+    }
+}
+
+/// Reads until `buf` is full or the end of the data.
+pub(crate) fn read_full(r: &mut dyn std::io::Read, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut n = 0;
+    while n < buf.len() {
+        match r.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
+}
+
+/// Splits received data: up to and including a CR, or the rest.
+pub(crate) fn next_line(rest: &mut &[u8]) -> Vec<u8> {
+    let n = rest.iter().position(|&b| b == b'\r').map_or(rest.len(), |p| p + 1);
+    let s = rest[..n].to_vec();
+    *rest = &rest[n..];
+    s
+}
+
+/// Position of `pat` in `s`.
+pub(crate) fn find(s: &[u8], pat: &[u8]) -> Option<usize> {
+    s.windows(pat.len()).position(|w| w == pat)
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////

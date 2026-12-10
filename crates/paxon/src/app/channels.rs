@@ -11,7 +11,7 @@ use paxon::forms::main::id as main_win;
 
 use super::main_action::{self, FocusTarget};
 use super::main_window::{CHANNEL_TOOLBAR, free_caption};
-use super::{App, MONITOR_VIEW, PortState, button_name, console_name, images, input_name};
+use super::{App, MONITOR_VIEW, PortState, button_name, console_name, input_name};
 
 impl App {
     /// The active channel and whether it has a connection (`PacketConnection` assigned in
@@ -170,7 +170,7 @@ impl App {
         } else {
             DeviceStatus::Ready.text()
         });
-        let caption = if images::shown() { "" } else { text };
+        let caption = if self.images.shown { "" } else { text };
         Self::set_pane(root, 10, |p| p.caption = caption.to_string());
         let detail: Vec<String> = self
             .ports
@@ -194,8 +194,13 @@ impl App {
         }
     }
 
-    /// The caption and hint of a channel button.
-    pub(super) fn update_button(root: &mut Control, info: &ChannelInfo, name: Option<&str>) {
+    /// The caption and hint of a channel button; `shown`: the program shows images.
+    pub(super) fn update_button(
+        root: &mut Control,
+        info: &ChannelInfo,
+        name: Option<&str>,
+        shown: bool,
+    ) {
         let Some(bar) = root.bar_mut(CHANNEL_TOOLBAR) else {
             return;
         };
@@ -206,16 +211,13 @@ impl App {
             return;
         }
         if info.status == ConnStatus::Disconnected {
-            b.caption = free_caption(info.channel);
+            b.caption = free_caption(info.channel, shown);
             b.hint.clear();
         } else {
             // the call; the number as well where no symbol shows the
             // channel's button
-            let caption = if images::shown() {
-                info.call.clone()
-            } else {
-                format!("{} {}", info.channel, info.call)
-            };
+            let caption =
+                if shown { info.call.clone() } else { format!("{} {}", info.channel, info.call) };
             b.caption = caption;
             let path = if info.digis.is_empty() {
                 info.call.clone()

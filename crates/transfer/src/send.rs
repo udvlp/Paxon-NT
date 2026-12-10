@@ -209,7 +209,7 @@ pub fn start_send_until(
             (Box::new(t), o)
         }
         Protocol::Text => {
-            let (t, o) = crate::text::TextSend::start(job, ctx)?;
+            let (t, o) = crate::text_send::TextSend::start(job, ctx)?;
             (Box::new(t), o)
         }
     })
@@ -368,18 +368,18 @@ pub enum PrepareError {
     TooLarge,
     /// A part file could not be created: (part file name, error).
     Part(String, std::io::Error),
+    /// The file got shorter while its part (named) was made.
+    ShortRead(String),
     Io(std::io::Error),
 }
 
+/// In English, for logs; the program words it in its language.
 impl std::fmt::Display for PrepareError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PrepareError::TooLarge => {
-                f.write_str(i18n::tr!(i18n::send_file_prepare::FILE_TOO_LARGE))
-            }
-            PrepareError::Part(n, e) => {
-                f.write_str(&i18n::tr!(i18n::send_file_prepare::PART_FILE_ERROR, n, e.to_string()))
-            }
+            PrepareError::TooLarge => f.write_str("file too large"),
+            PrepareError::Part(n, e) => write!(f, "part file \"{n}\" not created: {e}"),
+            PrepareError::ShortRead(n) => write!(f, "part file \"{n}\" not created: read error"),
             PrepareError::Io(e) => write!(f, "{e}"),
         }
     }
@@ -454,12 +454,9 @@ impl Preprocessor {
             let expected = if part_no < parts { part_size } else { size - (parts - 1) * part_size };
             let mut buf = vec![0u8; expected as usize];
             let res = (|| -> std::io::Result<Option<SendJob>> {
-                let n = crate::didadit::read_full(&mut src, &mut buf)?;
+                let n = crate::common::read_full(&mut src, &mut buf)?;
                 if n as u64 != expected {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        i18n::tr!(i18n::send_file_prepare::READ_ERROR),
-                    ));
+                    return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, ShortRead));
                 }
                 let mut crc: u32 = 0xFFFF_FFFF;
                 for &b in &buf {
@@ -509,12 +506,27 @@ impl Preprocessor {
                 Ok(Some(j)) => jobs.push(j),
                 Ok(None) => {}
                 // No incomplete set is sent (the parts made are deleted with `jobs`).
+                Err(e) if e.get_ref().is_some_and(|e| e.is::<ShortRead>()) => {
+                    return Err(PrepareError::ShortRead(part_name));
+                }
                 Err(e) => return Err(PrepareError::Part(part_name, e)),
             }
         }
         Ok(jobs)
     }
 }
+
+/// The source file ended before a part was complete (it was shortened meanwhile).
+#[derive(Debug)]
+struct ShortRead;
+
+impl std::fmt::Display for ShortRead {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("read error")
+    }
+}
+
+impl std::error::Error for ShortRead {}
 
 /// GetTempFileName with prefix "pbs": a new empty file in `dir`.
 fn temp_part_file(dir: &Path) -> std::io::Result<(PathBuf, File)> {

@@ -1,10 +1,11 @@
 //! The settings dialog; its pages are separate forms.
 
+use super::dsl::{anchor, button, ctl, tab_page, window};
 use i18n::Language;
 use i18n::form::settings as t;
 use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -54,148 +55,64 @@ pub fn embed_page(form: &mut Control, index: usize, sub: Control, fonts: &Fonts)
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        465,
+        349,
+        Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             min_width: 473,
             min_height: 376,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 465, 349),
-    );
-    form.child(
-        id::PAGES,
-        Kind::Tabs(Tabs {
-            active_page: id::GENERAL_PAGE.into(),
-            tab_height: 18,
-            ..Default::default()
-        }),
-        Rect::new(6, 6, 453, 311),
-        |c| {
-            c.anchors = Anchors::ALL;
-            c.tab_order = Some(0);
-            c.child(
-                id::GENERAL_PAGE,
-                Kind::TabPage(TabPage { caption: tr(t::GENERAL_PAGE), ..Default::default() }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::DEVICES_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::DEVICES_PAGE),
-                    image_index: Some(1),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::FILES_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::FILES_PAGE),
-                    image_index: Some(2),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::DISPLAY_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::DISPLAY_PAGE),
-                    image_index: Some(3),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::MONITOR_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::MONITOR_PAGE),
-                    image_index: Some(4),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::TEXTS_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::TEXTS_PAGE),
-                    image_index: Some(7),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::REMOTE_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::REMOTE_PAGE),
-                    image_index: Some(8),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::SOUNDS_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::SOUNDS_PAGE),
-                    image_index: Some(6),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
-            c.child(
-                id::EXTENDED_PAGE,
-                Kind::TabPage(TabPage {
-                    caption: tr(t::EXTENDED_PAGE),
-                    image_index: Some(5),
-                    ..Default::default()
-                }),
-                Rect::new(0, 0, 0, 0),
-                |_| {},
-            );
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
-        Rect::new(212, 322, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button { caption: tr(t::CANCEL), cancel: true, ..Default::default() }),
-        Rect::new(296, 322, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(2);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.child(
-        id::APPLY,
-        Kind::Button(Button { caption: tr(t::APPLY), ..Default::default() }),
-        Rect::new(380, 322, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(3);
-            c.tab_stop = Some(false);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        ctl(
+            id::PAGES,
+            Kind::Tabs(Tabs {
+                active_page: id::GENERAL_PAGE.into(),
+                tab_height: 18,
+                ..Default::default()
+            }),
+        )
+        .at(6, 6, 453, 311)
+        .anchors(Anchors::ALL)
+        .tab(0)
+        .children([
+            tab_page(id::GENERAL_PAGE, tr(t::GENERAL_PAGE)),
+            tab_page(id::DEVICES_PAGE, tr(t::DEVICES_PAGE)).image(1),
+            tab_page(id::FILES_PAGE, tr(t::FILES_PAGE)).image(2),
+            tab_page(id::DISPLAY_PAGE, tr(t::DISPLAY_PAGE)).image(3),
+            tab_page(id::MONITOR_PAGE, tr(t::MONITOR_PAGE)).image(4),
+            tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).image(7),
+            tab_page(id::REMOTE_PAGE, tr(t::REMOTE_PAGE)).image(8),
+            tab_page(id::SOUNDS_PAGE, tr(t::SOUNDS_PAGE)).image(6),
+            tab_page(id::EXTENDED_PAGE, tr(t::EXTENDED_PAGE)).image(5),
+        ]),
+        ctl(
+            id::OK,
+            Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
+        )
+        .at(212, 322, 79, 23)
+        .anchors(anchor::RIGHT_BOTTOM)
+        .tab(1),
+        ctl(
+            id::CANCEL,
+            Kind::Button(Button { caption: tr(t::CANCEL), cancel: true, ..Default::default() }),
+        )
+        .at(296, 322, 79, 23)
+        .anchors(anchor::RIGHT_BOTTOM)
+        .tab(2)
+        .no_tab_stop(),
+        button(id::APPLY, tr(t::APPLY))
+            .at(380, 322, 79, 23)
+            .anchors(anchor::RIGHT_BOTTOM)
+            .tab(3)
+            .no_tab_stop(),
+    ])
+    .finish(fonts)
 }
 
 #[cfg(test)]

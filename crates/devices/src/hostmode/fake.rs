@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use super::frame::{self, HostFrame, HostReader, Response};
 use super::host::{Port, Timeouts};
 use super::*;
-use crate::StreamError;
 use crate::tnc::{Link, pipe};
+use crate::{Detail, DeviceEvent, DeviceStatus, ResyncStep, StreamError};
 
 #[derive(Debug, Clone, Default)]
 struct Channel {
@@ -298,9 +298,9 @@ fn fast() -> Timeouts {
 
 struct Test {
     tnc: Arc<Mutex<FakeTnc>>,
-    events: Receiver<HostmodeEvent>,
+    events: Receiver<LinkEvent>,
     device: HostmodeDevice,
-    seen: Vec<HostmodeEvent>,
+    seen: Vec<LinkEvent>,
 }
 
 fn params() -> HostmodeParams {
@@ -328,7 +328,7 @@ fn start_with(tnc: FakeTnc, startup: Startup) -> Test {
         params(),
         port,
         startup,
-        HostmodeSink::new(move |e| tx.send(e).is_ok()),
+        LinkSink::new(move |e| tx.send(e).is_ok()),
         fast(),
     );
     Test { tnc, events, device, seen: Vec::new() }
@@ -336,7 +336,7 @@ fn start_with(tnc: FakeTnc, startup: Startup) -> Test {
 
 impl Test {
     /// Waits for the first event `f` accepts.
-    fn wait<T>(&mut self, what: &str, f: impl Fn(&HostmodeEvent) -> Option<T>) -> T {
+    fn wait<T>(&mut self, what: &str, f: impl Fn(&LinkEvent) -> Option<T>) -> T {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -352,13 +352,10 @@ impl Test {
         }
     }
 
-    fn ready(&mut self) -> HostmodeEvent {
-        let info =
-            self.wait("Info", |e| matches!(e, HostmodeEvent::Info { .. }).then(|| e.clone()));
+    fn ready(&mut self) -> LinkEvent {
+        let info = self.wait("Info", |e| matches!(e, LinkEvent::Info { .. }).then(|| e.clone()));
         self.wait("Ready", |e| match e {
-            HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, .. }) => {
-                Some(())
-            }
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, .. }) => Some(()),
             _ => None,
         });
         info
@@ -368,12 +365,12 @@ impl Test {
         self.tnc.lock().unwrap()
     }
 
-    fn command(&self, c: HostmodeCommand) {
+    fn command(&self, c: LinkCommand) {
         assert!(self.device.command(c));
     }
 
     fn connect(&mut self, request: u32, my_calls: &[&str]) -> Result<(u16, String), ConnectError> {
-        self.command(HostmodeCommand::Connect {
+        self.command(LinkCommand::Connect {
             request,
             port: -1,
             path: "DB0ABC".into(),
@@ -381,7 +378,7 @@ impl Test {
             deadline: Instant::now() + Duration::from_secs(8),
         });
         self.wait("ConnectResult", |e| match e {
-            HostmodeEvent::ConnectResult { request: r, result } if *r == request => {
+            LinkEvent::ConnectResult { request: r, result } if *r == request => {
                 Some(result.clone())
             }
             _ => None,
@@ -389,9 +386,7 @@ impl Test {
     }
 
     fn closed(&mut self) {
-        self.wait("Closed", |e| {
-            matches!(e, HostmodeEvent::Device(DeviceEvent::Closed)).then_some(())
-        });
+        self.wait("Closed", |e| matches!(e, LinkEvent::Device(DeviceEvent::Closed)).then_some(()));
     }
 
     /// Waits until the fake has seen `command` on channel `c`.
@@ -410,19 +405,19 @@ fn init_tnc2() {
     let info = t.ready();
     assert_eq!(
         info,
-        HostmodeEvent::Info {
+        LinkEvent::Info {
             device_name: "TNC2".into(),
             version: "TNC2 TheFirmware V2.7".into(),
             ports: vec![RadioPort { name: "TNC2".into(), handle: -1, id: "HM3".into() }],
             pactor_channel: None,
         }
     );
-    assert!(t.seen.contains(&HostmodeEvent::Device(DeviceEvent::Opened {
+    assert!(t.seen.contains(&LinkEvent::Device(DeviceEvent::Opened {
         radio_name: "TNC2".into(),
         radio_id: "HM3".into()
     })));
     let init = t.wait("init answers", |e| match e {
-        HostmodeEvent::LocalMonitor { title, text } => Some((title.clone(), text.clone())),
+        LinkEvent::LocalMonitor { title, text } => Some((title.clone(), text.clone())),
         _ => None,
     });
     assert_eq!(
@@ -458,29 +453,29 @@ fn tnc3_ports_and_extended_hostmode() {
         tnc.custom.insert((0, format!("#PORT{n}")), Response::ok(0));
     }
     let mut t = start_with(tnc, startup());
-    let HostmodeEvent::Info { ports, .. } = t.ready() else { unreachable!() };
+    let LinkEvent::Info { ports, .. } = t.ready() else { unreachable!() };
     let names: Vec<(&str, i32, &str)> =
         ports.iter().map(|p| (p.name.as_str(), p.handle, p.id.as_str())).collect();
     assert_eq!(names, [("TNC3 Port 1", 1, "HM31"), ("TNC3 Port 2", 2, "HM32")]);
     // a link found by polling "G" on 255
     t.tnc().incoming(2, "DB0XYZ");
     let inc = t.wait("Incoming", |e| match e {
-        HostmodeEvent::Incoming { .. } => Some(e.clone()),
+        LinkEvent::Incoming { .. } => Some(e.clone()),
         _ => None,
     });
     assert_eq!(
         inc,
-        HostmodeEvent::Incoming {
+        LinkEvent::Incoming {
             handle: 2,
             path: "DB0XYZ".into(),
             my_call: "DL1XYZ-1".into(),
             connect_text: true
         }
     );
-    t.command(HostmodeCommand::Accept { handle: 2 });
+    t.command(LinkCommand::Accept { handle: 2 });
     t.tnc().receive(2, b"hello\r");
     let data = t.wait("Data", |e| match e {
-        HostmodeEvent::Data { handle: 2, data } => Some(data.clone()),
+        LinkEvent::Data { handle: 2, data } => Some(data.clone()),
         _ => None,
     });
     assert_eq!(data, b"hello\r");
@@ -499,7 +494,7 @@ fn ptc_ports() {
     c.insert((1, "%T".into()), Response::ok(1));
     c.insert((2, "%T".into()), FakeTnc::msg(2, frame::MESSAGE, "0"));
     let mut t = start_with(tnc, startup());
-    let HostmodeEvent::Info { ports, pactor_channel, .. } = t.ready() else { unreachable!() };
+    let LinkEvent::Info { ports, pactor_channel, .. } = t.ready() else { unreachable!() };
     assert_eq!(pactor_channel, Some(2));
     let names: Vec<(&str, i32)> = ports.iter().map(|p| (p.name.as_str(), p.handle)).collect();
     assert_eq!(
@@ -511,7 +506,7 @@ fn ptc_ports() {
         ]
     );
     // a Pactor connect goes to the Pactor channel without SSID search
-    t.command(HostmodeCommand::Connect {
+    t.command(LinkCommand::Connect {
         request: 1,
         port: 255,
         path: "DL2ABC".into(),
@@ -519,7 +514,7 @@ fn ptc_ports() {
         deadline: Instant::now() + Duration::from_secs(8),
     });
     let r = t.wait("ConnectResult", |e| match e {
-        HostmodeEvent::ConnectResult { result, .. } => Some(result.clone()),
+        LinkEvent::ConnectResult { result, .. } => Some(result.clone()),
         _ => None,
     });
     assert_eq!(r, Ok((2, "DL1XYZ".into())));
@@ -532,15 +527,15 @@ fn outgoing_link() {
     t.ready();
     // the highest free channel
     assert_eq!(t.connect(7, &["DL1XYZ"]), Ok((4, "DL1XYZ".into())));
-    t.command(HostmodeCommand::Send { handle: 4, data: vec![b'x'; 300] });
+    t.command(LinkCommand::Send { handle: 4, data: vec![b'x'; 300] });
     t.tnc().answer_connect(4);
     let path = t.wait("Connected", |e| match e {
-        HostmodeEvent::Connected { handle: 4, path } => Some(path.clone()),
+        LinkEvent::Connected { handle: 4, path } => Some(path.clone()),
         _ => None,
     });
     assert_eq!(path, "DB0ABC");
     t.wait("link status", |e| match e {
-        HostmodeEvent::LinkStatus { handle: 4, status } if status.state == 4 => Some(()),
+        LinkEvent::LinkStatus { handle: 4, status } if status.state == 4 => Some(()),
         _ => None,
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -551,23 +546,19 @@ fn outgoing_link() {
 
     t.tnc().receive(4, b"hi");
     let d = t.wait("Data", |e| match e {
-        HostmodeEvent::Data { handle: 4, data } => Some(data.clone()),
+        LinkEvent::Data { handle: 4, data } => Some(data.clone()),
         _ => None,
     });
     assert_eq!(d, b"hi");
 
-    t.command(HostmodeCommand::Disconnect { handle: 4, level: DiscLevel::End });
+    t.command(LinkCommand::Disconnect { handle: 4, level: DiscLevel::End });
     let d = t.wait("Disconnected", |e| match e {
-        HostmodeEvent::Disconnected { .. } => Some(e.clone()),
+        LinkEvent::Disconnected { .. } => Some(e.clone()),
         _ => None,
     });
     assert_eq!(
         d,
-        HostmodeEvent::Disconnected {
-            handle: 4,
-            reason: Reason::Normal,
-            path: Some("DB0ABC".into())
-        }
+        LinkEvent::Disconnected { handle: 4, reason: Reason::Normal, path: Some("DB0ABC".into()) }
     );
 }
 
@@ -582,7 +573,7 @@ fn connect_errors() {
     assert_eq!(t.connect(2, &["DL1XYZ"]), Err(ConnectError::NoSsid));
     t.tnc().silent_link(1, "DB0QQQ");
     assert_eq!(t.connect(3, &["DL1XYZ-2"]), Err(ConnectError::NoFreeChannel));
-    t.command(HostmodeCommand::Connect {
+    t.command(LinkCommand::Connect {
         request: 4,
         port: -1,
         path: "DB0ABC".into(),
@@ -590,7 +581,7 @@ fn connect_errors() {
         deadline: Instant::now() - Duration::from_secs(1),
     });
     let r = t.wait("timeout", |e| match e {
-        HostmodeEvent::ConnectResult { request: 4, result } => Some(result.clone()),
+        LinkEvent::ConnectResult { request: 4, result } => Some(result.clone()),
         _ => None,
     });
     assert_eq!(r, Err(ConnectError::Timeout));
@@ -601,8 +592,8 @@ fn incoming_refused() {
     let mut t = start_with(FakeTnc::new(4), startup());
     t.ready();
     t.tnc().incoming(3, "DB0XYZ");
-    t.wait("Incoming", |e| matches!(e, HostmodeEvent::Incoming { handle: 3, .. }).then_some(()));
-    t.command(HostmodeCommand::Refuse {
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 3, .. }).then_some(()));
+    t.command(LinkCommand::Refuse {
         handle: 3,
         how: Refusal::Busy { text: b"<Paxon>: busy\r".to_vec() },
     });
@@ -613,7 +604,7 @@ fn incoming_refused() {
     t.closed();
     assert!(!t.seen.iter().any(|e| matches!(
         e,
-        HostmodeEvent::Disconnected { handle: 3, .. } | HostmodeEvent::Connected { .. }
+        LinkEvent::Disconnected { handle: 3, .. } | LinkEvent::Connected { .. }
     )));
 }
 
@@ -624,25 +615,25 @@ fn monitor_frames() {
     t.tnc().monitor("1:fm DL1XYZ to CQ ctl UI^ pid F0", Some(b"hello"));
     t.tnc().monitor("fm DL1XYZ to DB0ABC ctl RR2v", None);
     let m = t.wait("Monitor", |e| match e {
-        HostmodeEvent::Monitor(m) => Some(m.clone()),
+        LinkEvent::Monitor(m) => Some(m.clone()),
         _ => None,
     });
     assert_eq!((m.port, m.src.as_str(), m.dest.as_str()), (1, "DL1XYZ", "CQ"));
     assert_eq!((m.kind, m.pid, m.text.as_slice()), (FrameType::Ui, 0xF0, &b"hello"[..]));
     let m = t.wait("Monitor", |e| match e {
-        HostmodeEvent::Monitor(m) => Some(m.clone()),
+        LinkEvent::Monitor(m) => Some(m.clone()),
         _ => None,
     });
     assert_eq!((m.kind, m.rx_seq, m.text.len()), (FrameType::Rr, 2, 0));
 
     // monitor off: no more frames
-    t.command(HostmodeCommand::Monitor(0));
+    t.command(LinkCommand::Monitor(0));
     t.wait_command(0, "MN");
     t.tnc().monitor("fm DL1XYZ to CQ ctl UI^ pid F0", Some(b"x"));
     t.tnc().silent_link(1, "DB0ABC");
     t.tnc().receive(1, b"-");
-    t.wait("Data", |e| matches!(e, HostmodeEvent::Data { handle: 1, .. }).then_some(()));
-    let monitored = t.seen.iter().filter(|e| matches!(e, HostmodeEvent::Monitor(_))).count();
+    t.wait("Data", |e| matches!(e, LinkEvent::Data { handle: 1, .. }).then_some(()));
+    let monitored = t.seen.iter().filter(|e| matches!(e, LinkEvent::Monitor(_))).count();
     assert_eq!(monitored, 2);
 }
 
@@ -652,20 +643,22 @@ fn resync_after_lost_answer() {
     t.ready();
     t.tnc().drop_answers = 1;
     let text = t.wait("Ready after resync", |e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, text }) => {
-            Some(text.clone())
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, detail }) => {
+            Some(detail.clone())
         }
         _ => None,
     });
-    assert_eq!(text, "1 Fehler");
+    assert_eq!(text, Detail::ErrorCount(1));
     assert!(t.seen.iter().any(|e| matches!(
         e,
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-            if text.starts_with("Resynchronisierung")
+        LinkEvent::Device(DeviceEvent::Status {
+            status: DeviceStatus::Init,
+            detail: Detail::Resync(_)
+        })
     )));
     // still working
     t.tnc().incoming(1, "DB0XYZ");
-    t.wait("Incoming", |e| matches!(e, HostmodeEvent::Incoming { handle: 1, .. }).then_some(()));
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 1, .. }).then_some(()));
 }
 
 #[test]
@@ -677,23 +670,27 @@ fn resync_after_write_errors() {
     let begun = Instant::now();
     t.tnc().write_errors = 600;
     let text = t.wait("Ready after resync", |e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, text }) => {
-            Some(text.clone())
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, detail }) => {
+            Some(detail.clone())
         }
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, text }) => {
-            panic!("device failed: {text}")
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+            panic!("device failed: {detail}")
         }
         _ => None,
     });
     // one resync, however many of its writes failed
-    assert_eq!(text, "1 Fehler");
+    assert_eq!(text, Detail::ErrorCount(1));
     assert_eq!(t.tnc().refused, 600);
     let starts = t.seen[seen..]
         .iter()
         .filter(|e| {
-            matches!(e,
-                HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-                    if text == "Resynchronisierung: Start")
+            matches!(
+                e,
+                LinkEvent::Device(DeviceEvent::Status {
+                    status: DeviceStatus::Init,
+                    detail: Detail::Resync(ResyncStep::Start)
+                })
+            )
         })
         .count();
     assert!(starts >= 3, "{starts} rounds");
@@ -701,13 +698,15 @@ fn resync_after_write_errors() {
     assert!(begun.elapsed() >= fast().resync_pause * 3);
     assert!(t.seen.iter().any(|e| matches!(
         e,
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-            if text == "Resynchronisierung: 263"
+        LinkEvent::Device(DeviceEvent::Status {
+            status: DeviceStatus::Init,
+            detail: Detail::Resync(ResyncStep::Byte(263))
+        })
     )));
-    assert!(!t.seen.iter().any(|e| matches!(e, HostmodeEvent::Device(DeviceEvent::Closed))));
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Device(DeviceEvent::Closed))));
     // still working
     t.tnc().incoming(1, "DB0XYZ");
-    t.wait("Incoming", |e| matches!(e, HostmodeEvent::Incoming { handle: 1, .. }).then_some(()));
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 1, .. }).then_some(()));
 }
 
 #[test]
@@ -716,11 +715,10 @@ fn stops_while_writes_fail() {
     t.ready();
     t.tnc().write_errors = usize::MAX;
     t.wait("resync", |e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-            if text.starts_with("Resynchronisierung") =>
-        {
-            Some(())
-        }
+        LinkEvent::Device(DeviceEvent::Status {
+            status: DeviceStatus::Init,
+            detail: Detail::Resync(_),
+        }) => Some(()),
         _ => None,
     });
     let begun = Instant::now();
@@ -729,7 +727,7 @@ fn stops_while_writes_fail() {
     assert!(begun.elapsed() < Duration::from_secs(2));
     assert!(!t.seen.iter().any(|e| matches!(
         e,
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. })
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. })
     )));
 }
 
@@ -742,23 +740,27 @@ fn resync_after_read_errors() {
     let begun = Instant::now();
     t.tnc().read_errors = 600;
     let text = t.wait("Ready after resync", |e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, text }) => {
-            Some(text.clone())
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, detail }) => {
+            Some(detail.clone())
         }
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, text }) => {
-            panic!("device failed: {text}")
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+            panic!("device failed: {detail}")
         }
         _ => None,
     });
-    assert_eq!(text, "1 Fehler");
+    assert_eq!(text, Detail::ErrorCount(1));
     assert_eq!(t.tnc().failed_reads, 600);
     let new = &t.seen[seen..];
     let starts = new
         .iter()
         .filter(|e| {
-            matches!(e,
-                HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-                    if text == "Resynchronisierung: Start")
+            matches!(
+                e,
+                LinkEvent::Device(DeviceEvent::Status {
+                    status: DeviceStatus::Init,
+                    detail: Detail::Resync(ResyncStep::Start)
+                })
+            )
         })
         .count();
     assert!(starts >= 3, "{starts} rounds");
@@ -767,15 +769,15 @@ fn resync_after_read_errors() {
     let logged = new
         .iter()
         .filter(|e| {
-            matches!(e, HostmodeEvent::Device(DeviceEvent::Debug(t))
-                if t == "FEHLER: ReadFile: Gerät nicht bereit")
+            matches!(e, LinkEvent::Device(DeviceEvent::Debug(t))
+                if t == "FEHLER: read: Gerät nicht bereit")
         })
         .count();
     assert_eq!(logged, 1);
     // still working
     t.tnc().incoming(1, "DB0XYZ");
-    t.wait("Incoming", |e| matches!(e, HostmodeEvent::Incoming { handle: 1, .. }).then_some(()));
-    assert!(!t.seen.iter().any(|e| matches!(e, HostmodeEvent::Device(DeviceEvent::Closed))));
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 1, .. }).then_some(()));
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Device(DeviceEvent::Closed))));
 }
 
 #[test]
@@ -784,11 +786,10 @@ fn stops_while_reads_fail() {
     t.ready();
     t.tnc().read_errors = usize::MAX;
     t.wait("resync", |e| match e {
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, text })
-            if text.starts_with("Resynchronisierung") =>
-        {
-            Some(())
-        }
+        LinkEvent::Device(DeviceEvent::Status {
+            status: DeviceStatus::Init,
+            detail: Detail::Resync(_),
+        }) => Some(()),
         _ => None,
     });
     let begun = Instant::now();
@@ -797,7 +798,7 @@ fn stops_while_reads_fail() {
     assert!(begun.elapsed() < Duration::from_secs(2));
     assert!(!t.seen.iter().any(|e| matches!(
         e,
-        HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. })
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. })
     )));
 }
 
@@ -807,7 +808,7 @@ fn end_of_stream_ends_the_device() {
     t.ready();
     t.tnc().closed = true;
     t.wait("Error", |e| {
-        matches!(e, HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. }))
+        matches!(e, LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. }))
             .then_some(())
     });
     t.closed();
@@ -825,17 +826,17 @@ fn restored_links_checked() {
     let mut t = start_with(tnc, s);
     t.ready();
     let d = t.wait("Disconnected", |e| match e {
-        HostmodeEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
+        LinkEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
         _ => None,
     });
     assert_eq!(d, (2, Reason::LinkFailure));
     t.tnc().receive(1, b"still here");
-    t.wait("Data", |e| matches!(e, HostmodeEvent::Data { handle: 1, .. }).then_some(()));
+    t.wait("Data", |e| matches!(e, LinkEvent::Data { handle: 1, .. }).then_some(()));
 
     // Paxon ends: the link stays up and is not reported
     t.device.close(true);
     t.closed();
-    assert!(!t.seen.iter().any(|e| matches!(e, HostmodeEvent::Disconnected { handle: 1, .. })));
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Disconnected { handle: 1, .. })));
     assert!(!t.tnc().commands(1).contains(&"D".to_string()));
 }
 
@@ -852,9 +853,9 @@ fn kill_and_close_disconnect() {
         .collect();
     let mut t = start_with(tnc, s);
     t.ready();
-    t.command(HostmodeCommand::Disconnect { handle: 1, level: DiscLevel::Kill });
+    t.command(LinkCommand::Disconnect { handle: 1, level: DiscLevel::Kill });
     let d = t.wait("Disconnected", |e| match e {
-        HostmodeEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
+        LinkEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
         _ => None,
     });
     assert_eq!(d, (1, Reason::Normal));
@@ -864,7 +865,7 @@ fn kill_and_close_disconnect() {
         .seen
         .iter()
         .filter_map(|e| match e {
-            HostmodeEvent::Disconnected { handle, .. } => Some(*handle),
+            LinkEvent::Disconnected { handle, .. } => Some(*handle),
             _ => None,
         })
         .collect();
@@ -876,7 +877,7 @@ fn kill_and_close_disconnect() {
 fn ui_frame() {
     let mut t = start_with(FakeTnc::new(2), startup());
     t.ready();
-    t.command(HostmodeCommand::SendUi {
+    t.command(LinkCommand::SendUi {
         port: 1,
         dest: "CQ".into(),
         my_call: "DL1XYZ".into(),
@@ -930,18 +931,16 @@ fn over_pipe_from_terminal_mode() {
         params(),
         port,
         startup(),
-        HostmodeSink::new(move |e| tx.send(e).is_ok()),
+        LinkSink::new(move |e| tx.send(e).is_ok()),
         fast(),
     );
     let mut t = Test { tnc, events, device, seen: Vec::new() };
     t.ready();
     assert!(
-        t.seen.contains(&HostmodeEvent::Device(DeviceEvent::Debug(
-            "TNC war im Terminalmode.".into()
-        )))
+        t.seen.contains(&LinkEvent::Device(DeviceEvent::Debug("TNC war im Terminalmode.".into())))
     );
     t.tnc().incoming(1, "DB0XYZ");
-    t.wait("Incoming", |e| matches!(e, HostmodeEvent::Incoming { handle: 1, .. }).then_some(()));
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 1, .. }).then_some(()));
     t.device.close(false);
     t.closed();
     // the fake TNC reads the pipe in its own thread: the deinit may still be on its way
@@ -962,23 +961,23 @@ fn port_cannot_open() {
     let mut device = HostmodeDevice::open(
         HostmodeParams::default(),
         s,
-        HostmodeSink::new(move |e| tx.send(e).is_ok()),
+        LinkSink::new(move |e| tx.send(e).is_ok()),
     );
     device.close(false);
-    let got: Vec<HostmodeEvent> = events.try_iter().collect();
+    let got: Vec<LinkEvent> = events.try_iter().collect();
     assert_eq!(
         got[1..],
         [
             // the cause in the debug log, the step in the status
-            HostmodeEvent::Device(DeviceEvent::Debug(
-                "Schnittstelle nicht geöffnet: Keine Schnittstelle eingetragen".into()
+            LinkEvent::Device(DeviceEvent::Debug(
+                "Schnittstelle nicht geöffnet: no port set".into()
             )),
-            HostmodeEvent::Device(DeviceEvent::Status {
+            LinkEvent::Device(DeviceEvent::Status {
                 status: DeviceStatus::Error,
-                text: "Öffnen der Schnittstelle".into()
+                detail: Detail::OpeningPort
             }),
-            HostmodeEvent::Disconnected { handle: 3, reason: Reason::Normal, path: None },
-            HostmodeEvent::Device(DeviceEvent::Closed),
+            LinkEvent::Disconnected { handle: 3, reason: Reason::Normal, path: None },
+            LinkEvent::Device(DeviceEvent::Closed),
         ]
     );
 }

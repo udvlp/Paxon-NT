@@ -10,22 +10,20 @@
 //!
 //! The named events of the kernel are not waited on, the loop polls every 20 ms; the monitor
 //! is polled in the device thread (every 200 ms); an incoming SABM is reported
-//! ([`HostmodeEvent::Incoming`]) and answered when paxcore sends [`HostmodeCommand::Accept`]
-//! or [`HostmodeCommand::Refuse`].
+//! ([`LinkEvent::Incoming`]) and answered when paxcore sends [`LinkCommand::Accept`]
+//! or [`LinkCommand::Refuse`].
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crate::hostmode::host::StopFlags;
 use crate::hostmode::{
-    ConnectError, DiscLevel, FrameType, HostmodeCommand, HostmodeEvent, HostmodeSink, LinkDevice,
-    LinkStatus, MonitorFrame, RadioPort, Reason, Refusal, Startup, monitor,
+    ConnectError, DiscLevel, FrameType, LinkCommand, LinkDevice, LinkEvent, LinkSink, LinkStatus,
+    MonitorFrame, RadioPort, Reason, Refusal, Startup, monitor,
 };
-use crate::shutdown::CloseLimits;
-use crate::{DeviceEvent, DeviceStatus};
+use crate::shutdown::{CloseLimits, Handle, StopFlags};
+use crate::{Detail, DeviceEvent, DeviceStatus, FlexFault, FlexStart};
 
 pub use flexnet_api::{
     DIGIS, FramePath, Kernel, KernelError, KernelMonitor, MAX_INFO, STATE_MASK, STATE_RX_TEXT, cmd,
@@ -33,6 +31,8 @@ pub use flexnet_api::{
 };
 
 mod proxy;
+pub use flexnet_api::proto;
+pub use flexnet_api::proto::PROTOCOL_VERSION;
 pub use proxy::{HELPER_ENV, HelperError, ProxyFrame, ProxyKernel, helper_path};
 
 pub const DEVICE_NAME: &str = "PC/FlexNet";
@@ -51,6 +51,16 @@ impl std::fmt::Display for LoadError {
         match self {
             LoadError::Kernel(e) => e.fmt(f),
             LoadError::Helper(e) => e.fmt(f),
+        }
+    }
+}
+
+impl LoadError {
+    /// The failure as the status of the device shows it.
+    pub fn fault(&self) -> FlexFault {
+        match self {
+            LoadError::Kernel(e) => FlexFault::from(e),
+            LoadError::Helper(e) => e.fault(),
         }
     }
 }
@@ -74,6 +84,14 @@ impl From<KernelError> for LoadError {
 impl From<HelperError> for LoadError {
     fn from(e: HelperError) -> Self {
         LoadError::Helper(e)
+    }
+}
+
+/// Why a kernel is lost: the helper's failure, or the text of another.
+fn fault_of(e: &(dyn std::error::Error + 'static)) -> FlexFault {
+    match e.downcast_ref::<HelperError>() {
+        Some(h) => h.fault(),
+        None => FlexFault::Other(e.to_string()),
     }
 }
 
@@ -193,8 +211,8 @@ struct Link {
 /// The poll loop.
 pub struct FlexHost<K: Kernel> {
     kernel: K,
-    sink: HostmodeSink,
-    commands: Receiver<HostmodeCommand>,
+    sink: LinkSink,
+    commands: Receiver<LinkCommand>,
     flags: Arc<StopFlags>,
     timing: Timing,
     links: Vec<Link>,
@@ -212,8 +230,8 @@ impl<K: Kernel> FlexHost<K> {
     pub fn new(
         kernel: K,
         startup: Startup,
-        sink: HostmodeSink,
-        commands: Receiver<HostmodeCommand>,
+        sink: LinkSink,
+        commands: Receiver<LinkCommand>,
         flags: Arc<StopFlags>,
         timing: Timing,
     ) -> Self {
@@ -244,7 +262,7 @@ impl<K: Kernel> FlexHost<K> {
         h
     }
 
-    fn event(&self, e: HostmodeEvent) {
+    fn event(&self, e: LinkEvent) {
         self.sink.send(e);
     }
 
@@ -254,11 +272,11 @@ impl<K: Kernel> FlexHost<K> {
 
     /// Runs until stopped; then the links are disconnected, or held in the kernel when Paxon
     /// ends. Returns the sink for the last event.
-    pub fn run(mut self) -> HostmodeSink {
+    pub fn run(mut self) -> LinkSink {
         self.version = self.kernel.version();
         self.check_restored();
         self.update_ports(true);
-        if let Some(e) = self.kernel.failure().map(|e| e.to_string()) {
+        if let Some(e) = self.kernel.failure().map(fault_of) {
             self.fail(e);
             return self.sink;
         }
@@ -266,14 +284,14 @@ impl<K: Kernel> FlexHost<K> {
             radio_name: DEVICE_NAME.to_string(),
             radio_id: "FLEX".to_string(),
         });
-        self.sink.status(DeviceStatus::Ready, "");
+        self.sink.status(DeviceStatus::Ready, Detail::None);
         if self.monitor & monitor::ENABLED != 0 {
             self.kernel.set_monitor(true);
         }
 
         let mut count: u32 = 0;
         while !self.flags.stopped() {
-            if let Some(e) = self.kernel.failure().map(|e| e.to_string()) {
+            if let Some(e) = self.kernel.failure().map(fault_of) {
                 self.fail(e);
                 return self.sink;
             }
@@ -303,7 +321,7 @@ impl<K: Kernel> FlexHost<K> {
             self.flags.alive();
             if self.flags.abandoned() {
                 if !keep {
-                    self.event(HostmodeEvent::Disconnected {
+                    self.event(LinkEvent::Disconnected {
                         handle: l.qso,
                         reason: Reason::Normal,
                         path: None,
@@ -314,7 +332,7 @@ impl<K: Kernel> FlexHost<K> {
                 self.kernel.cmd(cmd::LONG_HOLD, l.qso);
             } else {
                 self.kernel.cmd(cmd::STOP_QSO, l.qso);
-                self.event(HostmodeEvent::Disconnected {
+                self.event(LinkEvent::Disconnected {
                     handle: l.qso,
                     reason: Reason::Normal,
                     path: None,
@@ -330,13 +348,13 @@ impl<K: Kernel> FlexHost<K> {
 
     /// The kernel is lost (the helper died): like a hard port error, the device goes into the
     /// error state and every link fails.
-    fn fail(&mut self, e: String) {
+    fn fail(&mut self, e: FlexFault) {
         self.debug(format!("Abbruch: {e}"));
-        self.sink.status(DeviceStatus::Error, e);
+        self.sink.status(DeviceStatus::Error, Detail::Flex(e));
         self.pending.clear();
         self.ignored.clear();
         for l in std::mem::take(&mut self.links) {
-            self.event(HostmodeEvent::Disconnected {
+            self.event(LinkEvent::Disconnected {
                 handle: l.qso,
                 reason: Reason::LinkFailure,
                 path: None,
@@ -354,7 +372,7 @@ impl<K: Kernel> FlexHost<K> {
             if self.kernel.digi() {
                 version.push_str(" mit Digipeater-Modul");
             }
-            self.event(HostmodeEvent::Info {
+            self.event(LinkEvent::Info {
                 device_name: DEVICE_NAME.to_string(),
                 version,
                 ports: self.ports.clone(),
@@ -387,7 +405,7 @@ impl<K: Kernel> FlexHost<K> {
             if ok {
                 keep.push(l);
             } else {
-                self.event(HostmodeEvent::Disconnected {
+                self.event(LinkEvent::Disconnected {
                     handle: l.qso,
                     reason: Reason::LinkFailure,
                     path: None,
@@ -411,14 +429,14 @@ impl<K: Kernel> FlexHost<K> {
                 l.connecting = false;
                 l.my_call = fp.src.clone();
                 l.path = fp.path();
-                self.event(HostmodeEvent::Connected { handle: qso, path: fp.path() });
+                self.event(LinkEvent::Connected { handle: qso, path: fp.path() });
             }
             if st & STATE_RX_TEXT != 0 {
                 for _ in 0..28 {
                     let Some(data) = self.kernel.get_i(qso) else {
                         break;
                     };
-                    self.event(HostmodeEvent::Data { handle: qso, data });
+                    self.event(LinkEvent::Data { handle: qso, data });
                     self.kernel.cmd(cmd::I_ACK, qso);
                 }
             }
@@ -426,7 +444,7 @@ impl<K: Kernel> FlexHost<K> {
                 // the other station is not heard (any more)
                 0 => {
                     self.links.remove(i);
-                    self.event(HostmodeEvent::Disconnected {
+                    self.event(LinkEvent::Disconnected {
                         handle: qso,
                         reason: Reason::LinkFailure,
                         path: None,
@@ -436,7 +454,7 @@ impl<K: Kernel> FlexHost<K> {
                 // busy, or the link was ended
                 1 => {
                     let l = self.links.remove(i);
-                    self.event(HostmodeEvent::Disconnected {
+                    self.event(LinkEvent::Disconnected {
                         handle: qso,
                         reason: if l.connecting { Reason::Busy } else { Reason::Normal },
                         path: None,
@@ -472,7 +490,7 @@ impl<K: Kernel> FlexHost<K> {
             };
             if self.links[i].status != Some(status) {
                 self.links[i].status = Some(status);
-                self.event(HostmodeEvent::LinkStatus { handle: qso, status });
+                self.event(LinkEvent::LinkStatus { handle: qso, status });
             }
             i += 1;
         }
@@ -497,7 +515,7 @@ impl<K: Kernel> FlexHost<K> {
                 continue;
             };
             self.pending.insert(qso);
-            self.event(HostmodeEvent::Incoming {
+            self.event(LinkEvent::Incoming {
                 handle: qso,
                 path: fp.path(),
                 my_call: fp.src,
@@ -520,7 +538,7 @@ impl<K: Kernel> FlexHost<K> {
         }
         while let Some(m) = self.kernel.next_monitor() {
             if let Some(f) = monitor_frame(&m, self.monitor) {
-                self.event(HostmodeEvent::Monitor(f));
+                self.event(LinkEvent::Monitor(f));
             }
         }
     }
@@ -535,17 +553,17 @@ impl<K: Kernel> FlexHost<K> {
         self.links.iter().position(|l| l.qso == qso)
     }
 
-    fn handle(&mut self, c: HostmodeCommand) {
+    fn handle(&mut self, c: LinkCommand) {
         match c {
-            HostmodeCommand::Connect { request, port, path, my_calls, deadline } => {
+            LinkCommand::Connect { request, port, path, my_calls, deadline } => {
                 let result = if Instant::now() > deadline {
                     Err(ConnectError::Timeout)
                 } else {
                     self.connect(port, &path, &my_calls)
                 };
-                self.event(HostmodeEvent::ConnectResult { request, result });
+                self.event(LinkEvent::ConnectResult { request, result });
             }
-            HostmodeCommand::Accept { handle } => {
+            LinkCommand::Accept { handle } => {
                 let known = self.pending.remove(&handle);
                 let linked = self.link_index(handle).is_some();
                 // Whether the kernel still has the SABM decides, not `pending`: that is
@@ -557,7 +575,7 @@ impl<K: Kernel> FlexHost<K> {
                 let Some(fp) = path else {
                     if !linked {
                         self.debug(format!("Verbindungswunsch {handle} besteht nicht mehr."));
-                        self.event(HostmodeEvent::Disconnected {
+                        self.event(LinkEvent::Disconnected {
                             handle,
                             reason: Reason::LinkFailure,
                             path: None,
@@ -577,7 +595,7 @@ impl<K: Kernel> FlexHost<K> {
                     status: None,
                 });
             }
-            HostmodeCommand::Refuse { handle, how } => {
+            LinkCommand::Refuse { handle, how } => {
                 if self.pending.remove(&handle) {
                     match how {
                         Refusal::Busy { .. } => {
@@ -593,7 +611,7 @@ impl<K: Kernel> FlexHost<K> {
                     }
                 }
             }
-            HostmodeCommand::Disconnect { handle, level } => {
+            LinkCommand::Disconnect { handle, level } => {
                 // FlexNet reuses QSO numbers: never stop a QSO that is no longer this link's
                 let Some(i) = self.link_index(handle) else {
                     return;
@@ -604,7 +622,7 @@ impl<K: Kernel> FlexHost<K> {
                     DiscLevel::Kill => {
                         self.kernel.cmd(cmd::KILL_QSO, handle);
                         self.links.remove(i);
-                        self.event(HostmodeEvent::Disconnected {
+                        self.event(LinkEvent::Disconnected {
                             handle,
                             reason: Reason::Normal,
                             path: None,
@@ -612,11 +630,11 @@ impl<K: Kernel> FlexHost<K> {
                     }
                 }
             }
-            HostmodeCommand::Send { handle, data } => match self.link_index(handle) {
+            LinkCommand::Send { handle, data } => match self.link_index(handle) {
                 Some(i) => self.links[i].queue.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec)),
                 None => self.debug(format!("Daten für QSO {handle} ohne Verbindung")),
             },
-            HostmodeCommand::SendUi { port, dest, my_call, text } => {
+            LinkCommand::SendUi { port, dest, my_call, text } => {
                 let dest = format!("{dest} {port}");
                 // a frame per 256 bytes (an empty text: one empty frame, as the AX.25 engine
                 // sends it)
@@ -630,17 +648,17 @@ impl<K: Kernel> FlexHost<K> {
                     }
                 }
             }
-            HostmodeCommand::OwnCalls(calls) => self.own_calls = calls.concat(),
-            HostmodeCommand::Monitor(m) => {
+            LinkCommand::OwnCalls(calls) => self.own_calls = calls.concat(),
+            LinkCommand::Monitor(m) => {
                 if m != self.monitor {
                     self.monitor = m;
                     self.kernel.set_monitor(m & monitor::ENABLED != 0);
                 }
             }
-            HostmodeCommand::InitCommands(_)
-            | HostmodeCommand::DeinitCommands(_)
-            | HostmodeCommand::PactorBreakIn { .. }
-            | HostmodeCommand::PactorChangeOver { .. } => {}
+            LinkCommand::InitCommands(_)
+            | LinkCommand::DeinitCommands(_)
+            | LinkCommand::PactorBreakIn { .. }
+            | LinkCommand::PactorChangeOver { .. } => {}
         }
     }
 
@@ -693,103 +711,81 @@ impl<K: Kernel> FlexHost<K> {
 }
 
 /// A running FlexNet device.
-pub struct FlexnetDevice {
-    tx: Sender<HostmodeCommand>,
-    flags: Arc<StopFlags>,
-    thread: Option<JoinHandle<()>>,
-    limits: CloseLimits,
-}
+pub struct FlexnetDevice(Handle<LinkCommand>);
 
 impl FlexnetDevice {
     /// Loads the DLL (64-bit: through the helper `paxon-flexnet.exe`) and starts the kernel in
-    /// the device thread. It reports `Init`, then `Opened`, [`HostmodeEvent::Info`] and
-    /// `Ready`, or `Error` ("DLL nicht gefunden", the helper is missing, on other systems than
-    /// Windows "nicht verfügbar").
-    pub fn open(startup: Startup, sink: HostmodeSink) -> Self {
+    /// the device thread. It reports `Init`, then `Opened`, [`LinkEvent::Info`] and
+    /// `Ready`, or `Error` (DLL not found, the helper is missing, on other systems than Windows
+    /// not available).
+    pub fn open(startup: Startup, sink: LinkSink) -> Self {
         Self::open_kernel(load, startup, sink, Timing::default())
     }
 
     /// Starts the device thread on the kernel `load` gives (tests).
     pub fn open_kernel<K: Kernel + 'static>(
-        load: impl FnOnce(&HostmodeSink) -> Result<K, LoadError> + Send + 'static,
+        load: impl FnOnce(&LinkSink) -> Result<K, LoadError> + Send + 'static,
         startup: Startup,
-        sink: HostmodeSink,
+        sink: LinkSink,
         timing: Timing,
     ) -> Self {
-        let (tx, rx) = mpsc::channel();
-        let flags = Arc::new(StopFlags::default());
-        let thread_flags = Arc::clone(&flags);
-        let thread = thread::Builder::new()
-            .name("flexnet".to_string())
-            .spawn(move || {
-                sink.status(DeviceStatus::Init, "Lade DLL...");
-                let sink = match load(&sink) {
-                    Ok(kernel) => {
-                        FlexHost::new(kernel, startup, sink, rx, thread_flags, timing).run()
+        FlexnetDevice(Handle::spawn("flexnet".to_string(), move |rx, flags| {
+            sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::LoadingDll));
+            let sink = match load(&sink) {
+                Ok(kernel) => FlexHost::new(kernel, startup, sink, rx, flags, timing).run(),
+                Err(e) => {
+                    sink.status(DeviceStatus::Error, Detail::Flex(e.fault()));
+                    // restored links would stay in their channels
+                    for r in startup.restored {
+                        sink.send(LinkEvent::Disconnected {
+                            handle: r.handle,
+                            reason: Reason::LinkFailure,
+                            path: None,
+                        });
                     }
-                    Err(e) => {
-                        sink.status(DeviceStatus::Error, e.to_string());
-                        // restored links would stay in their channels
-                        for r in startup.restored {
-                            sink.send(HostmodeEvent::Disconnected {
-                                handle: r.handle,
-                                reason: Reason::LinkFailure,
-                                path: None,
-                            });
-                        }
-                        sink
-                    }
-                };
-                sink.device(DeviceEvent::Closed);
-            })
-            .expect("spawn FlexNet thread");
-        FlexnetDevice { tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+                    sink
+                }
+            };
+            sink.device(DeviceEvent::Closed);
+        }))
     }
 
     /// How long [`LinkDevice::close`] waits for the device thread.
     pub fn set_close_limits(&mut self, limits: CloseLimits) {
-        self.limits = limits;
+        self.0.set_close_limits(limits);
     }
 }
 
 impl LinkDevice for FlexnetDevice {
-    fn command(&self, command: HostmodeCommand) -> bool {
-        self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.tx.send(command).is_ok()
+    fn command(&self, command: LinkCommand) -> bool {
+        self.0.send(command)
     }
 
     /// A thread that does not end in time is left running; it skips the rest of its teardown.
     fn close(&mut self, keep_links: bool) {
-        if let Some(t) = self.thread.take() {
-            self.flags.stop_and_join(t, keep_links, self.limits);
-        }
-    }
-}
-
-impl Drop for FlexnetDevice {
-    fn drop(&mut self) {
-        self.close(false);
+        self.0.close(keep_links);
     }
 }
 
 /// A 32-bit Paxon loads the DLL itself.
 #[cfg(all(windows, target_pointer_width = "32"))]
-fn load(sink: &HostmodeSink) -> Result<flexnet_api::dll::Dll, LoadError> {
+fn load(sink: &LinkSink) -> Result<flexnet_api::dll::Dll, LoadError> {
     let d = flexnet_api::dll::Dll::load()?;
-    sink.status(DeviceStatus::Init, "ax_init...");
+    sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::KernelInit));
     Ok(d.init()?)
 }
 
 /// A 64-bit Paxon cannot load the 32-bit DLL: the helper next to the program does.
 #[cfg(all(windows, not(target_pointer_width = "32")))]
-fn load(sink: &HostmodeSink) -> Result<ProxyKernel, LoadError> {
+fn load(sink: &LinkSink) -> Result<ProxyKernel, LoadError> {
     let exe = helper_path();
-    sink.status(DeviceStatus::Init, "Starte paxon-flexnet...");
+    sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::StartingHelper));
     sink.debug(format!("FlexNet-Hilfsprogramm: {}", exe.display()));
     Ok(ProxyKernel::spawn(&exe, &[])?)
 }
 
 #[cfg(not(windows))]
-fn load(_sink: &HostmodeSink) -> Result<Unavailable, LoadError> {
+fn load(_sink: &LinkSink) -> Result<Unavailable, LoadError> {
     Err(KernelError::Unavailable.into())
 }
 
@@ -861,6 +857,7 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
+    use std::sync::mpsc;
 
     use super::*;
     use crate::hostmode::RestoredLink;
@@ -1018,16 +1015,16 @@ mod tests {
     fn run(
         kernel: FakeKernel,
         startup: Startup,
-        script: Vec<Option<HostmodeCommand>>,
+        script: Vec<Option<LinkCommand>>,
         step: impl Fn(usize, &mut State),
-    ) -> Vec<HostmodeEvent> {
+    ) -> Vec<LinkEvent> {
         let (ctx, crx) = mpsc::channel();
         let (etx, erx) = mpsc::channel();
         let flags = Arc::new(StopFlags::default());
         let mut host = FlexHost::new(
             kernel.clone(),
             startup,
-            HostmodeSink::new(move |e| etx.send(e).is_ok()),
+            LinkSink::new(move |e| etx.send(e).is_ok()),
             crx,
             Arc::clone(&flags),
             Timing { poll: Duration::ZERO },
@@ -1065,7 +1062,7 @@ mod tests {
     #[test]
     fn outgoing_link() {
         let k = FakeKernel::default();
-        let connect = HostmodeCommand::Connect {
+        let connect = LinkCommand::Connect {
             request: 9,
             port: 2,
             path: "DB0ABC".into(),
@@ -1076,7 +1073,7 @@ mod tests {
             Some(connect.clone()),
             // the station answers and sends
             None,
-            Some(HostmodeCommand::Send { handle: 1, data: vec![1; 300] }),
+            Some(LinkCommand::Send { handle: 1, data: vec![1; 300] }),
             // a second connect to the same station takes the next own call
             Some(connect),
             None,
@@ -1093,14 +1090,14 @@ mod tests {
         let results: Vec<_> = events
             .iter()
             .filter_map(|e| match e {
-                HostmodeEvent::ConnectResult { request: 9, result } => Some(result.clone()),
+                LinkEvent::ConnectResult { request: 9, result } => Some(result.clone()),
                 _ => None,
             })
             .collect();
         assert_eq!(results, [Ok((1, "DL1XYZ".into())), Ok((2, "DL1XYZ-1".into()))]);
-        assert!(events.contains(&HostmodeEvent::Connected { handle: 1, path: "DB0ABC 2".into() }));
-        assert!(events.contains(&HostmodeEvent::Data { handle: 1, data: b"hello".to_vec() }));
-        assert!(events.contains(&HostmodeEvent::Disconnected {
+        assert!(events.contains(&LinkEvent::Connected { handle: 1, path: "DB0ABC 2".into() }));
+        assert!(events.contains(&LinkEvent::Data { handle: 1, data: b"hello".to_vec() }));
+        assert!(events.contains(&LinkEvent::Disconnected {
             handle: 1,
             reason: Reason::Normal,
             path: None
@@ -1131,14 +1128,14 @@ mod tests {
         let disc: Vec<(u8, bool)> = events
             .iter()
             .filter_map(|e| match e {
-                HostmodeEvent::LinkStatus { handle: 3, status } => {
+                LinkEvent::LinkStatus { handle: 3, status } => {
                     Some((status.state, status.disconnecting))
                 }
                 _ => None,
             })
             .collect();
         assert_eq!(disc, [(4, true)]);
-        assert!(events.contains(&HostmodeEvent::Disconnected {
+        assert!(events.contains(&LinkEvent::Disconnected {
             handle: 3,
             reason: Reason::Normal,
             path: None
@@ -1148,7 +1145,7 @@ mod tests {
     #[test]
     fn long_ui_text_in_frames_of_256() {
         let k = FakeKernel::default();
-        let ui = HostmodeCommand::SendUi {
+        let ui = LinkCommand::SendUi {
             port: 1,
             dest: "CQ".into(),
             my_call: "DL1XYZ".into(),
@@ -1181,24 +1178,24 @@ mod tests {
         }
         let script = vec![
             None,
-            Some(HostmodeCommand::Accept { handle: 7 }),
-            Some(HostmodeCommand::Disconnect { handle: 7, level: DiscLevel::Kill }),
+            Some(LinkCommand::Accept { handle: 7 }),
+            Some(LinkCommand::Disconnect { handle: 7, level: DiscLevel::Kill }),
         ];
         let events = run(k.clone(), startup(), script, |_, _| {});
         let incoming: Vec<_> =
-            events.iter().filter(|e| matches!(e, HostmodeEvent::Incoming { .. })).collect();
+            events.iter().filter(|e| matches!(e, LinkEvent::Incoming { .. })).collect();
         // reported once while waiting for the answer
         assert_eq!(
             incoming,
-            [&HostmodeEvent::Incoming {
+            [&LinkEvent::Incoming {
                 handle: 7,
                 path: "DB0ABC".into(),
                 my_call: "DL1XYZ-1".into(),
                 connect_text: true
             }]
         );
-        assert!(events.iter().any(|e| matches!(e, HostmodeEvent::Monitor(m) if m.text == b"cq")));
-        assert!(events.contains(&HostmodeEvent::Disconnected {
+        assert!(events.iter().any(|e| matches!(e, LinkEvent::Monitor(m) if m.text == b"cq")));
+        assert!(events.contains(&LinkEvent::Disconnected {
             handle: 7,
             reason: Reason::Normal,
             path: None
@@ -1208,11 +1205,11 @@ mod tests {
         assert!(s.cmds.contains(&(cmd::KILL_QSO, 7)));
     }
 
-    fn incoming_handles(events: &[HostmodeEvent]) -> Vec<u16> {
+    fn incoming_handles(events: &[LinkEvent]) -> Vec<u16> {
         events
             .iter()
             .filter_map(|e| match e {
-                HostmodeEvent::Incoming { handle, .. } => Some(*handle),
+                LinkEvent::Incoming { handle, .. } => Some(*handle),
                 _ => None,
             })
             .collect()
@@ -1244,7 +1241,7 @@ mod tests {
     #[test]
     fn ignored_sabm_is_reported_once() {
         let k = FakeKernel::default();
-        let ignore = || Some(HostmodeCommand::Refuse { handle: 7, how: Refusal::Ignore });
+        let ignore = || Some(LinkCommand::Refuse { handle: 7, how: Refusal::Ignore });
         let script = vec![None, ignore(), None, None, None, ignore(), None];
         let events = run(k.clone(), startup(), script, |n, s| match n {
             0 => sabm(s, 7, "DB0ABC"),
@@ -1261,7 +1258,7 @@ mod tests {
     #[test]
     fn accept_of_a_sabm_that_is_gone() {
         let k = FakeKernel::default();
-        let script = vec![None, None, Some(HostmodeCommand::Accept { handle: 7 }), None];
+        let script = vec![None, None, Some(LinkCommand::Accept { handle: 7 }), None];
         let events = run(k.clone(), startup(), script, |n, s| match n {
             0 => sabm(s, 7, "DB0ABC"),
             1 => {
@@ -1270,14 +1267,13 @@ mod tests {
             }
             _ => {}
         });
-        let gone =
-            HostmodeEvent::Disconnected { handle: 7, reason: Reason::LinkFailure, path: None };
+        let gone = LinkEvent::Disconnected { handle: 7, reason: Reason::LinkFailure, path: None };
         assert_eq!(events.iter().filter(|e| **e == gone).count(), 1);
         assert!(k.0.borrow().cmds.is_empty());
 
         // still in the kernel's list, but without a frame
         let k = FakeKernel::default();
-        let script = vec![None, None, Some(HostmodeCommand::Accept { handle: 7 })];
+        let script = vec![None, None, Some(LinkCommand::Accept { handle: 7 })];
         let events = run(k.clone(), startup(), script, |n, s| match n {
             0 => sabm(s, 7, "DB0ABC"),
             1 => s.paths.clear(),
@@ -1307,7 +1303,7 @@ mod tests {
         let gone: Vec<_> = events
             .iter()
             .filter_map(|e| match e {
-                HostmodeEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
+                LinkEvent::Disconnected { handle, reason, .. } => Some((*handle, *reason)),
                 _ => None,
             })
             .collect();
@@ -1320,32 +1316,31 @@ mod tests {
         let mut d = FlexnetDevice::open_kernel(
             |_| Ok(SendKernel),
             startup(),
-            HostmodeSink::new(move |e| tx.send(e).is_ok()),
+            LinkSink::new(move |e| tx.send(e).is_ok()),
             Timing::default(),
         );
         // wait for Ready
         loop {
-            if let HostmodeEvent::Device(DeviceEvent::Status {
-                status: DeviceStatus::Ready, ..
-            }) = rx.recv_timeout(Duration::from_secs(5)).unwrap()
+            if let LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, .. }) =
+                rx.recv_timeout(Duration::from_secs(5)).unwrap()
             {
                 break;
             }
         }
         d.close(true);
         let last = rx.try_iter().last();
-        assert_eq!(last, Some(HostmodeEvent::Device(DeviceEvent::Closed)));
+        assert_eq!(last, Some(LinkEvent::Device(DeviceEvent::Closed)));
     }
 
     #[test]
     fn real_open_reports() {
         let (tx, rx) = mpsc::channel();
-        let mut d = FlexnetDevice::open(startup(), HostmodeSink::new(move |e| tx.send(e).is_ok()));
+        let mut d = FlexnetDevice::open(startup(), LinkSink::new(move |e| tx.send(e).is_ok()));
         // without FlexNet installed: an error, then the end
         let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(matches!(
             first,
-            HostmodeEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, .. })
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, .. })
         ));
         d.close(false);
     }

@@ -12,6 +12,8 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -27,6 +29,59 @@ pub struct CloseLimits {
 impl Default for CloseLimits {
     fn default() -> Self {
         CloseLimits { idle: Duration::from_secs(8), total: Duration::from_secs(60) }
+    }
+}
+
+/// Set by the owner of the thread to end the loop; the thread reports the progress of its
+/// teardown back ([`Progress`]).
+#[derive(Debug, Default)]
+pub struct StopFlags {
+    stop: AtomicBool,
+    keep_links: AtomicBool,
+    /// When the stop came first.
+    stopped_at: OnceLock<Instant>,
+    progress: Progress,
+}
+
+impl StopFlags {
+    pub fn stop(&self, keep_links: bool) {
+        self.keep_links.store(keep_links, Ordering::SeqCst);
+        let _ = self.stopped_at.set(Instant::now());
+        self.stop.store(true, Ordering::SeqCst);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    /// When the thread was asked to end; None while it runs on.
+    pub fn stopped_at(&self) -> Option<Instant> {
+        self.stopped_at.get().copied()
+    }
+
+    pub fn keep_links(&self) -> bool {
+        self.keep_links.load(Ordering::SeqCst)
+    }
+
+    /// Stops the thread and waits for it within `limits`; false when it was left running.
+    pub fn stop_and_join(
+        &self,
+        thread: JoinHandle<()>,
+        keep_links: bool,
+        limits: CloseLimits,
+    ) -> bool {
+        self.stop(keep_links);
+        join_bounded(thread, &self.progress, limits)
+    }
+
+    /// A step of the teardown is done.
+    pub fn alive(&self) {
+        self.progress.alive();
+    }
+
+    /// The owner has stopped waiting: skip the rest of the teardown.
+    pub fn abandoned(&self) -> bool {
+        self.progress.abandoned()
     }
 }
 
@@ -100,10 +155,81 @@ pub fn join_bounded(thread: JoinHandle<()>, progress: &Progress, limits: CloseLi
     }
 }
 
+/// The owner's side of a device thread: the channel of its commands, its stop flags and the
+/// bounded wait for its end. Dropping it closes the thread (without keeping links).
+pub struct Handle<C> {
+    tx: Sender<C>,
+    flags: Arc<StopFlags>,
+    thread: Option<JoinHandle<()>>,
+    limits: CloseLimits,
+}
+
+impl<C: Send + 'static> Handle<C> {
+    /// Starts the thread `name`; `run` gets the commands and the stop flags.
+    pub fn spawn(
+        name: String,
+        run: impl FnOnce(Receiver<C>, Arc<StopFlags>) + Send + 'static,
+    ) -> Self {
+        let (tx, rx) = mpsc::channel();
+        Self::spawn_on(tx, rx, name, run)
+    }
+
+    /// As [`Handle::spawn`], on a channel of the caller's: threads of the device (a reader)
+    /// may feed it as well.
+    pub fn spawn_on(
+        tx: Sender<C>,
+        rx: Receiver<C>,
+        name: String,
+        run: impl FnOnce(Receiver<C>, Arc<StopFlags>) + Send + 'static,
+    ) -> Self {
+        let flags = Arc::new(StopFlags::default());
+        let thread_flags = Arc::clone(&flags);
+        let thread = thread::Builder::new()
+            .name(name)
+            .spawn(move || run(rx, thread_flags))
+            .expect("spawn a device thread");
+        Handle { tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+    }
+
+    /// Hands a command to the thread; false when it has ended.
+    pub fn send(&self, command: C) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished()) && self.tx.send(command).is_ok()
+    }
+
+    /// How long [`Handle::close`] waits for the thread.
+    pub fn set_close_limits(&mut self, limits: CloseLimits) {
+        self.limits = limits;
+    }
+
+    /// Stops the thread and waits for it within the limits; false when it was left running.
+    pub fn close(&mut self, keep_links: bool) -> bool {
+        match self.thread.take() {
+            Some(t) => self.flags.stop_and_join(t, keep_links, self.limits),
+            None => true,
+        }
+    }
+
+    /// As [`Handle::close`] for a thread that waits for commands: `wake` follows the commands
+    /// handed over before, so that the thread sees the stop once it has done them.
+    pub fn close_waking(&mut self, wake: C) -> bool {
+        if self.thread.is_some() {
+            self.flags.stop(false);
+            let _ = self.tx.send(wake);
+        }
+        self.close(false)
+    }
+}
+
+impl<C> Drop for Handle<C> {
+    fn drop(&mut self) {
+        if let Some(t) = self.thread.take() {
+            self.flags.stop_and_join(t, false, self.limits);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
 
     fn limits(idle: u64, total: u64) -> CloseLimits {

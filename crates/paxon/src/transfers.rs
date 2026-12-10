@@ -9,9 +9,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
+use i18n::{received_files as R, tr};
 use paxcore::{ConnectionInfo, Flow, OutputKind, Protocol, ProtocolIo, TransferProgress};
 use services::sounds::SoundEvent;
-use transfer::{Action, Detected, Kind, Output, SendJob, Transfer};
+use transfer::{
+    Action, Detected, Kind, LineKind, Notice, Output, PrepareError, SendJob, Transfer, Work,
+    WorkDone,
+};
 
 use crate::ext::Shared;
 use crate::remote::is_terminal;
@@ -54,6 +58,124 @@ pub struct TransferProtocol {
     cancel_pending: bool,
     /// Set when the connection ends: the preparation stops.
     stop: Arc<AtomicBool>,
+    /// The result of the work the transfer asked for (an MD5, storing a file), done in a
+    /// thread: the transfer waits for it.
+    work: Option<Receiver<WorkDone>>,
+    /// The work is storing the received file ([`Work::Combine`]).
+    storing: bool,
+}
+
+/// The text of a notice that is one sentence of its own, as it also goes to a remote terminal.
+fn simple_text(n: &Notice) -> Option<&'static str> {
+    use i18n::{
+        autobin_receive as ar, autobin_send as as_, didadit_receive as dr, didadit_send as ds,
+        gotext_receive as gr, seven_plus_receive as sr,
+    };
+    let line = |k: &LineKind, seven, go| match k {
+        LineKind::SevenPlus => seven,
+        LineKind::GoText => go,
+    };
+    Some(match n {
+        Notice::AutoBinSendOk => tr!(as_::AUTOBIN_SEND_OK),
+        Notice::AutoBinSendCancelled => tr!(as_::AUTOBIN_SEND_CANCELED),
+        Notice::AutoBinReceiveOk => tr!(ar::AUTOBIN_OK),
+        Notice::AutoBinReceiveOkWithoutCrc => tr!(ar::AUTOBIN_OK_WITHOUT_CRC),
+        Notice::AutoBinCrcError => tr!(ar::AUTOBIN_CRC_ERR),
+        Notice::AutoBinReceiveCancelled => tr!(ar::AUTOBIN_CANCELED),
+        Notice::DidaditSendOk => tr!(ds::DIDADIT_SEND_OK),
+        Notice::DidaditSendAborted => tr!(ds::DIDADIT_SEND_ABORT),
+        Notice::DidaditReceiveOk => tr!(dr::DIDADIT_RECEIVE_OK),
+        Notice::DidaditReceiveAborted => tr!(dr::DIDADIT_RECEIVE_ABORT),
+        Notice::TextSendCancelled => tr!(i18n::text_send::TEXT_FILE_SEND_CANCELED),
+        Notice::LineReceiveOk(k) => {
+            tr!(line(k, sr::S7_PLUS_RECEIVE_OK, gr::GO_TEXT_RECEIVE_OK))
+        }
+        Notice::LineReceiveError(k) => {
+            tr!(line(k, sr::S7_PLUS_RECEIVE_ERROR, gr::GO_TEXT_RECEIVE_ERROR))
+        }
+        Notice::LineReceiveNotSaved(k) => {
+            tr!(line(k, sr::RECEIVED_FILE_NOT_SAVED, gr::RECEIVED_FILE_NOT_SAVED))
+        }
+        Notice::BinSplitHeaderInvalid => tr!(R::HEADER_INVALID_OR_TOO_SHORT),
+        Notice::BinSplitWrongHeaderData => tr!(R::WRONG_DATA_IN_HEADER),
+        _ => return None,
+    })
+}
+
+/// A notice of a transfer as text for a remote terminal (without `<Paxon>: ` and line end).
+pub fn notice_text(n: &Notice) -> String {
+    simple_text(n).map_or_else(|| prompt_text(n), str::to_string)
+}
+
+/// A notice of a transfer as status text in the console.
+pub fn prompt_text(n: &Notice) -> String {
+    let path = |p: &std::path::Path| p.display().to_string();
+    match n {
+        Notice::DidaditError(e) => tr!(i18n::didadit_receive::RECEIVED_ERR, e.as_str()),
+        Notice::LineReceiveSaved(k, p) => {
+            let saved = match k {
+                LineKind::SevenPlus => i18n::seven_plus_receive::RECEIVED_FILE_SAVED,
+                LineKind::GoText => i18n::gotext_receive::RECEIVED_FILE_SAVED,
+            };
+            format!("{}\r{}", tr!(saved), p.display())
+        }
+        Notice::WriteError(e) => format!("{e}\r"),
+        Notice::FileSaved(p) => tr!(R::FILE_SAVED, path(p)),
+        Notice::SaveError { target, kept } => tr!(R::ERROR_SAVING_FILE, path(target), path(kept)),
+        Notice::CreateFolderError(d) => tr!(R::ERROR_CREATING_FOLDER, path(d)),
+        Notice::BinSplitPartCrcError { name, part, count } => {
+            format!("{}\r", tr!(R::CRC_ERROR, name.as_str(), *part, *count))
+        }
+        Notice::BinSplitPartReceived { part, name } => {
+            format!("{}\r", tr!(R::PART_RECEIVED, *part, name.as_str()))
+        }
+        Notice::BinSplitPartsMissing(missing) => format!(
+            "{}\r{} {}\r{} {}\r",
+            tr!(R::PARTS_MISSING),
+            tr!(R::DEC),
+            transfer::parts_as_string(missing, false),
+            tr!(R::HEX),
+            transfer::parts_as_string(missing, true)
+        ),
+        Notice::BinSplitAllParts => format!("{}\r\r", tr!(R::ALL_PARTS_AVAILABLE)),
+        Notice::BinSplitAccumulatedCrcError(part) => tr!(R::ERROR_IN_ACCUMULATED_CRC, *part),
+        Notice::BinSplitFolderError(d) => {
+            tr!(R::RECEIVED_FILE_NOT_SAVED_FOLDER_COULD_NOT_CREATE_FOLDER, path(d))
+        }
+        Notice::BinSplitCannotOpenTarget(p) => tr!(R::CANNOT_OPEN_DESTINATION_FILE, path(p)),
+        Notice::BinSplitWriteError(p) => tr!(R::ERROR_WRITING_DESTINATION_FILE, path(p)),
+        Notice::BinSplitCannotDeleteFile(p, e) => tr!(R::CANNOT_DELETE_FILE, path(p), e.as_str()),
+        Notice::BinSplitCannotDeletePart(p) => tr!(R::CANNOT_DELETE_PART, path(p)),
+        Notice::BinSplitSaved(p) => tr!(R::RECEIVED_FILE_SAVED, path(p)),
+        Notice::Joined(v) => v.iter().map(prompt_text).collect(),
+        Notice::AutoBinSendOk
+        | Notice::AutoBinSendCancelled
+        | Notice::AutoBinReceiveOk
+        | Notice::AutoBinReceiveOkWithoutCrc
+        | Notice::AutoBinCrcError
+        | Notice::AutoBinReceiveCancelled
+        | Notice::DidaditSendOk
+        | Notice::DidaditSendAborted
+        | Notice::DidaditReceiveOk
+        | Notice::DidaditReceiveAborted
+        | Notice::TextSendCancelled
+        | Notice::LineReceiveOk(_)
+        | Notice::LineReceiveError(_)
+        | Notice::LineReceiveNotSaved(_)
+        | Notice::BinSplitHeaderInvalid
+        | Notice::BinSplitWrongHeaderData => format!("{}\r", simple_text(n).unwrap_or_default()),
+    }
+}
+
+/// Why a file to send could not be prepared, in the program's language.
+pub fn prepare_error_text(e: &PrepareError) -> String {
+    use i18n::send_file_prepare as P;
+    match e {
+        PrepareError::TooLarge => tr!(P::FILE_TOO_LARGE).to_string(),
+        PrepareError::Part(n, e) => tr!(P::PART_FILE_ERROR, n.as_str(), e.to_string()),
+        PrepareError::ShortRead(n) => tr!(P::PART_FILE_ERROR, n.as_str(), tr!(P::READ_ERROR)),
+        PrepareError::Io(e) => e.to_string(),
+    }
 }
 
 /// The connection as the transfers see it.
@@ -82,6 +204,8 @@ impl TransferProtocol {
             pending: Vec::new(),
             cancel_pending: false,
             stop: Arc::new(AtomicBool::new(false)),
+            work: None,
+            storing: false,
         }
     }
 
@@ -174,7 +298,8 @@ impl TransferProtocol {
     }
 
     /// Carries out what the transfer asked for; Done once it has ended.
-    fn apply(&mut self, out: Output, io: &mut ProtocolIo) -> Flow {
+    fn apply(&mut self, mut out: Output, io: &mut ProtocolIo) -> Flow {
+        let work = out.work.take();
         let call = self.ctx.call.clone();
         let mut shows_progress = true;
         // the name of a file received, for the status bar, as soon as it is known
@@ -202,7 +327,14 @@ impl TransferProtocol {
                 Action::ShowReceived(b) => {
                     io.display(&paxcore::text::decode_for_console(&b, false), OutputKind::Received)
                 }
-                Action::Prompt(s) => io.prompt(&s),
+                Action::Prompt(n) => io.prompt(&prompt_text(&n)),
+                // (the text goes out as it is worded, in UTF-8 as ever)
+                Action::SendNotice { notice, new_line } => {
+                    let cr = if new_line { "\r" } else { "" };
+                    let text = format!("{cr}{}{}\r", transfer::REMOTE_PROMPT, notice_text(&notice));
+                    io.send(text.as_bytes());
+                    io.echo(&paxcore::text::decode_for_console(text.as_bytes(), false));
+                }
                 // a receive-only transfer (GoText) shows no progress in the status bar
                 Action::Progress { .. } | Action::Baudrate(_) if !shows_progress => {}
                 Action::Progress { done, total } => {
@@ -245,9 +377,20 @@ impl TransferProtocol {
             }
         }
         let Some(end) = out.end else {
+            // after the actions, in a thread: the MD5 of a large file or combining BinSplit
+            // parts would hold up the core
+            if let Some(w) = work {
+                self.storing = matches!(w, Work::Combine(_));
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(w.run());
+                });
+                self.work = Some(rx);
+            }
             return Flow::Continue;
         };
         self.state = State::Idle;
+        self.work = None;
         self.progress = TransferProgress::default();
         io.progress(None);
         // what came after the end belongs to the text stream
@@ -259,7 +402,7 @@ impl TransferProtocol {
 
     fn wake(&self, io: &mut ProtocolIo) {
         let d = match &self.state {
-            State::Running(t) if t.wants_send_ready() => SEND_POLL,
+            State::Running(t) if t.wants_send_ready() || self.work.is_some() => SEND_POLL,
             State::Starting(_) | State::Queued(_) => SEND_POLL,
             _ => IDLE_POLL,
         };
@@ -321,6 +464,27 @@ impl Protocol for TransferProtocol {
             return Flow::Done;
         }
         let mut flow = Flow::Continue;
+        // the work the transfer asked for is done
+        if let Some(rx) = &self.work {
+            match rx.try_recv() {
+                Ok(done) => {
+                    self.work = None;
+                    self.storing = false;
+                    if let State::Running(t) = &mut self.state {
+                        let out = t.work_done(done, now);
+                        if self.apply(out, io) == Flow::Done {
+                            return Flow::Done;
+                        }
+                    }
+                }
+                Err(TryRecvError::Empty) => {}
+                // (the work went wrong: the transfer waits until it is cancelled)
+                Err(TryRecvError::Disconnected) => {
+                    self.work = None;
+                    self.storing = false;
+                }
+            }
+        }
         // more to send while the link has room
         for _ in 0..SEND_WINDOW {
             let State::Running(t) = &mut self.state else {
@@ -381,11 +545,28 @@ impl Protocol for TransferProtocol {
         }
     }
 
-    fn disconnected(&mut self) {
+    fn disconnected(&mut self, io: &mut ProtocolIo) {
         // the checksum thread stops; a part file goes with its job
         self.stop.store(true, Ordering::Relaxed);
+        let work = self.work.take();
+        let storing = std::mem::take(&mut self.storing);
+        // A file being stored is stored first, and its end is told as if storing had been
+        // done before the link ended: the notices, where the file is, the sound. (A file
+        // that is only checked (MD5) ends with the link.)
+        if storing
+            && let Some(done) = work.and_then(|rx| rx.recv().ok())
+            && let State::Running(t) = &mut self.state
+        {
+            let out = t.work_done(done, Instant::now());
+            let _ = self.apply(out, io);
+        }
         if let State::Running(t) = &mut self.state {
-            let _ = t.disconnected();
+            let out = t.disconnected();
+            // storing went wrong: the end all the same, with what came meanwhile; any other
+            // transfer ends without a word, the disconnect tells it
+            if storing {
+                let _ = self.apply(out, io);
+            }
         }
         self.state = State::Idle;
     }
@@ -408,13 +589,15 @@ mod tests {
         }
     }
 
-    /// Program parts with the tone of `event` counted in `played`.
+    /// Program parts with the tone of `event` counted in `played`; received files go to
+    /// `dir/received`, not to the user's documents.
     fn shared(
         dir: &std::path::Path,
         event: &str,
         played: &Arc<std::sync::atomic::AtomicUsize>,
     ) -> Arc<Shared> {
         let mut c = config::Config::default();
+        c.files.receive = dir.join("received").to_string_lossy().into_owned();
         let tone = config::Sound { signal: config::Signal::PcSpeaker, ..Default::default() };
         c.sounds.insert(event.into(), tone);
         Arc::new(Shared::new(
@@ -542,7 +725,7 @@ mod tests {
         let mut io = ProtocolIo::detached(&info, &mut q);
         let _ = ps[0].poll(&mut io);
         for p in &mut ps {
-            p.disconnected();
+            p.disconnected(&mut ProtocolIo::detached(&info, &mut q));
         }
         drop(ps);
         let count = || std::fs::read_dir(dir.path().join("tmp")).unwrap().count();
@@ -553,6 +736,136 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         panic!("part files left: {}", count());
+    }
+
+    /// The notices of the transfers are worded as the transfers worded them before (the
+    /// program's language, German in the tests): in the console and on the air.
+    #[test]
+    fn notices_are_worded_as_before() {
+        use std::path::PathBuf;
+        let p = PathBuf::from("x.bin");
+        assert_eq!(prompt_text(&Notice::AutoBinCrcError), "Autobin-Empfang CRC-Fehler.\r");
+        assert_eq!(prompt_text(&Notice::DidaditError("102 x".into())), "Empfange ERR: 102 x");
+        assert_eq!(
+            prompt_text(&Notice::LineReceiveSaved(LineKind::GoText, p.clone())),
+            "Empfangene Datei gespeichert:\rx.bin"
+        );
+        assert_eq!(
+            prompt_text(&Notice::FileSaved(p.clone())),
+            "Empfangene Datei gespeichert:\rx.bin"
+        );
+        let joined = Notice::Joined(vec![
+            Notice::BinSplitPartReceived { part: 2, name: "a.zip".into() },
+            Notice::BinSplitPartsMissing(vec![true, false, true, true]),
+        ]);
+        assert_eq!(
+            prompt_text(&joined),
+            "Teil 2 von a.zip empfangen.\rFolgende Teile fehlen noch:\rdez: 1, 3..4\rhex: 01, 03..04\r"
+        );
+        let joined = Notice::Joined(vec![
+            Notice::BinSplitPartReceived { part: 1, name: "a.zip".into() },
+            Notice::BinSplitAllParts,
+            Notice::BinSplitSaved(p.clone()),
+        ]);
+        assert_eq!(
+            prompt_text(&joined),
+            "Teil 1 von a.zip empfangen.\rAlle Teile verfügbar. Kombiniere...\r\r\
+             Empfangene Datei gespeichert:\rx.bin\r"
+        );
+        assert_eq!(notice_text(&Notice::DidaditReceiveOk), "Didadit-Empfang ok.");
+
+        // to a terminal: "<Paxon>: " and the text, as the UTF-8 bytes they were
+        let dir = tempfile::tempdir().unwrap();
+        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let shared = shared(dir.path(), "transfer_error", &played);
+        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let mut t = TransferProtocol::receive(shared, Kind::GoText, &info);
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        let out = Output {
+            actions: vec![
+                Action::SendNotice { notice: Notice::AutoBinReceiveOkWithoutCrc, new_line: false },
+                Action::SendNotice { notice: Notice::DidaditSendAborted, new_line: true },
+            ],
+            ..Output::default()
+        };
+        assert_eq!(t.apply(out, &mut io), Flow::Continue);
+        let sent: Vec<u8> = q.iter().flatten().copied().collect();
+        assert_eq!(
+            sent,
+            "<Paxon>: Autobin-Empfang ok. (ohne CRC-Prüfung.)\r\r<Paxon>: Didadit-Senden abgebrochen.\r"
+                .as_bytes()
+        );
+    }
+
+    /// The reasons a file to send was not prepared, as before.
+    #[test]
+    fn prepare_errors_are_worded_as_before() {
+        assert_eq!(prepare_error_text(&PrepareError::TooLarge), "Datei zu groß");
+        assert_eq!(
+            prepare_error_text(&PrepareError::ShortRead("a.b01".into())),
+            "Die Teildatei \"a.b01\" kann nicht angelegt werden, das Senden wird abgebrochen:\r\
+             Lesefehler"
+        );
+    }
+
+    /// A received file is stored in a thread: the transfer ends once it is, and what came
+    /// meanwhile is text again.
+    #[test]
+    fn a_received_file_is_stored_beside_the_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let shared = shared(dir.path(), "transfer_success", &played);
+        let reception = shared.settings().folders.reception.clone();
+        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        assert_eq!(p.receive(b"#BIN#5#x.bin\rhel", &mut io), Flow::Continue);
+        // the last bytes: the file is complete and stored in a thread
+        assert_eq!(p.receive(b"lo", &mut io), Flow::Continue);
+        assert!(p.work.is_some());
+        assert_eq!(p.receive(b"text\r", &mut io), Flow::Continue);
+        let mut done = false;
+        for _ in 0..200 {
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            if p.poll(&mut io) == Flow::Done {
+                done = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(done);
+        assert_eq!(std::fs::read(reception.join("x.bin")).unwrap(), b"hello");
+    }
+
+    /// The link ends while a received file is stored: it is stored, and its end is shown as
+    /// if storing had been done before (the notice, where it is, what came meanwhile).
+    #[test]
+    fn a_file_stored_while_the_link_ends_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let shared = shared(dir.path(), "transfer_success", &played);
+        let reception = shared.settings().folders.reception.clone();
+        assert!(reception.starts_with(dir.path()));
+        std::fs::create_dir_all(&reception).unwrap();
+        // the name is taken: the file is stored under another one, which the end tells
+        std::fs::write(reception.join("x.bin"), b"old").unwrap();
+        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        assert_eq!(p.receive(b"#BIN#5#x.bin\rhello", &mut io), Flow::Continue);
+        assert!(p.work.is_some());
+        assert_eq!(p.receive(b"text\r", &mut io), Flow::Continue);
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        p.disconnected(&mut io);
+        let shown = io.shown();
+        assert!(shown.contains("Empfangene Datei gespeichert"), "{shown:?}");
+        assert!(shown.contains("text"), "{shown:?}");
+        assert_ne!(p.file_name, "x.bin");
+        assert_eq!(std::fs::read(reception.join(&p.file_name)).unwrap(), b"hello");
+        assert!(p.work.is_none() && matches!(p.state, State::Idle));
     }
 
     /// GoText reports no progress for the status bar.

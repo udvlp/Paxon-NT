@@ -1,10 +1,11 @@
 //! The dialog that picks the parts of a split file.
 
+use super::dsl::{anchor, cancel, ctl, label, ok, window};
 use i18n::Language;
 use i18n::form::send_file_parts as t;
 use widgets::form::Anchors;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -18,9 +19,11 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        175,
+        219,
+        Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {
                 system_menu: false,
@@ -32,66 +35,33 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             min_width: 183,
             min_height: 140,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 175, 219),
-    );
-    form.child(
-        id::FILE_NAME,
-        Kind::Label(Label { caption: tr(t::FILE_NAME), ..Default::default() }),
-        Rect::new(6, 6, 163, 13),
-        |_| {},
-    );
-    form.child(
-        id::CANCEL,
-        Kind::Button(Button {
-            caption: tr(t::CANCEL),
-            cancel: true,
-            dialog_result: DialogResult::Cancel,
-            ..Default::default()
-        }),
-        Rect::new(90, 190, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(2);
         },
-    );
-    form.child(
-        id::OK,
-        Kind::Button(Button {
-            caption: tr(t::OK),
-            default: true,
-            dialog_result: DialogResult::Ok,
-            ..Default::default()
-        }),
-        Rect::new(6, 190, 79, 23),
-        |c| {
-            c.anchors = Anchors { left: false, top: false, right: true, bottom: true };
-            c.tab_order = Some(1);
-        },
-    );
-    form.child(
-        id::PARTS,
-        Kind::ListView(ListView {
-            columns: vec![Column {
-                width: 147,
-                min_width: 147,
-                max_width: 147,
+    )
+    .children([
+        label(id::FILE_NAME, tr(t::FILE_NAME)).at(6, 6, 163, 13),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 190, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(2),
+        ok(id::OK, tr(t::OK)).at(6, 190, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(1),
+        ctl(
+            id::PARTS,
+            Kind::ListView(ListView {
+                columns: vec![Column {
+                    width: 147,
+                    min_width: 147,
+                    max_width: 147,
+                    ..Default::default()
+                }],
+                checkboxes: true,
+                multi_select: true,
+                show_headers: false,
+                read_only: true,
+                hide_selection: false,
                 ..Default::default()
-            }],
-            checkboxes: true,
-            multi_select: true,
-            show_headers: false,
-            read_only: true,
-            hide_selection: false,
-            ..Default::default()
-        }),
-        Rect::new(6, 24, 163, 161),
-        |c| {
-            c.anchors = Anchors::ALL;
-            c.tab_order = Some(0);
-            c.mouse_events = true;
-        },
-    );
-    form.layout(fonts);
-    form
+            }),
+        )
+        .at(6, 24, 163, 161)
+        .anchors(Anchors::ALL)
+        .tab(0)
+        .mouse_events(),
+    ])
+    .finish(fonts)
 }

@@ -1,9 +1,10 @@
 //! The message box; its buttons are added in code.
 
+use super::dsl::{label, panel, window};
 use i18n::Language;
 use widgets::form::Align;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rect};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -20,47 +21,26 @@ pub mod id {
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(_lang: Language, fonts: &Fonts) -> Control {
-    let mut form = Control::new(
+    window(
         id::FORM,
-        Kind::Window(Window {
+        289,
+        129,
+        Window {
             caption: "...".into(),
             border: Border::Dialog,
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             ..Default::default()
-        }),
-        Rect::new(0, 0, 289, 129),
-    );
-    form.child(
-        id::MESSAGE_PANEL,
-        Kind::Panel(Panel { outer_edge: Edge::None, ..Default::default() }),
-        Rect::new(0, 0, 289, 99),
-        |c| {
-            c.align = Align::Fill;
-            c.tab_order = Some(0);
-            c.child(
-                id::MESSAGE,
-                Kind::Label(Label {
-                    caption: "...".into(),
-                    align: HAlign::Center,
-                    valign: VAlign::Center,
-                    word_wrap: true,
-                    ..Default::default()
-                }),
-                Rect::new(24, 13, 241, 73),
-                |_| {},
-            );
         },
-    );
-    form.child(
-        id::BUTTON_PANEL,
-        Kind::Panel(Panel { outer_edge: Edge::None, ..Default::default() }),
-        Rect::new(0, 99, 289, 30),
-        |c| {
-            c.align = Align::Bottom;
-            c.tab_order = Some(1);
-        },
-    );
-    form.layout(fonts);
-    form
+    )
+    .children([
+        panel(id::MESSAGE_PANEL, Edge::None).at(0, 0, 289, 99).align(Align::Fill).tab(0).children(
+            [label(id::MESSAGE, "...".into())
+                .text_align(HAlign::Center, VAlign::Center)
+                .wrap()
+                .at(24, 13, 241, 73)],
+        ),
+        panel(id::BUTTON_PANEL, Edge::None).at(0, 99, 289, 30).align(Align::Bottom).tab(1),
+    ])
+    .finish(fonts)
 }

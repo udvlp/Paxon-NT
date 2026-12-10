@@ -7,6 +7,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::font::Face;
 use crate::form::Ui;
+use crate::images::Assets;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, Scroll};
 use crate::theme::{self, Check, State};
@@ -84,7 +85,14 @@ pub(super) struct Report {
 }
 
 impl Report {
-    pub(super) fn new(lv: &ListView, r: Rect, face: &Face, st: &ListState) -> Self {
+    /// `assets`: where `small_images` are looked up.
+    pub(super) fn new(
+        lv: &ListView,
+        r: Rect,
+        face: &Face,
+        assets: &Assets,
+        st: &ListState,
+    ) -> Self {
         // Windows 11: the client edge is 2 px, the border line and one pixel of the background
         let area = r.inflate(-2, -2);
         let mut columns = columns(lv);
@@ -94,7 +102,7 @@ impl Report {
         let count = st.rows.len();
         let header_h = if lv.show_headers { theme::header_height(face) } else { 0 };
         let checks = has_checks(lv);
-        let small = lv.small_images.as_deref().and_then(crate::images::list);
+        let small = assets.images_of(lv.small_images.as_deref());
         // comctl32 6 on Windows 11 (measured, Tahoma 8): text height plus 4, check boxes and
         // small images fit in that
         let icon_h = small.as_ref().map_or(0, |l| l.height);
@@ -255,6 +263,7 @@ pub fn paint_listview(
     st: &ListState,
     enabled: bool,
     face: &Face,
+    assets: &Assets,
     fg: Rgb,
     bg: Rgb,
 ) {
@@ -262,7 +271,7 @@ pub fn paint_listview(
     if !is_report(lv) {
         return;
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     let top = rep.clamp_top(ui.top);
     let sx = rep.hrange(0).clamp(ui.scroll_x);
     if rep.header_h > 0 {
@@ -428,6 +437,7 @@ pub fn listview_press(
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     x: i32,
     y: i32,
     button: MouseButton,
@@ -437,7 +447,7 @@ pub fn listview_press(
     if !is_report(lv) || button == MouseButton::Middle {
         return Response::default();
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     rep.normalise(ui);
     if button == MouseButton::Left {
         if let Some(b) = inside(rep.vbar, x, y) {
@@ -492,19 +502,21 @@ pub fn listview_press(
 }
 
 /// The row whose caption is at (x, y) in a report list view drawn in `r`.
+#[allow(clippy::too_many_arguments)]
 pub fn listview_label_at(
     lv: &ListView,
     ui: &Ui,
     st: &ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     x: i32,
     y: i32,
 ) -> Option<usize> {
     if !is_report(lv) {
         return None;
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     inside(Some(rep.rows), x, y)?;
     // where the rows are painted: the scroll positions kept in range
     let i = rep.row_at(rep.clamp_top(ui.top), y)?;
@@ -522,28 +534,31 @@ pub fn listview_mouse_down(
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     x: i32,
     y: i32,
     button: MouseButton,
 ) -> Response {
-    listview_press(lv, ui, st, r, face, x, y, button, Mods::default(), 1)
+    listview_press(lv, ui, st, r, face, assets, x, y, button, Mods::default(), 1)
 }
 
 /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
 /// `min_width` and `max_width`), a pressed column header.
+#[allow(clippy::too_many_arguments)]
 pub fn listview_mouse_move(
     lv: &ListView,
     ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     x: i32,
     y: i32,
 ) -> Response {
     if !is_report(lv) {
         return Response::default();
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     rep.normalise(ui);
     let mut out = Response::default();
     match st.header {
@@ -558,7 +573,7 @@ pub fn listview_mouse_move(
             }
             out.repaint |= std::mem::replace(&mut st.widths[col], w) != w;
             // the view may now scroll less far
-            let rep = Report::new(lv, r, face, st);
+            let rep = Report::new(lv, r, face, assets, st);
             rep.normalise(ui);
             return out;
         }
@@ -598,19 +613,21 @@ pub fn listview_mouse_up(st: &mut ListState, button: MouseButton) -> Response {
 }
 
 /// Auto-repeat of the scroll bars while the button is held (call from a timer).
+#[allow(clippy::too_many_arguments)]
 pub fn listview_repeat(
     lv: &ListView,
     ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     x: i32,
     y: i32,
 ) -> Response {
     if !is_report(lv) {
         return Response::default();
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     rep.normalise(ui);
     let v = rep.vbar.and_then(|b| st.vbar.repeat(b, true, &rep.vrange(ui.top), x, y));
     let h = rep.hbar.and_then(|b| st.hbar.repeat(b, false, &rep.hrange(ui.scroll_x), x, y));
@@ -624,9 +641,10 @@ pub fn listview_wheel(
     st: &ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     lines: i32,
 ) -> Response {
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     // from where the rows are painted (the rows may have been replaced by fewer)
     let shown = rep.clamp_top(ui.top) as i32;
     let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
@@ -638,19 +656,21 @@ pub fn listview_wheel(
 /// focus); Space toggles the check box (with four states: of the first selected row, else the
 /// focused row's), without check boxes it selects the focused row (Ctrl+Space toggles); Left
 /// and Right scroll horizontally.
+#[allow(clippy::too_many_arguments)]
 pub fn listview_key_down(
     lv: &ListView,
     ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     key: Key,
     mods: Mods,
 ) -> Response {
     if mods.alt || !is_report(lv) {
         return Response::default();
     }
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     rep.normalise(ui);
     let multi = lv.multi_select;
     match key {
@@ -717,6 +737,7 @@ pub fn listview_text(
     st: &mut ListState,
     r: Rect,
     face: &Face,
+    assets: &Assets,
     text: &str,
 ) -> Response {
     if !is_report(lv) {
@@ -728,7 +749,7 @@ pub fn listview_text(
     let Some(i) = search(st, labels.iter().map(String::as_str), cur, text, SEARCH_TIMEOUT) else {
         return Response::default();
     };
-    let rep = Report::new(lv, r, face, st);
+    let rep = Report::new(lv, r, face, assets, st);
     let mut out = listview_apply(lv, ui, st, &rep, i, Sel::Only);
     out.repaint = true;
     out

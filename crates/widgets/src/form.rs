@@ -2,7 +2,8 @@
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
-use crate::font::{Face, Fonts};
+use crate::font::{Face, Fonts, ScaledFonts};
+use crate::images::Assets;
 use crate::theme::{self, Check, State};
 use crate::widget::{self, CheckState, Kind, LineShape, ScrollBars};
 
@@ -221,6 +222,11 @@ impl Control {
     }
 
     pub fn face(&self, fonts: &Fonts) -> Face {
+        fonts.face(&self.font.name, self.font.height, self.font.bold)
+    }
+
+    /// The control's font for drawing at the scale of `fonts`.
+    fn scaled_face(&self, fonts: ScaledFonts<'_>) -> Face {
         fonts.face(&self.font.name, self.font.height, self.font.bold)
     }
 
@@ -498,10 +504,11 @@ impl Control {
                 // `fit_dock` as their dock (at least 4 px), growing upwards; a change aligns
                 // the controls again
                 let face = crate::menu::menu_face(fonts);
+                let assets = fonts.assets();
                 for _ in 0..3 {
                     let mut changed = false;
                     for c in &mut self.children {
-                        let h = match c.dock_height(&face) {
+                        let h = match c.dock_height(&face, &assets) {
                             Some(h) => Some(h),
                             None => c.fitted_height(fonts),
                         };
@@ -647,8 +654,10 @@ impl Control {
         true
     }
 
-    /// Renders the control (normally a form) into a new bitmap of its size.
-    pub fn render(&self, fonts: &Fonts) -> Bitmap {
+    /// Renders the control (normally a form) into a new bitmap of its size, at the scale of
+    /// `fonts` (the fonts themselves: scale 1).
+    pub fn render<'f>(&self, fonts: impl Into<ScaledFonts<'f>>) -> Bitmap {
+        let fonts = fonts.into();
         let mut bmp = Bitmap::with_scale(
             self.rect.w.max(1) as u32,
             self.rect.h.max(1) as u32,
@@ -662,12 +671,13 @@ impl Control {
 
     /// Renders the form with the open popup menus of `menus` and the hints of `hint` above
     /// them (a live form; the bars' looks come from `ui.bar_looks`, written by `Interaction`).
-    pub fn render_with(
+    pub fn render_with<'f>(
         &self,
-        fonts: &Fonts,
+        fonts: impl Into<ScaledFonts<'f>>,
         menus: &crate::menu::MenuState,
         hint: &crate::hint::HintState,
     ) -> Bitmap {
+        let fonts = fonts.into();
         let mut bmp = self.render(fonts);
         menus.paint_popups(&crate::menu::Menus::new(self, fonts), &mut bmp);
         let face = crate::hint::hint_face(fonts);
@@ -820,7 +830,7 @@ impl Control {
     pub fn toolbar_item_rect(&self, fonts: &Fonts, name: &str) -> Option<Rect> {
         if matches!(self.kind, Kind::Dock(_)) {
             let face = fonts.face("Segoe UI", -12, false);
-            for (r, bar, items, _) in self.dock_bars(&face) {
+            for (r, bar, items, _) in self.dock_bars(&face, &fonts.assets()) {
                 let visible: Vec<_> = bar.items.iter().filter(|c| c.visible).collect();
                 if let Some(i) = visible.iter().position(|c| c.name.eq_ignore_ascii_case(name)) {
                     return crate::toolbar::item_rects(r, &items, &face, bar.shrink)
@@ -839,12 +849,13 @@ impl Control {
     fn dock_bars(
         &self,
         face: &crate::font::Face,
+        assets: &Assets,
     ) -> Vec<(Rect, &widget::Toolbar, Vec<crate::toolbar::Item>, Option<usize>)> {
         let bars: Vec<(&widget::Toolbar, Vec<crate::toolbar::Item>)> = self
             .bars()
             .iter()
             .filter(|b| b.visible)
-            .map(|bar| (bar, crate::toolbar::items(bar)))
+            .map(|bar| (bar, crate::toolbar::items(bar, assets)))
             .collect();
         let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
             bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
@@ -865,7 +876,7 @@ impl Control {
 
     /// The height of a dock at its width: the sum of its rows (wrapping bars make them
     /// higher); `None` for other controls.
-    fn dock_height(&self, face: &crate::font::Face) -> Option<i32> {
+    fn dock_height(&self, face: &crate::font::Face, assets: &Assets) -> Option<i32> {
         if !matches!(self.kind, Kind::Dock(_)) {
             return None;
         }
@@ -873,7 +884,7 @@ impl Control {
             .bars()
             .iter()
             .filter(|b| b.visible)
-            .map(|bar| (bar, crate::toolbar::items(bar)))
+            .map(|bar| (bar, crate::toolbar::items(bar, assets)))
             .collect();
         let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
             bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
@@ -887,18 +898,19 @@ impl Control {
     }
 
     /// Paints open popup menus over everything; `(x, y)`: this control's parent in the bitmap.
-    fn paint_popups(&self, bmp: &mut Bitmap, fonts: &Fonts, x: i32, y: i32) {
+    fn paint_popups(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, x: i32, y: i32) {
         let (x, y) = if self.is_window() { (x, y) } else { (x + self.rect.x, y + self.rect.y) };
         if matches!(self.kind, Kind::Dock(_)) {
             let face = fonts.face("Segoe UI", -12, false);
-            for (r, bar, items, open) in self.dock_bars(&face) {
+            let assets = fonts.logical().assets();
+            for (r, bar, items, open) in self.dock_bars(&face, &assets) {
                 let Some(i) = open else { continue };
                 let parent =
                     crate::toolbar::item_rects(r, &items, &face, bar.shrink)[i].offset(x, y);
                 let visible: Vec<_> = bar.items.iter().filter(|c| c.visible).collect();
                 let sub = crate::toolbar::items_in(
                     visible[i].submenu.as_deref().unwrap_or_default(),
-                    &crate::toolbar::View::of(bar),
+                    &crate::toolbar::View::of(bar, &assets),
                 );
                 let (w, h) = crate::toolbar::popup_size(&sub, &face);
                 let popup = Rect::new(parent.x, parent.bottom() - 1, w, h);
@@ -908,7 +920,7 @@ impl Control {
         if let Kind::ComboBox(cb) = &self.kind
             && self.ui.dropped
         {
-            let face = self.face(fonts);
+            let face = self.scaled_face(fonts);
             let s = bmp.scale();
             let bounds = Rect::new(0, 0, bmp.width() as i32 / s, bmp.height() as i32 / s);
             let rect = self.dropdown_rect(&face, Rect::new(x, y, self.rect.w, self.rect.h), bounds);
@@ -920,7 +932,7 @@ impl Control {
     }
 
     /// Paints the control at its position; `bg` is what its parent shows behind it.
-    pub fn paint(&self, bmp: &mut Bitmap, fonts: &Fonts, bg: Rgb) {
+    pub fn paint(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, bg: Rgb) {
         let r = if self.is_window() {
             Rect::new(0, 0, self.rect.w, self.rect.h)
         } else {
@@ -929,7 +941,7 @@ impl Control {
         bmp.with_clip(r, |b| {
             let inner = self.paint_self(b, fonts, bg);
             if self.ui.focused && self.ui.cues {
-                self.paint_focus(b, fonts);
+                self.paint_focus(b, fonts.logical());
             }
             self.paint_children(b, fonts, inner);
         });
@@ -937,10 +949,10 @@ impl Control {
 
     /// The height the control is drawn with. Combo boxes take theirs from the font: scaled, the
     /// font is a little taller (14 instead of 13 px at 200 %), and so are they.
-    fn paint_height(&self, fonts: &Fonts) -> i32 {
+    fn paint_height(&self, fonts: ScaledFonts<'_>) -> i32 {
         let s = fonts.scale();
         if matches!(self.kind, Kind::ComboBox(_)) && s > 1 {
-            let face = self.face(fonts);
+            let face = self.scaled_face(fonts);
             return self.rect.h + face.scaled_height(s) - face.height();
         }
         self.rect.h
@@ -967,9 +979,9 @@ impl Control {
     }
 
     /// Draws the control itself in its own coordinates; returns the background for children.
-    fn paint_self(&self, bmp: &mut Bitmap, fonts: &Fonts, bg: Rgb) -> Rgb {
+    fn paint_self(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, bg: Rgb) -> Rgb {
         let r = Rect::new(0, 0, self.rect.w, self.paint_height(fonts));
-        let face = self.face(fonts);
+        let face = self.scaled_face(fonts);
         let fg = self.font.color;
         let s = self.state();
         match &self.kind {
@@ -1020,7 +1032,7 @@ impl Control {
                 bg
             }
             Kind::Button(b) => {
-                match b.glyph.as_deref().and_then(crate::images::glyph) {
+                match b.glyph.as_deref().and_then(|g| fonts.logical().assets().glyph(g)) {
                     None => theme::button(bmp, r, s, &b.caption, &face, fg),
                     Some(g) => crate::glyph::button(bmp, r, s, &g, &b.caption, &face, fg),
                 }
@@ -1102,6 +1114,7 @@ impl Control {
                     &self.list,
                     self.enabled,
                     &face,
+                    &fonts.logical().assets(),
                     fg,
                     self.color,
                 );
@@ -1165,7 +1178,7 @@ impl Control {
                 let (pages, active) = self.tab_pages();
                 let captions: Vec<String> =
                     pages.iter().map(|&i| self.children[i].caption().to_string()).collect();
-                theme::tabs(bmp, r, &captions, active, self.tab_height(fonts), &face);
+                theme::tabs(bmp, r, &captions, active, self.tab_height(fonts.logical()), &face);
                 theme::TAB_PANE
             }
             Kind::TabPage(_) | Kind::Stack(_) | Kind::StackPage => bg,
@@ -1210,7 +1223,7 @@ impl Control {
                 // the button face, the highlight colour while the channel bar is dragged
                 bmp.fill_rect(r, self.color);
                 let bar_face = fonts.face("Segoe UI", -12, false);
-                for (br, bar, items, open) in self.dock_bars(&bar_face) {
+                for (br, bar, items, open) in self.dock_bars(&bar_face, &fonts.logical().assets()) {
                     let shrink = bar.shrink;
                     let look = match self
                         .ui
@@ -1274,7 +1287,7 @@ impl Control {
         }
     }
 
-    fn paint_children(&self, bmp: &mut Bitmap, fonts: &Fonts, bg: Rgb) {
+    fn paint_children(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, bg: Rgb) {
         let visible = |c: &&Control| c.visible;
         match self.kind {
             Kind::Tabs(_) => {

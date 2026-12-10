@@ -199,9 +199,16 @@ pub(super) fn control_key(
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.key(key, mods, clip)),
         Kind::ListBox(lb) => lists::listbox_key(lb, &mut c.ui, &mut c.list, r, &face, key, mods),
-        Kind::ListView(lv) => {
-            lists::listview_key_down(lv, &mut c.ui, &mut c.list, r, &face, key, mods)
-        }
+        Kind::ListView(lv) => lists::listview_key_down(
+            lv,
+            &mut c.ui,
+            &mut c.list,
+            r,
+            &face,
+            &fonts.assets(),
+            key,
+            mods,
+        ),
         Kind::ComboBox(cb) => {
             lists::combo_text_key(cb, &mut c.ui, &mut c.list, r, &face, key, mods, clip)
         }
@@ -225,7 +232,9 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.input(text)),
         Kind::ListBox(lb) => lists::listbox_text(lb, &mut c.ui, &mut c.list, r, &face, text),
-        Kind::ListView(lv) => lists::listview_text(lv, &mut c.ui, &mut c.list, r, &face, text),
+        Kind::ListView(lv) => {
+            lists::listview_text(lv, &mut c.ui, &mut c.list, r, &face, &fonts.assets(), text)
+        }
         Kind::ComboBox(cb) => lists::combo_text_input(cb, &mut c.ui, &mut c.list, r, &face, text),
         _ => return None,
     };
@@ -274,11 +283,21 @@ fn control_mouse(
         (Kind::ListBox(_), MouseAction::Up(b)) => {
             lists::listbox_mouse_up(&mut c.ui, &mut c.list, b)
         }
-        (Kind::ListView(lv), MouseAction::Down(b)) => {
-            lists::listview_press(lv, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
-        }
+        (Kind::ListView(lv), MouseAction::Down(b)) => lists::listview_press(
+            lv,
+            &mut c.ui,
+            &mut c.list,
+            r,
+            &face,
+            &fonts.assets(),
+            x,
+            y,
+            b,
+            mods,
+            clicks,
+        ),
         (Kind::ListView(lv), MouseAction::Move) => {
-            lists::listview_mouse_move(lv, &mut c.ui, &mut c.list, r, &face, x, y)
+            lists::listview_mouse_move(lv, &mut c.ui, &mut c.list, r, &face, &fonts.assets(), x, y)
         }
         (Kind::ListView(_), MouseAction::Up(b)) => lists::listview_mouse_up(&mut c.list, b),
         (Kind::ComboBox(cb), MouseAction::Down(b)) => {
@@ -336,7 +355,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         }
         Kind::ListBox(lb) => lists::listbox_wheel(lb, &mut c.ui, r, &face, lines).repaint,
         Kind::ListView(lv) => {
-            lists::listview_wheel(lv, &mut c.ui, &c.list, r, &face, lines).repaint
+            lists::listview_wheel(lv, &mut c.ui, &c.list, r, &face, &fonts.assets(), lines).repaint
         }
         Kind::ComboBox(cb) => {
             lists::combo_wheel_lines(cb, &mut c.ui, &mut c.list, &face, lines).repaint

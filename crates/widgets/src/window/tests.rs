@@ -102,7 +102,8 @@ fn dock_pointer_beside_its_bars() {
     f.layout(&fonts);
     let ia = crate::interact::Interaction::default();
     let dock = &f.children[0];
-    let bar = crate::menu::dock_bars(dock, &crate::menu::menu_face(&fonts))[0].rect;
+    let face = crate::menu::menu_face(&fonts);
+    let bar = crate::menu::dock_bars(dock, &face, &fonts.assets())[0].rect;
     assert!(bar.w > 0 && bar.right() < 390, "{bar:?}");
     let y = dock.rect.y + bar.y + bar.h / 2;
     assert_eq!(ia.cursor_at(&f, &fonts, bar.x + 2, y), Some(Cursor::Arrow));
@@ -125,8 +126,7 @@ fn resize_to_tiny_and_back() {
     if !has_font {
         return;
     }
-    fonts.set_scale(2);
-    let bmp = f.render(&fonts);
+    let bmp = f.render(fonts.at(2));
     assert_eq!((bmp.width(), bmp.height()), (600, 300));
 }
 
