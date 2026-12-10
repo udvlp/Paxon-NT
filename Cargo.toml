@@ -41,7 +41,7 @@ libc = "0.2"
 md-5 = "0.11"
 serde = "1.0.229"
 tempfile = "3.27.0"
-windows-sys = "0.61"
+windows-sys = "0.101"
 winreg = "0.56"
 # Dates and times (local time zone from the system; on Windows a bundled time zone database).
 jiff = "1.1"
