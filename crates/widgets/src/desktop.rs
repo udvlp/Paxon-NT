@@ -1,6 +1,6 @@
 //! What the windows need on Linux and macOS beyond winit: dialogs that belong to their owner
 //! on X11, and where the mouse is while something is dragged over a window (the window gets
-//! no mouse moves then, and winit's file drops carry no position).
+//! no mouse moves then, and winit tells where a drag is only when it moves).
 
 #[cfg(all(unix, not(target_os = "macos")))]
 mod x11 {
@@ -19,7 +19,7 @@ mod x11 {
     }
 
     /// winit's Xlib connection and the X window of `w`; None on Wayland.
-    fn ids(w: &Window) -> Option<(*mut Display, c_ulong)> {
+    fn ids(w: &dyn Window) -> Option<(*mut Display, c_ulong)> {
         let RawDisplayHandle::Xlib(d) = w.display_handle().ok()?.as_raw() else { return None };
         let window = match w.window_handle().ok()?.as_raw() {
             RawWindowHandle::Xlib(h) => h.window,
@@ -31,7 +31,7 @@ mod x11 {
 
     /// Makes `w` transient for `owner` (`WM_TRANSIENT_FOR`): the window manager keeps it above
     /// its owner and gives it no taskbar entry of its own.
-    pub fn transient_for(w: &Window, owner: &Window) {
+    pub fn transient_for(w: &dyn Window, owner: &dyn Window) {
         let (Some((display, child)), Some((_, parent))) = (ids(w), ids(owner)) else { return };
         XLIB.with(|xlib| {
             let Some(xlib) = xlib else { return };
@@ -45,7 +45,7 @@ mod x11 {
 
     /// The mouse position relative to the client area of `w` (physical pixels), asked of the
     /// X server: right also while another program drags something over the window.
-    pub fn pointer_in(w: &Window) -> Option<PhysicalPosition<f64>> {
+    pub fn pointer_in(w: &dyn Window) -> Option<PhysicalPosition<f64>> {
         let (display, window) = ids(w)?;
         XLIB.with(|xlib| {
             let xlib = xlib.as_ref()?;
@@ -79,7 +79,7 @@ mod x11 {
 pub use x11::transient_for as set_owner;
 
 #[cfg(not(all(unix, not(target_os = "macos"))))]
-pub fn set_owner(_w: &winit::window::Window, _owner: &winit::window::Window) {}
+pub fn set_owner(_w: &dyn winit::window::Window, _owner: &dyn winit::window::Window) {}
 
 // The mouse position relative to the client area of a window (physical pixels), also while
 // something is dragged over it; None where it cannot be asked for (Wayland).
@@ -90,7 +90,7 @@ pub use x11::pointer_in;
 pub use macos::pointer_in;
 
 #[cfg(not(unix))]
-pub fn pointer_in(_w: &winit::window::Window) -> Option<winit::dpi::PhysicalPosition<f64>> {
+pub fn pointer_in(_w: &dyn winit::window::Window) -> Option<winit::dpi::PhysicalPosition<f64>> {
     None
 }
 
@@ -120,7 +120,7 @@ mod macos {
 
     /// The mouse position relative to the client area of `w` (physical pixels): Quartz gives
     /// it in points from the top left corner of the main display, as winit's window positions.
-    pub fn pointer_in(w: &Window) -> Option<PhysicalPosition<f64>> {
+    pub fn pointer_in(w: &dyn Window) -> Option<PhysicalPosition<f64>> {
         // SAFETY: an event made without a source only carries the current mouse position; it
         // is released after reading it.
         let p = unsafe {
@@ -132,7 +132,9 @@ mod macos {
             CFRelease(event);
             p
         };
-        let origin = w.inner_position().ok()?;
+        // the client area's top left corner on the screen
+        let (outer, inset) = (w.outer_position().ok()?, w.surface_position());
+        let origin = PhysicalPosition::new(outer.x + inset.x, outer.y + inset.y);
         let k = w.scale_factor();
         Some(PhysicalPosition::new(p.x * k - origin.x as f64, p.y * k - origin.y as f64))
     }

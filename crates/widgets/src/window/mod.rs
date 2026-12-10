@@ -20,7 +20,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
-use winit::window::{Window, WindowId};
+use winit::window::{Window, WindowAttributes, WindowId};
 
 use paint::{new_surface, present};
 
@@ -39,7 +39,7 @@ mod tests;
 pub use event_loop::{run, run_app, run_app_with_waker};
 pub use forms::{Context, Harness};
 
-type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
+type Surface = softbuffer::Surface<Rc<dyn Window>, Rc<dyn Window>>;
 
 /// Why the windows of a program could not be shown.
 #[derive(Debug)]
@@ -47,7 +47,7 @@ pub enum Error {
     /// The event loop could not be created, or it failed.
     EventLoop(winit::error::EventLoopError),
     /// A window could not be created.
-    Window(winit::error::OsError),
+    Window(winit::error::CreateWindowError),
     /// A window got no surface to draw on.
     Surface(softbuffer::SoftBufferError),
     /// The main form was no longer there when the event loop ended.
@@ -89,8 +89,8 @@ impl From<winit::error::EventLoopError> for Error {
     }
 }
 
-impl From<winit::error::OsError> for Error {
-    fn from(e: winit::error::OsError) -> Self {
+impl From<winit::error::CreateWindowError> for Error {
+    fn from(e: winit::error::CreateWindowError) -> Self {
         Error::Window(e)
     }
 }
@@ -111,18 +111,18 @@ const COMBO_BUTTON: i32 = 17;
 struct Viewer {
     title: String,
     image: Bitmap,
-    window: Option<Rc<Window>>,
+    window: Option<Rc<dyn Window>>,
     surface: Option<Surface>,
     /// Why there is no window; ends `show`.
     error: Option<Error>,
 }
 
 impl Viewer {
-    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), Error> {
-        let attrs = Window::default_attributes()
+    fn open(&mut self, el: &dyn ActiveEventLoop) -> Result<(), Error> {
+        let attrs = WindowAttributes::default()
             .with_title(self.title.clone())
-            .with_inner_size(PhysicalSize::new(self.image.width(), self.image.height()));
-        let window = Rc::new(el.create_window(attrs)?);
+            .with_surface_size(PhysicalSize::new(self.image.width(), self.image.height()));
+        let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
         self.surface = Some(new_surface(&window)?);
         self.window = Some(window);
         Ok(())
@@ -130,7 +130,7 @@ impl Viewer {
 }
 
 impl ApplicationHandler for Viewer {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
+    fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         if self.window.is_some() || self.error.is_some() {
             return;
         }
@@ -140,7 +140,7 @@ impl ApplicationHandler for Viewer {
         }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, el: &dyn ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::RedrawRequested => {
@@ -148,7 +148,7 @@ impl ApplicationHandler for Viewer {
                     return;
                 };
                 // a frame the system does not take is lost; the next redraw tries again
-                let _ = present(surface, window.inner_size(), &self.image, 0, color::BTN_FACE.0);
+                let _ = present(surface, window.surface_size(), &self.image, 0, color::BTN_FACE.0);
             }
             _ => {}
         }
@@ -157,11 +157,25 @@ impl ApplicationHandler for Viewer {
 
 /// Shows `image` in a window until it is closed.
 pub fn show(title: &str, image: Bitmap) -> Result<(), Error> {
-    let event_loop = EventLoop::new()?;
+    let mut event_loop = EventLoop::new()?;
     let mut viewer =
         Viewer { title: title.to_string(), image, window: None, surface: None, error: None };
-    event_loop.run_app(&mut viewer)?;
+    run_on_demand(&mut event_loop, &mut viewer)?;
     viewer.error.map_or(Ok(()), Err)
+}
+
+/// Runs `app` on `event_loop` until it exits. winit's `run_app` takes only handlers that live
+/// for ever; ours borrow the program's fonts, and the program wants them back afterwards.
+fn run_on_demand(
+    event_loop: &mut EventLoop,
+    app: &mut dyn ApplicationHandler,
+) -> Result<(), winit::error::EventLoopError> {
+    let Some(run) = event_loop.run_on_demand_ext() else {
+        return Err(winit::error::EventLoopError::NotSupported(
+            winit::error::NotSupportedError::new("an event loop that returns"),
+        ));
+    };
+    run.run_app_on_demand(app)
 }
 
 /// What the program wants after an event.
@@ -241,15 +255,21 @@ pub enum AppEvent {
 /// then gets `AppEvent::Wake`.
 #[derive(Clone)]
 pub struct Waker {
-    proxy: EventLoopProxy<()>,
+    proxy: EventLoopProxy,
     woken: Woken,
+    /// Set when the event loop has ended (winit's `wake_up` does not tell).
+    ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Waker {
     /// False once the event loop has ended.
     pub fn wake(&self) -> bool {
+        if self.ended.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
         self.woken.set();
-        self.proxy.send_event(()).is_ok()
+        self.proxy.wake_up();
+        true
     }
 }
 

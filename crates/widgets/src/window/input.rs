@@ -5,15 +5,15 @@ use crate::form::Control;
 use crate::input::{Key, Mods};
 use crate::interact::Path;
 use crate::widget::{Cursor, Kind};
+use winit::cursor::CursorIcon;
 use winit::event::KeyEvent;
 use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
-use winit::window::CursorIcon;
 
 use super::COMBO_BUTTON;
 
 pub(super) fn mods_of(m: ModifiersState) -> Mods {
     // On macOS, Cmd plays the part of Ctrl in shortcuts.
-    let cmd = cfg!(target_os = "macos") && m.super_key();
+    let cmd = cfg!(target_os = "macos") && m.meta_key();
     Mods { shift: m.shift_key(), ctrl: m.control_key() || cmd, alt: m.alt_key() }
 }
 
@@ -55,14 +55,18 @@ const F_KEYS: [NamedKey; 24] = [
     NamedKey::F24,
 ];
 
-/// The keys controls react to that are not characters.
+/// The keys controls react to that are not characters, and Space (a character in winit, a
+/// key in Delphi).
 pub(super) fn named_key(key: &WKey) -> Option<Key> {
-    let WKey::Named(n) = key else { return None };
+    let n = match key {
+        WKey::Named(n) => n,
+        WKey::Character(s) if s == " " => return Some(Key::Space),
+        _ => return None,
+    };
     Some(match n {
         NamedKey::Tab => Key::Tab,
         NamedKey::Enter => Key::Enter,
         NamedKey::Escape => Key::Escape,
-        NamedKey::Space => Key::Space,
         NamedKey::Backspace => Key::Backspace,
         NamedKey::Delete => Key::Delete,
         NamedKey::Insert => Key::Insert,
@@ -81,30 +85,7 @@ pub(super) fn named_key(key: &WKey) -> Option<Key> {
 
 /// The character of a key pressed with Ctrl or Alt, in lower case and independent of Shift.
 pub(super) fn shortcut_char(event: &KeyEvent) -> Option<char> {
-    #[cfg(any(
-        windows,
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "dragonfly",
-        target_os = "netbsd",
-        target_os = "openbsd"
-    ))]
-    let key =
-        winit::platform::modifier_supplement::KeyEventExtModifierSupplement::key_without_modifiers(
-            event,
-        );
-    #[cfg(not(any(
-        windows,
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "dragonfly",
-        target_os = "netbsd",
-        target_os = "openbsd"
-    )))]
-    let key = event.logical_key.clone();
-    char_of(&key)
+    char_of(&event.key_without_modifiers)
 }
 
 pub(super) fn char_of(key: &WKey) -> Option<char> {

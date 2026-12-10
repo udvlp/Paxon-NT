@@ -3,6 +3,7 @@
 
 use crate::bitmap::Rect;
 use crate::widget::{self, Border, Placement};
+use winit::monitor::MonitorHandle;
 use winit::window::{Window, WindowButtons};
 
 /// Where a form's window goes, in physical pixels: `outer` is its size with frame, `scale` the
@@ -70,22 +71,6 @@ pub(super) fn work_area(screen: Option<Rect>) -> Option<Rect> {
     #[cfg(windows)]
     {
         #[repr(C)]
-        #[derive(Default)]
-        struct WinRect {
-            left: i32,
-            top: i32,
-            right: i32,
-            bottom: i32,
-        }
-        #[repr(C)]
-        #[derive(Default)]
-        struct MonitorInfo {
-            size: u32,
-            monitor: WinRect,
-            work: WinRect,
-            flags: u32,
-        }
-        #[repr(C)]
         struct Point {
             x: i32,
             y: i32,
@@ -93,21 +78,88 @@ pub(super) fn work_area(screen: Option<Rect>) -> Option<Rect> {
         #[link(name = "user32")]
         unsafe extern "system" {
             fn MonitorFromPoint(pt: Point, flags: u32) -> *mut std::ffi::c_void;
-            fn GetMonitorInfoW(monitor: *mut std::ffi::c_void, info: *mut MonitorInfo) -> i32;
         }
         const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
         // SAFETY: MonitorFromPoint takes the point by value and returns a monitor handle
         let monitor = unsafe { MonitorFromPoint(Point { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+        if let Some((_, work)) = win_monitor::info(monitor) {
+            return Some(work);
+        }
+    }
+    screen
+}
+
+/// A monitor's rectangle in physical pixels, as winit 0.30's `position` and `size` gave it.
+pub(super) fn monitor_rect(m: &MonitorHandle) -> Option<Rect> {
+    #[cfg(windows)]
+    {
+        // `rcMonitor` (winit 0.31 gives only the size of the display mode)
+        win_monitor::info(m.native_id() as usize as *mut std::ffi::c_void).map(|(r, _)| r)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // the display's size in points at its scale (winit 0.31 gives the display mode's
+        // pixels)
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGDisplayPixelsWide(display: u32) -> usize;
+            fn CGDisplayPixelsHigh(display: u32) -> usize;
+        }
+        let p = m.position()?;
+        let display = m.native_id() as u32;
+        // SAFETY: plain queries of a display id; an unknown one gives 0
+        let (w, h) = unsafe { (CGDisplayPixelsWide(display), CGDisplayPixelsHigh(display)) };
+        let k = m.scale_factor();
+        Some(Rect::new(p.x, p.y, (w as f64 * k).round() as i32, (h as f64 * k).round() as i32))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        // the current mode, 0 × 0 without one
+        let p = m.position()?;
+        let s = m.current_video_mode().map_or(winit::dpi::PhysicalSize::new(0, 0), |v| v.size());
+        Some(Rect::new(p.x, p.y, s.width as i32, s.height as i32))
+    }
+}
+
+/// `GetMonitorInfoW`.
+#[cfg(windows)]
+mod win_monitor {
+    use crate::bitmap::Rect;
+
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    struct WinRect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct MonitorInfo {
+        size: u32,
+        monitor: WinRect,
+        work: WinRect,
+        flags: u32,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetMonitorInfoW(monitor: *mut std::ffi::c_void, info: *mut MonitorInfo) -> i32;
+    }
+
+    /// The monitor's rectangle and its work area (physical pixels); None if the system does
+    /// not give them or the work area is empty.
+    pub(super) fn info(monitor: *mut std::ffi::c_void) -> Option<(Rect, Rect)> {
         let mut info =
             MonitorInfo { size: size_of::<MonitorInfo>() as u32, ..MonitorInfo::default() };
         // SAFETY: `info` is a MONITORINFO with its size set; the handle came from the system
         let ok = !monitor.is_null() && unsafe { GetMonitorInfoW(monitor, &raw mut info) } != 0;
-        let r = info.work;
-        if ok && r.right > r.left && r.bottom > r.top {
-            return Some(Rect::new(r.left, r.top, r.right - r.left, r.bottom - r.top));
-        }
+        let rect = |r: WinRect| Rect::new(r.left, r.top, r.right - r.left, r.bottom - r.top);
+        let (m, w) = (info.monitor, info.work);
+        (ok && w.right > w.left && w.bottom > w.top).then(|| (rect(m), rect(w)))
     }
-    screen
 }
 
 /// The top left corner for the outer rectangle `r` on the monitor nearest to it: no larger
@@ -145,14 +197,14 @@ pub(super) fn window_buttons(b: &widget::CaptionButtons, border: Border) -> Wind
     buttons
 }
 
-pub(super) fn outer_rect(w: &Window) -> Option<Rect> {
+pub(super) fn outer_rect(w: &dyn Window) -> Option<Rect> {
     let p = w.outer_position().ok()?;
     let s = w.outer_size();
     Some(Rect::new(p.x, p.y, s.width as i32, s.height as i32))
 }
 
 #[cfg(windows)]
-pub(super) fn hwnd(w: &Window) -> Option<isize> {
+pub(super) fn hwnd(w: &dyn Window) -> Option<isize> {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match w.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(h) => Some(h.hwnd.get()),

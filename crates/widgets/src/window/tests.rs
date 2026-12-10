@@ -365,6 +365,7 @@ fn keys_and_text() {
     assert_eq!(named_key(&WKey::Named(NamedKey::ArrowUp)), Some(Key::Up));
     assert_eq!(named_key(&WKey::Named(NamedKey::ContextMenu)), Some(Key::Apps));
     assert_eq!(named_key(&WKey::Character("a".into())), None);
+    assert_eq!(named_key(&WKey::Character(" ".into())), Some(Key::Space));
     assert_eq!(char_of(&WKey::Character("A".into())), Some('a'));
     assert_eq!(printable("a\tb\r\u{8}"), "ab");
     let ctrl = Mods { ctrl: true, ..Mods::default() };

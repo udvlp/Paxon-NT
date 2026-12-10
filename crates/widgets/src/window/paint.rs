@@ -63,7 +63,7 @@ pub(super) fn form_border(root: &Control) -> i32 {
     root.window().map_or(0, |w| w.border_width.max(0))
 }
 
-pub(super) fn new_surface(window: &Rc<Window>) -> Result<Surface, softbuffer::SoftBufferError> {
+pub(super) fn new_surface(window: &Rc<dyn Window>) -> Result<Surface, softbuffer::SoftBufferError> {
     let context = softbuffer::Context::new(window.clone())?;
     softbuffer::Surface::new(&context, window.clone())
 }
@@ -74,7 +74,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     let image = s.root.render_with(fonts.at(f.scale), &s.interaction.menus, &s.interaction.hint);
     let shown = present(
         &mut f.surface,
-        f.window.inner_size(),
+        f.window.surface_size(),
         &image,
         (f.border * f.scale) as usize,
         s.root.color.0,
@@ -90,10 +90,11 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     let area = s.interaction.caret_rect(&s.root, fonts);
     if let Some(r) = area.filter(|&r| Some(r) != f.ime_area) {
         let (k, b) = (f.scale, f.border);
-        f.window.set_ime_cursor_area(
-            PhysicalPosition::new((r.x + b) * k, (r.y + b) * k),
-            PhysicalSize::new((r.w * k) as u32, (r.h * k) as u32),
+        let data = winit::window::ImeRequestData::default().with_cursor_area(
+            PhysicalPosition::new((r.x + b) * k, (r.y + b) * k).into(),
+            PhysicalSize::new((r.w * k) as u32, (r.h * k) as u32).into(),
         );
+        let _ = f.window.request_ime_update(winit::window::ImeRequest::Update(data));
     }
     f.ime_area = area;
 }

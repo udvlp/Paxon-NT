@@ -48,7 +48,7 @@ jiff = "1.1"
 png = "0.18"
 skrifa = "0.50"
 tiny-skia = "0.12"
-winit = "0.30"
+winit = "0.31.0-beta.5"
 softbuffer = "0.4"
 # Xlib loaded at run time (the bell, dialogs transient for their owner); winit uses it too.
 x11-dl = "2.21"

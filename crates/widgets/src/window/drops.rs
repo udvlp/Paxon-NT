@@ -18,7 +18,7 @@ use super::{AppEvent, Flow, FormId};
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// Files dropped on a window go to the program; not while a modal dialog blocks it.
-    pub(super) fn pass_drops(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn pass_drops(&mut self, el: &dyn ActiveEventLoop) {
         let mut drops = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
             if f.dropped.is_empty() {
@@ -101,7 +101,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// The form of the window `h` and whether a modal dialog blocks it.
     #[cfg(windows)]
     fn form_of(&self, h: isize) -> Option<(FormId, bool)> {
-        let found = self.windows.iter().find(|(_, f)| hwnd(&f.window) == Some(h));
+        let found = self.windows.iter().find(|(_, f)| hwnd(&*f.window) == Some(h));
         found.map(|(&id, f)| (id, f.blocked))
     }
 
@@ -159,13 +159,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let _ = (id, text);
     }
 
-    /// Files dragged over a window from another program (winit's file hovering): where the
-    /// mouse is, again and again while the drag lasts (the window gets no mouse moves and
-    /// winit no positions), and that the drag has left; not while a modal dialog blocks the
-    /// window. The answer of the program does not reach the other program here. Returns when
-    /// to look again.
+    /// Files dragged over a window from another program (winit's drag and drop): where the
+    /// mouse is, again and again while the drag lasts (the window gets no mouse moves; asked
+    /// of the system, else where winit last saw the drag), and that the drag has left; not
+    /// while a modal dialog blocks the window. The answer of the program does not reach the
+    /// other program here. Returns when to look again.
     #[cfg(not(windows))]
-    pub(super) fn pass_hover(&mut self, el: &ActiveEventLoop) -> Option<Instant> {
+    pub(super) fn pass_hover(&mut self, el: &dyn ActiveEventLoop) -> Option<Instant> {
         let mut left = Vec::new();
         let mut over = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
@@ -173,7 +173,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 left.push(id);
             }
             if f.dragging && !f.blocked {
-                let at = crate::desktop::pointer_in(&f.window);
+                let at = crate::desktop::pointer_in(&*f.window).or(f.drag_at);
                 over.push((id, at.map(|p| (p.x.floor() as i32, p.y.floor() as i32))));
             }
         }
@@ -199,14 +199,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// Drags from other programs (ole_drop) go to the program: where they are, whether it takes
     /// a drop there, and the drop itself; not while a modal dialog blocks the window.
     #[cfg(windows)]
-    pub(super) fn pass_drags(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn pass_drags(&mut self, el: &dyn ActiveEventLoop) {
         use crate::ole_drop::{self, DragEvent};
         let events = ole_drop::take_events();
         if events.is_empty() {
             return;
         }
         for (h, event) in events {
-            let found = self.windows.iter().find(|(_, f)| hwnd(&f.window) == Some(h));
+            let found = self.windows.iter().find(|(_, f)| hwnd(&*f.window) == Some(h));
             let Some((&id, blocked)) = found.map(|(id, f)| (id, f.blocked)) else { continue };
             if blocked {
                 ole_drop::set_accepted(false);
@@ -255,5 +255,58 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         self.settle(el);
         self.redraw_all();
+    }
+}
+
+/// The path of a `file:` URI of a drop (`text/uri-list`), percent-decoded; None for other
+/// URIs. The host may be empty or `localhost`.
+#[cfg(any(not(windows), test))]
+pub(super) fn file_path(uri: &str) -> Option<std::path::PathBuf> {
+    let rest = uri.trim().strip_prefix("file://")?;
+    let path = match rest.find('/') {
+        Some(0) => rest,
+        Some(i) if rest[..i].eq_ignore_ascii_case("localhost") => &rest[i..],
+        _ => return None,
+    };
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut it = path.bytes();
+    while let Some(b) = it.next() {
+        if b != b'%' {
+            bytes.push(b);
+            continue;
+        }
+        let hex = |c: Option<u8>| (c? as char).to_digit(16);
+        match (hex(it.next()), hex(it.next())) {
+            (Some(h), Some(l)) => bytes.push((h * 16 + l) as u8),
+            _ => return None,
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        Some(std::ffi::OsString::from_vec(bytes).into())
+    }
+    #[cfg(not(unix))]
+    {
+        Some(String::from_utf8(bytes).ok()?.into())
+    }
+}
+
+#[cfg(test)]
+mod uri_tests {
+    use super::file_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn file_uris_become_paths() {
+        assert_eq!(file_path("file:///home/a/b.txt"), Some(PathBuf::from("/home/a/b.txt")));
+        assert_eq!(file_path("file://localhost/tmp/x"), Some(PathBuf::from("/tmp/x")));
+        assert_eq!(
+            file_path("file:///home/a/Gr%C3%BC%C3%9Fe%20und%25.txt\r"),
+            Some(PathBuf::from("/home/a/Grüße und%.txt"))
+        );
+        assert_eq!(file_path("file://other/tmp/x"), None);
+        assert_eq!(file_path("https://example.org/x"), None);
+        assert_eq!(file_path("file:///bad%2"), None);
     }
 }

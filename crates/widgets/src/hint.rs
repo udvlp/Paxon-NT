@@ -10,7 +10,7 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use winit::window::CursorIcon;
+use winit::cursor::CursorIcon;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;

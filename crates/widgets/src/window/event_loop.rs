@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Ime, MouseScrollDelta, WindowEvent};
+use winit::event::{
+    ButtonSource, ElementState, Ime, MouseScrollDelta, PointerKind, PointerSource, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
@@ -17,11 +19,12 @@ use super::forms::{Context, Forms};
 use super::host::Host;
 use super::input::{at_path, has_caret, mods_of, printable};
 use super::{
-    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken, scale_of,
+    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
+    run_on_demand, scale_of,
 };
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H> {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
+    fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
         if self.windows.is_empty() && self.result.is_none() && self.error.is_none() {
             let main = self.main;
             if let Flow::Close(r) = self.call(main, AppEvent::Starting) {
@@ -31,7 +34,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         }
     }
 
-    fn user_event(&mut self, el: &ActiveEventLoop, _: ()) {
+    fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
         self.woken.take();
         let main = self.main;
         if self.forms.get(main).is_none() || self.result.is_some() {
@@ -40,14 +43,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         if let Flow::Close(r) = self.call(main, AppEvent::Wake) {
             self.forms.request_close(main, r);
         }
-        // before `resumed` the windows do not exist yet; `resumed` settles then
+        // before `can_create_surfaces` the windows do not exist yet; it settles then
         if !self.windows.is_empty() {
             self.settle(el);
             self.redraw_all();
         }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, el: &dyn ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
         let Some(&id) = self.ids.get(&window_id) else { return };
         if !self.windows.contains_key(&id) {
             return;
@@ -67,39 +70,68 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 self.dispatch(el, id, vec![Event::Close(DialogResult::Cancel)])
             }
             WindowEvent::RedrawRequested => self.paint(id),
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 f.track_normal();
                 self.resize(id, size)
             }
             WindowEvent::Moved(_) => f.track_normal(),
-            // one event per file; passed on together in about_to_wait
-            WindowEvent::DroppedFile(path) => {
-                if f.dropped.is_empty() {
-                    f.drop_at = f.cursor_now();
-                }
-                f.dropped.push(path);
-                #[cfg(not(windows))]
+            // Files dragged from another program (winit's drag and drop; on Windows the drop
+            // target reports drags itself). Only file lists are taken, as Copy; where the drag
+            // is, is looked at in about_to_wait.
+            #[cfg(not(windows))]
+            WindowEvent::DragEntered { id: transfer, position } => {
+                let files = winit::data_transfer::TypeHint::UriList;
+                let has_files = el.data_transfer(transfer).is_ok_and(|t| t.has_type(&files));
+                if has_files
+                    && el
+                        .set_valid_dnd_actions(transfer, &[winit::event_loop::DndAction::Copy])
+                        .is_ok()
                 {
-                    f.dragging = false;
+                    f.dragging = true;
+                    f.drag_at = position;
                 }
             }
-            // one event per file when the drag enters; where it is, is looked at in
-            // about_to_wait
             #[cfg(not(windows))]
-            WindowEvent::HoveredFile(_) => f.dragging = true,
+            WindowEvent::DragPosition { position, .. } => f.drag_at = Some(position),
             #[cfg(not(windows))]
-            WindowEvent::HoveredFileCancelled => {
+            WindowEvent::DragLeft { .. } => {
                 f.drag_left |= std::mem::take(&mut f.dragging);
             }
-            WindowEvent::ScaleFactorChanged { scale_factor, mut inner_size_writer } => {
+            // the files come later (`DataTransferReceived`); passed on in about_to_wait
+            #[cfg(not(windows))]
+            WindowEvent::DragDropped { id: transfer, .. } => {
+                if std::mem::take(&mut f.dragging) {
+                    let files = winit::data_transfer::TypeHint::UriList;
+                    if el.fetch_data_transfer(transfer, &files).is_ok() {
+                        f.drop_at = f.cursor_now();
+                        f.fetching = Some(transfer);
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            WindowEvent::DataTransferReceived { id: transfer, value, .. } => {
+                if f.fetching == Some(transfer) {
+                    match value.try_as_uris() {
+                        Ok(uris) => {
+                            f.fetching = None;
+                            f.dropped
+                                .extend(uris.iter().filter_map(|u| super::drops::file_path(u)));
+                        }
+                        // the rest of the data comes with the next event
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                        Err(_) => f.fetching = None,
+                    }
+                }
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, mut surface_size_writer } => {
                 let scale = scale_of(scale_factor);
                 f.scale = scale;
                 let (w, h) = (
                     (root.rect.w.max(1) + 2 * f.border) as u32,
                     (root.rect.h.max(1) + 2 * f.border) as u32,
                 );
-                let _ = inner_size_writer
-                    .request_inner_size(PhysicalSize::new(w * scale as u32, h * scale as u32));
+                let _ = surface_size_writer
+                    .request_surface_size(PhysicalSize::new(w * scale as u32, h * scale as u32));
                 f.window.request_redraw();
             }
             WindowEvent::Focused(focused) => {
@@ -138,7 +170,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                     f.window.request_redraw();
                 }
             }
-            WindowEvent::CursorMoved { position, .. } => {
+            // the mouse only, as winit 0.30's cursor events (touch and pens came apart); winit
+            // sends no move after an enter
+            WindowEvent::PointerMoved { position, source: PointerSource::Mouse, .. }
+            | WindowEvent::PointerEntered { position, kind: PointerKind::Mouse, .. } => {
                 let (x, y) = f.logical(position);
                 if f.mouse != Some((x, y)) {
                     f.mouse = Some((x, y));
@@ -156,13 +191,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                     }
                 }
             }
-            WindowEvent::CursorLeft { .. } => {
+            WindowEvent::PointerLeft { kind: PointerKind::Mouse, .. } => {
                 f.mouse = None;
                 if ia.mouse_leave(root) {
                     f.window.request_redraw();
                 }
             }
-            WindowEvent::MouseInput { state, button, .. } => {
+            WindowEvent::PointerButton { state, button: ButtonSource::Mouse(button), .. } => {
                 let button = match button {
                     winit::event::MouseButton::Left => MouseButton::Left,
                     winit::event::MouseButton::Right => MouseButton::Right,
@@ -212,6 +247,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                     MouseScrollDelta::PixelDelta(p) => {
                         p.y / f.window.scale_factor() / WHEEL_PIXELS_PER_LINE
                     }
+                    _ => 0.0,
                 };
                 let lines = f.wheel.trunc();
                 f.wheel -= lines;
@@ -236,6 +272,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             WindowEvent::Ime(Ime::Commit(text)) => {
                 f.restart_caret();
+                // winit 0.30 ended the composition with an empty preedit first; 0.31 does not
+                if ia.set_preedit(root, "", None) {
+                    f.window.request_redraw();
+                }
                 let text = printable(&text);
                 if !text.is_empty() {
                     let events = ia.text(root, fonts, &text);
@@ -248,7 +288,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
 
     /// Timers of every form; caret blinking while a window is active and a text control has
     /// the focus.
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
         self.pass_drops(el);
         #[cfg(windows)]
         if self.result.is_none() {
@@ -337,15 +377,18 @@ where
     M: FnOnce(Waker) -> H,
     H: FnMut(&mut Context, AppEvent) -> Flow,
 {
-    let event_loop = EventLoop::new()?;
+    let mut event_loop = EventLoop::new()?;
     let woken = Woken::default();
-    let handler = make(Waker { proxy: event_loop.create_proxy(), woken: woken.clone() });
+    let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let handler = make(Waker {
+        proxy: event_loop.create_proxy(),
+        woken: woken.clone(),
+        ended: ended.clone(),
+    });
     #[cfg(windows)]
     {
         let proxy = event_loop.create_proxy();
-        crate::ole_drop::set_waker(move || {
-            let _ = proxy.send_event(());
-        });
+        crate::ole_drop::set_waker(move || proxy.wake_up());
     }
     let mut forms = Forms::default();
     let main = forms.open(main, fonts, None, false);
@@ -362,7 +405,9 @@ where
         focus_lost: false,
         woken,
     };
-    event_loop.run_app(&mut host)?;
+    let run = run_on_demand(&mut event_loop, &mut host);
+    ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    run?;
     if let Some(e) = host.error {
         return Err(e);
     }

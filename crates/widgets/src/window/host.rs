@@ -10,11 +10,12 @@ use crate::widget::{Border, DialogResult, Placement, WindowState};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
+use winit::cursor::CursorIcon;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ButtonSource, ElementState, KeyEvent, PointerKind, PointerSource, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key as WKey, NamedKey};
-use winit::window::{CursorIcon, UserAttentionType, Window, WindowId};
+use winit::window::{UserAttentionType, Window, WindowAttributes, WindowId};
 
 use super::forms::{Context, Forms};
 use super::input::{
@@ -24,7 +25,7 @@ use super::paint::{form_border, new_surface, paint_form};
 #[cfg(windows)]
 use super::placement::hwnd;
 use super::placement::{
-    onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
+    monitor_rect, onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
 };
 use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, scale_of};
 
@@ -33,7 +34,7 @@ pub(super) struct FormWindow {
     /// Files and text dragged from other programs (revoked first, while the window exists).
     #[cfg(windows)]
     _drop_target: Option<crate::ole_drop::Registration>,
-    pub(super) window: Rc<Window>,
+    pub(super) window: Rc<dyn Window>,
     pub(super) surface: Surface,
     /// Physical pixels per logical pixel.
     pub(super) scale: i32,
@@ -48,10 +49,16 @@ pub(super) struct FormWindow {
     /// Files dropped and where (logical pixels), passed on once the drop is complete.
     pub(super) dropped: Vec<std::path::PathBuf>,
     pub(super) drop_at: Option<(i32, i32)>,
-    /// Files from another program are dragged over the window (winit's file hovering; on
+    /// The drop whose files have been asked for and not all come yet.
+    #[cfg(not(windows))]
+    pub(super) fetching: Option<winit::data_transfer::DataTransferId>,
+    /// Files from another program are dragged over the window (winit's drag and drop; on
     /// Windows the drop target reports drags itself).
     #[cfg(not(windows))]
     pub(super) dragging: bool,
+    /// Where winit last saw the drag (physical pixels of the client area), if it says.
+    #[cfg(not(windows))]
+    pub(super) drag_at: Option<PhysicalPosition<f64>>,
     /// The drag has left the window without a drop; the program is told at the next pass.
     #[cfg(not(windows))]
     pub(super) drag_left: bool,
@@ -79,7 +86,7 @@ pub(super) struct FormWindow {
 /// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
 /// a window without a frame or not resizable by switching its style mask for a moment, which
 /// moves and resizes it, so asking at each move or resize never ended (the splash screen).
-fn is_maximized(w: &Window) -> bool {
+fn is_maximized(w: &dyn Window) -> bool {
     if cfg!(target_os = "macos") && !w.is_resizable() {
         return false;
     }
@@ -89,8 +96,8 @@ fn is_maximized(w: &Window) -> bool {
 impl FormWindow {
     /// Remembers the outer rectangle if the window is in its normal state.
     pub(super) fn track_normal(&mut self) {
-        if !is_maximized(&self.window) && self.window.is_minimized() != Some(true) {
-            self.normal = outer_rect(&self.window).or(self.normal);
+        if !is_maximized(&*self.window) && self.window.is_minimized() != Some(true) {
+            self.normal = outer_rect(&*self.window).or(self.normal);
         }
     }
 
@@ -100,7 +107,7 @@ impl FormWindow {
         let Some(w) = root.window_mut() else { return };
         w.state = if self.window.is_minimized() == Some(true) {
             WindowState::Minimized
-        } else if is_maximized(&self.window) {
+        } else if is_maximized(&*self.window) {
             WindowState::Maximized
         } else {
             WindowState::Normal
@@ -113,30 +120,11 @@ impl FormWindow {
     }
 
     /// Where the mouse is now, in logical pixels of the client area (during a drag the window
-    /// gets no mouse moves).
-    #[cfg(windows)]
-    pub(super) fn cursor_now(&self) -> Option<(i32, i32)> {
-        #[repr(C)]
-        struct Point {
-            x: i32,
-            y: i32,
-        }
-        #[link(name = "user32")]
-        unsafe extern "system" {
-            fn GetCursorPos(p: *mut Point) -> i32;
-        }
-        let mut p = Point { x: 0, y: 0 };
-        // SAFETY: a valid out pointer for the call
-        if unsafe { GetCursorPos(&mut p) } == 0 {
-            return self.mouse;
-        }
-        let o = self.window.inner_position().ok()?;
-        Some(self.logical(PhysicalPosition::new((p.x - o.x) as f64, (p.y - o.y) as f64)))
-    }
-
+    /// gets no mouse moves): asked of the system, else where winit last saw the drag.
     #[cfg(not(windows))]
     pub(super) fn cursor_now(&self) -> Option<(i32, i32)> {
-        crate::desktop::pointer_in(&self.window).map(|p| self.logical(p)).or(self.mouse)
+        let at = crate::desktop::pointer_in(&*self.window).or(self.drag_at);
+        at.map(|p| self.logical(p)).or(self.mouse)
     }
 
     pub(super) fn logical(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
@@ -161,7 +149,7 @@ impl FormWindow {
         };
         if icon != self.cursor {
             self.cursor = icon;
-            self.window.set_cursor(icon);
+            self.window.set_cursor(icon.into());
         }
     }
 }
@@ -188,7 +176,7 @@ pub(super) struct Host<'f, H> {
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// Creates the window of form `id`, placed as its `placement` says, owned by the owner's
     /// window.
-    fn open_window(&mut self, el: &ActiveEventLoop, id: FormId) -> Result<(), Error> {
+    fn open_window(&mut self, el: &dyn ActiveEventLoop, id: FormId) -> Result<(), Error> {
         let slot = self.forms.get(id).expect("open form");
         let root = &slot.root;
         let fw = root.window().cloned().unwrap_or_default();
@@ -213,9 +201,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             winit::dpi::LogicalSize::new(w, h).into()
         };
         #[allow(unused_mut)]
-        let mut attrs = Window::default_attributes()
+        let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
-            .with_inner_size(size)
+            .with_surface_size(size)
             .with_resizable(matches!(fw.border, Border::Resizable | Border::ResizableToolWindow))
             .with_decorations(fw.border != Border::None)
             .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
@@ -227,10 +215,25 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
+        // Windows: owned by the owner's window; drops come through our own drop target
+        // (ole_drop), with text and positions; the wheel in notches, not in the system's lines
+        // (WHEEL_LINES); the program's icon: icon resource 1 of the executable, if it has one
+        // (paxon's build.rs). Dialogs have none (`sysmenu`), as in Delphi.
         #[cfg(windows)]
-        if let Some(handle) = owner.and_then(|o| hwnd(&o.window)) {
-            use winit::platform::windows::WindowAttributesExtWindows;
-            attrs = attrs.with_owner_window(handle);
+        {
+            use winit::platform::windows::{WinIcon, WindowAttributesWindows};
+            let mut win = WindowAttributesWindows::default()
+                .with_drag_and_drop(false)
+                .with_use_system_scroll_speed(false);
+            if let Some(handle) = owner.and_then(|o| hwnd(&*o.window)) {
+                win = win.with_owner_window(handle as _);
+            }
+            attrs = attrs.with_platform_attributes(Box::new(win));
+            if fw.border != Border::Dialog
+                && let Ok(icon) = WinIcon::from_resource(1, None)
+            {
+                attrs = attrs.with_window_icon(Some(icon.into()));
+            }
         }
         // macOS: a child window of its owner's, kept above it (it moves along with it)
         #[cfg(target_os = "macos")]
@@ -242,76 +245,64 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 attrs = unsafe { attrs.with_parent_window(Some(handle.as_raw())) };
             }
         }
-        // X11: owned windows are dialogs (tool windows utility windows); below they are made
-        // transient for their owner. Wayland ignores both.
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if owner.is_some() {
-            use winit::platform::x11::{WindowAttributesExtX11, WindowType};
-            let kind = match fw.border {
-                Border::ToolWindow | Border::ResizableToolWindow => WindowType::Utility,
-                _ => WindowType::Dialog,
-            };
-            attrs = attrs.with_x11_window_type(vec![kind]);
-        }
         // The desktop file the window belongs to (its icon in the title bar and the task bar):
         // Wayland's app ID and X11's WM_CLASS name it, "paxon" (paxon.desktop, whose
         // StartupWMClass the Snap's copy keeps) or the Flatpak's ID. Without it KDE shows the
         // Wayland logo.
+        // X11: owned windows are dialogs (tool windows utility windows); below they are made
+        // transient for their owner. Wayland gets no owner.
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            use winit::platform::{
-                wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11,
-            };
+            use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland};
+            use winit::platform::x11::{WindowAttributesX11, WindowType};
             let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "paxon".into());
-            attrs = WindowAttributesExtWayland::with_name(attrs, id.clone(), "paxon");
-            attrs = WindowAttributesExtX11::with_name(attrs, id, "paxon");
+            attrs = if el.is_wayland() {
+                attrs.with_platform_attributes(Box::new(
+                    WindowAttributesWayland::default().with_name(id, "paxon"),
+                ))
+            } else {
+                let mut x11 = WindowAttributesX11::default().with_name(id, "paxon");
+                if owner.is_some() {
+                    let kind = match fw.border {
+                        Border::ToolWindow | Border::ResizableToolWindow => WindowType::Utility,
+                        _ => WindowType::Dialog,
+                    };
+                    x11 = x11.with_x11_window_type(vec![kind]);
+                }
+                attrs.with_platform_attributes(Box::new(x11))
+            };
         }
-        // drops come through our own drop target (ole_drop), with text and positions
-        #[cfg(windows)]
-        {
-            use winit::platform::windows::WindowAttributesExtWindows;
-            attrs = attrs.with_drag_and_drop(false);
-        }
-        // The program's icon: icon resource 1 of the executable, if it has one (paxon's
-        // build.rs). Dialogs have none (`sysmenu`), as in Delphi.
-        #[cfg(windows)]
-        if fw.border != Border::Dialog {
-            use winit::platform::windows::IconExtWindows;
-            if let Ok(icon) = winit::window::Icon::from_resource(1, None) {
-                attrs = attrs.with_window_icon(Some(icon));
-            }
-        }
-        let window = Rc::new(el.create_window(attrs)?);
+        let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
         // no title bar buttons at all without biSystemMenu; no icon on a dialog. The client
         // area keeps its size when the frame changes.
         #[cfg(windows)]
-        if let Some(h) = hwnd(&window) {
-            let inner = window.inner_size();
+        if let Some(h) = hwnd(&*window) {
+            let inner = window.surface_size();
             super::sysmenu::apply(h, !fw.buttons.system_menu, fw.border == Border::Dialog);
-            if window.inner_size() != inner {
-                let _ = window.request_inner_size(inner);
+            if window.surface_size() != inner {
+                let _ = window.request_surface_size(inner.into());
             }
         }
         // before it is shown, so that the window manager sees it at once
         #[cfg(not(windows))]
         if let Some(o) = owner {
-            crate::desktop::set_owner(&window, &o.window);
+            crate::desktop::set_owner(&*window, &*o.window);
         }
         let scale = scale_of(window.scale_factor());
         let wanted = PhysicalSize::new(w * scale as u32, h * scale as u32);
-        if window.inner_size() != wanted {
-            let _ = window.request_inner_size(wanted);
+        if window.surface_size() != wanted {
+            let _ = window.request_surface_size(wanted.into());
         }
         // a form given by its outer size: that size with the real frame, not the assumed one
         // (the form follows the window)
         if let Some((ow, oh)) = fw.outer_size.map(|(w, h)| (w as i64, h as i64)) {
-            let (outer, inner) = (window.outer_size(), window.inner_size());
+            let (outer, inner) = (window.outer_size(), window.surface_size());
             let fw = outer.width.saturating_sub(inner.width) as i64;
             let fh = outer.height.saturating_sub(inner.height) as i64;
             let iw = (ow * scale as i64 - fw).max(1) as u32;
             let ih = (oh * scale as i64 - fh).max(1) as u32;
             if (iw, ih) != (inner.width, inner.height) {
-                let _ = window.request_inner_size(PhysicalSize::new(iw, ih));
+                let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
             }
         }
         // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
@@ -319,7 +310,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let (min_w, min_h) = (limit(fw.min_width), limit(fw.min_height));
         let (max_w, max_h) = (limit(fw.max_width), limit(fw.max_height));
         if min_w.is_some() || min_h.is_some() || max_w.is_some() || max_h.is_some() {
-            let (outer, inner) = (window.outer_size(), window.inner_size());
+            let (outer, inner) = (window.outer_size(), window.surface_size());
             let fw = outer.width.saturating_sub(inner.width) as i64;
             let fh = outer.height.saturating_sub(inner.height) as i64;
             let size = |v: Option<i64>, frame: i64, none: i64| {
@@ -328,22 +319,22 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             // never above the form's own size: Delphi's limits hold Windows' frame, which a
             // frame drawn by the program (Wayland) does not have
             if min_w.is_some() || min_h.is_some() {
-                window.set_min_inner_size(Some(PhysicalSize::new(
-                    size(min_w, fw, 1).min(w * scale as u32),
-                    size(min_h, fh, 1).min(h * scale as u32),
-                )));
+                window.set_min_surface_size(Some(
+                    PhysicalSize::new(
+                        size(min_w, fw, 1).min(w * scale as u32),
+                        size(min_h, fh, 1).min(h * scale as u32),
+                    )
+                    .into(),
+                ));
             }
             if max_w.is_some() || max_h.is_some() {
-                window.set_max_inner_size(Some(PhysicalSize::new(
-                    size(max_w, fw, 1 << 15),
-                    size(max_h, fh, 1 << 15),
-                )));
+                window.set_max_surface_size(Some(
+                    PhysicalSize::new(size(max_w, fw, 1 << 15), size(max_h, fh, 1 << 15)).into(),
+                ));
             }
         }
         let outer = window.outer_size();
-        let screen = monitor.map(|m| {
-            Rect::new(m.position().x, m.position().y, m.size().width as i32, m.size().height as i32)
-        });
+        let screen = monitor.as_ref().and_then(monitor_rect);
         // a form without a window yet (opened in AppEvent::Starting): where it will be, at its
         // stored position or else (roughly) in the middle of the screen
         let planned = |f: FormId| {
@@ -365,11 +356,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             Some(Rect::new(x, y, w, h))
         };
         let main = match self.windows.get(&self.main) {
-            Some(m) => outer_rect(&m.window),
+            Some(m) => outer_rect(&*m.window),
             None => planned(self.main),
         };
         let owner_rect = match (owner, slot.owner) {
-            (Some(o), _) => outer_rect(&o.window),
+            (Some(o), _) => outer_rect(&*o.window),
             (None, Some(o)) => planned(o),
             (None, None) => None,
         };
@@ -378,7 +369,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Placement::WorkArea { num, den } = position
             && let Some(r) = work_area(screen).map(|a| share_of(a, num, den))
         {
-            let inner = window.inner_size();
+            let inner = window.surface_size();
             let frame_w = outer.width.saturating_sub(inner.width) as i32;
             let frame_h = outer.height.saturating_sub(inner.height) as i32;
             let (iw, ih) = ((r.w - frame_w).max(1) as u32, (r.h - frame_h).max(1) as u32);
@@ -389,8 +380,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             } else {
                 (iw * scale as u32 / guess as u32, ih * scale as u32 / guess as u32)
             };
-            let _ = window.request_inner_size(PhysicalSize::new(iw, ih));
-            window.set_outer_position(PhysicalPosition::new(r.x, r.y));
+            let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
+            window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
         }
         let outer = (outer.width as i32, outer.height as i32);
         // a stored place: on the monitor it was stored on (at that monitor's scale), else on
@@ -398,13 +389,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let monitors: Vec<(Rect, i32)> = match position.saved() {
             Some(_) => el
                 .available_monitors()
-                .map(|m| {
-                    let (p, s) = (m.position(), m.size());
-                    (
-                        Rect::new(p.x, p.y, s.width as i32, s.height as i32),
-                        scale_of(m.scale_factor()),
-                    )
-                })
+                .filter_map(|m| Some((monitor_rect(&m)?, scale_of(m.scale_factor()))))
                 .collect(),
             None => Vec::new(),
         };
@@ -418,13 +403,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 let monitors: Vec<Rect> = monitors.iter().map(|&(m, _)| m).collect();
                 (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors);
             }
-            window.set_outer_position(PhysicalPosition::new(x, y));
+            window.set_outer_position(PhysicalPosition::new(x, y).into());
         }
         let dialog = slot.owner.is_some();
         let state = fw.state;
-        window.set_ime_allowed(true);
+        enable_ime(&*window);
         window.set_visible(true);
-        let normal = outer_rect(&window);
+        let normal = outer_rect(&*window);
         match state {
             WindowState::Maximized => window.set_maximized(true),
             WindowState::Minimized => window.set_minimized(true),
@@ -439,7 +424,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             id,
             FormWindow {
                 #[cfg(windows)]
-                _drop_target: hwnd(&window).and_then(crate::ole_drop::register),
+                _drop_target: hwnd(&*window).and_then(crate::ole_drop::register),
                 window,
                 surface,
                 scale,
@@ -450,7 +435,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 dropped: Vec::new(),
                 drop_at: None,
                 #[cfg(not(windows))]
+                fetching: None,
+                #[cfg(not(windows))]
                 dragging: false,
+                #[cfg(not(windows))]
+                drag_at: None,
                 #[cfg(not(windows))]
                 drag_left: false,
                 wheel: 0.0,
@@ -486,7 +475,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
 
     /// Carries out what the program asked for: windows for new forms, closes (reporting each
     /// closed form to its owner, which may ask for more), and which windows take input.
-    pub(super) fn settle(&mut self, el: &ActiveEventLoop) {
+    pub(super) fn settle(&mut self, el: &dyn ActiveEventLoop) {
         'settle: loop {
             let mut new: Vec<FormId> = self
                 .forms
@@ -624,7 +613,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
 
     /// Passes the events of form `id`'s controls to the program; closes the form on
     /// `Event::Close` or `Flow::Close`.
-    pub(super) fn dispatch(&mut self, el: &ActiveEventLoop, id: FormId, events: Vec<Event>) {
+    pub(super) fn dispatch(&mut self, el: &dyn ActiveEventLoop, id: FormId, events: Vec<Event>) {
         for event in events {
             if self.forms.get(id).is_none() || self.forms.closing.iter().any(|&(c, _)| c == id) {
                 break;
@@ -645,7 +634,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     }
 
     /// Repaints after input and hands the events on (the controls' state may have changed).
-    pub(super) fn after_input(&mut self, el: &ActiveEventLoop, id: FormId, mut events: Vec<Event>) {
+    pub(super) fn after_input(
+        &mut self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        mut events: Vec<Event>,
+    ) {
         // `Exit` and `Enter` of the controls the input moved the focus from and to, before
         // the input's events
         if let Some(s) = self.forms.get_mut(id) {
@@ -683,7 +677,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         f.window.request_redraw();
     }
 
-    pub(super) fn key(&mut self, el: &ActiveEventLoop, id: FormId, event: KeyEvent) {
+    pub(super) fn key(&mut self, el: &dyn ActiveEventLoop, id: FormId, event: KeyEvent) {
         let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
             return;
         };
@@ -762,21 +756,29 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let Some(f) = self.windows.get_mut(&id) else { return true };
         match event {
             WindowEvent::CloseRequested => self.focus_blocker(blocker),
-            WindowEvent::MouseInput { state: ElementState::Pressed, .. }
+            WindowEvent::PointerButton {
+                state: ElementState::Pressed,
+                button: ButtonSource::Mouse(_),
+                ..
+            }
             | WindowEvent::KeyboardInput {
                 event: KeyEvent { state: ElementState::Pressed, .. },
                 ..
             } => self.focus_blocker(blocker),
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::PointerMoved { position, source: PointerSource::Mouse, .. }
+            | WindowEvent::PointerEntered { position, kind: PointerKind::Mouse, .. } => {
                 f.mouse = Some(f.logical(*position));
                 f.last_mouse = f.logical(*position);
             }
-            WindowEvent::CursorLeft { .. } => f.mouse = None,
+            WindowEvent::PointerLeft { kind: PointerKind::Mouse, .. } => f.mouse = None,
             WindowEvent::ModifiersChanged(m) => {
                 f.mods = mods_of(m.state());
                 f.alt_alone = false;
             }
-            WindowEvent::MouseInput { .. }
+            WindowEvent::PointerButton { .. }
+            | WindowEvent::PointerMoved { .. }
+            | WindowEvent::PointerEntered { .. }
+            | WindowEvent::PointerLeft { .. }
             | WindowEvent::MouseWheel { .. }
             | WindowEvent::KeyboardInput { .. }
             | WindowEvent::Ime(_) => {}
@@ -787,5 +789,21 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             _ => return false,
         }
         true
+    }
+}
+
+/// Lets the window take input from an IME, as winit 0.30's `set_ime_allowed(true)` did: with
+/// the area of the caret (where the candidate window goes), given at each paint.
+fn enable_ime(window: &dyn Window) {
+    use winit::dpi::{LogicalPosition, LogicalSize};
+    use winit::window::{
+        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData,
+    };
+    let caps = ImeCapabilities::new().with_hint_and_purpose().with_cursor_area();
+    let data = ImeRequestData::default()
+        .with_hint_and_purpose(ImeHint::NONE, ImePurpose::Normal)
+        .with_cursor_area(LogicalPosition::new(0, 0).into(), LogicalSize::new(0, 0).into());
+    if let Some(request) = ImeEnableRequest::new(caps, data) {
+        let _ = window.request_ime_update(ImeRequest::Enable(request));
     }
 }
