@@ -2,12 +2,13 @@
 # Run locally with `cargo deny check`.
 
 [graph]
-# The release targets (.github/workflows/release.yml); i686 for the FlexNet helper.
+# The release targets (.github/workflows/release.yml); i686-pc-windows-msvc for the FlexNet helper.
 targets = [
     "x86_64-pc-windows-msvc",
     "i686-pc-windows-msvc",
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
+    "i686-unknown-linux-gnu",
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
 ]

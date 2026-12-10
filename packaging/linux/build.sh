@@ -17,9 +17,13 @@
 #                                          PATH, packaging/linux/nfpm.yaml)
 #   paxon-<release>-1.<arch>.rpm           with --rpm: Fedora/openSUSE package, the same files
 #                                          as the Arch package (nfpm from PATH)
-# <arch> is that of the machine (uname -m): x86_64 or aarch64.
+# <arch> is that of the machine (uname -m): x86_64, aarch64 or i686 (Debian i386, 32-bit PC),
+# or that of the --target: i686-unknown-linux-gnu cross-builds the i686 tar.gz and .deb on an
+# x86_64 machine (the program from target/i686-unknown-linux-gnu/release). i686 has the tar.gz
+# and the .deb only, no AppImage, Arch package or rpm.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
+#                            [--target i686-unknown-linux-gnu]
 #
 # Build needs: Rust, a C toolchain, libasound2-dev (sound output, the `audio` feature of the
 # services crate; --no-audio builds without it: the program then stays silent), dpkg-deb for the
@@ -41,37 +45,52 @@ deb=1
 appimage=0
 archpkg=0
 rpm=0
-for a in "$@"; do
-    case $a in
+target=""
+while [ $# -gt 0 ]; do
+    case $1 in
         --no-build) build=0 ;;
         --no-audio) audio=0 ;;
         --no-deb) deb=0 ;;
         --appimage) appimage=1 ;;
         --arch) archpkg=1 ;;
         --rpm) rpm=1 ;;
-        *) echo "unknown option $a" >&2; exit 2 ;;
+        --target)
+            [ $# -ge 2 ] || { echo "--target needs a target triple" >&2; exit 2; }
+            target=$2
+            shift
+            ;;
+        *) echo "unknown option $1" >&2; exit 2 ;;
     esac
+    shift
 done
 
-arch=$(uname -m)
+case $target in
+    "") arch=$(uname -m) ;;
+    i686-unknown-linux-gnu) arch=i686 ;;
+    *) echo "unsupported target $target" >&2; exit 2 ;;
+esac
 case $arch in
     x86_64) debarch=amd64 ;;
     aarch64 | arm64) arch=aarch64 debarch=arm64 ;;
+    i386 | i486 | i586 | i686) arch=i686 debarch=i386 ;;
     *) echo "unsupported architecture $arch" >&2; exit 1 ;;
 esac
+if [ $arch = i686 ] && { [ $appimage = 1 ] || [ $archpkg = 1 ] || [ $rpm = 1 ]; }; then
+    echo "i686 has the tar.gz and the .deb only (no --appimage, --arch, --rpm)" >&2
+    exit 2
+fi
 name="Paxon-$PAXON_RELEASE-linux-$arch"
 out="$root/out"
 stages="$out/stage/linux"
 stage="$stages/$name"
 
 if [ $build = 1 ]; then
-    if [ $audio = 1 ]; then
-        cargo build --release --locked -p paxon --features services/audio --manifest-path "$root/Cargo.toml"
-    else
-        cargo build --release --locked -p paxon --manifest-path "$root/Cargo.toml"
-    fi
+    cargo_args=(build --release --locked -p paxon --manifest-path "$root/Cargo.toml")
+    [ $audio = 1 ] && cargo_args+=(--features services/audio)
+    [ -n "$target" ] && cargo_args+=(--target "$target")
+    cargo "${cargo_args[@]}"
 fi
-exe="${CARGO_TARGET_DIR:-$root/target}/release/paxon"
+exe="${CARGO_TARGET_DIR:-$root/target}${target:+/$target}/release/paxon"
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 
 rm -rf "$stages"
@@ -92,7 +111,8 @@ echo "tar.gz: $out/$name.tar.gz"
 
 if [ $deb = 1 ]; then
     command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb not found (--no-deb skips the .deb)" >&2; exit 1; }
-    debarch=$(dpkg --print-architecture 2>/dev/null || echo "$debarch")
+    # the machine's own Debian architecture, unless cross-building for another
+    [ -n "$target" ] || debarch=$(dpkg --print-architecture 2>/dev/null || echo "$debarch")
     pkg="$stages/deb"
     mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/paxon" "$pkg/usr/share/applications" "$pkg/usr/share/doc/paxon"
     install -m 755 "$stage/paxon" "$pkg/usr/bin/paxon"

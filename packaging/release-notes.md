@@ -10,6 +10,7 @@ Windows 11 and runs on Windows, macOS and Linux.
 | macOS 11 or later (Apple Silicon and Intel) | `Paxon-*-macos-universal.dmg`: drag Paxon into Applications |
 | Debian, Ubuntu (x64) | `paxon_*_amd64.deb`: `sudo apt install ./paxon_*_amd64.deb` |
 | Debian, Ubuntu (arm64, e.g. Raspberry Pi OS 64-bit) | `paxon_*_arm64.deb`: `sudo apt install ./paxon_*_arm64.deb` |
+| Debian (i386, 32-bit PC) | `paxon_*_i386.deb`: `sudo apt install ./paxon_*_i386.deb` |
 | Fedora, openSUSE (x64) | `paxon-*.x86_64.rpm`: `sudo dnf install ./paxon-*.x86_64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.x86_64.rpm` |
 | Fedora, openSUSE (arm64) | `paxon-*.aarch64.rpm`: `sudo dnf install ./paxon-*.aarch64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.aarch64.rpm` |
 | Arch Linux, Manjaro (x64) | `paxon-*-x86_64.pkg.tar.zst`: `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
@@ -20,6 +21,7 @@ Windows 11 and runs on Windows, macOS and Linux.
 | Linux (arm64), any distribution | `Paxon-*-aarch64.AppImage`: make it executable and start it |
 | Linux (x64, glibc 2.35 or later) | `Paxon-*-linux-x86_64.tar.gz`: unpack and start `paxon`; `./install.sh` adds a menu entry |
 | Linux (arm64, glibc 2.35 or later) | `Paxon-*-linux-aarch64.tar.gz`: unpack and start `paxon`; `./install.sh` adds a menu entry |
+| Linux (i686, glibc 2.35 or later) | `Paxon-*-linux-i686.tar.gz`: unpack and start `paxon`; `./install.sh` adds a menu entry |
 
 `SHA256SUMS.txt` lists the checksums of all files.
 

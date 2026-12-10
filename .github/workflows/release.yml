@@ -1,6 +1,6 @@
 # Builds the release packages for Windows (installer and zip), macOS (universal disk image) and
-# Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and aarch64; Flatpak and Snap
-# for x86_64) with the scripts in packaging/.
+# Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and aarch64; .tar.gz and .deb
+# for i686; Flatpak and Snap for x86_64) with the scripts in packaging/.
 #
 # Pushing a tag `vVERSION.BUILD` (the version in the root Cargo.toml, e.g. v4.0.4000) builds
 # everything and creates a draft GitHub release with the packages attached. Running the workflow
@@ -413,6 +413,64 @@ jobs:
             out/*.pkg.tar.zst
           if-no-files-found: error
 
+  # 32-bit x86 (Debian i386): the tar.gz and the .deb only, cross-built on x64 Ubuntu 22.04 (the
+  # glibc requirement of the x86_64 build); the x64 kernel runs the program for the checks.
+  build-linux-i686:
+    name: Package (Linux i686)
+    needs: [version]
+    runs-on: ubuntu-22.04
+    env:
+      RELEASE: ${{ needs.version.outputs.release }}
+      TARGET: i686-unknown-linux-gnu
+      CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER: gcc
+      CC_i686_unknown_linux_gnu: gcc
+      PKG_CONFIG_ALLOW_CROSS: "1"
+      PKG_CONFIG_LIBDIR: /usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # gcc -m32 (gcc-multilib), the i386 ALSA library and headers from the multiarch archive;
+      # dpkg-shlibdeps finds the i386 libraries' packages for the .deb's dependencies.
+      - name: Install the build and packaging tools
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib libasound2-dev:i386 dpkg-dev
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: i686-unknown-linux-gnu
+
+      - name: Build
+        run: cargo build --release --locked -p paxon --features services/audio --target "$TARGET"
+
+      - name: Package for Linux
+        run: packaging/linux/build.sh --no-build --target "$TARGET"
+
+      # The .deb installs with its i386 dependencies; each package's program runs.
+      - name: Check the packages
+        run: |
+          dpkg-deb -I out/paxon_*_i386.deb
+          dpkg-deb -f out/paxon_*_i386.deb Architecture | grep -qx i386
+          file "out/stage/linux/Paxon-$RELEASE-linux-i686/paxon" | grep -q 'ELF 32-bit LSB .* Intel 80386'
+          sudo apt-get install -y ./out/paxon_*_i386.deb
+          dpkg -s paxon:i386 | grep -q '^Status: install ok installed'
+          /usr/bin/paxon --version
+          if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
+          tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-i686.tar.gz"
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/paxon" --version
+          test -s "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/fonts/tahoma.ttf"
+          test -x "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/install.sh"
+          # the developer tool is not shipped
+          if tar -tzf "out/Paxon-$RELEASE-linux-i686.tar.gz" | grep paxon-dev; then exit 1; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Linux-i686
+          path: |
+            out/*.tar.gz
+            out/*.deb
+          if-no-files-found: error
+
   # The Flatpak takes the program and the fonts from the Linux package's tar.gz, so it runs the
   # same build; x86_64 only (the manifest and the runtime branch are not set up for aarch64).
   build-flatpak:
@@ -527,7 +585,9 @@ jobs:
   publish:
     name: Draft release
     if: github.ref_type == 'tag'
-    needs: [version, checks, build-windows, build-macos, build-linux, build-flatpak, build-snap]
+    needs:
+      [version, checks, build-windows, build-macos, build-linux, build-linux-i686, build-flatpak,
+       build-snap]
     runs-on: ubuntu-latest
     permissions:
       contents: write

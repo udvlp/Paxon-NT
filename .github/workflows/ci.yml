@@ -1,6 +1,7 @@
 # Checks every push to main and every pull request: formatting, dependencies (cargo-deny),
-# Clippy and the tests on Windows, Linux (x64 and arm64) and macOS. On each system it also renders
-# all forms with the same font files (Wine's Tahoma) and checks that the images are bit-identical.
+# Clippy and the tests on Windows, Linux (x64, arm64 and i686) and macOS. On each system it also
+# renders all forms with the same font files (Wine's Tahoma) and checks that the images are
+# bit-identical.
 # The packages are built by release.yml.
 name: CI
 
@@ -74,6 +75,11 @@ jobs:
           # determinism
           - name: Linux-arm64
             os: ubuntu-24.04-arm
+          # 32-bit x86 (Debian i386): cross-built on x64, the tests and the renders run there
+          # too (the x64 kernel runs i686 programs); also catches a usize that needs 64 bits
+          - name: Linux-i686
+            os: ubuntu-latest
+            target: i686-unknown-linux-gnu
           - name: macOS
             os: macos-latest
     runs-on: ${{ matrix.os }}
@@ -93,18 +99,34 @@ jobs:
           path: fonts
       # Sound output on Linux (services/audio) needs the ALSA headers.
       - name: Install ALSA headers
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !matrix.target
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      # i686: gcc -m32 (gcc-multilib) compiles and links, the i386 ALSA library and headers come
+      # from the multiarch archive, pkg-config looks at the i386 ones only. Every cargo command
+      # below builds for the target (CARGO_BUILD_TARGET).
+      - name: Install the i686 cross toolchain
+        if: matrix.target == 'i686-unknown-linux-gnu'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib libasound2-dev:i386
+          {
+            echo "CARGO_BUILD_TARGET=${{ matrix.target }}"
+            echo "CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER=gcc"
+            echo "CC_i686_unknown_linux_gnu=gcc"
+            echo "PKG_CONFIG_ALLOW_CROSS=1"
+            echo "PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+          } >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
           components: clippy
-          targets: ${{ runner.os == 'Windows' && 'i686-pc-windows-msvc' || '' }}
+          targets: ${{ runner.os == 'Windows' && 'i686-pc-windows-msvc' || matrix.target || '' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: Paxon-NT
-          # (the two Linux runners of the matrix differ in the architecture only)
-          key: ${{ runner.arch }}
+          # (the Linux runners of the matrix differ in the architecture or the target only)
+          key: ${{ runner.arch }}${{ matrix.target && format('-{0}', matrix.target) || '' }}
       - run: cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings
       # Linux has no Tahoma of its own: the tests take Wine's, and only it (the runner's own fonts
       # would stand in for other faces and move the text).
@@ -133,7 +155,7 @@ jobs:
           PAXON_FONTS_ONLY: "1"
         run: |
           cargo build --release --locked --features services/audio -p paxon -p paxon-dev
-          target/release/paxon-dev --render-all ../renders
+          "target/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/paxon-dev" --render-all ../renders
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: renders-${{ matrix.name }}
@@ -151,3 +173,4 @@ jobs:
           diff -r renders-Linux renders-Windows
           diff -r renders-Linux renders-macOS
           diff -r renders-Linux renders-Linux-arm64
+          diff -r renders-Linux renders-Linux-i686

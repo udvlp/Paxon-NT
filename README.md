@@ -10,15 +10,16 @@
 > Windows.
 
 * **Version:** 4.0.4007 (continues Paxon 3.8)
-* **Platforms:** Windows (x64), macOS (universal), Linux (x64 and arm64); no administrator
-  rights needed
+* **Platforms:** Windows (x64), macOS (universal), Linux (x64, arm64 and 32-bit x86); no
+  administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
 
 The user interface is available in German, English and French.
 
 Releases for Windows (x64: installer and `.zip`), macOS (universal `.dmg`) and Linux (x64 and
-arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; x64 only: Flatpak and Snap) are on
+arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit x86 (i686, Debian i386):
+`.deb` and `.tar.gz`; x64 only: Flatpak and Snap) are on
 the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
 from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
@@ -187,7 +188,7 @@ version (4.0.0.4007).
 | System | Command | Result |
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) and `Paxon-<version>-windows-x64.zip` |
-| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch package `paxon-<release>-1-<arch>.pkg.tar.zst` and rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64` or `aarch64` (`amd64` or `arm64` for the .deb) |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch package `paxon-<release>-1-<arch>.pkg.tar.zst` and rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64` or `i686` (`amd64`, `arm64` or `i386` for the .deb); `--target i686-unknown-linux-gnu` cross-builds the i686 tar.gz and .deb on x86_64 (i686 has no AppImage, Arch package or rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source; `packaging/arch/build.sh` tries it in an Arch container |
 | Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` with `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` from the unpacked tar.gz in `out/flatpak` |
 | Snap | `snapcraft` in `packaging/linux` (`snap/snapcraft.yaml`) | `paxon_<release>_amd64.snap` from the tree in `packaging/linux/snap-root` (laid out by release.yml) |
@@ -239,12 +240,14 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 ## CI and releases
 
 `.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`),
-`cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64 and
-arm64) and macOS, and that all forms render bit-identically on the four.
+`cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64,
+arm64 and i686, the latter cross-built on x64) and macOS, and that all forms render
+bit-identically on the five.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
 and zip, macOS universal dmg, Linux tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and
-aarch64 (each on a runner of its architecture), Flatpak and Snap for x86_64.
+aarch64 (each on a runner of its architecture), tar.gz and .deb for i686 (cross-built on x64
+Ubuntu 22.04), Flatpak and Snap for x86_64.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
 (the version in `Cargo.toml`, now `v4.0.4007`) runs the checks, signs (Certum

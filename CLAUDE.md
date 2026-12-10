@@ -10,7 +10,8 @@ covers runtime requirements, packaging and releases in detail; read it before to
 
 ## Commands
 
-CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows, Linux (x64, arm64) and macOS:
+CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows, Linux (x64, arm64, i686
+cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS:
 `cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings` and
 `cargo test --workspace --release --locked --features services/audio`. Format and Clippy must be
 clean before a commit.
@@ -35,7 +36,7 @@ fails when a count rises, `--bless` records lower counts. `PAXON_BLESS=1` rewrit
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
-on all four systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires
+on all five systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent.
 
 Font-dependent widget tests use the system's Tahoma and are skipped where there is none (Linux
