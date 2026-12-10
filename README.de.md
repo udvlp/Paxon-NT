@@ -9,7 +9,7 @@
 > Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.8, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
-* **Version:** 4.0.4006 (setzt Paxon 3.8 fort)
+* **Version:** 4.0.4007 (setzt Paxon 3.8 fort)
 * **Plattformen:** Windows (x64), macOS (Universal), Linux (x64 und arm64); keine
   Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
@@ -141,7 +141,7 @@ Linux-Pakete in einem Verzeichnis `fonts` neben dem Programm mitbringen. `PAXON_
 Schriftverzeichnis, das zuerst durchsucht wird.
 
 Die Produktversion wird nur in der `Cargo.toml` im Wurzelverzeichnis festgelegt (`version` in
-`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4006); `crates/paxon/src/version.rs` und
+`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4007); `crates/paxon/src/version.rs` und
 die Paketierungsskripte (`packaging/version.sh`, `version.ps1`) lesen sie dort. Eine neue Version
 ändert auch `Cargo.lock` (`cargo metadata` oder jeder Build ohne `--locked` schreibt sie).
 
@@ -189,8 +189,8 @@ stellt einen Kernel im Speicher bereit), kann aber die DLL nicht laden. Ist
 
 Skripte in `packaging/` (ein Verzeichnis je System), Ausgabe in `out/` (bereitgestellte Dateien
 in `out/stage`). `<version>` und `<release>` sind die Release-Version VERSION.BUILD aus
-der `Cargo.toml` im Wurzelverzeichnis (4.0.4006); nur die Windows-Programme tragen die vierteilige
-Dateiversion (4.0.0.4006).
+der `Cargo.toml` im Wurzelverzeichnis (4.0.4007); nur die Windows-Programme tragen die vierteilige
+Dateiversion (4.0.0.4007).
 
 | System | Befehl | Ergebnis |
 |---|---|---|
@@ -258,7 +258,7 @@ Connect (`APPLE_API_KEY_FILE`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
 aarch64 (jeweils auf einem Runner dieser Architektur), Flatpak und Snap für x86_64.
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(die Version in `Cargo.toml`, derzeit `v4.0.4006`) führt die Prüfungen aus, signiert (Certum
+(die Version in `Cargo.toml`, derzeit `v4.0.4007`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
 `packaging/release-notes.md` an. Die Secrets liegen in der Umgebung `release` (siehe die

@@ -9,7 +9,7 @@
 > not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4006 (continues Paxon 3.8)
+* **Version:** 4.0.4007 (continues Paxon 3.8)
 * **Platforms:** Windows (x64), macOS (universal), Linux (x64 and arm64); no administrator
   rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
@@ -137,7 +137,7 @@ macOS); otherwise Wine's metric-compatible Tahoma (LGPL), which the Linux packag
 `fonts` directory next to the program. `PAXON_FONTS` names a font directory searched first.
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4006); `crates/paxon/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4007); `crates/paxon/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 
@@ -181,8 +181,8 @@ kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the 
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-the root `Cargo.toml` (4.0.4006); only the Windows programs carry the four-part file
-version (4.0.0.4006).
+the root `Cargo.toml` (4.0.4007); only the Windows programs carry the four-part file
+version (4.0.0.4007).
 
 | System | Command | Result |
 |---|---|---|
@@ -247,7 +247,7 @@ and zip, macOS universal dmg, Linux tar.gz, .deb, .rpm, Arch package and AppImag
 aarch64 (each on a runner of its architecture), Flatpak and Snap for x86_64.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4006`) runs the checks, signs (Certum
+(the version in `Cargo.toml`, now `v4.0.4007`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`. The secrets are
 in the environment `release` (see the comments in the workflow); a tag without them fails. Run
