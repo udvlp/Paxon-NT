@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use devices::DeviceEvent;
 use devices::hostmode::{LinkDevice, LinkEvent, LinkSink, RestoredLink, Startup};
 
-use super::{Core, Input, Layer, Opening, PortEntry};
+use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
 use crate::api::{ConnStatus, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor};
 use crate::connection::DiscLevel;
 use crate::link::{self, DeviceLayer, DiscLevel as LinkDisc, FrameLayer};
@@ -301,10 +301,10 @@ impl Core {
             if self.conns[ci].watcher_busy() || self.conns[ci].watcher_wake.is_some() {
                 self.with_conn(ci, |c, cx| c.poll_watcher(cx));
             }
-            let Core { ports, conns, .. } = self;
+            let Core { ports, conns, backlog, .. } = self;
             let c = &mut conns[ci];
             let layer = ports[i].layer();
-            layer.set_busy(link, c.busy);
+            layer.set_room(link, RX_LIMIT.saturating_sub(backlog.waiting(c.channel)));
             let up = matches!(c.status, ConnStatus::Connected | ConnStatus::Disconnecting);
             // a layer that counts the frames itself: the status bar at once
             if let Some(unack) = layer.send(link, up, &mut c.device_queue) {

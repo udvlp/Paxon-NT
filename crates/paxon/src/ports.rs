@@ -119,6 +119,7 @@ pub fn detail_text(detail: &Detail) -> String {
         }
         Detail::SendingInit => tr!(i18n::hostmode::IS_IN_HOSTMODE_SEND_INIT).to_string(),
         Detail::ErrorCount(n) => tr!(i18n::hostmode::ERROR_COUNT, *n),
+        Detail::Reopening(cause) => tr!(i18n::hostmode::REOPENING, detail_text(cause).as_str()),
         Detail::FlexStart(s) => match s {
             FlexStart::LoadingDll => tr!(D::FLEX_LOADING_DLL).to_string(),
             FlexStart::KernelInit => tr!(D::FLEX_KERNEL_INIT).to_string(),

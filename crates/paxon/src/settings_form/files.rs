@@ -1,9 +1,28 @@
-//! The files page: the folders for received and remote files.
+//! The files page: the folders for received and remote files, which stations may start a
+//! reception.
 
+use super::bind::Bind;
 use super::{Page, Reply, set_text, text};
 use crate::forms::files::id as files;
-use config::Config;
+use config::{AutoReceive, Config};
 use widgets::Control;
+
+/// The choices of automatic reception, in the order of the box.
+const AUTO_RECEIVE: [AutoReceive; 3] =
+    [AutoReceive::Always, AutoReceive::NotBoxOrDigi, AutoReceive::Never];
+
+static BINDS: [Bind; 1] = [Bind::Choice {
+    id: files::AUTO_RECEIVE,
+    items: || {
+        use i18n::files as F;
+        [F::AUTO_RECEIVE_ALWAYS, F::AUTO_RECEIVE_NOT_BOX_OR_DIGI, F::AUTO_RECEIVE_NEVER]
+            .iter()
+            .map(|t| t.text().to_string())
+            .collect()
+    },
+    get: |c| AUTO_RECEIVE.iter().position(|&a| a == c.files.auto_receive),
+    set: |c, i| c.files.auto_receive = AUTO_RECEIVE.get(i).copied().unwrap_or_default(),
+}];
 
 /// The folders of the page with the edit of each.
 fn folders(c: &mut Config) -> [(&'static str, &mut String); 2] {
@@ -21,6 +40,10 @@ pub(super) struct FilesPage;
 impl Page for FilesPage {
     fn key(&self) -> &'static str {
         files::RECEIVE_FOLDER
+    }
+
+    fn binds(&self) -> &'static [Bind] {
+        &BINDS
     }
 
     /// The folders in effect, the defaults included.

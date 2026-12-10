@@ -13,8 +13,9 @@
 //!
 //! An answer that does not come, or comes on the wrong channel, and a command the port does not
 //! take start a resync: single bytes until the TNC answers, then back into hostmode ("JHOST1").
-//! As in Paxon a failed write or read is resynced; only the end of the stream (the other end of
-//! a pipe has gone) ends the device.
+//! As in Paxon a failed write or read is resynced. A port that has gone (the end of the stream,
+//! a USB adapter pulled: [`is_gone`], or writes failing round after round) ends the run; the
+//! device reports its links lost and opens the port again ([`super::device`]).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -52,6 +53,8 @@ pub struct Timeouts {
     pub poll: Duration,
     /// Pause before a resync starts (half of it after the TNC has answered).
     pub resync_pause: Duration,
+    /// Pause before a port that has gone is opened again.
+    pub reopen: Duration,
 }
 
 impl Default for Timeouts {
@@ -61,15 +64,61 @@ impl Default for Timeouts {
             resync: Duration::from_millis(55),
             poll: Duration::from_millis(50),
             resync_pause: Duration::from_millis(200),
+            reopen: REOPEN_INTERVAL,
         }
     }
 }
 
+/// How long a port that has gone waits before it is opened again.
+pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
+/// Writes failing in a row (not timeouts) after which the port counts as gone: three rounds of
+/// a resync.
+const FAILED_WRITES: u32 = 3 * 264;
+
 /// Why the loop ends.
 enum Halt {
     Stopped,
-    /// The stream from the port has ended.
+    /// The port has gone ([`is_gone`]).
     Failed(StreamError),
+}
+
+/// Whether the port has gone for good: the end of the stream, or an error a serial port gives
+/// once its device is no longer there (USB adapter pulled, Bluetooth link lost). Timeouts and
+/// other errors are resynced as in Paxon.
+pub fn is_gone(e: &StreamError) -> bool {
+    use std::io::ErrorKind as K;
+    let io = match e {
+        StreamError::Closed => return true,
+        StreamError::WriteTimeout => return false,
+        StreamError::Write(io) | StreamError::Read(io) => io,
+    };
+    // Windows: access denied, gen failure, bad command, no such device, operation aborted,
+    // device not connected; Unix: EIO, ENXIO, ENODEV
+    const GONE: &[i32] = if cfg!(windows) { &[5, 22, 31, 433, 995, 1167] } else { &[5, 6, 19] };
+    matches!(
+        io.kind(),
+        K::BrokenPipe
+            | K::NotFound
+            | K::PermissionDenied
+            | K::NotConnected
+            | K::ConnectionReset
+            | K::ConnectionAborted
+            | K::UnexpectedEof
+    ) || io.raw_os_error().is_some_and(|c| GONE.contains(&c))
+}
+
+/// How a run of the device on its port ended, and what the next run starts from.
+pub struct Ended {
+    pub sink: LinkSink,
+    pub commands: Receiver<LinkCommand>,
+    /// Commands taken from the channel and not handled.
+    pub inbox: VecDeque<LinkCommand>,
+    /// With the init and deinit commands as they are now.
+    pub params: HostmodeParams,
+    /// The monitor setting and the own calls as they are now; no links.
+    pub startup: Startup,
+    /// Why the port has gone; None when the device was stopped.
+    pub failure: Option<StreamError>,
 }
 
 type Res<T> = Result<T, Halt>;
@@ -124,6 +173,8 @@ pub struct Host<P: Port> {
     monitor: u32,
     monitor_frame: MonitorFrame,
     monitor_ok: bool,
+    /// As [`LinkCommand::OwnCalls`] gives them, for the next run.
+    own_calls_given: Vec<Vec<String>>,
     own_calls: Vec<String>,
     restored: Vec<super::RestoredLink>,
 
@@ -137,6 +188,8 @@ pub struct Host<P: Port> {
     init_pending: bool,
     /// The read error last reported to the debug log, until a read succeeds.
     read_error: Option<String>,
+    /// Writes failed in a row with an error that is no timeout.
+    failed_writes: u32,
 }
 
 impl<P: Port> Host<P> {
@@ -165,6 +218,7 @@ impl<P: Port> Host<P> {
             monitor_frame: MonitorFrame::default(),
             monitor_ok: false,
             own_calls: interleave_calls(&startup.own_calls),
+            own_calls_given: startup.own_calls,
             restored: startup.restored,
             device_name: "Hostmode".to_string(),
             channel_count: 0,
@@ -175,12 +229,19 @@ impl<P: Port> Host<P> {
             resync_count: 0,
             init_pending: false,
             read_error: None,
+            failed_writes: 0,
         }
     }
 
-    /// Runs until stopped or the port fails; afterwards the links are disconnected (or kept)
-    /// and the TNC is put back into terminal mode. Returns the sink for the last event.
-    pub fn run(mut self) -> LinkSink {
+    /// Commands left over from an earlier run on the port.
+    pub fn with_inbox(mut self, inbox: VecDeque<LinkCommand>) -> Self {
+        self.inbox = inbox;
+        self
+    }
+
+    /// Runs until stopped or the port has gone; afterwards the links are disconnected (or
+    /// kept) and the TNC is put back into terminal mode, or the links are reported lost.
+    pub fn run(mut self) -> Ended {
         for r in std::mem::take(&mut self.restored) {
             match u8::try_from(r.handle) {
                 Ok(ch) => {
@@ -193,21 +254,33 @@ impl<P: Port> Host<P> {
                 }),
             }
         }
-        match self.main() {
+        let failure = match self.main() {
             Err(Halt::Failed(e)) => {
                 self.debug(format!("Abbruch: {e}"));
-                self.sink.status(DeviceStatus::Error, Detail::from(&e));
                 for ch in self.links.keys().copied().collect::<Vec<_>>() {
                     self.remove_link(ch, Reason::LinkFailure, None);
                 }
+                Some(e)
             }
             Ok(()) | Err(Halt::Stopped) => {
                 if self.drop_links().is_ok() {
                     self.deinit();
                 }
+                None
             }
+        };
+        Ended {
+            sink: self.sink,
+            commands: self.commands,
+            inbox: self.inbox,
+            params: self.params,
+            startup: Startup {
+                monitor: self.monitor,
+                own_calls: self.own_calls_given,
+                restored: Vec::new(),
+            },
+            failure,
         }
-        self.sink
     }
 
     // --- events
@@ -245,21 +318,37 @@ impl<P: Port> Host<P> {
     // --- bytes
 
     /// Writes `data`; false when the port refused it. As in Paxon a failed write does not end
-    /// the device: the command counts as unanswered and the caller resyncs.
-    fn write(&mut self, data: &[u8]) -> bool {
+    /// the device: the command counts as unanswered and the caller resyncs. A port that has
+    /// gone does: at once ([`is_gone`]), or after [`FAILED_WRITES`] failed writes in a row
+    /// (other errors than timeouts).
+    fn write(&mut self, data: &[u8]) -> Res<bool> {
         match self.port.write(data) {
-            Ok(()) => true,
+            Ok(()) => {
+                self.failed_writes = 0;
+                Ok(true)
+            }
+            Err(e) if is_gone(&e) => Err(Halt::Failed(e)),
             Err(e) => {
-                self.debug(format!("FEHLER: {e}"));
-                false
+                if matches!(e, StreamError::Write(_)) {
+                    self.failed_writes += 1;
+                    if self.failed_writes >= FAILED_WRITES {
+                        return Err(Halt::Failed(e));
+                    }
+                } else {
+                    self.failed_writes = 0;
+                }
+                // once per error, not for each byte of a resync round
+                if self.failed_writes <= 1 {
+                    self.debug(format!("FEHLER: {e}"));
+                }
+                Ok(false)
             }
         }
     }
 
     /// The next byte; None when none came in time. As in Paxon a failed read counts as no
-    /// answer (the caller resyncs). Only the end of the stream ends the device: Paxon read
-    /// from COM ports only, where a read never reports the end, while the other end of a pipe
-    /// that has gone does not come back.
+    /// answer (the caller resyncs). A port that has gone ([`is_gone`]: the end of a pipe, a
+    /// USB adapter pulled) ends the run.
     fn read_byte(&mut self) -> Res<Option<u8>> {
         if let Some(b) = self.rx.pop_front() {
             return Ok(Some(b));
@@ -270,7 +359,7 @@ impl<P: Port> Host<P> {
                 self.rx.extend(got);
                 Ok(self.rx.pop_front())
             }
-            Err(StreamError::Closed) => Err(Halt::Failed(StreamError::Closed)),
+            Err(e) if is_gone(&e) => Err(Halt::Failed(e)),
             Err(e) => {
                 // once per error, not for each byte of a resync round
                 let text = e.to_string();
@@ -301,7 +390,7 @@ impl<P: Port> Host<P> {
         let Some(wire) = frame::encode(ch, command, data) else {
             return Ok(Some(Response::ok(ch)));
         };
-        if !self.write(&wire) {
+        if !self.write(&wire)? {
             return Ok(None);
         }
         let mut reader = ResponseReader::new(ch);
@@ -340,7 +429,7 @@ impl<P: Port> Host<P> {
 
     /// Whether the TNC is in hostmode: an invalid command must give an error answer on channel 1.
     fn is_in_hostmode(&mut self) -> Res<bool> {
-        if !self.write(&[1; 5]) {
+        if !self.write(&[1; 5])? {
             return Ok(false);
         }
         let mut seen = 0;
@@ -385,14 +474,14 @@ impl<P: Port> Host<P> {
                     break;
                 }
                 // a refused write goes straight on to the next try, as in Paxon
-                if !self.write(b"\x11\x18\x1bJHOST1\r") {
+                if !self.write(b"\x11\x18\x1bJHOST1\r")? {
                     continue;
                 }
                 ok = self.is_in_hostmode()?;
                 if ok {
                     break;
                 }
-                self.write(b"\r");
+                self.write(b"\r")?;
                 self.pause(self.timeouts.resync_pause / 2);
             }
         }
@@ -422,7 +511,7 @@ impl<P: Port> Host<P> {
                 self.status_init(Detail::Resync(ResyncStep::Byte(n)));
                 // a refused byte is not answered; the round goes on (and the next one starts
                 // after the pause above)
-                if self.write(&[1]) && self.read_byte()?.is_some() {
+                if self.write(&[1])? && self.read_byte()?.is_some() {
                     self.status_init(Detail::Resync(ResyncStep::Receiving));
                     self.pause(self.timeouts.resync_pause / 2);
                     break;
@@ -1116,6 +1205,7 @@ impl<P: Port> Host<P> {
             }
             LinkCommand::OwnCalls(calls) => {
                 self.own_calls = interleave_calls(&calls);
+                self.own_calls_given = calls;
                 self.set_own_callsigns(true)?;
             }
             LinkCommand::Monitor(m) => {
@@ -1364,7 +1454,7 @@ impl<P: Port> Host<P> {
             }
         }
         self.debug("TNC in den Terminalmodus schalten...");
-        if !self.write(b"\x00\x01\x05JHOST0") {
+        if !matches!(self.write(b"\x00\x01\x05JHOST0"), Ok(true)) {
             self.debug("FEHLER beim Schalten in den Terminalmodus.");
         }
     }

@@ -4,8 +4,18 @@
 //! Paxon formatted dates and times with those settings: the timestamp lines (`c`), `//dir`
 //! (`ddddd t`) and the hint over the console gutter (`ddddd, tt`); `Format` took the thousands
 //! and decimal separators from them. Delphi re-read the settings when Windows announced a
-//! change; [`current`] reads them again when its copy is older than a second. Off Windows [`Locale::fixed`] stands in
-//! (German formats); tests use it, or set it with [`set_current`], to get fixed output.
+//! change; [`current`] reads them again when its copy is older than a second.
+//!
+//! Off Windows the POSIX locale of the process stands in ([`Locale::from_env`]): `LC_ALL`, else
+//! `LC_TIME` (dates and times) or `LC_NUMERIC` (separators), else `LANG`, each looked up in a
+//! small table with the formats Windows has for German, English and French ([`Locale::posix`]).
+//! `C`, `POSIX`, an unset locale and any other language get neutral formats: ISO dates, a
+//! 24-hour clock, English names, no thousands separator and the decimal point, as the C locale
+//! has them. On macOS, where programs started from the Finder get no `LANG`, an unset locale
+//! takes the formats of the program's language instead.
+//!
+//! Tests use [`Locale::fixed`] (German formats), or set it with [`set_current`], to get fixed
+//! output.
 
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -49,6 +59,45 @@ const DEF_LONG_MONTHS: [&str; 12] = [
 const DEF_SHORT_DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DEF_LONG_DAYS: [&str; 7] =
     ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// The names of the months and days of a language (days from Sunday).
+struct Names {
+    short_months: [&'static str; 12],
+    long_months: [&'static str; 12],
+    short_days: [&'static str; 7],
+    long_days: [&'static str; 7],
+}
+
+/// French, as Windows has them for fr-FR.
+const FRENCH_NAMES: Names = Names {
+    short_months: [
+        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
+        "déc.",
+    ],
+    long_months: [
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+    ],
+    short_days: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
+    long_days: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
+};
+
+/// Whether none of the variables that name the POSIX locale for dates and numbers is set (or
+/// all are empty).
+#[cfg(any(test, target_os = "macos"))]
+fn posix_unset(env: &impl Fn(&str) -> Option<String>) -> bool {
+    ["LC_ALL", "LC_TIME", "LC_NUMERIC", "LANG"].iter().all(|v| env(v).is_none_or(|v| v.is_empty()))
+}
 
 /// Delphi's format variables.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,7 +176,8 @@ impl Locale {
         }
     }
 
-    /// The regional settings of the user as they are now ([`Locale::fixed`] off Windows).
+    /// The regional settings of the user as they are now (off Windows: from the POSIX locale of
+    /// the process, see the module).
     pub fn user() -> Locale {
         #[cfg(windows)]
         {
@@ -135,8 +185,132 @@ impl Locale {
         }
         #[cfg(not(windows))]
         {
-            Locale::fixed()
+            let env = |name: &str| std::env::var(name).ok();
+            #[cfg(target_os = "macos")]
+            if posix_unset(&env) {
+                return Locale::posix(match i18n::language() {
+                    i18n::Language::German => "de_DE",
+                    i18n::Language::English => "en_US",
+                    i18n::Language::French => "fr_FR",
+                });
+            }
+            Locale::from_env(env)
         }
+    }
+
+    /// The formats of the POSIX locale given by the environment `env` (a lookup of variables):
+    /// dates and times from `LC_ALL`, else `LC_TIME`, else `LANG`; the separators of numbers
+    /// from `LC_ALL`, else `LC_NUMERIC`, else `LANG` (empty variables count as unset).
+    pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Locale {
+        let name = |category: &str| {
+            ["LC_ALL", category, "LANG"]
+                .iter()
+                .filter_map(|v| env(v))
+                .find(|v| !v.is_empty())
+                .unwrap_or_default()
+        };
+        let mut l = Locale::posix(&name("LC_TIME"));
+        let numbers = Locale::posix(&name("LC_NUMERIC"));
+        l.thousand_separator = numbers.thousand_separator;
+        l.decimal_separator = numbers.decimal_separator;
+        l
+    }
+
+    /// The formats of a POSIX locale name (`de_DE.UTF-8`, `en_US`, `fr_CA.utf8@euro`, `C`) as
+    /// Windows has them for that locale: German (as [`Locale::fixed`]), English and French,
+    /// with the countries whose formats differ (`en_US` with its 12-hour clock against the
+    /// other English ones, Canadian and Swiss French, Swiss German). `C`, `POSIX`, an empty name
+    /// and other languages: ISO dates (`yyyy-MM-dd`), a 24-hour clock, English names, no
+    /// thousands separator and the decimal point.
+    pub fn posix(name: &str) -> Locale {
+        let base = name.split(['.', '@']).next().unwrap_or("");
+        let (lang, country) = base.split_once(['_', '-']).unwrap_or((base, ""));
+        let (lang, country) = (lang.to_ascii_lowercase(), country.to_ascii_uppercase());
+        let swiss = country == "CH";
+        match lang.as_str() {
+            "de" => {
+                let mut l = Locale::fixed();
+                if swiss {
+                    (l.thousand_separator, l.decimal_separator) = ('\u{2019}', '.');
+                }
+                l
+            }
+            "en" if country == "US" => Locale::table(
+                &[
+                    (LOCALE_SSHORTDATE, "M/d/yyyy"),
+                    (LOCALE_SLONGDATE, "dddd, MMMM d, yyyy"),
+                    (LOCALE_SDATE, "/"),
+                    (LOCALE_ITIME, "0"),
+                    (LOCALE_ITLZERO, "0"),
+                    (LOCALE_S1159, "AM"),
+                    (LOCALE_S2359, "PM"),
+                    (LOCALE_STHOUSAND, ","),
+                    (LOCALE_SDECIMAL, "."),
+                ],
+                None,
+            ),
+            "en" => Locale::table(
+                &[
+                    (LOCALE_SSHORTDATE, "dd/MM/yyyy"),
+                    (LOCALE_SLONGDATE, "dd MMMM yyyy"),
+                    (LOCALE_SDATE, "/"),
+                    (LOCALE_STHOUSAND, ","),
+                    (LOCALE_SDECIMAL, "."),
+                ],
+                None,
+            ),
+            "fr" => {
+                let (short, separator) = match country.as_str() {
+                    "CA" => ("yyyy-MM-dd", "-"),
+                    "CH" => ("dd.MM.yyyy", "."),
+                    _ => ("dd/MM/yyyy", "/"),
+                };
+                let (thousands, decimal) = if swiss { ("\u{2019}", ".") } else { ("\u{A0}", ",") };
+                Locale::table(
+                    &[
+                        (LOCALE_SSHORTDATE, short),
+                        (LOCALE_SLONGDATE, "dddd d MMMM yyyy"),
+                        (LOCALE_SDATE, separator),
+                        (LOCALE_STHOUSAND, thousands),
+                        (LOCALE_SDECIMAL, decimal),
+                    ],
+                    Some(&FRENCH_NAMES),
+                )
+            }
+            _ => Locale::table(
+                &[
+                    (LOCALE_SSHORTDATE, "yyyy-MM-dd"),
+                    (LOCALE_SLONGDATE, "dddd, yyyy-MM-dd"),
+                    (LOCALE_SDATE, "-"),
+                    (LOCALE_STHOUSAND, ""),
+                    (LOCALE_SDECIMAL, "."),
+                ],
+                None,
+            ),
+        }
+    }
+
+    /// The format variables from the values `values` (the 24-hour clock with two-digit hours
+    /// and ':' between hours and minutes unless they say otherwise) and the day and month
+    /// names `names` (English if None).
+    fn table(values: &[(u32, &str)], names: Option<&Names>) -> Locale {
+        let defaults = [(LOCALE_STIME, ":"), (LOCALE_ITIME, "1"), (LOCALE_ITLZERO, "1")];
+        let value = |t: u32| {
+            values.iter().chain(&defaults).find(|(k, _)| *k == t).map(|(_, v)| v.to_string())
+        };
+        let name = |t: u32| {
+            let n = names?;
+            // Windows counts the days from Monday, the tables from Sunday
+            let day = |i: u32| (i as usize + 1) % 7;
+            let at = |first: u32, len: u32| (first..first + len).contains(&t).then(|| t - first);
+            at(LOCALE_SMONTHNAME1, 12)
+                .map(|i| n.long_months[i as usize])
+                .or_else(|| at(LOCALE_SABBREVMONTHNAME1, 12).map(|i| n.short_months[i as usize]))
+                .or_else(|| at(LOCALE_SDAYNAME1, 7).map(|i| n.long_days[day(i)]))
+                .or_else(|| at(LOCALE_SABBREVDAYNAME1, 7).map(|i| n.short_days[day(i)]))
+                .map(str::to_string)
+        };
+        Locale::from_info(|t| value(t).or_else(|| name(t)))
     }
 
     /// The format variables from the values of `info` (GetLocaleInfo: None where it fails),
@@ -597,6 +771,83 @@ mod tests {
         assert_eq!(l.short_time_format, "h:mm AMPM");
         let t = date(2026, 12, 7).at(14, 5, 9, 0);
         assert_eq!(l.format("c", t), "12/7/26 2:05:09 pm");
+    }
+
+    /// The variables of a process environment, for [`Locale::from_env`].
+    fn env(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
+        let map: HashMap<String, String> =
+            vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        move |name| map.get(name).cloned()
+    }
+
+    #[test]
+    fn posix_locales() {
+        let t = date(2026, 12, 7).at(14, 5, 9, 0);
+        let f = |name: &str| {
+            let l = Locale::posix(name);
+            (l.format("c", t), l.format("dddddd", t), l.number_separators())
+        };
+        // German as before, whatever the encoding and the modifier
+        for name in ["de_DE.UTF-8", "de_DE", "de_AT.utf8@euro", "de"] {
+            assert_eq!(Locale::posix(name), Locale::fixed(), "{name}");
+        }
+        let swiss = Locale::posix("de_CH.UTF-8");
+        assert_eq!(swiss.format("c", t), "07.12.2026 14:05:09");
+        assert_eq!(swiss.number_separators(), (Some('\u{2019}'), '.'));
+        assert_eq!(
+            f("en_US.UTF-8"),
+            ("12/7/2026 2:05:09 PM".into(), "Monday, December 7, 2026".into(), (Some(','), '.'))
+        );
+        assert_eq!(
+            f("en_GB.UTF-8"),
+            ("07/12/2026 14:05:09".into(), "07 December 2026".into(), (Some(','), '.'))
+        );
+        assert_eq!(
+            f("fr_FR.UTF-8"),
+            ("07/12/2026 14:05:09".into(), "lundi 7 décembre 2026".into(), (Some('\u{A0}'), ','))
+        );
+        assert_eq!(Locale::posix("fr_FR").format("ddd d mmm", t), "lun. 7 déc.");
+        assert_eq!(Locale::posix("fr_CA").format("ddddd", t), "2026-12-07");
+        assert_eq!(Locale::posix("fr_CH").format("ddddd", t), "07.12.2026");
+        assert_eq!(Locale::posix("fr_CH").number_separators(), (Some('\u{2019}'), '.'));
+        // neutral: C, POSIX, nothing and other languages
+        for name in ["C", "C.UTF-8", "POSIX", "", "es_ES.UTF-8"] {
+            assert_eq!(
+                f(name),
+                ("2026-12-07 14:05:09".into(), "Monday, 2026-12-07".into(), (None, '.')),
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_posix_locale_comes_from_the_environment() {
+        let t = date(2026, 12, 7).at(14, 5, 9, 0);
+        let of = |vars: &[(&str, &str)]| {
+            let l = Locale::from_env(env(vars));
+            (l.format("c", t), l.number_separators())
+        };
+        let german = ("07.12.2026 14:05:09".to_string(), (Some('.'), ','));
+        let us = ("12/7/2026 2:05:09 PM".to_string(), (Some(','), '.'));
+        let neutral = ("2026-12-07 14:05:09".to_string(), (None, '.'));
+        assert_eq!(of(&[("LANG", "de_DE.UTF-8")]), german);
+        assert_eq!(of(&[("LANG", "en_US.UTF-8")]), us);
+        assert_eq!(of(&[]), neutral);
+        assert_eq!(of(&[("LANG", "C.UTF-8")]), neutral);
+        // LC_ALL before all others, empty values count as unset
+        assert_eq!(of(&[("LC_ALL", "en_US.UTF-8"), ("LC_TIME", "de_DE"), ("LANG", "de_DE")]), us);
+        assert_eq!(of(&[("LC_ALL", ""), ("LANG", "de_DE.UTF-8")]), german);
+        // dates and numbers each from their own category
+        assert_eq!(
+            of(&[("LANG", "en_US.UTF-8"), ("LC_TIME", "de_DE.UTF-8")]),
+            ("07.12.2026 14:05:09".to_string(), (Some(','), '.'))
+        );
+        assert_eq!(
+            of(&[("LANG", "C"), ("LC_NUMERIC", "fr_FR.UTF-8")]),
+            ("2026-12-07 14:05:09".to_string(), (Some('\u{A0}'), ','))
+        );
+        assert!(posix_unset(&env(&[("LANG", ""), ("LC_MESSAGES", "de_DE")])));
+        assert!(!posix_unset(&env(&[("LC_NUMERIC", "C")])));
     }
 
     #[test]

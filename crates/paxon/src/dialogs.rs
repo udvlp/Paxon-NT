@@ -229,59 +229,10 @@ pub fn callsign_read(form: &Control) -> MyCall {
 // ---------------------------------------------------------------------------------------------
 // Colour dialog
 
-/// The basic colours of the colour dialog (the 16 colours of the VGA palette).
-pub const BASE_COLORS: [Rgb; 16] = [
-    Rgb::hex(0x000000),
-    Rgb::hex(0x800000),
-    Rgb::hex(0x008000),
-    Rgb::hex(0x808000),
-    Rgb::hex(0x000080),
-    Rgb::hex(0x800080),
-    Rgb::hex(0x008080),
-    Rgb::hex(0x808080),
-    Rgb::hex(0xC0C0C0),
-    Rgb::hex(0xFF0000),
-    Rgb::hex(0x00FF00),
-    Rgb::hex(0xFFFF00),
-    Rgb::hex(0x0000FF),
-    Rgb::hex(0xFF00FF),
-    Rgb::hex(0x00FFFF),
-    Rgb::hex(0xFFFFFF),
-];
-
-/// Number of custom colours.
-pub const CUSTOM_COLORS: usize = 16;
+pub use crate::forms::color_dialog::id as color_id;
+pub use crate::forms::color_dialog::{BASE_COLORS, CUSTOM_COLORS};
 
 pub const COLOR_DIALOG: &str = color_id::FORM;
-
-/// Names of the controls of the colour dialog.
-pub mod color_id {
-    pub const FORM: &str = "color_dialog";
-    pub const BASE_LABEL: &str = "base_label";
-    pub const CUSTOM_LABEL: &str = "custom_label";
-    pub const PREVIEW: &str = "preview";
-    pub const RED_LABEL: &str = "red_label";
-    pub const RED: &str = "red";
-    pub const GREEN_LABEL: &str = "green_label";
-    pub const GREEN: &str = "green";
-    pub const BLUE_LABEL: &str = "blue_label";
-    pub const BLUE: &str = "blue";
-    pub const ADD_CUSTOM: &str = "add_custom";
-    pub const OK: &str = "ok";
-    pub const CANCEL: &str = "cancel";
-    /// The swatches of the basic and of the custom colours: the prefix and the number in two
-    /// digits.
-    pub const BASE_PREFIX: &str = "base_";
-    pub const CUSTOM_PREFIX: &str = "custom_";
-
-    pub fn base(i: usize) -> String {
-        format!("{BASE_PREFIX}{i:02}")
-    }
-
-    pub fn custom(i: usize) -> String {
-        format!("{CUSTOM_PREFIX}{i:02}")
-    }
-}
 
 /// The custom colours as the colour dialog starts with them: the stored ones, without any the
 /// default colours of the settings; white for the rest.
@@ -292,95 +243,9 @@ pub fn custom_colors(stored: &[Color]) -> Vec<Color> {
     v
 }
 
-/// A simple colour dialog in place of the one of Windows: 16 basic colours,
-/// the 16 custom colours, red, green and blue as numbers with a preview, and a button that
-/// puts the colour into the selected (else the next) custom colour.
-pub fn color_dialog(color: Rgb, custom: &[Color], fonts: &Fonts) -> Control {
-    let window = widget::Window {
-        caption: "Farbe".into(),
-        border: widget::Border::Dialog,
-        placement: widget::Placement::CenterOnOwner,
-        ..widget::Window::default()
-    };
-    let mut form = Control::new(COLOR_DIALOG, Kind::Window(window), Rect::new(0, 0, 272, 262));
-    let add = |form: &mut Control, name: &str, kind: Kind, rect: Rect, tab: Option<i32>| {
-        let mut c = form.new_child(name, kind, rect);
-        c.tab_order = tab;
-        form.children.push(c);
-    };
-    let label = |caption: &str| {
-        Kind::Label(widget::Label { caption: caption.to_string(), ..widget::Label::default() })
-    };
-    let button = |caption: &str, dialog_result| {
-        Kind::Button(widget::Button {
-            caption: caption.to_string(),
-            dialog_result,
-            ..widget::Button::default()
-        })
-    };
-    add(&mut form, color_id::BASE_LABEL, label("Grundfarben:"), Rect::new(8, 8, 150, 13), None);
-    let mut order = 0;
-    for i in 0..16 {
-        let (x, y) = (8 + (i % 8) * 32, 24 + (i / 8) * 26);
-        add(
-            &mut form,
-            &color_id::base(i as usize),
-            Kind::ColorButton,
-            Rect::new(x, y, 30, 24),
-            Some(order),
-        );
-        order += 1;
-    }
-    let custom_label = label("Benutzerdefinierte Farben:");
-    add(&mut form, color_id::CUSTOM_LABEL, custom_label, Rect::new(8, 82, 150, 13), None);
-    for i in 0..CUSTOM_COLORS as i32 {
-        let (x, y) = (8 + (i % 8) * 32, 98 + (i / 8) * 26);
-        add(
-            &mut form,
-            &color_id::custom(i as usize),
-            Kind::ColorButton,
-            Rect::new(x, y, 30, 24),
-            Some(order),
-        );
-        order += 1;
-    }
-    let preview = widget::Panel {
-        outer_edge: widget::Edge::Sunken,
-        inherit_background: false,
-        ..widget::Panel::default()
-    };
-    add(&mut form, color_id::PREVIEW, Kind::Panel(preview), Rect::new(8, 160, 64, 67), Some(order));
-    for (i, (label_name, name, caption)) in [
-        (color_id::RED_LABEL, color_id::RED, "&Rot:"),
-        (color_id::GREEN_LABEL, color_id::GREEN, "&Grün:"),
-        (color_id::BLUE_LABEL, color_id::BLUE, "B&lau:"),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let y = 160 + i as i32 * 24;
-        add(&mut form, label_name, label(caption), Rect::new(84, y + 3, 150, 13), None);
-        let edit = Kind::Edit(widget::Edit { max_length: 3, ..widget::Edit::default() });
-        add(&mut form, name, edit, Rect::new(124, y, 40, 21), Some(40 + i as i32));
-    }
-    let add_custom = button("&Hinzufügen", DialogResult::None);
-    add(&mut form, color_id::ADD_CUSTOM, add_custom, Rect::new(174, 160, 90, 23), Some(50));
-    let mut ok = button("OK", DialogResult::Ok);
-    if let Kind::Button(b) = &mut ok {
-        b.default = true;
-    }
-    add(&mut form, color_id::OK, ok, Rect::new(108, 234, 75, 23), Some(51));
-    let mut cancel = button("Abbrechen", DialogResult::Cancel);
-    if let Kind::Button(b) = &mut cancel {
-        b.cancel = true;
-    }
-    add(&mut form, color_id::CANCEL, cancel, Rect::new(189, 234, 75, 23), Some(52));
-    form.layout(fonts);
-    for (i, &c) in BASE_COLORS.iter().enumerate() {
-        if let Some(b) = form.find_mut(&color_id::base(i)) {
-            b.color = c;
-        }
-    }
+/// The colour dialog (the form `color_dialog`, as loaded) with the custom colours `custom` and
+/// the colour `color` in the numbers.
+pub fn color_dialog(mut form: Control, color: Rgb, custom: &[Color]) -> Control {
     for (i, &c) in custom.iter().enumerate().take(CUSTOM_COLORS) {
         if let Some(b) = form.find_mut(&color_id::custom(i)) {
             b.color = crate::settings_form::rgb(c);
@@ -476,7 +341,8 @@ mod tests {
         let custom = custom_colors(&[]);
         assert_eq!(custom.len(), CUSTOM_COLORS);
         assert_eq!(custom[0], config::DEFAULT_COLORS[0]);
-        let mut f = color_dialog(Rgb::new(1, 2, 3), &custom, &fonts);
+        let form = crate::forms::color_dialog::build(i18n::Language::German, &fonts);
+        let mut f = color_dialog(form, Rgb::new(1, 2, 3), &custom);
         assert_eq!(color_dialog_color(&f), Rgb::new(1, 2, 3));
         set_text(&mut f, color_id::GREEN, "300");
         color_dialog_numbers_changed(&mut f);

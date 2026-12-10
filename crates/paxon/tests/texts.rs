@@ -1,0 +1,334 @@
+//! The texts of the forms in every language: each access key is used once per dialog (per
+//! page shown) and per menu level, and each text fits its control as Tahoma measures it.
+//!
+//! German keeps the texts of the Delphi original; what does not hold for them is listed in
+//! the allow lists below, with the reason. English and French are made to pass.
+
+use i18n::Language;
+use paxon::forms::main::id as main_win;
+use paxon::forms::settings;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Mutex;
+use widgets::theme::{caption_width, parse_accel, wrap_words};
+use widgets::widget::{Kind, MenuItem};
+use widgets::{Control, Face, Fonts};
+
+/// Texts taken with `tr!` while a form is built follow the language set for the process: one
+/// test at a time sets it.
+static LANGUAGE: Mutex<()> = Mutex::new(());
+
+/// The fonts: Paxon.fon of the repository, Tahoma of the system.
+fn fonts() -> Fonts {
+    let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
+    Fonts::new(Some(&fon), &[])
+}
+
+fn code(lang: Language) -> &'static str {
+    match lang {
+        Language::German => "DE",
+        Language::English => "EN",
+        Language::French => "FR",
+    }
+}
+
+/// Every form as designed in `lang`; the settings dialog as the program opens it, with all its
+/// pages (the page forms and the bare dialog on their own are left out: they are checked there).
+fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
+    let mut composed: Vec<&str> = settings::PAGES.iter().map(|(sub, _)| *sub).collect();
+    composed.push(settings::id::FORM);
+    let mut out: Vec<(String, Control)> = paxon::forms::ALL
+        .iter()
+        .filter(|(name, _)| !composed.contains(name))
+        .map(|(name, build)| (name.to_string(), build(lang, fonts)))
+        .collect();
+    out.push((settings::id::FORM.to_string(), paxon::settings_form::compose(lang, fonts)));
+    out
+}
+
+/// Runs `f` with the forms of each language.
+fn each_language(mut f: impl FnMut(Language, &Fonts, &[(String, Control)])) {
+    let _lock = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let fonts = fonts();
+    for lang in Language::ALL {
+        i18n::set_language(lang);
+        let forms = all_forms(lang, &fonts);
+        f(lang, &fonts, &forms);
+    }
+    i18n::set_language(Language::German);
+}
+
+// Access keys ------------------------------------------------------------------------------------
+
+/// The access key of a caption, upper case.
+fn key(caption: &str) -> Option<char> {
+    let (text, i) = parse_accel(caption);
+    text.chars().nth(i?).map(|c| c.to_uppercase().next().unwrap_or(c))
+}
+
+/// An access key and where it is: the control's path and its caption.
+type Entry = (char, String);
+
+/// The access key of a control itself (tab pages count with their tab control).
+fn own_key(c: &Control) -> Option<char> {
+    match &c.kind {
+        Kind::Label(l) if l.accel => key(&l.caption),
+        Kind::Button(_) | Kind::CheckBox(_) | Kind::RadioButton(_) | Kind::GroupBox(_) => {
+            key(c.caption())
+        }
+        _ => None,
+    }
+}
+
+/// The access keys that can be seen together: one list per combination of the pages shown
+/// (every page of every tab control or stack is one choice).
+fn views(c: &Control, path: &str) -> Vec<Vec<Entry>> {
+    let path = format!("{path}/{}", c.name);
+    let entry = |k: char, c: &Control, path: &str| (k, format!("{path} {:?}", c.caption()));
+    let mut own = Vec::new();
+    if let Some(k) = own_key(c) {
+        own.push(entry(k, c, &path));
+    }
+    match &c.kind {
+        Kind::Tabs(_) | Kind::Stack(_) => {
+            // the tabs are seen with every page; the pages one at a time
+            for page in &c.children {
+                if let Kind::TabPage(p) = &page.kind
+                    && p.tab_visible
+                    && let Some(k) = key(&p.caption)
+                {
+                    own.push(entry(k, page, &format!("{path}/{}", page.name)));
+                }
+            }
+            let mut out = Vec::new();
+            for page in &c.children {
+                for children in page.children.iter().fold(vec![Vec::new()], |acc, child| {
+                    product(&acc, &views(child, &format!("{path}/{}", page.name)))
+                }) {
+                    let mut v = own.clone();
+                    v.extend(children);
+                    out.push(v);
+                }
+            }
+            if out.is_empty() { vec![own] } else { out }
+        }
+        _ => c.children.iter().fold(vec![own], |acc, child| product(&acc, &views(child, &path))),
+    }
+}
+
+/// Every list of `a` joined with every list of `b`.
+fn product(a: &[Vec<Entry>], b: &[Vec<Entry>]) -> Vec<Vec<Entry>> {
+    a.iter()
+        .flat_map(|x| {
+            b.iter().map(move |y| {
+                let mut v = x.clone();
+                v.extend(y.iter().cloned());
+                v
+            })
+        })
+        .collect()
+}
+
+/// The keys used more than once in `entries`, each with where it is used.
+fn duplicates(entries: &[Entry]) -> Vec<String> {
+    let mut by_key: BTreeMap<char, Vec<&str>> = BTreeMap::new();
+    for (k, at) in entries {
+        by_key.entry(*k).or_default().push(at);
+    }
+    by_key
+        .into_iter()
+        .filter(|(_, at)| at.len() > 1)
+        .map(|(k, at)| format!("'{k}': {}", at.join(", ")))
+        .collect()
+}
+
+/// The menus of a control: of the menu bars and the bars' submenus, and the context menus.
+fn menus(c: &Control, path: &str, out: &mut Vec<(String, Vec<MenuItem>)>) {
+    let path = format!("{path}/{}", c.name);
+    for bar in c.bars() {
+        out.push((format!("{path}/{}", bar.name), bar.items.clone()));
+    }
+    for m in &c.menus {
+        out.push((format!("{path}/{}", m.name), m.items.clone()));
+    }
+    for child in &c.children {
+        menus(child, &path, out);
+    }
+}
+
+/// The access keys of one menu level, and of each submenu below.
+fn menu_levels(path: &str, items: &[MenuItem], out: &mut Vec<String>) {
+    let entries: Vec<Entry> = items
+        .iter()
+        .filter(|i| !i.separator)
+        .filter_map(|i| Some((key(&i.caption)?, format!("{path}/{} {:?}", i.name, i.caption))))
+        .collect();
+    out.extend(duplicates(&entries));
+    for i in items {
+        if let Some(sub) = &i.submenu {
+            menu_levels(&format!("{path}/{}", i.name), sub, out);
+        }
+    }
+}
+
+/// The actions of the context menu over a mailbox list (`context_popup` of the program).
+const BOX_POPUP: &[&str] = &[
+    main_win::BOX_READ,
+    main_win::BOX_ERASE,
+    main_win::BOX_UNCHECK,
+    main_win::BOX_RUN,
+    main_win::COPY,
+];
+
+/// German access keys used twice, as in the Delphi original (texts kept as they are): the form
+/// and the key.
+const GERMAN_DUPLICATE_KEYS: &[(&str, char)] = &[
+    // "&AutoBin" and "&Alle löschen" (the queue) on the first page of the wizard
+    ("send_file", 'A'),
+];
+
+#[test]
+fn every_access_key_is_used_once_per_dialog_and_menu_level() {
+    let mut found = Vec::new();
+    each_language(|lang, _fonts, forms| {
+        for (name, form) in forms {
+            let mut seen = std::collections::BTreeSet::new();
+            for view in views(form, "") {
+                seen.extend(duplicates(&view));
+            }
+            let mut levels = Vec::new();
+            menus(form, "", &mut levels);
+            let mut dup = Vec::new();
+            for (path, items) in levels {
+                menu_levels(&path, &items, &mut dup);
+            }
+            seen.extend(dup);
+            // the context menu of the consoles over a mailbox list, made by the program from
+            // actions of the main window
+            if name == main_win::FORM {
+                let entries: Vec<Entry> = BOX_POPUP
+                    .iter()
+                    .filter_map(|a| form.action(a))
+                    .filter_map(|a| Some((key(&a.caption)?, format!("{} {:?}", a.name, a.caption))))
+                    .collect();
+                seen.extend(duplicates(&entries).into_iter().map(|d| format!("box menu: {d}")));
+            }
+            found.extend(seen.into_iter().map(|d| format!("{} {name}: {d}", code(lang))));
+        }
+        // the context menu of edits, made by the program
+        use i18n::edit_menu as m;
+        let entries: Vec<Entry> = [m::UNDO, m::CUT, m::COPY, m::PASTE, m::DELETE, m::SELECT_ALL]
+            .iter()
+            .filter_map(|id| Some((key(id.text_in(lang))?, id.name().to_string())))
+            .collect();
+        found.extend(
+            duplicates(&entries).into_iter().map(|d| format!("{} edit menu: {d}", code(lang))),
+        );
+    });
+    let allowed = GERMAN_DUPLICATE_KEYS
+        .iter()
+        .map(|&(form, k)| (format!("DE {form}: '{k}': "), String::new()));
+    check(&found, allowed, "access keys used twice");
+}
+
+// Widths -----------------------------------------------------------------------------------------
+
+/// Space a check box or radio button takes left of its caption (box and gap).
+const BOX_AND_GAP: i32 = 13 + 4;
+/// The left end of a group box's caption.
+const GROUP_CAPTION_X: i32 = 8;
+
+/// What does not fit in a control: a description, or `None`.
+fn overflow(c: &Control, face: &Face) -> Option<String> {
+    let (w, h) = (c.rect.w, c.rect.h);
+    let lines_fit = |text: &str, width: i32| {
+        let lines = wrap_words(text, width, face);
+        let wide = lines.iter().map(|l| caption_width(l, face)).max().unwrap_or(0);
+        let high = lines.len() as i32 * face.height();
+        (wide > width || high > h).then(|| format!("{wide}x{high} px in {width}x{h}"))
+    };
+    let one_line = |text: &str, width: i32| {
+        let wide = text.split('\n').map(|l| caption_width(l.trim_end_matches('\r'), face)).max()?;
+        (wide > width).then(|| format!("{wide} px in {width}"))
+    };
+    match &c.kind {
+        Kind::Label(l) if !l.caption.is_empty() => {
+            let text = if l.accel { l.caption.clone() } else { l.caption.replace('&', "&&") };
+            if l.word_wrap { lines_fit(&text, w) } else { one_line(&text, w) }
+        }
+        Kind::Button(b) if b.glyph.is_none() && !b.caption.is_empty() => one_line(&b.caption, w),
+        Kind::CheckBox(_) | Kind::RadioButton(_) if !c.caption().is_empty() => {
+            let multiline = match &c.kind {
+                Kind::CheckBox(x) => x.multiline,
+                Kind::RadioButton(x) => x.multiline,
+                _ => false,
+            };
+            let width = w - BOX_AND_GAP;
+            if multiline { lines_fit(c.caption(), width) } else { one_line(c.caption(), width) }
+        }
+        Kind::GroupBox(g) if !g.caption.is_empty() => one_line(&g.caption, w - GROUP_CAPTION_X),
+        _ => None,
+    }
+}
+
+/// Texts that do not fit, in `c` and below.
+fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
+    let path = format!("{path}/{}", c.name);
+    if let Some(o) = overflow(c, &c.face(fonts)) {
+        out.push(format!("{path} {:?}: {o}", c.caption()));
+    }
+    if let Some(right) = c.tab_rects(fonts).iter().map(|(_, r)| r.right()).max()
+        && right > c.rect.w
+    {
+        out.push(format!("{path} (tabs): {right} px in {}", c.rect.w));
+    }
+    for child in &c.children {
+        overflows(child, fonts, &path, out);
+    }
+}
+
+/// German texts that do not fit, as in the Delphi original (texts kept as they are): the form
+/// and the control. All are labels sized by Delphi (`AutoSize`) to the width GDI measured,
+/// which is one or two pixels less than the outlines measure here.
+const GERMAN_OVERFLOWS: &[(&str, &str)] = &[
+    ("send_file", "part_size_label"),
+    ("send_file", "pgp_key_label"),
+    ("send_file", "pgp_comment_label"),
+    ("station_password", "password_label"),
+];
+
+#[test]
+fn every_text_fits_its_control() {
+    let fonts = fonts();
+    let face = fonts.face("Tahoma", -11, false);
+    if !(matches!(face, Face::Outline(..)) && face.height() == 13) {
+        eprintln!("no Tahoma: the widths of the texts are not measured");
+        return;
+    }
+    let mut found = Vec::new();
+    each_language(|lang, fonts, forms| {
+        for (name, form) in forms {
+            let mut o = Vec::new();
+            overflows(form, fonts, "", &mut o);
+            found.extend(o.into_iter().map(|o| format!("{} {name}: {o}", code(lang))));
+        }
+    });
+    let allowed = GERMAN_OVERFLOWS
+        .iter()
+        .map(|&(form, control)| (format!("DE {form}: "), format!("/{control} ")));
+    check(&found, allowed, "texts wider than their controls");
+}
+
+/// Fails unless each finding of `found` is allowed: it starts with the first and contains the
+/// second text of an entry of `allowed`; and unless each entry still allows a finding.
+fn check(found: &[String], allowed: impl IntoIterator<Item = (String, String)>, what: &str) {
+    let allowed: Vec<(String, String)> = allowed.into_iter().collect();
+    let ok =
+        |f: &String, (start, part): &(String, String)| f.starts_with(start) && f.contains(part);
+    let wrong: Vec<&str> =
+        found.iter().filter(|f| !allowed.iter().any(|a| ok(f, a))).map(String::as_str).collect();
+    assert!(wrong.is_empty(), "{what}:\n  {}", wrong.join("\n  "));
+    let stale: Vec<&(String, String)> =
+        allowed.iter().filter(|a| !found.iter().any(|f| ok(f, a))).collect();
+    assert!(stale.is_empty(), "{what}: allowed German findings that are gone: {stale:?}");
+}

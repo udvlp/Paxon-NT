@@ -265,6 +265,29 @@ pub struct Files {
     pub receive: String,
     /// Root folder of the remote file commands
     pub remote: String,
+    /// Which stations may start a file transfer to Paxon by sending its header line, default
+    /// all (as Paxon did); written only when set otherwise
+    #[serde(skip_serializing_if = "AutoReceive::is_always")]
+    pub auto_receive: AutoReceive,
+}
+
+/// Whether a header line (`#BIN#`, `#DIDADIT#`, ` go_7+.`, ` go_text.`) from the other
+/// station starts a reception.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoReceive {
+    #[default]
+    Always,
+    /// Not from a station the database calls a mailbox or a digipeater/node: a file
+    /// header in a message or a node's text would take over the connection.
+    NotBoxOrDigi,
+    Never,
+}
+
+impl AutoReceive {
+    fn is_always(&self) -> bool {
+        *self == AutoReceive::Always
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -982,5 +1005,37 @@ impl Config {
                 c.ssids.push(0);
             }
         }
+        let m = &mut self.monitor;
+        m.ui_my_call = legacy_ssids(&m.ui_my_call);
+        let h = &mut self.history;
+        for s in &mut h.own_callsigns {
+            *s = legacy_ssids(s);
+        }
+        for s in h.stations.iter_mut().chain(h.ui_destinations.iter_mut()) {
+            s.call = legacy_ssids(&s.call);
+        }
     }
+}
+
+/// The words of `text` with SSIDs as the old program took them (`-$F`, `-+3`, `--0`, `-03`)
+/// written as Paxon NT takes them (`-15`, `-3`, `-0`); everything else as it is.
+pub(crate) fn legacy_ssids(text: &str) -> String {
+    let word = |w: &str| -> Option<String> {
+        let (call, ssid) = w.split_once('-')?;
+        let t = ssid.trim();
+        let (neg, t) = match t.as_bytes().first() {
+            Some(b'-') => (true, &t[1..]),
+            Some(b'+') => (false, &t[1..]),
+            _ => (false, t),
+        };
+        let n = match t.strip_prefix('$') {
+            Some(h) if !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                u32::from_str_radix(h, 16).ok()?
+            }
+            None if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) => t.parse().ok()?,
+            _ => return None,
+        };
+        (!call.is_empty() && n <= 15 && !(neg && n != 0)).then(|| format!("{call}-{n}"))
+    };
+    text.split(' ').map(|w| word(w).unwrap_or_else(|| w.to_string())).collect::<Vec<_>>().join(" ")
 }

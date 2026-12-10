@@ -214,6 +214,13 @@ impl App {
         {
             paxon::log::error(format_args!("{}: {e}", dir.display()));
         }
+        // partial files of receptions untouched for 30 days go (beside the start)
+        if data.is_some() {
+            let dir = folders.incomplete.clone();
+            std::thread::spawn(move || {
+                transfer::tidy_incomplete(&dir, std::time::SystemTime::now())
+            });
+        }
         // the tests stay silent
         #[cfg(test)]
         let sounds =

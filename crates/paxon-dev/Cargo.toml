@@ -1,0 +1,17 @@
+[package]
+name = "paxon-dev"
+description = "Developer tool of Paxon: renders and checks the forms, runs the AXUDP self test; not shipped"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+paxon = { path = "../paxon" }
+i18n.workspace = true
+widgets.workspace = true
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 #   Paxon-<version>-windows-x64.zip         the same files to unpack anywhere
 # with paxon.exe (x86_64), paxon-flexnet.exe (the 32-bit FlexNet helper, built for
 # i686-pc-windows-msvc), README.txt and LICENSE.md. <version> is 4.0.0.4000 from
-# crates/paxon/src/version.rs.
+# the root Cargo.toml (packaging/version.ps1).
 #
 #   pwsh packaging/windows/build.ps1 [-NoBuild] [-Makensis <path to makensis.exe>]
 #

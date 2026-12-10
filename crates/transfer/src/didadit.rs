@@ -8,8 +8,10 @@
 //! receiver answers REQ for gaps or FINACK when the MD5 of the file matches. The only timeout
 //! is the receiver's wait for the INFO block: what follows `#OK#` without being one ends the
 //! reception and goes back to the text stream. A partial file stays in the folder for incomplete files, named after MD5 and
-//! callsign, with an index file (`.pxi`) of the received ranges for a later resume; one without
-//! any data is removed. An empty file (SIZE=0) is a valid transfer, as in Paxon, although the
+//! callsign, with an index file (`.pxi`) of the received ranges for a later resume, for 30 days;
+//! one without any data is removed. DATA is taken only up to 64 blocks beyond the highest byte
+//! received, and a file that would take the folder beyond min(8 GiB, half the free space) is
+//! refused (error 300). An empty file (SIZE=0) is a valid transfer, as in Paxon, although the
 //! text of error 203 (missing SIZE) also speaks of an empty file.
 
 mod blocklist;

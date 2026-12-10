@@ -1,10 +1,13 @@
 //! The parts of the program that work without windows: the devices as ports of the core,
-//! the settings for the core, the AXUDP self test.
+//! the settings for the core, the forms and their resources, the AXUDP self test; also what
+//! the developer tool `paxon-dev` needs (`compare`, `form_set`).
 
+pub mod compare;
 pub mod controls;
 pub mod device_page;
 pub mod dialogs;
 pub mod ext;
+pub mod form_set;
 pub mod forms;
 pub mod log;
 pub mod os;
@@ -12,6 +15,7 @@ pub mod pgpcheck;
 pub mod ports;
 pub mod print;
 pub mod remote;
+pub mod resources;
 pub mod selftest;
 pub mod sendfile;
 pub mod settings_form;

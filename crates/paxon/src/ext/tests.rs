@@ -94,6 +94,33 @@ fn lookups_of_the_core() {
     assert!(ext.start_protocol(b"hello\r", &info("DL1ABC")).is_none());
 }
 
+/// TR-3c: the setting "automatic reception" decides which stations a header line starts a
+/// reception for; by default all, as before.
+#[test]
+fn automatic_reception_by_station_type() {
+    use config::AutoReceive;
+    let shared = shared();
+    let ext = AppExtensions::new(shared.clone());
+    let typed = |t: StationType| ConnectionInfo { station_type: t, ..info("DB0XYZ") };
+    let all = [
+        StationType::Unknown,
+        StationType::Digi,
+        StationType::Box,
+        StationType::Convers,
+        StationType::Terminal,
+        StationType::Cluster,
+    ];
+    let starts = |t| ext.start_protocol(b"#BIN#5#x.txt\r", &typed(t)).is_some();
+    assert_eq!(shared.settings().auto_receive, AutoReceive::Always);
+    assert!(all.iter().all(|&t| starts(t)));
+    shared.settings().auto_receive = AutoReceive::NotBoxOrDigi;
+    for t in all {
+        assert_eq!(starts(t), !matches!(t, StationType::Box | StationType::Digi), "{t:?}");
+    }
+    shared.settings().auto_receive = AutoReceive::Never;
+    assert!(all.iter().all(|&t| !starts(t)));
+}
+
 #[test]
 fn password_answers() {
     let db = db();

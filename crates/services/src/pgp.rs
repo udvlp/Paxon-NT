@@ -4,11 +4,14 @@
 //! for them with its pinentry window.
 //!
 //! Received blocks are collected line by line by `PgpCollector`. Collecting public keys is off by
-//! default (decision 12/2026); a block with secret key packets is refused in any case.
+//! default (decision 12/2026); a block with secret key packets is refused in any case. Keys
+//! collected from other stations go into a key ring of Paxon's own ([`Gpg::stations_home`]),
+//! not into the user's (TR-7); a signature is checked with the user's key ring first, then
+//! with that one.
 
 use std::ffi::OsString;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -705,12 +708,29 @@ pub struct Gpg {
     pub path: PathBuf,
     /// Key ring folder (`GNUPGHOME`); `None`: the user's default.
     pub home: Option<PathBuf>,
+    /// Key ring folder (`GNUPGHOME`) of the public keys collected from other stations;
+    /// `None`: they go into `home`.
+    pub stations_home: Option<PathBuf>,
 }
 
 impl Gpg {
     /// The installed gpg, `Err(NotFound)` without one.
     pub fn new() -> Result<Self, PgpError> {
-        find_gpg().map(|path| Self { path, home: None }).ok_or(PgpError::NotFound)
+        find_gpg()
+            .map(|path| Self { path, home: None, stations_home: None })
+            .ok_or(PgpError::NotFound)
+    }
+
+    /// Keys of other stations in the key ring folder `dir` (see [`Gpg::stations_home`]).
+    pub fn with_stations_home(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.stations_home = Some(dir.into());
+        self
+    }
+
+    /// The gpg of the keys of other stations: the same binary with their key ring folder.
+    fn stations(&self) -> Option<Gpg> {
+        let home = self.stations_home.clone()?;
+        Some(Gpg { path: self.path.clone(), home: Some(home), stations_home: None })
     }
 
     /// Starts gpg and waits for it (stdin empty, no console window). Killed after the timeout.
@@ -812,8 +832,18 @@ impl Gpg {
         std::fs::write(&input.0, to_crlf(&data[..end]))
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
         let o = self.run(&args::verify(&status.0, &input.0), false)?;
-        let info = parse_verify_status(&status.read_text())
+        let mut info = parse_verify_status(&status.read_text())
             .ok_or_else(|| PgpError::Gpg(error_text(&o.stderr, o.code)))?;
+        // a key the user's key ring lacks may be one collected from another station
+        if !info.checked
+            && let Some(g) = self.stations().filter(|g| g.home.as_deref().is_some_and(has_keys))
+        {
+            let status = TempFile::new()?;
+            g.run(&args::verify(&status.0, &input.0), false)?;
+            if let Some(i) = parse_verify_status(&status.read_text()).filter(|i| i.checked) {
+                info = i;
+            }
+        }
         Ok(CheckResult {
             text: format_check_result(&info, details),
             sound: signature_sound(&info),
@@ -836,10 +866,34 @@ impl Gpg {
         if has_secret_keys(&o.stdout) {
             return Err(PgpError::Gpg(tr!(i18n::pgp::SECRET_KEY_REFUSED).into()));
         }
-        let o = self.run(&args::import(&status.0, &input.0), false)?;
+        // into the key ring of the keys of other stations (TR-7), if there is one
+        let target = match self.stations() {
+            Some(g) => {
+                g.home.as_deref().map(create_home).transpose()?;
+                g
+            }
+            None => self.clone(),
+        };
+        let o = target.run(&args::import(&status.0, &input.0), false)?;
         let (names, processed) = parse_import_status(&status.read_text());
         format_import_result(&names, processed, o.code, &o.stderr)
     }
+}
+
+/// Whether the key ring folder `dir` has a key ring (gpg makes `pubring.kbx` with the first
+/// key; an older one `pubring.gpg`).
+fn has_keys(dir: &Path) -> bool {
+    ["pubring.kbx", "pubring.gpg"].iter().any(|f| dir.join(f).is_file())
+}
+
+/// Creates a key ring folder that gpg accepts: elsewhere than on Windows only its owner may
+/// enter it.
+fn create_home(dir: &Path) -> Result<(), PgpError> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir).map_err(|e| PgpError::NotStarted(format!("{}: {e}", dir.display())))
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -920,7 +974,8 @@ impl PgpCollector {
 }
 
 /// What Paxon shows (and plays) for a collected block. `collect_keys`: public keys are added to
-/// the key ring (off by default).
+/// the key ring of the keys of other stations, if `gpg` has one, else to its key ring (off by
+/// default).
 pub fn handle_collected(
     gpg: &Gpg,
     c: &Collected,

@@ -1,9 +1,11 @@
 # Builds the release packages for Windows (installer and zip), macOS (universal disk image) and
-# Linux (.tar.gz, .deb, .rpm, Arch package, AppImage, Flatpak, Snap) with the scripts in packaging/.
+# Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and aarch64; Flatpak and Snap
+# for x86_64) with the scripts in packaging/.
 #
-# Pushing a tag `vVERSION.BUILD` (crates/paxon/src/version.rs, e.g. v4.0.4000) builds everything
-# and creates a draft GitHub release with the packages attached. Running the workflow by hand only
-# builds the packages and keeps them as workflow artifacts, to try packaging without a release.
+# Pushing a tag `vVERSION.BUILD` (the version in the root Cargo.toml, e.g. v4.0.4000) builds
+# everything and creates a draft GitHub release with the packages attached. Running the workflow
+# by hand only builds the packages and keeps them as workflow artifacts, to try packaging without
+# a release.
 # The Windows and macOS packages are signed with the secrets of the environment `release`; a tag
 # without them fails, a run by hand builds unsigned packages.
 
@@ -34,7 +36,7 @@ jobs:
         run: |
           . packaging/version.sh
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$PAXON_RELEASE" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION.BUILD $PAXON_RELEASE in crates/paxon/src/version.rs"
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version $PAXON_RELEASE in Cargo.toml"
             exit 1
           fi
           # The Flatpak and the Snap take their version from the newest <release> there.
@@ -135,13 +137,15 @@ jobs:
             foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
+            # the developer tool is not shipped
+            if ($list -match '(?m)^Path = .*paxon-dev') { throw "paxon-dev in $package" }
           }
-          # paxon.exe is a GUI program, which PowerShell's & would not wait for.
+          # paxon.exe is a GUI program, which PowerShell's & would not wait for. (The developer
+          # modes such as --render are paxon-dev's, which is not shipped.)
           $exe = (Resolve-Path out\stage\windows\Paxon\paxon.exe).Path
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
-            -ArgumentList '--render', 'main', '--out', "$PWD\out\package-main.png"
-          if ($p.ExitCode) { throw "paxon.exe --render failed with exit code $($p.ExitCode)" }
-          if (-not (Test-Path out\package-main.png)) { throw 'paxon.exe rendered no image' }
+            -ArgumentList '--version'
+          if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
 
       # Installs silently (as administrator, which the runner is), checks the files, the
       # signatures, the uninstall entry and a file type, and uninstalls again.
@@ -283,38 +287,59 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    name: Package (Linux x64)
+    name: Package (Linux ${{ matrix.arch }})
     needs: [version]
-    # The oldest available Ubuntu keeps the glibc requirement low.
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The tools are downloaded for the runner's architecture, each pinned by its own
+        # SHA-256 (the digests GitHub lists for the release assets).
+        include:
+          - arch: x86_64
+            # The oldest available Ubuntu keeps the glibc requirement low.
+            runner: ubuntu-22.04
+            nfpm_arch: amd64
+            nfpm_sha256: 3f1cf344bd0b57373ca55636a78c08b0491f7293d609a456a9ac3b0b150fda97
+            appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+            appimage_runtime_sha256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+            nfpm_arch: arm64
+            nfpm_sha256: 27419eb382695a7942be8ad52259f3ec1854fad001b3ae4baed34ce39a223b97
+            appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+            appimage_runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    runs-on: ${{ matrix.runner }}
     env:
       RELEASE: ${{ needs.version.outputs.release }}
+      ARCH: ${{ matrix.arch }}
       APPIMAGETOOL_VERSION: 1.9.1
-      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
       APPIMAGE_RUNTIME_VERSION: "20251108"
-      APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+      APPIMAGE_RUNTIME_SHA256: ${{ matrix.appimage_runtime_sha256 }}
       # appimagetool is an AppImage itself; the runner has no FUSE to mount it.
       APPIMAGE_EXTRACT_AND_RUN: 1
       # nfpm builds the Arch and rpm packages, bsdtar (libarchive-tools) packs the Arch one again.
       NFPM_VERSION: 2.47.0
-      NFPM_SHA256: 3f1cf344bd0b57373ca55636a78c08b0491f7293d609a456a9ac3b0b150fda97
+      NFPM_ARCH: ${{ matrix.nfpm_arch }}
+      NFPM_SHA256: ${{ matrix.nfpm_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # No fonts-wine: Ubuntu 22.04 has Wine 6's Tahoma, so packaging/linux/wine-tahoma.sh
       # fetches the one of its pinned Wine tag instead.
       - name: Install the build and packaging tools
         run: |
+          test "$(uname -m)" = "$ARCH"
           curl -sSfL -o nfpm.deb \
-            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_amd64.deb"
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_$NFPM_ARCH.deb"
           echo "$NFPM_SHA256  nfpm.deb" | sha256sum -c
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev dpkg-dev libarchive-tools zstd ./nfpm.deb
           curl -sSfL -o appimagetool \
-            "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage"
+            "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage"
           echo "$APPIMAGETOOL_SHA256  appimagetool" | sha256sum -c
           sudo install -m755 appimagetool /usr/local/bin/appimagetool
           curl -sSfL -o "$RUNNER_TEMP/appimage-runtime" \
-            "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-x86_64"
+            "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-$ARCH"
           echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/appimage-runtime" | sha256sum -c
           echo "APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -333,10 +358,13 @@ jobs:
           dpkg-deb -I out/paxon_*.deb
           sudo apt-get install -y ./out/paxon_*.deb
           /usr/bin/paxon --version
-          "out/Paxon-$RELEASE-x86_64.AppImage" --version
-          tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-x86_64.tar.gz"
-          "$RUNNER_TEMP/Paxon-$RELEASE-linux-x86_64/paxon" --render main --out out/package-main.png
-          test -s out/package-main.png
+          dpkg-deb -f out/paxon_*.deb Architecture | grep -qx "$NFPM_ARCH"
+          "out/Paxon-$RELEASE-$ARCH.AppImage" --version
+          tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz"
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/paxon" --version
+          test -s "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/fonts/tahoma.ttf"
+          # the developer tool is not shipped
+          if tar -tzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz" | grep paxon-dev; then exit 1; fi
 
       # pacman takes the Arch package with its dependencies, and the program starts.
       # dnf and zypper take the rpm with its dependencies, and the program starts.
@@ -350,16 +378,19 @@ jobs:
             if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
           '
           docker run --rm -v "$PWD/out:/out:ro" fedora:latest bash -euc "
-            dnf install -y /out/paxon-*.x86_64.rpm
+            dnf install -y /out/paxon-*.$ARCH.rpm
             rpm -qi paxon
             $check
           "
           docker run --rm -v "$PWD/out:/out:ro" opensuse/tumbleweed bash -euc "
-            zypper --non-interactive install --allow-unsigned-rpm /out/paxon-*.x86_64.rpm
+            zypper --non-interactive install --allow-unsigned-rpm /out/paxon-*.$ARCH.rpm
             $check
           "
 
+      # The image archlinux:base exists for x86_64 only (Arch Linux ARM has no official one):
+      # the aarch64 package is built the same way but not installed here.
       - name: Try the Arch package
+        if: matrix.arch == 'x86_64'
         run: |
           docker run --rm -v "$PWD/out:/out:ro" archlinux:base bash -euc "
             pacman -Syu --noconfirm
@@ -373,7 +404,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: package-Linux
+          name: package-Linux-${{ matrix.arch }}
           path: |
             out/*.tar.gz
             out/*.deb
@@ -383,7 +414,7 @@ jobs:
           if-no-files-found: error
 
   # The Flatpak takes the program and the fonts from the Linux package's tar.gz, so it runs the
-  # same build.
+  # same build; x86_64 only (the manifest and the runtime branch are not set up for aarch64).
   build-flatpak:
     name: Package (Linux Flatpak)
     needs: [version, build-linux]
@@ -400,7 +431,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: package-Linux
+          name: package-Linux-x86_64
           path: out/linux
 
       # Where packaging/linux/flatpak/app.paxon.Paxon.yml looks for it.
@@ -432,7 +463,8 @@ jobs:
           path: out/*.flatpak
           if-no-files-found: error
 
-  # The Snap, like the Flatpak, from the Linux package's tar.gz.
+  # The Snap, like the Flatpak, from the Linux package's tar.gz; x86_64 only (snapcraft.yaml
+  # names the x86_64 library paths).
   build-snap:
     name: Package (Linux Snap)
     needs: [version, build-linux]
@@ -443,7 +475,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: package-Linux
+          name: package-Linux-x86_64
           path: out/linux
 
       # snapcraft builds in a container that sees only its project folder.

@@ -8,6 +8,11 @@ authors.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# PAXON_FLEXNET_HELPER names the FlexNet helper in release builds too (only for the tests of
+# flexnet-helper, which run in release; debug builds always read it)
+helper-env = []
+
 [dependencies]
 # without libudev: port enumeration on Linux reads sysfs, no system package needed
 serialport = { version = "4", default-features = false }

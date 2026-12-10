@@ -319,8 +319,6 @@ pub(crate) struct Connection {
     pub pactor: bool,
     /// Incoming: send SID and greeting once connected.
     pub send_connect_text: bool,
-    /// Own busy set by the user.
-    pub busy: bool,
     pub bin_mode: crate::api::BinMode,
     pub send_queue: VecDeque<Vec<u8>>,
     pub device_queue: VecDeque<Vec<u8>>,
@@ -386,7 +384,6 @@ impl Connection {
             local_echo: true,
             pactor: false,
             send_connect_text: !outgoing,
-            busy: false,
             bin_mode: crate::api::BinMode::Unknown,
             send_queue: VecDeque::new(),
             device_queue: VecDeque::new(),

@@ -16,5 +16,8 @@ toml = "1"
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

@@ -231,8 +231,11 @@ impl AxudpLink {
         self.remote_is_name
     }
 
-    /// Takes a datagram. Only the station that was set up may talk to us (its address; any
-    /// port).
+    /// Takes a datagram. Only the station that was set up may talk to us: its IP address, from
+    /// any source port, as in Paxon. That is all the check there is: AXUDP has no
+    /// authentication, and whoever can send datagrams with that source address (on the path,
+    /// or spoofed where the network lets it through) can put frames into layer 2. Kept so on
+    /// purpose, as in Paxon (review DEV-15).
     pub fn receive(
         &mut self,
         from: IpAddr,

@@ -1,11 +1,12 @@
 //! A hostmode TNC on a serial port: settings and the device thread.
 
 use std::io::{ErrorKind, Read, Write};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use super::host::{Host, Port, Timeouts};
-use super::{LinkCommand, LinkDevice, LinkEvent, LinkSink, Reason, Startup};
-use crate::shutdown::{CloseLimits, Handle};
+use super::host::{Ended, Host, Port, Timeouts};
+use super::{ConnectError, LinkCommand, LinkDevice, LinkEvent, LinkSink, Reason, Startup};
+use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::tnc::{Link, Rts, com_number, open_serial, write_all};
 use crate::{Detail, DeviceEvent, DeviceStatus, OpenError, StreamError};
 
@@ -152,9 +153,51 @@ const PURGE_TIME: Duration = Duration::from_millis(500);
 /// A running hostmode device.
 pub struct HostmodeDevice(Handle<LinkCommand>);
 
+/// Waits `pause` before the port is opened again. Meanwhile connects fail at once, changed
+/// settings are kept for the next run, and commands for the links lost are dropped. False if
+/// the device is closed meanwhile.
+fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration) -> bool {
+    fn take(c: LinkCommand, ended: &mut Ended) {
+        match c {
+            LinkCommand::Connect { request, .. } => {
+                ended.sink.send(LinkEvent::ConnectResult {
+                    request,
+                    result: Err(ConnectError::DeviceError),
+                });
+            }
+            LinkCommand::OwnCalls(calls) => ended.startup.own_calls = calls,
+            LinkCommand::Monitor(m) => ended.startup.monitor = m,
+            LinkCommand::InitCommands(lines) => ended.params.init = lines,
+            LinkCommand::DeinitCommands(lines) => ended.params.deinit = lines,
+            _ => {}
+        }
+    }
+    let until = Instant::now() + pause;
+    for c in std::mem::take(&mut ended.inbox) {
+        take(c, ended);
+    }
+    loop {
+        if flags.stopped() {
+            return false;
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return true;
+        }
+        match ended.commands.recv_timeout(left.min(Duration::from_millis(50))) {
+            Ok(c) => take(c, ended),
+            Err(RecvTimeoutError::Timeout) => {}
+            // the owner has gone without closing
+            Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}
+
 impl HostmodeDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`.
+    /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`. A port that goes away while the
+    /// device runs (USB adapter pulled) is opened again every [`Timeouts::reopen`]; the links
+    /// on it are lost.
     pub fn open(params: HostmodeParams, startup: Startup, sink: LinkSink) -> Self {
         let open = {
             let (port, baudrate) = (params.port.clone(), params.baudrate);
@@ -166,10 +209,22 @@ impl HostmodeDevice {
                 open_serial(&port, baudrate, Rts::Toggle).map(LinkPort::new)
             }
         };
-        Self::spawn(params, startup, sink, Timeouts::default(), open)
+        Self::open_with(params, startup, sink, Timeouts::default(), open)
     }
 
-    /// Starts the device thread on another port (tests, a TNC behind TCP later).
+    /// As [`open`](Self::open) with the port that `open` opens, again after it has gone.
+    pub fn open_with<P: Port + 'static>(
+        params: HostmodeParams,
+        startup: Startup,
+        sink: LinkSink,
+        timeouts: Timeouts,
+        open: impl FnMut() -> Result<P, OpenError> + Send + 'static,
+    ) -> Self {
+        Self::spawn(params, startup, sink, timeouts, open, true)
+    }
+
+    /// Starts the device thread on another port (tests, a TNC behind TCP later). It ends when
+    /// the port goes away.
     pub fn open_port(
         params: HostmodeParams,
         port: impl Port + 'static,
@@ -177,7 +232,9 @@ impl HostmodeDevice {
         sink: LinkSink,
         timeouts: Timeouts,
     ) -> Self {
-        Self::spawn(params, startup, sink, timeouts, move || Ok(port))
+        let mut port = Some(port);
+        let open = move || port.take().ok_or(OpenError::NoPort);
+        Self::spawn(params, startup, sink, timeouts, open, false)
     }
 
     fn spawn<P: Port + 'static>(
@@ -185,17 +242,14 @@ impl HostmodeDevice {
         startup: Startup,
         sink: LinkSink,
         timeouts: Timeouts,
-        open: impl FnOnce() -> Result<P, OpenError> + Send + 'static,
+        mut open: impl FnMut() -> Result<P, OpenError> + Send + 'static,
+        reopen: bool,
     ) -> Self {
         let name = format!("hostmode-{}", params.port);
         HostmodeDevice(Handle::spawn(name, move |rx, flags| {
             sink.status(DeviceStatus::Init, Detail::OpeningPort);
-            match open() {
-                Ok(port) => {
-                    let host = Host::new(port, params, startup, sink, rx, flags, timeouts);
-                    let sink = host.run();
-                    sink.device(DeviceEvent::Closed);
-                }
+            let port = match open() {
+                Ok(port) => port,
                 Err(e) => {
                     // the status line names the step that failed; why goes to the debug
                     // log
@@ -210,8 +264,39 @@ impl HostmodeDevice {
                         });
                     }
                     sink.device(DeviceEvent::Closed);
+                    return;
                 }
+            };
+            let host = Host::new(port, params, startup, sink, rx, flags.clone(), timeouts);
+            let mut ended = host.run();
+            while let Some(e) = ended.failure.take() {
+                if !reopen {
+                    ended.sink.status(DeviceStatus::Error, Detail::from(&e));
+                    break;
+                }
+                let mut cause = Detail::from(&e);
+                // the port has gone: open it again until it is back or the device is closed
+                let port = loop {
+                    ended.sink.status(DeviceStatus::Error, Detail::Reopening(Box::new(cause)));
+                    if !wait_to_reopen(&mut ended, &flags, timeouts.reopen) {
+                        break None;
+                    }
+                    ended.sink.status(DeviceStatus::Init, Detail::OpeningPort);
+                    match open() {
+                        Ok(port) => break Some(port),
+                        Err(e) => {
+                            ended.sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
+                            cause = Detail::from(&e);
+                        }
+                    }
+                };
+                let Some(port) = port else { break };
+                let Ended { sink, commands, inbox, params, startup, .. } = ended;
+                let host =
+                    Host::new(port, params, startup, sink, commands, flags.clone(), timeouts);
+                ended = host.with_inbox(inbox).run();
             }
+            ended.sink.device(DeviceEvent::Closed);
         }))
     }
 

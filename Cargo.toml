@@ -1,9 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/stationdb", "crates/paxon"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/stationdb", "crates/paxon", "crates/paxon-dev"]
 
 [workspace.package]
-version = "0.1.0"
+# The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
+# ("Paxon NT 4.0.4005", tag v4.0.4005). Raise BUILD for every release. Read by
+# crates/paxon/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
+# `version = "4.0.4005"` on a line of its own in this section).
+version = "4.0.4005"
 edition = "2024"
 license = "MIT"
 authors = ["Ulf Haueisen"]
@@ -11,6 +15,11 @@ authors = ["Ulf Haueisen"]
 rust-version = "1.100"
 # No crate of the workspace goes to crates.io.
 publish = false
+
+# Integer overflow panics in the shipped program and in the tests (which run in release) instead
+# of wrapping silently; intended wrap-around is written as `wrapping_*`.
+[profile.release]
+overflow-checks = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

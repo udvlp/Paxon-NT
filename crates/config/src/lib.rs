@@ -1,5 +1,6 @@
 //! Paxon settings (general, display, monitor, devices, texts, sounds, remote commands, own
-//! callsigns, windows, history), stored as a TOML file; import of the settings of the earlier
+//! callsigns) and run state (windows, history, saved connections), stored as two TOML files
+//! (`paxon.toml` and `state.toml`, see [`store`]); import of the settings of the earlier
 //! Paxon (Delphi) from the registry on Windows or a .reg export anywhere.
 
 mod color;
@@ -12,10 +13,11 @@ pub mod reg_file;
 #[cfg(windows)]
 mod registry;
 mod settings;
+pub mod store;
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 pub use color::{Color, ParseColorError};
@@ -24,6 +26,7 @@ pub use load::{Loaded, Warning};
 pub use migrate::CURRENT_VERSION;
 pub use reg_file::RegFile;
 pub use settings::*;
+pub use store::{STATE_FILE_NAME, state_path};
 
 /// Name of the settings file in the config folder.
 pub const FILE_NAME: &str = "paxon.toml";
@@ -89,14 +92,14 @@ impl Config {
         dirs::config_dir().map(|d| d.join(folder).join(FILE_NAME))
     }
 
-    /// Reads a settings file; missing values get their defaults, a missing file gives the
-    /// defaults altogether. Any value that cannot be read fails the whole file: the program
-    /// itself reads with [`Config::load_tolerant`].
+    /// Reads a settings file and the state file next to it ([`state_path`]); missing values
+    /// get their defaults, a missing file gives the defaults altogether. Any value that cannot
+    /// be read fails the whole file: the program itself reads with [`Config::load_tolerant`].
     pub fn load(path: &Path) -> Result<Config, Error> {
-        match fs::read_to_string(path) {
-            Ok(text) => Config::from_toml(&text),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
-            Err(e) => Err(e.into()),
+        let state = read_if_there(&state_path(path))?;
+        match read_if_there(path)? {
+            Some(text) => load::strict(&text, state.as_deref()),
+            None => load::strict("", state.as_deref()),
         }
     }
 
@@ -104,18 +107,21 @@ impl Config {
     /// so is a file of a newer format ([`Error::Newer`]). A file of an earlier format is
     /// brought to the current one first ([`migrate`]).
     pub fn from_toml(text: &str) -> Result<Config, Error> {
-        load::strict(text)
+        load::strict(text, None)
     }
 
-    /// Reads a settings file as [`Config::from_toml_tolerant`]; a missing file gives the
-    /// defaults.
+    /// Reads a settings file as [`Config::from_toml_tolerant`], with the run state of the
+    /// state file next to it ([`state_path`]) if there is one, else the run state the settings
+    /// file has (written before there was a state file). A missing file gives the defaults. A
+    /// state file that cannot be read at all is listed in the warnings (section
+    /// [`STATE_FILE_NAME`]); its values are read as those of the settings file. Its format
+    /// counts as that of the settings: a newer one is [`Loaded::newer`].
     pub fn load_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
-        match fs::read_to_string(path) {
-            Ok(text) => Config::from_toml_tolerant(&text),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                Ok(Loaded { value: Config::default(), warnings: Vec::new(), newer: None })
-            }
-            Err(e) => Err(e.into()),
+        let state = read_if_there(&state_path(path))?;
+        match read_if_there(path)? {
+            Some(text) => load::tolerant(&text, state.as_deref()),
+            None if state.is_some() => load::tolerant("", state.as_deref()),
+            None => Ok(Loaded { value: Config::default(), warnings: Vec::new(), newer: None }),
         }
     }
 
@@ -134,37 +140,28 @@ impl Config {
     /// For every format, lines of the texts and of the layer 2 parameters that end in
     /// CR LF (a file saved by an editor that way) end in LF.
     pub fn from_toml_tolerant(text: &str) -> Result<Loaded<Config>, Error> {
-        load::tolerant(text)
+        load::tolerant(text, None)
     }
 
+    /// Settings and run state in one text, as settings files were before the state file;
+    /// [`Config::from_toml`] reads it. The files are written by [`Config::save`].
     pub fn to_toml(&self) -> Result<String, Error> {
         let body = toml::to_string_pretty(self).map_err(Error::Serialize)?;
         Ok(format!("# Paxon settings\n\n{body}"))
     }
 
-    /// Writes the settings file atomically: into a temporary file next to it, then renamed
-    /// over the old one, so a crash leaves either the old or the new file.
+    /// Writes the settings file `path` ([`Config::settings_toml`]) and the state file next to
+    /// it ([`state_path`], [`Config::state_toml`]), each atomically: into a temporary file next
+    /// to it, then renamed over the old one, so a crash leaves either the old or the new file.
+    /// A file that has the text already is not written: a window moved changes the state file
+    /// only. The state file goes first: should the settings file then fail, the state is not
+    /// read from it any more but from the state file.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
-        let text = self.to_toml()?;
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            fs::create_dir_all(dir)?;
-        }
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        let result = (|| {
-            let mut f = fs::File::create(&tmp)?;
-            f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-            drop(f);
-            fs::rename(&tmp, path)?;
-            sync_dir(path);
-            Ok::<(), io::Error>(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        result.map_err(Error::from)
+        let settings = self.settings_toml()?;
+        let state = self.state_toml()?;
+        store::write_if_changed(&state_path(path), &state)?;
+        store::write_if_changed(path, &settings)?;
+        Ok(())
     }
 
     /// The program's App Paths entry under HKEY_CURRENT_USER, written
@@ -205,6 +202,15 @@ impl Config {
         let file = RegFile::parse(bytes)?;
         let tree = file.paxon_branch().ok_or(Error::NoPaxonKey)?;
         Ok(from_registry_tree(&tree))
+    }
+}
+
+/// The text of the file `path`; none if there is none.
+fn read_if_there(path: &Path) -> Result<Option<String>, Error> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
     }
 }
 

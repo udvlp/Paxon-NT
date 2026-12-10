@@ -11,11 +11,13 @@
 #   Paxon-<version>-<arch>.AppImage        with --appimage (appimagetool from PATH, not
 #                                          downloaded by this script; APPIMAGE_RUNTIME names
 #                                          a runtime file, else appimagetool fetches one)
-#   paxon-<release>-1-<arch>.pkg.tar.zst   with --arch: Arch Linux/Manjaro package, the same
-#                                          files as the .deb plus /usr/share/licenses/paxon
-#                                          (nfpm and bsdtar from PATH, packaging/linux/nfpm.yaml)
+#   paxon-<release>-1-<arch>.pkg.tar.zst   with --arch: Arch Linux/Manjaro package (Arch Linux
+#                                          ARM on aarch64), the same files as the .deb plus
+#                                          /usr/share/licenses/paxon (nfpm and bsdtar from
+#                                          PATH, packaging/linux/nfpm.yaml)
 #   paxon-<release>-1.<arch>.rpm           with --rpm: Fedora/openSUSE package, the same files
 #                                          as the Arch package (nfpm from PATH)
+# <arch> is that of the machine (uname -m): x86_64 or aarch64.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
 #
@@ -52,6 +54,11 @@ for a in "$@"; do
 done
 
 arch=$(uname -m)
+case $arch in
+    x86_64) debarch=amd64 ;;
+    aarch64 | arm64) arch=aarch64 debarch=arm64 ;;
+    *) echo "unsupported architecture $arch" >&2; exit 1 ;;
+esac
 name="Paxon-$PAXON_RELEASE-linux-$arch"
 out="$root/out"
 stages="$out/stage/linux"
@@ -85,7 +92,7 @@ echo "tar.gz: $out/$name.tar.gz"
 
 if [ $deb = 1 ]; then
     command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb not found (--no-deb skips the .deb)" >&2; exit 1; }
-    debarch=$(dpkg --print-architecture 2>/dev/null || case $arch in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$arch" ;; esac)
+    debarch=$(dpkg --print-architecture 2>/dev/null || echo "$debarch")
     pkg="$stages/deb"
     mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/paxon" "$pkg/usr/share/applications" "$pkg/usr/share/doc/paxon"
     install -m 755 "$stage/paxon" "$pkg/usr/bin/paxon"
@@ -179,7 +186,10 @@ fi
 
 if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
     command -v nfpm >/dev/null 2>&1 || { echo "nfpm not in PATH: no Arch or rpm package" >&2; exit 1; }
-    [ "$arch" = x86_64 ] || { echo "the Arch and rpm packages are built for x86_64 only" >&2; exit 1; }
+    # nfpm.yaml with the architecture of this machine (nfpm takes Go's names: amd64, arm64)
+    nfpm_yaml="$stages/nfpm.yaml"
+    sed "s/^arch: .*/arch: $debarch/" "$here/nfpm.yaml" > "$nfpm_yaml"
+    grep -q "^arch: $debarch\$" "$nfpm_yaml"
     # the tree nfpm.yaml names, laid out like packaging/arch/PKGBUILD's package()
     tree="$stages/nfpm"
     usr="$tree/usr"
@@ -199,14 +209,14 @@ fi
 if [ $rpm = 1 ]; then
     pkgfile="$out/paxon-$PAXON_RELEASE-1.$arch.rpm"
     rm -f "$pkgfile"
-    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f packaging/linux/nfpm.yaml -p rpm -t "$pkgfile")
+    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$nfpm_yaml" -p rpm -t "$pkgfile")
     echo "rpm package: $pkgfile"
 fi
 
 if [ $archpkg = 1 ]; then
     pkgfile="$out/paxon-$PAXON_RELEASE-1-$arch.pkg.tar.zst"
     rm -f "$pkgfile" "$stages/nfpm.pkg.tar.zst" "$tree/.PKGINFO" "$tree/.MTREE"
-    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t "$stages/nfpm.pkg.tar.zst")
+    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$nfpm_yaml" -p archlinux -t "$stages/nfpm.pkg.tar.zst")
     # nfpm gives the directories Go's directory bit in their mode (0o20000000755), so pacman
     # warns "directory permissions differ" on each. The package is made again as makepkg makes
     # it: from the same tree with nfpm's .PKGINFO, owned by root.

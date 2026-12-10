@@ -226,6 +226,8 @@ pub fn opened_file_jobs(
         std::io::Read::read_to_end(&mut file, &mut data)
             .map_err(|e| SendError::Open(name.clone(), e))?;
         drop(file);
+        // signed as it goes on the air: a UTF-8 file as Windows-1252 (TR-18)
+        let data = transfer::text_file_to_ansi(&data).unwrap_or(data);
         let signed = sign(&data, pgp)?;
         let n = transfer::to_ansi(&name);
         let mut job = SendJob::memory(signed, n.clone(), SendProtocol::Text);

@@ -36,7 +36,7 @@ pub use binsplit::BinSplitPart;
 pub use common::{
     Action, Context, End, EndReason, Limits, LineKind, Notice, Output, PACK_LEN, REMOTE_PROMPT,
     RateMeter, Sound, Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def,
-    target_file_name, text_after, text_before, to_ansi, unique_path,
+    target_file_name, text_after, text_before, text_file_to_ansi, to_ansi, unique_path,
 };
 pub use crc::{crc16, crc32_byte, crc32_update};
 pub use detect::{
@@ -54,8 +54,9 @@ pub use send::{
 };
 pub use session::{Core, Finish, Machine, Session};
 pub use storage::{
-    Commit, DiskPartial, DiskStorage, Md5Check, MemPartial, MemStorage, OpenError, PartialFile,
-    PartialKey, Storage, Work, WorkDone,
+    Commit, DiskPartial, DiskStorage, INCOMPLETE_MAX, INCOMPLETE_MAX_AGE, Md5Check, MemPartial,
+    MemStorage, OpenError, PartialFile, PartialKey, Storage, Work, WorkDone, incomplete_quota,
+    tidy_incomplete,
 };
 pub use text_send::TextSend;
 

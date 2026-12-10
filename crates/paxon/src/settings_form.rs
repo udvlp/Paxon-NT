@@ -417,8 +417,12 @@ impl SettingsDialog {
                 let Some(b) = form.find(n) else {
                     return Reply::Ignored;
                 };
+                let color = b.color;
+                let Some(dialog) = (loader.load)(COLOR_DIALOG) else {
+                    return Reply::Done;
+                };
                 let custom = dialogs::custom_colors(&self.custom_colors);
-                let dialog = dialogs::color_dialog(b.color, &custom, loader.fonts);
+                let dialog = dialogs::color_dialog(dialog, color, &custom);
                 self.color_slot = None;
                 return self.open(Pending::Color(n.to_string()), dialog);
             }
@@ -779,6 +783,9 @@ mod tests {
         assert_eq!(selected(&f, general::INCOMING), Some(2));
         assert_eq!(text(&f, general::CHANNELS).as_deref(), Some("6"));
         assert_eq!(text(&f, files::RECEIVE_FOLDER).as_deref(), Some(r"C:\Empfang"));
+        // automatic reception: always (the default), of three choices
+        assert_eq!(selected(&f, files::AUTO_RECEIVE), Some(0));
+        assert_eq!(crate::controls::items(&f, files::AUTO_RECEIVE).len(), 3);
         assert_eq!(selected(&f, display::FONT_SIZE), Some(3));
         assert_eq!(
             f.find(display::OUTPUT_RECEIVED).unwrap().color,
@@ -808,6 +815,7 @@ mod tests {
         set_checked(&mut f, extended::PGP_SIMPLE_OUTPUT, false);
         f.find_mut(display::FONT_SIZE).unwrap().set_selected(Some(0));
         f.find_mut(general::INCOMING).unwrap().set_selected(Some(1));
+        f.find_mut(files::AUTO_RECEIVE).unwrap().set_selected(Some(1));
         set_text(&mut f, files::REMOTE_FOLDER, "  ");
         // a relative folder is not taken
         set_text(&mut f, files::RECEIVE_FOLDER, "Empfang");
@@ -831,6 +839,7 @@ mod tests {
         assert_eq!(c.general.incoming_connects, IncomingConnect::Ignore);
         assert_eq!(c.files.remote, "");
         assert_eq!(c.files.receive, receive);
+        assert_eq!(c.files.auto_receive, config::AutoReceive::NotBoxOrDigi);
         assert_eq!(c.texts.greeting.as_deref(), Some("Hallo\nWelt\n"));
         // the end was not touched: it stays the program's
         assert_eq!(c.texts.end, None);

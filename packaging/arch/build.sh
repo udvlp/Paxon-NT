@@ -4,7 +4,7 @@
 # root:
 #   docker run --rm -v "$PWD:/src:ro" -w /src archlinux:base-devel bash packaging/arch/build.sh
 # The PKGBUILD names a release's source archive on GitHub. By default this checkout stands in
-# for that archive, under the version of crates/paxon/src/version.rs, so that the build shows
+# for that archive, under the version of the root Cargo.toml, so that the build shows
 # what the next release would do; `build.sh release` builds the PKGBUILD as it is, from the
 # release it names.
 set -euo pipefail

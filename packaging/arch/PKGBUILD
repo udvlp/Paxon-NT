@@ -10,7 +10,8 @@ pkgname=paxon
 pkgver=4.0.4005
 pkgrel=1
 pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon'
-arch=('x86_64')
+# x86_64; aarch64 for Arch Linux ARM
+arch=('x86_64' 'aarch64')
 url='https://www.paxon.app/'
 license=('MIT')
 # The program links glibc, libgcc_s and libasound; it loads the X11 or Wayland libraries and

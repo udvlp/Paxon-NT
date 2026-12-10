@@ -735,6 +735,42 @@ fn text_send_converts_line_ends() {
     assert_eq!(b.text, expected);
 }
 
+/// TR-18: which text files are converted for the air.
+#[test]
+fn text_files_go_as_windows_1252() {
+    // UTF-8 with umlauts: Windows-1252; what it lacks becomes '?'
+    assert_eq!(text_file_to_ansi("Grüße € ✓\n".as_bytes()), Some(b"Gr\xFC\xDFe \x80 ?\n".to_vec()));
+    // a BOM goes, also before plain ASCII
+    assert_eq!(text_file_to_ansi(b"\xEF\xBB\xBFabc"), Some(b"abc".to_vec()));
+    assert_eq!(text_file_to_ansi("\u{FEFF}ä".as_bytes()), Some(b"\xE4".to_vec()));
+    // ASCII and 8-bit text stay as they are
+    assert_eq!(text_file_to_ansi(b"plain\r\n"), None);
+    assert_eq!(text_file_to_ansi(b"Gr\xFC\xDFe"), None);
+    assert_eq!(text_file_to_ansi(b"\x84quoted\x93 \xE4"), None);
+}
+
+/// TR-18: a UTF-8 text file arrives as Windows-1252, its BOM left out.
+#[test]
+fn text_send_converts_utf8() {
+    let dir = TempDir::new("txu");
+    let src = dir.path().join("msg.txt");
+    std::fs::write(&src, "\u{FEFF}Grüße\r\nÄnderung\n".as_bytes()).unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Text));
+    pump(&mut a, &mut b, |_, _| false, 10_000);
+    assert_eq!(a.ends[0].reason, EndReason::Finished);
+    assert_eq!(b.text, b"Gr\xFC\xDFe\r\xC4nderung\r");
+
+    // 8-bit text goes byte for byte
+    std::fs::write(&src, b"Gr\xFC\xDFe\n").unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Text));
+    pump(&mut a, &mut b, |_, _| false, 10_000);
+    assert_eq!(b.text, b"Gr\xFC\xDFe\r");
+}
+
 #[test]
 fn text_send_abort_by_remote() {
     let dir = TempDir::new("txa");
@@ -947,6 +983,111 @@ fn didadit_empty_partial_file_is_removed() {
     t.receive(&didadit_data(&md5, 0, b"abc"), Instant::now());
     t.disconnected();
     assert_eq!(file_names(&c.incomplete_dir).len(), 2);
+}
+
+/// TR-2 (b): DATA is taken up to 64 blocks beyond the highest byte received; a block further
+/// out ends the reception with error 104, and the partial file stays small.
+#[test]
+fn didadit_offsets_beyond_the_window_are_refused() {
+    use didadit_proto::{BLOCK_ERR, BLOCK_START};
+    let dir = TempDir::new("did2b");
+    let c = ctx(dir.path(), "DL1ABC");
+    let md5 = md5_of(b"whatever");
+    let now = Instant::now();
+    let window = 64 * 1750;
+    let mut t = didadit_receiver(&c);
+    let out = t.receive(&didadit_info("x.bin", 2_000_000, &md5), now);
+    assert_eq!(blocks_of(&out)[0].id, BLOCK_START);
+    let out = t.receive(&didadit_data(&md5, 0, &[1; 100]), now);
+    assert!(blocks_of(&out).is_empty() && out.end.is_none());
+    // a block ending just at the edge of the window: taken
+    let out = t.receive(&didadit_data(&md5, 100 + window - 100, &[2; 100]), now);
+    assert!(blocks_of(&out).is_empty() && out.end.is_none());
+    // the window moves with it; one byte beyond it is too far
+    let high = 100 + window;
+    let out = t.receive(&didadit_data(&md5, high + window - 99, &[3; 100]), now);
+    let b = blocks_of(&out);
+    assert_eq!(b[0].id, BLOCK_ERR);
+    assert!(b[0].data.starts_with(b"104 "), "{:?}", String::from_utf8_lossy(&b[0].data));
+    assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
+    let mut files = Vec::new();
+    for f in file_names(&c.incomplete_dir) {
+        files.push(std::fs::metadata(c.incomplete_dir.join(&f)).unwrap().len());
+    }
+    assert!(files.iter().sum::<u64>() <= high as u64 + 256, "{files:?}");
+
+    // gaps below the highest byte (a REQ asks for them) are taken at any place
+    let mut t = didadit_receiver(&ctx(dir.path(), "DL2ABC"));
+    t.receive(&didadit_info("x.bin", 2_000_000, &md5), now);
+    for i in 0..100 {
+        let out = t.receive(&didadit_data(&md5, i * 1750, &[4; 1750]), now);
+        assert!(out.end.is_none());
+    }
+    let out = t.receive(&didadit_data(&md5, 3 * 1750, &[5; 1750]), now);
+    assert!(blocks_of(&out).is_empty() && out.end.is_none());
+}
+
+/// TR-2 (c): partial files older than 30 days go, newer ones and other files stay.
+#[test]
+fn old_partial_files_are_removed() {
+    use std::time::SystemTime;
+    let dir = TempDir::new("did2c");
+    let d = dir.path();
+    let day = Duration::from_secs(86_400);
+    let now = SystemTime::now();
+    let file = |name: &str, len: usize, age: Duration| {
+        let p = d.join(name);
+        std::fs::write(&p, vec![0u8; len]).unwrap();
+        let f = std::fs::File::options().write(true).open(&p).unwrap();
+        f.set_modified(now - age).unwrap();
+    };
+    file("OLD_DL1ABC.pxf", 1000, 31 * day);
+    file("OLD_DL1ABC.pxi", 10, 31 * day);
+    file("NEW_DL1ABC.pxf", 500, 29 * day);
+    file("NEW_DL1ABC.pxi", 10, 29 * day);
+    // an index whose file has gone is of no use
+    file("GONE_DL1ABC.pxi", 10, day);
+    // not Paxon's: left alone
+    file("notes.txt", 7, 400 * day);
+    let left = tidy_incomplete(d, now);
+    assert_eq!(file_names(d), ["NEW_DL1ABC.pxf", "NEW_DL1ABC.pxi", "notes.txt"]);
+    assert_eq!(left, 517);
+    // a folder that is not there holds nothing
+    assert_eq!(tidy_incomplete(&d.join("none"), now), 0);
+}
+
+/// TR-2 (c): the folder for incomplete files holds at most min(8 GiB, half the free space).
+#[test]
+fn incomplete_files_quota() {
+    const GIB: u64 = 1 << 30;
+    assert_eq!(incomplete_quota(Some(100 * GIB)), 8 * GIB);
+    assert_eq!(incomplete_quota(Some(10 * GIB)), 5 * GIB);
+    assert_eq!(incomplete_quota(None), 8 * GIB);
+
+    // A new reception that would take the folder beyond it is refused (error 300); what is
+    // there stays. (A limit of 10 kB here instead of 8 GiB.)
+    let dir = TempDir::new("did2q");
+    let c = ctx(dir.path(), "DL1ABC");
+    std::fs::create_dir_all(&c.incomplete_dir).unwrap();
+    std::fs::write(c.incomplete_dir.join("A_DL1ABC.pxf"), [0u8; 4000]).unwrap();
+    let start = |c: &Context, size: i64, md5: &[u8; 16]| {
+        let det =
+            Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: Vec::new() };
+        let storage = DiskStorage::new(c).with_incomplete_max(10_000);
+        let now = Instant::now();
+        let (mut t, _) = start_receive_in(det, c.clone(), Limits::default(), storage, now);
+        let out = t.receive(&didadit_info("x.bin", size, md5), now);
+        (t, out)
+    };
+    let (_, out) = start(&c, 6001, &md5_of(b"big"));
+    let b = blocks_of(&out);
+    assert!(b[0].data.starts_with(b"300 "), "{:?}", String::from_utf8_lossy(&b[0].data));
+    assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
+    assert_eq!(file_names(&c.incomplete_dir), ["A_DL1ABC.pxf"]);
+    // what fits is taken
+    let (mut t, out) = start(&c, 6000, &md5_of(b"fits"));
+    assert_eq!(blocks_of(&out)[0].id, didadit_proto::BLOCK_START);
+    t.disconnected();
 }
 
 /// TR-9: a second transfer of the same file from the same station is refused and leaves the
@@ -1546,13 +1687,11 @@ mod fuzz {
         next: usize,
     }
 
-    /// Offsets a DATA block may carry. Those far inside a forged SIZE are left out: the
-    /// receiver writes there (TR-2, see `didadit_forged_size_and_offset_stay_bounded`).
+    /// Offsets a DATA block may carry; those far inside a forged SIZE are refused (TR-2 (b),
+    /// see `didadit_forged_size_and_offset_stay_bounded`).
     fn offsets(size: i64) -> Vec<i32> {
-        const NEAR: i64 = 1 << 20;
         [0, 1, 256, size - 1, size - 100, size, i64::from(i32::MAX), -1]
             .into_iter()
-            .filter(|&o| !(o > NEAR && o < size))
             .filter_map(|o| i32::try_from(o).ok())
             .collect()
     }
@@ -2016,20 +2155,9 @@ mod fuzz {
         fuzz_receiver(Kind::GoText);
     }
 
-    /// The offsets left out above reach no file that grows.
-    #[test]
-    fn fuzz_offsets_stay_near() {
-        assert_eq!(offsets(100), [0, 1, 256, 99, 0, 100, i32::MAX, -1]);
-        assert_eq!(offsets(2_147_483_647), [0, 1, 256, i32::MAX, i32::MAX, -1]);
-        assert_eq!(offsets(4_294_967_296), [0, 1, 256, -1]);
-        assert_eq!(offsets(-1), [0, 1, 256, -2, -101, -1, i32::MAX, -1]);
-    }
-
     /// TR-2 (b): an INFO block with a forged SIZE and one DATA block near its end. The
     /// partial file must stay within what was received plus a bound.
     #[test]
-    #[ignore = "TR-2 (b) is open (decision): the receiver writes at any offset up to SIZE, \
-                the partial file grows to 2 GB"]
     fn didadit_forged_size_and_offset_stay_bounded() {
         let dir = TempDir::new("fuzz-tr2");
         let c = ctx(dir.path(), "DL1ABC");

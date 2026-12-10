@@ -16,7 +16,7 @@ path = "src/main.rs"
 flexnet-api.workspace = true
 
 [dev-dependencies]
-devices.workspace = true
+devices = { workspace = true, features = ["helper-env"] }
 
 [lints]
 workspace = true

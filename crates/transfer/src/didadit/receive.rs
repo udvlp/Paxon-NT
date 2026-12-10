@@ -201,7 +201,13 @@ impl<S: Storage> DidaditReceive<S> {
         if data.len() < len + 6 {
             return true;
         }
-        if off < 0 || off > self.blocks.size - len as i64 {
+        // Only up to RECEIVE_WINDOW blocks beyond the highest byte received (TR-2 (b)): a
+        // forged SIZE with a block near its end would otherwise make the file that large at
+        // once. Senders send in order and resume at the OFFSET of START, which is that byte;
+        // the gaps a REQ asks for lie below it.
+        let high = self.blocks.ranges().last().map_or(0, |r| r.1 + 1);
+        let window = (RECEIVE_WINDOW * self.block_size) as i64;
+        if off < 0 || off > self.blocks.size - len as i64 || off + len as i64 > high + window {
             self.send_error(core, out, 104, "");
             return true;
         }

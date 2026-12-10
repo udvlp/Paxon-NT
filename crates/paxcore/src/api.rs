@@ -309,11 +309,6 @@ pub enum Command {
         channel: usize,
         data: Vec<u8>,
     },
-    /// Own busy: the link takes no more data (RNR) until switched off. Frame ports only.
-    SetBusy {
-        channel: usize,
-        busy: bool,
-    },
     /// Send umlauts in code page 850 ("DOS-Umlaute senden").
     SetSendDos {
         channel: usize,

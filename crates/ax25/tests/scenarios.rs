@@ -939,3 +939,76 @@ fn send_after_disc_is_refused() {
     assert!(!s.b.engine.send_data(s.b.handle, b"b"), "no data while disconnecting");
     assert_eq!(s.b.info().unwrap().unack, 0);
 }
+
+#[test]
+fn disconnect_request_survives_link_reset() {
+    // B wants to disconnect after its data, A is busy and resets the link: the data goes with
+    // the old connection, the disconnect request stays and B sends the DISC
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    input_i(&mut s, 0, PID_TEXT, b"a");
+    // RNR response: A is busy, B's data waits
+    input_ctl(&mut s, 0x05 | (1 << 5), false);
+    assert!(s.b.engine.send_data(s.b.handle, b"waits"));
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    let sent: Vec<FrameKind> =
+        s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect();
+    assert!(!sent.contains(&FrameKind::DISC), "no DISC while data waits: {sent:?}");
+    assert_eq!(s.b.info().unwrap().unack, 1);
+    // A resets the link
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(s.b.resets, 1, "B reports LINK RESET fm");
+    s.b.engine.process();
+    s.b.handle_events();
+    let sent: Vec<FrameKind> =
+        s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect();
+    assert_eq!(sent, [FrameKind::UA, FrameKind::DISC], "UA to the reset, then the DISC");
+    assert_eq!(s.b.info().unwrap().state, State::DisconnectRequest);
+    input_ctl(&mut s, 0x73, false);
+    assert!(s.b.disconnected, "link cleared after the UA");
+    assert_eq!(s.b.reason, Some(Reason::Normal));
+}
+
+/// A SABM from A to B with the call bytes of `src` and `dest` (6 characters each, as on the
+/// air) put in unchecked.
+fn raw_sabm(src: &[u8; 6], dest: &[u8; 6]) -> Vec<u8> {
+    let mut raw = frame_a_to_b(0x3F, true).encode();
+    for n in 0..6 {
+        raw[n] = dest[n] << 1;
+        raw[7 + n] = src[n] << 1;
+    }
+    raw
+}
+
+#[test]
+fn frames_with_invalid_calls_are_only_monitored() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_monitoring(true);
+    let odd: [(&[u8; 6], &[u8; 6]); 4] = [
+        // a blank inside: "A B" would be call A via B
+        (b"A B   ", b"DB0TST"),
+        // lower case: another link than DG1FAZ for the engine
+        (b"dg1faz", b"DB0TST"),
+        // a line break forges a monitor line
+        (b"DG\nFAZ", b"DB0TST"),
+        (b"DG1FAZ", b"DB0T\x01T"),
+    ];
+    for (src, dest) in odd {
+        s.b.engine.input(&raw_sabm(src, dest));
+        s.b.engine.process();
+        assert!(s.b.engine.take_outbox().is_empty(), "no answer to {src:?} > {dest:?}");
+        let events = s.b.engine.take_events();
+        assert_eq!(events.len(), 1, "only the monitor: {events:?}");
+        let EventKind::Monitor { frame, sent: false } = &events[0].kind else {
+            panic!("{events:?}")
+        };
+        assert!(!frame.src.is_valid() || !frame.dest.is_valid());
+        let shown = format!("{} > {}", frame.src, frame.dest);
+        assert!(shown.chars().all(|c| (' '..='~').contains(&c)), "{shown:?}");
+    }
+    // the same frame with valid calls connects
+    s.b.engine.input(&raw_sabm(b"DG1FAZ", b"DB0TST"));
+    s.b.handle_events();
+    assert_eq!(s.b.incoming, 1);
+}

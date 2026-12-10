@@ -4,11 +4,11 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvError, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use super::{Core, Input};
+use super::{Backlog, Core, Input};
 use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
 use crate::ext::Extensions;
@@ -21,8 +21,54 @@ pub type Waker = Arc<dyn Fn() + Send + Sync>;
 /// The running core: send commands, take events.
 pub struct CoreHandle {
     tx: Sender<Input>,
-    events: Receiver<Event>,
+    events: Events,
     thread: Option<JoinHandle<()>>,
+}
+
+/// The events of the core as the UI takes them. Received data counts as waiting until taken
+/// here: a link whose channel has too much of it waiting goes into own busy (RNR).
+pub struct Events {
+    rx: Receiver<Event>,
+    tx: Sender<Input>,
+    backlog: Arc<Backlog>,
+}
+
+impl Events {
+    /// Tells the core what the UI has taken.
+    fn taken(&self, events: &[Event]) {
+        if self.backlog.taken(events) {
+            let _ = self.tx.send(Input::Wake);
+        }
+    }
+
+    fn one<E>(&self, r: Result<Event, E>) -> Result<Event, E> {
+        if let Ok(e) = &r {
+            self.taken(std::slice::from_ref(e));
+        }
+        r
+    }
+
+    /// The next event, waiting for it.
+    pub fn recv(&self) -> Result<Event, RecvError> {
+        self.one(self.rx.recv())
+    }
+
+    /// The next event, waiting `timeout` at most.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<Event, RecvTimeoutError> {
+        self.one(self.rx.recv_timeout(timeout))
+    }
+
+    /// The next event if one waits.
+    pub fn try_recv(&self) -> Result<Event, TryRecvError> {
+        self.one(self.rx.try_recv())
+    }
+
+    /// All events waiting now.
+    pub fn take(&self) -> Vec<Event> {
+        let v: Vec<Event> = self.rx.try_iter().collect();
+        self.taken(&v);
+        v
+    }
 }
 
 impl CoreHandle {
@@ -31,6 +77,7 @@ impl CoreHandle {
         let (tx, rx) = mpsc::channel();
         let (etx, erx) = mpsc::channel();
         let core = Core::new(settings, ext, tx.clone(), Worker::default(), Now::system());
+        let events = Events { rx: erx, tx: tx.clone(), backlog: core.backlog() };
         let thread = std::thread::Builder::new()
             .name("paxcore".into())
             .spawn(move || {
@@ -45,7 +92,7 @@ impl CoreHandle {
                 }
             })
             .expect("start the core thread");
-        CoreHandle { tx, events: erx, thread: Some(thread) }
+        CoreHandle { tx, events, thread: Some(thread) }
     }
 
     /// Queues a command; false if the core has ended.
@@ -54,13 +101,13 @@ impl CoreHandle {
     }
 
     /// The events, for blocking or polling reads.
-    pub fn events(&self) -> &Receiver<Event> {
+    pub fn events(&self) -> &Events {
         &self.events
     }
 
     /// All events waiting now.
     pub fn take_events(&self) -> Vec<Event> {
-        self.events.try_iter().collect()
+        self.events.take()
     }
 
     /// Ends the core (see [`Command::Shutdown`]) and waits for its thread. Returns the events
@@ -70,7 +117,7 @@ impl CoreHandle {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-        self.events.try_iter().collect()
+        self.events.take()
     }
 }
 

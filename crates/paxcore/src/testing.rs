@@ -21,7 +21,7 @@ use jiff::civil::{DateTime, date};
 
 use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
-use crate::core::{Core, Input};
+use crate::core::{Backlog, Core, Input};
 use crate::ext::Extensions;
 use crate::worker::Worker;
 
@@ -34,6 +34,7 @@ struct Slot {
     tx: Sender<Input>,
     rx: Receiver<Input>,
     events: Vec<Event>,
+    backlog: Arc<Backlog>,
     /// When the core wants to be polled again at the latest.
     next: Instant,
     hold_jobs: bool,
@@ -139,6 +140,7 @@ impl TestNet {
         let now = net.now;
         let core = Core::new(settings, ext, tx.clone(), Worker::manual(), now);
         net.cores.push(Slot {
+            backlog: core.backlog(),
             core,
             tx,
             rx,
@@ -218,10 +220,17 @@ impl TestCore {
         self.slot(|s| !s.stopped && s.tx.send(Input::Command(c)).is_ok())
     }
 
-    /// Settles the net and returns the events of this core not yet taken.
+    /// Settles the net and returns the events of this core not yet taken. Received data counts
+    /// as waiting for the UI until taken here (see [`CoreHandle`](crate::CoreHandle)).
     pub fn take_events(&self) -> Vec<Event> {
         self.net.settle();
-        self.slot(|s| std::mem::take(&mut s.events))
+        self.slot(|s| {
+            let events = std::mem::take(&mut s.events);
+            if s.backlog.taken(&events) {
+                let _ = s.tx.send(Input::Wake);
+            }
+            events
+        })
     }
 
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last

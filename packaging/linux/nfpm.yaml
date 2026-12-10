@@ -1,7 +1,8 @@
 # The Arch (.pkg.tar.zst) and rpm packages, built with nfpm (https://nfpm.goreleaser.com) by
-# `build.sh --arch --rpm` from the tree it fills in out/stage/linux/nfpm, with PAXON_RELEASE set:
-#   nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t out/paxon-4.0.4002-1-x86_64.pkg.tar.zst
-#   nfpm package -f packaging/linux/nfpm.yaml -p rpm -t out/paxon-4.0.4002-1.x86_64.rpm
+# `build.sh --arch --rpm` from the tree it fills in out/stage/linux/nfpm, with PAXON_RELEASE set
+# and `arch` replaced by that of the machine (amd64 or arm64; a copy in out/stage/linux):
+#   nfpm package -f out/stage/linux/nfpm.yaml -p archlinux -t out/paxon-4.0.4002-1-x86_64.pkg.tar.zst
+#   nfpm package -f out/stage/linux/nfpm.yaml -p rpm -t out/paxon-4.0.4002-1.x86_64.rpm
 # The Arch package carries the name, contents and dependencies of packaging/arch/PKGBUILD, which
 # builds the same package from source for the AUR. The rpm requires sonames, which Fedora and
 # openSUSE both provide under different package names.

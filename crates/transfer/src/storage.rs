@@ -13,7 +13,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use md5::{Digest, Md5};
 
@@ -174,12 +174,77 @@ fn md5_matches(mut r: Box<dyn Read + Send>, size: u64, md5: &Md5Digest) -> bool 
 #[derive(Clone, Debug)]
 pub struct DiskStorage {
     ctx: Context,
+    /// The most the folder for incomplete files may hold ([`incomplete_quota`]).
+    incomplete_max: u64,
 }
 
 impl DiskStorage {
     pub fn new(ctx: &Context) -> Self {
-        DiskStorage { ctx: ctx.clone() }
+        DiskStorage { ctx: ctx.clone(), incomplete_max: INCOMPLETE_MAX }
     }
+
+    /// Another upper limit for the folder for incomplete files than [`INCOMPLETE_MAX`].
+    pub fn with_incomplete_max(mut self, max: u64) -> Self {
+        self.incomplete_max = max;
+        self
+    }
+}
+
+/// How long a partial file stays in the folder for incomplete files after its last change.
+pub const INCOMPLETE_MAX_AGE: Duration = Duration::from_secs(30 * 86_400);
+/// The most the folder for incomplete files may hold, and at most half the free space
+/// ([`incomplete_quota`]).
+pub const INCOMPLETE_MAX: u64 = 8 << 30;
+
+/// What the folder for incomplete files may hold with `free` bytes free on its drive (`None`:
+/// not known): min(8 GiB, free / 2).
+pub fn incomplete_quota(free: Option<u64>) -> u64 {
+    quota(INCOMPLETE_MAX, free)
+}
+
+fn quota(max: u64, free: Option<u64>) -> u64 {
+    free.map_or(max, |f| max.min(f / 2))
+}
+
+/// Paxon's files in the folder for incomplete files: partial files (`.pxf`, also BinSplit parts
+/// waiting for the others) and the resume data of Didadit (`.pxi`).
+fn is_partial_file(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pxf") || e.eq_ignore_ascii_case("pxi"))
+}
+
+/// Removes the partial files of `dir` not changed for [`INCOMPLETE_MAX_AGE`] before `now`
+/// with their resume data, and resume data without its file; returns the size of all files
+/// left in the folder. Other files stay, and a file that cannot be removed (another
+/// reception writes it) too. Called when the program starts and before each new reception.
+pub fn tidy_incomplete(dir: &Path, now: SystemTime) -> u64 {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let files: Vec<(PathBuf, std::fs::Metadata)> = rd
+        .flatten()
+        .filter_map(|e| Some((e.path(), e.metadata().ok()?)))
+        .filter(|(_, m)| m.is_file())
+        .collect();
+    // (a BinSplit part waiting for the others has the date of the part file the sender made)
+    let old = |m: &std::fs::Metadata| {
+        m.modified().is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > INCOMPLETE_MAX_AGE))
+    };
+    let mut total = 0;
+    for (p, m) in &files {
+        let ext = p.extension().map(|e| e.to_ascii_lowercase());
+        let gone = is_partial_file(p)
+            && if ext.as_deref() == Some("pxi".as_ref()) {
+                // resume data goes with its file, or when the file has gone
+                let f = p.with_extension("pxf");
+                !f.exists() || files.iter().any(|(q, m)| *q == f && old(m))
+            } else {
+                old(m)
+            };
+        if !(gone && std::fs::remove_file(p).is_ok()) {
+            total += m.len();
+        }
+    }
+    total
 }
 
 /// A file being received on disk.
@@ -238,6 +303,8 @@ impl Storage for DiskStorage {
     type Partial = DiskPartial;
 
     fn create(&mut self) -> std::io::Result<DiskPartial> {
+        // old partial files go first (TR-2 (c))
+        tidy_incomplete(&self.ctx.incomplete_dir, SystemTime::now());
         let (path, f) = crate::postprocess::create_incomplete_file(&self.ctx.incomplete_dir)?;
         Ok(DiskPartial::new(f, path, None, false))
     }
@@ -257,20 +324,21 @@ impl Storage for DiskStorage {
         let _ = std::fs::create_dir_all(dir);
         let path = dir.join(format!("{base}.pxf"));
         let index = dir.join(format!("{base}.pxi"));
+        // old partial files go first (TR-2 (c))
+        let total = tidy_incomplete(dir, SystemTime::now());
         let mut offset = None;
         if path.exists() {
             offset = blocks.read_index(&index);
         }
-        // Data is written at the offsets the sender gives, up to SIZE: refuse a file that does
-        // not fit on the drive (a forged SIZE would fill it with zeros). If the free space
-        // cannot be determined, the check is skipped.
-        let have = if offset.is_some() {
-            std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
-        } else {
-            0
-        };
-        let need = (blocks.size.max(0) as u64).saturating_sub(have);
-        if fs4::available_space(dir).is_ok_and(|free| need > free) {
+        // The file may grow to SIZE: refuse one that would take the folder beyond its quota,
+        // min(8 GiB, half the free space). What this file and its resume data hold now counts
+        // as free.
+        let size_of = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let own = size_of(&path) + size_of(&index);
+        let others = total.saturating_sub(own);
+        let free = fs4::available_space(dir).ok().map(|f| f.saturating_add(own));
+        let need = others.saturating_add(blocks.size.max(0) as u64);
+        if need > quota(self.incomplete_max, free) {
             return Err(OpenError::NoSpace);
         }
         let f = open_locked(&path, offset.is_none()).map_err(|_| OpenError::Unavailable)?;

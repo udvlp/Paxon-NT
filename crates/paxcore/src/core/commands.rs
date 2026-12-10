@@ -115,11 +115,6 @@ impl Core {
                     self.conns[ci].send_raw(&data);
                 }
             }
-            Command::SetBusy { channel, busy } => {
-                if let Some(ci) = self.channel_conn(channel) {
-                    self.conns[ci].busy = busy;
-                }
-            }
             Command::SetSendDos { channel, on } => {
                 if let Some(c) = self.channels.get_mut(channel) {
                     c.send_dos = on;

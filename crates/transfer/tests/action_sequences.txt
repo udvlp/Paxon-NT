@@ -33,7 +33,7 @@ Sound Start
 SendText "#OK#\r" echo true
 Progress 0/5
 Progress 5/5
-Sound Success
+Sound Error
 Prompt AutoBinCrcError
 Baudrate 0
 End Finished ""
@@ -543,7 +543,7 @@ Sound Start
 SendText "#OK#\r" echo true
 Progress 0/5
 Progress 5/5
-Sound Success
+Sound Error
 SendNotice AutoBinCrcError new_line false
 Baudrate 0
 End Finished ""

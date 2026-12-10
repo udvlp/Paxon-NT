@@ -1,9 +1,11 @@
 //! Signed messages and public keys in the received text of a connection are checked
-//! with gpg (or the keys added to the key ring) and the result is shown on the channel. gpg
+//! with gpg (or the keys added to Paxon's key ring of the keys of other stations, TR-7) and the
+//! result is shown on the channel. gpg
 //! runs in one thread for all connections ([`Worker`]); the core asks for the result in its
 //! rounds. A remote station decides how many blocks arrive, so only a few may wait for the
 //! worker: a block beyond them is not checked, and the channel says so.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 
@@ -13,17 +15,19 @@ use services::sounds::SoundEvent;
 
 use crate::ext::Shared;
 
-/// The check of a collected block: the text to show and the sound to play; None without gpg
-/// (then nothing is collected).
-pub type Check = fn(&Collected, bool, bool) -> Option<(String, Option<SoundEvent>)>;
+/// The check of a collected block (collect keys, detailed output, the key ring folder of the
+/// keys of other stations): the text to show and the sound to play; None without gpg (then
+/// nothing is collected).
+pub type Check = fn(&Collected, bool, bool, &Path) -> Option<(String, Option<SoundEvent>)>;
 
 /// The check with the installed gpg.
 pub fn gpg_check(
     c: &Collected,
     collect_keys: bool,
     details: bool,
+    stations: &Path,
 ) -> Option<(String, Option<SoundEvent>)> {
-    let gpg = services::pgp::Gpg::new().ok()?;
+    let gpg = services::pgp::Gpg::new().ok()?.with_stations_home(stations);
     Some(services::pgp::handle_collected(&gpg, c, collect_keys, details))
 }
 
@@ -39,6 +43,7 @@ struct Job {
     collected: Collected,
     collect_keys: bool,
     details: bool,
+    stations: PathBuf,
     check: Check,
     reply: Sender<Outcome>,
 }
@@ -58,7 +63,7 @@ impl Worker {
             for job in jobs {
                 // a check that panics answers nothing; the next block is checked all the same
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    (job.check)(&job.collected, job.collect_keys, job.details)
+                    (job.check)(&job.collected, job.collect_keys, job.details, &job.stations)
                 }));
                 let _ = job.reply.send(result.unwrap_or(None));
             }
@@ -106,12 +111,18 @@ impl LineWatcher for PgpWatcher {
         let Some(collected) = self.collector.receive(line) else {
             return;
         };
-        let (collect_keys, details) = {
+        let (collect_keys, details, stations) = {
             let s = self.shared.settings();
-            (s.pgp_collect_keys, s.pgp_details)
+            (s.pgp_collect_keys, s.pgp_details, s.folders.station_keys.clone())
         };
-        let job =
-            Job { collected, collect_keys, details, check: self.check, reply: self.tx.clone() };
+        let job = Job {
+            collected,
+            collect_keys,
+            details,
+            stations,
+            check: self.check,
+            reply: self.tx.clone(),
+        };
         if self.shared.pgp_worker().submit(job) {
             self.pending += 1;
             self.told = false;
@@ -151,7 +162,12 @@ mod tests {
     use super::*;
     use crate::ext::{AppExtensions, ExtSettings, Folders};
 
-    fn fake_check(c: &Collected, keys: bool, _: bool) -> Option<(String, Option<SoundEvent>)> {
+    fn fake_check(
+        c: &Collected,
+        keys: bool,
+        _: bool,
+        _: &Path,
+    ) -> Option<(String, Option<SoundEvent>)> {
         std::thread::sleep(Duration::from_millis(200));
         Some(match c {
             Collected::Block(PgpBlock::SignedMessage(d)) => {
@@ -202,7 +218,12 @@ mod tests {
     static MOST_RUNNING: AtomicUsize = AtomicUsize::new(0);
 
     /// A check that waits for the gate and counts how many run at once.
-    fn gated_check(_: &Collected, _: bool, _: bool) -> Option<(String, Option<SoundEvent>)> {
+    fn gated_check(
+        _: &Collected,
+        _: bool,
+        _: bool,
+        _: &Path,
+    ) -> Option<(String, Option<SoundEvent>)> {
         CALLS.fetch_add(1, Ordering::SeqCst);
         let now = RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
         MOST_RUNNING.fetch_max(now, Ordering::SeqCst);

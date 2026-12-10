@@ -379,4 +379,15 @@ mod tests {
         assert!(r.get_mut("DL1NONE").is_none());
         assert_eq!(r.revision(), 5);
     }
+
+    #[test]
+    fn legacy_ssids_are_normalized() {
+        let r = Repository::from_entries(
+            ["db0abc-$f", "DB0XY-+3", "DB0Z--0", "DB0Q-03", "DB0R-16", "DB0S-7"].map(Entry::new),
+        );
+        let calls: Vec<&str> = r.stations.keys().map(String::as_str).collect();
+        assert_eq!(calls, ["DB0ABC-15", "DB0Q-3", "DB0R-16", "DB0S-7", "DB0XY-3", "DB0Z-0"]);
+        assert_eq!(r.get("DB0ABC-15").unwrap().call, "DB0ABC-15");
+        assert!(r.get("DB0ABC-$F").is_some(), "found in the old form too");
+    }
 }

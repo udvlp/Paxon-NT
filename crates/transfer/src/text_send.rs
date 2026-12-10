@@ -1,10 +1,11 @@
-//! Sending a file as text: line ends CR LF and LF become CR. The remote station ends it with
-//! `#ABORT#`, `//ABORT` or `//CUT` on a line of its own.
+//! Sending a file as text: line ends CR LF and LF become CR, a UTF-8 file goes as Windows-1252
+//! (TR-18). The remote station ends it with `#ABORT#`, `//ABORT` or `//CUT` on a line of its own.
 
+use std::io::Read;
 use std::time::Instant;
 
 use crate::common::*;
-use crate::send::{ReadSeek, SendJob, TempFile};
+use crate::send::{ReadSeek, SendJob, Source, TempFile};
 use crate::session::{Core, Finish, Machine, Session};
 
 /// Sending a file as text.
@@ -19,7 +20,16 @@ pub struct TextSend {
 impl TextSend {
     pub fn start(mut job: SendJob, ctx: Context) -> std::io::Result<(Session<Self>, Output)> {
         let mut out = Output::default();
-        let (stream, size, _) = job.open_source()?;
+        let (mut stream, mut size, _) = job.open_source()?;
+        // A UTF-8 file goes as Windows-1252 (TR-18); text in memory (typed, signed) is that
+        // already. A file larger than a received text file may be (16 MiB) goes as it is.
+        if matches!(job.source, Source::File(_)) && size <= Limits::default().text_file {
+            let mut data = Vec::with_capacity(size as usize);
+            stream.read_to_end(&mut data)?;
+            let data = text_file_to_ansi(&data).unwrap_or(data);
+            size = data.len() as u64;
+            stream = Box::new(std::io::Cursor::new(data));
+        }
         let me = Self {
             stream,
             last_cr: false,

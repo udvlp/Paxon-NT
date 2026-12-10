@@ -451,7 +451,14 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
 
     fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
         let leftover = std::mem::take(&mut self.leftover);
-        push_sound(why, out);
+        // a file with a CRC error sounds the error (TR-14; Paxon played the success sound)
+        let crc_error =
+            why == EndReason::Finished && self.header.crc.is_some_and(|c| c != self.my_crc);
+        if crc_error {
+            out.push(Action::Sound(Sound::Error));
+        } else {
+            push_sound(why, out);
+        }
         match why {
             EndReason::Cancelled | EndReason::Aborted => {
                 // Otherwise the sender sends the rest, which would arrive as text.
@@ -526,6 +533,36 @@ mod tests {
         let h = build_header(1, 2, 3, &long);
         assert_eq!(h.len(), PACK_LEN);
         assert!(h.ends_with(b"x.zip\r"));
+    }
+
+    /// TR-14: a file with a CRC error ends with the error sound, not the success sound (Paxon
+    /// played the success sound); a good one with the success sound.
+    #[test]
+    fn crc_error_sounds_the_error() {
+        let dir = crate::tests::TempDir::new("abcrc");
+        let ctx = Context {
+            call: "X".into(),
+            remote_terminal: false,
+            incomplete_dir: dir.path().join("incomplete"),
+            reception_dir: dir.path().join("reception"),
+            frack: 4,
+        };
+        let sounds = |header: &[u8]| {
+            let storage = crate::storage::MemStorage::new(&ctx);
+            let (mut t, _) = AutoBinReceive::start_in(header, ctx.clone(), storage);
+            let mut out = t.receive(b"hello", Instant::now());
+            if let Some(w) = out.work.take() {
+                let done = t.work_done(w.run(), Instant::now());
+                out.actions.extend(done.actions);
+            }
+            out.actions
+                .into_iter()
+                .filter_map(|a| if let Action::Sound(s) = a { Some(s) } else { None })
+                .collect::<Vec<_>>()
+        };
+        let good = crate::crc::crc16(b"hello", 0);
+        assert_eq!(sounds(format!("#BIN#5#|{good}#x.txt\r").as_bytes()), [Sound::Success]);
+        assert_eq!(sounds(format!("#BIN#5#|{}#x.txt\r", good ^ 1).as_bytes()), [Sound::Error]);
     }
 
     /// TR-4: text without a line end from the receiver is not collected without limit.

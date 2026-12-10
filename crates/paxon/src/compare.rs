@@ -84,7 +84,7 @@ pub type Baseline = std::collections::BTreeMap<String, Counts>;
 const BASELINE_HEADER: &str = "\
 # Differences between the forms as drawn and the reference images of this folder's scale,
 # recorded with Microsoft's Tahoma (another Tahoma gives other counts).
-# Compared by: paxon --check <reference dir> [--scale 2] --baseline <this file>
+# Compared by: paxon-dev --check <reference dir> [--scale 2] --baseline <this file>
 # Rewritten with --bless added. No count may rise.
 # name\tdiffering\tstrong\tsize_ok
 ";

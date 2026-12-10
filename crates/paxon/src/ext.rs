@@ -42,6 +42,9 @@ pub struct Folders {
     pub incomplete: PathBuf,
     /// The default sounds (`Sound\Default`).
     pub sounds: PathBuf,
+    /// The key ring (GnuPG home) of the public keys collected from other stations
+    /// (`Station Keys`; TR-7: not the user's own key ring).
+    pub station_keys: PathBuf,
 }
 
 impl Folders {
@@ -60,6 +63,7 @@ impl Folders {
             remote: or(&files.remote, documents.join("Paxon")),
             incomplete: data.join("Incomplete Files"),
             sounds: data.join("Sound").join("Default"),
+            station_keys: data.join("Station Keys"),
         }
     }
 }
@@ -76,6 +80,8 @@ pub struct ExtSettings {
     /// The signature check says more.
     pub pgp_details: bool,
     pub folders: Folders,
+    /// Which stations may start a reception with a header line.
+    pub auto_receive: config::AutoReceive,
 }
 
 impl ExtSettings {
@@ -92,6 +98,7 @@ impl ExtSettings {
             pgp_collect_keys: c.extended.pgp.collect_public_keys,
             pgp_details: c.extended.pgp.detailed_output,
             folders,
+            auto_receive: c.files.auto_receive,
         }
     }
 }
@@ -556,6 +563,15 @@ pub fn diebox_login_answer(
     r
 }
 
+/// Whether a header line from a station of type `t` starts a reception (TR-3c).
+pub fn receives_from(setting: config::AutoReceive, t: StationType) -> bool {
+    match setting {
+        config::AutoReceive::Always => true,
+        config::AutoReceive::NotBoxOrDigi => !matches!(t, StationType::Box | StationType::Digi),
+        config::AutoReceive::Never => false,
+    }
+}
+
 pub fn core_station_type(t: stationdb::StationType) -> StationType {
     match t {
         stationdb::StationType::Unknown => StationType::Unknown,
@@ -612,6 +628,9 @@ impl Extensions for AppExtensions {
 
     fn start_protocol(&self, line: &[u8], info: &ConnectionInfo) -> Option<Box<dyn Protocol>> {
         let kind = transfer::detect_line(line)?;
+        if !receives_from(self.shared.settings().auto_receive, info.station_type) {
+            return None;
+        }
         Some(Box::new(TransferProtocol::receive(self.shared.clone(), kind, info)))
     }
 

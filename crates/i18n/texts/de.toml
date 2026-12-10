@@ -147,6 +147,9 @@ example-disconnected-from = "DG1FAZ: Getrennt von DB0FT"
 [files]
 folder-for-downloaded-files = "Ordner für empfangene Dateien:"
 folder-for-remote-files = "Ordner für per Fernsteuerung lesbare Dateien:"
+auto-receive-always = "immer"
+auto-receive-not-box-or-digi = "nicht bei Box/Digi"
+auto-receive-never = "nie"
 
 [general]
 rows-changed = "Bei Änderung der Zeilenzahl werden die Inhalte der Empfangsfenster gelöscht. Fortsetzen?"
@@ -162,6 +165,7 @@ switching-to-hostmode = "Schalte in Hostmode"
 error-count = "{} Fehler"
 all-ports-busy = "Alle Kanäle sind belegt."
 is-in-hostmode-send-init = "Ist im Hostmode... Sende Init."
+reopening = "{} - Schnittstelle wird neu geöffnet"
 
 [interfaces]
 station-type-cluster = "Cluster"
@@ -203,6 +207,7 @@ hint-not-ready = "Ein Gerät ist nicht bereit|"
 database-repair = "Die Datenbank wird beim nächsten Start von Paxon repariert und optimiert."
 clear-console = "Ausgabefenster löschen?"
 clear-console-title = "Paxon"
+already-running = "Paxon läuft bereits mit diesen Einstellungen."
 
 [message_box]
 yes = "&Ja"
@@ -447,6 +452,17 @@ cancel = "Abbrechen"
 all = "&Alle"
 none = "&Keine"
 
+[form.color_dialog]
+title = "Farbe"
+base-colors = "Grundfarben:"
+custom-colors = "Benutzerdefinierte Farben:"
+red = "&Rot:"
+green = "&Grün:"
+blue = "B&lau:"
+add-custom = "&Hinzufügen"
+ok = "OK"
+cancel = "Abbrechen"
+
 [form.command]
 title = "Befehl"
 connect = "Verbinden (&C)"
@@ -514,6 +530,8 @@ receive-folder-label = "&Empfang"
 remote-folder-label = "&Fernst."
 transfer-group = "Dateiübertragung"
 transfer-window = "Eigenes Fenster für Übertragungsfortschritt"
+auto-receive-group = "Automatischer Empfang"
+auto-receive-label = "Dateiempfang &automatisch starten:"
 
 [form.flexnet_device]
 title = "PC/FlexNet - Eigenschaften"

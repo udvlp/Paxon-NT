@@ -376,6 +376,12 @@ struct Core {
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
+/// * A disconnect requested after the data ([`disconnect`](Engine::disconnect) without `now`)
+///   survives a link reset: the data waiting to be sent is dropped with the reset and the DISC
+///   follows (TheFirmware and Paxon forget the request and keep the link).
+/// * Frames with an invalid call in an address field (other characters than `A`-`Z` and
+///   `0`-`9`, blanks inside, lower case) are only monitored: no link, no digipeating, no
+///   answer.
 ///
 /// [`advance`]: Engine::advance
 /// [`tick`]: Engine::tick
@@ -540,11 +546,13 @@ impl Core {
 
     /// Link reset (SABM or UA on a connected link): what has been received still goes to the
     /// old connection, what waits to be sent is dropped. Own busy remains; `process` ends it.
+    /// A disconnect requested after the data remains too: with the data gone `process` sends
+    /// the DISC.
     fn reset_data(&mut self, l: &mut Link) {
         self.deliver(l, true);
-        let busy = l.flags & LF_BUSY;
+        let keep = l.flags & (LF_BUSY | LF_DSLE);
         self.res_lnk(l);
-        l.flags |= busy;
+        l.flags |= keep;
         l.send_list.clear();
     }
 
@@ -1383,6 +1391,11 @@ impl Engine {
         let Some(f) = Frame::decode(raw) else { return };
         if self.core.monitoring {
             self.core.event_monitor(f.clone(), false);
+        }
+        // a call with other characters than A-Z and 0-9 (or blanks inside) is no station:
+        // such a frame is only monitored
+        if !(f.src.is_valid() && f.dest.is_valid() && f.via.iter().all(|d| d.call.is_valid())) {
+            return;
         }
         if self.core.digipeat(raw, &f) {
             return;

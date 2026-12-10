@@ -1,10 +1,19 @@
-# The product version from crates/paxon/src/version.rs, for the packaging scripts.
+# The product version from the root Cargo.toml (`version` of `[workspace.package]`,
+# MAJOR.MINOR.BUILD), for the packaging scripts.
 function Get-PaxonVersion([string]$Root) {
-    $text = Get-Content -Raw (Join-Path $Root 'crates\paxon\src\version.rs')
-    if ($text -notmatch 'pub const VERSION: &str = "([0-9]+)\.([0-9]+)";') { throw 'VERSION not found in version.rs' }
-    $major, $minor = $Matches[1], $Matches[2]
-    if ($text -notmatch 'pub const BUILD: u32 = ([0-9]+);') { throw 'BUILD not found in version.rs' }
-    $build = $Matches[1]
+    $section = ''
+    $release = $null
+    foreach ($line in Get-Content (Join-Path $Root 'Cargo.toml')) {
+        if ($line -match '^\s*\[') { $section = $line -replace '\s', ''; continue }
+        if ($section -eq '[workspace.package]' -and $line -match '^\s*version\s*=\s*"([^"]*)"') {
+            $release = $Matches[1]
+            break
+        }
+    }
+    if ($release -notmatch '^([0-9]+)\.([0-9]+)\.([0-9]+)$') {
+        throw "no version MAJOR.MINOR.BUILD in [workspace.package] of Cargo.toml: '$release'"
+    }
+    $major, $minor, $build = $Matches[1], $Matches[2], $Matches[3]
     [pscustomobject]@{
         Major   = $major
         Minor   = $minor

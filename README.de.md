@@ -10,15 +10,16 @@
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
 * **Version:** 4.0.4005 (setzt Paxon 3.8 fort)
-* **Plattformen:** Windows (x64), macOS (Universal), Linux (x64); keine Administratorrechte nötig
+* **Plattformen:** Windows (x64), macOS (Universal), Linux (x64 und arm64); keine
+  Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
 * **Lizenz:** [MIT](LICENSE.md)
 
 Die Benutzeroberfläche gibt es auf Deutsch, Englisch und Französisch.
 
-Releases für Windows (x64: Installer und `.zip`), macOS (Universal-`.dmg`) und Linux (x64:
-`.deb`, `.rpm`, Arch-Paket, AppImage, Flatpak, Snap und `.tar.gz`) stehen auf der
-[Release-Seite](https://github.com/udvlp/Paxon-NT/releases). Unter macOS installiert Homebrew
+Releases für Windows (x64: Installer und `.zip`), macOS (Universal-`.dmg`) und Linux (x64 und
+arm64: `.deb`, `.rpm`, Arch-Paket, AppImage und `.tar.gz`; nur x64: Flatpak und Snap) stehen auf
+der [Release-Seite](https://github.com/udvlp/Paxon-NT/releases). Unter macOS installiert Homebrew
 es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ---
@@ -49,7 +50,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Klartextsignatur ausgehender Texte mit GnuPG (`gpg`); die Passphrase fragt GnuPG in seinem
   eigenen Pinentry-Fenster ab
 * Prüfung eingehender signierter Nachrichten, optionaler Import empfangener Public-Key-Blöcke
-  (standardmäßig aus); Blöcke mit geheimen Schlüsseln werden abgelehnt
+  (standardmäßig aus) in einen eigenen Schlüsselbund von Paxon NT (`Station Keys` neben den
+  Einstellungen), nicht in den persönlichen; Blöcke mit geheimen Schlüsseln werden abgelehnt
 
 **Anbindung von TNC oder Modem**
 
@@ -58,7 +60,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   WA8DED-kompatible TNCs; unter macOS und Linux wird der Port über seinen Namen gewählt
   (USB-Adapter)
 * **AXUDP**: AX.25 über UDP zu einem Knoten oder einer anderen Station, ohne TNC. Paxon NT
-  übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b.
+  übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b. Wie in Paxon
+  werden Datagramme nur von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport),
+  ohne weitere Authentifizierung.
 * **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC).
@@ -86,8 +90,11 @@ dieses Repositorys.
 **Einstellungen** werden in einer Datei `paxon.toml` im Konfigurationsordner des Benutzers
 gespeichert (`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.config/paxon`), nicht
 in der Registry. Beim ersten Start unter Windows übernimmt Paxon NT die Einstellungen einer
-installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`.
-Kommandozeile:
+installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. Was das
+Programm während des Laufs für sich festhält (Fensterpositionen, die Listen der zuletzt
+benutzten Einträge, die über einen Neustart gehaltenen Verbindungen), steht in `state.toml`
+daneben; eine `paxon.toml` einer früheren Version, die diese Werte noch enthält, gibt sie beim
+nächsten Speichern an `state.toml` ab. Kommandozeile:
 
 ```
 paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]
@@ -132,21 +139,27 @@ Systems (Windows, macOS), sonst das metrisch kompatible Tahoma von Wine (LGPL), 
 Linux-Pakete in einem Verzeichnis `fonts` neben dem Programm mitbringen. `PAXON_FONTS` nennt ein
 Schriftverzeichnis, das zuerst durchsucht wird.
 
-Die Produktversion wird in `crates/paxon/src/version.rs` festgelegt.
+Die Produktversion wird nur in der `Cargo.toml` im Wurzelverzeichnis festgelegt (`version` in
+`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4005); `crates/paxon/src/version.rs` und
+die Paketierungsskripte (`packaging/version.sh`, `version.ps1`) lesen sie dort. Eine neue Version
+ändert auch `Cargo.lock` (`cargo metadata` oder jeder Build ohne `--locked` schreibt sie).
 
 ## Bauen
 
 ```
 cargo build
 cargo test
-cargo run -p paxon -- --render settings --page 0 --out out/settings.png --show
-cargo run -p paxon -- --render-all out/all --lang EN
-cargo run -p paxon -- --check reference/100
+cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
+cargo run -p paxon-dev -- --render-all out/all --lang EN
+cargo run -p paxon-dev -- --check reference/100
 ```
 
-`--render` zeichnet ein Formular so, wie es beim Öffnen erscheint (beim Einstellungsdialog mit
-der Seite `--page` ausgefüllt), `--show` öffnet es in einem Fenster. `--check` vergleicht jedes
-Formular mit den Bildern der Delphi-Version in `reference/`. Diese wurden mit FormShot
+Die Entwicklermodi sind das eigene Programm `paxon-dev` (`crates/paxon-dev`), das die Pakete
+nicht mitliefern; `paxon` selbst kennt nur `--config`, `--lang`, `--import-registry`,
+`--import-reg` und `--version`. `--render` zeichnet ein Formular so, wie es beim Öffnen
+erscheint (beim Einstellungsdialog mit der Seite `--page` ausgefüllt), `--show` öffnet es in
+einem Fenster. `--check` vergleicht jedes Formular mit den Bildern der Delphi-Version in
+`reference/`. Diese wurden mit FormShot
 aufgenommen, einem lokalen, nicht veröffentlichten Werkzeug neben den Quellen der Delphi-Version.
 Vor einem Commit: `cargo fmt --all` und `cargo clippy --all-targets -- -D warnings` (die CI
 prüft beides).
@@ -164,23 +177,24 @@ cargo build -p flexnet-helper --target i686-pc-windows-msvc --release
 copy target\i686-pc-windows-msvc\release\paxon-flexnet.exe target\debug\
 ```
 
-Die Umgebungsvariable `PAXON_FLEXNET_HELPER` nennt ein Hilfsprogramm an anderer Stelle. Das
-einfache `cargo build` baut das Hilfsprogramm auch für den Host (64 Bit): Das reicht für die
-Tests (`paxon-flexnet --fake` stellt einen Kernel im Speicher bereit), kann aber die DLL nicht
-laden. Ist `PAXON_FLEXNET_TEST_HELPER` auf das i686-Hilfsprogramm gesetzt, läuft
+In Debug-Builds nennt die Umgebungsvariable `PAXON_FLEXNET_HELPER` ein Hilfsprogramm an anderer
+Stelle (ein Release-Build nimmt immer das neben dem Programm). Das einfache `cargo build` baut
+das Hilfsprogramm auch für den Host (64 Bit): Das reicht für die Tests (`paxon-flexnet --fake`
+stellt einen Kernel im Speicher bereit), kann aber die DLL nicht laden. Ist
+`PAXON_FLEXNET_TEST_HELPER` auf das i686-Hilfsprogramm gesetzt, läuft
 `cargo test -p flexnet-helper` gegen dieses.
 
 ## Pakete bauen
 
 Skripte in `packaging/` (ein Verzeichnis je System), Ausgabe in `out/` (bereitgestellte Dateien
 in `out/stage`). `<version>` und `<release>` sind die Release-Version VERSION.BUILD aus
-`crates/paxon/src/version.rs` (4.0.4005); nur die Windows-Programme tragen die vierteilige
+der `Cargo.toml` im Wurzelverzeichnis (4.0.4005); nur die Windows-Programme tragen die vierteilige
 Dateiversion (4.0.0.4005).
 
 | System | Befehl | Ergebnis |
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) und `Paxon-<version>-windows-x64.zip` |
-| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch-Paket `paxon-<release>-1-x86_64.pkg.tar.zst` und rpm `paxon-<release>-1.x86_64.rpm` |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch-Paket `paxon-<release>-1-<arch>.pkg.tar.zst` und rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` ist die des Rechners, `x86_64` oder `aarch64` (`amd64` oder `arm64` beim .deb) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` mit `makepkg` | baut die Quellen des Release; `packaging/arch/build.sh` probiert es in einem Arch-Container aus |
 | Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` mit `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` aus dem entpackten tar.gz in `out/flatpak` |
 | Snap | `snapcraft` in `packaging/linux` (`snap/snapcraft.yaml`) | `paxon_<release>_amd64.snap` aus dem Baum in `packaging/linux/snap-root` (von release.yml angelegt) |
@@ -236,13 +250,14 @@ Connect (`APPLE_API_KEY_FILE`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
 
 `.github/workflows/ci.yml` prüft jeden Push: `cargo fmt --check` (`rustfmt.toml`),
 `cargo deny check` (`deny.toml`), Clippy mit `-D warnings` und die Tests unter Windows, Linux
-und macOS sowie, dass alle Formulare auf den drei Systemen bitgleich gezeichnet werden.
+(x64 und arm64) und macOS sowie, dass alle Formulare auf allen vier bitgleich gezeichnet werden.
 
 `.github/workflows/release.yml` baut die Pakete mit den obigen Skripten: Windows-Installer und
--Zip, macOS-Universal-dmg, Linux-tar.gz, .deb, .rpm, Arch-Paket, AppImage, Flatpak und Snap.
+-Zip, macOS-Universal-dmg, Linux-tar.gz, .deb, .rpm, Arch-Paket und AppImage für x86_64 und
+aarch64 (jeweils auf einem Runner dieser Architektur), Flatpak und Snap für x86_64.
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(`crates/paxon/src/version.rs`, derzeit `v4.0.4005`) führt die Prüfungen aus, signiert (Certum
+(die Version in `Cargo.toml`, derzeit `v4.0.4005`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
 `packaging/release-notes.md` an. Die Secrets liegen in der Umgebung `release` (siehe die

@@ -1,14 +1,15 @@
 //! Reading a settings file: its syntax, its format ([`crate::migrate`]), then the settings
 //! section by section, so that one value that cannot be read costs that value and not the
-//! file.
+//! file. The file of the run state (`state.toml`, [`crate::store`]) is read the same way and
+//! put into the settings before they are read.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
-use crate::Error;
 use crate::migrate::{self, CURRENT_VERSION};
 use crate::settings::Config;
+use crate::{Error, store};
 
 /// What was read, and what of it could not be.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,10 +60,40 @@ fn current_table(text: &str) -> Result<(Table, u32), Error> {
     Ok((table, version))
 }
 
+/// The table of the settings file `text` with the run state of the state file `state` put in
+/// ([`store::put_state`]), and the newer format of the two. Without `state` the settings
+/// file's own run state stays (a file written before there was a state file). A state file
+/// that is no TOML, or names no format, is an error for the strict reader (`warnings` none);
+/// the tolerant one lists it and keeps the settings file's run state.
+fn tables(
+    text: &str,
+    state: Option<&str>,
+    warnings: Option<&mut Vec<Warning>>,
+) -> Result<(Table, u32), Error> {
+    let (mut table, mut version) = current_table(text)?;
+    if let Some(state) = state {
+        match current_table(state) {
+            Ok((s, v)) => {
+                store::put_state(&mut table, s);
+                version = version.max(v);
+            }
+            Err(e) => {
+                let Some(warnings) = warnings else { return Err(e) };
+                let error = match &e {
+                    Error::Parse(p) => p.message().trim().to_string(),
+                    e => e.to_string(),
+                };
+                warnings.push(Warning { section: store::STATE_FILE_NAME.into(), error });
+            }
+        }
+    }
+    Ok((table, version))
+}
+
 /// All or nothing: any value that cannot be read is an error, and so is a file of a newer
-/// format.
-pub(crate) fn strict(text: &str) -> Result<Config, Error> {
-    let (table, version) = current_table(text)?;
+/// format. `state`: the text of the state file, if there is one.
+pub(crate) fn strict(text: &str, state: Option<&str>) -> Result<Config, Error> {
+    let (table, version) = tables(text, state, None)?;
     if version > CURRENT_VERSION {
         return Err(Error::Newer(version));
     }
@@ -72,11 +103,12 @@ pub(crate) fn strict(text: &str) -> Result<Config, Error> {
     Ok(c)
 }
 
-/// Only a file that is no TOML, or names no format, is an error; see
-/// [`Config::from_toml_tolerant`].
-pub(crate) fn tolerant(text: &str) -> Result<Loaded<Config>, Error> {
-    let (table, version) = current_table(text)?;
-    let mut r = Reader { table, warnings: Vec::new() };
+/// Only a settings file that is no TOML, or names no format, is an error; see
+/// [`Config::from_toml_tolerant`]. `state`: the text of the state file, if there is one.
+pub(crate) fn tolerant(text: &str, state: Option<&str>) -> Result<Loaded<Config>, Error> {
+    let mut warnings = Vec::new();
+    let (table, version) = tables(text, state, Some(&mut warnings))?;
+    let mut r = Reader { table, warnings };
     let mut c = Config::default();
     r.section("general", &mut c.general);
     r.section("display", &mut c.display);

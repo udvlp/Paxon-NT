@@ -370,9 +370,31 @@ impl Entry {
     }
 }
 
-/// Upper case without surrounding blanks, as the storages are named.
+/// Upper case without surrounding blanks, as the storages are named. An SSID as the old program
+/// took it (`-$F`, `-+3`, `--0`, `-03`) is written as Paxon NT takes it (`-15`, `-3`, `-0`).
 pub fn normalize_call(call: &str) -> String {
-    call.trim().to_uppercase()
+    let c = call.trim().to_uppercase();
+    legacy_ssid(&c).unwrap_or(c)
+}
+
+/// `call` with its SSID in decimal without leading zeros, if the old program took it in
+/// another form; None otherwise.
+fn legacy_ssid(call: &str) -> Option<String> {
+    let (base, ssid) = call.split_once('-')?;
+    let (neg, t) = match ssid.as_bytes().first() {
+        Some(b'-') => (true, &ssid[1..]),
+        Some(b'+') => (false, &ssid[1..]),
+        _ => (false, ssid),
+    };
+    let n = match t.strip_prefix('$') {
+        Some(h) if !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            u32::from_str_radix(h, 16).ok()?
+        }
+        None if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) => t.parse().ok()?,
+        _ => return None,
+    };
+    let new = format!("{base}-{n}");
+    (!base.is_empty() && n <= 15 && !(neg && n != 0) && new != call).then_some(new)
 }
 
 /// Callsign without SSID.

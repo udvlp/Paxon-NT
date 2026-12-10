@@ -625,6 +625,20 @@ pub fn to_ansi(s: &str) -> Vec<u8> {
         .collect()
 }
 
+/// A text file as it goes on the air (TR-18): UTF-8 (with a BOM, or valid UTF-8 with
+/// characters beyond ASCII) becomes Windows-1252 without the BOM, characters outside the code
+/// page become `?`; `None` for any other file (ASCII, 8-bit text), which goes as it is.
+pub fn text_file_to_ansi(data: &[u8]) -> Option<Vec<u8>> {
+    const BOM: &[u8] = b"\xEF\xBB\xBF";
+    if let Some(rest) = data.strip_prefix(BOM) {
+        return Some(to_ansi(&String::from_utf8_lossy(rest)));
+    }
+    if data.is_ascii() {
+        return None;
+    }
+    std::str::from_utf8(data).ok().map(to_ansi)
+}
+
 /// Control characters in sent text: `^A`..`^Z` (and `^@`, `^[` ...) become the control
 /// code, `^^` a single `^`, `^$hh` the byte with hex code hh.
 pub fn expand_control_chars(text: &[u8]) -> Vec<u8> {

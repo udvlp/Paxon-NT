@@ -13,9 +13,6 @@ use super::{
 use crate::api::{ConnectError, DisconnectReason, LinkStatus, Settings, monitor};
 use crate::port::{Port, PortInfo};
 
-/// Received frames a connection may have waiting before the link reports busy.
-const RX_LIMIT: i64 = 32;
-
 pub(crate) struct FrameLayer {
     /// None while the worker opens it, and after it has been given to the worker to close.
     pub transport: Option<Box<dyn Port>>,
@@ -211,8 +208,8 @@ impl LinkLayer for FrameLayer {
         self.engine.tick(now.ms);
     }
 
-    fn set_busy(&mut self, link: u32, busy: bool) {
-        self.engine.set_host_room(link, if busy { 0 } else { RX_LIMIT });
+    fn set_room(&mut self, link: u32, room: usize) {
+        self.engine.set_host_room(link, room as i64);
     }
 
     fn send(

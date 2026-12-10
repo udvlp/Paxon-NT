@@ -1,6 +1,6 @@
 # Differences between the forms as drawn and the reference images of this folder's scale,
 # recorded with Microsoft's Tahoma (another Tahoma gives other counts).
-# Compared by: paxon --check <reference dir> [--scale 2] --baseline <this file>
+# Compared by: paxon-dev --check <reference dir> [--scale 2] --baseline <this file>
 # Rewritten with --bless added. No count may rise.
 # name	differing	strong	size_ok
 add_device	653	437	ok
@@ -12,7 +12,7 @@ device_status	542	402	ok
 devices	1957	1339	ok
 display	4146	3027	ok
 extended	8759	7807	ok
-files	656	464	ok
+files	6699	1538	ok
 flexnet_device	1235	945	ok
 general	4405	3023	ok
 hostmode_device	2202	1512	ok
@@ -33,7 +33,7 @@ send_file_templates	1991	1112	ok
 settings	2616	1936	ok
 settings-0	7018	4959	ok
 settings-1	4566	3269	ok
-settings-2	3266	2395	ok
+settings-2	9313	3471	ok
 settings-3	6767	4965	ok
 settings-4	6827	5726	ok
 settings-5	6512	3866	ok

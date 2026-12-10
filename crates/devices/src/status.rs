@@ -48,6 +48,9 @@ pub enum Detail {
     SendingInit,
     /// Hostmode, ready again: the resyncs so far.
     ErrorCount(u32),
+    /// Hostmode: the port has gone (or cannot be opened again, the cause) and is opened again
+    /// shortly.
+    Reopening(Box<Detail>),
     /// FlexNet: a step of the start.
     FlexStart(FlexStart),
     /// FlexNet: the kernel is not there or has failed.
@@ -245,6 +248,7 @@ impl fmt::Display for Detail {
             },
             Detail::SendingInit => f.write_str("in hostmode, sending init"),
             Detail::ErrorCount(n) => write!(f, "{n} errors"),
+            Detail::Reopening(cause) => write!(f, "{cause} - opening the port again"),
             Detail::FlexStart(s) => f.write_str(match s {
                 FlexStart::LoadingDll => "loading the DLL...",
                 FlexStart::KernelInit => "ax_init...",

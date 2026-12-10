@@ -10,20 +10,21 @@ covers runtime requirements, packaging and releases in detail; read it before to
 
 ## Commands
 
-CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows/Linux/macOS:
+CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows, Linux (x64, arm64) and macOS:
 `cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings` and
 `cargo test --workspace --release --locked --features services/audio`. Format and Clippy must be
 clean before a commit.
 
-Rendering and comparing forms (the main visual check):
+Rendering and comparing forms (the main visual check) with the developer tool `paxon-dev`
+(`crates/paxon-dev`, not shipped; also `--selftest-axudp`, `--advances`, `--pixels`, `--zoom`):
 
 ```
-cargo run -p paxon -- --render settings --page 0 --out out/settings.png --show
-cargo run -p paxon -- --render-all out/all --lang EN
-cargo run -p paxon -- --check reference/100 [--diffs out/diffs]
-cargo run -p paxon -- --check reference/200 --scale 2
-cargo run -p paxon -- --check reference/100 --baseline reference/expect-100.tsv [--bless]
-cargo run -p paxon -- --run <form>           # one form interactive
+cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
+cargo run -p paxon-dev -- --render-all out/all --lang EN
+cargo run -p paxon-dev -- --check reference/100 [--diffs out/diffs]
+cargo run -p paxon-dev -- --check reference/200 --scale 2
+cargo run -p paxon-dev -- --check reference/100 --baseline reference/expect-100.tsv [--bless]
+cargo run -p paxon-dev -- --run <form>           # one form interactive
 ```
 
 `<form>` is a module name of `crates/paxon/src/forms`. `reference/100` and `reference/200` are
@@ -33,9 +34,9 @@ here (FormShot is a local tool of the Delphi tree). `reference/expect-100.tsv` a
 fails when a count rises, `--bless` records lower counts. `PAXON_BLESS=1` rewrites the form
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
-(`crates/transfer/tests/action_sequences.txt`). CI also renders all forms on all three
-systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires bit-identical
-images, so rendering must stay deterministic and platform-independent.
+(`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
+on all four systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires
+bit-identical images, so rendering must stay deterministic and platform-independent.
 
 Font-dependent widget tests use the system's Tahoma and are skipped where there is none (Linux
 without `PAXON_FONTS`).
@@ -44,9 +45,12 @@ without `PAXON_FONTS`).
 
 Workspace of crates under `crates/`; dependencies point down this list roughly:
 
-- `paxon` – the binary and a library. `src/main.rs` parses the modes (normal run, `--render`,
-  `--check`, `--selftest-axudp`, ...). `src/app/` is the running program (main window, channels,
-  dialogs, core events). `src/forms/` has one module per window/dialog/settings page; the
+- `paxon` – the binary and a library. `src/main.rs` runs the program (`--config`, `--lang`,
+  `--import-registry`, `--import-reg`, `--version`). `src/app/` is the running program (main
+  window, channels, dialogs, core events).
+- `paxon-dev` – the developer tool (`--render`, `--render-all`, `--check`, `--run`,
+  `--selftest-axudp`, ...) on top of the `paxon` library (`form_set`, `compare`, `resources`);
+  never packaged. `src/forms/` has one module per window/dialog/settings page; the
   library part (`src/lib.rs`) holds everything testable without windows.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
@@ -70,7 +74,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   connection through `Transfer` and the returned `Action`s.
 - `services` – remote commands, sounds (feature `services/audio`), PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
-- `config` – `paxon.toml` settings and import of the Delphi registry settings / `.reg` files.
+- `config` – `paxon.toml` settings, the run state in `state.toml` next to it (`store.rs`:
+  windows, history, `state`, saved connections; one `Config` in memory) and import of the
+  Delphi registry settings / `.reg` files.
 - `i18n` – text catalogs.
 
 ### Forms and texts
@@ -91,10 +97,13 @@ Resources (console font `Paxon.fon`, images, icons) are in `resources/` and embe
 
 ### Version
 
-The product version is set only in `crates/paxon/src/version.rs` (`VERSION`, `BUILD`); keep
-the `pub const NAME: type = value;` form, the packaging scripts parse it with sed. Release tag
-`vVERSION.BUILD`. A version bump also touches `packaging/arch/PKGBUILD`/`.SRCINFO` and the
-newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`; the release workflow
+The product version is set only in the root `Cargo.toml`: `version = "4.0.4005"` in
+`[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon/src/version.rs`
+derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
+`packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
+in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Cargo.lock` (run
+`cargo metadata` once; CI builds with `--locked`) and touches `packaging/arch/PKGBUILD`/
+`.SRCINFO` and the newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`; the release workflow
 checks only the metainfo, not `PKGBUILD`/`.SRCINFO`. `README.md` and `README.de.md` name the
 version too (`crates/paxon/tests/version.rs` checks both).
 

@@ -7,6 +7,7 @@ use widgets::{Control, Fonts};
 pub mod add_device;
 pub mod axudp_device;
 pub mod callsign;
+pub mod color_dialog;
 pub mod command;
 pub mod connect;
 pub mod device_status;
@@ -74,6 +75,7 @@ pub const ALL: &[(&str, Build)] = &[
     (add_device::id::FORM, add_device::build),
     (axudp_device::id::FORM, axudp_device::build),
     (callsign::id::FORM, callsign::build),
+    (color_dialog::id::FORM, color_dialog::build),
     (command::id::FORM, command::build),
     (connect::id::FORM, connect::build),
     (devices::id::FORM, devices::build),

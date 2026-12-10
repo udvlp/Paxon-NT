@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ax25::{Frame, FrameKind, Params};
+use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
 use paxcore::testing::TestNet;
 use paxcore::{
@@ -1052,7 +1052,6 @@ fn commands_for_missing_channels_and_ports() {
             Command::SendTextBlock { channel, text: text() },
             Command::SendCommand { channel, text: text() },
             Command::SendBytes { channel, data: vec![1, 2, 3] },
-            Command::SetBusy { channel, busy: true },
             Command::SetSendDos { channel, on: true },
             Command::SetShowDos { channel, on: true },
             Command::Reserve { channel: 99, reserved: true },
@@ -1252,4 +1251,46 @@ fn ssid_choice_until_no_ssid() {
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::NoSsid));
     // a call that is none
     assert_eq!(a.connect("DG1FAZ-16", "DB0TST"), Err(ConnectError::Unknown));
+}
+
+/// Receive flow control as in Paxon: while the UI does not take the received data (32 blocks
+/// waiting), the link reports busy (RNR) and takes no more; once taken, it goes on (RR).
+#[test]
+fn link_busy_while_the_ui_takes_nothing() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (tx, tap) = mpsc::channel();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa.with_tap(tx));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    b.cmd(Command::SetLocalEcho { channel: 1, on: false });
+    a.pump();
+    tapped(&tap);
+    // 200 frames of data; A's UI stands still meanwhile
+    let line = format!("{}\n", "x".repeat(MAX_INFO - 1));
+    let text = line.repeat(200);
+    b.cmd(Command::SendText { channel: 1, text: text.clone() });
+    net.advance(Duration::from_secs(30));
+    let sent = tapped(&tap);
+    assert!(sent.iter().any(|f| f.kind == FrameKind::RNR), "A reports busy");
+    let held = a.core.take_events();
+    let received = |events: &[Event]| -> usize {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Output { channel: 1, kind: OutputKind::Received, .. }))
+            .count()
+    };
+    let n = received(&held);
+    assert!((32..=40).contains(&n), "A has taken about 32 frames only: {n}");
+    a.log.extend(held);
+    // the UI takes the data again: the link goes on and all arrives
+    a.wait_text(1, OutputKind::Received, &text);
+    let sent = tapped(&tap);
+    let last_rnr = sent.iter().rposition(|f| f.kind == FrameKind::RNR);
+    let last_rr = sent.iter().rposition(|f| f.kind == FrameKind::RR);
+    assert!(
+        last_rr > last_rnr,
+        "A ends with RR: {:?}",
+        sent.iter().map(|f| f.kind).collect::<Vec<_>>()
+    );
 }

@@ -1,0 +1,300 @@
+# Paxon settings
+
+version = 1
+
+[general]
+language = "EN"
+incoming_connects = "busy"
+local_echo = false
+console_rows = 2000
+channels = 10
+timestamp = true
+splash_screen = false
+
+[display]
+font_percent = 125
+custom_colors = [
+    "#FFFFFF",
+    "#000000",
+    "#00007F",
+]
+toolbar_text = "bottom"
+
+[display.colors]
+output_background = "#302010"
+output_status = "#000000"
+output_received = "#00007F"
+output_sent = "#9F0000"
+output_local = "#006C7F"
+input_background = "#FFFFFF"
+input_new = "#000000"
+input_sent = "#C00000"
+monitor_background = "#FFFFFF"
+monitor_header_received = "#00007F"
+monitor_header_sent = "#9F0000"
+monitor_data = "#007F00"
+monitor_local = "#FFFFFF"
+
+[monitor]
+status = true
+information = true
+information_content = true
+information_binary = false
+unproto = true
+local = true
+port = false
+ui_destination = "CQ"
+ui_port = "1"
+ui_my_call = "DL1ABC-1"
+
+[files]
+receive = 'D:\Packet\Empfang'
+remote = 'D:\Packet\Remote'
+
+[extended]
+high_color = false
+
+[extended.pgp]
+collect_public_keys = true
+detailed_output = false
+comment = 'Paxon "PGP"'
+key = "0123ABCD"
+
+[extended.sid]
+send = false
+hide_sent = true
+hide_received = false
+
+[[my_calls]]
+call = "DL1ABC"
+ssids = [
+    0,
+    1,
+    15,
+]
+
+[[my_calls]]
+call = "DB0XYZ"
+ssids = [0]
+
+[texts]
+greeting = """
+
+Hallo %n...
+"""
+end = """
+<Paxon>: Tschüss...
+"""
+info = """
+Info-Text
+Zeile 2
+"""
+news = ""
+text_1 = ""
+text_2 = ""
+text_3 = ""
+text_4 = ""
+text_5 = ""
+text_6 = ""
+text_7 = ""
+text_8 = ""
+text_9 = ""
+text_0 = ""
+
+[remote_commands]
+binmode = true
+cd = false
+cstatus = false
+delete = false
+dir = true
+disconnect = true
+echo = true
+help = true
+info = true
+name = true
+news = true
+quit = true
+read = false
+ring = true
+rtt = true
+sid = true
+sys = false
+version = true
+
+[sounds.channel_switch]
+signal = "wave"
+wav_file = "Paxon Channel Switch.wav"
+announcement = "undefined"
+
+[sounds.connected_in]
+signal = "wave"
+wav_file = "Paxon Connected (incoming).wav"
+announcement = "undefined"
+
+[sounds.connected_out]
+signal = "wave"
+wav_file = "Paxon Connected (outgoing).wav"
+announcement = "undefined"
+
+[sounds.disconnected]
+signal = "wave"
+wav_file = "Paxon Disconnected.wav"
+announcement = "undefined"
+
+[sounds.link_failure]
+signal = "wave"
+wav_file = "Paxon Disconnected.wav"
+announcement = "undefined"
+
+[sounds.pgp_valid]
+signal = "wave"
+wav_file = "Paxon PGP Signature Valid.wav"
+announcement = "undefined"
+
+[sounds.rx_active]
+signal = "wave"
+wav_file = "Paxon Line Received (active).wav"
+announcement = "undefined"
+
+[sounds.rx_inactive]
+signal = "wave"
+wav_file = "Paxon Line Received (inactive).wav"
+announcement = "undefined"
+
+[sounds.transfer_success]
+signal = "wave"
+wav_file = "Paxon File Transfer Complete.wav"
+announcement = "undefined"
+
+[[devices]]
+type = "kiss"
+port = "COM3"
+baudrate = 19200
+rts_cts = true
+tx_delay = 255
+persistence = 64
+slot_time = 5
+tx_tail = 2
+full_duplex = false
+kiss_port = 1
+send_params = false
+parameters = """
+O 4
+F 500"""
+
+[[devices.saved_connections]]
+handle = 5
+path = "DB0ABC"
+real_path = "DB0ABC via DB0XYZ"
+my_call = "DL1ABC"
+outgoing = true
+history = [
+    "DB0XYZ",
+    "DB0ABC 1",
+]
+channel = 2
+station_type = "box"
+binary_protocol = "autobin"
+local_echo = false
+link_state = [
+    "1",
+    "2",
+    "3",
+]
+
+[[devices]]
+type = "axudp"
+host = "db0abc.example.org"
+remote_port = 10109
+local_port = 10093
+keepalive = 3600
+parameters = """
+O 7
+F 300
+N 10
+@T2 10
+@T3 18000
+@I 60
+R 0
+Y 10
+@U 0"""
+
+[[devices]]
+type = "flexnet"
+
+[[devices]]
+type = "hostmode_serial"
+port = "COM4"
+baudrate = 9600
+init = [
+    "M ISUC",
+    "Y 4",
+    "Ä",
+]
+deinit = ["JHOST0"]
+
+[windows.main]
+x = -256
+y = 16
+width = 1024
+height = 768
+state = "maximized"
+input_height = 80
+monitor_height = 64
+
+[windows.device_status]
+x = 100
+y = 200
+
+[history]
+own_callsigns = [
+    "DL1ABC",
+    "DL1ABC-1",
+]
+send_text_before = """
+s test@dl\r
+"""
+send_text_after = ""
+
+[[history.stations]]
+call = "DB0ABC"
+port = "1"
+
+[[history.stations]]
+call = "DB0XYZ v DB0ABC"
+port = "2"
+
+[[history.stations]]
+call = "DB0QRS"
+port = ""
+
+[[history.ui_destinations]]
+call = "CQ"
+port = "1"
+
+[templates.send_text_before]
+version = "1"
+items = [
+    """
+s rubrik@dl #10 Titel\r
+""",
+    """
+s rubrik@dl #10 %n (%p/%q)\r
+""",
+]
+
+[templates.send_text_after]
+version = "1"
+items = [
+    """
+***end\r
+""",
+    """
+NNNN\r
+""",
+]
+
+[state]
+dirty = true
+force_database_check = true
+last_version = "4.0.4003"

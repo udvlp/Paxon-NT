@@ -33,7 +33,7 @@ pub use flexnet_api::{
 mod proxy;
 pub use flexnet_api::proto;
 pub use flexnet_api::proto::PROTOCOL_VERSION;
-pub use proxy::{HELPER_ENV, HelperError, ProxyFrame, ProxyKernel, helper_path};
+pub use proxy::{HELPER_ENV, HELPER_ENV_READ, HelperError, ProxyFrame, ProxyKernel, helper_path};
 
 pub const DEVICE_NAME: &str = "PC/FlexNet";
 

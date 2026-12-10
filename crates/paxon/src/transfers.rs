@@ -328,12 +328,13 @@ impl TransferProtocol {
                     io.display(&paxcore::text::decode_for_console(&b, false), OutputKind::Received)
                 }
                 Action::Prompt(n) => io.prompt(&prompt_text(&n)),
-                // (the text goes out as it is worded, in UTF-8 as ever)
+                // in code page 1252, as all text Paxon sends (it went out as UTF-8 before)
                 Action::SendNotice { notice, new_line } => {
                     let cr = if new_line { "\r" } else { "" };
                     let text = format!("{cr}{}{}\r", transfer::REMOTE_PROMPT, notice_text(&notice));
-                    io.send(text.as_bytes());
-                    io.echo(&paxcore::text::decode_for_console(text.as_bytes(), false));
+                    let b = paxcore::text::encode(&text, false);
+                    io.send(&b);
+                    io.echo(&paxcore::text::decode_for_console(&b, false));
                 }
                 // a receive-only transfer (GoText) shows no progress in the status bar
                 Action::Progress { .. } | Action::Baudrate(_) if !shows_progress => {}
@@ -774,7 +775,7 @@ mod tests {
         );
         assert_eq!(notice_text(&Notice::DidaditReceiveOk), "Didadit-Empfang ok.");
 
-        // to a terminal: "<Paxon>: " and the text, as the UTF-8 bytes they were
+        // to a terminal: "<Paxon>: " and the text, in code page 1252 (no longer UTF-8)
         let dir = tempfile::tempdir().unwrap();
         let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let shared = shared(dir.path(), "transfer_error", &played);
@@ -790,11 +791,12 @@ mod tests {
             ..Output::default()
         };
         assert_eq!(t.apply(out, &mut io), Flow::Continue);
+        // shown as sent
+        assert!(io.shown().contains("ohne CRC-Prüfung"), "{:?}", io.shown());
         let sent: Vec<u8> = q.iter().flatten().copied().collect();
         assert_eq!(
             sent,
-            "<Paxon>: Autobin-Empfang ok. (ohne CRC-Prüfung.)\r\r<Paxon>: Didadit-Senden abgebrochen.\r"
-                .as_bytes()
+            b"<Paxon>: Autobin-Empfang ok. (ohne CRC-Pr\xFCfung.)\r\r<Paxon>: Didadit-Senden abgebrochen.\r"
         );
     }
 

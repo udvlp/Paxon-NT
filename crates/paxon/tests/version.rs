@@ -1,6 +1,6 @@
-//! The copies of the product version outside `crates/paxon/src/version.rs` and the patterns
-//! by which the packaging scripts read it: a version bump that misses one of them fails here,
-//! with every push, and not only in the release workflow after the tag.
+//! The copies of the product version outside the root `Cargo.toml` (where it is set) and the
+//! patterns by which the packaging scripts read it: a version bump that misses one of them
+//! fails here, with every push, and not only in the release workflow after the tag.
 
 use paxon::version::{BUILD, VERSION, release};
 use std::path::{Path, PathBuf};
@@ -69,39 +69,86 @@ fn the_helpers_tell_versions_from_other_numbers() {
     assert!(!has_build("4.0.0") && !has_build("0.9") && !has_build("127.0.0.1"));
 }
 
-/// The line `pub const <name>: <type> = <value>;` of version.rs, which must be there exactly
-/// once and with nothing behind it: `sed -n 's/^…;/\1/p'` prints every line that matches,
-/// with what follows the match.
-fn constant<'a>(source: &'a str, prefix: &str) -> &'a str {
-    let lines: Vec<&str> = source.lines().filter(|l| l.starts_with(prefix)).collect();
-    assert_eq!(lines.len(), 1, "`{prefix}` must begin exactly one line of version.rs");
-    // version.ps1 searches the whole text and takes the first match
-    assert_eq!(source.matches(prefix).count(), 1, "`{prefix}` is in version.rs more than once");
-    lines[0][prefix.len()..].strip_suffix(';').unwrap_or_else(|| {
-        panic!("the line of `{prefix}` must end with the `;` of the constant: {}", lines[0])
-    })
+/// The `version` of `[workspace.package]` in the root Cargo.toml, found the way
+/// packaging/version.sh and version.ps1 find it: the first `version = "…"` line of that
+/// section.
+fn workspace_version(manifest: &str) -> Option<String> {
+    let mut section = String::new();
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            section = line.chars().filter(|c| !c.is_whitespace()).collect();
+        } else if section == "[workspace.package]"
+            && let Some(value) = line.strip_prefix("version")
+            && let Some(value) = value.trim_start().strip_prefix('=')
+        {
+            let value = value.trim_start().strip_prefix('"')?;
+            return value.split_once('"').map(|(v, _)| v.to_string());
+        }
+    }
+    None
 }
 
 #[test]
-fn the_packaging_scripts_find_the_version() {
-    // the patterns as the scripts have them; a script that changes them changes this test
-    let sh = read("packaging/version.sh");
-    assert!(sh.contains(r#"sed -n 's/^pub const VERSION: &str = "\([0-9.]*\)";/\1/p'"#));
-    assert!(sh.contains(r"sed -n 's/^pub const BUILD: u32 = \([0-9]*\);/\1/p'"));
-    let ps = read("packaging/version.ps1");
-    assert!(ps.contains(r#"'pub const VERSION: &str = "([0-9]+)\.([0-9]+)";'"#));
-    assert!(ps.contains("'pub const BUILD: u32 = ([0-9]+);'"));
-
-    let source = read("crates/paxon/src/version.rs");
-    // VERSION: "major.minor" in quotes, digits only (version.ps1 wants exactly two parts)
-    let value = constant(&source, "pub const VERSION: &str = ");
-    let inner = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).expect("a string");
-    let parts: Vec<&str> = inner.split('.').collect();
-    assert_eq!(parts.len(), 2, "VERSION is major.minor: {inner}");
+fn the_version_is_set_in_cargo_toml() {
+    let manifest = read("Cargo.toml");
+    let version = workspace_version(&manifest).expect("version in [workspace.package]");
+    assert_eq!(version, release());
+    // MAJOR.MINOR.BUILD, digits only, as the scripts take it apart
+    let parts: Vec<&str> = version.split('.').collect();
+    assert_eq!(parts.len(), 3, "MAJOR.MINOR.BUILD: {version}");
     assert!(parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())));
-    assert_eq!(inner, VERSION);
-    // BUILD: digits only
-    let value = constant(&source, "pub const BUILD: u32 = ");
-    assert!(!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()), "BUILD: {value}");
-    assert_eq!(value, BUILD.to_string());
+    assert_eq!(format!("{}.{}", parts[0], parts[1]), VERSION);
+    assert_eq!(parts[2], BUILD.to_string());
+    // the program's package takes it from there
+    let package = read("crates/paxon/Cargo.toml");
+    assert!(package.lines().any(|l| l.trim() == "version.workspace = true"));
+}
+
+#[test]
+fn the_helper_finds_the_version_of_the_section() {
+    let manifest = "[package]\nversion = \"1.2.3\"\n[workspace.package]\n# x\nversion = \"4.0.4005\" # y\nversion = \"9.9.9\"\n[ workspace.package.x ]\nversion = \"0\"";
+    assert_eq!(workspace_version(manifest).as_deref(), Some("4.0.4005"));
+    assert_eq!(workspace_version("[workspace]\nversion = \"1.0.0\""), None);
+}
+
+#[test]
+fn the_packaging_scripts_read_cargo_toml() {
+    // the scripts as they are; one that changes its way of reading changes this test
+    let sh = read("packaging/version.sh");
+    assert!(sh.contains(r#"_cargo_toml="$(dirname "${BASH_SOURCE[0]}")/../Cargo.toml""#));
+    assert!(sh.contains(r#"section == "[workspace.package]""#));
+    assert!(sh.contains(r"^([0-9]+\.[0-9]+)\.([0-9]+)$"));
+    let ps = read("packaging/version.ps1");
+    assert!(ps.contains("$section -eq '[workspace.package]'"));
+    assert!(ps.contains(r#"'^\s*version\s*=\s*"([^"]*)"'"#));
+    // nothing reads version.rs for the version any more
+    for file in [
+        "packaging/version.sh",
+        "packaging/version.ps1",
+        ".github/workflows/release.yml",
+        "packaging/macos/build.sh",
+        "packaging/arch/build.sh",
+    ] {
+        assert!(!read(file).contains("version.rs"), "{file} still names version.rs");
+    }
+}
+
+/// packaging/version.sh itself, where there is a bash (CI on Linux and macOS).
+#[cfg(unix)]
+#[test]
+fn version_sh_gives_this_version() {
+    let script = root().join("packaging/version.sh");
+    let out = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(r#". "$1" && echo "$PAXON_RELEASE $PAXON_FULL $PAXON_DISPLAY""#)
+        .arg("bash")
+        .arg(&script)
+        .output();
+    let Ok(out) = out else { return eprintln!("no bash: skipped") };
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("{} {VERSION}.0.{BUILD} {VERSION} (Build {BUILD})", release())
+    );
 }

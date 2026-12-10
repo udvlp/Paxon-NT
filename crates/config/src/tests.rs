@@ -582,11 +582,13 @@ fn save_and_load() {
     c.general.channels = 13;
     c.save(&path).unwrap();
     assert_eq!(Config::load(&path).unwrap(), c);
-    let names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+    let mut names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
         .unwrap()
         .map(|e| e.unwrap().file_name())
         .collect();
-    assert_eq!(names, vec![std::ffi::OsString::from(FILE_NAME)]);
+    names.sort();
+    // the settings and the run state, no temporary file
+    assert_eq!(names, [FILE_NAME, STATE_FILE_NAME].map(std::ffi::OsString::from));
     assert_eq!(Config::load(&dir.join("missing.toml")).unwrap(), Config::default());
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -1065,4 +1067,38 @@ fn comma_text_parser_survives_arbitrary_text() {
         // every item is made of the text's characters
         assert!(items.iter().all(|i| i.chars().all(|c| text.contains(c))), "{text:?}");
     }
+}
+
+#[test]
+fn legacy_ssids_normalized_on_load() {
+    let text = r#"
+[monitor]
+ui_my_call = "DG1FAZ-$F"
+
+[history]
+own_callsigns = ["DG1FAZ-+3", "DG1FAZ-2"]
+stations = [{ call = "DB0ABC--0 DB0XY-03", port = "" }]
+ui_destinations = [{ call = "CQ-16", port = "" }]
+"#;
+    let c = Config::from_toml(text).unwrap();
+    assert_eq!(c.monitor.ui_my_call, "DG1FAZ-15");
+    assert_eq!(c.history.own_callsigns, ["DG1FAZ-3", "DG1FAZ-2"]);
+    assert_eq!(c.history.stations[0].call, "DB0ABC-0 DB0XY-3");
+    assert_eq!(c.history.ui_destinations[0].call, "CQ-16", "invalid before: unchanged");
+    let t = Config::from_toml_tolerant(text).unwrap();
+    assert_eq!(t.value, c);
+}
+
+/// TR-3c: files without the setting receive automatically as before; the choice is kept.
+#[test]
+fn auto_receive_defaults_to_always() {
+    let c = Config::from_toml("[files]\nreceive = \"x\"\n").unwrap();
+    assert_eq!(c.files.auto_receive, AutoReceive::Always);
+    for a in [AutoReceive::Always, AutoReceive::NotBoxOrDigi, AutoReceive::Never] {
+        let mut c = Config::default();
+        c.files.auto_receive = a;
+        assert_eq!(Config::from_toml(&c.to_toml().unwrap()).unwrap().files.auto_receive, a);
+    }
+    let c = Config::from_toml("[files]\nauto_receive = \"not_box_or_digi\"\n").unwrap();
+    assert_eq!(c.files.auto_receive, AutoReceive::NotBoxOrDigi);
 }

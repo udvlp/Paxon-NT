@@ -25,6 +25,8 @@ pub const DEFAULT_BLOCKSIZE: usize = 1750;
 /// The block sizes a station may ask for.
 pub(super) const MIN_BLOCKSIZE: usize = 256;
 pub(super) const MAX_BLOCKSIZE: usize = 16384;
+/// How many blocks beyond the highest byte received a DATA block may reach (TR-2 (b)).
+pub(super) const RECEIVE_WINDOW: usize = 64;
 
 /// Header line that starts a Didadit transfer.
 pub const HEADER: &[u8] = b"#DIDADIT#";

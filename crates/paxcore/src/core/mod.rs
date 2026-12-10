@@ -28,17 +28,17 @@ mod persist;
 mod ports;
 mod thread;
 
-pub use thread::{CoreHandle, Waker};
+pub use thread::{CoreHandle, Events, Waker};
 
-use std::collections::{BTreeMap, VecDeque};
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use devices::hostmode::{LinkDevice, LinkEvent};
 
-use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, SavedLink, Settings};
+use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings};
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
 use crate::connection::{Connection, Ctx, DiscLevel};
@@ -54,9 +54,54 @@ const MAX_WAIT: Duration = Duration::from_secs(1);
 /// How often a connection that waits to disconnect looks at its queues.
 const DISC_CHECK: Duration = Duration::from_millis(500);
 
+/// Blocks of received data a channel may have waiting for the UI before its link reports
+/// busy (Paxon's `RxLimit`): the receive flow control.
+pub(crate) const RX_LIMIT: usize = 32;
+
+/// Received data handed to the UI and not yet taken, per channel: [`Core::drain_events`] counts
+/// what goes out, the driver what the UI takes ([`Backlog::taken`]). A frame port gives a link
+/// as much room as its channel has left below [`RX_LIMIT`]; without room it goes into own busy
+/// (RNR) until the UI has taken the data. Shared by the core and the UI's handle.
+#[derive(Default)]
+pub(crate) struct Backlog(Mutex<HashMap<usize, usize>>);
+
+impl Backlog {
+    fn received(e: &Event) -> Option<usize> {
+        match e {
+            Event::Output { channel, kind: OutputKind::Received, .. } => Some(*channel),
+            _ => None,
+        }
+    }
+
+    fn count(&self, events: &[Event], add: bool) -> bool {
+        let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut was_full = false;
+        for ch in events.iter().filter_map(Backlog::received) {
+            let n = m.entry(ch).or_default();
+            was_full |= *n >= RX_LIMIT;
+            *n = if add { *n + 1 } else { n.saturating_sub(1) };
+        }
+        m.retain(|_, n| *n > 0);
+        was_full
+    }
+
+    /// The UI has taken `events`. True if a channel had no room before: its link wants a round
+    /// to go on.
+    pub(crate) fn taken(&self, events: &[Event]) -> bool {
+        self.count(events, false)
+    }
+
+    /// Blocks of channel `channel` waiting for the UI.
+    fn waiting(&self, channel: usize) -> usize {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&channel).copied().unwrap_or(0)
+    }
+}
+
 /// What reaches the core.
 pub(crate) enum Input {
     Command(Command),
+    /// The UI has taken received data a link waited for ([`Backlog::taken`]).
+    Wake,
     Frame {
         port: u32,
         generation: u64,
@@ -191,6 +236,7 @@ pub(crate) struct Core {
     worker: Worker,
     /// Commands waiting for a frame port that is opened, and all that came after them.
     held: VecDeque<Command>,
+    backlog: Arc<Backlog>,
 }
 
 impl Core {
@@ -219,7 +265,13 @@ impl Core {
             quit: false,
             worker,
             held: VecDeque::new(),
+            backlog: Arc::default(),
         }
+    }
+
+    /// The count of received data waiting for the UI; the driver tells it what the UI takes.
+    pub fn backlog(&self) -> Arc<Backlog> {
+        self.backlog.clone()
     }
 
     /// Takes one input at the time `now`. The ports do not run yet: [`Core::poll`] follows.
@@ -261,7 +313,9 @@ impl Core {
     }
 
     /// The events for the UI since the last call, oldest first.
+    /// The received data among them counts as waiting for the UI ([`Backlog`]).
     pub fn drain_events(&mut self) -> impl Iterator<Item = Event> + '_ {
+        self.backlog.count(&self.events, true);
         self.events.drain(..)
     }
 
@@ -386,6 +440,8 @@ impl Core {
         }
         match i {
             Input::Command(c) => self.command(c),
+            // the rounds that follow give the links their room
+            Input::Wake => {}
             Input::PortOpened { port, generation, transport, result } => {
                 self.port_opened(port, generation, transport, result)
             }

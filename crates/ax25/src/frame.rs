@@ -30,20 +30,23 @@ pub struct Callsign {
 }
 
 impl Callsign {
-    /// Parses "DG1FAZ-3" (case and surrounding blanks ignored). None if invalid.
+    /// Parses "DG1FAZ-3" (case and surrounding blanks ignored). The SSID is written `-0` ..
+    /// `-15` in decimal without leading zeros. None if invalid.
     pub fn parse(s: &str) -> Option<Callsign> {
         let t = s.trim().to_ascii_uppercase();
         let (call, ssid) = match t.find('-') {
-            Some(n) => (&t[..n], parse_int(&t[n + 1..])?),
+            Some(n) => (&t[..n], parse_ssid(&t[n + 1..])?),
             None => (&t[..], 0),
         };
-        if !(0..=15).contains(&ssid) || call.is_empty() || call.len() > 6 {
-            return None;
-        }
-        if !call.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
-            return None;
-        }
-        Some(Callsign { call: call.to_string(), ssid: ssid as u8 })
+        let c = Callsign { call: call.to_string(), ssid };
+        c.is_valid().then_some(c)
+    }
+
+    /// Whether the call has 1 to 6 letters `A`-`Z` and digits. [`Frame::decode`] takes the
+    /// address fields as they come; the engine ignores frames with an invalid call.
+    pub fn is_valid(&self) -> bool {
+        (1..=6).contains(&self.call.len())
+            && self.call.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
     }
 
     /// The call without SSID.
@@ -56,14 +59,40 @@ impl Callsign {
     }
 }
 
+/// An SSID as [`Callsign::parse`] takes it: "0" to "15".
+fn parse_ssid(s: &str) -> Option<u8> {
+    let ok = matches!(s.len(), 1 | 2)
+        && s.bytes().all(|b| b.is_ascii_digit())
+        && !(s.len() == 2 && s.starts_with('0'));
+    s.parse().ok().filter(|&n| ok && n <= 15)
+}
+
+/// A callsign written with an SSID the old program took (Delphi `Val`: `-$F`, `-+3`, `--0`,
+/// `-03`) in the form [`Callsign::parse`] takes (`-15`, `-3`, `-0`). Every other text, valid or
+/// not, stays as it is. For settings and databases written by the old program.
+pub fn normalize_legacy_ssid(s: &str) -> String {
+    let Some((call, ssid)) = s.split_once('-') else { return s.to_string() };
+    if call.is_empty() || parse_ssid(ssid).is_some() {
+        return s.to_string();
+    }
+    match parse_int(ssid) {
+        Some(n @ 0..=15) => format!("{call}-{n}"),
+        _ => s.to_string(),
+    }
+}
+
 impl fmt::Display for Callsign {
-    /// "DG1FAZ-3"; without "-0".
+    /// "DG1FAZ-3"; without "-0". Characters outside `!` .. `~` (of an invalid call received)
+    /// are shown as `?`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.ssid != 0 {
-            write!(f, "{}-{}", self.call, self.ssid)
+        if self.is_valid() {
+            f.write_str(&self.call)?;
         } else {
-            f.write_str(&self.call)
+            let safe: String =
+                self.call.chars().map(|c| if ('!'..='~').contains(&c) { c } else { '?' }).collect();
+            f.write_str(&safe)?;
         }
+        if self.ssid != 0 { write!(f, "-{}", self.ssid) } else { Ok(()) }
     }
 }
 
@@ -341,6 +370,43 @@ mod tests {
         assert!(Callsign::parse("D/B").is_none());
         assert!(Callsign::parse("").is_none());
         assert!(Callsign::parse("DB0-").is_none());
+        assert_eq!(Callsign::parse("DB0ABC-15").unwrap().ssid(), 15);
+        for odd in ["DB0ABC-$F", "DB0ABC-+3", "DB0ABC--0", "DB0ABC-03", "DB0ABC- 3", "DB0ABC-3 4"] {
+            assert!(Callsign::parse(odd).is_none(), "{odd}");
+        }
+    }
+
+    #[test]
+    fn legacy_ssids_normalized() {
+        for (old, new) in [
+            ("DB0ABC-$F", "DB0ABC-15"),
+            ("db0abc-$a", "db0abc-10"),
+            ("DB0ABC-+3", "DB0ABC-3"),
+            ("DB0ABC--0", "DB0ABC-0"),
+            ("DB0ABC-03", "DB0ABC-3"),
+            // unchanged: canonical, without SSID, or not valid before either
+            ("DB0ABC-3", "DB0ABC-3"),
+            ("DB0ABC", "DB0ABC"),
+            ("DB0ABC-16", "DB0ABC-16"),
+            ("DB0ABC-$10", "DB0ABC-$10"),
+            ("DB0ABC-", "DB0ABC-"),
+            ("-3", "-3"),
+        ] {
+            assert_eq!(normalize_legacy_ssid(old), new, "{old}");
+        }
+    }
+
+    #[test]
+    fn decode_keeps_odd_calls_and_display_masks_them() {
+        let mut f = Frame { kind: FrameKind::UI, ctl: CTL_UI, ..Frame::default() };
+        f.dest = Callsign::parse("A").unwrap();
+        f.src = Callsign::parse("B").unwrap();
+        let mut s = f.encode();
+        s[7..13].copy_from_slice(&[b'a' << 1, b'\n' << 1, b' ' << 1, b'B' << 1, 0x40, 0x40]);
+        let d = Frame::decode(&s).unwrap();
+        assert_eq!(d.src.call(), "a\n B");
+        assert!(!d.src.is_valid() && d.dest.is_valid());
+        assert_eq!(d.src.to_string(), "a??B");
     }
 
     #[test]

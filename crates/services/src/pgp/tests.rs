@@ -308,29 +308,22 @@ fn collector() {
     assert_eq!(c.receive(b"-----END PGP SIGNATURE-----\r"), None);
 }
 
-/// Key ring in a temporary folder with a key without passphrase; `None` without gpg.
-fn test_gpg() -> Option<(Gpg, PathBuf)> {
+/// Key ring in a temporary folder (named after `tag`) with a key of `uid` without passphrase;
+/// `None` without gpg.
+fn test_gpg(tag: &str, uid: &str) -> Option<(Gpg, PathBuf)> {
     let Ok(mut gpg) = Gpg::new() else {
         eprintln!("gpg not installed: test skipped");
         return None;
     };
-    let home = std::env::temp_dir().join(format!("paxon-gpg-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("paxon-gpg-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).ok()?;
     gpg.home = Some(home.clone());
-    let gen_args: Vec<OsString> = [
-        "--batch",
-        "--passphrase",
-        "",
-        "--quick-gen-key",
-        "Paxon Test <test@example.org>",
-        "ed25519",
-        "sign",
-        "never",
-    ]
-    .iter()
-    .map(OsString::from)
-    .collect();
+    let gen_args: Vec<OsString> =
+        ["--batch", "--passphrase", "", "--quick-gen-key", uid, "ed25519", "sign", "never"]
+            .iter()
+            .map(OsString::from)
+            .collect();
     match gpg.run(&gen_args, false) {
         Ok(o) if o.code == 0 => Some((gpg, home)),
         r => {
@@ -348,7 +341,7 @@ fn kill_agent(gpg: &Gpg, home: &Path) {
 
 #[test]
 fn gpg_round_trip() {
-    let Some((gpg, home)) = test_gpg() else {
+    let Some((gpg, home)) = test_gpg("trip", "Paxon Test <test@example.org>") else {
         return;
     };
     assert!(gpg.version().starts_with("GnuPG 2"));
@@ -409,6 +402,47 @@ fn gpg_round_trip() {
             "Der Block enthält einen geheimen Schlüssel und wurde nicht übernommen.".into()
         ))
     );
+    kill_agent(&gpg, &home);
+}
+
+/// TR-7: a public key received from another station goes into Paxon's key ring of the keys
+/// of other stations, not into the user's; a message signed with it is checked with it.
+#[test]
+fn station_keys_go_into_their_own_key_ring() {
+    let Some((gpg, home)) = test_gpg("own", "Own Station <own@example.org>") else {
+        return;
+    };
+    let Some((other, other_home)) = test_gpg("other", "Other Station <other@example.org>") else {
+        kill_agent(&gpg, &home);
+        return;
+    };
+    let stations = home.with_file_name(format!("paxon-gpg-stations-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&stations);
+    let gpg = gpg.with_stations_home(&stations);
+    let key = &other.secret_keys().unwrap()[0].fingerprint;
+    let signed = other.sign(key, "", b"Hallo\r").unwrap();
+    let export: Vec<OsString> = ["--armor", "--export"].iter().map(OsString::from).collect();
+    let block = other.run(&export, false).unwrap().stdout;
+
+    // unknown before
+    let r = gpg.check_signature(&signed, false).unwrap();
+    assert!(!r.info.checked, "{}", r.text);
+    let collected = Collected::Block(PgpBlock::PublicKeys(block.into_bytes()));
+    let (text, _) = handle_collected(&gpg, &collected, true, false);
+    assert!(!text.is_empty());
+    // in the key ring of the stations, not in the user's
+    let list: Vec<OsString> =
+        ["--batch", "--with-colons", "--list-keys"].iter().map(OsString::from).collect();
+    assert!(!gpg.run(&list, false).unwrap().stdout.contains(key.as_str()));
+    let ring = Gpg { home: Some(stations.clone()), ..gpg.clone() };
+    assert!(ring.run(&list, false).unwrap().stdout.contains(key.as_str()));
+    // and the signature is checked with it; the own key still signs
+    let r = gpg.check_signature(&signed, false).unwrap();
+    assert!(r.info.checked && r.info.verified, "{}", r.text);
+    assert_eq!(gpg.secret_keys().unwrap().len(), 1);
+
+    kill_agent(&other, &other_home);
+    kill_agent(&ring, &stations);
     kill_agent(&gpg, &home);
 }
 

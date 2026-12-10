@@ -1,6 +1,6 @@
 //! The settings page of the folders and file transfers.
 
-use super::dsl::{anchor, button, check, edit, group, label, window};
+use super::dsl::{anchor, button, check, combo, edit, group, label, window};
 use i18n::Language;
 use i18n::form::files as t;
 use widgets::widget::*;
@@ -16,6 +16,9 @@ pub mod id {
     pub const REMOTE_FOLDER: &str = "remote_folder";
     pub const RECEIVE_BROWSE: &str = "receive_browse";
     pub const REMOTE_BROWSE: &str = "remote_browse";
+    pub const AUTO_RECEIVE_GROUP: &str = "auto_receive_group";
+    pub const AUTO_RECEIVE_LABEL: &str = "auto_receive_label";
+    pub const AUTO_RECEIVE: &str = "auto_receive";
     pub const TRANSFER_GROUP: &str = "transfer_group";
     pub const TRANSFER_WINDOW: &str = "transfer_window";
 }
@@ -70,11 +73,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .anchors(anchor::TOP_RIGHT)
                     .tab(3),
             ]),
+        // not in Paxon: which stations may start a reception with a header line (TR-3c)
+        group(id::AUTO_RECEIVE_GROUP, tr(t::AUTO_RECEIVE_GROUP))
+            .at(6, 109, 431, 61)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(1)
+            .children([
+                label(id::AUTO_RECEIVE_LABEL, tr(t::AUTO_RECEIVE_LABEL))
+                    .transparent()
+                    .focus(id::AUTO_RECEIVE)
+                    .at(12, 18, 300, 13),
+                combo(id::AUTO_RECEIVE, ComboStyle::DropDownList).at(12, 33, 200, 21).tab(0),
+            ]),
         group(id::TRANSFER_GROUP, tr(t::TRANSFER_GROUP))
             .at(6, 210, 431, 61)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .hidden()
-            .tab(1)
+            .tab(2)
             .children([check(id::TRANSFER_WINDOW, tr(t::TRANSFER_WINDOW))
                 .at(12, 26, 241, 16)
                 .disabled()

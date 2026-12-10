@@ -3,7 +3,7 @@
 #   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md
 #   Paxon-<version>-macos-<arch>.dmg   the same as disk image (with --dmg)
 # The bundle:
-#   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from version.rs)
+#   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
 #   Paxon.app/Contents/MacOS/paxon          (forms, console font and sounds built in)
 #   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
 # macOS has Tahoma (/System/Library/Fonts/Supplemental), so no font is shipped.

@@ -204,13 +204,14 @@ pub(crate) trait LinkLayer {
     /// port told when it opened); Some(radio port) if so.
     fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<i32>>;
 
-    // The rounds: begin, then for every link set_busy and send, process, then link_state.
+    // The rounds: begin, then for every link set_room and send, process, then link_state.
 
     /// The start of a round.
     fn begin_round(&mut self, _now: Time, _monitoring: bool, _out: &mut Vec<LayerEvent>) {}
 
-    /// The user holds the received data back (own busy).
-    fn set_busy(&mut self, _link: u32, _busy: bool) {}
+    /// The blocks of received data the connection takes now: without room the link goes into
+    /// own busy (RNR) until there is room again. The device of a link port has its own.
+    fn set_room(&mut self, _link: u32, _room: usize) {}
 
     /// Hands data of `queue` to the link as far as it takes it. `connected`: the connection is
     /// up (a device takes data only then). Returns the frames now not yet acknowledged when

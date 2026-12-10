@@ -20,8 +20,12 @@ use flexnet_api::{FramePath, Kernel, KernelMonitor};
 
 use crate::FlexFault;
 
-/// Environment variable naming the helper (instead of the one next to the program).
+/// Environment variable naming the helper (instead of the one next to the program); read in
+/// debug builds only ([`HELPER_ENV_READ`]).
 pub const HELPER_ENV: &str = "PAXON_FLEXNET_HELPER";
+/// Whether [`HELPER_ENV`] is read: in debug builds and with the feature `helper-env` (the tests
+/// of flexnet-helper). A shipped program starts no other program than the helper beside it.
+pub const HELPER_ENV_READ: bool = cfg!(any(debug_assertions, feature = "helper-env"));
 /// File name of the helper.
 pub const HELPER_NAME: &str = if cfg!(windows) { "paxon-flexnet.exe" } else { "paxon-flexnet" };
 /// Longest wait for the handshake (the helper loads the DLL and starts the kernel).
@@ -31,9 +35,16 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the helper may take to end after its stdin closed.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The helper: [`HELPER_ENV`] if set, else `paxon-flexnet.exe` next to the running program.
+/// The helper: [`HELPER_ENV`] if set (and read, [`HELPER_ENV_READ`]), else `paxon-flexnet.exe`
+/// next to the running program.
 pub fn helper_path() -> PathBuf {
-    if let Some(p) = std::env::var_os(HELPER_ENV).filter(|p| !p.is_empty()) {
+    let var = if HELPER_ENV_READ { std::env::var_os(HELPER_ENV) } else { None };
+    helper_path_from(var)
+}
+
+/// The helper named by `var` (the value of [`HELPER_ENV`]), else the one beside the program.
+fn helper_path_from(var: Option<std::ffi::OsString>) -> PathBuf {
+    if let Some(p) = var.filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
     }
     std::env::current_exe()
@@ -442,11 +453,20 @@ mod tests {
 
     #[test]
     fn default_path_is_next_to_the_program() {
-        if std::env::var_os(HELPER_ENV).is_none() {
+        if !HELPER_ENV_READ || std::env::var_os(HELPER_ENV).is_none() {
             let p = helper_path();
             assert_eq!(p.file_name().unwrap(), HELPER_NAME);
             assert_eq!(p.parent(), std::env::current_exe().unwrap().parent());
         }
+    }
+
+    #[test]
+    fn variable_names_the_helper_in_debug_builds_only() {
+        assert_eq!(HELPER_ENV_READ, cfg!(any(debug_assertions, feature = "helper-env")));
+        assert_eq!(helper_path_from(Some("x/helper".into())), Path::new("x/helper"));
+        let beside = helper_path_from(None);
+        assert_eq!(helper_path_from(Some("".into())), beside);
+        assert_eq!(beside.parent(), std::env::current_exe().unwrap().parent());
     }
 
     fn crashed(status: ExitStatus) -> FlexFault {

@@ -51,6 +51,11 @@ pub struct FakeTnc {
     pub failed_reads: usize,
     /// The stream has ended: every read reports it.
     pub closed: bool,
+    /// The port has gone (USB adapter pulled): reads and writes fail with a broken pipe, it
+    /// cannot be opened.
+    pub gone: bool,
+    /// Times the port has been opened.
+    pub opened: usize,
 }
 
 impl FakeTnc {
@@ -72,6 +77,8 @@ impl FakeTnc {
             read_errors: 0,
             failed_reads: 0,
             closed: false,
+            gone: false,
+            opened: 0,
         }
     }
 
@@ -258,6 +265,9 @@ struct FakePort {
 impl Port for FakePort {
     fn write(&mut self, data: &[u8]) -> Result<(), StreamError> {
         let mut tnc = self.tnc.lock().unwrap();
+        if tnc.gone {
+            return Err(StreamError::Write(std::io::ErrorKind::BrokenPipe.into()));
+        }
         if tnc.write_errors > 0 {
             tnc.write_errors -= 1;
             tnc.refused += 1;
@@ -273,6 +283,9 @@ impl Port for FakePort {
         let mut tnc = self.tnc.lock().unwrap();
         if tnc.closed {
             return Err(StreamError::Closed);
+        }
+        if tnc.gone {
+            return Err(StreamError::Read(std::io::ErrorKind::BrokenPipe.into()));
         }
         if tnc.read_errors > 0 {
             tnc.read_errors -= 1;
@@ -293,6 +306,7 @@ fn fast() -> Timeouts {
         resync: Duration::from_millis(20),
         poll: Duration::from_millis(5),
         resync_pause: Duration::from_millis(20),
+        reopen: Duration::from_millis(100),
     }
 }
 
@@ -998,4 +1012,105 @@ fn stored_lines() {
     assert!(p.needs_restart(&q));
     q.port = "/dev/ttyUSB0".into();
     assert_eq!(q.device_id(), "/dev/ttyUSB0");
+}
+
+/// A device on the fake that opens its port again and again, as a serial port is.
+fn start_reopening(tnc: FakeTnc) -> Test {
+    let tnc = Arc::new(Mutex::new(tnc));
+    let (tx, events) = mpsc::channel();
+    let open = {
+        let tnc = Arc::clone(&tnc);
+        move || {
+            let mut t = tnc.lock().unwrap();
+            if t.gone {
+                let source = std::io::ErrorKind::NotFound.into();
+                return Err(crate::OpenError::File { port: "COM3".into(), source });
+            }
+            t.closed = false;
+            t.opened += 1;
+            Ok(FakePort { tnc: Arc::clone(&tnc), out: VecDeque::new() })
+        }
+    };
+    let device = HostmodeDevice::open_with(
+        params(),
+        startup(),
+        LinkSink::new(move |e| tx.send(e).is_ok()),
+        fast(),
+        open,
+    );
+    Test { tnc, events, device, seen: Vec::new() }
+}
+
+fn is_error(e: &LinkEvent) -> bool {
+    matches!(e, LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. }))
+}
+
+#[test]
+fn gone_port_is_reopened() {
+    let mut t = start_reopening(FakeTnc::new(2));
+    t.ready();
+    t.tnc().incoming(1, "DB0XYZ");
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 1, .. }).then_some(()));
+    t.command(LinkCommand::Accept { handle: 1 });
+
+    // the adapter is pulled: no endless resync, the link is lost, the device waits
+    let seen = t.seen.len();
+    let begun = Instant::now();
+    t.tnc().gone = true;
+    t.wait("Disconnected", |e| match e {
+        LinkEvent::Disconnected { handle: 1, reason: Reason::LinkFailure, .. } => Some(()),
+        _ => None,
+    });
+    let detail = t.wait("Error", |e| match e {
+        LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+            Some(detail.clone())
+        }
+        _ => None,
+    });
+    assert!(begun.elapsed() < Duration::from_secs(1));
+    assert!(t.seen.len() - seen < 50, "{} events", t.seen.len() - seen);
+    // a read or a write notices it first
+    let pipe = "broken pipe".to_string();
+    let causes = [crate::StreamFault::Write(pipe.clone()), crate::StreamFault::Read(pipe)]
+        .map(|f| Detail::Reopening(Box::new(Detail::Stream(f))));
+    assert!(causes.contains(&detail), "{detail:?}");
+    // tries to open it again, and again
+    for _ in 0..2 {
+        let detail = t.wait("Error", |e| match e {
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+                Some(detail.clone())
+            }
+            _ => None,
+        });
+        assert!(
+            matches!(&detail, Detail::Reopening(d) if matches!(**d, Detail::OpenFailed { .. })),
+            "{detail:?}"
+        );
+    }
+    // a connect meanwhile fails at once
+    assert_eq!(t.connect(7, &["DL1XYZ"]), Err(ConnectError::DeviceError));
+    t.command(LinkCommand::Monitor(0));
+
+    // the adapter is back: the TNC is set up again, with the monitor setting of meanwhile
+    t.tnc().gone = false;
+    t.ready();
+    assert_eq!(t.tnc().opened, 2);
+    t.wait_command(0, "MN");
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Device(DeviceEvent::Closed))));
+    t.tnc().incoming(2, "DB0QQQ");
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 2, .. }).then_some(()));
+    t.device.close(false);
+    t.closed();
+}
+
+#[test]
+fn stops_while_reopening() {
+    let mut t = start_reopening(FakeTnc::new(2));
+    t.ready();
+    t.tnc().gone = true;
+    t.wait("Error", |e| is_error(e).then_some(()));
+    let begun = Instant::now();
+    t.device.close(false);
+    t.closed();
+    assert!(begun.elapsed() < Duration::from_secs(1));
 }
