@@ -156,7 +156,7 @@ fn md5_matches(mut r: Box<dyn Read + Send>, size: u64, md5: &Md5Digest) -> bool 
             if n == 0 {
                 break;
             }
-            let n = n.min(remaining as usize);
+            let n = usize::try_from(remaining).map_or(n, |r| n.min(r));
             h.update(&buf[..n]);
             remaining -= n as u64;
         }
@@ -554,7 +554,7 @@ impl PartialFile for MemPartial {
     fn truncate(&mut self, len: u64) -> std::io::Result<()> {
         let path = self.path.clone();
         if let Some(f) = self.lock().files.get_mut(&path) {
-            f.truncate(len as usize);
+            f.truncate(usize::try_from(len).unwrap_or(usize::MAX));
         }
         Ok(())
     }

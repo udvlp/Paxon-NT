@@ -195,6 +195,12 @@ fn fixed(value: f64, decimals: Option<usize>, grouped: bool) -> String {
 /// cannot ask for any amount of memory.
 const MAX_FIELD: usize = 4096;
 
+/// A width or precision cut to `MAX_FIELD`; parsed as u64, so that the same patterns are valid
+/// on 32-bit systems.
+fn field(digits: &str) -> Option<usize> {
+    Some(digits.parse::<u64>().ok()?.min(MAX_FIELD as u64) as usize)
+}
+
 /// The format of a placeholder: `[<][0][width][.precision][type]`.
 #[derive(Default)]
 struct Spec {
@@ -221,12 +227,12 @@ impl Spec {
         }
         let digits = rest.chars().take_while(char::is_ascii_digit).count();
         if digits > 0 {
-            spec.width = rest[..digits].parse::<usize>().ok()?.min(MAX_FIELD);
+            spec.width = field(&rest[..digits])?;
             rest = &rest[digits..];
         }
         if let Some(r) = rest.strip_prefix('.') {
             let digits = r.chars().take_while(char::is_ascii_digit).count();
-            spec.precision = Some(r[..digits].parse::<usize>().ok()?.min(MAX_FIELD));
+            spec.precision = Some(field(&r[..digits])?);
             rest = &r[digits..];
         }
         let mut chars = rest.chars();
