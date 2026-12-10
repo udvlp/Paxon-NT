@@ -118,6 +118,12 @@ pub(crate) enum Input {
         generation: u64,
         text: String,
     },
+    /// The transport has gone and opens itself again ([`PortSink::lost`]).
+    PortLost {
+        port: u32,
+        generation: u64,
+        text: String,
+    },
     /// An event of a link device.
     Link {
         port: u32,
@@ -145,7 +151,8 @@ impl Input {
         match self {
             Input::Frame { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
-            | Input::PortFailed { port, generation, .. } => Some((*port, *generation)),
+            | Input::PortFailed { port, generation, .. }
+            | Input::PortLost { port, generation, .. } => Some((*port, *generation)),
             _ => None,
         }
     }
@@ -188,6 +195,9 @@ struct PortEntry {
     no: u32,
     generation: u64,
     running: bool,
+    /// A frame port whose transport has gone and opens itself again: not running, its
+    /// transport kept, until the transport reports ready again.
+    lost: bool,
     info: Option<PortInfo>,
     /// A frame port the worker opens.
     opening: Option<Opening>,
@@ -460,15 +470,24 @@ impl Core {
             }
             Input::PortStatus { port, generation, status, text } => {
                 if let Some(pi) = self.port_of(port, generation) {
+                    if status == DeviceStatus::Ready && self.ports[pi].lost {
+                        self.port_back(pi);
+                    }
                     let info = self.ports[pi].info.clone();
                     self.events.push(Event::PortStatus { port, status, text, info });
                 }
             }
             Input::PortFailed { port, generation, text } => {
-                if let Some(pi) =
-                    self.port_of(port, generation).filter(|&pi| self.ports[pi].running)
+                if let Some(pi) = self
+                    .port_of(port, generation)
+                    .filter(|&pi| self.ports[pi].running || self.ports[pi].lost)
                 {
                     self.stop_port(pi, false, Some(text), false);
+                }
+            }
+            Input::PortLost { port, generation, text } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    self.port_lost(pi, text);
                 }
             }
             Input::Link { port, generation, event } => {

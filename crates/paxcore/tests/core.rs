@@ -831,6 +831,61 @@ fn failed_port_ends_its_connections() {
     }
 }
 
+/// The transport of a port has gone and opens itself again (PortSink::lost, a serial port
+/// pulled): its links fail without a frame, the port shows the error and takes no connects,
+/// and once the transport is ready again the port works with layer 2 started afresh.
+#[test]
+fn lost_port_comes_back() {
+    let net = TestNet::new();
+    let (tap_tx, tap) = mpsc::channel();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (pa, state) = WatchedPort::new(pa.with_tap(tap_tx));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::SendText { channel: 1, text: "vorher\n".into() });
+    b.wait_text(1, OutputKind::Received, "vorher\n");
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    tapped(&tap);
+
+    assert!(sink.lost("COM9 weg - Schnittstelle wird neu geöffnet"));
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    match a.wait("error", port_status(DeviceStatus::Error)) {
+        Event::PortStatus { text, .. } => {
+            assert_eq!(text, "Fehler - COM9 weg - Schnittstelle wird neu geöffnet");
+        }
+        _ => unreachable!(),
+    }
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
+    // the transport is kept, no frame went out (the DISC of a link would)
+    assert_eq!(state.lock().unwrap().closed, 0);
+    // while the transport tries again
+    assert!(sink.lost("COM9: nicht gefunden - Schnittstelle wird neu geöffnet"));
+    assert!(sink.status(DeviceStatus::Init, "Init - COM9"));
+    a.wait("init", port_status(DeviceStatus::Init));
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
+    // what the other station sends meanwhile is not taken
+    b.cmd(Command::SendText { channel: 1, text: "noch da?\n".into() });
+    assert_eq!(b.disconnected(1), DisconnectReason::LinkFailure);
+    assert!(tapped(&tap).is_empty());
+
+    // back
+    assert!(sink.status(DeviceStatus::Ready, "Bereit - A"));
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::SendText { channel: 1, text: "wieder da\n".into() });
+    b.wait_text(1, OutputKind::Received, "wieder da\n");
+    assert_eq!(state.lock().unwrap().opened, 1);
+
+    // removed while lost: the transport is closed
+    assert!(sink.lost("weg"));
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    a.cmd(Command::RemovePort { port: 0 });
+    a.wait("inactive", port_status(DeviceStatus::Inactive));
+    net.settle();
+    assert_eq!(state.lock().unwrap().closed, 1);
+}
+
 /// A station sets a link up again that the other side still has (it was restarted without its
 /// links): the old connection ends and a new one begins.
 #[test]

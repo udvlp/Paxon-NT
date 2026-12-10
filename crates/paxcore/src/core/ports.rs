@@ -8,7 +8,9 @@ use devices::DeviceEvent;
 use devices::hostmode::{LinkDevice, LinkEvent, LinkSink, RestoredLink, Startup};
 
 use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
-use crate::api::{ConnStatus, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor};
+use crate::api::{
+    ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
+};
 use crate::connection::DiscLevel;
 use crate::link::{self, DeviceLayer, DiscLevel as LinkDisc, FrameLayer};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
@@ -59,6 +61,7 @@ impl Core {
             no,
             generation,
             running: false,
+            lost: false,
             info: None,
             opening: Some(opening),
             layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
@@ -165,6 +168,7 @@ impl Core {
             no,
             generation,
             running: true,
+            lost: false,
             info: None,
             opening: None,
             layer: Layer::Device(DeviceLayer::new(params)),
@@ -212,6 +216,7 @@ impl Core {
         }
         let p = &mut self.ports[i];
         p.running = false;
+        p.lost = false;
         let failed = match (&failure, p.frame()) {
             (Some(_), Some(f)) => f.transport.take(),
             _ => None,
@@ -222,6 +227,44 @@ impl Core {
         if let Some(t) = failure {
             let text = format!("{} - {t}", DeviceStatus::Error.text());
             self.port_status(no, DeviceStatus::Error, text, None);
+        }
+    }
+
+    /// The transport of a frame port has gone and opens itself again (a serial port pulled):
+    /// the links on it are lost (no frame goes out any more), layer 2 starts afresh with the
+    /// same parameters, and the port takes no connects until the transport reports ready again
+    /// ([`Self::port_back`]). The port shows the error meanwhile.
+    pub(super) fn port_lost(&mut self, i: usize, text: String) {
+        let p = &self.ports[i];
+        if !(p.running || p.lost) || !matches!(p.layer, Layer::Frame(_)) {
+            return;
+        }
+        let no = p.no;
+        if p.running {
+            let Core { ports, settings, .. } = self;
+            if let Some(f) = ports[i].frame() {
+                f.lost(settings);
+            }
+            while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
+                self.end_connection(ci, DisconnectReason::LinkFailure);
+            }
+            let p = &mut self.ports[i];
+            p.running = false;
+            p.lost = true;
+        }
+        let text = format!("{} - {text}", DeviceStatus::Error.text());
+        let info = self.ports[i].info.clone();
+        self.port_status(no, DeviceStatus::Error, text, info);
+    }
+
+    /// The transport of a lost port is ready again: the port runs again.
+    pub(super) fn port_back(&mut self, i: usize) {
+        let now = self.time();
+        let p = &mut self.ports[i];
+        p.lost = false;
+        p.running = true;
+        if let Some(f) = p.frame() {
+            f.engine.tick(now.ms);
         }
     }
 

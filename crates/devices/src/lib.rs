@@ -23,9 +23,14 @@ mod status;
 pub mod tnc;
 
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
-pub use error::{OpenError, StreamError};
+pub use error::{OpenError, StreamError, is_gone};
 pub use status::{Detail, DeviceStatus, FlexFault, FlexStart, ResyncStep, StreamFault};
+
+/// How long a serial device whose port has gone ([`is_gone`]) waits before it opens the port
+/// again (hostmode, KISS, 6PACK).
+pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.
 /// Layer 2 reads them; the devices only keep them.

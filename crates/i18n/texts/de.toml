@@ -139,6 +139,7 @@ flex-helper-hello-twice = "FlexNet-Hilfsprogramm: Hello zweimal"
 flex-helper-protocol = "paxon-flexnet: Protokollversion {0}, Paxon erwartet {1}"
 flex-helper-no-hello = "paxon-flexnet: Hello erwartet, nicht {}"
 flex-invalid-hello = "ungültige Nachricht: {}"
+reopening = "{} - Schnittstelle wird neu geöffnet"
 
 [display]
 example-connected-to = "DG1FAZ: Verbunden mit DB0FT"
@@ -165,7 +166,6 @@ switching-to-hostmode = "Schalte in Hostmode"
 error-count = "{} Fehler"
 all-ports-busy = "Alle Kanäle sind belegt."
 is-in-hostmode-send-init = "Ist im Hostmode... Sende Init."
-reopening = "{} - Schnittstelle wird neu geöffnet"
 
 [interfaces]
 station-type-cluster = "Cluster"

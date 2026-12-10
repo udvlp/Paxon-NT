@@ -79,6 +79,15 @@ impl FrameLayer {
         self.engine.tick(now.ms);
     }
 
+    /// The transport has gone (it opens itself again): the links are dropped without a frame
+    /// or an event, the engine starts afresh with the same parameters.
+    pub fn lost(&mut self, settings: &Settings) {
+        let params = *self.engine.params();
+        let transport = self.transport.take();
+        *self = FrameLayer::new(params, settings);
+        self.transport = transport;
+    }
+
     /// A frame from the transport.
     pub fn input(&mut self, frame: &[u8], now: Time) {
         if !frame.is_empty() {

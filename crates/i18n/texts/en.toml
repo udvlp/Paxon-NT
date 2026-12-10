@@ -129,6 +129,7 @@ flex-helper-hello-twice = "FlexNet helper: Hello twice"
 flex-helper-protocol = "paxon-flexnet: protocol version {0}, Paxon expects {1}"
 flex-helper-no-hello = "paxon-flexnet: Hello expected, not {}"
 flex-invalid-hello = "invalid message: {}"
+reopening = "{} - reopening the port"
 
 [display]
 example-connected-to = "DG1FAZ: Connected to DB0FT"
@@ -153,7 +154,6 @@ switching-to-hostmode = "Switching to hostmode"
 error-count = "{} Error(s)"
 all-ports-busy = "All ports are busy."
 is-in-hostmode-send-init = "Is in hostmode... sending init."
-reopening = "{} - reopening the port"
 
 [interfaces]
 password-type-user = "User"

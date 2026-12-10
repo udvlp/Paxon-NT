@@ -119,7 +119,7 @@ pub fn detail_text(detail: &Detail) -> String {
         }
         Detail::SendingInit => tr!(i18n::hostmode::IS_IN_HOSTMODE_SEND_INIT).to_string(),
         Detail::ErrorCount(n) => tr!(i18n::hostmode::ERROR_COUNT, *n),
-        Detail::Reopening(cause) => tr!(i18n::hostmode::REOPENING, detail_text(cause).as_str()),
+        Detail::Reopening(cause) => tr!(D::REOPENING, detail_text(cause).as_str()),
         Detail::FlexStart(s) => match s {
             FlexStart::LoadingDll => tr!(D::FLEX_LOADING_DLL).to_string(),
             FlexStart::KernelInit => tr!(D::FLEX_KERNEL_INIT).to_string(),
@@ -165,6 +165,11 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
         DeviceEvent::Frame(f) => sink.frame(f),
         DeviceEvent::Status { status, detail } => match status_of(status) {
+            // the serial port has gone; the device opens it again
+            DeviceStatus::Error if matches!(detail, Detail::Reopening(_)) => {
+                sink.lost(&detail_text(&detail));
+                true
+            }
             DeviceStatus::Error => {
                 sink.fail(&detail_text(&detail));
                 true
