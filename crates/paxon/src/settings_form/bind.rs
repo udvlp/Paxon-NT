@@ -45,9 +45,7 @@ pub fn fill(form: &mut Control, binds: &[Bind], c: &Config) {
             Bind::Check { id, get, .. } => set_checked(form, id, get(c)),
             Bind::Number { edit, updown, get, .. } => set_number(form, edit, updown, get(c)),
             Bind::Choice { id, items, get, .. } => {
-                let items = items();
-                let items: Vec<&str> = items.iter().map(String::as_str).collect();
-                set_items(form, id, &items, get(c));
+                set_items(form, id, &items(), get(c));
             }
         }
     }

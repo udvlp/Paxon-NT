@@ -63,9 +63,7 @@ impl Page for TextsPage {
     }
 
     fn fill(&mut self, form: &mut Control, _c: &Config) {
-        let kinds = text_kind_names();
-        let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
-        set_items(form, texts::TEXT_KIND, &kinds, Some(0));
+        set_items(form, texts::TEXT_KIND, &text_kind_names(), Some(0));
         self.index = None;
         self.kind_change(form);
     }

@@ -68,7 +68,7 @@ fn global_incoming(c: config::IncomingConnect) -> IncomingConnect {
     }
 }
 
-fn set_combo(root: &mut Control, name: &str, items: &[&str], index: Option<usize>) {
+fn set_combo<S: AsRef<str>>(root: &mut Control, name: &str, items: &[S], index: Option<usize>) {
     if let Some(c) = root.find_mut(name) {
         c.set_items(items, index);
     }
@@ -463,8 +463,7 @@ impl App {
     fn open_password(&mut self, forms: &Forms, cx: &mut Context, key: Option<PasswordKey>) {
         let Ok(mut f) = forms.load(station_pw::FORM, cx.fonts()) else { return };
         let calls: Vec<String> = self.config.my_calls.iter().map(|m| m.call.clone()).collect();
-        let call_refs: Vec<&str> = calls.iter().map(String::as_str).collect();
-        set_combo(&mut f, station_pw::MY_CALL, &call_refs, None);
+        set_combo(&mut f, station_pw::MY_CALL, &calls, None);
         let kinds: Vec<&str> =
             PasswordKind::ALL.iter().map(|k| paxon::station_texts::password_kind(*k)).collect();
         set_combo(&mut f, station_pw::KIND, &kinds, Some(0));

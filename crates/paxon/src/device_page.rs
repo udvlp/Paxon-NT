@@ -696,11 +696,9 @@ impl DeviceDialog for TncSettings {
         set_caption(form, tnc::DEVICE_PAGE, name);
         set_caption(form, tnc::STATUS, &shown.status);
         let ports = devices::tnc::list_serial_ports();
-        let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
         set_items(form, tnc::PORT, &ports, None);
         set_text(form, tnc::PORT, &self.port);
         let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
-        let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
         set_items(form, tnc::BAUD_RATE, &bauds, None);
         set_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
         set_checked(form, tnc::RTS_CTS, self.rts_cts);
@@ -749,7 +747,6 @@ impl DeviceDialog for HostmodeSerialSettings {
     fn show(&self, form: &mut Control, _shown: &Shown) {
         // Windows numbers COM ports up to COM255
         let (ports, port) = hostmode_ports(self);
-        let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
         set_items(form, hostmode::PORT, &ports, port);
         // a baud rate not in the list is added, so that OK keeps it
         let mut bauds: Vec<String> = HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
@@ -758,7 +755,6 @@ impl DeviceDialog for HostmodeSerialSettings {
             bauds.push(self.baudrate.to_string());
             index = Some(bauds.len() - 1);
         }
-        let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
         set_items(form, hostmode::BAUD_RATE, &bauds, index);
         set_memo_lines(form, hostmode::INIT, &self.init);
         set_memo_lines(form, hostmode::DEINIT, &self.deinit);
@@ -799,7 +795,6 @@ impl DeviceDialog for FlexnetDialog {
             Some(v) if ready => v.radio.iter().map(|(h, n)| format!("{h} {n}")).collect(),
             _ => Vec::new(),
         };
-        let channels: Vec<&str> = channels.iter().map(String::as_str).collect();
         set_items(form, flexnet::CHANNELS, &channels, None);
     }
 }

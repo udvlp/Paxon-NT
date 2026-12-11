@@ -67,7 +67,7 @@ pub fn set_visible(form: &mut Control, name: &str, on: bool) {
 }
 
 /// A list or combo box with these items and this one selected.
-pub fn set_items(form: &mut Control, name: &str, items: &[&str], index: Option<usize>) {
+pub fn set_items<S: AsRef<str>>(form: &mut Control, name: &str, items: &[S], index: Option<usize>) {
     if let Some(c) = required_mut(form, name) {
         c.set_items(items, index);
     }
