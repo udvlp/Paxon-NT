@@ -48,6 +48,8 @@ pub struct Detected {
 #[derive(Debug, Default)]
 pub struct Detector {
     line: Vec<u8>,
+    /// The line being received was longer than [`Limits::line`]: its end is no header.
+    overlong: bool,
     /// [`Limits::line`]: the longest unfinished line kept.
     limits: Limits,
 }
@@ -59,7 +61,7 @@ impl Detector {
 
     /// A detector with other limits than [`Limits::default`].
     pub fn with_limits(limits: Limits) -> Self {
-        Self { line: Vec::new(), limits }
+        Self { line: Vec::new(), overlong: false, limits }
     }
 
     /// Feeds received text. Returns the text for normal processing (all of it, or up to and
@@ -73,11 +75,15 @@ impl Detector {
             let l = self.line.len();
             let max = self.limits.line;
             if l > max && self.line[l - 1] != b'\r' {
+                // only the end is kept; it is not the start of the line
                 self.line.drain(..l - max);
+                self.overlong = true;
             }
             if self.line.last() == Some(&b'\r') {
                 let line = std::mem::take(&mut self.line);
-                if let Some(kind) = detect_line(&line) {
+                if !std::mem::take(&mut self.overlong)
+                    && let Some(kind) = detect_line(&line)
+                {
                     let text = data[..data.len() - rest.len()].to_vec();
                     return (text, Some(Detected { kind, header: line, rest: rest.to_vec() }));
                 }
@@ -89,6 +95,7 @@ impl Detector {
     /// Forgets an unfinished line (after a transfer or a reconnect).
     pub fn reset(&mut self) {
         self.line.clear();
+        self.overlong = false;
     }
 }
 
@@ -181,5 +188,17 @@ mod tests {
         assert_eq!(s.kind, Kind::Didadit);
         assert_eq!(s.header, b"#DIDADIT#\r");
         assert_eq!(s.rest, b"\xC0\x01");
+    }
+
+    #[test]
+    fn the_end_of_an_overlong_line_is_no_header() {
+        let mut d = Detector::with_limits(Limits { line: 16, ..Limits::default() });
+        let (_, s) = d.feed(b"0123456789abcdefghij");
+        assert!(s.is_none());
+        let (_, s) = d.feed(b"#BIN#12#|3#a\r");
+        assert!(s.is_none());
+        // the next line is looked at again
+        let (_, s) = d.feed(b"#BIN#12#|3#a\r");
+        assert_eq!(s.unwrap().kind, Kind::AutoBin);
     }
 }

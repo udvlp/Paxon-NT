@@ -330,6 +330,16 @@ impl Storage for DiskStorage {
         let mut offset = None;
         if path.exists() {
             offset = blocks.read_index(&index);
+            // A complete file has no index: received but ended before its FIN, or checked and
+            // waiting in the folder as a BinSplit part for the others. Resumed at its end (the
+            // FIN checks it), not received anew; truncating it would lose it.
+            if offset.is_none()
+                && !index.exists()
+                && blocks.size > 0
+                && std::fs::metadata(&path).is_ok_and(|m| m.len() == blocks.size as u64)
+            {
+                offset = Some(blocks.set_complete());
+            }
         }
         // The file may grow to SIZE: refuse one that would take the folder beyond its quota,
         // min(8 GiB, half the free space). What this file and its resume data hold now counts
@@ -503,14 +513,8 @@ impl MemStorage {
 
     /// A free name after `path`, as [`create_unique`] picks it.
     fn free_name(fs: &MemFiles, path: &Path) -> PathBuf {
-        if !fs.files.contains_key(path) {
-            return path.to_path_buf();
-        }
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-        let dir = path.parent().unwrap_or(Path::new(""));
-        (1..)
-            .map(|i| dir.join(format!("{stem} ({i}){ext}")))
+        std::iter::once(path.to_path_buf())
+            .chain(crate::common::numbered(path))
             .find(|p| !fs.files.contains_key(p))
             .expect("free name")
     }

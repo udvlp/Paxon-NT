@@ -116,6 +116,19 @@ fn export_and_reimport_is_lossless() {
 }
 
 #[test]
+fn export_file_replaces_the_file_and_reads_back() {
+    let (entries, _) = legacy::import(Cursor::new(sample_file()), &mut |_, _| {}).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("export.pxd");
+    std::fs::write(&path, b"an earlier export").unwrap();
+    legacy::export_file(&entries, &path).unwrap();
+    let (again, _) = legacy::import_file(&path, &mut |_, _| {}).unwrap();
+    assert_eq!(again.len(), entries.len());
+    // nothing left beside it
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
 fn export_writes_delphi_streams() {
     let mut e = Entry::new("db0abc-1");
     e.name = "Box".into();

@@ -68,10 +68,7 @@ pub fn parse_header(line: &[u8]) -> Header {
     } else if let Some(r) = rest.strip_prefix(b"#") {
         rest = r;
     }
-    let file_name = match rest.iter().rposition(|&b| b == b'/' || b == b'\\' || b == b':') {
-        Some(p) => rest[p + 1..].to_vec(),
-        None => rest.to_vec(),
-    };
+    let file_name = extract_file_name(rest).to_vec();
     Header { length, crc, date, file_name }
 }
 

@@ -71,12 +71,19 @@ impl BlockList {
         r
     }
 
+    /// Marks the whole file as received (a complete partial file, which has no index); returns
+    /// the resume offset, its size.
+    pub(crate) fn set_complete(&mut self) -> i64 {
+        self.ranges = if self.size > 0 { vec![(0, self.size - 1)] } else { Vec::new() };
+        self.size
+    }
+
     pub(crate) fn is_complete(&self) -> bool {
         matches!(self.ranges.first(), Some(&(0, t)) if t == self.size - 1)
     }
 
     /// Writes the ranges of an incomplete file, or removes the index file when the file
-    /// is complete (or nothing was received).
+    /// is complete (resumed at its end then, see [`crate::storage`]) or nothing was received.
     pub fn write_index(&self, path: &Path) -> std::io::Result<()> {
         if !self.ranges.is_empty() && !self.is_complete() {
             let e = LINE_END;

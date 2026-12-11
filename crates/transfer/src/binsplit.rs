@@ -178,6 +178,7 @@ impl BinSplitPart {
 
     /// Continues the CRC over all parts with this part's data and compares
     /// it with the accumulated CRC line.
+    #[cfg(test)]
     pub fn check_accumulated_crc(&mut self, acc: &mut u32) -> bool {
         match self.accumulated_crc(*acc) {
             Some(a) => {

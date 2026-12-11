@@ -36,7 +36,7 @@ pub use binsplit::BinSplitPart;
 pub use common::{
     Action, Context, End, EndReason, Limits, LineKind, Notice, Output, PACK_LEN, REMOTE_PROMPT,
     RateMeter, Sound, Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def,
-    target_file_name, text_after, text_before, text_file_to_ansi, to_ansi, unique_path,
+    target_file_name, text_after, text_before, text_file_to_ansi, to_ansi,
 };
 pub use crc::{crc16, crc32_byte, crc32_update};
 pub use detect::{

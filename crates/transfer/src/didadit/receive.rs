@@ -8,7 +8,7 @@ use super::take_leftover;
 use super::wire::*;
 use crate::common::*;
 use crate::session::{Core, Finish, Machine, Session};
-use crate::storage::{DiskStorage, Md5Check, OpenError, PartialFile, PartialKey, Storage};
+use crate::storage::{DiskStorage, Md5Check, PartialFile, PartialKey, Storage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RecvState {
@@ -117,7 +117,7 @@ impl<S: Storage> DidaditReceive<S> {
             self.send_error(core, out, 100, "INFO");
             return;
         }
-        let file_name = list_value_raw(&l, "FILENAME");
+        let file_name = list_value_raw(&l, "FILENAME").to_vec();
         let file_len = i64::from(str_to_int_def(&list_value(&l, "SIZE"), -1));
         self.blocks.size = file_len;
         let Some(md5) = string_to_md5(&list_value(&l, "MD5")) else {
@@ -144,26 +144,16 @@ impl<S: Storage> DidaditReceive<S> {
         // fits; not one another transfer writes.
         self.blocks.call = core.ctx.call.to_uppercase();
         let key = PartialKey { md5: self.md5, call: core.ctx.call.clone() };
-        let opened = self.storage.open_partial(&key, &mut self.blocks);
-        if let Err(OpenError::NoSpace) = opened {
+        // no room for it, or written by another transfer: error 300 (fatal, it aborts)
+        let Ok((f, offset)) = self.storage.open_partial(&key, &mut self.blocks) else {
             self.send_error(core, out, 300, "");
-            self.abort(core);
             return;
-        }
+        };
+        self.file = Some(f);
+        let offset = offset.unwrap_or(0);
         self.target_name = file_name;
         core.progress.set_total(file_len as u64);
         core.progress.set(0, out);
-        let offset = match opened {
-            Ok((f, offset)) => {
-                self.file = Some(f);
-                offset.unwrap_or(0)
-            }
-            Err(_) => {
-                self.send_error(core, out, 300, "");
-                self.abort(core);
-                return;
-            }
-        };
         let mut s = format!("OFFSET={offset}\r");
         if other_block_size {
             s.push_str(&format!("BLOCKSIZE={}\r", self.block_size));
@@ -280,17 +270,6 @@ impl<S: Storage> DidaditReceive<S> {
             id => self.send_error(core, out, 150, &id.to_string()),
         }
     }
-}
-
-fn list_value_raw(lines: &[Vec<u8>], name: &str) -> Vec<u8> {
-    for l in lines {
-        if let Some(p) = l.iter().position(|&b| b == b'=')
-            && l[..p].eq_ignore_ascii_case(name.as_bytes())
-        {
-            return l[p + 1..].to_vec();
-        }
-    }
-    Vec::new()
 }
 
 impl<S: Storage> Machine for DidaditReceive<S> {

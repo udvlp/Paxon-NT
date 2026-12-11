@@ -251,10 +251,15 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
 }
 
 /// Writes the stations as a legacy station database (a new compound file; it holds the
-/// passwords, so on Unix only the owner may read it).
+/// passwords, so on Unix only the owner may read it). Written beside it and renamed: a failed
+/// export leaves a file that was there as it was.
 pub fn export_file(entries: &[Entry], path: &Path) -> io::Result<ExportReport> {
-    let file = crate::file::create_private(path, true)?;
-    export(entries, file)
+    let mut report = ExportReport::default();
+    crate::file::write_atomic(path, |f| {
+        report = export(entries, f)?;
+        Ok(())
+    })?;
+    Ok(report)
 }
 
 /// Writes the stations as a legacy station database into `inner`.

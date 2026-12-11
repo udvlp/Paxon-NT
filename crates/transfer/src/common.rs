@@ -550,14 +550,18 @@ pub(crate) fn string_list(text: &[u8]) -> Vec<Vec<u8>> {
 
 /// The value of the first line `name=...`, name compared without case.
 pub(crate) fn list_value(lines: &[Vec<u8>], name: &str) -> String {
-    for l in lines {
-        if let Some(p) = l.iter().position(|&b| b == b'=')
-            && l[..p].eq_ignore_ascii_case(name.as_bytes())
-        {
-            return ansi(&l[p + 1..]);
-        }
-    }
-    String::new()
+    ansi(list_value_raw(lines, name))
+}
+
+/// [`list_value`] as the bytes received.
+pub(crate) fn list_value_raw<'a>(lines: &'a [Vec<u8>], name: &str) -> &'a [u8] {
+    lines
+        .iter()
+        .find_map(|l| {
+            let p = l.iter().position(|&b| b == b'=')?;
+            l[..p].eq_ignore_ascii_case(name.as_bytes()).then(|| &l[p + 1..])
+        })
+        .unwrap_or_default()
 }
 
 /// Items separated by commas or blanks, `"` quotes an item.
@@ -805,20 +809,11 @@ pub fn recycle(path: &Path) {
 }
 
 /// The names after `path` for a unique name: `name (1).ext`, `name (2).ext`, ...
-fn numbered(path: &Path) -> impl Iterator<Item = PathBuf> {
+pub(crate) fn numbered(path: &Path) -> impl Iterator<Item = PathBuf> {
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
     (1..).map(move |i| dir.join(format!("{stem} ({i}){ext}")))
-}
-
-/// The path itself if free, else `name (n).ext` with the first free n. Only a look: the name
-/// can be taken a moment later. To write a file use [`create_unique`].
-pub fn unique_path(path: &Path) -> PathBuf {
-    if !path.exists() {
-        return path.to_path_buf();
-    }
-    numbered(path).find(|p| !p.exists()).expect("free name")
 }
 
 /// Creates a new file: at `path` if that name is free, else at `name (n).ext` with the first
@@ -956,7 +951,6 @@ mod tests {
         assert_eq!(p1, base);
         assert_eq!(p2, dir.path().join("a (1).txt"));
         assert_eq!(p3, dir.path().join("a (3).txt"));
-        assert_eq!(unique_path(&base), dir.path().join("a (4).txt"));
 
         // moving: the existing files keep their content
         std::fs::write(&p1, b"old").unwrap();

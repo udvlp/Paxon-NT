@@ -72,11 +72,18 @@ impl Machine for TextSend {
 
     fn send_ready(&mut self, core: &mut Core, now: Instant, out: &mut Output) {
         let mut s = vec![0u8; PACK_LEN];
-        let n = read_full(&mut self.stream, &mut s).unwrap_or(0);
-        if n == 0 {
-            core.end(EndReason::Finished);
-            return;
-        }
+        let n = match read_full(&mut self.stream, &mut s) {
+            Ok(0) => {
+                core.end(EndReason::Finished);
+                return;
+            }
+            Ok(n) => n,
+            // a read error is not the end of the file: no "ok", no text after it
+            Err(_) => {
+                core.end(EndReason::Aborted);
+                return;
+            }
+        };
         // CR LF -> CR, LF alone -> CR; a CR LF may be split across two packets.
         let mut t = Vec::with_capacity(n);
         for &c in &s[..n] {

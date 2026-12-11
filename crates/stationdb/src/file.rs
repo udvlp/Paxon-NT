@@ -6,10 +6,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Creates (or empties) a file only the owner may read and write (Unix: mode 0600, also for a
-/// file that exists with wider rights; elsewhere the rights of the folder apply).
-pub(crate) fn create_private(path: &Path, read: bool) -> io::Result<File> {
+/// file that exists with wider rights; elsewhere the rights of the folder apply). Opened for
+/// reading too (a compound file reads what it wrote).
+fn create_private(path: &Path) -> io::Result<File> {
     let mut options = File::options();
-    options.read(read).write(true).create(true).truncate(true);
+    options.read(true).write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -56,7 +57,7 @@ pub(crate) fn write_atomic(
 ) -> io::Result<()> {
     let tmp = tmp_name(path);
     let result = (|| {
-        let mut f = create_private(&tmp, false)?;
+        let mut f = create_private(&tmp)?;
         write(&mut f)?;
         f.sync_all()?;
         drop(f);

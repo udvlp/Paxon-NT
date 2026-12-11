@@ -1162,6 +1162,31 @@ fn didadit_second_transfer_keeps_the_running_partial_file() {
     assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
 }
 
+/// A file received completely, but ended before its FIN, is resumed at its end and stored on
+/// the next transfer, not received anew.
+#[test]
+fn didadit_complete_file_without_fin_is_resumed_at_its_end() {
+    let dir = TempDir::new("didfin");
+    let c = ctx(dir.path(), "DL1ABC");
+    let data = test_data(3000, 23);
+    let md5 = md5_of(&data);
+    let now = Instant::now();
+    let mut first = didadit_receiver(&c);
+    first.receive(&didadit_info("x.bin", data.len() as i64, &md5), now);
+    first.receive(&didadit_data(&md5, 0, &data), now);
+    first.disconnected();
+
+    let mut again = didadit_receiver(&c);
+    let out = again.receive(&didadit_info("x.bin", data.len() as i64, &md5), now);
+    let b = blocks_of(&out);
+    assert_eq!(b[0].id, didadit_proto::BLOCK_START);
+    assert!(b[0].data.starts_with(b"OFFSET=3000\r"), "{:?}", String::from_utf8_lossy(&b[0].data));
+    let out = again.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
+    let out = finish_check(again.as_mut(), out);
+    assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
+    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+}
+
 /// TR-10: a DATA block that arrives while the MD5 of the complete file is checked does not
 /// change the file or the result.
 #[test]
