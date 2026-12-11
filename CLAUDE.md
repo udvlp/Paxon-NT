@@ -99,7 +99,7 @@ Resources (console font `Paxon.fon`, images, icons) are in `resources/` and embe
 
 ### Version
 
-The product version is set only in the root `Cargo.toml`: `version = "4.0.4008"` in
+The product version is set only in the root `Cargo.toml`: `version = "4.0.4009"` in
 `[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon/src/version.rs`
 derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line

@@ -129,7 +129,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "ax25"
-version = "4.0.4008"
+version = "4.0.4009"
 
 [[package]]
 name = "bitflags"
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "config"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "dirs",
  "encoding_rs",
@@ -421,7 +421,7 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
 name = "devices"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "flexnet-api",
  "libc",
@@ -631,14 +631,14 @@ dependencies = [
 
 [[package]]
 name = "flexnet-api"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "libloading 0.9.1",
 ]
 
 [[package]]
 name = "flexnet-helper"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "devices",
  "flexnet-api",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "4.0.4008"
+version = "4.0.4009"
 
 [[package]]
 name = "indexmap"
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "paxcore"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "ax25",
  "devices",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "paxon"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "ax25",
  "config",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-dev"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "i18n",
  "paxon",
@@ -1863,7 +1863,7 @@ dependencies = [
 
 [[package]]
 name = "services"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "encoding_rs",
  "getrandom",
@@ -2002,7 +2002,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stationdb"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -2292,7 +2292,7 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 
 [[package]]
 name = "transfer"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "encoding_rs",
  "fs4",
@@ -2611,7 +2611,7 @@ dependencies = [
 
 [[package]]
 name = "widgets"
-version = "4.0.4008"
+version = "4.0.4009"
 dependencies = [
  "arboard",
  "encoding_rs",
