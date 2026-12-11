@@ -759,9 +759,16 @@ impl Buffer {
 
     // --- mouse ---
 
-    /// A mouse button went down at (`x`, `y`) (coordinates of `view.r`). Returns whether to
-    /// repaint.
-    pub fn mouse_down(&mut self, view: &View, x: i32, y: i32, button: MouseButton) -> bool {
+    /// A mouse button went down at (`x`, `y`) (coordinates of `view.r`), the `clicks`th click
+    /// in a row; a double click on a word selects it. Returns whether to repaint.
+    pub fn mouse_down(
+        &mut self,
+        view: &View,
+        x: i32,
+        y: i32,
+        button: MouseButton,
+        clicks: u32,
+    ) -> bool {
         if view.scrolls(self) && x >= view.text_width(self) + view.r.x {
             if button != MouseButton::Left {
                 return false;
@@ -775,6 +782,16 @@ impl Buffer {
         let in_text = x - view.r.x > GUTTER;
         let on_selection = self.selection.is_some_and(|s| s.contains(xt, yt_caret));
         let mut repaint = false;
+        if button == MouseButton::Left
+            && in_text
+            && clicks == 2
+            && let Some((wy, x1, x2)) = self.word_at(view, x, y)
+        {
+            self.on_selection = None;
+            self.selecting = false;
+            self.anchor = Some((x1, wy));
+            return self.modify_selection(x2, wy) | self.set_caret(x2, wy);
+        }
         match button {
             MouseButton::Left if in_text => {
                 if on_selection {
@@ -805,6 +822,22 @@ impl Buffer {
             MouseButton::Middle => {}
         }
         repaint
+    }
+
+    /// The word under (`x`, `y`) for a double click: letters, digits, `-` and `_` around the
+    /// character there, as (line, first column, column after it); `None` off a word.
+    fn word_at(&self, view: &View, x: i32, y: i32) -> Option<(i32, i32, i32)> {
+        let (_, yt) = self.cell(view, x, y);
+        let col = usize::try_from((x - view.r.x - GUTTER).div_euclid(view.cw)).ok()?;
+        let line = self.lines.get(usize::try_from(yt).ok()?)?;
+        let word =
+            |i: usize| line.get(i).is_some_and(|&(c, _)| c.is_alphanumeric() || "-_".contains(c));
+        if !word(col) {
+            return None;
+        }
+        let x1 = (0..col).rev().take_while(|&i| word(i)).last().unwrap_or(col);
+        let x2 = (col..line.len()).take_while(|&i| word(i)).last().unwrap_or(col) + 1;
+        Some((yt, x1 as i32, x2 as i32))
     }
 
     fn set_caret(&mut self, x: i32, y: i32) -> bool {

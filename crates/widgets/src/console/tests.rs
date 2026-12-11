@@ -226,7 +226,7 @@ fn scroll_bar_drag_and_arrows() {
     let mut buf = sample(100);
     let bar = v.bar_rect();
     // the up arrow
-    assert!(buf.mouse_down(&v, bar.x + 8, 5, MouseButton::Left));
+    assert!(buf.mouse_down(&v, bar.x + 8, 5, MouseButton::Left, 1));
     assert_eq!(buf.origin(&v), 90);
     assert!(!buf.repeat(&v, bar.x + 8, 5));
     buf.bar.skip_repeat_delay();
@@ -235,7 +235,7 @@ fn scroll_bar_drag_and_arrows() {
     buf.mouse_up(&v, bar.x + 8, 5, MouseButton::Left);
     // drag the thumb to the top
     let thumb = scrollbar::layout(bar, true, &buf.range(&v)).thumb.unwrap();
-    buf.mouse_down(&v, bar.x + 8, thumb.y + 2, MouseButton::Left);
+    buf.mouse_down(&v, bar.x + 8, thumb.y + 2, MouseButton::Left, 1);
     assert!(buf.mouse_move(&v, bar.x + 8, -50));
     assert_eq!(buf.origin(&v), 0);
     buf.mouse_up(&v, bar.x + 8, -50, MouseButton::Left);
@@ -252,7 +252,7 @@ fn selecting_with_the_mouse() {
     let mut buf = sample(100);
     let origin = buf.origin(&v) as i32;
     // from line 1 of the window, column 2, to line 3, column 5 (cells: x = 14 + col * 8)
-    assert!(buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left));
+    assert!(buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left, 1));
     assert_eq!(buf.caret(&v), (2, origin + 1));
     assert!(buf.mouse_move(&v, 14 + 5 * 8, 3 * 14 + 3));
     assert_eq!(buf.caret(&v), (5, origin + 3));
@@ -271,7 +271,7 @@ fn selecting_with_the_mouse() {
     assert_eq!(buf.selected_text(), want);
     // backwards over the line start
     assert!(buf.unselect());
-    buf.mouse_down(&v, 14 + 3 * 8, 2 * 14 + 1, MouseButton::Left);
+    buf.mouse_down(&v, 14 + 3 * 8, 2 * 14 + 1, MouseButton::Left, 1);
     buf.mouse_move(&v, 0, 14 + 1);
     assert_eq!(
         buf.selection(),
@@ -279,7 +279,7 @@ fn selecting_with_the_mouse() {
     );
     buf.mouse_up(&v, 0, 14 + 1, MouseButton::Left);
     // a click on the selection unselects on release
-    buf.mouse_down(&v, 14 + 8, 14 + 1, MouseButton::Left);
+    buf.mouse_down(&v, 14 + 8, 14 + 1, MouseButton::Left, 1);
     assert!(buf.selection().is_some());
     assert!(buf.mouse_up(&v, 14 + 8, 14 + 1, MouseButton::Left));
     assert_eq!(buf.selection(), None);
@@ -290,13 +290,13 @@ fn selecting_with_the_mouse() {
 fn pressing_on_the_selection_and_moving_drags_it_out() {
     let v = view();
     let mut buf = sample(100);
-    buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left);
+    buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left, 1);
     buf.mouse_move(&v, 14 + 5 * 8, 14 + 3);
     buf.mouse_up(&v, 14 + 5 * 8, 14 + 3, MouseButton::Left);
     let text = buf.selected_text();
     assert!(!text.is_empty());
     // pressed on the selection: 7 pixels are no drag yet, 8 are (on Windows)
-    buf.mouse_down(&v, 14 + 3 * 8, 14 + 3, MouseButton::Left);
+    buf.mouse_down(&v, 14 + 3 * 8, 14 + 3, MouseButton::Left, 1);
     buf.mouse_move(&v, 14 + 3 * 8 + 7, 14 + 3);
     assert_eq!(buf.take_drag_out(), None);
     buf.mouse_move(&v, 14 + 3 * 8, 14 + 3 + 8);
@@ -317,7 +317,7 @@ fn pressing_on_the_selection_and_moving_drags_it_out() {
 fn selecting_above_the_window_scrolls() {
     let v = view();
     let mut buf = sample(100);
-    buf.mouse_down(&v, 14 + 8, 3 * 14, MouseButton::Left);
+    buf.mouse_down(&v, 14 + 8, 3 * 14, MouseButton::Left, 1);
     assert!(buf.mouse_move(&v, 14 + 8, -5));
     assert_eq!(buf.origin(&v), 88);
     assert!(buf.repeat(&v, 14 + 8, -5));
@@ -518,6 +518,32 @@ fn the_text_hint_names_the_word_under_the_mouse() {
 }
 
 #[test]
+fn a_double_click_selects_the_word() {
+    let v = view();
+    let mut buf = Buffer::new(20, 3);
+    buf.write("a\r\nb\r\nDB0XYZ-1> hi_2");
+    // the character under the mouse counts, its right half included
+    let at = |col: i32| (GUTTER + col * 8 + 7, 2 * 14 + 3);
+    let (x, y) = at(4);
+    buf.mouse_down(&v, x, y, MouseButton::Left, 1);
+    buf.mouse_up(&v, x, y, MouseButton::Left);
+    assert!(buf.mouse_down(&v, x, y, MouseButton::Left, 2));
+    assert_eq!(buf.selection(), Some(Selection { left: 0, top: 2, right: 7, bottom: 2 }));
+    assert_eq!(buf.caret(&v), (8, 2));
+    // moving with the button still down keeps the word
+    assert!(!buf.mouse_move(&v, x + 40, y));
+    buf.mouse_up(&v, x + 40, y, MouseButton::Left);
+    assert_eq!(buf.selected_text(), "DB0XYZ-1");
+    let (x, y) = at(11);
+    buf.mouse_down(&v, x, y, MouseButton::Left, 2);
+    assert_eq!(buf.selected_text(), "hi_2");
+    // on the '>' a double click is a click
+    let (x, y) = at(8);
+    buf.mouse_down(&v, x, y, MouseButton::Left, 2);
+    assert_eq!(buf.selection(), None);
+}
+
+#[test]
 fn the_gutter_hint_names_the_line_under_the_mouse() {
     let v = view();
     let mut buf = sample(100);
@@ -540,13 +566,13 @@ fn a_click_in_the_gutter_reports_its_line() {
     let v = view();
     let mut buf = sample(100);
     let origin = buf.origin(&v) as i32;
-    buf.mouse_down(&v, 5, 2 * 14 + 3, MouseButton::Left);
+    buf.mouse_down(&v, 5, 2 * 14 + 3, MouseButton::Left, 1);
     assert_eq!(buf.caret(&v), (0, origin + 2));
     buf.mouse_up(&v, 5, 2 * 14 + 3, MouseButton::Left);
     assert_eq!(buf.take_gutter_click(), Some(origin + 2));
     assert_eq!(buf.take_gutter_click(), None);
     // in the text: none
-    buf.mouse_down(&v, 50, 3, MouseButton::Left);
+    buf.mouse_down(&v, 50, 3, MouseButton::Left, 1);
     buf.mouse_up(&v, 50, 3, MouseButton::Left);
     assert_eq!(buf.take_gutter_click(), None);
 }

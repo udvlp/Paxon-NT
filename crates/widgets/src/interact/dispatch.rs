@@ -311,7 +311,7 @@ fn control_mouse(
             let view = crate::console::View::new(r, &face);
             let b = c.console.as_mut()?;
             let repaint = match action {
-                MouseAction::Down(btn) => b.mouse_down(&view, x, y, btn),
+                MouseAction::Down(btn) => b.mouse_down(&view, x, y, btn, clicks),
                 MouseAction::Move => b.mouse_move(&view, x, y),
                 MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
             };
