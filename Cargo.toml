@@ -4,10 +4,10 @@ members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "cr
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
-# ("Paxon NT 4.0.4007", tag v4.0.4007). Raise BUILD for every release. Read by
+# ("Paxon NT 4.0.4008", tag v4.0.4008). Raise BUILD for every release. Read by
 # crates/paxon/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
-# `version = "4.0.4007"` on a line of its own in this section).
-version = "4.0.4007"
+# `version = "4.0.4008"` on a line of its own in this section).
+version = "4.0.4008"
 edition = "2024"
 license = "MIT"
 authors = ["Ulf Haueisen"]

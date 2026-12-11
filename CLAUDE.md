@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Paxon NT is a Rust reimplementation of Paxon, a packet radio terminal written in Delphi 7
-(source at `D:\Paxon\src`, version 3.10, build 3036, on this machine). Goal: look exactly like
+(source at `D:\Paxon\src`, version 3.11, build 3037, on this machine). Goal: look exactly like
 Paxon on Windows 11 on Windows, macOS and Linux, and keep its features, settings and files. The README
 covers runtime requirements, packaging and releases in detail; read it before touching
 `packaging/` or `.github/workflows/`.
@@ -99,7 +99,7 @@ Resources (console font `Paxon.fon`, images, icons) are in `resources/` and embe
 
 ### Version
 
-The product version is set only in the root `Cargo.toml`: `version = "4.0.4005"` in
+The product version is set only in the root `Cargo.toml`: `version = "4.0.4008"` in
 `[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon/src/version.rs`
 derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
