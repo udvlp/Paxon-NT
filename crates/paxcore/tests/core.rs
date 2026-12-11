@@ -1349,3 +1349,13 @@ fn link_busy_while_the_ui_takes_nothing() {
         sent.iter().map(|f| f.kind).collect::<Vec<_>>()
     );
 }
+
+/// The layer 2 parameters a new device stores are the defaults of layer 2 (the two crates
+/// know nothing of each other).
+#[test]
+fn device_defaults_are_the_layer_2_defaults() {
+    assert_eq!(
+        ax25::Params::parse(devices::DEFAULT_AX25_PARAMS),
+        ax25::Params::parse(ax25::DEFAULT_PARAMS_TEXT)
+    );
+}

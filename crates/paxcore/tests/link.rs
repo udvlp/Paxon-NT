@@ -199,6 +199,21 @@ fn with_tnc_ext(
     (st, tnc)
 }
 
+/// A device that panics while it starts: the port shows an error instead of `Init` for ever.
+#[test]
+fn a_panicking_link_opener_fails_the_port() {
+    let net = TestNet::new();
+    let mut st = Station::new(&net, settings("DG1FAZ", &[1, 2]), Arc::new(NoExtensions));
+    let open: paxcore::LinkOpener = Box::new(|_, _| panic!("device start"));
+    st.cmd(Command::AddLinkPort {
+        port: 0,
+        open,
+        params: LinkParams::default(),
+        saved: Vec::new(),
+    });
+    st.wait("error", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Error, .. }));
+}
+
 fn connect_result(a: &mut Station) -> (usize, Result<(), ConnectError>) {
     match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
         Event::ConnectResult { channel, result } => (channel, result),
@@ -666,6 +681,14 @@ fn links_kept_across_restart() {
     );
     assert!(!a2.log.iter().any(|e| matches!(e, Event::Connected { .. })));
     tnc2.start();
+    // a PTC whose Pactor channel it is: the restored link is a Pactor link
+    tnc2.event(LinkEvent::Info {
+        device_name: "PTC-II".into(),
+        version: String::new(),
+        ports: Vec::new(),
+        pactor_channel: Some(3),
+    });
+    a2.wait("pactor", |e| matches!(e, Event::Channel(i) if i.channel == 1 && i.pactor));
     tnc2.event(LinkEvent::Data { handle: 3, data: b"weiter\r".to_vec() });
     a2.wait_text(1, OutputKind::Received, "weiter\n");
     a2.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });

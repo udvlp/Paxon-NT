@@ -38,7 +38,7 @@ struct Counts {
 pub(crate) struct DeviceLayer {
     device: Option<Box<dyn LinkDevice>>,
     /// The worker starts the device.
-    pub opening: bool,
+    opening: bool,
     /// Commands for the device given while it starts.
     queued: Vec<LinkCommand>,
     /// The port was stopped while its device started: how to close the device when it comes.
@@ -106,7 +106,13 @@ impl DeviceLayer {
     /// The worker has started the device. Returns the job that closes it again when the port
     /// has been stopped in the meantime.
     pub fn opened(&mut self, device: Box<dyn LinkDevice>) -> Option<crate::worker::Job> {
-        for c in std::mem::take(&mut self.queued) {
+        let mut queued = std::mem::take(&mut self.queued);
+        if !self.opening {
+            // stopped meanwhile: its connects have failed already (`stop`), the rest (the data
+            // of links kept in the TNC) still goes before the device closes
+            queued.retain(|c| !matches!(c, LinkCommand::Connect { .. }));
+        }
+        for c in queued {
             device.command(c);
         }
         if self.opening {

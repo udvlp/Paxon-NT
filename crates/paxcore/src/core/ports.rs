@@ -175,8 +175,23 @@ impl Core {
         });
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
-            let device = open(sink, startup);
-            let _ = tx.send(Input::LinkOpened { port: no, generation, device });
+            match catch_unwind(AssertUnwindSafe(|| open(sink, startup))) {
+                Ok(device) => {
+                    let _ = tx.send(Input::LinkOpened { port: no, generation, device });
+                }
+                // as a device that has failed at once: the port shows the error and ends
+                // instead of waiting for its device for ever
+                Err(_) => {
+                    let status = DeviceEvent::Status {
+                        status: devices::DeviceStatus::Error,
+                        detail: devices::Detail::None,
+                    };
+                    for event in [status, DeviceEvent::Closed] {
+                        let event = LinkEvent::Device(event);
+                        let _ = tx.send(Input::Link { port: no, generation, event });
+                    }
+                }
+            }
         }));
     }
 
@@ -217,14 +232,10 @@ impl Core {
         let p = &mut self.ports[i];
         p.running = false;
         p.lost = false;
-        let failed = match (&failure, p.frame()) {
-            (Some(_), Some(f)) => f.transport.take(),
-            _ => None,
-        };
-        if let Some(t) = failed {
-            self.worker.run(FrameLayer::close_job(t));
-        }
         if let Some(t) = failure {
+            if let Some(transport) = p.frame().and_then(|f| f.transport.take()) {
+                self.worker.run(FrameLayer::close_job(transport));
+            }
             let text = format!("{} - {t}", DeviceStatus::Error.text());
             self.port_status(no, DeviceStatus::Error, text, None);
         }
@@ -431,6 +442,20 @@ impl Core {
             LinkEvent::Info { device_name, version, ports, pactor_channel } => {
                 if let Some(d) = self.ports[pi].device() {
                     d.set_info(ports.clone(), pactor_channel);
+                }
+                // the links restored before the device knew its Pactor channel
+                for ci in 0..self.conns.len() {
+                    let c = &self.conns[ci];
+                    if c.port != port || c.handle.link().is_none() {
+                        continue;
+                    }
+                    let pactor = self.is_pactor(port, c.handle);
+                    if pactor != c.pactor {
+                        self.with_conn(ci, |c, cx| {
+                            c.pactor = pactor;
+                            c.report(&mut cx.out);
+                        });
+                    }
                 }
                 self.events.push(Event::RadioPorts { port, device_name, version, ports });
             }

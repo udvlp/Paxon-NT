@@ -57,7 +57,7 @@ impl Core {
     }
 
     /// Whether `handle` is the Pactor channel of the link port `port`.
-    fn is_pactor(&self, port: u32, handle: LinkRef) -> bool {
+    pub(super) fn is_pactor(&self, port: u32, handle: LinkRef) -> bool {
         let (Some(i), Some(link)) = (self.port_index(port), handle.link()) else {
             return false;
         };
