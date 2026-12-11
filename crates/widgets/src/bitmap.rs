@@ -2,6 +2,7 @@
 
 use crate::color::Rgb;
 use crate::scale::Scale;
+use crate::smoothing::Gamma;
 use std::path::Path;
 
 /// A rectangle in pixels.
@@ -205,6 +206,23 @@ impl Bitmap {
                 ((f as u32 * a as u32 + b as u32 * (255 - a as u32) + 127) / 255) as u8
             };
             self.pixels[i] = Rgb::new(mix(c.r(), bg.r()), mix(c.g(), bg.g()), mix(c.b(), bg.b())).0;
+        }
+    }
+
+    /// Mixes `c` into a physical pixel with a coverage for each of red, green and blue
+    /// (subpixel smoothing), in `gamma`.
+    pub fn blend_px_rgb(&mut self, px: i32, py: i32, c: Rgb, a: [u8; 3], gamma: &Gamma) {
+        if a == [0; 3] {
+            return;
+        }
+        if let Some(i) = self.index_px(px, py) {
+            let bg = Rgb(self.pixels[i]);
+            self.pixels[i] = Rgb::new(
+                gamma.mix(c.r(), bg.r(), a[0]),
+                gamma.mix(c.g(), bg.g(), a[1]),
+                gamma.mix(c.b(), bg.b(), a[2]),
+            )
+            .0;
         }
     }
 

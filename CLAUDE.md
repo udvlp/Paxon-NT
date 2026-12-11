@@ -37,7 +37,10 @@ tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
 on all five systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires
-bit-identical images, so rendering must stay deterministic and platform-independent.
+bit-identical images, so rendering must stay deterministic and platform-independent. The
+program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
+with the system's contrast on Windows, the desktop's setting on Linux, grey on macOS);
+`paxon-dev` and the tests smooth in grey unless `--smoothing rgb|bgr|mono|system` is given.
 
 Font-dependent widget tests use the system's Tahoma and are skipped where there is none (Linux
 without `PAXON_FONTS`).

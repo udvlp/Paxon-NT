@@ -301,6 +301,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // the texts in the language of --lang (the program's own setting comes in
             // run_program)
             i18n::set_language(lang.unwrap_or_default());
+            // text smoothed as the system smooths it (ClearType on Windows)
+            widgets::smoothing::set(widgets::smoothing::Smoothing::system());
             let fonts = resources::fonts();
             // the forms' buttons show their glyphs
             resources::register_glyphs(&fonts);

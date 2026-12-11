@@ -11,6 +11,9 @@
 //! paxon-dev --advances <text> | --pixels <file.png> <x,y,w,h> | --zoom <file.png> <x,y,w,h> <factor> <out.png>
 //! ```
 //!
+//! Text is smoothed in grey, the same on every system; `--smoothing rgb` (or `bgr`, `mono`,
+//! `system`) draws it otherwise.
+//!
 //! `<form>` is a module of `paxon::forms`, e.g. `settings` or `send_file`.
 
 mod args;
@@ -99,13 +102,17 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Args { mode, lang, scale } = match args::parse(&args) {
+    let Args { mode, lang, scale, smoothing } = match args::parse(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("paxon-dev: {e}\n{}", args::USAGE);
             std::process::exit(2);
         }
     };
+    // before the fonts are made: their glyphs are kept
+    if let Some(s) = smoothing {
+        widgets::smoothing::set(s);
+    }
     let forms = Forms::new(lang.unwrap_or_default());
     i18n::set_language(forms.lang());
     let fonts = resources::fonts();

@@ -1,15 +1,17 @@
-//! Fonts: TrueType outlines (hinted, grayscale antialiasing) and Windows bitmap
-//! fonts, behind one interface.
+//! Fonts: TrueType outlines (hinted, smoothed as the system smooths text, see
+//! [`crate::smoothing`]) and Windows bitmap fonts, behind one interface.
 //!
-//! TrueType text is rendered by our own code on every system, so the same font file gives the
-//! same pixels on Windows, macOS and Linux. Tahoma ("MS Shell Dlg 2") is taken from the system:
-//! Windows and macOS have it; on Linux the metric-compatible Tahoma of Wine is found as well.
+//! TrueType text is rendered by our own code on every system, so the same font file and
+//! smoothing give the same pixels on Windows, macOS and Linux. Tahoma ("MS Shell Dlg 2") is
+//! taken from the system: Windows and macOS have it; on Linux the metric-compatible Tahoma of
+//! Wine is found as well.
 
 use crate::bitmap::Bitmap;
 use crate::color::Rgb;
 use crate::fon::BitmapFont;
 use crate::images::Assets;
 use crate::scale::Scale;
+use crate::smoothing::{self, Gamma, Smoothing};
 use skrifa::outline::{
     DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, SmoothMode, Target,
 };
@@ -27,10 +29,45 @@ struct GlyphImage {
     top: i32,
     width: i32,
     height: i32,
+    /// Row by row; per pixel one value, or with subpixel smoothing three (red, green, blue).
     coverage: Vec<u8>,
+    /// Values per pixel in `coverage`: 1 or 3.
+    channels: usize,
     advance: i32,
     /// The unrounded advance (used when drawing with natural widths).
     advance_f: f32,
+}
+
+impl GlyphImage {
+    /// Drops the empty columns at the left and right (the filter's room of subpixel smoothing),
+    /// so the glyph reaches only as far as it draws.
+    fn trim_columns(&mut self) {
+        let (w, ch) = (self.width as usize, self.channels);
+        let used = |x: usize| {
+            (0..self.height as usize).any(|y| {
+                let i = (y * w + x) * ch;
+                self.coverage[i..i + ch].iter().any(|&c| c != 0)
+            })
+        };
+        let Some(first) = (0..w).find(|&x| used(x)) else {
+            self.width = 0;
+            self.height = 0;
+            self.coverage.clear();
+            return;
+        };
+        let last = (0..w).rfind(|&x| used(x)).unwrap_or(first);
+        if first == 0 && last == w - 1 {
+            return;
+        }
+        let keep = last + 1 - first;
+        self.coverage = self
+            .coverage
+            .chunks_exact(w * ch)
+            .flat_map(|row| row[first * ch..(last + 1) * ch].iter().copied())
+            .collect();
+        self.left += first as i32;
+        self.width = keep as i32;
+    }
 }
 
 /// A TrueType font at one pixel size.
@@ -44,6 +81,10 @@ pub struct OutlineFont {
     pub descent: i32,
     /// Space a console adds above and below the cell (see [`Face::leading`]).
     leading: (i32, i32),
+    /// How its glyphs are smoothed: the program's setting when it was made.
+    smoothing: Smoothing,
+    /// The gamma subpixel glyphs are mixed in.
+    gamma: &'static Gamma,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
 
@@ -71,8 +112,9 @@ impl OutlineFont {
             (height * upem / (win_ascent + win_descent)).round()
         };
         let outlines = font.outline_glyphs();
-        // Hinted for bilevel rendering (as GDI hints for ClearType), drawn with grayscale
-        // antialiasing; `PAXON_HINT` tries other hinting (debug builds, `theme::Tuning`).
+        // Hinted for bilevel rendering (as GDI hints for ClearType), drawn as the system
+        // smooths text (`smoothing`); `PAXON_HINT` tries other hinting (debug builds,
+        // `theme::Tuning`).
         let target: Target = match crate::theme::tuning().hint.as_deref() {
             Some("normal") => SmoothMode::Normal.into(),
             Some("light") => SmoothMode::Light.into(),
@@ -82,6 +124,7 @@ impl OutlineFont {
         let options = HintingOptions { engine: Engine::AutoFallback, target };
         let hinting =
             HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), options).ok();
+        let smoothing = smoothing::get();
         // GDI: tmAscent and tmDescent are the rounded Windows metrics.
         let ascent = (win_ascent * ppem / upem).round() as i32;
         let descent = (win_descent * ppem / upem).round() as i32;
@@ -93,6 +136,11 @@ impl OutlineFont {
             ascent,
             descent,
             leading: (0, 0),
+            smoothing,
+            gamma: Gamma::of(match smoothing {
+                Smoothing::Subpixel { gamma, .. } => gamma,
+                _ => 1000,
+            }),
             cache: RefCell::default(),
         })
     }
@@ -114,7 +162,10 @@ impl OutlineFont {
         let font = FontRef::new(&self.data).expect("checked in new");
         let gid = font.charmap().map(c).unwrap_or_default();
         let outlines = font.outline_glyphs();
-        let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
+        let subpixel = matches!(self.smoothing, Smoothing::Subpixel { .. });
+        // subpixel smoothing samples three times as finely across
+        let sx = if subpixel { 3.0 } else { 1.0 };
+        let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx };
         let linear = font
             .glyph_metrics(Size::new(self.ppem), LocationRef::default())
             .advance_width(gid)
@@ -150,28 +201,40 @@ impl OutlineFont {
             width: 0,
             height: 0,
             coverage: Vec::new(),
+            channels: 1,
             advance,
             advance_f,
         };
         let Some(path) = pen.b.finish() else { return empty };
         let b = path.bounds();
-        let (left, top) = (b.left().floor() as i32, b.top().floor() as i32);
-        let (w, h) = (b.right().ceil() as i32 - left, b.bottom().ceil() as i32 - top);
+        // whole pixels; with subpixel smoothing two samples more on each side for the filter
+        let room = if subpixel { 2.0 } else { 0.0 };
+        let left = ((b.left() - room) / sx).floor() as i32;
+        let right = ((b.right() + room) / sx).ceil() as i32;
+        let top = b.top().floor() as i32;
+        let (w, h) = (right - left, b.bottom().ceil() as i32 - top);
         if w <= 0 || h <= 0 {
             return empty;
         }
-        let Some(mut mask) = tiny_skia::Mask::new(w as u32, h as u32) else { return empty };
-        let t = tiny_skia::Transform::from_translate(-left as f32, -top as f32);
-        mask.fill_path(&path, tiny_skia::FillRule::Winding, true, t);
-        GlyphImage {
-            left,
-            top,
-            width: w,
-            height: h,
-            coverage: mask.data().to_vec(),
-            advance,
-            advance_f,
+        let samples = (w as f32 * sx) as u32;
+        let Some(mut mask) = tiny_skia::Mask::new(samples, h as u32) else { return empty };
+        let t = tiny_skia::Transform::from_translate(-left as f32 * sx, -top as f32);
+        // without smoothing: no antialiasing, the pixels whose centre the outline covers
+        mask.fill_path(&path, tiny_skia::FillRule::Winding, self.smoothing != Smoothing::Mono, t);
+        let (coverage, channels) = match self.smoothing {
+            Smoothing::Subpixel { bgr, .. } => {
+                let rows = mask.data().chunks_exact(samples as usize);
+                let px = rows.flat_map(|row| smoothing::filter_row(row, bgr));
+                (px.flatten().collect(), 3)
+            }
+            _ => (mask.data().to_vec(), 1),
+        };
+        let mut g =
+            GlyphImage { left, top, width: w, height: h, coverage, channels, advance, advance_f };
+        if subpixel {
+            g.trim_columns();
         }
+        g
     }
 
     pub fn text_width(&self, text: &str) -> i32 {
@@ -214,8 +277,14 @@ impl OutlineFont {
             let x = pen.round() as i32;
             for gy in 0..g.height {
                 for gx in 0..g.width {
-                    let cov = g.coverage[(gy * g.width + gx) as usize];
-                    bmp.blend_px(x + g.left + gx, base + g.top + gy, color, cov);
+                    let (px, py) = (x + g.left + gx, base + g.top + gy);
+                    let i = (gy * g.width + gx) as usize * g.channels;
+                    if g.channels == 3 {
+                        let cov = [g.coverage[i], g.coverage[i + 1], g.coverage[i + 2]];
+                        bmp.blend_px_rgb(px, py, color, cov, self.gamma);
+                    } else {
+                        bmp.blend_px(px, py, color, g.coverage[i]);
+                    }
                 }
             }
             pen += g.advance_f;

@@ -24,6 +24,7 @@ pub mod retranslate;
 pub mod rtf;
 pub mod scale;
 pub mod scrollbar;
+pub mod smoothing;
 pub mod theme;
 pub mod toolbar;
 pub mod widget;

@@ -9,6 +9,7 @@ usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--ou
        paxon-dev --run <form> [--page <n>] [--lang EN|FR]
        paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
        paxon-dev --check <reference dir> [--diffs <dir>] [--scale 2] [--baseline <file.tsv> [--bless]]
+       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default)
        paxon-dev --selftest-axudp
        paxon-dev --advances <text>
        paxon-dev --pixels <file.png> <x,y,w,h>
@@ -70,11 +71,15 @@ pub struct Args {
     /// `--scale`: drawn as at this display scaling: 2 or 200% for 200 %, 1.25 or 125% for
     /// 125 % (no references exist for fractional scales; they are for looking).
     pub scale: Option<widgets::Scale>,
+    /// `--smoothing`: how text is smoothed (`system`: as the program does it); None: grey,
+    /// the same on every system.
+    pub smoothing: Option<widgets::smoothing::Smoothing>,
 }
 
 /// The flags that take a value.
-const VALUE_FLAGS: [&str; 13] = [
+const VALUE_FLAGS: [&str; 14] = [
     "--lang",
+    "--smoothing",
     "--scale",
     "--advances",
     "--pixels",
@@ -129,6 +134,14 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
         Some(s) => Some(s.parse::<widgets::Scale>().map_err(|e| format!("--scale: {e}"))?),
         None => None,
     };
+    let smoothing = match value("--smoothing")? {
+        Some("system") => Some(widgets::smoothing::Smoothing::system()),
+        Some(s) => Some(
+            widgets::smoothing::Smoothing::from_name(s)
+                .ok_or_else(|| format!("--smoothing: mono, gray, rgb, bgr or system, not {s:?}"))?,
+        ),
+        None => None,
+    };
     let page = match value("--page")? {
         Some(p) => {
             p.parse::<usize>().map_err(|_| format!("--page: a number expected, not {p:?}"))?
@@ -174,7 +187,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     } else {
         return Err("no mode given".into());
     };
-    Ok(Args { mode, lang, scale })
+    Ok(Args { mode, lang, scale, smoothing })
 }
 
 #[cfg(test)]
