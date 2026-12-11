@@ -21,8 +21,11 @@ Fonts
 The dialogs use Tahoma. Windows and macOS have it. On Linux the system's Tahoma
 is used if installed (e.g. from Wine); otherwise the package ships Wine's
 metric-compatible Tahoma in the "fonts" directory (LGPL, see fonts/README.txt).
-The console font Paxon.fon is built into the program.
+The console fonts are built into the program: Paxon.fon and IBM Plex Mono
+(the "modern font" of the display settings).
 
 License
 -------
 MIT License, see LICENSE.md. Copyright (c) 1996-2026 Ulf Haueisen.
+IBM Plex Mono: SIL Open Font License 1.1, see IBMPlexMono-LICENSE.txt.
+Copyright (c) 2017 IBM Corp.

@@ -37,7 +37,7 @@ modules:
       - for s in 16 32 64 128 256 512; do install -Dm644 icons/paxon-$s.png /app/share/icons/hicolor/${s}x$s/apps/app.paxon.Paxon.png; done
       - install -Dm644 app.paxon.Paxon.metainfo.xml -t /app/share/metainfo
       - install -Dm644 README.txt -t /app/share/doc/paxon
-      - install -Dm644 LICENSE.md -t /app/share/licenses/app.paxon.Paxon
+      - install -Dm644 LICENSE.md IBMPlexMono-LICENSE.txt -t /app/share/licenses/app.paxon.Paxon
     sources:
       - type: dir
         path: ../../../out/flatpak

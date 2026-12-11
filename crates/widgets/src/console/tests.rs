@@ -41,6 +41,41 @@ fn console_font_sizes() {
     }
 }
 
+/// The modern console font (IBM Plex Mono, built in) has the cells of Paxon's font and a line
+/// a pixel or more shorter than its own. Where the cells are whole pixels wide at a drawing
+/// scale, the letters, digits and signs keep to their cells, so a line draws in runs of one
+/// colour (a few others such as "ƒ" stand out at the smallest size: such a line is drawn
+/// character by character).
+#[test]
+fn modern_console_font_sizes() {
+    let fonts = Fonts::new(None, &[]);
+    let r = Rect::new(0, 0, 400, 300);
+    let chars: Vec<char> = (' '..='~').chain('\u{C0}'..='\u{FF}').chain(['€', '§', '°']).collect();
+    // Font.Height, cell width, line height, space above the cell
+    for (height, cw, line, above) in [
+        (-9, 6, 13, 0),
+        (-12, 8, 15, -1),
+        (-15, 10, 20, -1),
+        (-18, 12, 25, -1),
+        (-24, 16, 31, -2),
+        (-36, 24, 46, -3),
+    ] {
+        let face = fonts.face("Paxon Modern", height, false);
+        assert!(matches!(face, Face::Outline(..)), "{height}");
+        let v = View::new(r, &face);
+        assert_eq!((v.cw, v.ch, face.leading().0), (cw, line, above), "{height}");
+        for dpi in
+            [96, 120, 144, 192].into_iter().filter(|dpi| (cw as u32 * dpi).is_multiple_of(96))
+        {
+            let scale = Scale::from_dpi(dpi);
+            let face = fonts.at(scale).face("Paxon Modern", height, false);
+            for &c in &chars {
+                assert!(face.fits_cell(c, cw, scale), "{height} {dpi} {c:?}");
+            }
+        }
+    }
+}
+
 /// At drawing scale 2 a line of the console font looks like the font of twice the size
 /// (the strike GDI scaling takes), not like the font of the size enlarged.
 #[test]

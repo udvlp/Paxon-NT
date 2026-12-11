@@ -298,7 +298,8 @@ impl App {
     /// rows (the consoles are cleared), the console font and the images.
     pub(super) fn display_changed(&mut self, cx: &mut Context, old: &Config) {
         let rows = self.config.general.console_rows != old.general.console_rows;
-        let font = self.config.display.font_percent != old.display.font_percent;
+        let (d, was) = (&self.config.display, &old.display);
+        let font = d.font_percent != was.font_percent || d.modern_font != was.modern_font;
         let high = self.config.extended.high_color != old.extended.high_color;
         if !(rows || font || high) {
             return;
@@ -309,7 +310,7 @@ impl App {
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
-        let (face, height) = settings_form::console_font(self.config.display.font_percent as i64);
+        let (face, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
         let consoles = (0..=self.channels).map(console_name).chain([MONITOR_VIEW.to_string()]);
         for name in consoles.collect::<Vec<_>>() {
             let Some(c) = root.find_mut(&name) else { continue };

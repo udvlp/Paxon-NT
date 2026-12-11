@@ -1,6 +1,6 @@
 //! The settings page of colours, font and toolbar.
 
-use super::dsl::{anchor, button, combo, ctl, group, label, line, tab_page, tabs, window};
+use super::dsl::{anchor, button, check, combo, ctl, group, label, line, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::display as t;
 use widgets::form::{Align, Anchors};
@@ -14,6 +14,7 @@ pub mod id {
     pub const FONT_SIZE_LABEL: &str = "font_size_label";
     pub const EXAMPLE_LABEL: &str = "display_example_label";
     pub const FONT_SIZE: &str = "font_size";
+    pub const MODERN_FONT: &str = "modern_font";
     pub const EXAMPLE_PANEL: &str = "display_example_panel";
     pub const EXAMPLE: &str = "display_example";
     pub const COLOR_PAGES: &str = "color_pages";
@@ -96,9 +97,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .anchors(anchor::LEFT_BOTTOM),
             label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(222, 22, 133, 13),
             combo(id::FONT_SIZE, ComboStyle::DropDownList)
-                .at(6, 240, 205, 21)
+                .at(6, 240, 97, 21)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(1),
+            // not in Paxon 3.11: the modern console font
+            check(id::MODERN_FONT, tr(t::MODERN_FONT))
+                .at(112, 242, 99, 17)
+                .anchors(anchor::LEFT_BOTTOM)
+                .tab(2),
             ctl(
                 id::EXAMPLE_PANEL,
                 Kind::Panel(Panel {
@@ -109,7 +115,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .at(222, 37, 203, 224)
             .anchors(Anchors::ALL)
-            .tab(2)
+            .tab(3)
             .children([ctl(id::EXAMPLE, Kind::Console(Console::default()))
                 .at(0, 0, 199, 220)
                 .align(Align::Fill)

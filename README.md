@@ -202,8 +202,8 @@ French, the MIT license per language, start-menu folder, desktop icon, file type
 `.pxf`, `.pxi`, `.pxs` with the document icon), uninstaller with "keep settings" or "uninstall
 completely". It installs the 64-bit program to `Program Files\Paxon` with its own uninstall
 entry in the 64-bit registry view, so an installed Delphi version (`Program Files (x86)\Paxon`)
-stays. Contents: `paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`; forms, console
-font, icons and sounds are built into `paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+stays. Contents: `paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`,
+`IBMPlexMono-LICENSE.txt`; forms, console fonts, icons and sounds are built into `paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 lists them.
 
 **Linux** needs `libasound2-dev` for sound (`--no-audio` builds a silent program), `dpkg-deb`
@@ -266,6 +266,11 @@ and SHA-256 of the dmg), with the token `HOMEBREW_TAP_TOKEN` of the environment 
 ## License
 
 Paxon NT is licensed under the **MIT License**, see [LICENSE.md](LICENSE.md).
+
+The built-in console font IBM Plex Mono (the "modern font", © 2017 IBM Corp.) is licensed
+under the SIL Open Font License 1.1, see
+[resources/fonts/IBMPlexMono-LICENSE.txt](resources/fonts/IBMPlexMono-LICENSE.txt); the packages carry it as
+`IBMPlexMono-LICENSE.txt`.
 
 The FlexNet interface follows the C headers of FlexNet (DK7WJ). The AX.25 layer reproduces the
 layer 2 behavior of TheFirmware 2.7b (NORD><LINK) without taking over its code.

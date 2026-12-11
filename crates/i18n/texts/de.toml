@@ -496,6 +496,7 @@ device-list-column-3 = "Status"
 [form.display]
 title = "Anzeige"
 font-size-label = "Schriftgröße"
+modern-font = "Moderne Schrift"
 example-label = "Beispiel"
 output-colors-page = "Ausgabe"
 output-background-label = "Hintergrund"

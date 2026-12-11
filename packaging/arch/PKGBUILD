@@ -97,5 +97,5 @@ EOF
   . packaging/version.sh
   sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
   install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"
-  install -Dm644 LICENSE.md -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 LICENSE.md resources/fonts/IBMPlexMono-LICENSE.txt -t "$pkgdir/usr/share/licenses/$pkgname"
 }

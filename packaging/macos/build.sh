@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the macOS packages in out/:
-#   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md
+#   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt
 #   Paxon-<version>-macos-<arch>.dmg   the same as disk image (with --dmg)
 # The bundle:
 #   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
@@ -89,7 +89,7 @@ cp "$icons/paxon-512.png" "$iconset/icon_512x512.png"
 iconutil -c icns -o "$app/Contents/Resources/paxon.icns" "$iconset"
 rm -rf "$iconset"
 
-install -m 644 "$root/LICENSE.md" "$stage/"
+install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
 
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper

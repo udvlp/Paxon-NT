@@ -101,8 +101,9 @@ impl MonitorPage {
             (10, rgb(m.monitor_header_received)),
         ];
         let bg = rgb(m.monitor_background);
+        let modern = checked(form, crate::forms::display::id::MODERN_FONT).unwrap_or(true);
         if let Some(c) = page_mut(form, PAGE_MONITOR).find_mut(monitor::EXAMPLE) {
-            fill_console(c, &s, 75, &palette, bg);
+            fill_console(c, &s, (75, modern), &palette, bg);
         }
     }
 

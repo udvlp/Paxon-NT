@@ -211,8 +211,8 @@ Englisch und Französisch, die MIT-Lizenz je Sprache, Startmenüordner, Desktops
 beibehalten“ oder „Komplett deinstallieren“. Er installiert das 64-Bit-Programm nach
 `Program Files\Paxon` mit eigenem Deinstallationseintrag in der 64-Bit-Ansicht der Registry,
 sodass eine installierte Delphi-Version (`Program Files (x86)\Paxon`) erhalten bleibt. Inhalt:
-`paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`; Formulare, Konsolenschrift, Icons
-und Klänge sind in `paxon.exe` eingebaut. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+`paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`, `IBMPlexMono-LICENSE.txt`; Formulare,
+Konsolenschriften, Icons und Klänge sind in `paxon.exe` eingebaut. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 listet sie auf.
 
 **Linux** braucht `libasound2-dev` für Klang (`--no-audio` baut ein stummes Programm) und
@@ -277,6 +277,11 @@ nach (Version und SHA-256 des dmg), mit dem Token `HOMEBREW_TAP_TOKEN` der Umgeb
 ## Lizenz
 
 Paxon NT steht unter der **MIT-Lizenz**, siehe [LICENSE.md](LICENSE.md).
+
+Die eingebaute Konsolenschrift IBM Plex Mono (die „moderne Schrift“, © 2017 IBM Corp.) steht
+unter der SIL Open Font License 1.1, siehe
+[resources/fonts/IBMPlexMono-LICENSE.txt](resources/fonts/IBMPlexMono-LICENSE.txt); die Pakete enthalten sie als
+`IBMPlexMono-LICENSE.txt`.
 
 Die FlexNet-Schnittstelle folgt den C-Headern von FlexNet (DK7WJ). Die AX.25-Schicht bildet das
 Layer-2-Verhalten von TheFirmware 2.7b (NORD><LINK) nach, ohne dessen Code zu übernehmen.

@@ -619,14 +619,18 @@ fn templates_of_another_version_get_the_missing_built_in_ones() {
 /// last form).
 const FORMAT_0_FILE: &str = include_str!("../testdata/paxon-format0.toml");
 
-/// Existing settings files load as before; writing them again adds the version and changes
-/// nothing else.
+/// Existing settings files load as before; writing them again adds the version and the
+/// settings added since (with their defaults) and changes nothing else.
 #[test]
 fn a_file_without_version_is_written_back_with_the_version_only() {
     assert!(!FORMAT_0_FILE.contains('\r'), "the file has LF line ends");
     let c = Config::from_toml(FORMAT_0_FILE).unwrap();
     let head = "# Paxon settings\n\n";
-    let expected = FORMAT_0_FILE.replacen(head, &format!("{head}version = 1\n\n"), 1);
+    let expected = FORMAT_0_FILE.replacen(head, &format!("{head}version = 1\n\n"), 1).replacen(
+        "font_percent = 125\n",
+        "font_percent = 125\nmodern_font = true\n",
+        1,
+    );
     assert_ne!(expected, FORMAT_0_FILE);
     assert_eq!(c.to_toml().unwrap(), expected);
     // what it holds, in a few places

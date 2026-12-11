@@ -43,7 +43,8 @@ pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
 
 /// A console of the main window on `parent`: font and rows of the settings.
 pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control {
-    let (font, height) = settings_form::console_font(config.display.font_percent as i64);
+    let d = &config.display;
+    let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let rows = config.general.console_rows as usize;
     let kind = Kind::Console(widget::Console { cols: 80, rows });
     let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
@@ -64,7 +65,8 @@ pub(super) fn console_buffer(config: &Config) -> widgets::console::Buffer {
 
 /// The input line of channel `no`.
 fn add_input_line(form: &mut Control, config: &Config, no: usize, active: usize) {
-    let (font, height) = settings_form::console_font(config.display.font_percent as i64);
+    let d = &config.display;
+    let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let Some(parent) = form.find_mut(main_win::INPUT) else { return };
     let mut edit = parent.new_child(&input_name(no), Kind::InputLine, Rect::new(0, 0, 10, 10));
     edit.align = Align::Fill;

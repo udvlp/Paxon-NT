@@ -159,18 +159,25 @@ enum Pending {
     Color(String),
 }
 
-/// The font of consoles and input lines at `percent`: "Paxon" 8×12 scaled,
-/// for 75 % "Paxon Small" 8×9, where scaling would lose rows.
-pub fn console_font(percent: i64) -> (&'static str, i64) {
+/// The font of consoles and input lines at `percent`: "Paxon" 8×12 scaled, for 75 % "Paxon
+/// Small" 8×9, where scaling would lose rows; `modern`: "Paxon Modern" (IBM Plex Mono) in
+/// cells of the same width.
+pub fn console_font(percent: i64, modern: bool) -> (&'static str, i64) {
     let percent = if (50..=400).contains(&percent) { percent } else { 100 };
-    if percent == 75 { ("Paxon Small", -9) } else { ("Paxon", -((12 * percent + 50) / 100)) }
+    let height = -((12 * percent + 50) / 100);
+    match (modern, percent) {
+        (true, _) => ("Paxon Modern", height),
+        (false, 75) => ("Paxon Small", -9),
+        (false, _) => ("Paxon", height),
+    }
 }
 
-/// The console of a sample: `segments` written into its buffer, the font at `percent`.
+/// The console of a sample: `segments` written into its buffer, the font at `percent` (the
+/// modern one if the display page's switch is on).
 fn fill_console(
     c: &mut Control,
     segments: &[(u8, String)],
-    percent: u32,
+    (percent, modern): (u32, bool),
     palette: &[(usize, Rgb)],
     bg: Rgb,
 ) {
@@ -183,7 +190,7 @@ fn fill_console(
         buf.text_color = *colour;
         buf.write(&t.replace('\n', "\r\n"));
     }
-    let (font, height) = console_font(percent as i64);
+    let (font, height) = console_font(percent as i64, modern);
     c.font.name = font.into();
     c.font.height = height as i32;
     c.color = bg;
@@ -711,7 +718,8 @@ mod tests {
 
     #[test]
     fn console_font_of_each_percentage() {
-        let fonts: Vec<_> = [75, 100, 125, 150, 200, 250, 300].map(console_font).into();
+        let fonts: Vec<_> =
+            [75, 100, 125, 150, 200, 250, 300].map(|p| console_font(p, false)).into();
         assert_eq!(
             fonts,
             [
@@ -724,7 +732,10 @@ mod tests {
                 ("Paxon", -36)
             ]
         );
-        assert_eq!(console_font(0), ("Paxon", -12));
+        assert_eq!(console_font(0, false), ("Paxon", -12));
+        // the modern font scales at 75 % too
+        assert_eq!(console_font(75, true), ("Paxon Modern", -9));
+        assert_eq!(console_font(125, true), ("Paxon Modern", -15));
     }
 
     #[test]
@@ -786,6 +797,9 @@ mod tests {
         assert_eq!(selected(&f, files::AUTO_RECEIVE), Some(0));
         assert_eq!(crate::controls::items(&f, files::AUTO_RECEIVE).len(), 3);
         assert_eq!(selected(&f, display::FONT_SIZE), Some(3));
+        // the modern font by default, in the sample too
+        assert_eq!(checked(&f, display::MODERN_FONT), Some(true));
+        assert_eq!(f.find(display::EXAMPLE).unwrap().font.name, "Paxon Modern");
         assert_eq!(
             f.find(display::OUTPUT_RECEIVED).unwrap().color,
             rgb(c.display.colors.output_received)
@@ -813,6 +827,10 @@ mod tests {
         set_checked(&mut f, general::LOCAL_ECHO, true);
         set_checked(&mut f, extended::PGP_SIMPLE_OUTPUT, false);
         f.find_mut(display::FONT_SIZE).unwrap().set_selected(Some(0));
+        // Paxon's own font again: the sample shows it at once
+        set_checked(&mut f, display::MODERN_FONT, false);
+        assert!(matches!(d.click(&mut f, display::MODERN_FONT, &loader), Reply::Done));
+        assert_eq!(f.find(display::EXAMPLE).unwrap().font.name, "Paxon Small");
         f.find_mut(general::INCOMING).unwrap().set_selected(Some(1));
         f.find_mut(files::AUTO_RECEIVE).unwrap().set_selected(Some(1));
         set_text(&mut f, files::REMOTE_FOLDER, "  ");
@@ -835,6 +853,7 @@ mod tests {
         assert!(c.general.local_echo);
         assert!(c.extended.pgp.detailed_output);
         assert_eq!(c.display.font_percent, 75);
+        assert!(!c.display.modern_font);
         assert_eq!(c.general.incoming_connects, IncomingConnect::Ignore);
         assert_eq!(c.files.remote, "");
         assert_eq!(c.files.receive, receive);

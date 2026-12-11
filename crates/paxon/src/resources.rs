@@ -70,7 +70,9 @@ pub fn fonts() -> Fonts {
 mod tests {
     #[test]
     fn console_font_is_built_in() {
+        // the two sizes the console takes ("Paxon" and "Paxon Small"), no more
         let fonts = widgets::fon::read_fon(super::embedded::PAXON_FON).unwrap();
-        assert!(fonts.iter().any(|f| f.face == "Paxon 08x12"));
+        let faces: Vec<&str> = fonts.iter().map(|f| f.face.as_str()).collect();
+        assert_eq!(faces, ["Paxon 08x09", "Paxon 08x12"]);
     }
 }

@@ -459,6 +459,7 @@ device-list-column-2 = "Parameters"
 [form.display]
 title = "Display"
 font-size-label = "Font Size"
+modern-font = "Modern font"
 example-label = "Preview"
 output-colors-page = "Output"
 output-background-label = "Background"

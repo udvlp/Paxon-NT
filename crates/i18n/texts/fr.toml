@@ -467,6 +467,7 @@ device-list-column-3 = "Etat"
 [form.display]
 title = "Affichage"
 font-size-label = "Taille de la police"
+modern-font = "Police moderne"
 example-label = "Prévisualisation"
 output-colors-page = "Emission"
 output-background-label = "Fond"

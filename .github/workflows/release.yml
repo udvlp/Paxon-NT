@@ -139,7 +139,7 @@ jobs:
           foreach ($package in $setup, $zip) {
             $list = (& 7z l -slt $package) -join "`n"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md') {
+            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
             # the developer tool is not shipped
@@ -379,6 +379,7 @@ jobs:
             paxon --version
             test -f /usr/share/paxon/fonts/tahoma.ttf
             test -f /usr/share/licenses/paxon/LICENSE.md
+            test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
             rpm -V paxon
             if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
           '
@@ -404,6 +405,7 @@ jobs:
             paxon --version
             test -f /usr/share/paxon/fonts/tahoma.ttf
             test -f /usr/share/licenses/paxon/LICENSE.md
+            test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
             if ldd /usr/bin/paxon | grep 'not found'; then exit 1; fi
           "
 
@@ -560,7 +562,7 @@ jobs:
               "$root/usr/share/icons/hicolor/${s}x$s/apps/app.paxon.Paxon.png"
           done
           install -Dm644 packaging/linux/app.paxon.Paxon.metainfo.xml -t "$root/usr/share/metainfo"
-          install -Dm644 "$pkg/README.txt" "$pkg/LICENSE.md" -t "$root/usr/share/doc/paxon"
+          install -Dm644 "$pkg/README.txt" "$pkg/LICENSE.md" "$pkg/IBMPlexMono-LICENSE.txt" -t "$root/usr/share/doc/paxon"
           install -Dm644 packaging/linux/snap/asound.conf -t "$root/etc"
 
       - name: Install snapcraft

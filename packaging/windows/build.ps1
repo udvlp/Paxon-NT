@@ -60,6 +60,8 @@ New-Item -ItemType Directory -Force $files | Out-Null
 Copy-Item $exe $files
 Copy-Item $helper $files
 Copy-Item (Join-Path $root 'LICENSE.md') $files
+# the license of the console font IBM Plex Mono built into paxon.exe
+Copy-Item (Join-Path $root 'resources\fonts\IBMPlexMono-LICENSE.txt') $files
 # README with CRLF, for Notepad users
 $readme = (Get-Content -Raw (Join-Path $PSScriptRoot '..\README.txt')).Replace('@VERSION@', $v.Display).Replace("`r`n", "`n").Replace("`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $files 'README.txt'), $readme)

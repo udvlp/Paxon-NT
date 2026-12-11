@@ -3,7 +3,8 @@
 
 use super::bind::Bind;
 use super::{
-    FONT_PERCENTS, PAGE_DISPLAY, Page, fill_console, page_mut, rgb, selected, setting_color,
+    FONT_PERCENTS, PAGE_DISPLAY, Page, checked, fill_console, page_mut, rgb, selected,
+    setting_color,
 };
 use crate::forms::display::id as display;
 use config::{Color, Config};
@@ -64,22 +65,29 @@ fn lines(sample: &[(u8, &str)]) -> Vec<(u8, String)> {
     sample.iter().map(|&(c, t)| (c, t.to_string())).collect()
 }
 
-static BINDS: [Bind; 1] = [Bind::Choice {
-    id: display::FONT_SIZE,
-    items: || FONT_PERCENTS.iter().map(|p| format!("{p} %")).collect(),
-    // the configured size, 100 % until it comes
-    get: |c| {
-        FONT_PERCENTS
-            .iter()
-            .position(|&p| p == c.display.font_percent)
-            .or_else(|| FONT_PERCENTS.iter().position(|&p| p == 100))
+static BINDS: [Bind; 2] = [
+    Bind::Choice {
+        id: display::FONT_SIZE,
+        items: || FONT_PERCENTS.iter().map(|p| format!("{p} %")).collect(),
+        // the configured size, 100 % until it comes
+        get: |c| {
+            FONT_PERCENTS
+                .iter()
+                .position(|&p| p == c.display.font_percent)
+                .or_else(|| FONT_PERCENTS.iter().position(|&p| p == 100))
+        },
+        set: |c, i| {
+            if let Some(&p) = FONT_PERCENTS.get(i) {
+                c.display.font_percent = p;
+            }
+        },
     },
-    set: |c, i| {
-        if let Some(&p) = FONT_PERCENTS.get(i) {
-            c.display.font_percent = p;
-        }
+    Bind::Check {
+        id: display::MODERN_FONT,
+        get: |c| c.display.modern_font,
+        set: |c, on| c.display.modern_font = on,
     },
-}];
+];
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct DisplayPage;
@@ -102,6 +110,7 @@ impl DisplayPage {
         let percent = selected(form, display::FONT_SIZE)
             .and_then(|i| FONT_PERCENTS.get(i).copied())
             .unwrap_or(100);
+        let modern = checked(form, display::MODERN_FONT).unwrap_or(true);
         let page = page_mut(form, PAGE_DISPLAY);
         let button = |name: &str| page.find(name).map(|b| b.color).unwrap_or(Rgb::new(0, 0, 0));
         let tab =
@@ -143,7 +152,7 @@ impl DisplayPage {
             }
         };
         let Some(c) = page.find_mut(display::EXAMPLE) else { return };
-        fill_console(c, &lines, percent, &palette, bg);
+        fill_console(c, &lines, (percent, modern), &palette, bg);
         // the connect and disconnect images before the status lines
         if tab == 0
             && let Some(buf) = c.console.as_mut()
@@ -198,7 +207,7 @@ impl Page for DisplayPage {
     }
 
     fn change(&mut self, form: &mut Control, id: &str) -> bool {
-        if id == display::COLOR_PAGES || id == display::FONT_SIZE {
+        if matches!(id, display::COLOR_PAGES | display::FONT_SIZE | display::MODERN_FONT) {
             Self::example(form);
             return true;
         }
@@ -206,6 +215,10 @@ impl Page for DisplayPage {
     }
 
     fn click(&mut self, form: &mut Control, id: &str) -> Option<super::Reply> {
+        if id == display::MODERN_FONT {
+            Self::example(form);
+            return Some(super::Reply::Done);
+        }
         let buttons: &[&str] = match id {
             display::OUTPUT_DEFAULTS => &display::OUTPUT_COLORS,
             display::INPUT_DEFAULTS => &display::INPUT_COLORS,

@@ -10,7 +10,7 @@ command	1030	712	ok
 connect	1457	1165	ok
 device_status	542	402	ok
 devices	1957	1339	ok
-display	4146	3027	ok
+display	6458	3440	ok
 extended	8759	7807	ok
 files	6699	1538	ok
 flexnet_device	1235	945	ok
@@ -34,7 +34,7 @@ settings	2616	1936	ok
 settings-0	7018	4959	ok
 settings-1	4566	3269	ok
 settings-2	9313	3471	ok
-settings-3	6767	4965	ok
+settings-3	9079	5378	ok
 settings-4	6827	5726	ok
 settings-5	6512	3866	ok
 settings-6	6266	3784	ok

@@ -42,6 +42,8 @@ pub struct OutlineFont {
     natural: bool,
     pub ascent: i32,
     pub descent: i32,
+    /// Space a console adds above and below the cell (see [`Face::leading`]).
+    leading: (i32, i32),
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
 
@@ -90,6 +92,7 @@ impl OutlineFont {
             natural: false,
             ascent,
             descent,
+            leading: (0, 0),
             cache: RefCell::default(),
         })
     }
@@ -274,10 +277,11 @@ impl Face {
     }
 
     /// Space a console adds to the line above and below the cell (a console line is as
-    /// high as the font: Paxon.ttf has a pixel more on each side at 12 px).
+    /// high as the font: Paxon.ttf has a pixel more on each side at 12 px; the modern console
+    /// font has less, see [`MODERN`]).
     pub fn leading(&self) -> (i32, i32) {
         match self {
-            Face::Outline(..) => (0, 0),
+            Face::Outline(f, _) => f.leading,
             Face::Bitmap(f, s, _) => ((f.leading.0 * s) as i32, (f.leading.1 * s) as i32),
         }
     }
@@ -358,7 +362,16 @@ enum Source {
     Bitmap(&'static str),
     /// A system bitmap font file; Paxon's 8x12 font if it is missing.
     FonFile(&'static str),
+    /// The modern console font, built in.
+    Modern,
 }
+
+/// The modern console font: IBM Plex Mono Medium (SIL Open Font License 1.1, the license in
+/// `resources/fonts`), built in.
+const MODERN: (&str, &[u8]) =
+    ("IBMPlexMono-Medium.ttf", include_bytes!("../../../resources/fonts/IBMPlexMono-Medium.ttf"));
+/// The advance of its characters in em.
+const MODERN_ADVANCE: f32 = 0.6;
 
 fn source(name: &str) -> Source {
     match name.to_ascii_lowercase().as_str() {
@@ -368,6 +381,7 @@ fn source(name: &str) -> Source {
         "segoe ui" => Source::TrueType { regular: "segoeui.ttf", bold: "segoeuib.ttf" },
         "paxon" => Source::Bitmap("Paxon 08x12"),
         "paxon small" => Source::Bitmap("Paxon 08x09"),
+        "paxon modern" => Source::Modern,
         // Fixedsys at 96 dpi; not on macOS and Linux, where Paxon's 8x12 font stands in.
         "fixedsys" => Source::FonFile("vgafix.fon"),
         "terminal" => Source::FonFile("app850.fon"),
@@ -400,10 +414,11 @@ impl Fonts {
             .collect();
         let mut search = extra.to_vec();
         search.extend(system_font_dirs());
+        let files = HashMap::from([(MODERN.0.to_string(), Some(Rc::new(MODERN.1.to_vec())))]);
         Fonts {
             search,
             bitmap,
-            files: RefCell::default(),
+            files: RefCell::new(files),
             sized: RefCell::default(),
             assets: RefCell::default(),
         }
@@ -537,6 +552,28 @@ impl Fonts {
                 }
                 if let Some(f) = self.bitmap.iter().find(|f| f.face == "Paxon 08x12") {
                     return Face::Bitmap(f.clone(), 1, None);
+                }
+            }
+            Source::Modern => {
+                // Plex is 0.6 em wide: 10/9 of the height in pixels per em gives the cells of
+                // Paxon's font, 8 pixels wide at 12 px (13 per em). Its line (1.3 em, 17 px
+                // there) is a pixel shorter at top and bottom per 13 px per em, which accents
+                // and descenders leave free.
+                let ppem = ((height.unsigned_abs() * 10 + 4) / 9).clamp(1, i32::MAX as u32);
+                if let Some(data) = self.file(MODERN.0)
+                    && let Ok(mut f) = OutlineFont::new(data.clone(), -(ppem as i32))
+                {
+                    let lead = -((ppem / 13) as i32);
+                    f.leading = (lead, lead);
+                    // drawn at a scale, the size whose characters are as wide as the cells
+                    // there (at 125 % 10 pixels, 16.7 per em rather than 13 × 1.25)
+                    let big = (!scale.is_one())
+                        .then(|| {
+                            let cell = f.text_width("M") as f32 * scale.factor();
+                            OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok().map(Rc::new)
+                        })
+                        .flatten();
+                    return Face::Outline(Rc::new(f), big);
                 }
             }
             Source::TrueType { regular, bold: bold_file } => {

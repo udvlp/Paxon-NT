@@ -4,7 +4,7 @@
 #       paxon            the program (forms, console font and sounds built in)
 #       fonts/           Wine's Tahoma (LGPL) for systems without Tahoma, see wine-tahoma.sh
 #       paxon.desktop    menu entry, icons/ (16..512 px), install.sh (adds the menu entry)
-#       README.txt, LICENSE.md
+#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font IBM Plex Mono)
 #   paxon_<version>_<debian arch>.deb      Debian/Ubuntu package (dpkg-deb):
 #       /usr/bin/paxon, /usr/share/paxon/fonts, /usr/share/applications/paxon.desktop,
 #       /usr/share/icons/hicolor/<size>/apps/paxon.png, /usr/share/doc/paxon
@@ -97,7 +97,7 @@ rm -rf "$stages"
 mkdir -p "$stage/icons"
 install -m 755 "$exe" "$stage/paxon"
 strip "$stage/paxon" 2>/dev/null || true
-install -m 644 "$root/LICENSE.md" "$stage/"
+install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
 install -m 644 "$here/paxon.desktop" "$stage/"
 install -m 755 "$here/install.sh" "$stage/"
@@ -126,6 +126,7 @@ if [ $deb = 1 ]; then
         install -m 644 "$root/resources/icons/paxon-$s.png" "$pkg/usr/share/icons/hicolor/${s}x$s/apps/paxon.png"
     done
     install -m 644 "$stage/README.txt" "$pkg/usr/share/doc/paxon/README.txt"
+    install -m 644 "$stage/IBMPlexMono-LICENSE.txt" "$pkg/usr/share/doc/paxon/IBMPlexMono-LICENSE.txt"
     {
         echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
         echo "Upstream-Name: Paxon"
@@ -141,6 +142,12 @@ if [ $deb = 1 ]; then
         echo "License: LGPL-2.1+"
         echo " On Debian systems the license is in /usr/share/common-licenses/LGPL-2.1."
         echo " See /usr/share/paxon/fonts/README.txt."
+        echo
+        echo "Files: resources/fonts/IBMPlexMono-Medium.ttf"
+        echo "Copyright: 2017 IBM Corp."
+        echo "License: OFL-1.1"
+        echo "Comment: The console font, built into usr/bin/paxon."
+        sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/IBMPlexMono-LICENSE.txt"
     } > "$pkg/usr/share/doc/paxon/copyright"
     chmod 644 "$pkg/usr/share/doc/paxon/copyright"
 
@@ -224,6 +231,7 @@ if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
     done
     install -Dm644 "$stage/README.txt" "$usr/share/doc/paxon/README.txt"
     install -Dm644 "$root/LICENSE.md" "$usr/share/licenses/paxon/LICENSE.md"
+    install -Dm644 "$stage/IBMPlexMono-LICENSE.txt" "$usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt"
 fi
 
 if [ $rpm = 1 ]; then
