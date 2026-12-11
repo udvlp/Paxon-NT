@@ -226,11 +226,19 @@ pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
 
 /// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
 /// old one, so a crash leaves either the old or the new file. A file that has the text
-/// already is left alone. True when written.
+/// already is left alone. True when written. A symbolic link stays one: the file it points to
+/// is replaced (and keeps its rights on Unix).
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(false);
     }
+    let target;
+    let path = if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        target = fs::canonicalize(path)?;
+        target.as_path()
+    } else {
+        path
+    };
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(dir)?;
     }
@@ -239,6 +247,11 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut f = fs::File::create(&tmp)?;
+        // the rights of the file it replaces (one the user made private stays so)
+        #[cfg(unix)]
+        if let Ok(m) = fs::metadata(path) {
+            f.set_permissions(m.permissions())?;
+        }
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         drop(f);
@@ -565,5 +578,22 @@ mod tests {
         let names: Vec<_> =
             fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["x.toml"]);
+    }
+
+    /// A settings file that is a symbolic link stays one, and the file keeps its rights.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_file_stays_linked() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real.toml");
+        let link = dir.path().join("paxon.toml");
+        fs::write(&real, "old").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(write_if_changed(&link, "new").unwrap());
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "new");
+        assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

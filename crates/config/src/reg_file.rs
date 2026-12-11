@@ -277,36 +277,10 @@ impl Parser {
     }
 
     /// A quoted string after its opening quote; \\ and \" are escaped, line breaks are kept.
+    /// \0, \n and \r stand for the control characters: Wine's regedit writes them so (also
+    /// in plain strings, e.g. the CR of the Paxon texts); Windows' regedit escapes only \\
+    /// and \", so for its files this changes nothing.
     fn quoted(&mut self) -> Result<String, ParseError> {
-        let mut s = String::new();
-        loop {
-            match self.peek() {
-                None => return Err(ParseError::UnterminatedString),
-                Some('"') => {
-                    self.pos += 1;
-                    return Ok(s);
-                }
-                Some('\\') => {
-                    self.pos += 1;
-                    match self.peek() {
-                        Some(c) => {
-                            s.push(c);
-                            self.pos += 1;
-                        }
-                        None => return Err(ParseError::UnterminatedString),
-                    }
-                }
-                Some(c) => {
-                    s.push(c);
-                    self.pos += 1;
-                }
-            }
-        }
-    }
-
-    /// A quoted string of a Wine str(…) value after its opening quote: as `quoted`, and \0,
-    /// \n and \r stand for the control characters.
-    fn quoted_wine(&mut self) -> Result<String, ParseError> {
         let mut s = String::new();
         loop {
             let c = self.peek().ok_or(ParseError::UnterminatedString)?;
@@ -363,7 +337,7 @@ impl Parser {
                     return Err(ParseError::ValueData(format!("str({t}{line}")));
                 }
                 self.pos += 3;
-                let s = strip_nuls(self.quoted_wine()?);
+                let s = strip_nuls(self.quoted()?);
                 self.skip_to_eol();
                 Ok(Some(match vtype {
                     1 => RegValue::Sz(s),
@@ -377,10 +351,14 @@ impl Parser {
                 if self.peek() == Some('(') {
                     self.pos += 1;
                     let start = self.pos;
-                    while matches!(self.peek(), Some(c) if c != ')') {
+                    while matches!(self.peek(), Some(c) if c != ')' && c != '\r' && c != '\n') {
                         self.pos += 1;
                     }
                     let t: String = self.chars[start..self.pos].iter().collect();
+                    if self.peek() != Some(')') {
+                        // no ')' on the line: the error is skipped up to its end only
+                        return Err(ParseError::HexType(t));
+                    }
                     vtype = u32::from_str_radix(t.trim(), 16)
                         .map_err(|_| ParseError::HexType(t.clone()))?;
                     self.pos += 1;
@@ -571,6 +549,26 @@ mod tests {
         assert_eq!(root.dword("After"), Some(1));
         let s = format!("{HEADER}{PAXON}\"E\"=str(3):\"x\"\n");
         assert!(matches!(RegFile::parse(s.as_bytes()), Err(ParseError::ValueData(_))));
+    }
+
+    /// Wine's regedit escapes CR, LF and NUL in plain strings too.
+    #[test]
+    fn wine_escapes_in_plain_strings() {
+        let s = format!("{HEADER}{PAXON}\"Text\"=\"\\rHallo\\n\\\\r\"\n");
+        let root = RegFile::parse(s.as_bytes()).unwrap().paxon_branch().unwrap();
+        assert_eq!(root.string("Text"), Some("\rHallo\n\\r"));
+    }
+
+    /// A type without ')' on its line costs that line only.
+    #[test]
+    fn unterminated_hex_type_skips_its_line_only() {
+        let s = format!(
+            "{HEADER}[HKEY_CURRENT_USER\\Software\\Other]\n\"X\"=hex(2\n\"Y\"=\"y\"\n\
+\"Z\"=\"(z)\"\n"
+        );
+        let file = RegFile::parse(s.as_bytes()).unwrap();
+        let names: Vec<&str> = file.keys[0].1.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["Y", "Z"]);
     }
 
     #[test]

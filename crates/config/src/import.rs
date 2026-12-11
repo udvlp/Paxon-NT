@@ -329,7 +329,8 @@ fn templates(k: &RegKey) -> TemplateList {
         .filter(|(n, _)| !n.is_empty())
         .filter_map(|(n, _)| k.string(n).filter(|s| !s.is_empty()).map(|s| (n, s)))
         .collect();
-    items.sort_by(|a, b| a.0.cmp(b.0));
+    // "00" … "99", "100": in the order Delphi wrote them (Format('%2.2d'))
+    items.sort_by_key(|(n, _)| (n.len(), *n));
     TemplateList {
         version: k.string_or_empty(""),
         items: items.into_iter().map(|(_, s)| s.to_string()).collect(),
