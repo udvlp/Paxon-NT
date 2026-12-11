@@ -58,8 +58,8 @@ impl Forms {
         Ok(form)
     }
 
-    /// A form as the running program opens it: the settings dialog with every page filled in
-    /// (page i goes onto tab i), page `page` active.
+    /// A form as the running program opens it: the settings dialog of
+    /// [`crate::settings_form::compose`], page `page` active.
     pub fn live_form(
         &self,
         name: &str,
@@ -69,11 +69,7 @@ impl Forms {
         if !name.eq_ignore_ascii_case(settings::FORM) {
             return self.form(name, page, fonts);
         }
-        let mut form = self.load(name, fonts)?;
-        for (sub, tab) in SETTINGS_PAGES {
-            let sub = self.load(sub, fonts)?;
-            form.embed(tab, sub, fonts);
-        }
+        let mut form = crate::settings_form::compose(self.lang(), fonts);
         let (_, tab) = SETTINGS_PAGES[page.unwrap_or(0).min(SETTINGS_PAGES.len() - 1)];
         if let Some(pc) = form.find_mut(settings::PAGES) {
             pc.set_active_page(tab);

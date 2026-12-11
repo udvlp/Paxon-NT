@@ -123,7 +123,7 @@ impl App {
     }
 
     /// Starts the core with the settings and adds the ports of the configured devices.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn start(
         config: Config,
         config_path: Option<PathBuf>,
@@ -134,7 +134,7 @@ impl App {
 
     /// [`App::start`]; `step` shows each step of the start as it begins. The database check
     /// runs without a window.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub fn start_shown(
         mut config: Config,
         config_path: Option<PathBuf>,
@@ -188,12 +188,6 @@ impl App {
         let mut config = config;
         let startup_error = fatal.is_some();
         edit_menu_captions();
-        // the error log next to the settings (the tests write none)
-        if !cfg!(test)
-            && let Some(d) = &data
-        {
-            paxon::log::init(d);
-        }
         if let Some(n) = note {
             paxon::log::error(format_args!("{n}"));
         }

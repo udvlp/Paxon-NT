@@ -15,7 +15,7 @@ use widgets::{Control, Fonts};
 
 use crate::controls::{
     checked, combo_text, items, memo_lines, read_number, selected, set_caption, set_checked,
-    set_combo_text, set_items, set_memo_lines, set_selected, set_text, set_visible, text,
+    set_items, set_memo_lines, set_selected, set_text, set_visible, text,
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
@@ -698,11 +698,11 @@ impl DeviceDialog for TncSettings {
         let ports = devices::tnc::list_serial_ports();
         let ports: Vec<&str> = ports.iter().map(String::as_str).collect();
         set_items(form, tnc::PORT, &ports, None);
-        set_combo_text(form, tnc::PORT, &self.port);
+        set_text(form, tnc::PORT, &self.port);
         let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
         let bauds: Vec<&str> = bauds.iter().map(String::as_str).collect();
         set_items(form, tnc::BAUD_RATE, &bauds, None);
-        set_combo_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
+        set_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
         set_checked(form, tnc::RTS_CTS, self.rts_cts);
         set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, tnc::PERSIST, &self.persistence.to_string());

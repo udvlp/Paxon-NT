@@ -228,10 +228,7 @@ impl App {
                     && d.owns_modal(&root.name)
                     && cx.root().name == settings::FORM
                 {
-                    let fonts = cx.fonts();
-                    let load = |unit: &str| forms.load(unit, fonts).ok();
-                    let loader = Loader { fonts, load: &load };
-                    let reply = d.modal_closed(cx.root(), &root, result, &loader);
+                    let reply = d.modal_closed(cx.root(), &root, result);
                     self.config.display.custom_colors = d.custom_colors.clone();
                     self.settings_reply(cx, reply);
                 }

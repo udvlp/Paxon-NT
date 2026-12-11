@@ -129,11 +129,6 @@ impl BoxList {
         }
     }
 
-    /// Ends the box list: the marked lines get their dot back.
-    pub(super) fn release(self, buf: &mut Buffer) {
-        self.clear_dots(buf);
-    }
-
     /// Unmarks the list lines `y1..=y2`.
     pub(super) fn uncheck(&mut self, buf: &mut Buffer, view: &View, y1: i32, y2: i32, down: bool) {
         let (y1, y2) = clip_lines(buf, y1, y2);
@@ -388,7 +383,6 @@ impl App {
             return;
         };
         let text = list.execute(buf);
-        list.release(buf);
         // one line with CR, only on a connection
         let connected = no > 0
             && self.infos.get(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);

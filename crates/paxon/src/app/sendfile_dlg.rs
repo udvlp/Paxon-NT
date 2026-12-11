@@ -445,11 +445,16 @@ impl SendDialog {
 }
 
 /// Adds a file, or the files in a folder and its subfolders (not those starting with a
-/// dot), each once.
+/// dot), each once. Links to folders inside the dropped folder are not followed (a link to a
+/// parent would recurse without end).
 fn add_dropped(items: &mut Vec<PathBuf>, path: &Path) {
     if path.is_dir() {
         let Ok(rd) = std::fs::read_dir(path) else { return };
-        let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        let mut entries: Vec<PathBuf> = rd
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| !t.is_symlink()) || !e.path().is_dir())
+            .map(|e| e.path())
+            .collect();
         entries.sort();
         for e in entries {
             let hidden = e.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));

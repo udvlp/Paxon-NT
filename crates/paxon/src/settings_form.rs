@@ -490,7 +490,6 @@ impl SettingsDialog {
         form: &mut Control,
         dialog: &Control,
         result: DialogResult,
-        _loader: &Loader,
     ) -> Reply {
         if !self.owns_modal(&dialog.name) {
             return Reply::Ignored;

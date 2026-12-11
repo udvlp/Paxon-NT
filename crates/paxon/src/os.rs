@@ -38,14 +38,6 @@ pub fn open_url(url: &str) -> io::Result<()> {
     open(url.as_ref())
 }
 
-/// Opens a folder in the file manager, or a file in its program.
-pub fn open_path(path: &Path) -> io::Result<()> {
-    if !path.exists() {
-        return Err(io::Error::new(io::ErrorKind::NotFound, path.display().to_string()));
-    }
-    open(path.as_os_str())
-}
-
 /// The system's simple beep: `MessageBeep(0xFFFFFFFF)` on Windows, `NSBeep` on macOS, the
 /// X11 bell elsewhere (the desktop plays its alert sound for it; under Wayland through
 /// XWayland). Without an X display a BEL on the terminal.
@@ -177,11 +169,6 @@ mod tests {
     fn only_web_addresses_are_opened_as_urls() {
         assert!(open_url("file:///etc/passwd").is_err());
         assert!(open_url("calc.exe").is_err());
-    }
-
-    #[test]
-    fn missing_paths_are_not_opened() {
-        assert!(open_path(Path::new("/no/such/folder/paxon")).is_err());
     }
 
     #[test]

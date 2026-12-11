@@ -215,7 +215,8 @@ fn zoom(
 /// is drawn now; with `diffs` the images drawn and their differences are written there.
 /// With `baseline` (the file, and whether to write it) the differing pixels of every image
 /// are held against the recorded ones (`reference/expect-100.tsv`, `expect-200.tsv`): false
-/// if a count rose.
+/// if a count rose. Writing records the counts that fell and new images; a count that rose
+/// keeps its recorded value (and the result is false).
 fn check(
     forms: &Forms,
     drawn: widgets::ScaledFonts<'_>,
@@ -224,6 +225,13 @@ fn check(
     baseline: Option<(&str, bool)>,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     if let Some(d) = diffs {
+        // the images drawn have the names of the references: never over them
+        let same = |a: &str, b: &str| {
+            std::fs::canonicalize(a).ok().is_some_and(|a| std::fs::canonicalize(b).ok() == Some(a))
+        };
+        if same(d, refdir) {
+            return Err("--diffs must not be the folder of the reference images".into());
+        }
         std::fs::create_dir_all(d)?;
     }
     let mut names: Vec<String> = std::fs::read_dir(refdir)?
@@ -285,9 +293,33 @@ fn check(
     println!("mean equal: {:.2}% over {count} forms", sum_equal / count.max(1) as f64);
     let Some((file, bless)) = baseline else { return Ok(true) };
     if bless {
-        std::fs::write(file, compare::format_baseline(&counts))?;
+        let recorded = std::fs::read_to_string(file)
+            .ok()
+            .and_then(|t| compare::parse_baseline(&t).ok())
+            .unwrap_or_default();
+        let mut rose = 0;
+        let merged: compare::Baseline = counts
+            .iter()
+            .map(|(name, &n)| {
+                let Some(r) = recorded.get(name) else { return (name.clone(), n) };
+                let kept = compare::Counts {
+                    differing: n.differing.min(r.differing),
+                    strong: n.strong.min(r.strong),
+                    size_ok: n.size_ok || r.size_ok,
+                };
+                if kept != n {
+                    println!("WORSE   {name}: kept as recorded");
+                    rose += 1;
+                }
+                (name.clone(), kept)
+            })
+            .collect();
+        std::fs::write(file, compare::format_baseline(&merged))?;
         println!("baseline written: {file}");
-        return Ok(true);
+        if rose > 0 {
+            println!("{rose} of {count} forms worse than the baseline {file}");
+        }
+        return Ok(rose == 0);
     }
     let recorded = compare::parse_baseline(&std::fs::read_to_string(file)?)
         .map_err(|e| format!("{file}: {e}"))?;

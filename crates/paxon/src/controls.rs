@@ -3,43 +3,9 @@
 //!
 //! The name must be one of the form's: a name it does not have is a mistake of the program
 //! (a debug build stops there, a release build does nothing). Where a control is optional,
-//! [`FormExt::try_ctl`] asks first.
+//! `Control::find` asks first.
 
 use widgets::{Control, Fonts};
-
-/// The controls of a form by name.
-pub trait FormExt {
-    /// The control `id`, which the form must have.
-    fn ctl(&self, id: &str) -> &Control;
-    /// The control `id`, which the form must have.
-    fn ctl_mut(&mut self, id: &str) -> &mut Control;
-    /// The control `id` if the form has it.
-    fn try_ctl(&self, id: &str) -> Option<&Control>;
-    /// The control `id` if the form has it.
-    fn try_ctl_mut(&mut self, id: &str) -> Option<&mut Control>;
-}
-
-impl FormExt for Control {
-    fn ctl(&self, id: &str) -> &Control {
-        let name = &self.name;
-        self.find(id).unwrap_or_else(|| panic!("form {name} has no control {id}"))
-    }
-
-    fn ctl_mut(&mut self, id: &str) -> &mut Control {
-        if self.find(id).is_none() {
-            panic!("form {} has no control {id}", self.name);
-        }
-        self.find_mut(id).expect("found")
-    }
-
-    fn try_ctl(&self, id: &str) -> Option<&Control> {
-        self.find(id)
-    }
-
-    fn try_ctl_mut(&mut self, id: &str) -> Option<&mut Control> {
-        self.find_mut(id)
-    }
-}
 
 /// The control `name` of a form that must have it (see the module).
 fn required<'a>(form: &'a Control, name: &str) -> Option<&'a Control> {
@@ -76,10 +42,6 @@ pub fn text(form: &Control, name: &str) -> Option<String> {
 /// The text of a combo box (the edit of one that has one).
 pub fn combo_text(form: &Control, name: &str) -> String {
     required(form, name).map(|c| c.text().to_string()).unwrap_or_default()
-}
-
-pub fn set_combo_text(form: &mut Control, name: &str, text: &str) {
-    set_text(form, name, text);
 }
 
 pub fn set_caption(form: &mut Control, name: &str, caption: &str) {

@@ -144,7 +144,7 @@ impl App {
                 CoreEvent::DisconnectAgain { channel } => {
                     self.play(SoundEvent::Disconnecting, channel);
                 }
-                CoreEvent::Message(text) => self.ui.report(text),
+                CoreEvent::Message(text) => self.ui.add_report(text),
                 CoreEvent::Connected { channel, outgoing } => {
                     self.images.received(channel, self.active);
                     let event =

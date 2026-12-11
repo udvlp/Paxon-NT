@@ -107,12 +107,8 @@ impl Ui {
         self
     }
 
-    /// A message for the user, shown in a message box after the events (Event::Message).
-    pub(super) fn report(&mut self, text: String) {
-        self.report = Some(text);
-    }
-
-    /// Another message for the user, shown before the one that waits already.
+    /// A message for the user, shown in a message box after the events, before the one that
+    /// waits already (none is lost when several come in one batch).
     pub(super) fn add_report(&mut self, text: String) {
         self.report = Some(match self.report.take() {
             Some(r) => format!("{text}\r\r{r}"),

@@ -394,7 +394,8 @@ pub fn core_settings_for_ports(c: &Config, numbers: &[u32]) -> Settings {
     s
 }
 
-/// A device of the settings as a port; None for kinds not supported yet (FlexNet, hostmode).
+/// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
+/// hostmode), which [`link_spec`] gives.
 pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
     let byte = |v: u32| v.min(255) as u8;
     let tnc = |t: &config::TncSettings| TncParams {
@@ -508,10 +509,8 @@ pub fn com_port_name(n: u32) -> String {
     }
 }
 
-/// The number of a port named "COMn".
-pub fn com_number(port: &str) -> Option<u32> {
-    port.strip_prefix("COM")?.parse().ok()
-}
+/// The number of a port named "COMn" (case ignored, as Windows does).
+pub use devices::tnc::com_number;
 
 /// The serial port of a hostmode device on this system ("COMn" outside Windows is the n-th
 /// serial port).
@@ -534,7 +533,8 @@ pub fn link_spec(kind: &DeviceKind) -> Option<LinkSpec> {
 }
 
 /// The link ports of the configured devices, numbered as [`ports`].
-pub fn link_ports(c: &Config) -> Vec<(u32, LinkSpec)> {
+#[cfg(test)]
+fn link_ports(c: &Config) -> Vec<(u32, LinkSpec)> {
     c.devices
         .iter()
         .enumerate()

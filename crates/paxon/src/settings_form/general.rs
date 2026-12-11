@@ -159,7 +159,8 @@ impl Page for GeneralPage {
 
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
         c.my_calls = self.my_calls.clone();
-        // the field shows the rows taken
+        // the fields show the numbers taken (limited to their range)
         set_text(form, general::LINES, &c.general.console_rows.to_string());
+        set_text(form, general::CHANNELS, &c.general.channels.to_string());
     }
 }
