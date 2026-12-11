@@ -105,7 +105,7 @@ derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
 in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Cargo.lock` (run
 `cargo metadata` once; CI builds with `--locked`) and touches `packaging/arch/PKGBUILD`/
-`.SRCINFO` and the newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`; the release workflow
+`.SRCINFO`, the newest `<release>` in `packaging/linux/app.paxon.Paxon.metainfo.xml` and needs a new `packaging/whats-new/VERSION.BUILD.md` (the "What's new" of the release notes); the release workflow
 checks only the metainfo, not `PKGBUILD`/`.SRCINFO`. `README.md` and `README.de.md` name the
 version too (`crates/paxon/tests/version.rs` checks both).
 

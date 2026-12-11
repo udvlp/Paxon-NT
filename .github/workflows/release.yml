@@ -45,6 +45,11 @@ jobs:
             echo "::error::The first <release> in $metainfo is not $PAXON_RELEASE"
             exit 1
           fi
+          # The release notes start with what is new in this release.
+          if [[ ! -s "packaging/whats-new/$PAXON_RELEASE.md" ]]; then
+            echo "::error::packaging/whats-new/$PAXON_RELEASE.md is missing"
+            exit 1
+          fi
           {
             echo "release=$PAXON_RELEASE"
             echo "display=$PAXON_DISPLAY"
@@ -604,7 +609,14 @@ jobs:
           path: dist
       - name: Create the draft release
         run: |
-          sed "s/@VERSION@/$DISPLAY_VERSION/g" packaging/release-notes.md > release-notes.md
+          {
+            sed "s/@VERSION@/$DISPLAY_VERSION/g" packaging/release-notes.md | sed '/^## Downloads/,$d'
+            echo "## What's new"
+            echo
+            cat "packaging/whats-new/$RELEASE.md"
+            echo
+            sed -n '/^## Downloads/,$p' packaging/release-notes.md
+          } > release-notes.md
           cd dist
           sha256sum * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \

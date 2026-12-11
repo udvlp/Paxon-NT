@@ -264,7 +264,8 @@ sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vV
 (die Version in `Cargo.toml`, derzeit `v4.0.4008`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
-`packaging/release-notes.md` an. Die Secrets liegen in der Umgebung `release` (siehe die
+`packaging/release-notes.md` an, vorneweg „What's new“ aus
+`packaging/whats-new/VERSION.BUILD.md` (ein Tag ohne diese Datei schlägt fehl). Die Secrets liegen in der Umgebung `release` (siehe die
 Kommentare im Workflow); ein Tag ohne sie schlägt fehl. Von Hand gestartet, baut der Workflow nur
 die Pakete als Artefakte, unsigniert (unter macOS ad hoc signiert), wo die Secrets fehlen.
 `.github/workflows/homebrew.yml` zieht den Cask `Casks/paxon.rb` in
