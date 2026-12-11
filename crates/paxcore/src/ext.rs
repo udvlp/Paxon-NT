@@ -249,15 +249,18 @@ impl<'a> ProtocolIo<'a> {
     /// asks for besides sending is dropped.
     #[doc(hidden)]
     pub fn detached(info: &'a ConnectionInfo, queue: &'a mut VecDeque<Vec<u8>>) -> Self {
-        ProtocolIo {
-            info,
-            queue,
-            behind: 0,
-            actions: Vec::new(),
-            wake: None,
-            frack: 0,
-            queued_files: 0,
-        }
+        Self::new(info, queue, 0, 0, 0)
+    }
+
+    /// A view that has asked for nothing yet.
+    pub(crate) fn new(
+        info: &'a ConnectionInfo,
+        queue: &'a mut VecDeque<Vec<u8>>,
+        behind: usize,
+        frack: u32,
+        queued_files: usize,
+    ) -> Self {
+        ProtocolIo { info, queue, behind, actions: Vec::new(), wake: None, frack, queued_files }
     }
 
     pub fn info(&self) -> &ConnectionInfo {

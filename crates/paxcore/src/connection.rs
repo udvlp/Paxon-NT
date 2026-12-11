@@ -733,6 +733,11 @@ impl Connection {
     // ---------------------------------------------------------------------------------------
     // Protocols
 
+    /// FRACK of the link in seconds; 0 if not known.
+    fn frack(&self) -> u32 {
+        self.link.and_then(|l| l.frack).unwrap_or(0)
+    }
+
     /// Calls the protocol with an I/O view of the connection and carries out what it asked
     /// for; None without protocol.
     fn with_protocol<R>(
@@ -740,18 +745,10 @@ impl Connection {
         cx: &mut Ctx,
         f: impl FnOnce(&mut dyn Protocol, &mut ProtocolIo) -> R,
     ) -> Option<R> {
-        let queued_files = self.queue_names().len();
+        let (frack, files) = (self.frack(), self.queue_names().len());
         let mut p = self.protocol.take()?;
         let info = self.info();
-        let mut io = ProtocolIo {
-            info: &info,
-            queue: &mut self.device_queue,
-            behind: self.unack,
-            actions: Vec::new(),
-            wake: None,
-            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
-            queued_files,
-        };
+        let mut io = ProtocolIo::new(&info, &mut self.device_queue, self.unack, frack, files);
         let r = match guarded(|| f(p.as_mut(), &mut io)) {
             Some(r) => r,
             None => {
@@ -903,21 +900,14 @@ impl Connection {
         cx: &mut Ctx,
         f: impl FnOnce(&mut dyn RemoteCommands, &mut ProtocolIo) -> R,
     ) -> Option<R> {
-        let queued_files = self.queue_names().len();
+        let (frack, files) = (self.frack(), self.queue_names().len());
         let mut r = self.remote.take()?;
         let info = self.info();
         let waiting = self.send_queue.len();
         // the answers go into the send queue, behind text already typed; the limit of a
         // remote command counts the send and the device queue (TRemoteCommands.Call)
-        let mut io = ProtocolIo {
-            info: &info,
-            queue: &mut self.send_queue,
-            behind: self.device_queue.len(),
-            actions: Vec::new(),
-            wake: None,
-            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
-            queued_files,
-        };
+        let behind = self.device_queue.len();
+        let mut io = ProtocolIo::new(&info, &mut self.send_queue, behind, frack, files);
         // a program error in a remote command ends only that command; what it had asked for
         // and what it had sent so far is dropped
         let v = guarded(|| f(r.as_mut(), &mut io));
@@ -944,20 +934,12 @@ impl Connection {
         cx: &mut Ctx,
         f: impl FnOnce(&mut dyn LineWatcher, &mut ProtocolIo),
     ) {
-        let queued_files = self.queue_names().len();
+        let (frack, files) = (self.frack(), self.queue_names().len());
         let Some(mut w) = self.watcher.take() else {
             return;
         };
         let info = self.info();
-        let mut io = ProtocolIo {
-            info: &info,
-            queue: &mut self.device_queue,
-            behind: self.unack,
-            actions: Vec::new(),
-            wake: None,
-            frack: self.link.and_then(|l| l.frack).unwrap_or(0),
-            queued_files,
-        };
+        let mut io = ProtocolIo::new(&info, &mut self.device_queue, self.unack, frack, files);
         // a program error in the watcher ends only the watching of this connection; what it
         // had asked for is dropped
         let sent = io.queue.len();

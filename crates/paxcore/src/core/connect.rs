@@ -50,10 +50,16 @@ impl Core {
     ) -> Connection {
         let mut c = Connection::new(port, handle, channel, my_call, path, outgoing);
         c.local_echo = self.settings.local_echo;
-        c.pactor = self.is_pactor(port, handle);
+        self.equip(&mut c);
+        c
+    }
+
+    /// What every connection gets from its port and the extensions, once its own settings are
+    /// in place: the Pactor flag, the remote commands and the line watcher.
+    pub(super) fn equip(&self, c: &mut Connection) {
+        c.pactor = self.is_pactor(c.port, c.handle);
         c.remote = self.ext.remote_commands(&c.info());
         c.watcher = self.ext.line_watcher(&c.info());
-        c
     }
 
     /// Whether `handle` is the Pactor channel of the link port `port`.

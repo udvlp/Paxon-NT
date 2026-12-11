@@ -41,8 +41,7 @@ impl Core {
         c.local_echo = s.local_echo;
         c.bin_mode = s.bin_mode;
         c.send_connect_text = false;
-        c.remote = self.ext.remote_commands(&c.info());
-        c.watcher = self.ext.line_watcher(&c.info());
+        self.equip(&mut c);
         let ci = self.add_connection(c);
         self.with_conn(ci, |c, cx| c.established(true, cx));
     }
