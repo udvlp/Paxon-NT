@@ -23,9 +23,9 @@ fn main() {
     let mut output = io::stdout().lock();
     // a broken pipe only means that Paxon has gone
     let _ = if fake {
-        serve(Ok(FakeKernel::default()), &mut input, &mut output)
+        serve(|| Ok(FakeKernel::default()), &mut input, &mut output)
     } else {
-        serve(open_kernel(), &mut input, &mut output)
+        serve(open_kernel, &mut input, &mut output)
     };
 }
 

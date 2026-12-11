@@ -10,10 +10,12 @@ use crate::{Kernel, KernelError};
 /// building it (`build_frame`, `qso_of`, `connect`), so the oldest ones can go.
 const KEPT_FRAMES: usize = 16;
 
-/// Runs the helper: answers the handshake with the outcome of `kernel`, then serves requests
+/// Runs the helper: answers the handshake with the outcome of `open`, then serves requests
 /// until `input` ends or Paxon sends [`Request::Exit`]. An error of the pipe ends it as well.
+/// The kernel is opened only after a valid handshake: one opened and not served would leave
+/// the application registered in it.
 pub fn serve<K: Kernel>(
-    kernel: Result<K, KernelError>,
+    open: impl FnOnce() -> Result<K, KernelError>,
     input: &mut impl Read,
     output: &mut impl Write,
 ) -> io::Result<()> {
@@ -23,15 +25,18 @@ pub fn serve<K: Kernel>(
     // the handshake answer carries the reason as a code (`KernelError::code`, `fault`): Paxon
     // shows it as the device error
     let kernel = match Request::decode(&body) {
-        Ok(Request::Hello { version: PROTOCOL_VERSION }) => kernel.map_err(|e| e.code()),
+        Ok(Request::Hello { version: PROTOCOL_VERSION }) => open().map_err(|e| e.code()),
         Ok(Request::Hello { version }) => Err(fault::version(PROTOCOL_VERSION, version)),
         Ok(other) => Err(fault::no_hello(&format!("{other:?}"))),
         Err(e) => Err(fault::invalid(&e)),
     };
     let mut kernel = match kernel {
-        Ok(k) => {
+        Ok(mut k) => {
             let r = Response::Hello { version: PROTOCOL_VERSION, kernel: Ok(k.digi()) };
-            write_message(output, &r.encode())?;
+            if let Err(e) = write_message(output, &r.encode()) {
+                k.exit();
+                return Err(e);
+            }
             k
         }
         Err(e) => {
@@ -143,7 +148,7 @@ mod tests {
             write_message(&mut input, &r.encode()).unwrap();
         }
         let mut output = Vec::new();
-        serve(kernel, &mut input.as_slice(), &mut output).unwrap();
+        serve(move || kernel, &mut input.as_slice(), &mut output).unwrap();
         let mut out = output.as_slice();
         let mut v = Vec::new();
         while let Some(b) = read_message(&mut out).unwrap() {
@@ -188,6 +193,24 @@ mod tests {
         let r = exchange(Ok(FakeKernel::default()), &[Request::Version]);
         let Response::Hello { kernel: Err(e), .. } = &r[0] else { panic!("{r:?}") };
         assert_eq!(fault::parse(e), Some(fault::Fault::NoHello("Version".into())));
+    }
+
+    /// Without a valid handshake the kernel is not opened (nothing to leave).
+    #[test]
+    fn kernel_opened_only_after_the_handshake() {
+        for requests in [vec![], vec![Request::Hello { version: 999 }], vec![Request::Version]] {
+            let mut input = Vec::new();
+            for r in &requests {
+                write_message(&mut input, &r.encode()).unwrap();
+            }
+            let mut opened = false;
+            let open = || {
+                opened = true;
+                Ok(FakeKernel::default())
+            };
+            serve(open, &mut input.as_slice(), &mut Vec::new()).unwrap();
+            assert!(!opened, "{requests:?}");
+        }
     }
 
     /// Paxon is gone without `Exit`: the helper leaves the kernel itself.

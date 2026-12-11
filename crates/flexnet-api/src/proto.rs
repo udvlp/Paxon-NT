@@ -90,7 +90,7 @@ pub enum Request {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
     /// The helper's protocol version, and the kernel: loaded (with the digipeater module or
-    /// not) or the reason why not ("DLL nicht gefunden").
+    /// not) or the reason why not as a code ("dll-not-found", `fault`).
     Hello {
         version: u32,
         kernel: Result<bool, String>,
@@ -237,7 +237,7 @@ struct In<'a>(&'a [u8]);
 impl In<'_> {
     fn take(&mut self, n: usize) -> Res<&[u8]> {
         if self.0.len() < n {
-            return Err(DecodeError("zu kurz".to_string()));
+            return Err(DecodeError("too short".to_string()));
         }
         let (a, b) = self.0.split_at(n);
         self.0 = b;
@@ -276,7 +276,7 @@ impl In<'_> {
         if self.0.is_empty() {
             Ok(())
         } else {
-            Err(DecodeError(format!("{} Bytes zu viel", self.0.len())))
+            Err(DecodeError(format!("{} bytes too many", self.0.len())))
         }
     }
 }
@@ -328,7 +328,7 @@ impl Request {
             16 => Request::MonitorActive,
             17 => Request::NextMonitor,
             18 => Request::Exit,
-            t => return Err(DecodeError(format!("Anfrage {t}"))),
+            t => return Err(DecodeError(format!("request {t}"))),
         };
         i.end()?;
         Ok(r)
@@ -449,7 +449,7 @@ impl Response {
                 None
             }),
             11 => Response::Error(i.str()?),
-            t => return Err(DecodeError(format!("Antwort {t}"))),
+            t => return Err(DecodeError(format!("response {t}"))),
         };
         i.end()?;
         Ok(r)
