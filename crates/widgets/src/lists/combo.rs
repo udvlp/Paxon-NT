@@ -539,7 +539,8 @@ pub fn combo_drag_tick(cb: &mut ComboBox, ui: &mut Ui, r: Rect, face: &Face) -> 
         return Response::default();
     }
     let (resp, _) = with_combo_edit(cb, ui, face, r, |ed| ed.drag_tick());
-    edit_response(resp, false)
+    // a repaint only when the selection scrolled on
+    Response { repaint: resp.repaint, ..Response::default() }
 }
 
 /// A mouse button up on a combo box: ends selecting in the edit.

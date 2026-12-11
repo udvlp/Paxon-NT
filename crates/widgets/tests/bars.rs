@@ -149,6 +149,10 @@ fn a_separator_that_starts_a_wrapped_line_takes_no_room() {
     assert!(l.rects[1].is_empty());
     assert_eq!(l.rects[2].x, 2);
     assert!(l.rects[2].y > l.rects[0].y);
+    // on the second line, as without the separator (no empty line for it)
+    let plain = [items[0].clone(), items[2].clone()];
+    let p = toolbar::bar_layout(Rect::new(0, 0, first, 50), &plain, &face, Shrink::Wrap);
+    assert_eq!(l.rects[2], p.rects[1]);
 }
 
 #[test]

@@ -11,6 +11,7 @@
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
+use crate::theme;
 use std::time::{Duration, Instant};
 
 /// Width of a vertical bar and height of a horizontal one at 96 dpi (measured).
@@ -312,34 +313,6 @@ impl ScrollBar {
     }
 }
 
-/// Mixes `c` into `bg` with coverage `a` (0–1).
-fn mix(bg: Rgb, c: Rgb, a: f32) -> Rgb {
-    let m = |b: u8, f: u8| (b as f32 + (f as f32 - b as f32) * a + 0.5) as u8;
-    Rgb::new(m(bg.r(), c.r()), m(bg.g(), c.g()), m(bg.b(), c.b()))
-}
-
-/// Coverage (0–1) of physical pixel (`px`, `py`) by a rectangle (`x0`, `y0`, `x1`, `y1`)
-/// with round corners of radius `rad`, in physical pixels.
-fn coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, py: i32) -> f32 {
-    const N: i32 = 8;
-    let mut inside = 0;
-    for j in 0..N {
-        for i in 0..N {
-            let x = px as f32 + (i as f32 + 0.5) / N as f32;
-            let y = py as f32 + (j as f32 + 0.5) / N as f32;
-            if x < x0 || x >= x1 || y < y0 || y >= y1 {
-                continue;
-            }
-            let cx = x.clamp(x0 + rad, x1 - rad);
-            let cy = y.clamp(y0 + rad, y1 - rad);
-            if (x - cx).powi(2) + (y - cy).powi(2) <= rad * rad {
-                inside += 1;
-            }
-        }
-    }
-    inside as f32 / (N * N) as f32
-}
-
 /// A capsule (round ends) in physical pixels relative to the origin, anti-aliased.
 fn capsule_px(bmp: &mut Bitmap, r: Rect, c: Rgb) {
     let rad = r.w.min(r.h) as f32 / 2.0;
@@ -372,11 +345,11 @@ fn capsule_part(bmp: &mut Bitmap, r: Rect, rad: f32, part: Rect, c: Rgb) {
     let edges = (r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32);
     for py in part.y..part.bottom() {
         for px in part.x..part.right() {
-            let a = coverage(edges, rad, px, py);
+            let a = theme::rounded_coverage(edges, rad, px, py);
             if a > 0.0
                 && let Some(bg) = bmp.get_px(px, py)
             {
-                bmp.set_px(px, py, mix(bg, c, a));
+                bmp.set_px(px, py, theme::mix(bg, c, a));
             }
         }
     }

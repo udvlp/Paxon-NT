@@ -108,6 +108,12 @@ pub struct Interaction {
     moves: Vec<Event>,
 }
 
+/// Whether text is being selected with the mouse in an edit, memo or combo box's edit (held
+/// outside, the selection scrolls on at every `DRAG_TICK`).
+fn selecting_text(c: &Control) -> bool {
+    matches!(c.kind, Kind::Edit(_) | Kind::ComboBox(_)) && c.ui.edit.dragging()
+}
+
 /// The event `make` (`Event::MouseDown` / `MouseMove` / `MouseUp`) for a control that reports
 /// mouse events.
 fn mouse_event(
@@ -415,8 +421,12 @@ impl Interaction {
         }
         let hit = hit_test(root, x, y);
         let captured = if button == MouseButton::Left { self.capture.take() } else { None };
-        if let Some(ev) = captured.as_ref().and_then(|c| mouse_event(root, c, Event::MouseUp, x, y))
+        if let Some(cap) = captured.as_ref()
+            && let Some(ev) = mouse_event(root, cap, Event::MouseUp, x, y)
         {
+            // the model still sees the release (a scroll bar's pressed part ends), its own
+            // events give way to the form's MouseUp
+            let _ = forward_mouse(root, fonts, cap, MouseAction::Up(button), x, y, mods, 0);
             self.hot = hit;
             self.sync(root);
             return vec![ev];
@@ -561,7 +571,7 @@ impl Interaction {
     /// When `tick` wants to run next: a submenu opening on hover, a selection drag scrolling,
     /// a held button repeating (every `DRAG_TICK` from `now` on, until `tick` has run it).
     pub fn deadline(&mut self, root: &Control, now: Instant) -> Option<Instant> {
-        let drag = self.focused_edit(root).is_some_and(|c| c.ui.edit.dragging())
+        let drag = self.focus.as_ref().and_then(|p| node(root, p)).is_some_and(selecting_text)
             || self
                 .capture
                 .as_ref()
@@ -591,10 +601,24 @@ impl Interaction {
         if self.repeat_due.is_some_and(|due| due <= now) {
             self.repeat_due = Some(now + DRAG_TICK);
             if let Some(path) = self.focus.clone()
-                && let Some(c) =
-                    node_mut(root, &path).filter(|c| is_edit(&c.kind) && c.ui.edit.dragging())
+                && let Some(c) = node_mut(root, &path).filter(|c| selecting_text(c))
             {
-                repaint |= edit_input(c, fonts, |ed| ed.drag_tick()).is_some();
+                // a repaint only when the selection scrolled on (not while it cannot)
+                if is_edit(&c.kind) {
+                    let mut moved = false;
+                    edit_input(c, fonts, |ed| {
+                        let r = ed.drag_tick();
+                        moved = r.repaint || r.changed;
+                        r
+                    });
+                    repaint |= moved;
+                } else {
+                    let face = c.face(fonts);
+                    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+                    if let Kind::ComboBox(cb) = &mut c.kind {
+                        repaint |= lists::combo_drag_tick(cb, &mut c.ui, r, &face).repaint;
+                    }
+                }
             }
             if self.repeating {
                 repaint |= self.repeat(root, fonts, now);
@@ -707,10 +731,6 @@ impl Interaction {
     /// Alt held or released: menus underline their access keys while it is held.
     pub fn set_alt_held(&mut self, root: &mut Control, held: bool) -> bool {
         self.menus.set_alt_held(held) | self.sync(root)
-    }
-
-    fn focused_edit<'a>(&self, root: &'a Control) -> Option<&'a Control> {
-        self.focus.as_ref().and_then(|p| node(root, p)).filter(|c| is_edit(&c.kind))
     }
 
     /// Counts a left button down as single, double or triple click (Windows' rules).

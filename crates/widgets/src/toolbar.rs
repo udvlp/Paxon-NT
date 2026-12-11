@@ -356,12 +356,17 @@ impl Lines {
         let sizes: Vec<(i32, i32)> = items.iter().map(|i| measure(i, face)).collect();
         let mut l = Lines { displayable: items.len(), ..Lines::default() };
         let mut p = 0;
+        // whether the line has an item yet (a separator starting a wrapped line takes no room,
+        // so `p` alone does not tell)
+        let mut started = false;
         for (i, item) in items.iter().enumerate() {
             let mut along = sizes[i].0;
             if wrap && p > 0 && p + along > interior {
+                started = false;
                 p = 0;
             }
-            if p == 0 {
+            if !started {
+                started = true;
                 l.thickness.push(0);
                 // separators at the start of a wrapped line take no room
                 if wrap && *item == Item::Separator && l.thickness.len() > 1 {

@@ -226,7 +226,12 @@ fn scaled_radius(rad: f32, s: Scale) -> f32 {
 
 /// Coverage (0–1) of physical pixel (`px`, `py`) by a rounded rectangle with the edges
 /// (`x0`, `y0`, `x1`, `y1`) in physical pixels.
-fn rounded_coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, py: i32) -> f32 {
+pub(crate) fn rounded_coverage(
+    (x0, y0, x1, y1): (f32, f32, f32, f32),
+    rad: f32,
+    px: i32,
+    py: i32,
+) -> f32 {
     const N: i32 = 8;
     let rad = rad.max(0.0);
     let mut inside = 0;
@@ -249,7 +254,8 @@ fn rounded_coverage((x0, y0, x1, y1): (f32, f32, f32, f32), rad: f32, px: i32, p
     inside as f32 / (N * N) as f32
 }
 
-fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+/// Mixes `b` into `a` with coverage `t` (0–1).
+pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t + 0.5) as u8;
     Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
