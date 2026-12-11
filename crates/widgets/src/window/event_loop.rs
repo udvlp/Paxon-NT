@@ -4,7 +4,6 @@
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, MouseButton};
-use crate::scale::Scale;
 use crate::widget::DialogResult;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -21,7 +20,7 @@ use super::host::Host;
 use super::input::{at_path, has_caret, mods_of, printable};
 use super::{
     AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
-    run_on_demand,
+    display_scale, run_on_demand,
 };
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H> {
@@ -125,7 +124,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, mut surface_size_writer } => {
-                let scale = Scale::from_factor(scale_factor);
+                let scale = display_scale(&*f.window, scale_factor);
                 f.scale = scale;
                 let (w, h) = (
                     (root.rect.w.max(1) + 2 * f.border) as u32,

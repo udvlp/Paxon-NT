@@ -27,7 +27,7 @@ use super::placement::hwnd;
 use super::placement::{
     monitor_rect, onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
 };
-use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes};
+use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, display_scale};
 use crate::scale::Scale;
 
 /// The window of one form.
@@ -199,7 +199,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             .and_then(|o| o.window.current_monitor())
             .or_else(|| el.primary_monitor())
             .or_else(|| el.available_monitors().next());
-        let guess = Scale::from_factor(monitor.as_ref().map_or(1.0, |m| m.scale_factor()));
+        let guess = display_scale(el, monitor.as_ref().map_or(1.0, |m| m.scale_factor()));
         // Windows: in the guessed monitor's pixels. Elsewhere in logical pixels: a Wayland
         // window has scale 1 until it is shown on a monitor, and a size in the monitor's pixels
         // would first make it that factor larger.
@@ -302,7 +302,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Some(o) = owner {
             crate::desktop::set_owner(&*window, &*o.window);
         }
-        let scale = Scale::from_factor(window.scale_factor());
+        let scale = display_scale(&*window, window.scale_factor());
         let wanted = PhysicalSize::from(scale.size(w, h));
         if window.surface_size() != wanted {
             let _ = window.request_surface_size(wanted.into());
@@ -407,7 +407,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let monitors: Vec<(Rect, Scale)> = match position.saved() {
             Some(_) => el
                 .available_monitors()
-                .filter_map(|m| Some((monitor_rect(&m)?, Scale::from_factor(m.scale_factor()))))
+                .filter_map(|m| Some((monitor_rect(&m)?, display_scale(el, m.scale_factor()))))
                 .collect(),
             None => Vec::new(),
         };

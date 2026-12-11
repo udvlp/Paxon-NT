@@ -201,6 +201,23 @@ fn closes(flow: Flow, close: Option<DialogResult>) -> Option<DialogResult> {
     }
 }
 
+/// The scale a window is drawn at on a display whose factor winit reports as `factor`
+/// ([`Scale::of_display`]); `d`, the window or the event loop, tells where the factor comes
+/// from.
+fn display_scale<D>(d: &D, factor: f64) -> crate::scale::Scale
+where
+    D: winit::raw_window_handle::HasDisplayHandle + ?Sized,
+{
+    #[cfg(not(windows))]
+    let source = crate::desktop::factor_source(d, factor);
+    #[cfg(windows)]
+    let source = {
+        let _ = d;
+        crate::scale::FactorSource::Display
+    };
+    crate::scale::Scale::of_display(factor, source)
+}
+
 /// A form shown by `run_app`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FormId(u32);
