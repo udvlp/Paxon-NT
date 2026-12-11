@@ -83,15 +83,11 @@ const LINK_MESSAGES: [(&str, LinkMessage); 8] = [
     ("FRAME REJECT", LinkMessage::FrameReject),
 ];
 
-fn starts_with_ci(s: &str, prefix: &str) -> bool {
+/// Whether `s` starts with `prefix`, case ignored.
+pub fn starts_text(s: &str, prefix: &str) -> bool {
     s.len() >= prefix.len()
         && s.is_char_boundary(prefix.len())
         && s[..prefix.len()].eq_ignore_ascii_case(prefix)
-}
-
-/// Whether `s` starts with `prefix`, case ignored.
-pub fn starts_text(s: &str, prefix: &str) -> bool {
-    starts_with_ci(s, prefix)
 }
 
 /// "1:(3) CONNECTED to DB0ABC via DB0XYZ": the message and what follows it
@@ -115,7 +111,7 @@ pub fn link_message(text: &str) -> Option<(LinkMessage, String)> {
     }
     let s: String = s.into_iter().collect();
     for (prefix, m) in LINK_MESSAGES {
-        if starts_with_ci(&s, prefix) {
+        if starts_text(&s, prefix) {
             let rest: String = s.chars().skip(prefix.chars().count() + 1).collect();
             return Some((m, rest));
         }
@@ -151,7 +147,7 @@ pub fn command_c_path(text: &str) -> Option<String> {
     if s.starts_with(' ') {
         s.remove(0);
     }
-    if starts_with_ci(&s, "CHANNEL NO") || starts_with_ci(&s, "***") {
+    if starts_text(&s, "CHANNEL NO") || starts_text(&s, "***") {
         return None;
     }
     if let Some(i) = s.find(" via ") {
@@ -182,10 +178,10 @@ pub fn ptc_port_name(text: &str) -> Option<String> {
     if let Some(i) = u.find("settings: ") {
         u.drain(..i + 10);
     }
-    if starts_with_ci(&u, "SCS - ") {
+    if starts_text(&u, "SCS - ") {
         u.drain(..6);
     }
-    if starts_with_ci(&u, "NO MODEM") { None } else { Some(u) }
+    if starts_text(&u, "NO MODEM") { None } else { Some(u) }
 }
 
 // String helpers on characters, positions 1-based.

@@ -172,16 +172,26 @@ impl Sixpack {
         self.queue.len()
     }
 
-    fn resync(&mut self, out: &mut Output) {
+    /// Forgets the frame being received.
+    fn reset_rx(&mut self) {
         self.raw_count = 0;
         self.cooked.clear();
         self.overflow = false;
+    }
+
+    /// The state of a TNC not in step (yet): no frame being received, nothing queued.
+    fn reset(&mut self) {
+        self.reset_rx();
         self.status = 1;
         self.status1 = 1;
         // as in Linux: what waits for the channel is dropped; layer 2 sends it again
         self.queue.clear();
         self.led = LED_IDLE;
         self.in_sync = false;
+    }
+
+    fn resync(&mut self, out: &mut Output) {
+        self.reset();
         out.write.extend_from_slice(&[LED_IDLE, RESYNC]);
     }
 
@@ -272,9 +282,7 @@ impl Sixpack {
                 out.debug("6PACK: Frame ohne gültige Adresse");
             }
         }
-        self.cooked.clear();
-        self.overflow = false;
-        self.raw_count = 0;
+        self.reset_rx();
     }
 
     fn standard(&mut self, b: u8, out: &mut Output) {
@@ -286,9 +294,7 @@ impl Sixpack {
                     0x50 => "6PACK: RX-Überlauf",
                     _ => "6PACK: RX-Puffer voll",
                 });
-                self.raw_count = 0;
-                self.cooked.clear();
-                self.overflow = false;
+                self.reset_rx();
             }
             _ => {}
         }
@@ -297,14 +303,7 @@ impl Sixpack {
 
 impl Protocol for Sixpack {
     fn start(&mut self, now: Instant, out: &mut Output) {
-        self.status = 1;
-        self.status1 = 1;
-        self.led = LED_IDLE;
-        self.raw_count = 0;
-        self.cooked.clear();
-        self.overflow = false;
-        self.queue.clear();
-        self.in_sync = false;
+        self.reset();
         // the device thread shows "ready" when the TNC has answered by the first call of
         // service; otherwise service reports that it does not
         self.shown_sync = true;

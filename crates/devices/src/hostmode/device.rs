@@ -92,6 +92,10 @@ pub fn encode_lines(lines: &[String]) -> Vec<u8> {
     out
 }
 
+/// How long one read of the port waits for bytes: [`LinkPort::read`] waits for its own
+/// timeout in reads of this length.
+const PORT_READ_TIMEOUT: Duration = Duration::from_millis(10);
+
 /// A [`Port`] over a byte stream ([`Link`]: serial port, pipe).
 pub struct LinkPort {
     reader: Box<dyn Read + Send>,
@@ -205,8 +209,9 @@ impl HostmodeDevice {
                 if port.is_empty() {
                     return Err(OpenError::NoPort);
                 }
-                // as Paxon: RTS toggles with the data, 512-byte driver queues (Windows)
-                open_serial(&port, baudrate, Rts::Toggle).map(LinkPort::new)
+                // as Paxon: RTS toggles with the data, 512-byte driver queues (Windows); a
+                // short read timeout, so that the waits of `Timeouts` (55 ms) are kept
+                open_serial(&port, baudrate, Rts::Toggle, PORT_READ_TIMEOUT).map(LinkPort::new)
             }
         };
         Self::open_with(params, startup, sink, Timeouts::default(), open)

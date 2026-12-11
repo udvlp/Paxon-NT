@@ -27,7 +27,7 @@ pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 
 /// A write that does not finish in this time fails (hardware handshake stuck).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
-const READ_TIMEOUT: Duration = Duration::from_millis(100);
+pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// The two protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +151,7 @@ fn com_suffix(port: &str) -> Option<&str> {
 }
 
 /// The number of a COM port ("com12": 12); None for other names.
-pub(crate) fn com_number(port: &str) -> Option<u32> {
+pub fn com_number(port: &str) -> Option<u32> {
     com_suffix(port)?.parse().ok()
 }
 
@@ -287,21 +287,33 @@ pub enum Rts {
 /// A name that is no serial port carries the bytes as they are, without line settings: on
 /// Windows a name starting with `\\` that is no character device (a named pipe,
 /// `\\.\pipe\...`), on Unix a FIFO or a character device without modem lines (a pty). A serial
-/// port that refuses its settings is an error.
-pub fn open_serial(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenError> {
-    if let Some(link) = stream::open_unless_serial(port)? {
+/// port that refuses its settings is an error. A read without bytes returns after
+/// `read_timeout` ([`READ_TIMEOUT`] for a reader thread; shorter for a protocol that waits for
+/// answers in its own time, as hostmode does).
+pub fn open_serial(
+    port: &str,
+    baudrate: u32,
+    rts: Rts,
+    read_timeout: Duration,
+) -> Result<Link, OpenError> {
+    if let Some(link) = stream::open_unless_serial(port, read_timeout)? {
         return Ok(link);
     }
-    let result = open_serial_port(port, baudrate, rts);
+    let result = open_serial_port(port, baudrate, rts, read_timeout);
     if result.is_err()
-        && let Some(link) = stream::open_after_serial_failed(port)
+        && let Some(link) = stream::open_after_serial_failed(port, read_timeout)
     {
         return Ok(link);
     }
     result
 }
 
-fn open_serial_port(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenError> {
+fn open_serial_port(
+    port: &str,
+    baudrate: u32,
+    rts: Rts,
+    read_timeout: Duration,
+) -> Result<Link, OpenError> {
     use serialport::SerialPort;
 
     let fail = |source| OpenError::Serial { port: port.to_string(), source };
@@ -314,7 +326,7 @@ fn open_serial_port(port: &str, baudrate: u32, rts: Rts) -> Result<Link, OpenErr
         } else {
             serialport::FlowControl::None
         })
-        .timeout(READ_TIMEOUT)
+        .timeout(read_timeout)
         .open_native()
         .map_err(fail)?;
     p.write_data_terminal_ready(true).map_err(fail)?;
@@ -407,8 +419,8 @@ fn write_until(
 }
 
 /// Port names that are no serial port: a named pipe (Windows), a FIFO or pty (Unix). Reads
-/// do not block; they are polled, so that a read returns after [`READ_TIMEOUT`] without bytes
-/// as on a serial port.
+/// do not block; they are polled, so that a read returns after its timeout without bytes as on
+/// a serial port.
 mod stream {
     use std::fs::File;
 
@@ -419,6 +431,8 @@ mod stream {
 
     struct Reader {
         file: File,
+        /// A read without bytes returns after this.
+        timeout: Duration,
         /// A pipe: ask how many bytes wait before reading (a read would block).
         #[cfg(windows)]
         pipe: bool,
@@ -431,7 +445,7 @@ mod stream {
                 if let Some(n) = self.try_read(buf)? {
                     return Ok(n);
                 }
-                if start.elapsed() >= READ_TIMEOUT {
+                if start.elapsed() >= self.timeout {
                     return Err(ErrorKind::TimedOut.into());
                 }
                 thread::sleep(POLL);
@@ -515,7 +529,7 @@ mod stream {
 
     /// A name starting with `\\` that is no character device: opened as it is.
     #[cfg(windows)]
-    pub fn open_unless_serial(port: &str) -> Result<Option<Link>, OpenError> {
+    pub fn open_unless_serial(port: &str, timeout: Duration) -> Result<Option<Link>, OpenError> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Storage::FileSystem::{
             FILE_TYPE_CHAR, FILE_TYPE_PIPE, GetFileType,
@@ -534,18 +548,18 @@ mod stream {
         }
         let writer = file.try_clone().map_err(fail)?;
         Ok(Some(Link {
-            reader: Box::new(Reader { file, pipe: kind == FILE_TYPE_PIPE }),
+            reader: Box::new(Reader { file, timeout, pipe: kind == FILE_TYPE_PIPE }),
             writer: Box::new(Writer(writer)),
         }))
     }
 
     #[cfg(not(windows))]
-    pub fn open_unless_serial(_port: &str) -> Result<Option<Link>, OpenError> {
+    pub fn open_unless_serial(_port: &str, _: Duration) -> Result<Option<Link>, OpenError> {
         Ok(None)
     }
 
     #[cfg(windows)]
-    pub fn open_after_serial_failed(_port: &str) -> Option<Link> {
+    pub fn open_after_serial_failed(_port: &str, _: Duration) -> Option<Link> {
         None
     }
 
@@ -553,7 +567,7 @@ mod stream {
     /// serial port is not opened this way: there the failure was a setting the port refused
     /// (the baud rate), and carrying bytes without line settings would hide it.
     #[cfg(unix)]
-    pub fn open_after_serial_failed(port: &str) -> Option<Link> {
+    pub fn open_after_serial_failed(port: &str, timeout: Duration) -> Option<Link> {
         use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 
         let kind = std::fs::metadata(port).ok()?.file_type();
@@ -570,7 +584,8 @@ mod stream {
             return None;
         }
         let writer = file.try_clone().ok()?;
-        Some(Link { reader: Box::new(Reader { file }), writer: Box::new(Writer(writer)) })
+        let reader = Box::new(Reader { file, timeout });
+        Some(Link { reader, writer: Box::new(Writer(writer)) })
     }
 
     /// The character device is no terminal, or a terminal without modem lines: a pty, on
@@ -590,7 +605,7 @@ mod stream {
     }
 
     #[cfg(not(any(windows, unix)))]
-    pub fn open_after_serial_failed(_port: &str) -> Option<Link> {
+    pub fn open_after_serial_failed(_port: &str, _: Duration) -> Option<Link> {
         None
     }
 }
@@ -658,7 +673,7 @@ impl TncDevice {
                     return Err(OpenError::NoPort);
                 }
                 let rts = if rts_cts { Rts::Handshake } else { Rts::On };
-                open_serial(&port, baudrate, rts)
+                open_serial(&port, baudrate, rts, READ_TIMEOUT)
             }
         };
         Self::open_with(kind, params, events, REOPEN_INTERVAL, open)
@@ -1077,12 +1092,12 @@ mod tests {
             assert!(!p.is_null());
             CStr::from_ptr(p).to_string_lossy().into_owned()
         };
-        assert!(stream::open_after_serial_failed(&name).is_some());
+        assert!(stream::open_after_serial_failed(&name, READ_TIMEOUT).is_some());
         // no FIFO and no character device
-        assert!(stream::open_after_serial_failed("/").is_none());
+        assert!(stream::open_after_serial_failed("/", READ_TIMEOUT).is_none());
         // no terminal
         assert!(stream::no_serial_port(&File::open("/dev/null").unwrap()));
-        assert!(stream::open_after_serial_failed("/dev/null").is_some());
+        assert!(stream::open_after_serial_failed("/dev/null", READ_TIMEOUT).is_some());
     }
 
     /// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
@@ -1182,7 +1197,8 @@ mod tests {
             eprintln!("PAXON_TEST_COM is not set: nothing measured");
             return;
         };
-        let Link { mut reader, mut writer } = open_serial(&port, 115_200, Rts::On).expect("open");
+        let Link { mut reader, mut writer } =
+            open_serial(&port, 115_200, Rts::On, READ_TIMEOUT).expect("open");
         let stop = Arc::new(AtomicBool::new(false));
         let reading = {
             let stop = Arc::clone(&stop);
