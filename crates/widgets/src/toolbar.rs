@@ -327,6 +327,16 @@ fn measure(item: &Item, face: &Face) -> (i32, i32) {
     (x, y)
 }
 
+/// Room between two neighbouring buttons with images on a line, so that their frames do not
+/// touch (menu bars, without images, keep their items side by side).
+const BUTTON_GAP: i32 = 1;
+
+/// The room in front of item `i` on a line it does not start.
+fn gap_before(items: &[Item], i: usize) -> i32 {
+    let image = |k: usize| matches!(items[k], Item::Button { image: Some(_), .. });
+    if i > 0 && image(i - 1) && image(i) { BUTTON_GAP } else { 0 }
+}
+
 /// Width of the chevron button at the end of a bar whose items do not all fit.
 pub const CHEVRON_SIZE: i32 = 13;
 
@@ -361,11 +371,14 @@ impl Lines {
         let mut started = false;
         for (i, item) in items.iter().enumerate() {
             let mut along = sizes[i].0;
-            if wrap && p > 0 && p + along > interior {
+            let gap = gap_before(items, i);
+            if wrap && p > 0 && p + gap + along > interior {
                 started = false;
                 p = 0;
             }
-            if !started {
+            if started {
+                p += gap;
+            } else {
                 started = true;
                 l.thickness.push(0);
                 // separators at the start of a wrapped line take no room
@@ -466,7 +479,8 @@ pub fn item_rects(r: Rect, items: &[Item], face: &Face, shrink: Shrink) -> Vec<R
 
 /// Width of a bar that is not stretched, all items on one line.
 pub fn bar_width(items: &[Item], face: &Face) -> i32 {
-    2 * BAR_MARGIN + items.iter().map(|i| measure(i, face).0).sum::<i32>()
+    let gaps = (0..items.len()).map(|i| gap_before(items, i)).sum::<i32>();
+    2 * BAR_MARGIN + gaps + items.iter().map(|i| measure(i, face).0).sum::<i32>()
 }
 
 /// Height of a bar with all items on one line: its highest button and the frame, at least a
@@ -559,9 +573,8 @@ pub fn has_images(items: &[Item]) -> bool {
 enum Effect {
     /// The image mixed with the window colour (normal items).
     Highlight,
-    /// The background darkened by the image's brightness, `true` density 1 (the
-    /// shadow under a hot image), `false` density 0 (disabled images).
-    Shadow(bool),
+    /// The background darkened by the image's brightness (disabled images).
+    Shadow,
 }
 
 /// The image at (`x`, `y`) over what is drawn there; pixels where the image
@@ -580,11 +593,9 @@ fn image_effect(bmp: &mut Bitmap, x: i32, y: i32, g: &crate::glyph::Glyph, effec
                     let mix = |s: u8, w: u8| ((s as u32 * 178 + w as u32 * 77) >> 8) as u8;
                     Rgb::new(mix(c.r(), w.r()), mix(c.g(), w.g()), mix(c.b(), w.b()))
                 }
-                Effect::Shadow(dense) => {
-                    let (c1, c2) = if dense { (8, 255 - 255 / 8) } else { (3, 255 - 255 / 3) };
-                    let f = ((c.r() as u32 * 77 + c.g() as u32 * 150 + c.b() as u32 * 29) >> 8)
-                        / c1
-                        + c2;
+                Effect::Shadow => {
+                    let f = ((c.r() as u32 * 77 + c.g() as u32 * 150 + c.b() as u32 * 29) >> 8) / 3
+                        + (255 - 255 / 3);
                     let dark = |d: u8| ((d as u32 * f) >> 8) as u8;
                     Rgb::new(dark(bg.r()), dark(bg.g()), dark(bg.b()))
                 }
@@ -594,32 +605,14 @@ fn image_effect(bmp: &mut Bitmap, x: i32, y: i32, g: &crate::glyph::Glyph, effec
     }
 }
 
-/// An item's image with its top left corner at (`x`, `y`): normal lightened; hot (and the
-/// button of an open menu) with a shadow, moved up and to the left; checked or pressed as it
-/// is; disabled grey.
-#[allow(clippy::too_many_arguments)]
-fn draw_item_image(
-    bmp: &mut Bitmap,
-    x: i32,
-    y: i32,
-    img: &ItemImage,
-    enabled: bool,
-    checked: bool,
-    pushed: bool,
-    popup_parent: bool,
-    hover: bool,
-) {
+/// An item's image with its top left corner at (`x`, `y`): normal lightened; `active` (hot,
+/// checked or pressed) as it is; disabled grey.
+fn draw_item_image(bmp: &mut Bitmap, x: i32, y: i32, img: &ItemImage, enabled: bool, active: bool) {
     let Some(g) = img.list.images.get(img.index) else { return };
     if !enabled {
-        image_effect(bmp, x, y, g, Effect::Shadow(false));
-    } else if checked || pushed || hover {
-        if !(checked || (pushed && !popup_parent)) {
-            image_effect(bmp, x, y, g, Effect::Shadow(true));
-            image_effect(bmp, x + 1, y + 1, g, Effect::Shadow(true));
-            g.draw(bmp, x - 1, y - 1, None);
-        } else {
-            g.draw(bmp, x, y, None);
-        }
+        image_effect(bmp, x, y, g, Effect::Shadow);
+    } else if active {
+        g.draw(bmp, x, y, None);
     } else {
         image_effect(bmp, x, y, g, Effect::Highlight);
     }
@@ -756,17 +749,8 @@ pub fn paint_bar_look(
                     } else {
                         (inner.x + 1, inner.y + (inner.h - ih) / 2)
                     };
-                    draw_item_image(
-                        bmp,
-                        ix,
-                        iy,
-                        img,
-                        *enabled,
-                        *checked,
-                        pushed,
-                        look.open == i,
-                        hover.is_some(),
-                    );
+                    let active = *checked || pushed || hover.is_some();
+                    draw_item_image(bmp, ix, iy, img, *enabled, active);
                 }
             }
             Item::Separator => bmp.vline(b.x + b.w / 2, b.y, b.bottom(), SEPARATOR),
@@ -937,17 +921,7 @@ pub fn paint_popup_look(
                     let inner = slot.inflate(-MENU_ITEM_MARGIN_X, -MENU_ITEM_MARGIN_Y);
                     let ix = inner.x + (h - img.list.width) / 2;
                     let iy = inner.y + (inner.h - img.list.height) / 2;
-                    draw_item_image(
-                        bmp,
-                        ix,
-                        iy,
-                        img,
-                        *enabled,
-                        *checked,
-                        false,
-                        false,
-                        hover.is_some(),
-                    );
+                    draw_item_image(bmp, ix, iy, img, *enabled, *checked || hover.is_some());
                 }
                 let text = slot.inflate(-MENU_ITEM_MARGIN_X, -MENU_ITEM_MARGIN_Y);
                 // DT_VCENTER puts the text one pixel higher than our face's cell height
@@ -1063,7 +1037,7 @@ mod tests {
 
     fn drawn(enabled: bool, checked: bool, pushed: bool, hover: bool) -> Vec<Option<Rgb>> {
         let mut bmp = Bitmap::new(4, 3, TOOLBAR_COLOR);
-        draw_item_image(&mut bmp, 1, 1, &image(), enabled, checked, pushed, false, hover);
+        draw_item_image(&mut bmp, 1, 1, &image(), enabled, checked || pushed || hover);
         (0..3).flat_map(|y| (0..4).map(move |x| (x, y))).map(|(x, y)| bmp.get(x, y)).collect()
     }
 
@@ -1078,10 +1052,9 @@ mod tests {
         assert_eq!(drawn(false, false, false, false)[5], Some(Rgb::hex(0xC8C8C8)));
         // checked: as it is
         assert_eq!(drawn(true, true, false, false)[5], Some(Rgb::hex(0x808080)));
-        // hot: moved up and left over its shadow (f = 128 / 8 + 224 = 240, 242 * 240 >> 8 = 226)
+        // hot: as it is, in place, without a shadow
         let hot = drawn(true, false, false, true);
-        assert_eq!(hot[0], Some(Rgb::hex(0x808080)));
-        assert_eq!(hot[5], Some(Rgb::hex(0xE2E2E2)));
-        assert_eq!(hot[10], Some(Rgb::hex(0xE2E2E2)));
+        assert_eq!(hot[5], Some(Rgb::hex(0x808080)));
+        assert_eq!(hot.iter().filter(|c| **c != bg).count(), 1);
     }
 }
