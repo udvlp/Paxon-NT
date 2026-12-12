@@ -164,7 +164,9 @@ fn pr430_takes_any_bytes() {
             for piece in pieces {
                 p.input(piece, now, &mut out);
             }
-            (out.frames, out.write, p.radio(), p.info(), p.receiver())
+            // the LED bytes (0x60..0x7F) follow the frame being received, piece by piece
+            out.write.retain(|b| !(0x60..0x80).contains(b));
+            (out.frames, out.write, p.radio(), p.info(), p.receiver(), p.pending())
         };
         let whole = run(&[&data]);
         let pieced = run(&rng.pieces(&data));

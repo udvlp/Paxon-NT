@@ -1127,18 +1127,22 @@ impl App {
         }
     }
 
-    /// The core's port of the 6PACK device selected in the device status, if one is.
-    fn selected_sixpack(&self, root: &Control) -> Option<u32> {
+    /// The core's port of the device selected in the device status if it can calibrate (6PACK,
+    /// PR430).
+    fn selected_calibrating(&self, root: &Control) -> Option<u32> {
         let lv = root.find(dev_status::DEVICE_LIST)?;
         let i = widgets::lists::selected_row(&lv.list)?;
-        let sixpack = matches!(self.config.devices.get(i)?.kind, config::DeviceKind::Sixpack(_));
-        if sixpack { self.device_ports.get(i).copied() } else { None }
+        let calibrates = matches!(
+            self.config.devices.get(i)?.kind,
+            config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_)
+        );
+        if calibrates { self.device_ports.get(i).copied() } else { None }
     }
 
-    /// The context menu of the device status calibrates a 6PACK TNC: its items are there for
-    /// a 6PACK device only (without items it does not open).
+    /// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are
+    /// there for those devices only (without items it does not open).
     fn update_device_menu(&self, root: &mut Control) {
-        let on = self.selected_sixpack(root).is_some();
+        let on = self.selected_calibrating(root).is_some();
         if let Some(lv) = root.find_mut(dev_status::DEVICE_LIST) {
             for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
                 item.visible = on;
@@ -1215,7 +1219,7 @@ impl App {
             (dev_status::FORM, Event::Click(n))
                 if n == dev_status::CALIBRATE || n == dev_status::CALIBRATE_STOP =>
             {
-                if let Some(port) = self.selected_sixpack(cx.root()) {
+                if let Some(port) = self.selected_calibrating(cx.root()) {
                     let minutes = u32::from(n == dev_status::CALIBRATE);
                     self.core.send(Command::Calibrate { port, minutes });
                 }

@@ -14,14 +14,24 @@
 //! TNC. Frames on channel 7 carry the received audio in FM mode (unused here).
 //!
 //! As the driver: the host sends the resync byte 0xE8 every 100 ms and the LED byte every
-//! second; the transceiver counts as there while it sends priority bytes with its state (at
-//! least one in [`ALIVE`]). Every second it asks alternately for the frequency and for the
-//! mode; a frequency, mode or power of the settings that the transceiver does not have is sent
-//! to it, the frequency and mode again until the transceiver reports them.
+//! second and when it changes (CON while a frame is received, STA while own frames are not yet
+//! sent); the transceiver counts as there while it sends priority bytes with its state (at
+//! least one in [`ALIVE`]). A priority byte with the RX bit announces a frame: a frame that no
+//! priority byte has announced is dropped, announced frames that do not come are forgotten
+//! after [`PENDING_SECONDS`]. One with the TX bit reports a frame sent; frames not reported
+//! are forgotten after as long. A calibration (0xE0, answered with 0xE0, at most
+//! [`PENDING_SECONDS`]) starts when the transceiver is free: nothing to send or unreported,
+//! no DCD, no frame announced; meanwhile nothing is sent. Every second the host asks
+//! alternately for the frequency and for the mode; a frequency, mode or power of the settings
+//! that the transceiver does not have is sent to it, the frequency and mode again until the
+//! transceiver reports them.
 
 use std::time::{Duration, Instant};
 
-use crate::sixpack::{self, FRAME_MARK, LED_IDLE, PRIO_TX, RESYNC, Rng, code, encode};
+use crate::sixpack::{
+    self, CALIBRATE, CALIBRATIONS_PER_MINUTE, FRAME_MARK, LED_CON, LED_IDLE, LED_STA, PRIO_TX,
+    RESYNC, Rng, code, encode,
+};
 use crate::tnc::{Output, Protocol, TncParams};
 use crate::{Detail, DeviceStatus};
 
@@ -67,6 +77,9 @@ pub const SHIFTS: [i32; 7] =
 const TICK: Duration = Duration::from_millis(100);
 /// Without a priority byte for this long the transceiver counts as gone.
 pub const ALIVE: Duration = Duration::from_secs(4);
+/// Seconds after which announced frames that did not come, and sent frames the transceiver
+/// did not report, are forgotten; also the longest calibration.
+pub const PENDING_SECONDS: u8 = 20;
 /// After opening, the device thread waits this long for the transceiver before it reports
 /// ready.
 const START_WAIT: Duration = Duration::from_millis(1500);
@@ -214,6 +227,18 @@ pub struct Pr430 {
     last_alive: Option<Instant>,
     shown_alive: bool,
     dcd: bool,
+    /// Frames the transceiver has announced and not yet sent, and the seconds they are waited
+    /// for.
+    rx_announced: u32,
+    rx_left: u8,
+    /// Frames sent and not yet reported sent, and the seconds they are waited for.
+    tx_pending: u32,
+    tx_left: u8,
+    /// Calibrations still to start, and the seconds the running one has left.
+    calibrations: u32,
+    calibrating_left: u8,
+    /// The LED bits last sent.
+    led: u8,
     /// What the transceiver has reported or has been told last (the driver's "Ist").
     frequency: u32,
     shift: i32,
@@ -247,6 +272,13 @@ impl Pr430 {
             last_alive: None,
             shown_alive: true,
             dcd: false,
+            rx_announced: 0,
+            rx_left: 0,
+            tx_pending: 0,
+            tx_left: 0,
+            calibrations: 0,
+            calibrating_left: 0,
+            led: 0,
             frequency: 0,
             shift: 0,
             mode: None,
@@ -293,6 +325,73 @@ impl Pr430 {
         self.queue.len()
     }
 
+    /// Calibrations still to start, and whether one is running.
+    pub fn calibrating(&self) -> (u32, bool) {
+        (self.calibrations, self.calibrating_left > 0)
+    }
+
+    /// Frames announced and not yet received, frames sent and not yet reported.
+    pub fn pending(&self) -> (u32, u32) {
+        (self.rx_announced, self.tx_pending)
+    }
+
+    /// The LED bits as they should be.
+    fn led_bits(&self) -> u8 {
+        let mut led = 0;
+        if self.in_frame && !self.cooked.is_empty() {
+            led |= LED_CON;
+        }
+        if self.tx_pending > 0 || !self.queue.is_empty() {
+            led |= LED_STA;
+        }
+        led
+    }
+
+    /// Sends the LED byte when its bits have changed.
+    fn update_led(&mut self, out: &mut Output) {
+        let led = self.led_bits();
+        if led != self.led {
+            self.led = led;
+            out.write.push(LED_IDLE | led);
+        }
+    }
+
+    /// Every second: the timers of announced and sent frames and of the calibration.
+    fn second(&mut self, out: &mut Output) {
+        if self.tx_pending > 0 {
+            self.tx_left = self.tx_left.saturating_sub(1);
+            if self.tx_left == 0 {
+                out.debug("PR430: Transceiver hat Frames nicht als gesendet gemeldet");
+                self.tx_pending = 0;
+            }
+        }
+        if self.rx_announced > 0 {
+            self.rx_left = self.rx_left.saturating_sub(1);
+            if self.rx_left == 0 {
+                out.debug("PR430: angekündigte Frames nicht gekommen");
+                self.rx_announced = 0;
+            }
+        }
+        self.calibrating_left = self.calibrating_left.saturating_sub(1);
+        self.update_led(out);
+        out.write.push(LED_IDLE | self.led);
+    }
+
+    /// Starts the next calibration when the transceiver is free.
+    fn start_calibration(&mut self, now: Instant, out: &mut Output) {
+        let free = self.tx_pending == 0
+            && self.queue.is_empty()
+            && !self.dcd
+            && self.rx_announced == 0
+            && self.alive(now);
+        if self.calibrations > 0 && self.calibrating_left == 0 && free {
+            self.calibrations -= 1;
+            self.calibrating_left = PENDING_SECONDS;
+            out.write.push(CALIBRATE);
+            out.debug("PR430: Kalibrierung");
+        }
+    }
+
     /// The status text when ready: the port, frequency and mode once known.
     fn ready_text(&self) -> String {
         let mut s = self.params.port.clone();
@@ -308,11 +407,25 @@ impl Pr430 {
     }
 
     fn priority(&mut self, b: u8, now: Instant) {
-        if b < 0xC0 {
-            self.last_alive = Some(now);
-            self.dcd = b & 0x08 != 0;
+        match b {
+            0x80..=0xBF => {
+                self.last_alive = Some(now);
+                self.dcd = b & 0x08 != 0;
+                if b & 0x10 != 0 {
+                    if self.rx_announced == 0 {
+                        self.rx_left = PENDING_SECONDS;
+                    }
+                    self.rx_announced += 1;
+                }
+                if b & 0x20 != 0 && self.tx_pending > 0 {
+                    self.tx_pending -= 1;
+                }
+            }
+            // the calibration has ended
+            0xE0..=0xE7 => self.calibrating_left = 0,
+            // 0xE8.. (answer to the resync byte) and the others: nothing
+            _ => {}
         }
-        // 0xE0: calibration ended; 0xE8.. (answer to the resync byte) and the others: nothing
     }
 
     fn standard(&mut self, b: u8, out: &mut Output) {
@@ -371,6 +484,8 @@ impl Pr430 {
         let sum = self.cooked.iter().fold(0u8, |s, &b| s.wrapping_add(b));
         if sum != 0xFF {
             out.debug(format!("PR430: Prüfsumme falsch ({sum:02x})"));
+            // as the driver: the frame counts as the one announced
+            self.rx_announced = self.rx_announced.saturating_sub(1);
             return;
         }
         let n = self.cooked.len();
@@ -384,7 +499,14 @@ impl Pr430 {
             }
             CONTROL => self.answer(&body),
             0xFC | 0xFD => {}
-            _ => out.received(body),
+            _ => {
+                if self.rx_announced == 0 {
+                    out.debug("PR430: Frame ohne Ankündigung");
+                } else {
+                    self.rx_announced -= 1;
+                    out.received(body);
+                }
+            }
         }
     }
 
@@ -484,9 +606,10 @@ impl Protocol for Pr430 {
                 self.data_char(b);
             }
         }
+        self.update_led(out);
     }
 
-    fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
+    fn send(&mut self, frames: &[Vec<u8>], now: Instant, out: &mut Output) {
         // as the driver: nothing goes out while the transceiver is gone or in FM mode
         if !self.alive(now) || self.mode == Some(Mode::Fm) {
             return;
@@ -504,6 +627,13 @@ impl Protocol for Pr430 {
             };
             self.queue.drain(..n + 1);
         }
+        self.update_led(out);
+    }
+
+    /// `minutes` of calibration (four of about 15 s each per minute); 0 starts no more (the
+    /// running one ends by itself).
+    fn calibrate(&mut self, minutes: u32, _now: Instant, _out: &mut Output) {
+        self.calibrations = minutes.saturating_mul(CALIBRATIONS_PER_MINUTE);
     }
 
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
@@ -514,12 +644,13 @@ impl Protocol for Pr430 {
                 // late (the thread was held up): no catching up
                 self.next_tick = now + TICK;
             }
+            self.start_calibration(now, out);
             out.write.push(RESYNC);
             self.ticks += 1;
             let second = self.ticks >= 10;
             if second {
                 self.ticks = 0;
-                out.write.push(LED_IDLE);
+                self.second(out);
             }
             if self.alive(now) {
                 self.control(second, out);
@@ -528,6 +659,8 @@ impl Protocol for Pr430 {
         if !self.alive(now) {
             // as the driver: what waits is dropped; layer 2 sends it again
             self.queue.clear();
+            self.rx_announced = 0;
+            self.dcd = false;
             self.mode = None;
             self.frequency = 0;
             self.shift = 0;
@@ -535,8 +668,13 @@ impl Protocol for Pr430 {
         }
 
         // channel access: p-persistence while the transceiver reports no DCD
-        if !self.queue.is_empty() && now >= self.next_try {
+        if !self.queue.is_empty() && self.calibrating_left == 0 && now >= self.next_try {
             if !self.dcd && self.rng.byte() <= self.params.persistence {
+                let frames = self.queue.iter().filter(|&&b| b == PRIO_TX).count() as u32;
+                if self.tx_pending == 0 {
+                    self.tx_left = PENDING_SECONDS;
+                }
+                self.tx_pending += frames;
                 out.write.append(&mut self.queue);
             } else {
                 self.next_try =
@@ -544,10 +682,11 @@ impl Protocol for Pr430 {
             }
         }
 
+        self.update_led(out);
         self.status(now, out);
 
         let mut wait = self.next_tick.saturating_duration_since(now);
-        if !self.queue.is_empty() {
+        if !self.queue.is_empty() && self.calibrating_left == 0 {
             wait = wait.min(self.next_try.saturating_duration_since(now));
         }
         Some(wait)
@@ -582,6 +721,13 @@ mod tests {
         let mut buf = vec![lead];
         buf.extend_from_slice(body);
         code(0, buf)[1..].to_vec()
+    }
+
+    /// A frame as the transceiver sends it after announcing it with a priority byte.
+    fn announced(lead: u8, body: &[u8]) -> Vec<u8> {
+        let mut v = vec![0x90];
+        v.extend(from_radio(lead, body));
+        v
     }
 
     /// A PR430 that has reported its state, the second tick done.
@@ -655,7 +801,7 @@ mod tests {
     fn receives_ax25_frames() {
         let (mut p, t) = running(Radio::default());
         let mut out = Output::default();
-        let wire = from_radio(0x19, &frame());
+        let wire = announced(0x19, &frame());
         p.input(&wire, t, &mut out);
         assert_eq!(out.frames, vec![frame()]);
         assert!(out.debug.is_empty());
@@ -664,7 +810,7 @@ mod tests {
             let mut f = frame();
             f.extend((0..extra).map(|i| 0xA5 ^ i));
             let mut out = Output::default();
-            p.input(&from_radio(0, &f), t, &mut out);
+            p.input(&announced(0, &f), t, &mut out);
             assert_eq!(out.frames, vec![f], "extra {extra}");
         }
         // a bad checksum
@@ -681,6 +827,117 @@ mod tests {
         let mut out = Output::default();
         p.input(&audio, t, &mut out);
         assert!(out.frames.is_empty() && out.debug.is_empty());
+        assert_eq!(p.pending(), (0, 0));
+    }
+
+    #[test]
+    fn frame_needs_announcement() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        // without the priority byte that announces it
+        p.input(&from_radio(0x19, &frame()), t, &mut out);
+        assert!(out.frames.is_empty());
+        assert_eq!(out.debug, ["PR430: Frame ohne Ankündigung"]);
+        // two announced, one comes; the other is forgotten after PENDING_SECONDS
+        let mut out = Output::default();
+        p.input(&[0x90, 0x90], t, &mut out);
+        p.input(&from_radio(0x19, &frame()), t, &mut out);
+        assert_eq!(out.frames, vec![frame()]);
+        assert_eq!(p.pending().0, 1);
+        let mut out = Output::default();
+        for i in 1..=PENDING_SECONDS as u32 * 10 {
+            let now = t + TICK * i;
+            p.input(&[0x80], now, &mut out);
+            p.service(now, &mut out);
+        }
+        assert_eq!(p.pending().0, 0);
+        assert!(out.debug.iter().any(|d| d == "PR430: angekündigte Frames nicht gekommen"));
+    }
+
+    #[test]
+    fn leds_follow_receiving_and_sending() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        // CON while a frame comes in, off at its end
+        let wire = announced(0x19, &frame());
+        let half = wire.len() / 2;
+        p.input(&wire[..half], t, &mut out);
+        assert_eq!(out.write, [LED_IDLE | LED_CON]);
+        p.input(&wire[half..], t, &mut out);
+        assert_eq!(out.write, [LED_IDLE | LED_CON, LED_IDLE]);
+        // STA from handing over until the transceiver reports the frame sent
+        let mut out = Output::default();
+        p.send(&[frame()], t, &mut out);
+        assert_eq!(out.write, [LED_IDLE | LED_STA]);
+        let mut out = Output::default();
+        p.service(t, &mut out);
+        assert_eq!(p.pending().1, 1);
+        assert!(!out.write.contains(&LED_IDLE));
+        let mut out = Output::default();
+        p.input(&[0xA0], t, &mut out);
+        assert_eq!(p.pending().1, 0);
+        assert_eq!(out.write, [LED_IDLE]);
+    }
+
+    #[test]
+    fn unreported_frames_are_forgotten() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.send(&[frame(), frame()], t, &mut out);
+        p.service(t, &mut out);
+        assert_eq!(p.pending().1, 2);
+        let mut out = Output::default();
+        for i in 1..=PENDING_SECONDS as u32 * 10 {
+            let now = t + TICK * i;
+            p.input(&[0x80], now, &mut out);
+            p.service(now, &mut out);
+        }
+        assert_eq!(p.pending().1, 0);
+        assert!(out.debug.iter().any(|d| d.contains("nicht als gesendet")));
+    }
+
+    #[test]
+    fn calibration_waits_for_a_free_transceiver() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        // busy: DCD and a frame announced
+        p.input(&[0x98], t, &mut out);
+        p.calibrate(1, t, &mut out);
+        p.service(t, &mut out);
+        assert!(!out.write.contains(&CALIBRATE));
+        assert_eq!(p.calibrating(), (CALIBRATIONS_PER_MINUTE, false));
+        // free: it starts, frames wait meanwhile
+        p.input(&from_radio(0x19, &frame()), t, &mut out);
+        p.input(&[0x80], t, &mut out);
+        let mut out = Output::default();
+        let t1 = t + TICK;
+        p.service(t1, &mut out);
+        assert_eq!(out.write.iter().filter(|&&b| b == CALIBRATE).count(), 1);
+        assert_eq!(p.calibrating(), (CALIBRATIONS_PER_MINUTE - 1, true));
+        let mut out = Output::default();
+        p.send(&[frame()], t1, &mut out);
+        p.service(t1, &mut out);
+        assert!(!out.write.contains(&PRIO_TX));
+        // the answer ends it, the frame goes out before the next one starts
+        let mut out = Output::default();
+        p.input(&[CALIBRATE], t1, &mut out);
+        p.service(t1, &mut out);
+        assert!(out.write.contains(&PRIO_TX));
+        assert!(!out.write.contains(&CALIBRATE));
+        // without an answer it ends after PENDING_SECONDS; 0 minutes start no more
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.calibrate(1, t, &mut out);
+        p.service(t, &mut out);
+        assert!(p.calibrating().1);
+        p.calibrate(0, t, &mut out);
+        for i in 1..=PENDING_SECONDS as u32 * 10 + 10 {
+            let now = t + TICK * i;
+            p.input(&[0x80], now, &mut out);
+            p.service(now, &mut out);
+        }
+        assert_eq!(p.calibrating(), (0, false));
+        assert_eq!(out.write.iter().filter(|&&b| b == CALIBRATE).count(), 1);
     }
 
     #[test]

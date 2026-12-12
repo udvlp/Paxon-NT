@@ -1,5 +1,5 @@
 //! The window with the state of the devices. Its list has a context menu (not in Paxon) that
-//! calibrates a 6PACK TNC; the program shows its items for a 6PACK device only.
+//! calibrates a 6PACK TNC or a PR430; the program shows its items for those devices only.
 
 use super::dsl::{ctl, window};
 use i18n::Language;
