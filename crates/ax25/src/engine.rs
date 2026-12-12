@@ -234,9 +234,10 @@ const STBL18A: Row = [A_NULL, A_NULL, A_SABM, A_NULL, A_SABM, A_SABM, A_SABM, A_
 const STBL18S: Row = [0, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 // own busy begins
 const STBL21S: Row = [0, 1, 2, 3, 7, 13, 10, 7, 9, 9, 10, 12, 12, 13, 15, 15];
-// own busy ends
+// own busy ends; while a poll is outstanding (wait ack) an RR response, as only one poll may
+// be outstanding (AX.25 2.2, 4.2.1; TheFirmware polls again)
 #[rustfmt::skip]
-const STBL22A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_RRC, A_NULL, A_RRC, A_RRC, A_NULL, A_RRC, A_RRC, A_NULL, A_RRC];
+const STBL22A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_RRC, A_NULL, A_RRC, A_RRR, A_NULL, A_RRR, A_RRC, A_NULL, A_RRC];
 const STBL22S: Row = [0, 1, 2, 3, 4, 5, 6, 4, 8, 8, 6, 11, 11, 5, 14, 14];
 // T1 expired
 #[rustfmt::skip]
@@ -484,6 +485,11 @@ struct Core {
 ///   versions of TheFirmware's DAMA did); FlexNet even ignores the DCD.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
+/// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
+///   or RNR waiting for T2 goes out before I frames instead of being replaced by their N(R)
+///   (AX.25 2.2, 6.4.4.1 and 6.4.10).
+/// * When own busy ends while a poll is outstanding, an RR response clears it instead of a
+///   second poll (AX.25 2.2, 4.2.1).
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
 /// * A disconnect requested after the data ([`disconnect`](Engine::disconnect) without `now`)
 ///   survives a link reset: the data waiting to be sent is dropped with the reset and the DISC
@@ -756,6 +762,24 @@ impl Core {
         l.t2 = 0;
     }
 
+    /// Sends the response waiting for T2 now (RNR in own busy), without final.
+    fn flush_t2(&mut self, l: &mut Link) {
+        let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
+        l.ltxd_nr = l.vr;
+        let f = Core::link_frame(l, false, false, (l.vr << 5) | t);
+        self.emit_link(l, f);
+        self.clr_t2(l);
+    }
+
+    /// Before an I frame goes out: its N(R) acknowledges as an RR would, but a waiting REJ or
+    /// an RNR of own busy would be lost with it (AX.25 2.2, 6.4.4.1 and 6.4.10); they go
+    /// first.
+    fn flush_t2_before_i(&mut self, l: &mut Link) {
+        if l.rs_type != 0 && (l.rs_type != CTL_RR || l.flags & LF_BUSY != 0) {
+            self.flush_t2(l);
+        }
+    }
+
     fn set_t3(&self, l: &mut Link) {
         l.t3 = self.params.t3;
     }
@@ -888,6 +912,9 @@ impl Core {
         if self.gated() {
             return;
         }
+        if max > 0 && !l.send_list.is_empty() {
+            self.flush_t2_before_i(l);
+        }
         let mut n = 0;
         while n < l.send_list.len() && n < max {
             let ctl = (l.vr << 5) | (l.vs << 1);
@@ -938,6 +965,7 @@ impl Core {
         let short =
             !self.gated() && l.send_list.front().is_some_and(|d| d.len() < self.params.ipoll);
         if short && l.tries < 3 {
+            self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
             let mut f = Core::link_frame(l, true, true, (l.vr << 5) | (l.va << 1));
             f.pid = PID_TEXT;
@@ -1808,12 +1836,7 @@ impl Engine {
 
             if l.rs_type != 0 {
                 if l.t2 <= dt {
-                    let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
-                    l.ltxd_nr = l.vr;
-                    let f = Core::link_frame(l, false, false, (l.vr << 5) | t);
-                    c.emit_link(l, f);
-                    l.rs_type = 0;
-                    l.t2 = 0;
+                    c.flush_t2(l);
                 } else {
                     l.t2 -= dt;
                 }
@@ -1888,6 +1911,11 @@ impl Engine {
                 if l.flags & LF_BUSY == 0 {
                     if !l.rcvd_list.is_empty() {
                         l.flags |= LF_BUSY;
+                        // RNR at the next opportunity (AX.25 2.2, 6.4.10); a response waiting
+                        // for T2 becomes the RNR
+                        if l.state >= State::InfoTransfer && l.rs_type == 0 {
+                            c.set_t2(l, CTL_RNR);
+                        }
                         c.stma(l, &NO_ACTS, &STBL21S);
                     }
                 } else if l.rcvd_list.is_empty() {

@@ -1407,3 +1407,68 @@ fn dama_transfer_clean() {
 fn dama_transfer_lossy() {
     dama_transfer(15);
 }
+
+/// The frames B sends since the last call.
+fn sent_by_b(s: &mut Sim) -> Vec<Frame> {
+    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect()
+}
+
+/// An I frame from A that the host of B does not take (no room).
+fn input_i_no_room(s: &mut Sim, ns: u8, info: &[u8]) {
+    let f = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: info.to_vec(),
+        ..frame_a_to_b(ns << 1, true)
+    };
+    s.b.engine.input(&f.encode());
+    s.b.engine.set_host_room(s.b.handle, 0);
+}
+
+#[test]
+fn a_waiting_rej_goes_out_before_i_frames() {
+    // 0 is lost: the REJ waits for T2; data to send must not replace it by an I frame
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i(&mut s, 1, PID_TEXT, b"b");
+    assert!(s.b.engine.send_data(s.b.handle, b"data"));
+    s.b.engine.process();
+    let f = sent_by_b(&mut s);
+    assert_eq!(f.len(), 2, "REJ and I frame: {f:?}");
+    assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
+    assert!(f[1].kind == FrameKind::I && f[1].ns == 0);
+}
+
+#[test]
+fn own_busy_is_announced_with_rnr() {
+    // the acknowledgement went with an I frame, then the host takes nothing: RNR after T2
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i_no_room(&mut s, 0, b"a");
+    assert!(s.b.engine.send_data(s.b.handle, b"data"));
+    s.b.engine.process();
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::I && f[0].nr == 1, "I frame acknowledges");
+    assert_eq!(s.b.info().unwrap().state, State::DeviceBusy);
+    s.b.engine.advance(100);
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::RNR && !f[0].cmd && f[0].nr == 1, "{f:?}");
+}
+
+#[test]
+fn own_busy_ending_during_a_poll_does_not_poll_again() {
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i_no_room(&mut s, 0, b"a");
+    assert!(s.b.engine.send_data(s.b.handle, b"data"));
+    s.b.engine.process();
+    // T1 expires: RNR command with poll
+    s.b.engine.advance(20_000);
+    let f = sent_by_b(&mut s);
+    let poll = f.last().unwrap();
+    assert!(poll.kind == FrameKind::RNR && poll.cmd && poll.pf, "{f:?}");
+    assert_eq!(s.b.info().unwrap().state, State::WaitAckDeviceBusy);
+    // busy ends while the poll is outstanding: RR response, no second poll
+    s.b.engine.set_host_room(s.b.handle, 10);
+    s.b.engine.process();
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && !f[0].cmd && !f[0].pf, "{f:?}");
+    assert_eq!(s.b.info().unwrap().state, State::WaitAck);
+}
