@@ -216,10 +216,8 @@ fn adding_a_device_starts_it() {
     assert_eq!(device_rows(&dialog), 1);
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
     assert_eq!(add.name, add_dev::FORM);
-    assert_eq!(
-        classes(&add),
-        ["6PACK", "AATiS", "AXUDP", "Hostmode", "KISS", "PC/FlexNet", "PR430"]
-    );
+    let all = ["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS", "PC/FlexNet", "PR430"];
+    assert_eq!(classes(&add), all);
     paxon::device_page::select_class(&mut add, 2);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 2);
