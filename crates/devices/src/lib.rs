@@ -95,4 +95,7 @@ pub trait Device: Send {
     /// A new keepalive time in s (0: none) for the running device; devices without one ignore
     /// it.
     fn set_keepalive(&self, _seconds: u32) {}
+    /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Devices
+    /// without calibration ignore it.
+    fn calibrate(&self, _minutes: u32) {}
 }

@@ -433,6 +433,37 @@ fn device_status_shows_kind_and_parameters() {
     assert_eq!(rows[0].cells[..2], ["KISS".to_string(), "COM99, 9600".to_string()]);
 }
 
+/// The context menu of the device status calibrates a 6PACK TNC: its items are there only
+/// while a 6PACK device is selected.
+#[test]
+fn device_status_calibrates_a_sixpack_tnc() {
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let tnc = |port: &str| config::TncSettings { port: port.into(), ..Default::default() };
+    config.devices = vec![
+        config::Device::new(config::DeviceKind::Kiss(tnc("COM98"))),
+        config::Device::new(config::DeviceKind::Sixpack(tnc("COM99"))),
+    ];
+    let mut r = Rig::with(&fonts, config, None);
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    let select = |r: &mut Rig, row: usize| {
+        let lv = r.root(ds).find_mut(dev_status::DEVICE_LIST).unwrap();
+        widgets::lists::select_row(&mut lv.list, Some(row));
+        r.event(ds, AppEvent::Control(Event::Change(dev_status::DEVICE_LIST.into())));
+        let lv = r.root(ds).find(dev_status::DEVICE_LIST).unwrap();
+        let items = &lv.menus[0].items;
+        assert_eq!(lv.popup_menu.as_deref(), Some(dev_status::DEVICE_MENU));
+        assert_eq!(items.len(), 2);
+        items.iter().all(|i| i.visible)
+    };
+    assert!(select(&mut r, 1));
+    assert!(!select(&mut r, 0));
+    assert!(select(&mut r, 1));
+    assert_eq!(r.click(ds, dev_status::CALIBRATE), Flow::Continue);
+    assert_eq!(r.click(ds, dev_status::CALIBRATE_STOP), Flow::Continue);
+}
+
 #[test]
 fn save_logs_the_channel() {
     let fonts = crate::resources::fonts();

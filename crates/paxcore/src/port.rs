@@ -88,6 +88,10 @@ pub trait Port: Send {
 
     /// A new keepalive time in s (0: none) for the open transport (AXUDP); others ignore it.
     fn set_keepalive(&mut self, _seconds: u32) {}
+
+    /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Others ignore
+    /// it.
+    fn calibrate(&mut self, _minutes: u32) {}
 }
 
 /// Where a port puts what it receives. Cloneable and usable from any thread.

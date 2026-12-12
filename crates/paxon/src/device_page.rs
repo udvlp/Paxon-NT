@@ -704,10 +704,14 @@ impl DeviceDialog for AxudpSettings {
     }
 }
 
+/// The number of a 6PACK TNC in its ring at most (stored as the KISS port).
+const MAX_SIXPACK_TNC: i64 = devices::sixpack::MAX_TNCS as i64 - 1;
+
 impl DeviceDialog for TncSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         let name = shown.class.name();
         let kiss = shown.class == DeviceClass::Kiss;
+        let sixpack = shown.class == DeviceClass::Sixpack;
         let aatis = shown.class == DeviceClass::Aatis;
         let caption = form.caption().replacen("TNC", name, 1);
         form.set_caption(&caption);
@@ -739,15 +743,17 @@ impl DeviceDialog for TncSettings {
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
-        // TX tail, KISS port and sending the parameters are KISS only
-        for c in [
-            tnc::TX_TAIL_LABEL,
-            tnc::TX_TAIL,
-            tnc::KISS_PORT_LABEL,
-            tnc::KISS_PORT,
-            tnc::SEND_PARAMS,
-        ] {
+        // TX tail and sending the parameters are KISS only; the KISS port is the number of the
+        // TNC in the ring for 6PACK
+        for c in [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS] {
             set_visible(form, c, kiss);
+        }
+        for c in [tnc::KISS_PORT_LABEL, tnc::KISS_PORT] {
+            set_visible(form, c, kiss || sixpack);
+        }
+        if sixpack {
+            use i18n::form::tnc_device as t;
+            set_caption(form, tnc::KISS_PORT_LABEL, i18n::tr!(t::TNC_NUMBER_LABEL));
         }
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
@@ -775,7 +781,8 @@ impl DeviceDialog for TncSettings {
         self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
         self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
-        self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
+        let max = if class == DeviceClass::Sixpack { MAX_SIXPACK_TNC } else { 15 };
+        self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, max) as u32;
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
         self.parameters = read_ax25(dialog, &self.parameters);
     }

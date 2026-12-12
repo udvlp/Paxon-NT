@@ -202,20 +202,27 @@ fn sixpack_with_sending_and_timers_stays_bounded() {
     }
 }
 
+/// Any frame a TNC of the ring sends, after the priority byte that announces it, comes back
+/// as it was sent, whatever its TXDELAY.
 #[test]
-fn sixpack_addresses_take_any_bytes() {
-    for seed in 1..=RUNS * 50 {
+fn sixpack_frames_come_back() {
+    for seed in 1..=RUNS * 10 {
         let mut rng = Rng::new(seed);
-        let n = rng.below(90);
-        // upper case letters shifted, as in an address field
-        let s = rng.stream(n, &[b'D' << 1, b'B' << 1, b'0' << 1, b' ' << 1, 0x61, 0xE1], 70);
-        if sixpack::valid_ax25_address(&s) {
-            let last = s.iter().position(|b| b & 1 != 0).unwrap() + 1;
-            assert!((14..=70).contains(&last) && last % 7 == 0 && s.len() > last, "seed {seed}");
+        let tnc = rng.below(sixpack::MAX_TNCS as usize) as u8;
+        let n = 15 + rng.below(300);
+        let frame = rng.stream(n, &[], 0);
+        let tx_delay = rng.next() as u8;
+        let mut s = sixpack::Sixpack::new(&TncParams { kiss_port: tnc, ..TncParams::default() });
+        let now = Instant::now();
+        let mut out = Output::default();
+        s.start(now, &mut out);
+        let mut wire = vec![sixpack::RESYNC + tnc + 1, 0x98 | tnc];
+        wire.extend_from_slice(&sixpack::encode(tnc, tx_delay, &frame)[1..]);
+        for piece in rng.pieces(&wire) {
+            s.input(piece, now, &mut out);
         }
-        // coding takes any frame and TXDELAY
-        let coded = sixpack::encode(rng.next() as u8, &s);
-        assert!(coded.len() >= 2, "seed {seed}");
+        assert_eq!(out.frames, vec![frame], "seed {seed}");
+        assert!(out.debug.is_empty(), "seed {seed}: {:?}", out.debug);
     }
 }
 

@@ -249,6 +249,12 @@ impl Port for DevicePort {
         }
     }
 
+    fn calibrate(&mut self, minutes: u32) {
+        if let Some(d) = &self.device {
+            d.calibrate(minutes);
+        }
+    }
+
     fn close(&mut self) {
         // the device thread sends Closed last, which ends the forwarder; a device thread left
         // running (it did not end in time) leaves its forwarder running too, and the core

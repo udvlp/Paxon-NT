@@ -651,6 +651,9 @@ impl DeviceKind {
             }
             DeviceKind::Flexnet => {}
         }
+        if let DeviceKind::Sixpack(t) = self {
+            t.kiss_port = t.kiss_port.min(6);
+        }
     }
 }
 
@@ -674,7 +677,8 @@ pub struct TncSettings {
     pub tx_tail: u32,
     /// Send without waiting for a free channel, default false
     pub full_duplex: bool,
-    /// Port of a multi-port KISS TNC, 0..15, default 0
+    /// Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
+    /// ring, 0..6
     pub kiss_port: u32,
     /// Send TX delay and the others to the TNC (KISS), default true
     pub send_params: bool,

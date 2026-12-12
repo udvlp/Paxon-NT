@@ -362,6 +362,12 @@ pub enum Command {
         port: u32,
         seconds: u32,
     },
+    /// Calibrates the TNC of a frame port for `minutes` (6PACK); 0 starts no more
+    /// calibrations.
+    Calibrate {
+        port: u32,
+        minutes: u32,
+    },
     /// Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port).
     PactorBreakIn {
         channel: usize,

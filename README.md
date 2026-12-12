@@ -65,7 +65,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   authentication.
 * **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
   transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
-  access (p-persistence with the TNC's DCD).
+  access (p-persistence with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`:
+  a device serves one TNC of a ring of up to seven on the port (its number where KISS has
+  its port), and the device status calibrates it (context menu).
 * **AATiS modems** AS296 and AS607 on the USB (9600 and 4800 baud FSK, 1200 baud AFSK, and
   the two satellite modes 9600/1200 and 1200/9600), without a driver: Paxon NT talks to them as
   USB HID devices, sets mode and TXDELAY, and does layer 2 and the channel access

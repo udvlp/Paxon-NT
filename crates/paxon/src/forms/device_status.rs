@@ -1,4 +1,5 @@
-//! The window with the state of the devices.
+//! The window with the state of the devices. Its list has a context menu (not in Paxon) that
+//! calibrates a 6PACK TNC; the program shows its items for a 6PACK device only.
 
 use super::dsl::{ctl, window};
 use i18n::Language;
@@ -11,11 +12,15 @@ use widgets::{Control, Fonts};
 pub mod id {
     pub const FORM: &str = "device_status";
     pub const DEVICE_LIST: &str = "device_list";
+    pub const DEVICE_MENU: &str = "device_menu";
+    pub const CALIBRATE: &str = "calibrate";
+    pub const CALIBRATE_STOP: &str = "calibrate_stop";
 }
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let (calibrate, stop) = (tr(t::CALIBRATE), tr(t::CALIBRATE_STOP));
     window(
         id::FORM,
         375,
@@ -45,6 +50,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .at(0, 0, 375, 79)
     .align(Align::Fill)
-    .tab(0)])
+    .tab(0)
+    .with(move |c| {
+        let item = |name: &str, caption: String| MenuItem {
+            name: name.into(),
+            caption,
+            visible: false,
+            ..MenuItem::default()
+        };
+        c.popup_menu = Some(id::DEVICE_MENU.into());
+        c.menus = vec![PopupMenu {
+            name: id::DEVICE_MENU.into(),
+            images: None,
+            items: vec![item(id::CALIBRATE, calibrate), item(id::CALIBRATE_STOP, stop)],
+        }];
+    })])
     .finish(fonts)
 }

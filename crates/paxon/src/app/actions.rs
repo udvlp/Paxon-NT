@@ -1122,6 +1122,28 @@ impl App {
         if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
             lv.list.rows = rows;
         }
+        if let Some(root) = cx.get(id) {
+            self.update_device_menu(root);
+        }
+    }
+
+    /// The core's port of the 6PACK device selected in the device status, if one is.
+    fn selected_sixpack(&self, root: &Control) -> Option<u32> {
+        let lv = root.find(dev_status::DEVICE_LIST)?;
+        let i = widgets::lists::selected_row(&lv.list)?;
+        let sixpack = matches!(self.config.devices.get(i)?.kind, config::DeviceKind::Sixpack(_));
+        if sixpack { self.device_ports.get(i).copied() } else { None }
+    }
+
+    /// The context menu of the device status calibrates a 6PACK TNC: its items are there for
+    /// a 6PACK device only (without items it does not open).
+    fn update_device_menu(&self, root: &mut Control) {
+        let on = self.selected_sixpack(root).is_some();
+        if let Some(lv) = root.find_mut(dev_status::DEVICE_LIST) {
+            for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
+                item.visible = on;
+            }
+        }
     }
 
     /// Opens the language list.
@@ -1184,6 +1206,19 @@ impl App {
                     .find(languages::LANGUAGE_LIST)
                     .is_some_and(|lv| widgets::lists::selected_row(&lv.list).is_some());
                 ui::set_enabled(cx.root(), languages::OK, selected);
+                Some(Flow::Continue)
+            }
+            (dev_status::FORM, Event::Change(n)) if n == dev_status::DEVICE_LIST => {
+                self.update_device_menu(cx.root());
+                Some(Flow::Continue)
+            }
+            (dev_status::FORM, Event::Click(n))
+                if n == dev_status::CALIBRATE || n == dev_status::CALIBRATE_STOP =>
+            {
+                if let Some(port) = self.selected_sixpack(cx.root()) {
+                    let minutes = u32::from(n == dev_status::CALIBRATE);
+                    self.core.send(Command::Calibrate { port, minutes });
+                }
                 Some(Flow::Continue)
             }
             (send::FORM, _) => self.send_dialog_event(forms, cx, event),

@@ -50,7 +50,8 @@ impl TncKind {
         }
     }
 
-    /// TXTAIL, KISS port and "send parameters" apply (shown in the dialog, stored).
+    /// TXTAIL and "send parameters" apply, and the KISS port as such (shown in the dialog,
+    /// stored; 6PACK has the number of its TNC there).
     pub fn kiss_options(self) -> bool {
         self == TncKind::Kiss
     }
@@ -72,7 +73,8 @@ pub struct TncParams {
     /// 10 ms (KISS)
     pub tx_tail: u8,
     pub full_duplex: bool,
-    /// Port of a TNC with several, 0..15 (KISS).
+    /// Port of a TNC with several, 0..15 (KISS); the number of the TNC in its ring, 0..6
+    /// (6PACK).
     pub kiss_port: u8,
     /// Send TXDELAY and the others to the TNC (KISS).
     pub send_params: bool,
@@ -270,6 +272,8 @@ pub trait Protocol: Send {
     fn service(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
         None
     }
+    /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
+    fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
 }
 
 /// The byte stream to the TNC: a reader that returns after a while without bytes
@@ -625,6 +629,7 @@ enum Command {
     /// From the reader thread: the port has failed.
     Failed(StreamError),
     Send(Vec<Vec<u8>>),
+    Calibrate(u32),
     /// From [`Device::close`], after the stop flag: the commands before it are done.
     Close,
 }
@@ -810,6 +815,10 @@ impl Device for TncDevice {
         self.0.send(Command::Send(frames))
     }
 
+    fn calibrate(&self, minutes: u32) {
+        self.0.send(Command::Calibrate(minutes));
+    }
+
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
     /// the handshake gets [`CLOSE_GRACE`] for them, frames it has not begun to take by then are
     /// dropped whole. A thread that does not end in time is left
@@ -935,6 +944,11 @@ fn drive(
                 // layer 2 only sends once the device is ready
                 if opened {
                     protocol.send(&frames, now, &mut out);
+                }
+            }
+            Ok(Command::Calibrate(minutes)) => {
+                if opened {
+                    protocol.calibrate(minutes, now, &mut out);
                 }
             }
             Ok(Command::Failed(e)) => return Some(e),
@@ -1543,20 +1557,40 @@ mod tests {
     fn sixpack_device_waits_for_tnc() {
         let p = TncParams { full_duplex: true, ..Default::default() };
         let mut t = start(Box::new(Sixpack::new(&p)));
-        // the resync byte goes out; the TNC answers at once
+        // the count request goes out; the ring of one TNC answers at once, the TNC sends a
+        // priority byte
         assert_eq!(written(&mut t, 1), [sixpack::RESYNC]);
-        t.to_host.write_all(&[sixpack::FOUND_TNC]).unwrap();
+        t.to_host.write_all(&[sixpack::FOUND_TNC, 0x80]).unwrap();
         let begun = Instant::now();
         wait_ready(&t);
         assert!(begun.elapsed() < Duration::from_millis(1000));
-        // the watchdog answer to the priority byte
-        assert_eq!(written(&mut t, 1), [sixpack::LED_IDLE]);
 
         assert!(t.device.send(vec![frame()]));
-        let mut wire = vec![sixpack::LED_TX];
-        wire.extend(sixpack::encode(p.tx_delay, &frame()));
-        wire.push(sixpack::LED_IDLE);
-        assert_eq!(written(&mut t, wire.len()), wire);
+        let mut wire = sixpack::encode(0, p.tx_delay, &frame());
+        wire.push(sixpack::LED_IDLE | sixpack::LED_STA);
+        // the LED byte and the count request of every second may come before it
+        let mut got = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !got.windows(wire.len()).any(|w| w == wire.as_slice()) {
+            assert!(Instant::now() < deadline, "{got:02x?}");
+            got.extend(written(&mut t, 1));
+        }
+    }
+
+    /// The calibration asked for reaches the TNC.
+    #[test]
+    fn sixpack_device_calibrates() {
+        let mut t = start(Box::new(Sixpack::new(&TncParams::default())));
+        assert_eq!(written(&mut t, 1), [sixpack::RESYNC]);
+        t.to_host.write_all(&[sixpack::FOUND_TNC, 0x80]).unwrap();
+        wait_ready(&t);
+        t.device.calibrate(1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut got = Vec::new();
+        while !got.contains(&sixpack::CALIBRATE) {
+            assert!(Instant::now() < deadline, "{got:02x?}");
+            got.extend(written(&mut t, 1));
+        }
     }
 
     /// A serial port that can go away (USB adapter pulled) and come back; counts its opens.

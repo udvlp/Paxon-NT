@@ -423,6 +423,32 @@ fn device_numbers_keep_the_old_value_or_are_limited() {
     }
 }
 
+/// A 6PACK device has the number of its TNC in the ring where KISS has its port, 0..6.
+#[test]
+fn sixpack_tnc_number() {
+    use paxon::forms::tnc_device::id as tnc_id;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Sixpack(tnc))];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    let visible = |props: &Control, name: &str| props.find(name).unwrap().visible;
+    assert!(visible(&props, tnc_id::KISS_PORT));
+    assert!(visible(&props, tnc_id::KISS_PORT_LABEL));
+    assert!(!visible(&props, tnc_id::TX_TAIL));
+    assert!(!visible(&props, tnc_id::SEND_PARAMS));
+    let label = props.find(tnc_id::KISS_PORT_LABEL).unwrap().caption();
+    assert_eq!(label, i18n::tr!(i18n::form::tnc_device::TNC_NUMBER_LABEL));
+    paxon::controls::set_text(&mut props, tnc_id::KISS_PORT, "9");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut config);
+    let config::DeviceKind::Sixpack(t) = &config.devices[0].kind else { panic!("6PACK") };
+    assert_eq!(t.kiss_port, 6);
+}
+
 /// New init and deinit commands of a running hostmode TNC go to it, nothing restarts.
 #[test]
 fn hostmode_init_commands() {
