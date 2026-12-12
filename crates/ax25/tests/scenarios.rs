@@ -1474,8 +1474,9 @@ fn own_busy_ending_during_a_poll_does_not_poll_again() {
 }
 
 #[test]
-fn a_waiting_rej_goes_out_before_a_poll() {
-    // T2 longer than T1: T1 expires while the REJ waits; the RR poll must not replace it
+fn a_waiting_rej_is_the_poll() {
+    // T2 longer than T1: T1 expires while the REJ waits; the RR poll must not replace it, the
+    // poll is the REJ command
     let mut s = Sim::new(0, 0, test_params());
     s.b.engine.set_params(Params { t2: 5000, ..test_params() });
     input_ctl(&mut s, 0x3F, true);
@@ -1487,9 +1488,65 @@ fn a_waiting_rej_goes_out_before_a_poll() {
     s.b.engine.take_outbox();
     s.b.engine.advance(1000);
     let f = sent_by_b(&mut s);
-    assert_eq!(f.len(), 2, "REJ and poll: {f:?}");
-    assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
-    assert!(f[1].kind == FrameKind::RR && f[1].cmd && f[1].pf, "then the poll");
+    assert_eq!(f.len(), 1, "one frame: {f:?}");
+    assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "REJ 0 with P");
+}
+
+#[test]
+fn a_waiting_rej_survives_a_port_held_by_dama() {
+    // B has a normal link to A and a slave link to a DAMA master; a link keeps only its latest
+    // frame while the master holds the port, so the REJ must be the poll itself
+    let mut e = Engine::new();
+    e.set_params(Params { t2: 5000, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    let from = |src: &str, ctl: u8, dama: bool| Frame {
+        src: Callsign::parse(src).unwrap(),
+        dest: Callsign::parse(CALL_B).unwrap(),
+        ctl,
+        cmd: true,
+        v2: true,
+        dama,
+        ..Frame::default()
+    };
+    let accept = |e: &mut Engine, f: Frame| {
+        e.input(&f.encode());
+        let ev = e.take_events();
+        let h = ev.iter().find(|ev| ev.kind == EventKind::Incoming).unwrap().handle;
+        e.accept(h);
+        e.take_outbox();
+        h
+    };
+    let a = accept(&mut e, from(CALL_A, 0x3F, false));
+    assert!(e.send_data(a, &[b'x'; 100]));
+    e.process();
+    e.take_outbox();
+    // 0 from A is lost: the REJ waits for T2
+    let i = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"b".to_vec(),
+        ..from(CALL_A, 0x02, false)
+    };
+    e.input(&i.encode());
+    e.process();
+    assert!(e.take_outbox().is_empty());
+    accept(&mut e, from("DB0MST", 0x3F, true));
+    assert!(e.dama(), "the master holds the port");
+    // T1 of the link to A expires while the port is held
+    e.advance(1000);
+    e.process();
+    assert!(e.take_outbox().is_empty(), "nothing while the port is held");
+    // the master's poll releases the port
+    e.input(&from("DB0MST", 0x11, true).encode());
+    e.process();
+    let to_a: Vec<Frame> = e
+        .take_outbox()
+        .iter()
+        .filter_map(|r| Frame::decode(r))
+        .filter(|f| f.dest == Callsign::parse(CALL_A).unwrap())
+        .collect();
+    assert_eq!(to_a.len(), 1, "{to_a:?}");
+    assert!(to_a[0].kind == FrameKind::REJ && to_a[0].cmd && to_a[0].pf && to_a[0].nr == 0);
 }
 
 #[test]
