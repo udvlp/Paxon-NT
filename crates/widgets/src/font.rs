@@ -629,13 +629,13 @@ impl Fonts {
                 // Paxon.ttf: any size, with a pixel above and below the cell at its own size.
                 // Drawn at a scale, the font of the scaled size (as Delphi asks Windows for
                 // the font at that DPI: `MulDiv(Height, dpi, 96)`), 15 px for 12 px at 125 %,
-                // 18 px at 150 %, its outlines smoothed in grey as GDI scaling draws them
-                // (`resampled_smooth`); its glyphs are drawn at the rounded edges of their cells.
+                // 18 px at 150 %, its strokes evenly wide (`resampled_even`); its glyphs are
+                // drawn at the rounded edges of their cells.
                 if let Some(f) = self.bitmap.iter().find(|f| f.face == face) {
                     let ppem = height.unsigned_abs().max(1);
                     let big = (!scale.is_one()).then(|| {
                         let px = scale.px(ppem.min(i32::MAX as u32) as i32).max(1) as u32;
-                        Rc::new(f.resampled_smooth(px, (1, 1)))
+                        Rc::new(f.resampled_even(px, (1, 1)))
                     });
                     return Face::Bitmap(Rc::new(f.resampled(ppem, (1, 1))), 1, big);
                 }
