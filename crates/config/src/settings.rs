@@ -607,7 +607,7 @@ pub enum DeviceKind {
     /// first one found), `baudrate` the mode ([`AATIS_MODES`]); RTS/CTS, TX tail, KISS port
     /// and sending the parameters unused
     Aatis(TncSettings),
-    /// PR430 transceiver of SYMEK on a serial port (6PACK with its commands at 57600 baud);
+    /// PR430 transceiver on a serial port (6PACK with its commands at 57600 baud);
     /// Paxon runs AX.25
     Pr430(Pr430Settings),
     /// The software TNC Direwolf, KISS over TCP; Paxon runs AX.25

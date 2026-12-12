@@ -78,7 +78,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   `/dev/hidraw*` die udev-Regel `packaging/linux/70-paxon-aatis.rules`; die .deb-, .rpm- und
   Arch-Pakete installieren sie, das tar.gz enthält sie (nach `/etc/udev/rules.d` kopieren und
   das Modem neu einstecken).
-* **PR430** von SYMEK über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem
+* **PR430** über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem
   6PACK-Modem, so angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz,
   Ablage, Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den
   Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; der

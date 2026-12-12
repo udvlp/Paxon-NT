@@ -1,4 +1,4 @@
-//! The PR430 of SYMEK: a 70 cm packet radio transceiver with its modem (9600 baud FSK, 1200 baud
+//! The PR430: a 70 cm packet radio transceiver with its modem (9600 baud FSK, 1200 baud
 //! AFSK) that speaks 6PACK at 57600 baud, as the FlexNet driver `pr430.dll` (version 0.6) drives
 //! it. Paxon runs layer 2 and the channel access as for 6PACK ([`crate::sixpack`]).
 //!
