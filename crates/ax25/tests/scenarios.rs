@@ -1336,7 +1336,9 @@ fn a_frame_without_the_dama_bit_ends_dama() {
     // a plain RR: B is no slave any more, the port is free 2 s after the last DAMA frame
     input_ctl(&mut s, 0x01, false);
     assert!(!s.b.info().unwrap().dama);
+    assert!(s.b.engine.dama(), "the port is still held");
     assert!(out_of_b(&mut s).is_empty(), "still held");
+    assert_eq!(s.b.engine.next_timeout(), Some(2000), "until the hold ends");
     let mut out = Vec::new();
     for _ in 0..250 {
         s.b.engine.advance(10);
@@ -1344,6 +1346,7 @@ fn a_frame_without_the_dama_bit_ends_dama() {
         out.extend(out_of_b(&mut s));
     }
     assert!(out.iter().any(|f| f.kind == FrameKind::I), "sent without a poll");
+    assert!(!s.b.engine.dama());
 }
 
 #[test]

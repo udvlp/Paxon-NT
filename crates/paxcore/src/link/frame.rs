@@ -18,6 +18,8 @@ pub(crate) struct FrameLayer {
     pub transport: Option<Box<dyn Port>>,
     pub engine: Engine,
     service_at: Option<Instant>,
+    /// The transport has been told that a DAMA master controls the channel.
+    dama: bool,
 }
 
 /// The link state as bits of [`LinkStatus::state`].
@@ -69,7 +71,7 @@ impl FrameLayer {
         engine.set_params(params);
         engine.set_own_calls(&own_calls(&settings.my_calls));
         engine.set_monitoring(settings.monitor & monitor::ENABLED != 0);
-        FrameLayer { transport: None, engine, service_at: None }
+        FrameLayer { transport: None, engine, service_at: None, dama: false }
     }
 
     /// The transport has been opened.
@@ -84,8 +86,23 @@ impl FrameLayer {
     pub fn lost(&mut self, settings: &Settings) {
         let params = *self.engine.params();
         let transport = self.transport.take();
+        let dama = self.dama;
         *self = FrameLayer::new(params, settings);
         self.transport = transport;
+        if dama && let Some(t) = &mut self.transport {
+            t.set_dama(false);
+        }
+    }
+
+    /// Tells the transport when DAMA begins or ends, before the frames of the round.
+    fn sync_dama(&mut self) {
+        let on = self.engine.dama();
+        if on != self.dama {
+            self.dama = on;
+            if let Some(t) = &mut self.transport {
+                t.set_dama(on);
+            }
+        }
     }
 
     /// A frame from the transport.
@@ -215,6 +232,7 @@ impl LinkLayer for FrameLayer {
     fn begin_round(&mut self, now: Time, monitoring: bool, _out: &mut Vec<LayerEvent>) {
         self.engine.set_monitoring(monitoring);
         self.engine.tick(now.ms);
+        self.sync_dama();
     }
 
     fn set_room(&mut self, link: u32, room: usize) {
@@ -245,6 +263,7 @@ impl LinkLayer for FrameLayer {
 
     fn process(&mut self, out: &mut Vec<LayerEvent>) {
         self.engine.process();
+        self.sync_dama();
         self.send_outbox(true);
         self.take_events(out);
     }

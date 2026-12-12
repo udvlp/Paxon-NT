@@ -256,6 +256,8 @@ pub struct Pr430 {
     queue: Vec<u8>,
     next_try: Instant,
     rng: Rng,
+    /// Under DAMA: send as soon as the channel is free.
+    dama: bool,
 }
 
 impl Pr430 {
@@ -292,6 +294,7 @@ impl Pr430 {
             queue: Vec::new(),
             next_try: now,
             rng: Rng::from_time(),
+            dama: false,
         }
     }
 
@@ -636,6 +639,10 @@ impl Protocol for Pr430 {
         self.calibrations = minutes.saturating_mul(CALIBRATIONS_PER_MINUTE);
     }
 
+    fn set_dama(&mut self, on: bool, _out: &mut Output) {
+        self.dama = on;
+    }
+
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
         // the driver's timer: resync byte every tick, LED and question every second
         while now >= self.next_tick {
@@ -669,7 +676,7 @@ impl Protocol for Pr430 {
 
         // channel access: p-persistence while the transceiver reports no DCD
         if !self.queue.is_empty() && self.calibrating_left == 0 && now >= self.next_try {
-            if !self.dcd && self.rng.byte() <= self.params.persistence {
+            if !self.dcd && (self.dama || self.rng.byte() <= self.params.persistence) {
                 let frames = self.queue.iter().filter(|&&b| b == PRIO_TX).count() as u32;
                 if self.tx_pending == 0 {
                     self.tx_left = PENDING_SECONDS;

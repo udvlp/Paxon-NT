@@ -710,6 +710,8 @@ struct PortState {
     closed: usize,
     /// The next `service` fails with this text.
     service_error: Option<String>,
+    /// What `set_dama` was told, in order.
+    dama: Vec<bool>,
 }
 
 /// A loopback end the test can watch and let fail.
@@ -748,6 +750,46 @@ impl Port for WatchedPort {
         self.state.lock().unwrap().closed += 1;
         self.inner.close();
     }
+
+    fn set_dama(&mut self, on: bool) {
+        self.state.lock().unwrap().dama.push(on);
+    }
+}
+
+/// The frames of a DAMA master make the core tell the port to send as soon as the channel is
+/// free, before the answer goes out; 3 minutes after the master's last frame and 2 s of hold
+/// the channel access is as set again.
+#[test]
+fn a_dama_master_changes_the_channel_access() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (tap, frames) = mpsc::channel();
+    let (pa, state) = WatchedPort::new(pa.with_tap(tap));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    b.wait("ready", port_status(DeviceStatus::Ready));
+    // the master's SABM, with the DAMA bit
+    let sabm = Frame {
+        src: ax25::Callsign::parse("DB0TST").unwrap(),
+        dest: ax25::Callsign::parse("DG1FAZ").unwrap(),
+        kind: FrameKind::SABM,
+        ctl: 0x3F,
+        cmd: true,
+        pf: true,
+        v2: true,
+        dama: true,
+        ..Frame::default()
+    };
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    sink.frame(sabm.encode());
+    a.connected(1);
+    assert_eq!(state.lock().unwrap().dama, [true]);
+    assert!(frames.try_iter().any(|f| f[14] == 0x73), "UA sent");
+    net.advance(Duration::from_secs(181));
+    assert_eq!(state.lock().unwrap().dama, [true], "the hold still runs");
+    net.advance(Duration::from_secs(2));
+    assert_eq!(state.lock().unwrap().dama, [true, false]);
 }
 
 fn port_status(status: DeviceStatus) -> impl Fn(&Event) -> bool {

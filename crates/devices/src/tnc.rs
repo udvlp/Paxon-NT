@@ -296,6 +296,9 @@ pub trait Protocol: Send {
     }
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
+    /// Under DAMA (see [`Device::set_dama`]) the channel access sends as soon as the channel
+    /// is free; also called after the start when DAMA is on.
+    fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
 }
 
 /// The byte stream to the TNC: a reader that returns after a while without bytes
@@ -699,18 +702,22 @@ enum Command {
     Failed(StreamError),
     Send(Vec<Vec<u8>>),
     Calibrate(u32),
+    /// The DAMA state has changed (it is in [`Names::dama`]).
+    Dama,
     /// From [`Device::close`], after the stop flag: the commands before it are done.
     Close,
 }
 
 /// A running KISS or 6PACK device.
-pub struct TncDevice(Handle<Command>);
+pub struct TncDevice(Handle<Command>, Arc<AtomicBool>);
 
 /// What the device thread needs besides the protocol and the link.
 struct Names {
     radio_name: String,
     radio_id: String,
     ready_text: String,
+    /// DAMA on (see [`Device::set_dama`]); outlasts a reopen of the port.
+    dama: Arc<AtomicBool>,
 }
 
 /// A new protocol object for `kind`: each run on a port (also after the port has been opened
@@ -797,6 +804,7 @@ impl TncDevice {
             radio_name: params.radio_name(kind),
             radio_id: params.radio_id(kind),
             ready_text,
+            dama: Arc::default(),
         };
         let protocols = move || new_protocol(kind, &params);
         Self::spawn(names, protocols, events, open, init_text, Some(reopen))
@@ -812,7 +820,8 @@ impl TncDevice {
         link: Link,
         events: EventSink,
     ) -> Self {
-        let names = Names { radio_name, radio_id, ready_text: ready_text.clone() };
+        let names =
+            Names { radio_name, radio_id, ready_text: ready_text.clone(), dama: Arc::default() };
         let mut protocol = Some(protocol);
         // without reopening each is taken once
         let protocols = move || protocol.take().expect("one run");
@@ -832,7 +841,8 @@ impl TncDevice {
         let (tx, rx) = mpsc::channel();
         let reader_tx = tx.clone();
         let name = format!("tnc-{}", names.radio_id);
-        TncDevice(Handle::spawn_on(tx, rx, name, move |rx, flags| {
+        let dama = Arc::clone(&names.dama);
+        let handle = Handle::spawn_on(tx, rx, name, move |rx, flags| {
             let init = || {
                 if !init_text.is_empty() {
                     events.status(DeviceStatus::Init, Detail::Text(init_text.clone()));
@@ -878,7 +888,8 @@ impl TncDevice {
                 }
             }
             events.send(DeviceEvent::Closed);
-        }))
+        });
+        TncDevice(handle, dama)
     }
 
     /// How long [`Device::close`] waits for the device thread.
@@ -894,6 +905,12 @@ impl Device for TncDevice {
 
     fn calibrate(&self, minutes: u32) {
         self.0.send(Command::Calibrate(minutes));
+    }
+
+    fn set_dama(&self, on: bool) {
+        if self.1.swap(on, Ordering::Relaxed) != on {
+            self.0.send(Command::Dama);
+        }
     }
 
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
@@ -974,9 +991,13 @@ fn drive(
     rx: &Receiver<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
+    let dama = &names.dama;
     let mut out = Output::default();
     let started_at = Instant::now();
     protocol.start(started_at, &mut out);
+    if dama.load(Ordering::Relaxed) {
+        protocol.set_dama(true, &mut out);
+    }
     if let Err(e) = flush(&mut out, writer, events, flags) {
         return Some(e);
     }
@@ -1028,6 +1049,7 @@ fn drive(
                     protocol.calibrate(minutes, now, &mut out);
                 }
             }
+            Ok(Command::Dama) => protocol.set_dama(dama.load(Ordering::Relaxed), &mut out),
             Ok(Command::Failed(e)) => return Some(e),
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return None,
             Err(RecvTimeoutError::Timeout) => {}

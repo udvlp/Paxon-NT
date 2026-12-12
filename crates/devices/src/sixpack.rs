@@ -168,6 +168,8 @@ pub struct Sixpack {
     queue: Vec<u8>,
     next_try: Instant,
     rng: Rng,
+    /// Under DAMA: send as soon as the channel is free.
+    dama: bool,
     shown_ready: bool,
 }
 
@@ -194,6 +196,7 @@ impl Sixpack {
             queue: Vec::new(),
             next_try: now,
             rng: Rng::from_time(),
+            dama: false,
             shown_ready: true,
         }
     }
@@ -427,7 +430,7 @@ impl Sixpack {
                 return;
             }
             // p = (P + 1) / 256 as in KISS; P = 0 must still send
-            if self.dcd || self.rng.byte() > self.params.persistence {
+            if self.dcd || !self.dama && self.rng.byte() > self.params.persistence {
                 self.next_try =
                     now + Duration::from_millis((self.params.slot_time as u64 + 1) * 10);
                 return;
@@ -508,6 +511,10 @@ impl Protocol for Sixpack {
     fn calibrate(&mut self, minutes: u32, _now: Instant, out: &mut Output) {
         self.calibrations = minutes.saturating_mul(CALIBRATIONS_PER_MINUTE);
         self.start_calibration(out);
+    }
+
+    fn set_dama(&mut self, on: bool, _out: &mut Output) {
+        self.dama = on;
     }
 
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
@@ -818,6 +825,22 @@ mod tests {
             t += Duration::from_millis(110);
         }
         panic!("never sent");
+    }
+
+    #[test]
+    fn dama_sends_on_a_free_channel_at_once() {
+        let now = Instant::now();
+        let p = TncParams { persistence: 0, ..params() };
+        let (s, mut out) = ready(&p, now);
+        let mut s = s.with_seed(12345);
+        s.set_dama(true, &mut out);
+        s.input(&[0x88], now, &mut out); // DCD: the channel is still busy
+        s.send(&[frame()], now, &mut out);
+        s.service(now, &mut out);
+        assert!(s.queued() > 0, "waits for the channel");
+        s.input(&[0x80], now, &mut out);
+        s.service(now + Duration::from_millis(110), &mut out);
+        assert_eq!(s.queued(), 0, "sent once the channel is free");
     }
 
     #[test]

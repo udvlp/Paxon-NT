@@ -257,6 +257,12 @@ impl Port for DevicePort {
         }
     }
 
+    fn set_dama(&mut self, on: bool) {
+        if let Some(d) = &self.device {
+            d.set_dama(on);
+        }
+    }
+
     fn close(&mut self) {
         // the device thread sends Closed last, which ends the forwarder; a device thread left
         // running (it did not end in time) leaves its forwarder running too, and the core

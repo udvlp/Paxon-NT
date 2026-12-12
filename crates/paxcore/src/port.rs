@@ -92,6 +92,11 @@ pub trait Port: Send {
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Others ignore
     /// it.
     fn calibrate(&mut self, _minutes: u32) {}
+
+    /// A DAMA master controls the channel: frames go out as soon as the channel is free
+    /// (persistence 255); false: the channel access as set again. Ports without channel
+    /// access ignore it.
+    fn set_dama(&mut self, _on: bool) {}
 }
 
 /// Where a port puts what it receives. Cloneable and usable from any thread.

@@ -149,6 +149,8 @@ pub struct Aatis {
     random: u32,
     /// Frames whose CRC did not fit (the debug log tells the first).
     bad_crc: u64,
+    /// Under DAMA: send as soon as the channel is free.
+    dama: bool,
 }
 
 impl Aatis {
@@ -167,6 +169,7 @@ impl Aatis {
             queue: VecDeque::new(),
             status: 0,
             next_try: None,
+            dama: false,
             random: seed | 1,
             bad_crc: 0,
         }
@@ -228,6 +231,10 @@ impl Protocol for Aatis {
         }
     }
 
+    fn set_dama(&mut self, on: bool, _out: &mut Output) {
+        self.dama = on;
+    }
+
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
         self.queue.extend(frames.iter().cloned());
         if !self.queue.is_empty() && self.next_try.is_none() {
@@ -249,8 +256,10 @@ impl Protocol for Aatis {
         }
         let busy =
             self.status & status::BUSY != 0 || (!self.params.full_duplex && self.channel_busy());
-        let go =
-            !busy && (self.params.full_duplex || self.random_byte() <= self.params.persistence);
+        let go = !busy
+            && (self.params.full_duplex
+                || self.dama
+                || self.random_byte() <= self.params.persistence);
         if !go {
             let slot = self.slot();
             self.next_try = Some(now + slot);
@@ -539,5 +548,19 @@ mod tests {
         }
         // a quarter, give or take
         assert!((60..=140).contains(&sent), "{sent} of {tries}");
+    }
+
+    #[test]
+    fn dama_sends_on_a_free_channel_at_once() {
+        let now = Instant::now();
+        let p = TncParams { persistence: 0, ..params() };
+        let mut a = Aatis::with_seed(&p, 12345);
+        let mut out = Output::default();
+        a.set_dama(true, &mut out);
+        for i in 0..50u64 {
+            let t = now + Duration::from_secs(i);
+            a.send(&[frame(16)], t, &mut out);
+            assert!(a.service(t, &mut out).is_none(), "sent at try {i}");
+        }
     }
 }

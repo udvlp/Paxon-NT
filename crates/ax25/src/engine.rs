@@ -460,8 +460,9 @@ struct Core {
 ///   no T3, and takes the master's poll as the final of a poll of its own: what the poll does
 ///   not acknowledge is sent again (all of it, where FlexNet sends one frame per poll). After
 ///   3 minutes without a frame of the master the link works without DAMA again, T1 expiring
-///   at once. Channel access after the release is the device's: a KISS TNC still waits for
-///   its persistence (FlexNet sends at once).
+///   at once. [`dama`](Engine::dama) tells the host while the port is held: the devices then
+///   send as soon as the channel is free (KISS: persistence 255 and slot time 0, as early
+///   versions of TheFirmware's DAMA did); FlexNet even ignores the DCD.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
@@ -1805,8 +1806,9 @@ impl Engine {
     /// Ms until the next timer expires; None if none runs.
     pub fn next_timeout(&self) -> Option<u32> {
         let c = &self.core;
-        let waiting = !c.held.is_empty() || self.links.iter().any(|l| l.pending_ctl.is_some());
-        let gate = if waiting && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
+        // the end of the hold after the last slave link (while there is one, its own timer)
+        let slave = self.links.iter().any(|l| l.dama);
+        let gate = if !slave && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
         self.links
             .iter()
             .filter(|l| !l.pending && l.state != State::Disconnected)
@@ -1820,6 +1822,12 @@ impl Engine {
             .chain([gate])
             .filter(|&t| t > 0)
             .min()
+    }
+
+    /// A DAMA master controls the port: it sends only when polled. The device should then
+    /// send as soon as the channel is free, the master expects the answer at once.
+    pub fn dama(&self) -> bool {
+        self.core.now < self.core.dama_until
     }
 
     /// The frames to send (without FCS), oldest first. Under DAMA they are the transmission a

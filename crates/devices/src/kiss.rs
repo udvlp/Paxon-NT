@@ -177,6 +177,22 @@ impl Protocol for Kiss {
             out.write.extend(encode(self.params.kiss_port, CMD_DATA, f));
         }
     }
+
+    /// Persistence 255 and slot time 0 under DAMA, the parameters as set afterwards; only
+    /// when Paxon sends the parameters (otherwise the TNC keeps its own).
+    fn set_dama(&mut self, on: bool, out: &mut Output) {
+        if self.params.send_params {
+            out.write.extend(dama_sequence(&self.params, on));
+        }
+    }
+}
+
+/// The channel access for DAMA (`on`: persistence 255, slot time 0) or as set.
+pub fn dama_sequence(p: &TncParams, on: bool) -> Vec<u8> {
+    let (persistence, slot_time) = if on { (255, 0) } else { (p.persistence, p.slot_time) };
+    let mut out = encode(p.kiss_port, CMD_PERSISTENCE, &[persistence]);
+    out.extend(encode(p.kiss_port, CMD_SLOTTIME, &[slot_time]));
+    out
 }
 
 #[cfg(test)]
@@ -301,6 +317,28 @@ mod tests {
         assert_eq!(out.write, init_sequence(&p));
         k.input(&encode(1, CMD_SETHARDWARE, b"DIREWOLF 1.7"), now, &mut out);
         assert_eq!(out.status, None);
+    }
+
+    #[test]
+    fn dama_sends_at_once() {
+        let now = Instant::now();
+        let p = TncParams::default();
+        let mut k = Kiss::new(&p);
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        out.write.clear();
+        k.set_dama(true, &mut out);
+        assert_eq!(out.write, [0xC0, 0x02, 0xFF, 0xC0, 0xC0, 0x03, 0x00, 0xC0]);
+        out.write.clear();
+        k.set_dama(false, &mut out);
+        assert_eq!(out.write, [0xC0, 0x02, 63, 0xC0, 0xC0, 0x03, 10, 0xC0]);
+        // the TNC keeps its own parameters: nothing sent
+        let p = TncParams { send_params: false, ..TncParams::default() };
+        let mut k = Kiss::new(&p);
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        k.set_dama(true, &mut out);
+        assert!(out.write.is_empty());
     }
 
     #[test]

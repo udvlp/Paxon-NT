@@ -100,4 +100,9 @@ pub trait Device: Send {
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Devices
     /// without calibration ignore it.
     fn calibrate(&self, _minutes: u32) {}
+    /// A DAMA master controls the channel: what layer 2 hands over goes out as soon as the
+    /// channel is free (persistence 255), as the master expects the answer to its poll at
+    /// once; false: the channel access as set again. Devices without channel access ignore
+    /// it.
+    fn set_dama(&self, _on: bool) {}
 }
