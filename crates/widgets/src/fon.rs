@@ -49,6 +49,9 @@ pub struct Glyph {
     pub width: u32,
     /// One row per pixel line, top first; bit `width - 1 - x` is column x.
     pub rows: Vec<u64>,
+    /// Enlarged by a factor that is no whole number ([`BitmapFont::resampled`]): how much of
+    /// each pixel the enlarged pixels cover (0–255, row by row), drawn in place of `rows`.
+    pub coverage: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -174,9 +177,43 @@ pub fn read_fnt(data: &[u8]) -> Result<BitmapFont, FontFileError> {
                 bits >> (columns * 8 - width as usize)
             })
             .collect();
-        glyphs.push(Glyph { width, rows });
+        glyphs.push(Glyph { width, rows, coverage: None });
     }
     Ok(BitmapFont { face, ascent, height, first, glyphs, default_char, leading: (0, 0) })
+}
+
+/// Glyph `g` (`h` rows) enlarged to `cw` × `ppem` pixels, its pixels as squares: per enlarged
+/// pixel the part of it they cover (0–255).
+fn smoothed(g: &Glyph, h: u32, cw: u32, ppem: u32) -> Vec<u8> {
+    let w = g.width;
+    // the overlap of [t, t + 1) with source pixel s of `n` enlarged to `m`, in 1/(n) units:
+    // source pixel s spans [s·m/n, (s+1)·m/n), so in units of 1/n it is [s·m, (s+1)·m)
+    let overlap = |t: u32, s: u32, n: u32, m: u32| {
+        let (a, b) = (s * m, (s + 1) * m);
+        let (lo, hi) = (a.max(t * n), b.min((t + 1) * n));
+        hi.saturating_sub(lo)
+    };
+    let mut out = Vec::with_capacity((cw * ppem) as usize);
+    for ty in 0..ppem {
+        // the source rows that reach this row
+        let rows = (ty * h / ppem)..((ty + 1) * h).div_ceil(ppem).min(h);
+        for tx in 0..cw {
+            let cols = (tx * w / cw)..((tx + 1) * w).div_ceil(cw).min(w);
+            let mut sum = 0u32;
+            for sy in rows.clone() {
+                let bits = g.rows.get(sy as usize).copied().unwrap_or(0);
+                let oy = overlap(ty, sy, h, ppem);
+                for sx in cols.clone() {
+                    if bits >> (w - 1 - sx) & 1 != 0 {
+                        sum += oy * overlap(tx, sx, w, cw);
+                    }
+                }
+            }
+            // the full pixel is h·w units
+            out.push(((sum * 255 + h * w / 2) / (h * w)).min(255) as u8);
+        }
+    }
+    out
 }
 
 impl BitmapFont {
@@ -184,9 +221,24 @@ impl BitmapFont {
     /// whole cell, scaled by nearest neighbour, the cell width rounded; `leading` pixels at the
     /// font's own size above and below the cell, scaled as the line metrics there.
     pub fn resampled(&self, ppem: u32, leading: (u32, u32)) -> BitmapFont {
+        self.resample(ppem, leading, false)
+    }
+
+    /// As [`resampled`](Self::resampled), for drawing at a display scale (GDI scaling): there
+    /// Windows draws Paxon.ttf's outlines smoothed in grey rather than its embedded bitmaps
+    /// (Paxon 3 at 150 %). Enlarged by a factor that is no whole number, each glyph also carries
+    /// its pixels as squares smoothed into the enlarged ones ([`Glyph::coverage`]): stems stay
+    /// equally wide, where nearest neighbour makes them one or two pixels wide by turns. By a
+    /// whole number the squares fill whole pixels, as the bitmaps do.
+    pub fn resampled_smooth(&self, ppem: u32, leading: (u32, u32)) -> BitmapFont {
+        self.resample(ppem, leading, true)
+    }
+
+    fn resample(&self, ppem: u32, leading: (u32, u32), smooth: bool) -> BitmapFont {
         let h = self.height.max(1);
         let ppem = ppem.max(1);
         let scale = |v: u32| (v * ppem + h / 2) / h;
+        let smooth = smooth && !ppem.is_multiple_of(h);
         let glyphs = self
             .glyphs
             .iter()
@@ -200,7 +252,8 @@ impl BitmapFont {
                         (0..cw).fold(0u64, |acc, x| (acc << 1) | bit(x))
                     })
                     .collect();
-                Glyph { width: cw, rows }
+                let coverage = (smooth && w > 0).then(|| smoothed(g, h, cw, ppem));
+                Glyph { width: cw, rows, coverage }
             })
             .collect();
         let ascent = scale(self.ascent);
@@ -242,6 +295,14 @@ impl BitmapFont {
         for c in text.chars() {
             let g = self.glyph(c);
             let w = g.width as i32;
+            if let Some(cov) = &g.coverage {
+                for (i, &a) in cov.iter().enumerate() {
+                    let (row, col) = (i as i32 / w, i as i32 % w);
+                    bmp.blend_px(x + col, y + row, fg, a);
+                }
+                x += w;
+                continue;
+            }
             for (row, bits) in g.rows.iter().enumerate() {
                 for col in 0..w {
                     if bits >> (w - 1 - col) & 1 != 0 {
@@ -377,6 +438,33 @@ mod tests {
         assert!(big.glyph('A').rows.iter().all(|&r| r == 0));
         let mut bmp = Bitmap::new(8, 8, Rgb::hex(0xFFFFFF));
         assert_eq!(f.draw(&mut bmp, 0, 0, "AxA", Rgb::hex(0), None, 1), 0);
+    }
+
+    #[test]
+    fn enlarged_by_no_whole_number_the_pixels_are_smoothed_squares() {
+        // "A": 2 × 2, the right column set
+        let f = BitmapFont {
+            face: "Test".into(),
+            ascent: 2,
+            height: 2,
+            first: b'A',
+            glyphs: vec![Glyph { width: 2, rows: vec![0b01, 0b01], coverage: None }],
+            default_char: b'A',
+            leading: (0, 0),
+        };
+        // 150 %: the column spans 1.5 to 3, half the middle pixel and all of the right one
+        let big = f.resampled_smooth(3, (0, 0));
+        let g = big.glyph('A');
+        assert_eq!(g.width, 3);
+        assert_eq!(g.coverage.as_deref(), Some(&[0, 128, 255, 0, 128, 255, 0, 128, 255][..]));
+        let mut bmp = Bitmap::new(3, 3, Rgb::hex(0xFFFFFF));
+        big.draw_px(&mut bmp, 0, 0, "A", Rgb::hex(0));
+        let row: Vec<u32> = (0..3).map(|x| bmp.get(x, 1).map_or(0, |c| c.0 & 0xFF)).collect();
+        assert_eq!(row, [255, 127, 0]);
+        // 200 %: whole pixels as before; without a display scale (a larger font size at
+        // 100 %) the embedded bitmaps, unsmoothed
+        assert!(f.resampled_smooth(4, (0, 0)).glyph('A').coverage.is_none());
+        assert!(f.resampled(3, (0, 0)).glyph('A').coverage.is_none());
     }
 
     /// A `.fon` whose resource table holds one font resource at `offset` << `shift`.

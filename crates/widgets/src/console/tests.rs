@@ -76,8 +76,10 @@ fn modern_console_font_sizes() {
     }
 }
 
-/// At drawing scale 2 a line of the console font looks like the font of twice the size
-/// (the strike GDI scaling takes), not like the font of the size enlarged.
+/// At drawing scale 2 a line of the console font looks like the font of twice the size, not
+/// like the font of the size enlarged. Where twice the size is no whole multiple of the
+/// font's own (125 % font size, 30 px), GDI scaling draws Paxon.ttf's outlines smoothed: grey
+/// edges, in the same cells.
 #[test]
 fn console_font_at_drawing_scale() {
     let Some(fonts) = fonts() else { return };
@@ -86,13 +88,19 @@ fn console_font_at_drawing_scale() {
     let line = |b: &mut Bitmap, face: &Face| {
         face.draw(b, 0, face.leading().0, text, Rgb::hex(0));
     };
-    for (name, height) in [("Paxon", -15), ("Paxon", -18), ("Paxon Small", -9)] {
+    for (name, height) in [("Paxon", -12), ("Paxon", -18), ("Paxon Small", -9)] {
         let twice = fonts.face(name, height * 2, false);
         let expected = render(Rect::new(0, 0, 400, 80), 1, |b| line(b, &twice));
         let face = fonts.at(2).face(name, height, false);
         let got = render(r, 2, |b| line(b, &face));
         assert!(got.pixels() == expected.pixels(), "{name} {height}");
     }
+    let face = fonts.at(2).face("Paxon", -15, false);
+    let got = render(r, 2, |b| line(b, &face));
+    // text and background mixed at the edges
+    let grey = |p: &u32| !matches!(p & 0xFF_FFFF, 0 | 0x12_3456);
+    assert!(got.pixels().iter().any(grey));
+    assert_eq!(face.text_width(text), fonts.face("Paxon", -15, false).text_width(text));
 }
 
 /// The painting before scrollback and selection existed (commit b2f9ef9), for comparison.
