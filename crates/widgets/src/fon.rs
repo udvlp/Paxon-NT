@@ -49,6 +49,9 @@ pub struct Glyph {
     pub width: u32,
     /// One row per pixel line, top first; bit `width - 1 - x` is column x.
     pub rows: Vec<u64>,
+    /// Enlarged by a factor that is no whole number ([`BitmapFont::resampled`]): how much of
+    /// each pixel the enlarged pixels cover (0–255, row by row), drawn in place of `rows`.
+    pub coverage: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -174,73 +177,43 @@ pub fn read_fnt(data: &[u8]) -> Result<BitmapFont, FontFileError> {
                 bits >> (columns * 8 - width as usize)
             })
             .collect();
-        glyphs.push(Glyph { width, rows });
+        glyphs.push(Glyph { width, rows, coverage: None });
     }
     Ok(BitmapFont { face, ascent, height, first, glyphs, default_char, leading: (0, 0) })
 }
 
-/// A line of pixels (`set`) enlarged to `m` pixels, each run of set pixels on its own: it
-/// starts where its first pixel lands (rounded) and keeps its length times the factor
-/// (rounded), so that equally wide strokes stay equally wide wherever they lie; runs keep at
-/// least one pixel apart, as they were.
-fn even_line(set: &[bool], m: u32) -> Vec<bool> {
-    let n = set.len() as u32;
-    let mut out = vec![false; m as usize];
-    if n == 0 {
-        return out;
-    }
-    // a position or a length enlarged, halves up
-    let at = |v: u32| (v * m + n / 2) / n;
-    let mut runs = Vec::new();
-    let mut i = 0;
-    while i < set.len() {
-        if set[i] {
-            let s = i;
-            while i < set.len() && set[i] {
-                i += 1;
+/// Glyph `g` (`h` rows) enlarged to `cw` × `ppem` pixels, its pixels as squares: per enlarged
+/// pixel the part of it they cover (0–255).
+fn smoothed(g: &Glyph, h: u32, cw: u32, ppem: u32) -> Vec<u8> {
+    let w = g.width;
+    // the overlap of [t, t + 1) with source pixel s of `n` enlarged to `m`, in 1/(n) units:
+    // source pixel s spans [s·m/n, (s+1)·m/n), so in units of 1/n it is [s·m, (s+1)·m)
+    let overlap = |t: u32, s: u32, n: u32, m: u32| {
+        let (a, b) = (s * m, (s + 1) * m);
+        let (lo, hi) = (a.max(t * n), b.min((t + 1) * n));
+        hi.saturating_sub(lo)
+    };
+    let mut out = Vec::with_capacity((cw * ppem) as usize);
+    for ty in 0..ppem {
+        // the source rows that reach this row
+        let rows = (ty * h / ppem)..((ty + 1) * h).div_ceil(ppem).min(h);
+        for tx in 0..cw {
+            let cols = (tx * w / cw)..((tx + 1) * w).div_ceil(cw).min(w);
+            let mut sum = 0u32;
+            for sy in rows.clone() {
+                let bits = g.rows.get(sy as usize).copied().unwrap_or(0);
+                let oy = overlap(ty, sy, h, ppem);
+                for sx in cols.clone() {
+                    if bits >> (w - 1 - sx) & 1 != 0 {
+                        sum += oy * overlap(tx, sx, w, cw);
+                    }
+                }
             }
-            runs.push((s as u32, i as u32));
-        } else {
-            i += 1;
-        }
-    }
-    for (k, &(s, e)) in runs.iter().enumerate() {
-        let start = at(s);
-        let mut end = start + at(e - s).max(1);
-        if let Some(&(next, _)) = runs.get(k + 1) {
-            let next = at(next);
-            if end >= next {
-                end = next.saturating_sub(1).max(start + 1);
-            }
-        }
-        for x in start..end.min(m) {
-            out[x as usize] = true;
+            // the full pixel is h·w units
+            out.push(((sum * 255 + h * w / 2) / (h * w)).min(255) as u8);
         }
     }
     out
-}
-
-/// Glyph `g` (`h` rows) enlarged to `cw` × `ppem` pixels with strokes of even width
-/// ([`even_line`]): first each row across, then each column of that down.
-fn even_rows(g: &Glyph, h: u32, cw: u32, ppem: u32) -> Vec<u64> {
-    let w = g.width;
-    let wide: Vec<Vec<bool>> = (0..h)
-        .map(|y| {
-            let bits = g.rows.get(y as usize).copied().unwrap_or(0);
-            let row: Vec<bool> = (0..w).map(|x| bits >> (w - 1 - x) & 1 != 0).collect();
-            even_line(&row, cw)
-        })
-        .collect();
-    let mut rows = vec![0u64; ppem as usize];
-    for x in 0..cw {
-        let column: Vec<bool> = wide.iter().map(|r| r[x as usize]).collect();
-        for (y, on) in even_line(&column, ppem).into_iter().enumerate() {
-            if on {
-                rows[y] |= 1 << (cw - 1 - x);
-            }
-        }
-    }
-    rows
 }
 
 impl BitmapFont {
@@ -251,28 +224,26 @@ impl BitmapFont {
         self.resample(ppem, leading, false)
     }
 
-    /// As [`resampled`](Self::resampled), for drawing at a display scale. Enlarged by a factor
-    /// that is no whole number, the strokes keep an even width ([`even_line`]): nearest
-    /// neighbour makes stems and bars one or two pixels wide by turns (at 125 % two or three),
-    /// and smoothing the pixels as squares in grey (Paxon 3 under GDI scaling) blurs them. By a
-    /// whole number both are the same.
-    pub fn resampled_even(&self, ppem: u32, leading: (u32, u32)) -> BitmapFont {
+    /// As [`resampled`](Self::resampled), for drawing at a display scale (GDI scaling): there
+    /// Windows draws Paxon.ttf's outlines smoothed in grey rather than its embedded bitmaps
+    /// (Paxon 3 at 150 %). Enlarged by a factor that is no whole number, each glyph also carries
+    /// its pixels as squares smoothed into the enlarged ones ([`Glyph::coverage`]): stems stay
+    /// equally wide, where nearest neighbour makes them one or two pixels wide by turns. By a
+    /// whole number the squares fill whole pixels, as the bitmaps do.
+    pub fn resampled_smooth(&self, ppem: u32, leading: (u32, u32)) -> BitmapFont {
         self.resample(ppem, leading, true)
     }
 
-    fn resample(&self, ppem: u32, leading: (u32, u32), even: bool) -> BitmapFont {
+    fn resample(&self, ppem: u32, leading: (u32, u32), smooth: bool) -> BitmapFont {
         let h = self.height.max(1);
         let ppem = ppem.max(1);
         let scale = |v: u32| (v * ppem + h / 2) / h;
-        let even = even && !ppem.is_multiple_of(h);
+        let smooth = smooth && !ppem.is_multiple_of(h);
         let glyphs = self
             .glyphs
             .iter()
             .map(|g| {
                 let (w, cw) = (g.width, scale(g.width).max(1));
-                if even && w > 0 {
-                    return Glyph { width: cw, rows: even_rows(g, h, cw, ppem) };
-                }
                 let rows = (0..ppem)
                     .map(|y| {
                         let src = g.rows.get((y * h / ppem) as usize).copied().unwrap_or(0);
@@ -281,7 +252,8 @@ impl BitmapFont {
                         (0..cw).fold(0u64, |acc, x| (acc << 1) | bit(x))
                     })
                     .collect();
-                Glyph { width: cw, rows }
+                let coverage = (smooth && w > 0).then(|| smoothed(g, h, cw, ppem));
+                Glyph { width: cw, rows, coverage }
             })
             .collect();
         let ascent = scale(self.ascent);
@@ -323,6 +295,14 @@ impl BitmapFont {
         for c in text.chars() {
             let g = self.glyph(c);
             let w = g.width as i32;
+            if let Some(cov) = &g.coverage {
+                for (i, &a) in cov.iter().enumerate() {
+                    let (row, col) = (i as i32 / w, i as i32 % w);
+                    bmp.blend_px(x + col, y + row, fg, a);
+                }
+                x += w;
+                continue;
+            }
             for (row, bits) in g.rows.iter().enumerate() {
                 for col in 0..w {
                     if bits >> (w - 1 - col) & 1 != 0 {
@@ -461,66 +441,30 @@ mod tests {
     }
 
     #[test]
-    fn enlarged_by_no_whole_number_the_strokes_stay_equally_wide() {
-        // "A": 8 × 8, two stems two pixels wide (columns 1–2 and 5–6) and two bars two rows
-        // high (rows 1–2 and 5–6)
-        let row = |bars: bool| if bars { 0b0111_1110 } else { 0b0110_0110 };
-        let rows =
-            (0..8).map(|y| if y == 0 || y == 7 { 0 } else { row(matches!(y, 1 | 2 | 5 | 6)) });
+    fn enlarged_by_no_whole_number_the_pixels_are_smoothed_squares() {
+        // "A": 2 × 2, the right column set
         let f = BitmapFont {
             face: "Test".into(),
-            ascent: 8,
-            height: 8,
+            ascent: 2,
+            height: 2,
             first: b'A',
-            glyphs: vec![Glyph { width: 8, rows: rows.collect() }],
+            glyphs: vec![Glyph { width: 2, rows: vec![0b01, 0b01], coverage: None }],
             default_char: b'A',
             leading: (0, 0),
         };
-        let runs = |bits: Vec<bool>| {
-            let mut runs = Vec::new();
-            let mut i = 0;
-            while i < bits.len() {
-                let s = i;
-                while i < bits.len() && bits[i] == bits[s] {
-                    i += 1;
-                }
-                if bits[s] {
-                    runs.push(i - s);
-                }
-            }
-            runs
-        };
-        // 125 %: 10 × 10; nearest neighbour leaves the stems at 2 pixels here, wherever a stem
-        // takes a third depends on where it lies
-        let near = f.resampled(10, (0, 0));
-        let g = near.glyph('A');
-        let across =
-            |g: &Glyph, y: usize| runs((0..10).map(|x| g.rows[y] >> (9 - x) & 1 != 0).collect());
-        let down = |g: &Glyph, x: u32| runs(g.rows.iter().map(|r| r >> (9 - x) & 1 != 0).collect());
-        assert_ne!(across(g, 4), [3, 3]);
-        let even = f.resampled_even(10, (0, 0));
-        let g = even.glyph('A');
-        assert_eq!(g.width, 10);
-        assert_eq!(across(g, 4), [3, 3]);
-        assert_eq!(down(g, 2), [8]);
-        assert_eq!(down(g, 4), [3, 3]);
-        // 200 %: the same as nearest neighbour
-        assert_eq!(
-            f.resampled_even(16, (0, 0)).glyph('A').rows,
-            f.resampled(16, (0, 0)).glyph('A').rows
-        );
-    }
-
-    #[test]
-    fn even_runs_keep_apart() {
-        let line = |s: &str, m: u32| {
-            let set: Vec<bool> = s.chars().map(|c| c == '#').collect();
-            even_line(&set, m).iter().map(|&b| if b { '#' } else { '.' }).collect::<String>()
-        };
-        assert_eq!(line("##.##...", 10), "###.###...");
-        assert_eq!(line("#.#.#.#.", 10), "#..#.#..#.");
-        assert_eq!(line("###.....", 14), "#####.........");
-        assert_eq!(line("........", 10), "..........");
+        // 150 %: the column spans 1.5 to 3, half the middle pixel and all of the right one
+        let big = f.resampled_smooth(3, (0, 0));
+        let g = big.glyph('A');
+        assert_eq!(g.width, 3);
+        assert_eq!(g.coverage.as_deref(), Some(&[0, 128, 255, 0, 128, 255, 0, 128, 255][..]));
+        let mut bmp = Bitmap::new(3, 3, Rgb::hex(0xFFFFFF));
+        big.draw_px(&mut bmp, 0, 0, "A", Rgb::hex(0));
+        let row: Vec<u32> = (0..3).map(|x| bmp.get(x, 1).map_or(0, |c| c.0 & 0xFF)).collect();
+        assert_eq!(row, [255, 127, 0]);
+        // 200 %: whole pixels as before; without a display scale (a larger font size at
+        // 100 %) the embedded bitmaps, unsmoothed
+        assert!(f.resampled_smooth(4, (0, 0)).glyph('A').coverage.is_none());
+        assert!(f.resampled(3, (0, 0)).glyph('A').coverage.is_none());
     }
 
     /// A `.fon` whose resource table holds one font resource at `offset` << `shift`.
