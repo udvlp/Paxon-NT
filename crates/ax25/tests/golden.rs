@@ -52,7 +52,7 @@ fn new_engine(call: &str, p: Params) -> Engine {
 }
 
 fn params() -> Params {
-    Params { max_frame: 4, irtt: 500, t2: 100, ..Params::default() }
+    Params { max_frame: 4, irtt: 500, t2: 100, min_outage: 0, ..Params::default() }
 }
 
 fn data(size: usize, seed: usize) -> Vec<u8> {

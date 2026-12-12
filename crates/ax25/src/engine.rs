@@ -150,6 +150,8 @@ const LF_PEERUP: u8 = 0x20; // an I or S frame came in information transfer: the
 const A3: u32 = 2; // T1 = A3 x SRTT
 const RTT_MIN: u32 = 100;
 const RTT_MAX: u32 = 40950;
+/// T1 at most while a link waits past N2 for the shortest outage (@L).
+const T1_HOLD_MAX: u32 = 30_000;
 /// Received I frames a link keeps for a host that takes nothing; further ones are not taken
 /// (and answered with RNR).
 const RCVD_MAX: usize = 64;
@@ -251,9 +253,6 @@ struct Link {
     ltxd_nr: u8,
     old_vs: u8,
     rtt_nr: u8,
-    xpct_vr: u8,
-    last_vr: u8,
-    colled: u32,
     flags: u8,
     // remaining ms, 0 = off
     t1: u32,
@@ -264,6 +263,8 @@ struct Link {
     irtt: u32,
     it1: u32,
     tries: u32,
+    /// ms since the first unanswered poll (while `tries` > 0).
+    outage: u32,
     n2: u32,
     k: u32,
     /// Response to send when T2 expires; 0 = none.
@@ -273,8 +274,11 @@ struct Link {
     send_list: VecDeque<Vec<u8>>,
     /// Received, not yet passed to the host.
     rcvd_list: VecDeque<Vec<u8>>,
-    /// Frame collector: info and PID.
-    coll_list: Vec<(Vec<u8>, u8)>,
+    /// Frame collector: I frames received out of sequence (info and PID) by N(S).
+    coll: [Option<(Vec<u8>, u8)>; 8],
+    /// Fingerprint of the last I frame taken with this N(S) (0: none): a repeated old frame
+    /// does not go into the collector.
+    took: [u64; 8],
     /// Frames the host still takes.
     host_room: i64,
 }
@@ -295,9 +299,6 @@ impl Link {
             ltxd_nr: 0,
             old_vs: 0,
             rtt_nr: 0,
-            xpct_vr: 8,
-            last_vr: 0,
-            colled: 0,
             flags: 0,
             t1: 0,
             t2: 0,
@@ -307,13 +308,15 @@ impl Link {
             irtt: 0,
             it1: 0,
             tries: 0,
+            outage: 0,
             n2: 0,
             k: 0,
             rs_type: 0,
             frmr: [0; 3],
             send_list: VecDeque::new(),
             rcvd_list: VecDeque::new(),
-            coll_list: Vec::new(),
+            coll: Default::default(),
+            took: [0; 8],
             host_room: 16,
         }
     }
@@ -372,6 +375,12 @@ struct Core {
 /// * A SABM in information transfer is a link reset also when the other station has sent only
 ///   S frames on the link.
 /// * A DISC in the disconnected state is always answered with DM (final = its poll).
+/// * The frame collector keeps I frames out of sequence with any number of gaps (TheFirmware:
+///   after one lost frame). An old frame sent again that looks new by its number is recognised
+///   by what was taken with its N(S) before, as FlexNet does.
+/// * In information transfer a link fails after N2 tries only when the other station has not
+///   answered for `@L` (default 90 s, as FlexNet); past N2, T1 grows by 1/8 per poll up to
+///   30 s. `@L 0` fails after N2 tries as TheFirmware.
 /// * DAMA is not supported; the monitor only shows the marker.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
@@ -488,6 +497,7 @@ impl Core {
     fn clr_t1(&self, l: &mut Link) {
         l.t1 = 0;
         l.tries = 0;
+        l.outage = 0;
         self.set_t3(l);
     }
 
@@ -528,10 +538,9 @@ impl Core {
         l.ltxd_nr = 0;
         l.va = 0;
         l.flags = 0;
-        l.xpct_vr = 8;
         l.srtt = l.irtt;
-        l.coll_list.clear();
-        l.colled = 0;
+        l.coll = Default::default();
+        l.took = [0; 8];
         self.clr_t1(l);
         self.clr_t2(l);
     }
@@ -732,23 +741,19 @@ impl Core {
         } else {
             self.stma(l, &STBL26A, &STBL26S);
         }
-        if l.colled == 0 {
-            // only one frame lost?
-            if ns == (l.vr + 1) & 0x07 && ns != l.xpct_vr {
-                l.colled += 1;
-                l.xpct_vr = l.vr;
-            }
-        } else if ns == l.last_vr {
-            l.colled += 1;
-        } else {
+        // A new frame lies at most 6 ahead of V(R): the other station sends at most 7 beyond
+        // the N(R) we sent last. Further ahead in 3 bits is an old frame sent again.
+        let ahead = (ns.wrapping_sub(l.vr) & 0x07) as u32;
+        let lag = (l.vr.wrapping_sub(l.ltxd_nr) & 0x07) as u32;
+        if ahead + lag > 6 {
             return NextI::Discard;
         }
-        if l.colled != 0 {
-            l.last_vr = (ns + 1) & 0x07;
-            NextI::Collect
-        } else {
-            NextI::Discard
+        // Old frames repeated after a REJ can still look new by their number; they carry what
+        // was taken with this N(S) before (FlexNet checks the same).
+        if l.took[ns as usize] == fingerprint(&self.rx.info, self.rx.pid) {
+            return NextI::Discard;
         }
+        NextI::Collect
     }
 
     fn deliver(&mut self, l: &mut Link, all: bool) {
@@ -854,7 +859,7 @@ impl Core {
                     return;
                 }
                 if next == NextI::Collect {
-                    l.coll_list.push((self.rx.info.clone(), self.rx.pid));
+                    l.coll[self.rx.ns as usize] = Some((self.rx.info.clone(), self.rx.pid));
                     return;
                 }
                 let keep = st >= State::InfoTransfer && l.flags & LF_DSLE == 0;
@@ -862,21 +867,19 @@ impl Core {
                     l.rcvd_list.push_back(self.rx.info.clone());
                     l.flags |= LF_FIRCVD;
                 }
-                // is_nxt_i has counted the collected frames as received: V(R) moves past them
-                // whatever their PID, only text goes to the host
-                if l.colled > 0 {
-                    let coll = std::mem::take(&mut l.coll_list);
-                    if keep {
-                        for (d, pid) in coll {
-                            if pid == PID_TEXT {
-                                l.rcvd_list.push_back(d);
-                            }
+                if st >= State::InfoTransfer {
+                    let ns = self.rx.ns as usize;
+                    l.took[ns] = fingerprint(&self.rx.info, self.rx.pid);
+                    l.coll[ns] = None;
+                    // V(R) moves past the collected frames that follow without a gap, whatever
+                    // their PID; only text goes to the host
+                    while let Some((d, pid)) = l.coll[l.vr as usize].take() {
+                        l.took[l.vr as usize] = fingerprint(&d, pid);
+                        if keep && pid == PID_TEXT {
+                            l.rcvd_list.push_back(d);
                         }
+                        l.vr = (l.vr + 1) & 0x07;
                     }
-                    l.colled = 0;
-                    l.vr = l.last_vr;
-                } else if keep && self.rx.pid == PID_TEXT {
-                    l.xpct_vr = 8;
                 }
                 if self.rx.pf {
                     self.stma(l, &POLL_ACTS, &STBL00S);
@@ -1443,13 +1446,23 @@ impl Engine {
                 continue;
             }
 
+            if l.tries > 0 {
+                l.outage = l.outage.saturating_add(dt);
+            }
+
             if l.t1 != 0 {
                 if l.t1 <= dt {
                     l.t1 = 0;
                     l.flags |= LF_DIRTY;
                     c.set_t3(l);
                     l.tries += 1;
-                    if l.n2 == 0 || l.tries < l.n2 {
+                    // in information transfer a fade shorter than @L does not end the link
+                    let holding = l.state >= State::InfoTransfer && l.outage < c.params.min_outage;
+                    if l.n2 == 0 || l.tries < l.n2 || holding {
+                        if l.n2 != 0 && l.tries >= l.n2 {
+                            // past N2: poll less often, as FlexNet does
+                            l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
+                        }
                         c.stma(l, &STBL23A, &STBL23S);
                     } else {
                         l.tries = 0;
@@ -1568,6 +1581,15 @@ impl Engine {
     pub fn has_output(&self) -> bool {
         !self.core.outbox.is_empty() || !self.core.events.is_empty()
     }
+}
+
+/// FNV-1a over PID and info of an I frame, never 0.
+fn fingerprint(info: &[u8], pid: u8) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in std::iter::once(&pid).chain(info) {
+        h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h | 1
 }
 
 fn hex(d: &[u8]) -> String {

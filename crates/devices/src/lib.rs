@@ -39,7 +39,7 @@ pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 /// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.
 /// Layer 2 reads them; the devices only keep them.
 pub const DEFAULT_AX25_PARAMS: &str =
-    "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0";
+    "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0\r\n@L 9000";
 
 /// What a device thread reports.
 #[derive(Debug, Clone, PartialEq, Eq)]

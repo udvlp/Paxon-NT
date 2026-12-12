@@ -4,7 +4,8 @@
 use crate::frame::{MAX_INFO, parse_int};
 
 /// The stored text of a new device.
-pub const DEFAULT_PARAMS_TEXT: &str = "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0";
+pub const DEFAULT_PARAMS_TEXT: &str =
+    "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0\n@L 9000";
 
 /// Parameters of an [`Engine`](crate::Engine); times in ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,9 @@ pub struct Params {
     pub irtt: u32,
     /// N: tries, 0 = unlimited.
     pub n2: u32,
+    /// @L: in information transfer a link fails only after N2 tries and when the other station
+    /// has not answered for this long (from the first unanswered poll); 0 = after N2 tries.
+    pub min_outage: u32,
     /// @T2: delay of the acknowledgement.
     pub t2: u32,
     /// @T3: link check, 0 = off.
@@ -36,6 +40,7 @@ impl Default for Params {
             max_frame: 2,
             irtt: 5000,
             n2: 10,
+            min_outage: 90_000,
             t2: 1500,
             t3: 180_000,
             ipoll: 60,
@@ -48,7 +53,8 @@ impl Default for Params {
 
 impl Params {
     /// Reads the text notation: O maxframe, F initial round trip time (below 16: x 50), N tries,
-    /// @T2, @T3, @I, R digipeater (0/1), Y links at most, @U UI with poll (0/1). Lines that
+    /// @T2, @T3, @I, R digipeater (0/1), Y links at most, @U UI with poll (0/1), @L shortest
+    /// outage before a link failure. Lines that
     /// cannot be read are ignored; missing values keep the defaults.
     pub fn parse(text: &str) -> Params {
         let mut p = Params::default();
@@ -78,6 +84,7 @@ impl Params {
                 "R" => p.digipeat = v != 0,
                 "Y" if (1..=100).contains(&v) => p.max_links = v as usize,
                 "@U" => p.ui_poll = v != 0,
+                "@L" if v <= 360_000 => p.min_outage = v as u32 * 10,
                 _ => {}
             }
         }
@@ -87,7 +94,7 @@ impl Params {
     /// The text notation of these parameters (lines separated by LF).
     pub fn to_text(&self) -> String {
         format!(
-            "O {}\nF {}\nN {}\n@T2 {}\n@T3 {}\n@I {}\nR {}\nY {}\n@U {}",
+            "O {}\nF {}\nN {}\n@T2 {}\n@T3 {}\n@I {}\nR {}\nY {}\n@U {}\n@L {}",
             self.max_frame,
             self.irtt / 10,
             self.n2,
@@ -96,7 +103,8 @@ impl Params {
             self.ipoll,
             u8::from(self.digipeat),
             self.max_links,
-            u8::from(self.ui_poll)
+            u8::from(self.ui_poll),
+            self.min_outage / 10
         )
     }
 
@@ -121,7 +129,11 @@ mod tests {
         assert_eq!(p.irtt, 3000);
         assert_eq!(p.t2, 100);
         assert_eq!(p.t3, 180_000);
+        assert_eq!(p.min_outage, 90_000);
         assert_eq!(p.to_text(), DEFAULT_PARAMS_TEXT);
+        // settings of earlier versions have no @L: 90 s as well
+        assert_eq!(Params::parse("O 7\nN 10").min_outage, 90_000);
+        assert_eq!(Params::parse("@L 0").min_outage, 0);
     }
 
     #[test]

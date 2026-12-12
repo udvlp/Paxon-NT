@@ -357,6 +357,45 @@ fn link_failure() {
         s.step();
     }
     assert_eq!(s.a.reason, Some(Reason::LinkFailure));
+    // N2 tries alone are over after a few seconds: the link holds for @L (90 s)
+    assert!(s.now >= 2000 + 90_000, "link failure after {} ms", s.now);
+    assert!(s.now < 2000 + 130_000, "link failure after {} ms", s.now);
+}
+
+#[test]
+fn link_failure_after_n2_without_shortest_outage() {
+    // @L 0: as TheFirmware, the link fails after N2 tries
+    let mut s = Sim::new(0, 0, Params { n2: 5, min_outage: 0, ..test_params() });
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.send(&make_data(1000, 3));
+    s.loss_ab = 100;
+    while s.now < 600_000 && !s.a.disconnected {
+        s.step();
+    }
+    assert_eq!(s.a.reason, Some(Reason::LinkFailure));
+    assert!(s.now < 2000 + 30_000, "link failure after {} ms", s.now);
+}
+
+#[test]
+fn a_fade_shorter_than_the_shortest_outage_keeps_the_link() {
+    let mut s = Sim::new(0, 0, Params { n2: 5, ..test_params() });
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    let data = make_data(3000, 5);
+    s.a.send(&data);
+    s.run_until(2500);
+    s.loss_ab = 100;
+    s.loss_ba = 100;
+    s.run_until(2500 + 60_000);
+    assert!(!s.a.disconnected, "A keeps the link through the fade");
+    s.loss_ab = 0;
+    s.loss_ba = 0;
+    while s.now < 300_000 && s.b.received.len() < data.len() {
+        s.step();
+    }
+    assert!(!s.a.disconnected && !s.b.disconnected);
+    assert_eq!(s.b.received, data, "all data after the fade");
 }
 
 #[test]
@@ -684,6 +723,47 @@ fn frame_collector_with_another_pid() {
     input_i(&mut s, 4, 0xF0, b"e");
     input_i(&mut s, 6, 0xF0, b"f");
     assert_eq!(s.b.received, b"acdef", "collected frame of another PID not passed on");
+}
+
+#[test]
+fn frame_collector_keeps_several_gaps() {
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    input_i(&mut s, 0, 0xF0, b"a");
+    // 1 and 3 are lost, 2, 4 and 5 go into the collector
+    input_i(&mut s, 2, 0xF0, b"c");
+    input_i(&mut s, 4, 0xF0, b"e");
+    input_i(&mut s, 5, 0xF0, b"f");
+    assert_eq!(s.b.received, b"a");
+    // A repeats from 1 after the REJ: V(R) moves past 2, then past 4 and 5
+    input_i(&mut s, 1, 0xF0, b"b");
+    assert_eq!(s.b.received, b"abc");
+    input_i(&mut s, 2, 0xF0, b"c");
+    input_i(&mut s, 3, 0xF0, b"d");
+    assert_eq!(s.b.received, b"abcdef", "the second gap closed, collected frames once");
+    input_i(&mut s, 4, 0xF0, b"e");
+    input_i(&mut s, 5, 0xF0, b"f");
+    input_i(&mut s, 6, 0xF0, b"g");
+    assert_eq!(s.b.received, b"abcdefg", "repeated frames dropped");
+}
+
+#[test]
+fn old_frames_that_look_new_are_not_collected() {
+    // B has taken 0..5 and acknowledged them; A has not heard the RR and repeats 0. By its
+    // number it could be a frame two ahead of V(R) = 6, but it is the old one.
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    for (ns, d) in [b"a", b"b", b"c", b"d", b"e", b"f"].iter().enumerate() {
+        input_i(&mut s, ns as u8, 0xF0, *d);
+    }
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RR && f.nr == 6, "RR 6");
+    input_i(&mut s, 0, 0xF0, b"a");
+    input_i(&mut s, 6, 0xF0, b"g");
+    input_i(&mut s, 7, 0xF0, b"h");
+    input_i(&mut s, 0, 0xF0, b"i");
+    assert_eq!(s.b.received, b"abcdefghi");
 }
 
 #[test]

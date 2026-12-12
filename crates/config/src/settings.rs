@@ -572,7 +572,7 @@ pub fn default_sounds() -> BTreeMap<String, Sound> {
 /// Layer 2 parameters of the AX.25 devices, one per line in TNC command syntax ("O 7" maximum
 /// frames, "F 300" round trip time in 10 ms …).
 pub const DEFAULT_AX25_PARAMETERS: &str =
-    "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0";
+    "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0\n@L 9000";
 
 /// A device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
