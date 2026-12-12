@@ -568,8 +568,16 @@ impl Core {
     /// Sends a frame of the link; while the port is held it waits as the link's pending frame
     /// (a newer one replaces it).
     fn emit_link(&mut self, l: &mut Link, f: Frame) {
-        let g = finish(f);
+        let mut g = finish(f);
         if self.gated() {
+            // T1 runs on while the poll waits: a newer RR poll still asks for the frame a REJ
+            // poll waiting asks for, as long as nothing has come in sequence since
+            let poll = |p: &Frame, kind| p.kind == kind && p.cmd && p.pf;
+            if poll(&g, FrameKind::RR)
+                && l.pending_ctl.as_ref().is_some_and(|p| poll(p, FrameKind::REJ) && p.nr == l.vr)
+            {
+                g = finish(Frame { ctl: (g.ctl & 0xF0) | CTL_REJ, ..g });
+            }
             l.pending_ctl = Some(g);
             return;
         }
@@ -1877,9 +1885,13 @@ impl Engine {
             for l in self.links.iter_mut() {
                 if let Some(mut f) = l.pending_ctl.take() {
                     if is_s(f.kind) {
+                        // a REJ whose frame has come in sequence since is out of date
+                        if f.kind == FrameKind::REJ && f.nr != l.vr {
+                            f.ctl = (f.ctl & 0xF0) | CTL_RR;
+                        }
                         // acknowledges what has come since
                         f.ctl = (l.vr << 5) | (f.ctl & 0x1f);
-                        f.nr = l.vr;
+                        f = finish(f);
                         l.ltxd_nr = l.vr;
                     }
                     c.put(f);

@@ -1492,10 +1492,11 @@ fn a_waiting_rej_is_the_poll() {
     assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "REJ 0 with P");
 }
 
-#[test]
-fn a_waiting_rej_survives_a_port_held_by_dama() {
-    // B has a normal link to A and a slave link to a DAMA master; a link keeps only its latest
-    // frame while the master holds the port, so the REJ must be the poll itself
+/// B has a normal link to A and a slave link to a DAMA master; the frame 0 from A is lost and
+/// the REJ waits for T2. T1 of the link to A expires `expiries` times while the master holds
+/// the port (a link keeps only its latest frame then); `missing_arrives`: 0 comes before the
+/// master's poll releases the port. The frames B sends to A then.
+fn rej_on_a_port_held_by_dama(expiries: u32, missing_arrives: bool) -> Vec<Frame> {
     let mut e = Engine::new();
     e.set_params(Params { t2: 5000, ..test_params() });
     e.set_own_calls(&[CALL_B]);
@@ -1507,6 +1508,12 @@ fn a_waiting_rej_survives_a_port_held_by_dama() {
         v2: true,
         dama,
         ..Frame::default()
+    };
+    let i_frame = |ns: u8| Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: vec![b'a' + ns],
+        ..from(CALL_A, ns << 1, false)
     };
     let accept = |e: &mut Engine, f: Frame| {
         e.input(&f.encode());
@@ -1520,33 +1527,45 @@ fn a_waiting_rej_survives_a_port_held_by_dama() {
     assert!(e.send_data(a, &[b'x'; 100]));
     e.process();
     e.take_outbox();
-    // 0 from A is lost: the REJ waits for T2
-    let i = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"b".to_vec(),
-        ..from(CALL_A, 0x02, false)
-    };
-    e.input(&i.encode());
+    e.input(&i_frame(1).encode());
     e.process();
     assert!(e.take_outbox().is_empty());
     accept(&mut e, from("DB0MST", 0x3F, true));
     assert!(e.dama(), "the master holds the port");
-    // T1 of the link to A expires while the port is held
-    e.advance(1000);
-    e.process();
+    for _ in 0..expiries {
+        e.advance(1000);
+        e.process();
+    }
+    if missing_arrives {
+        e.input(&i_frame(0).encode());
+        e.process();
+    }
     assert!(e.take_outbox().is_empty(), "nothing while the port is held");
     // the master's poll releases the port
     e.input(&from("DB0MST", 0x11, true).encode());
     e.process();
-    let to_a: Vec<Frame> = e
-        .take_outbox()
+    e.take_outbox()
         .iter()
         .filter_map(|r| Frame::decode(r))
         .filter(|f| f.dest == Callsign::parse(CALL_A).unwrap())
-        .collect();
-    assert_eq!(to_a.len(), 1, "{to_a:?}");
-    assert!(to_a[0].kind == FrameKind::REJ && to_a[0].cmd && to_a[0].pf && to_a[0].nr == 0);
+        .collect()
+}
+
+#[test]
+fn a_waiting_rej_survives_a_port_held_by_dama() {
+    for expiries in [1, 5] {
+        let f = rej_on_a_port_held_by_dama(expiries, false);
+        assert_eq!(f.len(), 1, "{expiries} x T1: {f:?}");
+        assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "{f:?}");
+    }
+}
+
+#[test]
+fn a_held_rej_is_dropped_when_the_frame_has_come() {
+    // 0 came while the port was held: V(R) is past 1 (collected), the poll is RR
+    let f = rej_on_a_port_held_by_dama(1, true);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(f[0].kind == FrameKind::RR && f[0].cmd && f[0].pf && f[0].nr == 2, "{f:?}");
 }
 
 #[test]
