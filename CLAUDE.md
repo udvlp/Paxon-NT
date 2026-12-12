@@ -104,7 +104,7 @@ Medium (`resources/fonts`, SIL OFL, its license shipped in every package) is emb
 
 ### Version
 
-The product version is set only in the root `Cargo.toml`: `version = "4.0.4009"` in
+The product version is set only in the root `Cargo.toml`: `version = "4.0.4010"` in
 `[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon/src/version.rs`
 derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
