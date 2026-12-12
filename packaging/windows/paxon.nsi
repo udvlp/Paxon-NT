@@ -81,6 +81,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 
 ;------------------------------------------------------------------------------
@@ -187,6 +188,29 @@ FunctionEnd
 !macroend
 !insertmacro CheckRunning ""
 !insertmacro CheckRunning "un."
+
+; Silent (the program's update, `/S /RELAUNCH`): waits up to a minute for the Paxon that
+; started the update to end, without asking; still running then, the setup ends unchanged.
+Function WaitForPaxon
+	${IfNot} ${FileExists} "$INSTDIR\paxon.exe"
+		Return
+	${EndIf}
+	StrCpy $1 0
+	${Do}
+		ClearErrors
+		FileOpen $0 "$INSTDIR\paxon.exe" a
+		${IfNot} ${Errors}
+			FileClose $0
+			Return
+		${EndIf}
+		IntOp $1 $1 + 1
+		${If} $1 > 120
+			SetErrorLevel 2
+			Quit
+		${EndIf}
+		Sleep 500
+	${Loop}
+FunctionEnd
 
 !macro CreateFileAssociation EXTENSION INTERNALNAME DESCRIPTION
 	; Back up an existing association of another program, also that of the earlier Paxon
@@ -340,7 +364,26 @@ Function .onInit
 	${If} $Filetypes == ""
 		StrCpy $Filetypes 1
 	${EndIf}
+	; silent there are no pages, and so no question while Paxon still runs: wait for it
+	${If} ${Silent}
+		ReadRegStr $STARTMENU_FOLDER HKLM "${UninstKey}" "SetupStartMenu"
+		${If} $STARTMENU_FOLDER == ""
+			StrCpy $STARTMENU_FOLDER "Paxon"
+		${EndIf}
+		Call WaitForPaxon
+	${EndIf}
 
+FunctionEnd
+
+
+; `/RELAUNCH` (the program's update): starts the new Paxon once installed
+Function .onInstSuccess
+	${GetParameters} $0
+	ClearErrors
+	${GetOptions} $0 "/RELAUNCH" $1
+	${IfNot} ${Errors}
+		Call RunPaxon
+	${EndIf}
 FunctionEnd
 
 

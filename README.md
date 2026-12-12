@@ -91,6 +91,26 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * German, English and French
 * Configurable sounds, colors and fonts; terminal font included
 * Printing of the console (Windows: default printer; macOS and Linux: PostScript to `lp`)
+* New versions: offered when they appear, and installed with one click (see below)
+
+## New versions and privacy
+
+Paxon NT sends nothing anywhere except over your radio ports, with one exception that you
+choose: the check for new versions.
+
+* **When:** at its first start Paxon NT asks whether it may look for new versions. Only if you
+  agree does it ask GitHub, at every start and then every hour. You can change your answer in
+  Settings › Advanced. Help › Check for Updates asks once, whenever you click it.
+* **What is sent:** a request to `api.github.com` for the latest release of Paxon NT. Like any
+  connection it shows GitHub your IP address and the time; the request names only Paxon NT and
+  its version (`User-Agent: Paxon-NT/<version>`). Paxon NT keeps the newest version offered in
+  `state.toml`, so that it offers each version once.
+* **Installing:** a new version is downloaded only when you agree. Installed by the Windows
+  installer, as the macOS app or as an AppImage, Paxon NT downloads the release's package and
+  `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches,
+  quits and starts the new version (on Windows after Windows has asked for administrator
+  rights). Other packages (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap) are updated as they
+  were installed; there Paxon NT opens the release page.
 
 ---
 
@@ -141,6 +161,7 @@ Paxon NT installs next to the Delphi version: both can be installed at the same 
 | `crates/services` | Remote commands, sounds, PGP |
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings file and the import of the Delphi settings |
+| `crates/update` | The check for new versions on GitHub, their download and installation |
 | `crates/i18n` | The texts in German, English and French (`texts/de.toml`, `en.toml`, `fr.toml`) |
 
 The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the

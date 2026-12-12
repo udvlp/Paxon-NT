@@ -84,6 +84,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `<stem>.toml` has `<stem>.state.toml`, see `state_path`) and import of the Delphi registry
   settings / `.reg` files.
 - `i18n` – text catalogs.
+- `update` – the check for new versions on GitHub (the program's only use of the web, after the
+  user's consent: `general.update_check`), the download checked against the release's
+  `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS
+  app); the program side is `paxon/src/app/updates.rs`. Asset names must match `release.yml`.
 
 ### Forms and texts
 

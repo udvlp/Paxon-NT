@@ -95,6 +95,28 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Deutsch, Englisch und Französisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
 * Drucken der Konsole (Windows: Standarddrucker; macOS und Linux: PostScript an `lp`)
+* Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
+
+## Neue Versionen und Datenschutz
+
+Paxon NT sendet nichts irgendwohin außer über deine Funk-Anschlüsse, mit einer Ausnahme, über
+die du entscheidest: der Suche nach neuen Versionen.
+
+* **Wann:** Beim ersten Start fragt Paxon NT, ob es nach neuen Versionen suchen darf. Nur wenn
+  du zustimmst, fragt es bei GitHub nach, bei jedem Start und dann stündlich. Deine Antwort
+  kannst du unter Einstellungen › Erweitert ändern. Hilfe › Nach Updates suchen fragt einmal,
+  wann immer du es anklickst.
+* **Was gesendet wird:** eine Anfrage an `api.github.com` nach dem neuesten Release von
+  Paxon NT. Wie jede Verbindung zeigt sie GitHub deine IP-Adresse und die Uhrzeit; die Anfrage
+  nennt nur Paxon NT und seine Version (`User-Agent: Paxon-NT/<Version>`). Paxon NT merkt sich
+  die neueste angebotene Version in `state.toml`, damit es jede Version nur einmal anbietet.
+* **Installieren:** Eine neue Version wird nur geladen, wenn du zustimmst. Mit dem
+  Windows-Installer, als macOS-App oder als AppImage installiert, lädt Paxon NT das Paket des
+  Releases und `SHA256SUMS.txt` aus diesem GitHub-Release, installiert das Paket nur, wenn seine
+  Prüfsumme stimmt, beendet sich und startet die neue Version (unter Windows, nachdem Windows
+  nach Administratorrechten gefragt hat). Andere Pakete (zip, tar.gz, .deb, .rpm, Arch, Flatpak,
+  Snap) werden aktualisiert, wie sie installiert wurden; dort öffnet Paxon NT die Seite des
+  Releases.
 
 ---
 
@@ -149,6 +171,7 @@ Paxon NT wird neben der Delphi-Version installiert: Beide können gleichzeitig i
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdatei und der Import der Delphi-Einstellungen |
 | `crates/i18n` | Die Texte auf Deutsch, Englisch und Französisch (`texts/de.toml`, `en.toml`, `fr.toml`) |
+| `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
 
 Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/` und werden von
 `crates/paxon/build.rs` in das Programm eingebaut.

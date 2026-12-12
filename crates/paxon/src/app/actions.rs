@@ -73,6 +73,14 @@ pub(super) enum Pending {
     Info,
     /// The message of a failed start; the program ends after it.
     Fatal,
+    /// Whether to look for new versions (asked once).
+    UpdateConsent,
+    /// A new version Paxon can install: download it?
+    UpdateDownload(String),
+    /// A new version Paxon cannot install: open its page?
+    UpdatePage(String),
+    /// The new version is downloaded: quit and install it?
+    UpdateInstall(update::Download),
 }
 
 pub(super) struct Ui {
@@ -99,6 +107,7 @@ pub(super) struct Ui {
     fatal: Option<String>,
     /// No language in the settings: the language dialog opens once the main window runs.
     ask_language: bool,
+    pub(super) updates: super::updates::Updates,
 }
 
 impl Ui {
@@ -132,6 +141,12 @@ impl Ui {
         self
     }
 
+    /// Whether to ask once if Paxon may look for new versions.
+    pub(super) fn with_ask_updates(mut self, ask: bool) -> Ui {
+        self.updates = super::updates::Updates::new(ask);
+        self
+    }
+
     pub(super) fn with_fatal(mut self, fatal: Option<String>) -> Ui {
         self.fatal = fatal;
         self
@@ -156,6 +171,7 @@ impl Ui {
             warned: BTreeSet::new(),
             fatal: None,
             ask_language: false,
+            updates: super::updates::Updates::new(false),
         }
     }
 }
@@ -516,6 +532,7 @@ impl App {
                     paxon::log::error(format_args!("{url}: {e}"));
                 }
             }
+            A::CheckUpdates => self.check_updates(),
             A::Hint => self.show_channel_hint(cx),
             // the console's menu on a line of a mailbox list: no toggle, no next line
             A::BoxRead => self.box_read(cx, false, false),
@@ -587,7 +604,15 @@ impl App {
                         cx.close(main, DialogResult::Cancel);
                     }
                 }
+                p @ (Pending::UpdateConsent
+                | Pending::UpdateDownload(_)
+                | Pending::UpdatePage(_)
+                | Pending::UpdateInstall(_)) => self.update_answered(forms, cx, p, result),
                 _ => {}
+            }
+            // a question of the updates waited for this one
+            if self.ui.pending.is_empty() && self.ui.updates.waiting() {
+                (self.wake)();
             }
             return true;
         }

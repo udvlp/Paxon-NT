@@ -28,6 +28,7 @@ pub mod id {
     pub const EXIT: &str = "exit";
     pub const HELP: &str = "help";
     pub const INFO: &str = "info";
+    pub const CHECK_UPDATES: &str = "check_updates";
     pub const HINT: &str = "hint";
     pub const LANGUAGE: &str = "language";
     pub const LOCAL_ECHO: &str = "local_echo";
@@ -101,6 +102,7 @@ pub mod id {
     pub const HELP_ITEM: &str = "help_item";
     pub const HELP_SEPARATOR: &str = "help_separator";
     pub const INFO_ITEM: &str = "info_item";
+    pub const CHECK_UPDATES_ITEM: &str = "check_updates_item";
     pub const TOOLBAR: &str = "toolbar";
     pub const CONNECT_BUTTON: &str = "connect_button";
     pub const DISCONNECT_BUTTON: &str = "disconnect_button";
@@ -203,6 +205,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::HELP, tr(t::HELP)),
                 action(id::INFO, tr(t::INFO)),
+                action(id::CHECK_UPDATES, tr(t::CHECK_UPDATES)),
                 Action { name: id::HINT.into(), shortcut: ctrl(b'H'), ..Default::default() },
                 Action { image_index: Some(6), ..action(id::LANGUAGE, tr(t::LANGUAGE)) },
                 Action {
@@ -612,6 +615,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::HELP_ITEM, tr(t::HELP))
                                 },
                                 separator(id::HELP_SEPARATOR),
+                                MenuItem {
+                                    action: Some(id::CHECK_UPDATES.into()),
+                                    ..item(id::CHECK_UPDATES_ITEM, tr(t::CHECK_UPDATES))
+                                },
                                 MenuItem {
                                     action: Some(id::INFO.into()),
                                     ..item(id::INFO_ITEM, tr(t::INFO))

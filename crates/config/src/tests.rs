@@ -271,7 +271,12 @@ fn imports_every_group() {
 
     assert_eq!(
         c.state,
-        State { dirty: false, force_database_check: true, last_version: "3.7".into() }
+        State {
+            dirty: false,
+            force_database_check: true,
+            last_version: "3.7".into(),
+            ..State::default()
+        }
     );
 }
 
@@ -304,7 +309,10 @@ fn another_version_checks_the_database() {
     s.started("3.8.3034");
     assert!(!s.force_database_check);
     s.started("4.0.0");
-    assert_eq!(s, State { force_database_check: true, last_version: "4.0.0".into(), dirty: false });
+    assert_eq!(
+        s,
+        State { force_database_check: true, last_version: "4.0.0".into(), ..State::default() }
+    );
     // the first start
     let mut s = State::default();
     s.started("4.0.0");

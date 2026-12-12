@@ -53,6 +53,7 @@ mod stations;
 mod tests;
 mod textbuffers;
 mod ui;
+mod updates;
 
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::{CheckWindow, OpenedDatabase};
@@ -195,7 +196,9 @@ impl App {
                 self.signed(forms, cx);
                 self.send_pgp_answered(cx);
                 self.connect_failed(forms, cx);
+                self.updates_wake(forms, cx);
                 self.ui_report(forms, cx);
+                self.updates_ask(forms, cx);
                 Flow::Continue
             }
             AppEvent::Closed { form: closed, result, mut root } => {

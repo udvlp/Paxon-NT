@@ -192,7 +192,11 @@ impl App {
             paxon::log::error(format_args!("{n}"));
         }
         let ask_language = config.general.language.is_empty() && !startup_error && !cfg!(test);
-        if report.is_some() || startup_error || ask_language {
+        // no answer yet whether to look for new versions: asked after the language
+        let ask_updates = config.general.update_check.is_none() && !startup_error && !cfg!(test);
+        // (the hourly check starts on the first Wake)
+        let check_updates = config.general.update_check == Some(true);
+        if report.is_some() || startup_error || ask_language || ask_updates || check_updates {
             // shown once the main window runs
             wake();
         }
@@ -279,7 +283,8 @@ impl App {
             ui: actions::Ui::new(channels)
                 .with_report(report)
                 .with_fatal(fatal)
-                .with_ask_language(ask_language),
+                .with_ask_language(ask_language)
+                .with_ask_updates(ask_updates),
             startup_error,
             images: Default::default(),
             splash,

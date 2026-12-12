@@ -16,6 +16,8 @@ pub mod id {
     pub const TOOLBAR_GROUP: &str = "toolbar_group";
     pub const HIGH_COLOR: &str = "high_color";
     pub const PGP_GROUP: &str = "pgp_group";
+    pub const UPDATE_GROUP: &str = "update_group";
+    pub const UPDATE_CHECK: &str = "update_check";
     pub const PGP_COLLECT_KEYS: &str = "pgp_collect_keys";
     pub const PGP_SIMPLE_OUTPUT: &str = "pgp_simple_output";
 }
@@ -61,6 +63,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .at(12, 48, 217, 31)
                 .tab(1),
         ]),
+        // not in Paxon 3: the right half of the page was empty
+        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 55).tab(3).children([check(
+            id::UPDATE_CHECK,
+            tr(t::UPDATE_CHECK),
+        )
+        .multiline()
+        .at(12, 18, 172, 30)
+        .tab(0)]),
     ])
     .finish(fonts)
 }

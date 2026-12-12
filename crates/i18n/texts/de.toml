@@ -525,6 +525,8 @@ high-color = "Symbole in Echtfarben anzeigen (nicht mit allen Grafikkartentreibe
 pgp-group = "PGP"
 pgp-collect-keys = "Öffentliche Schlüssel automatisch zum Schlüsselring hinzufügen"
 pgp-simple-output = "Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen"
+update-group = "Neue Versionen"
+update-check = "Stündlich nachsehen, ob es eine neue Version von Paxon gibt"
 
 [form.files]
 title = "Dateien"
@@ -615,6 +617,7 @@ select-all = "&Alles markieren"
 exit = "&Beenden"
 help = "&Inhalt..."
 info = "I&nfo..."
+check-updates = "Nach &Updates suchen..."
 language = "&Sprache..."
 local-echo = "Lokales &Echo"
 macros = "&Makros"
@@ -857,6 +860,18 @@ method-label = "&Verfahren"
 password-label = "&Passwort"
 ok = "OK"
 cancel = "Abbrechen"
+
+[update]
+consent = "Soll Paxon nach neuen Versionen suchen, bei jedem Start und dann stündlich?\r\rDazu fragt Paxon bei GitHub (api.github.com) nach der neuesten Version. GitHub erfährt dabei deine IP-Adresse und die Version von Paxon, sonst nichts. Eine neue Version wird nur geladen, wenn du zustimmst.\r\rDu kannst das jederzeit unter Einstellungen, Erweitert ändern."
+available-install = "Paxon NT {0} ist erschienen, du verwendest {1}.\r\rJetzt herunterladen und installieren?"
+available-page = "Paxon NT {0} ist erschienen, du verwendest {1}.\r\rDie Seite der neuen Version im Browser öffnen?"
+up-to-date = "Du verwendest die neueste Version von Paxon ({})."
+check-failed = "Die Suche nach einer neuen Version ist fehlgeschlagen:\r\r{}"
+downloading = "Lade Paxon NT {0}... {1}"
+download-failed = "Paxon NT {0} konnte nicht heruntergeladen werden:\r\r{1}"
+install = "Paxon NT {} ist heruntergeladen. Paxon wird jetzt beendet, installiert die neue Version und startet sie wieder."
+install-connections = "Bestehende Verbindungen werden dabei getrennt."
+install-failed = "Die neue Version konnte nicht installiert werden:\r\r{}"
 
 [form.station_progress]
 message = "Überprüfe Datenbank..."

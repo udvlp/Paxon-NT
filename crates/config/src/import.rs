@@ -224,6 +224,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         dirty: r.string_bool("Dirty", false),
         force_database_check: r.string_bool("ForceDatabaseCheck", false),
         last_version: r.string_or_empty("LastVersion"),
+        update_offered: String::new(),
     };
 
     c.normalize();

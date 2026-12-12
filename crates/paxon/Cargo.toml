@@ -16,6 +16,7 @@ config.workspace = true
 devices.workspace = true
 paxcore.workspace = true
 services.workspace = true
+update.workspace = true
 stationdb.workspace = true
 transfer.workspace = true
 jiff.workspace = true

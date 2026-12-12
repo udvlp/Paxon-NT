@@ -36,6 +36,8 @@ pub(crate) enum MainAction {
     RepairDatabase,
     Help,
     Info,
+    /// Help, look for a new version (not in Paxon 3).
+    CheckUpdates,
     /// The hint of the channel (the menu of a channel button).
     Hint,
     BoxRead,
@@ -45,7 +47,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 31] = [
+    pub(crate) const ALL: [MainAction; 32] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -72,6 +74,7 @@ impl MainAction {
         MainAction::RepairDatabase,
         MainAction::Help,
         MainAction::Info,
+        MainAction::CheckUpdates,
         MainAction::Hint,
         MainAction::BoxRead,
         MainAction::BoxErase,
@@ -109,6 +112,7 @@ impl MainAction {
             MainAction::RepairDatabase => main_win::REPAIR_DATABASE,
             MainAction::Help => main_win::HELP,
             MainAction::Info => main_win::INFO,
+            MainAction::CheckUpdates => main_win::CHECK_UPDATES,
             MainAction::Hint => main_win::HINT,
             MainAction::BoxRead => main_win::BOX_READ,
             MainAction::BoxErase => main_win::BOX_ERASE,

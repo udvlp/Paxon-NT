@@ -70,6 +70,10 @@ pub struct General {
     pub timestamp: bool,
     /// Splash screen at start, default true
     pub splash_screen: bool,
+    /// Look for a new version on GitHub at the start and every hour: None until the user
+    /// has been asked (once, at a start)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
 }
 
 impl Default for General {
@@ -82,6 +86,7 @@ impl Default for General {
             channels: 8,
             timestamp: false,
             splash_screen: true,
+            update_check: None,
         }
     }
 }
@@ -1106,6 +1111,9 @@ pub struct State {
     pub force_database_check: bool,
     /// Version of the last start
     pub last_version: String,
+    /// The newest version the automatic check has offered: not offered again
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub update_offered: String,
 }
 
 impl State {
