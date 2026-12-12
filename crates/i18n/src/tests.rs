@@ -209,7 +209,9 @@ mod catalog_checks {
 
 #[test]
 fn separators_follow_the_language() {
-    // the only test that sets the language; everything else uses text_in
+    // the only test that sets the language (everything else uses text_in), in its thread only:
+    // a_thread_of_its_own_switches_alone compares the global one before and after
+    isolate_thread();
     assert_eq!(language(), Language::German);
     assert_eq!(
         format("{} Dateien, {:.0n} Bytes", &[2.into(), 1234567u64.into()]),
