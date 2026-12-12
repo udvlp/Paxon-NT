@@ -85,6 +85,9 @@ pub struct OutlineFont {
     smoothing: Smoothing,
     /// The gamma subpixel glyphs are mixed in.
     gamma: &'static Gamma,
+    /// Characters drawn with another glyph than the character map gives (see
+    /// [`OutlineFont::use_alternates`]).
+    alternates: Vec<(char, GlyphId)>,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
 
@@ -141,8 +144,33 @@ impl OutlineFont {
                 Smoothing::Subpixel { gamma, .. } => gamma,
                 _ => 1000,
             }),
+            alternates: Vec::new(),
             cache: RefCell::default(),
         })
+    }
+
+    /// Draws each character of `alternates` with the glyph of that name (in the `post`
+    /// table) instead of the one the character map gives: an alternate form of a stylistic set,
+    /// which drawing character by character never reaches otherwise. Names the font lacks are
+    /// left out.
+    fn use_alternates(&mut self, alternates: &[(char, &str)]) {
+        let font = FontRef::new(&self.data).expect("checked in new");
+        let Ok(post) = font.post() else { return };
+        self.alternates = post
+            .glyph_names()
+            .filter_map(|(gid, name)| {
+                alternates.iter().find(|(_, n)| *n == name).map(|&(c, _)| (c, gid))
+            })
+            .collect();
+        self.cache.borrow_mut().clear();
+    }
+
+    /// The glyph drawn for `c`.
+    fn glyph_id(&self, font: &FontRef, c: char) -> GlyphId {
+        match self.alternates.iter().find(|(a, _)| *a == c) {
+            Some(&(_, gid)) => gid,
+            None => font.charmap().map(c).unwrap_or_default(),
+        }
     }
 
     pub fn height(&self) -> i32 {
@@ -160,7 +188,7 @@ impl OutlineFont {
 
     fn render(&self, c: char) -> GlyphImage {
         let font = FontRef::new(&self.data).expect("checked in new");
-        let gid = font.charmap().map(c).unwrap_or_default();
+        let gid = self.glyph_id(&font, c);
         let outlines = font.outline_glyphs();
         let subpixel = matches!(self.smoothing, Smoothing::Subpixel { .. });
         // subpixel smoothing samples three times as finely across
@@ -248,7 +276,7 @@ impl OutlineFont {
         let gm = font.glyph_metrics(Size::new(self.ppem), LocationRef::default());
         text.chars()
             .map(|c| {
-                let gid = font.charmap().map(c).unwrap_or_default();
+                let gid = self.glyph_id(&font, c);
                 let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
                 let hinted = self.hinting.as_ref().and_then(|h| {
                     outlines
@@ -441,6 +469,9 @@ const MODERN: (&str, &[u8]) =
     ("IBMPlexMono-Medium.ttf", include_bytes!("../../../resources/fonts/IBMPlexMono-Medium.ttf"));
 /// The advance of its characters in em.
 const MODERN_ADVANCE: f32 = 0.6;
+/// Its alternate glyphs drawn instead of the usual ones: the ß of stylistic set 5, whose
+/// usual form reads like a B.
+const MODERN_ALTERNATES: &[(char, &str)] = &[('ß', "germandbls.alt01")];
 
 fn source(name: &str) -> Source {
     match name.to_ascii_lowercase().as_str() {
@@ -635,12 +666,15 @@ impl Fonts {
                 {
                     let lead = -((ppem / 13) as i32);
                     f.leading = (lead, lead);
+                    f.use_alternates(MODERN_ALTERNATES);
                     // drawn at a scale, the size whose characters are as wide as the cells
                     // there (at 125 % 10 pixels, 16.7 per em rather than 13 × 1.25)
                     let big = (!scale.is_one())
                         .then(|| {
                             let cell = f.text_width("M") as f32 * scale.factor();
-                            OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok().map(Rc::new)
+                            let mut big = OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok()?;
+                            big.use_alternates(MODERN_ALTERNATES);
+                            Some(Rc::new(big))
                         })
                         .flatten();
                     return Face::Outline(Rc::new(f), big);
@@ -776,5 +810,26 @@ mod tests {
         assert!(matches!(fonts.face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
         assert_eq!(ScaledFonts::from(&fonts).scale(), Scale::ONE);
         assert!(std::ptr::eq(fonts.at(2).logical(), &fonts));
+    }
+
+    #[test]
+    fn modern_font_draws_the_alternate_eszett() {
+        let fonts = Fonts::new(None, &[]);
+        for scale in [1, 2] {
+            let Face::Outline(logical, big) = fonts.at(scale).face("Paxon Modern", -12, false)
+            else {
+                panic!("the modern console font is an outline font");
+            };
+            for f in std::iter::once(logical).chain(big) {
+                let font = FontRef::new(&f.data).unwrap();
+                let usual = font.charmap().map('ß').unwrap();
+                let drawn = f.glyph_id(&font, 'ß');
+                assert_ne!(drawn, usual);
+                let post = font.post().unwrap();
+                assert_eq!(post.glyph_name(drawn.try_into().unwrap()), Some("germandbls.alt01"));
+                // everything else as the character map has it
+                assert_eq!(f.glyph_id(&font, 's'), font.charmap().map('s').unwrap());
+            }
+        }
     }
 }
