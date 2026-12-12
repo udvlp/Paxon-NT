@@ -607,6 +607,9 @@ pub enum DeviceKind {
     /// first one found), `baudrate` the mode ([`AATIS_MODES`]); RTS/CTS, TX tail, KISS port
     /// and sending the parameters unused
     Aatis(TncSettings),
+    /// PR430 transceiver of SYMEK on a serial port (6PACK with its commands at 57600 baud);
+    /// Paxon runs AX.25
+    Pr430(Pr430Settings),
 }
 
 /// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
@@ -649,10 +652,77 @@ impl DeviceKind {
                     }
                 }
             }
+            DeviceKind::Pr430(p) => {
+                p.tx_delay = p.tx_delay.min(255);
+                p.persistence = p.persistence.min(255);
+                p.slot_time = p.slot_time.min(255);
+                if p.frequency != 0
+                    && !(PR430_MIN_FREQUENCY..=PR430_MAX_FREQUENCY).contains(&p.frequency)
+                {
+                    p.frequency = 0;
+                }
+                p.shift = p.shift.clamp(-PR430_MAX_SHIFT, PR430_MAX_SHIFT);
+                if p.mode > 2 {
+                    p.mode = 0;
+                }
+                if p.power > 3 {
+                    p.power = 0;
+                }
+            }
             DeviceKind::Flexnet => {}
         }
         if let DeviceKind::Sixpack(t) = self {
             t.kiss_port = t.kiss_port.min(6);
+        }
+    }
+}
+
+/// The band of the PR430 in Hz (the transceiver is set only strictly between the two, also
+/// with the shift).
+pub const PR430_MIN_FREQUENCY: u32 = 430_000_000;
+pub const PR430_MAX_FREQUENCY: u32 = 440_000_000;
+/// The largest shift the PR430 takes (100 kHz steps in a signed byte), Hz.
+pub const PR430_MAX_SHIFT: i32 = 12_700_000;
+
+/// The PR430 transceiver on a serial port.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pr430Settings {
+    /// Serial port: "COM3", "/dev/ttyUSB0"
+    pub port: String,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
+    /// default 25
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster); 0 leaves
+    /// the transceiver's, default 0
+    pub frequency: u32,
+    /// Repeater shift set with the frequency, Hz (100 kHz steps, -12700000..12700000),
+    /// default 0
+    pub shift: i32,
+    /// Mode set on the transceiver: 0 unchanged, 1 FSK 9600 baud, 2 AFSK 1200 baud, default 0
+    pub mode: u32,
+    /// Transmit power: 0 unchanged, 1 low, 2 medium, 3 high, default 0
+    pub power: u32,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for Pr430Settings {
+    fn default() -> Self {
+        Pr430Settings {
+            port: String::new(),
+            tx_delay: 25,
+            persistence: 63,
+            slot_time: 10,
+            frequency: 0,
+            shift: 0,
+            mode: 0,
+            power: 0,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }
 }

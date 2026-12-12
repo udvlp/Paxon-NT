@@ -1,5 +1,5 @@
 //! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
-//! bytes and nearly valid ones into KISS, 6PACK, AXUDP and the hostmode readers and text
+//! bytes and nearly valid ones into KISS, 6PACK, PR430, AXUDP and the hostmode readers and text
 //! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
 //! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
 //! stay bounded.
@@ -7,7 +7,7 @@
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{MonitorFrame, latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{axudp, fcs, kiss, sixpack};
+use devices::{axudp, fcs, kiss, pr430, sixpack};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -147,6 +147,84 @@ fn sixpack_takes_any_bytes() {
         }
         // an answer per priority byte at most, and the frames to send
         assert!(whole.1.len() <= data.len() + 1, "seed {seed}: {} bytes written", whole.1.len());
+    }
+}
+
+#[test]
+fn pr430_takes_any_bytes() {
+    // as 6PACK, with the channel 7 mark and the first bytes of commands and answers
+    let special = [0x40, 0x47, 0x48, 0x50, 0x58, 0xE0, 0xE8, 0x88, 0x98, 0x80, 0xA0, 0x3F, 0x3E];
+    for (seed, mut rng, data) in streams(&special) {
+        let now = Instant::now();
+        let radio = pr430::Radio { frequency: 438_300_000, ..pr430::Radio::default() };
+        let run = |pieces: &[&[u8]]| {
+            let mut p = pr430::Pr430::new(&TncParams::default(), radio).with_seed(seed as u32);
+            let mut out = Output::default();
+            p.start(now, &mut out);
+            for piece in pieces {
+                p.input(piece, now, &mut out);
+            }
+            (out.frames, out.write, p.radio(), p.info(), p.receiver())
+        };
+        let whole = run(&[&data]);
+        let pieced = run(&rng.pieces(&data));
+        assert_eq!(whole, pieced, "seed {seed}: the pieces change the result");
+        for f in &whole.0 {
+            assert!(f.len() <= 400, "seed {seed}: frame of {} bytes", f.len());
+        }
+    }
+}
+
+/// Input, frames to send and timers mixed, the clock running: the queue stays bounded.
+#[test]
+fn pr430_with_sending_and_timers_stays_bounded() {
+    /// `MAX_QUEUE` of the module.
+    const MAX_QUEUE: usize = 8192;
+    let special = [0x40, 0x48, 0x50, 0x58, 0xE8, 0x88, 0x98, 0x80, 0xA0];
+    for seed in 1..=RUNS {
+        let mut rng = Rng::new(seed);
+        let params = TncParams {
+            persistence: rng.pick(&[0, 63, 255]),
+            slot_time: rng.pick(&[0, 1, 10, 255]),
+            tx_delay: rng.next() as u8,
+            ..TncParams::default()
+        };
+        let radio = pr430::Radio {
+            frequency: rng.pick(&[0, 438_300_000, 439_000_000]),
+            shift: rng.pick(&[0, -7_600_000, 1_600_000]),
+            mode: rng.pick(&[None, Some(pr430::Mode::Fsk), Some(pr430::Mode::Afsk)]),
+            power: rng.pick(&[0, 1, 3]),
+        };
+        let mut p = pr430::Pr430::new(&params, radio).with_seed(seed as u32);
+        let mut now = Instant::now();
+        let mut out = Output::default();
+        p.start(now, &mut out);
+        for _ in 0..300 {
+            match rng.below(10) {
+                0..5 => {
+                    let n = rng.below(65);
+                    let data = rng.stream(n, &special, 30);
+                    p.input(&data, now, &mut out);
+                }
+                5..7 => {
+                    let frames: Vec<Vec<u8>> = (0..rng.below(4))
+                        .map(|_| {
+                            let n = rng.below(600);
+                            rng.stream(n, &[], 0)
+                        })
+                        .collect();
+                    p.send(&frames, now, &mut out);
+                }
+                7 => now += Duration::from_millis(rng.pick(&[0, 1, 10, 110, 1500, 6000])),
+                _ => {
+                    let wait = p.service(now, &mut out).expect("a timer");
+                    assert!(wait <= Duration::from_millis(100), "seed {seed}: wait {wait:?}");
+                    now += wait;
+                }
+            }
+            assert!(p.queued() <= MAX_QUEUE, "seed {seed}: {} bytes queued", p.queued());
+            out = Output::default();
+        }
     }
 }
 

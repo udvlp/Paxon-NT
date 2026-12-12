@@ -75,6 +75,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Linux driver sends them. Linux needs the udev rule `packaging/linux/70-paxon-aatis.rules`
   for `/dev/hidraw*`; the .deb, .rpm and Arch packages install it, the tar.gz carries it
   (copy it to `/etc/udev/rules.d` and plug the modem in again).
+* **PR430** of SYMEK over a serial port: the 70 cm transceiver with its 6PACK modem, as the
+  FlexNet driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK,
+  1200 baud AFSK) and transmit power from the device settings and shows the transceiver's
+  frequency and mode in the status.
 
 **User interface**
 
@@ -89,7 +93,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Windows 10/11 (x64), macOS, or Linux with X11 or Wayland
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
-  hostmode, KISS or 6PACK, an AATiS USB modem, or an AXUDP remote station
+  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, or an AXUDP remote station
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -124,7 +128,7 @@ Paxon NT installs next to the Delphi version: both can be installed at the same 
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, hostmode, FlexNet |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |

@@ -1,0 +1,828 @@
+//! The PR430 of SYMEK: a 70 cm packet radio transceiver with its modem (9600 baud FSK, 1200 baud
+//! AFSK) that speaks 6PACK at 57600 baud, as the FlexNet driver `pr430.dll` (version 0.6) drives
+//! it. Paxon runs layer 2 and the channel access as for 6PACK ([`crate::sixpack`]).
+//!
+//! The driver extends 6PACK by frames that never go on air; they are coded as data frames
+//! (channel 0) whose first byte, where a frame to send has its TXDELAY, is 0xFC or above
+//! (the TXDELAY of a frame to send is at most [`MAX_TX_DELAY`]):
+//! - 0xFE: a command to the transceiver, or its answer ([`cmd`]): the frequency (raster
+//!   12.5 kHz from 400 MHz, two bytes) with the repeater shift (100 kHz steps, signed), the
+//!   mode, the transmit power, and the state of the receiver (S meter, centre, deviation).
+//! - 0xFF from the transceiver: four bytes about itself.
+//!
+//! Without the TXDELAY byte in front, a frame from the transceiver is AX.25 as from a 6PACK
+//! TNC. Frames on channel 7 carry the received audio in FM mode (unused here).
+//!
+//! As the driver: the host sends the resync byte 0xE8 every 100 ms and the LED byte every
+//! second; the transceiver counts as there while it sends priority bytes with its state (at
+//! least one in [`ALIVE`]). Every second it asks alternately for the frequency and for the
+//! mode; a frequency, mode or power of the settings that the transceiver does not have is sent
+//! to it, the frequency and mode again until the transceiver reports them.
+
+use std::time::{Duration, Instant};
+
+use crate::sixpack::{self, FRAME_MARK, LED_IDLE, PRIO_TX, RESYNC, Rng, code, encode};
+use crate::tnc::{Output, Protocol, TncParams};
+use crate::{Detail, DeviceStatus};
+
+/// The speed of the serial port (8N1, no handshake).
+pub const BAUDRATE: u32 = 57600;
+/// The highest TXDELAY of a frame to send; the values above mark the frames of the driver.
+pub const MAX_TX_DELAY: u8 = sixpack::MAX_TX_DELAY;
+/// First byte of a command or answer.
+pub const CONTROL: u8 = 0xFE;
+/// First byte of what the transceiver says about itself.
+pub const INFO: u8 = 0xFF;
+
+/// The commands (second byte after [`CONTROL`]).
+pub mod cmd {
+    /// To the transceiver: channel high, channel low, shift; without bytes the question. The
+    /// answer has the same bytes.
+    pub const FREQUENCY: u8 = 0x01;
+    /// To the transceiver: the mode byte ([`super::MODE_FSK`] …); without bytes the question.
+    pub const MODE: u8 = 0x02;
+    /// To the transceiver: the power byte ([`super::POWER_LEVELS`]).
+    pub const POWER: u8 = 0x03;
+    /// From the transceiver: S meter (bits 0..5) and two more bits, centre, deviation.
+    pub const STATE: u8 = 0x10;
+}
+
+/// The mode bytes: 9600 baud FSK, 1200 baud AFSK, FM (speech, received audio on channel 7).
+pub const MODE_FSK: u8 = 0x80;
+pub const MODE_AFSK: u8 = 0x81;
+pub const MODE_FM: u8 = 0x10;
+
+/// The power bytes of the levels 0 to 3 (the settings offer 1 low, 2 medium, 3 high).
+pub const POWER_LEVELS: [u8; 4] = [0x00, 0x10, 0x40, 0xFF];
+
+/// The frequencies the driver sets lie between these (both excluded), also with the shift.
+pub const FREQUENCY_MIN: u32 = 430_000_000;
+pub const FREQUENCY_MAX: u32 = 440_000_000;
+
+/// The shifts the control program of the driver offers, in Hz.
+pub const SHIFTS: [i32; 7] =
+    [-9_400_000, -7_600_000, -1_600_000, 0, 1_600_000, 7_600_000, 9_400_000];
+
+/// The driver's timer.
+const TICK: Duration = Duration::from_millis(100);
+/// Without a priority byte for this long the transceiver counts as gone.
+pub const ALIVE: Duration = Duration::from_secs(4);
+/// After opening, the device thread waits this long for the transceiver before it reports
+/// ready.
+const START_WAIT: Duration = Duration::from_millis(1500);
+/// A received frame longer than this is dropped (as the driver).
+const MAX_FRAME: usize = 400;
+/// Coded bytes waiting for the channel at most.
+const MAX_QUEUE: usize = 8192;
+
+/// A mode of the transceiver, as the settings and the driver number it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// 9600 baud FSK (1)
+    Fsk = 1,
+    /// 1200 baud AFSK (2)
+    Afsk = 2,
+    /// FM speech (3); no packet radio
+    Fm = 3,
+}
+
+impl Mode {
+    /// 1, 2, 3; None otherwise.
+    pub fn from_number(n: u32) -> Option<Mode> {
+        match n {
+            1 => Some(Mode::Fsk),
+            2 => Some(Mode::Afsk),
+            3 => Some(Mode::Fm),
+            _ => None,
+        }
+    }
+
+    /// The byte of the command.
+    pub fn byte(self) -> u8 {
+        match self {
+            Mode::Fsk => MODE_FSK,
+            Mode::Afsk => MODE_AFSK,
+            Mode::Fm => MODE_FM,
+        }
+    }
+
+    /// The mode of an answer byte.
+    pub fn of_byte(b: u8) -> Mode {
+        if b & 0x10 != 0 {
+            Mode::Fm
+        } else if b & 0x7F == 1 {
+            Mode::Afsk
+        } else {
+            Mode::Fsk
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Fsk => "FSK 9600",
+            Mode::Afsk => "AFSK 1200",
+            Mode::Fm => "FM",
+        }
+    }
+}
+
+/// What the settings set on the transceiver; what is 0 (None) stays as the transceiver has it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Radio {
+    /// Hz; set only between [`FREQUENCY_MIN`] and [`FREQUENCY_MAX`], also with the shift.
+    pub frequency: u32,
+    /// Hz, signed, set with the frequency.
+    pub shift: i32,
+    pub mode: Option<Mode>,
+    /// 1 low, 2 medium, 3 high (index into [`POWER_LEVELS`]); 0 unchanged.
+    pub power: u8,
+}
+
+impl Radio {
+    /// The frequency is set: inside the band, also with the shift.
+    fn sets_frequency(&self) -> bool {
+        let inside = |f: i64| f > FREQUENCY_MIN as i64 && f < FREQUENCY_MAX as i64;
+        inside(self.frequency as i64) && inside(self.frequency as i64 + self.shift as i64)
+    }
+}
+
+/// The channel number of a frequency, as the driver computes it: the 12.5 kHz steps above
+/// 400 MHz (rounded down).
+pub fn channel(frequency: u32) -> u32 {
+    frequency.wrapping_mul(2).wrapping_sub(799_999_999) / 25_000
+}
+
+/// The frequency of the channel bytes of an answer.
+pub fn frequency_of(hi: u8, lo: u8) -> u32 {
+    ((hi as u32 + 125) * 256 + lo as u32) * 12_500
+}
+
+/// A frequency for the status: "438.300 MHz", with a shift "438.300 MHz -7.6".
+pub fn frequency_text(frequency: u32, shift: i32) -> String {
+    let khz = frequency / 1000;
+    let mut s = format!("{}.{:03} MHz", khz / 1000, khz % 1000);
+    if shift != 0 {
+        let steps = shift.unsigned_abs() / 100_000;
+        let sign = if shift < 0 { '-' } else { '+' };
+        s.push_str(&format!(" {sign}{}.{}", steps / 10, steps % 10));
+    }
+    s
+}
+
+/// Codes a command for the transceiver: [`CONTROL`] in the place of TXDELAY, between the frame
+/// marks, without the TX priority byte.
+pub fn command(bytes: &[u8]) -> Vec<u8> {
+    let mut buf = vec![CONTROL];
+    buf.extend_from_slice(bytes);
+    let mut coded = code(0, buf);
+    coded.remove(0);
+    coded
+}
+
+/// The command that sets frequency and shift.
+pub fn set_frequency(frequency: u32, shift: i32) -> Vec<u8> {
+    let ch = channel(frequency);
+    command(&[cmd::FREQUENCY, (ch >> 8) as u8, ch as u8, (shift / 100_000) as i8 as u8])
+}
+
+/// The state of the receiver ([`cmd::STATE`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReceiverState {
+    /// 0..252
+    pub s_meter: u8,
+    pub centre: i8,
+    pub deviation: u8,
+}
+
+/// The PR430 for the TNC device thread.
+#[derive(Debug, Clone)]
+pub struct Pr430 {
+    params: TncParams,
+    /// What the settings want.
+    want: Radio,
+    // receiving
+    /// Between frame marks of channel 0.
+    in_frame: bool,
+    /// Position in the group of four characters (three bytes).
+    group: u8,
+    /// The bits of the group not yet in a byte.
+    held: u8,
+    cooked: Vec<u8>,
+    overflow: bool,
+    // state of the transceiver
+    /// The last priority byte with a state (0x80..0xBF).
+    last_alive: Option<Instant>,
+    shown_alive: bool,
+    dcd: bool,
+    /// What the transceiver has reported or has been told last (the driver's "Ist").
+    frequency: u32,
+    shift: i32,
+    mode: Option<Mode>,
+    power: u8,
+    /// The frequency and mode the status shows.
+    shown_radio: Option<(u32, i32, Option<Mode>)>,
+    info: Option<[u8; 4]>,
+    receiver: ReceiverState,
+    // timer
+    next_tick: Instant,
+    ticks: u8,
+    ask_mode: bool,
+    // sending
+    queue: Vec<u8>,
+    next_try: Instant,
+    rng: Rng,
+}
+
+impl Pr430 {
+    pub fn new(params: &TncParams, want: Radio) -> Self {
+        let now = Instant::now();
+        Pr430 {
+            params: params.clone(),
+            want,
+            in_frame: false,
+            group: 0,
+            held: 0,
+            cooked: Vec::new(),
+            overflow: false,
+            last_alive: None,
+            shown_alive: true,
+            dcd: false,
+            frequency: 0,
+            shift: 0,
+            mode: None,
+            power: 0,
+            shown_radio: None,
+            info: None,
+            receiver: ReceiverState::default(),
+            next_tick: now,
+            ticks: 0,
+            ask_mode: false,
+            queue: Vec::new(),
+            next_try: now,
+            rng: Rng::from_time(),
+        }
+    }
+
+    /// Fixes the random numbers of the channel access (tests).
+    pub fn with_seed(mut self, seed: u32) -> Self {
+        self.rng = Rng(seed | 1);
+        self
+    }
+
+    /// The transceiver has sent a priority byte within [`ALIVE`] before `now`.
+    pub fn alive(&self, now: Instant) -> bool {
+        self.last_alive.is_some_and(|t| now.duration_since(t) < ALIVE)
+    }
+
+    /// Frequency, shift and mode as the transceiver reported them or was told last.
+    pub fn radio(&self) -> (u32, i32, Option<Mode>) {
+        (self.frequency, self.shift, self.mode)
+    }
+
+    /// What the transceiver said about itself.
+    pub fn info(&self) -> Option<[u8; 4]> {
+        self.info
+    }
+
+    pub fn receiver(&self) -> ReceiverState {
+        self.receiver
+    }
+
+    /// Coded bytes waiting for the channel.
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// The status text when ready: the port, frequency and mode once known.
+    fn ready_text(&self) -> String {
+        let mut s = self.params.port.clone();
+        if self.frequency != 0 {
+            s.push_str(", ");
+            s.push_str(&frequency_text(self.frequency, self.shift));
+        }
+        if let Some(m) = self.mode {
+            s.push_str(", ");
+            s.push_str(m.name());
+        }
+        s
+    }
+
+    fn priority(&mut self, b: u8, now: Instant) {
+        if b < 0xC0 {
+            self.last_alive = Some(now);
+            self.dcd = b & 0x08 != 0;
+        }
+        // 0xE0: calibration ended; 0xE8.. (answer to the resync byte) and the others: nothing
+    }
+
+    fn standard(&mut self, b: u8, out: &mut Output) {
+        match b & 0xF8 {
+            FRAME_MARK => {
+                if self.in_frame && self.cooked.len() > 1 && self.group != 1 {
+                    self.end_of_frame(out);
+                }
+                self.in_frame = b & 0x07 == 0;
+                self.cooked.clear();
+                self.group = 0;
+                self.overflow = false;
+            }
+            0x48 => out.debug("PR430: TX-Unterlauf"),
+            0x50 => out.debug("PR430: RX-Überlauf"),
+            0x58 => out.debug("PR430: RX-Puffer voll"),
+            _ => {}
+        }
+    }
+
+    fn data_char(&mut self, c: u8) {
+        if !self.in_frame {
+            return;
+        }
+        if self.cooked.len() >= MAX_FRAME {
+            self.overflow = true;
+            return;
+        }
+        let state = self.group;
+        self.group = (self.group + 1) & 3;
+        let byte = match state {
+            0 => {
+                self.held = c;
+                return;
+            }
+            1 => {
+                let b = self.held | ((c & 0x30) << 2);
+                self.held = c & 0x0F;
+                b
+            }
+            2 => {
+                let b = self.held | ((c & 0x3C) << 2);
+                self.held = c & 0x03;
+                b
+            }
+            _ => self.held | (c << 2),
+        };
+        self.cooked.push(byte);
+    }
+
+    fn end_of_frame(&mut self, out: &mut Output) {
+        if self.overflow {
+            out.debug("PR430: Frame zu lang");
+            return;
+        }
+        let sum = self.cooked.iter().fold(0u8, |s, &b| s.wrapping_add(b));
+        if sum != 0xFF {
+            out.debug(format!("PR430: Prüfsumme falsch ({sum:02x})"));
+            return;
+        }
+        let n = self.cooked.len();
+        let lead = self.cooked[0];
+        let body = self.cooked[1..n - 1].to_vec();
+        match lead {
+            INFO => {
+                if let Some(i) = body.get(..4) {
+                    self.info = Some([i[0], i[1], i[2], i[3]]);
+                }
+            }
+            CONTROL => self.answer(&body),
+            0xFC | 0xFD => {}
+            _ => out.received(body),
+        }
+    }
+
+    /// An answer of the transceiver.
+    fn answer(&mut self, body: &[u8]) {
+        match body {
+            &[cmd::FREQUENCY, hi, lo, shift] => {
+                self.frequency = frequency_of(hi, lo);
+                self.shift = shift as i8 as i32 * 100_000;
+            }
+            &[cmd::MODE, m] => self.mode = Some(Mode::of_byte(m)),
+            [cmd::STATE, rest @ ..] if !rest.is_empty() => {
+                self.receiver.s_meter = rest[0] << 2;
+                if let Some(&c) = rest.get(1) {
+                    self.receiver.centre = (c ^ 0x80) as i8;
+                }
+                if let Some(&d) = rest.get(2) {
+                    self.receiver.deviation = d;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One command per tick at most: the question every second, otherwise what the settings
+    /// want and the transceiver does not have.
+    fn control(&mut self, second: bool, out: &mut Output) {
+        if second {
+            self.ask_mode = !self.ask_mode;
+            let what = if self.ask_mode { cmd::FREQUENCY } else { cmd::MODE };
+            out.write.extend(command(&[what]));
+            return;
+        }
+        let w = self.want;
+        if w.sets_frequency()
+            && (channel(w.frequency) != channel(self.frequency) || w.shift != self.shift)
+        {
+            out.write.extend(set_frequency(w.frequency, w.shift));
+            self.frequency = w.frequency;
+            self.shift = w.shift;
+            return;
+        }
+        if let Some(m) = w.mode
+            && self.mode != Some(m)
+        {
+            out.write.extend(command(&[cmd::MODE, m.byte()]));
+            self.mode = Some(m);
+            return;
+        }
+        if w.power != self.power && (w.power as usize) < POWER_LEVELS.len() {
+            out.write.extend(command(&[cmd::POWER, POWER_LEVELS[w.power as usize]]));
+            self.power = w.power;
+        }
+    }
+
+    fn status(&mut self, now: Instant, out: &mut Output) {
+        let alive = self.alive(now);
+        let radio = (self.frequency, self.shift, self.mode);
+        if alive != self.shown_alive || (alive && self.shown_radio != Some(radio)) {
+            self.shown_alive = alive;
+            if alive {
+                self.shown_radio = Some(radio);
+                out.status = Some((DeviceStatus::Ready, Detail::Text(self.ready_text())));
+            } else {
+                self.shown_radio = None;
+                let port = self.params.port.clone();
+                out.status = Some((DeviceStatus::Init, Detail::TncNoAnswer { port }));
+            }
+        }
+    }
+}
+
+impl Protocol for Pr430 {
+    fn start(&mut self, now: Instant, out: &mut Output) {
+        // the device thread shows "ready" when the transceiver has answered by the first call
+        // of service; otherwise service reports that it does not
+        self.shown_alive = true;
+        self.next_tick = now;
+        out.write.push(LED_IDLE);
+    }
+
+    fn start_wait(&self) -> Duration {
+        START_WAIT
+    }
+
+    fn started(&self) -> bool {
+        self.last_alive.is_some()
+    }
+
+    fn input(&mut self, data: &[u8], now: Instant, out: &mut Output) {
+        for &b in data {
+            if b & 0x80 != 0 {
+                self.priority(b, now);
+            } else if b & 0x40 != 0 {
+                self.standard(b, out);
+            } else {
+                self.data_char(b);
+            }
+        }
+    }
+
+    fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
+        // as the driver: nothing goes out while the transceiver is gone or in FM mode
+        if !self.alive(now) || self.mode == Some(Mode::Fm) {
+            return;
+        }
+        if self.queue.is_empty() {
+            self.next_try = now;
+        }
+        for f in frames {
+            self.queue.extend(encode(0, self.params.tx_delay, f));
+        }
+        // while the channel is busy, T1 adds repetitions: drop the oldest frames
+        while self.queue.len() > MAX_QUEUE {
+            let Some(n) = self.queue[1..].iter().position(|&b| b == PRIO_TX) else {
+                break;
+            };
+            self.queue.drain(..n + 1);
+        }
+    }
+
+    fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        // the driver's timer: resync byte every tick, LED and question every second
+        while now >= self.next_tick {
+            self.next_tick += TICK;
+            if now >= self.next_tick + TICK {
+                // late (the thread was held up): no catching up
+                self.next_tick = now + TICK;
+            }
+            out.write.push(RESYNC);
+            self.ticks += 1;
+            let second = self.ticks >= 10;
+            if second {
+                self.ticks = 0;
+                out.write.push(LED_IDLE);
+            }
+            if self.alive(now) {
+                self.control(second, out);
+            }
+        }
+        if !self.alive(now) {
+            // as the driver: what waits is dropped; layer 2 sends it again
+            self.queue.clear();
+            self.mode = None;
+            self.frequency = 0;
+            self.shift = 0;
+            self.power = 0;
+        }
+
+        // channel access: p-persistence while the transceiver reports no DCD
+        if !self.queue.is_empty() && now >= self.next_try {
+            if !self.dcd && self.rng.byte() <= self.params.persistence {
+                out.write.append(&mut self.queue);
+            } else {
+                self.next_try =
+                    now + Duration::from_millis((self.params.slot_time as u64 + 1) * 10);
+            }
+        }
+
+        self.status(now, out);
+
+        let mut wait = self.next_tick.saturating_duration_since(now);
+        if !self.queue.is_empty() {
+            wait = wait.min(self.next_try.saturating_duration_since(now));
+        }
+        Some(wait)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame() -> Vec<u8> {
+        let mut f = Vec::new();
+        for (call, ssid) in [("DB0ABC", 0xE0u8), ("DL1XYZ", 0x61)] {
+            f.extend(call.bytes().map(|b| b << 1));
+            f.push(ssid);
+        }
+        f.extend_from_slice(&[0x3F, 0xF0, 1, 2, 3]);
+        f
+    }
+
+    fn params() -> TncParams {
+        TncParams {
+            port: "COM3".into(),
+            baudrate: BAUDRATE,
+            persistence: 255,
+            ..TncParams::default()
+        }
+    }
+
+    /// The characters the transceiver sends for a frame with `lead` in front.
+    fn from_radio(lead: u8, body: &[u8]) -> Vec<u8> {
+        let mut buf = vec![lead];
+        buf.extend_from_slice(body);
+        code(0, buf)[1..].to_vec()
+    }
+
+    /// A PR430 that has reported its state, the second tick done.
+    fn running(want: Radio) -> (Pr430, Instant) {
+        let t = Instant::now();
+        let mut p = Pr430::new(&params(), want).with_seed(7);
+        let mut out = Output::default();
+        p.start(t, &mut out);
+        p.input(&[0x80], t, &mut out);
+        assert!(p.started());
+        (p, t)
+    }
+
+    /// The commands in what was written (the coded frames between frame marks, decoded).
+    fn commands(write: &[u8]) -> Vec<Vec<u8>> {
+        let mut p = Pr430::new(&params(), Radio::default());
+        let mut found = Vec::new();
+        let mut i = 0;
+        while let Some(s) = write[i..].iter().position(|&b| b == FRAME_MARK) {
+            let start = i + s;
+            let Some(e) = write[start + 1..].iter().position(|&b| b == FRAME_MARK) else {
+                break;
+            };
+            let end = start + 1 + e;
+            p.in_frame = true;
+            p.cooked.clear();
+            p.group = 0;
+            for &c in &write[start + 1..end] {
+                p.data_char(c);
+            }
+            let n = p.cooked.len();
+            if n >= 2 {
+                found.push(p.cooked[..n - 1].to_vec());
+            }
+            i = end + 1;
+        }
+        found
+    }
+
+    #[test]
+    fn channel_numbers() {
+        assert_eq!(channel(430_000_000), 2400);
+        assert_eq!(channel(438_300_000), 3064);
+        assert_eq!(frequency_of(0x09, 0x60), 430_000_000);
+        for f in [430_012_500u32, 433_500_000, 438_300_000, 439_987_500] {
+            let c = channel(f);
+            assert_eq!(frequency_of((c >> 8) as u8, c as u8), f);
+        }
+        // between two channels: the lower one
+        assert_eq!(channel(438_306_000), channel(438_300_000));
+    }
+
+    #[test]
+    fn command_coding() {
+        // FE 01 0B F8 B4: 438.3 MHz, -7.6 MHz; checksum over FE and the bytes
+        let c = set_frequency(438_300_000, -7_600_000);
+        assert_eq!(c[0], FRAME_MARK);
+        assert_eq!(*c.last().unwrap(), FRAME_MARK);
+        assert_eq!(commands(&c), [vec![CONTROL, 1, 0x0B, 0xF8, 0xB4]]);
+        assert_eq!(command(&[cmd::MODE]), from_radio(CONTROL, &[2]));
+    }
+
+    #[test]
+    fn text_of_frequency() {
+        assert_eq!(frequency_text(438_300_000, -7_600_000), "438.300 MHz -7.6");
+        assert_eq!(frequency_text(430_012_500, 0), "430.012 MHz");
+        assert_eq!(frequency_text(439_975_000, 1_600_000), "439.975 MHz +1.6");
+    }
+
+    #[test]
+    fn receives_ax25_frames() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        let wire = from_radio(0x19, &frame());
+        p.input(&wire, t, &mut out);
+        assert_eq!(out.frames, vec![frame()]);
+        assert!(out.debug.is_empty());
+        // all lengths of the last group
+        for extra in 0..6u8 {
+            let mut f = frame();
+            f.extend((0..extra).map(|i| 0xA5 ^ i));
+            let mut out = Output::default();
+            p.input(&from_radio(0, &f), t, &mut out);
+            assert_eq!(out.frames, vec![f], "extra {extra}");
+        }
+        // a bad checksum
+        let mut bad = wire.clone();
+        bad[5] ^= 1;
+        let mut out = Output::default();
+        p.input(&bad, t, &mut out);
+        assert!(out.frames.is_empty());
+        assert!(out.debug[0].starts_with("PR430: Prüfsumme falsch"));
+        // channel 7 (audio) is not decoded
+        let mut audio = from_radio(0x19, &frame());
+        audio[0] = FRAME_MARK | 7;
+        audio.push(FRAME_MARK);
+        let mut out = Output::default();
+        p.input(&audio, t, &mut out);
+        assert!(out.frames.is_empty() && out.debug.is_empty());
+    }
+
+    #[test]
+    fn answers_set_the_radio() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.input(&from_radio(CONTROL, &[1, 0x0B, 0xF8, 0xB4]), t, &mut out);
+        p.input(&from_radio(CONTROL, &[2, MODE_AFSK]), t, &mut out);
+        p.input(&from_radio(CONTROL, &[0x10, 0x4A, 0x85, 0x30]), t, &mut out);
+        p.input(&from_radio(INFO, &[4, 7, 1, 2]), t, &mut out);
+        assert!(out.frames.is_empty() && out.debug.is_empty());
+        assert_eq!(p.radio(), (438_300_000, -7_600_000, Some(Mode::Afsk)));
+        assert_eq!(p.receiver(), ReceiverState { s_meter: 0x28, centre: 5, deviation: 0x30 });
+        assert_eq!(p.info(), Some([4, 7, 1, 2]));
+        assert_eq!(Mode::of_byte(MODE_FSK), Mode::Fsk);
+        assert_eq!(Mode::of_byte(MODE_FM), Mode::Fm);
+        // the status shows them
+        let mut out = Output::default();
+        p.service(t, &mut out);
+        assert_eq!(
+            out.status,
+            Some((DeviceStatus::Ready, Detail::Text("COM3, 438.300 MHz -7.6, AFSK 1200".into())))
+        );
+    }
+
+    #[test]
+    fn timer_polls_and_asks() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        let mut written = Vec::new();
+        for i in 0..20 {
+            p.input(&[0x80], t + TICK * i, &mut out);
+            let wait = p.service(t + TICK * i, &mut out).unwrap();
+            assert!(wait <= TICK);
+            written.append(&mut out.write);
+        }
+        assert_eq!(written.iter().filter(|&&b| b == RESYNC).count(), 20);
+        assert_eq!(written.iter().filter(|&&b| b == LED_IDLE).count(), 2);
+        // the questions alternate; nothing set when the settings want nothing
+        assert_eq!(commands(&written), [vec![CONTROL, 1], vec![CONTROL, 2]]);
+    }
+
+    #[test]
+    fn settings_are_sent_until_reported() {
+        let want =
+            Radio { frequency: 438_300_000, shift: -7_600_000, mode: Some(Mode::Fsk), power: 3 };
+        let (mut p, t) = running(want);
+        let mut out = Output::default();
+        let mut written = Vec::new();
+        for i in 0..4 {
+            p.service(t + TICK * i, &mut out);
+            written.append(&mut out.write);
+        }
+        assert_eq!(
+            commands(&written),
+            [
+                vec![CONTROL, 1, 0x0B, 0xF8, 0xB4],
+                vec![CONTROL, 2, MODE_FSK],
+                vec![CONTROL, 3, 0xFF],
+            ]
+        );
+        // the transceiver reports another frequency: set again, the power is not
+        p.input(&from_radio(CONTROL, &[1, 0x09, 0x60, 0]), t, &mut out);
+        let mut written = Vec::new();
+        for i in 4..8 {
+            p.input(&[0x80], t + TICK * i, &mut out);
+            p.service(t + TICK * i, &mut out);
+            written.append(&mut out.write);
+        }
+        assert_eq!(commands(&written), [vec![CONTROL, 1, 0x0B, 0xF8, 0xB4]]);
+    }
+
+    #[test]
+    fn frequency_outside_the_band_is_not_set() {
+        for (frequency, shift) in [(145_000_000, 0), (439_000_000, 1_600_000), (430_000_000, 0)] {
+            let (mut p, t) = running(Radio { frequency, shift, ..Radio::default() });
+            let mut out = Output::default();
+            p.service(t, &mut out);
+            assert!(commands(&out.write).is_empty(), "{frequency} {shift}");
+        }
+    }
+
+    #[test]
+    fn sends_frames_with_channel_access() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        // busy channel
+        p.input(&[0x88], t, &mut out);
+        p.send(&[frame()], t, &mut out);
+        assert!(p.queued() > 0);
+        p.service(t, &mut out);
+        assert!(!out.write.windows(2).any(|w| w == [PRIO_TX, FRAME_MARK]));
+        // free again
+        let t1 = t + Duration::from_millis(110);
+        p.input(&[0x80], t1, &mut out);
+        out = Output::default();
+        p.service(t1, &mut out);
+        assert_eq!(p.queued(), 0);
+        let coded = encode(0, 25, &frame());
+        assert!(out.write.windows(coded.len()).any(|w| w == coded));
+    }
+
+    #[test]
+    fn tx_delay_stays_below_the_marks() {
+        let p0 = TncParams { tx_delay: 255, ..params() };
+        let t = Instant::now();
+        let mut p = Pr430::new(&p0, Radio::default()).with_seed(3);
+        let mut out = Output::default();
+        p.start(t, &mut out);
+        p.input(&[0x80], t, &mut out);
+        p.send(&[frame()], t, &mut out);
+        p.service(t, &mut out);
+        let coded = encode(0, MAX_TX_DELAY, &frame());
+        assert!(out.write.windows(coded.len()).any(|w| w == coded));
+    }
+
+    #[test]
+    fn gone_transceiver_is_reported_and_sends_nothing() {
+        let t0 = Instant::now();
+        let mut p = Pr430::new(&params(), Radio::default());
+        let mut out = Output::default();
+        p.start(t0, &mut out);
+        assert!(!p.started());
+        p.service(t0, &mut out);
+        assert_eq!(
+            out.status,
+            Some((DeviceStatus::Init, Detail::TncNoAnswer { port: "COM3".into() }))
+        );
+        out = Output::default();
+        p.send(&[frame()], t0, &mut out);
+        assert_eq!(p.queued(), 0);
+        // answers
+        p.input(&[0x90], t0, &mut out);
+        out = Output::default();
+        p.service(t0, &mut out);
+        assert_eq!(out.status, Some((DeviceStatus::Ready, Detail::Text("COM3".into()))));
+        // silent for ALIVE
+        out = Output::default();
+        p.service(t0 + ALIVE, &mut out);
+        assert_eq!(
+            out.status,
+            Some((DeviceStatus::Init, Detail::TncNoAnswer { port: "COM3".into() }))
+        );
+    }
+}

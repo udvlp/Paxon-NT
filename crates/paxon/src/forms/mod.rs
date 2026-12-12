@@ -27,6 +27,7 @@ pub mod main;
 pub mod message_box;
 pub mod monitor;
 pub mod overwrite_append;
+pub mod pr430_device;
 pub mod remote_commands;
 pub mod remote_settings;
 pub mod send_file;
@@ -94,6 +95,7 @@ pub const ALL: &[(&str, Build)] = &[
     (message_box::id::FORM, message_box::build),
     (monitor::id::FORM, monitor::build),
     (overwrite_append::id::FORM, overwrite_append::build),
+    (pr430_device::id::FORM, pr430_device::build),
     (remote_settings::id::FORM, remote_settings::build),
     (remote_commands::id::FORM, remote_commands::build),
     (send_file::id::FORM, send_file::build),

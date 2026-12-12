@@ -7,7 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use config::{AxudpSettings, Device, DeviceKind, HostmodeSerialSettings, TncSettings};
+use config::{
+    AxudpSettings, Device, DeviceKind, HostmodeSerialSettings, Pr430Settings, TncSettings,
+};
+use devices::pr430;
 use paxcore::DeviceStatus;
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
@@ -25,6 +28,7 @@ use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
 use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::message_box::id as msg_box;
+use crate::forms::pr430_device::id as pr430_form;
 use crate::forms::tnc_device::id as tnc;
 
 /// The most devices the page holds.
@@ -54,17 +58,19 @@ pub enum DeviceClass {
     Hostmode,
     Kiss,
     Flexnet,
+    Pr430,
 }
 
 impl DeviceClass {
     /// The kinds as the add dialog lists them, sorted by name.
-    pub const ALL: [DeviceClass; 6] = [
+    pub const ALL: [DeviceClass; 7] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Axudp,
         DeviceClass::Hostmode,
         DeviceClass::Kiss,
         DeviceClass::Flexnet,
+        DeviceClass::Pr430,
     ];
 
     /// The kind of a device of the settings.
@@ -76,6 +82,7 @@ impl DeviceClass {
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
+            DeviceKind::Pr430(_) => DeviceClass::Pr430,
         }
     }
 
@@ -88,6 +95,7 @@ impl DeviceClass {
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Kiss => "KISS",
             DeviceClass::Flexnet => "PC/FlexNet",
+            DeviceClass::Pr430 => "PR430",
         }
     }
 
@@ -100,6 +108,7 @@ impl DeviceClass {
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet,
+            DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
         }
     }
 
@@ -110,6 +119,7 @@ impl DeviceClass {
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
+            DeviceClass::Pr430 => pr430_form::FORM,
         }
     }
 }
@@ -214,6 +224,62 @@ fn aatis_text(t: &TncSettings) -> String {
     devices::aatis::ready_text(&p)
 }
 
+/// The parameter column of a PR430: the port and the frequency to set.
+fn pr430_text(p: &Pr430Settings) -> String {
+    if p.port.is_empty() {
+        "-".into()
+    } else if p.frequency == 0 {
+        p.port.clone()
+    } else {
+        format!("{}, {}", p.port, pr430::frequency_text(p.frequency, p.shift))
+    }
+}
+
+/// A frequency in MHz for the PR430 dialog: "438.300", "438.3125"; empty for 0.
+fn mhz_text(hz: u32) -> String {
+    if hz == 0 {
+        return String::new();
+    }
+    let mut s = format!("{}.{:06}", hz / 1_000_000, hz % 1_000_000);
+    while s.ends_with('0') && s.len() > s.find('.').map_or(0, |d| d + 4) {
+        s.pop();
+    }
+    s
+}
+
+/// The frequency typed in the PR430 dialog, in MHz with a point or a comma, on the 12.5 kHz
+/// raster: Hz; 0 for an empty field, None for a text that is no frequency of the band.
+fn parse_mhz(text: &str) -> Option<u32> {
+    let t = text.trim().replace(',', ".");
+    if t.is_empty() {
+        return Some(0);
+    }
+    let mhz: f64 = t.parse().ok().filter(|v: &f64| v.is_finite())?;
+    let hz = ((mhz * 1e6 / 12_500.0).round() * 12_500.0) as u32;
+    (config::PR430_MIN_FREQUENCY..=config::PR430_MAX_FREQUENCY).contains(&hz).then_some(hz)
+}
+
+/// A shift as the PR430 dialog lists it: "0.0", "+1.6", "-7.6".
+fn shift_text(shift: i32) -> String {
+    if shift == 0 {
+        return "0.0".into();
+    }
+    let steps = shift.unsigned_abs() / 100_000;
+    let sign = if shift < 0 { '-' } else { '+' };
+    format!("{sign}{}.{}", steps / 10, steps % 10)
+}
+
+/// The shifts of the PR430 dialog: those of the control program, and `current` if it is
+/// another one.
+fn shift_values(current: i32) -> Vec<i32> {
+    let mut v = pr430::SHIFTS.to_vec();
+    if !v.contains(&current) {
+        v.push(current);
+        v.sort_unstable();
+    }
+    v
+}
+
 fn hostmode_text(h: &HostmodeSerialSettings) -> String {
     format!("{}, {}", h.port, h.baudrate)
 }
@@ -303,6 +369,7 @@ impl DevicePage {
         match &e.device.kind {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => tnc_text(t),
             DeviceKind::Aatis(t) => aatis_text(t),
+            DeviceKind::Pr430(p) => pr430_text(p),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Axudp(_) | DeviceKind::Flexnet => String::new(),
         }
@@ -665,6 +732,7 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
     match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
+        DeviceKind::Pr430(p) => p,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Flexnet => &FlexnetDialog,
     }
@@ -676,6 +744,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
+        DeviceKind::Pr430(p) => Some(p),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Flexnet => None,
     }
@@ -788,6 +857,55 @@ impl DeviceDialog for TncSettings {
     }
 }
 
+impl DeviceDialog for Pr430Settings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        use i18n::form::pr430_device as t;
+        set_caption(form, pr430_form::STATUS, &shown.status);
+        let ports = devices::tnc::list_serial_ports();
+        set_items(form, pr430_form::PORT, &ports, None);
+        set_text(form, pr430_form::PORT, &self.port);
+        set_text(form, pr430_form::FREQUENCY, &mhz_text(self.frequency));
+        set_text(form, pr430_form::TX_DELAY, &self.tx_delay.to_string());
+        set_text(form, pr430_form::PERSIST, &self.persistence.to_string());
+        set_text(form, pr430_form::SLOT_TIME, &self.slot_time.to_string());
+        let shifts = shift_values(self.shift);
+        let names: Vec<String> = shifts.iter().map(|&s| shift_text(s)).collect();
+        set_items(form, pr430_form::SHIFT, &names, shifts.iter().position(|&s| s == self.shift));
+        let modes = [t::UNCHANGED.text(), pr430::Mode::Fsk.name(), pr430::Mode::Afsk.name()];
+        set_items(form, pr430_form::MODE, &modes, Some(self.mode.min(2) as usize));
+        let powers = [
+            t::UNCHANGED.text(),
+            t::POWER_LOW.text(),
+            t::POWER_MEDIUM.text(),
+            t::POWER_HIGH.text(),
+        ];
+        set_items(form, pr430_form::POWER, &powers, Some(self.power.min(3) as usize));
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+        self.port = devices::tnc::normalize_port_name(&combo_text(dialog, pr430_form::PORT));
+        if let Some(hz) = parse_mhz(&text(dialog, pr430_form::FREQUENCY).unwrap_or_default()) {
+            self.frequency = hz;
+        }
+        let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
+        self.tx_delay = byte(pr430_form::TX_DELAY, self.tx_delay);
+        self.persistence = byte(pr430_form::PERSIST, self.persistence);
+        self.slot_time = byte(pr430_form::SLOT_TIME, self.slot_time);
+        let shifts = shift_values(self.shift);
+        if let Some(&s) = selected(dialog, pr430_form::SHIFT).and_then(|i| shifts.get(i)) {
+            self.shift = s;
+        }
+        if let Some(m) = selected(dialog, pr430_form::MODE).filter(|&m| m <= 2) {
+            self.mode = m as u32;
+        }
+        if let Some(p) = selected(dialog, pr430_form::POWER).filter(|&p| p <= 3) {
+            self.power = p as u32;
+        }
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
 impl DeviceDialog for HostmodeSerialSettings {
     fn show(&self, form: &mut Control, _shown: &Shown) {
         // Windows numbers COM ports up to COM255
@@ -849,6 +967,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
+        DeviceKind::Pr430(p) => Some(&p.parameters),
         _ => None,
     }
 }
@@ -945,7 +1064,7 @@ mod device_class_tests {
     #[test]
     fn every_class_has_its_name_device_and_form() {
         let names: Vec<&str> = DeviceClass::ALL.iter().map(|c| c.name()).collect();
-        assert_eq!(names, ["6PACK", "AATiS", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
+        assert_eq!(names, ["6PACK", "AATiS", "AXUDP", "Hostmode", "KISS", "PC/FlexNet", "PR430"]);
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());
         for c in DeviceClass::ALL {
@@ -958,7 +1077,31 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Aatis.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 4);
+        assert_eq!(forms.len(), 5);
+    }
+}
+
+#[cfg(test)]
+mod pr430_tests {
+    use super::*;
+
+    #[test]
+    fn frequency_and_shift_texts() {
+        assert_eq!(mhz_text(0), "");
+        assert_eq!(mhz_text(438_300_000), "438.300");
+        assert_eq!(mhz_text(438_312_500), "438.3125");
+        assert_eq!(parse_mhz(""), Some(0));
+        assert_eq!(parse_mhz(" 438,3 "), Some(438_300_000));
+        // on the 12.5 kHz raster
+        assert_eq!(parse_mhz("438.31"), Some(438_312_500));
+        assert_eq!(parse_mhz("145.5"), None);
+        assert_eq!(parse_mhz("abc"), None);
+        assert_eq!(shift_text(-7_600_000), "-7.6");
+        assert_eq!(shift_text(0), "0.0");
+        assert_eq!(shift_values(0).len(), 7);
+        assert_eq!(shift_values(-2_000_000)[2], -2_000_000);
+        let p = Pr430Settings { port: "COM5".into(), frequency: 438_300_000, ..Default::default() };
+        assert_eq!(pr430_text(&p), "COM5, 438.300 MHz");
     }
 
     /// The AATiS dialog offers the modes for the baud rate and keeps the one chosen; the

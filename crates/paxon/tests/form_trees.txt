@@ -23,6 +23,7 @@ DE/main c5ae64f1e8de2b37 e927d177210b9066
 DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 DE/monitor 4182942882493a27 680e6ac90829fceb
 DE/overwrite_append dfb025e4db8cc47b 32089c9310226ebd
+DE/pr430_device c0a36aa2125c6bc3 d6a910f8a0f5924a
 DE/remote_commands a6158074f06b8b3f 11a32cb14d504fcd
 DE/remote_settings bffa99cc2b9c47b7 dda9e69b2a5c8c20
 DE/send_file f4bdc9cccf18e9f4 8f4a26ddc0c2c0da
@@ -71,6 +72,7 @@ EN/main c5ae64f1e8de2b37 e927d177210b9066
 EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 EN/monitor b6e0fa85c96be614 680e6ac90829fceb
 EN/overwrite_append c9970495bf25f53f 32089c9310226ebd
+EN/pr430_device 80789620d74083aa d6a910f8a0f5924a
 EN/remote_commands 594aff60a29bddb0 11a32cb14d504fcd
 EN/remote_settings 76bba9a26d5d673f dda9e69b2a5c8c20
 EN/send_file ecb694013703ef40 8f4a26ddc0c2c0da
@@ -119,6 +121,7 @@ FR/main c5ae64f1e8de2b37 e927d177210b9066
 FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 FR/monitor 4900f976a28a53de 680e6ac90829fceb
 FR/overwrite_append 15dff93dbdb24fab 32089c9310226ebd
+FR/pr430_device 6625f0a9bbb85b33 d6a910f8a0f5924a
 FR/remote_commands 22b3b7f1b3d14934 11a32cb14d504fcd
 FR/remote_settings a67f2652ac8babed dda9e69b2a5c8c20
 FR/send_file e4ee81e9acc83bbf 72046b5e3ac29d8d

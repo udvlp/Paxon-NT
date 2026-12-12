@@ -422,6 +422,27 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, tnc(t))),
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, tnc(t))),
         DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, tnc(t))),
+        DeviceKind::Pr430(p) => {
+            let radio = devices::pr430::Radio {
+                frequency: p.frequency,
+                shift: p.shift,
+                mode: devices::pr430::Mode::from_number(p.mode)
+                    .filter(|&m| m != devices::pr430::Mode::Fm),
+                power: p.power.min(3) as u8,
+            };
+            let params = TncParams {
+                port: p.port.clone(),
+                baudrate: devices::pr430::BAUDRATE,
+                rts_cts: false,
+                tx_delay: byte(p.tx_delay),
+                persistence: byte(p.persistence),
+                slot_time: byte(p.slot_time),
+                full_duplex: false,
+                ax25: p.parameters.clone(),
+                ..TncParams::default()
+            };
+            Some(DeviceSpec::Tnc(TncKind::Pr430(radio), params))
+        }
         DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
     }
 }

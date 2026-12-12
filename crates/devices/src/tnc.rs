@@ -1,7 +1,8 @@
-//! TNCs that only key the transmitter and do HDLC: KISS and 6PACK on a serial port, the AATiS
-//! modems on the USB. Paxon runs layer 2 itself; this module adds the serial port, the settings
-//! and the device thread that drives a [`Protocol`] ([`crate::kiss::Kiss`],
-//! [`crate::sixpack::Sixpack`], [`crate::aatis::Aatis`]).
+//! TNCs that only key the transmitter and do HDLC: KISS, 6PACK and the PR430 transceiver on a
+//! serial port, the AATiS modems on the USB. Paxon runs layer 2 itself; this module adds the
+//! serial port, the settings and the device thread that drives a [`Protocol`]
+//! ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`], [`crate::pr430::Pr430`],
+//! [`crate::aatis::Aatis`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::aatis::Aatis;
 use crate::kiss::Kiss;
+use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
 use crate::{
@@ -39,6 +41,8 @@ pub enum TncKind {
     /// AS296 or AS607 of AATiS on the USB: `port` names the modem ([`crate::aatis::list_modems`],
     /// empty for the first one found), `baudrate` the mode ([`crate::aatis::MODES`]).
     Aatis,
+    /// 6PACK with the commands of the PR430, and what to set on the transceiver.
+    Pr430(pr430::Radio),
 }
 
 impl TncKind {
@@ -47,6 +51,7 @@ impl TncKind {
             TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
             TncKind::Aatis => "AATiS",
+            TncKind::Pr430(_) => "PR430",
         }
     }
 
@@ -115,6 +120,7 @@ impl TncParams {
             TncKind::Kiss => format!("KISS:{}:{}", self.port, self.kiss_port),
             TncKind::Sixpack => format!("6PACK:{}", self.port),
             TncKind::Aatis => format!("AATIS:{}", self.port),
+            TncKind::Pr430(_) => format!("PR430:{}", self.port),
         }
     }
 
@@ -651,6 +657,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
         TncKind::Kiss => Box::new(Kiss::new(params)),
         TncKind::Sixpack => Box::new(Sixpack::new(params)),
         TncKind::Aatis => Box::new(Aatis::new(params)),
+        TncKind::Pr430(radio) => Box::new(Pr430::new(params, radio)),
     }
 }
 

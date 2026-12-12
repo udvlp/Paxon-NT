@@ -75,7 +75,7 @@ pub fn encode(tnc: u8, tx_delay: u8, frame: &[u8]) -> Vec<u8> {
 }
 
 /// Codes the leading byte and the frame in `buf` as [`encode`] does.
-fn code(tnc: u8, mut buf: Vec<u8>) -> Vec<u8> {
+pub(crate) fn code(tnc: u8, mut buf: Vec<u8>) -> Vec<u8> {
     let tnc = tnc & 7;
     let sum = buf.iter().fold(tnc, |s, &b| s.wrapping_add(b));
     buf.push(!sum);
@@ -102,10 +102,10 @@ fn code(tnc: u8, mut buf: Vec<u8>) -> Vec<u8> {
 
 /// A small generator for the p-persistence (xorshift32); no cryptography needed.
 #[derive(Debug, Clone)]
-struct Rng(u32);
+pub(crate) struct Rng(pub(crate) u32);
 
 impl Rng {
-    fn from_time() -> Self {
+    pub(crate) fn from_time() -> Self {
         let t = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos() ^ d.as_secs() as u32)
@@ -114,7 +114,7 @@ impl Rng {
     }
 
     /// 0..=255
-    fn byte(&mut self) -> u8 {
+    pub(crate) fn byte(&mut self) -> u8 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
