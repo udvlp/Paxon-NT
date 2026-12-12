@@ -74,7 +74,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(12, 108, 349, 49)
                     .anchors(anchor::LEFT_RIGHT_BOTTOM),
                 button(id::COPY, tr(t::COPY))
-                    .at(59, 156, 256, 21)
+                    .at(51, 156, 272, 21)
                     .anchors(anchor::LEFT_RIGHT_BOTTOM)
                     .tab(0),
             ]),

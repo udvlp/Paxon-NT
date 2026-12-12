@@ -80,11 +80,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label_for(id::PORT_LABEL, t::PORT_LABEL, id::PORT).at(12, 46, 169, 13),
                 label_for(id::FREQUENCY_LABEL, t::FREQUENCY_LABEL, id::FREQUENCY)
                     .at(198, 46, 169, 13),
-                label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 92, 85, 13),
+                label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 92, 89, 13),
                 label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(101, 92, 85, 13),
                 label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
-                    .at(190, 92, 85, 13),
-                label_for(id::SHIFT_LABEL, t::SHIFT_LABEL, id::SHIFT).at(12, 140, 85, 13),
+                    .at(190, 92, 87, 13),
+                label_for(id::SHIFT_LABEL, t::SHIFT_LABEL, id::SHIFT).at(12, 140, 89, 13),
                 label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(101, 140, 85, 13),
                 label_for(id::POWER_LABEL, t::POWER_LABEL, id::POWER).at(190, 140, 85, 13),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 196, 355, 39),

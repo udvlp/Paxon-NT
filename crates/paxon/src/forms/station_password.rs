@@ -45,7 +45,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL))
             .transparent()
             .focus(id::MY_CALL)
-            .at(6, 9, 100, 13),
+            .at(6, 9, 110, 13),
         label(id::KIND_LABEL, tr(t::KIND_LABEL)).transparent().focus(id::KIND).at(138, 9, 100, 13),
         label(id::METHOD_LABEL, tr(t::METHOD_LABEL))
             .transparent()
@@ -54,7 +54,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
             .transparent()
             .focus(id::PASSWORD)
-            .at(6, 57, 43, 13),
+            .at(6, 57, 60, 13),
         ctl(
             id::MY_CALL,
             Kind::ComboBox(ComboBox { char_case: CharCase::Upper, ..Default::default() }),

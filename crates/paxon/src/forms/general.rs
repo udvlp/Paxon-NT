@@ -54,7 +54,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     columns: vec![
                         Column {
                             caption: tr(t::CALLSIGNS_COLUMN_1),
-                            width: 70,
+                            width: 73,
                             ..Default::default()
                         },
                         Column {
@@ -128,7 +128,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 63, 97, 18).tab(4),
         ]),
         group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP)).at(276, 102, 163, 61).tab(2).children([
-            label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 142, 13),
+            label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 156, 13),
             combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 151, 21).tab(0),
         ]),
     ])

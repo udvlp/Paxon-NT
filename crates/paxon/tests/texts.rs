@@ -1,5 +1,7 @@
 //! The texts of the forms in every language: each access key is used once per dialog (per
-//! page shown) and per menu level, and each text fits its control as Tahoma measures it.
+//! page shown) and per menu level, and each text fits its control as Tahoma measures it,
+//! Microsoft's (Windows, macOS) and Wine's (the Linux packages, CI with `PAXON_FONTS`), which
+//! is wider in places.
 //!
 //! German keeps the texts of the Delphi original; what does not hold for them is listed in
 //! the allow lists below, with the reason. English and French are made to pass.
@@ -267,6 +269,16 @@ fn overflow(c: &Control, face: &Face) -> Option<String> {
             if multiline { lines_fit(c.caption(), width) } else { one_line(c.caption(), width) }
         }
         Kind::GroupBox(g) if !g.caption.is_empty() => one_line(&g.caption, w - GROUP_CAPTION_X),
+        // the headers of the columns that keep their width, 6 px each side of the caption
+        Kind::ListView(lv) if lv.show_headers => lv
+            .columns
+            .iter()
+            .filter(|col| !col.auto_size && !col.caption.is_empty())
+            .find_map(|col| {
+                let wide = face.text_width(&col.caption);
+                (wide > col.width - 12)
+                    .then(|| format!("column {:?}: {wide} px in {}", col.caption, col.width - 12))
+            }),
         _ => None,
     }
 }
@@ -287,27 +299,12 @@ fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
     }
 }
 
-/// German texts that do not fit, as in the Delphi original (texts kept as they are): the form
-/// and the control. All are labels sized by Delphi (`AutoSize`) to the width GDI measured,
-/// which is one or two pixels less than the outlines measure here.
-const GERMAN_OVERFLOWS: &[(&str, &str)] = &[
-    ("send_file", "part_size_label"),
-    ("send_file", "pgp_key_label"),
-    ("send_file", "pgp_comment_label"),
-    ("station_password", "password_label"),
-];
-
 #[test]
 fn every_text_fits_its_control() {
     let fonts = fonts();
     let face = fonts.face("Tahoma", -11, false);
     if !(matches!(face, Face::Outline(..)) && face.height() == 13) {
         eprintln!("no Tahoma: the widths of the texts are not measured");
-        return;
-    }
-    // The widths hold for Microsoft's Tahoma; Wine's (CI on Linux) is a few pixels wider.
-    if std::env::var_os("PAXON_FONTS").is_some() {
-        eprintln!("PAXON_FONTS: not Microsoft's Tahoma, the widths of the texts are not measured");
         return;
     }
     let mut found = Vec::new();
@@ -318,10 +315,7 @@ fn every_text_fits_its_control() {
             found.extend(o.into_iter().map(|o| format!("{} {name}: {o}", code(lang))));
         }
     });
-    let allowed = GERMAN_OVERFLOWS
-        .iter()
-        .map(|&(form, control)| (format!("DE {form}: "), format!("/{control} ")));
-    check(&found, allowed, "texts wider than their controls");
+    assert!(found.is_empty(), "texts wider than their controls:\n  {}", found.join("\n  "));
 }
 
 /// Fails unless each finding of `found` is allowed: it starts with the first and contains the

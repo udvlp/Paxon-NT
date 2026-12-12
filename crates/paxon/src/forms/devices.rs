@@ -59,7 +59,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     columns: vec![
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_1),
-                            width: 80,
+                            width: 82,
                             ..Default::default()
                         },
                         Column {

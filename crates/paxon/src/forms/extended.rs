@@ -43,11 +43,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         group(id::STATION_ID_GROUP, tr(t::STATION_ID_GROUP)).at(6, 102, 235, 79).tab(1).children([
-            check(id::SEND_SID, tr(t::SEND_SID)).multiline().at(12, 18, 193, 15).tab(0),
-            check(id::HIDE_SENT_SID, tr(t::HIDE_SENT_SID)).multiline().at(12, 36, 193, 15).tab(1),
+            check(id::SEND_SID, tr(t::SEND_SID)).multiline().at(12, 18, 214, 15).tab(0),
+            check(id::HIDE_SENT_SID, tr(t::HIDE_SENT_SID)).multiline().at(12, 36, 214, 15).tab(1),
             check(id::HIDE_RECEIVED_SID, tr(t::HIDE_RECEIVED_SID))
                 .multiline()
-                .at(12, 54, 193, 15)
+                .at(12, 54, 214, 15)
                 .tab(2),
         ]),
         group(id::TOOLBAR_GROUP, tr(t::TOOLBAR_GROUP)).at(6, 192, 235, 67).tab(2).children([
@@ -64,12 +64,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .tab(1),
         ]),
         // not in Paxon 3: the right half of the page was empty
-        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 55).tab(3).children([check(
+        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 70).tab(3).children([check(
             id::UPDATE_CHECK,
             tr(t::UPDATE_CHECK),
         )
         .multiline()
-        .at(12, 18, 172, 30)
+        .at(12, 18, 172, 45)
         .tab(0)]),
     ])
     .finish(fonts)

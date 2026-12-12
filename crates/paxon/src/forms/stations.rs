@@ -114,7 +114,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .children([
                             label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL))
                                 .transparent()
-                                .at(6, 18, 142, 13),
+                                .at(6, 18, 160, 13),
                             combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 160, 21).tab(1),
                             check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 14).tab(0),
                         ]),
@@ -133,12 +133,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             columns: vec![
                                 Column {
                                     caption: tr(t::PASSWORDS_COLUMN_1),
-                                    width: 113,
+                                    width: 119,
                                     ..Default::default()
                                 },
                                 Column {
                                     caption: tr(t::PASSWORDS_COLUMN_2),
-                                    width: 98,
+                                    width: 104,
                                     ..Default::default()
                                 },
                                 Column {

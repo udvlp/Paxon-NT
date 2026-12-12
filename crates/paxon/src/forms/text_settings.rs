@@ -21,7 +21,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::DATABASE_PANEL,
             id::DATABASE_LINK,
             tr(t::DATABASE_LINK),
-            365,
+            411,
             None,
         )
         .tab(0)])

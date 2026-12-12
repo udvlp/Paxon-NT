@@ -40,7 +40,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         id::DEVICE_LIST,
         Kind::ListView(ListView {
             columns: vec![
-                Column { caption: tr(t::DEVICE_LIST_COLUMN_1), width: 80, ..Default::default() },
+                Column { caption: tr(t::DEVICE_LIST_COLUMN_1), width: 82, ..Default::default() },
                 Column { caption: tr(t::DEVICE_LIST_COLUMN_2), width: 84, ..Default::default() },
                 Column { caption: tr(t::DEVICE_LIST_COLUMN_3), width: 185, ..Default::default() },
             ],

@@ -178,7 +178,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(9, 18, 94, 17)
                         .tab(0)
                         .tab_stop(true),
-                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 36, 94, 17).tab(1),
+                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 36, 97, 17).tab(1),
                 ]),
                 group(id::QUEUE_GROUP, tr(t::QUEUE_GROUP))
                     .at(0, 150, 472, 146)
@@ -331,9 +331,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             label(id::PART_SIZE_LABEL, tr(t::PART_SIZE_LABEL))
                                 .text_align(HAlign::Right, VAlign::Top)
                                 .focus(id::PART_SIZE)
-                                .at(79, 19, 70, 13),
+                                .at(67, 19, 82, 13),
                             check(id::SPLIT, tr(t::SPLIT))
-                                .at(12, 18, lang.pick(61, 61, 66), 17)
+                                .at(12, 18, lang.pick(61, 61, 70), 17)
                                 .tab(0),
                             ctl(
                                 id::PART_SIZE_UPDOWN,
@@ -430,10 +430,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .children([
                         label(id::WORD_WRAP_UNIT, tr(t::WORD_WRAP_UNIT))
                             .transparent()
-                            .at(149, 29, 39, 13)
+                            .at(149, 29, 45, 13)
                             .disabled(),
                         check(id::WORD_WRAP, tr(t::WORD_WRAP))
-                            .at(12, 25, 85, 22)
+                            .at(12, 25, 88, 22)
                             .disabled()
                             .tab(0)
                             .no_tab_stop(),
@@ -545,7 +545,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .tab(0)
                     .children([
                         label(id::PGP_KEY_LABEL, tr(t::PGP_KEY_LABEL))
-                            .at(12, 39, 87, 13)
+                            .at(12, 39, 104, 13)
                             .disabled(),
                         label(id::PGP_PASSPHRASE_NOTE, tr(t::PGP_PASSPHRASE_NOTE))
                             .wrap()
@@ -574,7 +574,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(2)
                     .children([
-                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 15, 56, 13),
+                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 15, 70, 13),
                         edit(id::PGP_COMMENT)
                             .at(12, 30, 443, 21)
                             .anchors(anchor::LEFT_TOP_RIGHT)

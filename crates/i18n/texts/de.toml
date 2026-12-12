@@ -804,7 +804,7 @@ speed-label = "Tempo:"
 pitch-label = "Tonhöhe:"
 sound-card = "Soundkarte"
 pc-speaker = "PC-Lautsprecher"
-database-link = "In der Stationendatenbank kannst du rufzeichenabhängige Klänge einstellen."
+database-link = "Rufzeichenabhängige Klänge stellst du in der Stationendatenbank ein."
 
 [form.sounds]
 events-group = "Ereignisse"
@@ -878,7 +878,7 @@ message = "Überprüfe Datenbank..."
 
 [form.text_settings]
 title = "Texte"
-database-link = "In der Stationendatenbank kannst du rufzeichenabhängige Texte einstellen."
+database-link = "Rufzeichenabhängige Texte stellst du in der Stationendatenbank ein."
 
 [form.texts]
 texts-group = "Texte"

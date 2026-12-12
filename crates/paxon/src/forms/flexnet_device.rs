@@ -39,7 +39,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             tr(t::DEVICE_PAGE),
         )
         .children([
-            label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).at(24, 56, 33, 13),
+            label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).at(24, 56, 60, 13),
             label(id::HEADING, tr(t::HEADING)).wrap().at(24, 24, 345, 31),
             ctl(
                 id::CHANNELS,

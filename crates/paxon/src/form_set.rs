@@ -55,6 +55,9 @@ impl Forms {
             let sub = self.load(SETTINGS_PAGES[page].0, fonts)?;
             embed_page(&mut form, page, sub, fonts);
         }
+        if name.eq_ignore_ascii_case(settings::FORM) {
+            crate::settings_form::fit_tabs(&mut form, fonts);
+        }
         Ok(form)
     }
 

@@ -48,7 +48,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .children([
                 label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 12, 130, 13),
                 label(id::PORTS_LABEL, tr(t::PORTS_LABEL)).at(120, 60, 130, 13),
-                label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL)).at(6, 60, 103, 13),
+                label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL)).at(6, 60, 110, 13),
                 ctl(
                     id::PORTS,
                     Kind::ListView(ListView {

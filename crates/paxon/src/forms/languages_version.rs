@@ -20,7 +20,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         331,
-        123,
+        146,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -35,9 +35,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        label(id::MESSAGE_DE, tr(t::MESSAGE_DE)).wrap().at(6, 12, 319, 26),
-        label(id::MESSAGE_EN, tr(t::MESSAGE_EN)).wrap().at(6, 54, 319, 26),
-        ok(id::OK, tr(t::OK)).at(126, 96, 79, 23).tab(0),
+        // three lines each (two in Paxon 3): Wine's Tahoma is wider
+        label(id::MESSAGE_DE, tr(t::MESSAGE_DE)).wrap().at(6, 12, 319, 39),
+        label(id::MESSAGE_EN, tr(t::MESSAGE_EN)).wrap().at(6, 64, 319, 39),
+        ok(id::OK, tr(t::OK)).at(126, 119, 79, 23).tab(0),
     ])
     .finish(fonts)
 }

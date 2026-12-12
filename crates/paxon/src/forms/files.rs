@@ -51,17 +51,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::RECEIVE_FOLDER_LABEL, tr(t::RECEIVE_FOLDER_LABEL))
                     .transparent()
                     .focus(id::RECEIVE_FOLDER)
-                    .at(12, 27, lang.pick(67, 67, 74), 13),
+                    .at(12, 27, lang.pick(67, 67, 84), 13),
                 label(id::REMOTE_FOLDER_LABEL, tr(t::REMOTE_FOLDER_LABEL))
                     .transparent()
                     .focus(id::REMOTE_FOLDER)
-                    .at(12, 63, lang.pick(67, 67, 74), 13),
+                    .at(12, 63, lang.pick(67, 67, 84), 13),
                 edit(id::RECEIVE_FOLDER)
-                    .at(lang.pick(78, 78, 88), 24, lang.pick(317, 317, 307), 21)
+                    .at(lang.pick(78, 78, 98), 24, lang.pick(317, 317, 297), 21)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(0),
                 edit(id::REMOTE_FOLDER)
-                    .at(lang.pick(78, 78, 88), 60, lang.pick(317, 317, 307), 21)
+                    .at(lang.pick(78, 78, 98), 60, lang.pick(317, 317, 297), 21)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(1),
                 button(id::RECEIVE_BROWSE, "...".into())
@@ -91,7 +91,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .hidden()
             .tab(2)
             .children([check(id::TRANSFER_WINDOW, tr(t::TRANSFER_WINDOW))
-                .at(12, 26, 241, 16)
+                .at(12, 26, 260, 16)
                 .disabled()
                 .tab(0)]),
     ])

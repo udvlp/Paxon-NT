@@ -638,7 +638,24 @@ pub fn compose(lang: i18n::Language, fonts: &Fonts) -> Control {
     }
     let load = |unit: &str| crate::forms::by_name(unit).map(|build| build(lang, fonts));
     embed_extras(&mut dialog, &load, fonts);
+    fit_tabs(&mut dialog, fonts);
     dialog
+}
+
+/// Widens the dialog until its tabs fit in one row, should a font or a text need more than
+/// the dialog has (it is wide enough for Microsoft's and Wine's Tahoma).
+pub(crate) fn fit_tabs(dialog: &mut Control, fonts: &Fonts) {
+    let Some(pc) = dialog.find(settings::PAGES) else { return };
+    let need = pc.tab_rects(fonts).iter().map(|(_, r)| r.right()).max().unwrap_or(0);
+    let dx = need - pc.rect.w;
+    if dx <= 0 {
+        return;
+    }
+    let (w, h) = (dialog.rect.w, dialog.rect.h);
+    dialog.set_size(w + dx, h, fonts);
+    if let Some(window) = dialog.window_mut() {
+        window.min_width += dx;
+    }
 }
 
 #[cfg(test)]

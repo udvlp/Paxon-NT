@@ -93,7 +93,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .children([
             label(id::FONT_SIZE_LABEL, tr(t::FONT_SIZE_LABEL))
                 .transparent()
-                .at(6, 225, 85, 13)
+                .at(6, 225, 100, 13)
                 .anchors(anchor::LEFT_BOTTOM),
             label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(222, 22, 133, 13),
             combo(id::FONT_SIZE, ComboStyle::DropDownList)
@@ -102,7 +102,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .tab(1),
             // not in Paxon 3.11: the modern console font
             check(id::MODERN_FONT, tr(t::MODERN_FONT))
-                .at(112, 242, 99, 17)
+                .at(112, 242, 104, 17)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(2),
             ctl(

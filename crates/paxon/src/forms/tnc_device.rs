@@ -84,7 +84,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::TX_DELAY_LABEL, tr(t::TX_DELAY_LABEL))
                     .transparent()
                     .focus(id::TX_DELAY)
-                    .at(12, 92, 85, 13),
+                    .at(12, 92, 89, 13),
                 label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
                     .transparent()
                     .focus(id::PERSIST)
@@ -92,7 +92,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
                     .transparent()
                     .focus(id::SLOT_TIME)
-                    .at(190, 92, 85, 13),
+                    .at(190, 92, 87, 13),
                 label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
                     .transparent()
                     .focus(id::TX_TAIL)

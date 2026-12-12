@@ -59,7 +59,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             label(id::EVENT_LABEL, tr(t::EVENT_LABEL)).transparent().focus(id::EVENT).at(
                 14,
                 24,
-                lang.pick(47, 47, 56),
+                lang.pick(47, 47, 60),
                 13,
             ),
             ctl(
@@ -70,7 +70,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(lang.pick(60, 60, 72), 20, lang.pick(225, 225, 213), 21)
+            .at(lang.pick(60, 60, 76), 20, lang.pick(225, 225, 209), 21)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0),
             group(id::SOUND_GROUP, tr(t::SOUND_GROUP))
@@ -122,7 +122,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .disabled()
                         .tab(3),
                     check(id::OWN_ANNOUNCEMENT, tr(t::OWN_ANNOUNCEMENT))
-                        .at(8, 0, lang.pick(127, 135, 127), 14)
+                        .at(8, 0, lang.pick(127, 147, 127), 14)
                         .tab(0),
                 ]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
