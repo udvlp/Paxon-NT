@@ -766,6 +766,72 @@ fn old_frames_that_look_new_are_not_collected() {
     assert_eq!(s.b.received, b"abcdefghi");
 }
 
+/// After an I frame: ms until B sends its acknowledgement (at most `limit`).
+fn ack_delay(s: &mut Sim, limit: u32) -> Option<u32> {
+    s.b.engine.take_outbox();
+    for t in (10..=limit).step_by(10) {
+        s.b.engine.advance(10);
+        if !s.b.engine.take_outbox().is_empty() {
+            return Some(t);
+        }
+    }
+    None
+}
+
+fn connected_b(air: ax25::AirTime) -> Sim {
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_params(Params { air, ..test_params() });
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.take_outbox();
+    s
+}
+
+#[test]
+fn t2_without_air_time_is_as_set() {
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i(&mut s, 0, 0xF0, &[b'x'; 200]);
+    assert_eq!(ack_delay(&mut s, 5000), Some(100));
+}
+
+#[test]
+fn t2_follows_a_known_speed() {
+    // 1200 bit/s: 200 bytes of info are 220 bytes on the air, 1.47 s; T2 = 1.25 x that + 50 ms
+    let mut s = connected_b(ax25::AirTime::Rate(1200));
+    input_i(&mut s, 0, 0xF0, &[b'x'; 200]);
+    assert_eq!(ack_delay(&mut s, 5000), Some(1890));
+    // a short frame after a long one: still long enough for a long next one
+    input_i(&mut s, 1, 0xF0, b"short");
+    assert_eq!(ack_delay(&mut s, 5000), Some(1890));
+    input_i(&mut s, 2, 0xF0, b"short");
+    assert_eq!(ack_delay(&mut s, 5000), Some(260));
+}
+
+#[test]
+fn t2_learns_the_air_time_from_a_burst() {
+    let mut s = connected_b(ax25::AirTime::Learn);
+    // unknown speed: long enough for 256 bytes at 1200 bit/s
+    input_i(&mut s, 0, 0xF0, &[b'x'; 200]);
+    assert_eq!(ack_delay(&mut s, 5000), Some(2200));
+    // a burst at 8000 bit/s: 220 bytes on the air take 220 ms, nothing sent in between
+    for ns in 1..=4 {
+        s.b.engine.advance(220);
+        input_i(&mut s, ns, 0xF0, &[b'x'; 200]);
+    }
+    assert_eq!(ack_delay(&mut s, 5000), Some(330), "1.25 x 220 ms + 50 ms");
+}
+
+#[test]
+fn t2_learns_nothing_from_frames_with_an_acknowledgement_between() {
+    // one frame per transmission: the time between them includes B's own answer and is no
+    // air time, so T2 does not grow with it
+    let mut s = connected_b(ax25::AirTime::Learn);
+    for ns in 0..6 {
+        input_i(&mut s, ns, 0xF0, &[b'x'; 200]);
+        assert_eq!(ack_delay(&mut s, 5000), Some(2200));
+        s.b.engine.advance(500);
+    }
+}
+
 #[test]
 fn answers_to_single_frames() {
     let mut s = Sim::new(0, 0, test_params());

@@ -204,8 +204,8 @@ impl App {
                         self.link_ports.insert(port);
                     }
                 }
-                DeviceOp::SetParams { port, ax25 } => {
-                    self.core.send(Command::SetParams { port, params: ax25::Params::parse(&ax25) });
+                DeviceOp::SetParams { port, params } => {
+                    self.core.send(Command::SetParams { port, params });
                 }
                 DeviceOp::SetInit { port, lines } => {
                     self.core.send(Command::SetInitCommands { port, lines });

@@ -174,8 +174,8 @@ pub enum DeviceOp {
     Remove { port: u32 },
     /// Start the device `index` of the applied settings as `port`.
     Start { port: u32, index: usize },
-    /// New links of the port use these layer 2 parameters (stored notation).
-    SetParams { port: u32, ax25: String },
+    /// New links of the port use these layer 2 parameters.
+    SetParams { port: u32, params: ax25::Params },
     /// New init commands for the hostmode TNC of the port.
     SetInit { port: u32, lines: Vec<String> },
     /// New deinit commands for the hostmode TNC of the port.
@@ -698,8 +698,9 @@ impl DevicePage {
                         }
                         if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
                             && a != b
+                            && let Some(params) = crate::setup::ax25_params(new)
                         {
-                            ops.push(DeviceOp::SetParams { port, ax25: b.to_string() });
+                            ops.push(DeviceOp::SetParams { port, params });
                         }
                     }
                 }

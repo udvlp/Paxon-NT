@@ -394,6 +394,36 @@ pub fn core_settings_for_ports(c: &Config, numbers: &[u32]) -> Settings {
     s
 }
 
+/// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
+/// (AXUDP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
+/// AATiS satellite modes: measured). None for devices without them.
+pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
+    use ax25::AirTime;
+    use devices::pr430::Mode;
+    let (text, air) = match kind {
+        DeviceKind::Axudp(a) => (&a.parameters, AirTime::Off),
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => (&t.parameters, AirTime::Learn),
+        DeviceKind::Aatis(t) => (
+            &t.parameters,
+            match t.baudrate {
+                9600 | 4800 | 1200 => AirTime::Rate(t.baudrate),
+                _ => AirTime::Learn,
+            },
+        ),
+        DeviceKind::Pr430(p) => (
+            &p.parameters,
+            match Mode::from_number(p.mode) {
+                Some(Mode::Fsk) => AirTime::Rate(9600),
+                Some(Mode::Afsk) => AirTime::Rate(1200),
+                _ => AirTime::Learn,
+            },
+        ),
+        DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
+        _ => return None,
+    };
+    Some(ax25::Params { air, ..ax25::Params::parse(text) })
+}
+
 /// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
 /// hostmode), which [`link_spec`] gives.
 pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
@@ -641,6 +671,24 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t2_follows_the_air_time_of_radio_devices() {
+        use ax25::AirTime;
+        use config::{AxudpSettings, Pr430Settings, TncSettings};
+        let air = |k: DeviceKind| ax25_params(&k).map(|p| p.air);
+        assert_eq!(air(DeviceKind::Axudp(AxudpSettings::default())), Some(AirTime::Off));
+        assert_eq!(air(DeviceKind::Kiss(TncSettings::default())), Some(AirTime::Learn));
+        let aatis = |baudrate| DeviceKind::Aatis(TncSettings { baudrate, ..Default::default() });
+        assert_eq!(air(aatis(4800)), Some(AirTime::Rate(4800)));
+        assert_eq!(air(aatis(9612)), Some(AirTime::Learn), "satellite mode");
+        let pr430 = |mode| DeviceKind::Pr430(Pr430Settings { mode, ..Default::default() });
+        assert_eq!(air(pr430(2)), Some(AirTime::Rate(1200)));
+        assert_eq!(air(pr430(0)), Some(AirTime::Learn), "mode left as it is");
+        // the stored text is read as before
+        let p = ax25_params(&DeviceKind::Kiss(TncSettings::default())).unwrap();
+        assert_eq!(p.to_text(), ax25::Params::parse(config::DEFAULT_AX25_PARAMETERS).to_text());
+    }
 
     #[test]
     fn import_replaces_the_file_and_keeps_a_copy() {

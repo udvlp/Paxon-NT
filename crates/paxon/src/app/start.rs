@@ -416,7 +416,8 @@ pub(super) fn start_device(
     };
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
     if let Some(spec) = setup::device_spec(&d.kind) {
-        let params = ax25::Params::parse(spec.ax25_text());
+        let params =
+            setup::ax25_params(&d.kind).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
         core.send(Command::AddPort {
             port,
             transport: Box::new(DevicePort::new(spec)),

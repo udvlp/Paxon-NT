@@ -8,7 +8,7 @@ use crate::frame::{
     Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path, same_path,
     via_to_string,
 };
-use crate::params::Params;
+use crate::params::{AirTime, Params};
 
 /// Link states, numbered as in TheFirmware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -152,6 +152,19 @@ const RTT_MIN: u32 = 100;
 const RTT_MAX: u32 = 40950;
 /// T1 at most while a link waits past N2 for the shortest outage (@L).
 const T1_HOLD_MAX: u32 = 30_000;
+/// Air time samples kept.
+const AIR_SAMPLES: usize = 8;
+/// Two I frames further apart (ms) did not come in one burst.
+const AIR_GAP_MAX: u64 = 10_000;
+/// Slower than this (µs per byte, about 270 bit/s) is no burst either.
+const AIR_US_MAX: u32 = 30_000;
+/// Bytes on the air besides the frame: FCS, flag, bit stuffing.
+const HDLC_EXTRA: usize = 4;
+/// T2 at most from the air time.
+const T2_AUTO_MAX: u32 = 5000;
+/// T2 of a channel of unknown speed until it has been measured: a frame of 256 bytes at
+/// 1200 bit/s.
+const T2_LEARN_START: u32 = 2200;
 /// Received I frames a link keeps for a host that takes nothing; further ones are not taken
 /// (and answered with RNR).
 const RCVD_MAX: usize = 64;
@@ -281,6 +294,19 @@ struct Link {
     took: [u64; 8],
     /// Frames the host still takes.
     host_room: i64,
+    /// The last I frame received, for the air time.
+    last_i: Option<LastI>,
+    /// Length of the last two I frames received.
+    rx_bytes: usize,
+    prev_bytes: usize,
+}
+
+/// An I frame received: when (ms), its N(S), and the frames sent until then.
+#[derive(Clone, Copy)]
+struct LastI {
+    at: u64,
+    ns: u8,
+    sent: u64,
 }
 
 impl Link {
@@ -318,6 +344,9 @@ impl Link {
             coll: Default::default(),
             took: [0; 8],
             host_room: 16,
+            last_i: None,
+            rx_bytes: 0,
+            prev_bytes: 0,
         }
     }
 
@@ -355,6 +384,15 @@ struct Core {
     in_rx: bool,
     /// Links in the table when the frame came in.
     active_links: usize,
+    /// Length of the frame being processed (without FCS).
+    rx_len: usize,
+    /// ms passed (sum of `advance`).
+    now: u64,
+    /// Frames put into the outbox so far.
+    sent: u64,
+    /// Air time of the channel: the last samples in µs per byte, from I frames of a burst.
+    air: [u32; AIR_SAMPLES],
+    air_n: usize,
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
@@ -381,6 +419,11 @@ struct Core {
 /// * In information transfer a link fails after N2 tries only when the other station has not
 ///   answered for `@L` (default 90 s, as FlexNet); past N2, T1 grows by 1/8 per poll up to
 ///   30 s. `@L 0` fails after N2 tries as TheFirmware.
+/// * On a radio channel ([`AirTime`](crate::AirTime)) T2 is at least the air time of the next
+///   frame of a burst (as long as the longer of the last two, 1.25 x + 50 ms, at most 5 s),
+///   so that the acknowledgement does not follow every frame (FlexNet: one frame time at the
+///   channel's baud rate). An unknown speed is measured from I frames of a burst with nothing
+///   sent in between; until then T2 is 2.2 s.
 /// * DAMA is not supported; the monitor only shows the marker.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
@@ -452,6 +495,7 @@ impl Core {
         g.nr = g.ctl >> 5;
         g.ns = (g.ctl >> 1) & 0x07;
         self.outbox.push(g.encode());
+        self.sent += 1;
         if self.monitoring {
             self.event_monitor(g, true);
         }
@@ -503,7 +547,52 @@ impl Core {
 
     fn set_t2(&self, l: &mut Link, rs_type: u8) {
         l.rs_type = rs_type;
-        l.t2 = self.params.t2;
+        l.t2 = self.params.t2.max(self.auto_t2(l));
+    }
+
+    /// T2 from the air time of the channel: long enough for the next frame of the burst (as
+    /// long as the longer of the last two received), so that the acknowledgement does not come
+    /// after every frame; 0 before enough has been measured.
+    fn auto_t2(&self, l: &Link) -> u32 {
+        let us_per_byte = match self.params.air {
+            AirTime::Off => return 0,
+            AirTime::Rate(bps) => 8_000_000 / bps.max(1) as u64,
+            AirTime::Learn => {
+                let n = self.air_n.min(AIR_SAMPLES);
+                if n < 3 {
+                    return T2_LEARN_START;
+                }
+                // the lower quarter: frames held back by the device or a pause of the other
+                // station only make a sample longer
+                let mut s = self.air;
+                let s = &mut s[..n];
+                s.sort_unstable();
+                s[n / 4] as u64
+            }
+        };
+        let bytes = (l.rx_bytes.max(l.prev_bytes) + HDLC_EXTRA) as u64;
+        let ms = us_per_byte * bytes * 5 / 4 / 1000 + 50;
+        ms.min(T2_AUTO_MAX as u64) as u32
+    }
+
+    /// Notes an I frame of the link for the air time: two frames in sequence with nothing sent
+    /// in between came back to back in one burst, the second one took the time between them.
+    fn measure_air(&mut self, l: &mut Link) {
+        let bytes = self.rx_len;
+        if let Some(p) = l.last_i
+            && self.rx.ns == (p.ns + 1) & 0x07
+            && self.sent == p.sent
+        {
+            let gap = self.now - p.at;
+            let us = gap * 1000 / (bytes + HDLC_EXTRA) as u64;
+            if gap <= AIR_GAP_MAX && us <= AIR_US_MAX as u64 {
+                self.air[self.air_n % AIR_SAMPLES] = us as u32;
+                self.air_n += 1;
+            }
+        }
+        l.last_i = Some(LastI { at: self.now, ns: self.rx.ns, sent: self.sent });
+        l.prev_bytes = l.rx_bytes;
+        l.rx_bytes = bytes;
     }
 
     fn clr_t2(&self, l: &mut Link) {
@@ -797,6 +886,7 @@ impl Core {
             let mut s = raw.to_vec();
             s[20 + 7 * idx] |= 0x80;
             self.outbox.push(s);
+            self.sent += 1;
             if self.monitoring {
                 let mut g = f.clone();
                 g.via[idx].repeated = true;
@@ -834,6 +924,9 @@ impl Core {
             FrameKind::I => {
                 if !self.srxd_nr(l) {
                     return;
+                }
+                if st >= State::InfoTransfer {
+                    self.measure_air(l);
                 }
                 // The host takes nothing and the other station ignores our RNR: nothing more
                 // is kept. V(R) stays, so the frame is not acknowledged and comes again after
@@ -1070,6 +1163,11 @@ impl Engine {
                 rx: Frame::default(),
                 in_rx: false,
                 active_links: 0,
+                rx_len: 0,
+                now: 0,
+                sent: 0,
+                air: [0; AIR_SAMPLES],
+                air_n: 0,
             },
             last_tick: None,
         }
@@ -1406,6 +1504,7 @@ impl Engine {
         let active = self.links.len();
         let c = &mut self.core;
         c.rx = f;
+        c.rx_len = raw.len();
         c.in_rx = true;
         c.active_links = active;
         let (dest, src) = (c.rx.dest.clone(), c.rx.src.clone());
@@ -1441,6 +1540,7 @@ impl Engine {
             return;
         }
         let c = &mut self.core;
+        c.now += dt as u64;
         for l in self.links.iter_mut() {
             if l.pending || l.state == State::Disconnected {
                 continue;

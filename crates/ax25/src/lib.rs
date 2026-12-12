@@ -14,4 +14,4 @@ pub use frame::{
     Callsign, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_TEXT, normalize_legacy_ssid,
     parse_path, via_to_string,
 };
-pub use params::{DEFAULT_PARAMS_TEXT, Params};
+pub use params::{AirTime, DEFAULT_PARAMS_TEXT, Params};

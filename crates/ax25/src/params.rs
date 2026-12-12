@@ -7,6 +7,19 @@ use crate::frame::{MAX_INFO, parse_int};
 pub const DEFAULT_PARAMS_TEXT: &str =
     "O 7\nF 300\nN 10\n@T2 10\n@T3 18000\n@I 60\nR 0\nY 10\n@U 0\n@L 9000";
 
+/// How T2 follows the air time of the channel (not part of the stored text; the device sets
+/// it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AirTime {
+    /// No radio channel (AXUDP): T2 as set.
+    #[default]
+    Off,
+    /// A radio channel of this many bit/s.
+    Rate(u32),
+    /// A radio channel of unknown speed: measured from the I frames of a burst.
+    Learn,
+}
+
 /// Parameters of an [`Engine`](crate::Engine); times in ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Params {
@@ -19,8 +32,10 @@ pub struct Params {
     /// @L: in information transfer a link fails only after N2 tries and when the other station
     /// has not answered for this long (from the first unanswered poll); 0 = after N2 tries.
     pub min_outage: u32,
-    /// @T2: delay of the acknowledgement.
+    /// @T2: delay of the acknowledgement; with [`AirTime`] at least this.
     pub t2: u32,
+    /// T2 from the air time of the channel.
+    pub air: AirTime,
     /// @T3: link check, 0 = off.
     pub t3: u32,
     /// @I: poll with an I frame shorter than this (bytes).
@@ -42,6 +57,7 @@ impl Default for Params {
             n2: 10,
             min_outage: 90_000,
             t2: 1500,
+            air: AirTime::Off,
             t3: 180_000,
             ipoll: 60,
             digipeat: false,
