@@ -78,7 +78,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **PR430** of SYMEK over a serial port: the 70 cm transceiver with its 6PACK modem, as the
   FlexNet driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK,
   1200 baud AFSK) and transmit power from the device settings and shows the transceiver's
-  frequency and mode in the status.
+  frequency and mode in the status; the device status calibrates it (context menu).
 
 **User interface**
 

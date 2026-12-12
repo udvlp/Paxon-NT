@@ -433,8 +433,8 @@ fn device_status_shows_kind_and_parameters() {
     assert_eq!(rows[0].cells[..2], ["KISS".to_string(), "COM99, 9600".to_string()]);
 }
 
-/// The context menu of the device status calibrates a 6PACK TNC: its items are there only
-/// while a 6PACK device is selected.
+/// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are
+/// there only while such a device is selected.
 #[test]
 fn device_status_calibrates_a_sixpack_tnc() {
     let fonts = crate::resources::fonts();
@@ -443,6 +443,10 @@ fn device_status_calibrates_a_sixpack_tnc() {
     config.devices = vec![
         config::Device::new(config::DeviceKind::Kiss(tnc("COM98"))),
         config::Device::new(config::DeviceKind::Sixpack(tnc("COM99"))),
+        config::Device::new(config::DeviceKind::Pr430(config::Pr430Settings {
+            port: "COM97".into(),
+            ..Default::default()
+        })),
     ];
     let mut r = Rig::with(&fonts, config, None);
     r.menu(main_win::DEVICE_STATUS_ITEM);
@@ -459,6 +463,7 @@ fn device_status_calibrates_a_sixpack_tnc() {
     };
     assert!(select(&mut r, 1));
     assert!(!select(&mut r, 0));
+    assert!(select(&mut r, 2));
     assert!(select(&mut r, 1));
     assert_eq!(r.click(ds, dev_status::CALIBRATE), Flow::Continue);
     assert_eq!(r.click(ds, dev_status::CALIBRATE_STOP), Flow::Continue);

@@ -81,7 +81,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **PR430** von SYMEK über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem
   6PACK-Modem, so angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz,
   Ablage, Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den
-  Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status.
+  Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; der
+  Gerätestatus kalibriert ihn (Kontextmenü).
 
 **Benutzeroberfläche**
 
