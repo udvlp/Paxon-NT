@@ -607,6 +607,8 @@ pub enum DeviceKind {
     /// first one found), `baudrate` the mode ([`AATIS_MODES`]); RTS/CTS, TX tail, KISS port
     /// and sending the parameters unused
     Aatis(TncSettings),
+    /// The software TNC Direwolf, KISS over TCP; Paxon runs AX.25
+    Direwolf(DirewolfSettings),
 }
 
 /// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
@@ -632,6 +634,16 @@ impl DeviceKind {
                 t.tx_delay = t.tx_delay.min(255);
                 t.persistence = t.persistence.min(255);
                 t.slot_time = t.slot_time.min(255);
+            }
+            DeviceKind::Direwolf(d) => {
+                if !(1..=65535).contains(&d.port) {
+                    d.port = DIREWOLF_DEFAULT_PORT;
+                }
+                d.tx_delay = d.tx_delay.min(255);
+                d.persistence = d.persistence.min(255);
+                d.slot_time = d.slot_time.min(255);
+                d.tx_tail = d.tx_tail.min(255);
+                d.kiss_port = d.kiss_port.min(15);
             }
             DeviceKind::Axudp(a) => {
                 for p in [&mut a.remote_port, &mut a.local_port] {
@@ -695,6 +707,53 @@ impl Default for TncSettings {
             full_duplex: false,
             kiss_port: 0,
             send_params: true,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// The TCP port on which Direwolf offers KISS unless its configuration says otherwise.
+pub const DIREWOLF_DEFAULT_PORT: u32 = 8001;
+
+/// The software TNC Direwolf, reached over TCP with KISS (or another program that offers KISS
+/// over TCP). Unless `send_params` is set, Direwolf keeps the timing of its configuration file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirewolfSettings {
+    /// Computer Direwolf runs on, name or address, default "localhost"
+    pub host: String,
+    /// Its KISS TCP port, 1..65535, default 8001
+    pub port: u32,
+    /// Radio channel of Direwolf (KISS port), 0..15, default 0
+    pub kiss_port: u32,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..255, default 30
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Hold of the transmitter after the data, 10 ms, 0..255, default 10
+    pub tx_tail: u32,
+    /// Send without waiting for a free channel, default false
+    pub full_duplex: bool,
+    /// Send TX delay and the others to Direwolf, default false (its configuration rules)
+    pub send_params: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for DirewolfSettings {
+    fn default() -> Self {
+        DirewolfSettings {
+            host: "localhost".into(),
+            port: DIREWOLF_DEFAULT_PORT,
+            kiss_port: 0,
+            tx_delay: 30,
+            persistence: 63,
+            slot_time: 10,
+            tx_tail: 10,
+            full_duplex: false,
+            send_params: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }

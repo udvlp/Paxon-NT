@@ -5,6 +5,7 @@
 use std::time::Instant;
 
 use crate::tnc::{Output, Protocol, TncParams};
+use crate::{Detail, DeviceStatus};
 
 pub const FEND: u8 = 0xC0;
 pub const FESC: u8 = 0xDB;
@@ -25,6 +26,10 @@ pub const CMD_RETURN: u8 = 0xFF;
 /// A received frame longer than this is discarded (AX.25 with 256 bytes of data and eight
 /// digipeaters is 330 bytes).
 pub const MAX_FRAME: usize = 400;
+
+/// SetHardware query for the name and version of the TNC. Direwolf (1.7 and later) answers
+/// with a SetHardware frame "DIREWOLF 1.7"; other TNCs ignore it.
+pub const TNC_QUERY: &[u8] = b"TNC:";
 
 /// One KISS frame for `port` (0..15). The type byte is escaped as well: port 12 gives FEND.
 pub fn encode(port: u8, command: u8, data: &[u8]) -> Vec<u8> {
@@ -71,10 +76,20 @@ impl Decoder {
     /// Feeds bytes; the data frames of our port (without the type byte) go to `frames`.
     /// Parameters and the like are not for the host.
     pub fn input(&mut self, data: &[u8], mut frames: impl FnMut(Vec<u8>)) {
+        self.input_all(data, |command, f| {
+            if command == CMD_DATA {
+                frames(f);
+            }
+        });
+    }
+
+    /// Feeds bytes; every frame of our port goes to `frames` with its command (the low nibble
+    /// of the type byte) and without the type byte.
+    pub fn input_all(&mut self, data: &[u8], mut frames: impl FnMut(u8, Vec<u8>)) {
         for &b in data {
             if b == FEND {
-                if !self.overflow && self.frame.len() > 1 && self.frame[0] == self.port << 4 {
-                    frames(self.frame[1..].to_vec());
+                if !self.overflow && self.frame.len() > 1 && self.frame[0] >> 4 == self.port {
+                    frames(self.frame[0] & 0x0F, self.frame[1..].to_vec());
                 }
                 self.frame.clear();
                 self.escape = false;
@@ -101,16 +116,32 @@ impl Decoder {
     }
 }
 
+/// The name and version of the TNC in an answer to [`TNC_QUERY`] ("DIREWOLF 1.7", also with
+/// "TNC:" in front); None for an empty answer.
+pub fn tnc_answer(data: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(data);
+    let text = text.strip_prefix("TNC:").unwrap_or(&text).trim();
+    let name: String = text.chars().filter(|c| !c.is_control()).take(40).collect();
+    (!name.is_empty()).then_some(name)
+}
+
 /// KISS for the TNC device thread.
 #[derive(Debug, Clone)]
 pub struct Kiss {
     params: TncParams,
     decoder: Decoder,
+    /// Over TCP to Direwolf: asks for its version and shows it in the status.
+    direwolf: bool,
 }
 
 impl Kiss {
     pub fn new(params: &TncParams) -> Self {
-        Kiss { params: params.clone(), decoder: Decoder::new(params.kiss_port) }
+        Kiss { params: params.clone(), decoder: Decoder::new(params.kiss_port), direwolf: false }
+    }
+
+    /// KISS to Direwolf over TCP; `params.port` is the address "host:port".
+    pub fn direwolf(params: &TncParams) -> Self {
+        Kiss { direwolf: true, ..Kiss::new(params) }
     }
 }
 
@@ -120,10 +151,25 @@ impl Protocol for Kiss {
         if self.params.send_params {
             out.write.extend(init_sequence(&self.params));
         }
+        if self.direwolf {
+            out.write.extend(encode(self.params.kiss_port, CMD_SETHARDWARE, TNC_QUERY));
+        }
     }
 
     fn input(&mut self, data: &[u8], _now: Instant, out: &mut Output) {
-        self.decoder.input(data, |f| out.received(f));
+        let direwolf = self.direwolf;
+        let address = &self.params.port;
+        self.decoder.input_all(data, |command, f| match command {
+            CMD_DATA => out.received(f),
+            CMD_SETHARDWARE if direwolf => {
+                if let Some(name) = tnc_answer(&f) {
+                    out.debug(format!("TNC: {name}"));
+                    let text = format!("{name}, {address}");
+                    out.status = Some((DeviceStatus::Ready, Detail::Text(text)));
+                }
+            }
+            _ => {}
+        });
     }
 
     fn send(&mut self, frames: &[Vec<u8>], _now: Instant, out: &mut Output) {
@@ -218,6 +264,51 @@ mod tests {
         let mut wire = encode(0, CMD_DATA, &long);
         wire.extend(encode(0, CMD_DATA, &ok));
         assert_eq!(decode_all(0, &wire), vec![ok]);
+    }
+
+    #[test]
+    fn decoder_passes_commands_of_its_port() {
+        let mut wire = encode(0, CMD_SETHARDWARE, b"DIREWOLF 1.7");
+        wire.extend(encode(1, CMD_SETHARDWARE, b"other port"));
+        wire.extend(encode(0, CMD_DATA, b"data"));
+        let mut got = Vec::new();
+        Decoder::new(0).input_all(&wire, |c, f| got.push((c, f)));
+        assert_eq!(
+            got,
+            [(CMD_SETHARDWARE, b"DIREWOLF 1.7".to_vec()), (CMD_DATA, b"data".to_vec())]
+        );
+    }
+
+    /// Direwolf is asked for its version after the parameters; its answer goes into the
+    /// status, a KISS TNC that is no Direwolf neither gets the question nor shows an answer.
+    #[test]
+    fn direwolf_shows_its_version() {
+        let now = Instant::now();
+        let p = TncParams { port: "localhost:8001".into(), kiss_port: 1, ..TncParams::default() };
+        let mut k = Kiss::direwolf(&p);
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        let mut expect = init_sequence(&p);
+        expect.extend([0xC0, 0x16, b'T', b'N', b'C', b':', 0xC0]);
+        assert_eq!(out.write, expect);
+        k.input(&encode(1, CMD_SETHARDWARE, b"DIREWOLF 1.7"), now, &mut out);
+        let text = Detail::Text("DIREWOLF 1.7, localhost:8001".into());
+        assert_eq!(out.status, Some((DeviceStatus::Ready, text)));
+
+        let mut k = Kiss::new(&p);
+        let mut out = Output::default();
+        k.start(now, &mut out);
+        assert_eq!(out.write, init_sequence(&p));
+        k.input(&encode(1, CMD_SETHARDWARE, b"DIREWOLF 1.7"), now, &mut out);
+        assert_eq!(out.status, None);
+    }
+
+    #[test]
+    fn tnc_answers() {
+        assert_eq!(tnc_answer(b"DIREWOLF 1.8").as_deref(), Some("DIREWOLF 1.8"));
+        assert_eq!(tnc_answer(b"TNC:DIREWOLF 1.7\r").as_deref(), Some("DIREWOLF 1.7"));
+        assert_eq!(tnc_answer(b"TNC:"), None);
+        assert_eq!(tnc_answer(b""), None);
     }
 
     #[test]

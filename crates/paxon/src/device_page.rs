@@ -7,7 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use config::{AxudpSettings, Device, DeviceKind, HostmodeSerialSettings, TncSettings};
+use config::{
+    AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings, TncSettings,
+};
 use paxcore::DeviceStatus;
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
@@ -51,6 +53,7 @@ pub enum DeviceClass {
     Sixpack,
     Aatis,
     Axudp,
+    Direwolf,
     Hostmode,
     Kiss,
     Flexnet,
@@ -58,10 +61,11 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds as the add dialog lists them, sorted by name.
-    pub const ALL: [DeviceClass; 6] = [
+    pub const ALL: [DeviceClass; 7] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Axudp,
+        DeviceClass::Direwolf,
         DeviceClass::Hostmode,
         DeviceClass::Kiss,
         DeviceClass::Flexnet,
@@ -73,6 +77,7 @@ impl DeviceClass {
             DeviceKind::Kiss(_) => DeviceClass::Kiss,
             DeviceKind::Sixpack(_) => DeviceClass::Sixpack,
             DeviceKind::Aatis(_) => DeviceClass::Aatis,
+            DeviceKind::Direwolf(_) => DeviceClass::Direwolf,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
@@ -85,6 +90,7 @@ impl DeviceClass {
             DeviceClass::Sixpack => "6PACK",
             DeviceClass::Aatis => "AATiS",
             DeviceClass::Axudp => "AXUDP",
+            DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Kiss => "KISS",
             DeviceClass::Flexnet => "PC/FlexNet",
@@ -97,6 +103,7 @@ impl DeviceClass {
             DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
             DeviceClass::Aatis => DeviceKind::Aatis(TncSettings::default()),
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
+            DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet,
@@ -106,7 +113,10 @@ impl DeviceClass {
     /// The form of the settings dialog of the kind.
     pub fn form(self) -> &'static str {
         match self {
-            DeviceClass::Kiss | DeviceClass::Sixpack | DeviceClass::Aatis => tnc::FORM,
+            DeviceClass::Kiss
+            | DeviceClass::Sixpack
+            | DeviceClass::Aatis
+            | DeviceClass::Direwolf => tnc::FORM,
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
@@ -214,6 +224,12 @@ fn aatis_text(t: &TncSettings) -> String {
     devices::aatis::ready_text(&p)
 }
 
+/// The parameters of Direwolf: its address "host:port".
+fn direwolf_text(d: &DirewolfSettings) -> String {
+    let address = devices::tnc::tcp_address(&d.host, d.port.clamp(1, 65535) as u16);
+    if address.is_empty() { "-".into() } else { address }
+}
+
 fn hostmode_text(h: &HostmodeSerialSettings) -> String {
     format!("{}, {}", h.port, h.baudrate)
 }
@@ -303,6 +319,7 @@ impl DevicePage {
         match &e.device.kind {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => tnc_text(t),
             DeviceKind::Aatis(t) => aatis_text(t),
+            DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Axudp(_) | DeviceKind::Flexnet => String::new(),
         }
@@ -665,6 +682,7 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
     match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
+        DeviceKind::Direwolf(d) => d,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Flexnet => &FlexnetDialog,
     }
@@ -676,6 +694,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
+        DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Flexnet => None,
     }
@@ -704,15 +723,20 @@ impl DeviceDialog for AxudpSettings {
     }
 }
 
+/// The TNC dialog named after the kind of device, with its status.
+fn show_tnc_heading(form: &mut Control, shown: &Shown) {
+    let name = shown.class.name();
+    let caption = form.caption().replacen("TNC", name, 1);
+    form.set_caption(&caption);
+    set_caption(form, tnc::DEVICE_PAGE, name);
+    set_caption(form, tnc::STATUS, &shown.status);
+}
+
 impl DeviceDialog for TncSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
-        let name = shown.class.name();
         let kiss = shown.class == DeviceClass::Kiss;
         let aatis = shown.class == DeviceClass::Aatis;
-        let caption = form.caption().replacen("TNC", name, 1);
-        form.set_caption(&caption);
-        set_caption(form, tnc::DEVICE_PAGE, name);
-        set_caption(form, tnc::STATUS, &shown.status);
+        show_tnc_heading(form, shown);
         if aatis {
             // the modems on the USB, and the modes instead of baud rates
             use i18n::form::tnc_device as t;
@@ -769,6 +793,45 @@ impl DeviceDialog for TncSettings {
             ) as u32;
         }
         self.rts_cts = checked(dialog, tnc::RTS_CTS).unwrap_or(self.rts_cts);
+        let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
+        self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
+        self.persistence = byte(tnc::PERSIST, self.persistence);
+        self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
+        self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
+        self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
+        self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
+        self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+/// Direwolf in the TNC dialog: its computer and TCP port in place of the serial port and the
+/// baud rate, the KISS port is its radio channel; no handshake.
+impl DeviceDialog for DirewolfSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        use i18n::form::tnc_device as t;
+        show_tnc_heading(form, shown);
+        set_caption(form, tnc::PORT_LABEL, i18n::tr!(t::HOST_LABEL));
+        set_caption(form, tnc::BAUD_RATE_LABEL, i18n::tr!(t::TCP_PORT_LABEL));
+        set_items(form, tnc::PORT, &["localhost"], None);
+        set_items(form, tnc::BAUD_RATE, &[config::DIREWOLF_DEFAULT_PORT.to_string()], None);
+        set_text(form, tnc::PORT, &self.host);
+        set_text(form, tnc::BAUD_RATE, &self.port.to_string());
+        set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
+        set_text(form, tnc::PERSIST, &self.persistence.to_string());
+        set_text(form, tnc::SLOT_TIME, &self.slot_time.to_string());
+        set_text(form, tnc::TX_TAIL, &self.tx_tail.to_string());
+        set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
+        set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
+        set_checked(form, tnc::SEND_PARAMS, self.send_params);
+        set_visible(form, tnc::RTS_CTS, false);
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+        self.host = combo_text(dialog, tnc::PORT).trim().to_string();
+        let port = combo_text(dialog, tnc::BAUD_RATE);
+        self.port = devices::tnc::parse_clamped(&port, self.port as i64, 1, 65535) as u32;
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
         self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
         self.persistence = byte(tnc::PERSIST, self.persistence);
@@ -842,6 +905,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
+        DeviceKind::Direwolf(d) => Some(&d.parameters),
         _ => None,
     }
 }
@@ -938,7 +1002,8 @@ mod device_class_tests {
     #[test]
     fn every_class_has_its_name_device_and_form() {
         let names: Vec<&str> = DeviceClass::ALL.iter().map(|c| c.name()).collect();
-        assert_eq!(names, ["6PACK", "AATiS", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
+        let all = ["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS", "PC/FlexNet"];
+        assert_eq!(names, all);
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());
         for c in DeviceClass::ALL {
@@ -946,9 +1011,10 @@ mod device_class_tests {
             assert_eq!(DeviceClass::of(&c.new_device()), c);
             assert!(crate::forms::by_name(c.form()).is_some(), "{c:?}: no form {}", c.form());
         }
-        // KISS, 6PACK and AATiS share a dialog, the others have their own
+        // KISS, 6PACK, AATiS and Direwolf share a dialog, the others have their own
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Sixpack.form());
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Aatis.form());
+        assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
         assert_eq!(forms.len(), 4);
@@ -976,5 +1042,47 @@ mod device_class_tests {
         t.read(&form, DeviceClass::Aatis);
         assert_eq!(t.baudrate, 9612);
         assert_eq!(aatis_text(&t), "AATiS, 9600/1200");
+    }
+
+    /// The Direwolf dialog asks for the computer and the TCP port, keeps what is typed and
+    /// limits the port; the device runs on the address of both.
+    #[test]
+    fn the_direwolf_dialog_shows_and_keeps_the_address() {
+        let build = crate::forms::by_name(tnc::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut d = DirewolfSettings::default();
+        let shown =
+            Shown { class: DeviceClass::Direwolf, status: String::new(), state: None, view: None };
+        d.show(&mut form, &shown);
+        assert!(form.caption().starts_with("Direwolf"));
+        assert_eq!(combo_text(&form, tnc::PORT), "localhost");
+        assert_eq!(combo_text(&form, tnc::BAUD_RATE), "8001");
+        let label = i18n::tr!(i18n::form::tnc_device::TCP_PORT_LABEL).to_string();
+        assert_eq!(crate::controls::caption(&form, tnc::BAUD_RATE_LABEL), Some(label));
+        assert!(!form.find(tnc::RTS_CTS).expect("RTS/CTS").visible);
+        assert!(form.find(tnc::KISS_PORT).expect("KISS port").visible);
+        assert!(!checked(&form, tnc::SEND_PARAMS).expect("send parameters"));
+        assert_eq!(direwolf_text(&d), "localhost:8001");
+
+        set_text(&mut form, tnc::PORT, " pi.local ");
+        set_text(&mut form, tnc::BAUD_RATE, "70000");
+        set_text(&mut form, tnc::KISS_PORT, "1");
+        d.read(&form, DeviceClass::Direwolf);
+        assert_eq!((d.host.as_str(), d.port, d.kiss_port), ("pi.local", 65535, 1));
+        let kind = DeviceKind::Direwolf(d.clone());
+        let Some(crate::ports::DeviceSpec::Tnc(k, p)) = crate::setup::device_spec(&kind) else {
+            panic!("no TNC");
+        };
+        assert_eq!(
+            (k, p.port.as_str(), p.kiss_port),
+            (devices::tnc::TncKind::Direwolf, "pi.local:65535", 1)
+        );
+        // another channel opens the connection again, other layer 2 parameters do not
+        let mut e = d.clone();
+        e.parameters = "O 2".into();
+        assert!(!needs_restart(&kind, &DeviceKind::Direwolf(e)));
+        let mut e = d.clone();
+        e.kiss_port = 2;
+        assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
     }
 }

@@ -1,7 +1,7 @@
 //! TNCs that only key the transmitter and do HDLC: KISS and 6PACK on a serial port, the AATiS
-//! modems on the USB. Paxon runs layer 2 itself; this module adds the serial port, the settings
-//! and the device thread that drives a [`Protocol`] ([`crate::kiss::Kiss`],
-//! [`crate::sixpack::Sixpack`], [`crate::aatis::Aatis`]).
+//! modems on the USB, Direwolf (KISS over TCP). Paxon runs layer 2 itself; this module adds the
+//! serial port, the TCP connection, the settings and the device thread that drives a
+//! [`Protocol`] ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`], [`crate::aatis::Aatis`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
@@ -39,6 +39,10 @@ pub enum TncKind {
     /// AS296 or AS607 of AATiS on the USB: `port` names the modem ([`crate::aatis::list_modems`],
     /// empty for the first one found), `baudrate` the mode ([`crate::aatis::MODES`]).
     Aatis,
+    /// The software TNC Direwolf, KISS over TCP: `port` is its address "host:port"
+    /// ([`tcp_address`]), `kiss_port` its radio channel; the baud rate and RTS/CTS are unused.
+    /// Any other program that offers KISS over TCP works as well.
+    Direwolf,
 }
 
 impl TncKind {
@@ -47,12 +51,13 @@ impl TncKind {
             TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
             TncKind::Aatis => "AATiS",
+            TncKind::Direwolf => "Direwolf",
         }
     }
 
     /// TXTAIL, KISS port and "send parameters" apply (shown in the dialog, stored).
     pub fn kiss_options(self) -> bool {
-        self == TncKind::Kiss
+        matches!(self, TncKind::Kiss | TncKind::Direwolf)
     }
 }
 
@@ -113,12 +118,23 @@ impl TncParams {
             TncKind::Kiss => format!("KISS:{}:{}", self.port, self.kiss_port),
             TncKind::Sixpack => format!("6PACK:{}", self.port),
             TncKind::Aatis => format!("AATIS:{}", self.port),
+            TncKind::Direwolf => format!("DIREWOLF:{}:{}", self.port, self.kiss_port),
         }
     }
 
     /// Status text when ready.
     pub fn ready_text(&self) -> String {
         format!("{}, {}", self.port, self.baudrate)
+    }
+
+    /// Status text when ready, as the device of `kind` has it: the port and the baud rate, the
+    /// modem and its mode (AATiS), the address (Direwolf).
+    pub fn ready_text_for(&self, kind: TncKind) -> String {
+        match kind {
+            TncKind::Aatis => crate::aatis::ready_text(self),
+            TncKind::Direwolf => self.port.clone(),
+            TncKind::Kiss | TncKind::Sixpack => self.ready_text(),
+        }
     }
 
     /// The device list's parameter column.
@@ -386,6 +402,53 @@ fn rts_toggle(p: &serialport::COMPort) -> serialport::Result<()> {
     Ok(())
 }
 
+/// The TCP port on which Direwolf offers KISS unless its configuration says otherwise
+/// (`KISSPORT`).
+pub const DIREWOLF_PORT: u16 = 8001;
+
+/// How long a TCP connection to a TNC program may take to come up, for each address of its
+/// name.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The address "host:port" of a TNC program; an IPv6 address in brackets, empty without a
+/// host.
+pub fn tcp_address(host: &str, port: u16) -> String {
+    let host = host.trim();
+    if host.is_empty() {
+        String::new()
+    } else if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+/// Connects to a TNC program over TCP (Direwolf's KISS port), trying each address the name
+/// resolves to. A read without bytes returns after `read_timeout`; a write that the program
+/// does not take times out after [`READ_TIMEOUT`] (and [`write_all`] tries again).
+pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError> {
+    use std::net::{TcpStream, ToSocketAddrs};
+
+    if address.is_empty() {
+        return Err(OpenError::NoPort);
+    }
+    let fail = |source| OpenError::Connect { address: address.to_string(), source };
+    let mut last = io::Error::new(ErrorKind::NotFound, "no address");
+    for a in address.to_socket_addrs().map_err(fail)? {
+        match TcpStream::connect_timeout(&a, CONNECT_TIMEOUT) {
+            Ok(stream) => {
+                stream.set_nodelay(true).map_err(fail)?;
+                stream.set_read_timeout(Some(read_timeout)).map_err(fail)?;
+                stream.set_write_timeout(Some(READ_TIMEOUT)).map_err(fail)?;
+                let writer = stream.try_clone().map_err(fail)?;
+                return Ok(Link { reader: Box::new(stream), writer: Box::new(writer) });
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(fail(last))
+}
+
 /// Once the device is closing, a TNC that holds the handshake gets this long (from the
 /// close on) to take what was handed over before.
 const CLOSE_GRACE: Duration = Duration::from_secs(1);
@@ -646,6 +709,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
         TncKind::Kiss => Box::new(Kiss::new(params)),
         TncKind::Sixpack => Box::new(Sixpack::new(params)),
         TncKind::Aatis => Box::new(Aatis::new(params)),
+        TncKind::Direwolf => Box::new(Kiss::direwolf(params)),
     }
 }
 
@@ -676,11 +740,18 @@ impl TncDevice {
     /// is opened again every [`REOPEN_INTERVAL`] (status `Error` with [`Detail::Reopening`]
     /// meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
     /// reports `Opened` and `Ready` again. An AATiS modem is looked for on the USB
-    /// ([`crate::aatis::open`]) and opened again after it was unplugged as well.
+    /// ([`crate::aatis::open`]) and opened again after it was unplugged as well. Direwolf is
+    /// connected to over TCP ([`open_tcp`]); while it does not run, also when the device
+    /// starts, the device tries again every [`REOPEN_INTERVAL`].
     pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
         if kind == TncKind::Aatis {
             let p = params.clone();
             let open = move || crate::aatis::open(&p);
+            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+        }
+        if kind == TncKind::Direwolf {
+            let address = params.port.clone();
+            let open = move || open_tcp(&address, READ_TIMEOUT);
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
         }
         let open = {
@@ -705,9 +776,10 @@ impl TncDevice {
         reopen: Duration,
         open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
     ) -> Self {
-        let (ready_text, init_text) = match kind {
-            TncKind::Aatis => (crate::aatis::ready_text(&params), params.radio_name(kind)),
-            _ => (params.ready_text(), params.port.clone()),
+        let ready_text = params.ready_text_for(kind);
+        let init_text = match kind {
+            TncKind::Aatis => params.radio_name(kind),
+            _ => params.port.clone(),
         };
         let names = Names {
             radio_name: params.radio_name(kind),
@@ -755,45 +827,43 @@ impl TncDevice {
                 }
             };
             init();
-            let mut link = match open() {
-                Ok(link) => link,
-                Err(e) => {
-                    events.status(DeviceStatus::Error, Detail::from(&e));
-                    events.send(DeviceEvent::Closed);
-                    return;
+            let first = open();
+            // the port has gone (or a TNC program does not run yet): it is opened again until
+            // it is back or the device is closed
+            let mut open_again = |mut cause: Detail, pause: Duration| loop {
+                events.status(DeviceStatus::Error, Detail::Reopening(Box::new(cause)));
+                if !wait_to_reopen(&rx, &flags, pause) {
+                    return None;
+                }
+                init();
+                match open() {
+                    Ok(link) => return Some(link),
+                    Err(e) => {
+                        events
+                            .send(DeviceEvent::Debug(format!("Schnittstelle nicht geöffnet: {e}")));
+                        cause = Detail::from(&e);
+                    }
                 }
             };
-            loop {
-                let failure =
-                    run(&names, protocols(), link, &events, &rx, reader_tx.clone(), &flags);
-                let Some(e) = failure else { break };
-                let pause = match reopen {
-                    Some(pause) if is_gone(&e) => pause,
+            let mut link = match first {
+                Ok(link) => Some(link),
+                Err(e) => match reopen {
+                    Some(pause) if e.retry() => open_again(Detail::from(&e), pause),
                     _ => {
                         events.status(DeviceStatus::Error, Detail::from(&e));
-                        break;
+                        None
                     }
-                };
-                // the port has gone: open it again until it is back or the device is closed
-                let mut cause = Detail::from(&e);
-                let next = loop {
-                    events.status(DeviceStatus::Error, Detail::Reopening(Box::new(cause)));
-                    if !wait_to_reopen(&rx, &flags, pause) {
-                        break None;
+                },
+            };
+            while let Some(l) = link.take() {
+                let failure = run(&names, protocols(), l, &events, &rx, reader_tx.clone(), &flags);
+                let Some(e) = failure else { break };
+                match reopen {
+                    Some(pause) if is_gone(&e) => link = open_again(Detail::from(&e), pause),
+                    _ => {
+                        events.status(DeviceStatus::Error, Detail::from(&e));
                     }
-                    init();
-                    match open() {
-                        Ok(link) => break Some(link),
-                        Err(e) => {
-                            events.send(DeviceEvent::Debug(format!(
-                                "Schnittstelle nicht geöffnet: {e}"
-                            )));
-                            cause = Detail::from(&e);
-                        }
-                    }
-                };
-                let Some(next) = next else { break };
-                link = next;
+                }
             }
             events.send(DeviceEvent::Closed);
         }))
@@ -1036,7 +1106,13 @@ mod tests {
         assert_eq!(p.radio_id(TncKind::Kiss), "KISS:COM3:2");
         assert_eq!(p.radio_id(TncKind::Sixpack), "6PACK:COM3");
         assert_eq!(p.ready_text(), "COM3, 9600");
+        assert_eq!(p.ready_text_for(TncKind::Sixpack), "COM3, 9600");
         assert_eq!(TncParams::default().parameter_text(), "-");
+        let d = TncParams { port: tcp_address("localhost", DIREWOLF_PORT), ..p.clone() };
+        assert_eq!(d.radio_name(TncKind::Direwolf), "Direwolf localhost:8001");
+        assert_eq!(d.radio_id(TncKind::Direwolf), "DIREWOLF:localhost:8001:2");
+        assert_eq!(d.ready_text_for(TncKind::Direwolf), "localhost:8001");
+        assert!(TncKind::Direwolf.kiss_options());
         let mut q = p.clone();
         q.ax25 = "O 2".into();
         assert!(!p.needs_restart(&q));
@@ -1779,5 +1855,98 @@ mod tests {
         assert!(matches!(d, Detail::Stream(crate::StreamFault::Read(_))), "{d:?}");
         t.closed();
         assert_eq!(t.serial().opened, 1);
+    }
+}
+
+#[cfg(test)]
+mod tcp_tests {
+    use std::net::{TcpListener, TcpStream};
+
+    use super::*;
+    use crate::{DeviceMessage, kiss};
+
+    /// The question for the version on KISS port 0.
+    const QUERY: [u8; 7] = [0xC0, 0x06, b'T', b'N', b'C', b':', 0xC0];
+
+    fn wait<T>(events: &Receiver<DeviceMessage>, f: impl Fn(&DeviceEvent) -> Option<T>) -> T {
+        loop {
+            let e = events.recv_timeout(Duration::from_secs(10)).expect("event").event;
+            if let Some(r) = f(&e) {
+                return r;
+            }
+        }
+    }
+
+    fn read_n(s: &mut TcpStream, n: usize) -> Vec<u8> {
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut v = vec![0; n];
+        s.read_exact(&mut v).unwrap();
+        v
+    }
+
+    #[test]
+    fn addresses() {
+        assert_eq!(tcp_address(" localhost ", 8001), "localhost:8001");
+        assert_eq!(tcp_address("::1", 8001), "[::1]:8001");
+        assert_eq!(tcp_address("[::1]", 8001), "[::1]:8001");
+        assert_eq!(tcp_address("", 8001), "");
+        assert!(matches!(open_tcp("", READ_TIMEOUT), Err(OpenError::NoPort)));
+    }
+
+    /// Direwolf over TCP: while it does not run, also when the device starts, the device tries
+    /// again; then it asks for the version and shows it, carries frames both ways and connects
+    /// again when Direwolf ends the connection.
+    #[test]
+    fn direwolf_over_tcp() {
+        // a port nobody listens on yet
+        let address = {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap().to_string()
+        };
+        let p = TncParams { port: address.clone(), send_params: false, ..TncParams::default() };
+        let (tx, events) = mpsc::channel();
+        let open = {
+            let a = address.clone();
+            move || open_tcp(&a, READ_TIMEOUT)
+        };
+        let pause = Duration::from_millis(50);
+        let mut device =
+            TncDevice::open_with(TncKind::Direwolf, p, EventSink::new(7, tx), pause, open);
+        let d = wait(&events, |e| match e {
+            DeviceEvent::Status { status: DeviceStatus::Error, detail } => Some(detail.clone()),
+            _ => None,
+        });
+        assert!(matches!(&d, Detail::Reopening(c) if matches!(**c, Detail::OpenFailed { .. })));
+
+        let l = TcpListener::bind(&address).unwrap();
+        let (mut s, _) = l.accept().unwrap();
+        assert_eq!(read_n(&mut s, QUERY.len()), QUERY);
+        s.write_all(&kiss::encode(0, kiss::CMD_SETHARDWARE, b"DIREWOLF 1.7")).unwrap();
+        let text = wait(&events, |e| match e {
+            DeviceEvent::Status { status: DeviceStatus::Ready, detail: Detail::Text(t) }
+                if t.starts_with("DIREWOLF") =>
+            {
+                Some(t.clone())
+            }
+            _ => None,
+        });
+        assert_eq!(text, format!("DIREWOLF 1.7, {address}"));
+
+        let f = vec![0x40; 16];
+        assert!(device.send(vec![f.clone()]));
+        let wire = kiss::encode(0, kiss::CMD_DATA, &f);
+        assert_eq!(read_n(&mut s, wire.len()), wire);
+        s.write_all(&wire).unwrap();
+        let got = wait(&events, |e| match e {
+            DeviceEvent::Frame(g) => Some(g.clone()),
+            _ => None,
+        });
+        assert_eq!(got, f);
+
+        // Direwolf ends the connection: the device connects again and asks again
+        drop(s);
+        let (mut s, _) = l.accept().unwrap();
+        assert_eq!(read_n(&mut s, QUERY.len()), QUERY);
+        device.close();
     }
 }

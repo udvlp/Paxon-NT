@@ -422,6 +422,21 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, tnc(t))),
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, tnc(t))),
         DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, tnc(t))),
+        DeviceKind::Direwolf(d) => Some(DeviceSpec::Tnc(
+            TncKind::Direwolf,
+            TncParams {
+                port: devices::tnc::tcp_address(&d.host, d.port.clamp(1, 65535) as u16),
+                tx_delay: byte(d.tx_delay),
+                persistence: byte(d.persistence),
+                slot_time: byte(d.slot_time),
+                tx_tail: byte(d.tx_tail),
+                full_duplex: d.full_duplex,
+                kiss_port: d.kiss_port.min(15) as u8,
+                send_params: d.send_params,
+                ax25: d.parameters.clone(),
+                ..TncParams::default()
+            },
+        )),
         DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
     }
 }

@@ -16,6 +16,16 @@ pub enum OpenError {
     File { port: String, source: io::Error },
     /// An AATiS modem was not found or could not be opened (its name, the error).
     Modem { port: String, error: String },
+    /// No TCP connection to a TNC program such as Direwolf (its address "host:port", the
+    /// error); the device tries again every [`crate::REOPEN_INTERVAL`].
+    Connect { address: String, source: io::Error },
+}
+
+impl OpenError {
+    /// The device tries to open its port again: the TNC program may not run yet.
+    pub fn retry(&self) -> bool {
+        matches!(self, OpenError::Connect { .. })
+    }
 }
 
 impl fmt::Display for OpenError {
@@ -25,6 +35,7 @@ impl fmt::Display for OpenError {
             OpenError::Serial { port, source } => write!(f, "{port}: {source}"),
             OpenError::File { port, source } => write!(f, "{port}: {source}"),
             OpenError::Modem { port, error } => write!(f, "{port}: {error}"),
+            OpenError::Connect { address, source } => write!(f, "{address}: {source}"),
         }
     }
 }
@@ -34,7 +45,7 @@ impl std::error::Error for OpenError {
         match self {
             OpenError::NoPort | OpenError::Modem { .. } => None,
             OpenError::Serial { source, .. } => Some(source),
-            OpenError::File { source, .. } => Some(source),
+            OpenError::File { source, .. } | OpenError::Connect { source, .. } => Some(source),
         }
     }
 }
@@ -112,6 +123,9 @@ impl From<&OpenError> for Detail {
             }
             OpenError::Modem { port, error } => {
                 Detail::OpenFailed { port: port.clone(), error: error.clone() }
+            }
+            OpenError::Connect { address, source } => {
+                Detail::OpenFailed { port: address.clone(), error: source.to_string() }
             }
         }
     }

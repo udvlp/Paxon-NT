@@ -41,9 +41,11 @@ impl DeviceSpec {
             DeviceSpec::Axudp(p) => {
                 PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
             }
-            DeviceSpec::Tnc(k, p) => {
-                PortInfo { name: p.radio_name(*k), id: p.radio_id(*k), ready_text: p.ready_text() }
-            }
+            DeviceSpec::Tnc(k, p) => PortInfo {
+                name: p.radio_name(*k),
+                id: p.radio_id(*k),
+                ready_text: p.ready_text_for(*k),
+            },
         }
     }
 
