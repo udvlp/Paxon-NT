@@ -526,7 +526,7 @@ pgp-group = "PGP"
 pgp-collect-keys = "Öffentliche Schlüssel automatisch zum Schlüsselring hinzufügen"
 pgp-simple-output = "Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen"
 update-group = "Neue Versionen"
-update-check = "Stündlich nachsehen, ob es eine neue Version von Paxon gibt"
+update-check = "Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt"
 
 [form.files]
 title = "Dateien"

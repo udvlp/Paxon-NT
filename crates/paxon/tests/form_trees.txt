@@ -10,7 +10,7 @@ DE/connect 218935089788eeb0 1fdae5625beeaad7
 DE/device_status 6c43e924d892d517 b4c9202c45cf041a
 DE/devices 6d5e88e8da0cc00a 6bbeedc1a01c9a07
 DE/display 608978ddc69348b9 b9b2db6346c2801e
-DE/extended eaa7c1c3fe57576d 9158d615c2fecfb9
+DE/extended 012f1f7dd4270882 9158d615c2fecfb9
 DE/files aa508f5c75aa9607 c0bc38e565bcd3d7
 DE/flexnet_device d2d38e583cdbaff0 2159ec4ec6b39529
 DE/general 403524cca63c8ac9 d86f692b0834963f
@@ -38,7 +38,7 @@ DE/settings-4 a88b0ca38658318a 771aa38c5bf4baa3
 DE/settings-5 5525997bf0d00f52 f9a24186488a9205
 DE/settings-6 47624f4871783ac8 6bd3b53ca6ed391d
 DE/settings-7 8d25a0bcd315db54 191d27f5c78c8768
-DE/settings-8 2919e8e6aa18f7ba 1a821481158ca20c
+DE/settings-8 1a5b634492e64cc3 1a821481158ca20c
 DE/sound_settings 450686e1dfa22e65 db4e9813882bd479
 DE/sounds 43606dc03b4fa1cf 4fcd8ff6b96876d1
 DE/splash c64b166670aac806 55e735e085dd916c
@@ -59,7 +59,7 @@ EN/connect 1de12ecf705f4da2 1fdae5625beeaad7
 EN/device_status ec95136ea78d71fb b4c9202c45cf041a
 EN/devices e8a2c10750c04a19 6bbeedc1a01c9a07
 EN/display 6dfeb24a06cd3c5b b9b2db6346c2801e
-EN/extended 205f496f9acb566d 9158d615c2fecfb9
+EN/extended 32da1666b064d125 9158d615c2fecfb9
 EN/files b230e6a24039f375 c0bc38e565bcd3d7
 EN/flexnet_device 361efe9d44638e25 2159ec4ec6b39529
 EN/general cdf03ba925a36dd0 d86f692b0834963f
@@ -87,7 +87,7 @@ EN/settings-4 6a427138b940e638 771aa38c5bf4baa3
 EN/settings-5 44bd5abd031b90ce f9a24186488a9205
 EN/settings-6 3b999c32eb7d640e 6bd3b53ca6ed391d
 EN/settings-7 1ce248c0a4b8ec6a 191d27f5c78c8768
-EN/settings-8 36dba257aed38b6a 1a821481158ca20c
+EN/settings-8 fdce32b86ede3f04 1a821481158ca20c
 EN/sound_settings 42db60500488fe76 db4e9813882bd479
 EN/sounds 17096eefd493e51d cad625c30c3ddb9b
 EN/splash c64b166670aac806 55e735e085dd916c
@@ -108,7 +108,7 @@ FR/connect 5ad94c730d98ec9f 1fdae5625beeaad7
 FR/device_status 6c225c67b47d81c9 b4c9202c45cf041a
 FR/devices cfbeca380d1db3d9 6bbeedc1a01c9a07
 FR/display 5c6d52c84e45f9a5 b9b2db6346c2801e
-FR/extended cff298e45f91dcac 9158d615c2fecfb9
+FR/extended 07ff071363512b57 9158d615c2fecfb9
 FR/files d1a070b01e8848cb afd7a7d114ecb7f7
 FR/flexnet_device 166454c4e817e897 2159ec4ec6b39529
 FR/general 26dfff1dceb94183 d86f692b0834963f
@@ -136,7 +136,7 @@ FR/settings-4 d2feaf68c5e255a4 771aa38c5bf4baa3
 FR/settings-5 41174d8999add36d f9a24186488a9205
 FR/settings-6 09857b0465046e91 6bd3b53ca6ed391d
 FR/settings-7 0cce747bc586cce8 191d27f5c78c8768
-FR/settings-8 c0ffe61f21383363 1a821481158ca20c
+FR/settings-8 efcef7c4cc3355ba 1a821481158ca20c
 FR/sound_settings 4b0fa136d0d0489e db4e9813882bd479
 FR/sounds ecc19f9240e6e2d0 56d8388376973575
 FR/splash c64b166670aac806 55e735e085dd916c

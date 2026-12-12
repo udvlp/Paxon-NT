@@ -73,6 +73,12 @@ pub fn message_box(
     message_box_on(form, title, message, buttons, fonts, screen_height())
 }
 
+/// `text` with its line breaks as `\n`: the texts break lines with `\r` as the Delphi version's
+/// did (`MessageBox` took CR, LF and CR LF), the label only with `\n`.
+fn line_breaks(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// `message_box` on a screen `screen_h` high.
 fn message_box_on(
     mut form: Control,
@@ -83,6 +89,7 @@ fn message_box_on(
     screen_h: i32,
 ) -> Control {
     form.set_caption(title);
+    let message = &line_breaks(message);
     let Some(label) = form.find_mut(msg_box::MESSAGE) else {
         return form;
     };
@@ -319,6 +326,28 @@ mod tests {
         }
         let f = message_box_on(form(), "Paxon", "kurz", &[MsgButton::Ok], &fonts, 600);
         assert_eq!(f.rect.h, h0);
+    }
+
+    /// Lines broken with CR as in the texts: no CR left in the label, and every line within it.
+    #[test]
+    fn message_box_breaks_lines_at_cr() {
+        let fonts = Fonts::new(None, &[]);
+        let form = crate::forms::message_box::build(i18n::Language::German, &fonts);
+        let text = "Soll Paxon nach neuen Versionen suchen, bei jedem Start und dann stündlich?\r\r\
+                    Dazu fragt Paxon bei GitHub (api.github.com) nach der neuesten Version. GitHub \
+                    erfährt dabei deine IP-Adresse und die Version von Paxon, sonst nichts.\r\n\
+                    Ende";
+        let f = message_box_on(form, "Paxon", text, &[MsgButton::Yes, MsgButton::No], &fonts, 1000);
+        let label = f.find(msg_box::MESSAGE).unwrap();
+        assert!(!label.caption().contains('\r'));
+        assert_eq!(label.caption().matches('\n').count(), 3);
+        let face = label.face(&fonts);
+        let lines = widgets::theme::wrap_words(label.caption(), label.rect.w, &face);
+        assert!(lines.len() >= 5, "{lines:?}");
+        for l in &lines {
+            assert!(widgets::theme::caption_width(l, &face) <= label.rect.w, "{l}");
+        }
+        assert!(lines.len() as i32 * face.height() <= label.rect.h);
     }
 
     #[test]

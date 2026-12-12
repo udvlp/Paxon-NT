@@ -496,7 +496,7 @@ high-color = "Afficher les icônes en couleurs vraies (non compatible avec toute
 pgp-collect-keys = "Ajouter automatiquement la clé publique à la liste des clés"
 pgp-simple-output = "Affichage simplifié des résultats apres vérification des signatures"
 update-group = "Nouvelles versions"
-update-check = "Chercher une nouvelle version toutes les heures"
+update-check = "Chercher régulièrement une nouvelle version"
 
 [form.files]
 title = "Fichiers"

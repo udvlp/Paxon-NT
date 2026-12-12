@@ -487,7 +487,7 @@ high-color = "Show icons in truecolor (not compatible with all display adapters)
 pgp-collect-keys = "Automatically add received public keys to keyring"
 pgp-simple-output = "Show simplified results after checking signatures"
 update-group = "New versions"
-update-check = "Look for a new version of Paxon every hour"
+update-check = "Regularly look for a new version of Paxon"
 
 [form.files]
 title = "Files"
