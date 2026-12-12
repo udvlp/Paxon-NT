@@ -8,7 +8,7 @@ use crate::frame::{
     Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path, same_path,
     via_to_string,
 };
-use crate::params::{AirTime, Params};
+use crate::params::{AirTime, Params, Window};
 
 /// Link states, numbered as in TheFirmware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -519,7 +519,10 @@ impl Core {
 
     fn init_link(&self, l: &mut Link) {
         l.irtt = self.params.irtt;
-        l.k = self.params.max_frame;
+        l.k = match self.params.window {
+            Window::Fixed => self.params.max_frame,
+            _ => self.params.max_frame.min(2),
+        };
         l.n2 = self.params.n2;
         l.it1 = A3 * l.irtt;
         self.res_lnk(l);
@@ -884,6 +887,13 @@ impl Core {
                 }
                 l.va = self.rx.nr;
                 self.clr_t1(l);
+                let max = self.params.max_frame;
+                l.k = match self.params.window {
+                    Window::Fixed => l.k,
+                    _ if new_ok == outstd => (l.k + 1).min(max),
+                    Window::Grow => l.k,
+                    Window::Adapt => (new_ok as u32 + 1).min(max),
+                };
                 if new_ok != outstd {
                     if l.flags & LF_MAXF1 != 0 {
                         l.vs = self.rx.nr;

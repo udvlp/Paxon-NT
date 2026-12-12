@@ -20,11 +20,26 @@ pub enum AirTime {
     Learn,
 }
 
+/// How many I frames a burst has (not part of the stored text; for measurements).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Window {
+    /// Always O (TheFirmware).
+    #[default]
+    Fixed,
+    /// From 2, one more after each burst acknowledged whole, up to O (FlexNet).
+    Grow,
+    /// As `Grow`, and after a burst acknowledged in part the frames acknowledged + 1 (FlexNet
+    /// under DAMA).
+    Adapt,
+}
+
 /// Parameters of an [`Engine`](crate::Engine); times in ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Params {
     /// O: I frames per burst, 1..7.
     pub max_frame: u32,
+    /// How the burst follows O.
+    pub window: Window,
     /// F: initial round trip time.
     pub irtt: u32,
     /// N: tries, 0 = unlimited.
@@ -53,6 +68,7 @@ impl Default for Params {
     fn default() -> Self {
         Params {
             max_frame: 2,
+            window: Window::Fixed,
             irtt: 5000,
             n2: 10,
             min_outage: 90_000,
