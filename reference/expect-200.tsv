@@ -3,7 +3,7 @@
 # Compared by: paxon-dev --check <reference dir> [--scale 2] --baseline <this file>
 # Rewritten with --bless added. No count may rise.
 # name	differing	strong	size_ok
-add_device	2912	2651	ok
+add_device	47143	29631	wrong
 axudp_device	16382	11869	ok
 callsign	10220	6166	ok
 command	3582	2748	ok

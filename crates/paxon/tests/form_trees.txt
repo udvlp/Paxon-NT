@@ -1,7 +1,7 @@
 # Hashes of the control trees of the forms (crates/paxon/tests/form_trees.rs).
 # Rewritten by: PAXON_BLESS=1 cargo test -p paxon --test form_trees
 # language/form structure geometry
-DE/add_device f78e46f3a28c1113 334e7f49efec575b
+DE/add_device f78e46f3a28c1113 600c87b4672b2e05
 DE/axudp_device acd79536c2686c46 1daf522919cc38ce
 DE/callsign 095ae50de9f94461 71ca39ced554bab1
 DE/color_dialog b4e86ec037f1e5cf 6c89a870a2dd92bc
@@ -50,7 +50,7 @@ DE/text_settings 99ee12d523f60204 4c0fb8580dee2e7a
 DE/texts e953e9a701a54be4 6d501143fde4f0aa
 DE/tnc_device 1ceffc4d60f2b44b fcefb431a8bf55ed
 DE/unhandled_exception 3abba67b114a39c5 889ba494d5d91912
-EN/add_device 46f66e505c16e424 334e7f49efec575b
+EN/add_device 46f66e505c16e424 600c87b4672b2e05
 EN/axudp_device d00e29861b0fbec6 1daf522919cc38ce
 EN/callsign f7c39fede6e26336 71ca39ced554bab1
 EN/color_dialog ecf26e1a459f072c 6c89a870a2dd92bc
@@ -99,7 +99,7 @@ EN/text_settings 73a93025130e09de 4c0fb8580dee2e7a
 EN/texts e0b9442d637a078e 6d501143fde4f0aa
 EN/tnc_device c0afe95cc9a57653 fcefb431a8bf55ed
 EN/unhandled_exception 34a7a6141904be6b 889ba494d5d91912
-FR/add_device 002df2ca2e74bef1 334e7f49efec575b
+FR/add_device 002df2ca2e74bef1 600c87b4672b2e05
 FR/axudp_device 0025612bfb38f2e1 1daf522919cc38ce
 FR/callsign 1cb059db873a4b23 71ca39ced554bab1
 FR/color_dialog aee65a54752d7eaa 6c89a870a2dd92bc
