@@ -469,9 +469,30 @@ const MODERN: (&str, &[u8]) =
     ("IBMPlexMono-Medium.ttf", include_bytes!("../../../resources/fonts/IBMPlexMono-Medium.ttf"));
 /// The advance of its characters in em.
 const MODERN_ADVANCE: f32 = 0.6;
-/// Its alternate glyphs drawn instead of the usual ones: the ß of stylistic set 5, whose
-/// usual form reads like a B.
-const MODERN_ALTERNATES: &[(char, &str)] = &[('ß', "germandbls.alt01")];
+/// Its alternate glyphs drawn instead of the usual ones, the single substitutions of four
+/// stylistic sets of its GSUB table: ss02 the single-storey g, ss05 the ß whose usual form
+/// reads like a B, ss06 the # with upright strokes, ss08 the l with a tail.
+const MODERN_ALTERNATES: &[(char, &str)] = &[
+    // ss02
+    ('g', "g.alt01"),
+    ('ğ', "gbreve.alt01"),
+    ('ĝ', "gcircumflex.alt01"),
+    ('ģ', "gcommaaccent.alt01"),
+    ('ġ', "gdotaccent.alt01"),
+    // ss05
+    ('ß', "germandbls.alt01"),
+    // ss06
+    ('#', "numbersign.alt01"),
+    // ss08
+    ('l', "l.alt01"),
+    ('ĺ', "lacute.alt01"),
+    ('ľ', "lcaron.alt01"),
+    ('ļ', "lcommaaccent.alt01"),
+    ('ŀ', "ldot.alt01"),
+    ('ł', "lslash.alt01"),
+    ('\u{1E37}', "uni1E37.alt01"),
+    ('\u{1E3D}', "uni1E3D.alt01"),
+];
 
 fn source(name: &str) -> Source {
     match name.to_ascii_lowercase().as_str() {
@@ -813,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn modern_font_draws_the_alternate_eszett() {
+    fn modern_font_draws_the_alternates_of_its_stylistic_sets() {
         let fonts = Fonts::new(None, &[]);
         for scale in [1, 2] {
             let Face::Outline(logical, big) = fonts.at(scale).face("Paxon Modern", -12, false)
@@ -822,11 +843,15 @@ mod tests {
             };
             for f in std::iter::once(logical).chain(big) {
                 let font = FontRef::new(&f.data).unwrap();
-                let usual = font.charmap().map('ß').unwrap();
-                let drawn = f.glyph_id(&font, 'ß');
-                assert_ne!(drawn, usual);
                 let post = font.post().unwrap();
-                assert_eq!(post.glyph_name(drawn.try_into().unwrap()), Some("germandbls.alt01"));
+                // every alternate is in the font, and drawn
+                assert_eq!(f.alternates.len(), MODERN_ALTERNATES.len());
+                for &(c, name) in MODERN_ALTERNATES {
+                    let usual = font.charmap().map(c).unwrap();
+                    let drawn = f.glyph_id(&font, c);
+                    assert_ne!(drawn, usual, "{c}");
+                    assert_eq!(post.glyph_name(drawn.try_into().unwrap()), Some(name));
+                }
                 // everything else as the character map has it
                 assert_eq!(f.glyph_id(&font, 's'), font.charmap().map('s').unwrap());
             }
