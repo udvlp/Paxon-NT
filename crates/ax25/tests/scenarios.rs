@@ -143,6 +143,18 @@ struct Sim {
     /// A's program does not run: frames to A get lost.
     a_down: bool,
     rng: u64,
+    /// A is a DAMA master: its frames carry the DAMA bit and it polls B every this many ms
+    /// (0: no DAMA).
+    dama_poll: u64,
+    /// N(R) of A's last frame to B, for its polls.
+    a_nr: u8,
+    /// A's poll has reached B in this step.
+    b_polled: bool,
+    /// B's link has heard the master.
+    b_dama: bool,
+    /// B's frames sent under DAMA without a poll, and B's commands with poll under DAMA.
+    b_unpolled: u32,
+    b_polls: u32,
 }
 
 impl Sim {
@@ -158,6 +170,12 @@ impl Sim {
             delay: 40,
             a_down: false,
             rng: 4711,
+            dama_poll: 0,
+            a_nr: 0,
+            b_polled: false,
+            b_dama: false,
+            b_unpolled: 0,
+            b_polls: 0,
         }
     }
 
@@ -172,7 +190,27 @@ impl Sim {
     fn transmit(&mut self, from_a: bool) {
         let frames = if from_a { self.a.engine.take_outbox() } else { self.b.engine.take_outbox() };
         let loss = if from_a { self.loss_ab } else { self.loss_ba };
-        for f in frames {
+        for mut f in frames {
+            if self.dama_poll != 0 {
+                if from_a {
+                    f[13] &= !0x20;
+                    let g = Frame::decode(&f).unwrap();
+                    if matches!(
+                        g.kind,
+                        FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ
+                    ) {
+                        self.a_nr = g.nr;
+                    }
+                } else if self.b_dama {
+                    let g = Frame::decode(&f).unwrap();
+                    if !self.b_polled {
+                        self.b_unpolled += 1;
+                    }
+                    if g.cmd && g.pf {
+                        self.b_polls += 1;
+                    }
+                }
+            }
             if from_a {
                 self.a.sent += 1
             } else {
@@ -200,8 +238,11 @@ impl Sim {
         let (due, rest): (Vec<Packet>, Vec<Packet>) =
             self.channel.drain(..).partition(|p| p.due <= now);
         self.channel = rest;
+        self.b_polled = false;
         for p in due {
             if p.to_b {
+                let f = Frame::decode(&p.data).unwrap();
+                self.b_polled |= self.dama_poll != 0 && f.cmd && f.pf;
                 self.b.engine.input(&p.data);
             } else if !self.a_down {
                 self.a.engine.input(&p.data);
@@ -220,8 +261,23 @@ impl Sim {
         self.b.engine.process();
         self.a.handle_events();
         self.b.handle_events();
+        self.b_dama |= self.b.info().is_some_and(|i| i.dama);
         self.transmit(true);
         self.transmit(false);
+        let connected = self.a.info().is_some_and(|i| i.state >= State::InfoTransfer);
+        if self.dama_poll != 0 && connected && self.now.is_multiple_of(self.dama_poll) {
+            let poll = Frame {
+                ctl: (self.a_nr << 5) | 0x11,
+                pf: true,
+                dama: true,
+                ..frame_a_to_b(0, true)
+            };
+            self.channel.push(Packet {
+                due: self.now + self.delay,
+                data: poll.encode(),
+                to_b: true,
+            });
+        }
     }
 
     fn run_until(&mut self, t: u64) {
@@ -1157,4 +1213,194 @@ fn frames_with_invalid_calls_are_only_monitored() {
     s.b.engine.input(&raw_sabm(b"DG1FAZ", b"DB0TST"));
     s.b.handle_events();
     assert_eq!(s.b.incoming, 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// DAMA: A is the master (its frames carry the DAMA bit), B the slave under test
+
+/// A frame of the master A to B.
+fn dama_to_b(s: &mut Sim, ctl: u8, cmd: bool, info: &[u8]) {
+    let kind = FrameKind::from_ctl(ctl);
+    let f = Frame {
+        kind,
+        pid: 0xF0,
+        info: info.to_vec(),
+        pf: ctl & 0x10 != 0,
+        dama: true,
+        ..frame_a_to_b(ctl, cmd)
+    };
+    s.b.engine.input(&f.encode());
+    s.b.engine.process();
+    s.b.handle_events();
+}
+
+/// B's frames since the last call.
+fn out_of_b(s: &mut Sim) -> Vec<Frame> {
+    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect()
+}
+
+/// B connected by the master's SABM, with data of its own waiting.
+fn dama_slave() -> Sim {
+    let mut s = Sim::new(0, 0, test_params());
+    dama_to_b(&mut s, 0x3F, true, b"");
+    assert_eq!(s.b.connected, 1, "B connected");
+    assert_eq!(out_of_b(&mut s).len(), 1, "UA at once");
+    assert!(s.b.info().unwrap().dama, "B is a DAMA slave");
+    s
+}
+
+fn quiet(s: &mut Sim, ms: u32) -> usize {
+    let mut n = 0;
+    for _ in 0..ms / 10 {
+        s.b.engine.advance(10);
+        s.b.engine.process();
+        n += s.b.engine.take_outbox().len();
+    }
+    n
+}
+
+#[test]
+fn dama_slave_sends_only_when_polled() {
+    let mut s = dama_slave();
+    for d in [b"one", b"two", b"thr"] {
+        s.b.engine.send_data(s.b.handle, d);
+    }
+    s.b.engine.process();
+    assert_eq!(quiet(&mut s, 60_000), 0, "no frame, no poll of its own within a minute");
+    // the master polls: RR with final first, then the I frames without poll
+    dama_to_b(&mut s, 0x11, true, b"");
+    let out = out_of_b(&mut s);
+    assert_eq!(out.len(), 4);
+    assert!(out[0].kind == FrameKind::RR && !out[0].cmd && out[0].pf, "RR F first");
+    for (n, f) in out[1..].iter().enumerate() {
+        assert!(f.kind == FrameKind::I && f.cmd && !f.pf && f.ns == n as u8, "I {n} without P");
+        assert!(!f.dama, "a slave does not mark its frames");
+    }
+    // nothing more until the next poll, even without an acknowledgement
+    assert_eq!(quiet(&mut s, 60_000), 0);
+}
+
+#[test]
+fn dama_slave_acknowledges_in_the_answer_to_the_poll() {
+    let mut s = dama_slave();
+    dama_to_b(&mut s, 0x00, true, b"a");
+    dama_to_b(&mut s, 0x02, true, b"b");
+    assert_eq!(s.b.received, b"ab");
+    assert_eq!(quiet(&mut s, 10_000), 0, "no RR after T2");
+    dama_to_b(&mut s, 0x11, true, b"");
+    let out = out_of_b(&mut s);
+    assert_eq!(out.len(), 1);
+    assert!(out[0].kind == FrameKind::RR && out[0].pf && out[0].nr == 2, "RR F 2");
+}
+
+#[test]
+fn dama_master_poll_repeats_what_it_has_not_got() {
+    let mut s = dama_slave();
+    for d in [b"one", b"two", b"thr"] {
+        s.b.engine.send_data(s.b.handle, d);
+    }
+    dama_to_b(&mut s, 0x11, true, b"");
+    assert_eq!(out_of_b(&mut s).len(), 4);
+    // the master got only "one": its next poll acknowledges 1, B sends 1 and 2 again
+    dama_to_b(&mut s, 0x31, true, b"");
+    let out = out_of_b(&mut s);
+    assert!(out[0].kind == FrameKind::RR && out[0].pf);
+    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns).collect();
+    assert_eq!(ns, [1, 2]);
+    assert_eq!(s.b.info().unwrap().unack, 2);
+}
+
+#[test]
+fn dama_ends_when_the_master_is_silent() {
+    let mut s = dama_slave();
+    s.b.engine.send_data(s.b.handle, b"one");
+    s.b.engine.process();
+    assert_eq!(quiet(&mut s, 179_000), 0, "held while the master may still poll");
+    // after 3 minutes: plain AX.25 again, T1 expires at once; the port stays held 2 s more
+    let mut out = Vec::new();
+    for _ in 0..300 {
+        s.b.engine.advance(10);
+        s.b.engine.process();
+        out.extend(out_of_b(&mut s));
+    }
+    assert!(!s.b.info().unwrap().dama);
+    assert!(!out.is_empty() && out[0].cmd && out[0].pf, "own poll after DAMA ended");
+}
+
+#[test]
+fn a_frame_without_the_dama_bit_ends_dama() {
+    let mut s = dama_slave();
+    s.b.engine.send_data(s.b.handle, b"one");
+    s.b.engine.process();
+    assert!(out_of_b(&mut s).is_empty());
+    // a plain RR: B is no slave any more, the port is free 2 s after the last DAMA frame
+    input_ctl(&mut s, 0x01, false);
+    assert!(!s.b.info().unwrap().dama);
+    assert!(out_of_b(&mut s).is_empty(), "still held");
+    let mut out = Vec::new();
+    for _ in 0..250 {
+        s.b.engine.advance(10);
+        s.b.engine.process();
+        out.extend(out_of_b(&mut s));
+    }
+    assert!(out.iter().any(|f| f.kind == FrameKind::I), "sent without a poll");
+}
+
+#[test]
+fn dama_slave_connects_and_disconnects() {
+    // B connects to the master: SABM with poll as long as it knows of no DAMA
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.connect(CALL_A);
+    s.b.engine.process();
+    let out = out_of_b(&mut s);
+    assert!(out[0].kind == FrameKind::SABM && out[0].pf);
+    dama_to_b(&mut s, 0x73, false, b"");
+    assert_eq!(s.b.connected, 1);
+    assert!(s.b.info().unwrap().dama, "UA of the master makes B a slave");
+    // DISC without poll, sent when polled
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    assert!(out_of_b(&mut s).is_empty(), "DISC waits for the poll");
+    dama_to_b(&mut s, 0x11, true, b"");
+    let out = out_of_b(&mut s);
+    let disc = out.iter().find(|f| f.kind == FrameKind::DISC).expect("DISC");
+    assert!(!disc.pf, "DISC without poll");
+    dama_to_b(&mut s, 0x63, false, b"");
+    assert!(s.b.disconnected);
+}
+
+fn dama_transfer(loss: u32) {
+    let mut s = Sim::new(loss, loss, test_params());
+    s.dama_poll = 1000;
+    s.a.send(&make_data(6000, 1));
+    s.b.send(&make_data(6000, 2));
+    s.b.connect(CALL_A);
+    let mut disc_sent = false;
+    while s.now < 3600 * 1000 {
+        s.step();
+        if !disc_sent && s.a.received == s.b.to_send && s.b.received == s.a.to_send {
+            disc_sent = true;
+            s.b.engine.disconnect(s.b.handle, false);
+        }
+        if s.a.disconnected && s.b.disconnected {
+            break;
+        }
+    }
+    eprintln!("{} s simulated, frames A {}, B {}", s.now / 1000, s.a.sent, s.b.sent);
+    assert!(s.b_dama, "B was a slave");
+    assert!(s.b.received == s.a.to_send, "B received all");
+    assert!(s.a.received == s.b.to_send, "A received all");
+    assert!(s.a.disconnected && s.b.disconnected, "both disconnected");
+    assert_eq!(s.b_unpolled, 0, "B sent only when polled");
+    assert_eq!(s.b_polls, 0, "B never polled");
+}
+
+#[test]
+fn dama_transfer_clean() {
+    dama_transfer(0);
+}
+
+#[test]
+fn dama_transfer_lossy() {
+    dama_transfer(15);
 }

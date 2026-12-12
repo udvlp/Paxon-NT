@@ -261,7 +261,7 @@ pub struct Frame {
     /// Poll/final (V2 only).
     pub pf: bool,
     pub v2: bool,
-    /// DAMA master marker.
+    /// DAMA master marker: bit 0x20 of the source's SSID byte is clear.
     pub dama: bool,
     pub nr: u8,
     pub ns: u8,
@@ -299,6 +299,9 @@ impl Frame {
         let mut s = Vec::with_capacity(16 + 7 * self.via.len() + self.info.len());
         put_id(&mut s, &self.dest, self.v2 && self.cmd, false);
         put_id(&mut s, &self.src, self.v2 && !self.cmd, self.via.is_empty());
+        if self.dama {
+            s[13] &= !0x20;
+        }
         for (n, d) in self.via.iter().enumerate() {
             put_id(&mut s, &d.call, d.repeated, n == self.via.len() - 1);
         }

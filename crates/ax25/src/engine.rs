@@ -116,6 +116,8 @@ pub struct LinkInfo {
     /// Current T1 value in ms.
     pub t1: u32,
     pub max_frame: u32,
+    /// The other station is a DAMA master; the link sends only when polled.
+    pub dama: bool,
 }
 
 /// Why [`Engine::connect`] failed.
@@ -165,6 +167,12 @@ const T2_AUTO_MAX: u32 = 5000;
 /// T2 of a channel of unknown speed until it has been measured: a frame of 256 bytes at
 /// 1200 bit/s.
 const T2_LEARN_START: u32 = 2200;
+/// DAMA slave: T1, T2 and T3 rest; when nothing has been heard from the master for this long
+/// the link works without DAMA again, T1 expiring at once.
+const DAMA_T1: u32 = 180_000;
+/// DAMA slave: the port stays held this long after the last frame of a slave link (FlexNet:
+/// 10 ticks of the channel and 1000 ms transmit hold).
+const DAMA_HOLD: u64 = 2000;
 /// Received I frames a link keeps for a host that takes nothing; further ones are not taken
 /// (and answered with RNR).
 const RCVD_MAX: usize = 64;
@@ -299,6 +307,13 @@ struct Link {
     /// Length of the last two I frames received.
     rx_bytes: usize,
     prev_bytes: usize,
+    /// DAMA slave: the other station is a DAMA master (its frames carry the DAMA bit).
+    dama: bool,
+    /// DAMA slave: ms until the link works without DAMA again unless the master is heard.
+    dama_t: u32,
+    /// The S or U frame waiting while the port is held (the latest one); an S frame gets the
+    /// current N(R) when it goes out.
+    pending_ctl: Option<Frame>,
 }
 
 /// An I frame received: when (ms), its N(S), and the frames sent until then.
@@ -347,6 +362,9 @@ impl Link {
             last_i: None,
             rx_bytes: 0,
             prev_bytes: 0,
+            dama: false,
+            dama_t: 0,
+            pending_ctl: None,
         }
     }
 
@@ -393,6 +411,14 @@ struct Core {
     /// Air time of the channel: the last samples in µs per byte, from I frames of a burst.
     air: [u32; AIR_SAMPLES],
     air_n: usize,
+    /// DAMA: the port is held until then (ms); a slave link keeps moving it on.
+    dama_until: u64,
+    /// DAMA: a master has polled a slave link; frames may go out until they are taken from
+    /// the outbox (a connect accepted later still answers the SABM).
+    released: bool,
+    /// Frames without a link (UI, answers, digipeated) held while the port is held, and their
+    /// monitor frame.
+    held: Vec<(Vec<u8>, Frame)>,
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
@@ -424,7 +450,18 @@ struct Core {
 ///   so that the acknowledgement does not follow every frame (FlexNet: one frame time at the
 ///   channel's baud rate). An unknown speed is measured from I frames of a burst with nothing
 ///   sent in between; until then T2 is 2.2 s.
-/// * DAMA is not supported; the monitor only shows the marker.
+/// * DAMA slave as FlexNet does it (TheFirmware 2.7b differs in details): a link whose other
+///   station marks its frames as a DAMA master (bit 0x20 of the source SSID byte clear) is a
+///   slave link while that holds. The port then sends nothing until the master's command with
+///   poll on a slave link releases one transmission: the answer with final, then the I frames
+///   without poll and whatever else waits (other links, UI, digipeated frames); the port stays
+///   held 2 s after the last slave link. A slave link never polls (DISC, and SABM while the
+///   port is held, go without poll), acknowledges only in the answer to the poll (no T2), has
+///   no T3, and takes the master's poll as the final of a poll of its own: what the poll does
+///   not acknowledge is sent again (all of it, where FlexNet sends one frame per poll). After
+///   3 minutes without a frame of the master the link works without DAMA again, T1 expiring
+///   at once. Channel access after the release is the device's: a KISS TNC still waits for
+///   its persistence (FlexNet sends at once).
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
@@ -490,14 +527,57 @@ impl Core {
     /// Sends a frame built by `link_frame` or `reply_frame`; kind and sequence numbers follow
     /// from the control field.
     fn emit(&mut self, f: Frame) {
-        let mut g = f;
-        g.kind = FrameKind::from_ctl(g.ctl);
-        g.nr = g.ctl >> 5;
-        g.ns = (g.ctl >> 1) & 0x07;
-        self.outbox.push(g.encode());
+        let g = finish(f);
+        if self.gated() {
+            self.held.push((g.encode(), g));
+        } else {
+            self.put(g);
+        }
+    }
+
+    /// Sends a frame of the link; while the port is held it waits as the link's pending frame
+    /// (a newer one replaces it).
+    fn emit_link(&mut self, l: &mut Link, f: Frame) {
+        let g = finish(f);
+        if self.gated() {
+            l.pending_ctl = Some(g);
+            return;
+        }
+        // an S frame waiting is out of date: this one carries the newer N(R)
+        if l.pending_ctl.as_ref().is_some_and(|p| is_s(p.kind)) {
+            l.pending_ctl = None;
+        }
+        self.put(g);
+    }
+
+    fn put(&mut self, g: Frame) {
+        let raw = g.encode();
+        self.put_raw(raw, g);
+    }
+
+    fn put_raw(&mut self, raw: Vec<u8>, monitor: Frame) {
+        self.outbox.push(raw);
         self.sent += 1;
         if self.monitoring {
-            self.event_monitor(g, true);
+            self.event_monitor(monitor, true);
+        }
+    }
+
+    /// DAMA: the port is held by a master and has not been released by its poll.
+    fn gated(&self) -> bool {
+        !self.released && self.now < self.dama_until
+    }
+
+    /// DAMA: frames of the link from the other station mark it as a slave link or not (any
+    /// frame type, FlexNet); a command with poll on a slave link releases the port.
+    fn dama_rx(&mut self, l: &mut Link) {
+        l.dama = self.rx.dama;
+        if l.dama {
+            self.dama_until = self.now + DAMA_HOLD;
+            l.dama_t = DAMA_T1;
+            if self.rx.cmd && self.rx.pf {
+                self.released = true;
+            }
         }
     }
 
@@ -547,7 +627,8 @@ impl Core {
 
     fn set_t2(&self, l: &mut Link, rs_type: u8) {
         l.rs_type = rs_type;
-        l.t2 = self.params.t2.max(self.auto_t2(l));
+        // a DAMA slave acknowledges only in the answer to the master's poll
+        l.t2 = if l.dama { 0 } else { self.params.t2.max(self.auto_t2(l)) };
     }
 
     /// T2 from the air time of the channel: long enough for the next frame of the burst (as
@@ -640,6 +721,8 @@ impl Core {
         l.rcvd_list.clear();
         l.send_list.clear();
         l.t3 = 0;
+        l.dama = false;
+        l.pending_ctl = None;
     }
 
     /// Link reset (SABM or UA on a connected link): what has been received still goes to the
@@ -666,32 +749,43 @@ impl Core {
     }
 
     fn send_s(&mut self, l: &mut Link, s_type: u8, command: bool) {
+        // a DAMA slave does not poll: the master's poll asks for its state
+        if command && l.dama {
+            return;
+        }
         self.clr_t2(l);
         l.ltxd_nr = l.vr;
         let ctl = (l.vr << 5) | s_type;
         if command {
-            self.emit(Core::link_frame(l, true, true, ctl));
+            let f = Core::link_frame(l, true, true, ctl);
+            self.emit_link(l, f);
             self.set_t1(l);
         } else {
             let f = self.reply_frame(Some(l), ctl);
-            self.emit(f);
+            self.emit_link(l, f);
         }
     }
 
-    fn send_reply_u(&mut self, l: Option<&Link>, ctl: u8) {
-        let f = self.reply_frame(l, ctl);
-        self.emit(f);
+    fn send_reply_u(&mut self, l: Option<&mut Link>, ctl: u8) {
+        let f = self.reply_frame(l.as_deref(), ctl);
+        match l {
+            Some(l) => self.emit_link(l, f),
+            None => self.emit(f),
+        }
     }
 
+    /// SABM or DISC; without poll on a DAMA slave link or while the port is held (FlexNet).
     fn send_command_u(&mut self, l: &mut Link, ctl: u8) {
-        self.emit(Core::link_frame(l, true, true, ctl));
+        let poll = !(l.dama || self.now < self.dama_until);
+        let f = Core::link_frame(l, true, poll, ctl);
+        self.emit_link(l, f);
         self.set_t1(l);
     }
 
     fn send_frmr(&mut self, l: &mut Link) {
         let mut f = self.reply_frame(Some(l), CTL_FRMR);
         f.info = l.frmr.to_vec();
-        self.emit(f);
+        self.emit_link(l, f);
         self.set_t1(l);
     }
 
@@ -714,6 +808,10 @@ impl Core {
 
     /// Sends up to `max` I frames from the start of the send list (V(S) = V(A)).
     fn sdi(&mut self, l: &mut Link, max: usize) {
+        // a held port sends I frames only when the master's poll releases it
+        if self.gated() {
+            return;
+        }
         let mut n = 0;
         while n < l.send_list.len() && n < max {
             let ctl = (l.vr << 5) | (l.vs << 1);
@@ -753,7 +851,8 @@ impl Core {
 
     /// T1 expired: a short first I frame with poll instead of RR, if there is one.
     fn sdi_poll(&mut self, l: &mut Link) {
-        let short = l.send_list.front().is_some_and(|d| d.len() < self.params.ipoll);
+        let short =
+            !self.gated() && l.send_list.front().is_some_and(|d| d.len() < self.params.ipoll);
         if short && l.tries < 3 {
             l.ltxd_nr = l.vr;
             let mut f = Core::link_frame(l, true, true, (l.vr << 5) | (l.va << 1));
@@ -801,7 +900,9 @@ impl Core {
                 return false;
             }
         }
-        if !self.rx.cmd && self.rx.pf {
+        // a DAMA master's poll stands for the final of the slave's own poll (FlexNet)
+        let master_poll = l.dama && self.rx.cmd && is_s(self.rx.kind);
+        if self.rx.pf && (!self.rx.cmd || master_poll) {
             self.clr_t1(l);
             l.rtt = 0;
             l.flags &= !LF_DIRTY;
@@ -885,18 +986,19 @@ impl Core {
         if self.params.digipeat && self.is_own(&f.via[idx].call) {
             let mut s = raw.to_vec();
             s[20 + 7 * idx] |= 0x80;
-            self.outbox.push(s);
-            self.sent += 1;
-            if self.monitoring {
-                let mut g = f.clone();
-                g.via[idx].repeated = true;
-                self.event_monitor(g, true);
+            let mut g = f.clone();
+            g.via[idx].repeated = true;
+            if self.gated() {
+                self.held.push((s, g));
+            } else {
+                self.put_raw(s, g);
             }
         }
         true
     }
 
     fn receive(&mut self, l: &mut Link) {
+        self.dama_rx(l);
         if l.t3 != 0 {
             self.set_t3(l);
         }
@@ -992,6 +1094,9 @@ impl Core {
                 let (cmd, pf) = (self.rx.cmd, self.rx.pf);
                 match kind {
                     FrameKind::RR | FrameKind::REJ => {
+                        if cmd && pf && l.dama && l.is_wait_ack() {
+                            self.stma(l, &NO_ACTS, &STBL10S);
+                        }
                         match (cmd, pf) {
                             (true, true) => self.stma(l, &POLL_ACTS, &STBL02S),
                             (false, true) => self.stma(l, &NO_ACTS, &STBL10S),
@@ -1002,7 +1107,12 @@ impl Core {
                         }
                     }
                     FrameKind::RNR => match (cmd, pf) {
-                        (true, true) => self.stma(l, &POLL_ACTS, &STBL06S),
+                        (true, true) => {
+                            if l.dama && l.is_wait_ack() {
+                                self.stma(l, &NO_ACTS, &STBL14S);
+                            }
+                            self.stma(l, &POLL_ACTS, &STBL06S)
+                        }
                         (false, true) => self.stma(l, &NO_ACTS, &STBL14S),
                         _ => self.stma(l, &NO_ACTS, &STBL06S),
                     },
@@ -1168,6 +1278,9 @@ impl Engine {
                 sent: 0,
                 air: [0; AIR_SAMPLES],
                 air_n: 0,
+                dama_until: 0,
+                released: false,
+                held: Vec::new(),
             },
             last_tick: None,
         }
@@ -1384,6 +1497,7 @@ impl Engine {
             unack: l.send_list.len(),
             t1: l.it1,
             max_frame: l.k,
+            dama: l.dama,
         })
     }
 
@@ -1546,6 +1660,19 @@ impl Engine {
                 continue;
             }
 
+            if l.dama {
+                // T1, T2 and T3 rest while the master polls
+                if l.dama_t > dt {
+                    l.dama_t -= dt;
+                    // the port stays held as long as there is a slave link
+                    c.dama_until = c.now + DAMA_HOLD;
+                    continue;
+                }
+                l.dama = false;
+                l.t1 = dt;
+                l.rs_type = 0;
+            }
+
             if l.tries > 0 {
                 l.outage = l.outage.saturating_add(dt);
             }
@@ -1586,7 +1713,8 @@ impl Engine {
                 if l.t2 <= dt {
                     let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
                     l.ltxd_nr = l.vr;
-                    c.emit(Core::link_frame(l, false, false, (l.vr << 5) | t));
+                    let f = Core::link_frame(l, false, false, (l.vr << 5) | t);
+                    c.emit_link(l, f);
                     l.rs_type = 0;
                     l.t2 = 0;
                 } else {
@@ -1618,6 +1746,22 @@ impl Engine {
     /// after the data.
     pub fn process(&mut self) {
         let c = &mut self.core;
+        if !c.gated() {
+            for l in self.links.iter_mut() {
+                if let Some(mut f) = l.pending_ctl.take() {
+                    if is_s(f.kind) {
+                        // acknowledges what has come since
+                        f.ctl = (l.vr << 5) | (f.ctl & 0x1f);
+                        f.nr = l.vr;
+                        l.ltxd_nr = l.vr;
+                    }
+                    c.put(f);
+                }
+            }
+            for (raw, f) in std::mem::take(&mut c.held) {
+                c.put_raw(raw, f);
+            }
+        }
         for l in self.links.iter_mut() {
             if l.pending {
                 continue;
@@ -1660,17 +1804,32 @@ impl Engine {
 
     /// Ms until the next timer expires; None if none runs.
     pub fn next_timeout(&self) -> Option<u32> {
+        let c = &self.core;
+        let waiting = !c.held.is_empty() || self.links.iter().any(|l| l.pending_ctl.is_some());
+        let gate = if waiting && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
         self.links
             .iter()
             .filter(|l| !l.pending && l.state != State::Disconnected)
-            .flat_map(|l| [l.t1, if l.rs_type != 0 { l.t2 } else { 0 }, l.t3])
+            .flat_map(|l| {
+                if l.dama {
+                    [l.dama_t, 0, 0]
+                } else {
+                    [l.t1, if l.rs_type != 0 { l.t2 } else { 0 }, l.t3]
+                }
+            })
+            .chain([gate])
             .filter(|&t| t > 0)
             .min()
     }
 
-    /// The frames to send (without FCS), oldest first.
+    /// The frames to send (without FCS), oldest first. Under DAMA they are the transmission a
+    /// poll of the master has released; the next one waits for the next poll.
     pub fn take_outbox(&mut self) -> Vec<Vec<u8>> {
-        std::mem::take(&mut self.core.outbox)
+        let out = std::mem::take(&mut self.core.outbox);
+        if !out.is_empty() {
+            self.core.released = false;
+        }
+        out
     }
 
     /// The events for the host, oldest first.
@@ -1681,6 +1840,18 @@ impl Engine {
     pub fn has_output(&self) -> bool {
         !self.core.outbox.is_empty() || !self.core.events.is_empty()
     }
+}
+
+/// Kind and sequence numbers of a frame to send, from its control field.
+fn finish(mut g: Frame) -> Frame {
+    g.kind = FrameKind::from_ctl(g.ctl);
+    g.nr = g.ctl >> 5;
+    g.ns = (g.ctl >> 1) & 0x07;
+    g
+}
+
+fn is_s(kind: FrameKind) -> bool {
+    matches!(kind, FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ)
 }
 
 /// FNV-1a over PID and info of an I frame, never 0.
