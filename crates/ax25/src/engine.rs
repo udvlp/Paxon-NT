@@ -486,8 +486,8 @@ struct Core {
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
-///   or RNR waiting for T2 goes out before I frames instead of being replaced by their N(R)
-///   (AX.25 2.2, 6.4.4.1 and 6.4.10).
+///   or RNR waiting for T2 goes out before I frames (a REJ also before an RR poll) instead of
+///   being replaced by their N(R) (AX.25 2.2, 6.4.4.1 and 6.4.10).
 /// * When own busy ends while a poll is outstanding, an RR response clears it instead of a
 ///   second poll (AX.25 2.2, 4.2.1).
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
@@ -852,6 +852,11 @@ impl Core {
         // a DAMA slave does not poll: the master's poll asks for its state
         if command && l.dama {
             return;
+        }
+        // the answer to a poll stands for any waiting response (the poller repeats from its
+        // N(R)); a poll of our own would lose a waiting REJ (an RNR poll tells own busy itself)
+        if command && l.rs_type == CTL_REJ && l.flags & LF_BUSY == 0 {
+            self.flush_t2(l);
         }
         self.clr_t2(l);
         l.ltxd_nr = l.vr;

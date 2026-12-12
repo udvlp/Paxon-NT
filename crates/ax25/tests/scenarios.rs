@@ -1472,3 +1472,22 @@ fn own_busy_ending_during_a_poll_does_not_poll_again() {
     assert!(f.len() == 1 && f[0].kind == FrameKind::RR && !f[0].cmd && !f[0].pf, "{f:?}");
     assert_eq!(s.b.info().unwrap().state, State::WaitAck);
 }
+
+#[test]
+fn a_waiting_rej_goes_out_before_a_poll() {
+    // T2 longer than T1: T1 expires while the REJ waits; the RR poll must not replace it
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_params(Params { t2: 5000, ..test_params() });
+    input_ctl(&mut s, 0x3F, true);
+    // long enough for a poll with RR, not with the I frame
+    assert!(s.b.engine.send_data(s.b.handle, &[b'x'; 100]));
+    s.b.engine.process();
+    s.b.engine.take_outbox();
+    input_i(&mut s, 1, PID_TEXT, b"b");
+    s.b.engine.take_outbox();
+    s.b.engine.advance(1000);
+    let f = sent_by_b(&mut s);
+    assert_eq!(f.len(), 2, "REJ and poll: {f:?}");
+    assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
+    assert!(f[1].kind == FrameKind::RR && f[1].cmd && f[1].pf, "then the poll");
+}
