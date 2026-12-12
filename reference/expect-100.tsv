@@ -11,7 +11,7 @@ connect	1457	1165	ok
 device_status	768	534	ok
 devices	2183	1471	ok
 display	6458	3440	ok
-extended	10664	8989	ok
+extended	11282	8855	ok
 files	6699	1538	ok
 flexnet_device	1235	945	ok
 general	4549	3079	ok
@@ -39,7 +39,7 @@ settings-4	25632	17631	wrong
 settings-5	22203	15628	wrong
 settings-6	21927	15578	wrong
 settings-7	22117	15669	wrong
-settings-8	30702	22755	wrong
+settings-8	31320	22621	wrong
 sound_settings	2267	1884	ok
 sounds	3140	2051	ok
 splash	4	4	ok

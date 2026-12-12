@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use config::{Config, ToolbarText};
+use config::ToolbarText;
 use paxcore::{ConnStatus, DeviceStatus};
 use widgets::glyph::Glyph;
 use widgets::images::{ImageList, MASK_COLOR};
@@ -14,14 +14,14 @@ use super::ui;
 use paxon::forms::main::id as main_win;
 use paxon::forms::stations::id as stations_win;
 
-/// The image lists of the main window: name, bitmap with 16 colours, the bitmap for
-/// `high_color`, the width of an image.
-const LISTS: [(&str, &str, &str, i32); 4] = [
-    (main_win::TOOLBAR_IMAGES, "Toolbar-small.bmp", "Toolbar-small-high.bmp", 16),
-    (main_win::GUTTER_IMAGES, "Console.bmp", "Console-high.bmp", 8),
-    (main_win::CHANNEL_IMAGES, "ChannelState.bmp", "ChannelState-high.bmp", 10),
-    // the symbols of the station database's callsign list (one bitmap)
-    (stations_win::STATION_TYPE_IMAGES, "StationDatabase.bmp", "StationDatabase.bmp", 12),
+/// The image lists of the main window: name, bitmap (the true-colour ones of Paxon 3), the
+/// width of an image.
+const LISTS: [(&str, &str, i32); 4] = [
+    (main_win::TOOLBAR_IMAGES, "Toolbar-small-high.bmp", 16),
+    (main_win::GUTTER_IMAGES, "Console-high.bmp", 8),
+    (main_win::CHANNEL_IMAGES, "ChannelState-high.bmp", 10),
+    // the symbols of the station database's callsign list
+    (stations_win::STATION_TYPE_IMAGES, "StationDatabase.bmp", 12),
 ];
 
 /// The symbols of the channel buttons.
@@ -33,12 +33,11 @@ const IMAGE_RECEIVED: i64 = 2;
 const IMAGE_STOP: i64 = 9;
 const IMAGE_STOP_DISABLED: i64 = 10;
 
-/// The image lists from the built-in bitmaps, the 24-bit ones with `high_color`, registered
-/// with `fonts`. Without this the forms show no images, as in `--render`.
-pub fn image_list_init(fonts: &Fonts, config: &Config) {
+/// The image lists from the built-in bitmaps, registered with `fonts`. Without this the forms
+/// show no images, as in `--render`.
+pub fn image_list_init(fonts: &Fonts) {
     fonts.update_assets(|assets| {
-        for (name, low, high, width) in LISTS {
-            let file = if config.extended.high_color { high } else { low };
+        for (name, file, width) in LISTS {
             let list = crate::resources::image(file)
                 .and_then(|b| ImageList::from_bmp(b, width, MASK_COLOR));
             assets.set_list(name, list);
@@ -182,22 +181,18 @@ mod tests {
 
     #[test]
     fn image_lists_are_built_in() {
-        let mut config = Config::default();
         let fonts = Fonts::new(None, &[]);
         assert!(!shown(&fonts));
-        for high in [true, false] {
-            config.extended.high_color = high;
-            image_list_init(&fonts, &config);
-            let assets = fonts.assets();
-            let bar = assets.list(main_win::TOOLBAR_IMAGES).unwrap();
-            assert_eq!((bar.width, bar.height), (16, 16));
-            assert!(bar.get(IMAGE_STOP_DISABLED).is_some());
-            let channels = assets.list(main_win::CHANNEL_IMAGES).unwrap();
-            assert_eq!((channels.width, channels.height, channels.count()), (10, 13, 3));
-            let gutter = assets.list(main_win::GUTTER_IMAGES).unwrap();
-            assert_eq!((gutter.width, gutter.height), (8, 9));
-            assert!(shown(&fonts));
-        }
+        image_list_init(&fonts);
+        let assets = fonts.assets();
+        let bar = assets.list(main_win::TOOLBAR_IMAGES).unwrap();
+        assert_eq!((bar.width, bar.height), (16, 16));
+        assert!(bar.get(IMAGE_STOP_DISABLED).is_some());
+        let channels = assets.list(main_win::CHANNEL_IMAGES).unwrap();
+        assert_eq!((channels.width, channels.height, channels.count()), (10, 13, 3));
+        let gutter = assets.list(main_win::GUTTER_IMAGES).unwrap();
+        assert_eq!((gutter.width, gutter.height), (8, 9));
+        assert!(shown(&fonts));
         for d in [false, true] {
             let p = device_picture(d).unwrap();
             assert_eq!((p.width, p.height), (13, 13));

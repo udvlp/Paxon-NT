@@ -128,7 +128,7 @@ fn run_program(
         crash::install(caption, intro);
     }
     // the forms show images from here on
-    app::image_list_init(fonts, &config);
+    app::image_list_init(fonts);
     let mut form = forms.load(main_win::FORM, fonts)?;
     app::restore_placement(&mut form, &config.windows.main, fonts);
     app::editor_gutter(&mut form, fonts);

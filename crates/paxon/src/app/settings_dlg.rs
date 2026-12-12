@@ -23,7 +23,7 @@ use super::main_window::{
     add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
 };
 use super::start::start_device;
-use super::{App, MONITOR_VIEW, actions, console_name, images, input_name, ui};
+use super::{App, MONITOR_VIEW, actions, console_name, input_name, ui};
 
 impl App {
     /// The dialog with the settings, the texts form on its page.
@@ -295,17 +295,13 @@ impl App {
     }
 
     /// What the settings change in the main window at once, without a restart: the console
-    /// rows (the consoles are cleared), the console font and the images.
+    /// rows (the consoles are cleared) and the console font.
     pub(super) fn display_changed(&mut self, cx: &mut Context, old: &Config) {
         let rows = self.config.general.console_rows != old.general.console_rows;
         let (d, was) = (&self.config.display, &old.display);
         let font = d.font_percent != was.font_percent || d.modern_font != was.modern_font;
-        let high = self.config.extended.high_color != old.extended.high_color;
-        if !(rows || font || high) {
+        if !(rows || font) {
             return;
-        }
-        if high && self.images.shown {
-            images::image_list_init(cx.fonts(), &self.config);
         }
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();

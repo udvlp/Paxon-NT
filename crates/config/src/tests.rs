@@ -185,7 +185,6 @@ fn imports_every_group() {
     assert_eq!(c.monitor.ui_my_call, "DL1ABC-1");
 
     assert_eq!(c.files.receive, r"D:\Packet\Empfang");
-    assert!(!c.extended.high_color);
     assert!(c.extended.pgp.collect_public_keys);
     assert!(!c.extended.pgp.detailed_output);
     assert_eq!(c.extended.pgp.comment, "Paxon \"PGP\"");
@@ -628,17 +627,17 @@ fn templates_of_another_version_get_the_missing_built_in_ones() {
 const FORMAT_0_FILE: &str = include_str!("../testdata/paxon-format0.toml");
 
 /// Existing settings files load as before; writing them again adds the version and the
-/// settings added since (with their defaults) and changes nothing else.
+/// settings added since (with their defaults), drops those removed since (`high_color`) and
+/// changes nothing else.
 #[test]
 fn a_file_without_version_is_written_back_with_the_version_only() {
     assert!(!FORMAT_0_FILE.contains('\r'), "the file has LF line ends");
     let c = Config::from_toml(FORMAT_0_FILE).unwrap();
     let head = "# Paxon settings\n\n";
-    let expected = FORMAT_0_FILE.replacen(head, &format!("{head}version = 1\n\n"), 1).replacen(
-        "font_percent = 125\n",
-        "font_percent = 125\nmodern_font = true\n",
-        1,
-    );
+    let expected = FORMAT_0_FILE
+        .replacen(head, &format!("{head}version = 1\n\n"), 1)
+        .replacen("font_percent = 125\n", "font_percent = 125\nmodern_font = true\n", 1)
+        .replacen("[extended]\nhigh_color = false\n\n", "", 1);
     assert_ne!(expected, FORMAT_0_FILE);
     assert_eq!(c.to_toml().unwrap(), expected);
     // what it holds, in a few places

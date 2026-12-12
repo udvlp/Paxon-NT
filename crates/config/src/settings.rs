@@ -301,19 +301,11 @@ impl AutoReceive {
 // ------------------------------------------------------------------------------------------------
 // Extended
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Extended {
-    /// Pictures and gradients, default true
-    pub high_color: bool,
     pub pgp: Pgp,
     pub sid: Sid,
-}
-
-impl Default for Extended {
-    fn default() -> Self {
-        Extended { high_color: true, pgp: Pgp::default(), sid: Sid::default() }
-    }
 }
 
 /// PGP signatures and keys.

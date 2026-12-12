@@ -104,7 +104,6 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     c.files.remote = folders.string_or_empty("Remote");
 
     // extended: HighColor, \PGP\…, \SID\… (REG_SZ "1"/"0" and strings)
-    c.extended.high_color = r.string_bool("HighColor", true);
     let pgp = key("PGP");
     c.extended.pgp = Pgp {
         collect_public_keys: pgp.string_bool("CollectPublicKeys", false),

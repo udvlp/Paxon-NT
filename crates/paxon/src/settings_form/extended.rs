@@ -7,7 +7,7 @@ use crate::forms::extended::id as extended;
 use config::Config;
 use widgets::Control;
 
-static BINDS: [Bind; 7] = [
+static BINDS: [Bind; 6] = [
     Bind::Check {
         id: extended::PGP_COLLECT_KEYS,
         get: |c| c.extended.pgp.collect_public_keys,
@@ -33,11 +33,6 @@ static BINDS: [Bind; 7] = [
         id: extended::HIDE_RECEIVED_SID,
         get: |c| c.extended.sid.hide_received,
         set: |c, on| c.extended.sid.hide_received = on,
-    },
-    Bind::Check {
-        id: extended::HIGH_COLOR,
-        get: |c| c.extended.high_color,
-        set: |c, on| c.extended.high_color = on,
     },
     // unchanged and not asked yet, the question at the next start stays
     Bind::Check {
@@ -77,7 +72,7 @@ impl Page for ExtendedPage {
 
     fn click(&mut self, form: &mut Control, id: &str) -> Option<Reply> {
         match id {
-            extended::SEND_SID | extended::HIGH_COLOR => Self::sid_enabled(form),
+            extended::SEND_SID => Self::sid_enabled(form),
             _ => return None,
         }
         Some(Reply::Done)

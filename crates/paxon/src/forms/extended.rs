@@ -13,8 +13,6 @@ pub mod id {
     pub const SEND_SID: &str = "send_sid";
     pub const HIDE_SENT_SID: &str = "hide_sent_sid";
     pub const HIDE_RECEIVED_SID: &str = "hide_received_sid";
-    pub const TOOLBAR_GROUP: &str = "toolbar_group";
-    pub const HIGH_COLOR: &str = "high_color";
     pub const PGP_GROUP: &str = "pgp_group";
     pub const UPDATE_GROUP: &str = "update_group";
     pub const UPDATE_CHECK: &str = "update_check";
@@ -49,9 +47,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .multiline()
                 .at(12, 54, 214, 15)
                 .tab(2),
-        ]),
-        group(id::TOOLBAR_GROUP, tr(t::TOOLBAR_GROUP)).at(6, 192, 235, 67).tab(2).children([
-            check(id::HIGH_COLOR, tr(t::HIGH_COLOR)).multiline().at(12, 18, 214, 43).tab(0),
         ]),
         group(id::PGP_GROUP, tr(t::PGP_GROUP)).at(6, 6, 235, 85).tab(0).children([
             check(id::PGP_COLLECT_KEYS, tr(t::PGP_COLLECT_KEYS))
