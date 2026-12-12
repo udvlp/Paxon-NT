@@ -167,6 +167,10 @@ const T2_AUTO_MAX: u32 = 5000;
 /// T2 of a channel of unknown speed until it has been measured: a frame of 256 bytes at
 /// 1200 bit/s.
 const T2_LEARN_START: u32 = 2200;
+/// µs per byte of a radio channel whose speed has not been measured yet: 1200 bit/s.
+const US_UNKNOWN: u64 = 6667;
+/// What has been handed to the device adds at most this much to T1 (ms).
+const SEND_LEFT_MAX: u32 = 60_000;
 /// DAMA slave: T1, T2 and T3 rest; when nothing has been heard from the master for this long
 /// the link works without DAMA again, T1 expiring at once.
 const DAMA_T1: u32 = 180_000;
@@ -274,6 +278,8 @@ struct Link {
     ltxd_nr: u8,
     old_vs: u8,
     rtt_nr: u8,
+    /// Ms of the round trip measurement before the frame could have gone out.
+    rtt_skip: u32,
     flags: u8,
     // remaining ms, 0 = off
     t1: u32,
@@ -304,6 +310,8 @@ struct Link {
     host_room: i64,
     /// The last I frame received, for the air time.
     last_i: Option<LastI>,
+    /// The burst of I frames handed over last, while it is not acknowledged whole.
+    burst: Option<Burst>,
     /// Length of the last two I frames received.
     rx_bytes: usize,
     prev_bytes: usize,
@@ -340,6 +348,7 @@ impl Link {
             ltxd_nr: 0,
             old_vs: 0,
             rtt_nr: 0,
+            rtt_skip: 0,
             flags: 0,
             t1: 0,
             t2: 0,
@@ -360,6 +369,7 @@ impl Link {
             took: [0; 8],
             host_room: 16,
             last_i: None,
+            burst: None,
             rx_bytes: 0,
             prev_bytes: 0,
             dama: false,
@@ -413,6 +423,10 @@ struct Core {
     air_n: usize,
     /// DAMA: the port is held until then (ms); a slave link keeps moving it on.
     dama_until: u64,
+    /// On a radio channel: when what has been handed to the device can have gone out (ms).
+    on_air_until: u64,
+    /// µs per byte at most, from own bursts acknowledged whole (0: none yet).
+    own_air: u32,
     /// DAMA: a master has polled a slave link; frames may go out until they are taken from
     /// the outbox (a connect accepted later still answers the SABM).
     released: bool,
@@ -450,6 +464,11 @@ struct Core {
 ///   so that the acknowledgement does not follow every frame (FlexNet: one frame time at the
 ///   channel's baud rate). An unknown speed is measured from I frames of a burst with nothing
 ///   sent in between; until then T2 is 2.2 s.
+/// * On a radio channel T1 and the round trip measurement start once what has been handed to
+///   the device can have gone out, estimated from the air time of its bytes (TheFirmware
+///   starts T1 when layer 1 has sent the frame, FlexNet stops T1 while its transmitter is
+///   keyed; a KISS TNC reports neither). An unknown speed counts as 1200 bit/s until it has
+///   been measured from received bursts or bounded by own bursts acknowledged whole.
 /// * DAMA slave as FlexNet does it (TheFirmware 2.7b differs in details): a link whose other
 ///   station marks its frames as a DAMA master (bit 0x20 of the source SSID byte clear) is a
 ///   slave link while that holds. The port then sends nothing until the master's command with
@@ -560,6 +579,10 @@ impl Core {
     }
 
     fn put_raw(&mut self, raw: Vec<u8>, monitor: Frame) {
+        if let Some(us) = self.send_byte_time() {
+            let ms = ((raw.len() + HDLC_EXTRA) as u64 * us).div_ceil(1000);
+            self.on_air_until = self.on_air_until.max(self.now) + ms;
+        }
         self.outbox.push(raw);
         self.sent += 1;
         if self.monitoring {
@@ -616,10 +639,17 @@ impl Core {
         }
     }
 
-    /// Also called when a frame is sent: T1 starts then.
+    /// Also called when a frame is sent: T1 starts then, on a radio channel once what has
+    /// been handed to the device can have been sent.
     fn set_t1(&self, l: &mut Link) {
-        l.t1 = l.it1;
+        l.t1 = l.it1 + self.send_left();
         l.t3 = 0;
+    }
+
+    /// Ms until what has been handed to the device can have gone out (estimated from the air
+    /// time of the bytes; TXDELAY and waiting for the channel are not known).
+    fn send_left(&self) -> u32 {
+        (self.on_air_until.saturating_sub(self.now)).min(SEND_LEFT_MAX as u64) as u32
     }
 
     fn clr_t1(&self, l: &mut Link) {
@@ -638,26 +668,67 @@ impl Core {
     /// T2 from the air time of the channel: long enough for the next frame of the burst (as
     /// long as the longer of the last two received), so that the acknowledgement does not come
     /// after every frame; 0 before enough has been measured.
-    fn auto_t2(&self, l: &Link) -> u32 {
-        let us_per_byte = match self.params.air {
-            AirTime::Off => return 0,
-            AirTime::Rate(bps) => 8_000_000 / bps.max(1) as u64,
+    /// µs a byte takes on the air: None without a radio channel, or (`Learn`) while too few
+    /// samples have been taken.
+    fn byte_time(&self) -> Option<u64> {
+        match self.params.air {
+            AirTime::Off => None,
+            AirTime::Rate(bps) => Some(8_000_000 / bps.max(1) as u64),
             AirTime::Learn => {
                 let n = self.air_n.min(AIR_SAMPLES);
                 if n < 3 {
-                    return T2_LEARN_START;
+                    return None;
                 }
                 // the lower quarter: frames held back by the device or a pause of the other
                 // station only make a sample longer
                 let mut s = self.air;
                 let s = &mut s[..n];
                 s.sort_unstable();
-                s[n / 4] as u64
+                Some(s[n / 4] as u64)
             }
+        }
+    }
+
+    /// µs a byte takes on the air for the estimate of when frames handed over have gone out:
+    /// what has been measured from received bursts and from own acknowledged bursts, the
+    /// shorter of the two; until then 1200 bit/s. None without a radio channel.
+    fn send_byte_time(&self) -> Option<u64> {
+        if self.params.air != AirTime::Learn {
+            return self.byte_time();
+        }
+        let own = (self.own_air > 0).then_some(self.own_air as u64);
+        match (self.byte_time(), own) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => Some(a.or(b).unwrap_or(US_UNKNOWN)),
+        }
+    }
+
+    fn auto_t2(&self, l: &Link) -> u32 {
+        let us_per_byte = match self.byte_time() {
+            Some(us) => us,
+            None if self.params.air == AirTime::Off => return 0,
+            None => return T2_LEARN_START,
         };
         let bytes = (l.rx_bytes.max(l.prev_bytes) + HDLC_EXTRA) as u64;
         let ms = us_per_byte * bytes * 5 / 4 / 1000 + 50;
         ms.min(T2_AUTO_MAX as u64) as u32
+    }
+
+    /// A burst of the link has been acknowledged whole (on a channel of unknown speed): it was
+    /// on the air by now, which bounds the time per byte from above (TXDELAY, the wait for the
+    /// channel and T2 of the other station make it longer); the smallest bound is kept. A burst
+    /// repeated after T1 tells nothing, nor one after REJ (the acknowledgement may stand for
+    /// an earlier copy that was collected).
+    fn measure_burst(&mut self, l: &mut Link, acked: u8) {
+        let Some(b) = l.burst.take() else { return };
+        let whole = b.frames == acked as usize && l.flags & (LF_DIRTY | LF_MAXF1) == 0;
+        if self.params.air != AirTime::Learn || !whole {
+            return;
+        }
+        let us = ((self.now - b.at) * 1000 / b.bytes as u64).max(1) as u32;
+        if us <= AIR_US_MAX && (self.own_air == 0 || us < self.own_air) {
+            self.own_air = us;
+        }
     }
 
     /// Notes an I frame of the link for the air time: two frames in sequence with nothing sent
@@ -697,7 +768,8 @@ impl Core {
 
     fn clr_rtt(&self, l: &mut Link) {
         if l.flags & LF_DIRTY == 0 && l.rtt != 0 {
-            l.rtt = l.rtt.clamp(RTT_MIN, RTT_MAX);
+            // from when the frame can have been sent, as T1
+            l.rtt = l.rtt.saturating_sub(l.rtt_skip).clamp(RTT_MIN, RTT_MAX);
             l.srtt = (10 * l.srtt + l.rtt) / 11;
             l.it1 = A3 * l.srtt;
         }
@@ -828,11 +900,19 @@ impl Core {
             let mut f = Core::link_frame(l, true, false, ctl);
             f.pid = PID_TEXT;
             f.info = l.send_list[n].clone();
+            if n == 0 {
+                l.burst = Some(Burst { at: self.now, bytes: 0, frames: 0 });
+            }
+            if let Some(b) = &mut l.burst {
+                b.bytes += f.info.len() + 17 + 7 * f.via.len() + HDLC_EXTRA;
+                b.frames += 1;
+            }
             self.emit(f);
             if last {
                 self.set_t1(l);
                 if l.rtt == 0 {
                     l.rtt = 1;
+                    l.rtt_skip = self.send_left();
                 }
             }
             self.clr_t2(l);
@@ -882,6 +962,10 @@ impl Core {
             if new_ok <= outstd {
                 // The round trip measurement ends when the frame it was started with is
                 // acknowledged (TheFirmware compares the other way round).
+                // before the measurement ends, which forgets that T1 has expired
+                if new_ok == outstd {
+                    self.measure_burst(l, outstd);
+                }
                 if new_ok >= (l.rtt_nr.wrapping_sub(l.va) & 0x07) {
                     self.clr_rtt(l);
                 }
@@ -1290,6 +1374,8 @@ impl Engine {
                 air: [0; AIR_SAMPLES],
                 air_n: 0,
                 dama_until: 0,
+                on_air_until: 0,
+                own_air: 0,
                 released: false,
                 held: Vec::new(),
             },
@@ -1870,6 +1956,14 @@ fn finish(mut g: Frame) -> Frame {
 
 fn is_s(kind: FrameKind) -> bool {
     matches!(kind, FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ)
+}
+
+/// A burst of I frames handed to the device: when, and how many bytes on the air.
+#[derive(Clone, Copy, Debug)]
+struct Burst {
+    at: u64,
+    bytes: usize,
+    frames: usize,
 }
 
 /// FNV-1a over PID and info of an I frame, never 0.

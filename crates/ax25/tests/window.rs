@@ -121,17 +121,26 @@ const STEP: u64 = 10;
 
 /// A sends `size` bytes to B.
 fn transfer(radio: Radio, max_frame: u32, window: Window, size: usize, seed: u64) -> Outcome {
+    transfer_air(radio, AirTime::Rate(radio.baud), max_frame, window, size, seed)
+}
+
+/// As [`transfer`], with the engines told `air` about the channel.
+fn transfer_air(
+    radio: Radio,
+    air: AirTime,
+    max_frame: u32,
+    window: Window,
+    size: usize,
+    seed: u64,
+) -> Outcome {
     let p = Params {
         max_frame,
         window,
-        // T1 (2 x F) must outlast a burst of 7 frames: the engine starts T1 when it hands the
-        // frames over, the radio sends them later; with a shorter T1 the polls and repeats
-        // pile up in the radio and stale acknowledgements can even acknowledge frames that
-        // never arrived (modulo 8)
-        irtt: 3000.max(radio.txdelay as u32 + 7 * radio.air(PACLEN + 20) as u32),
+        // F 300, as a new device has it
+        irtt: 3000,
         n2: 0,
         t2: 100,
-        air: AirTime::Rate(radio.baud),
+        air,
         ..Params::default()
     };
     let mut a = Station::new(CALL_A, p);
@@ -216,7 +225,8 @@ const RADIOS: [(&str, Radio); 2] = [
     ("9600 Bd", Radio { baud: 9600, txdelay: 100, ber_ppm: 0 }),
 ];
 
-/// Every transfer arrives, whichever window.
+/// Every transfer arrives, whichever window; on a clean channel without a repeat, also with
+/// the F of a new device at 1200 bit/s, where a burst of 7 frames takes longer than 2 x F.
 #[test]
 fn every_window_gets_through() {
     for (_, radio) in RADIOS {
@@ -225,6 +235,10 @@ fn every_window_gets_through() {
             for window in [Window::Fixed, Window::Grow, Window::Adapt] {
                 let o = transfer(radio, 7, window, 4000, 7);
                 assert!(o.ms.is_some(), "{} Bd, BER {ber_ppm}, {window:?}", radio.baud);
+                if ber_ppm == 0 {
+                    // T1 starts once the burst can have gone out: nothing is sent twice
+                    assert_eq!(o.sent_i, 20, "{} Bd, {window:?}", radio.baud);
+                }
             }
         }
     }
@@ -261,6 +275,41 @@ fn measure_windows() {
                         if failed > 0 { format!("  ({failed} failed)") } else { String::new() }
                     );
                 }
+            }
+        }
+    }
+}
+
+/// A KISS TNC of unknown speed: until the engine has measured the channel it takes it for
+/// 1200 bit/s, T1 is then longer than needed at 9600 bit/s.
+#[test]
+#[ignore = "measurement, see the module comment"]
+fn measure_unknown_speed() {
+    const SEEDS: u64 = 20;
+    let size = 20_000;
+    println!("{size} bytes A -> B, O 7, mean of {SEEDS} runs");
+    println!("channel  BER/1e6  speed     time s  I frames");
+    for (name, radio) in RADIOS {
+        for ber_ppm in [0, 100, 400] {
+            let radio = Radio { ber_ppm, ..radio };
+            for (what, air) in [("known  ", AirTime::Rate(radio.baud)), ("learned", AirTime::Learn)]
+            {
+                let (mut ms, mut frames, mut runs) = (0, 0, 0);
+                for seed in 1..=SEEDS {
+                    let o = transfer_air(radio, air, 7, Window::Fixed, size, seed * 7919);
+                    if let Some(t) = o.ms {
+                        ms += t;
+                        runs += 1;
+                    }
+                    frames += o.sent_i;
+                }
+                let secs = ms as f64 / runs.max(1) as f64 / 1000.0;
+                let failed = SEEDS - runs;
+                println!(
+                    "{name}  {ber_ppm:7}  {what}  {secs:7.1}  {:8}{}",
+                    frames / SEEDS as u32,
+                    if failed > 0 { format!("  ({failed} failed)") } else { String::new() }
+                );
             }
         }
     }
