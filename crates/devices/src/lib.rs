@@ -1,15 +1,17 @@
-//! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs (frames), hostmode TNCs and FlexNet
-//! (links, layer 2 in the TNC or the FlexNet kernel).
+//! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs and the AATiS USB modems (frames),
+//! hostmode TNCs and FlexNet (links, layer 2 in the TNC or the FlexNet kernel).
 //!
 //! Every device runs its I/O in threads of its own. It talks to the rest of the program only
 //! through channels: frames to send go in through [`Device::send`], received frames and status
 //! changes come out as [`DeviceEvent`]s on the channel given when the device is opened. Frames
 //! are AX.25 without flags and FCS, as layer 2 (crate `ax25`) builds and reads them.
 //!
-//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`kiss`] and
-//! [`sixpack`] take bytes and time and return bytes, so they can be tested without sockets or
-//! serial ports. [`axudp::AxudpDevice`] and [`tnc::TncDevice`] add the threads.
+//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`kiss`],
+//! [`sixpack`] and [`aatis`] take bytes and time and return bytes, so they can be tested
+//! without sockets, serial ports or USB. [`axudp::AxudpDevice`] and [`tnc::TncDevice`] add the
+//! threads.
 
+pub mod aatis;
 pub mod axudp;
 mod error;
 pub mod fcs;
@@ -29,7 +31,7 @@ pub use error::{OpenError, StreamError, is_gone};
 pub use status::{Detail, DeviceStatus, FlexFault, FlexStart, ResyncStep, StreamFault};
 
 /// How long a serial device whose port has gone ([`is_gone`]) waits before it opens the port
-/// again (hostmode, KISS, 6PACK).
+/// again (hostmode, KISS, 6PACK, AATiS).
 pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.

@@ -106,7 +106,7 @@ fn device_id(kind: &DeviceKind) -> String {
     kind.normalize();
     match &kind {
         DeviceKind::Kiss(t) => format!("{}#{}", t.port, t.kiss_port),
-        DeviceKind::Sixpack(t) => t.port.clone(),
+        DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t.port.clone(),
         DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
         DeviceKind::HostmodeSerial(h) => h.port.clone(),
         DeviceKind::Flexnet => String::new(),

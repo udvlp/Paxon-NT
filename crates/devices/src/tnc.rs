@@ -1,6 +1,7 @@
-//! TNCs on a serial port that only key the transmitter and do HDLC: KISS and 6PACK. Paxon runs
-//! layer 2 itself; this module adds the serial port, the settings and the device thread that
-//! drives a [`Protocol`] ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`]).
+//! TNCs that only key the transmitter and do HDLC: KISS and 6PACK on a serial port, the AATiS
+//! modems on the USB. Paxon runs layer 2 itself; this module adds the serial port, the settings
+//! and the device thread that drives a [`Protocol`] ([`crate::kiss::Kiss`],
+//! [`crate::sixpack::Sixpack`], [`crate::aatis::Aatis`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
@@ -12,6 +13,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::aatis::Aatis;
 use crate::kiss::Kiss;
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
@@ -29,11 +31,14 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
 
-/// The two protocols.
+/// The protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TncKind {
     Kiss,
     Sixpack,
+    /// AS296 or AS607 of AATiS on the USB: `port` names the modem ([`crate::aatis::list_modems`],
+    /// empty for the first one found), `baudrate` the mode ([`crate::aatis::MODES`]).
+    Aatis,
 }
 
 impl TncKind {
@@ -41,6 +46,7 @@ impl TncKind {
         match self {
             TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
+            TncKind::Aatis => "AATiS",
         }
     }
 
@@ -95,7 +101,10 @@ impl Default for TncParams {
 impl TncParams {
     /// Shown as the radio channel's name.
     pub fn radio_name(&self, kind: TncKind) -> String {
-        format!("{} {}", kind.name(), self.port)
+        match kind {
+            TncKind::Aatis if self.port.is_empty() => kind.name().to_string(),
+            _ => format!("{} {}", kind.name(), self.port),
+        }
     }
 
     /// Stored (UI channel, connect history): the port, which only one device can have.
@@ -103,6 +112,7 @@ impl TncParams {
         match kind {
             TncKind::Kiss => format!("KISS:{}:{}", self.port, self.kiss_port),
             TncKind::Sixpack => format!("6PACK:{}", self.port),
+            TncKind::Aatis => format!("AATIS:{}", self.port),
         }
     }
 
@@ -635,6 +645,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
     match kind {
         TncKind::Kiss => Box::new(Kiss::new(params)),
         TncKind::Sixpack => Box::new(Sixpack::new(params)),
+        TncKind::Aatis => Box::new(Aatis::new(params)),
     }
 }
 
@@ -664,8 +675,14 @@ impl TncDevice {
     /// `Error`. A port that goes away while the device runs (USB adapter pulled, [`is_gone`])
     /// is opened again every [`REOPEN_INTERVAL`] (status `Error` with [`Detail::Reopening`]
     /// meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
-    /// reports `Opened` and `Ready` again.
+    /// reports `Opened` and `Ready` again. An AATiS modem is looked for on the USB
+    /// ([`crate::aatis::open`]) and opened again after it was unplugged as well.
     pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
+        if kind == TncKind::Aatis {
+            let p = params.clone();
+            let open = move || crate::aatis::open(&p);
+            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+        }
         let open = {
             let (port, baudrate, rts_cts) = (params.port.clone(), params.baudrate, params.rts_cts);
             move || {
@@ -688,12 +705,15 @@ impl TncDevice {
         reopen: Duration,
         open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
     ) -> Self {
+        let (ready_text, init_text) = match kind {
+            TncKind::Aatis => (crate::aatis::ready_text(&params), params.radio_name(kind)),
+            _ => (params.ready_text(), params.port.clone()),
+        };
         let names = Names {
             radio_name: params.radio_name(kind),
             radio_id: params.radio_id(kind),
-            ready_text: params.ready_text(),
+            ready_text,
         };
-        let init_text = params.port.clone();
         let protocols = move || new_protocol(kind, &params);
         Self::spawn(names, protocols, events, open, init_text, Some(reopen))
     }

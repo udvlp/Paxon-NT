@@ -14,6 +14,8 @@ pub enum OpenError {
     Serial { port: String, source: serialport::Error },
     /// A port name that is no serial port (a named pipe) could not be opened.
     File { port: String, source: io::Error },
+    /// An AATiS modem was not found or could not be opened (its name, the error).
+    Modem { port: String, error: String },
 }
 
 impl fmt::Display for OpenError {
@@ -22,6 +24,7 @@ impl fmt::Display for OpenError {
             OpenError::NoPort => f.write_str("no port set"),
             OpenError::Serial { port, source } => write!(f, "{port}: {source}"),
             OpenError::File { port, source } => write!(f, "{port}: {source}"),
+            OpenError::Modem { port, error } => write!(f, "{port}: {error}"),
         }
     }
 }
@@ -29,7 +32,7 @@ impl fmt::Display for OpenError {
 impl std::error::Error for OpenError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            OpenError::NoPort => None,
+            OpenError::NoPort | OpenError::Modem { .. } => None,
             OpenError::Serial { source, .. } => Some(source),
             OpenError::File { source, .. } => Some(source),
         }
@@ -106,6 +109,9 @@ impl From<&OpenError> for Detail {
             }
             OpenError::File { port, source } => {
                 Detail::OpenFailed { port: port.clone(), error: source.to_string() }
+            }
+            OpenError::Modem { port, error } => {
+                Detail::OpenFailed { port: port.clone(), error: error.clone() }
             }
         }
     }

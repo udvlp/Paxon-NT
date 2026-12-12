@@ -421,6 +421,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         })),
         DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, tnc(t))),
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, tnc(t))),
+        DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, tnc(t))),
         DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
     }
 }

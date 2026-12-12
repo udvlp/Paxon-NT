@@ -66,6 +66,13 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
   transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
   access (p-persistence with the TNC's DCD).
+* **AATiS modems** AS296 and AS607 on the USB (9600 and 4800 baud FSK, 1200 baud AFSK, and
+  the two satellite modes 9600/1200 and 1200/9600), without a driver: Paxon NT talks to them as
+  USB HID devices, sets mode and TXDELAY, and does layer 2 and the channel access
+  (p-persistence with the modem's DCD) itself; the frames carry the FlexNet CRC, as DG1CPA's
+  Linux driver sends them. Linux needs the udev rule `packaging/linux/70-paxon-aatis.rules`
+  for `/dev/hidraw*`; the .deb, .rpm and Arch packages install it, the tar.gz carries it
+  (copy it to `/etc/udev/rules.d` and plug the modem in again).
 
 **User interface**
 
@@ -80,7 +87,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Windows 10/11 (x64), macOS, or Linux with X11 or Wayland
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
-  hostmode, KISS or 6PACK, or an AXUDP remote station
+  hostmode, KISS or 6PACK, an AATiS USB modem, or an AXUDP remote station
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -115,7 +122,7 @@ Paxon NT installs next to the Delphi version: both can be installed at the same 
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, hostmode, FlexNet |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
@@ -224,7 +231,8 @@ runtime has `gpg`, `xdg-open` and `zenity`, but no `lp`: printing does not work 
 
 **Snap**: strict confinement on core24 with the GNOME extension; ALSA plays through PulseAudio
 (`packaging/linux/snap/asound.conf`), `lp` and `gpg` come inside. USB serial adapters need the
-manual connection `raw-usb`; `/dev/ttyS*` is out of reach. Flatpak and Snap take their version
+manual connection `raw-usb`; `/dev/ttyS*` is out of reach. Whether the AATiS modems
+(`/dev/hidraw*`) are reachable from the Snap has not been tried. Flatpak and Snap take their version
 from the newest `<release>` in the metainfo, which the release workflow checks against
 VERSION.BUILD.
 

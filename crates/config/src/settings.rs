@@ -603,7 +603,15 @@ pub enum DeviceKind {
     Flexnet,
     /// Hostmode TNC on a serial port; the TNC runs AX.25
     HostmodeSerial(HostmodeSerialSettings),
+    /// AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
+    /// first one found), `baudrate` the mode ([`AATIS_MODES`]); RTS/CTS, TX tail, KISS port
+    /// and sending the parameters unused
+    Aatis(TncSettings),
 }
+
+/// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
+/// and 1200 baud in the two directions (9612, 1296).
+pub const AATIS_MODES: [u32; 5] = [9600, 4800, 1200, 9612, 1296];
 
 impl DeviceKind {
     /// Values out of range set to the nearest that is in range, or to the default.
@@ -616,6 +624,14 @@ impl DeviceKind {
                 t.slot_time = t.slot_time.min(255);
                 t.tx_tail = t.tx_tail.min(255);
                 t.kiss_port = t.kiss_port.min(15);
+            }
+            DeviceKind::Aatis(t) => {
+                if !AATIS_MODES.contains(&t.baudrate) {
+                    t.baudrate = AATIS_MODES[0];
+                }
+                t.tx_delay = t.tx_delay.min(255);
+                t.persistence = t.persistence.min(255);
+                t.slot_time = t.slot_time.min(255);
             }
             DeviceKind::Axudp(a) => {
                 for p in [&mut a.remote_port, &mut a.local_port] {

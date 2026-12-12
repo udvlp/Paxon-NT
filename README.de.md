@@ -67,6 +67,14 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC).
+* **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
+  beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
+  als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den
+  Kanalzugriff (p-Persistenz mit dem DCD des Modems) selbst; die Rahmen tragen die
+  FlexNet-Prüfsumme, wie sie der Linux-Treiber von DG1CPA sendet. Linux braucht für
+  `/dev/hidraw*` die udev-Regel `packaging/linux/70-paxon-aatis.rules`; die .deb-, .rpm- und
+  Arch-Pakete installieren sie, das tar.gz enthält sie (nach `/etc/udev/rules.d` kopieren und
+  das Modem neu einstecken).
 
 **Benutzeroberfläche**
 
@@ -81,7 +89,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Windows 10/11 (x64), macOS oder Linux mit X11 oder Wayland
 * Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
-  Hostmode, KISS oder 6PACK, oder eine AXUDP-Gegenstation
+  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem oder eine AXUDP-Gegenstation
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -118,7 +126,7 @@ Paxon NT wird neben der Delphi-Version installiert: Beide können gleichzeitig i
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
-| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, Hostmode, FlexNet |
+| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, Hostmode, FlexNet |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, Textübertragung, BinSplit |
@@ -236,7 +244,8 @@ Drucken funktioniert dort nicht.
 **Snap**: strikte Isolation (strict confinement) auf core24 mit der GNOME-Erweiterung; ALSA
 spielt über PulseAudio (`packaging/linux/snap/asound.conf`), `lp` und `gpg` sind enthalten.
 USB-Seriell-Adapter brauchen die manuell herzustellende Verbindung `raw-usb`; `/dev/ttyS*` ist
-nicht erreichbar. Flatpak und Snap entnehmen ihre Version dem neuesten `<release>` in den
+nicht erreichbar. Ob die AATiS-Modems (`/dev/hidraw*`) aus dem Snap erreichbar sind, ist nicht
+ausprobiert. Flatpak und Snap entnehmen ihre Version dem neuesten `<release>` in den
 Metadaten, den der Release-Workflow gegen VERSION.BUILD prüft.
 
 **macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt, dmg mit `hdiutil`.

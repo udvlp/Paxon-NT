@@ -1,0 +1,6 @@
+# The AATiS USB packet radio modems AS296 and AS607 (USB HID): the user logged in at the seat
+# may open them, so that Paxon reaches them through /dev/hidraw* without root. Installed by the
+# .deb, .rpm and Arch packages to /usr/lib/udev/rules.d; otherwise copy it to
+# /etc/udev/rules.d and plug the modem in again.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="7355", ATTRS{idProduct}=="0296", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="7355", ATTRS{idProduct}=="0607", TAG+="uaccess"

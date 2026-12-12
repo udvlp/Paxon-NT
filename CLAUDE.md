@@ -69,9 +69,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   shares state with the window thread via `Shared` behind a mutex).
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
-- `devices` – AXUDP, KISS, 6PACK, hostmode, FlexNet. Protocol logic is sans-I/O
-  (`fcs`, `axudp`, `kiss`, `sixpack`); I/O runs in per-device threads talking via channels
-  (`DeviceEvent`).
+- `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), hostmode, FlexNet.
+  Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`); I/O runs in
+  per-device threads talking via channels (`DeviceEvent`).
 - `flexnet-api` / `flexnet-helper` – the FlexNet kernel trait, the `flxapi32.dll` binding and the
   stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
 - `transfer` – AutoBIN, DIDADIT, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the

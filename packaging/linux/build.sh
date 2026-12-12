@@ -101,6 +101,8 @@ install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
 install -m 644 "$here/paxon.desktop" "$stage/"
 install -m 755 "$here/install.sh" "$stage/"
+# AATiS USB modems: /dev/hidraw* for the user (packages install it, the tar.gz carries it)
+install -m 644 "$here/70-paxon-aatis.rules" "$stage/"
 for s in 16 32 64 128 256 512; do
     install -m 644 "$root/resources/icons/paxon-$s.png" "$stage/icons/"
 done
@@ -127,6 +129,7 @@ if [ $deb = 1 ]; then
     done
     install -m 644 "$stage/README.txt" "$pkg/usr/share/doc/paxon/README.txt"
     install -m 644 "$stage/IBMPlexMono-LICENSE.txt" "$pkg/usr/share/doc/paxon/IBMPlexMono-LICENSE.txt"
+    install -Dm644 "$stage/70-paxon-aatis.rules" "$pkg/usr/lib/udev/rules.d/70-paxon-aatis.rules"
     {
         echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
         echo "Upstream-Name: Paxon"
@@ -232,6 +235,7 @@ if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
     install -Dm644 "$stage/README.txt" "$usr/share/doc/paxon/README.txt"
     install -Dm644 "$root/LICENSE.md" "$usr/share/licenses/paxon/LICENSE.md"
     install -Dm644 "$stage/IBMPlexMono-LICENSE.txt" "$usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt"
+    install -Dm644 "$stage/70-paxon-aatis.rules" "$usr/lib/udev/rules.d/70-paxon-aatis.rules"
 fi
 
 if [ $rpm = 1 ]; then

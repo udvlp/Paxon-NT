@@ -49,6 +49,7 @@ const MAX_T3: i64 = 30_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeviceClass {
     Sixpack,
+    Aatis,
     Axudp,
     Hostmode,
     Kiss,
@@ -57,8 +58,9 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds as the add dialog lists them, sorted by name.
-    pub const ALL: [DeviceClass; 5] = [
+    pub const ALL: [DeviceClass; 6] = [
         DeviceClass::Sixpack,
+        DeviceClass::Aatis,
         DeviceClass::Axudp,
         DeviceClass::Hostmode,
         DeviceClass::Kiss,
@@ -70,6 +72,7 @@ impl DeviceClass {
         match k {
             DeviceKind::Kiss(_) => DeviceClass::Kiss,
             DeviceKind::Sixpack(_) => DeviceClass::Sixpack,
+            DeviceKind::Aatis(_) => DeviceClass::Aatis,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
@@ -80,6 +83,7 @@ impl DeviceClass {
     pub fn name(self) -> &'static str {
         match self {
             DeviceClass::Sixpack => "6PACK",
+            DeviceClass::Aatis => "AATiS",
             DeviceClass::Axudp => "AXUDP",
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Kiss => "KISS",
@@ -91,6 +95,7 @@ impl DeviceClass {
     pub fn new_device(self) -> DeviceKind {
         match self {
             DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
+            DeviceClass::Aatis => DeviceKind::Aatis(TncSettings::default()),
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
@@ -101,7 +106,7 @@ impl DeviceClass {
     /// The form of the settings dialog of the kind.
     pub fn form(self) -> &'static str {
         match self {
-            DeviceClass::Kiss | DeviceClass::Sixpack => tnc::FORM,
+            DeviceClass::Kiss | DeviceClass::Sixpack | DeviceClass::Aatis => tnc::FORM,
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
@@ -199,6 +204,16 @@ fn tnc_text(t: &TncSettings) -> String {
     if t.port.is_empty() { "-".into() } else { format!("{}, {}", t.port, t.baudrate) }
 }
 
+/// The parameters of an AATiS modem: its name (empty: the first one found) and the mode.
+fn aatis_text(t: &TncSettings) -> String {
+    let p = devices::tnc::TncParams {
+        port: t.port.clone(),
+        baudrate: t.baudrate,
+        ..Default::default()
+    };
+    devices::aatis::ready_text(&p)
+}
+
 fn hostmode_text(h: &HostmodeSerialSettings) -> String {
     format!("{}, {}", h.port, h.baudrate)
 }
@@ -287,6 +302,7 @@ impl DevicePage {
     fn applied_text(&self, e: &Entry) -> String {
         match &e.device.kind {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => tnc_text(t),
+            DeviceKind::Aatis(t) => aatis_text(t),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Axudp(_) | DeviceKind::Flexnet => String::new(),
         }
@@ -520,8 +536,9 @@ impl DevicePage {
         let Some(e) = self.entries.get_mut(i) else {
             return;
         };
+        let class = DeviceClass::of(&e.device.kind);
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
-            d.read(dialog);
+            d.read(dialog, class);
             e.changed = true;
         }
         // a hostmode device shows its parameters anew after the dialog
@@ -636,8 +653,8 @@ struct Shown<'a> {
 trait DeviceDialog {
     /// Puts the settings into the dialog.
     fn show(&self, form: &mut Control, shown: &Shown);
-    /// Takes the values of the dialog, checked and limited.
-    fn read(&mut self, _dialog: &Control) {}
+    /// Takes the values of the dialog of a device of `class`, checked and limited.
+    fn read(&mut self, _dialog: &Control, _class: DeviceClass) {}
 }
 
 /// The FlexNet kernel: its version and radio ports, nothing to set.
@@ -647,7 +664,7 @@ struct FlexnetDialog;
 fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
     match kind {
         DeviceKind::Axudp(a) => a,
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => t,
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Flexnet => &FlexnetDialog,
     }
@@ -658,7 +675,7 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
 fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => Some(t),
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Flexnet => None,
     }
@@ -674,7 +691,7 @@ impl DeviceDialog for AxudpSettings {
         show_ax25(form, &self.parameters);
     }
 
-    fn read(&mut self, dialog: &Control) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
         self.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
         // every number as `read_number`: the old value for none, else limited
         let port = |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535) as u32;
@@ -691,16 +708,29 @@ impl DeviceDialog for TncSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         let name = shown.class.name();
         let kiss = shown.class == DeviceClass::Kiss;
+        let aatis = shown.class == DeviceClass::Aatis;
         let caption = form.caption().replacen("TNC", name, 1);
         form.set_caption(&caption);
         set_caption(form, tnc::DEVICE_PAGE, name);
         set_caption(form, tnc::STATUS, &shown.status);
-        let ports = devices::tnc::list_serial_ports();
-        set_items(form, tnc::PORT, &ports, None);
+        if aatis {
+            // the modems on the USB, and the modes instead of baud rates
+            use i18n::form::tnc_device as t;
+            set_caption(form, tnc::PORT_LABEL, i18n::tr!(t::MODEM_LABEL));
+            set_caption(form, tnc::BAUD_RATE_LABEL, i18n::tr!(t::MODE_LABEL));
+            set_items(form, tnc::PORT, &devices::aatis::list_modems(), None);
+            let modes: Vec<String> =
+                devices::aatis::MODES.iter().map(|&m| devices::aatis::mode_name(m)).collect();
+            let mode = devices::aatis::MODES.iter().position(|&m| m == self.baudrate);
+            set_items(form, tnc::BAUD_RATE, &modes, mode.or(Some(0)));
+        } else {
+            let ports = devices::tnc::list_serial_ports();
+            set_items(form, tnc::PORT, &ports, None);
+            let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
+            set_items(form, tnc::BAUD_RATE, &bauds, None);
+            set_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
+        }
         set_text(form, tnc::PORT, &self.port);
-        let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
-        set_items(form, tnc::BAUD_RATE, &bauds, None);
-        set_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
         set_checked(form, tnc::RTS_CTS, self.rts_cts);
         set_text(form, tnc::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, tnc::PERSIST, &self.persistence.to_string());
@@ -719,17 +749,25 @@ impl DeviceDialog for TncSettings {
         ] {
             set_visible(form, c, kiss);
         }
+        // the modem has no handshake lines
+        set_visible(form, tnc::RTS_CTS, !aatis);
         show_ax25(form, &self.parameters);
     }
 
-    fn read(&mut self, dialog: &Control) {
-        self.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
-        self.baudrate = devices::tnc::parse_clamped(
-            &combo_text(dialog, tnc::BAUD_RATE),
-            self.baudrate as i64,
-            50,
-            4_000_000,
-        ) as u32;
+    fn read(&mut self, dialog: &Control, class: DeviceClass) {
+        if class == DeviceClass::Aatis {
+            self.port = combo_text(dialog, tnc::PORT).trim().to_string();
+            let mode = devices::aatis::mode_of_name(&combo_text(dialog, tnc::BAUD_RATE));
+            self.baudrate = mode.unwrap_or(self.baudrate);
+        } else {
+            self.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
+            self.baudrate = devices::tnc::parse_clamped(
+                &combo_text(dialog, tnc::BAUD_RATE),
+                self.baudrate as i64,
+                50,
+                4_000_000,
+            ) as u32;
+        }
         self.rts_cts = checked(dialog, tnc::RTS_CTS).unwrap_or(self.rts_cts);
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
         self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
@@ -760,7 +798,7 @@ impl DeviceDialog for HostmodeSerialSettings {
         set_memo_lines(form, hostmode::DEINIT, &self.deinit);
     }
 
-    fn read(&mut self, dialog: &Control) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
         // nothing selected: the value stays
         let ports = items(dialog, hostmode::PORT);
         if let Some(p) = selected(dialog, hostmode::PORT).and_then(|i| ports.get(i)) {
@@ -803,7 +841,7 @@ impl DeviceDialog for FlexnetDialog {
 fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => Some(&t.parameters),
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
         _ => None,
     }
 }
@@ -900,7 +938,7 @@ mod device_class_tests {
     #[test]
     fn every_class_has_its_name_device_and_form() {
         let names: Vec<&str> = DeviceClass::ALL.iter().map(|c| c.name()).collect();
-        assert_eq!(names, ["6PACK", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
+        assert_eq!(names, ["6PACK", "AATiS", "AXUDP", "Hostmode", "KISS", "PC/FlexNet"]);
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());
         for c in DeviceClass::ALL {
@@ -908,10 +946,35 @@ mod device_class_tests {
             assert_eq!(DeviceClass::of(&c.new_device()), c);
             assert!(crate::forms::by_name(c.form()).is_some(), "{c:?}: no form {}", c.form());
         }
-        // KISS and 6PACK share a dialog, the others have their own
+        // KISS, 6PACK and AATiS share a dialog, the others have their own
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Sixpack.form());
+        assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Aatis.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
         assert_eq!(forms.len(), 4);
+    }
+
+    /// The AATiS dialog offers the modes for the baud rate and keeps the one chosen; the
+    /// settings know the same modes as the modem.
+    #[test]
+    fn the_aatis_dialog_shows_and_keeps_the_mode() {
+        assert_eq!(config::AATIS_MODES, devices::aatis::MODES);
+        let build = crate::forms::by_name(tnc::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut t = TncSettings { baudrate: 9612, ..TncSettings::default() };
+        let shown =
+            Shown { class: DeviceClass::Aatis, status: String::new(), state: None, view: None };
+        t.show(&mut form, &shown);
+        assert_eq!(combo_text(&form, tnc::BAUD_RATE), "9600/1200");
+        let modes = items(&form, tnc::BAUD_RATE);
+        assert_eq!(modes, ["9600", "4800", "1200", "9600/1200", "1200/9600"]);
+        let label = i18n::tr!(i18n::form::tnc_device::MODE_LABEL).to_string();
+        assert_eq!(crate::controls::caption(&form, tnc::BAUD_RATE_LABEL), Some(label));
+        assert!(!form.find(tnc::RTS_CTS).expect("RTS/CTS").visible);
+        assert!(form.caption().starts_with("AATiS"));
+        t.baudrate = 0;
+        t.read(&form, DeviceClass::Aatis);
+        assert_eq!(t.baudrate, 9612);
+        assert_eq!(aatis_text(&t), "AATiS, 9600/1200");
     }
 }
