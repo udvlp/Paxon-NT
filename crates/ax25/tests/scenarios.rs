@@ -2,7 +2,7 @@
 //! frames put into an engine directly. The UDP scenarios belong to the devices crate.
 
 use ax25::{
-    Callsign, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, State,
+    Callsign, Digi, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, State,
     parse_path, via_to_string,
 };
 
@@ -1987,4 +1987,102 @@ fn t1_counts_no_tries_for_a_poll_held_by_dama() {
     assert!(f.len() == 1 && f[0].cmd && f[0].pf, "{f:?}");
     let t1 = e.link_info(a).unwrap().t1;
     assert_eq!(e.next_timeout(), Some(t1), "T1 from the release");
+}
+
+// ---------------------------------------------------------------------------------------------
+// DAMA and the digipeater: B has a slave link to the master and repeats for DL1XXX, which
+// does not hear the master and connects it via B
+
+const USER: &str = "DL1XXX";
+
+/// A frame from `src` to `dest` via B, not repeated yet.
+fn via_b(src: &str, dest: &str, ctl: u8, cmd: bool, dama: bool) -> Frame {
+    Frame {
+        src: Callsign::parse(src).unwrap(),
+        dest: Callsign::parse(dest).unwrap(),
+        via: vec![Digi { call: Callsign::parse(CALL_B).unwrap(), repeated: false }],
+        ctl,
+        cmd,
+        v2: true,
+        dama,
+        ..Frame::default()
+    }
+}
+
+/// B's frames repeated for others (not those of its own links).
+fn repeated(e: &mut Engine) -> Vec<Frame> {
+    let out = decoded(e);
+    assert!(out.iter().all(|f| f.via.iter().all(|d| d.repeated)), "{out:?}");
+    out.into_iter().filter(|f| !f.via.is_empty()).collect()
+}
+
+/// B as digipeater with a slave link to the master: the port is held.
+fn dama_digipeater() -> Engine {
+    let mut e = Engine::new();
+    e.set_params(Params { digipeat: true, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    assert!(e.dama(), "the master holds the port");
+    e
+}
+
+fn digi_input(e: &mut Engine, f: Frame) -> Vec<Frame> {
+    e.input(&f.encode());
+    e.process();
+    repeated(e)
+}
+
+#[test]
+fn dama_digipeater_repeats_the_master_and_the_answer_to_its_poll_at_once() {
+    let mut e = dama_digipeater();
+    // the user's SABM is no answer to a poll: it waits for B's release
+    assert!(digi_input(&mut e, via_b(USER, MASTER, 0x3F, true, false)).is_empty());
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let out = repeated(&mut e);
+    assert!(out.len() == 1 && out[0].src.to_string() == USER, "SABM with the release: {out:?}");
+    // the master's frames go out in the transmission it has given them
+    let ua = digi_input(&mut e, via_b(MASTER, USER, 0x73, false, true));
+    assert!(ua.len() == 1 && ua[0].dama, "UA at once: {ua:?}");
+    let poll = digi_input(&mut e, via_b(MASTER, USER, 0x11, true, true));
+    assert_eq!(poll.len(), 1, "the master's poll at once");
+    // the user's answer to the poll: the RR with final and the I frame after it
+    e.advance(500);
+    assert_eq!(digi_input(&mut e, via_b(USER, MASTER, 0x11, false, false)).len(), 1, "RR F");
+    e.advance(2500);
+    let i = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"hello".to_vec(),
+        ..via_b(USER, MASTER, 0x00, true, false)
+    };
+    assert_eq!(digi_input(&mut e, i).len(), 1, "the answer goes on: the I frame at once");
+    // a frame of another station to the master is no answer
+    assert!(digi_input(&mut e, via_b("DL2ZZZ", MASTER, 0x3F, true, false)).is_empty());
+    // the answer is over: the user's own poll waits for the release
+    e.advance(3100);
+    e.process();
+    assert!(e.dama(), "still held");
+    assert!(digi_input(&mut e, via_b(USER, MASTER, 0x11, true, false)).is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let calls: Vec<String> = repeated(&mut e).iter().map(|f| f.src.to_string()).collect();
+    assert_eq!(calls, ["DL2ZZZ", USER], "with the release");
+}
+
+#[test]
+fn dama_digipeater_lets_no_station_answer_without_a_poll_of_the_master() {
+    let mut e = dama_digipeater();
+    // an I frame of the master without poll opens no window for the user
+    let i = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"data".to_vec(),
+        ..via_b(MASTER, USER, 0x00, true, true)
+    };
+    assert_eq!(digi_input(&mut e, i).len(), 1, "the master's I frame at once");
+    assert!(digi_input(&mut e, via_b(USER, MASTER, 0x21, false, false)).is_empty(), "held");
+    // a poll of the master to another station opens none either
+    assert_eq!(digi_input(&mut e, via_b(MASTER, "DL2ZZZ", 0x11, true, true)).len(), 1);
+    assert!(digi_input(&mut e, via_b(USER, MASTER, 0x31, false, false)).is_empty(), "held");
 }

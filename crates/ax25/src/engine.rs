@@ -180,6 +180,10 @@ const DAMA_T1: u32 = 180_000;
 /// DAMA slave: the port stays held this long after the last frame of a slave link (FlexNet:
 /// 10 ticks of the channel and 1000 ms transmit hold).
 const DAMA_HOLD: u64 = 2000;
+/// DAMA, digipeater on a held port: a station the master has polled through us may answer
+/// it at once for this long after the repeated poll can have gone out, and after each frame
+/// of its answer (ms).
+const DAMA_DIGI_ANSWER: u64 = 3000;
 /// Received I frames a link keeps for a host that takes nothing; further ones are not taken
 /// (and answered with RNR).
 const RCVD_MAX: usize = 64;
@@ -450,6 +454,9 @@ struct Core {
     /// Frames without a link (UI, answers, digipeated) held while the port is held, and their
     /// monitor frame.
     held: Vec<(Vec<u8>, Frame)>,
+    /// DAMA, digipeater on a held port: the station the master has polled through us, the
+    /// master, and until when (ms) the station's frames to the master are repeated at once.
+    digi_answer: Option<(Callsign, Callsign, u64)>,
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
@@ -503,7 +510,10 @@ struct Core {
 ///   poll, SABM, DISC or FRMR of any link held while the port is held starts T1 when it goes
 ///   out. [`dama`](Engine::dama) tells the host while the port is held: the devices then send
 ///   as soon as the channel is free (KISS: persistence 255 and slot time 0, as early versions
-///   of TheFirmware's DAMA did); FlexNet even ignores the DCD.
+///   of TheFirmware's DAMA did); FlexNet even ignores the DCD. As digipeater on a held port
+///   the frames of a master go out at once (TheFirmware 2.7b holds them as well), and a
+///   station the master has polled through us answers it at once (3 s after the repeated
+///   poll and after each frame of the answer); its other frames wait for the release.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
@@ -1195,13 +1205,43 @@ impl Core {
             s[20 + 7 * idx] |= 0x80;
             let mut g = f.clone();
             g.via[idx].repeated = true;
-            if self.gated() {
+            if self.gated() && !self.digi_released(f) {
                 self.held.push((s, g));
             } else {
                 self.put_raw(s, g);
+                self.digi_answer_window(f);
             }
         }
         true
+    }
+
+    /// DAMA, a frame to repeat on a held port: true if it goes out at once. A frame of the
+    /// master goes in the transmission the master has given it (as DB2OS made TheFirmware
+    /// do in 1991; DG2FEF took it back); a station the master has polled through us answers
+    /// it at once (see `digi_answer_window`). Anything else waits for the release.
+    fn digi_released(&self, f: &Frame) -> bool {
+        f.dama || self.answers_master(f)
+    }
+
+    /// The frame belongs to the answer of a station the master has polled through us.
+    fn answers_master(&self, f: &Frame) -> bool {
+        self.digi_answer.as_ref().is_some_and(|(station, master, until)| {
+            self.now <= *until && f.src == *station && f.dest == *master
+        })
+    }
+
+    /// DAMA, after repeating a frame: a poll of the master opens the window for the answer of
+    /// the station polled, from when the repeated poll can have gone out; each frame of the
+    /// answer keeps it open.
+    fn digi_answer_window(&mut self, f: &Frame) {
+        let until = self.now.max(self.on_air_until) + DAMA_DIGI_ANSWER;
+        if f.dama && f.cmd && f.pf {
+            self.digi_answer = Some((f.dest.clone(), f.src.clone(), until));
+        } else if self.answers_master(f)
+            && let Some(w) = &mut self.digi_answer
+        {
+            w.2 = until;
+        }
     }
 
     fn receive(&mut self, l: &mut Link) {
@@ -1498,6 +1538,7 @@ impl Engine {
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
+                digi_answer: None,
             },
             last_tick: None,
         }
