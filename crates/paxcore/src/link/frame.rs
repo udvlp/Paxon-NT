@@ -56,6 +56,12 @@ fn map_state(s: State) -> u8 {
     r
 }
 
+/// T1 for the status bar ([`LinkStatus::frack`]) in whole seconds: 0 ("dama") only for a DAMA
+/// slave link, otherwise at least 1, since a T1 below half a second (AXUDP) would round to 0.
+fn frack(info: &ax25::LinkInfo) -> u32 {
+    if info.dama { 0 } else { ((info.t1 + 500) / 1000).max(1) }
+}
+
 fn reason(r: Reason) -> DisconnectReason {
     match r {
         Reason::Normal => DisconnectReason::Normal,
@@ -280,7 +286,7 @@ impl LinkLayer for FrameLayer {
                 state: map_state(info.state),
                 unack: info.unack,
                 tries: info.tries,
-                frack: Some((info.t1 + 500) / 1000),
+                frack: Some(frack(&info)),
                 max_frame: Some(info.max_frame),
             },
             disconnecting: info.state == State::DisconnectRequest,
@@ -331,5 +337,28 @@ impl LinkLayer for FrameLayer {
         self.take_events(out);
         self.service_at = None;
         Stopped { reason: DisconnectReason::Normal, close: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frack_is_dama_only_under_a_dama_master() {
+        let info = |t1, dama| ax25::LinkInfo {
+            state: State::InfoTransfer,
+            tries: 0,
+            unack: 0,
+            t1,
+            max_frame: 7,
+            dama,
+        };
+        // a short T1 (AXUDP) shows as one second, not as "dama"
+        assert_eq!(frack(&info(200, false)), 1);
+        assert_eq!(frack(&info(0, false)), 1);
+        assert_eq!(frack(&info(4400, false)), 4);
+        assert_eq!(frack(&info(4500, false)), 5);
+        assert_eq!(frack(&info(4500, true)), 0);
     }
 }

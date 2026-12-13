@@ -533,7 +533,7 @@ pub struct LinkStatus {
     /// Frames not yet acknowledged or waiting.
     pub unack: usize,
     pub tries: u32,
-    /// T1 in seconds.
+    /// T1 in seconds; 0 stands for DAMA (the link sends only when the master polls).
     pub frack: Option<u32>,
     pub max_frame: Option<u32>,
 }
