@@ -201,6 +201,15 @@ fn f10_menu_mode_and_access_keys() {
     assert!(st.is_active());
     st.alt_tap(&m);
     assert!(!st.is_active());
+    // the program losing the focus ends menu mode, with or without an open menu
+    st.alt_tap(&m);
+    assert!(st.close() && !st.is_active());
+    st.key_down(&m, Key::F(10), NONE);
+    st.text(&m, "x");
+    assert_eq!(open_item(&st), Some(4));
+    assert!(st.close() && !st.is_active() && open_item(&st).is_none());
+    // the next letter is text again, no access key
+    assert!(!st.text(&m, "x").handled);
 }
 
 #[test]

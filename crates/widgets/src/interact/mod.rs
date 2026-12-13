@@ -728,6 +728,12 @@ impl Interaction {
         hint | o.repaint | self.sync(root)
     }
 
+    /// The program lost the focus: open menus close and menu mode ends, as on Windows.
+    /// Returns whether to repaint.
+    pub fn close_menus(&mut self, root: &mut Control) -> bool {
+        self.menus.close() | self.sync(root)
+    }
+
     /// Alt held or released: menus underline their access keys while it is held.
     pub fn set_alt_held(&mut self, root: &mut Control, held: bool) -> bool {
         self.menus.set_alt_held(held) | self.sync(root)

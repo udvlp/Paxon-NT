@@ -716,6 +716,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         };
         let mods = f.mods;
         if event.state != ElementState::Pressed {
+            // Alt pressed and released alone: menu mode
+            if event.logical_key == WKey::Named(NamedKey::Alt)
+                && std::mem::take(&mut f.alt_alone)
+                && s.interaction.alt_tap(&mut s.root, self.fonts)
+            {
+                f.window.request_redraw();
+            }
             // buttons click when Space is released
             if let Some(k) = named_key(&event.logical_key) {
                 let events = s.interaction.key_up(&mut s.root, self.fonts, k, mods);

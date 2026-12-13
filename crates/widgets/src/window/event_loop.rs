@@ -141,6 +141,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 // `Focused(true)` of that one comes in the same batch, `about_to_wait` decides
                 if !focused {
                     self.focus_lost = true;
+                    // Alt+Tab: the Alt pressed for it is no tap of Alt
+                    f.alt_alone = false;
                 }
                 f.restart_caret();
                 f.window.request_redraw();
@@ -159,10 +161,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 if new.alt != old.alt {
                     repaint |= ia.set_alt_held(root, new.alt);
                 }
+                // the tap itself is the release of the Alt key (`HostState::key`): the window
+                // losing the focus releases the modifiers too, without a key event
                 if new.alt && !old.alt {
                     f.alt_alone = !new.ctrl && !new.shift;
-                } else if old.alt && !new.alt && std::mem::take(&mut f.alt_alone) {
-                    repaint |= ia.alt_tap(root, fonts);
                 } else if new.ctrl || new.shift {
                     f.alt_alone = false;
                 }
@@ -306,7 +308,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         let mut timed = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
             let Some(s) = self.forms.get_mut(id) else { continue };
-            if deactivated && s.interaction.hint.cancel() {
+            if deactivated && (s.interaction.hint.cancel() | s.interaction.close_menus(&mut s.root))
+            {
                 f.window.request_redraw();
             }
             // submenus opening on hover, selection drags scrolling
