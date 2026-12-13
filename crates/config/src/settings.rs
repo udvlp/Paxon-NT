@@ -195,7 +195,7 @@ pub enum ToolbarText {
 pub struct Display {
     /// Console font size in percent, one of [`CONSOLE_FONT_PERCENTS`], default 100
     pub font_percent: u32,
-    /// The modern console font (IBM Plex Mono) instead of Paxon's bitmap font; default on
+    /// The modern console font (Paxon Modern, from IBM Plex Mono) instead of Paxon's bitmap font; default on
     pub modern_font: bool,
     pub colors: Colors,
     /// The custom colours of the colour dialog; empty means the default colours

@@ -4,7 +4,7 @@
 #       paxon            the program (forms, console font and sounds built in)
 #       fonts/           Wine's Tahoma (LGPL) for systems without Tahoma, see wine-tahoma.sh
 #       paxon.desktop    menu entry, icons/ (16..512 px), install.sh (adds the menu entry)
-#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font IBM Plex Mono)
+#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font Paxon Modern)
 #   paxon_<version>_<debian arch>.deb      Debian/Ubuntu package (dpkg-deb):
 #       /usr/bin/paxon, /usr/share/paxon/fonts, /usr/share/applications/paxon.desktop,
 #       /usr/share/icons/hicolor/<size>/apps/paxon.png, /usr/share/doc/paxon
@@ -146,10 +146,11 @@ if [ $deb = 1 ]; then
         echo " On Debian systems the license is in /usr/share/common-licenses/LGPL-2.1."
         echo " See /usr/share/paxon/fonts/README.txt."
         echo
-        echo "Files: resources/fonts/IBMPlexMono-Medium.ttf"
+        echo "Files: resources/fonts/PaxonModern.ttf"
         echo "Copyright: 2017 IBM Corp."
         echo "License: OFL-1.1"
-        echo "Comment: The console font, built into usr/bin/paxon."
+        echo "Comment: The console font Paxon Modern (IBM Plex Mono Medium with alternate"
+        echo " glyphs, renamed), built into usr/bin/paxon."
         sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/IBMPlexMono-LICENSE.txt"
     } > "$pkg/usr/share/doc/paxon/copyright"
     chmod 644 "$pkg/usr/share/doc/paxon/copyright"

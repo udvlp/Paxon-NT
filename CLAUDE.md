@@ -103,9 +103,10 @@ Placeholders `{}`, `{0}`, `{:02}` etc. are formatted by `crates/i18n/src/format.
 `i18n::tr!` for texts in the current language.
 
 Resources (console font `Paxon.fon` with the sizes 8x12 and 8x9, images, icons) are in
-`resources/` and embedded by `crates/paxon/build.rs`; the modern console font IBM Plex Mono
-Medium (`resources/fonts`, SIL OFL, its license shipped in every package) is embedded by
-`crates/widgets/src/font.rs` ("Paxon Modern"). Tahoma is never shipped or committed.
+`resources/` and embedded by `crates/paxon/build.rs`; the modern console font "Paxon Modern"
+(`resources/fonts/PaxonModern.ttf`: IBM Plex Mono Medium with the alternates of its stylistic
+sets ss02/05/06/08 in the character map, made by `Tools/MakeModernTtf.py` of the Delphi tree;
+SIL OFL, its license shipped in every package) is embedded by `crates/widgets/src/font.rs`. Tahoma is never shipped or committed.
 
 ### Version
 

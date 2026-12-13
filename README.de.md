@@ -329,8 +329,10 @@ nach (Version und SHA-256 des dmg), mit dem Token `HOMEBREW_TAP_TOKEN` der Umgeb
 
 Paxon NT steht unter der **MIT-Lizenz**, siehe [LICENSE.md](LICENSE.md).
 
-Die eingebaute Konsolenschrift IBM Plex Mono (die „moderne Schrift“, © 2017 IBM Corp.) steht
-unter der SIL Open Font License 1.1, siehe
+Die eingebaute Konsolenschrift Paxon Modern (die „moderne Schrift“) ist IBM Plex Mono Medium
+(© 2017 IBM Corp.) mit dem alternativen g, ß, # und l ihrer Stilsätze als üblichen Zeichen,
+umbenannt, weil die Lizenz den Namen „Plex“ vorbehält; dieselbe Datei wie die von Delphi-Paxon,
+dort von `Tools/MakeModernTtf.py` erzeugt. Sie steht unter der SIL Open Font License 1.1, siehe
 [resources/fonts/IBMPlexMono-LICENSE.txt](resources/fonts/IBMPlexMono-LICENSE.txt); die Pakete enthalten sie als
 `IBMPlexMono-LICENSE.txt`.
 

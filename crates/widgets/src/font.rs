@@ -85,9 +85,6 @@ pub struct OutlineFont {
     smoothing: Smoothing,
     /// The gamma subpixel glyphs are mixed in.
     gamma: &'static Gamma,
-    /// Characters drawn with another glyph than the character map gives (see
-    /// [`OutlineFont::use_alternates`]).
-    alternates: Vec<(char, GlyphId)>,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
 
@@ -144,33 +141,8 @@ impl OutlineFont {
                 Smoothing::Subpixel { gamma, .. } => gamma,
                 _ => 1000,
             }),
-            alternates: Vec::new(),
             cache: RefCell::default(),
         })
-    }
-
-    /// Draws each character of `alternates` with the glyph of that name (in the `post`
-    /// table) instead of the one the character map gives: an alternate form of a stylistic set,
-    /// which drawing character by character never reaches otherwise. Names the font lacks are
-    /// left out.
-    fn use_alternates(&mut self, alternates: &[(char, &str)]) {
-        let font = FontRef::new(&self.data).expect("checked in new");
-        let Ok(post) = font.post() else { return };
-        self.alternates = post
-            .glyph_names()
-            .filter_map(|(gid, name)| {
-                alternates.iter().find(|(_, n)| *n == name).map(|&(c, _)| (c, gid))
-            })
-            .collect();
-        self.cache.borrow_mut().clear();
-    }
-
-    /// The glyph drawn for `c`.
-    fn glyph_id(&self, font: &FontRef, c: char) -> GlyphId {
-        match self.alternates.iter().find(|(a, _)| *a == c) {
-            Some(&(_, gid)) => gid,
-            None => font.charmap().map(c).unwrap_or_default(),
-        }
     }
 
     pub fn height(&self) -> i32 {
@@ -188,7 +160,7 @@ impl OutlineFont {
 
     fn render(&self, c: char) -> GlyphImage {
         let font = FontRef::new(&self.data).expect("checked in new");
-        let gid = self.glyph_id(&font, c);
+        let gid = font.charmap().map(c).unwrap_or_default();
         let outlines = font.outline_glyphs();
         let subpixel = matches!(self.smoothing, Smoothing::Subpixel { .. });
         // subpixel smoothing samples three times as finely across
@@ -276,7 +248,7 @@ impl OutlineFont {
         let gm = font.glyph_metrics(Size::new(self.ppem), LocationRef::default());
         text.chars()
             .map(|c| {
-                let gid = self.glyph_id(&font, c);
+                let gid = font.charmap().map(c).unwrap_or_default();
                 let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
                 let hinted = self.hinting.as_ref().and_then(|h| {
                     outlines
@@ -463,36 +435,16 @@ enum Source {
     Modern,
 }
 
-/// The modern console font: IBM Plex Mono Medium (SIL Open Font License 1.1, the license in
-/// `resources/fonts`), built in.
+/// The modern console font "Paxon Modern", built in: IBM Plex Mono Medium (SIL Open Font
+/// License 1.1, the license in `resources/fonts`) whose characters map to the alternate glyphs
+/// of four of its stylistic sets, ss02 the single-storey g, ss05 the ß with an x-height
+/// joint, ss06 the # with upright strokes, ss08 the l with a tail; renamed, as the license
+/// reserves the name "Plex". The same file as Delphi Paxon's (made there by
+/// `Tools/MakeModernTtf.py`), whose GDI applies no stylistic sets.
 const MODERN: (&str, &[u8]) =
-    ("IBMPlexMono-Medium.ttf", include_bytes!("../../../resources/fonts/IBMPlexMono-Medium.ttf"));
+    ("PaxonModern.ttf", include_bytes!("../../../resources/fonts/PaxonModern.ttf"));
 /// The advance of its characters in em.
 const MODERN_ADVANCE: f32 = 0.6;
-/// Its alternate glyphs drawn instead of the usual ones, the single substitutions of four
-/// stylistic sets of its GSUB table: ss02 the single-storey g, ss05 the ß whose usual form
-/// reads like a B, ss06 the # with upright strokes, ss08 the l with a tail.
-const MODERN_ALTERNATES: &[(char, &str)] = &[
-    // ss02
-    ('g', "g.alt01"),
-    ('ğ', "gbreve.alt01"),
-    ('ĝ', "gcircumflex.alt01"),
-    ('ģ', "gcommaaccent.alt01"),
-    ('ġ', "gdotaccent.alt01"),
-    // ss05
-    ('ß', "germandbls.alt01"),
-    // ss06
-    ('#', "numbersign.alt01"),
-    // ss08
-    ('l', "l.alt01"),
-    ('ĺ', "lacute.alt01"),
-    ('ľ', "lcaron.alt01"),
-    ('ļ', "lcommaaccent.alt01"),
-    ('ŀ', "ldot.alt01"),
-    ('ł', "lslash.alt01"),
-    ('\u{1E37}', "uni1E37.alt01"),
-    ('\u{1E3D}', "uni1E3D.alt01"),
-];
 
 fn source(name: &str) -> Source {
     match name.to_ascii_lowercase().as_str() {
@@ -687,15 +639,12 @@ impl Fonts {
                 {
                     let lead = -((ppem / 13) as i32);
                     f.leading = (lead, lead);
-                    f.use_alternates(MODERN_ALTERNATES);
                     // drawn at a scale, the size whose characters are as wide as the cells
                     // there (at 125 % 10 pixels, 16.7 per em rather than 13 × 1.25)
                     let big = (!scale.is_one())
                         .then(|| {
                             let cell = f.text_width("M") as f32 * scale.factor();
-                            let mut big = OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok()?;
-                            big.use_alternates(MODERN_ALTERNATES);
-                            Some(Rc::new(big))
+                            OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok().map(Rc::new)
                         })
                         .flatten();
                     return Face::Outline(Rc::new(f), big);
@@ -835,26 +784,33 @@ mod tests {
 
     #[test]
     fn modern_font_draws_the_alternates_of_its_stylistic_sets() {
-        let fonts = Fonts::new(None, &[]);
-        for scale in [1, 2] {
-            let Face::Outline(logical, big) = fonts.at(scale).face("Paxon Modern", -12, false)
-            else {
-                panic!("the modern console font is an outline font");
-            };
-            for f in std::iter::once(logical).chain(big) {
-                let font = FontRef::new(&f.data).unwrap();
-                let post = font.post().unwrap();
-                // every alternate is in the font, and drawn
-                assert_eq!(f.alternates.len(), MODERN_ALTERNATES.len());
-                for &(c, name) in MODERN_ALTERNATES {
-                    let usual = font.charmap().map(c).unwrap();
-                    let drawn = f.glyph_id(&font, c);
-                    assert_ne!(drawn, usual, "{c}");
-                    assert_eq!(post.glyph_name(drawn.try_into().unwrap()), Some(name));
-                }
-                // everything else as the character map has it
-                assert_eq!(f.glyph_id(&font, 's'), font.charmap().map('s').unwrap());
-            }
+        // the characters whose glyph the stylistic sets ss02, ss05, ss06 and ss08 of IBM Plex
+        // Mono replace, and the replacements: the character map has them
+        const ALTERNATES: &[(char, &str)] = &[
+            ('g', "g.alt01"),
+            ('ğ', "gbreve.alt01"),
+            ('ĝ', "gcircumflex.alt01"),
+            ('ģ', "gcommaaccent.alt01"),
+            ('ġ', "gdotaccent.alt01"),
+            ('ß', "germandbls.alt01"),
+            ('#', "numbersign.alt01"),
+            ('l', "l.alt01"),
+            ('ĺ', "lacute.alt01"),
+            ('ľ', "lcaron.alt01"),
+            ('ļ', "lcommaaccent.alt01"),
+            ('ŀ', "ldot.alt01"),
+            ('ł', "lslash.alt01"),
+            ('\u{1E37}', "uni1E37.alt01"),
+            ('\u{1E3D}', "uni1E3D.alt01"),
+        ];
+        let font = FontRef::new(MODERN.1).unwrap();
+        let post = font.post().unwrap();
+        let name = |c| post.glyph_name(font.charmap().map(c).unwrap().try_into().unwrap());
+        for &(c, alternate) in ALTERNATES {
+            assert_eq!(name(c), Some(alternate), "{c}");
         }
+        // everything else as Plex has it
+        assert_eq!(name('s'), Some("s"));
+        assert_eq!(name('G'), Some("G"));
     }
 }
