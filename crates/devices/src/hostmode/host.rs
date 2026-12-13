@@ -111,6 +111,8 @@ struct Link {
     outgoing: bool,
     connected: bool,
     queue: VecDeque<Vec<u8>>,
+    /// Disconnect after the data: "D" once the queue has gone to the TNC.
+    disc_after_data: bool,
     idle_reported: bool,
     status: Option<LinkStatus>,
 }
@@ -122,6 +124,7 @@ impl Link {
             outgoing,
             connected,
             queue: VecDeque::new(),
+            disc_after_data: false,
             idle_reported: false,
             status: None,
         }
@@ -1076,6 +1079,15 @@ impl<P: Port> Host<P> {
                 }
             }
         }
+        if self.links.get(&ch).is_some_and(|l| l.disc_after_data && l.queue.is_empty()) {
+            if let Some(l) = self.links.get_mut(&ch) {
+                l.disc_after_data = false;
+            }
+            let r = self.cmd(ch, "D")?;
+            if !r.data.is_empty() {
+                self.debug(format!("Disconnect fehlgeschlagen ({})", r.text()));
+            }
+        }
         Ok(())
     }
 
@@ -1147,6 +1159,14 @@ impl<P: Port> Host<P> {
                 let Ok(ch) = u8::try_from(handle) else {
                     return Ok(());
                 };
+                // The data sent before still waits here (the TNC had no room, or it came
+                // after the last status): "D" follows it, else the TNC would drop it.
+                if let Some(l) = self.links.get_mut(&ch) {
+                    l.disc_after_data = level == DiscLevel::End && !l.queue.is_empty();
+                    if l.disc_after_data {
+                        return Ok(());
+                    }
+                }
                 let r = self.cmd(ch, "D")?;
                 if !r.data.is_empty() {
                     self.debug(format!("Disconnect fehlgeschlagen ({})", r.text()));
@@ -1383,11 +1403,11 @@ impl<P: Port> Host<P> {
 
     /// Disconnects the links, unless they are kept (Paxon ends).
     fn drop_links(&mut self) -> Result<(), ()> {
-        let keep = self.flags.keep_links();
+        if self.flags.keep_links() {
+            self.hand_over_data();
+            return Ok(());
+        }
         for ch in self.links.keys().copied().collect::<Vec<_>>() {
-            if keep {
-                continue;
-            }
             // a dead TNC lets every command wait for its timeout: each link is progress for
             // the owner waiting for the end; once it has given up, the links just go
             self.flags.alive();
@@ -1408,6 +1428,39 @@ impl<P: Port> Host<P> {
             self.remove_link(ch, Reason::Normal, None);
         }
         Ok(())
+    }
+
+    /// Links kept in the TNC (Paxon ends): the data paxcore has handed over for them, still
+    /// waiting here or among the commands not yet taken, goes to the TNC, which sends it on
+    /// the link (paxcore keeps none of it).
+    fn hand_over_data(&mut self) {
+        while let Ok(c) = self.commands.try_recv() {
+            self.inbox.push_back(c);
+        }
+        for c in std::mem::take(&mut self.inbox) {
+            if let LinkCommand::Send { handle, data } = c
+                && let Some(l) = u8::try_from(handle).ok().and_then(|ch| self.links.get_mut(&ch))
+            {
+                l.queue.extend(data.chunks(MAX_DATA).map(<[u8]>::to_vec));
+            }
+        }
+        for ch in self.links.keys().copied().collect::<Vec<_>>() {
+            let queue = self.links.get_mut(&ch).map(|l| std::mem::take(&mut l.queue));
+            for data in queue.unwrap_or_default() {
+                self.flags.alive();
+                if self.flags.abandoned() {
+                    return;
+                }
+                match self.transact(ch, false, &data) {
+                    Ok(Some(r)) if r.code == frame::OK => {}
+                    Ok(Some(r)) => {
+                        self.debug(format!("Senden: Fehler = {}", r.text()));
+                        break;
+                    }
+                    _ => return,
+                }
+            }
+        }
     }
 
     /// The deinit commands of the settings, monitor off, back into terminal mode.

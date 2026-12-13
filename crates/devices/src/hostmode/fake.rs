@@ -855,6 +855,53 @@ fn restored_links_checked() {
 }
 
 #[test]
+fn disconnect_after_the_data_waits_for_the_data() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.silent_link(1, "DB0ABC");
+    // the TNC has no buffers for now
+    tnc.custom.insert((1, "@B".into()), FakeTnc::msg(1, frame::MESSAGE, "100"));
+    let mut s = startup();
+    s.restored = vec![RestoredLink { handle: 1, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+    let mut t = start_with(tnc, s);
+    t.ready();
+    t.command(LinkCommand::Send { handle: 1, data: b"bye".to_vec() });
+    t.command(LinkCommand::Disconnect { handle: 1, level: DiscLevel::End });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while t.tnc().commands(1).iter().filter(|c| *c == "@B").count() < 3 {
+        assert!(Instant::now() < deadline, "no rounds");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!t.tnc().commands(1).iter().any(|c| c == "D"), "D waits for the data");
+    t.tnc().custom.remove(&(1, "@B".into()));
+    t.wait_command(1, "D");
+    let tnc = t.tnc();
+    let data = tnc.log.iter().position(|f| f.channel == 1 && !f.command).expect("data");
+    let d = tnc.log.iter().position(|f| f.channel == 1 && f.command && f.data == b"D").unwrap();
+    assert!(data < d, "the data before D");
+    assert_eq!(tnc.sent(1), b"bye");
+}
+
+#[test]
+fn links_kept_at_the_end_get_their_data() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.silent_link(1, "DB0ABC");
+    // the TNC has had no buffers: the data waits in the device thread
+    tnc.custom.insert((1, "@B".into()), FakeTnc::msg(1, frame::MESSAGE, "100"));
+    let mut s = startup();
+    s.restored = vec![RestoredLink { handle: 1, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+    let mut t = start_with(tnc, s);
+    t.ready();
+    t.command(LinkCommand::Send { handle: 1, data: b"one ".to_vec() });
+    t.wait_command(1, "@B");
+    // handed over as Paxon ends, not yet taken by the device thread
+    t.command(LinkCommand::Send { handle: 1, data: b"two".to_vec() });
+    t.device.close(true);
+    t.closed();
+    assert_eq!(t.tnc().sent(1), b"one two");
+    assert!(!t.tnc().commands(1).iter().any(|c| c == "D"), "the link stays");
+}
+
+#[test]
 fn kill_and_close_disconnect() {
     let mut tnc = FakeTnc::new(4);
     tnc.silent_link(1, "DB0ABC");

@@ -31,7 +31,7 @@ pub fn firmware(version: &str) -> Firmware {
 /// FRACK in seconds from the answer to "F" (`Status.Frack`).
 pub fn frack_seconds(value: u32, millisec: bool) -> u32 {
     let q = if millisec { value / 10 } else { value };
-    if q <= 10 { 1 } else { (q + 5) / 10 }
+    if q <= 10 { 1 } else { q.saturating_add(5) / 10 }
 }
 
 /// The answer to "L" on a link channel: link status messages, receive frames, send frames,
@@ -323,6 +323,7 @@ mod tests {
         assert_eq!(frack_seconds(40, false), 4);
         assert_eq!(frack_seconds(8, false), 1);
         assert_eq!(frack_seconds(3000, true), 30);
+        assert_eq!(frack_seconds(u32::MAX, false), u32::MAX / 10);
     }
 
     #[test]
