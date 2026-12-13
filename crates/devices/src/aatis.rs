@@ -265,10 +265,12 @@ impl Protocol for Aatis {
             self.next_try = Some(now + slot);
             return Some(slot);
         }
+        // each frame in reports of its own: the modem takes nothing after the FEND that ends a
+        // frame in the same report (a second frame there never went on air)
         for f in self.queue.drain(..) {
             out.write.extend(encode(&f));
+            pad(&mut out.write);
         }
-        pad(&mut out.write);
         self.next_try = None;
         None
     }
@@ -463,6 +465,12 @@ mod tests {
         assert_eq!(a.service(now, &mut out), None);
         assert_eq!(out.write.len() % REPORT, 0);
         assert_eq!(*out.write.last().unwrap(), FEND);
+        // the second frame starts a report of its own
+        let first = encode(&frame(20));
+        let second = first.len().div_ceil(REPORT) * REPORT;
+        assert_eq!(out.write[..first.len()], first);
+        assert!(out.write[first.len()..second].iter().all(|&b| b == FEND));
+        assert_eq!(out.write[second..second + 2], [FEND, TYPE_FLEX]);
 
         let mut back = Aatis::with_seed(&params(), 1);
         let mut got = Output::default();
