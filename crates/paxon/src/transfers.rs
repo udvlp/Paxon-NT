@@ -183,7 +183,8 @@ pub fn seven_plus_text(o: &transfer::SevenPlusOutcome) -> String {
         O::Damaged { name, lines, err_file: None } => {
             tr!(S::DAMAGED_NO_REPORT, name.as_str(), *lines)
         }
-        O::PartIncomplete { name, part } => tr!(S::PART_INCOMPLETE, name.as_str(), *part),
+        O::HeaderCorrupted { file } => tr!(S::HEADER_CORRUPTED, path(file)),
+        O::CorrectionInvalid { file } => tr!(S::CORRECTION_INVALID, path(file)),
         O::WriteError { file, error } => tr!(S::WRITE_ERROR, path(file), error.as_str()),
     };
     s.push('\r');

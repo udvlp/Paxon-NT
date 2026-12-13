@@ -47,8 +47,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Send: AutoBIN, DIDADIT, text
 * Receive: AutoBIN, DIDADIT, 7Plus, GoText; received files go to the Downloads folder
 * 7Plus is decoded as soon as all parts are there, lines with one wrong character are
-  repaired, and the parts are deleted afterwards; for damaged lines an `.err` file is written
-  for the sender (`decode_7plus` and `delete_7plus_parts` in `[files]` of `paxon.toml`)
+  repaired, and the parts are deleted afterwards; for missing or damaged lines an `.err` file
+  is written for the sender, and his correction file (`.cor`) completes the file once it is
+  received, as with 7PLUS 2.25 (`decode_7plus` and `delete_7plus_parts` in `[files]` of
+  `paxon.toml`)
 * Send queue, templates, splitting of large files (BinSplit), pre- and post-processing,
   CRC and MD5 checks
 * Send files by drag and drop onto the console, a channel button or the send dialog
