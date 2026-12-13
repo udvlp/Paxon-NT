@@ -513,6 +513,7 @@ io-group = "In/Output"
 channels-label = "Channels"
 lines-label = "Lines"
 local-echo = "&Local echo"
+timestamp = "&Timestamp"
 incoming-label = "Incoming connects:"
 
 [form.hostmode_device]

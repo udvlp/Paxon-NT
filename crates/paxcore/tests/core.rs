@@ -662,7 +662,7 @@ fn text_block_without_dos_umlauts() {
 }
 
 /// The status lines get their gutter image (5 connected, 6 disconnected) and, with Timestamp,
-/// a line with date and time.
+/// date and time at their end; the monitor headers the time of day.
 #[test]
 fn status_lines_with_image_and_timestamp() {
     // the timestamp follows the regional settings: fixed (German) ones here
@@ -693,9 +693,13 @@ fn status_lines_with_image_and_timestamp() {
     assert_eq!(seq[0], "[5]");
     assert_eq!(seq[2], "[6]");
     // the clock of the net starts at TestNet::START; the disconnect comes 90 s later
-    assert_eq!(seq[1], "DG1FAZ-1: Verbunden mit DB0TST\n08.12.2026 14:05:33\n");
-    assert_eq!(seq[3], "DG1FAZ-1: Getrennt von DB0TST\n08.12.2026 14:07:03\n\n");
-    // without Timestamp no such line
+    assert_eq!(seq[1], "DG1FAZ-1: Verbunden mit DB0TST (08.12.2026 14:05:33)\n");
+    assert_eq!(seq[3], "DG1FAZ-1: Getrennt von DB0TST (08.12.2026 14:07:03)\n\n");
+    // the monitor headers begin with the time of day
+    let mon = a.text(0, OutputKind::MonitorTx);
+    assert!(mon.starts_with("[14:05:33."), "{mon}");
+    // without Timestamp neither
+    assert!(!b.text(0, OutputKind::MonitorRx).contains(":05:"));
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Getrennt von DG1FAZ-1\n\n"));
 }
 

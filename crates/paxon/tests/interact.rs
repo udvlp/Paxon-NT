@@ -111,6 +111,7 @@ fn settings_tab_order() {
         general::CHANNELS,
         general::LINES,
         general::LOCAL_ECHO,
+        general::TIMESTAMP,
         general::INCOMING,
         settings::OK,
         settings::PAGES,

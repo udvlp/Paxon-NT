@@ -78,6 +78,17 @@ pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<Moni
     render(&m, kind, device, flags)
 }
 
+/// The header of `line` with the time of day `at` in front, to the millisecond:
+/// "[14:05:33.120 000: DG1FAZ > DB0ABC RR1-]" (the setting Timestamp).
+pub fn stamp(line: &mut MonitorLine, at: jiff::civil::DateTime) {
+    let time =
+        format!("{:02}:{:02}:{:02}.{:03}", at.hour(), at.minute(), at.second(), at.millisecond());
+    line.header = match line.header.strip_prefix('[') {
+        Some(rest) => format!("[{time} {rest}"),
+        None => format!("{time} {}", line.header),
+    };
+}
+
 /// The monitor line of a frame a link port (hostmode TNC, FlexNet) reports.
 pub fn format_link(frame: &MonitorFrame, device: u32, flags: u32) -> Option<MonitorLine> {
     render(frame, Some(frame.kind), device, flags)
@@ -210,6 +221,18 @@ mod tests {
         assert_eq!(l.header, "[DG1FAZ > DB0ABC I34+]");
         assert_eq!(l.text, b"Hallo\r");
         assert!(l.sent);
+    }
+
+    #[test]
+    fn the_time_goes_in_front_of_the_header() {
+        let at = jiff::civil::date(2026, 12, 13).at(9, 5, 3, 7_000_000);
+        let mut l = format(&frame(FrameKind::I), true, 0, m::DEFAULT).unwrap();
+        stamp(&mut l, at);
+        assert_eq!(l.header, "[09:05:03.007 000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
+        assert_eq!(l.text, b"Hallo\r");
+        let mut l = format(&frame(FrameKind::RR), false, 0, m::STATUS).unwrap();
+        stamp(&mut l, at.checked_add(jiff::SignedDuration::from_millis(14_993)).unwrap());
+        assert_eq!(l.header, "[09:05:18.000 DG1FAZ-1 > DB0ABC v DB0XY* RR2^]");
     }
 
     #[test]

@@ -14,7 +14,7 @@ display	6458	3440	ok
 extended	11282	8855	ok
 files	6699	1538	ok
 flexnet_device	1235	945	ok
-general	4549	3079	ok
+general	11422	4202	ok
 hostmode_device	2202	1512	ok
 info	1797	1426	ok
 languages	2410	1866	ok
@@ -31,7 +31,7 @@ send_file	7656	3410	ok
 send_file_parts	588	393	ok
 send_file_templates	1991	1112	ok
 settings	18204	13674	wrong
-settings-0	22750	16753	wrong
+settings-0	29623	17867	wrong
 settings-1	23475	15398	wrong
 settings-2	26473	15331	wrong
 settings-3	30204	17478	wrong

@@ -556,6 +556,7 @@ io-group = "Ein-/Ausgabe"
 channels-label = "Kanäle"
 lines-label = "Zeilen"
 local-echo = "&Lokales Echo"
+timestamp = "&Zeitstempel"
 firewall-group = "Firewall"
 incoming-label = "Ankommende Verbindungen:"
 

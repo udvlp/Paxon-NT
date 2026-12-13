@@ -126,7 +126,9 @@ pub struct Settings {
     pub hide_received_sid: bool,
     /// Echo of sent text in the channel (default of new connections).
     pub local_echo: bool,
-    /// A line with date and time below "Connected to" and "Disconnected from" (Timestamp).
+    /// Date and time at the end of "Connected to" and "Disconnected from", the time of day to
+    /// the millisecond in front of each monitor header (Timestamp; Paxon: a line with date
+    /// and time below the status lines, nothing in the monitor).
     pub timestamp: bool,
     /// Sent after an incoming connect (after the SID); empty: none. Variables are not
     /// expanded here (see [`crate::Extensions::greeting`]).

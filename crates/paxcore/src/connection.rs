@@ -35,10 +35,10 @@ const MAX_CONNECT_LINES: i32 = 25;
 pub const GUTTER_CONNECTED: u8 = 5;
 pub const GUTTER_DISCONNECTED: u8 = 6;
 
-/// The time `now` as a line, with its line end: short date and long time of the regional
-/// settings (Paxon: `FormatDateTime('c', Now)`).
-fn timestamp_line(now: jiff::civil::DateTime) -> String {
-    format!("{}\n", services::locale::current().format("c", now))
+/// The time `now` at the end of a status line: short date and long time of the regional
+/// settings in brackets (Paxon: `FormatDateTime('c', Now)`, there a line of its own).
+fn timestamp_suffix(now: jiff::civil::DateTime) -> String {
+    format!(" ({})", services::locale::current().format("c", now))
 }
 
 /// How often a busy line watcher is asked whether its work is done.
@@ -489,10 +489,10 @@ impl Connection {
             if !self.digis.is_empty() {
                 s.push_str(&i18n::tr!(i18n::channel::CONNECTED_VIA, &self.digis));
             }
-            s.push('\n');
             if cx.settings.timestamp {
-                s += &timestamp_line(cx.now.wall);
+                s += &timestamp_suffix(cx.now.wall);
             }
+            s.push('\n');
             cx.out.status_image(&s, GUTTER_CONNECTED);
             cx.out.event(Event::Connected { channel: self.channel, outgoing: self.outgoing });
         }
@@ -537,8 +537,8 @@ impl Connection {
         }
     }
 
-    /// The link has ended. `timestamp`: the time for the line with date and time, if the
-    /// settings ask for one.
+    /// The link has ended. `timestamp`: the time for date and time at the end of the line, if
+    /// the settings ask for them.
     pub fn disconnected(
         &mut self,
         reason: DisconnectReason,
@@ -573,8 +573,8 @@ impl Connection {
             &self.my_call,
             s
         );
-        let stamp = timestamp.map(timestamp_line).unwrap_or_default();
-        out.status_image(&format!("{t}\n{stamp}\n"), GUTTER_DISCONNECTED);
+        let stamp = timestamp.map(timestamp_suffix).unwrap_or_default();
+        out.status_image(&format!("{t}{stamp}\n\n"), GUTTER_DISCONNECTED);
         out.event(Event::Disconnected { channel: self.channel, reason });
         out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
     }

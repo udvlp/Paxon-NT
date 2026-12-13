@@ -1,4 +1,5 @@
-//! The general page: the own calls, incoming connects, channels, console rows, local echo.
+//! The general page: the own calls, incoming connects, channels, console rows, local echo,
+//! timestamp.
 
 use super::bind::{self, Bind};
 use super::{Page, set_text, ssids_text};
@@ -18,7 +19,7 @@ fn incoming_items() -> Vec<String> {
         .collect()
 }
 
-static BINDS: [Bind; 4] = [
+static BINDS: [Bind; 5] = [
     Bind::Choice {
         id: general::INCOMING,
         items: incoming_items,
@@ -47,6 +48,11 @@ static BINDS: [Bind; 4] = [
         id: general::LOCAL_ECHO,
         get: |c| c.general.local_echo,
         set: |c, on| c.general.local_echo = on,
+    },
+    Bind::Check {
+        id: general::TIMESTAMP,
+        get: |c| c.general.timestamp,
+        set: |c, on| c.general.timestamp = on,
     },
     Bind::Number {
         edit: general::LINES,

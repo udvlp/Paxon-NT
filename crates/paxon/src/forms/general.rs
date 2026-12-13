@@ -22,6 +22,7 @@ pub mod id {
     pub const LINES: &str = "lines";
     pub const LINES_UPDOWN: &str = "lines_updown";
     pub const LOCAL_ECHO: &str = "local_echo";
+    pub const TIMESTAMP: &str = "timestamp";
     pub const FIREWALL_GROUP: &str = "firewall_group";
     pub const INCOMING_LABEL: &str = "incoming_label";
     pub const INCOMING: &str = "incoming";
@@ -74,7 +75,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN)).at(90, 99, 78, 23).tab(2),
             button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN)).at(174, 99, 78, 23).tab(3),
         ]),
-        group(id::IO_GROUP, tr(t::IO_GROUP)).at(276, 6, 163, 88).tab(1).children([
+        // not in Paxon: the timestamp switch below the local echo, the firewall lower
+        group(id::IO_GROUP, tr(t::IO_GROUP)).at(276, 6, 163, 106).tab(1).children([
             label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).transparent().at(6, 18, 60, 13),
             label(id::LINES_LABEL, tr(t::LINES_LABEL)).transparent().at(84, 18, 60, 13),
             ctl(
@@ -126,8 +128,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(143, 33, 12, 21)
             .tab(3),
             check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 63, 97, 18).tab(4),
+            check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 81, 97, 18).tab(5),
         ]),
-        group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP)).at(276, 102, 163, 61).tab(2).children([
+        group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP)).at(276, 120, 163, 61).tab(2).children([
             label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 156, 13),
             combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 151, 21).tab(0),
         ]),

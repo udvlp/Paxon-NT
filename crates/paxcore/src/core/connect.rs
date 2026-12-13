@@ -349,7 +349,10 @@ impl Core {
                     Monitored::Frame { frame, sent } => mon::format(&frame, sent, device, flags),
                     Monitored::Device(m) => mon::format_link(&m, device, flags),
                 };
-                if let Some(m) = line {
+                if let Some(mut m) = line {
+                    if self.settings.timestamp {
+                        mon::stamp(&mut m, self.now.wall);
+                    }
                     self.monitor_line(m);
                 }
             }

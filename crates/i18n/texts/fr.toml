@@ -522,6 +522,7 @@ io-group = "Entrée/Sortie"
 channels-label = "Canaux"
 lines-label = "Lignes"
 local-echo = "Echo &Local"
+timestamp = "&Horodatage"
 firewall-group = "Pare feu"
 incoming-label = "Connexions entrantes:"
 
