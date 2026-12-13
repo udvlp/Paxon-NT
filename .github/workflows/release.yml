@@ -617,7 +617,9 @@ jobs:
             echo
             cat "packaging/whats-new/$RELEASE.md"
             echo
-            sed -n '/^## Downloads/,$p' packaging/release-notes.md
+            download="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+            sed -n '/^## Downloads/,$p' packaging/release-notes.md |
+              sed -e "s/@RELEASE@/$RELEASE/g" -e "s|@DOWNLOAD@|$download|g"
           } > release-notes.md
           cd dist
           sha256sum * > SHA256SUMS.txt
