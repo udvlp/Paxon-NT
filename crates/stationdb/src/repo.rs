@@ -270,9 +270,11 @@ impl Repository {
         self.lookup(call, true).map_or("", |e| e.name.as_str())
     }
 
-    /// Station type set in the database; `None` for "automatic" or no entry.
+    /// Station type set in the database; `None` for "automatic" or no entry. Only the entry of
+    /// the call with this SSID counts: behind other SSIDs are often other services (the
+    /// mailbox DB0XYZ-8 of the digipeater DB0XYZ), recognised by their connect text.
     pub fn station_type(&self, call: &str) -> Option<StationType> {
-        self.lookup(call, true).and_then(|e| e.station_type.known())
+        self.lookup(call, false).and_then(|e| e.station_type.known())
     }
 
     /// Handling of an incoming connect from `call`; `global` is the setting of the program.
