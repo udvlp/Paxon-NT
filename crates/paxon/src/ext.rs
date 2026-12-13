@@ -49,17 +49,18 @@ pub struct Folders {
 
 impl Folders {
     /// The folders of the settings; `data` is the folder of the settings file. Empty settings
-    /// mean the defaults: the user's documents for received files, "Paxon" below them for the
-    /// remote commands.
+    /// mean the defaults: the user's downloads for received files, "Paxon" below the user's
+    /// documents for the remote commands.
     pub fn new(files: &config::Files, data: Option<&Path>) -> Folders {
         let documents =
             dirs::document_dir().or_else(|| data.map(Path::to_path_buf)).unwrap_or_default();
+        let downloads = dirs::download_dir().unwrap_or_else(|| documents.clone());
         let or = |s: &str, d: PathBuf| {
             if s.trim().is_empty() { d } else { PathBuf::from(s.trim()) }
         };
         let data = data.map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
         Folders {
-            reception: or(&files.receive, documents.clone()),
+            reception: or(&files.receive, downloads),
             remote: or(&files.remote, documents.join("Paxon")),
             incomplete: data.join("Incomplete Files"),
             sounds: data.join("Sound").join("Default"),
@@ -82,6 +83,10 @@ pub struct ExtSettings {
     pub folders: Folders,
     /// Which stations may start a reception with a header line.
     pub auto_receive: config::AutoReceive,
+    /// Received 7Plus parts are decoded once all are there.
+    pub decode_7plus: bool,
+    /// ... and then deleted.
+    pub delete_7plus_parts: bool,
 }
 
 impl ExtSettings {
@@ -99,6 +104,8 @@ impl ExtSettings {
             pgp_details: c.extended.pgp.detailed_output,
             folders,
             auto_receive: c.files.auto_receive,
+            decode_7plus: c.files.decode_7plus,
+            delete_7plus_parts: c.files.delete_7plus_parts,
         }
     }
 }

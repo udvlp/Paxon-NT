@@ -63,6 +63,13 @@ s7-plus-receive-ok = "7Plus-Empfang ok."
 s7-plus-receive-error = "7Plus-Empfang Fehler."
 received-file-saved = "Empfangene Datei gespeichert:"
 received-file-not-saved = "Empfangene Datei NICHT gespeichert."
+decoded = "7Plus-Datei dekodiert: {}"
+parts-missing = "7Plus {}: Es fehlen noch die Teile {}."
+damaged = "7Plus {}: {} Zeilen beschädigt, nicht dekodiert. Fehlerbericht: {}"
+damaged-no-report = "7Plus {}: {} Zeilen beschädigt, nicht dekodiert."
+part-incomplete = "7Plus {}: Teil {} ist unvollständig, nicht dekodiert."
+write-error = "7Plus: {} konnte nicht geschrieben werden: {}"
+part-not-deleted = "7Plus: Teil {} konnte nicht gelöscht werden."
 
 [autobin_receive]
 autobin-ok = "Autobin-Empfang ok."

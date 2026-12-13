@@ -167,6 +167,35 @@ pub fn prompt_text(n: &Notice) -> String {
     }
 }
 
+/// What became of decoding a received 7Plus file, as status text in the console.
+pub fn seven_plus_text(o: &transfer::SevenPlusOutcome) -> String {
+    use i18n::seven_plus_receive as S;
+    use transfer::SevenPlusOutcome as O;
+    let path = |p: &std::path::Path| p.display().to_string();
+    let mut s = match o {
+        O::Missing { name, missing } => {
+            tr!(S::PARTS_MISSING, name.as_str(), transfer::parts_as_string(missing, false))
+        }
+        O::Decoded { file, .. } => tr!(S::DECODED, path(file)),
+        O::Damaged { name, lines, err_file: Some(e) } => {
+            tr!(S::DAMAGED, name.as_str(), *lines, path(e))
+        }
+        O::Damaged { name, lines, err_file: None } => {
+            tr!(S::DAMAGED_NO_REPORT, name.as_str(), *lines)
+        }
+        O::PartIncomplete { name, part } => tr!(S::PART_INCOMPLETE, name.as_str(), *part),
+        O::WriteError { file, error } => tr!(S::WRITE_ERROR, path(file), error.as_str()),
+    };
+    s.push('\r');
+    if let O::Decoded { not_deleted, .. } = o {
+        for p in not_deleted {
+            s.push_str(&tr!(S::PART_NOT_DELETED, path(p)));
+            s.push('\r');
+        }
+    }
+    s
+}
+
 /// Why a file to send could not be prepared, in the program's language.
 pub fn prepare_error_text(e: &PrepareError) -> String {
     use i18n::send_file_prepare as P;
@@ -373,6 +402,13 @@ impl TransferProtocol {
                 Action::Saved(p) => {
                     if let Some(n) = p.file_name() {
                         self.file_name = n.to_string_lossy().into_owned();
+                    }
+                    let (decode, delete) = {
+                        let s = self.shared.settings();
+                        (s.decode_7plus, s.delete_7plus_parts)
+                    };
+                    if decode && let Some(o) = transfer::decode_7plus(&p, delete) {
+                        io.prompt(&seven_plus_text(&o));
                     }
                 }
             }

@@ -47,7 +47,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 **Dateiübertragung**
 
 * Senden: AutoBIN, DIDADIT, Text
-* Empfangen: AutoBIN, DIDADIT, 7Plus, GoText
+* Empfangen: AutoBIN, DIDADIT, 7Plus, GoText; empfangene Dateien landen im Download-Ordner
+* 7Plus wird dekodiert, sobald alle Teile da sind; Zeilen mit einem falschen Zeichen werden
+  repariert, die Teile danach gelöscht; für beschädigte Zeilen entsteht eine `.err`-Datei
+  für den Absender (`decode_7plus` und `delete_7plus_parts` in `[files]` der `paxon.toml`)
 * Sendewarteschlange, Vorlagen, Aufteilen großer Dateien (BinSplit), Vor- und Nachbearbeitung,
   CRC- und MD5-Prüfung
 * Dateien per Drag-and-drop auf die Konsole, einen Kanalknopf oder den Sendedialog senden

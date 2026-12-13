@@ -265,8 +265,9 @@ impl Default for Monitor {
 // ------------------------------------------------------------------------------------------------
 // Files
 
-/// Folders; "" means the default below the user's documents.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// Folders; "" means the default: the user's downloads for received files, "Paxon" below the
+/// user's documents for the remote commands.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Files {
     /// Folder for received files
@@ -277,6 +278,29 @@ pub struct Files {
     /// all (as Paxon did); written only when set otherwise
     #[serde(skip_serializing_if = "AutoReceive::is_always")]
     pub auto_receive: AutoReceive,
+    /// Received 7Plus parts are decoded once all parts of the file are there; default on,
+    /// written only when off
+    #[serde(skip_serializing_if = "is_true")]
+    pub decode_7plus: bool,
+    /// The parts of a decoded 7Plus file are deleted; default on, written only when off
+    #[serde(skip_serializing_if = "is_true")]
+    pub delete_7plus_parts: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Files {
+            receive: String::new(),
+            remote: String::new(),
+            auto_receive: AutoReceive::default(),
+            decode_7plus: true,
+            delete_7plus_parts: true,
+        }
+    }
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 /// Whether a header line (`#BIN#`, `#DIDADIT#`, ` go_7+.`, ` go_text.`) from the other

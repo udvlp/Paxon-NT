@@ -56,6 +56,13 @@ s7-plus-receive-ok = "Réception 7Plus ok."
 s7-plus-receive-error = "Erreur de réception 7Plus."
 received-file-saved = "Le fichier reçu a été sauvegardé:"
 received-file-not-saved = "Le fichier reçu n'a PAS été sauvegardé."
+decoded = "Fichier 7Plus décodé : {}"
+parts-missing = "7Plus {} : il manque encore les parties {}."
+damaged = "7Plus {} : {} lignes endommagées, non décodé. Rapport d'erreurs : {}"
+damaged-no-report = "7Plus {} : {} lignes endommagées, non décodé."
+part-incomplete = "7Plus {} : la partie {} est incomplète, non décodé."
+write-error = "7Plus : impossible d'écrire {} : {}"
+part-not-deleted = "7Plus : impossible de supprimer la partie {}."
 
 [autobin_receive]
 autobin-ok = "Réception Autobin ok."
