@@ -22,12 +22,19 @@ pub enum OpenError {
     /// The TNC program could not be started (its command line, the error); the device tries
     /// again as with [`OpenError::Connect`].
     Launch { program: String, source: io::Error },
+    /// Another device has the serial port open with other line settings (as text: "9600",
+    /// "9600, RTS/CTS"); the device tries again as with [`OpenError::Connect`].
+    Shared { port: String, settings: String },
 }
 
 impl OpenError {
-    /// The device tries to open its port again: the TNC program may not run yet.
+    /// The device tries to open its port again: the TNC program may not run yet, the other
+    /// device on the port may close it.
     pub fn retry(&self) -> bool {
-        matches!(self, OpenError::Connect { .. } | OpenError::Launch { .. })
+        matches!(
+            self,
+            OpenError::Connect { .. } | OpenError::Launch { .. } | OpenError::Shared { .. }
+        )
     }
 }
 
@@ -40,6 +47,9 @@ impl fmt::Display for OpenError {
             OpenError::Modem { port, error } => write!(f, "{port}: {error}"),
             OpenError::Connect { address, source } => write!(f, "{address}: {source}"),
             OpenError::Launch { program, source } => write!(f, "{program}: {source}"),
+            OpenError::Shared { port, settings } => {
+                write!(f, "{port}: in use by another device with other settings ({settings})")
+            }
         }
     }
 }
@@ -47,7 +57,7 @@ impl fmt::Display for OpenError {
 impl std::error::Error for OpenError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            OpenError::NoPort | OpenError::Modem { .. } => None,
+            OpenError::NoPort | OpenError::Modem { .. } | OpenError::Shared { .. } => None,
             OpenError::Serial { source, .. } => Some(source),
             OpenError::File { source, .. }
             | OpenError::Connect { source, .. }
@@ -135,6 +145,9 @@ impl From<&OpenError> for Detail {
             }
             OpenError::Launch { program, source } => {
                 Detail::OpenFailed { port: program.clone(), error: source.to_string() }
+            }
+            OpenError::Shared { port, settings } => {
+                Detail::PortShared { port: port.clone(), settings: settings.clone() }
             }
         }
     }

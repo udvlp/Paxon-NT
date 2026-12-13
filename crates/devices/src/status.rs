@@ -38,6 +38,9 @@ pub enum Detail {
     OpeningPort,
     /// The port could not be opened (port, the error of the system).
     OpenFailed { port: String, error: String },
+    /// Another device has the serial port open with other line settings ("9600",
+    /// "9600, RTS/CTS").
+    PortShared { port: String, settings: String },
     /// The byte stream to the TNC has failed.
     Stream(StreamFault),
     /// 6PACK: the TNC on `port` does not answer.
@@ -238,6 +241,9 @@ impl fmt::Display for Detail {
             Detail::NoPort => f.write_str("no port set"),
             Detail::OpeningPort => f.write_str("opening the port"),
             Detail::OpenFailed { port, error } => write!(f, "{port}: {error}"),
+            Detail::PortShared { port, settings } => {
+                write!(f, "{port}: in use by another device with other settings ({settings})")
+            }
             Detail::Stream(s) => s.fmt(f),
             Detail::TncNoAnswer { port } => write!(f, "{port} - TNC does not answer"),
             Detail::Resync(s) => match s {

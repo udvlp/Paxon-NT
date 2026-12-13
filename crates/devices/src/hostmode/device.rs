@@ -376,10 +376,10 @@ mod tests {
             }
         }
         let give_up = Arc::new(AtomicBool::new(false));
-        let mut port = LinkPort::new(Link {
-            reader: Box::new(Babbling(Arc::clone(&give_up))),
-            writer: Box::new(std::io::sink()),
-        });
+        let mut port = LinkPort::new(Link::new(
+            Box::new(Babbling(Arc::clone(&give_up))),
+            Box::new(std::io::sink()),
+        ));
         let (tx, rx) = mpsc::channel();
         let t = thread::spawn(move || {
             port.purge();

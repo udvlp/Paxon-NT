@@ -1,6 +1,7 @@
 //! 6PACK as the FlexNet channel driver `6pack.dll` (version 0.9j) does it. Up to eight TNCs hang
 //! in a ring on one serial port; every command carries the number of its TNC in the low three
-//! bits. A device serves one of them, [`TncParams::kiss_port`] (0..6). The host does the
+//! bits. A device serves one of them, [`TncParams::kiss_port`] (0..6); the devices of the other
+//! TNCs share the serial port with it ([`crate::line`]). The host does the
 //! channel access (p-persistence with the DCD the TNC reports), as the FlexNet kernel does for
 //! the driver.
 //!
@@ -14,7 +15,8 @@
 //! - 0xE8 + count: answer to 0xE8, the number of TNCs in the ring.
 //!
 //! Bytes to the TNCs: 0xE8 and an LED byte 0x60 + n (+ 0x08 CON, + 0x10 STA) per TNC every
-//! second, which also keep the watchdogs of the TNCs content; 0xA0 + n before a frame, which
+//! second, which also keep the watchdogs of the TNCs content (the LED bytes of a TNC another
+//! device serves come from that device); 0xA0 + n before a frame, which
 //! is sent between 0x40 + n and 0x40 in six-bit characters with TXDELAY in front and a checksum
 //! behind; 0xE0 + n calibrates.
 //!
@@ -25,6 +27,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::line::Peers;
 use crate::tnc::{Output, Protocol, TncParams};
 use crate::{Detail, DeviceStatus};
 
@@ -171,6 +174,8 @@ pub struct Sixpack {
     /// Under DAMA: send as soon as the channel is free.
     dama: bool,
     shown_ready: bool,
+    /// The devices of the other TNCs on the serial port.
+    peers: Option<Peers>,
 }
 
 impl Sixpack {
@@ -198,6 +203,7 @@ impl Sixpack {
             rng: Rng::from_time(),
             dama: false,
             shown_ready: true,
+            peers: None,
         }
     }
 
@@ -396,9 +402,13 @@ impl Sixpack {
         if self.calibrating_left > 0 {
             self.calibrating_left -= 1;
         }
+        let others = self.peers.as_ref().map_or(0, Peers::others);
         for n in 0..self.tncs {
-            let led = if n == self.tnc { self.led } else { 0 };
-            out.write.push(LED_IDLE | n | led);
+            if n == self.tnc {
+                out.write.push(LED_IDLE | n | self.led);
+            } else if others & 1 << n == 0 {
+                out.write.push(LED_IDLE | n);
+            }
         }
         out.write.push(RESYNC);
     }
@@ -515,6 +525,10 @@ impl Protocol for Sixpack {
 
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
         self.dama = on;
+    }
+
+    fn set_peers(&mut self, peers: Peers) {
+        self.peers = Some(peers);
     }
 
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
@@ -741,6 +755,29 @@ mod tests {
         // a ring of two has no TNC 2
         s.input(&[RESYNC + 2], now, &mut out);
         assert!(!s.in_sync());
+    }
+
+    /// The LED bytes of a TNC that another device on the port serves come from that device.
+    #[test]
+    fn ring_shared_with_other_devices() {
+        use crate::line::{self, LineSettings};
+        use crate::tnc::{Link, Rts, pipe::pipe};
+
+        let (host_w, _from_host) = pipe();
+        let (_to_host, host_r) = pipe();
+        let mut link = Some(Link::new(Box::new(host_r), Box::new(host_w)));
+        let settings = LineSettings { baudrate: 9600, rts: Rts::On };
+        let port = "sixpack-ring-shared";
+        let mut open =
+            |tnc| line::open(port, settings, tnc, || link.take().ok_or(crate::OpenError::NoPort));
+        let first = open(0).expect("TNC 0");
+        let _third = open(2).expect("TNC 2");
+
+        let now = Instant::now();
+        let (mut s, mut out) = ready_in(&on_tnc(0), 3, now);
+        s.set_peers(first.peers.expect("shared"));
+        s.service(now + TICK, &mut out);
+        assert_eq!(out.write, [0x60, 0x61, RESYNC]);
     }
 
     #[test]

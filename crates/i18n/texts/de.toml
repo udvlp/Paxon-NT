@@ -140,6 +140,7 @@ flex-helper-protocol = "paxon-flexnet: Protokollversion {0}, Paxon erwartet {1}"
 flex-helper-no-hello = "paxon-flexnet: Hello erwartet, nicht {}"
 flex-invalid-hello = "ungültige Nachricht: {}"
 reopening = "{} - Schnittstelle wird neu geöffnet"
+port-shared = "{0}: von einem anderen Gerät mit anderen Einstellungen belegt ({1})"
 
 [display]
 example-connected-to = "DG1FAZ: Verbunden mit DB0FT"

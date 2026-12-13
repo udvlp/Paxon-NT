@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use crate::aatis::Aatis;
 use crate::kiss::Kiss;
 use crate::launch::{self, Launch, Launcher, Started};
+use crate::line::{self, LineSettings, Peers};
 use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
@@ -30,7 +31,7 @@ pub const DEFAULT_BAUDRATE: u32 = 9600;
 pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
 
 /// A write that does not finish in this time fails (hardware handshake stuck).
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
 
@@ -116,18 +117,27 @@ impl Default for TncParams {
 }
 
 impl TncParams {
-    /// Shown as the radio channel's name.
+    /// Shown as the radio channel's name; a port of a multi-port KISS TNC or a TNC of a 6PACK
+    /// ring other than the first with its number ("6PACK COM3 #1").
     pub fn radio_name(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Aatis if self.port.is_empty() => kind.name().to_string(),
+            TncKind::Kiss | TncKind::Sixpack if self.kiss_port > 0 => {
+                format!("{} {} #{}", kind.name(), self.port, self.kiss_port)
+            }
             _ => format!("{} {}", kind.name(), self.port),
         }
     }
 
-    /// Stored (UI channel, connect history): the port, which only one device can have.
+    /// Stored (UI channel, connect history): the port, which only one device can have, with
+    /// the KISS port or the TNC of a 6PACK ring (not for the first TNC, whose id stays as it
+    /// was).
     pub fn radio_id(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Kiss => format!("KISS:{}:{}", self.port, self.kiss_port),
+            TncKind::Sixpack if self.kiss_port > 0 => {
+                format!("6PACK:{}:{}", self.port, self.kiss_port)
+            }
             TncKind::Sixpack => format!("6PACK:{}", self.port),
             TncKind::Aatis => format!("AATIS:{}", self.port),
             TncKind::Pr430(_) => format!("PR430:{}", self.port),
@@ -305,6 +315,8 @@ pub trait Protocol: Send {
     /// Under DAMA (see [`Device::set_dama`]) the channel access sends as soon as the channel
     /// is free; also called after the start when DAMA is on.
     fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
+    /// The port is shared with other devices ([`crate::line`]); called before the start.
+    fn set_peers(&mut self, _peers: Peers) {}
 }
 
 /// The byte stream to the TNC: a reader that returns after a while without bytes
@@ -312,6 +324,15 @@ pub trait Protocol: Send {
 pub struct Link {
     pub reader: Box<dyn Read + Send>,
     pub writer: Box<dyn Write + Send>,
+    /// The other devices on a shared serial port ([`crate::line::open`]).
+    pub peers: Option<Peers>,
+}
+
+impl Link {
+    /// A byte stream of the device alone.
+    pub fn new(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>) -> Link {
+        Link { reader, writer, peers: None }
+    }
 }
 
 /// How the RTS line of a serial port is driven.
@@ -386,7 +407,7 @@ fn open_serial_port(
     }
     p.clear(serialport::ClearBuffer::All).map_err(fail)?;
     let writer = p.try_clone().map_err(fail)?;
-    Ok(Link { reader: Box::new(p), writer })
+    Ok(Link::new(Box::new(p), writer))
 }
 
 /// Driver queues of 512 bytes each and `fRtsControl = RTS_CONTROL_TOGGLE`, as Paxon's
@@ -460,7 +481,7 @@ pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError
                 stream.set_read_timeout(Some(read_timeout)).map_err(fail)?;
                 stream.set_write_timeout(Some(READ_TIMEOUT)).map_err(fail)?;
                 let writer = stream.try_clone().map_err(fail)?;
-                return Ok(Link { reader: Box::new(stream), writer: Box::new(writer) });
+                return Ok(Link::new(Box::new(stream), Box::new(writer)));
             }
             Err(e) => last = e,
         }
@@ -639,10 +660,10 @@ mod stream {
             return Ok(None);
         }
         let writer = file.try_clone().map_err(fail)?;
-        Ok(Some(Link {
-            reader: Box::new(Reader { file, timeout, pipe: kind == FILE_TYPE_PIPE }),
-            writer: Box::new(Writer(writer)),
-        }))
+        Ok(Some(Link::new(
+            Box::new(Reader { file, timeout, pipe: kind == FILE_TYPE_PIPE }),
+            Box::new(Writer(writer)),
+        )))
     }
 
     #[cfg(not(windows))]
@@ -677,7 +698,7 @@ mod stream {
         }
         let writer = file.try_clone().ok()?;
         let reader = Box::new(Reader { file, timeout });
-        Some(Link { reader, writer: Box::new(Writer(writer)) })
+        Some(Link::new(reader, Box::new(Writer(writer))))
     }
 
     /// The character device is no terminal, or a terminal without modem lines: a pty, on
@@ -834,12 +855,19 @@ impl TncDevice {
         }
         let open = {
             let (port, baudrate, rts_cts) = (params.port.clone(), params.baudrate, params.rts_cts);
+            // the ports of a multi-port KISS TNC and the TNCs of a 6PACK ring are devices of
+            // their own on one serial port
+            let tag = matches!(kind, TncKind::Kiss | TncKind::Sixpack).then_some(params.kiss_port);
             move || {
                 if port.is_empty() {
                     return Err(OpenError::NoPort);
                 }
                 let rts = if rts_cts { Rts::Handshake } else { Rts::On };
-                open_serial(&port, baudrate, rts, READ_TIMEOUT)
+                let serial = || open_serial(&port, baudrate, rts, READ_TIMEOUT);
+                match tag {
+                    Some(tag) => line::open(&port, LineSettings { baudrate, rts }, tag, serial),
+                    None => serial(),
+                }
             }
         };
         Self::open_with(kind, params, events, REOPEN_INTERVAL, open)
@@ -1001,7 +1029,10 @@ fn run(
     reader_tx: Sender<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
-    let Link { reader, mut writer } = link;
+    let Link { reader, mut writer, peers } = link;
+    if let Some(peers) = peers {
+        protocol.set_peers(peers);
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let reader = {
         let stop = Arc::clone(&stop);
@@ -1204,9 +1235,14 @@ mod tests {
     #[test]
     fn params_texts() {
         let p = TncParams { port: "COM3".into(), kiss_port: 2, ..Default::default() };
-        assert_eq!(p.radio_name(TncKind::Kiss), "KISS COM3");
+        assert_eq!(p.radio_name(TncKind::Kiss), "KISS COM3 #2");
         assert_eq!(p.radio_id(TncKind::Kiss), "KISS:COM3:2");
-        assert_eq!(p.radio_id(TncKind::Sixpack), "6PACK:COM3");
+        assert_eq!(p.radio_name(TncKind::Sixpack), "6PACK COM3 #2");
+        assert_eq!(p.radio_id(TncKind::Sixpack), "6PACK:COM3:2");
+        let first = TncParams { kiss_port: 0, ..p.clone() };
+        assert_eq!(first.radio_name(TncKind::Kiss), "KISS COM3");
+        assert_eq!(first.radio_name(TncKind::Sixpack), "6PACK COM3");
+        assert_eq!(first.radio_id(TncKind::Sixpack), "6PACK:COM3");
         assert_eq!(p.ready_text(), "COM3, 9600");
         assert_eq!(p.ready_text_for(TncKind::Sixpack), "COM3, 9600");
         assert_eq!(TncParams::default().parameter_text(), "-");
@@ -1395,7 +1431,7 @@ mod tests {
             eprintln!("PAXON_TEST_COM is not set: nothing measured");
             return;
         };
-        let Link { mut reader, mut writer } =
+        let Link { mut reader, mut writer, .. } =
             open_serial(&port, 115_200, Rts::On, READ_TIMEOUT).expect("open");
         let stop = Arc::new(AtomicBool::new(false));
         let reading = {
@@ -1455,7 +1491,7 @@ mod tests {
             "KISS:test:0".into(),
             "test".into(),
             Box::new(Kiss::new(&p)),
-            Link { reader: Box::new(host_r), writer: Box::new(Stuck(Arc::clone(&release))) },
+            Link::new(Box::new(host_r), Box::new(Stuck(Arc::clone(&release)))),
             EventSink::new(3, tx),
         );
         device.set_close_limits(CloseLimits {
@@ -1489,7 +1525,7 @@ mod tests {
             "KISS:test:0".into(),
             "test".into(),
             protocol,
-            Link { reader: Box::new(host_r), writer: Box::new(host_w) },
+            Link::new(Box::new(host_r), Box::new(host_w)),
             EventSink::new(3, tx),
         );
         Tnc { from_host, to_host, events, device }
@@ -1555,7 +1591,7 @@ mod tests {
             "KISS:test:0".into(),
             "test".into(),
             Box::new(Kiss::new(&p)),
-            Link { reader: Box::new(host_r), writer: Box::new(Held) },
+            Link::new(Box::new(host_r), Box::new(Held)),
             EventSink::new(3, tx),
         );
         assert!(device.send(vec![frame()]));
@@ -1605,10 +1641,10 @@ mod tests {
             "KISS:test:0".into(),
             "test".into(),
             Box::new(Kiss::new(&p)),
-            Link {
-                reader: Box::new(host_r),
-                writer: Box::new(Brief { held: Arc::clone(&held), taken: Arc::clone(&taken) }),
-            },
+            Link::new(
+                Box::new(host_r),
+                Box::new(Brief { held: Arc::clone(&held), taken: Arc::clone(&taken) }),
+            ),
             EventSink::new(3, tx),
         );
         loop {
@@ -1757,6 +1793,94 @@ mod tests {
         }
     }
 
+    /// Two 6PACK devices, the TNCs 0 and 1 of one ring, on one serial port: the port is opened
+    /// once, each device sends with the number of its TNC and gets only the frames of its TNC.
+    #[test]
+    fn sixpack_ring_of_two_devices() {
+        let (host_w, mut from_host) = pipe();
+        let (mut to_host, host_r) = pipe();
+        let link =
+            Arc::new(std::sync::Mutex::new(Some(Link::new(Box::new(host_r), Box::new(host_w)))));
+        let settings = LineSettings { baudrate: 9600, rts: Rts::On };
+        let port = "sixpack-ring-of-two";
+        let start = |tnc: u8| {
+            let p = TncParams { port: port.into(), kiss_port: tnc, full_duplex: true, ..com9() };
+            let link = Arc::clone(&link);
+            let open = move || {
+                line::open(port, settings, tnc, || {
+                    link.lock().unwrap().take().ok_or(OpenError::NoPort)
+                })
+            };
+            let (tx, events) = mpsc::channel();
+            let pause = Duration::from_secs(30);
+            let device = TncDevice::open_with(
+                TncKind::Sixpack,
+                p,
+                EventSink::new(tnc as u32, tx),
+                pause,
+                open,
+            );
+            (device, events)
+        };
+        let (d0, e0) = start(0);
+        let (d1, e1) = start(1);
+
+        // both ask the ring to count itself; a ring of two answers, both TNCs are alive
+        let mut got = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut buf = [0u8; 256];
+        while got.iter().filter(|&&b| b == sixpack::RESYNC).count() < 2 {
+            assert!(Instant::now() < deadline, "{got:02x?}");
+            if let Ok(n) = from_host.read(&mut buf) {
+                got.extend_from_slice(&buf[..n]);
+            }
+        }
+        to_host.write_all(&[sixpack::RESYNC + 2, 0x80, 0x81]).unwrap();
+        let ready = |events: &Receiver<DeviceMessage>| loop {
+            let e = events.recv_timeout(Duration::from_secs(5)).expect("ready").event;
+            if let DeviceEvent::Status { status: DeviceStatus::Ready, .. } = e {
+                return;
+            }
+        };
+        ready(&e0);
+        ready(&e1);
+
+        // TNC 1 sends what its device hands over
+        assert!(d1.send(vec![frame()]));
+        let wire = sixpack::encode(1, com9().tx_delay, &frame());
+        let mut got = Vec::new();
+        while !got.windows(wire.len()).any(|w| w == wire.as_slice()) {
+            assert!(Instant::now() < deadline + Duration::from_secs(5), "{got:02x?}");
+            if let Ok(n) = from_host.read(&mut buf) {
+                got.extend_from_slice(&buf[..n]);
+            }
+        }
+
+        // a frame TNC 1 received reaches its device only
+        let mut received = vec![0x98 | 1];
+        received.extend_from_slice(&sixpack::encode(1, 0, &frame())[1..]);
+        to_host.write_all(&received).unwrap();
+        let frame_of = |events: &Receiver<DeviceMessage>, wait: Duration| {
+            let until = Instant::now() + wait;
+            while let Some(left) = until.checked_duration_since(Instant::now()) {
+                match events.recv_timeout(left) {
+                    Ok(m) => {
+                        if let DeviceEvent::Frame(f) = m.event {
+                            return Some(f);
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            None
+        };
+        assert_eq!(frame_of(&e1, Duration::from_secs(5)), Some(frame()));
+        assert_eq!(frame_of(&e0, Duration::from_millis(300)), None);
+        drop(d0);
+        drop(d1);
+        assert!(link.lock().unwrap().is_none(), "opened once");
+    }
+
     /// A serial port that can go away (USB adapter pulled) and come back; counts its opens.
     #[derive(Default)]
     struct Serial {
@@ -1833,7 +1957,7 @@ mod tests {
                     }
                     s.opened += 1;
                     let end = || SerialEnd(Arc::clone(&serial), s.opened);
-                    Ok(Link { reader: Box::new(end()), writer: Box::new(end()) })
+                    Ok(Link::new(Box::new(end()), Box::new(end())))
                 }
             };
             let (tx, events) = mpsc::channel();

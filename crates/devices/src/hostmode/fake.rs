@@ -987,7 +987,7 @@ fn over_pipe_from_terminal_mode() {
         })
     };
     let (tx, events) = mpsc::channel();
-    let port = device::LinkPort::new(Link { reader: Box::new(host_r), writer: Box::new(host_w) });
+    let port = device::LinkPort::new(Link::new(Box::new(host_r), Box::new(host_w)));
     let device = HostmodeDevice::open_port(
         params(),
         port,

@@ -102,6 +102,9 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::NoPort => tr!(i18n::tnc::TNC_NO_PORT).to_string(),
         Detail::OpeningPort => tr!(i18n::hostmode::OPENING_PORT).to_string(),
         Detail::OpenFailed { port, error } => format!("{port}: {error}"),
+        Detail::PortShared { port, settings } => {
+            tr!(D::PORT_SHARED, port.as_str(), settings.as_str())
+        }
         Detail::Stream(f) => match f {
             StreamFault::WriteTimeout => tr!(D::WRITE_TIMEOUT).to_string(),
             StreamFault::Write(e) => tr!(D::WRITE_FAILED, e.as_str()),

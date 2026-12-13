@@ -324,10 +324,10 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
     feature.extend(config_report(params.baudrate, params.tx_delay));
     device.send_feature_report(&feature).map_err(|e| fail(e.to_string()))?;
     let device = Arc::new(Mutex::new(device));
-    Ok(Link {
-        reader: Box::new(Reader(Arc::clone(&device))),
-        writer: Box::new(Writer { device, pending: Vec::new() }),
-    })
+    Ok(Link::new(
+        Box::new(Reader(Arc::clone(&device))),
+        Box::new(Writer { device, pending: Vec::new() }),
+    ))
 }
 
 /// An error of the modem: taken for the device having gone, so that it is opened again
