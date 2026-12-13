@@ -160,6 +160,9 @@ const AIR_SAMPLES: usize = 8;
 const AIR_GAP_MAX: u64 = 10_000;
 /// Slower than this (µs per byte, about 270 bit/s) is no burst either.
 const AIR_US_MAX: u32 = 30_000;
+/// Faster than this (µs per byte, 1 Mbit/s) the two frames were handed over together (a
+/// batch read from the device at one time), not received one after the other.
+const AIR_US_MIN: u64 = 8;
 /// Bytes on the air besides the frame: FCS, flag, bit stuffing.
 const HDLC_EXTRA: usize = 4;
 /// T2 at most from the air time.
@@ -388,6 +391,12 @@ impl Link {
         s
     }
 
+    /// A DAMA slave link whose timers rest while the master polls; not once its DISC is due:
+    /// the master polls no link it has cleared, so T1 repeats the DISC.
+    fn slave(&self) -> bool {
+        self.dama && self.state != State::DisconnectRequest
+    }
+
     fn is_wait_ack(&self) -> bool {
         matches!(
             self.state,
@@ -426,10 +435,15 @@ struct Core {
     dama_until: u64,
     /// On a radio channel: when what has been handed to the device can have gone out (ms).
     on_air_until: u64,
+    /// The same from the measured or known speed only (none while it is unknown): the round
+    /// trip measurement leaves out no more than this, so that the upper bound of `own_air`,
+    /// itself a whole round trip, does not take the measurement down to nothing.
+    on_air_low: u64,
     /// µs per byte at most, from own bursts acknowledged whole (0: none yet).
     own_air: u32,
     /// DAMA: a master has polled a slave link; frames may go out until they are taken from
-    /// the outbox (a connect accepted later still answers the SABM).
+    /// the outbox (a connect accepted later still answers the SABM; a poll that brought no
+    /// frame ends with the outbox taken empty).
     released: bool,
     /// Frames without a link (UI, answers, digipeated) held while the port is held, and their
     /// monitor frame.
@@ -469,7 +483,9 @@ struct Core {
 ///   the device can have gone out, estimated from the air time of its bytes (TheFirmware
 ///   starts T1 when layer 1 has sent the frame, FlexNet stops T1 while its transmitter is
 ///   keyed; a KISS TNC reports neither). An unknown speed counts as 1200 bit/s until it has
-///   been measured from received bursts or bounded by own bursts acknowledged whole.
+///   been measured from received bursts or bounded by own bursts acknowledged whole; the
+///   round trip measurement leaves out only the air time at a known or measured speed. Two
+///   frames handed over at one time give no air time sample.
 /// * DAMA slave as FlexNet does it (TheFirmware 2.7b differs in details): a link whose other
 ///   station marks its frames as a DAMA master (bit 0x20 of the source SSID byte clear) is a
 ///   slave link while that holds. The port then sends nothing until the master's command with
@@ -477,12 +493,15 @@ struct Core {
 ///   without poll and whatever else waits (other links, UI, digipeated frames); the port stays
 ///   held 2 s after the last slave link. A slave link never polls (DISC, and SABM while the
 ///   port is held, go without poll), acknowledges only in the answer to the poll (no T2), has
-///   no T3, and takes the master's poll (an S or I frame) as the final of a poll of its own:
-///   what the poll does not acknowledge is sent again (all of it, where FlexNet sends one frame
-///   per poll). After 3 minutes without a frame of the master the link works without DAMA
-///   again, T1 expiring at once. [`dama`](Engine::dama) tells the host while the port is held: the devices then
-///   send as soon as the channel is free (KISS: persistence 255 and slot time 0, as early
-///   versions of TheFirmware's DAMA did); FlexNet even ignores the DCD.
+///   no T3 and no round trip measurement, and takes the master's poll (an S or I frame) as the
+///   final of a poll of its own: what the poll does not acknowledge is sent again (all of it,
+///   where FlexNet sends one frame per poll). Its DISC goes out with the next poll (instead of
+///   a DM) and is repeated by T1, as the master polls no link it has cleared. After 3 minutes
+///   without a frame of the master the link works without DAMA again, T1 expiring at once. A
+///   poll, SABM, DISC or FRMR of any link held while the port is held starts T1 when it goes
+///   out. [`dama`](Engine::dama) tells the host while the port is held: the devices then send
+///   as soon as the channel is free (KISS: persistence 255 and slot time 0, as early versions
+///   of TheFirmware's DAMA did); FlexNet even ignores the DCD.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
@@ -566,26 +585,26 @@ impl Core {
     }
 
     /// Sends a frame of the link; while the port is held it waits as the link's pending frame
-    /// (a newer one replaces it).
-    fn emit_link(&mut self, l: &mut Link, f: Frame) {
+    /// (a newer one replaces it). False: it waits.
+    fn emit_link(&mut self, l: &mut Link, f: Frame) -> bool {
         let mut g = finish(f);
+        // a newer RR (a poll after T1, say) still asks for the frame a REJ waiting asks for,
+        // as long as nothing has come in sequence since: it replaces it as a REJ
+        if g.kind == FrameKind::RR
+            && l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::REJ && p.nr == l.vr)
+        {
+            g = finish(Frame { ctl: (g.ctl & 0xF0) | CTL_REJ, ..g });
+        }
         if self.gated() {
-            // T1 runs on while the poll waits: a newer RR poll still asks for the frame a REJ
-            // poll waiting asks for, as long as nothing has come in sequence since
-            let poll = |p: &Frame, kind| p.kind == kind && p.cmd && p.pf;
-            if poll(&g, FrameKind::RR)
-                && l.pending_ctl.as_ref().is_some_and(|p| poll(p, FrameKind::REJ) && p.nr == l.vr)
-            {
-                g = finish(Frame { ctl: (g.ctl & 0xF0) | CTL_REJ, ..g });
-            }
             l.pending_ctl = Some(g);
-            return;
+            return false;
         }
         // an S frame waiting is out of date: this one carries the newer N(R)
         if l.pending_ctl.as_ref().is_some_and(|p| is_s(p.kind)) {
             l.pending_ctl = None;
         }
         self.put(g);
+        true
     }
 
     fn put(&mut self, g: Frame) {
@@ -597,6 +616,10 @@ impl Core {
         if let Some(us) = self.send_byte_time() {
             let ms = ((raw.len() + HDLC_EXTRA) as u64 * us).div_ceil(1000);
             self.on_air_until = self.on_air_until.max(self.now) + ms;
+        }
+        if let Some(us) = self.byte_time() {
+            let ms = ((raw.len() + HDLC_EXTRA) as u64 * us).div_ceil(1000);
+            self.on_air_low = self.on_air_low.max(self.now) + ms;
         }
         self.outbox.push(raw);
         self.sent += 1;
@@ -667,6 +690,12 @@ impl Core {
         (self.on_air_until.saturating_sub(self.now)).min(SEND_LEFT_MAX as u64) as u32
     }
 
+    /// The same from the measured or known speed only: what the round trip measurement
+    /// leaves out.
+    fn send_left_low(&self) -> u32 {
+        (self.on_air_low.saturating_sub(self.now)).min(SEND_LEFT_MAX as u64) as u32
+    }
+
     fn clr_t1(&self, l: &mut Link) {
         l.t1 = 0;
         l.tries = 0;
@@ -680,9 +709,6 @@ impl Core {
         l.t2 = if l.dama { 0 } else { self.params.t2.max(self.auto_t2(l)) };
     }
 
-    /// T2 from the air time of the channel: long enough for the next frame of the burst (as
-    /// long as the longer of the last two received), so that the acknowledgement does not come
-    /// after every frame; 0 before enough has been measured.
     /// µs a byte takes on the air: None without a radio channel, or (`Learn`) while too few
     /// samples have been taken.
     fn byte_time(&self) -> Option<u64> {
@@ -718,6 +744,9 @@ impl Core {
         }
     }
 
+    /// T2 from the air time of the channel: long enough for the next frame of the burst (as
+    /// long as the longer of the last two received), so that the acknowledgement does not come
+    /// after every frame; 0 before enough has been measured.
     fn auto_t2(&self, l: &Link) -> u32 {
         let us_per_byte = match self.byte_time() {
             Some(us) => us,
@@ -756,7 +785,7 @@ impl Core {
         {
             let gap = self.now - p.at;
             let us = gap * 1000 / (bytes + HDLC_EXTRA) as u64;
-            if gap <= AIR_GAP_MAX && us <= AIR_US_MAX as u64 {
+            if gap <= AIR_GAP_MAX && (AIR_US_MIN..=AIR_US_MAX as u64).contains(&us) {
                 self.air[self.air_n % AIR_SAMPLES] = us as u32;
                 self.air_n += 1;
             }
@@ -800,7 +829,7 @@ impl Core {
     }
 
     fn clr_rtt(&self, l: &mut Link) {
-        if l.flags & LF_DIRTY == 0 && l.rtt != 0 {
+        if l.flags & LF_DIRTY == 0 && l.rtt != 0 && !l.dama {
             // from when the frame can have been sent, as T1
             l.rtt = l.rtt.saturating_sub(l.rtt_skip).clamp(RTT_MIN, RTT_MAX);
             l.srtt = (10 * l.srtt + l.rtt) / 11;
@@ -873,18 +902,32 @@ impl Core {
         let ctl = (l.vr << 5) | s_type;
         if command {
             let f = Core::link_frame(l, true, true, ctl);
-            self.emit_link(l, f);
-            self.set_t1(l);
+            let sent = self.emit_link(l, f);
+            self.t1_for(l, sent);
         } else {
             let f = self.reply_frame(Some(l), ctl);
             self.emit_link(l, f);
         }
     }
 
+    /// T1 for a frame of the link that waits for an answer: it starts when the frame goes
+    /// out, for one held while the port is held when the port is released (see `process`);
+    /// T1 expiring meanwhile would count tries for a frame that has not been sent.
+    fn t1_for(&self, l: &mut Link, sent: bool) {
+        if sent {
+            self.set_t1(l);
+        } else {
+            l.t1 = 0;
+            l.t3 = 0;
+        }
+    }
+
     fn send_reply_u(&mut self, l: Option<&mut Link>, ctl: u8) {
         let f = self.reply_frame(l.as_deref(), ctl);
         match l {
-            Some(l) => self.emit_link(l, f),
+            Some(l) => {
+                self.emit_link(l, f);
+            }
             None => self.emit(f),
         }
     }
@@ -893,15 +936,15 @@ impl Core {
     fn send_command_u(&mut self, l: &mut Link, ctl: u8) {
         let poll = !(l.dama || self.now < self.dama_until);
         let f = Core::link_frame(l, true, poll, ctl);
-        self.emit_link(l, f);
-        self.set_t1(l);
+        let sent = self.emit_link(l, f);
+        self.t1_for(l, sent);
     }
 
     fn send_frmr(&mut self, l: &mut Link) {
         let mut f = self.reply_frame(Some(l), CTL_FRMR);
         f.info = l.frmr.to_vec();
-        self.emit_link(l, f);
-        self.set_t1(l);
+        let sent = self.emit_link(l, f);
+        self.t1_for(l, sent);
     }
 
     /// FRMR for the frame being processed; ZYXW: $01 control field invalid, $03 info field not
@@ -952,9 +995,10 @@ impl Core {
             self.emit(f);
             if last {
                 self.set_t1(l);
-                if l.rtt == 0 {
+                // a DAMA slave sends when polled and its timers rest: no round trip to measure
+                if l.rtt == 0 && !l.dama {
                     l.rtt = 1;
-                    l.rtt_skip = self.send_left();
+                    l.rtt_skip = self.send_left_low();
                 }
             }
             self.clr_t2(l);
@@ -1046,7 +1090,8 @@ impl Core {
             l.rtt = 0;
             l.flags &= !LF_DIRTY;
             l.vs = l.va;
-        } else if l.is_wait_ack() && l.t1 == 0 {
+        } else if l.is_wait_ack() && l.t1 == 0 && l.pending_ctl.is_none() {
+            // a poll held under DAMA starts T1 when it goes out
             self.set_t1(l);
         }
         true
@@ -1100,6 +1145,9 @@ impl Core {
 
     fn do_action(&mut self, l: &mut Link, a: u8) {
         match a {
+            // a DISC held for the master's poll answers the poll itself: a DM before it would
+            // tell the master that the link has gone already
+            A_DM if l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::DISC) => {}
             A_DM => self.send_reply_u(Some(l), CTL_DM),
             A_UA => self.send_reply_u(Some(l), CTL_UA),
             A_FRMR => self.send_frmr(l),
@@ -1423,6 +1471,7 @@ impl Engine {
                 air_n: 0,
                 dama_until: 0,
                 on_air_until: 0,
+                on_air_low: 0,
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
@@ -1800,17 +1849,21 @@ impl Engine {
         }
         let c = &mut self.core;
         c.now += dt as u64;
+        // the port stays held as long as there is a slave link, before the timers of the
+        // other links run: they must not send meanwhile
+        let live = |l: &Link| !l.pending && l.state != State::Disconnected;
+        if self.links.iter().any(|l| live(l) && l.slave() && l.dama_t > dt) {
+            c.dama_until = c.now + DAMA_HOLD;
+        }
         for l in self.links.iter_mut() {
-            if l.pending || l.state == State::Disconnected {
+            if !live(l) {
                 continue;
             }
 
-            if l.dama {
+            if l.slave() {
                 // T1, T2 and T3 rest while the master polls
                 if l.dama_t > dt {
                     l.dama_t -= dt;
-                    // the port stays held as long as there is a slave link
-                    c.dama_until = c.now + DAMA_HOLD;
                     continue;
                 }
                 l.dama = false;
@@ -1899,7 +1952,14 @@ impl Engine {
                         f = finish(f);
                         l.ltxd_nr = l.vr;
                     }
+                    // a poll, SABM, DISC or FRMR held: T1 starts now that it goes out
+                    let timed = f.cmd
+                        && (f.pf || matches!(f.kind, FrameKind::SABM | FrameKind::DISC))
+                        || f.kind == FrameKind::FRMR;
                     c.put(f);
+                    if timed {
+                        c.set_t1(l);
+                    }
                 }
             }
             for (raw, f) in std::mem::take(&mut c.held) {
@@ -1955,13 +2015,13 @@ impl Engine {
     pub fn next_timeout(&self) -> Option<u32> {
         let c = &self.core;
         // the end of the hold after the last slave link (while there is one, its own timer)
-        let slave = self.links.iter().any(|l| l.dama);
+        let slave = self.links.iter().any(|l| l.slave());
         let gate = if !slave && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
         self.links
             .iter()
             .filter(|l| !l.pending && l.state != State::Disconnected)
             .flat_map(|l| {
-                if l.dama {
+                if l.slave() {
                     [l.dama_t, 0, 0]
                 } else {
                     [l.t1, if l.rs_type != 0 { l.t2 } else { 0 }, l.t3]
@@ -1982,7 +2042,10 @@ impl Engine {
     /// poll of the master has released; the next one waits for the next poll.
     pub fn take_outbox(&mut self) -> Vec<Vec<u8>> {
         let out = std::mem::take(&mut self.core.outbox);
-        if !out.is_empty() {
+        // a poll that brought no frame (an S frame in link setup, a connect refused without
+        // answer) releases nothing beyond this round; only an incoming connect the host has
+        // not answered yet keeps the release for its UA or DM
+        if !out.is_empty() || !self.links.iter().any(|l| l.pending) {
             self.core.released = false;
         }
         out

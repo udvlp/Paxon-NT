@@ -1603,3 +1603,229 @@ fn a_waiting_rej_goes_out_before_a_poll_with_an_i_frame() {
     assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
     assert!(f[1].kind == FrameKind::I && f[1].cmd && f[1].pf && f[1].ns == 0, "then the I poll");
 }
+
+// ---------------------------------------------------------------------------------------------
+// DAMA and the air time: a port with a normal link to A and a slave link to the master DB0MST
+
+/// A frame to B from `src`, with the DAMA bit if `dama`.
+fn to_b_from(src: &str, ctl: u8, dama: bool) -> Frame {
+    Frame {
+        src: Callsign::parse(src).unwrap(),
+        dest: Callsign::parse(CALL_B).unwrap(),
+        ctl,
+        cmd: true,
+        v2: true,
+        dama,
+        ..Frame::default()
+    }
+}
+
+/// Takes the connect of `f` (a SABM) and returns the link.
+fn accept_from(e: &mut Engine, f: Frame) -> u32 {
+    e.input(&f.encode());
+    let ev = e.take_events();
+    let h = ev.iter().find(|ev| ev.kind == EventKind::Incoming).unwrap().handle;
+    e.accept(h);
+    e.take_outbox();
+    h
+}
+
+fn decoded(e: &mut Engine) -> Vec<Frame> {
+    e.take_outbox().iter().filter_map(|r| Frame::decode(r)).collect()
+}
+
+const MASTER: &str = "DB0MST";
+
+#[test]
+fn a_long_advance_keeps_the_port_held_for_the_other_links() {
+    // T2 of the link to A runs out within one advance longer than the hold of 2 s
+    let mut e = Engine::new();
+    e.set_params(Params { t2: 5000, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    assert!(!e.take_outbox().is_empty(), "the answer to the poll");
+    let i0 = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"a".to_vec(),
+        ..to_b_from(CALL_A, 0, false)
+    };
+    e.input(&i0.encode());
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.advance(5000);
+    e.process();
+    assert!(e.dama());
+    assert!(decoded(&mut e).is_empty(), "nothing goes out without the master's poll");
+}
+
+#[test]
+fn a_poll_that_brings_no_frame_releases_nothing_later() {
+    let mut s = dama_slave();
+    // a second master connects; the host ignores it: no frame answers its SABM with poll
+    s.b.engine.input(&to_b_from("DB0MS2", 0x3F, true).encode());
+    let ev = s.b.engine.take_events();
+    let h = ev.iter().find(|ev| ev.kind == EventKind::Incoming).unwrap().handle;
+    s.b.engine.refuse(h, false);
+    s.b.engine.process();
+    assert!(out_of_b(&mut s).is_empty());
+    s.b.engine.advance(100);
+    s.b.engine.send_data(s.b.handle, b"data");
+    s.b.engine.process();
+    assert!(out_of_b(&mut s).is_empty(), "the data waits for the master's poll");
+}
+
+#[test]
+fn a_held_rej_response_survives_a_poll_after_t1() {
+    // T2 (100 ms) sends the REJ while the port is held, T1 expires later: the poll is the REJ
+    let mut e = Engine::new();
+    e.set_params(test_params());
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    assert!(e.send_data(a, &[b'x'; 100]));
+    e.process();
+    e.take_outbox();
+    let i1 = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"b".to_vec(),
+        ..to_b_from(CALL_A, 1 << 1, false)
+    };
+    e.input(&i1.encode());
+    e.process();
+    assert!(e.take_outbox().is_empty());
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    e.advance(200);
+    e.process();
+    e.advance(1000);
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let f: Vec<Frame> = decoded(&mut e).into_iter().filter(|f| f.dest == a_call).collect();
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "{f:?}");
+}
+
+#[test]
+fn a_dama_slave_repeats_a_lost_disc() {
+    let mut s = dama_slave();
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    // the master's poll: the DISC answers it, no DM before it
+    dama_to_b(&mut s, 0x11, true, b"");
+    let out = out_of_b(&mut s);
+    assert_eq!(out.iter().map(|f| f.kind).collect::<Vec<_>>(), [FrameKind::DISC]);
+    // the UA is lost and the master polls no more: T1 repeats the DISC until N2
+    let mut discs = 0;
+    for _ in 0..60_000 / 10 {
+        s.b.engine.advance(10);
+        s.b.engine.process();
+        let out = out_of_b(&mut s);
+        assert!(out.iter().all(|f| f.kind == FrameKind::DISC), "{out:?}");
+        discs += out.len();
+    }
+    assert!(discs > 0, "the DISC again");
+    assert!(s.b.info().is_none(), "the link has ended");
+}
+
+#[test]
+fn a_dama_slave_does_not_measure_round_trips() {
+    let mut s = dama_slave();
+    let t1 = s.b.info().unwrap().t1;
+    let mut nr = 0u8;
+    for _ in 0..30 {
+        s.b.engine.send_data(s.b.handle, b"data");
+        dama_to_b(&mut s, (nr << 5) | 0x11, true, b"");
+        out_of_b(&mut s);
+        quiet(&mut s, 3000);
+        nr = (nr + 1) & 7;
+    }
+    dama_to_b(&mut s, (nr << 5) | 0x11, true, b"");
+    assert_eq!(s.b.info().unwrap().t1, t1, "T1 as before");
+}
+
+#[test]
+fn an_unknown_speed_does_not_shrink_t1() {
+    // B sends only (no samples from received bursts): T1 as without a radio channel
+    let t1 = |air| {
+        let mut s = Sim::new(0, 0, Params { t2: 1500, irtt: 3000, ..test_params() });
+        s.b.engine.set_params(Params { air, irtt: 3000, max_frame: 2, ..test_params() });
+        s.b.send(&make_data(30000, 3));
+        s.b.connect(CALL_A);
+        while s.now < 1_200_000 && s.a.received.len() < 30000 {
+            s.step();
+        }
+        assert_eq!(s.a.received.len(), 30000);
+        s.b.info().unwrap().t1
+    };
+    let (off, learn) = (t1(ax25::AirTime::Off), t1(ax25::AirTime::Learn));
+    assert!(learn * 2 >= off, "T1 {learn} ms, without a radio channel {off} ms");
+}
+
+#[test]
+fn frames_handed_over_together_are_no_air_time_sample() {
+    // four frames of 200 bytes from A, read from the device at one time or 300 ms apart; then
+    // B sends four of its own: T1 covers their air time in both cases
+    let next = |gap: u32| {
+        let mut s = connected_b(ax25::AirTime::Learn);
+        for ns in 0..4u8 {
+            let f = Frame {
+                kind: FrameKind::I,
+                pid: PID_TEXT,
+                info: vec![b'x'; 200],
+                ..frame_a_to_b(ns << 1, true)
+            };
+            s.b.engine.input(&f.encode());
+            s.b.engine.advance(gap);
+        }
+        s.b.engine.set_host_room(s.b.handle, 1000);
+        s.b.engine.process();
+        s.b.engine.take_outbox();
+        s.b.engine.advance(5000);
+        s.b.engine.take_outbox();
+        for _ in 0..4 {
+            s.b.engine.send_data(s.b.handle, &[b'y'; 200]);
+        }
+        s.b.engine.process();
+        assert_eq!(s.b.engine.take_outbox().len(), 4);
+        s.b.engine.next_timeout().unwrap()
+    };
+    let (together, apart) = (next(0), next(300));
+    assert!(together >= apart, "T1 {together} ms, from samples {apart} ms");
+}
+
+#[test]
+fn t1_counts_no_tries_for_a_poll_held_by_dama() {
+    // the I frame to A is not acknowledged; the master holds the port for 20 s, longer than
+    // N2 x T1: the link to A waits for the release instead of failing
+    let mut e = Engine::new();
+    e.set_params(Params { n2: 3, min_outage: 0, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    assert!(e.send_data(a, &[b'x'; 100]));
+    e.process();
+    assert_eq!(e.take_outbox().len(), 1);
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    let mut events = Vec::new();
+    for _ in 0..2000 {
+        e.advance(10);
+        e.process();
+        assert!(e.take_outbox().is_empty(), "held");
+        events.extend(e.take_events());
+    }
+    assert!(!events.iter().any(|ev| matches!(ev.kind, EventKind::Disconnected(_))), "{events:?}");
+    assert_eq!(e.link_info(a).unwrap().tries, 1, "one poll waits");
+    // released: the poll goes out and T1 starts now
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let f: Vec<Frame> = decoded(&mut e).into_iter().filter(|f| f.dest == a_call).collect();
+    assert!(f.len() == 1 && f[0].cmd && f[0].pf, "{f:?}");
+    let t1 = e.link_info(a).unwrap().t1;
+    assert_eq!(e.next_timeout(), Some(t1), "T1 from the release");
+}
