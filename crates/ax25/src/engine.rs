@@ -238,10 +238,12 @@ const STBL18S: Row = [0, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 // own busy begins
 const STBL21S: Row = [0, 1, 2, 3, 7, 13, 10, 7, 9, 9, 10, 12, 12, 13, 15, 15];
 // own busy ends; while a poll is outstanding (wait ack) an RR response, as only one poll may
-// be outstanding (AX.25 2.2, 4.2.1; TheFirmware polls again)
+// be outstanding (AX.25 2.2, 4.2.1; TheFirmware polls again). The RR poll waits for its final
+// before I frames go out (TheFirmware goes on sending: a final that does not acknowledge
+// them sends them again).
 #[rustfmt::skip]
 const STBL22A: Row = [A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_NULL, A_RRC, A_NULL, A_RRC, A_RRR, A_NULL, A_RRR, A_RRC, A_NULL, A_RRC];
-const STBL22S: Row = [0, 1, 2, 3, 4, 5, 6, 4, 8, 8, 6, 11, 11, 5, 14, 14];
+const STBL22S: Row = [0, 1, 2, 3, 4, 5, 6, 6, 8, 11, 6, 11, 11, 6, 14, 11];
 // T1 expired
 #[rustfmt::skip]
 const STBL23A: Row = [A_NULL, A_SABM, A_FRMR, A_DISC, A_IPOLL, A_IPOLL, A_IPOLL, A_RNRC, A_RRC, A_RNRC, A_RNRC, A_RRC, A_RNRC, A_RNRC, A_RRC, A_RNRC];
@@ -509,7 +511,8 @@ struct Core {
 ///   (AX.25 2.2, 6.4.4.1 and 6.4.10); a poll with RR while a REJ waits is a REJ command with
 ///   poll.
 /// * When own busy ends while a poll is outstanding, an RR response clears it instead of a
-///   second poll (AX.25 2.2, 4.2.1).
+///   second poll (AX.25 2.2, 4.2.1). The RR poll when own busy ends otherwise waits for its
+///   final before I frames go out.
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
 /// * A disconnect requested after the data ([`disconnect`](Engine::disconnect) without `now`)
 ///   survives a link reset: the data waiting to be sent is dropped with the reset and the DISC
@@ -880,6 +883,16 @@ impl Core {
         self.clr_lnk(l);
     }
 
+    /// Ends the link; a DISC held while the port is held stays and goes out when the port is
+    /// released, after the link has gone (see [`Engine::purge`]).
+    fn end_keeping_disc(&mut self, l: &mut Link, reason: Reason) {
+        let disc = l.pending_ctl.take().filter(|f| f.kind == FrameKind::DISC);
+        self.event_reason(l, reason);
+        self.clr_lnk(l);
+        l.pending_ctl = disc;
+        l.state = State::Disconnected;
+    }
+
     fn disc(&mut self, l: &mut Link) {
         self.res_lnk(l);
         self.send_command_u(l, CTL_DISC);
@@ -959,6 +972,8 @@ impl Core {
             l.frmr[2] = zyxw;
             l.state = State::FrameReject;
             self.clr_t1(l);
+            // an acknowledgement waiting would go out in the frame reject state
+            self.clr_t2(l);
             self.new_event(EventKind::FrameReject { remote: false, frmr: l.frmr }, Some(l));
             self.send_frmr(l);
         }
@@ -1030,6 +1045,11 @@ impl Core {
             f.pid = PID_TEXT;
             f.info = l.send_list[0].clone();
             self.emit(f);
+            // with nothing outstanding the frame is new: V(S) covers it, so that the final
+            // can acknowledge it
+            if l.vs == l.va {
+                l.vs = (l.va + 1) & 0x07;
+            }
             self.set_t1(l);
             self.clr_t2(l);
             l.t3 = 0;
@@ -1199,14 +1219,11 @@ impl Core {
 
         match kind {
             FrameKind::UI => {
-                // a poll on a link in information transfer gets RR or RNR with final; a DM
-                // would end the link at the other station
+                // a poll is answered as any poll: on a link in information transfer RR or RNR
+                // with final (a DM would end the link at the other station), in the frame
+                // reject state the FRMR again
                 if self.rx.pf && self.rx.cmd {
-                    if st >= State::InfoTransfer {
-                        self.do_action(l, POLL_ACTS[st as usize]);
-                    } else {
-                        self.send_reply_u(Some(l), CTL_DM);
-                    }
+                    self.do_action(l, POLL_ACTS[st as usize]);
                 }
             }
 
@@ -1318,6 +1335,7 @@ impl Core {
                     }
                     self.new_event(EventKind::FrameReject { remote: true, frmr: l.frmr }, Some(l));
                 }
+                self.clr_t2(l);
                 self.stma(l, &STBL18A, &STBL18S);
             }
 
@@ -1362,6 +1380,7 @@ impl Core {
                             return;
                         }
                         self.res_lnk(l);
+                        self.set_isrtt(l);
                         self.new_event(EventKind::Connected, Some(l));
                     }
                     State::DisconnectRequest => self.mclrlk(l),
@@ -1396,7 +1415,9 @@ impl Core {
             FrameKind::UA => {
                 if st < State::RejSent {
                     if st == State::LinkSetup {
+                        // the round trip of the path as at the connect (digipeaters)
                         self.res_lnk(l);
+                        self.set_isrtt(l);
                         self.new_event(EventKind::Connected, Some(l));
                     } else if st == State::DisconnectRequest {
                         self.mclrlk(l);
@@ -1414,6 +1435,8 @@ impl Core {
                         self.event_reason(l, Reason::Busy);
                         self.clr_lnk(l);
                     } else {
+                        // what has been received (and acknowledged) still goes to the host
+                        self.deliver(l, true);
                         self.mclrlk(l);
                     }
                 }
@@ -1511,8 +1534,17 @@ impl Engine {
         self.links.iter().position(|l| l.my == *my && l.peer == *peer)
     }
 
+    /// Removes the links that have ended. A frame one of them still has to send (held while the
+    /// port is held: a UA to a DISC, a DM, its own DISC) waits with the frames without a link.
     fn purge(&mut self) {
-        self.links.retain(|l| l.state != State::Disconnected || l.pending);
+        let held = &mut self.core.held;
+        self.links.retain_mut(|l| {
+            let keep = l.state != State::Disconnected || l.pending;
+            if !keep && let Some(f) = l.pending_ctl.take() {
+                held.push((f.encode(), f));
+            }
+            keep
+        });
     }
 
     /// C: sets up a link from `my_call` to `path` ("CALL DIGI DIGI"); returns its handle.
@@ -1557,13 +1589,9 @@ impl Engine {
                 State::Disconnected => {}
                 State::LinkSetup => {
                     c.send_command_u(l, CTL_DISC);
-                    c.mclrlk(l);
-                    l.state = State::Disconnected;
+                    c.end_keeping_disc(l, Reason::Normal);
                 }
-                State::DisconnectRequest => {
-                    c.mclrlk(l);
-                    l.state = State::Disconnected;
-                }
+                State::DisconnectRequest => c.end_keeping_disc(l, Reason::Normal),
                 _ => {
                     if l.flags & LF_DSLE != 0 || now {
                         c.disc(l);
@@ -1590,8 +1618,7 @@ impl Engine {
             if l.state != State::DisconnectRequest {
                 c.send_command_u(l, CTL_DISC);
             }
-            c.mclrlk(l);
-            l.state = State::Disconnected;
+            c.end_keeping_disc(l, Reason::Normal);
         }
         self.purge();
     }
@@ -1826,9 +1853,12 @@ impl Engine {
             let mut t = Link::new(dest, src, reverse_path(&c.rx.via));
             c.init_link(&mut t);
             c.receive(&mut t);
-            // an incoming connect waits for the host
+            // an incoming connect waits for the host; an answer held while the port is held
+            // waits without the link
             if t.pending {
                 self.links.push(t);
+            } else if let Some(f) = t.pending_ctl.take() {
+                c.held.push((f.encode(), f));
             }
         } else if self.links.iter().any(|l| l.my == dest) && c.rx.pf && c.rx.cmd {
             c.send_reply_u(None, CTL_DM);
@@ -1891,10 +1921,10 @@ impl Engine {
                         c.stma(l, &STBL23A, &STBL23S);
                     } else {
                         l.tries = 0;
+                        // what has been received (and acknowledged) still goes to the host
+                        c.deliver(l, true);
                         c.send_command_u(l, CTL_DISC);
-                        c.event_reason(l, Reason::LinkFailure);
-                        c.clr_lnk(l);
-                        l.state = State::Disconnected;
+                        c.end_keeping_disc(l, Reason::LinkFailure);
                         continue;
                     }
                 } else {

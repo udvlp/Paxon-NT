@@ -1080,7 +1080,7 @@ fn out_of_sequence_gets_rej_and_own_busy_rnr() {
     s.b.engine.process();
     let f = last_of_b(&mut s).unwrap();
     assert!(f.kind == FrameKind::RR && f.cmd && f.pf, "RR command with poll after busy");
-    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    assert_eq!(s.b.info().unwrap().state, State::WaitAck, "waits for the final");
     s.b.handle_events();
     assert_eq!(s.b.received, b"abcd");
 }
@@ -1124,7 +1124,7 @@ fn own_busy_bounds_the_received_frames() {
     assert_eq!(s.b.received, (0..64).collect::<Vec<u8>>());
     let f = last_of_b(&mut s).unwrap();
     assert!(f.kind == FrameKind::RR && f.cmd && f.pf && f.nr == ns, "RR command after busy");
-    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    assert_eq!(s.b.info().unwrap().state, State::WaitAck, "waits for the final");
     input_i(&mut s, ns, PID_TEXT, b"z");
     assert_eq!(s.b.received.len(), 65);
     assert_eq!(s.b.received.last(), Some(&b'z'));
@@ -1472,6 +1472,128 @@ fn own_busy_is_announced_with_rnr() {
 }
 
 #[test]
+fn data_before_a_dm_reaches_the_host() {
+    // I frame and DM in one batch, before the host has been given anything
+    let mut s = connected_b(ax25::AirTime::Off);
+    let i = Frame {
+        kind: FrameKind::I,
+        pid: PID_TEXT,
+        info: b"last".to_vec(),
+        ..frame_a_to_b(0, true)
+    };
+    s.b.engine.input(&i.encode());
+    s.b.engine.input(&frame_a_to_b(0x0F, false).encode());
+    s.b.handle_events();
+    assert!(s.b.disconnected);
+    assert_eq!(s.b.received, b"last");
+}
+
+#[test]
+fn data_kept_in_own_busy_reaches_the_host_on_link_failure() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_params(Params { n2: 2, min_outage: 0, ..test_params() });
+    input_ctl(&mut s, 0x3F, true);
+    input_i_no_room(&mut s, 0, b"kept");
+    s.b.engine.process();
+    s.b.handle_events();
+    assert!(s.b.received.is_empty());
+    // T3 polls, T1 repeats until N2
+    for _ in 0..300 {
+        s.b.engine.advance(1000);
+        s.b.engine.process();
+    }
+    s.b.handle_events();
+    assert_eq!(s.b.reason, Some(Reason::LinkFailure));
+    assert_eq!(s.b.received, b"kept");
+}
+
+#[test]
+fn own_busy_ending_with_a_poll_waits_for_its_final() {
+    // the RR poll at the end of own busy: I frames only after the final, and only once
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i_no_room(&mut s, 0, b"a");
+    s.b.engine.process();
+    s.b.engine.advance(200);
+    sent_by_b(&mut s);
+    s.b.engine.set_host_room(s.b.handle, 10);
+    s.b.engine.process();
+    let mut f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && f[0].cmd && f[0].pf, "{f:?}");
+    // data before the final, which does not acknowledge it
+    assert!(s.b.engine.send_data(s.b.handle, b"data"));
+    s.b.engine.process();
+    f.extend(sent_by_b(&mut s));
+    input_ctl(&mut s, 0x11, false);
+    s.b.engine.process();
+    f.extend(sent_by_b(&mut s));
+    let i: Vec<u8> = f.iter().filter(|f| f.kind == FrameKind::I).map(|f| f.ns).collect();
+    assert_eq!(i, [0], "{f:?}");
+}
+
+#[test]
+fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
+    // T3 poll, then data while waiting; T1 polls with the I frame, the final acknowledges it
+    let mut s = connected_b(ax25::AirTime::Off);
+    s.b.engine.advance(180_000);
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && f[0].pf, "{f:?}");
+    assert!(s.b.engine.send_data(s.b.handle, b"hi"));
+    s.b.engine.process();
+    assert!(sent_by_b(&mut s).is_empty(), "nothing while the poll waits");
+    s.b.engine.advance(1000);
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::I && f[0].pf && f[0].ns == 0, "{f:?}");
+    input_ctl(&mut s, 0x31, false);
+    s.b.engine.process();
+    assert!(sent_by_b(&mut s).is_empty(), "not sent again");
+    assert_eq!(s.b.info().unwrap().unack, 0);
+}
+
+#[test]
+fn a_ui_poll_in_frame_reject_gets_the_frmr() {
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_ctl(&mut s, 0xAF, true);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::FRMR);
+    let ui = Frame { kind: FrameKind::UI, pid: PID_TEXT, ..frame_a_to_b(0x13, true) };
+    s.b.engine.input(&ui.encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!(f.kind, FrameKind::FRMR, "{f:?}");
+    assert_eq!(s.b.info().unwrap().state, State::FrameReject);
+}
+
+#[test]
+fn no_acknowledgement_after_an_frmr() {
+    // an I frame waits for its RR (T2); then an S frame with info: FRMR, and no RR after it
+    let mut s = connected_b(ax25::AirTime::Off);
+    input_i(&mut s, 0, PID_TEXT, b"a");
+    let bad = Frame { info: b"x".to_vec(), ..frame_a_to_b(0x01, true) };
+    s.b.engine.input(&bad.encode());
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::FRMR);
+    s.b.engine.advance(500);
+    let f = sent_by_b(&mut s);
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn the_round_trip_over_digipeaters_survives_the_ua() {
+    // T1 of a link over 3 digipeaters starts at 4 x F and stays near it after the UA
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.connect("DG1FAZ-1 DIGI1 DIGI2 DIGI3");
+    let t1 = s.b.info().unwrap().t1;
+    assert_eq!(t1, 2 * 4 * 500);
+    s.b.engine.take_outbox();
+    input_ctl(&mut s, 0x73, false);
+    assert_eq!(s.b.connected, 1);
+    assert!(s.b.engine.send_data(s.b.handle, b"x"));
+    s.b.engine.process();
+    s.b.engine.take_outbox();
+    s.b.engine.advance(1000);
+    input_ctl(&mut s, 0x21, false);
+    let t1 = s.b.info().unwrap().t1;
+    assert!(t1 > 3000, "T1 {t1} ms");
+}
+
+#[test]
 fn own_busy_ending_during_a_poll_does_not_poll_again() {
     let mut s = connected_b(ax25::AirTime::Off);
     input_i_no_room(&mut s, 0, b"a");
@@ -1797,6 +1919,43 @@ fn frames_handed_over_together_are_no_air_time_sample() {
     };
     let (together, apart) = (next(0), next(300));
     assert!(together >= apart, "T1 {together} ms, from samples {apart} ms");
+}
+
+#[test]
+fn answers_of_links_that_end_while_the_port_is_held_go_out_when_released() {
+    // A clears its link while the master holds the port: the UA goes out with the next
+    // release, and so does the DM to A's DISC repeated for the link that is gone
+    let mut e = Engine::new();
+    e.set_params(test_params());
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    e.input(&to_b_from(CALL_A, 0x53, false).encode());
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    assert!(e.link_info(a).is_none(), "the link has ended");
+    e.input(&to_b_from(CALL_A, 0x53, false).encode());
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let f: Vec<FrameKind> =
+        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind).collect();
+    assert_eq!(f, [FrameKind::UA, FrameKind::DM]);
+    // a link killed while the port is held: its DISC goes out with the next release
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    e.take_outbox();
+    e.kill(a);
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let f: Vec<FrameKind> =
+        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind).collect();
+    assert_eq!(f, [FrameKind::DISC]);
 }
 
 #[test]
