@@ -76,6 +76,14 @@ pub trait Port: Send {
     /// Sends one frame (AX.25 without FCS).
     fn send(&mut self, frame: &[u8]);
 
+    /// Sends the frames of one round of layer 2 together, oldest first: a device that does
+    /// the channel access sends them in one transmission.
+    fn send_all(&mut self, frames: Vec<Vec<u8>>) {
+        for f in &frames {
+            self.send(f);
+        }
+    }
+
     /// Work outside the frames (keepalive, channel access, keeping a TNC in step). Returns
     /// when it wants to be called again (None: not before the next frame or command); Err ends
     /// the port with this error.

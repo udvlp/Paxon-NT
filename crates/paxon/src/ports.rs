@@ -212,6 +212,15 @@ impl Port for DevicePort {
             match rx.recv_timeout(wait) {
                 Ok(m) => match m.event {
                     DeviceEvent::Opened { .. } => break,
+                    // not there yet (Direwolf not running, USB modem unplugged): the device
+                    // keeps trying, the port is lost until it reports ready
+                    e @ DeviceEvent::Status {
+                        status: devices::DeviceStatus::Error,
+                        detail: Detail::Reopening(_),
+                    } => {
+                        forward(&sink, e);
+                        break;
+                    }
                     DeviceEvent::Status { status: devices::DeviceStatus::Error, detail } => {
                         device.close();
                         return Err(PortError::Device(detail_text(&detail)));
@@ -242,6 +251,12 @@ impl Port for DevicePort {
     fn send(&mut self, frame: &[u8]) {
         if let Some(d) = &self.device {
             d.send(vec![frame.to_vec()]);
+        }
+    }
+
+    fn send_all(&mut self, frames: Vec<Vec<u8>>) {
+        if let Some(d) = &self.device {
+            d.send(frames);
         }
     }
 

@@ -298,9 +298,11 @@ fn modems(api: &hidapi::HidApi) -> Vec<(String, std::ffi::CString)> {
     found
 }
 
-/// How long a read waits for a report before it returns without one. Short: reading and
-/// writing share the device.
-const READ_WAIT_MS: i32 = 20;
+/// How long a read without a report waiting pauses before it returns. Reading and writing
+/// share the device: the read only looks (without waiting under the lock), the pause is
+/// outside the lock, so that a frame to send (a write per 8 bytes) is never held up by it.
+/// hidapi keeps the reports that come meanwhile.
+const READ_PAUSE: Duration = Duration::from_millis(4);
 
 /// Opens the modem `name` of [`list_modems`] (empty: the first one found) in the mode and with
 /// the TXDELAY of `params`: a [`Link`] whose reads each return one report and whose writes
@@ -341,8 +343,9 @@ struct Reader(Arc<Mutex<hidapi::HidDevice>>);
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let mut report = [0u8; 64];
-        let n = lock(&self.0).read_timeout(&mut report, READ_WAIT_MS).map_err(gone)?;
+        let n = lock(&self.0).read_timeout(&mut report, 0).map_err(gone)?;
         if n == 0 {
+            std::thread::sleep(READ_PAUSE);
             return Err(ErrorKind::TimedOut.into());
         }
         let n = n.min(buf.len());

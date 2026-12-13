@@ -545,7 +545,9 @@ impl Pr430 {
         }
         let w = self.want;
         if w.sets_frequency()
-            && (channel(w.frequency) != channel(self.frequency) || w.shift != self.shift)
+            // the shift in the transceiver's steps: a finer one would be set again and again
+            && (channel(w.frequency) != channel(self.frequency)
+                || w.shift / 100_000 != self.shift / 100_000)
         {
             out.write.extend(set_frequency(w.frequency, w.shift));
             self.frequency = w.frequency;
@@ -985,6 +987,25 @@ mod tests {
         assert_eq!(written.iter().filter(|&&b| b == LED_IDLE).count(), 2);
         // the questions alternate; nothing set when the settings want nothing
         assert_eq!(commands(&written), [vec![CONTROL, 1], vec![CONTROL, 2]]);
+    }
+
+    #[test]
+    fn a_shift_finer_than_its_steps_is_set_once() {
+        let want = Radio { frequency: 438_300_000, shift: -7_650_000, mode: None, power: 0 };
+        let (mut p, t) = running(want);
+        let mut out = Output::default();
+        p.service(t, &mut out);
+        assert_eq!(commands(&out.write), [vec![CONTROL, 1, 0x0B, 0xF8, 0xB4]]);
+        out.write.clear();
+        // the transceiver reports -7.6 MHz: that is what can be set
+        p.input(&from_radio(CONTROL, &[1, 0x0B, 0xF8, 0xB4]), t, &mut out);
+        let mut written = Vec::new();
+        for i in 1..8 {
+            p.input(&[0x80], t + TICK * i, &mut out);
+            p.service(t + TICK * i, &mut out);
+            written.append(&mut out.write);
+        }
+        assert!(!commands(&written).iter().any(|c| c.len() == 5), "{:?}", commands(&written));
     }
 
     #[test]

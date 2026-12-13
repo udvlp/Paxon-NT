@@ -33,7 +33,7 @@ const RESOLVE_INTERVAL: Duration = Duration::from_secs(30);
 /// Address fields (at least 14 bytes), control field and FCS.
 const MIN_DATAGRAM: usize = 17;
 
-/// Receive buffer; a longer datagram is not a frame of ours.
+/// The longest datagram taken; a longer one is not a frame of ours.
 const MAX_DATAGRAM: usize = 2048;
 
 /// How often the reader thread looks whether it shall end.
@@ -640,20 +640,25 @@ fn read_loop(
     events: &EventSink,
     tx: &Sender<Command>,
 ) {
-    let mut buf = [0u8; MAX_DATAGRAM];
+    // room for any UDP datagram: one longer than the buffer would be an error on Windows
+    // (WSAEMSGSIZE, no error kind of its own) and make the reader pause
+    let mut buf = vec![0u8; 65_536];
     while !stop.load(Ordering::Relaxed) {
         let (n, from) = match socket.recv_from(&mut buf) {
             Ok(r) => r,
             Err(e) => {
                 match e.kind() {
                     // nothing came; or (Windows) an ICMP "port unreachable" of an earlier
-                    // datagram, or a datagram longer than the buffer
+                    // datagram
                     ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset => {}
                     _ => thread::sleep(Duration::from_millis(50)),
                 }
                 continue;
             }
         };
+        if n > MAX_DATAGRAM {
+            continue;
+        }
         if !take_datagram(link, from.ip(), &buf[..n], Instant::now(), events, tx) {
             return;
         }

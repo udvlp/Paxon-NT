@@ -151,10 +151,11 @@ impl FrameLayer {
     /// The frames of the engine out to the transport (dropped with `send` false).
     fn send_outbox(&mut self, send: bool) {
         let out = self.engine.take_outbox();
-        if send && let Some(t) = &mut self.transport {
-            for f in out {
-                t.send(&f);
-            }
+        if send
+            && !out.is_empty()
+            && let Some(t) = &mut self.transport
+        {
+            t.send_all(out);
         }
     }
 
