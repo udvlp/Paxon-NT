@@ -29,7 +29,8 @@ const MAX_CTEXT_LINES: i32 = 3;
 const MAX_PASSWORD_LINES_LOGIN: i32 = 20;
 /// Received lines after an own password command (e.g. SYS).
 const MAX_PASSWORD_LINES_COMMAND: i32 = 3;
-/// Received lines after an own connect command in which "*** connected to" counts.
+/// Received lines after an own line in which "*** connected to" counts (a connect command or
+/// a shortcut of a node such as "mail").
 const MAX_CONNECT_LINES: i32 = 25;
 /// Gutter images of the status lines.
 pub const GUTTER_CONNECTED: u8 = 5;
@@ -159,24 +160,12 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-/// Whether a line of `text` starts with a password command or a connect
-/// command (C, CO, .. CONNECT).
-fn find_own_command(text: &[u8]) -> (bool, bool) {
-    let (mut password, mut connect) = (false, false);
-    for line in text.split(|&b| b == b'\r' || b == b'\n') {
+/// Whether a line of `text` starts with a password command.
+fn is_password_command(text: &[u8]) -> bool {
+    text.split(|&b| b == b'\r' || b == b'\n').any(|line| {
         let w = String::from_utf8_lossy(line).trim().to_ascii_uppercase();
-        let w = w.split(' ').next().unwrap_or("");
-        if w.is_empty() {
-            continue;
-        }
-        if PASSWORD_COMMANDS.contains(&w) {
-            password = true;
-        }
-        if w.len() <= 7 && "CONNECT".starts_with(w) {
-            connect = true;
-        }
-    }
-    (password, connect)
+        PASSWORD_COMMANDS.contains(&w.split(' ').next().unwrap_or(""))
+    })
 }
 
 /// Whether a received SID is valid: "{NAME-VERSION-FEATURES}", 6..78 characters, two dashes
@@ -693,20 +682,16 @@ impl Connection {
             return;
         }
         while let Some(s) = self.send_queue.pop_front() {
-            // After an own password command, look for a prompt in the answer; after an own
-            // connect command, for "*** connected to". The automatic password answer does not
-            // open the window again.
+            // After an own password command, look for a prompt in the answer; after any own
+            // line, for "*** connected to". The automatic password answer does neither.
             if s.contains(&b'\r') {
                 if let Some(i) = self.own_responses.iter().position(|r| *r == s) {
                     self.own_responses.remove(i);
                 } else {
-                    let (pw, conn) = find_own_command(&s);
-                    if pw && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
+                    if is_password_command(&s) && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
                         self.password_lines = MAX_PASSWORD_LINES_COMMAND;
                     }
-                    if conn {
-                        self.connect_lines = MAX_CONNECT_LINES;
-                    }
+                    self.connect_lines = MAX_CONNECT_LINES;
                 }
             }
             if !self.own_responses.is_empty() && self.send_queue.is_empty() {
@@ -1265,8 +1250,10 @@ impl Connection {
                 return;
             }
         } else if self.connect_lines > 0 && self.infobox_connect(&call) {
-            // Only shortly after an own connect command: else the other station could send
-            // "*** connected to <call>" and get the password answers meant for <call>.
+            // Only shortly after an own line: else the other station could send
+            // "*** connected to <call>" unasked and get the password answers meant for <call>.
+            // Any own line, not only a connect command (Paxon 3.11): nodes connect with
+            // shortcuts too ("mail", "box").
             self.connect_lines = 0;
             self.ctext = MAX_CTEXT_LINES;
             self.diebox_login_lines = 0;
@@ -1383,9 +1370,10 @@ mod tests {
 
     #[test]
     fn find_commands() {
-        assert_eq!(find_own_command(b"sys\r"), (true, false));
-        assert_eq!(find_own_command(b"c db0abc\r"), (false, true));
-        assert_eq!(find_own_command(b"hello\r"), (false, false));
+        assert!(is_password_command(b"sys\r"));
+        assert!(is_password_command(b"hello\rpriv 12\r"));
+        assert!(!is_password_command(b"c db0abc\r"));
+        assert!(!is_password_command(b"sysop2\r"));
     }
 
     #[test]
@@ -1466,7 +1454,7 @@ mod tests {
         t.rx(b"DB0XYZ:FFM} Reconnected to DB0ABC\r");
         assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC", ""));
         assert_eq!(t.c.station_type, StationType::Digi);
-        // without an own connect command it does not count
+        // without an own line it does not count
         t.rx(b"*** connected to DB0XYZ\r");
         assert_eq!(t.c.call, "DB0ABC");
         // the sounds: connected on, back
@@ -1479,6 +1467,27 @@ mod tests {
             })
             .collect();
         assert_eq!(paths, [false, true]);
+    }
+
+    #[test]
+    fn a_shortcut_of_the_node_connects_too() {
+        // DB0FHN: "mail" connects its OpenBCM, which is then known as a box
+        let mut t = T::new(true);
+        t.rx(b"(X)NET/LINUX V1.39 Digipeater Nuremberg\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("mail\n", false, &mut cx);
+        t.rx(b"link setup (8)...\r*** connected to DB0ABC-8\r\rOpenBCM V1.13 (Linux)\r");
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC-8", "DB0ABC"));
+        assert_eq!(t.c.station_type, StationType::Box);
+        // once per own line
+        t.rx(b"*** connected to DB0XYZ\r");
+        assert_eq!(t.c.call, "DB0ABC-8");
     }
 
     /// A digipeater after an own connect command.
