@@ -440,6 +440,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         kiss_port: t.kiss_port.min(15) as u8,
         send_params: t.send_params,
         ax25: t.parameters.clone(),
+        launch: None,
     };
     match kind {
         DeviceKind::Axudp(a) => Some(DeviceSpec::Axudp(AxudpParams {
@@ -485,6 +486,10 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 kiss_port: d.kiss_port.min(15) as u8,
                 send_params: d.send_params,
                 ax25: d.parameters.clone(),
+                launch: d.start.then(|| devices::launch::Launch {
+                    program: d.program.clone(),
+                    config: d.config_file.clone(),
+                }),
                 ..TncParams::default()
             },
         )),

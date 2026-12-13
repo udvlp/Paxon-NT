@@ -88,7 +88,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   NT wie bei KISS; Direwolf tastet den Sender und übernimmt den Kanalzugriff mit den Zeiten
   seiner Konfigurationsdatei, sofern „Parameter an TNC senden“ nicht gesetzt ist. Der Status
   zeigt Direwolfs Version (ab 1.7); solange Direwolf nicht läuft, versucht Paxon NT alle 5
-  Sekunden, sich zu verbinden. Andere Programme, die KISS über TCP anbieten, gehen genauso.
+  Sekunden, sich zu verbinden. Auf Wunsch startet Paxon NT Direwolf auf diesem Rechner, wenn er
+  nicht läuft (das Programm, vorgegeben `direwolf` aus dem PATH, und seine Konfigurationsdatei,
+  übergeben mit `-c`), höchstens einmal je Minute, unter Windows in einem eigenen
+  Konsolenfenster; Direwolf läuft weiter, wenn Paxon NT endet. Andere Programme, die KISS über
+  TCP anbieten, gehen genauso.
 
 **Benutzeroberfläche**
 

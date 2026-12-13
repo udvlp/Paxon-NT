@@ -811,6 +811,12 @@ pub struct DirewolfSettings {
     pub send_params: bool,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
     pub parameters: String,
+    /// Start Direwolf when it does not run on this computer, default false
+    pub start: bool,
+    /// The program started, a path or a name on the PATH, default "direwolf"
+    pub program: String,
+    /// Its configuration file (passed with `-c`), empty: Direwolf looks for its own
+    pub config_file: String,
 }
 
 impl Default for DirewolfSettings {
@@ -826,6 +832,9 @@ impl Default for DirewolfSettings {
             full_duplex: false,
             send_params: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
+            start: false,
+            program: "direwolf".into(),
+            config_file: String::new(),
         }
     }
 }

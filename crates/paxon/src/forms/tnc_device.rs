@@ -29,6 +29,12 @@ pub mod id {
     pub const RTS_CTS: &str = "rts_cts";
     pub const SEND_PARAMS: &str = "send_params";
     pub const KISS_PORT: &str = "kiss_port";
+    /// Direwolf only: start it when it does not run, the program and its configuration file.
+    pub const START_PROGRAM: &str = "start_program";
+    pub const PROGRAM_LABEL: &str = "program_label";
+    pub const PROGRAM: &str = "program";
+    pub const CONFIG_FILE_LABEL: &str = "config_file_label";
+    pub const CONFIG_FILE: &str = "config_file";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
@@ -111,6 +117,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 140, 169, 17).tab(7),
                 check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 164, 169, 17).tab(8),
                 edit(id::KISS_PORT).numbers().at(290, 162, 40, 21).tab(9),
+                // Direwolf only
+                check(id::START_PROGRAM, tr(t::START_PROGRAM))
+                    .at(12, 192, 355, 17)
+                    .tab(10)
+                    .hidden(),
+                label(id::PROGRAM_LABEL, tr(t::PROGRAM_LABEL))
+                    .transparent()
+                    .focus(id::PROGRAM)
+                    .at(12, 214, 169, 13)
+                    .hidden(),
+                label(id::CONFIG_FILE_LABEL, tr(t::CONFIG_FILE_LABEL))
+                    .transparent()
+                    .focus(id::CONFIG_FILE)
+                    .at(198, 214, 169, 13)
+                    .hidden(),
+                edit(id::PROGRAM).at(12, 230, 169, 21).tab(11).hidden(),
+                edit(id::CONFIG_FILE).at(198, 230, 169, 21).tab(12).hidden(),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

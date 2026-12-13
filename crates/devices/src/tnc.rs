@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::aatis::Aatis;
 use crate::kiss::Kiss;
+use crate::launch::{self, Launch, Launcher, Started};
 use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
@@ -90,6 +91,9 @@ pub struct TncParams {
     pub send_params: bool,
     /// Layer 2 parameters (see [`DEFAULT_AX25_PARAMS`]).
     pub ax25: String,
+    /// Direwolf: the program started when it does not run on this computer; None: it is not
+    /// started.
+    pub launch: Option<Launch>,
 }
 
 impl Default for TncParams {
@@ -106,6 +110,7 @@ impl Default for TncParams {
             kiss_port: 0,
             send_params: true,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
+            launch: None,
         }
     }
 }
@@ -165,6 +170,7 @@ impl TncParams {
                 p.full_duplex,
                 p.kiss_port,
                 p.send_params,
+                &p.launch,
             )
         }
         transport(self) != transport(new)
@@ -732,6 +738,60 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
     }
 }
 
+/// How long a TNC program just started gets to take the connection before the device waits
+/// [`REOPEN_INTERVAL`] for the next try.
+const LAUNCH_WAIT: Duration = Duration::from_secs(3);
+
+/// Opens the connection to Direwolf; when nobody listens and the settings say so
+/// ([`TncParams::launch`], an address of this computer), starts Direwolf first
+/// ([`Launcher`]) and gives it [`LAUNCH_WAIT`] to listen.
+fn direwolf_open(
+    params: &TncParams,
+    events: EventSink,
+) -> impl FnMut() -> Result<Link, OpenError> + Send + 'static {
+    let address = params.port.clone();
+    let launcher = params.launch.clone().filter(|_| launch::is_local(&address)).map(Launcher::new);
+    direwolf_open_with(address, launcher, events)
+}
+
+/// As [`direwolf_open`] with the launcher given (tests).
+fn direwolf_open_with<S>(
+    address: String,
+    mut launcher: Option<Launcher<S>>,
+    events: EventSink,
+) -> impl FnMut() -> Result<Link, OpenError> + Send + 'static
+where
+    S: FnMut(&Launch) -> std::io::Result<std::process::Child> + Send + 'static,
+{
+    move || {
+        let failed = match open_tcp(&address, READ_TIMEOUT) {
+            Ok(link) => return Ok(link),
+            Err(e) => e,
+        };
+        let Some(launcher) = &mut launcher else { return Err(failed) };
+        if let Some(status) = launcher.ended() {
+            events.send(DeviceEvent::Debug(format!("Direwolf beendet: {status}")));
+        }
+        match launcher.after_failure(Instant::now()) {
+            Ok(Started::No) => Err(failed),
+            Ok(Started::Yes(line)) => {
+                events.send(DeviceEvent::Debug(format!("Direwolf gestartet: {line}")));
+                let until = Instant::now() + LAUNCH_WAIT;
+                let mut last = failed;
+                while Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(250));
+                    match open_tcp(&address, READ_TIMEOUT) {
+                        Ok(link) => return Ok(link),
+                        Err(e) => last = e,
+                    }
+                }
+                Err(last)
+            }
+            Err(source) => Err(OpenError::Launch { program: launcher.command_line(), source }),
+        }
+    }
+}
+
 /// Waits `pause` before a port that has gone is opened again. What comes meanwhile is dropped:
 /// frames for links that are lost, what the reader of the old port still reported. False if
 /// the device is closed meanwhile.
@@ -769,8 +829,7 @@ impl TncDevice {
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
         }
         if kind == TncKind::Direwolf {
-            let address = params.port.clone();
-            let open = move || open_tcp(&address, READ_TIMEOUT);
+            let open = direwolf_open(&params, events.clone());
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
         }
         let open = {
@@ -2011,5 +2070,60 @@ mod tcp_tests {
         let (mut s, _) = l.accept().unwrap();
         assert_eq!(read_n(&mut s, QUERY.len()), QUERY);
         device.close();
+    }
+
+    /// Direwolf does not run: the device starts it (here: a listener that comes up a moment
+    /// after the start) and connects to it; a second failure does not start it again while it
+    /// runs.
+    #[test]
+    fn direwolf_is_started_when_it_does_not_run() {
+        let address = {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap().to_string()
+        };
+        let (listening_tx, listening) = mpsc::channel();
+        let (child_tx, child_rx) = mpsc::channel();
+        let spawn = {
+            let address = address.clone();
+            move |_: &Launch| {
+                let address = address.clone();
+                let listening_tx = listening_tx.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(300));
+                    let l = TcpListener::bind(&address).unwrap();
+                    listening_tx.send(l).unwrap();
+                });
+                let child = launch::sleeper()?;
+                child_tx.send(child.id()).unwrap();
+                Ok(child)
+            }
+        };
+        let launcher = Launcher::with_spawn(Launch::default(), spawn);
+        let (tx, events) = mpsc::channel();
+        let mut open = direwolf_open_with(address.clone(), Some(launcher), EventSink::new(7, tx));
+        let link = open().expect("connected to the program started");
+        let started = wait(&events, |e| match e {
+            DeviceEvent::Debug(t) => Some(t.clone()),
+            _ => None,
+        });
+        assert_eq!(started, "Direwolf gestartet: direwolf");
+        let child = child_rx.recv().unwrap();
+        // the program goes away from the port but still runs: no second start
+        let l = listening.recv().unwrap();
+        drop(link);
+        drop(l);
+        assert!(matches!(open(), Err(OpenError::Connect { .. })));
+        assert!(child_rx.try_recv().is_err(), "started once");
+        // the launcher leaves the program running, as Paxon leaves Direwolf
+        let (program, id) = if cfg!(windows) {
+            ("taskkill", vec!["/F".to_string(), "/PID".to_string(), child.to_string()])
+        } else {
+            ("kill", vec![child.to_string()])
+        };
+        let killed = std::process::Command::new(program)
+            .args(id)
+            .stdout(std::process::Stdio::null())
+            .status();
+        assert!(killed.unwrap().success());
     }
 }

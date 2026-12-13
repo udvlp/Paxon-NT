@@ -19,6 +19,7 @@ pub mod fcs;
 pub mod flexnet;
 pub mod hostmode;
 pub mod kiss;
+pub mod launch;
 pub mod link;
 pub mod pr430;
 pub mod shutdown;

@@ -19,12 +19,15 @@ pub enum OpenError {
     /// No TCP connection to a TNC program such as Direwolf (its address "host:port", the
     /// error); the device tries again every [`crate::REOPEN_INTERVAL`].
     Connect { address: String, source: io::Error },
+    /// The TNC program could not be started (its command line, the error); the device tries
+    /// again as with [`OpenError::Connect`].
+    Launch { program: String, source: io::Error },
 }
 
 impl OpenError {
     /// The device tries to open its port again: the TNC program may not run yet.
     pub fn retry(&self) -> bool {
-        matches!(self, OpenError::Connect { .. })
+        matches!(self, OpenError::Connect { .. } | OpenError::Launch { .. })
     }
 }
 
@@ -36,6 +39,7 @@ impl fmt::Display for OpenError {
             OpenError::File { port, source } => write!(f, "{port}: {source}"),
             OpenError::Modem { port, error } => write!(f, "{port}: {error}"),
             OpenError::Connect { address, source } => write!(f, "{address}: {source}"),
+            OpenError::Launch { program, source } => write!(f, "{program}: {source}"),
         }
     }
 }
@@ -45,7 +49,9 @@ impl std::error::Error for OpenError {
         match self {
             OpenError::NoPort | OpenError::Modem { .. } => None,
             OpenError::Serial { source, .. } => Some(source),
-            OpenError::File { source, .. } | OpenError::Connect { source, .. } => Some(source),
+            OpenError::File { source, .. }
+            | OpenError::Connect { source, .. }
+            | OpenError::Launch { source, .. } => Some(source),
         }
     }
 }
@@ -126,6 +132,9 @@ impl From<&OpenError> for Detail {
             }
             OpenError::Connect { address, source } => {
                 Detail::OpenFailed { port: address.clone(), error: source.to_string() }
+            }
+            OpenError::Launch { program, source } => {
+                Detail::OpenFailed { port: program.clone(), error: source.to_string() }
             }
         }
     }

@@ -950,11 +950,30 @@ impl DeviceDialog for DirewolfSettings {
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
         set_visible(form, tnc::RTS_CTS, false);
+        for name in [
+            tnc::START_PROGRAM,
+            tnc::PROGRAM_LABEL,
+            tnc::PROGRAM,
+            tnc::CONFIG_FILE_LABEL,
+            tnc::CONFIG_FILE,
+        ] {
+            set_visible(form, name, true);
+        }
+        set_checked(form, tnc::START_PROGRAM, self.start);
+        set_text(form, tnc::PROGRAM, &self.program);
+        set_text(form, tnc::CONFIG_FILE, &self.config_file);
         show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass) {
         self.host = combo_text(dialog, tnc::PORT).trim().to_string();
+        self.start = checked(dialog, tnc::START_PROGRAM).unwrap_or(self.start);
+        if let Some(program) = text(dialog, tnc::PROGRAM) {
+            self.program = program.trim().to_string();
+        }
+        if let Some(config) = text(dialog, tnc::CONFIG_FILE) {
+            self.config_file = config.trim().to_string();
+        }
         let port = combo_text(dialog, tnc::BAUD_RATE);
         self.port = devices::tnc::parse_clamped(&port, self.port as i64, 1, 65535) as u32;
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
@@ -1232,6 +1251,54 @@ mod pr430_tests {
         assert!(!needs_restart(&kind, &DeviceKind::Direwolf(e)));
         let mut e = d.clone();
         e.kiss_port = 2;
+        assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
+    }
+
+    /// The Direwolf dialog has the start of Direwolf, the other TNCs do not; what is typed
+    /// goes to the device, which starts the program only when asked to.
+    #[test]
+    fn the_direwolf_dialog_keeps_the_start_of_direwolf() {
+        let build = crate::forms::by_name(tnc::FORM).expect("form");
+        let fonts = crate::resources::fonts();
+        let shown = |class| Shown { class, status: String::new(), state: None, view: None };
+        let start_controls =
+            [tnc::START_PROGRAM, tnc::PROGRAM_LABEL, tnc::PROGRAM, tnc::CONFIG_FILE_LABEL];
+        let mut form = build(i18n::Language::German, &fonts);
+        TncSettings::default().show(&mut form, &shown(DeviceClass::Kiss));
+        for name in start_controls.iter().chain([&tnc::CONFIG_FILE]) {
+            assert!(!form.find(name).expect("control").visible, "{name} with KISS");
+        }
+
+        let mut form = build(i18n::Language::German, &fonts);
+        let mut d = DirewolfSettings::default();
+        d.show(&mut form, &shown(DeviceClass::Direwolf));
+        for name in start_controls.iter().chain([&tnc::CONFIG_FILE]) {
+            assert!(form.find(name).expect("control").visible, "{name} with Direwolf");
+        }
+        assert!(!checked(&form, tnc::START_PROGRAM).expect("start"));
+        assert_eq!(text(&form, tnc::PROGRAM).as_deref(), Some("direwolf"));
+        let spec = |d: &DirewolfSettings| match crate::setup::device_spec(&DeviceKind::Direwolf(
+            d.clone(),
+        )) {
+            Some(crate::ports::DeviceSpec::Tnc(_, p)) => p,
+            _ => panic!("no TNC"),
+        };
+        assert_eq!(spec(&d).launch, None, "not started unless asked to");
+
+        set_checked(&mut form, tnc::START_PROGRAM, true);
+        set_text(&mut form, tnc::PROGRAM, " C:\\Direwolf\\direwolf.exe ");
+        set_text(&mut form, tnc::CONFIG_FILE, "C:\\Direwolf\\direwolf.conf");
+        d.read(&form, DeviceClass::Direwolf);
+        assert!(d.start);
+        let launch = devices::launch::Launch {
+            program: "C:\\Direwolf\\direwolf.exe".into(),
+            config: "C:\\Direwolf\\direwolf.conf".into(),
+        };
+        assert_eq!(spec(&d).launch, Some(launch));
+        // another program starts the device again
+        let mut e = d.clone();
+        e.config_file.clear();
+        let kind = DeviceKind::Direwolf(d.clone());
         assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
     }
 }
