@@ -97,9 +97,7 @@ fn connect_text_disconnect() {
         b.text(1, OutputKind::Received)
     );
 
-    // B -> A in code page 850, shown as DOS umlauts in A
-    b.cmd(Command::SetSendDos { channel: 1, on: true });
-    a.cmd(Command::SetShowDos { channel: 1, on: true });
+    // B -> A
     b.cmd(Command::SendText { channel: 1, text: "Antwort ÄÖÜäöüß\n".into() });
     a.wait_text(1, OutputKind::Received, "Antwort ÄÖÜäöüß\n");
 
@@ -643,24 +641,6 @@ fn greeting_without_line_end_stays_open() {
     a.wait_text(1, OutputKind::Received, "Hallo, Ende\n");
 }
 
-/// Text blocks go out in code page 1252 also when the channel sends DOS umlauts; typed text is
-/// converted.
-#[test]
-fn text_block_without_dos_umlauts() {
-    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
-    a.connect("DG1FAZ", "db0tst").unwrap();
-    a.connected(1);
-    b.connected(1);
-    b.cmd(Command::SetSendDos { channel: 1, on: true });
-    b.cmd(Command::SendTextBlock { channel: 1, text: "Grüße\r".into() });
-    a.wait_text(1, OutputKind::Received, "Grüße\n");
-    // typed: "ü" is 0x81 in code page 850 (437 too), shown as 1252 in A
-    b.cmd(Command::SendText { channel: 1, text: "Tschüss\n".into() });
-    a.wait_text(1, OutputKind::Received, "Tsch\u{81}ss\n");
-    // nothing in channel 0
-    b.cmd(Command::SendTextBlock { channel: 0, text: "UI\r".into() });
-}
-
 /// The status lines get their gutter image (5 connected, 6 disconnected) and, with Timestamp,
 /// date and time at their end; the monitor headers the time of day.
 #[test]
@@ -1153,8 +1133,6 @@ fn commands_for_missing_channels_and_ports() {
             Command::SendTextBlock { channel, text: text() },
             Command::SendCommand { channel, text: text() },
             Command::SendBytes { channel, data: vec![1, 2, 3] },
-            Command::SetSendDos { channel, on: true },
-            Command::SetShowDos { channel, on: true },
             Command::Reserve { channel: 99, reserved: true },
             Command::SetLocalEcho { channel, on: false },
             Command::StartProtocol { channel, protocol: Box::new(Idle) },

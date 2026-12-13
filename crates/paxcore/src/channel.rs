@@ -9,10 +9,6 @@ use crate::text;
 #[derive(Debug)]
 pub(crate) struct Channel {
     pub no: usize,
-    /// Show DOS umlauts (code page 850) as ANSI.
-    pub show_dos: bool,
-    /// Send umlauts in code page 850.
-    pub send_dos: bool,
     /// The last text written ended a line (the console cursor is in column 0).
     pub at_line_start: bool,
     /// Taken by a connection (in the core: an index into the connection list is not kept,
@@ -32,8 +28,6 @@ impl Channel {
     pub fn new(no: usize) -> Channel {
         Channel {
             no,
-            show_dos: false,
-            send_dos: false,
             at_line_start: true,
             used: false,
             reserved: false,
@@ -59,9 +53,9 @@ impl Out<'_> {
         self.events.push(Event::Output { channel: self.chan.no, kind, text: text.to_string() });
     }
 
-    /// Bytes from the air (CR line ends) in the code page of the channel.
-    pub fn write_bytes(&mut self, kind: OutputKind, bytes: &[u8], dos: bool) {
-        let t = text::decode_for_console_in(bytes, dos, !self.chan.latin1);
+    /// Bytes from the air (CR line ends) in the character set of the channel's connection.
+    pub fn write_bytes(&mut self, kind: OutputKind, bytes: &[u8]) {
+        let t = text::decode_for_console_in(bytes, !self.chan.latin1);
         self.write(kind, &t);
     }
 
@@ -71,15 +65,13 @@ impl Out<'_> {
         b.extend_from_slice(bytes);
         let keep = if self.chan.latin1 { 0 } else { text::utf8_tail(&b) };
         self.chan.rx_carry = b.split_off(b.len() - keep);
-        let dos = self.chan.show_dos;
-        self.write_bytes(OutputKind::Received, &b, dos);
+        self.write_bytes(OutputKind::Received, &b);
     }
 
     /// The received bytes still waiting for the rest of a character, as they are.
     pub fn flush_received(&mut self) {
         let b = std::mem::take(&mut self.chan.rx_carry);
-        let dos = self.chan.show_dos;
-        self.write_bytes(OutputKind::Received, &b, dos);
+        self.write_bytes(OutputKind::Received, &b);
     }
 
     /// A status line: starts in column 0, with an image in the gutter of its

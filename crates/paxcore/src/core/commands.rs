@@ -91,38 +91,26 @@ impl Core {
                 if channel == 0 {
                     self.send_ui(&text);
                 } else if let Some(ci) = self.channel_conn(channel) {
-                    let dos = self.channels[channel].send_dos;
-                    self.with_conn(ci, |c, cx| c.send_text(&text, dos, cx));
+                    self.with_conn(ci, |c, cx| c.send_text(&text, cx));
                 }
             }
             Command::SendTextBlock { channel, text } => {
                 if channel > 0
                     && let Some(ci) = self.channel_conn(channel)
                 {
-                    self.with_conn(ci, |c, cx| c.send_text(&text, false, cx));
+                    self.with_conn(ci, |c, cx| c.send_text(&text, cx));
                 }
             }
             Command::SendCommand { channel, text } => {
                 if let Some(ci) = self.channel_conn(channel) {
-                    let dos = self.channels[channel].send_dos;
                     self.with_conn(ci, |c, cx| {
-                        c.send_text_data(&c.encode(&text, dos), true, false, false, cx)
+                        c.send_text_data(&c.encode(&text), true, false, false, cx)
                     });
                 }
             }
             Command::SendBytes { channel, data } => {
                 if let Some(ci) = self.channel_conn(channel) {
                     self.conns[ci].send_raw(&data);
-                }
-            }
-            Command::SetSendDos { channel, on } => {
-                if let Some(c) = self.channels.get_mut(channel) {
-                    c.send_dos = on;
-                }
-            }
-            Command::SetShowDos { channel, on } => {
-                if let Some(c) = self.channels.get_mut(channel) {
-                    c.show_dos = on;
                 }
             }
             Command::Reserve { channel, reserved } => {

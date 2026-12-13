@@ -502,7 +502,7 @@ impl Connection {
             let g = cx.ext.greeting(&info).unwrap_or_else(|| cx.settings.greeting.clone());
             if !g.is_empty() {
                 // as it is, no CR added (TTexts.SendTextItem)
-                let b = text::encode(&g, false);
+                let b = text::encode(&g);
                 self.send_text_data(&b, true, true, false, cx);
             }
         }
@@ -593,7 +593,7 @@ impl Connection {
                     out.event(Event::Transfer { channel: self.channel, progress: p })
                 }
                 IoAction::PassBack(d) => {
-                    out.write(OutputKind::Received, &text::decode_for_console(&d, false))
+                    out.write(OutputKind::Received, &text::decode_for_console(&d))
                 }
                 IoAction::CanCancel(_)
                 | IoAction::Disconnect
@@ -633,11 +633,11 @@ impl Connection {
     // Sending
 
     /// Text typed by the user.
-    pub fn send_text(&mut self, s: &str, dos: bool, cx: &mut Ctx) {
+    pub fn send_text(&mut self, s: &str, cx: &mut Ctx) {
         if s.is_empty() {
             return;
         }
-        let b = self.encode(s, dos);
+        let b = self.encode(s);
         let wrap = matches!(
             self.station_type,
             StationType::Unknown | StationType::Terminal | StationType::Box
@@ -645,16 +645,16 @@ impl Connection {
         self.send_text_data(&b, true, true, wrap, cx);
     }
 
-    /// Text for the other station: with `dos` in the OEM code page; else in UTF-8 when the
-    /// menu says so or (Auto) once the other station has written UTF-8, otherwise in 1252.
-    pub fn encode(&self, s: &str, dos: bool) -> Vec<u8> {
+    /// Text for the other station: in UTF-8 when the menu says so or (Auto) once the other
+    /// station has written UTF-8, otherwise in code page 1252.
+    pub fn encode(&self, s: &str) -> Vec<u8> {
         use crate::api::Charset;
         let utf8 = match self.charset {
             Charset::Auto => self.utf8,
             Charset::Latin1 => false,
             Charset::Utf8 => true,
         };
-        if utf8 && !dos { text::encode_utf8(s) } else { text::encode(s, dos) }
+        if utf8 { text::encode_utf8(s) } else { text::encode(s) }
     }
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
@@ -671,14 +671,13 @@ impl Connection {
         if wrap {
             d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
         }
-        let dos = cx.out.chan.send_dos || cx.out.chan.show_dos;
         if echo && self.local_echo {
             cx.out.flush_received();
         }
         for c in text::chunks(&d, ax25::MAX_INFO) {
             self.send_queue.push_back(c.to_vec());
             if echo && self.local_echo {
-                cx.out.write_bytes(OutputKind::Sent, c, dos);
+                cx.out.write_bytes(OutputKind::Sent, c);
             }
         }
         if d.is_empty() {
@@ -1119,7 +1118,7 @@ impl Connection {
                 cx.out.prompt(m);
             }
             for a in &r.responses {
-                let mut t = text::encode(a, false);
+                let mut t = text::encode(a);
                 t.push(b'\r');
                 self.send_own_response(&t, cx);
             }
@@ -1143,7 +1142,7 @@ impl Connection {
             self.password_lines = 0;
             match cx.ext.password(&prompt, kind, &self.info()) {
                 Ok(Some(r)) => {
-                    let mut r = text::encode(&r, false);
+                    let mut r = text::encode(&r);
                     r.push(b'\r');
                     self.send_own_response(&r, cx);
                 }
@@ -1159,8 +1158,7 @@ impl Connection {
                 self.ctext = 0;
             }
         } else if self.ctext > 0 {
-            let u =
-                text::decode(line.strip_suffix(b"\r").unwrap_or(line), false).trim().to_lowercase();
+            let u = text::decode(line.strip_suffix(b"\r").unwrap_or(line)).trim().to_lowercase();
             if !u.is_empty() {
                 if self.station_type == StationType::Unknown {
                     let hit = CTEXT_KEYS
@@ -1228,7 +1226,7 @@ impl Connection {
         } else {
             // a line of a message list: the channel marks it in the console
             if partner == StationType::Box
-                && crate::boxlist::box_list_line(&text::decode(line, false)).is_some()
+                && crate::boxlist::box_list_line(&text::decode(line)).is_some()
             {
                 cx.out.event(Event::BoxListLine { channel: self.channel });
             }
@@ -1480,7 +1478,7 @@ mod tests {
             settings: &t.settings,
             now: Now::system(),
         };
-        t.c.send_text("c db0xyz\n", false, &mut cx);
+        t.c.send_text("c db0xyz\n", &mut cx);
         t.rx(b"*** connected to DB0XYZ\r");
         assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0XYZ", "DB0ABC"));
         assert_eq!(t.c.station_type, StationType::Unknown);
@@ -1510,34 +1508,32 @@ mod tests {
         // Latin-1 umlauts change nothing
         t.rx(b"Gr\xFC\xDFe\r");
         assert!(!t.c.utf8);
-        let send = |t: &mut T, s: &str, dos: bool| {
+        let send = |t: &mut T, s: &str| {
             let mut cx = Ctx {
                 out: Out { events: &mut t.events, chan: &mut t.chan },
                 ext: &NoExtensions,
                 settings: &t.settings,
                 now: Now::system(),
             };
-            t.c.send_text(s, dos, &mut cx);
+            t.c.send_text(s, &mut cx);
             t.sent()
         };
-        assert_eq!(send(&mut t, "schön\n", false), b"sch\xF6n\r");
+        assert_eq!(send(&mut t, "schön\n"), b"sch\xF6n\r");
         // an ä cut between two packets
         t.rx(b"M\xC3");
         t.rx(b"\xA4rz\r");
         assert!(t.shown().ends_with("Grüße\nMärz\n"), "{}", t.shown());
         assert!(t.c.utf8);
-        assert_eq!(send(&mut t, "schön\n", false), "schön\r".as_bytes());
-        // DOS umlauts stay DOS umlauts
-        assert_eq!(send(&mut t, "schön\n", true), b"sch\x94n\r");
+        assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
         // set in the menu: Latin-1 reads and writes 1252 only
         t.c.charset = crate::api::Charset::Latin1;
-        assert_eq!(send(&mut t, "schön\n", false), b"sch\xF6n\r");
+        assert_eq!(send(&mut t, "schön\n"), b"sch\xF6n\r");
         t.rx("März\r".as_bytes());
         assert!(t.shown().ends_with("MÃ¤rz\n"), "{}", t.shown());
         // UTF-8 writes UTF-8 before the other station has
         let mut t = T::new(true);
         t.c.charset = crate::api::Charset::Utf8;
-        assert_eq!(send(&mut t, "schön\n", false), "schön\r".as_bytes());
+        assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
         t.rx(b"Gr\xFC\xDFe \xC3\xA4\r");
         assert!(t.shown().ends_with("Grüße ä\n"), "{}", t.shown());
     }
@@ -1554,7 +1550,7 @@ mod tests {
             settings: &t.settings,
             now: Now::system(),
         };
-        t.c.send_text("mail\n", false, &mut cx);
+        t.c.send_text("mail\n", &mut cx);
         t.rx(b"link setup (8)...\r*** connected to DB0ABC-8\r\rOpenBCM V1.13 (Linux)\r");
         assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC-8", "DB0ABC"));
         assert_eq!(t.c.station_type, StationType::Box);
@@ -1573,7 +1569,7 @@ mod tests {
             settings: &t.settings,
             now: Now::system(),
         };
-        t.c.send_text("c db0xyz\n", false, &mut cx);
+        t.c.send_text("c db0xyz\n", &mut cx);
         t
     }
 

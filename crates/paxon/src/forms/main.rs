@@ -18,8 +18,6 @@ pub mod id {
     pub const DISCONNECT: &str = "disconnect";
     pub const DEVICE_STATUS: &str = "device_status";
     pub const CLEAR_CONSOLE: &str = "clear_console";
-    pub const SHOW_DOS_UMLAUTS: &str = "show_dos_umlauts";
-    pub const SEND_DOS_UMLAUTS: &str = "send_dos_umlauts";
     pub const COPY: &str = "copy";
     pub const CUT: &str = "cut";
     pub const DELETE: &str = "delete";
@@ -183,8 +181,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 },
                 action(id::DEVICE_STATUS, tr(t::DEVICE_STATUS)),
                 action(id::CLEAR_CONSOLE, tr(t::CLEAR_CONSOLE)),
-                action(id::SHOW_DOS_UMLAUTS, tr(t::SHOW_DOS_UMLAUTS)),
-                action(id::SEND_DOS_UMLAUTS, tr(t::SEND_DOS_UMLAUTS)),
                 Action {
                     shortcut: ctrl(b'C'),
                     image_index: Some(14),

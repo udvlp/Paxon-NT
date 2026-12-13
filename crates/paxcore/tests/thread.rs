@@ -189,9 +189,7 @@ fn connect_text_disconnect() {
         b.text(1, OutputKind::Received)
     );
 
-    // B -> A in code page 850, shown as DOS umlauts in A
-    b.cmd(Command::SetSendDos { channel: 1, on: true });
-    a.cmd(Command::SetShowDos { channel: 1, on: true });
+    // B -> A
     b.cmd(Command::SendText { channel: 1, text: "Antwort ÄÖÜäöüß\n".into() });
     a.wait_text(1, OutputKind::Received, "Antwort ÄÖÜäöüß\n");
 

@@ -293,9 +293,8 @@ pub enum Command {
         channel: usize,
         text: String,
     },
-    /// A text block (Ctrl+0..9) on the connection of the channel: as [`Command::SendText`], but
-    /// always in code page 1252, also when the channel sends DOS umlauts (Paxon converts only
-    /// typed text, TChannel.DoSendText). Nothing in channel 0.
+    /// A text block (Ctrl+0..9) on the connection of the channel: as [`Command::SendText`].
+    /// Nothing in channel 0.
     SendTextBlock {
         channel: usize,
         text: String,
@@ -310,16 +309,6 @@ pub enum Command {
     SendBytes {
         channel: usize,
         data: Vec<u8>,
-    },
-    /// Send umlauts in code page 850 ("DOS-Umlaute senden").
-    SetSendDos {
-        channel: usize,
-        on: bool,
-    },
-    /// Show code page 850 umlauts in received text ("DOS-Umlaute anzeigen").
-    SetShowDos {
-        channel: usize,
-        on: bool,
     },
     SetLocalEcho {
         channel: usize,

@@ -282,7 +282,7 @@ fn read_pxn(bytes: &[u8], buf: &mut Buffer) -> bool {
             };
             let n = (s[8] as usize).min(cols);
             let cells = (0..n)
-                .map(|i| (paxcore::text::decode_byte(s[20 + i], false), s[20 + cols + i] & 15))
+                .map(|i| (paxcore::text::decode_byte(s[20 + i]), s[20 + cols + i] & 15))
                 .collect();
             (cells, h)
         })

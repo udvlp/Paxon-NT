@@ -324,15 +324,7 @@ mod tests {
             .map(|a| a.name.as_str())
             .filter(|n| MainAction::from_name(n).is_none())
             .collect();
-        assert_eq!(
-            unused,
-            [
-                main_win::SHOW_DOS_UMLAUTS,
-                main_win::SEND_DOS_UMLAUTS,
-                main_win::MACROS,
-                main_win::ADD_STATIONS
-            ]
-        );
+        assert_eq!(unused, [main_win::MACROS, main_win::ADD_STATIONS]);
         // every item that runs an action runs one of these
         let unknown = std::cell::RefCell::new(Vec::new());
         form.find_item_by(&|i| {

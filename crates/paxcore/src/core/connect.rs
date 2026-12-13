@@ -281,7 +281,7 @@ impl Core {
             self.events.push(Event::Message(i18n::tr!(i18n::channel::NO_UI_PORT).to_string()));
             return;
         };
-        let data = text::encode(text, self.channels[0].send_dos);
+        let data = text::encode(text);
         let (me, dest) = (self.settings.ui_my_call.clone(), self.settings.ui_destination.clone());
         self.ports[pi].layer().send_ui(radio, &me, &dest, &data);
     }
@@ -437,14 +437,13 @@ impl Core {
 
     /// A monitored frame into channel 0.
     fn monitor_line(&mut self, m: mon::MonitorLine) {
-        let dos = self.channels[0].show_dos;
         let mut out = self.out(0);
         let kind = if m.sent { OutputKind::MonitorTx } else { OutputKind::MonitorRx };
         out.write(kind, &format!("{}\n", m.header));
         if !m.text.is_empty() {
             let mut t = m.text;
             t.push(b'\r');
-            out.write_bytes(OutputKind::MonitorText, &t, dos);
+            out.write_bytes(OutputKind::MonitorText, &t);
         }
     }
 }

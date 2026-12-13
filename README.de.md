@@ -38,10 +38,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Stationsdatenbank)
 * Mehrere eigene Rufzeichen mit SSIDs; ein Connect nimmt zuerst eine SSID, die keine andere
   Verbindung benutzt
-* Umlaute in Latin-1 (Windows-1252), UTF-8 und DOS-Codepages: empfangener Text wird Zeichen
-  für Zeichen gelesen, als UTF-8, wo die Bytes ein UTF-8-Zeichen bilden, sonst als
-  Windows-1252 (mit eingeschalteten DOS-Umlauten diese). Wer UTF-8 schreibt, bekommt UTF-8
-  zurück; alle anderen wie bisher Windows-1252. Verbindung › Zeichensatz legt es für eine
+* Umlaute in Latin-1 (Windows-1252) und UTF-8: empfangener Text wird Zeichen für Zeichen
+  gelesen, als UTF-8, wo die Bytes ein UTF-8-Zeichen bilden, sonst als Windows-1252. Wer UTF-8
+  schreibt, bekommt UTF-8 zurück; alle anderen wie bisher Windows-1252. Verbindung › Zeichensatz legt es für eine
   Verbindung fest: Automatisch, Latin-1 oder UTF-8
 
 **Dateiübertragung**

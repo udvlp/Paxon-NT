@@ -195,12 +195,12 @@ impl<S: Database> RemoteContext for Context<'_, S> {
 /// Text sent with echo (shown with local echo on): code page 1252, CR line
 /// ends, `^X` sequences expanded if `control_chars`.
 pub fn send_text(io: &mut ProtocolIo, text: &str, control_chars: bool) {
-    let mut b = paxcore::text::encode(text, false);
+    let mut b = paxcore::text::encode(text);
     if control_chars {
         b = paxcore::text::expand_control_chars(&b);
     }
     io.send(&b);
-    io.echo(&paxcore::text::decode_for_console(&b, false));
+    io.echo(&paxcore::text::decode_for_console(&b));
 }
 
 /// The remote commands of one connection.
@@ -225,7 +225,7 @@ impl RemoteSession {
 
     /// Runs a received line through the commands and carries out what they ask for.
     fn run(&mut self, line: &[u8], io: &mut ProtocolIo, login_only: bool) -> bool {
-        let text = paxcore::text::decode(line, false);
+        let text = paxcore::text::decode(line);
         let info = io.info().clone();
         let actions = if login_only {
             match self.commands.check_login(&text) {
@@ -280,10 +280,10 @@ impl RemoteSession {
                 Action::SendSid => {
                     let known = self.shared.db().lookup(&info.call, true).is_some();
                     let sid = paxcore::own_sid(crate::version::PRODUCT, "D", known) + "\r";
-                    let b = paxcore::text::encode(&sid, false);
+                    let b = paxcore::text::encode(&sid);
                     io.send(&b);
                     if !self.shared.settings().hide_sent_sid {
-                        io.echo(&paxcore::text::decode_for_console(&b, false));
+                        io.echo(&paxcore::text::decode_for_console(&b));
                     }
                 }
                 Action::SetBinMode(m) => io.set_bin_mode(match m {

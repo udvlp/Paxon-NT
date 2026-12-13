@@ -37,10 +37,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   login with `//sys` (MD5 over a random number and the sysop password from the station
   database)
 * Several own callsigns with SSIDs; a connect takes an SSID no other connection uses first
-* Umlauts in Latin-1 (Windows-1252), UTF-8 and DOS code pages: received text is read
-  character by character, UTF-8 where the bytes form a UTF-8 character, else Windows-1252 (DOS
-  umlauts when switched on). A station that writes UTF-8 gets UTF-8 back; others get
-  Windows-1252 as before. Connection › Character set fixes it for a connection: Automatic,
+* Umlauts in Latin-1 (Windows-1252) and UTF-8: received text is read character by character,
+  UTF-8 where the bytes form a UTF-8 character, else Windows-1252. A station that writes UTF-8
+  gets UTF-8 back; others get Windows-1252 as before. Connection › Character set fixes it for a connection: Automatic,
   Latin-1 or UTF-8
 
 **File transfer**

@@ -317,24 +317,24 @@ impl TransferProtocol {
                 Action::SendText { text, echo } => {
                     io.send(&text);
                     if echo {
-                        io.echo(&paxcore::text::decode_for_console(&text, false));
+                        io.echo(&paxcore::text::decode_for_console(&text));
                     }
                 }
                 // shown always
                 Action::ShowSent(b) => {
-                    io.display(&paxcore::text::decode_for_console(&b, false), OutputKind::Sent)
+                    io.display(&paxcore::text::decode_for_console(&b), OutputKind::Sent)
                 }
                 Action::ShowReceived(b) => {
-                    io.display(&paxcore::text::decode_for_console(&b, false), OutputKind::Received)
+                    io.display(&paxcore::text::decode_for_console(&b), OutputKind::Received)
                 }
                 Action::Prompt(n) => io.prompt(&prompt_text(&n)),
                 // in code page 1252, as all text Paxon sends (it went out as UTF-8 before)
                 Action::SendNotice { notice, new_line } => {
                     let cr = if new_line { "\r" } else { "" };
                     let text = format!("{cr}{}{}\r", transfer::REMOTE_PROMPT, notice_text(&notice));
-                    let b = paxcore::text::encode(&text, false);
+                    let b = paxcore::text::encode(&text);
                     io.send(&b);
-                    io.echo(&paxcore::text::decode_for_console(&b, false));
+                    io.echo(&paxcore::text::decode_for_console(&b));
                 }
                 // a receive-only transfer (GoText) shows no progress in the status bar
                 Action::Progress { .. } | Action::Baudrate(_) if !shows_progress => {}

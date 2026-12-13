@@ -251,10 +251,7 @@ pub(crate) trait LinkLayer {
 
 /// What a station refused for lack of a free channel gets (remote prompt and "all busy").
 pub(crate) fn all_busy_text() -> Vec<u8> {
-    text::encode(
-        &format!("{}{}\r", text::REMOTE_PROMPT, i18n::tr!(i18n::hostmode::ALL_PORTS_BUSY)),
-        false,
-    )
+    text::encode(&format!("{}{}\r", text::REMOTE_PROMPT, i18n::tr!(i18n::hostmode::ALL_PORTS_BUSY)))
 }
 
 /// The own calls with all their SSIDs.

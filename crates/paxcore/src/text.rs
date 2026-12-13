@@ -1,9 +1,8 @@
-//! Text on the air: Paxon sends and receives bytes in the Windows ANSI code page (1252); German
-//! DOS stations send umlauts in the OEM code page (850, 437), newer ones UTF-8. Received text is
-//! read character by character (UTF-8 where the bytes form a sequence, else 1252); a station
-//! that writes UTF-8 gets UTF-8 back. Line ends on the air are CR. Here: conversion
-//! between those bytes and Rust strings, control characters in input lines, line wrapping and
-//! the prompt of the program.
+//! Text on the air: Paxon sends and receives bytes in the Windows ANSI code page (1252); newer
+//! stations write UTF-8. Received text is read character by character (UTF-8 where the bytes
+//! form a sequence, else 1252); a station that writes UTF-8 gets UTF-8 back. Line ends on the
+//! air are CR. Here: conversion between those bytes and Rust strings, control characters in
+//! input lines, line wrapping and the prompt of the program.
 
 /// Characters of 0x80..0x9F in code page 1252; the five undefined ones stay C1 controls.
 const CP1252_80: [char; 32] = [
@@ -13,91 +12,8 @@ const CP1252_80: [char; 32] = [
     '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
 ];
 
-/// Code page 850, 0x80..0xFF (the OEM code page of German Windows, CharToOem).
-const CP850_80: [char; 128] = [
-    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', //
-    'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', 'ø', '£', 'Ø', '×', 'ƒ', //
-    'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '®', '¬', '½', '¼', '¡', '«', '»', //
-    '░', '▒', '▓', '│', '┤', 'Á', 'Â', 'À', '©', '╣', '║', '╗', '╝', '¢', '¥', '┐', //
-    '└', '┴', '┬', '├', '─', '┼', 'ã', 'Ã', '╚', '╔', '╩', '╦', '╠', '═', '╬', '¤', //
-    'ð', 'Ð', 'Ê', 'Ë', 'È', 'ı', 'Í', 'Î', 'Ï', '┘', '┌', '█', '▄', '¦', 'Ì', '▀', //
-    'Ó', 'ß', 'Ô', 'Ò', 'õ', 'Õ', 'µ', 'þ', 'Þ', 'Ú', 'Û', 'Ù', 'ý', 'Ý', '¯', '´', //
-    '\u{00AD}', '±', '‗', '¾', '¶', '§', '÷', '¸', '°', '¨', '·', '¹', '³', '²', '■', '\u{00A0}',
-];
-
-/// Code page 437, 0x80..0xFF (the OEM code page of US English Windows).
-const CP437_80: [char; 128] = [
-    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', //
-    'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', '₧', 'ƒ', //
-    'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '⌐', '¬', '½', '¼', '¡', '«', '»', //
-    '░', '▒', '▓', '│', '┤', '╡', '╢', '╖', '╕', '╣', '║', '╗', '╝', '╜', '╛', '┐', //
-    '└', '┴', '┬', '├', '─', '┼', '╞', '╟', '╚', '╔', '╩', '╦', '╠', '═', '╬', '╧', //
-    '╨', '╤', '╥', '╙', '╘', '╒', '╓', '╫', '╪', '┘', '┌', '█', '▄', '▌', '▐', '▀', //
-    'α', 'ß', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ', '∞', 'φ', 'ε', '∩', //
-    '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '■', '\u{00A0}',
-];
-
-/// The OEM code page that "DOS-Umlaute senden" converts to (CharToOem uses the system's).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OemCodePage {
-    Cp437,
-    Cp850,
-}
-
-impl OemCodePage {
-    /// 437 has its own table; every other code page is taken as 850.
-    pub fn from_number(cp: u32) -> OemCodePage {
-        if cp == 437 { OemCodePage::Cp437 } else { OemCodePage::Cp850 }
-    }
-
-    /// The system's OEM code page (GetOEMCP) on Windows; 850 elsewhere.
-    pub fn system() -> OemCodePage {
-        #[cfg(windows)]
-        {
-            use std::sync::OnceLock;
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn GetOEMCP() -> u32;
-            }
-            static CP: OnceLock<OemCodePage> = OnceLock::new();
-            // SAFETY: GetOEMCP takes no arguments and only returns a number
-            *CP.get_or_init(|| OemCodePage::from_number(unsafe { GetOEMCP() }))
-        }
-        #[cfg(not(windows))]
-        OemCodePage::Cp850
-    }
-
-    /// A character in this code page; None if it has none.
-    pub fn encode_char(self, c: char) -> Option<u8> {
-        if (c as u32) < 0x80 {
-            return Some(c as u8);
-        }
-        let table = match self {
-            OemCodePage::Cp437 => &CP437_80,
-            OemCodePage::Cp850 => &CP850_80,
-        };
-        table.iter().position(|&x| x == c).map(|i| 0x80 + i as u8)
-    }
-}
-
-/// The DOS bytes the console shows as ANSI characters with "DOS-Umlaute anzeigen"
-/// (CharToOem of "ÄÖÜäöüß´").
-const DOS_UMLAUTS: [(u8, char); 8] = [
-    (0x8E, 'Ä'),
-    (0x99, 'Ö'),
-    (0x9A, 'Ü'),
-    (0x84, 'ä'),
-    (0x94, 'ö'),
-    (0x81, 'ü'),
-    (0xE1, 'ß'),
-    (0xEF, '´'),
-];
-
-/// One byte as code page 1252; with `dos` the DOS umlauts as ANSI characters.
-pub fn decode_byte(b: u8, dos: bool) -> char {
-    if dos && let Some(&(_, c)) = DOS_UMLAUTS.iter().find(|(d, _)| *d == b) {
-        return c;
-    }
+/// One byte as code page 1252.
+pub fn decode_byte(b: u8) -> char {
     match b {
         0x80..=0x9F => CP1252_80[(b - 0x80) as usize],
         _ => char::from(b),
@@ -147,20 +63,14 @@ pub fn utf8_tail(bytes: &[u8]) -> usize {
 }
 
 /// Bytes from the air as text, character by character: a valid UTF-8 sequence as UTF-8, any
-/// other byte as code page 1252 (with `dos`: the DOS umlauts as ANSI). Latin-1 text never
-/// holds such a sequence in practice (it would be "Ã¤" and the like), DOS umlauts begin none.
-/// All bytes kept, line ends untouched.
-pub fn decode(bytes: &[u8], dos: bool) -> String {
-    decode_with(bytes, dos, true, |c, s| s.push(c))
+/// other byte as code page 1252. Latin-1 text never holds such a sequence in practice (it
+/// would be "Ã¤" and the like). All bytes kept, line ends untouched.
+pub fn decode(bytes: &[u8]) -> String {
+    decode_with(bytes, true, |c, s| s.push(c))
 }
 
-/// As [`decode`]; without `utf8` every byte as code page 1252 (or DOS umlaut).
-fn decode_with(
-    bytes: &[u8],
-    dos: bool,
-    utf8: bool,
-    mut push: impl FnMut(char, &mut String),
-) -> String {
+/// As [`decode`]; without `utf8` every byte as code page 1252.
+fn decode_with(bytes: &[u8], utf8: bool, mut push: impl FnMut(char, &mut String)) -> String {
     let mut s = String::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
@@ -172,7 +82,7 @@ fn decode_with(
             push(c, &mut s);
             i += n;
         } else {
-            push(decode_byte(b, dos), &mut s);
+            push(decode_byte(b), &mut s);
             i += 1;
         }
     }
@@ -181,14 +91,14 @@ fn decode_with(
 
 /// Text from the air for the console: CR is the line break ("\n"), LF is dropped, the rest as
 /// [`decode`].
-pub fn decode_for_console(bytes: &[u8], dos: bool) -> String {
-    decode_for_console_in(bytes, dos, true)
+pub fn decode_for_console(bytes: &[u8]) -> String {
+    decode_for_console_in(bytes, true)
 }
 
 /// As [`decode_for_console`]; without `utf8` every byte as code page 1252 (Latin-1 set for the
 /// connection).
-pub fn decode_for_console_in(bytes: &[u8], dos: bool, utf8: bool) -> String {
-    decode_with(bytes, dos, utf8, |c, s| match c {
+pub fn decode_for_console_in(bytes: &[u8], utf8: bool) -> String {
+    decode_with(bytes, utf8, |c, s| match c {
         '\r' => s.push('\n'),
         '\n' => {}
         _ => s.push(c),
@@ -219,15 +129,19 @@ pub fn encode_char_1252(c: char) -> Option<u8> {
     CP1252_80.iter().position(|&x| x == c).map(|i| 0x80 + i as u8)
 }
 
-/// Text for the air: line ends ("\r\n", "\n", "\r") become CR, characters go to code page 1252
-/// or, with `dos` ("DOS-Umlaute senden", CharToOem), to the system's OEM code page
-/// ([`OemCodePage::system`]); '?' where there is none.
-pub fn encode(text: &str, dos: bool) -> Vec<u8> {
-    encode_in(text, dos.then(OemCodePage::system))
+/// Text for the air: line ends ("\r\n", "\n", "\r") become CR, characters go to code page 1252;
+/// '?' where there is none.
+pub fn encode(text: &str) -> Vec<u8> {
+    encode_with(text, |c, out| out.push(encode_char_1252(c).unwrap_or(b'?')))
 }
 
 /// Text for the air in UTF-8 (to a station that writes UTF-8): line ends as [`encode`].
 pub fn encode_utf8(text: &str) -> Vec<u8> {
+    encode_with(text, |c, out| out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()))
+}
+
+/// Line ends as CR, every other character through `put`.
+fn encode_with(text: &str, mut put: impl FnMut(char, &mut Vec<u8>)) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut cr = false;
     for c in text.chars() {
@@ -239,36 +153,7 @@ pub fn encode_utf8(text: &str) -> Vec<u8> {
             }
             '\n' if cr => {}
             '\n' => out.push(b'\r'),
-            _ => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
-        }
-        cr = false;
-    }
-    out
-}
-
-/// As [`encode`], to code page 1252 (`None`) or the OEM code page `oem`.
-pub fn encode_in(text: &str, oem: Option<OemCodePage>) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut cr = false;
-    for c in text.chars() {
-        match c {
-            '\r' => {
-                out.push(b'\r');
-                cr = true;
-                continue;
-            }
-            '\n' => {
-                if !cr {
-                    out.push(b'\r');
-                }
-            }
-            _ => {
-                let b = match oem {
-                    Some(cp) => cp.encode_char(c),
-                    None => encode_char_1252(c),
-                };
-                out.push(b.unwrap_or(b'?'));
-            }
+            _ => put(c, &mut out),
         }
         cr = false;
     }
@@ -418,42 +303,28 @@ mod tests {
     #[test]
     fn code_pages() {
         let s = "Grüße ÄÖÜ € x\n";
-        let b = encode(s, false);
+        let b = encode(s);
         assert_eq!(b, b"Gr\xFC\xDFe \xC4\xD6\xDC \x80 x\r");
-        assert_eq!(decode_for_console(&b, false), s);
-        let d = encode("äöüÄÖÜß", true);
-        assert_eq!(d, [0x84, 0x94, 0x81, 0x8E, 0x99, 0x9A, 0xE1]);
-        assert_eq!(decode(&d, true), "äöüÄÖÜß");
-        assert_eq!(encode("a\r\nb\rc\nd", false), b"a\rb\rc\rd");
-        assert_eq!(encode("\u{263A}", false), b"?");
-        // the OEM code pages: umlauts alike, the rest differs
-        let cp437 = Some(OemCodePage::Cp437);
-        let cp850 = Some(OemCodePage::Cp850);
-        assert_eq!(encode_in("äöüÄÖÜß", cp437), d);
-        assert_eq!(encode_in("äöüÄÖÜß", cp850), d);
-        assert_eq!(encode_in("ø¥Σ", cp850), [0x9B, 0xBE, b'?']);
-        assert_eq!(encode_in("ø¥Σ", cp437), [b'?', 0x9D, 0xE4]);
-        assert_eq!(OemCodePage::from_number(437), OemCodePage::Cp437);
-        assert_eq!(OemCodePage::from_number(850), OemCodePage::Cp850);
-        assert_eq!(OemCodePage::from_number(852), OemCodePage::Cp850);
+        assert_eq!(decode_for_console(&b), s);
+        assert_eq!(encode("a\r\nb\rc\nd"), b"a\rb\rc\rd");
+        assert_eq!(encode("\u{263A}"), b"?");
         // every byte survives decoding and encoding
         let all: Vec<u8> = (0..=255).collect();
-        let t = decode(&all, false);
+        let t = decode(&all);
         assert_eq!(t.chars().map(|c| encode_char_1252(c).unwrap()).collect::<Vec<u8>>(), all);
-        assert_eq!(decode_for_console(b"a\r\nb\n", false), "a\nb");
+        assert_eq!(decode_for_console(b"a\r\nb\n"), "a\nb");
+        assert_eq!(decode_for_console_in("ä".as_bytes(), false), "Ã¤");
     }
 
     #[test]
     fn utf8_and_latin1_side_by_side() {
         // Latin-1, UTF-8 and both in one line
-        assert_eq!(decode(b"Gr\xFC\xDFe", false), "Grüße");
-        assert_eq!(decode("Grüße € ☺".as_bytes(), false), "Grüße € ☺");
-        assert_eq!(decode(b"\xC4rger \xC3\xA4rger", false), "Ärger ärger");
+        assert_eq!(decode(b"Gr\xFC\xDFe"), "Grüße");
+        assert_eq!(decode("Grüße € ☺".as_bytes()), "Grüße € ☺");
+        assert_eq!(decode(b"\xC4rger \xC3\xA4rger"), "Ärger ärger");
         // a lone lead byte, a cut sequence, an overlong one: code page 1252
-        assert_eq!(decode(b"\xC3 \xE2\x82 \xC0\xA4", false), "Ã â\u{201A} À¤");
-        // DOS umlauts begin no sequence
-        assert_eq!(decode(&[0x84, 0x94, 0x81, 0xE1, b'e'], true), "äöüße");
-        assert_eq!(decode_for_console("ä\r\nö".as_bytes(), false), "ä\nö");
+        assert_eq!(decode(b"\xC3 \xE2\x82 \xC0\xA4"), "Ã â\u{201A} À¤");
+        assert_eq!(decode_for_console("ä\r\nö".as_bytes()), "ä\nö");
         assert!(has_utf8("ä".as_bytes()));
         assert!(!has_utf8(b"\xE4 abc \xC3"));
         assert_eq!(encode_utf8("ä\r\nö\nü"), "ä\rö\rü".as_bytes());

@@ -275,7 +275,7 @@ impl<'a> ProtocolIo<'a> {
         for a in &self.actions {
             match a {
                 IoAction::Output(_, t) | IoAction::Echo(t) => s.push_str(t),
-                IoAction::PassBack(d) => s.push_str(&crate::text::decode_for_console(d, false)),
+                IoAction::PassBack(d) => s.push_str(&crate::text::decode_for_console(d)),
                 _ => {}
             }
         }
