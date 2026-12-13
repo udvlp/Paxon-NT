@@ -5,7 +5,9 @@
 //! eight bytes. A feature report sets the mode and TXDELAY ([`config_report`]). The data are
 //! KISS frames with the FlexNet CRC (type byte 0x20, [`encode`]), cut into output reports;
 //! the input reports carry the received frames the same way, and now and then a status report
-//! of their own ([`status_of`]: DCD, transmitter on, modem busy). The modem only keys the
+//! of their own ([`status_of`]: the firmware version; DCD, transmitter on, modem busy). Each
+//! frame starts a report of its own, as the FlexNet driver AS296.DLL sends them; reading and
+//! writing go through two handles of the modem, as there. The modem only keys the
 //! transmitter: the host waits for a free channel (persistence and slot time, as the driver
 //! does), and Paxon runs layer 2 as for KISS.
 //!
@@ -17,9 +19,9 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::OpenError;
 use crate::kiss::{self, FEND, FESC, TFEND, TFESC};
 use crate::tnc::{Link, Output, Protocol, TncParams};
+use crate::{Detail, DeviceStatus, OpenError};
 
 /// The USB vendor of the modems.
 pub const VENDOR_ID: u16 = 0x7355;
@@ -125,12 +127,22 @@ pub fn pad(data: &mut Vec<u8>) {
     }
 }
 
-/// The status byte of a status report (`C0 21 .. .. status .. .. C0`); None for a report of
-/// data.
-pub fn status_of(report: &[u8]) -> Option<u8> {
+/// The version of the modem's firmware and the status byte of a status report
+/// (`C0 21 .. version status .. .. C0`, as AS296.DLL reads it); None for a report of data.
+pub fn status_of(report: &[u8]) -> Option<(u8, u8)> {
     match report {
-        [FEND, TYPE_STATUS, _, _, s, _, _, FEND] => Some(*s),
+        [FEND, TYPE_STATUS, _, v, s, _, _, FEND] => Some((*v, *s)),
         _ => None,
+    }
+}
+
+/// The firmware version as the sticker on the modem's CPU names it: version 1 is "1.0",
+/// version 2 "1.0a", 4 "1.0c" and so on (AATiS' errata); another number as it is.
+pub fn firmware_name(version: u8) -> String {
+    match version {
+        1 => "1.0".to_string(),
+        2..=27 => format!("1.0{}", char::from(b'a' + version - 2)),
+        v => v.to_string(),
     }
 }
 
@@ -151,6 +163,10 @@ pub struct Aatis {
     bad_crc: u64,
     /// Under DAMA: send as soon as the channel is free.
     dama: bool,
+    /// The status text of the modem when ready; with the firmware version once it is known.
+    ready_text: String,
+    /// The firmware version of the last status report.
+    firmware: Option<u8>,
 }
 
 impl Aatis {
@@ -172,6 +188,8 @@ impl Aatis {
             dama: false,
             random: seed | 1,
             bad_crc: 0,
+            ready_text: ready_text(params),
+            firmware: None,
         }
     }
 
@@ -195,8 +213,15 @@ impl Aatis {
     }
 
     fn report(&mut self, report: &[u8], out: &mut Output) {
-        if let Some(s) = status_of(report) {
+        if let Some((version, s)) = status_of(report) {
             self.status = s;
+            if self.firmware != Some(version) {
+                self.firmware = Some(version);
+                let firmware = firmware_name(version);
+                out.debug(format!("AATiS: Firmware {firmware}"));
+                let text = format!("{}, Firmware {firmware}", self.ready_text);
+                out.status = Some((DeviceStatus::Ready, Detail::Text(text)));
+            }
             return;
         }
         let bad_crc = &mut self.bad_crc;
@@ -222,6 +247,7 @@ impl Protocol for Aatis {
         self.queue.clear();
         self.status = 0;
         self.next_try = None;
+        self.firmware = None;
     }
 
     /// Reports as they came; a status report on its own, the others are KISS.
@@ -300,10 +326,15 @@ fn modems(api: &hidapi::HidApi) -> Vec<(String, std::ffi::CString)> {
     found
 }
 
-/// How long a read without a report waiting pauses before it returns. Reading and writing
-/// share the device: the read only looks (without waiting under the lock), the pause is
-/// outside the lock, so that a frame to send (a write per 8 bytes) is never held up by it.
-/// hidapi keeps the reports that come meanwhile.
+/// How long a read with a handle of its own waits for a report before it returns without one
+/// (so that the reader thread sees its end in time).
+const READ_WAIT_MS: i32 = 50;
+
+/// How long a read without a report waiting pauses before it returns, where reading and
+/// writing share one handle (the system opens the modem only once: macOS): the read only
+/// looks (without waiting under the lock), the pause is outside the lock, so that a frame to
+/// send (a write per 8 bytes) is never held up by it. hidapi keeps the reports that come
+/// meanwhile.
 const READ_PAUSE: Duration = Duration::from_millis(4);
 
 /// Opens the modem `name` of [`list_modems`] (empty: the first one found) in the mode and with
@@ -323,9 +354,16 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
     let mut feature = vec![0u8];
     feature.extend(config_report(params.baudrate, params.tx_delay));
     device.send_feature_report(&feature).map_err(|e| fail(e.to_string()))?;
+    // reading and writing through handles of their own, as the FlexNet driver AS296.DLL
+    // does, so that neither waits for the other; one shared handle where the system opens
+    // the modem only once
     let device = Arc::new(Mutex::new(device));
+    let (reader, own) = match api.open_path(path) {
+        Ok(r) => (Arc::new(Mutex::new(r)), true),
+        Err(_) => (Arc::clone(&device), false),
+    };
     Ok(Link::new(
-        Box::new(Reader(Arc::clone(&device))),
+        Box::new(Reader { device: reader, own }),
         Box::new(Writer { device, pending: Vec::new() }),
     ))
 }
@@ -340,14 +378,21 @@ fn lock(device: &Mutex<hidapi::HidDevice>) -> std::sync::MutexGuard<'_, hidapi::
     device.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-struct Reader(Arc<Mutex<hidapi::HidDevice>>);
+struct Reader {
+    device: Arc<Mutex<hidapi::HidDevice>>,
+    /// The handle is the reader's own (the writer has another one).
+    own: bool,
+}
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let mut report = [0u8; 64];
-        let n = lock(&self.0).read_timeout(&mut report, 0).map_err(gone)?;
+        let wait = if self.own { READ_WAIT_MS } else { 0 };
+        let n = lock(&self.device).read_timeout(&mut report, wait).map_err(gone)?;
         if n == 0 {
-            std::thread::sleep(READ_PAUSE);
+            if !self.own {
+                std::thread::sleep(READ_PAUSE);
+            }
             return Err(ErrorKind::TimedOut.into());
         }
         let n = n.min(buf.len());
@@ -494,6 +539,27 @@ mod tests {
         a.input(&wire, now, &mut out);
         assert!(out.frames.is_empty());
         assert_eq!(out.debug.len(), 1);
+    }
+
+    /// The status report names the firmware: the status text shows it once, as the sticker
+    /// on the CPU does.
+    #[test]
+    fn the_firmware_version_goes_into_the_status() {
+        let now = Instant::now();
+        let p = TncParams { port: "AS296".into(), baudrate: 1200, ..params() };
+        let mut a = Aatis::with_seed(&p, 1);
+        let mut out = Output::default();
+        a.input(&[0xC0, 0x21, 0, 4, status::DCD, 0, 0, 0xC0], now, &mut out);
+        assert_eq!(a.status, status::DCD);
+        let ready = Detail::Text("AS296, 1200, Firmware 1.0c".into());
+        assert_eq!(out.status, Some((DeviceStatus::Ready, ready)));
+        assert_eq!(out.debug.len(), 1);
+        let mut again = Output::default();
+        a.input(&[0xC0, 0x21, 0, 4, 0, 0, 0, 0xC0], now, &mut again);
+        assert_eq!((again.status, again.debug.len(), a.status), (None, 0, 0));
+        assert_eq!(firmware_name(1), "1.0");
+        assert_eq!(firmware_name(8), "1.0g");
+        assert_eq!(firmware_name(200), "200");
     }
 
     #[test]
