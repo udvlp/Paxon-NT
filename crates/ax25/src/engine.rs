@@ -470,7 +470,13 @@ struct Core {
 /// Deviations from TheFirmware:
 /// * An incoming SABM is not answered at once: [`EventKind::Incoming`] asks the host, which
 ///   answers with [`accept`] or [`refuse`].
+///   A DISC before the host has answered gets a DM and ends the link for the host.
 /// * Incoming links start with T1 = 2 x F instead of the last outgoing value.
+/// * A DISC without answer after N2 tries ends the link as asked (DISCONNECTED), without one
+///   more DISC (AX.25 2.2; TheFirmware reports LINK FAILURE).
+/// * A burst acknowledged only after T1 has expired, and not by the final of the poll (which
+///   follows a lost acknowledgement as well), gives no round trip sample, but SRTT grows by a
+///   quarter: T1 follows a round trip longer than 2 x SRTT.
 /// * An FRMR repeated after T1 goes to the station of the link as a response.
 /// * A SABME to an own call is answered with FRMR, so that AX.25 2.2 stations fall back to SABM.
 /// * An I frame with a too long information field gets an FRMR with Y set ($04).
@@ -842,10 +848,19 @@ impl Core {
     }
 
     fn clr_rtt(&self, l: &mut Link) {
-        if l.flags & LF_DIRTY == 0 && l.rtt != 0 && !l.dama {
-            // from when the frame can have been sent, as T1
-            l.rtt = l.rtt.saturating_sub(l.rtt_skip).clamp(RTT_MIN, RTT_MAX);
-            l.srtt = (10 * l.srtt + l.rtt) / 11;
+        if l.rtt != 0 && !l.dama {
+            if l.flags & LF_DIRTY == 0 {
+                // from when the frame can have been sent, as T1
+                l.rtt = l.rtt.saturating_sub(l.rtt_skip).clamp(RTT_MIN, RTT_MAX);
+                l.srtt = (10 * l.srtt + l.rtt) / 11;
+            } else if !(self.in_rx && self.rx.pf && !self.rx.cmd) {
+                // The acknowledgement has come by itself after T1 had expired, not as the final
+                // of the poll (which follows a lost one as well): no sample (which copy was
+                // acknowledged is not known), but T1 was too short. It grows by a quarter, so
+                // that a round trip longer than T1 gives samples again (TheFirmware keeps T1,
+                // and every burst then gets a poll).
+                l.srtt = (l.srtt + l.srtt / 4).min(RTT_MAX);
+            }
             l.it1 = A3 * l.srtt;
         }
         l.rtt = 0;
@@ -1885,10 +1900,17 @@ impl Engine {
         c.active_links = active;
         let (dest, src) = (c.rx.dest.clone(), c.rx.src.clone());
         if let Some(i) = self.links.iter().position(|l| l.my == dest && l.peer == src) {
-            // a pending link is answered by accept or refuse
-            if !self.links[i].pending {
-                c.receive(&mut self.links[i]);
+            let l = &mut self.links[i];
+            if !l.pending {
+                c.receive(l);
+            } else if c.rx.kind == FrameKind::DISC {
+                // the other station gives up before the host has answered the connect: it gets
+                // the DM (no UA has gone out), the host the end of the link
+                l.pending = false;
+                c.send_reply_u(Some(l), CTL_DM);
+                c.event_reason(l, Reason::Normal);
             }
+            // anything else for a pending link waits for accept or refuse
         } else if c.is_own(&dest) {
             // a free link block
             let mut t = Link::new(dest, src, reverse_path(&c.rx.via));
@@ -1960,6 +1982,13 @@ impl Engine {
                             l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
                         }
                         c.stma(l, &STBL23A, &STBL23S);
+                    } else if l.state == State::DisconnectRequest {
+                        // the DISC has gone N2 times without an answer: the link ends as asked,
+                        // without another DISC (AX.25 2.2, awaiting release; TheFirmware and
+                        // Delphi send one more and report a link failure)
+                        l.tries = 0;
+                        c.end_keeping_disc(l, Reason::Normal);
+                        continue;
                     } else {
                         l.tries = 0;
                         // what has been received (and acknowledged) still goes to the host

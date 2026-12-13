@@ -1594,6 +1594,69 @@ fn the_round_trip_over_digipeaters_survives_the_ua() {
 }
 
 #[test]
+fn a_disc_without_answer_ends_the_link_after_n2_tries() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.engine.set_params(Params { n2: 3, ..test_params() });
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.take_outbox();
+    s.b.engine.disconnect(s.b.handle, true);
+    let mut discs = 0;
+    for _ in 0..3000 {
+        s.b.engine.advance(10);
+        s.b.engine.process();
+        discs += sent_by_b(&mut s).iter().filter(|f| f.kind == FrameKind::DISC).count();
+    }
+    s.b.handle_events();
+    assert_eq!(discs, 3, "N2 DISCs");
+    assert_eq!(s.b.reason, Some(Reason::Normal));
+    assert!(s.b.info().is_none());
+}
+
+#[test]
+fn a_disc_before_the_host_answers_the_connect() {
+    let mut e = new_engine(CALL_B, test_params());
+    e.input(&frame_a_to_b(0x3F, true).encode());
+    e.input(&frame_a_to_b(0x53, true).encode());
+    let f = decoded(&mut e);
+    assert!(f.len() == 1 && f[0].kind == FrameKind::DM && f[0].pf, "{f:?}");
+    let ev: Vec<EventKind> = e.take_events().into_iter().map(|ev| ev.kind).collect();
+    assert_eq!(ev, [EventKind::Incoming, EventKind::Disconnected(Reason::Normal)]);
+    // the host answers late: no UA to a station that has gone
+    e.accept(1);
+    assert!(e.take_outbox().is_empty());
+    assert!(e.link_info(1).is_none());
+}
+
+#[test]
+fn t1_follows_a_round_trip_longer_than_t1() {
+    // every burst is acknowledged after 3 s (the final of a poll comes after that), T1 starts
+    // at 1 s: T1 grows until the bursts go without a poll
+    let mut s = connected_b(ax25::AirTime::Off);
+    let mut polls = Vec::new();
+    for n in 0..10u8 {
+        assert!(s.b.engine.send_data(s.b.handle, b"data"));
+        s.b.engine.process();
+        s.b.engine.take_outbox();
+        let mut polled = false;
+        for _ in 0..300 {
+            s.b.engine.advance(10);
+            polled |= sent_by_b(&mut s).iter().any(|f| f.cmd && f.pf);
+        }
+        let nr = (n + 1) & 7;
+        input_ctl(&mut s, (nr << 5) | 0x01, false);
+        if polled {
+            input_ctl(&mut s, (nr << 5) | 0x11, false);
+        }
+        s.b.engine.process();
+        s.b.engine.take_outbox();
+        polls.push(polled);
+    }
+    assert!(polls[0], "the first burst is polled");
+    assert!(polls[6..].iter().all(|p| !p), "{polls:?}");
+    assert!(s.b.info().unwrap().t1 > 3000);
+}
+
+#[test]
 fn own_busy_ending_during_a_poll_does_not_poll_again() {
     let mut s = connected_b(ax25::AirTime::Off);
     input_i_no_room(&mut s, 0, b"a");
