@@ -355,7 +355,8 @@ fn open_locked(file: &Path) -> std::io::Result<fs::File> {
 ///   asked for administrator rights; it waits for this program to end and starts the new one
 ///   (`/RELAUNCH`, see `packaging/windows/paxon.nsi`). Declined rights are an error, and the
 ///   program goes on.
-/// - AppImage: the new file takes the old one's place, and a shell starts it once this
+/// - AppImage: the new file takes the old one's place (under its own name where the old one
+///   had the name of its release, see [`appimage_target`]), and a shell starts it once this
 ///   program has quit.
 /// - macOS: a shell script waits for the program to quit, puts the app from the disk image in
 ///   place of the bundle and starts it.
@@ -374,14 +375,21 @@ fn start(install: &Install, file: &Path) -> Result<(), String> {
     let pid = std::process::id().to_string();
     match install {
         Install::WindowsSetup => run_elevated(file, "/S /RELAUNCH"),
-        Install::AppImage(target) => {
-            replace_file(file, target)?;
+        Install::AppImage(old) => {
+            let target = appimage_target(file, old);
+            if target == *old {
+                replace_file(file, old)?;
+            } else {
+                // A running AppImage keeps its file until it ends. Should the old one stay,
+                // the new one still starts.
+                let _ = fs::remove_file(old);
+            }
             std::process::Command::new("/bin/sh")
                 .arg("-c")
                 .arg(RELAUNCH_SCRIPT)
                 .arg("sh")
                 .arg(&pid)
-                .arg(target)
+                .arg(&target)
                 .spawn()
                 .map(drop)
                 .map_err(|e| e.to_string())
@@ -432,6 +440,20 @@ fn run_elevated(file: &Path, args: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 fn run_elevated(_file: &Path, _args: &str) -> Result<(), String> {
     Err("no Windows installer here".into())
+}
+
+/// Where the new AppImage `file` (downloaded beside the running one) goes: an `old` one under
+/// the name of a release (`Paxon-4.0.4016-x86_64.AppImage`) gives way to the new one under its
+/// own name, so that the name still tells the version; one renamed by the user is replaced
+/// under that name. The menu entry follows the new file at its start (`paxon::desktop`).
+fn appimage_target(file: &Path, old: &Path) -> PathBuf {
+    let suffix = format!("-{}.AppImage", std::env::consts::ARCH);
+    let released = old
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_prefix("Paxon-")?.strip_suffix(suffix.as_str()))
+        .is_some_and(|version| parse_version(version).is_some());
+    if released && file.parent() == old.parent() { file.to_path_buf() } else { old.to_path_buf() }
 }
 
 /// Puts `file` in place of `target`. A running program keeps its old file on Linux.
@@ -579,6 +601,24 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(fs::metadata(&old).unwrap().permissions().mode() & 0o777, 0o755);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_appimage_named_by_its_release_takes_the_new_name() {
+        let arch = std::env::consts::ARCH;
+        let new = PathBuf::from(format!("/home/u/Apps/Paxon-4.0.4017-{arch}.AppImage"));
+        let released = PathBuf::from(format!("/home/u/Apps/Paxon-4.0.4015-{arch}.AppImage"));
+        assert_eq!(appimage_target(&new, &released), new);
+        // renamed by the user, elsewhere or of another kind: replaced under its name
+        for old in [
+            "/home/u/Apps/Paxon.AppImage".to_owned(),
+            "/home/u/Apps/Paxon-latest.AppImage".to_owned(),
+            format!("/home/u/Apps/Paxon-4.0-{arch}.AppImage"),
+            "/home/u/Apps/Paxon-4.0.4015-other.AppImage".to_owned(),
+            format!("/home/u/Other/Paxon-4.0.4015-{arch}.AppImage"),
+        ] {
+            assert_eq!(appimage_target(&new, Path::new(&old)), PathBuf::from(&old), "{old}");
+        }
     }
 
     /// Runs the script against a disk image made for the test, with an app bundle as stand-in.

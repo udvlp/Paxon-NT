@@ -120,8 +120,10 @@ choose: the check for new versions.
   installer, as the macOS app or as an AppImage, Paxon NT downloads the release's package and
   `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches,
   quits and starts the new version (on Windows after Windows has asked for administrator
-  rights). Other packages (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap) are updated as they
-  were installed; there Paxon NT opens the release page.
+  rights). An AppImage named as the release names it (`Paxon-4.0.4016-x86_64.AppImage`) is
+  replaced by the new one under its new name; one you renamed keeps your name. Other packages
+  (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap) are updated as they were installed; there
+  Paxon NT opens the release page.
 
 ---
 
