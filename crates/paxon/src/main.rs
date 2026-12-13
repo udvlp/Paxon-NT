@@ -127,6 +127,9 @@ fn run_program(
         let intro = dlg.find(error_dlg::INTRO).map(|l| l.caption().to_string()).unwrap_or_default();
         crash::install(caption, intro);
     }
+    // an AppImage writes its menu entry and icon, so that the desktop shows its icon
+    #[cfg(target_os = "linux")]
+    paxon::desktop::integrate();
     // the windows' own icon on Linux and the BSDs (Windows: the executable's icon resource)
     #[cfg(all(unix, not(target_os = "macos")))]
     widgets::window::set_icon(include_bytes!(concat!(

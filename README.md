@@ -151,6 +151,11 @@ example to move them from Windows to another system); the old file is kept as `p
 
 Paxon NT installs next to the Delphi version: both can be installed at the same time.
 
+Started as an AppImage, Paxon NT adds its menu entry and icon for the user
+(`~/.local/share/applications/paxon.desktop`, `~/.local/share/icons/hicolor`), so that desktops
+such as GNOME show its icon; the entry follows the AppImage when it is moved. It writes nothing
+where a package has installed Paxon or where a `paxon.desktop` of the user's own is there.
+
 ---
 
 ## Layout

@@ -160,6 +160,12 @@ als `paxon.toml.bak` erhalten.
 
 Paxon NT wird neben der Delphi-Version installiert: Beide können gleichzeitig installiert sein.
 
+Als AppImage gestartet, legt Paxon NT für den Benutzer seinen Menüeintrag und sein Symbol an
+(`~/.local/share/applications/paxon.desktop`, `~/.local/share/icons/hicolor`), damit Desktops
+wie GNOME sein Symbol zeigen; wird das AppImage verschoben, zieht der Eintrag mit. Es schreibt
+nichts, wo ein Paket Paxon installiert hat oder schon eine eigene `paxon.desktop` des Benutzers
+liegt.
+
 ---
 
 ## Aufbau

@@ -4,6 +4,8 @@
 
 pub mod compare;
 pub mod controls;
+#[cfg(target_os = "linux")]
+pub mod desktop;
 pub mod device_page;
 pub mod dialogs;
 pub mod ext;
