@@ -40,8 +40,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Verbindung benutzt
 * Umlaute in Latin-1 (Windows-1252) und UTF-8: empfangener Text wird Zeichen für Zeichen
   gelesen, als UTF-8, wo die Bytes ein UTF-8-Zeichen bilden, sonst als Windows-1252. Wer UTF-8
-  schreibt, bekommt UTF-8 zurück; alle anderen wie bisher Windows-1252. Verbindung › Zeichensatz legt es für eine
-  Verbindung fest: Automatisch, Latin-1 oder UTF-8
+  schreibt, bekommt UTF-8 zurück; alle anderen wie bisher Windows-1252. Verbindung › Zeichensatz
+  legt fest, was eine Verbindung sendet: Automatisch, Latin-1 oder UTF-8; empfangener Text wird
+  in jedem Fall erkannt
 
 **Dateiübertragung**
 
@@ -127,7 +128,7 @@ die du entscheidest: der Suche nach neuen Versionen.
   Releases und `SHA256SUMS.txt` aus diesem GitHub-Release, installiert das Paket nur, wenn seine
   Prüfsumme stimmt, beendet sich und startet die neue Version (unter Windows, nachdem Windows
   nach Administratorrechten gefragt hat). Ein AppImage mit dem Namen aus dem Release
-  (`Paxon-4.0.4016-x86_64.AppImage`) wird durch das neue unter dessen Namen ersetzt; ein von dir
+  (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter dessen Namen ersetzt; ein von dir
   umbenanntes behält deinen Namen. Andere Pakete (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap)
   werden aktualisiert, wie sie installiert wurden; dort öffnet Paxon NT die Seite des Releases.
 

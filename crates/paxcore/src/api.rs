@@ -490,16 +490,17 @@ impl OutputKind {
     }
 }
 
-/// The character set of the text of a connection (menu Connection › Character set).
+/// The character set a connection sends text in (menu Connection › Character set). Received
+/// text is always read character by character, as UTF-8 where the bytes form a UTF-8
+/// character, else as code page 1252.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Charset {
-    /// Received text character by character as UTF-8 or code page 1252; sent text in UTF-8
-    /// once the other station has written UTF-8, else in 1252.
+    /// UTF-8 once the other station has written UTF-8, else code page 1252.
     #[default]
     Auto,
-    /// Code page 1252 both ways (the Latin-1 of Windows).
+    /// Code page 1252 (the Latin-1 of Windows).
     Latin1,
-    /// UTF-8 both ways; received bytes that are no UTF-8 still as 1252.
+    /// UTF-8.
     Utf8,
 }
 

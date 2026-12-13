@@ -39,8 +39,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Several own callsigns with SSIDs; a connect takes an SSID no other connection uses first
 * Umlauts in Latin-1 (Windows-1252) and UTF-8: received text is read character by character,
   UTF-8 where the bytes form a UTF-8 character, else Windows-1252. A station that writes UTF-8
-  gets UTF-8 back; others get Windows-1252 as before. Connection › Character set fixes it for a connection: Automatic,
-  Latin-1 or UTF-8
+  gets UTF-8 back; others get Windows-1252 as before. Connection › Character set fixes what a
+  connection sends: Automatic, Latin-1 or UTF-8; received text is recognised in any case
 
 **File transfer**
 
@@ -120,7 +120,7 @@ choose: the check for new versions.
   installer, as the macOS app or as an AppImage, Paxon NT downloads the release's package and
   `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches,
   quits and starts the new version (on Windows after Windows has asked for administrator
-  rights). An AppImage named as the release names it (`Paxon-4.0.4016-x86_64.AppImage`) is
+  rights). An AppImage named as the release names it (`Paxon-<version>-x86_64.AppImage`) is
   replaced by the new one under its new name; one you renamed keeps your name. Other packages
   (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap) are updated as they were installed; there
   Paxon NT opens the release page.

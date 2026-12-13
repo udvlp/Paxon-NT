@@ -558,7 +558,6 @@ impl Connection {
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
         out.flush_received();
-        out.chan.latin1 = false;
         let mut s = self.call.clone();
         if !self.digis.is_empty() {
             s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
@@ -1000,7 +999,6 @@ impl Connection {
 
     /// Received data in text mode.
     fn receive_text(&mut self, data: &[u8], cx: &mut Ctx) {
-        cx.out.chan.latin1 = self.charset == crate::api::Charset::Latin1;
         // pieces up to and including a CR
         let mut pos = 0;
         while pos < data.len() {
@@ -1525,11 +1523,12 @@ mod tests {
         assert!(t.shown().ends_with("Grüße\nMärz\n"), "{}", t.shown());
         assert!(t.c.utf8);
         assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
-        // set in the menu: Latin-1 reads and writes 1252 only
+        // set in the menu: Latin-1 writes 1252, received text is still recognised
         t.c.charset = crate::api::Charset::Latin1;
         assert_eq!(send(&mut t, "schön\n"), b"sch\xF6n\r");
-        t.rx("März\r".as_bytes());
-        assert!(t.shown().ends_with("MÃ¤rz\n"), "{}", t.shown());
+        t.rx(b"M\xC3");
+        t.rx(b"\xA4rz und Gr\xFC\xDFe\r");
+        assert!(t.shown().ends_with("März und Grüße\n"), "{}", t.shown());
         // UTF-8 writes UTF-8 before the other station has
         let mut t = T::new(true);
         t.c.charset = crate::api::Charset::Utf8;
