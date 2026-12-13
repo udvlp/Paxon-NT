@@ -39,6 +39,48 @@ mod tests;
 pub use event_loop::{run, run_app, run_app_with_waker};
 pub use forms::{Context, Harness};
 
+/// The program's icon as a PNG, set once before the windows open ([`set_icon`]).
+static ICON_PNG: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+
+/// The icon of the program's windows on Linux and the BSDs, as a PNG: X11 gets it as
+/// `_NET_WM_ICON`, Wayland through `xdg_toplevel_icon` where the compositor has it. Without
+/// it the task bar takes the icon of the desktop file the window names, which an AppImage
+/// does not install. Windows takes icon resource 1 of the executable, macOS the app's icon;
+/// dialogs get none. Only the first call counts.
+pub fn set_icon(png: &'static [u8]) {
+    let _ = ICON_PNG.set(png);
+}
+
+/// The RGBA pixels, width and height of an 8-bit RGB or RGBA PNG; None for another one.
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+fn rgba_of_png(data: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(data)).read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    let buf = &buf[..info.buffer_size()];
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buf.to_vec(),
+        png::ColorType::Rgb => buf.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+        _ => return None,
+    };
+    Some((rgba, info.width, info.height))
+}
+
+/// [`set_icon`]'s icon for winit, decoded once; None without one or if it is no usable PNG.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn window_icon() -> Option<winit::icon::Icon> {
+    static ICON: std::sync::OnceLock<Option<winit::icon::RgbaIcon>> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| {
+        let (rgba, w, h) = rgba_of_png(ICON_PNG.get()?)?;
+        winit::icon::RgbaIcon::new(rgba, w, h).ok()
+    })
+    .clone()
+    .map(Into::into)
+}
+
 type Surface = softbuffer::Surface<Rc<dyn Window>, Rc<dyn Window>>;
 
 /// Why the windows of a program could not be shown.

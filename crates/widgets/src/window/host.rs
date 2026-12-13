@@ -264,6 +264,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         {
             use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland};
             use winit::platform::x11::{WindowAttributesX11, WindowType};
+            // the program's own icon as well, which also holds where no desktop file is
+            // installed (AppImage)
+            if fw.border != Border::Dialog
+                && let Some(icon) = super::window_icon()
+            {
+                attrs = attrs.with_window_icon(Some(icon));
+            }
             let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "paxon".into());
             attrs = if el.is_wayland() {
                 attrs.with_platform_attributes(Box::new(

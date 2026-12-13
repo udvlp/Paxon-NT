@@ -446,3 +446,21 @@ fn keys_and_text() {
     assert_eq!(Scale::from_factor(1.5).dpi(), 144);
     assert_eq!(Scale::from_factor(0.5), Scale::ONE);
 }
+
+/// The program's icon is read as RGBA: the PNG of the program as it is, an RGB one opaque,
+/// anything else not at all.
+#[test]
+fn the_icon_png_becomes_rgba() {
+    let icon =
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/icons/paxon-128.png"));
+    let (rgba, w, h) = rgba_of_png(icon).unwrap();
+    assert_eq!((w, h, rgba.len()), (128, 128, 128 * 128 * 4));
+    assert_eq!(rgba[3], 0, "the corner is transparent");
+    let mut rgb = Vec::new();
+    let mut enc = png::Encoder::new(&mut rgb, 2, 1);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(&[1, 2, 3, 4, 5, 6]).unwrap();
+    assert_eq!(rgba_of_png(&rgb), Some((vec![1, 2, 3, 255, 4, 5, 6, 255], 2, 1)));
+    assert_eq!(rgba_of_png(b"no png"), None);
+}

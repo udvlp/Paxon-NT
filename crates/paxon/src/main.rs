@@ -127,6 +127,12 @@ fn run_program(
         let intro = dlg.find(error_dlg::INTRO).map(|l| l.caption().to_string()).unwrap_or_default();
         crash::install(caption, intro);
     }
+    // the windows' own icon on Linux and the BSDs (Windows: the executable's icon resource)
+    #[cfg(all(unix, not(target_os = "macos")))]
+    widgets::window::set_icon(include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../resources/icons/paxon-128.png"
+    )));
     // the forms show images from here on
     app::image_list_init(fonts);
     let mut form = forms.load(main_win::FORM, fonts)?;
