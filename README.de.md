@@ -36,7 +36,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank)
-* Mehrere eigene Rufzeichen mit SSIDs
+* Mehrere eigene Rufzeichen mit SSIDs; ein Connect nimmt zuerst eine SSID, die keine andere
+  Verbindung benutzt
+* Umlaute in Latin-1 (Windows-1252), UTF-8 und DOS-Codepages: empfangener Text wird Zeichen
+  für Zeichen gelesen, als UTF-8, wo die Bytes ein UTF-8-Zeichen bilden, sonst als
+  Windows-1252 (mit eingeschalteten DOS-Umlauten diese). Wer UTF-8 schreibt, bekommt UTF-8
+  zurück; alle anderen wie bisher Windows-1252
 
 **Dateiübertragung**
 

@@ -21,6 +21,9 @@ pub(crate) struct Channel {
     /// Kept for a connect being entered while the connect dialog is open: incoming
     /// connects and connects without a channel do not take it.
     pub reserved: bool,
+    /// The start of a UTF-8 character at the end of the received data: its rest comes with the
+    /// next packet.
+    pub rx_carry: Vec<u8>,
 }
 
 impl Channel {
@@ -32,6 +35,7 @@ impl Channel {
             at_line_start: true,
             used: false,
             reserved: false,
+            rx_carry: Vec::new(),
         }
     }
 }
@@ -58,10 +62,21 @@ impl Out<'_> {
         self.write(kind, &t);
     }
 
-    /// Received bytes.
+    /// Received bytes; the start of a UTF-8 character at their end waits for its rest.
     pub fn received(&mut self, bytes: &[u8]) {
+        let mut b = std::mem::take(&mut self.chan.rx_carry);
+        b.extend_from_slice(bytes);
+        let keep = text::utf8_tail(&b);
+        self.chan.rx_carry = b.split_off(b.len() - keep);
         let dos = self.chan.show_dos;
-        self.write_bytes(OutputKind::Received, bytes, dos);
+        self.write_bytes(OutputKind::Received, &b, dos);
+    }
+
+    /// The received bytes still waiting for the rest of a character, as they are.
+    pub fn flush_received(&mut self) {
+        let b = std::mem::take(&mut self.chan.rx_carry);
+        let dos = self.chan.show_dos;
+        self.write_bytes(OutputKind::Received, &b, dos);
     }
 
     /// A status line: starts in column 0, with an image in the gutter of its

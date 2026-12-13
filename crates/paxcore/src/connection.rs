@@ -341,6 +341,9 @@ pub(crate) struct Connection {
     diebox_login_lines: i32,
     password_lines: i32,
     connect_lines: i32,
+    /// The other station has written UTF-8: text to it goes in UTF-8 (until the path goes on
+    /// to another station).
+    pub(crate) utf8: bool,
     own_responses: Vec<Vec<u8>>,
     shown: Option<ChannelInfo>,
 }
@@ -395,6 +398,7 @@ impl Connection {
             diebox_login_lines: 0,
             password_lines: MAX_PASSWORD_LINES_LOGIN,
             connect_lines: 0,
+            utf8: false,
             own_responses: Vec::new(),
             shown: None,
         }
@@ -549,6 +553,7 @@ impl Connection {
         }
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
+        out.flush_received();
         let mut s = self.call.clone();
         if !self.digis.is_empty() {
             s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
@@ -627,12 +632,18 @@ impl Connection {
         if s.is_empty() {
             return;
         }
-        let b = text::encode(s, dos);
+        let b = self.encode(s, dos);
         let wrap = matches!(
             self.station_type,
             StationType::Unknown | StationType::Terminal | StationType::Box
         );
         self.send_text_data(&b, true, true, wrap, cx);
+    }
+
+    /// Text for the other station: in UTF-8 once it has written UTF-8 (unless DOS umlauts are
+    /// sent), else in code page 1252 or with `dos` the OEM code page.
+    pub fn encode(&self, s: &str, dos: bool) -> Vec<u8> {
+        if self.utf8 && !dos { text::encode_utf8(s) } else { text::encode(s, dos) }
     }
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
@@ -650,7 +661,10 @@ impl Connection {
             d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
         }
         let dos = cx.out.chan.send_dos || cx.out.chan.show_dos;
-        for c in d.chunks(ax25::MAX_INFO) {
+        if echo && self.local_echo {
+            cx.out.flush_received();
+        }
+        for c in text::chunks(&d, ax25::MAX_INFO) {
             self.send_queue.push_back(c.to_vec());
             if echo && self.local_echo {
                 cx.out.write_bytes(OutputKind::Sent, c, dos);
@@ -1063,6 +1077,10 @@ impl Connection {
         }
 
         self.text_line.extend_from_slice(&t);
+        // a station that writes UTF-8 gets UTF-8
+        if !self.utf8 && text::has_utf8(&self.text_line) {
+            self.utf8 = true;
+        }
         let mut n = self.text_line.len();
         if n > MAX_TEXT_LINE_LENGTH && self.text_line[n - 1] != b'\r' {
             self.text_line.drain(..n - MAX_TEXT_LINE_LENGTH);
@@ -1278,6 +1296,8 @@ impl Connection {
         self.digis.push_str(&self.call);
         self.call = call.trim().to_ascii_uppercase();
         self.station_type = StationType::Unknown;
+        // the next station writes as it does
+        self.utf8 = false;
         true
     }
 
@@ -1303,6 +1323,7 @@ impl Connection {
         self.history.truncate(n);
         self.digis = u;
         self.station_type = StationType::Digi;
+        self.utf8 = false;
         true
     }
 }
@@ -1467,6 +1488,35 @@ mod tests {
             })
             .collect();
         assert_eq!(paths, [false, true]);
+    }
+
+    #[test]
+    fn utf8_is_read_and_answered() {
+        let mut t = T::new(true);
+        t.rx(b"Hallo\r");
+        assert!(!t.c.utf8);
+        // Latin-1 umlauts change nothing
+        t.rx(b"Gr\xFC\xDFe\r");
+        assert!(!t.c.utf8);
+        let send = |t: &mut T, s: &str, dos: bool| {
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &NoExtensions,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.send_text(s, dos, &mut cx);
+            t.sent()
+        };
+        assert_eq!(send(&mut t, "schön\n", false), b"sch\xF6n\r");
+        // an ä cut between two packets
+        t.rx(b"M\xC3");
+        t.rx(b"\xA4rz\r");
+        assert!(t.shown().ends_with("Grüße\nMärz\n"), "{}", t.shown());
+        assert!(t.c.utf8);
+        assert_eq!(send(&mut t, "schön\n", false), "schön\r".as_bytes());
+        // DOS umlauts stay DOS umlauts
+        assert_eq!(send(&mut t, "schön\n", true), b"sch\x94n\r");
     }
 
     #[test]

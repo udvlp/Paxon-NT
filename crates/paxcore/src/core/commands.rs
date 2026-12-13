@@ -5,7 +5,6 @@ use devices::hostmode::LinkCommand;
 use super::{Core, Layer, PortEntry};
 use crate::api::{Command, ConnStatus, Event};
 use crate::port::DeviceStatus;
-use crate::text;
 
 impl Core {
     /// A command needs a frame port that is still opened.
@@ -107,7 +106,7 @@ impl Core {
                 if let Some(ci) = self.channel_conn(channel) {
                     let dos = self.channels[channel].send_dos;
                     self.with_conn(ci, |c, cx| {
-                        c.send_text_data(&text::encode(&text, dos), true, false, false, cx)
+                        c.send_text_data(&c.encode(&text, dos), true, false, false, cx)
                     });
                 }
             }

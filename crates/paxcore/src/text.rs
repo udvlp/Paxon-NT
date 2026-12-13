@@ -1,5 +1,7 @@
 //! Text on the air: Paxon sends and receives bytes in the Windows ANSI code page (1252); German
-//! DOS stations send umlauts in the OEM code page (850, 437). Line ends on the air are CR. Here: conversion
+//! DOS stations send umlauts in the OEM code page (850, 437), newer ones UTF-8. Received text is
+//! read character by character (UTF-8 where the bytes form a sequence, else 1252); a station
+//! that writes UTF-8 gets UTF-8 back. Line ends on the air are CR. Here: conversion
 //! between those bytes and Rust strings, control characters in input lines, line wrapping and
 //! the prompt of the program.
 
@@ -102,24 +104,97 @@ pub fn decode_byte(b: u8, dos: bool) -> char {
     }
 }
 
-/// Bytes as code page 1252 (with `dos`: DOS umlauts shown as ANSI); all bytes kept, line ends
-/// untouched.
+/// The length of the UTF-8 sequence whose lead byte is `b` (2..4); None for ASCII, a
+/// continuation byte or a byte no sequence starts with.
+fn utf8_len(b: u8) -> Option<usize> {
+    match b {
+        0xC2..=0xDF => Some(2),
+        0xE0..=0xEF => Some(3),
+        0xF0..=0xF4 => Some(4),
+        _ => None,
+    }
+}
+
+/// The character of a whole, valid UTF-8 sequence of two or more bytes at the start of
+/// `bytes`, and its length.
+fn utf8_char(bytes: &[u8]) -> Option<(char, usize)> {
+    let n = utf8_len(*bytes.first()?)?;
+    let s = std::str::from_utf8(bytes.get(..n)?).ok()?;
+    Some((s.chars().next()?, n))
+}
+
+/// Whether `bytes` hold a character in UTF-8 (a valid sequence of two or more bytes).
+pub fn has_utf8(bytes: &[u8]) -> bool {
+    (0..bytes.len()).any(|i| bytes[i] >= 0xC2 && utf8_char(&bytes[i..]).is_some())
+}
+
+/// How many bytes at the end of `bytes` begin a UTF-8 sequence that is not complete yet: the
+/// rest of the character may come with the next packet.
+pub fn utf8_tail(bytes: &[u8]) -> usize {
+    let from = bytes.len().saturating_sub(3);
+    for i in (from..bytes.len()).rev() {
+        if let Some(n) = utf8_len(bytes[i]) {
+            let tail = &bytes[i..];
+            let open =
+                tail.len() < n && std::str::from_utf8(tail).is_err_and(|e| e.error_len().is_none());
+            return if open { tail.len() } else { 0 };
+        }
+        if !(0x80..=0xBF).contains(&bytes[i]) {
+            return 0;
+        }
+    }
+    0
+}
+
+/// Bytes from the air as text, character by character: a valid UTF-8 sequence as UTF-8, any
+/// other byte as code page 1252 (with `dos`: the DOS umlauts as ANSI). Latin-1 text never
+/// holds such a sequence in practice (it would be "Ã¤" and the like), DOS umlauts begin none.
+/// All bytes kept, line ends untouched.
 pub fn decode(bytes: &[u8], dos: bool) -> String {
-    bytes.iter().map(|&b| decode_byte(b, dos)).collect()
+    decode_with(bytes, dos, |c, s| s.push(c))
+}
+
+fn decode_with(bytes: &[u8], dos: bool, mut push: impl FnMut(char, &mut String)) -> String {
+    let mut s = String::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b >= 0xC2
+            && let Some((c, n)) = utf8_char(&bytes[i..])
+        {
+            push(c, &mut s);
+            i += n;
+        } else {
+            push(decode_byte(b, dos), &mut s);
+            i += 1;
+        }
+    }
+    s
 }
 
 /// Text from the air for the console: CR is the line break ("\n"), LF is dropped, the rest as
 /// [`decode`].
 pub fn decode_for_console(bytes: &[u8], dos: bool) -> String {
-    let mut s = String::with_capacity(bytes.len());
-    for &b in bytes {
-        match b {
-            b'\r' => s.push('\n'),
-            b'\n' => {}
-            _ => s.push(decode_byte(b, dos)),
+    decode_with(bytes, dos, |c, s| match c {
+        '\r' => s.push('\n'),
+        '\n' => {}
+        _ => s.push(c),
+    })
+}
+
+/// `data` in pieces of at most `max` bytes that do not cut a UTF-8 sequence.
+pub fn chunks(data: &[u8], max: usize) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut rest = data;
+    while !rest.is_empty() {
+        let mut n = rest.len().min(max.max(4));
+        if n < rest.len() {
+            n -= utf8_tail(&rest[..n]);
         }
+        out.push(&rest[..n]);
+        rest = &rest[n..];
     }
-    s
+    out
 }
 
 /// A character in code page 1252; None if it has none.
@@ -136,6 +211,26 @@ pub fn encode_char_1252(c: char) -> Option<u8> {
 /// ([`OemCodePage::system`]); '?' where there is none.
 pub fn encode(text: &str, dos: bool) -> Vec<u8> {
     encode_in(text, dos.then(OemCodePage::system))
+}
+
+/// Text for the air in UTF-8 (to a station that writes UTF-8): line ends as [`encode`].
+pub fn encode_utf8(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut cr = false;
+    for c in text.chars() {
+        match c {
+            '\r' => {
+                out.push(b'\r');
+                cr = true;
+                continue;
+            }
+            '\n' if cr => {}
+            '\n' => out.push(b'\r'),
+            _ => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+        cr = false;
+    }
+    out
 }
 
 /// As [`encode`], to code page 1252 (`None`) or the OEM code page `oem`.
@@ -333,6 +428,41 @@ mod tests {
         let t = decode(&all, false);
         assert_eq!(t.chars().map(|c| encode_char_1252(c).unwrap()).collect::<Vec<u8>>(), all);
         assert_eq!(decode_for_console(b"a\r\nb\n", false), "a\nb");
+    }
+
+    #[test]
+    fn utf8_and_latin1_side_by_side() {
+        // Latin-1, UTF-8 and both in one line
+        assert_eq!(decode(b"Gr\xFC\xDFe", false), "Grüße");
+        assert_eq!(decode("Grüße € ☺".as_bytes(), false), "Grüße € ☺");
+        assert_eq!(decode(b"\xC4rger \xC3\xA4rger", false), "Ärger ärger");
+        // a lone lead byte, a cut sequence, an overlong one: code page 1252
+        assert_eq!(decode(b"\xC3 \xE2\x82 \xC0\xA4", false), "Ã â\u{201A} À¤");
+        // DOS umlauts begin no sequence
+        assert_eq!(decode(&[0x84, 0x94, 0x81, 0xE1, b'e'], true), "äöüße");
+        assert_eq!(decode_for_console("ä\r\nö".as_bytes(), false), "ä\nö");
+        assert!(has_utf8("ä".as_bytes()));
+        assert!(!has_utf8(b"\xE4 abc \xC3"));
+        assert_eq!(encode_utf8("ä\r\nö\nü"), "ä\rö\rü".as_bytes());
+    }
+
+    #[test]
+    fn a_character_cut_by_the_packet_waits() {
+        assert_eq!(utf8_tail(b"ab\xC3"), 1);
+        assert_eq!(utf8_tail(b"ab\xE2\x82"), 2);
+        assert_eq!(utf8_tail(b"ab\xF0\x9F\x98"), 3);
+        assert_eq!(utf8_tail("abä".as_bytes()), 0);
+        // a Latin-1 ä at the end may be the start of a character too: it waits as well
+        assert_eq!(utf8_tail(b"ab\xE4"), 1);
+        assert_eq!(utf8_tail(b"ab\xE4x"), 0);
+        assert_eq!(utf8_tail(b"ab\xC3x"), 0);
+        assert_eq!(utf8_tail(b"\xA4\xA4"), 0);
+        // pieces never cut a character
+        let s = "ääääää".as_bytes();
+        let pieces = chunks(s, 5);
+        assert_eq!(pieces, [&s[..4], &s[4..8], &s[8..]]);
+        assert_eq!(chunks(b"abcdef", 4), [&b"abcd"[..], b"ef"]);
+        assert!(chunks(b"", 4).is_empty());
     }
 
     #[test]
