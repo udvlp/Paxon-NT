@@ -96,7 +96,17 @@ fn message_box_on(
     label.set_caption(message);
     let font = label.font.clone();
     let (lw, lh) = (label.rect.w, label.rect.h);
-    let line_h = fonts.face(&font.name, font.height, font.bold).height();
+    // a line as high as at the highest of the system's scales (100 % to 500 % in quarters): the
+    // label draws its lines as high as the scaled font is in logical pixels, rounded up (14
+    // instead of 13 for Tahoma 8 at 175 %), and the box does not know where it will be shown
+    let line_h = (96..=480)
+        .step_by(24)
+        .map(|dpi| {
+            let s = widgets::Scale::from_dpi(dpi);
+            fonts.at(s).face(&font.name, font.height, font.bold).scaled_height(s)
+        })
+        .max()
+        .unwrap_or(13);
     let text_h = |w: i32| wrap(message, w, fonts, &font).len() as i32 * line_h;
     let (mut cw, mut ch) = (form.rect.w, form.rect.h);
     let mut label_w = lw;
@@ -348,6 +358,14 @@ mod tests {
             assert!(widgets::theme::caption_width(l, &face) <= label.rect.w, "{l}");
         }
         assert!(lines.len() as i32 * face.height() <= label.rect.h);
+        // also as drawn at the fractional scales, whose lines are higher (no line cut off at
+        // 175 %)
+        for dpi in [120, 144, 168, 192, 216] {
+            let s = widgets::Scale::from_dpi(dpi);
+            let font = &label.font;
+            let lh = fonts.at(s).face(&font.name, font.height, font.bold).scaled_height(s);
+            assert!(lines.len() as i32 * lh <= label.rect.h, "{dpi} dpi");
+        }
     }
 
     #[test]
