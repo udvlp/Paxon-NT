@@ -99,7 +99,8 @@ impl GeneralPage {
     pub(super) fn dialog(&self, row: Option<usize>, mut dialog: Control) -> Control {
         let call = match row {
             Some(i) => self.my_calls[i].clone(),
-            None => MyCall { call: String::new(), ssids: vec![0] },
+            // a new call with all SSIDs: each connection can get one of its own
+            None => MyCall { call: String::new(), ssids: (0..16).collect() },
         };
         dialogs::callsign_fill(&mut dialog, &call);
         dialog

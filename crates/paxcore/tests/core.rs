@@ -1354,6 +1354,34 @@ fn ssid_choice_until_no_ssid() {
     assert_eq!(a.connect("DG1FAZ-16", "DB0TST"), Err(ConnectError::Unknown));
 }
 
+#[test]
+fn an_ssid_no_connection_uses_comes_first() {
+    let net = TestNet::new();
+    let (pa, _pb, switch) = LoopbackPort::pair("A", "B");
+    switch.set_down(true);
+    let mut a = station(&net, settings("DG1FAZ", &[1, 2, 3]), pa);
+    // other stations: each connection its own SSID, then the first again
+    for (ch, to) in [(1, "DB0TST"), (2, "DB0BLO"), (3, "DB0AVH-7"), (4, "DB0ABC")] {
+        assert_eq!(a.connect("DG1FAZ", to), Ok(ch));
+    }
+    // the same station: an SSID not connected to it
+    assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(5));
+    // given with SSID: this one, also where another connection uses it
+    assert_eq!(a.connect("DG1FAZ-2", "DB0XYZ"), Ok(6));
+    let mut calls: Vec<(usize, String)> = Vec::new();
+    for e in &a.log {
+        if let Event::Channel(i) = e
+            && i.status == ConnStatus::Connecting
+            && !calls.iter().any(|(c, _)| *c == i.channel)
+        {
+            calls.push((i.channel, i.my_call.clone()));
+        }
+    }
+    let want = ["DG1FAZ-1", "DG1FAZ-2", "DG1FAZ-3", "DG1FAZ-1", "DG1FAZ-2", "DG1FAZ-2"];
+    let got: Vec<&str> = calls.iter().map(|(_, m)| m.as_str()).collect();
+    assert_eq!(got, want);
+}
+
 /// Receive flow control as in Paxon: while the UI does not take the received data (32 blocks
 /// waiting), the link reports busy (RNR) and takes no more; once taken, it goes on (RR).
 #[test]

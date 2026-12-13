@@ -126,7 +126,7 @@ impl Core {
         let path = if digis.is_empty() { call.clone() } else { format!("{call} {digis}") };
         // own calls already connected to the station are left out; layer 2 skips further ones
         // it finds connected
-        let candidates: Vec<String> = self
+        let mut candidates: Vec<String> = self
             .ssid_candidates(my_call)
             .into_iter()
             .filter(|me| {
@@ -135,6 +135,11 @@ impl Core {
                 })
             })
             .collect();
+        // Own calls no other connection uses come first (Paxon 3.11 takes the first): links
+        // over other ports or to other stations may reach the same station further on, through
+        // nodes ("c" from node to node), and there a second link of the same call would reset
+        // the first. With none free, the others as before.
+        candidates.sort_by_key(|me| self.conns.iter().any(|c| c.my_call == *me));
         let Some(first) = candidates.first().cloned() else {
             return Err((ch, ConnectError::NoSsid));
         };
