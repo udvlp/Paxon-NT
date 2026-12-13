@@ -1311,6 +1311,24 @@ fn dama_master_poll_repeats_what_it_has_not_got() {
 }
 
 #[test]
+fn dama_master_poll_with_an_i_frame_repeats_what_it_has_not_got() {
+    let mut s = dama_slave();
+    for d in [b"one", b"two", b"thr"] {
+        s.b.engine.send_data(s.b.handle, d);
+    }
+    dama_to_b(&mut s, 0x11, true, b"");
+    assert_eq!(out_of_b(&mut s).len(), 4);
+    // the master got only "one" and polls with an I frame of its own: N(S) 0, N(R) 1, P
+    dama_to_b(&mut s, 0x30, true, b"x");
+    assert_eq!(s.b.received, b"x");
+    let out = out_of_b(&mut s);
+    assert!(out[0].kind == FrameKind::RR && !out[0].cmd && out[0].pf && out[0].nr == 1);
+    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns).collect();
+    assert_eq!(ns, [1, 2], "{out:?}");
+    assert_eq!(s.b.info().unwrap().unack, 2);
+}
+
+#[test]
 fn dama_ends_when_the_master_is_silent() {
     let mut s = dama_slave();
     s.b.engine.send_data(s.b.handle, b"one");

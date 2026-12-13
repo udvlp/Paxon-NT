@@ -477,10 +477,10 @@ struct Core {
 ///   without poll and whatever else waits (other links, UI, digipeated frames); the port stays
 ///   held 2 s after the last slave link. A slave link never polls (DISC, and SABM while the
 ///   port is held, go without poll), acknowledges only in the answer to the poll (no T2), has
-///   no T3, and takes the master's poll as the final of a poll of its own: what the poll does
-///   not acknowledge is sent again (all of it, where FlexNet sends one frame per poll). After
-///   3 minutes without a frame of the master the link works without DAMA again, T1 expiring
-///   at once. [`dama`](Engine::dama) tells the host while the port is held: the devices then
+///   no T3, and takes the master's poll (an S or I frame) as the final of a poll of its own:
+///   what the poll does not acknowledge is sent again (all of it, where FlexNet sends one frame
+///   per poll). After 3 minutes without a frame of the master the link works without DAMA
+///   again, T1 expiring at once. [`dama`](Engine::dama) tells the host while the port is held: the devices then
 ///   send as soon as the channel is free (KISS: persistence 255 and slot time 0, as early
 ///   versions of TheFirmware's DAMA did); FlexNet even ignores the DCD.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
@@ -1038,8 +1038,9 @@ impl Core {
                 return false;
             }
         }
-        // a DAMA master's poll stands for the final of the slave's own poll (FlexNet)
-        let master_poll = l.dama && self.rx.cmd && is_s(self.rx.kind);
+        // a DAMA master's poll stands for the final of the slave's own poll (FlexNet), an I
+        // frame with poll as well as an S frame
+        let master_poll = l.dama && self.rx.cmd;
         if self.rx.pf && (!self.rx.cmd || master_poll) {
             self.clr_t1(l);
             l.rtt = 0;
@@ -1164,6 +1165,10 @@ impl Core {
             FrameKind::I => {
                 if !self.srxd_nr(l) {
                     return;
+                }
+                // the master's poll ends waiting for the final, as with an S frame
+                if self.rx.pf && l.dama && l.is_wait_ack() {
+                    self.stma(l, &NO_ACTS, &STBL10S);
                 }
                 if st >= State::InfoTransfer {
                     self.measure_air(l);
