@@ -737,7 +737,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::STATUS_BAR,
             Kind::StatusBar(vec![
                 Pane { size: 102, ..Default::default() },
-                Pane { size: 135, ..Default::default() },
+                Pane {
+                    size: 135,
+                    stretch: 1,
+                    max_size: 270,
+                    truncation: Truncation::Path,
+                    ..Default::default()
+                },
                 Pane {
                     size: 70,
                     hint: tr(t::STATUS_BAR_PANE_3_HINT),
@@ -777,6 +783,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     caption: tr(t::STATUS_BAR_PANE_8),
                     hint: tr(t::STATUS_BAR_PANE_8_HINT),
                     centered: true,
+                    truncation: Truncation::End,
                     ..Default::default()
                 },
                 Pane {
@@ -786,7 +793,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     centered: true,
                     ..Default::default()
                 },
-                Pane { size: 19, framed: false, ..Default::default() },
+                Pane {
+                    size: 19,
+                    framed: false,
+                    control: Some(id::DEVICE_IMAGE.into()),
+                    ..Default::default()
+                },
                 Pane { size: 67, framed: false, ..Default::default() },
             ]),
         )
@@ -820,4 +832,26 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         ]),
     ])
     .finish(fonts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wider window gives the file name pane up to 270 px (Delphi `MaxSize`), and the device
+    /// picture moves with the panes after it.
+    #[test]
+    fn status_bar_stretches_the_file_name_pane() {
+        let fonts = crate::resources::fonts();
+        let mut root = build(Language::German, &fonts);
+        let image_x = |root: &Control| root.find(id::DEVICE_IMAGE).unwrap().rect.x;
+        assert_eq!(image_x(&root), 550);
+        root.rect.w += 100;
+        root.layout(&fonts);
+        // the panes take 636 px: 681 leave 45 for the file name pane
+        assert_eq!(image_x(&root), 595);
+        root.rect.w += 300;
+        root.layout(&fonts);
+        assert_eq!(image_x(&root), 550 + 135);
+    }
 }

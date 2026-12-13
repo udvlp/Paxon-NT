@@ -851,6 +851,18 @@ impl Default for Action {
     }
 }
 
+/// How a status bar pane shows a caption wider than its room (`DrawText` flags).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Truncation {
+    /// Cut off at the pane's edge.
+    #[default]
+    Clip,
+    /// "..." at the end (`DT_END_ELLIPSIS`).
+    End,
+    /// "..." before the part after the last backslash, else cut off (`DT_PATH_ELLIPSIS`).
+    Path,
+}
+
 /// A pane of a status bar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pane {
@@ -860,6 +872,13 @@ pub struct Pane {
     pub centered: bool,
     /// Drawn with a frame.
     pub framed: bool,
+    /// Space the panes leave over goes to the pane of the highest priority first (0: none).
+    pub stretch: u8,
+    /// The most a stretching pane grows to (0: no limit).
+    pub max_size: i32,
+    pub truncation: Truncation,
+    /// A child control of the bar placed over the pane's content.
+    pub control: Option<String>,
 }
 
 impl Default for Pane {
@@ -870,8 +889,50 @@ impl Default for Pane {
             hint: String::new(),
             centered: false,
             framed: true,
+            stretch: 0,
+            max_size: 0,
+            truncation: Truncation::Clip,
+            control: None,
         }
     }
+}
+
+/// Where the panes of a status bar `width` pixels wide lie (TPaxonStatusbar `UpdatePanels`):
+/// left edge and width of each, side by side from the left; space left over goes to the
+/// stretching panes, the highest priority first (of equal ones the last), and only a pane held
+/// back by its `max_size` leaves some for the others. A pane that starts beyond the right edge
+/// has none.
+pub fn pane_bounds(panes: &[Pane], width: i32) -> Vec<Option<(i32, i32)>> {
+    let mut sizes: Vec<i32> = panes.iter().map(|p| p.size).collect();
+    let mut delta = width - sizes.iter().sum::<i32>();
+    let mut stretching: Vec<usize> = (0..panes.len()).filter(|&i| panes[i].stretch > 0).collect();
+    while delta > 0 && !stretching.is_empty() {
+        let mut best = 0;
+        for k in 1..stretching.len() {
+            if panes[stretching[k]].stretch >= panes[stretching[best]].stretch {
+                best = k;
+            }
+        }
+        let i = stretching.remove(best);
+        let mut size = sizes[i] + delta;
+        let max = panes[i].max_size;
+        if max > sizes[i] && size > max {
+            size = max;
+            delta -= size - sizes[i];
+        }
+        sizes[i] = size;
+    }
+    let mut left = 0;
+    sizes
+        .into_iter()
+        .map(|size| {
+            (left < width).then(|| {
+                let at = left;
+                left += size;
+                (at, size)
+            })
+        })
+        .collect()
 }
 
 /// What a control is, with its own properties and state.

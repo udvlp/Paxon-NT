@@ -801,6 +801,26 @@ pub fn end_ellipsis<'a>(text: &'a str, width: i32, face: &Face) -> std::borrow::
     shown.into()
 }
 
+/// `text` as it is shown in `width` pixels with `DT_PATH_ELLIPSIS`: if it is wider and has a
+/// backslash, "..." replaces as many chars before the last backslash as needed, from its end;
+/// the part from the backslash on stays whole even when it does not fit. Without a backslash
+/// the text stays as it is (and is cut off at the edge).
+pub fn path_ellipsis<'a>(text: &'a str, width: i32, face: &Face) -> std::borrow::Cow<'a, str> {
+    let Some(slash) = text.rfind('\\') else { return text.into() };
+    if face.text_width(text) <= width {
+        return text.into();
+    }
+    let (head, tail) = text.split_at(slash);
+    let mut cut = head.len();
+    loop {
+        let shown = format!("{}...{tail}", &head[..cut]);
+        if cut == 0 || face.text_width(&shown) <= width {
+            return shown.into();
+        }
+        cut = head[..cut].char_indices().next_back().map_or(0, |(i, _)| i);
+    }
+}
+
 /// Space left and right of the text in a header item and in the cells of the columns after
 /// the first.
 pub const CELL_PADDING: i32 = 6;

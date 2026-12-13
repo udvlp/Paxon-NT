@@ -500,6 +500,7 @@ impl Control {
             }
             _ => {
                 self.align_children(client);
+                self.place_pane_controls();
                 // docks are as high as their rows at the width they got, panels with
                 // `fit_dock` as their dock (at least 4 px), growing upwards; a change aligns
                 // the controls again
@@ -529,6 +530,23 @@ impl Control {
         }
         for c in &mut self.children {
             c.layout(fonts);
+        }
+    }
+
+    /// A status bar: the controls of its panes over the pane's content (TPaxonStatusbar
+    /// `ContentRect`; hidden with a pane beyond the right edge).
+    fn place_pane_controls(&mut self) {
+        let Kind::StatusBar(panes) = &self.kind else { return };
+        let bounds = widget::pane_bounds(panes, self.rect.w);
+        let h = self.rect.h;
+        for (pane, at) in panes.iter().zip(bounds) {
+            let Some(name) = &pane.control else { continue };
+            let Some(c) = self.children.iter_mut().find(|c| &c.name == name) else { continue };
+            c.rect = match at {
+                Some((left, size)) if pane.framed => Rect::new(left + 1, 3, size - 4, h - 4),
+                Some((left, size)) => Rect::new(left, 2, size, h - 2),
+                None => Rect::new(0, 0, 0, 0),
+            };
         }
     }
 

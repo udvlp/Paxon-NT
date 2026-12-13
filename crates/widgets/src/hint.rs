@@ -682,21 +682,14 @@ fn shown(c: &Control) -> Vec<usize> {
 }
 
 /// The status bar panel at (`x`, `y`) in the bar's coordinates: its hint and bounds (from 2 px
-/// below the top, side by side by `size`, as `toolbar::paint_statusbar` lays them out).
+/// below the top, as `toolbar::paint_statusbar` lays them out).
 fn status_panel_at(bar: &Control, x: i32, y: i32) -> Option<(String, Rect)> {
     let Kind::StatusBar(panes) = &bar.kind else { return None };
-    let mut left = 0;
-    for pane in panes {
-        let r = Rect::new(left, 2, pane.size, bar.rect.h - 2);
-        if r.contains(x, y) {
-            return Some((pane.hint.clone(), r));
-        }
-        left += pane.size;
-        if left >= bar.rect.w {
-            break;
-        }
-    }
-    None
+    panes.iter().zip(crate::widget::pane_bounds(panes, bar.rect.w)).find_map(|(pane, at)| {
+        let (left, size) = at?;
+        let r = Rect::new(left, 2, size, bar.rect.h - 2);
+        r.contains(x, y).then(|| (pane.hint.clone(), r))
+    })
 }
 
 #[cfg(test)]

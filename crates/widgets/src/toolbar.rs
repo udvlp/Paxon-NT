@@ -12,7 +12,7 @@ use crate::font::Face;
 use crate::images::{Assets, ImageList};
 use crate::theme;
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
-pub use crate::widget::{Pane, Shrink};
+pub use crate::widget::{Pane, Shrink, Truncation};
 
 /// Height of a toolbar row in a dock.
 pub const ROW_HEIGHT: i32 = 25;
@@ -957,30 +957,45 @@ pub fn paint_popup_look(
     }
 }
 
-/// Paints the status bar into `r`: framed panes with 2 px gaps, a size grip at the right.
+/// Paints the status bar into `r`: framed panes with 2 px gaps (laid out by
+/// [`pane_bounds`](crate::widget::pane_bounds)), a size grip at the right. A caption stays
+/// inside its pane, shortened as the pane's [`Truncation`] says.
 pub fn paint_statusbar(bmp: &mut Bitmap, r: Rect, panes: &[Pane], face: &Face) {
     bmp.fill_rect(r, color::BTN_FACE);
     let top = r.y + 2;
     let h = r.bottom() - top;
-    let mut x = r.x;
-    for p in panes {
-        let pane = Rect::new(x, top, p.size - 2, h);
+    for (p, at) in panes.iter().zip(crate::widget::pane_bounds(panes, r.w)) {
+        let Some((left, size)) = at else { continue };
+        let pane = Rect::new(r.x + left, top, size - 2, h);
         if p.framed {
             bmp.frame(pane, STATUS_PANE);
         }
         if !p.caption.is_empty() {
-            let w = theme::caption_width(&p.caption, face);
-            let tx = if p.centered { pane.x + (pane.w - w) / 2 } else { pane.x + 3 };
-            theme::draw_caption(
-                bmp,
-                tx,
-                pane.y + (pane.h - face.height()) / 2,
-                &p.caption,
-                face,
-                color::BTN_TEXT,
-            );
+            // the text's room: the content without the frame's margins (1 left, 3 right),
+            // 1 px less on both sides
+            let text = if p.framed {
+                Rect::new(pane.x + 2, pane.y, size - 6, pane.h)
+            } else {
+                Rect::new(pane.x + 1, pane.y, size - 2, pane.h)
+            };
+            let caption = match p.truncation {
+                Truncation::Clip => p.caption.as_str().into(),
+                Truncation::End => theme::end_ellipsis(&p.caption, text.w, face),
+                Truncation::Path => theme::path_ellipsis(&p.caption, text.w, face),
+            };
+            let w = theme::caption_width(&caption, face);
+            let tx = if p.centered { text.x + (text.w - w) / 2 } else { pane.x + 3 };
+            bmp.with_clip(text, |b| {
+                theme::draw_caption(
+                    b,
+                    tx - text.x,
+                    (pane.h - face.height()) / 2,
+                    &caption,
+                    face,
+                    color::BTN_TEXT,
+                );
+            });
         }
-        x += p.size;
     }
     size_grip(bmp, Rect::new(r.right() - r.h, r.y, r.h, r.h));
 }
@@ -1033,6 +1048,58 @@ mod tests {
         paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face);
         assert_eq!(bmp.get(0, 10), Some(STATUS_PANE));
         assert_eq!(bmp.get(30, 10), Some(color::BTN_FACE));
+    }
+
+    /// Space left over goes to the stretching pane up to its `max_size`; panes beyond the
+    /// right edge have none.
+    #[test]
+    fn pane_bounds_stretch_and_hide() {
+        let panes = [
+            Pane { size: 102, ..Pane::default() },
+            Pane { size: 135, stretch: 1, max_size: 270, ..Pane::default() },
+            Pane { size: 70, ..Pane::default() },
+        ];
+        let b = crate::widget::pane_bounds;
+        assert_eq!(b(&panes, 400), [Some((0, 102)), Some((102, 228)), Some((330, 70))]);
+        assert_eq!(b(&panes, 600), [Some((0, 102)), Some((102, 270)), Some((372, 70))]);
+        assert_eq!(b(&panes, 300), [Some((0, 102)), Some((102, 135)), Some((237, 70))]);
+        assert_eq!(b(&panes, 200), [Some((0, 102)), Some((102, 135)), None]);
+    }
+
+    /// A caption wider than its pane stays inside it and does not run into the next pane.
+    #[test]
+    fn captions_stay_in_their_pane() {
+        let Some(fonts) = crate::console::tests::fonts() else { return };
+        let face = fonts.face("Tahoma", -11, false);
+        let long = Pane { size: 40, caption: "WWWWWWWWWWWW".into(), ..Pane::default() };
+        let panes = [long, Pane { size: 40, ..Pane::default() }];
+        let mut bmp = Bitmap::new(100, 20, color::BTN_FACE);
+        paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face);
+        // from the text's right edge (40 - 4) on: face and frames only
+        for x in 36..80 {
+            for y in 0..20 {
+                let c = bmp.get(x, y);
+                assert!(c == Some(color::BTN_FACE) || c == Some(STATUS_PANE), "{x},{y}: {c:?}");
+            }
+        }
+        // the text itself is drawn
+        assert!((3..36).any(|x| (0..20).any(|y| bmp.get(x, y) == Some(color::BTN_TEXT))));
+    }
+
+    /// `DT_PATH_ELLIPSIS` as Windows draws it: "..." before the last backslash, the part from
+    /// there on whole; a text without a backslash stays as it is.
+    #[test]
+    fn path_ellipsis_like_windows() {
+        let Some(fonts) = crate::console::tests::fonts() else { return };
+        let face = fonts.face("Tahoma", -11, false);
+        let file = "Paxon-4.0.4018-windows-x64-setup.exe (4.6k)";
+        assert_eq!(theme::path_ellipsis(file, 60, &face), file);
+        let path = r"C:\Daten\Funk\Paxon\Archiv\bild.jpg (9k)";
+        assert_eq!(theme::path_ellipsis(path, 300, &face), path);
+        assert_eq!(theme::path_ellipsis(path, 60, &face), r"...\bild.jpg (9k)");
+        let cut = theme::path_ellipsis(path, 128, &face);
+        assert!(cut.starts_with(r"C:\Daten") && cut.ends_with(r"...\bild.jpg (9k)"), "{cut}");
+        assert!(face.text_width(&cut) <= 128);
     }
 
     fn drawn(enabled: bool, checked: bool, pushed: bool, hover: bool) -> Vec<Option<Rgb>> {
