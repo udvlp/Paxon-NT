@@ -143,15 +143,22 @@ fn stored_places_stay_on_a_monitor() {
     let main = Rect::new(0, 0, 2560, 1440);
     let monitors = [left, main];
     // inside: unchanged
-    assert_eq!(onto_monitor(Rect::new(100, 50, 800, 600), &monitors), (100, 50));
-    assert_eq!(onto_monitor(Rect::new(-1000, 100, 800, 600), &monitors), (-1000, 100));
+    assert_eq!(onto_monitor(Rect::new(100, 50, 800, 600), &monitors, 0), (100, 50));
+    assert_eq!(onto_monitor(Rect::new(-1000, 100, 800, 600), &monitors, 0), (-1000, 100));
     // beyond the right edge of the main monitor: moved in
-    assert_eq!(onto_monitor(Rect::new(2400, 1300, 800, 600), &monitors), (1760, 840));
+    assert_eq!(onto_monitor(Rect::new(2400, 1300, 800, 600), &monitors, 0), (1760, 840));
     // a monitor that is gone (far left): onto the nearest one
-    assert_eq!(onto_monitor(Rect::new(-4000, -50, 800, 600), &monitors), (-1920, 0));
+    assert_eq!(onto_monitor(Rect::new(-4000, -50, 800, 600), &monitors, 0), (-1920, 0));
     // larger than the monitor: at its corner
-    assert_eq!(onto_monitor(Rect::new(10, 10, 3000, 2000), &[main]), (0, 0));
-    assert_eq!(onto_monitor(Rect::new(10, 10, 300, 200), &[]), (10, 10));
+    assert_eq!(onto_monitor(Rect::new(10, 10, 3000, 2000), &[main], 0), (0, 0));
+    assert_eq!(onto_monitor(Rect::new(10, 10, 300, 200), &[], 0), (10, 10));
+    // Windows' invisible resize border (7 px at 100 %, 10 at 175 %) may stick out left, right
+    // and below: a window at the left edge or snapped to the right half stays where it was
+    assert_eq!(onto_monitor(Rect::new(-7, 0, 800, 600), &[main], 8), (-7, 0));
+    assert_eq!(onto_monitor(Rect::new(1273, 0, 1294, 1447), &[main], 8), (1273, 0));
+    // but not more, and never above the monitor (the title bar)
+    assert_eq!(onto_monitor(Rect::new(-20, -5, 800, 600), &[main], 8), (-8, 0));
+    assert_eq!(onto_monitor(Rect::new(-7, 0, 800, 600), &[main], 0), (0, 0));
 }
 
 #[test]
@@ -218,7 +225,7 @@ fn stored_position_returns_to_its_monitor_of_another_scale() {
         let s = saved_scale(x, y, None, scale, &monitors);
         let (px, py) =
             place(Placement::Saved { x, y, scale: None }, (400, 300), s, None, None, None).unwrap();
-        onto_monitor(Rect::new(px, py, 400, 300), &all)
+        onto_monitor(Rect::new(px, py, 400, 300), &all, 0)
     };
     // closed at the physical position 5000, 400 on the second monitor: stored as 2500, 200.
     // The new window is made on the primary monitor; with its scale the window would go to
@@ -283,7 +290,7 @@ fn stored_position_with_its_scale() {
         let s = saved_scale(x, y, stored, new, &monitors);
         let saved = Placement::Saved { x, y, scale: stored };
         let (px, py) = place(saved, (400, 300), s, None, None, None).unwrap();
-        onto_monitor(Rect::new(px, py, 400, 300), &all)
+        onto_monitor(Rect::new(px, py, 400, 300), &all, 0)
     };
     // without the scale the window made on the primary monitor stays there
     assert_eq!(restore(None, one), (1000, 500));

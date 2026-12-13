@@ -419,7 +419,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         {
             if position.saved().is_some() {
                 let monitors: Vec<Rect> = monitors.iter().map(|&(m, _)| m).collect();
-                (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors);
+                // Windows: the side of the frame, its invisible resize border included, may
+                // stick out (a window at the screen's edge or snapped begins left of it)
+                let frame = if cfg!(windows) {
+                    (outer.0 - window.surface_size().width as i32).max(0) / 2
+                } else {
+                    0
+                };
+                (x, y) = onto_monitor(Rect::new(x, y, outer.0, outer.1), &monitors, frame);
             }
             window.set_outer_position(PhysicalPosition::new(x, y).into());
         }

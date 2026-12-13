@@ -176,13 +176,20 @@ mod win_monitor {
 
 /// The top left corner for the outer rectangle `r` on the monitor nearest to it: no larger
 /// than that monitor, moved inside it. Without monitors `r` stays.
-pub(super) fn onto_monitor(r: Rect, monitors: &[Rect]) -> (i32, i32) {
+///
+/// The frame may stick out by `frame` pixels left, right and below: Windows 10 and 11 count an
+/// invisible resize border of that width to the window (7 px at 100 %), so a window at the
+/// monitor's left edge, or snapped to a half, begins left of it. Pushed in, it would come back
+/// that far beside its place.
+pub(super) fn onto_monitor(r: Rect, monitors: &[Rect], frame: i32) -> (i32, i32) {
     let distance = |m: &Rect| {
         let dx = (m.x - r.x).max(r.x - m.right()).max(0) as i64;
         let dy = (m.y - r.y).max(r.y - m.bottom()).max(0) as i64;
         dx * dx + dy * dy
     };
-    let Some(m) = monitors.iter().min_by_key(|m| distance(m)) else { return (r.x, r.y) };
+    let Some(&m) = monitors.iter().min_by_key(|m| distance(m)) else { return (r.x, r.y) };
+    let f = frame.max(0);
+    let m = Rect::new(m.x - f, m.y, m.w + 2 * f, m.h + f);
     let (w, h) = (r.w.min(m.w), r.h.min(m.h));
     let x = r.x.max(m.x).min(m.right() - w);
     let y = r.y.max(m.y).min(m.bottom() - h);
