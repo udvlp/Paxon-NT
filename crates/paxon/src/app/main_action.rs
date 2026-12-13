@@ -211,7 +211,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         // without a connection the check mark shows what the next one starts with
         local_echo_checked: if f.connection { f.connection_echo } else { f.default_echo },
         charset_enabled: f.connection,
-        charset: if f.connection { f.charset } else { paxcore::Charset::Auto },
+        charset: if f.connection { f.charset } else { paxcore::Charset::Latin1 },
         pactor_enabled: f.connection && f.pactor,
         device_status_checked: f.device_status,
     }
@@ -374,14 +374,13 @@ mod tests {
             );
             assert!(!s.save_checked && !s.device_status_checked);
         }
-        // the character set: of the connection, else Automatic and disabled
-        let latin1 = paxcore::Charset::Latin1;
-        let f =
-            ChannelFacts { channel: 1, connection: true, charset: latin1, ..Default::default() };
+        // the character set: of the connection, else Latin-1 and disabled
+        let utf8 = paxcore::Charset::Utf8;
+        let f = ChannelFacts { channel: 1, connection: true, charset: utf8, ..Default::default() };
         let s = action_states(&f);
-        assert!(s.charset_enabled && s.charset == latin1);
+        assert!(s.charset_enabled && s.charset == utf8);
         let s = action_states(&ChannelFacts { connection: false, ..f });
-        assert!(!s.charset_enabled && s.charset == paxcore::Charset::Auto);
+        assert!(!s.charset_enabled && s.charset == paxcore::Charset::Latin1);
         let s = action_states(&ChannelFacts { logging: true, ..ChannelFacts::default() });
         assert!(s.save_checked && !s.device_status_checked);
         let s = action_states(&ChannelFacts { device_status: true, ..ChannelFacts::default() });

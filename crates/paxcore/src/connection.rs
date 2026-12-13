@@ -376,7 +376,7 @@ impl Connection {
             last_station_type: StationType::Unknown,
             disc_level: DiscLevel::None,
             local_echo: true,
-            charset: crate::api::Charset::Auto,
+            charset: crate::api::Charset::Latin1,
             pactor: false,
             send_connect_text: !outgoing,
             bin_mode: crate::api::BinMode::Unknown,
@@ -1522,13 +1522,15 @@ mod tests {
         t.rx(b"\xA4rz\r");
         assert!(t.shown().ends_with("Grüße\nMärz\n"), "{}", t.shown());
         assert!(t.c.utf8);
-        assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
-        // set in the menu: Latin-1 writes 1252, received text is still recognised
-        t.c.charset = crate::api::Charset::Latin1;
+        // Latin-1, the default, writes 1252 all the same; received text is still recognised
+        assert_eq!(t.c.charset, crate::api::Charset::Latin1);
         assert_eq!(send(&mut t, "schön\n"), b"sch\xF6n\r");
         t.rx(b"M\xC3");
         t.rx(b"\xA4rz und Gr\xFC\xDFe\r");
         assert!(t.shown().ends_with("März und Grüße\n"), "{}", t.shown());
+        // set in the menu: Automatic answers in UTF-8 once the other station has written it
+        t.c.charset = crate::api::Charset::Auto;
+        assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
         // UTF-8 writes UTF-8 before the other station has
         let mut t = T::new(true);
         t.c.charset = crate::api::Charset::Utf8;

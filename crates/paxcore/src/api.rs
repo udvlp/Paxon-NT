@@ -496,9 +496,9 @@ impl OutputKind {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Charset {
     /// UTF-8 once the other station has written UTF-8, else code page 1252.
-    #[default]
     Auto,
-    /// Code page 1252 (the Latin-1 of Windows).
+    /// Code page 1252 (the Latin-1 of Windows); the default.
+    #[default]
     Latin1,
     /// UTF-8.
     Utf8,
