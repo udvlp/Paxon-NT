@@ -649,8 +649,12 @@ fn read_loop(
             Err(e) => {
                 match e.kind() {
                     // nothing came; or (Windows) an ICMP "port unreachable" of an earlier
-                    // datagram
-                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::ConnectionReset => {}
+                    // datagram; or (Linux) a signal ended the wait, which a read with a
+                    // timeout is not restarted after
+                    ErrorKind::WouldBlock
+                    | ErrorKind::TimedOut
+                    | ErrorKind::ConnectionReset
+                    | ErrorKind::Interrupted => {}
                     _ => thread::sleep(Duration::from_millis(50)),
                 }
                 continue;
@@ -815,10 +819,10 @@ mod tests {
         let mut d = AxudpDevice::open(params, EventSink::new(1, tx));
         wait_ready(&rx, 1);
         let mut buf = [0u8; 64];
-        assert!(peer.recv_from(&mut buf).is_err());
+        assert!(receive(&peer, &mut buf).is_err());
         d.set_keepalive(1);
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        assert_eq!(peer.recv_from(&mut buf).unwrap().0, 0);
+        assert_eq!(receive(&peer, &mut buf).unwrap(), 0);
         d.close();
     }
 
@@ -846,6 +850,18 @@ mod tests {
 
     fn free_port() -> u16 {
         UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    /// The length of the next datagram of `peer` within its read timeout. A signal ends the
+    /// wait on Linux (EINTR, also without a handler of our own; seen on GitHub's runners):
+    /// waited again then.
+    fn receive(peer: &UdpSocket, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            match peer.recv_from(buf) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                r => return r.map(|(n, _)| n),
+            }
+        }
     }
 
     fn next_event(rx: &Receiver<DeviceMessage>) -> DeviceMessage {
@@ -991,11 +1007,11 @@ mod tests {
         wait_ready(&rx, 1);
         let mut buf = [0u8; 64];
         assert!(d.send(vec![frame()]));
-        assert_eq!(peer.recv_from(&mut buf).unwrap().0, frame().len() + 2);
+        assert_eq!(receive(&peer, &mut buf).unwrap(), frame().len() + 2);
         began.recv_timeout(Duration::from_secs(5)).expect("second lookup");
         // the lookup hangs now: frames still go out, to the address known
         assert!(d.send(vec![frame()]));
-        assert_eq!(peer.recv_from(&mut buf).unwrap().0, frame().len() + 2);
+        assert_eq!(receive(&peer, &mut buf).unwrap(), frame().len() + 2);
         d.set_close_limits(CloseLimits {
             idle: Duration::from_secs(5),
             total: Duration::from_secs(5),
@@ -1093,7 +1109,7 @@ mod tests {
         );
         assert!(d.send(vec![frame()]));
         let mut buf = [0u8; 64];
-        assert_eq!(peer.recv_from(&mut buf).unwrap().0, frame().len() + 2);
+        assert_eq!(receive(&peer, &mut buf).unwrap(), frame().len() + 2);
         d.close();
     }
 
