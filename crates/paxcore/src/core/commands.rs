@@ -145,6 +145,15 @@ impl Core {
                     });
                 }
             }
+            Command::SetCharset { channel, charset } => {
+                if let Some(ci) = self.channel_conn(channel) {
+                    self.with_conn(ci, |c, cx| {
+                        c.charset = charset;
+                        cx.out.chan.latin1 = charset == crate::api::Charset::Latin1;
+                        c.report(&mut cx.out);
+                    });
+                }
+            }
             Command::StartProtocol { channel, protocol } => {
                 if let Some(ci) = self.channel_conn(channel)
                     && self.conns[ci].status == ConnStatus::Connected

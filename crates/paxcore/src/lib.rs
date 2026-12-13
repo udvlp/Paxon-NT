@@ -25,7 +25,7 @@ pub mod text;
 mod worker;
 
 pub use api::{
-    BinMode, ChannelInfo, Command, ConnStatus, ConnectError, DisconnectReason, Event,
+    BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DisconnectReason, Event,
     IncomingConnect, LinkOpener, LinkParams, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall,
     OutputKind, SavedLink, Settings, StationType, TransferProgress, monitor as monitor_flags,
 };

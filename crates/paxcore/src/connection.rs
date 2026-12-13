@@ -304,6 +304,8 @@ pub(crate) struct Connection {
     last_station_type: StationType,
     pub disc_level: DiscLevel,
     pub local_echo: bool,
+    /// The character set chosen in the menu (Auto: as the other station writes, [`Self::utf8`]).
+    pub charset: crate::api::Charset,
     /// The link runs on the Pactor port of a PTC.
     pub pactor: bool,
     /// Incoming: send SID and greeting once connected.
@@ -374,6 +376,7 @@ impl Connection {
             last_station_type: StationType::Unknown,
             disc_level: DiscLevel::None,
             local_echo: true,
+            charset: crate::api::Charset::Auto,
             pactor: false,
             send_connect_text: !outgoing,
             bin_mode: crate::api::BinMode::Unknown,
@@ -449,6 +452,7 @@ impl Connection {
             local_echo: self.local_echo,
             pactor: self.pactor,
             bin_mode: self.bin_mode,
+            charset: self.charset,
         }
     }
 
@@ -554,6 +558,7 @@ impl Connection {
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
         out.flush_received();
+        out.chan.latin1 = false;
         let mut s = self.call.clone();
         if !self.digis.is_empty() {
             s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
@@ -640,10 +645,16 @@ impl Connection {
         self.send_text_data(&b, true, true, wrap, cx);
     }
 
-    /// Text for the other station: in UTF-8 once it has written UTF-8 (unless DOS umlauts are
-    /// sent), else in code page 1252 or with `dos` the OEM code page.
+    /// Text for the other station: with `dos` in the OEM code page; else in UTF-8 when the
+    /// menu says so or (Auto) once the other station has written UTF-8, otherwise in 1252.
     pub fn encode(&self, s: &str, dos: bool) -> Vec<u8> {
-        if self.utf8 && !dos { text::encode_utf8(s) } else { text::encode(s, dos) }
+        use crate::api::Charset;
+        let utf8 = match self.charset {
+            Charset::Auto => self.utf8,
+            Charset::Latin1 => false,
+            Charset::Utf8 => true,
+        };
+        if utf8 && !dos { text::encode_utf8(s) } else { text::encode(s, dos) }
     }
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
@@ -990,6 +1001,7 @@ impl Connection {
 
     /// Received data in text mode.
     fn receive_text(&mut self, data: &[u8], cx: &mut Ctx) {
+        cx.out.chan.latin1 = self.charset == crate::api::Charset::Latin1;
         // pieces up to and including a CR
         let mut pos = 0;
         while pos < data.len() {
@@ -1517,6 +1529,17 @@ mod tests {
         assert_eq!(send(&mut t, "schön\n", false), "schön\r".as_bytes());
         // DOS umlauts stay DOS umlauts
         assert_eq!(send(&mut t, "schön\n", true), b"sch\x94n\r");
+        // set in the menu: Latin-1 reads and writes 1252 only
+        t.c.charset = crate::api::Charset::Latin1;
+        assert_eq!(send(&mut t, "schön\n", false), b"sch\xF6n\r");
+        t.rx("März\r".as_bytes());
+        assert!(t.shown().ends_with("MÃ¤rz\n"), "{}", t.shown());
+        // UTF-8 writes UTF-8 before the other station has
+        let mut t = T::new(true);
+        t.c.charset = crate::api::Charset::Utf8;
+        assert_eq!(send(&mut t, "schön\n", false), "schön\r".as_bytes());
+        t.rx(b"Gr\xFC\xDFe \xC3\xA4\r");
+        assert!(t.shown().ends_with("Grüße ä\n"), "{}", t.shown());
     }
 
     #[test]

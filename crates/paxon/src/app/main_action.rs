@@ -18,6 +18,10 @@ pub(crate) enum MainAction {
     Connect,
     Disconnect,
     LocalEcho,
+    /// Connection, character set (not in Paxon 3).
+    CharsetAuto,
+    CharsetLatin1,
+    CharsetUtf8,
     Changeover,
     Breakin,
     Cut,
@@ -47,7 +51,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 32] = [
+    pub(crate) const ALL: [MainAction; 35] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -56,6 +60,9 @@ impl MainAction {
         MainAction::Connect,
         MainAction::Disconnect,
         MainAction::LocalEcho,
+        MainAction::CharsetAuto,
+        MainAction::CharsetLatin1,
+        MainAction::CharsetUtf8,
         MainAction::Changeover,
         MainAction::Breakin,
         MainAction::Cut,
@@ -94,6 +101,9 @@ impl MainAction {
             MainAction::Connect => main_win::CONNECT,
             MainAction::Disconnect => main_win::DISCONNECT,
             MainAction::LocalEcho => main_win::LOCAL_ECHO,
+            MainAction::CharsetAuto => main_win::CHARSET_AUTO,
+            MainAction::CharsetLatin1 => main_win::CHARSET_LATIN1,
+            MainAction::CharsetUtf8 => main_win::CHARSET_UTF8,
             MainAction::Changeover => main_win::CHANGEOVER,
             MainAction::Breakin => main_win::BREAKIN,
             MainAction::Cut => main_win::CUT,
@@ -156,6 +166,8 @@ pub(crate) struct ChannelFacts {
     pub connection: bool,
     /// Local echo of that connection.
     pub connection_echo: bool,
+    /// The character set of that connection.
+    pub charset: paxcore::Charset,
     /// The connection runs over PACTOR.
     pub pactor: bool,
     /// Local echo as set for new connections.
@@ -174,10 +186,21 @@ pub(crate) struct ActionStates {
     pub save_checked: bool,
     pub local_echo_enabled: bool,
     pub local_echo_checked: bool,
+    /// The character set menu and its items: on a connection, with its character set checked
+    /// (without one: Automatic, what the next one starts with).
+    pub charset_enabled: bool,
+    pub charset: paxcore::Charset,
     /// Changeover, break-in and their menu.
     pub pactor_enabled: bool,
     pub device_status_checked: bool,
 }
+
+/// The items of the character set menu and what they choose.
+pub(crate) const CHARSETS: [(MainAction, paxcore::Charset); 3] = [
+    (MainAction::CharsetAuto, paxcore::Charset::Auto),
+    (MainAction::CharsetLatin1, paxcore::Charset::Latin1),
+    (MainAction::CharsetUtf8, paxcore::Charset::Utf8),
+];
 
 /// The state of the actions for the active channel.
 pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
@@ -187,6 +210,8 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         local_echo_enabled: f.connection,
         // without a connection the check mark shows what the next one starts with
         local_echo_checked: if f.connection { f.connection_echo } else { f.default_echo },
+        charset_enabled: f.connection,
+        charset: if f.connection { f.charset } else { paxcore::Charset::Auto },
         pactor_enabled: f.connection && f.pactor,
         device_status_checked: f.device_status,
     }
@@ -201,6 +226,11 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_checked(root, A::Save.name(), s.save_checked);
     ui::set_action_enabled(root, A::LocalEcho.name(), s.local_echo_enabled);
     ui::set_action_checked(root, A::LocalEcho.name(), s.local_echo_checked);
+    ui::set_action_enabled(root, main_win::CHARSET_MENU, s.charset_enabled);
+    for (a, c) in CHARSETS {
+        ui::set_action_enabled(root, a.name(), s.charset_enabled);
+        ui::set_action_checked(root, a.name(), s.charset == c);
+    }
     ui::set_action_enabled(root, A::Changeover.name(), s.pactor_enabled);
     ui::set_action_enabled(root, A::Breakin.name(), s.pactor_enabled);
     ui::set_action_enabled(root, main_win::PACTOR_MENU, s.pactor_enabled);
@@ -352,6 +382,14 @@ mod tests {
             );
             assert!(!s.save_checked && !s.device_status_checked);
         }
+        // the character set: of the connection, else Automatic and disabled
+        let latin1 = paxcore::Charset::Latin1;
+        let f =
+            ChannelFacts { channel: 1, connection: true, charset: latin1, ..Default::default() };
+        let s = action_states(&f);
+        assert!(s.charset_enabled && s.charset == latin1);
+        let s = action_states(&ChannelFacts { connection: false, ..f });
+        assert!(!s.charset_enabled && s.charset == paxcore::Charset::Auto);
         let s = action_states(&ChannelFacts { logging: true, ..ChannelFacts::default() });
         assert!(s.save_checked && !s.device_status_checked);
         let s = action_states(&ChannelFacts { device_status: true, ..ChannelFacts::default() });
@@ -386,6 +424,8 @@ mod tests {
             save_checked: true,
             local_echo_enabled: true,
             local_echo_checked: true,
+            charset_enabled: true,
+            charset: paxcore::Charset::Utf8,
             pactor_enabled: true,
             device_status_checked: true,
         };
@@ -397,6 +437,11 @@ mod tests {
             assert_eq!(checked(&form, MainAction::Save), s.save_checked);
             assert_eq!(enabled(&form, MainAction::LocalEcho), s.local_echo_enabled);
             assert_eq!(checked(&form, MainAction::LocalEcho), s.local_echo_checked);
+            assert_eq!(form.find_item(main_win::CHARSET_MENU).unwrap().enabled, s.charset_enabled);
+            for (a, c) in CHARSETS {
+                assert_eq!(enabled(&form, a), s.charset_enabled, "{a:?}");
+                assert_eq!(checked(&form, a), s.charset == c, "{a:?}");
+            }
             assert_eq!(enabled(&form, MainAction::Changeover), s.pactor_enabled);
             assert_eq!(enabled(&form, MainAction::Breakin), s.pactor_enabled);
             assert_eq!(form.find_item(main_win::PACTOR_MENU).unwrap().enabled, s.pactor_enabled);

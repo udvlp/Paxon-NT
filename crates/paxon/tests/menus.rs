@@ -119,15 +119,17 @@ fn keys_right_and_down_skip_separators_enter_fires() {
     assert_eq!(st.popup_selection(), [Some(0)]);
     st.key_down(&m, Key::Down, NONE);
     assert_eq!(st.popup_selection(), [Some(1)]);
-    // separator skipped; the disabled "Lokales Echo" is selectable
+    // separator skipped; the disabled "Lokales Echo" and "Zeichensatz" are selectable
     st.key_down(&m, Key::Down, NONE);
     assert_eq!(st.popup_selection(), [Some(3)]);
     st.key_down(&m, Key::Down, NONE);
-    assert_eq!(st.popup_selection(), [Some(5)]);
+    assert_eq!(st.popup_selection(), [Some(4)]);
+    st.key_down(&m, Key::Down, NONE);
+    assert_eq!(st.popup_selection(), [Some(6)]);
     st.key_down(&m, Key::Down, NONE);
     assert_eq!(st.popup_selection(), [Some(0)], "wraps around");
     st.key_down(&m, Key::Up, NONE);
-    assert_eq!(st.popup_selection(), [Some(5)]);
+    assert_eq!(st.popup_selection(), [Some(6)]);
     st.key_down(&m, Key::Home, NONE);
     st.key_down(&m, Key::Down, NONE);
     let o = st.key_down(&m, Key::Enter, NONE);
@@ -161,7 +163,7 @@ fn escape_closes_one_level_at_a_time() {
     assert_eq!(open_item(&st), Some(1));
     st.key_down(&m, Key::End, NONE);
     st.key_down(&m, Key::Right, NONE);
-    assert_eq!(st.popup_selection(), [Some(5), Some(0)], "Pactor submenu, first entry");
+    assert_eq!(st.popup_selection(), [Some(6), Some(0)], "Pactor submenu, first entry");
     let (parent, sub) = (st.popup_rects()[0], st.popup_rects()[1]);
     assert_eq!(sub.x, parent.right() - 1);
     st.key_down(&m, Key::Escape, NONE);

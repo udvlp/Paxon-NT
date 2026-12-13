@@ -32,6 +32,10 @@ pub mod id {
     pub const HINT: &str = "hint";
     pub const LANGUAGE: &str = "language";
     pub const LOCAL_ECHO: &str = "local_echo";
+    /// The character set of the connection (not in Paxon 3).
+    pub const CHARSET_AUTO: &str = "charset_auto";
+    pub const CHARSET_LATIN1: &str = "charset_latin1";
+    pub const CHARSET_UTF8: &str = "charset_utf8";
     pub const MACROS: &str = "macros";
     pub const CHANGEOVER: &str = "changeover";
     pub const BREAKIN: &str = "breakin";
@@ -75,6 +79,10 @@ pub mod id {
     pub const DISCONNECT_ITEM: &str = "disconnect_item";
     pub const CONNECTION_SEPARATOR_1: &str = "connection_separator_1";
     pub const LOCAL_ECHO_ITEM: &str = "local_echo_item";
+    pub const CHARSET_MENU: &str = "charset_menu";
+    pub const CHARSET_AUTO_ITEM: &str = "charset_auto_item";
+    pub const CHARSET_LATIN1_ITEM: &str = "charset_latin1_item";
+    pub const CHARSET_UTF8_ITEM: &str = "charset_utf8_item";
     pub const CONNECTION_SEPARATOR_2: &str = "connection_separator_2";
     pub const PACTOR_MENU: &str = "pactor_menu";
     pub const CHANGEOVER_ITEM: &str = "changeover_item";
@@ -212,6 +220,21 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     enabled: false,
                     shortcut: ctrl(b'E'),
                     ..action(id::LOCAL_ECHO, tr(t::LOCAL_ECHO))
+                },
+                Action {
+                    enabled: false,
+                    group: 23,
+                    ..action(id::CHARSET_AUTO, tr(t::CHARSET_AUTO))
+                },
+                Action {
+                    enabled: false,
+                    group: 23,
+                    ..action(id::CHARSET_LATIN1, tr(t::CHARSET_LATIN1))
+                },
+                Action {
+                    enabled: false,
+                    group: 23,
+                    ..action(id::CHARSET_UTF8, tr(t::CHARSET_UTF8))
                 },
                 action(id::MACROS, tr(t::MACROS)),
                 Action {
@@ -488,6 +511,30 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     shortcut: ctrl(b'E'),
                                     action: Some(id::LOCAL_ECHO.into()),
                                     ..item(id::LOCAL_ECHO_ITEM, tr(t::LOCAL_ECHO))
+                                },
+                                MenuItem {
+                                    enabled: false,
+                                    submenu: Some(vec![
+                                        MenuItem {
+                                            enabled: false,
+                                            group: 2,
+                                            action: Some(id::CHARSET_AUTO.into()),
+                                            ..item(id::CHARSET_AUTO_ITEM, tr(t::CHARSET_AUTO))
+                                        },
+                                        MenuItem {
+                                            enabled: false,
+                                            group: 2,
+                                            action: Some(id::CHARSET_LATIN1.into()),
+                                            ..item(id::CHARSET_LATIN1_ITEM, tr(t::CHARSET_LATIN1))
+                                        },
+                                        MenuItem {
+                                            enabled: false,
+                                            group: 2,
+                                            action: Some(id::CHARSET_UTF8.into()),
+                                            ..item(id::CHARSET_UTF8_ITEM, tr(t::CHARSET_UTF8))
+                                        },
+                                    ]),
+                                    ..item(id::CHARSET_MENU, tr(t::CHARSET_MENU))
                                 },
                                 separator(id::CONNECTION_SEPARATOR_2),
                                 MenuItem {

@@ -24,6 +24,8 @@ pub(crate) struct Channel {
     /// The start of a UTF-8 character at the end of the received data: its rest comes with the
     /// next packet.
     pub rx_carry: Vec<u8>,
+    /// The connection is set to Latin-1: its text is read as code page 1252 only.
+    pub latin1: bool,
 }
 
 impl Channel {
@@ -36,6 +38,7 @@ impl Channel {
             used: false,
             reserved: false,
             rx_carry: Vec::new(),
+            latin1: false,
         }
     }
 }
@@ -58,7 +61,7 @@ impl Out<'_> {
 
     /// Bytes from the air (CR line ends) in the code page of the channel.
     pub fn write_bytes(&mut self, kind: OutputKind, bytes: &[u8], dos: bool) {
-        let t = text::decode_for_console(bytes, dos);
+        let t = text::decode_for_console_in(bytes, dos, !self.chan.latin1);
         self.write(kind, &t);
     }
 
@@ -66,7 +69,7 @@ impl Out<'_> {
     pub fn received(&mut self, bytes: &[u8]) {
         let mut b = std::mem::take(&mut self.chan.rx_carry);
         b.extend_from_slice(bytes);
-        let keep = text::utf8_tail(&b);
+        let keep = if self.chan.latin1 { 0 } else { text::utf8_tail(&b) };
         self.chan.rx_carry = b.split_off(b.len() - keep);
         let dos = self.chan.show_dos;
         self.write_bytes(OutputKind::Received, &b, dos);

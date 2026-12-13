@@ -151,15 +151,22 @@ pub fn utf8_tail(bytes: &[u8]) -> usize {
 /// holds such a sequence in practice (it would be "Ã¤" and the like), DOS umlauts begin none.
 /// All bytes kept, line ends untouched.
 pub fn decode(bytes: &[u8], dos: bool) -> String {
-    decode_with(bytes, dos, |c, s| s.push(c))
+    decode_with(bytes, dos, true, |c, s| s.push(c))
 }
 
-fn decode_with(bytes: &[u8], dos: bool, mut push: impl FnMut(char, &mut String)) -> String {
+/// As [`decode`]; without `utf8` every byte as code page 1252 (or DOS umlaut).
+fn decode_with(
+    bytes: &[u8],
+    dos: bool,
+    utf8: bool,
+    mut push: impl FnMut(char, &mut String),
+) -> String {
     let mut s = String::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
-        if b >= 0xC2
+        if utf8
+            && b >= 0xC2
             && let Some((c, n)) = utf8_char(&bytes[i..])
         {
             push(c, &mut s);
@@ -175,7 +182,13 @@ fn decode_with(bytes: &[u8], dos: bool, mut push: impl FnMut(char, &mut String))
 /// Text from the air for the console: CR is the line break ("\n"), LF is dropped, the rest as
 /// [`decode`].
 pub fn decode_for_console(bytes: &[u8], dos: bool) -> String {
-    decode_with(bytes, dos, |c, s| match c {
+    decode_for_console_in(bytes, dos, true)
+}
+
+/// As [`decode_for_console`]; without `utf8` every byte as code page 1252 (Latin-1 set for the
+/// connection).
+pub fn decode_for_console_in(bytes: &[u8], dos: bool, utf8: bool) -> String {
+    decode_with(bytes, dos, utf8, |c, s| match c {
         '\r' => s.push('\n'),
         '\n' => {}
         _ => s.push(c),

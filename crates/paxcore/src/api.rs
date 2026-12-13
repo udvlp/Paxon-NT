@@ -325,6 +325,11 @@ pub enum Command {
         channel: usize,
         on: bool,
     },
+    /// The character set of the connection on `channel`.
+    SetCharset {
+        channel: usize,
+        charset: Charset,
+    },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
     /// are added, removed or moved); a port not listed by its own number.
@@ -496,6 +501,19 @@ impl OutputKind {
     }
 }
 
+/// The character set of the text of a connection (menu Connection › Character set).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Charset {
+    /// Received text character by character as UTF-8 or code page 1252; sent text in UTF-8
+    /// once the other station has written UTF-8, else in 1252.
+    #[default]
+    Auto,
+    /// Code page 1252 both ways (the Latin-1 of Windows).
+    Latin1,
+    /// UTF-8 both ways; received bytes that are no UTF-8 still as 1252.
+    Utf8,
+}
+
 /// What a channel shows about its connection (button caption and hint, status bar).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChannelInfo {
@@ -513,6 +531,7 @@ pub struct ChannelInfo {
     /// The link runs on the Pactor port of a PTC.
     pub pactor: bool,
     pub bin_mode: BinMode,
+    pub charset: Charset,
 }
 
 /// Layer 2 state of a connection for the status bar.

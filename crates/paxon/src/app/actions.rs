@@ -416,6 +416,7 @@ impl App {
             channel: no,
             connection: self.has_connection(no),
             connection_echo: info.is_some_and(|i| i.local_echo),
+            charset: info.map(|i| i.charset).unwrap_or_default(),
             pactor: info.is_some_and(|i| i.pactor),
             default_echo: self.config.general.local_echo,
             logging: self.ui.channels.get(no).is_some_and(|c| c.log.is_some()),
@@ -490,6 +491,16 @@ impl App {
             A::LocalEcho => {
                 if let Some(info) = self.infos.get(no).filter(|_| self.has_connection(no)) {
                     self.core.send(Command::SetLocalEcho { channel: no, on: !info.local_echo });
+                }
+            }
+            A::CharsetAuto | A::CharsetLatin1 | A::CharsetUtf8 => {
+                let charset = super::main_action::CHARSETS
+                    .into_iter()
+                    .find(|&(a, _)| a == action)
+                    .map(|(_, c)| c)
+                    .unwrap_or_default();
+                if self.has_connection(no) {
+                    self.core.send(Command::SetCharset { channel: no, charset });
                 }
             }
             A::Changeover | A::Breakin => {

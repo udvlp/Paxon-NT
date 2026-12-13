@@ -40,7 +40,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Umlauts in Latin-1 (Windows-1252), UTF-8 and DOS code pages: received text is read
   character by character, UTF-8 where the bytes form a UTF-8 character, else Windows-1252 (DOS
   umlauts when switched on). A station that writes UTF-8 gets UTF-8 back; others get
-  Windows-1252 as before
+  Windows-1252 as before. Connection › Character set fixes it for a connection: Automatic,
+  Latin-1 or UTF-8
 
 **File transfer**
 
