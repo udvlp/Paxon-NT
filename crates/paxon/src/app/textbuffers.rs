@@ -11,6 +11,10 @@
 //! line number u32), then `rows` slots of `20 + 5 * cols` bytes: line number u32, line type
 //! u8, image u8, 2 bytes, time i64, length u32, `cols` characters u32, `cols` colours u8.
 //! Line `y` of the console is in slot `(scrolled + y) % rows`.
+//!
+//! The text written ahead in a channel's input line, not sent yet, is kept as well, in
+//! `InputNN.txt` (`ahead`, `encode_input`), written whenever the input line has changed;
+//! an input line without such text has no file.
 
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
@@ -18,9 +22,10 @@ use std::path::{Path, PathBuf};
 use memmap2::MmapMut;
 use widgets::Control;
 use widgets::console::{Buffer, LineHeader};
+use widgets::inputline::InputLine;
 use widgets::window::Context;
 
-use super::{App, console_name};
+use super::{App, console_name, input_name};
 use paxon::forms::main::id as main_win;
 
 const MAGIC: &[u8; 8] = b"PXCM\x01\0\0\0";
@@ -40,6 +45,48 @@ fn file(dir: &Path, no: usize) -> PathBuf {
 /// The file of earlier versions of this program.
 fn old_file(dir: &Path, no: usize) -> PathBuf {
     dir.join(format!("Buffer{no:02X}.pxb"))
+}
+
+/// The file of the input line of channel `no`.
+fn input_file(dir: &Path, no: usize) -> PathBuf {
+    dir.join(format!("Input{no:02X}.txt"))
+}
+
+const INPUT_MAGIC: &str = "PXIN 1";
+
+/// The file of an input line: a line `PXIN 1`, a line of the lengths (in chars) of the runs of
+/// new and sent text, alternating, starting with new text, then the text itself (UTF-8, lines
+/// broken with LF).
+fn encode_input(text: &str, sent: &[bool]) -> String {
+    let mut runs = Vec::new();
+    let (mut kind, mut n) = (false, 0usize);
+    for &s in sent {
+        if s != kind {
+            runs.push(n);
+            (kind, n) = (s, 0);
+        }
+        n += 1;
+    }
+    runs.push(n);
+    let runs: Vec<String> = runs.iter().map(usize::to_string).collect();
+    format!("{INPUT_MAGIC}\n{}\n{text}", runs.join(" "))
+}
+
+/// The text and which of its chars were sent, from a file [`encode_input`] made; None if it
+/// is none.
+fn decode_input(file: &str) -> Option<(&str, Vec<bool>)> {
+    let rest = file.strip_prefix(INPUT_MAGIC)?.strip_prefix('\n')?;
+    let (runs, text) = rest.split_once('\n')?;
+    let mut sent = Vec::new();
+    for (i, n) in runs.split(' ').enumerate() {
+        let n: usize = n.parse().ok()?;
+        // never more marks than the text has bytes (a damaged file)
+        if n > text.len().saturating_sub(sent.len()) {
+            return None;
+        }
+        sent.extend(std::iter::repeat_n(i % 2 == 1, n));
+    }
+    Some((text, sent))
 }
 
 fn slot_size(cols: usize) -> usize {
@@ -256,6 +303,12 @@ pub fn load_text_buffers(
     let Some(dir) = data.map(folder) else { return };
     let first = !dir.exists();
     for no in 0..=channels {
+        if let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input.as_mut())
+            && let Ok(f) = std::fs::read_to_string(input_file(&dir, no))
+            && let Some((text, sent)) = decode_input(&f)
+        {
+            il.restore(text, &sent);
+        }
         let Some(buf) = form.find_mut(&console_name(no)).and_then(|c| c.console.as_mut()) else {
             continue;
         };
@@ -277,6 +330,36 @@ pub fn load_text_buffers(
     for no in channels + 1..=255 {
         let _ = std::fs::remove_file(file(&dir, no));
         let _ = std::fs::remove_file(old_file(&dir, no));
+        let _ = std::fs::remove_file(input_file(&dir, no));
+    }
+}
+
+/// The part of an input line kept across a restart, the text written ahead: from the first
+/// paragraph with text not yet sent on (what was sent before it is the session's past, which
+/// the input line keeps all session long), with which chars of it were sent; None if all of
+/// it was sent.
+fn ahead(text: &str, sent: &[bool]) -> Option<(String, Vec<bool>)> {
+    let chars: Vec<char> = text.chars().collect();
+    let first = chars.iter().zip(sent).position(|(&c, &s)| !s && c != '\n')?;
+    let start = chars[..first].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+    Some((chars[start..].iter().collect(), sent.get(start..).unwrap_or_default().to_vec()))
+}
+
+/// Writes the text written ahead in input line `il` to `path` (none: no file); a failure is
+/// logged.
+fn write_input(path: &Path, il: &InputLine) {
+    let result = match ahead(il.text(), &il.sent()) {
+        None => match std::fs::remove_file(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        },
+        Some((text, sent)) => path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(path, encode_input(&text, &sent))),
+    };
+    if let Err(e) = result {
+        paxon::log::error(format_args!("{}: {e}", path.display()));
     }
 }
 
@@ -296,8 +379,31 @@ impl App {
     pub(super) fn remove_text_buffer(&mut self, no: usize) {
         // unmapped before it is removed
         self.buffer_files.truncate(no);
+        self.inputs_written.truncate(no);
         if let Some(dir) = self.data.as_deref().map(folder) {
             let _ = std::fs::remove_file(file(&dir, no));
+            let _ = std::fs::remove_file(input_file(&dir, no));
+        }
+    }
+
+    /// Writes the input lines of the main window `root` whose text or colours have changed
+    /// since they were last written (the first time: all of them).
+    fn save_inputs(&mut self, root: &Control) {
+        let Some(dir) = self.data.as_deref().map(folder) else { return };
+        if self.inputs_written.len() <= self.channels {
+            self.inputs_written.resize_with(self.channels + 1, || None);
+        }
+        for no in 0..=self.channels {
+            let Some(il) = root.find(&input_name(no)).and_then(|c| c.input.as_ref()) else {
+                continue;
+            };
+            let written = &mut self.inputs_written[no];
+            if written.as_ref().is_some_and(|(t, c)| t == il.text() && c == il.colors()) {
+                continue;
+            }
+            // a file that could not be written is tried again with the next change only
+            write_input(&input_file(&dir, no), il);
+            *written = Some((il.text().to_string(), il.colors().to_vec()));
         }
     }
 
@@ -359,6 +465,10 @@ impl App {
             let lines = (!changes.all && !new).then_some(changes.lines.as_slice());
             f.write(buf, lines);
         }
+        if let Some(root) = cx.get(id) {
+            let root: &Control = root;
+            self.save_inputs(root);
+        }
     }
 
     /// At the end of the program: the consoles of the main window as it closed, written in
@@ -380,6 +490,7 @@ impl App {
         for f in self.buffer_files.iter().flatten() {
             let _ = f.map.flush();
         }
+        self.save_inputs(root);
     }
 }
 
@@ -389,6 +500,35 @@ mod tests {
 
     fn text(b: &Buffer) -> Vec<String> {
         (0..b.rows).map(|y| b.line(y)).collect()
+    }
+
+    #[test]
+    fn input_files_written_and_read_back() {
+        let sent = [false, false, true, true, true, false, false];
+        let file = encode_input("ab\ncd\te", &sent);
+        assert_eq!(file, "PXIN 1\n2 3 2\nab\ncd\te");
+        assert_eq!(decode_input(&file), Some(("ab\ncd\te", sent.to_vec())));
+        assert_eq!(decode_input(&encode_input("", &[])), Some(("", vec![])));
+        assert_eq!(decode_input(&encode_input("ab", &[true, true])), Some(("ab", vec![true; 2])));
+        // not a file of ours, or damaged: nothing
+        assert_eq!(decode_input("Hallo"), None);
+        assert_eq!(decode_input("PXIN 1\nx\nab"), None);
+        assert_eq!(decode_input("PXIN 1\n99999999999\nab"), None);
+    }
+
+    #[test]
+    fn the_text_written_ahead_from_its_first_paragraph() {
+        let marks = |s: &str| s.chars().map(|c| c == 's').collect::<Vec<_>>();
+        // sent before: dropped; sent after: kept, marked
+        let got = ahead("alt\nneu\nauch", &marks("sss.nnn.ssss"));
+        assert_eq!(got, Some(("neu\nauch".into(), marks("nnn.ssss"))));
+        // a paragraph sent only in part is kept whole
+        let got = ahead("alt\nhalb", &marks("sss.ssnn"));
+        assert_eq!(got, Some(("halb".into(), marks("ssnn"))));
+        // all sent, the empty new paragraph after it included: nothing
+        assert_eq!(ahead("alt\n", &marks("sssn")), None);
+        assert_eq!(ahead("", &[]), None);
+        assert_eq!(ahead("neu", &marks("nnn")), Some(("neu".into(), marks("nnn"))));
     }
 
     #[test]

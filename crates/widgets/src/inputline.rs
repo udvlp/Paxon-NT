@@ -183,6 +183,27 @@ impl InputLine {
         self.set_text("");
     }
 
+    /// Which chars of `text` are in the sent colour (`sent_color`, unless it is the new one).
+    pub fn sent(&self) -> Vec<bool> {
+        let sent = self.sent_color != self.new_color;
+        self.colors.iter().map(|&c| sent && c == self.sent_color).collect()
+    }
+
+    /// A text kept from earlier (across a restart): as `set_text`, the chars `sent` names in
+    /// the sent colour, the caret at the end. `sent` is ignored if it does not fit the text.
+    pub fn restore(&mut self, text: &str, sent: &[bool]) {
+        self.set_text(text);
+        if sent.len() == self.colors.len() {
+            for (c, &s) in self.colors.iter_mut().zip(sent) {
+                if s {
+                    *c = self.sent_color;
+                }
+            }
+        }
+        let n = self.colors.len();
+        (self.state.caret, self.state.anchor) = (n, n);
+    }
+
     fn geometry(&self, m: &dyn Measure, r: Rect) -> Geometry {
         let lh = Leaded(m).line_height().max(1);
         // more paragraphs than lines fit: the bar is there, whatever the wrapping (and no
@@ -753,6 +774,23 @@ mod tests {
             self.il.state.anchor = i;
             self
         }
+    }
+
+    #[test]
+    fn a_restored_text_keeps_what_was_sent() {
+        let mut il = InputLine::new();
+        il.restore("ab\ncd", &[true, true, false, false, false]);
+        assert_eq!(il.text(), "ab\ncd");
+        assert_eq!(il.sent(), [true, true, false, false, false]);
+        assert_eq!(il.colors()[0], SENT_TEXT);
+        assert_eq!(il.state.selection(), (5, 5));
+        // marks that do not fit the text: all of it new
+        il.restore("xy", &[true]);
+        assert_eq!(il.sent(), [false, false]);
+        // both colours alike: nothing counts as sent
+        il.sent_color = il.new_color;
+        il.restore("ab", &[true, false]);
+        assert_eq!(il.sent(), [false, false]);
     }
 
     #[test]

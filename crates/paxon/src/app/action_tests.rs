@@ -1873,6 +1873,23 @@ fn console_text_is_kept_across_restarts() {
         let buf = r.root(main).find_mut(&console_name(no)).unwrap().console.as_mut().unwrap();
         buf.write(&format!("Kanal {no}\r\n"));
     }
+    // the text written ahead in the input lines; the first and the last paragraph sent
+    let marks = |text: &str, sent: &[&str]| -> Vec<bool> {
+        let paragraphs = text.split('\n').map(|p| (p, sent.contains(&p)));
+        let mut v: Vec<bool> =
+            paragraphs.flat_map(|(p, s)| std::iter::repeat_n(s, p.chars().count() + 1)).collect();
+        v.pop();
+        v
+    };
+    let all = "gesendet\nvorgeschrieben\nauch gesendet";
+    let ahead = "vorgeschrieben\nauch gesendet";
+    let sent = marks(all, &["gesendet", "auch gesendet"]);
+    let set_input = |r: &mut Rig, no: usize, text: &str, sent: &[bool]| {
+        let il = r.root(main).find_mut(&input_name(no)).unwrap().input.as_mut().unwrap();
+        il.restore(text, sent);
+    };
+    set_input(&mut r, 2, all, &sent);
+    set_input(&mut r, 1, "weg", &[]);
     // after each event, into the mapped files: there without the end of the program (a crash)
     let save = |r: &mut Rig| {
         let app = &mut r.app;
@@ -1885,6 +1902,12 @@ fn console_text_is_kept_across_restarts() {
     let buffers = dir.path().join("Text Buffers");
     let file = |no: usize| buffers.join(format!("Buffer{no:02X}.pxm"));
     assert!(file(0).is_file() && file(2).is_file());
+    let input_file = |no: usize| buffers.join(format!("Input{no:02X}.txt"));
+    assert!(input_file(1).is_file() && input_file(2).is_file() && !input_file(0).exists());
+    // an input line all sent: its file goes
+    set_input(&mut r, 1, "weg\n", &[true, true, true, false]);
+    save(&mut r);
+    assert!(!input_file(1).exists());
     let buf = r.root(main).find_mut(&console_name(2)).unwrap().console.as_mut().unwrap();
     buf.write("weiter\r\n");
     save(&mut r);
@@ -1901,6 +1924,7 @@ fn console_text_is_kept_across_restarts() {
     let old = |no: usize| buffers.join(format!("Buffer{no:02X}.pxb"));
     std::fs::write(file(9), b"alt").unwrap();
     std::fs::write(old(9), b"alt").unwrap();
+    std::fs::write(input_file(9), b"alt").unwrap();
     let forms = Forms::default();
     let mut config = config::Config::default();
     config.general.channels = 4;
@@ -1914,7 +1938,14 @@ fn console_text_is_kept_across_restarts() {
     assert!(text(2).contains("Kanal 2"), "{}", text(2));
     assert!(text(0).contains("Kanal 0"));
     assert!(!text(1).contains("Kanal"));
-    assert!(!file(9).exists() && !old(9).exists());
+    assert!(!file(9).exists() && !old(9).exists() && !input_file(9).exists());
+    // the input lines from the text written ahead on, what was sent after it in its colour,
+    // the caret at the end
+    let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();
+    assert_eq!(input(2).text(), ahead);
+    assert_eq!(input(2).sent(), marks(ahead, &["auch gesendet"]));
+    assert_eq!(input(2).state.selection(), (ahead.chars().count(), ahead.chars().count()));
+    assert_eq!(input(1).text(), "");
 }
 
 #[test]

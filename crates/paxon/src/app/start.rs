@@ -273,6 +273,7 @@ impl App {
             sounds_later: Vec::new(),
             data,
             buffer_files: Vec::new(),
+            inputs_written: Vec::new(),
             buffer_failed: None,
             settings_dialog: None,
             popup_console: None,

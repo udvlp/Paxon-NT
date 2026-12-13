@@ -133,6 +133,8 @@ pub struct App {
     data: Option<PathBuf>,
     /// The buffer files of the consoles, by channel (textbuffers).
     buffer_files: Vec<Option<textbuffers::BufferFile>>,
+    /// The text of each channel's input line and its colours as last written (textbuffers).
+    inputs_written: Vec<Option<(String, Vec<widgets::Rgb>)>>,
     /// When a buffer file could not be made last (textbuffers).
     buffer_failed: Option<std::time::Instant>,
     /// The settings dialog while it is open.
