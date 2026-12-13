@@ -256,7 +256,7 @@ pub struct Pr430 {
     queue: Vec<u8>,
     next_try: Instant,
     rng: Rng,
-    /// Under DAMA: send as soon as the channel is free.
+    /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
     dama: bool,
 }
 
@@ -676,9 +676,11 @@ impl Protocol for Pr430 {
             self.power = 0;
         }
 
-        // channel access: p-persistence while the transceiver reports no DCD
+        // channel access: p-persistence while the transceiver reports no DCD; under DAMA at
+        // once and without looking at the DCD, as FlexNet (the master's poll has given us the
+        // channel)
         if !self.queue.is_empty() && self.calibrating_left == 0 && now >= self.next_try {
-            if !self.dcd && (self.dama || self.rng.byte() <= self.params.persistence) {
+            if self.dama || (!self.dcd && self.rng.byte() <= self.params.persistence) {
                 let frames = self.queue.iter().filter(|&&b| b == PRIO_TX).count() as u32;
                 if self.tx_pending == 0 {
                     self.tx_left = PENDING_SECONDS;
@@ -903,6 +905,24 @@ mod tests {
         }
         assert_eq!(p.pending().1, 0);
         assert!(out.debug.iter().any(|d| d.contains("nicht als gesendet")));
+    }
+
+    /// Under DAMA the frames go out while the DCD is still on (the master's carrier), as
+    /// FlexNet sends them; without DAMA they wait.
+    #[test]
+    fn dama_sends_also_with_dcd() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.input(&[0x88], t, &mut out);
+        p.send(&[frame()], t, &mut out);
+        p.service(t, &mut out);
+        assert!(!out.write.contains(&PRIO_TX), "waits for the channel");
+        p.set_dama(true, &mut out);
+        let later = t + TICK * 3;
+        let mut out = Output::default();
+        p.input(&[0x88], later, &mut out);
+        p.service(later, &mut out);
+        assert!(out.write.contains(&PRIO_TX), "sent under DAMA");
     }
 
     #[test]

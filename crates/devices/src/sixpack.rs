@@ -171,7 +171,7 @@ pub struct Sixpack {
     queue: Vec<u8>,
     next_try: Instant,
     rng: Rng,
-    /// Under DAMA: send as soon as the channel is free.
+    /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
     dama: bool,
     shown_ready: bool,
     /// The devices of the other TNCs on the serial port.
@@ -439,8 +439,9 @@ impl Sixpack {
             if now < self.next_try {
                 return;
             }
-            // p = (P + 1) / 256 as in KISS; P = 0 must still send
-            if self.dcd || !self.dama && self.rng.byte() > self.params.persistence {
+            // p = (P + 1) / 256 as in KISS; P = 0 must still send. Under DAMA at once and
+            // without looking at the DCD, as FlexNet: the master's poll has given us the channel
+            if !self.dama && (self.dcd || self.rng.byte() > self.params.persistence) {
                 self.next_try =
                     now + Duration::from_millis((self.params.slot_time as u64 + 1) * 10);
                 return;
@@ -865,19 +866,21 @@ mod tests {
     }
 
     #[test]
-    fn dama_sends_on_a_free_channel_at_once() {
+    fn dama_sends_at_once_also_with_dcd() {
         let now = Instant::now();
         let p = TncParams { persistence: 0, ..params() };
         let (s, mut out) = ready(&p, now);
         let mut s = s.with_seed(12345);
         s.set_dama(true, &mut out);
-        s.input(&[0x88], now, &mut out); // DCD: the channel is still busy
+        s.input(&[0x88], now, &mut out); // DCD: the master's carrier still there
         s.send(&[frame()], now, &mut out);
         s.service(now, &mut out);
+        assert_eq!(s.queued(), 0, "sent at once, as FlexNet");
+        // without DAMA the DCD is waited for
+        s.set_dama(false, &mut out);
+        s.send(&[frame()], now, &mut out);
+        s.service(now + Duration::from_millis(500), &mut out);
         assert!(s.queued() > 0, "waits for the channel");
-        s.input(&[0x80], now, &mut out);
-        s.service(now + Duration::from_millis(110), &mut out);
-        assert_eq!(s.queued(), 0, "sent once the channel is free");
     }
 
     #[test]

@@ -161,7 +161,7 @@ pub struct Aatis {
     random: u32,
     /// Frames whose CRC did not fit (the debug log tells the first).
     bad_crc: u64,
-    /// Under DAMA: send as soon as the channel is free.
+    /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
     dama: bool,
     /// The status text of the modem when ready; with the firmware version once it is known.
     ready_text: String,
@@ -270,7 +270,8 @@ impl Protocol for Aatis {
 
     /// p-persistence: on a free channel the waiting frames go out with a chance of
     /// (persistence + 1) / 256, otherwise after a slot time the channel is looked at again.
-    /// Full duplex sends at once; a modem that reports itself busy is waited for.
+    /// Full duplex sends at once, and so does DAMA without looking at the DCD (as FlexNet: the
+    /// master's poll has given us the channel); a modem that reports itself busy is waited for.
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
         let next = self.next_try?;
         if self.queue.is_empty() {
@@ -280,8 +281,8 @@ impl Protocol for Aatis {
         if now < next {
             return Some(next - now);
         }
-        let busy =
-            self.status & status::BUSY != 0 || (!self.params.full_duplex && self.channel_busy());
+        let busy = self.status & status::BUSY != 0
+            || (!self.params.full_duplex && !self.dama && self.channel_busy());
         let go = !busy
             && (self.params.full_duplex
                 || self.dama
@@ -628,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn dama_sends_on_a_free_channel_at_once() {
+    fn dama_sends_at_once_also_with_dcd() {
         let now = Instant::now();
         let p = TncParams { persistence: 0, ..params() };
         let mut a = Aatis::with_seed(&p, 12345);
@@ -639,5 +640,13 @@ mod tests {
             a.send(&[frame(16)], t, &mut out);
             assert!(a.service(t, &mut out).is_none(), "sent at try {i}");
         }
+        // the master's carrier still there: as FlexNet, no waiting for it
+        a.input(&[0xC0, 0x21, 0, 0, status::DCD, 0, 0, 0xC0], now, &mut out);
+        a.send(&[frame(16)], now, &mut out);
+        assert!(a.service(now, &mut out).is_none());
+        // a modem that cannot take data is still waited for
+        a.input(&[0xC0, 0x21, 0, 0, status::BUSY, 0, 0, 0xC0], now, &mut out);
+        a.send(&[frame(16)], now, &mut out);
+        assert!(a.service(now, &mut out).is_some());
     }
 }

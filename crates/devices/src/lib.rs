@@ -102,9 +102,10 @@ pub trait Device: Send {
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Devices
     /// without calibration ignore it.
     fn calibrate(&self, _minutes: u32) {}
-    /// A DAMA master controls the channel: what layer 2 hands over goes out as soon as the
-    /// channel is free (persistence 255), as the master expects the answer to its poll at
-    /// once; false: the channel access as set again. Devices without channel access ignore
-    /// it.
+    /// A DAMA master controls the channel: what layer 2 hands over goes out at once, as the
+    /// master expects the answer to its poll at once. Devices whose channel access Paxon does
+    /// (AATiS, 6PACK, PR430) send without looking at the DCD, as FlexNet does; KISS TNCs get
+    /// persistence 255 and slot time 0 and keep their own DCD. False: the channel access as
+    /// set again. Devices without channel access ignore it.
     fn set_dama(&self, _on: bool) {}
 }

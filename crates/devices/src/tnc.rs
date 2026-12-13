@@ -312,8 +312,8 @@ pub trait Protocol: Send {
     }
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
-    /// Under DAMA (see [`Device::set_dama`]) the channel access sends as soon as the channel
-    /// is free; also called after the start when DAMA is on.
+    /// Under DAMA (see [`Device::set_dama`]) the channel access sends at once, without looking
+    /// at the DCD; also called after the start when DAMA is on.
     fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
     /// The port is shared with other devices ([`crate::line`]); called before the start.
     fn set_peers(&mut self, _peers: Peers) {}
