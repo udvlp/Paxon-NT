@@ -2020,16 +2020,22 @@ mod tcp_tests {
     /// again when Direwolf ends the connection.
     #[test]
     fn direwolf_over_tcp() {
-        // a port nobody listens on yet
-        let address = {
-            let l = TcpListener::bind("127.0.0.1:0").unwrap();
-            l.local_addr().unwrap().to_string()
-        };
+        // Direwolf's port, held from the start (a port given back could be taken by another
+        // test meanwhile); until `running` it refuses as a port nobody listens on
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = l.local_addr().unwrap().to_string();
+        let running = Arc::new(AtomicBool::new(false));
         let p = TncParams { port: address.clone(), send_params: false, ..TncParams::default() };
         let (tx, events) = mpsc::channel();
         let open = {
-            let a = address.clone();
-            move || open_tcp(&a, READ_TIMEOUT)
+            let (a, running) = (address.clone(), Arc::clone(&running));
+            move || {
+                if !running.load(Ordering::SeqCst) {
+                    let source = ErrorKind::ConnectionRefused.into();
+                    return Err(OpenError::Connect { address: a.clone(), source });
+                }
+                open_tcp(&a, READ_TIMEOUT)
+            }
         };
         let pause = Duration::from_millis(50);
         let mut device =
@@ -2040,7 +2046,7 @@ mod tcp_tests {
         });
         assert!(matches!(&d, Detail::Reopening(c) if matches!(**c, Detail::OpenFailed { .. })));
 
-        let l = TcpListener::bind(&address).unwrap();
+        running.store(true, Ordering::SeqCst);
         let (mut s, _) = l.accept().unwrap();
         assert_eq!(read_n(&mut s, QUERY.len()), QUERY);
         s.write_all(&kiss::encode(0, kiss::CMD_SETHARDWARE, b"DIREWOLF 1.7")).unwrap();
