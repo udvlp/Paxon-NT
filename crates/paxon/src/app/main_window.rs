@@ -150,12 +150,13 @@ pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fon
         config::WindowState::Maximized => widget::WindowState::Maximized,
     };
     let mut height = form.rect.h;
-    if let (Some(x), Some(y), Some(dx), Some(dy)) = (w.x, w.y, w.width, w.height)
+    if let (Some(dx), Some(dy)) = (w.width, w.height)
         && dx > 0
         && dy > 0
     {
         form.set_outer_size(dx, dy, fonts);
-        if let Some(win) = form.window_mut() {
+        // without a position (Wayland tells none): where the system puts it
+        if let (Some(x), Some(y), Some(win)) = (w.x, w.y, form.window_mut()) {
             win.placement = saved_placement(x, y, w.dpi);
         }
         height = dy;
@@ -221,10 +222,12 @@ pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
             widget::WindowState::Minimized => config::WindowState::Minimized,
             widget::WindowState::Normal => config::WindowState::Normal,
         };
-        // the bounds only as the window gave them
-        if let (Some((dx, dy)), Some((x, y))) = (win.outer_size, win.placement.saved()) {
-            w.x = Some(x);
-            w.y = Some(y);
+        // the bounds only as the window gave them; the size alone where the system tells no
+        // position (Wayland)
+        if let Some((dx, dy)) = win.outer_size {
+            let at = win.placement.saved();
+            w.x = at.map(|(x, _)| x);
+            w.y = at.map(|(_, y)| y);
             w.dpi = win.placement.saved_scale().map(widgets::Scale::dpi);
             w.width = Some(dx);
             w.height = Some(dy);

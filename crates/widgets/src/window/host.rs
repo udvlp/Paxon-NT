@@ -25,7 +25,8 @@ use super::paint::{form_border, new_surface, paint_form};
 #[cfg(windows)]
 use super::placement::hwnd;
 use super::placement::{
-    monitor_rect, onto_monitor, outer_rect, place, saved_scale, share_of, window_buttons, work_area,
+    monitor_rect, normal_rect, onto_monitor, outer_rect, place, saved_scale, share_of,
+    window_buttons, work_area,
 };
 use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, display_scale};
 use crate::scale::Scale;
@@ -82,6 +83,10 @@ pub(super) struct FormWindow {
     /// The outer rectangle while neither maximized nor minimized (physical pixels), as
     /// `GetWindowPlacement` gives `rcNormalPosition`.
     normal: Option<Rect>,
+    /// Whether `normal` has the window's real position: Wayland tells a window only its size.
+    placed: bool,
+    /// The outer size asked for while the frame was not known yet (X11).
+    settle: Option<PhysicalSize<u32>>,
     /// The title the window has: the form's caption, set again when that changes (another
     /// language).
     pub(super) title: String,
@@ -99,9 +104,30 @@ fn is_maximized(w: &dyn Window) -> bool {
 
 impl FormWindow {
     /// Remembers the outer rectangle if the window is in its normal state.
+    /// X11: the window manager frames a window only once it is shown. The outer size asked for
+    /// before (a stored one, a share of the work area) was taken as the inner size; once the
+    /// frame is known (before that, there is no frame to size the window with), the inner size
+    /// becomes that much smaller. Else the window would grow by its frame at every start.
+    pub(super) fn settle_frame(&mut self) {
+        let Some(wanted) = self.settle else { return };
+        let (outer, inner) = (self.window.outer_size(), self.window.surface_size());
+        if outer != inner {
+            self.settle = None;
+            let fw = outer.width.saturating_sub(inner.width);
+            let fh = outer.height.saturating_sub(inner.height);
+            let size = PhysicalSize::new(
+                wanted.width.saturating_sub(fw).max(1),
+                wanted.height.saturating_sub(fh).max(1),
+            );
+            if size != inner {
+                let _ = self.window.request_surface_size(size.into());
+            }
+        }
+    }
+
     pub(super) fn track_normal(&mut self) {
         if !is_maximized(&*self.window) && self.window.is_minimized() != Some(true) {
-            self.normal = outer_rect(&*self.window).or(self.normal);
+            (self.normal, self.placed) = normal_rect(&*self.window, self.normal, self.placed);
         }
     }
 
@@ -119,7 +145,10 @@ impl FormWindow {
         if let Some(r) = self.normal {
             let k = self.scale;
             // with the scale: the corner goes back to its physical place on any monitor
-            w.placement = Placement::Saved { x: k.logical(r.x), y: k.logical(r.y), scale: Some(k) };
+            if self.placed {
+                w.placement =
+                    Placement::Saved { x: k.logical(r.x), y: k.logical(r.y), scale: Some(k) };
+            }
             w.outer_size = Some((k.logical(r.w), k.logical(r.h)));
         }
     }
@@ -289,6 +318,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             };
         }
         let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
+        // the frame not known before the window is shown (X11): see `settle_frame`
+        let unframed = window.outer_size() == window.surface_size();
         // its owner; no title bar buttons at all without biSystemMenu; no icon on a dialog. The
         // client area keeps its size when the frame changes.
         #[cfg(windows)]
@@ -316,7 +347,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         // a form given by its outer size: that size with the real frame, not the assumed one
         // (the form follows the window)
+        let mut wanted_outer = None;
         if let Some((ow, oh)) = fw.outer_size {
+            wanted_outer = Some(PhysicalSize::new(scale.px(ow) as u32, scale.px(oh) as u32));
             let (outer, inner) = (window.outer_size(), window.surface_size());
             let fw = outer.width.saturating_sub(inner.width) as i64;
             let fh = outer.height.saturating_sub(inner.height) as i64;
@@ -393,6 +426,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Placement::WorkArea { num, den } = position
             && let Some(r) = work_area(screen).map(|a| share_of(a, num, den))
         {
+            wanted_outer = Some(PhysicalSize::new(r.w.max(1) as u32, r.h.max(1) as u32));
             let inner = window.surface_size();
             let frame_w = outer.width.saturating_sub(inner.width) as i32;
             let frame_h = outer.height.saturating_sub(inner.height) as i32;
@@ -439,9 +473,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         let dialog = slot.owner.is_some();
         let state = fw.state;
+        let settle = wanted_outer.filter(|_| {
+            !cfg!(windows) && unframed && fw.border != Border::None && state == WindowState::Normal
+        });
         enable_ime(&*window);
         window.set_visible(true);
-        let normal = outer_rect(&*window);
+        let (normal, placed) = normal_rect(&*window, None, false);
         match state {
             WindowState::Maximized => window.set_maximized(true),
             WindowState::Minimized => window.set_minimized(true),
@@ -484,6 +521,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 ime_area: None,
                 on_top,
                 normal,
+                placed,
+                settle,
                 title,
             },
         );

@@ -222,6 +222,17 @@ pub(super) fn outer_rect(w: &dyn Window) -> Option<Rect> {
     Some(Rect::new(p.x, p.y, s.width as i32, s.height as i32))
 }
 
+/// The window's outer rectangle and whether its position is known: without one (Wayland) the
+/// size, at the corner known before (`old`, `placed`).
+pub(super) fn normal_rect(w: &dyn Window, old: Option<Rect>, placed: bool) -> (Option<Rect>, bool) {
+    if let Some(r) = outer_rect(w) {
+        return (Some(r), true);
+    }
+    let s = w.outer_size();
+    let (x, y) = old.map_or((0, 0), |r| (r.x, r.y));
+    (Some(Rect::new(x, y, s.width as i32, s.height as i32)), placed)
+}
+
 #[cfg(windows)]
 pub(super) fn hwnd(w: &dyn Window) -> Option<isize> {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};

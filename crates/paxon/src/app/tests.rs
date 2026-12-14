@@ -110,6 +110,20 @@ fn main_window_where_it_was() {
     assert_eq!(saved, widget::Placement::Saved { x: 30, y: -20, scale: at_150 });
     assert_eq!(w.state, config::WindowState::Normal);
     assert_eq!((w.input_height, w.monitor_height), (80, 32));
+
+    // Wayland tells no position: the size is kept all the same, and comes back without one
+    let win = form.window_mut().unwrap();
+    win.placement = widget::Placement::CenterOnScreen;
+    win.outer_size = Some((640, 380));
+    store_placement(&form, &mut w);
+    assert_eq!((w.x, w.y, w.dpi, w.width, w.height), (None, None, None, Some(640), Some(380)));
+    let mut form = main_window(581, 300, &[]);
+    let designed = form.window().unwrap().placement;
+    restore_placement(&mut form, &w, &fonts);
+    let win = form.window().unwrap();
+    assert_eq!(win.outer_size, Some((640, 380)));
+    // not two thirds of the screen as at the first start
+    assert_eq!(win.placement, designed);
 }
 
 #[test]

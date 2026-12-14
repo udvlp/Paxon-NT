@@ -71,10 +71,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             WindowEvent::RedrawRequested => self.paint(id),
             WindowEvent::SurfaceResized(size) => {
+                f.settle_frame();
                 f.track_normal();
                 self.resize(id, size)
             }
-            WindowEvent::Moved(_) => f.track_normal(),
+            WindowEvent::Moved(_) => {
+                f.settle_frame();
+                f.track_normal()
+            }
             // Files dragged from another program (winit's drag and drop; on Windows the drop
             // target reports drags itself). Only file lists are taken, as Copy; where the drag
             // is, is looked at in about_to_wait.
