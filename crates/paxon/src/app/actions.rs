@@ -341,12 +341,13 @@ fn gutter_hint_at(
 }
 
 /// The language codes offered and their names.
-pub const LANGUAGES: [(&str, &str); 5] = [
+pub const LANGUAGES: [(&str, &str); 6] = [
     ("DE", "Deutsch"),
     ("EN", "English"),
     ("FR", "Français"),
     ("ES", "Español"),
     ("IT", "Italiano"),
+    ("PT", "Português"),
 ];
 
 impl App {

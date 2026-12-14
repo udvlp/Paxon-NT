@@ -8,8 +8,8 @@
 //!
 //! Off Windows the POSIX locale of the process stands in ([`Locale::from_env`]): `LC_ALL`, else
 //! `LC_TIME` (dates and times) or `LC_NUMERIC` (separators), else `LANG`, each looked up in a
-//! small table with the formats Windows has for German, English, French, Spanish and Italian
-//! ([`Locale::posix`]).
+//! small table with the formats Windows has for German, English, French, Spanish, Italian and
+//! Portuguese ([`Locale::posix`]).
 //! `C`, `POSIX`, an unset locale and any other language get neutral formats: ISO dates, a
 //! 24-hour clock, English names, no thousands separator and the decimal point, as the C locale
 //! has them. On macOS, where programs started from the Finder get no `LANG`, an unset locale
@@ -140,6 +140,37 @@ const ITALIAN_NAMES: Names = Names {
     long_days: ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"],
 };
 
+/// Portuguese, as Windows has them for pt-PT.
+const PORTUGUESE_NAMES: Names = Names {
+    short_months: [
+        "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+    ],
+    long_months: [
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro",
+    ],
+    short_days: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+    long_days: [
+        "domingo",
+        "segunda-feira",
+        "terça-feira",
+        "quarta-feira",
+        "quinta-feira",
+        "sexta-feira",
+        "sábado",
+    ],
+};
+
 /// Whether none of the variables that name the POSIX locale for dates and numbers is set (or
 /// all are empty).
 #[cfg(any(test, target_os = "macos"))]
@@ -242,6 +273,7 @@ impl Locale {
                     i18n::Language::French => "fr_FR",
                     i18n::Language::Spanish => "es_ES",
                     i18n::Language::Italian => "it_IT",
+                    i18n::Language::Portuguese => "pt_PT",
                 });
             }
             Locale::from_env(env)
@@ -346,6 +378,16 @@ impl Locale {
                     (LOCALE_SDECIMAL, ","),
                 ],
                 Some(&ITALIAN_NAMES),
+            ),
+            "pt" => Locale::table(
+                &[
+                    (LOCALE_SSHORTDATE, "dd/MM/yyyy"),
+                    (LOCALE_SLONGDATE, "dddd, d' de 'MMMM' de 'yyyy"),
+                    (LOCALE_SDATE, "/"),
+                    (LOCALE_STHOUSAND, "\u{A0}"),
+                    (LOCALE_SDECIMAL, ","),
+                ],
+                Some(&PORTUGUESE_NAMES),
             ),
             _ => Locale::table(
                 &[
@@ -884,6 +926,12 @@ mod tests {
         assert_eq!(Locale::posix("es_MX.UTF-8").format("ddd d mmm", t), "lun. 7 dic.");
         assert_eq!(Locale::posix("it_IT").format("dddddd", t), "lunedì 7 dicembre 2026");
         assert_eq!(Locale::posix("it_CH").number_separators(), (Some('.'), ','));
+        assert_eq!(
+            Locale::posix("pt_PT.UTF-8").format("dddddd", t),
+            "segunda-feira, 7 de dezembro de 2026"
+        );
+        assert_eq!(Locale::posix("pt_PT").format("ddddd", t), "07/12/2026");
+        assert_eq!(Locale::posix("pt_PT").number_separators(), (Some('\u{A0}'), ','));
         // neutral: C, POSIX, nothing and other languages
         for name in ["C", "C.UTF-8", "POSIX", "", "nl_NL.UTF-8"] {
             assert_eq!(

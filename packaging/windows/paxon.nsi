@@ -9,7 +9,7 @@
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
 ;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md,
 ;                IBMPlexMono-LICENSE.txt
-;   LicenseDir   License-de/en/fr/es/it.txt as UTF-8 with BOM (what the license page of a Unicode
+;   LicenseDir   License-de/en/fr/es/it/pt.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
 ;   OutFile      the setup to write
 ;   SignScript   (only when signing) sign.ps1: signs the uninstaller before it is embedded
@@ -176,6 +176,7 @@ UninstPage custom un.ModePage un.ModeLeave
 !include /CHARSET=UTF8 "lang-french.nsh"
 !include /CHARSET=UTF8 "lang-spanish.nsh"
 !include /CHARSET=UTF8 "lang-italian.nsh"
+!include /CHARSET=UTF8 "lang-portuguese.nsh"
 
 !insertmacro MUI_RESERVEFILE_LANGDLL
 

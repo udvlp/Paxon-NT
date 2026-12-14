@@ -355,7 +355,7 @@ fn help_repair_language_and_toolbar_text() {
 
     r.menu(main_win::LANGUAGE_ITEM);
     let lang = r.form(languages::FORM);
-    assert_eq!(r.root(lang).find(languages::LANGUAGE_LIST).unwrap().list.rows.len(), 5);
+    assert_eq!(r.root(lang).find(languages::LANGUAGE_LIST).unwrap().list.rows.len(), 6);
     // not closed without a language
     widgets::lists::select_row(
         &mut r.root(lang).find_mut(languages::LANGUAGE_LIST).unwrap().list,

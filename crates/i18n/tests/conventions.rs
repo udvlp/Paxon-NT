@@ -23,7 +23,13 @@ fn translations_keep_access_keys_colons_and_dots() {
     let mut wrong = Vec::new();
     for id in Id::all() {
         let german = id.text_in(Language::German);
-        for lang in [Language::English, Language::French, Language::Spanish, Language::Italian] {
+        for lang in [
+            Language::English,
+            Language::French,
+            Language::Spanish,
+            Language::Italian,
+            Language::Portuguese,
+        ] {
             let Some(text) = id.translation(lang) else { continue };
             let excepted = |what: &str| EXCEPTIONS.contains(&(id.name(), what));
             let mut differ = |what: &str, a: bool, b: bool| {
@@ -49,9 +55,15 @@ fn translations_keep_access_keys_colons_and_dots() {
         let id = Id::by_name(name).unwrap_or_else(|| panic!("no text {name}"));
         let german = has_key(id.text_in(Language::German));
         assert!(
-            [Language::English, Language::French, Language::Spanish, Language::Italian]
-                .iter()
-                .any(|&l| id.translation(l).is_some_and(|t| has_key(t) != german)),
+            [
+                Language::English,
+                Language::French,
+                Language::Spanish,
+                Language::Italian,
+                Language::Portuguese
+            ]
+            .iter()
+            .any(|&l| id.translation(l).is_some_and(|t| has_key(t) != german)),
             "{name} {what}: no longer an exception"
         );
     }

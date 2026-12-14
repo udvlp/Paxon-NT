@@ -15,7 +15,7 @@
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
 
-The user interface is available in German, English, French, Spanish and Italian.
+The user interface is available in German, English, French, Spanish, Italian and Portuguese.
 
 Releases for Windows (x64: installer and `.zip`), macOS (universal `.dmg`) and Linux (x64 and
 arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit x86 (i686, Debian i386):
@@ -106,7 +106,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 **User interface**
 
-* German, English, French, Spanish and Italian
+* German, English, French, Spanish, Italian and Portuguese
 * Configurable sounds, colors and fonts; terminal font included
 * Printing of the console (Windows: default printer; macOS and Linux: PostScript to `lp`)
 * New versions: offered when they appear, and installed with one click (see below)
@@ -188,7 +188,7 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings file and the import of the Delphi settings |
 | `crates/update` | The check for new versions on GitHub, their download and installation |
-| `crates/i18n` | The texts in German, English, French, Spanish and Italian (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`) |
+| `crates/i18n` | The texts in German, English, French, Spanish, Italian and Portuguese (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`) |
 
 The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the
 program by `crates/paxon/build.rs`.
@@ -265,7 +265,7 @@ version (4.0.0.4020).
 
 **Windows** needs NSIS 3 (`makensis` in PATH or in `Program Files (x86)\NSIS`) and the Rust
 target `i686-pc-windows-msvc` for the FlexNet helper. The installer offers German, English,
-French, Spanish and Italian, the MIT license per language, start-menu folder, desktop icon, file types (`.pxd`,
+French, Spanish, Italian and Portuguese, the MIT license per language, start-menu folder, desktop icon, file types (`.pxd`,
 `.pxf`, `.pxi`, `.pxs` with the document icon), uninstaller with "keep settings" or "uninstall
 completely". It installs the 64-bit program to `Program Files\Paxon` with its own uninstall
 entry in the 64-bit registry view, so an installed Delphi version (`Program Files (x86)\Paxon`)

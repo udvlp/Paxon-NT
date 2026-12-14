@@ -149,7 +149,7 @@ fn separators() -> (Option<char>, char) {
     match crate::language() {
         Language::German => (Some('.'), ','),
         Language::English => (Some(','), '.'),
-        Language::French => (Some(' '), ','),
+        Language::French | Language::Portuguese => (Some(' '), ','),
         Language::Spanish | Language::Italian => (Some('.'), ','),
     }
 }

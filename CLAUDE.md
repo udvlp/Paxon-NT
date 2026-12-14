@@ -98,7 +98,7 @@ and the form tests). Logic refers to controls by the `id` constants, never by st
 
 Texts live in `crates/i18n/texts/{de,en,fr}.toml`; `build.rs` turns them into constants
 (`[form.send_file_parts] file-name` → `i18n::form::send_file_parts::FILE_NAME`). German is the
-original: every key must exist in `de.toml`; missing translations (`en`, `fr`, `es`, `it`) fall back to German.
+original: every key must exist in `de.toml`; missing translations (`en`, `fr`, `es`, `it`, `pt`) fall back to German.
 Placeholders `{}`, `{0}`, `{:02}` etc. are formatted by `crates/i18n/src/format.rs`. Use
 `i18n::tr!` for texts in the current language.
 
