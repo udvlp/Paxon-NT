@@ -1142,10 +1142,16 @@ fn send_after_disc_is_refused() {
     assert_eq!(s.b.info().unwrap().unack, 0);
 }
 
+/// B's frames sent since the last call.
+fn kinds_of_b(s: &mut Sim) -> Vec<FrameKind> {
+    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect()
+}
+
 #[test]
 fn disconnect_request_survives_link_reset() {
-    // B wants to disconnect after its data, A is busy and resets the link: the data goes with
-    // the old connection, the disconnect request stays and B sends the DISC
+    // B wants to disconnect after its data, A is busy and resets the link: nothing was
+    // outstanding, so the data goes out on the link set up again (AX.25 2.2, C4.4), the
+    // disconnect request stays and B sends the DISC once the data is acknowledged
     let mut s = Sim::new(0, 0, test_params());
     input_ctl(&mut s, 0x3F, true);
     input_i(&mut s, 0, PID_TEXT, b"a");
@@ -1163,13 +1169,134 @@ fn disconnect_request_survives_link_reset() {
     assert_eq!(s.b.resets, 1, "B reports LINK RESET fm");
     s.b.engine.process();
     s.b.handle_events();
-    let sent: Vec<FrameKind> =
-        s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect();
-    assert_eq!(sent, [FrameKind::UA, FrameKind::DISC], "UA to the reset, then the DISC");
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::UA, FrameKind::I], "UA to the reset, then data");
+    // A acknowledges the data (RR response, N(R) 1)
+    input_ctl(&mut s, 0x21, false);
+    s.b.engine.process();
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::DISC], "the DISC follows the data");
     assert_eq!(s.b.info().unwrap().state, State::DisconnectRequest);
     input_ctl(&mut s, 0x73, false);
     assert!(s.b.disconnected, "link cleared after the UA");
     assert_eq!(s.b.reason, Some(Reason::Normal));
+}
+
+#[test]
+fn link_reset_keeps_unsent_data_when_all_is_acknowledged() {
+    // A is busy, B's data waits unsent; A's SABM resets the link (AX.25 2.2, C4.4: the I frame
+    // queue is discarded only when V(S) != V(A))
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    input_ctl(&mut s, 0x05, false);
+    assert!(s.b.engine.send_data(s.b.handle, b"waits"));
+    s.b.engine.process();
+    assert!(!kinds_of_b(&mut s).contains(&FrameKind::I), "A is busy: nothing sent");
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(s.b.resets, 1);
+    s.b.engine.process();
+    let out: Vec<Frame> =
+        s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect();
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0].kind, FrameKind::UA);
+    assert_eq!((out[1].kind, out[1].ns, out[1].info.as_slice()), (FrameKind::I, 0, &b"waits"[..]));
+}
+
+#[test]
+fn sabm_while_disconnecting_gets_dm() {
+    // B's DISC and A's SABM cross: both end the link, B answers with DM (AX.25 2.2, 6.3.6.2),
+    // not with UA, after which A would think it is connected
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.disconnect(s.b.handle, true);
+    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::DISC);
+    input_ctl(&mut s, 0x3F, true);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::DM && f.pf && !f.cmd, "DM with final: {f:?}");
+    assert!(s.b.disconnected);
+    assert_eq!(s.b.reason, Some(Reason::Normal));
+    assert!(s.b.info().is_none(), "link gone");
+    // both stations disconnecting at the same time still end with UA
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    s.a.engine.disconnect(s.a.handle, true);
+    s.b.engine.disconnect(s.b.handle, true);
+    s.run_until(5000);
+    assert_eq!((s.a.reason, s.b.reason), (Some(Reason::Normal), Some(Reason::Normal)));
+}
+
+#[test]
+fn dm_without_final_does_not_refuse_the_connect() {
+    // after a SABM with poll only a DM with final refuses (AX.25 2.2, 6.3.6.3)
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.connect(CALL_A);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::SABM && f.pf);
+    input_ctl(&mut s, 0x0F, false);
+    assert!(!s.b.disconnected, "unsolicited DM ignored");
+    assert_eq!(s.b.info().unwrap().state, State::LinkSetup);
+    input_ctl(&mut s, 0x1F, false);
+    assert!(s.b.disconnected, "DM with final refuses");
+    assert_eq!(s.b.reason, Some(Reason::Busy));
+    // a V1 station sets no final: its DM refuses
+    let mut s = Sim::new(0, 0, test_params());
+    s.b.connect(CALL_A);
+    s.b.engine.input(&Frame { v2: false, ..frame_a_to_b(0x0F, false) }.encode());
+    s.b.handle_events();
+    assert_eq!(s.b.reason, Some(Reason::Busy));
+}
+
+#[test]
+fn test_frames_are_answered() {
+    // AX.25 2.2, 4.3.3.8: a TEST command gets a TEST response with its information field
+    let mut s = Sim::new(0, 0, test_params());
+    let test =
+        |ctl: u8, cmd: bool, info: &[u8]| Frame { info: info.to_vec(), ..frame_a_to_b(ctl, cmd) };
+    s.b.engine.input(&test(0xF3, true, b"ping").encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::TEST, false, true), "without link");
+    assert_eq!((f.dest.to_string().as_str(), f.info.as_slice()), (CALL_A, &b"ping"[..]));
+    assert_eq!(s.b.incoming, 0);
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.take_outbox();
+    s.b.engine.input(&test(0xE3, true, b"on link").encode());
+    s.b.handle_events();
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.pf, f.info.as_slice()), (FrameKind::TEST, false, &b"on link"[..]));
+    // too long to return: a response without information field
+    s.b.engine.input(&test(0xE3, true, &[b'x'; MAX_INFO + 1]).encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::TEST && f.info.is_empty());
+    // a response gets no answer
+    s.b.engine.input(&test(0xF3, false, b"pong").encode());
+    assert!(s.b.engine.take_outbox().is_empty());
+    s.b.handle_events();
+    assert_eq!(s.b.rejects_to, 0);
+    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer, "link unchanged");
+}
+
+#[test]
+fn xid_gets_frmr_and_the_link_stays() {
+    // AX.25 2.2, 6.3.2: a station before 2.2 answers XID with FRMR, the other station then uses
+    // the 2.0 parameters; the link must not wait in the frame reject state
+    let mut s = Sim::new(0, 0, test_params());
+    let xid = |ctl: u8| Frame { info: vec![0x82, 0x80, 0x00, 0x00], ..frame_a_to_b(ctl, true) };
+    // without link: DM to a poll, nothing otherwise
+    s.b.engine.input(&xid(0xBF).encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::DM && f.pf);
+    s.b.engine.input(&xid(0xAF).encode());
+    assert!(s.b.engine.take_outbox().is_empty());
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.take_outbox();
+    s.b.engine.input(&xid(0xBF).encode());
+    s.b.handle_events();
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::FRMR, false, true));
+    assert_eq!(f.info, [0xBF, 0x00, 0x01]);
+    assert_eq!(s.b.rejects_to, 0, "no FRAME REJECT reported");
+    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    input_i(&mut s, 0, PID_TEXT, b"data");
+    assert_eq!(s.b.received, b"data", "I frames still taken");
 }
 
 /// A SABM from A to B with the call bytes of `src` and `dest` (6 characters each, as on the
@@ -1552,7 +1679,8 @@ fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
 #[test]
 fn a_ui_poll_in_frame_reject_gets_the_frmr() {
     let mut s = connected_b(ax25::AirTime::Off);
-    input_ctl(&mut s, 0xAF, true);
+    // an unknown U frame (not XID, which leaves the link as it is)
+    input_ctl(&mut s, 0x27, true);
     assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::FRMR);
     let ui = Frame { kind: FrameKind::UI, pid: PID_TEXT, ..frame_a_to_b(0x13, true) };
     s.b.engine.input(&ui.encode());

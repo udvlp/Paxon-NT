@@ -20,6 +20,8 @@ pub(crate) const CTL_DM: u8 = 0x0F;
 pub(crate) const CTL_UA: u8 = 0x63;
 pub(crate) const CTL_FRMR: u8 = 0x87;
 pub(crate) const CTL_UI: u8 = 0x03;
+pub(crate) const CTL_XID: u8 = 0xAF;
+pub(crate) const CTL_TEST: u8 = 0xE3;
 pub(crate) const CTL_PF: u8 = 0x10;
 
 /// A station: call (1 to 6 letters and digits) and SSID 0..15.
@@ -196,6 +198,10 @@ pub enum FrameKind {
     UI,
     SREJ,
     SABME,
+    /// Exchange identification (AX.25 2.2).
+    XID,
+    /// Test (AX.25 2.2).
+    TEST,
     #[default]
     Other,
 }
@@ -221,12 +227,15 @@ impl FrameKind {
                 CTL_UA => FrameKind::UA,
                 CTL_FRMR => FrameKind::FRMR,
                 CTL_UI => FrameKind::UI,
+                CTL_XID => FrameKind::XID,
+                CTL_TEST => FrameKind::TEST,
                 _ => FrameKind::Other,
             }
         }
     }
 
-    /// The number of the kind (I = 1 .. other = 13); 1..10 are the frame types of the monitor.
+    /// The number of the kind (I = 1 .. other = 13, XID 14, TEST 15); 1..10 are the frame types
+    /// of the monitor.
     pub fn code(self) -> u8 {
         match self {
             FrameKind::I => 1,
@@ -242,6 +251,8 @@ impl FrameKind {
             FrameKind::SREJ => 11,
             FrameKind::SABME => 12,
             FrameKind::Other => 13,
+            FrameKind::XID => 14,
+            FrameKind::TEST => 15,
         }
     }
 }

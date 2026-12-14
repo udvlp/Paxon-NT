@@ -4,9 +4,9 @@ use std::collections::VecDeque;
 use std::fmt;
 
 use crate::frame::{
-    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_UA, CTL_UI,
-    Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path, same_path,
-    via_to_string,
+    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_TEST, CTL_UA,
+    CTL_UI, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path,
+    same_path, via_to_string,
 };
 use crate::params::{AirTime, Params, Window};
 
@@ -332,6 +332,8 @@ struct Link {
     /// The S or U frame waiting while the port is held (the latest one); an S frame gets the
     /// current N(R) when it goes out.
     pending_ctl: Option<Frame>,
+    /// The last SABM or DISC went with poll: only a DM with final answers it.
+    u_poll: bool,
 }
 
 /// An I frame received: when (ms), its N(S), and the frames sent until then.
@@ -385,6 +387,7 @@ impl Link {
             dama: false,
             dama_t: 0,
             pending_ctl: None,
+            u_poll: false,
         }
     }
 
@@ -530,9 +533,18 @@ struct Core {
 ///   second poll (AX.25 2.2, 4.2.1). The RR poll when own busy ends otherwise waits for its
 ///   final before I frames go out.
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
+/// * A link reset drops the data waiting to be sent only when I frames are outstanding; with all
+///   acknowledged it goes out on the link set up again (AX.25 2.2; TheFirmware drops it always).
 /// * A disconnect requested after the data ([`disconnect`](Engine::disconnect) without `now`)
-///   survives a link reset: the data waiting to be sent is dropped with the reset and the DISC
-///   follows (TheFirmware and Paxon forget the request and keep the link).
+///   survives a link reset: the DISC follows the data that remains (TheFirmware and Paxon
+///   forget the request and keep the link).
+/// * A SABM while the own DISC waits for its answer gets a DM and ends the link (AX.25 2.2,
+///   6.3.6.2; TheFirmware answers with UA).
+/// * After a SABM with poll a DM without final does not refuse the connect (AX.25 2.2,
+///   6.3.6.3).
+/// * A TEST command is answered with a TEST response in any state (AX.25 2.2). An XID command
+///   on a link gets an FRMR as from a station before AX.25 2.2, but the link stays in
+///   information transfer; without a link an XID with poll gets a DM.
 /// * Frames with an invalid call in an address field (other characters than `A`-`Z` and
 ///   `0`-`9`, blanks inside, lower case) are only monitored: no link, no digipeating, no
 ///   answer.
@@ -892,15 +904,18 @@ impl Core {
     }
 
     /// Link reset (SABM or UA on a connected link): what has been received still goes to the
-    /// old connection, what waits to be sent is dropped. Own busy remains; `process` ends it.
-    /// A disconnect requested after the data remains too: with the data gone `process` sends
-    /// the DISC.
+    /// old connection. With I frames outstanding what waits to be sent is dropped with them;
+    /// with all acknowledged it goes out on the link set up again (AX.25 2.2, C4.4). Own busy
+    /// remains; `process` ends it. A disconnect requested after the data remains too: `process`
+    /// sends the DISC once the data has gone.
     fn reset_data(&mut self, l: &mut Link) {
         self.deliver(l, true);
         let keep = l.flags & (LF_BUSY | LF_DSLE);
+        if l.vs != l.va {
+            l.send_list.clear();
+        }
         self.res_lnk(l);
         l.flags |= keep;
-        l.send_list.clear();
     }
 
     fn mclrlk(&mut self, l: &mut Link) {
@@ -973,6 +988,7 @@ impl Core {
     /// SABM or DISC; without poll on a DAMA slave link or while the port is held (FlexNet).
     fn send_command_u(&mut self, l: &mut Link, ctl: u8) {
         let poll = !(l.dama || self.now < self.dama_until);
+        l.u_poll = poll;
         let f = Core::link_frame(l, true, poll, ctl);
         let sent = self.emit_link(l, f);
         self.t1_for(l, sent);
@@ -1394,6 +1410,20 @@ impl Core {
                 self.stma(l, &STBL18A, &STBL18S);
             }
 
+            FrameKind::TEST => {
+                // answered in any state, with the information field if it fits (AX.25 2.2,
+                // 4.3.3.8); a response tells nothing (the engine sends no TEST)
+                if self.rx.cmd {
+                    let mut f = self.reply_frame(Some(l), CTL_TEST);
+                    if self.rx.info.len() <= MAX_INFO {
+                        f.info = self.rx.info.clone();
+                    }
+                    self.emit(f);
+                }
+            }
+
+            FrameKind::XID => self.receive_xid(l, st),
+
             _ => {
                 if self.rx.info.is_empty() {
                     self.receive_u(l, st);
@@ -1401,6 +1431,24 @@ impl Core {
                     self.sd_frmr(l, 0x03);
                 }
             }
+        }
+    }
+
+    /// XID: a station before AX.25 2.2 answers the command with FRMR, and the other station
+    /// then works with the parameters of 2.0 (AX.25 2.2, 6.3.2). The link stays as it is: in
+    /// the frame reject state it would wait for the other station to set it up again. Without
+    /// a link a poll gets a DM, as any command; a response tells nothing (the engine sends no
+    /// XID).
+    fn receive_xid(&mut self, l: &mut Link, st: State) {
+        if !self.rx.cmd {
+            return;
+        }
+        if st >= State::InfoTransfer {
+            let mut f = self.reply_frame(Some(l), CTL_FRMR);
+            f.info = vec![self.rx.ctl, (l.vr << 5) | (l.vs << 1), 0x01];
+            self.emit(f);
+        } else if self.rx.pf {
+            self.do_action(l, POLL_ACTS[st as usize]);
         }
     }
 
@@ -1438,7 +1486,15 @@ impl Core {
                         self.set_isrtt(l);
                         self.new_event(EventKind::Connected, Some(l));
                     }
-                    State::DisconnectRequest => self.mclrlk(l),
+                    State::DisconnectRequest => {
+                        // Our DISC and its SABM cross: both stations end the link and answer
+                        // with DM (AX.25 2.2, 6.3.6.2; TheFirmware answers with UA, after which
+                        // the other station thinks it is connected)
+                        self.mclrlk(l);
+                        self.send_reply_u(Some(l), CTL_DM);
+                        l.state = State::Disconnected;
+                        return;
+                    }
                     _ => {
                         // A SABM before the other station has sent anything on the link repeats
                         // the connect (the UA got lost): the link stays as it is.
@@ -1485,6 +1541,12 @@ impl Core {
             }
 
             FrameKind::DM => {
+                // After a SABM with poll only a DM with final refuses the connect; one without
+                // is unsolicited, sent before the SABM came (AX.25 2.2, 6.3.6.3). A V1 station
+                // sets no final.
+                if st == State::LinkSetup && l.u_poll && self.rx.v2 && !self.rx.pf {
+                    return;
+                }
                 if st != State::Disconnected {
                     if st == State::LinkSetup {
                         self.event_reason(l, Reason::Busy);
