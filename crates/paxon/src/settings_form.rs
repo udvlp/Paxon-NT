@@ -824,6 +824,9 @@ mod tests {
         // information off: its content cannot be chosen
         assert!(!f.find(monitor::INFORMATION_CONTENT).unwrap().enabled);
         assert_eq!(text(&f, text_ids::TEXT).as_deref(), Some("\nHallo %n...\n"));
+        // every remote command, with its help
+        let lv = f.find(remote_cmds::COMMANDS).unwrap();
+        assert_eq!(lv.list.rows.len(), services::remote::COMMANDS.len());
     }
 
     #[test]

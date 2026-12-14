@@ -381,6 +381,8 @@ pub(super) fn settings_dialog(
     config: &Config,
     devices: DeviceContext,
 ) -> Option<(Control, SettingsDialog)> {
+    // (`live_form` composes the dialog with the texts, remote commands and sounds forms
+    // already on their pages)
     let mut dialog = match forms.live_form(settings::FORM, Some(0), fonts) {
         Ok(d) => d,
         Err(e) => {
@@ -388,10 +390,6 @@ pub(super) fn settings_dialog(
             return None;
         }
     };
-    let load = |unit: &str| {
-        forms.load(unit, fonts).map_err(|e| paxon::log::error(format_args!("{unit}: {e}"))).ok()
-    };
-    settings_form::embed_extras(&mut dialog, &load, fonts);
     let mut d = SettingsDialog::new(config, devices);
     d.fill(&mut dialog, config);
     Some((dialog, d))

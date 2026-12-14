@@ -1618,6 +1618,14 @@ fn settings_choose_folders_sounds_and_schemes() {
     let main = r.main;
     r.click(main, main_win::SETTINGS);
     let s = r.form(settings::FORM);
+    // the texts, remote commands and sounds forms are on their pages once: a second, empty copy
+    // would cover the filled one
+    fn count(c: &widgets::Control, name: &str) -> usize {
+        usize::from(c.name == name) + c.children.iter().map(|k| count(k, name)).sum::<usize>()
+    }
+    for name in [texts::TEXT, remote_cmds::COMMANDS, sounds::EVENT] {
+        assert_eq!(count(r.root(s), name), 1, "{name}");
+    }
 
     // Dateien: the folder dialog starts at the edit's folder and fills it in
     ui::set_text(r.root(s), files::RECEIVE_FOLDER, &dir.to_string_lossy());
