@@ -9,7 +9,7 @@
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
 ;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md,
 ;                IBMPlexMono-LICENSE.txt
-;   LicenseDir   License-de/en/fr.txt as UTF-8 with BOM (what the license page of a Unicode
+;   LicenseDir   License-de/en/fr/es/it.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
 ;   OutFile      the setup to write
 ;   SignScript   (only when signing) sign.ps1: signs the uninstaller before it is embedded
@@ -19,7 +19,7 @@
 ; - 64-bit only: installs to "Program Files\Paxon" and writes the 64-bit registry view, so an
 ;   installed earlier Paxon (Delphi; "Program Files (x86)\Paxon", uninstall key in
 ;   WOW6432Node) is not touched and stays installed next to it.
-; - No sound files: the program carries the sounds, the forms in all three languages and the
+; - No sound files: the program carries the sounds, the forms in all five languages and the
 ;   console font, and writes the sound schemes and WAV files to %APPDATA%\Paxon\Sound on its
 ;   first start.
 ; - The pages for additional tasks and the uninstallation mode use nsDialogs.
@@ -105,7 +105,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 
 !define MUI_LANGDLL_WINDOWTITLE "Paxon ${Version}.${Build} Setup"
-!define MUI_LANGDLL_INFO "Please select a language.$\r$\nBitte wähle eine Sprache.$\r$\nSélectionnez la langue, s'il vous plait."
+!define MUI_LANGDLL_INFO "Please select a language.$\r$\nBitte wähle eine Sprache.$\r$\nSélectionnez la langue, s'il vous plait.$\r$\nSelecciona un idioma.$\r$\nSeleziona una lingua."
 !define MUI_LANGDLL_ALWAYSSHOW
 ; The uninstaller takes the language of the setup
 !define MUI_LANGDLL_REGISTRY_ROOT "HKLM"
@@ -161,6 +161,8 @@ UninstPage custom un.ModePage un.ModeLeave
 !include /CHARSET=UTF8 "lang-english.nsh"
 !include /CHARSET=UTF8 "lang-german.nsh"
 !include /CHARSET=UTF8 "lang-french.nsh"
+!include /CHARSET=UTF8 "lang-spanish.nsh"
+!include /CHARSET=UTF8 "lang-italian.nsh"
 
 !insertmacro MUI_RESERVEFILE_LANGDLL
 

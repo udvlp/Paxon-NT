@@ -1,5 +1,5 @@
 # Builds the Windows packages in out/:
-#   Paxon-<version>-windows-x64-setup.exe   NSIS installer (paxon.nsi; German, English, French)
+#   Paxon-<version>-windows-x64-setup.exe   NSIS installer (paxon.nsi; German, English, French, Spanish, Italian)
 #   Paxon-<version>-windows-x64.zip         the same files to unpack anywhere
 # with paxon.exe (x86_64), paxon-flexnet.exe (the 32-bit FlexNet helper, built for
 # i686-pc-windows-msvc), README.txt and LICENSE.md. <version> is 4.0.0.4000 from
@@ -70,7 +70,7 @@ $readme = (Get-Content -Raw (Join-Path $PSScriptRoot '..\README.txt')).Replace('
 # the ANSI code page)
 $licenses = Join-Path $stage 'license'
 New-Item -ItemType Directory -Force $licenses | Out-Null
-foreach ($lang in 'de', 'en', 'fr') {
+foreach ($lang in 'de', 'en', 'fr', 'es', 'it') {
     $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "License-$lang.txt"), [Text.Encoding]::UTF8)
     $text = $text.Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $licenses "License-$lang.txt"), $text, (New-Object Text.UTF8Encoding $true))

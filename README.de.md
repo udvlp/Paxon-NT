@@ -15,7 +15,7 @@
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
 * **Lizenz:** [MIT](LICENSE.md)
 
-Die Benutzeroberfläche gibt es auf Deutsch, Englisch und Französisch.
+Die Benutzeroberfläche gibt es auf Deutsch, Englisch, Französisch, Spanisch und Italienisch.
 
 Releases für Windows (x64: Installer und `.zip`), macOS (Universal-`.dmg`) und Linux (x64 und
 arm64: `.deb`, `.rpm`, Arch-Paket, AppImage und `.tar.gz`; 32-Bit-x86 (i686, Debian i386):
@@ -113,7 +113,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 **Benutzeroberfläche**
 
-* Deutsch, Englisch und Französisch
+* Deutsch, Englisch, Französisch, Spanisch und Italienisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
 * Drucken der Konsole (Windows: Standarddrucker; macOS und Linux: PostScript an `lp`)
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
@@ -198,7 +198,7 @@ liegt.
 | `crates/services` | Fernsteuerbefehle, Klänge, PGP |
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdatei und der Import der Delphi-Einstellungen |
-| `crates/i18n` | Die Texte auf Deutsch, Englisch und Französisch (`texts/de.toml`, `en.toml`, `fr.toml`) |
+| `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch und Italienisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`) |
 | `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
 
 Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/` und werden von
@@ -280,7 +280,7 @@ Dateiversion (4.0.0.4018).
 
 **Windows** braucht NSIS 3 (`makensis` im PATH oder in `Program Files (x86)\NSIS`) und das
 Rust-Target `i686-pc-windows-msvc` für das FlexNet-Hilfsprogramm. Der Installer bietet Deutsch,
-Englisch und Französisch, die MIT-Lizenz je Sprache, Startmenüordner, Desktopsymbol, Dateitypen
+Englisch, Französisch, Spanisch und Italienisch, die MIT-Lizenz je Sprache, Startmenüordner, Desktopsymbol, Dateitypen
 (`.pxd`, `.pxf`, `.pxi`, `.pxs` mit dem Dokumentsymbol) und einen Deinstaller mit „Einstellungen
 beibehalten“ oder „Komplett deinstallieren“. Er installiert das 64-Bit-Programm nach
 `Program Files\Paxon` mit eigenem Deinstallationseintrag in der 64-Bit-Ansicht der Registry,

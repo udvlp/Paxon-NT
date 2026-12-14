@@ -12,6 +12,8 @@ pub mod id {
     pub const PROMPT_DE: &str = "prompt_de";
     pub const PROMPT_EN: &str = "prompt_en";
     pub const PROMPT_FR: &str = "prompt_fr";
+    pub const PROMPT_ES: &str = "prompt_es";
+    pub const PROMPT_IT: &str = "prompt_it";
     pub const LANGUAGE_LIST: &str = "language_list";
     pub const OK: &str = "ok";
 }
@@ -22,7 +24,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         221,
-        157,
+        221,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -40,6 +42,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         label(id::PROMPT_DE, tr(t::PROMPT_DE)).at(6, 6, 211, 13),
         label(id::PROMPT_EN, tr(t::PROMPT_EN)).at(6, 21, 211, 13),
         label(id::PROMPT_FR, tr(t::PROMPT_FR)).at(6, 36, 211, 13),
+        // not in Paxon 3.11: Spanish and Italian, the list two rows longer
+        label(id::PROMPT_ES, tr(t::PROMPT_ES)).at(6, 51, 211, 13),
+        label(id::PROMPT_IT, tr(t::PROMPT_IT)).at(6, 66, 211, 13),
         ctl(
             id::LANGUAGE_LIST,
             Kind::ListView(ListView {
@@ -54,9 +59,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 54, 211, 73)
+        .at(6, 84, 211, 107)
         .tab(0),
-        ok(id::OK, tr(t::OK)).at(72, 132, 79, 23).disabled().tab(1),
+        ok(id::OK, tr(t::OK)).at(72, 196, 79, 23).disabled().tab(1),
     ])
     .finish(fonts)
 }

@@ -597,6 +597,8 @@ title = "Paxon"
 prompt-de = "Bitte wähle eine Sprache aus."
 prompt-en = "Please select a language."
 prompt-fr = "Sélectionnez la langue, s'il vous plait."
+prompt-es = "Selecciona un idioma."
+prompt-it = "Seleziona una lingua."
 language-list-column-1 = "Sprache"
 ok = "OK"
 

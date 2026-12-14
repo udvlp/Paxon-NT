@@ -1,4 +1,4 @@
-//! The texts of the program in German, English and French.
+//! The texts of the program in German, English, French, Spanish and Italian.
 //!
 //! The catalogs `texts/de.toml`, `en.toml` and `fr.toml` hold every text under a key; build.rs
 //! builds them in, a constant per text: `[connect] ui-destination` is
@@ -35,34 +35,45 @@ include!(concat!(env!("OUT_DIR"), "/tables.rs"));
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Id(u16);
 
-/// The languages of the program: German (the original), English and French.
+/// The languages of the program: German (the original), English, French, Spanish and
+/// Italian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Language {
     #[default]
     German,
     English,
     French,
+    Spanish,
+    Italian,
 }
 
 impl Language {
     /// All languages.
-    pub const ALL: [Language; 3] = [Language::German, Language::English, Language::French];
+    pub const ALL: [Language; 5] = [
+        Language::German,
+        Language::English,
+        Language::French,
+        Language::Spanish,
+        Language::Italian,
+    ];
 
-    /// The language of a code: the setting's "DE", "EN", "FR" or the language directories'
-    /// "DEU", "ENU", "FRA" (any case). Other codes (a language file Paxon does not have) give
+    /// The language of a code: the setting's "DE", "EN", "FR", "ES", "IT" or the language
+    /// directories' "DEU", "ENU", "FRA", "ESP" (also "ESN"), "ITA" (any case). Other codes (a language file Paxon does not have) give
     /// `None`.
     pub fn from_code(code: &str) -> Option<Language> {
         match code.to_ascii_uppercase().as_str() {
             "DE" | "DEU" => Some(Language::German),
             "EN" | "ENU" => Some(Language::English),
             "FR" | "FRA" => Some(Language::French),
+            "ES" | "ESP" | "ESN" => Some(Language::Spanish),
+            "IT" | "ITA" => Some(Language::Italian),
             _ => None,
         }
     }
 
-    /// The code of the setting: "DE", "EN", "FR".
+    /// The code of the setting: "DE", "EN", "FR", "ES", "IT".
     pub fn code(self) -> &'static str {
-        self.pick("DE", "EN", "FR")
+        self.pick("DE", "EN", "FR", "ES", "IT")
     }
 
     fn index(self) -> u8 {
@@ -71,11 +82,13 @@ impl Language {
 
     /// The value for this language, where a layout differs between the languages (a wider
     /// field for a longer text).
-    pub fn pick<T>(self, german: T, english: T, french: T) -> T {
+    pub fn pick<T>(self, german: T, english: T, french: T, spanish: T, italian: T) -> T {
         match self {
             Language::German => german,
             Language::English => english,
             Language::French => french,
+            Language::Spanish => spanish,
+            Language::Italian => italian,
         }
     }
 }
@@ -105,6 +118,8 @@ pub fn language() -> Language {
     match LANGUAGE.load(Ordering::Relaxed) {
         1 => Language::English,
         2 => Language::French,
+        3 => Language::Spanish,
+        4 => Language::Italian,
         _ => Language::German,
     }
 }
@@ -123,8 +138,7 @@ pub fn isolate_thread() {
 /// have in `from` (names, calls, texts with values in them). A text that several keys share
 /// takes the translation most of them have (the first key's of equally many).
 pub fn translate(text: &str, from: Language, to: Language) -> Option<&'static str> {
-    static TEXTS: [OnceLock<HashMap<&'static str, Vec<Id>>>; 3] =
-        [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    static TEXTS: [OnceLock<HashMap<&'static str, Vec<Id>>>; 5] = [const { OnceLock::new() }; 5];
     let texts = TEXTS[usize::from(from.index())].get_or_init(|| {
         let mut m: HashMap<&'static str, Vec<Id>> = HashMap::new();
         for id in Id::all() {
@@ -176,6 +190,8 @@ impl Id {
             Language::German => None,
             Language::English => ENU[i],
             Language::French => FRA[i],
+            Language::Spanish => ESP[i],
+            Language::Italian => ITA[i],
         }
         .unwrap_or(DEU[i])
     }
@@ -186,6 +202,8 @@ impl Id {
             Language::German => None,
             Language::English => ENU[usize::from(self.0)],
             Language::French => FRA[usize::from(self.0)],
+            Language::Spanish => ESP[usize::from(self.0)],
+            Language::Italian => ITA[usize::from(self.0)],
         }
     }
 }

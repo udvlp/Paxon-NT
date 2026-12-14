@@ -17,7 +17,7 @@ flexnet_device	8050	4681	ok
 general	41012	16072	ok
 hostmode_device	11662	6411	ok
 info	10864	10372	ok
-languages	9389	8463	ok
+languages	116581	68913	wrong
 languages_restart	16563	15250	ok
 languages_version	61001	51969	wrong
 main	19628	15433	ok

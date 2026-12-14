@@ -341,7 +341,13 @@ fn gutter_hint_at(
 }
 
 /// The language codes offered and their names.
-pub const LANGUAGES: [(&str, &str); 3] = [("DE", "Deutsch"), ("EN", "English"), ("FR", "Français")];
+pub const LANGUAGES: [(&str, &str); 5] = [
+    ("DE", "Deutsch"),
+    ("EN", "English"),
+    ("FR", "Français"),
+    ("ES", "Español"),
+    ("IT", "Italiano"),
+];
 
 impl App {
     /// Whether the channel has an established connection.

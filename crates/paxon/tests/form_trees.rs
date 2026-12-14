@@ -138,11 +138,7 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
 }
 
 fn code(lang: Language) -> &'static str {
-    match lang {
-        Language::German => "DE",
-        Language::English => "EN",
-        Language::French => "FR",
-    }
+    lang.code()
 }
 
 /// The height of Tahoma 8 the geometry is recorded with.

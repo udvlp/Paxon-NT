@@ -27,11 +27,7 @@ fn fonts() -> Fonts {
 }
 
 fn code(lang: Language) -> &'static str {
-    match lang {
-        Language::German => "DE",
-        Language::English => "EN",
-        Language::French => "FR",
-    }
+    lang.code()
 }
 
 /// Every form as designed in `lang`; the settings dialog as the program opens it, with all its
