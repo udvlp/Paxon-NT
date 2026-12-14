@@ -21,8 +21,6 @@ pub mod general;
 pub mod hostmode_device;
 pub mod info;
 pub mod languages;
-pub mod languages_restart;
-pub mod languages_version;
 pub mod main;
 pub mod message_box;
 pub mod monitor;
@@ -95,8 +93,6 @@ pub const ALL: &[(&str, Build)] = &[
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),
     (languages::id::FORM, languages::build),
-    (languages_restart::id::FORM, languages_restart::build),
-    (languages_version::id::FORM, languages_version::build),
     (main::id::FORM, main::build),
     (message_box::id::FORM, message_box::build),
     (monitor::id::FORM, monitor::build),

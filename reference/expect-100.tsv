@@ -18,8 +18,6 @@ general	11422	4202	ok
 hostmode_device	2202	1512	ok
 info	1797	1426	ok
 languages	39331	24340	wrong
-languages_restart	4863	3901	ok
-languages_version	16301	13696	wrong
 main	4909	4510	ok
 main-menu	9778	5712	ok
 message_box	18	18	ok

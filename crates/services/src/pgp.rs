@@ -349,7 +349,7 @@ pub fn format_check_result(info: &SigInfo, details: bool) -> String {
         {
             let dt = t.to_zoned_datetime(jiff::tz::TimeZone::UTC).datetime();
             if details {
-                r += &dt.strftime("Date/Time: %Y-%m-%d %H:%M:%S utc.\r").to_string();
+                r += &dt.strftime("Date/Time: %Y-%m-%d %H:%M:%S UTC.\r").to_string();
             } else {
                 r += &dt.strftime(tr!(i18n::pgp::CREATION_TIME)).to_string();
                 r.push('\r');

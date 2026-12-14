@@ -84,13 +84,16 @@ fn examples() {
     assert_eq!(remove.name(), "devices.remove-device");
     assert_eq!(remove.text_in(Language::German), "Gerät wirklich entfernen?");
     assert_eq!(remove.text_in(Language::English), "Remove device?");
-    assert_eq!(remove.text_in(Language::French), "Supprimer le périphérique?");
+    assert_eq!(remove.text_in(Language::French), "Supprimer vraiment le périphérique\u{a0}?");
 
     let connected = crate::channel::CONNECTED_TO;
     let args = [Arg::from("DG1FAZ"), Arg::from("DB0FT")];
     assert_eq!(format(connected.text_in(Language::German), &args), "DG1FAZ: Verbunden mit DB0FT");
     assert_eq!(format(connected.text_in(Language::English), &args), "DG1FAZ: Connected to DB0FT");
-    assert_eq!(format(connected.text_in(Language::French), &args), "DG1FAZ: Connecté à DB0FT");
+    assert_eq!(
+        format(connected.text_in(Language::French), &args),
+        "DG1FAZ\u{a0}: Connecté à DB0FT"
+    );
 
     assert_eq!(crate::texts::DEFAULT_QUIT_TEXT.text_in(Language::German), "<Paxon>: Tschüss...\r");
     assert_eq!(
@@ -99,7 +102,7 @@ fn examples() {
     );
     assert_eq!(
         crate::pgp::CREATION_TIME.text_in(Language::German),
-        "Unterzeichnet am %d.%m.%Y um %H:%M:%S utc."
+        "Unterzeichnet am %d.%m.%Y um %H:%M:%S UTC."
     );
 }
 

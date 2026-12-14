@@ -251,7 +251,7 @@ unknown-key = "Unbekannt (ID={})"
 validity-unknown = "Die Echtheit des Unterzeichnerschlüssels ist unbekannt."
 signature-verified = "Die Unterschrift ist gültig."
 signature-not-verified = "Die Unterschrift ist ungültig, die Nachricht wurde verändert."
-creation-time = "Unterzeichnet am %d.%m.%Y um %H:%M:%S utc."
+creation-time = "Unterzeichnet am %d.%m.%Y um %H:%M:%S UTC."
 key-revoked = "Der Schlüssel wurde zurückgezogen."
 key-expired = "Der Schlüssel ist abgelaufen."
 signature-expired = "Die Unterschrift ist abgelaufen."
@@ -596,24 +596,11 @@ copyright = "Copyright © 1996-2026 by Ulf Haueisen (dg1faz), Frankfurt, Germany
 title = "Paxon"
 prompt-de = "Bitte wähle eine Sprache aus."
 prompt-en = "Please select a language."
-prompt-fr = "Sélectionnez la langue, s'il vous plait."
+prompt-fr = "Veuillez sélectionner une langue."
 prompt-es = "Selecciona un idioma."
 prompt-it = "Seleziona una lingua."
 prompt-pt = "Selecione um idioma."
 language-list-column-1 = "Sprache"
-ok = "OK"
-
-[form.languages_restart]
-title = "Paxon"
-message-de = "Du musst Paxon neu starten, um die neue Sprache zu aktivieren."
-message-en = "You have to restart Paxon to activate the new language."
-message-fr = "Veuillez redémarrer Paxon afin que la nouvelle langue soit disponible."
-ok = "OK"
-
-[form.languages_version]
-title = "Paxon"
-message-de = "Die gewünschte Sprache kann nicht geladen werden. Die Version der Ressourcen-Datei passt nicht zum Hauptprogramm."
-message-en = "Cannot load the selected language. The version of the language resource does not match the main program."
 ok = "OK"
 
 [form.main]

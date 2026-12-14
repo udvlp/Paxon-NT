@@ -103,13 +103,13 @@ fn good_signature() {
         format_check_result(&i, false),
         "Unterzeichner: \"Test Station <test@example.org>\"\r\
          Die Unterschrift ist gültig.\r\
-         Unterzeichnet am 07.12.2026 um 22:04:26 utc.\r"
+         Unterzeichnet am 07.12.2026 um 22:04:26 UTC.\r"
     );
     assert_eq!(
         format_check_result(&i, true),
         "Signer: \"Test Station <test@example.org>\"\r\
          Checked: true.\rVerified: true.\rKeyValidity: complete.\r\
-         Date/Time: 2026-12-07 22:04:26 utc.\r\
+         Date/Time: 2026-12-07 22:04:26 UTC.\r\
          KeyRevoked: false.\rKeyExpired: false.\rSignatureExpired: false.\r"
     );
 }
@@ -458,9 +458,9 @@ fn creation_time_in_every_language() {
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .datetime();
     let f = |l| t.strftime(i18n::pgp::CREATION_TIME.text_in(l)).to_string();
-    assert_eq!(f(Language::German), "Unterzeichnet am 07.12.2026 um 22:04:26 utc.");
-    assert_eq!(f(Language::English), "Signed 12/07/2026 22:04:26 utc.");
-    assert_eq!(f(Language::French), "Signé le 07/12/2026 à 22:04:26 utc.");
+    assert_eq!(f(Language::German), "Unterzeichnet am 07.12.2026 um 22:04:26 UTC.");
+    assert_eq!(f(Language::English), "Signed 12/07/2026 22:04:26 UTC.");
+    assert_eq!(f(Language::French), "Signé le 07/12/2026 à 22:04:26 UTC.");
 }
 
 #[cfg(windows)]
