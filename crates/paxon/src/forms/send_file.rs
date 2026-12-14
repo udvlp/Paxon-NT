@@ -191,7 +191,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .children([
                             ctl("", Kind::StackPage).children([
                                 button(id::QUEUE_DELETE, tr(t::QUEUE_DELETE))
-                                    .at(6, 97, 79, 23)
+                                    .at(6, 97, 99, 23)
                                     .anchors(anchor::LEFT_BOTTOM)
                                     .disabled()
                                     .tab(1),
@@ -371,13 +371,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     columns: vec![
                                         Column {
                                             caption: tr(t::PARTS_COLUMN_1),
-                                            width: 160,
+                                            width: 150,
                                             min_width: 40,
                                             ..Default::default()
                                         },
                                         Column {
                                             caption: tr(t::PARTS_COLUMN_2),
-                                            width: 54,
+                                            width: 76,
                                             min_width: 40,
                                             align: HAlign::Right,
                                             ..Default::default()
@@ -391,7 +391,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                         },
                                         Column {
                                             caption: tr(t::PARTS_COLUMN_4),
-                                            width: 156,
+                                            width: 144,
                                             min_width: 40,
                                             ..Default::default()
                                         },
@@ -430,7 +430,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .children([
                         label(id::WORD_WRAP_UNIT, tr(t::WORD_WRAP_UNIT))
                             .transparent()
-                            .at(149, 29, 45, 13)
+                            .at(149, 29, 70, 13)
                             .disabled(),
                         check(id::WORD_WRAP, tr(t::WORD_WRAP))
                             .at(12, 25, 88, 22)

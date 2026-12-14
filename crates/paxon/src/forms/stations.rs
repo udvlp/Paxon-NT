@@ -190,12 +190,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(4),
         button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN))
-            .at(6, 327, 49, 23)
+            .at(6, 327, 75, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(2)
             .no_tab_stop(),
         button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN))
-            .at(60, 327, 49, 23)
+            .at(86, 327, 75, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(3)
             .no_tab_stop(),

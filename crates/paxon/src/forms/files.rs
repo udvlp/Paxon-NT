@@ -54,25 +54,25 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::RECEIVE_FOLDER_LABEL, tr(t::RECEIVE_FOLDER_LABEL))
                     .transparent()
                     .focus(id::RECEIVE_FOLDER)
-                    .at(12, 27, lang.pick(67, 67, 84, 84, 84, 84), 13),
+                    .at(12, 27, 84, 13),
                 label(id::REMOTE_FOLDER_LABEL, tr(t::REMOTE_FOLDER_LABEL))
                     .transparent()
                     .focus(id::REMOTE_FOLDER)
-                    .at(12, 63, lang.pick(67, 67, 84, 84, 84, 84), 13),
+                    .at(12, 63, 84, 13),
                 edit(id::RECEIVE_FOLDER)
                     .at(
-                        lang.pick(78, 78, 98, 98, 98, 98),
+                        98,
                         24,
-                        lang.pick(317, 317, 297, 297, 297, 297),
+                        297,
                         21,
                     )
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(0),
                 edit(id::REMOTE_FOLDER)
                     .at(
-                        lang.pick(78, 78, 98, 98, 98, 98),
+                        98,
                         60,
-                        lang.pick(317, 317, 297, 297, 297, 297),
+                        297,
                         21,
                     )
                     .anchors(anchor::LEFT_TOP_RIGHT)

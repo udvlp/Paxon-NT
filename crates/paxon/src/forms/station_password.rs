@@ -54,7 +54,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
             .transparent()
             .focus(id::PASSWORD)
-            .at(6, 57, 60, 13),
+            .at(6, 57, 121, 13),
         ctl(
             id::MY_CALL,
             Kind::ComboBox(ComboBox { char_case: CharCase::Upper, ..Default::default() }),

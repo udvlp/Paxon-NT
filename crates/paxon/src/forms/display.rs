@@ -102,7 +102,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .tab(1),
             // not in Paxon 3.11: the modern console font
             check(id::MODERN_FONT, tr(t::MODERN_FONT))
-                .at(112, 242, 104, 17)
+                .at(112, 242, 106, 17)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(2),
             ctl(

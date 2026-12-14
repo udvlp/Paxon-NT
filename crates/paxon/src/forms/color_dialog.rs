@@ -94,12 +94,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     ];
     for (i, (label_name, name, caption)) in rows.into_iter().enumerate() {
         let y = 160 + i as i32 * 24;
-        kids.push(label(label_name, tr(caption)).focus(name).at(84, y + 3, 40, 13));
+        kids.push(label(label_name, tr(caption)).focus(name).at(84, y + 3, 56, 13));
         let edit = Edit { max_length: 3, ..Default::default() };
-        kids.push(ctl(name, Kind::Edit(edit)).at(124, y, 40, 21).tab(40 + i as i32));
+        kids.push(ctl(name, Kind::Edit(edit)).at(140, y, 40, 21).tab(40 + i as i32));
     }
     let add = Button { caption: tr(t::ADD_CUSTOM), ..Default::default() };
-    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(174, 160, 90, 23).tab(50));
+    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(184, 160, 80, 23).tab(50));
     kids.push(ok(id::OK, tr(t::OK)).at(108, 234, 75, 23).tab(51));
     kids.push(cancel(id::CANCEL, tr(t::CANCEL)).at(189, 234, 75, 23).tab(52));
     window(

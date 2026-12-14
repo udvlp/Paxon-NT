@@ -55,7 +55,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             label(id::INIT_LABEL, tr(t::INIT_LABEL)).focus(id::INIT).at(12, 69, 169, 13),
             label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
                 .focus(id::BAUD_RATE)
-                .at(102, 15, 73, 13),
+                .at(102, 15, 110, 13),
             label(id::PORT_LABEL, tr(t::PORT_LABEL)).focus(id::PORT).at(12, 15, 69, 13),
             ctl(
                 id::DEINIT,
