@@ -306,6 +306,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     WindowAttributesWayland::default().with_name(id, "paxon"),
                 ))
             } else {
+                // X11: a stored place as the window's position from the start. Only then does
+                // winit mark it as the user's position (USPosition in WM_NORMAL_HINTS); without
+                // it many window managers place the window themselves and ignore the move
+                // below. That move sets the exact place (on a monitor that is there).
+                if let Some((x, y)) = fw.placement.saved() {
+                    let s = fw.placement.saved_scale().unwrap_or(guess);
+                    attrs = attrs.with_position(PhysicalPosition::new(s.px(x), s.px(y)));
+                }
                 let mut x11 = WindowAttributesX11::default().with_name(id, "paxon");
                 if owner.is_some() {
                     let kind = match fw.border {
