@@ -120,6 +120,39 @@ in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Car
 checks only the metainfo, not `PKGBUILD`/`.SRCINFO`. `README.md` and `README.de.md` name the
 version too (`crates/paxon/tests/version.rs` checks both).
 
+### Making a release
+
+`X.Y.Z` is the new version (MAJOR.MINOR.BUILD), `OLD` the previous one.
+
+1. `main` is committed and pushed, CI is green; fmt, Clippy and the workspace tests pass locally.
+2. Raise BUILD in the root `Cargo.toml` (the `version` line and the comment above it), then
+   `cargo metadata --format-version 1 > /dev/null` to update `Cargo.lock`.
+3. Replace `OLD` by `X.Y.Z` (and the file version `4.0.0.<old build>` by the new one) in
+   `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
+   checks the READMEs.
+4. Add `<release version="X.Y.Z" date="YYYY-MM-DD">` with its `<url>` (pattern of the entry
+   below) on top of `<releases>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`.
+5. Write `packaging/whats-new/X.Y.Z.md`: the user-visible changes since `vOLD`
+   (`git log vOLD..HEAD --oneline`), one English bullet each, in the style of the previous
+   files (menu paths with ›, wrapped at about 95 columns).
+6. Commit "Version X.Y.Z", push `main`, then `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+   The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
+   whats-new file disagree).
+7. Arch, after the tag is on GitHub: in `packaging/arch/PKGBUILD` and `.SRCINFO` set `pkgver`
+   and replace the first `sha256sums` entry (the tag archive) by
+   `curl -sL https://github.com/udvlp/Paxon-NT/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`.
+   Commit "Arch: PKGBUILD for X.Y.Z" and push.
+8. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
+   18 files: Windows setup and zip, macOS dmg, Linux tar.gz (x86_64, aarch64, i686), .deb
+   (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64), AppImage (x86_64, aarch64),
+   Flatpak, Snap, `SHA256SUMS.txt`.
+9. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
+   `homebrew.yml` (the cask follows), and installed programs offer the update.
+10. Afterwards update the release line at the top of `docs/OFFEN.md`.
+
+Installing locally on Windows: `pwsh -File packaging/windows/build.ps1` builds
+`out\Paxon-X.Y.Z-windows-x64-setup.exe`; run it elevated with `/S` (silent).
+
 ## Conventions
 
 - Code, comments, commit messages and README are English; commit subjects are short
