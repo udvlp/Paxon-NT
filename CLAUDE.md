@@ -3,8 +3,10 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Paxon NT is a Rust reimplementation of Paxon, a packet radio terminal written in Delphi 7
-(source at `D:\Paxon\src`, version 3.11, build 3037, on this machine). Goal: look exactly like
-Paxon on Windows 11 on Windows, macOS and Linux, and keep its features, settings and files. The README
+(source at `D:\Paxon\src`, version 3.11, build 3037, on this machine). It keeps Paxon's look
+(as on Windows 11), features, settings and files on Windows, macOS and Linux. The Delphi version is
+legacy: changes are made in Paxon NT, and Paxon NT itself is the measure, not the Delphi original
+or its screenshots. The README
 covers runtime requirements, packaging and releases in detail; read it before touching
 `packaging/` or `.github/workflows/`.
 
@@ -16,7 +18,7 @@ cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS:
 `cargo test --workspace --release --locked --features services/audio`. Format and Clippy must be
 clean before a commit.
 
-Rendering and comparing forms (the main visual check) with the developer tool `paxon-dev`
+Rendering forms (the visual check: look at the renders) with the developer tool `paxon-dev`
 (`crates/paxon-dev`, not shipped; also `--selftest-axudp`, `--advances`, `--pixels`, `--zoom`):
 
 ```
@@ -29,10 +31,12 @@ cargo run -p paxon-dev -- --run <form>           # one form interactive
 ```
 
 `<form>` is a module name of `crates/paxon/src/forms`. `reference/100` and `reference/200` are
-screenshots of the Delphi forms at 100 % and 200 % display scaling; they cannot be regenerated
-here (FormShot is a local tool of the Delphi tree). `reference/expect-100.tsv` and
-`expect-200.tsv` hold the differing pixels per form as they are; with `--baseline` the check
-fails when a count rises, `--bless` records lower counts. `PAXON_BLESS=1` rewrites the form
+screenshots of the Delphi forms at 100 % and 200 % display scaling (FormShot, a local tool of the
+Delphi tree); `reference/expect-100.tsv` and `expect-200.tsv` hold the differing pixels per form.
+The comparison with them (`--check`) is no longer required and not part of CI: a form may move
+away from the Delphi original when Paxon NT is better for it; a form without a screenshot is
+not compared. Text fit and access keys are checked by `crates/paxon/tests/texts.rs`, for every
+language and with Wine's Tahoma (`PAXON_FONTS`). `PAXON_BLESS=1` rewrites the form
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
@@ -92,13 +96,17 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 ### Forms and texts
 
 A form module has a `pub mod id` with the control names as constants and a
-`build(lang, fonts) -> Control` that lays out the controls with pixel coordinates taken from
-the Delphi DFM; `forms::by_name` / `ALL` register every form (needed for `--render`, `--check`
-and the form tests). Logic refers to controls by the `id` constants, never by string literals.
+`build(lang, fonts) -> Control` that lays out the controls with pixel coordinates (first taken
+from the Delphi DFM; they may change); `forms::by_name` / `ALL` register every form (needed for
+`--render` and the form tests). Logic refers to controls by the `id` constants, never by string
+literals.
 
-Texts live in `crates/i18n/texts/{de,en,fr}.toml`; `build.rs` turns them into constants
+Texts live in `crates/i18n/texts/{de,en,fr,es,it,pt}.toml`; `build.rs` turns them into constants
 (`[form.send_file_parts] file-name` → `i18n::form::send_file_parts::FILE_NAME`). German is the
-original: every key must exist in `de.toml`; missing translations (`en`, `fr`, `es`, `it`, `pt`) fall back to German.
+source language: every key must exist in `de.toml`; missing translations fall back to German.
+Each language uses one term per German term throughout. French puts a non-breaking space
+(` `) before `: ; ? !`, except in texts sent to other stations (`[remote]`, `[texts]`), which
+take a plain space.
 Placeholders `{}`, `{0}`, `{:02}` etc. are formatted by `crates/i18n/src/format.rs`. Use
 `i18n::tr!` for texts in the current language.
 
