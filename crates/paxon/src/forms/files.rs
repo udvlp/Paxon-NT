@@ -59,24 +59,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::REMOTE_FOLDER)
                     .at(12, 63, 84, 13),
-                edit(id::RECEIVE_FOLDER)
-                    .at(
-                        98,
-                        24,
-                        297,
-                        21,
-                    )
-                    .anchors(anchor::LEFT_TOP_RIGHT)
-                    .tab(0),
-                edit(id::REMOTE_FOLDER)
-                    .at(
-                        98,
-                        60,
-                        297,
-                        21,
-                    )
-                    .anchors(anchor::LEFT_TOP_RIGHT)
-                    .tab(1),
+                edit(id::RECEIVE_FOLDER).at(98, 24, 297, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(0),
+                edit(id::REMOTE_FOLDER).at(98, 60, 297, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(1),
                 button(id::RECEIVE_BROWSE, "...".into())
                     .at(400, 24, 21, 21)
                     .anchors(anchor::TOP_RIGHT)
