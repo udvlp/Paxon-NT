@@ -4,7 +4,7 @@
 # Rewritten with --bless added. No count may rise.
 # name	differing	strong	size_ok
 add_device	47143	29631	wrong
-axudp_device	16382	11869	ok
+axudp_device	202253	147915	wrong
 callsign	10220	6166	ok
 command	3582	2748	ok
 connect	9930	7627	ok
@@ -12,7 +12,7 @@ device_status	3987	3512	ok
 devices	9427	7416	ok
 display	28721	13913	ok
 extended	37385	31898	ok
-files	24714	5247	ok
+files	31561	8921	ok
 flexnet_device	8050	4681	ok
 general	41012	16072	ok
 hostmode_device	11662	6411	ok
@@ -33,7 +33,7 @@ send_file_templates	8841	6108	ok
 settings	69822	52861	wrong
 settings-0	110724	68854	wrong
 settings-1	92450	60990	wrong
-settings-2	101128	58405	wrong
+settings-2	107912	62079	wrong
 settings-3	121479	68047	wrong
 settings-4	98472	67202	wrong
 settings-5	88516	62121	wrong
@@ -49,5 +49,5 @@ station_progress	2184	2048	ok
 stations	20677	14526	ok
 text_settings	11390	8857	ok
 texts	3615	3008	ok
-tnc_device	19414	14341	ok
+tnc_device	205285	150387	wrong
 unhandled_exception	30471	25051	ok

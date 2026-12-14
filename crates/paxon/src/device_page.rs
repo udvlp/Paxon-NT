@@ -49,6 +49,8 @@ const MIN_RTT: i64 = 200;
 const MAX_RTT: i64 = 300_000;
 const MAX_T2: i64 = 300_000;
 const MAX_T3: i64 = 30_000;
+/// @L in seconds (the text has it in 10 ms, at most 360000).
+const MAX_OUTAGE: i64 = 3600;
 
 /// A kind of device, without its settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -776,7 +778,7 @@ impl DeviceDialog for AxudpSettings {
         set_text(form, axudp::REMOTE_PORT, &self.remote_port.to_string());
         set_text(form, axudp::LOCAL_PORT, &self.local_port.to_string());
         set_text(form, axudp::KEEPALIVE, &self.keepalive.to_string());
-        show_ax25(form, &self.parameters);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(true));
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass) {
@@ -788,7 +790,8 @@ impl DeviceDialog for AxudpSettings {
         let max = devices::axudp::MAX_KEEPALIVE as i64;
         self.keepalive =
             read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
-        self.parameters = read_ax25(dialog, &self.parameters);
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(true));
     }
 }
 
@@ -850,7 +853,7 @@ impl DeviceDialog for TncSettings {
         }
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
-        show_ax25(form, &self.parameters);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
     fn read(&mut self, dialog: &Control, class: DeviceClass) {
@@ -877,7 +880,8 @@ impl DeviceDialog for TncSettings {
         let max = if class == DeviceClass::Sixpack { MAX_SIXPACK_TNC } else { 15 };
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, max) as u32;
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
-        self.parameters = read_ax25(dialog, &self.parameters);
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
     }
 }
 
@@ -904,7 +908,7 @@ impl DeviceDialog for Pr430Settings {
             t::POWER_HIGH.text(),
         ];
         set_items(form, pr430_form::POWER, &powers, Some(self.power.min(3) as usize));
-        show_ax25(form, &self.parameters);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass) {
@@ -926,7 +930,8 @@ impl DeviceDialog for Pr430Settings {
         if let Some(p) = selected(dialog, pr430_form::POWER).filter(|&p| p <= 3) {
             self.power = p as u32;
         }
-        self.parameters = read_ax25(dialog, &self.parameters);
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
     }
 }
 
@@ -962,7 +967,7 @@ impl DeviceDialog for DirewolfSettings {
         set_checked(form, tnc::START_PROGRAM, self.start);
         set_text(form, tnc::PROGRAM, &self.program);
         set_text(form, tnc::CONFIG_FILE, &self.config_file);
-        show_ax25(form, &self.parameters);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass) {
@@ -984,7 +989,8 @@ impl DeviceDialog for DirewolfSettings {
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
-        self.parameters = read_ax25(dialog, &self.parameters);
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
     }
 }
 
@@ -1076,12 +1082,25 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
     }
 }
 
-/// The stored layer 2 parameters in the fields of the AX.25 page.
-pub fn show_ax25(form: &mut Control, stored: &str) {
+/// The index of a version in the version list of the AX.25 page.
+fn version_index(v: ax25::Version) -> usize {
+    match v {
+        ax25::Version::V20 => 0,
+        ax25::Version::Accept => 1,
+        ax25::Version::Connect => 2,
+    }
+}
+
+/// The stored layer 2 parameters in the fields of the AX.25 page; `default` is the version of
+/// the port when the text sets none.
+pub fn show_ax25(form: &mut Control, stored: &str, default: ax25::Version) {
     let p = ax25::Params::parse(stored);
+    set_selected(form, ax25_page::VERSION, Some(version_index(p.version.unwrap_or(default))));
+    set_text(form, ax25_page::MAX_FRAME_EXT, &p.max_frame_ext.to_string());
     set_text(form, ax25_page::MAX_FRAME, &p.max_frame.to_string());
     set_text(form, ax25_page::RTT, &p.irtt.to_string());
     set_text(form, ax25_page::TRIES, &p.n2.to_string());
+    set_text(form, ax25_page::MIN_OUTAGE, &(p.min_outage / 1000).to_string());
     set_text(form, ax25_page::T2, &p.t2.to_string());
     set_text(form, ax25_page::T3, &(p.t3 / 1000).to_string());
     set_text(form, ax25_page::I_POLL, &p.ipoll.to_string());
@@ -1091,19 +1110,33 @@ pub fn show_ax25(form: &mut Control, stored: &str) {
 }
 
 /// The fields of the AX.25 page as stored text (one parameter per line); a field that is no
-/// number keeps the value of `old`, the others are limited to their range.
-pub fn read_ax25(form: &Control, old: &str) -> String {
+/// number keeps the value of `old`, the others are limited to their range. The version is
+/// stored only when it is not the port's `default` or was stored before.
+pub fn read_ax25(form: &Control, old: &str, default: ax25::Version) -> String {
     let mut p = ax25::Params::parse(old);
+    let versions = [ax25::Version::V20, ax25::Version::Accept, ax25::Version::Connect];
+    if let Some(&v) = selected(form, ax25_page::VERSION).and_then(|i| versions.get(i))
+        && (p.version.is_some() || v != default)
+    {
+        p.version = Some(v);
+    }
     let n = |name: &str, old: i64, min: i64, max: i64| read_number(form, name, old, min, max);
     p.max_frame = n(ax25_page::MAX_FRAME, p.max_frame as i64, 1, 7) as u32;
     p.irtt = n(ax25_page::RTT, p.irtt as i64, MIN_RTT, MAX_RTT) as u32;
     p.n2 = n(ax25_page::TRIES, p.n2 as i64, 0, 127) as u32;
+    // in seconds; a value of the text that is no whole second stays unless changed
+    let outage = (p.min_outage / 1000) as i64;
+    let shown = n(ax25_page::MIN_OUTAGE, outage, 0, MAX_OUTAGE);
+    if shown != outage {
+        p.min_outage = shown as u32 * 1000;
+    }
     p.t2 = n(ax25_page::T2, p.t2 as i64, 10, MAX_T2) as u32;
     p.t3 = n(ax25_page::T3, (p.t3 / 1000) as i64, 0, MAX_T3) as u32 * 1000;
     p.ipoll = n(ax25_page::I_POLL, p.ipoll as i64, 0, ax25::MAX_INFO as i64 + 1) as usize;
     p.max_links = n(ax25_page::MAX_LINKS, p.max_links as i64, 1, 100) as usize;
     p.digipeat = checked(form, ax25_page::DIGIPEAT).unwrap_or(p.digipeat);
     p.ui_poll = checked(form, ax25_page::UI_POLL).unwrap_or(p.ui_poll);
+    p.max_frame_ext = n(ax25_page::MAX_FRAME_EXT, p.max_frame_ext as i64, 1, 127) as u32;
     p.to_text()
 }
 
@@ -1300,5 +1333,57 @@ mod pr430_tests {
         e.config_file.clear();
         let kind = DeviceKind::Direwolf(d.clone());
         assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
+    }
+}
+
+#[cfg(test)]
+mod ax25_page_tests {
+    use super::*;
+    use ax25::Version;
+
+    /// The AX.25 page shows the version of the port when the text sets none and stores it only
+    /// when it is chosen otherwise; the maxframe of modulo 128 is kept within 1..127.
+    #[test]
+    fn version_and_maxframe_of_modulo_128() {
+        let build = crate::forms::by_name(axudp::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let stored = ax25::DEFAULT_PARAMS_TEXT;
+        show_ax25(&mut form, stored, Version::Connect);
+        assert_eq!(selected(&form, ax25_page::VERSION), Some(2));
+        assert_eq!(text(&form, ax25_page::MAX_FRAME_EXT).as_deref(), Some("32"));
+        assert_eq!(items(&form, ax25_page::VERSION).len(), 3);
+        // unchanged: the text stays as it was
+        assert_eq!(read_ax25(&form, stored, Version::Connect), stored);
+        // version 2.0 and a window of 200 (limited to 127)
+        set_selected(&mut form, ax25_page::VERSION, Some(0));
+        set_text(&mut form, ax25_page::MAX_FRAME_EXT, "200");
+        let text = read_ax25(&form, stored, Version::Connect);
+        let p = ax25::Params::parse(&text);
+        assert_eq!((p.version, p.max_frame_ext), (Some(Version::V20), 127));
+        // shown again, then back to the port's version: stored as chosen, since it was set
+        show_ax25(&mut form, &text, Version::Accept);
+        assert_eq!(selected(&form, ax25_page::VERSION), Some(0));
+        set_selected(&mut form, ax25_page::VERSION, Some(1));
+        let p = ax25::Params::parse(&read_ax25(&form, &text, Version::Accept));
+        assert_eq!(p.version, Some(Version::Accept));
+    }
+
+    /// The shortest outage (@L, in 10 ms) is shown in seconds; a value that is no whole
+    /// second stays as long as the field is not changed.
+    #[test]
+    fn shortest_outage_in_seconds() {
+        let build = crate::forms::by_name(axudp::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let stored = format!("{}\n@L 1250", ax25::DEFAULT_PARAMS_TEXT);
+        show_ax25(&mut form, &stored, Version::Connect);
+        assert_eq!(text(&form, ax25_page::MIN_OUTAGE).as_deref(), Some("12"));
+        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        assert_eq!(p.min_outage, 12_500);
+        set_text(&mut form, ax25_page::MIN_OUTAGE, "5000");
+        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        assert_eq!(p.min_outage, 3_600_000);
+        set_text(&mut form, ax25_page::MIN_OUTAGE, "0");
+        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        assert_eq!(p.min_outage, 0);
     }
 }

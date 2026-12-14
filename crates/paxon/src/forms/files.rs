@@ -19,6 +19,9 @@ pub mod id {
     pub const AUTO_RECEIVE_GROUP: &str = "auto_receive_group";
     pub const AUTO_RECEIVE_LABEL: &str = "auto_receive_label";
     pub const AUTO_RECEIVE: &str = "auto_receive";
+    pub const SEVEN_PLUS_GROUP: &str = "seven_plus_group";
+    pub const DECODE_7PLUS: &str = "decode_7plus";
+    pub const DELETE_7PLUS_PARTS: &str = "delete_7plus_parts";
     pub const TRANSFER_GROUP: &str = "transfer_group";
     pub const TRANSFER_WINDOW: &str = "transfer_window";
 }
@@ -85,11 +88,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(12, 18, 300, 13),
                 combo(id::AUTO_RECEIVE, ComboStyle::DropDownList).at(12, 33, 200, 21).tab(0),
             ]),
+        // not in Paxon: joining the parts of 7Plus files
+        group(id::SEVEN_PLUS_GROUP, tr(t::SEVEN_PLUS_GROUP))
+            .at(6, 176, 431, 61)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(2)
+            .children([
+                check(id::DECODE_7PLUS, tr(t::DECODE_7PLUS)).at(12, 18, 400, 17).tab(0),
+                check(id::DELETE_7PLUS_PARTS, tr(t::DELETE_7PLUS_PARTS)).at(12, 38, 400, 17).tab(1),
+            ]),
         group(id::TRANSFER_GROUP, tr(t::TRANSFER_GROUP))
             .at(6, 210, 431, 61)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .hidden()
-            .tab(2)
+            .tab(3)
             .children([check(id::TRANSFER_WINDOW, tr(t::TRANSFER_WINDOW))
                 .at(12, 26, 260, 16)
                 .disabled()

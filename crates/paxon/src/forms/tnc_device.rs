@@ -1,6 +1,7 @@
 //! The properties of a KISS or 6PACK TNC.
 
 use super::dsl::{cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
+use super::shared::AX25_EXTRA_HEIGHT;
 use i18n::Language;
 use i18n::form::tnc_device as t;
 use widgets::widget::*;
@@ -46,10 +47,13 @@ const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
     max_frame: t::MAX_FRAME_LABEL,
     rtt: t::RTT_LABEL,
     tries: t::TRIES_LABEL,
+    min_outage: t::MIN_OUTAGE_LABEL,
     t2: t::T2_LABEL,
     t3: t::T3_LABEL,
     i_poll: t::I_POLL_LABEL,
     max_links: t::MAX_LINKS_LABEL,
+    version: t::VERSION_LABEL,
+    max_frame_ext: t::MAX_FRAME_EXT_LABEL,
     digipeat: t::DIGIPEAT,
     ui_poll: t::UI_POLL,
 };
@@ -60,7 +64,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        328,
+        328 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -76,7 +80,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289).tab(0).children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289 + AX25_EXTRA_HEIGHT).tab(0).children([
             tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
                 label(id::PORT_LABEL, tr(t::PORT_LABEL))
@@ -137,8 +141,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
-        ok(id::OK, tr(t::OK)).at(234, 300, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 300, 79, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(234, 300 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL))
+            .at(318, 300 + AX25_EXTRA_HEIGHT, 79, 23)
+            .tab(2)
+            .no_tab_stop(),
     ])
     .finish(fonts)
 }

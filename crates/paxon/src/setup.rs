@@ -423,12 +423,18 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         _ => return None,
     };
     let p = ax25::Params::parse(text);
-    // AXUDP connects with SABME unless @V says otherwise (radio ports: SABM, 2.2 accepted)
     let version = match kind {
-        DeviceKind::Axudp(_) => p.version.or(Some(ax25::Version::Connect)),
+        DeviceKind::Axudp(_) => p.version.or(Some(default_ax25_version(true))),
         _ => p.version,
     };
     Some(ax25::Params { air, version, ..p })
+}
+
+/// The AX.25 version of a frame port whose parameters set none (@V): AXUDP connects with
+/// SABME, radio ports with SABM and accept 2.2 (the engine's default, so their parameters
+/// keep none).
+pub fn default_ax25_version(axudp: bool) -> ax25::Version {
+    if axudp { ax25::Version::Connect } else { ax25::Version::Accept }
 }
 
 /// A device of the settings as a frame port; None for the link-port kinds (FlexNet,

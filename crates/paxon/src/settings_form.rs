@@ -851,6 +851,11 @@ mod tests {
         f.find_mut(general::INCOMING).unwrap().set_selected(Some(1));
         f.find_mut(files::AUTO_RECEIVE).unwrap().set_selected(Some(1));
         set_text(&mut f, files::REMOTE_FOLDER, "  ");
+        // 7Plus parts not joined: deleting them is no choice
+        assert!(f.find(files::DELETE_7PLUS_PARTS).unwrap().enabled);
+        set_checked(&mut f, files::DECODE_7PLUS, false);
+        assert!(matches!(d.click(&mut f, files::DECODE_7PLUS, &loader), Reply::Done));
+        assert!(!f.find(files::DELETE_7PLUS_PARTS).unwrap().enabled);
         // a relative folder is not taken
         set_text(&mut f, files::RECEIVE_FOLDER, "Empfang");
         // a text changed, then another kind chosen and changed
@@ -875,6 +880,8 @@ mod tests {
         assert_eq!(c.files.remote, "");
         assert_eq!(c.files.receive, receive);
         assert_eq!(c.files.auto_receive, config::AutoReceive::NotBoxOrDigi);
+        assert!(!c.files.decode_7plus);
+        assert!(c.files.delete_7plus_parts);
         assert_eq!(c.texts.greeting.as_deref(), Some("Hallo\nWelt\n"));
         // the end was not touched: it stays the program's
         assert_eq!(c.texts.end, None);

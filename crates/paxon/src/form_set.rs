@@ -37,7 +37,8 @@ impl Forms {
     }
 
     /// A form as it appears when opened: the settings dialog with page `page` filled in, the
-    /// main window with sample content.
+    /// main window with sample content; another form with tabs shows its page `page` (0: as
+    /// designed).
     pub fn form(
         &self,
         name: &str,
@@ -57,6 +58,8 @@ impl Forms {
         }
         if name.eq_ignore_ascii_case(settings::FORM) {
             crate::settings_form::fit_tabs(&mut form, fonts);
+        } else if let Some(page) = page.filter(|&p| p > 0) {
+            show_page(&mut form, page);
         }
         Ok(form)
     }
@@ -148,4 +151,16 @@ fn fill_main_window(form: &mut Control, fonts: &Fonts) {
         }
     }
     form.layout(fonts);
+}
+
+/// Shows page `page` of the first page control of `c` (paxon-dev `--page` for the dialogs with
+/// tabs); true if there is one.
+fn show_page(c: &mut Control, page: usize) -> bool {
+    if matches!(c.kind, widgets::widget::Kind::Tabs(_)) {
+        if let Some(name) = c.children.get(page).map(|p| p.name.clone()) {
+            c.set_active_page(&name);
+        }
+        return true;
+    }
+    c.children.iter_mut().any(|k| show_page(k, page))
 }

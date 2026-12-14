@@ -53,6 +53,7 @@ pub mod ax25_page {
     pub const MAX_FRAME_LABEL: &str = "max_frame_label";
     pub const RTT_LABEL: &str = "rtt_label";
     pub const TRIES_LABEL: &str = "tries_label";
+    pub const MIN_OUTAGE_LABEL: &str = "min_outage_label";
     pub const T2_LABEL: &str = "t2_label";
     pub const T3_LABEL: &str = "t3_label";
     pub const I_POLL_LABEL: &str = "i_poll_label";
@@ -60,10 +61,15 @@ pub mod ax25_page {
     pub const MAX_FRAME: &str = "max_frame";
     pub const RTT: &str = "rtt";
     pub const TRIES: &str = "tries";
+    pub const MIN_OUTAGE: &str = "min_outage";
     pub const T2: &str = "t2";
     pub const T3: &str = "t3";
     pub const I_POLL: &str = "i_poll";
     pub const MAX_LINKS: &str = "max_links";
+    pub const VERSION_LABEL: &str = "version_label";
+    pub const VERSION: &str = "version";
+    pub const MAX_FRAME_EXT_LABEL: &str = "max_frame_ext_label";
+    pub const MAX_FRAME_EXT: &str = "max_frame_ext";
     pub const DIGIPEAT: &str = "digipeat";
     pub const UI_POLL: &str = "ui_poll";
 }

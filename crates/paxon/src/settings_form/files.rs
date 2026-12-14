@@ -1,5 +1,5 @@
 //! The files page: the folders for received and remote files, which stations may start a
-//! reception.
+//! reception, what happens to the parts of 7Plus files.
 
 use super::bind::Bind;
 use super::{Page, Reply, set_text, text};
@@ -11,18 +11,36 @@ use widgets::Control;
 const AUTO_RECEIVE: [AutoReceive; 3] =
     [AutoReceive::Always, AutoReceive::NotBoxOrDigi, AutoReceive::Never];
 
-static BINDS: [Bind; 1] = [Bind::Choice {
-    id: files::AUTO_RECEIVE,
-    items: || {
-        use i18n::files as F;
-        [F::AUTO_RECEIVE_ALWAYS, F::AUTO_RECEIVE_NOT_BOX_OR_DIGI, F::AUTO_RECEIVE_NEVER]
-            .iter()
-            .map(|t| t.text().to_string())
-            .collect()
+static BINDS: [Bind; 3] = [
+    Bind::Choice {
+        id: files::AUTO_RECEIVE,
+        items: || {
+            use i18n::files as F;
+            [F::AUTO_RECEIVE_ALWAYS, F::AUTO_RECEIVE_NOT_BOX_OR_DIGI, F::AUTO_RECEIVE_NEVER]
+                .iter()
+                .map(|t| t.text().to_string())
+                .collect()
+        },
+        get: |c| AUTO_RECEIVE.iter().position(|&a| a == c.files.auto_receive),
+        set: |c, i| c.files.auto_receive = AUTO_RECEIVE.get(i).copied().unwrap_or_default(),
     },
-    get: |c| AUTO_RECEIVE.iter().position(|&a| a == c.files.auto_receive),
-    set: |c, i| c.files.auto_receive = AUTO_RECEIVE.get(i).copied().unwrap_or_default(),
-}];
+    Bind::Check {
+        id: files::DECODE_7PLUS,
+        get: |c| c.files.decode_7plus,
+        set: |c, on| c.files.decode_7plus = on,
+    },
+    Bind::Check {
+        id: files::DELETE_7PLUS_PARTS,
+        get: |c| c.files.delete_7plus_parts,
+        set: |c, on| c.files.delete_7plus_parts = on,
+    },
+];
+
+/// Deleting the parts is a choice only while they are joined.
+fn enable_delete(form: &mut Control) {
+    let on = crate::controls::checked(form, files::DECODE_7PLUS).unwrap_or(true);
+    crate::controls::set_enabled(form, files::DELETE_7PLUS_PARTS, on);
+}
 
 /// The folders of the page with the edit of each.
 fn folders(c: &mut Config) -> [(&'static str, &mut String); 2] {
@@ -51,6 +69,7 @@ impl Page for FilesPage {
         let folders = crate::ext::Folders::new(&c.files, None);
         set_text(form, files::RECEIVE_FOLDER, &shown(&folders.reception));
         set_text(form, files::REMOTE_FOLDER, &shown(&folders.remote));
+        enable_delete(form);
     }
 
     /// Only an absolute folder or none (the default); else the old one stays and the field
@@ -76,8 +95,12 @@ impl Page for FilesPage {
         }
     }
 
-    fn click(&mut self, _form: &mut Control, id: &str) -> Option<Reply> {
+    fn click(&mut self, form: &mut Control, id: &str) -> Option<Reply> {
         let (edit, title) = match id {
+            files::DECODE_7PLUS => {
+                enable_delete(form);
+                return Some(Reply::Done);
+            }
             files::RECEIVE_BROWSE => {
                 (files::RECEIVE_FOLDER, i18n::files::FOLDER_FOR_DOWNLOADED_FILES)
             }
