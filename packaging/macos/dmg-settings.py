@@ -17,7 +17,8 @@ filesystem = 'HFS+'
 
 files = [app]
 symlinks = {'Applications': '/Applications'}
-hide_extensions = ['Paxon.app']
+# No hide_extensions: it sets Finder information on Paxon.app, which strict signature checks
+# refuse; Finder hides ".app" anyway unless all extensions are shown.
 
 # the volume's icon: Paxon's, on the desktop and in Finder's sidebar
 icon = defines['icon']  # noqa: F821
