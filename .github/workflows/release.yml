@@ -1,4 +1,4 @@
-# Builds the release packages for Windows (installer and zip; a zip for Windows 7 x86), macOS
+# Builds the release packages for Windows (installer and zip, x64 and Windows 7 x86), macOS
 # (universal disk image) and Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and
 # aarch64; .tar.gz and .deb for i686; Flatpak and Snap for x86_64) with the scripts in packaging/.
 #
@@ -126,8 +126,8 @@ jobs:
           }
           packaging/windows/build.ps1 -NoBuild
 
-      # The zip for Windows 7 (32 bit): built for i686 with YY-Thunks and VC-LTL5, signed like
-      # the others (packaging/windows/win7.ps1).
+      # Installer and zip for Windows 7 (32 bit): built for i686 with YY-Thunks and VC-LTL5,
+      # signed like the others (packaging/windows/win7.ps1).
       - name: Package for Windows 7
         run: |
           if ($env:SIGN -eq 'true') {
@@ -161,12 +161,13 @@ jobs:
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
             -ArgumentList '--version'
           if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
-          # the Windows 7 zip
-          $zip = "out\Paxon-$env:RELEASE-windows7-x86.zip"
-          $list = (& 7z l -slt $zip) -join "`n"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
-            if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $zip" }
+          # the Windows 7 packages
+          foreach ($package in "out\Paxon-$env:RELEASE-windows7-x86-setup.exe", "out\Paxon-$env:RELEASE-windows7-x86.zip") {
+            $list = (& 7z l -slt $package) -join "`n"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
+              if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
+            }
           }
           $exe = (Resolve-Path out\stage\windows7\Paxon\paxon.exe).Path
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
@@ -216,6 +217,34 @@ jobs:
           if (Test-Path 'Registry::HKEY_CLASSES_ROOT\Paxon64.Database') {
             throw 'Uninstalling left the file type behind'
           }
+
+      # The same with the Windows 7 installer (32 bit, here under WOW64): Program Files (x86),
+      # the 32-bit registry view.
+      - name: Try the Windows 7 installer
+        run: |
+          $setup = "out\Paxon-$env:RELEASE-windows7-x86-setup.exe"
+          Start-Process $setup -Wait -ArgumentList '/S'
+          $dir = "${env:ProgramFiles(x86)}\Paxon NT"
+          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
+            if (-not (Test-Path "$dir\$f")) { throw "$f is not in $dir" }
+          }
+          if ($env:SIGN -eq 'true') {
+            foreach ($file in $setup, "$dir\Uninstall.exe") {
+              $signature = Get-AuthenticodeSignature $file
+              if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+                throw "$file is not signed with a timestamp: $($signature.Status)"
+              }
+            }
+          }
+          $uninstall = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\PaxonNT'
+          $version = (Get-Item $uninstall).GetValue('DisplayVersion')
+          if ($version -ne $env:RELEASE) { throw "Uninstall entry has version $version" }
+          $p = Start-Process "$dir\paxon.exe" -Wait -PassThru -NoNewWindow -ArgumentList '--version'
+          if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
+          Start-Process "$dir\Uninstall.exe" -Wait -ArgumentList '/S'
+          for ($i = 0; $i -lt 60 -and (Test-Path $dir); $i++) { Start-Sleep 1 }
+          if (Test-Path $dir) { throw "Uninstalling left $dir behind" }
+          if (Test-Path $uninstall) { throw 'Uninstalling left the uninstall entry behind' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -136,7 +136,7 @@ choose: the check for new versions.
 
 ## Runtime requirements
 
-* Windows 10/11 (x64), Windows 7 SP1 or later (32-bit zip), macOS, or Linux with X11 or
+* Windows 10/11 (x64), Windows 7 SP1 or later (32-bit build), macOS, or Linux with X11 or
   Wayland
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
@@ -254,7 +254,7 @@ version (4.0.0.4019).
 | System | Command | Result |
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) and `Paxon-<version>-windows-x64.zip` |
-| Windows 7 | `pwsh packaging/windows/win7.ps1` | `Paxon-<version>-windows7-x86.zip`: built for i686 with YY-Thunks and VC-LTL5 (downloaded at pinned versions), for Windows 7 SP1 and later |
+| Windows 7 | `pwsh packaging/windows/win7.ps1` | `Paxon-<version>-windows7-x86-setup.exe` (`paxon.nsi` with `X86`, to `Program Files\Paxon NT`) and `Paxon-<version>-windows7-x86.zip`: built for i686 with YY-Thunks and VC-LTL5 (downloaded at pinned versions), for Windows 7 SP1 and later |
 | Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch package `paxon-<release>-1-<arch>.pkg.tar.zst` and rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64` or `i686` (`amd64`, `arm64` or `i386` for the .deb); `--target i686-unknown-linux-gnu` cross-builds the i686 tar.gz and .deb on x86_64 (i686 has no AppImage, Arch package or rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source; `packaging/arch/build.sh` tries it in an Arch container |
 | Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` with `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` from the unpacked tar.gz in `out/flatpak` |

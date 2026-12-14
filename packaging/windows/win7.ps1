@@ -1,8 +1,10 @@
-# Builds the Windows 7 package in out/:
-#   Paxon-<version>-windows7-x86.zip   paxon.exe and paxon-flexnet.exe for 32-bit Windows 7 SP1
-# (runs on 64-bit Windows 7 as well), README.txt, LICENSE.md and the font's license.
+# Builds the Windows 7 packages in out/:
+#   Paxon-<version>-windows7-x86-setup.exe   NSIS installer (paxon.nsi with X86)
+#   Paxon-<version>-windows7-x86.zip         the same files to unpack anywhere
+# with paxon.exe and paxon-flexnet.exe for 32-bit Windows 7 SP1 (they run on 64-bit Windows 7
+# and later as well), README.txt, LICENSE.md and the font's license.
 #
-#   pwsh packaging/windows/win7.ps1
+#   pwsh packaging/windows/win7.ps1 [-Makensis <path to makensis.exe>]
 #
 # Rust's i686-pc-windows-msvc target needs Windows 10. The programs are built for it and
 # linked with YY-Thunks (Windows API functions newer than Windows 7, looked up at run time,
@@ -14,9 +16,12 @@
 # finished program. The script fails if the programs import a DLL outside the list below.
 #
 # Needs: Rust with the target i686-pc-windows-msvc, Visual Studio's C++ tools (dumpbin),
-# 7-Zip (7z in PATH or in Program Files). Signing as in build.ps1 (SIGN_THUMBPRINT).
+# 7-Zip (7z in PATH or in Program Files), NSIS 3. Signing as in build.ps1 (SIGN_THUMBPRINT).
 # Builds in target\win7 (or $CARGO_TARGET_DIR\win7) to keep apart from the normal build.
 
+param(
+    [string]$Makensis
+)
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -133,9 +138,10 @@ Windows 7
 ---------
 This build is for Windows 7 SP1 (32 or 64 bit) and later. It is the Windows
 program built for 32-bit Windows, with substitutes for the functions Windows 7
-lacks (YY-Thunks and VC-LTL5 of the Chuyu-Team, MIT License). It does not
-update itself: the program says when there is a new release, the new zip
-replaces the files. On Windows 10 and 11 take the x64 package.
+lacks (YY-Thunks and VC-LTL5 of the Chuyu-Team, MIT License). Installed with
+the Windows 7 setup it updates itself; unpacked from the zip, the program says
+when there is a new release, and the new zip replaces the files. On Windows 10
+and 11 take the x64 package.
 
 '@
 $readme = (Get-Content -Raw (Join-Path $PSScriptRoot '..\README.txt')).Replace('@VERSION@', $v.Display)
@@ -147,7 +153,40 @@ $readme = $readme.Replace("`r`n", "`n").Replace("`n", "`r`n")
 # Sign the programs (only with SIGN_THUMBPRINT)
 & $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-flexnet.exe')
 
+# The setup: paxon.nsi with X86 (Program Files\Paxon NT, 32-bit registry view)
+$licenses = Join-Path $stage 'license'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+foreach ($lang in 'de', 'en', 'fr', 'es', 'it') {
+    $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "License-$lang.txt"), [Text.Encoding]::UTF8)
+    $text = $text.Replace("`r`n", "`n").Replace("`n", "`r`n")
+    [IO.File]::WriteAllText((Join-Path $licenses "License-$lang.txt"), $text, (New-Object Text.UTF8Encoding $true))
+}
+if (-not $Makensis) {
+    $Makensis = @(
+        (Get-Command makensis.exe -ErrorAction SilentlyContinue | ForEach-Object Source),
+        "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+        "$env:ProgramFiles\NSIS\makensis.exe"
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $Makensis) { throw 'makensis.exe not found: install NSIS 3 or pass -Makensis' }
+}
 New-Item -ItemType Directory -Force $out | Out-Null
+$setup = Join-Path $out "Paxon-$($v.Release)-windows7-x86-setup.exe"
+if (Test-Path $setup) { Remove-Item $setup }
+$defines = @(
+    "/DVersion=$($v.Major).$($v.Minor)",
+    "/DBuild=$($v.Build)",
+    "/DFullVersion=$($v.Full)",
+    "/DReleaseVersion=$($v.Release)",
+    "/DSourceDir=$files",
+    "/DLicenseDir=$licenses",
+    "/DOutFile=$setup",
+    '/DX86'
+)
+if ($env:SIGN_THUMBPRINT) { $defines += "/DSignScript=$sign" }
+& $Makensis /V2 /INPUTCHARSET UTF8 @defines (Join-Path $PSScriptRoot 'paxon.nsi')
+if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+Write-Host "installer: $setup"
+
 $zip = Join-Path $out "Paxon-$($v.Release)-windows7-x86.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path (Join-Path $files '*') -DestinationPath $zip

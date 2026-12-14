@@ -147,9 +147,8 @@ impl Install {
     fn detect() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
         let install = if cfg!(windows) {
-            // The installer leaves its uninstaller beside the program. It is for x64 only: the
-            // 32-bit build for Windows 7 comes as a zip.
-            if !cfg!(target_arch = "x86_64") || !exe.parent()?.join("Uninstall.exe").is_file() {
+            // The installer leaves its uninstaller beside the program.
+            if !exe.parent()?.join("Uninstall.exe").is_file() {
                 return None;
             }
             Install::WindowsSetup
@@ -187,6 +186,10 @@ impl Install {
     /// workflow names it.
     pub fn asset(&self, version: &str) -> String {
         match self {
+            // the 32-bit build is the one for Windows 7
+            Install::WindowsSetup if cfg!(all(windows, target_arch = "x86")) => {
+                format!("Paxon-{version}-windows7-x86-setup.exe")
+            }
             Install::WindowsSetup => format!("Paxon-{version}-windows-x64-setup.exe"),
             Install::AppImage(_) => {
                 format!("Paxon-{version}-{}.AppImage", std::env::consts::ARCH)
@@ -522,7 +525,12 @@ mod tests {
 
     #[test]
     fn packages_are_named_as_the_release_workflow_names_them() {
-        assert_eq!(Install::WindowsSetup.asset("4.0.4013"), "Paxon-4.0.4013-windows-x64-setup.exe");
+        let setup = if cfg!(all(windows, target_arch = "x86")) {
+            "Paxon-4.0.4013-windows7-x86-setup.exe"
+        } else {
+            "Paxon-4.0.4013-windows-x64-setup.exe"
+        };
+        assert_eq!(Install::WindowsSetup.asset("4.0.4013"), setup);
         let appimage = Install::AppImage("/home/u/Paxon.AppImage".into());
         assert_eq!(
             appimage.asset("4.0.4013"),

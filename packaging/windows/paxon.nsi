@@ -15,10 +15,15 @@
 ;   SignScript   (only when signing) sign.ps1: signs the uninstaller before it is embedded
 ;                and the finished setup; paxon.exe and paxon-flexnet.exe are signed by
 ;                build.ps1 before this script runs
+;   X86          (only the Windows 7 setup of win7.ps1) the 32-bit programs, see below
 ;
-; - 64-bit only: installs to "Program Files\Paxon" and writes the 64-bit registry view, so an
+; - x64: installs to "Program Files\Paxon" and writes the 64-bit registry view, so an
 ;   installed earlier Paxon (Delphi; "Program Files (x86)\Paxon", uninstall key in
 ;   WOW6432Node) is not touched and stays installed next to it.
+; - X86 (Windows 7 and later, 32 or 64 bit): installs to "Program Files\Paxon NT" (on 64-bit
+;   Windows "Program Files (x86)\Paxon NT") with the uninstall key and ProgIDs "PaxonNT" in the
+;   32-bit registry view, beside the earlier Paxon, which has "Program Files\Paxon" on 32-bit
+;   Windows, and beside the x64 Paxon NT.
 ; - No sound files: the program carries the sounds, the forms in all five languages and the
 ;   console font, and writes the sound schemes and WAV files to %APPDATA%\Paxon\Sound on its
 ;   first start.
@@ -51,17 +56,25 @@ Unicode true
 ; Provisional: installed next to the earlier Paxon (Delphi), which keeps its folder,
 ; uninstall entry, shortcuts and file-type ProgIDs (Paxon.*). Ours carry "64" in their keys and
 ; "Paxon NT" in their names.
-!define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Paxon64"
+!ifdef X86
+	!define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\PaxonNT"
+	!define ProgID "PaxonNT"
+	!define BackupValue "PaxonNT.Backup"
+	InstallDir "$PROGRAMFILES\Paxon NT"
+!else
+	!define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\Paxon64"
+	!define ProgID "Paxon64"
+	; Value under .pxd etc. holding the association we replaced (the earlier Paxon uses
+	; Paxon.Backup)
+	!define BackupValue "Paxon64.Backup"
+	InstallDir "$PROGRAMFILES64\Paxon"
+!endif
 !define ShortcutName "Paxon NT"
 ; the shortcuts' name up to 4.0.4001, removed on an update
 !define OldShortcutName "Paxon (64-Bit)"
-!define ProgID "Paxon64"
-; Value under .pxd etc. holding the association we replaced (the earlier Paxon uses Paxon.Backup)
-!define BackupValue "Paxon64.Backup"
 
 Name "Paxon"
 OutFile "${OutFile}"
-InstallDir "$PROGRAMFILES64\Paxon"
 CRCCheck on
 SetCompressor /SOLID lzma
 ; Writes to Program Files and HKLM
@@ -338,11 +351,13 @@ SectionEnd
 
 Function .onInit
 
-	${IfNot} ${RunningX64}
-		MessageBox MB_OK|MB_ICONSTOP "$(NEEDS64BIT)"
-		Abort
-	${EndIf}
-	SetRegView 64
+	!ifndef X86
+		${IfNot} ${RunningX64}
+			MessageBox MB_OK|MB_ICONSTOP "$(NEEDS64BIT)"
+			Abort
+		${EndIf}
+		SetRegView 64
+	!endif
 
 	!insertmacro MUI_LANGDLL_DISPLAY
 
@@ -483,7 +498,9 @@ SectionEnd
 
 Function un.onInit
 
-	SetRegView 64
+	!ifndef X86
+		SetRegView 64
+	!endif
 	!insertmacro MUI_UNGETLANGUAGE
 
 	UserInfo::GetAccountType

@@ -18,11 +18,12 @@ Haueisen"). SmartScreen may still warn about a new release for a while; choose *
 
 | Package | File and installation |
 | --- | --- |
+| Setup | [`Paxon-@RELEASE@-windows7-x86-setup.exe`](@DOWNLOAD@/Paxon-@RELEASE@-windows7-x86-setup.exe): installs to `Program Files\Paxon NT` (administrator rights), next to an installed Delphi version |
 | Without installing | [`Paxon-@RELEASE@-windows7-x86.zip`](@DOWNLOAD@/Paxon-@RELEASE@-windows7-x86.zip): unpack into a folder of its own and start `paxon.exe` |
 
 The Windows program built for 32-bit Windows 7, with substitutes for the functions Windows 7
-lacks (YY-Thunks, VC-LTL5). It does not update itself; on Windows 10 and 11 take the x64
-package.
+lacks (YY-Thunks, VC-LTL5), signed like the x64 packages. Installed with the setup it updates
+itself; on Windows 10 and 11 take the x64 packages.
 
 ### macOS 11 or later, universal (Apple Silicon and Intel)
 
