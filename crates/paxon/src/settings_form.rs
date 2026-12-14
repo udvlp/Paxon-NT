@@ -616,10 +616,17 @@ pub fn embed_extras(dialog: &mut Control, load: &dyn Fn(&str) -> Option<Control>
         embed_texts(dialog, tab(PAGE_TEXTS), texts, fonts);
     }
     for (unit, page) in [(remote_cmds::FORM, PAGE_REMOTE), (sound_ids::FORM, PAGE_SOUNDS)] {
-        if let Some(sub) = load(unit)
-            && let Some(p) = embed_form(dialog, tab(page), sub, 51, fonts)
-        {
-            p.layout(fonts);
+        if let Some(mut sub) = load(unit) {
+            // the check boxes for a sound of its own are the station database's: hidden here
+            // as in Paxon 3, where they would lie over the group boxes' captions
+            for n in [sound_ids::OWN_SOUND, sound_ids::OWN_ANNOUNCEMENT] {
+                if let Some(c) = sub.find_mut(n) {
+                    c.visible = false;
+                }
+            }
+            if let Some(p) = embed_form(dialog, tab(page), sub, 51, fonts) {
+                p.layout(fonts);
+            }
         }
     }
 }
@@ -807,6 +814,10 @@ mod tests {
         let lv = f.find(general::CALLSIGNS).unwrap();
         assert_eq!(lv.list.rows.len(), 2);
         assert_eq!(lv.list.rows[0].cells, ["DG1FAZ", "0..3, 7"]);
+        // no "own sound" over the group box's caption: that is the station database's
+        for n in [sound_ids::OWN_SOUND, sound_ids::OWN_ANNOUNCEMENT] {
+            assert!(!f.find(n).unwrap().visible, "{n}");
+        }
         assert_eq!(selected(&f, general::INCOMING), Some(2));
         assert_eq!(text(&f, general::CHANNELS).as_deref(), Some("6"));
         assert_eq!(text(&f, files::RECEIVE_FOLDER).as_deref(), Some(r"C:\Empfang"));
