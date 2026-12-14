@@ -827,6 +827,69 @@ fn old_frames_that_look_new_are_not_collected() {
     assert_eq!(s.b.received, b"abcdefghi");
 }
 
+/// An I frame with poll from A to B.
+fn input_i_poll(s: &mut Sim, ns: u8, info: &[u8]) {
+    let f = Frame {
+        kind: FrameKind::I,
+        pid: 0xF0,
+        info: info.to_vec(),
+        ..frame_a_to_b((ns << 1) | 0x10, true)
+    };
+    s.b.engine.input(&f.encode());
+    s.b.engine.set_host_room(s.b.handle, 1000);
+    s.b.engine.process();
+    s.b.handle_events();
+}
+
+/// B with 0..2 taken from A and acknowledged (V(R) = 3).
+fn b_has_taken_three() -> Sim {
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    for (ns, d) in [b"a", b"b", b"c"].iter().enumerate() {
+        input_i(&mut s, ns as u8, 0xF0, *d);
+    }
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.kind == FrameKind::RR && f.nr == 3, "RR 3");
+    s
+}
+
+#[test]
+fn an_old_frame_repeated_with_poll_gets_an_rr() {
+    // A has not heard the RR 3 and polls with frame 2 again: an RR with final, not a REJ,
+    // which would have A repeat what it has sent since
+    let mut s = b_has_taken_three();
+    input_i_poll(&mut s, 2, b"c");
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.nr, f.pf, f.cmd), (FrameKind::RR, 3, true, false));
+    // nothing after T2, and the next frame in sequence is taken as usual
+    s.b.engine.advance(1000);
+    assert!(s.b.engine.take_outbox().is_empty());
+    input_i(&mut s, 3, 0xF0, b"d");
+    assert_eq!(s.b.received, b"abcd");
+    // a gap with poll still gets the REJ
+    input_i_poll(&mut s, 5, b"f");
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.nr, f.pf), (FrameKind::REJ, 4, true));
+}
+
+#[test]
+fn an_old_frame_repeated_without_poll_gets_an_rr_after_t2() {
+    let mut s = b_has_taken_three();
+    input_i(&mut s, 1, 0xF0, b"b");
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.nr), (FrameKind::RR, 3));
+    // a REJ waiting for T2 is not replaced by the RR of an old frame
+    input_i(&mut s, 4, 0xF0, b"e");
+    input_i(&mut s, 2, 0xF0, b"c");
+    s.b.engine.advance(100);
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.nr), (FrameKind::REJ, 3));
+    input_i(&mut s, 3, 0xF0, b"d");
+    assert_eq!(s.b.received, b"abcde", "the collected frame follows");
+}
+
 /// After an I frame: ms until B sends its acknowledgement (at most `limit`).
 fn ack_delay(s: &mut Sim, limit: u32) -> Option<u32> {
     s.b.engine.take_outbox();

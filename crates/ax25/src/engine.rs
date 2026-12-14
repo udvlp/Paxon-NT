@@ -530,6 +530,10 @@ struct Core {
 /// * The frame collector keeps I frames out of sequence with any number of gaps (TheFirmware:
 ///   after one lost frame). An old frame sent again that looks new by its number is recognised
 ///   by what was taken with its N(S) before, as FlexNet does.
+/// * An old I frame sent again (our acknowledgement was lost) gets an RR (with final if it
+///   polls; after T2 otherwise, unless a REJ or RNR waits already), not a REJ: a REJ would
+///   have the other station repeat the frames sent since as well (as HamTerm does;
+///   TheFirmware answers with REJ). A frame after a gap still gets the REJ.
 /// * In information transfer a link fails after N2 tries only when the other station has not
 ///   answered for `@L` (default 90 s, as FlexNet); past N2, T1 grows by 1/8 per poll up to
 ///   30 s. `@L 0` fails after N2 tries as TheFirmware.
@@ -1250,22 +1254,28 @@ impl Core {
             self.sd_frmr(l, 0x01);
             return NextI::Discard;
         }
-        if self.rx.pf {
-            self.stma(l, &STB26B_A, &STBL26S);
-        } else {
-            self.stma(l, &STBL26A, &STBL26S);
-        }
         // A new frame lies at most 6 (modulo 128: 126) ahead of V(R): the other station sends
         // at most 7 (127) beyond the N(R) we sent last. Further ahead is an old frame sent
         // again.
         let ahead = (ns.wrapping_sub(l.vr) & l.m()) as u32;
         let lag = (l.vr.wrapping_sub(l.ltxd_nr) & l.m()) as u32;
-        if ahead + lag > l.m() as u32 - 1 {
-            return NextI::Discard;
-        }
         // Old frames repeated after a REJ can still look new by their number; they carry what
         // was taken with this N(S) before (FlexNet checks the same).
-        if l.took[ns as usize] == fingerprint(&self.rx.info, self.rx.pid) {
+        let old = ahead + lag > l.m() as u32 - 1
+            || l.took[ns as usize] == fingerprint(&self.rx.info, self.rx.pid);
+        // An old frame sent again (our acknowledgement was lost) is acknowledged with an RR (RNR
+        // in own busy), not a REJ, which would have the frames sent since repeated as well (as
+        // HamTerm does). It leaves the state as it is, and an answer already waiting for T2 (a
+        // REJ, say) stays. A gap gets the REJ.
+        let st = l.state as usize;
+        match (old, self.rx.pf) {
+            (true, true) => self.do_action(l, POLL_ACTS[st]),
+            (true, false) if l.rs_type == 0 => self.do_action(l, STBL01A[st]),
+            (true, false) => {}
+            (false, true) => self.stma(l, &STB26B_A, &STBL26S),
+            (false, false) => self.stma(l, &STBL26A, &STBL26S),
+        }
+        if old {
             return NextI::Discard;
         }
         NextI::Collect
