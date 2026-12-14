@@ -228,16 +228,17 @@ cargo build
 cargo test
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon-dev -- --render-all out/all --lang EN
-cargo run -p paxon-dev -- --check reference/100
 ```
 
 Die Entwicklermodi sind das eigene Programm `paxon-dev` (`crates/paxon-dev`), das die Pakete
 nicht mitliefern; `paxon` selbst kennt nur `--config`, `--lang`, `--import-registry`,
 `--import-reg` und `--version`. `--render` zeichnet ein Formular so, wie es beim Öffnen
 erscheint (beim Einstellungsdialog mit der Seite `--page` ausgefüllt), `--show` öffnet es in
-einem Fenster. `--check` vergleicht jedes Formular mit den Bildern der Delphi-Version in
-`reference/`. Diese wurden mit FormShot
-aufgenommen, einem lokalen, nicht veröffentlichten Werkzeug neben den Quellen der Delphi-Version.
+einem Fenster; die Bilder sind die Sichtprüfung eines Formulars. Maßstab für die Formulare ist
+Paxon NT, nicht die Delphi-Version: `--check reference/100` vergleicht sie weiterhin mit den
+Bildschirmfotos der Delphi-Version in `reference/`, das ist aber freiwillig, und ein Formular darf
+abweichen, wo Paxon NT dadurch besser wird. `crates/paxon/tests/texts.rs` prüft in jeder Sprache,
+dass die Texte in ihre Steuerelemente passen und die Zugriffstasten eindeutig sind.
 Vor einem Commit: `cargo fmt --all` und `cargo clippy --all-targets -- -D warnings` (die CI
 prüft beides).
 

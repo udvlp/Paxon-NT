@@ -215,15 +215,17 @@ cargo build
 cargo test
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon-dev -- --render-all out/all --lang EN
-cargo run -p paxon-dev -- --check reference/100
 ```
 
 The developer modes are the separate program `paxon-dev` (`crates/paxon-dev`), which the
 packages do not ship; `paxon` itself knows only `--config`, `--lang`, `--import-registry`,
 `--import-reg` and `--version`. `--render` draws a form as it appears when opened (for the
-settings dialog with the page `--page` filled in), `--show` opens it in a window. `--check`
-compares every form with the images of the Delphi version in `reference/`. These were taken with FormShot, a local
-tool next to the sources of the Delphi version that is not published. Before a commit: `cargo fmt --all` and
+settings dialog with the page `--page` filled in), `--show` opens it in a window; the renders
+are the visual check of a form. Paxon NT, not the Delphi version, is the measure for its forms:
+`--check reference/100` still compares them with the screenshots of the Delphi version in
+`reference/`, but that is optional, and a form may differ where Paxon NT is better for it.
+`crates/paxon/tests/texts.rs` checks in every language that the texts fit their controls and
+that the access keys are unique. Before a commit: `cargo fmt --all` and
 `cargo clippy --all-targets -- -D warnings` (the CI checks both).
 
 ### FlexNet helper (Windows)
