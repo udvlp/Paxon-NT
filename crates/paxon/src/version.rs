@@ -21,6 +21,15 @@ pub fn release() -> String {
 /// Major, minor and release. In the SID ("{Paxon-4.0.0-D}"), `//version` and the settings.
 pub const PRODUCT: &str =
     concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"), ".0");
+/// The processor architecture the program was built for, as the packages name it ("x64",
+/// "x86", "arm64"); the about dialog shows it after the version. The macOS universal app
+/// holds both of its builds, each naming its own.
+pub const ARCH: &str = match std::env::consts::ARCH.as_bytes() {
+    b"x86_64" => "x64",
+    b"x86" => "x86",
+    b"aarch64" => "arm64",
+    _ => std::env::consts::ARCH,
+};
 /// Copyright line of the version resource and the bundles.
 pub const COPYRIGHT: &str = "1996-2026 Ulf Haueisen, Frankfurt, Germany. MIT License.";
 
@@ -53,5 +62,15 @@ mod tests {
         assert_eq!(RELEASE, format!("{VERSION}.{BUILD}"));
         assert_eq!(parse_build("4005"), 4005);
         assert_eq!(parse_build("0"), 0);
+    }
+
+    #[test]
+    fn the_architecture() {
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(ARCH, "x64");
+        #[cfg(target_arch = "x86")]
+        assert_eq!(ARCH, "x86");
+        #[cfg(target_arch = "aarch64")]
+        assert_eq!(ARCH, "arm64");
     }
 }

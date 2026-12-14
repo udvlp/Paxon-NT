@@ -606,13 +606,10 @@ fn with_taken<T, R>(
 fn open(forms: &Forms, cx: &mut Context, unit: &str) {
     match forms.live_form(unit, Some(0), cx.fonts()) {
         Ok(mut d) => {
-            // the version in bold and the logo
+            // the version with the architecture in bold and the logo
             if unit == info::FORM {
-                ui::set_caption(
-                    &mut d,
-                    info::VERSION,
-                    &format!("Version {}", paxon::version::release()),
-                );
+                use paxon::version::{ARCH, RELEASE};
+                ui::set_caption(&mut d, info::VERSION, &format!("Version {RELEASE} ({ARCH})"));
                 if let Some(c) = d.find_mut(info::VERSION) {
                     c.font.bold = true;
                 }
