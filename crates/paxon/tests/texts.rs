@@ -41,7 +41,34 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
         .map(|(name, build)| (name.to_string(), build(lang, fonts)))
         .collect();
     out.push((settings::id::FORM.to_string(), paxon::settings_form::compose(lang, fonts)));
+    out.extend(tnc_variants(lang, fonts));
     out
+}
+
+/// The TNC dialog as the program shows it for an AATiS modem and a 6PACK TNC, where it
+/// changes captions and hides controls (`device_page.rs`, `TncSettings::show`).
+fn tnc_variants(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
+    use i18n::form::tnc_device as t;
+    use paxon::controls::set_caption;
+    use paxon::forms::tnc_device::{self, id as tnc};
+    /// Takes the controls named `names` out of the tree.
+    fn remove(c: &mut Control, names: &[&str]) {
+        c.children.retain(|child| !names.contains(&child.name.as_str()));
+        for child in &mut c.children {
+            remove(child, names);
+        }
+    }
+    let mut aatis = tnc_device::build(lang, fonts);
+    set_caption(&mut aatis, tnc::PORT_LABEL, t::MODEM_LABEL.text_in(lang));
+    set_caption(&mut aatis, tnc::BAUD_RATE_LABEL, t::MODE_LABEL.text_in(lang));
+    let kiss_only = [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS];
+    let mut hidden = vec![tnc::KISS_PORT_LABEL, tnc::KISS_PORT, tnc::RTS_CTS];
+    hidden.extend(kiss_only);
+    remove(&mut aatis, &hidden);
+    let mut sixpack = tnc_device::build(lang, fonts);
+    set_caption(&mut sixpack, tnc::KISS_PORT_LABEL, t::TNC_NUMBER_LABEL.text_in(lang));
+    remove(&mut sixpack, &kiss_only);
+    vec![(format!("{} (AATiS)", tnc::FORM), aatis), (format!("{} (6PACK)", tnc::FORM), sixpack)]
 }
 
 /// Runs `f` with the forms of each language.
