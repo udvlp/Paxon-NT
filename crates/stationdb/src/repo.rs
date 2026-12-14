@@ -272,8 +272,11 @@ impl Repository {
 
     /// Station type set in the database; `None` for "automatic" or no entry. Only the entry of
     /// the call with this SSID counts: behind other SSIDs are often other services (the
-    /// mailbox DB0XYZ-8 of the digipeater DB0XYZ), recognised by their connect text.
+    /// mailbox DB0XYZ-8 of the digipeater DB0XYZ), recognised by their connect text. SSID 0 is
+    /// the call without SSID (`CALL-0` first, then `CALL`).
     pub fn station_type(&self, call: &str) -> Option<StationType> {
+        let call = normalize_call(call);
+        let call = call.strip_suffix("-0").unwrap_or(&call);
         self.lookup(call, false).and_then(|e| e.station_type.known())
     }
 

@@ -548,6 +548,7 @@ fn connection_queries() {
     assert_eq!(db.name("DL7QQQ"), "");
     assert_eq!(db.station_type("DB0XYZ"), Some(StationType::Box));
     assert_eq!(db.station_type("DB0XYZ-0"), Some(StationType::Box));
+    assert_eq!(db.station_type("db0xyz-$0"), Some(StationType::Box), "SSID as the old program");
     // another SSID is another station: its type comes from its connect text
     assert_eq!(db.station_type("DB0XYZ-8"), None);
     assert_eq!(db.station_type("DL1ABC-5"), None);
