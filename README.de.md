@@ -317,7 +317,11 @@ nicht erreichbar. Ob die AATiS-Modems (`/dev/hidraw*`) aus dem Snap erreichbar s
 ausprobiert. Flatpak und Snap entnehmen ihre Version dem neuesten `<release>` in den
 Metadaten, den der Release-Workflow gegen VERSION.BUILD prüft.
 
-**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt, dmg mit `hdiutil`.
+**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt. Das dmg entsteht mit
+[dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, ab macOS 14;
+der Release-Workflow legt es in `packaging/macos/dmgbuild-requirements.txt` fest): ein Fenster mit
+Paxon und einer Verknüpfung zu Programme auf einem Hintergrund mit Pfeil (`dmg-settings.py`; den
+Hintergrund zeichnet `dmg-background.py`, das Pillow braucht).
 
 **Signieren** ist vorbereitet, geschieht aber nicht ohne Zugangsdaten: Windows signiert
 `paxon.exe`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein

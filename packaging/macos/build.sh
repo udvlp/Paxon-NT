@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Builds the macOS packages in out/:
 #   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt
-#   Paxon-<version>-macos-<arch>.dmg   the same as disk image (with --dmg)
+#   Paxon-<version>-macos-<arch>.dmg   Paxon.app as disk image (with --dmg): a window with the
+#                                      app, a link to /Applications and an arrow between them,
+#                                      laid out by dmgbuild (dmg-settings.py, dmg-background.py;
+#                                      dmgbuild from PyPI, or $DMGBUILD)
 # The bundle:
 #   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
 #   Paxon.app/Contents/MacOS/paxon          (forms, console font and sounds built in)
 #   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
+#   Paxon.app/Contents/Resources/           README.txt and the licenses as well
 # macOS has Tahoma (/System/Library/Fonts/Supplemental), so no font is shipped.
 #
 #   packaging/macos/build.sh [--no-build] [--universal] [--dmg]
@@ -91,6 +95,9 @@ rm -rf "$iconset"
 
 install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
+# in the bundle too: the disk image shows the app alone
+install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/README.txt" \
+    "$app/Contents/Resources/"
 
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
 # offers "Open Anyway" rather than calling a downloaded app damaged
@@ -141,10 +148,15 @@ echo "zip: $zip"
 if [ $dmg = 1 ]; then
     image="$out/$name.dmg"
     rm -f "$image"
-    # Paxon.app, a link to /Applications to drag it to, README and LICENSE
-    ln -s /Applications "$stage/Applications"
-    hdiutil create -volname "Paxon $PAXON_MAJOR_MINOR" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$image"
-    rm "$stage/Applications"
+    dmgbuild=${DMGBUILD:-dmgbuild}
+    command -v "$dmgbuild" >/dev/null || {
+        echo "dmgbuild missing: python3 -m pip install dmgbuild (or set DMGBUILD)" >&2
+        exit 1
+    }
+    # Paxon.app and a link to /Applications to drag it to, on the background
+    "$dmgbuild" -s "$here/dmg-settings.py" -D app="$app" \
+        -D background="$here/dmg-background.png" -D icon="$app/Contents/Resources/paxon.icns" \
+        "Paxon $PAXON_MAJOR_MINOR" "$image"
     if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
         codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$image"
         if [ ${#notary[@]} -gt 0 ]; then

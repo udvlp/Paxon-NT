@@ -298,7 +298,11 @@ manual connection `raw-usb`; `/dev/ttyS*` is out of reach. Whether the AATiS mod
 from the newest `<release>` in the metainfo, which the release workflow checks against
 VERSION.BUILD.
 
-**macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`, dmg with `hdiutil`.
+**macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`. The dmg is made with
+[dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, macOS 14 or
+later; the release workflow pins it in `packaging/macos/dmgbuild-requirements.txt`): a window with
+Paxon and a link to Applications on a background with an arrow (`dmg-settings.py`; the background
+is drawn by `dmg-background.py`, which needs Pillow).
 
 **Signing** is prepared, not done without credentials: Windows signs `paxon.exe`,
 `paxon-flexnet.exe`, the uninstaller and the setup when `SIGN_THUMBPRINT` names a certificate in

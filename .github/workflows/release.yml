@@ -322,6 +322,17 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY_FILE=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
+      # Lays out the disk image's window (packaging/macos/dmg-settings.py); pinned by hash.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            -r packaging/macos/dmgbuild-requirements.txt
+          echo "DMGBUILD=$RUNNER_TEMP/dmgbuild/bin/dmgbuild" >> "$GITHUB_ENV"
+
       # Signs Paxon.app (hardened runtime) and the disk image and has both notarized when
       # MACOS_SIGN_IDENTITY and APPLE_API_KEY_FILE are set.
       - name: Package for macOS
@@ -336,6 +347,20 @@ jobs:
           lipo -info "$app/Contents/MacOS/paxon"
           # The hardened runtime must not keep the program from starting.
           "$app/Contents/MacOS/paxon" --version
+          # The disk image: the app, the link to drag it to and the window's layout
+          # (dmgbuild), as the updater and Homebrew mount it.
+          mnt="$RUNNER_TEMP/dmg"
+          mkdir -p "$mnt"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" \
+            "out/Paxon-$RELEASE-macos-universal.dmg" > /dev/null
+          ls -la "$mnt"
+          test "$(readlink "$mnt/Applications")" = /Applications
+          for f in Paxon.app/Contents/Resources/LICENSE.md .DS_Store .background.tiff \
+            .VolumeIcon.icns; do
+            test -e "$mnt/$f" || { echo "::error::$f missing in the disk image"; exit 1; }
+          done
+          codesign --verify --strict "$mnt/Paxon.app"
+          hdiutil detach "$mnt" > /dev/null
           if [ "$SIGN" = true ]; then
             spctl --assess --type execute --verbose=2 "$app"
             spctl --assess --type open --context context:primary-signature --verbose=2 \
