@@ -407,7 +407,26 @@ fn open_serial_port(
     }
     p.clear(serialport::ClearBuffer::All).map_err(fail)?;
     let writer = p.try_clone().map_err(fail)?;
-    Ok(Link::new(Box::new(p), writer))
+    Ok(Link::new(Box::new(p), Box::new(SerialWriter(writer))))
+}
+
+/// The writing end of a serial port; its `flush` does nothing on Windows. There the port's
+/// `flush` is `FlushFileBuffers`, which waits without a timeout until the driver reports
+/// everything sent, and some USB serial drivers never do: the device thread then hangs in the
+/// kernel, and the process cannot be ended any more, not even in the Task Manager, and keeps
+/// the port until Windows restarts (as Paxon 3 did when closing a hostmode TNC, up to 3.18).
+/// A write returns only once the driver has taken the bytes (`WriteFile` without overlapped
+/// I/O, bounded by the port's write timeout), so there is nothing to wait for.
+struct SerialWriter<W>(W);
+
+impl<W: Write> Write for SerialWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if cfg!(windows) { Ok(()) } else { self.0.flush() }
+    }
 }
 
 /// Driver queues of 512 bytes each and `fRtsControl = RTS_CONTROL_TOGGLE`, as Paxon's
@@ -1231,6 +1250,26 @@ mod tests {
     use super::pipe::*;
     use super::*;
     use crate::{DeviceMessage, kiss, sixpack};
+
+    /// A serial port whose flush would never return (`FlushFileBuffers` of some USB serial
+    /// drivers): on Windows a write still completes, and the port's flush is not called.
+    #[cfg(windows)]
+    #[test]
+    fn serial_writes_do_not_wait_for_the_driver() {
+        struct NeverFlushed(Vec<u8>);
+        impl Write for NeverFlushed {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                panic!("FlushFileBuffers would hang here");
+            }
+        }
+        let mut w = SerialWriter(NeverFlushed(Vec::new()));
+        write_all(&mut w, b"\x00\x01\x05JHOST0").unwrap();
+        assert_eq!(w.0.0, b"\x00\x01\x05JHOST0");
+    }
 
     #[test]
     fn params_texts() {
