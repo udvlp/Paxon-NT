@@ -27,6 +27,7 @@ pub mod shutdown;
 pub mod sixpack;
 mod status;
 pub mod tnc;
+pub mod trace;
 
 use std::sync::mpsc::Sender;
 use std::time::Duration;

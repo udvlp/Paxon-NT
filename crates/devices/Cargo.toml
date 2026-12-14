@@ -26,7 +26,7 @@ hidapi = { version = "2.6", default-features = false, features = ["windows-nativ
 # the serial port list (HARDWARE\DEVICEMAP\SERIALCOMM, read only)
 winreg.workspace = true
 # port names starting with \\ that are no serial port (named pipes): file type, peek;
-# RTS toggle and driver queues of the hostmode port (DCB, SetupComm)
+# closing a serial port (ClearCommError, PurgeComm)
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_Devices_Communication"] }
 
 [target.'cfg(windows)'.dev-dependencies]

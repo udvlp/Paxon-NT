@@ -8,6 +8,7 @@
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
 
 use std::io::{self, ErrorKind, Read, Write};
+use std::mem::ManuallyDrop;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -342,11 +343,14 @@ pub enum Rts {
     On,
     /// Hardware handshake RTS/CTS.
     Handshake,
-    /// On while bytes are sent, as Paxon's hostmode device (`RTS_CONTROL_TOGGLE`). Also sets
-    /// the driver queues to 512 bytes each (`SetupComm`). Windows only: elsewhere RTS is on,
-    /// because Unix serial drivers have no RTS toggle.
-    Toggle,
 }
+
+// No `RTS_CONTROL_TOGGLE` (RTS on only while bytes are sent), which Paxon 3 used for hostmode
+// TNCs: Windows' serial driver (serial.sys) waits on closing such a port, in the kernel and
+// without a limit, until it has lowered RTS after every write it counted. Once that count is
+// off, which happened on an onboard COM1 under Windows 7 after the port had run a while, the
+// close never ends: the process cannot be ended, not even in the Task Manager, and keeps the
+// port until Windows restarts. TNCs take RTS on as well (Linux, macOS and Wine never toggled).
 
 /// Opens a serial port: binary, 8N1, no software handshake, DTR on, RTS as `rts` says.
 ///
@@ -399,15 +403,12 @@ fn open_serial_port(
     match rts {
         Rts::On => p.write_request_to_send(true).map_err(fail)?,
         Rts::Handshake => {}
-        #[cfg(windows)]
-        Rts::Toggle => rts_toggle(&p).map_err(fail)?,
-        // Unix serial drivers cannot toggle RTS with the data: RTS stays on
-        #[cfg(not(windows))]
-        Rts::Toggle => p.write_request_to_send(true).map_err(fail)?,
     }
     p.clear(serialport::ClearBuffer::All).map_err(fail)?;
     let writer = p.try_clone().map_err(fail)?;
-    Ok(Link::new(Box::new(SerialReader(p)), Box::new(SerialWriter(writer))))
+    let reader = SerialReader { port: ManuallyDrop::new(p), name: port.to_string() };
+    let writer = SerialWriter { port: ManuallyDrop::new(writer), name: port.to_string() };
+    Ok(Link::new(Box::new(reader), Box::new(writer)))
 }
 
 /// How long the bytes still queued for a serial port get to go out when it is closed.
@@ -419,8 +420,12 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 /// have gone out, and if they never go (the TNC holds them back), the close hangs in the
 /// kernel; the process cannot end any more and keeps the port until Windows restarts. So what
 /// is queued gets [`DRAIN_TIMEOUT`] to go out, then `PurgeComm` drops the rest and breaks off
-/// what is pending, and only then is the port closed.
-struct SerialReader(NativePort);
+/// what is pending, and only then is the port closed. Each step goes to the log
+/// ([`crate::trace`]).
+struct SerialReader {
+    port: ManuallyDrop<NativePort>,
+    name: String,
+}
 
 #[cfg(windows)]
 type NativePort = serialport::COMPort;
@@ -429,33 +434,55 @@ type NativePort = serialport::TTYPort;
 
 impl Read for SerialReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf)
+        self.port.read(buf)
     }
 }
 
-#[cfg(windows)]
 impl Drop for SerialReader {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        self.drain_and_purge();
+        // SAFETY: dropped once, here; the port is not used after this
+        unsafe { ManuallyDrop::drop(&mut self.port) };
+        crate::trace::step(&format!("{}: Lese-Handle geschlossen", self.name));
+    }
+}
+
+impl SerialReader {
+    #[cfg(windows)]
+    fn drain_and_purge(&self) {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Devices::Communication::{
             COMSTAT, ClearCommError, PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR,
             PurgeComm,
         };
 
-        let h = self.0.as_raw_handle();
+        let name = &self.name;
+        crate::trace::step(&format!("{name}: wird geschlossen"));
+        let h = self.port.as_raw_handle();
         let begun = Instant::now();
-        while begun.elapsed() < DRAIN_TIMEOUT {
+        let queued = loop {
             let mut errors = 0;
-            // SAFETY: COMSTAT is plain data; the handle is the port's, open until `self.0` drops
+            // SAFETY: COMSTAT is plain data; the handle is the port's, open until `self.port`
+            // drops
             let mut stat: COMSTAT = unsafe { std::mem::zeroed() };
             let ok = unsafe { ClearCommError(h, &raw mut errors, &raw mut stat) } != 0;
-            if !ok || stat.cbOutQue == 0 {
-                break;
+            if !ok {
+                break None;
+            }
+            if stat.cbOutQue == 0 || begun.elapsed() >= DRAIN_TIMEOUT {
+                break Some(stat.cbOutQue);
             }
             thread::sleep(Duration::from_millis(20));
-        }
+        };
+        let ms = begun.elapsed().as_millis();
+        crate::trace::step(&match queued {
+            Some(n) => format!("{name}: nach {ms} ms noch {n} Bytes zu senden"),
+            None => format!("{name}: ClearCommError nach {ms} ms fehlgeschlagen"),
+        });
         // SAFETY: as above
         unsafe { PurgeComm(h, PURGE_TXABORT | PURGE_RXABORT | PURGE_TXCLEAR | PURGE_RXCLEAR) };
+        crate::trace::step(&format!("{name}: PurgeComm fertig"));
     }
 }
 
@@ -465,49 +492,30 @@ impl Drop for SerialReader {
 /// kernel, and the process cannot be ended any more, not even in the Task Manager, and keeps
 /// the port until Windows restarts (as Paxon 3 did when closing a hostmode TNC, up to 3.18).
 /// A write returns only once the driver has taken the bytes (`WriteFile` without overlapped
-/// I/O, bounded by the port's write timeout), so there is nothing to wait for.
-struct SerialWriter<W>(W);
+/// I/O, bounded by the port's write timeout), so there is nothing to wait for. Its handle is
+/// a copy of the reader's; the port closes with the later of the two (logged,
+/// [`crate::trace`]).
+struct SerialWriter<W> {
+    port: ManuallyDrop<W>,
+    name: String,
+}
 
 impl<W: Write> Write for SerialWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.write(buf)
+        self.port.write(buf)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        if cfg!(windows) { Ok(()) } else { self.0.flush() }
+        if cfg!(windows) { Ok(()) } else { self.port.flush() }
     }
 }
 
-/// Driver queues of 512 bytes each and `fRtsControl = RTS_CONTROL_TOGGLE`, as Paxon's
-/// hostmode device opens the port.
-#[cfg(windows)]
-fn rts_toggle(p: &serialport::COMPort) -> serialport::Result<()> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Devices::Communication::{DCB, GetCommState, SetCommState, SetupComm};
-
-    /// `fRtsControl` (bits 12 and 13 of the DCB flags); not in windows-sys.
-    const RTS_CONTROL_SHIFT: u32 = 12;
-    const RTS_CONTROL_TOGGLE: u32 = 3;
-
-    let handle = p.as_raw_handle();
-    // SAFETY: the handle belongs to `p` and stays open during the calls; `dcb` is a valid DCB
-    // with its length set
-    unsafe {
-        if SetupComm(handle, 512, 512) == 0 {
-            return Err(io::Error::last_os_error().into());
-        }
-        let mut dcb: DCB = std::mem::zeroed();
-        dcb.DCBlength = size_of::<DCB>() as u32;
-        if GetCommState(handle, &mut dcb) == 0 {
-            return Err(io::Error::last_os_error().into());
-        }
-        dcb._bitfield = (dcb._bitfield & !(0b11 << RTS_CONTROL_SHIFT))
-            | (RTS_CONTROL_TOGGLE << RTS_CONTROL_SHIFT);
-        if SetCommState(handle, &dcb) == 0 {
-            return Err(io::Error::last_os_error().into());
-        }
+impl<W> Drop for SerialWriter<W> {
+    fn drop(&mut self) {
+        // SAFETY: dropped once, here; the port is not used after this
+        unsafe { ManuallyDrop::drop(&mut self.port) };
+        crate::trace::step(&format!("{}: Schreib-Handle geschlossen", self.name));
     }
-    Ok(())
 }
 
 /// The TCP port on which Direwolf offers KISS unless its configuration says otherwise
@@ -1315,9 +1323,10 @@ mod tests {
                 panic!("FlushFileBuffers would hang here");
             }
         }
-        let mut w = SerialWriter(NeverFlushed(Vec::new()));
+        let mut w =
+            SerialWriter { port: ManuallyDrop::new(NeverFlushed(Vec::new())), name: "COM3".into() };
         write_all(&mut w, b"\x00\x01\x05JHOST0").unwrap();
-        assert_eq!(w.0.0, b"\x00\x01\x05JHOST0");
+        assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
     }
 
     #[test]

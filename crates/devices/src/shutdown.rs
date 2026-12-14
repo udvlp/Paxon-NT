@@ -158,6 +158,8 @@ pub fn join_bounded(thread: JoinHandle<()>, progress: &Progress, limits: CloseLi
 /// The owner's side of a device thread: the channel of its commands, its stop flags and the
 /// bounded wait for its end. Dropping it closes the thread (without keeping links).
 pub struct Handle<C> {
+    /// The thread's name, for the log ([`crate::trace`]).
+    name: String,
     tx: Sender<C>,
     flags: Arc<StopFlags>,
     thread: Option<JoinHandle<()>>,
@@ -185,10 +187,10 @@ impl<C: Send + 'static> Handle<C> {
         let flags = Arc::new(StopFlags::default());
         let thread_flags = Arc::clone(&flags);
         let thread = thread::Builder::new()
-            .name(name)
+            .name(name.clone())
             .spawn(move || run(rx, thread_flags))
             .expect("spawn a device thread");
-        Handle { tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+        Handle { name, tx, flags, thread: Some(thread), limits: CloseLimits::default() }
     }
 
     /// Hands a command to the thread; false when it has ended.
@@ -204,7 +206,7 @@ impl<C: Send + 'static> Handle<C> {
     /// Stops the thread and waits for it within the limits; false when it was left running.
     pub fn close(&mut self, keep_links: bool) -> bool {
         match self.thread.take() {
-            Some(t) => self.flags.stop_and_join(t, keep_links, self.limits),
+            Some(t) => self.stop_and_join(t, keep_links),
             None => true,
         }
     }
@@ -220,10 +222,26 @@ impl<C: Send + 'static> Handle<C> {
     }
 }
 
+impl<C> Handle<C> {
+    /// [`StopFlags::stop_and_join`] with its start and its end in the log ([`crate::trace`]).
+    fn stop_and_join(&self, thread: JoinHandle<()>, keep_links: bool) -> bool {
+        let begun = Instant::now();
+        crate::trace::step(&format!("{}: wird beendet", self.name));
+        let ended = self.flags.stop_and_join(thread, keep_links, self.limits);
+        let ms = begun.elapsed().as_millis();
+        crate::trace::step(&if ended {
+            format!("{}: beendet nach {ms} ms", self.name)
+        } else {
+            format!("{}: nach {ms} ms aufgegeben, der Thread läuft weiter", self.name)
+        });
+        ended
+    }
+}
+
 impl<C> Drop for Handle<C> {
     fn drop(&mut self) {
         if let Some(t) = self.thread.take() {
-            self.flags.stop_and_join(t, false, self.limits);
+            self.stop_and_join(t, false);
         }
     }
 }

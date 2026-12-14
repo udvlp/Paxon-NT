@@ -240,6 +240,11 @@ impl<P: Port> Host<P> {
                 Some(e)
             }
             Ok(()) | Err(Halt::Stopped) => {
+                self.trace(if self.flags.keep_links() {
+                    "Verbindungen werden übergeben"
+                } else {
+                    "Verbindungen werden getrennt"
+                });
                 if self.drop_links().is_ok() {
                     self.deinit();
                 }
@@ -268,6 +273,11 @@ impl<P: Port> Host<P> {
 
     fn debug(&self, text: impl Into<String>) {
         self.sink.debug(text);
+    }
+
+    /// A step of the end, for the log ([`crate::trace`]).
+    fn trace(&self, text: &str) {
+        crate::trace::step(&format!("Hostmode {}: {text}", self.params.port));
     }
 
     fn status_init(&self, detail: Detail) {
@@ -1475,14 +1485,18 @@ impl<P: Port> Host<P> {
             .collect();
         lines.extend(["MN", "Z3", "S0"].map(String::from));
         for s in lines {
+            self.trace(&format!("Deinit {s}"));
             self.flags.alive();
             if self.flags.abandoned() || self.transact(0, true, &to_latin1(&s)).is_err() {
+                self.trace("Deinit abgebrochen");
                 return;
             }
         }
         self.debug("TNC in den Terminalmodus schalten...");
+        self.trace("JHOST0");
         if !matches!(self.write(b"\x00\x01\x05JHOST0"), Ok(true)) {
             self.debug("FEHLER beim Schalten in den Terminalmodus.");
         }
+        self.trace("JHOST0 geschrieben");
     }
 }

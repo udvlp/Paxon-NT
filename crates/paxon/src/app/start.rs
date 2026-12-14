@@ -307,7 +307,12 @@ impl App {
         for d in &mut self.config.devices {
             d.saved_connections.clear();
         }
-        for e in self.core.shutdown(true) {
+        let begun = std::time::Instant::now();
+        devices::trace::step("Ende: Kern wird beendet");
+        let events = self.core.shutdown(true);
+        let ms = begun.elapsed().as_millis();
+        devices::trace::step(&format!("Ende: Kern beendet nach {ms} ms"));
+        for e in events {
             if let CoreEvent::LinksSaved(links) = e {
                 for l in links {
                     let index = self.device_ports.iter().position(|&p| p == l.port);
@@ -337,7 +342,10 @@ impl App {
             paxon::log::error(format_args!("{}: {e}", p.display()));
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
+        let begun = std::time::Instant::now();
         self.shared.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
+        let ms = begun.elapsed().as_millis();
+        devices::trace::step(&format!("Ende: Klänge beendet nach {ms} ms"));
     }
 
     /// Writes what changed at once, so that a crash loses nothing: the settings file when the

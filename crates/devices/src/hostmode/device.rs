@@ -209,9 +209,9 @@ impl HostmodeDevice {
                 if port.is_empty() {
                     return Err(OpenError::NoPort);
                 }
-                // as Paxon: RTS toggles with the data, 512-byte driver queues (Windows); a
-                // short read timeout, so that the waits of `Timeouts` (55 ms) are kept
-                open_serial(&port, baudrate, Rts::Toggle, PORT_READ_TIMEOUT).map(LinkPort::new)
+                // RTS on (not toggled with the data as in Paxon 3: see `Rts`); a short read
+                // timeout, so that the waits of `Timeouts` (55 ms) are kept
+                open_serial(&port, baudrate, Rts::On, PORT_READ_TIMEOUT).map(LinkPort::new)
             }
         };
         Self::open_with(params, startup, sink, Timeouts::default(), open)

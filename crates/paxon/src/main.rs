@@ -98,6 +98,8 @@ fn run_program(
     if let Some(d) = file.as_deref().and_then(Path::parent) {
         paxon::log::init(d);
     }
+    // the steps of closing the devices too: where a driver hangs, the log tells
+    devices::trace::set_writer(|t| paxon::log::error(t));
     if let Some(n) = note {
         paxon::log::error(format_args!("{n}"));
     }
@@ -275,6 +277,7 @@ fn run_program(
     if let Some(app) = shared.borrow_mut().take() {
         app.finish(main);
     }
+    devices::trace::step("Ende: Programm endet");
     #[cfg(not(windows))]
     if let Some(s) = &listening {
         instance::stop_listening(s);
