@@ -79,7 +79,8 @@ pub enum Refusal {
     Ignore,
 }
 
-/// Frame types of the monitor (`FT_I` .. `FT_UI`, numbered as in FlexNet).
+/// Frame types of the monitor (`FT_I` .. `FT_UI`, numbered as in FlexNet; the frames of AX.25
+/// 2.2 after them, which only the own layer 2 reports).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum FrameType {
@@ -93,6 +94,10 @@ pub enum FrameType {
     Ua,
     Frmr,
     Ui,
+    Sabme,
+    Srej,
+    Xid,
+    Test,
 }
 
 impl FrameType {

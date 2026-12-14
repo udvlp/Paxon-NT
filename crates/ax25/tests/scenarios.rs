@@ -3,7 +3,7 @@
 
 use ax25::{
     Callsign, Digi, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, State,
-    parse_path, via_to_string,
+    Version, parse_path, via_to_string,
 };
 
 const CALL_A: &str = "DG1FAZ-1";
@@ -289,6 +289,11 @@ impl Sim {
 
 fn test_params() -> Params {
     Params { max_frame: 4, irtt: 500, t2: 100, ..Params::default() }
+}
+
+/// AX.25 2.0 only, as TheFirmware (`@V 0`).
+fn v20_params() -> Params {
+    Params { version: Some(Version::V20), ..test_params() }
 }
 
 fn make_data(size: usize, seed: usize) -> Vec<u8> {
@@ -921,8 +926,8 @@ fn answers_to_single_frames() {
 }
 
 #[test]
-fn sabme_gets_frmr() {
-    let mut s = Sim::new(0, 0, test_params());
+fn sabme_gets_frmr_with_version_2_0() {
+    let mut s = Sim::new(0, 0, v20_params());
     input_ctl(&mut s, 0x7F, true);
     let f = last_of_b(&mut s).unwrap();
     assert_eq!(f.kind, FrameKind::FRMR);
@@ -1275,10 +1280,10 @@ fn test_frames_are_answered() {
 }
 
 #[test]
-fn xid_gets_frmr_and_the_link_stays() {
+fn xid_gets_frmr_and_the_link_stays_with_version_2_0() {
     // AX.25 2.2, 6.3.2: a station before 2.2 answers XID with FRMR, the other station then uses
     // the 2.0 parameters; the link must not wait in the frame reject state
-    let mut s = Sim::new(0, 0, test_params());
+    let mut s = Sim::new(0, 0, v20_params());
     let xid = |ctl: u8| Frame { info: vec![0x82, 0x80, 0x00, 0x00], ..frame_a_to_b(ctl, true) };
     // without link: DM to a poll, nothing otherwise
     s.b.engine.input(&xid(0xBF).encode());
@@ -2276,4 +2281,263 @@ fn dama_digipeater_lets_no_station_answer_without_a_poll_of_the_master() {
     // a poll of the master to another station opens none either
     assert_eq!(digi_input(&mut e, via_b(MASTER, "DL2ZZZ", 0x11, true, true)).len(), 1);
     assert!(digi_input(&mut e, via_b(USER, MASTER, 0x31, false, false)).is_empty(), "held");
+}
+
+// ---------------------------------------------------------------------------------------------
+// AX.25 2.2
+
+/// A frame from A to B on a modulo 128 link.
+fn ext_a_to_b(kind: FrameKind, format: u8, ns: u8, nr: u8, pf: bool, cmd: bool) -> Frame {
+    Frame {
+        kind,
+        ext: true,
+        ns,
+        nr,
+        ctl: format | if pf { 0x10 } else { 0 },
+        ..frame_a_to_b(0, cmd)
+    }
+}
+
+fn input_ext(s: &mut Sim, f: Frame) {
+    s.b.engine.input(&f.encode());
+    s.b.engine.set_host_room(s.b.handle, 1000);
+    s.b.engine.process();
+    s.b.handle_events();
+}
+
+fn input_ext_i(s: &mut Sim, ns: u8, pid: u8, info: &[u8]) {
+    let f = ext_a_to_b(FrameKind::I, 0, ns, 0, false, true);
+    input_ext(s, Frame { pid, info: info.to_vec(), ..f });
+}
+
+/// B's frames sent since the last call, as on a modulo 128 link.
+fn ext_out_of_b(s: &mut Sim) -> Vec<Frame> {
+    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode_mod(f, true)).collect()
+}
+
+/// B with a link that A has set up with SABME.
+fn ext_connected_b() -> Sim {
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x7F, true);
+    s
+}
+
+fn connect_params() -> Params {
+    Params { version: Some(Version::Connect), ..test_params() }
+}
+
+fn is_ext(side: &Side) -> bool {
+    side.engine.export_link(side.handle).unwrap().contains(&"Mod=128".to_string())
+}
+
+#[test]
+fn sabme_sets_up_a_modulo_128_link() {
+    let mut s = ext_connected_b();
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.pf), (FrameKind::UA, true));
+    assert_eq!((s.b.incoming, s.b.connected), (1, 1));
+    assert!(is_ext(&s.b));
+    // N(S) beyond 7, two-byte control fields both ways
+    for ns in 0..10 {
+        input_ext_i(&mut s, ns, PID_TEXT, &[b'a' + ns]);
+    }
+    assert_eq!(s.b.received, b"abcdefghij");
+    s.b.engine.advance(1000);
+    let f = ext_out_of_b(&mut s).pop().unwrap();
+    assert_eq!((f.kind, f.nr, f.cmd), (FrameKind::RR, 10, false));
+    // 10 frames in one burst (@K 32), acknowledged by N(R) 10
+    for n in 0..10u8 {
+        s.b.engine.send_data(s.b.handle, &[n]);
+    }
+    s.b.engine.process();
+    let out = ext_out_of_b(&mut s);
+    assert_eq!(out.iter().map(|f| f.ns).collect::<Vec<_>>(), (0..10).collect::<Vec<_>>());
+    assert!(out.iter().all(|f| f.kind == FrameKind::I && f.nr == 10));
+    input_ext(&mut s, ext_a_to_b(FrameKind::RR, 0x01, 0, 10, false, false));
+    assert_eq!(s.b.info().unwrap().unack, 0);
+    // a SABM sets the link up again with modulo 8
+    input_ctl(&mut s, 0x3F, true);
+    assert_eq!(s.b.resets, 1);
+    assert!(!is_ext(&s.b));
+}
+
+#[test]
+fn transfer_with_modulo_128_and_loss() {
+    let mut s = Sim::new(15, 15, test_params());
+    s.a.engine.set_params(connect_params());
+    let (to_b, to_a) = (make_data(30_000, 3), make_data(8_000, 4));
+    s.a.send(&to_b);
+    s.b.send(&to_a);
+    s.a.connect(CALL_B);
+    while s.now < 900_000 && !(s.b.received == to_b && s.a.received == to_a) {
+        s.step();
+    }
+    assert!(s.b.received == to_b && s.a.received == to_a, "all data arrived");
+    assert!(is_ext(&s.a) && is_ext(&s.b));
+    assert_eq!((s.a.resets, s.b.resets, s.a.rejects_fm, s.b.rejects_fm), (0, 0, 0, 0));
+    let h = s.a.handle;
+    s.a.engine.disconnect(h, false);
+    s.run_until(s.now + 60_000);
+    assert_eq!((s.a.reason, s.b.reason), (Some(Reason::Normal), Some(Reason::Normal)));
+}
+
+#[test]
+fn sabme_falls_back_to_sabm() {
+    // FRMR (TheFirmware, Paxon before 2.2): SABM, then as with 2.0
+    let mut s = Sim::new(0, 0, v20_params());
+    s.a.engine.set_params(connect_params());
+    s.a.send(b"hello");
+    s.a.connect(CALL_B);
+    s.run_until(3000);
+    assert_eq!(s.b.received, b"hello");
+    assert!(!is_ext(&s.a));
+    assert_eq!((s.a.connected, s.b.incoming), (1, 1));
+    // DM: SABM too, whose DM refuses the connect
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.engine.set_params(connect_params());
+    s.b.accept = false;
+    s.a.connect(CALL_B);
+    s.run_until(3000);
+    assert_eq!(s.b.incoming, 2, "SABME and SABM");
+    assert_eq!(s.a.reason, Some(Reason::Busy));
+    // no answer: SABME twice, then SABM
+    let mut a = new_engine(CALL_A, connect_params());
+    a.connect(CALL_A, CALL_B).unwrap();
+    let mut kinds = Vec::new();
+    for _ in 0..4 {
+        kinds.extend(a.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind));
+        a.advance(1100);
+    }
+    use FrameKind::{SABM, SABME};
+    assert_eq!(kinds, [SABME, SABME, SABM, SABM]);
+}
+
+#[test]
+fn xid_is_answered_and_its_parameters_apply() {
+    let mut s = Sim::new(0, 0, test_params());
+    // A takes I fields of 128 octets (1024 bits), 2 frames at a time, N2 20
+    let params = [0x06, 0x02, 0x04, 0x00, 0x08, 0x01, 0x02, 0x0A, 0x01, 0x14];
+    let mut info = vec![0x82, 0x80, 0x00, params.len() as u8];
+    info.extend_from_slice(&params);
+    let xid = Frame { info, ..frame_a_to_b(0xBF, true) };
+    // without a link: the own parameters
+    s.b.engine.input(&xid.encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::XID, false, true));
+    assert_eq!(&f.info[..2], &[0x82, 0x80]);
+    assert_eq!(u16::from_be_bytes([f.info[2], f.info[3]]) as usize, f.info.len() - 4);
+    assert!(f.info.windows(5).any(|w| w == [0x03, 0x03, 0x82, 0xA4, 0x02]), "REJ, modulo 8");
+    assert!(f.info.windows(4).any(|w| w == [0x06, 0x02, 0x08, 0x00]), "N1 2048 bits");
+    assert_eq!(s.b.incoming, 0);
+    // on a modulo 128 link
+    input_ctl(&mut s, 0x7F, true);
+    s.b.engine.take_outbox();
+    s.b.engine.input(&xid.encode());
+    let f = last_of_b(&mut s).unwrap();
+    assert!(f.info.windows(5).any(|w| w == [0x03, 0x03, 0x82, 0xA8, 0x02]), "REJ, modulo 128");
+    assert!(f.info.windows(3).any(|w| w == [0x08, 0x01, 0x7F]), "window 127");
+    // 600 bytes: I fields of 128 octets, 2 at a time
+    s.b.engine.send_data(s.b.handle, &[b'x'; 600]);
+    s.b.engine.process();
+    let out = ext_out_of_b(&mut s);
+    assert_eq!(out.len(), 2);
+    assert!(out.iter().all(|f| f.kind == FrameKind::I && f.info.len() == 128));
+    assert_eq!(s.b.info().unwrap().unack, 5);
+}
+
+#[test]
+fn xid_response_of_a_2_0_station_is_ignored() {
+    // A connects with SABME and offers its parameters; B answers the XID with FRMR (a station
+    // that knows SABME but not XID): the link stays
+    let mut a = new_engine(CALL_A, connect_params());
+    let h = a.connect(CALL_A, CALL_B).unwrap();
+    a.take_outbox();
+    let ua = Frame {
+        dest: Callsign::parse(CALL_A).unwrap(),
+        src: Callsign::parse(CALL_B).unwrap(),
+        ..frame_a_to_b(0x73, false)
+    };
+    a.input(&ua.encode());
+    let out: Vec<Frame> = a.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect();
+    assert!(out.iter().any(|f| f.kind == FrameKind::XID && f.cmd && f.pf), "XID after the UA");
+    let frmr = Frame { info: vec![0xBF, 0x00, 0x01], ..Frame { ctl: 0x97, ..ua } };
+    a.input(&frmr.encode());
+    a.take_events();
+    assert!(a.take_outbox().is_empty());
+    assert_eq!(a.link_info(h).unwrap().state, State::InfoTransfer);
+}
+
+#[test]
+fn srej_sends_one_frame_again() {
+    let mut s = ext_connected_b();
+    s.b.engine.take_outbox();
+    for c in [b"a", b"b", b"c", b"d"] {
+        s.b.engine.send_data(s.b.handle, c);
+    }
+    s.b.engine.process();
+    assert_eq!(ext_out_of_b(&mut s).len(), 4);
+    // without final: N(R) 1 acknowledges nothing, only frame 1 goes again
+    input_ext(&mut s, ext_a_to_b(FrameKind::SREJ, 0x0D, 0, 1, false, false));
+    s.b.engine.process();
+    let out = ext_out_of_b(&mut s);
+    assert_eq!(
+        out.iter().map(|f| (f.kind, f.ns, f.info.clone())).collect::<Vec<_>>(),
+        [(FrameKind::I, 1, b"b".to_vec())]
+    );
+    assert_eq!(s.b.info().unwrap().unack, 4);
+    // a frame not outstanding (a SREJ repeated late): nothing
+    input_ext(&mut s, ext_a_to_b(FrameKind::SREJ, 0x0D, 0, 9, false, false));
+    assert!(s.b.engine.take_outbox().is_empty());
+    assert_eq!((s.b.resets, s.b.info().unwrap().unack), (0, 4));
+}
+
+#[test]
+fn srej_with_final_acknowledges_up_to_its_n_r() {
+    let mut s = ext_connected_b();
+    s.b.engine.take_outbox();
+    for c in [b"a", b"b", b"c", b"d"] {
+        s.b.engine.send_data(s.b.handle, c);
+    }
+    s.b.engine.process();
+    s.b.engine.take_outbox();
+    input_ext(&mut s, ext_a_to_b(FrameKind::SREJ, 0x0D, 0, 2, true, false));
+    assert_eq!(s.b.info().unwrap().unack, 2, "0 and 1 acknowledged");
+    s.b.engine.process();
+    let out = ext_out_of_b(&mut s);
+    assert_eq!(out.iter().map(|f| f.ns).collect::<Vec<_>>(), [2, 3]);
+}
+
+#[test]
+fn segments_are_put_together() {
+    let mut s = ext_connected_b();
+    input_ext_i(&mut s, 0, 0x08, b"\x82\xF0abc");
+    input_ext_i(&mut s, 1, 0x08, b"\x01def");
+    assert!(s.b.received.is_empty());
+    input_ext_i(&mut s, 2, 0x08, b"\x00ghi");
+    assert_eq!(s.b.received, b"abcdefghi");
+    // a segment missing: the whole is lost
+    input_ext_i(&mut s, 3, 0x08, b"\x82\xF0abc");
+    input_ext_i(&mut s, 4, 0x08, b"\x00ghi");
+    input_ext_i(&mut s, 5, PID_TEXT, b"!");
+    // another PID: nothing for the host
+    input_ext_i(&mut s, 6, 0x08, b"\x81\xCFxyz");
+    input_ext_i(&mut s, 7, 0x08, b"\x00xyz");
+    assert_eq!(s.b.received, b"abcdefghi!");
+}
+
+#[test]
+fn an_error_resets_a_modulo_128_link_instead_of_an_frmr() {
+    let mut s = ext_connected_b();
+    s.b.engine.take_outbox();
+    input_ext_i(&mut s, 0, PID_TEXT, &[b'x'; MAX_INFO + 1]);
+    let f = last_of_b(&mut s).unwrap();
+    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::SABME, true, true));
+    assert_eq!((s.b.resets, s.b.rejects_to), (1, 0));
+    assert_eq!(s.b.info().unwrap().state, State::LinkSetup);
+    input_ctl(&mut s, 0x73, false);
+    assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
+    assert_eq!(s.b.connected, 1, "no CONNECTED after the own reset");
+    assert!(is_ext(&s.b));
+    input_ext_i(&mut s, 0, PID_TEXT, b"ok");
+    assert_eq!(s.b.received, b"ok");
 }

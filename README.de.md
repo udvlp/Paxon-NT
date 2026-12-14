@@ -72,9 +72,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   WA8DED-kompatible TNCs; unter macOS und Linux wird der Port über seinen Namen gewählt
   (USB-Adapter)
 * **AXUDP**: AX.25 über UDP zu einem Knoten oder einer anderen Station, ohne TNC. Paxon NT
-  übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b. Wie in Paxon
-  werden Datagramme nur von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport),
-  ohne weitere Authentifizierung.
+  übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b, dazu AX.25 2.2
+  (Modulo 128, XID, empfangene SREJ): AXUDP-Verbindungen versuchen zuerst SABME und fallen
+  auf SABM zurück; die Zeile `@V 0` in den Parametern des Ports hält einen Port bei 2.0,
+  `@V 2` lässt auch Funkports mit SABME verbinden. Wie in Paxon werden Datagramme nur von der
+  IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
+  Authentifizierung.
 * **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber

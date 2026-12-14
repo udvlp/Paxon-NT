@@ -69,9 +69,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **Hostmode** over a serial port: TNCs with TheFirmware (TF) and other WA8DED-compatible TNCs;
   on macOS and Linux the port is chosen by name (USB adapters)
 * **AXUDP**: AX.25 over UDP to a node or another station, without a TNC. Paxon NT handles
-  AX.25 layer 2 itself, with the scope and timing of TheFirmware 2.7b. As in Paxon, datagrams
-  are taken from the remote station's IP address only (any source port), without further
-  authentication.
+  AX.25 layer 2 itself, with the scope and timing of TheFirmware 2.7b, plus AX.25 2.2
+  (modulo 128, XID, SREJ received): AXUDP connects try SABME first and fall back to SABM;
+  the line `@V 0` in the port's parameters keeps a port at 2.0 only, `@V 2` makes radio
+  ports connect with SABME as well. As in Paxon, datagrams are taken from the remote
+  station's IP address only (any source port), without further authentication.
 * **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
   transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
   access (p-persistence with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`:

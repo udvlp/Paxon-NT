@@ -4,11 +4,11 @@ use std::collections::VecDeque;
 use std::fmt;
 
 use crate::frame::{
-    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_TEST, CTL_UA,
-    CTL_UI, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_TEXT, parse_path, reverse_path,
-    same_path, via_to_string,
+    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_SABME, CTL_TEST,
+    CTL_UA, CTL_UI, CTL_XID, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
+    is_numbered, parse_path, reverse_path, same_path, via_to_string,
 };
-use crate::params::{AirTime, Params, Window};
+use crate::params::{AirTime, Params, Version, Window};
 
 /// Link states, numbered as in TheFirmware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -312,10 +312,21 @@ struct Link {
     /// Received, not yet passed to the host.
     rcvd_list: VecDeque<Vec<u8>>,
     /// Frame collector: I frames received out of sequence (info and PID) by N(S).
-    coll: [Option<(Vec<u8>, u8)>; 8],
+    coll: Vec<Option<(Vec<u8>, u8)>>,
     /// Fingerprint of the last I frame taken with this N(S) (0: none): a repeated old frame
     /// does not go into the collector.
-    took: [u64; 8],
+    took: Vec<u64>,
+    /// AX.25 2.2 with modulo 128 (set up with SABME).
+    ext: bool,
+    /// An own reset of a 2.2 link (instead of an FRMR) waits for its UA: no CONNECTED then.
+    resetting: bool,
+    /// Our XID command waits for its answer.
+    xid_sent: bool,
+    /// The other station's window (k) and I field length (N1) from XID.
+    peer_k: u32,
+    peer_n1: usize,
+    /// Segments of a longer data unit received so far: data, PID, segments still to come.
+    seg: Option<(Vec<u8>, u8, u8)>,
     /// Frames the host still takes.
     host_room: i64,
     /// The last I frame received, for the air time.
@@ -377,8 +388,14 @@ impl Link {
             frmr: [0; 3],
             send_list: VecDeque::new(),
             rcvd_list: VecDeque::new(),
-            coll: Default::default(),
-            took: [0; 8],
+            coll: vec![None; 8],
+            took: vec![0; 8],
+            ext: false,
+            resetting: false,
+            xid_sent: false,
+            peer_k: 127,
+            peer_n1: MAX_INFO,
+            seg: None,
             host_room: 16,
             last_i: None,
             burst: None,
@@ -389,6 +406,19 @@ impl Link {
             pending_ctl: None,
             u_poll: false,
         }
+    }
+
+    /// The mask of sequence numbers: 7 (modulo 8) or 127 (modulo 128).
+    fn m(&self) -> u8 {
+        if self.ext { 0x7F } else { 0x07 }
+    }
+
+    /// Empties the frame collector (one place per sequence number) and the segments.
+    fn clear_collector(&mut self) {
+        let n = self.m() as usize + 1;
+        self.coll = vec![None; n];
+        self.took = vec![0; n];
+        self.seg = None;
     }
 
     fn path(&self) -> String {
@@ -481,7 +511,18 @@ struct Core {
 ///   follows a lost acknowledgement as well), gives no round trip sample, but SRTT grows by a
 ///   quarter: T1 follows a round trip longer than 2 x SRTT.
 /// * An FRMR repeated after T1 goes to the station of the link as a response.
-/// * A SABME to an own call is answered with FRMR, so that AX.25 2.2 stations fall back to SABM.
+/// * AX.25 2.2 (TheFirmware knows 2.0 only), chosen per link by `@V`
+///   ([`Version`](crate::Version)): a SABME sets up a link with modulo 128 (`@K` frames per
+///   burst), an XID command is answered with the own parameters (half duplex, implicit reject,
+///   I fields of 256 octets) and the other station's window, I field length and N2 apply, a
+///   SREJ sends the one frame again, segments (PID 0x08) are put together. On a modulo 128 link
+///   an error sets the link up again with SABME instead of an FRMR. Own connects with
+///   `@V 2` send SABME and fall back to SABM after an FRMR, a DM or two SABME without answer;
+///   after the UA of a SABME the XID with the own parameters follows. A modulo 8 link behaves
+///   as with 2.0. Not done: SREJ sent (the XID asks for REJ; the frame collector keeps what
+///   comes out of sequence), segmenting own data (the host's data is a stream of I frames),
+///   T1 from XID (T1 follows the round trip). With `@V 0` a SABME to an own call is answered
+///   with FRMR, so that AX.25 2.2 stations fall back to SABM.
 /// * An I frame with a too long information field gets an FRMR with Y set ($04).
 /// * A SABM in information transfer is a link reset also when the other station has sent only
 ///   S frames on the link.
@@ -542,9 +583,9 @@ struct Core {
 ///   6.3.6.2; TheFirmware answers with UA).
 /// * After a SABM with poll a DM without final does not refuse the connect (AX.25 2.2,
 ///   6.3.6.3).
-/// * A TEST command is answered with a TEST response in any state (AX.25 2.2). An XID command
-///   on a link gets an FRMR as from a station before AX.25 2.2, but the link stays in
-///   information transfer; without a link an XID with poll gets a DM.
+/// * A TEST command is answered with a TEST response in any state (AX.25 2.2). With `@V 0` an
+///   XID command on a link gets an FRMR as from a station before AX.25 2.2, but the link stays
+///   in information transfer; without a link an XID with poll gets a DM.
 /// * Frames with an invalid call in an address field (other characters than `A`-`Z` and
 ///   `0`-`9`, blanks inside, lower case) are only monitored: no link, no digipeating, no
 ///   answer.
@@ -595,13 +636,37 @@ impl Core {
 
     fn init_link(&self, l: &mut Link) {
         l.irtt = self.params.irtt;
-        l.k = match self.params.window {
-            Window::Fixed => self.params.max_frame,
-            _ => self.params.max_frame.min(2),
-        };
         l.n2 = self.params.n2;
         l.it1 = A3 * l.irtt;
+        self.start_window(l);
         self.res_lnk(l);
+    }
+
+    /// The most I frames outstanding: maxframe (on a modulo 128 link @K), no more than the
+    /// other station takes (XID).
+    fn k_max(&self, l: &Link) -> u32 {
+        let max = if l.ext { self.params.max_frame_ext } else { self.params.max_frame };
+        max.min(l.peer_k).max(1)
+    }
+
+    fn start_window(&self, l: &mut Link) {
+        let max = self.k_max(l);
+        l.k = match self.params.window {
+            Window::Fixed => max,
+            _ => max.min(2),
+        };
+    }
+
+    /// The link speaks AX.25 2.2 with modulo 128 (`ext`) or modulo 8: the window starts again.
+    /// The caller sets the sequence numbers to 0 (`res_lnk`).
+    fn set_modulo(&self, l: &mut Link, ext: bool) {
+        if l.ext != ext {
+            l.ext = ext;
+            l.peer_k = 127;
+            l.peer_n1 = MAX_INFO;
+            self.start_window(l);
+            l.clear_collector();
+        }
     }
 
     /// Sends a frame built by `link_frame` or `reply_frame`; kind and sequence numbers follow
@@ -688,6 +753,20 @@ impl Core {
             ctl: if pf { ctl | CTL_PF } else { ctl },
             ..Frame::default()
         }
+    }
+
+    /// An I frame (`format` 0, N(S) `ns`) or S frame (`format` RR, RNR, REJ, SREJ) of the link
+    /// with N(R) = V(R); on a modulo 128 link the numbers stand beside the control field.
+    fn numbered(l: &Link, cmd: bool, pf: bool, format: u8, ns: u8) -> Frame {
+        let ctl = if l.ext { format } else { (l.vr << 5) | (ns << 1) | format };
+        Frame { ext: l.ext, nr: l.vr, ns, ..Core::link_frame(l, cmd, pf, ctl) }
+    }
+
+    /// An S frame of the link as the response to the frame being processed (see
+    /// `reply_frame`).
+    fn s_reply(&self, l: &Link, s_type: u8) -> Frame {
+        let ctl = if l.ext { s_type } else { (l.vr << 5) | s_type };
+        Frame { ext: l.ext, nr: l.vr, ..self.reply_frame(Some(l), ctl) }
     }
 
     /// A response to the frame being processed: back on its path, final = its poll. Without a
@@ -811,7 +890,7 @@ impl Core {
     fn measure_air(&mut self, l: &mut Link) {
         let bytes = self.rx_len;
         if let Some(p) = l.last_i
-            && self.rx.ns == (p.ns + 1) & 0x07
+            && self.rx.ns == (p.ns + 1) & l.m()
             && self.sent == p.sent
         {
             let gap = self.now - p.at;
@@ -835,7 +914,7 @@ impl Core {
     fn flush_t2(&mut self, l: &mut Link) {
         let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
         l.ltxd_nr = l.vr;
-        let f = Core::link_frame(l, false, false, (l.vr << 5) | t);
+        let f = Core::numbered(l, false, false, t, 0);
         self.emit_link(l, f);
         self.clr_t2(l);
     }
@@ -887,8 +966,7 @@ impl Core {
         l.va = 0;
         l.flags = 0;
         l.srtt = l.irtt;
-        l.coll = Default::default();
-        l.took = [0; 8];
+        l.clear_collector();
         self.clr_t1(l);
         self.clr_t2(l);
     }
@@ -952,13 +1030,12 @@ impl Core {
             if command && s_type == CTL_RR && l.rs_type == CTL_REJ { CTL_REJ } else { s_type };
         self.clr_t2(l);
         l.ltxd_nr = l.vr;
-        let ctl = (l.vr << 5) | s_type;
         if command {
-            let f = Core::link_frame(l, true, true, ctl);
+            let f = Core::numbered(l, true, true, s_type, 0);
             let sent = self.emit_link(l, f);
             self.t1_for(l, sent);
         } else {
-            let f = self.reply_frame(Some(l), ctl);
+            let f = self.s_reply(l, s_type);
             self.emit_link(l, f);
         }
     }
@@ -1004,7 +1081,9 @@ impl Core {
     /// FRMR for the frame being processed; ZYXW: $01 control field invalid, $03 info field not
     /// allowed, $04 info field too long, $08 N(R) invalid.
     fn sd_frmr(&mut self, l: &mut Link, zyxw: u8) {
-        if l.state >= State::InfoTransfer {
+        if l.state >= State::InfoTransfer && l.ext {
+            self.reset_link(l);
+        } else if l.state >= State::InfoTransfer {
             l.frmr[0] = self.rx.ctl;
             l.frmr[1] = (l.vr << 5) | (l.vs << 1);
             if !self.rx.cmd {
@@ -1031,14 +1110,14 @@ impl Core {
         }
         let mut n = 0;
         while n < l.send_list.len() && n < max {
-            let ctl = (l.vr << 5) | (l.vs << 1);
+            let ns = l.vs;
             l.ltxd_nr = l.vr;
-            l.vs = (l.vs + 1) & 0x07;
+            l.vs = (l.vs + 1) & l.m();
             let last = n + 1 == max || n + 1 == l.send_list.len();
             if last && l.rtt == 0 {
                 l.rtt_nr = l.vs;
             }
-            let mut f = Core::link_frame(l, true, false, ctl);
+            let mut f = Core::numbered(l, true, false, 0, ns);
             f.pid = PID_TEXT;
             f.info = l.send_list[n].clone();
             if n == 0 {
@@ -1082,14 +1161,14 @@ impl Core {
         if short && l.tries < 3 {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
-            let mut f = Core::link_frame(l, true, true, (l.vr << 5) | (l.va << 1));
+            let mut f = Core::numbered(l, true, true, 0, l.va);
             f.pid = PID_TEXT;
             f.info = l.send_list[0].clone();
             self.emit(f);
             // with nothing outstanding the frame is new: V(S) covers it, so that the final
             // can acknowledge it
             if l.vs == l.va {
-                l.vs = (l.va + 1) & 0x07;
+                l.vs = (l.va + 1) & l.m();
             }
             self.set_t1(l);
             self.clr_t2(l);
@@ -1104,8 +1183,8 @@ impl Core {
         if l.state < State::InfoTransfer {
             return true;
         }
-        let outstd = l.vs.wrapping_sub(l.va) & 0x07;
-        let mut new_ok = self.rx.nr.wrapping_sub(l.va) & 0x07;
+        let outstd = l.vs.wrapping_sub(l.va) & l.m();
+        let mut new_ok = self.rx.nr.wrapping_sub(l.va) & l.m();
         if outstd != 0 && new_ok != 0 {
             if new_ok <= outstd {
                 // The round trip measurement ends when the frame it was started with is
@@ -1114,12 +1193,12 @@ impl Core {
                 if new_ok == outstd {
                     self.measure_burst(l, outstd);
                 }
-                if new_ok >= (l.rtt_nr.wrapping_sub(l.va) & 0x07) {
+                if new_ok >= (l.rtt_nr.wrapping_sub(l.va) & l.m()) {
                     self.clr_rtt(l);
                 }
                 l.va = self.rx.nr;
                 self.clr_t1(l);
-                let max = self.params.max_frame;
+                let max = self.k_max(l);
                 l.k = match self.params.window {
                     Window::Fixed => l.k,
                     _ if new_ok == outstd => (l.k + 1).min(max),
@@ -1164,8 +1243,8 @@ impl Core {
         }
         let ns = self.rx.ns;
         if ns == l.vr {
-            if (l.ltxd_nr + 7) & 0x07 != ns {
-                l.vr = (ns + 1) & 0x07;
+            if l.ltxd_nr.wrapping_sub(1) & l.m() != ns {
+                l.vr = (ns + 1) & l.m();
                 return NextI::Take;
             }
             self.sd_frmr(l, 0x01);
@@ -1176,11 +1255,12 @@ impl Core {
         } else {
             self.stma(l, &STBL26A, &STBL26S);
         }
-        // A new frame lies at most 6 ahead of V(R): the other station sends at most 7 beyond
-        // the N(R) we sent last. Further ahead in 3 bits is an old frame sent again.
-        let ahead = (ns.wrapping_sub(l.vr) & 0x07) as u32;
-        let lag = (l.vr.wrapping_sub(l.ltxd_nr) & 0x07) as u32;
-        if ahead + lag > 6 {
+        // A new frame lies at most 6 (modulo 128: 126) ahead of V(R): the other station sends
+        // at most 7 (127) beyond the N(R) we sent last. Further ahead is an old frame sent
+        // again.
+        let ahead = (ns.wrapping_sub(l.vr) & l.m()) as u32;
+        let lag = (l.vr.wrapping_sub(l.ltxd_nr) & l.m()) as u32;
+        if ahead + lag > l.m() as u32 - 1 {
             return NextI::Discard;
         }
         // Old frames repeated after a REJ can still look new by their number; they carry what
@@ -1220,7 +1300,14 @@ impl Core {
             A_T2REJ => self.set_t2(l, CTL_REJ),
             A_RRC => self.send_s(l, CTL_RR, true),
             A_RNRC => self.send_s(l, CTL_RNR, true),
-            A_SABM => self.send_command_u(l, CTL_SABM),
+            A_SABM => {
+                // An own SABME not answered twice: SABM, which a station before AX.25 2.2 that
+                // ignores SABME answers.
+                if l.ext && l.state == State::LinkSetup && l.tries >= 2 && !l.resetting {
+                    self.set_modulo(l, false);
+                }
+                self.send_command_u(l, if l.ext { CTL_SABME } else { CTL_SABM })
+            }
             A_DISC => self.send_command_u(l, CTL_DISC),
             A_IPOLL => self.sdi_poll(l),
             _ => {}
@@ -1283,7 +1370,10 @@ impl Core {
         let st = l.state;
         let kind = self.rx.kind;
         if st >= State::InfoTransfer
-            && matches!(kind, FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ)
+            && matches!(
+                kind,
+                FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ
+            )
         {
             l.flags |= LF_PEERUP;
         }
@@ -1337,9 +1427,11 @@ impl Core {
                     return;
                 }
                 let keep = st >= State::InfoTransfer && l.flags & LF_DSLE == 0;
-                if keep && self.rx.pid == PID_TEXT {
-                    l.rcvd_list.push_back(self.rx.info.clone());
-                    l.flags |= LF_FIRCVD;
+                if keep {
+                    if matches!(self.rx.pid, PID_TEXT | PID_SEGMENT) {
+                        l.flags |= LF_FIRCVD;
+                    }
+                    take_data(l, self.rx.info.clone(), self.rx.pid);
                 }
                 if st >= State::InfoTransfer {
                     let ns = self.rx.ns as usize;
@@ -1349,10 +1441,10 @@ impl Core {
                     // their PID; only text goes to the host
                     while let Some((d, pid)) = l.coll[l.vr as usize].take() {
                         l.took[l.vr as usize] = fingerprint(&d, pid);
-                        if keep && pid == PID_TEXT {
-                            l.rcvd_list.push_back(d);
+                        if keep {
+                            take_data(l, d, pid);
                         }
-                        l.vr = (l.vr + 1) & 0x07;
+                        l.vr = (l.vr + 1) & l.m();
                     }
                 }
                 if self.rx.pf {
@@ -1360,6 +1452,10 @@ impl Core {
                 } else {
                     self.stma(l, &STBL01A, &STBL00S);
                 }
+            }
+
+            FrameKind::SREJ if self.params.ax25_version() != Version::V20 => {
+                self.receive_srej(l, st)
             }
 
             FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ => {
@@ -1400,6 +1496,16 @@ impl Core {
             }
 
             FrameKind::FRMR => {
+                // our SABME: a station before AX.25 2.2, SABM follows (awaiting v2.2 connection)
+                if st == State::LinkSetup && l.ext && !l.resetting {
+                    self.fall_back(l);
+                    return;
+                }
+                // our XID: a station before 2.2, whose parameters are those of 2.0 (6.3.2)
+                if l.xid_sent && self.rx.info.first().is_some_and(|&c| c & !CTL_PF == CTL_XID) {
+                    l.xid_sent = false;
+                    return;
+                }
                 if st >= State::InfoTransfer || st == State::FrameReject {
                     for (i, b) in l.frmr.iter_mut().enumerate() {
                         *b = self.rx.info.get(i).copied().unwrap_or(0);
@@ -1434,13 +1540,32 @@ impl Core {
         }
     }
 
-    /// XID: a station before AX.25 2.2 answers the command with FRMR, and the other station
-    /// then works with the parameters of 2.0 (AX.25 2.2, 6.3.2). The link stays as it is: in
-    /// the frame reject state it would wait for the other station to set it up again. Without
-    /// a link a poll gets a DM, as any command; a response tells nothing (the engine sends no
-    /// XID).
+    /// XID (AX.25 2.2, 4.3.3.7 and 6.3.2): the command is answered in any state with the own
+    /// parameters, and those of the other station apply to the link (its window and I field
+    /// length, the greater N2); the response to our XID does the same.
+    ///
+    /// With `@V 0` the engine answers as a station before AX.25 2.2: the command gets an FRMR,
+    /// and the other station then works with the parameters of 2.0. The link stays as it is:
+    /// in the frame reject state it would wait for the other station to set it up again.
+    /// Without a link a poll gets a DM, as any command.
     fn receive_xid(&mut self, l: &mut Link, st: State) {
+        let v20 = self.params.ax25_version() == Version::V20;
         if !self.rx.cmd {
+            if l.xid_sent && !v20 {
+                l.xid_sent = false;
+                self.apply_xid(l);
+            }
+            return;
+        }
+        if !v20 {
+            // without a link the other station may ask for modulo 128 before its SABME
+            let ext = match self.apply_xid(l) {
+                Some(ext) if st == State::Disconnected => ext,
+                _ => l.ext,
+            };
+            let mut f = self.reply_frame(Some(l), CTL_XID);
+            f.info = self.xid_info(l, ext);
+            self.emit(f);
             return;
         }
         if st >= State::InfoTransfer {
@@ -1452,9 +1577,145 @@ impl Core {
         }
     }
 
+    /// The parameters of an XID frame being processed (FI 0x82, GI 0x80): the other station's
+    /// window (PI 8) and I field length (PI 6) limit what we send, the greater N2 (PI 10)
+    /// applies; T1 stays our own (it follows the round trip). Returns whether the station asks
+    /// for modulo 128 (PI 3, bit 11); None if the frame has no parameters.
+    fn apply_xid(&self, l: &mut Link) -> Option<bool> {
+        let d = &self.rx.info;
+        if d.len() < 4 || d[0] != 0x82 || d[1] != 0x80 {
+            return None;
+        }
+        let end = (4 + u16::from_be_bytes([d[2], d[3]]) as usize).min(d.len());
+        let mut ext = l.ext;
+        let mut p = 4;
+        while p + 2 <= end {
+            let (pi, pl) = (d[p], d[p + 1] as usize);
+            let Some(pv) = d.get(p + 2..p + 2 + pl) else { break };
+            let v = pv.iter().take(4).fold(0u32, |v, &b| (v << 8) | b as u32);
+            match pi {
+                3 if pv.len() >= 2 => ext = pv[1] & 0x08 != 0,
+                6 if v >= 8 => l.peer_n1 = (v as usize / 8).min(MAX_INFO),
+                8 if v >= 1 => l.peer_k = v.min(127),
+                10 if l.n2 != 0 && v >= 1 => l.n2 = l.n2.max(v.min(255)),
+                _ => {}
+            }
+            p += 2 + pl;
+        }
+        l.k = l.k.min(self.k_max(l));
+        Some(ext)
+    }
+
+    /// The information field of an own XID (AX.25 2.2, 4.3.3.7): half duplex, implicit reject
+    /// (REJ: the frame collector keeps what comes out of sequence), modulo 128 or 8, I field
+    /// 256 octets, the window we take (any up to the modulus), T1 and N2.
+    fn xid_info(&self, l: &Link, ext: bool) -> Vec<u8> {
+        fn be(v: u32) -> Vec<u8> {
+            let b = v.to_be_bytes();
+            b[b.iter().position(|&x| x != 0).unwrap_or(3)..].to_vec()
+        }
+        let mut d = vec![0x82, 0x80, 0, 0];
+        let mut put = |pi: u8, pv: &[u8]| {
+            d.push(pi);
+            d.push(pv.len() as u8);
+            d.extend_from_slice(pv);
+        };
+        // balanced mode (bit 0), half duplex (bit 5)
+        put(2, &[0x21, 0x00]);
+        // REJ (bit 1), modulo 8 (bit 10) or 128 (bit 11), and bits 7, 13, 15, 17
+        put(3, &[0x82, if ext { 0xA8 } else { 0xA4 }, 0x02]);
+        put(6, &be(MAX_INFO as u32 * 8));
+        put(8, &[if ext { 127 } else { 7 }]);
+        put(9, &be(l.it1.max(1)));
+        put(10, &be(if l.n2 == 0 { 255 } else { l.n2.min(255) }));
+        let gl = (d.len() - 4) as u16;
+        d[2..4].copy_from_slice(&gl.to_be_bytes());
+        d
+    }
+
+    /// SREJ (AX.25 2.2, 4.3.2.4 and 6.4.8): the I frame N(R) goes again; with P/F set N(R)
+    /// acknowledges as in an RR, without it acknowledges nothing (a frame not outstanding, as
+    /// after a repeated SREJ, goes not again). The other station is not busy, as after an RR.
+    fn receive_srej(&mut self, l: &mut Link, st: State) {
+        let nr = self.rx.nr;
+        if self.rx.pf && !self.srxd_nr(l) {
+            return;
+        }
+        if !self.rx.info.is_empty() {
+            self.sd_frmr(l, 0x03);
+            return;
+        }
+        match (self.rx.cmd, self.rx.pf) {
+            (true, true) => self.stma(l, &POLL_ACTS, &STBL02S),
+            (false, true) => self.stma(l, &NO_ACTS, &STBL10S),
+            _ => self.stma(l, &NO_ACTS, &STBL02S),
+        }
+        // after the final V(S) is back at V(A): everything outstanding goes again anyway
+        if st >= State::InfoTransfer && l.vs != l.va {
+            self.send_again(l, nr);
+        }
+    }
+
+    /// The outstanding I frame `ns` once more (SREJ), without poll.
+    fn send_again(&mut self, l: &mut Link, ns: u8) {
+        let i = (ns.wrapping_sub(l.va) & l.m()) as usize;
+        if self.gated() || i >= (l.vs.wrapping_sub(l.va) & l.m()) as usize {
+            return;
+        }
+        let Some(d) = l.send_list.get(i).cloned() else { return };
+        self.flush_t2_before_i(l);
+        l.ltxd_nr = l.vr;
+        let mut f = Core::numbered(l, true, false, 0, ns);
+        f.pid = PID_TEXT;
+        f.info = d;
+        self.emit(f);
+        // which copy an acknowledgement answers is not known: no round trip sample
+        l.rtt = 0;
+        if l.t1 == 0 {
+            self.set_t1(l);
+        }
+        self.clr_t2(l);
+        l.t3 = 0;
+    }
+
+    /// Our SABME has been refused (FRMR, DM) or not answered: SABM, as a station before 2.2
+    /// expects it.
+    fn fall_back(&mut self, l: &mut Link) {
+        self.set_modulo(l, false);
+        self.res_lnk(l);
+        self.send_command_u(l, CTL_SABM);
+    }
+
+    /// The other station has answered our SABM(E) or sent its own at the same time: the link
+    /// is up (CONNECTED, but not after an own reset of a 2.2 link, which has been reported).
+    fn link_up(&mut self, l: &mut Link) {
+        let resetting = std::mem::take(&mut l.resetting);
+        // a reset keeps own busy and a disconnect asked for after the data (`reset_data`)
+        let keep = if resetting { l.flags & (LF_BUSY | LF_DSLE) } else { 0 };
+        self.res_lnk(l);
+        l.flags |= keep;
+        // the round trip of the path as at the connect (digipeaters)
+        self.set_isrtt(l);
+        if !resetting {
+            self.new_event(EventKind::Connected, Some(l));
+        }
+    }
+
+    /// AX.25 2.2 sends no FRMR: an error sets the link up again with SABME (C4.3, "establish
+    /// data link"). The host sees a link reset.
+    fn reset_link(&mut self, l: &mut Link) {
+        self.reset_data(l);
+        self.new_event(EventKind::LinkReset { remote: false }, Some(l));
+        l.resetting = true;
+        self.send_command_u(l, CTL_SABME);
+        l.state = State::LinkSetup;
+    }
+
     fn receive_u(&mut self, l: &mut Link, st: State) {
+        let v20 = self.params.ax25_version() == Version::V20;
         match self.rx.kind {
-            FrameKind::SABM => {
+            FrameKind::SABM | FrameKind::SABME if self.rx.kind == FrameKind::SABM || !v20 => {
+                let ext = self.rx.kind == FrameKind::SABME;
                 match st {
                     State::Disconnected => {
                         if self.rx.v2
@@ -1462,6 +1723,7 @@ impl Core {
                             && self.is_own(&self.rx.dest)
                         {
                             // the host decides (accept, refuse)
+                            self.set_modulo(l, ext);
                             l.handle = self.next_handle;
                             self.next_handle += 1;
                             l.pending = true;
@@ -1482,9 +1744,9 @@ impl Core {
                             l.state = State::Disconnected;
                             return;
                         }
-                        self.res_lnk(l);
-                        self.set_isrtt(l);
-                        self.new_event(EventKind::Connected, Some(l));
+                        // the modulo of the other station's SABM(E)
+                        self.set_modulo(l, ext);
+                        self.link_up(l);
                     }
                     State::DisconnectRequest => {
                         // Our DISC and its SABM cross: both stations end the link and answer
@@ -1498,8 +1760,9 @@ impl Core {
                     _ => {
                         // A SABM before the other station has sent anything on the link repeats
                         // the connect (the UA got lost): the link stays as it is.
-                        if l.flags & (LF_FIRCVD | LF_PEERUP) != 0 {
+                        if l.flags & (LF_FIRCVD | LF_PEERUP) != 0 || l.ext != ext {
                             self.reset_data(l);
+                            self.set_modulo(l, ext);
                             l.via = reverse_path(&self.rx.via);
                             self.new_event(EventKind::LinkReset { remote: true }, Some(l));
                         }
@@ -1526,10 +1789,16 @@ impl Core {
             FrameKind::UA => {
                 if st < State::RejSent {
                     if st == State::LinkSetup {
-                        // the round trip of the path as at the connect (digipeaters)
-                        self.res_lnk(l);
-                        self.set_isrtt(l);
-                        self.new_event(EventKind::Connected, Some(l));
+                        let initial = !l.resetting;
+                        self.link_up(l);
+                        // the station that connects with SABME offers its parameters (AX.25
+                        // 2.2, C4.3)
+                        if initial && l.ext {
+                            let mut f = Core::link_frame(l, true, true, CTL_XID);
+                            f.info = self.xid_info(l, true);
+                            l.xid_sent = true;
+                            self.emit(f);
+                        }
                     } else if st == State::DisconnectRequest {
                         self.mclrlk(l);
                     }
@@ -1545,6 +1814,12 @@ impl Core {
                 // is unsolicited, sent before the SABM came (AX.25 2.2, 6.3.6.3). A V1 station
                 // sets no final.
                 if st == State::LinkSetup && l.u_poll && self.rx.v2 && !self.rx.pf {
+                    return;
+                }
+                // A DM to our SABME refuses AX.25 2.2 (6.3.1), a station before 2.2 may refuse
+                // only the frame it does not know: SABM follows, whose DM ends the connect.
+                if st == State::LinkSetup && l.ext && !l.resetting {
+                    self.fall_back(l);
                     return;
                 }
                 if st != State::Disconnected {
@@ -1678,10 +1953,14 @@ impl Engine {
         let c = &mut self.core;
         let mut l = Link::new(my, peer, via);
         c.init_link(&mut l);
+        if c.params.ax25_version() == Version::Connect {
+            c.set_modulo(&mut l, true);
+        }
         c.set_isrtt(&mut l);
         l.handle = c.next_handle;
         c.next_handle += 1;
-        c.send_command_u(&mut l, CTL_SABM);
+        let sabm = if l.ext { CTL_SABME } else { CTL_SABM };
+        c.send_command_u(&mut l, sabm);
         l.state = State::LinkSetup;
         let h = l.handle;
         self.links.push(l);
@@ -1777,7 +2056,8 @@ impl Engine {
         self.purge();
     }
 
-    /// Queues data in I frames of [`MAX_INFO`] bytes; `process` sends them. False if the link
+    /// Queues data in I frames of [`MAX_INFO`] bytes (fewer if the other station asks so by
+    /// XID); `process` sends them. False if the link
     /// does not take data (none, pending, disconnected, being cleared: the data would vanish
     /// with the link).
     pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
@@ -1789,7 +2069,8 @@ impl Engine {
         {
             return false;
         }
-        l.send_list.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec));
+        // I fields as long as the other station takes (XID), at most 256 octets
+        l.send_list.extend(data.chunks(l.peer_n1.clamp(1, MAX_INFO)).map(<[u8]>::to_vec));
         true
     }
 
@@ -1852,8 +2133,8 @@ impl Engine {
         // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
         // station may hold the frames up to the old V(S).
         let mut vs = if l.flags & LF_MAXF1 != 0 { l.old_vs } else { l.vs };
-        if (vs.wrapping_sub(l.va) & 0x07) as usize > l.send_list.len() {
-            vs = (l.va + l.send_list.len() as u8) & 0x07;
+        if (vs.wrapping_sub(l.va) & l.m()) as usize > l.send_list.len() {
+            vs = (l.va + l.send_list.len() as u8) & l.m();
         }
         let mut v = vec![
             format!("My={}", l.my),
@@ -1863,6 +2144,9 @@ impl Engine {
             format!("VA={}", l.va),
             format!("Srtt={}", l.srtt),
         ];
+        if l.ext {
+            v.push("Mod=128".to_string());
+        }
         v.extend(l.send_list.iter().map(|d| format!("S={}", hex(d))));
         v.extend(l.rcvd_list.iter().map(|d| format!("R={}", hex(d))));
         Some(v)
@@ -1889,8 +2173,12 @@ impl Engine {
         if my == peer || self.find_link(&my, &peer).is_some() {
             return false;
         }
+        let ext = value("Mod") == "128";
+        let m: u8 = if ext { 0x7F } else { 0x07 };
         let seq = |name: &str| {
-            crate::frame::parse_int(value(name)).filter(|v| (0..=7).contains(v)).map(|v| v as u8)
+            crate::frame::parse_int(value(name))
+                .filter(|v| (0..=m as i64).contains(v))
+                .map(|v| v as u8)
         };
         let (Some(vs), Some(vr), Some(va)) = (seq("VS"), seq("VR"), seq("VA")) else {
             return false;
@@ -1906,10 +2194,11 @@ impl Engine {
                 if n == "S" { l.send_list.push_back(d) } else { l.rcvd_list.push_back(d) }
             }
         }
-        if (vs.wrapping_sub(va) & 0x07) as usize > l.send_list.len() {
+        if (vs.wrapping_sub(va) & m) as usize > l.send_list.len() {
             return false;
         }
         let c = &mut self.core;
+        l.ext = ext;
         c.init_link(&mut l);
         c.set_isrtt(&mut l);
         if (RTT_MIN as i64..=RTT_MAX as i64).contains(&srtt) {
@@ -1942,7 +2231,15 @@ impl Engine {
 
     /// A received frame without FCS.
     pub fn input(&mut self, raw: &[u8]) {
-        let Some(f) = Frame::decode(raw) else { return };
+        let Some(mut f) = Frame::decode(raw) else { return };
+        // I and S frames of a modulo 128 link have a control field of two bytes
+        if is_numbered(f.ctl)
+            && f.via.iter().all(|d| d.repeated)
+            && self.links.iter().any(|l| l.ext && !l.pending && l.my == f.dest && l.peer == f.src)
+        {
+            let Some(g) = Frame::decode_mod(raw, true) else { return };
+            f = g;
+        }
         if self.core.monitoring {
             self.core.event_monitor(f.clone(), false);
         }
@@ -2110,13 +2407,21 @@ impl Engine {
                             f.ctl = (f.ctl & 0xF0) | CTL_RR;
                         }
                         // acknowledges what has come since
-                        f.ctl = (l.vr << 5) | (f.ctl & 0x1f);
+                        if f.ext {
+                            f.nr = l.vr;
+                        } else {
+                            f.ctl = (l.vr << 5) | (f.ctl & 0x1f);
+                        }
                         f = finish(f);
                         l.ltxd_nr = l.vr;
                     }
                     // a poll, SABM, DISC or FRMR held: T1 starts now that it goes out
                     let timed = f.cmd
-                        && (f.pf || matches!(f.kind, FrameKind::SABM | FrameKind::DISC))
+                        && (f.pf
+                            || matches!(
+                                f.kind,
+                                FrameKind::SABM | FrameKind::SABME | FrameKind::DISC
+                            ))
                         || f.kind == FrameKind::FRMR;
                     c.put(f);
                     if timed {
@@ -2226,9 +2531,47 @@ impl Engine {
 /// Kind and sequence numbers of a frame to send, from its control field.
 fn finish(mut g: Frame) -> Frame {
     g.kind = FrameKind::from_ctl(g.ctl);
-    g.nr = g.ctl >> 5;
-    g.ns = (g.ctl >> 1) & 0x07;
+    if !g.ext {
+        g.nr = g.ctl >> 5;
+        g.ns = (g.ctl >> 1) & 0x07;
+    }
     g
+}
+
+/// The data of an I frame taken in sequence: text goes to the host, and so does a longer data
+/// unit sent in segments (PID 0x08, AX.25 2.2, 6.6) once it is whole, if it is text. The
+/// first segment has the header F*128 + segments to come and the PID of the whole, the others
+/// the header only. A segment missing, or another frame between them, loses the whole.
+fn take_data(l: &mut Link, info: Vec<u8>, pid: u8) {
+    if pid != PID_SEGMENT {
+        l.seg = None;
+        if pid == PID_TEXT {
+            l.rcvd_list.push_back(info);
+        }
+        return;
+    }
+    let Some((&h, rest)) = info.split_first() else {
+        l.seg = None;
+        return;
+    };
+    let left = h & 0x7F;
+    if h & 0x80 != 0 {
+        l.seg = rest.split_first().map(|(&p, d)| (d.to_vec(), p, left));
+    } else {
+        match &mut l.seg {
+            Some((d, _, n)) if *n == left + 1 => {
+                d.extend_from_slice(rest);
+                *n = left;
+            }
+            _ => l.seg = None,
+        }
+    }
+    if let Some((_, _, 0)) = l.seg
+        && let Some((d, p, _)) = l.seg.take()
+        && p == PID_TEXT
+    {
+        l.rcvd_list.push_back(d);
+    }
 }
 
 fn is_s(kind: FrameKind) -> bool {

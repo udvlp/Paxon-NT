@@ -1,4 +1,5 @@
-//! AX.25 frames: callsigns, digipeater paths, encoding and decoding (modulo 8, without FCS).
+//! AX.25 frames: callsigns, digipeater paths, encoding and decoding (modulo 8 and 128, without
+//! FCS).
 
 use std::fmt;
 use std::str::FromStr;
@@ -9,10 +10,14 @@ pub const MAX_DIGIS: usize = 8;
 pub const MAX_INFO: usize = 256;
 /// PID "no layer 3": text.
 pub const PID_TEXT: u8 = 0xF0;
+/// PID of a segment of a longer data unit (AX.25 2.2, 6.6).
+pub const PID_SEGMENT: u8 = 0x08;
 
 pub(crate) const CTL_RR: u8 = 0x01;
 pub(crate) const CTL_RNR: u8 = 0x05;
 pub(crate) const CTL_REJ: u8 = 0x09;
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const CTL_SREJ: u8 = 0x0D;
 pub(crate) const CTL_SABM: u8 = 0x2F;
 pub(crate) const CTL_SABME: u8 = 0x6F;
 pub(crate) const CTL_DISC: u8 = 0x43;
@@ -265,8 +270,11 @@ pub struct Frame {
     pub via: Vec<Digi>,
     /// Decides whether a PID is encoded (I and UI); `decode` sets it from the control field.
     pub kind: FrameKind,
-    /// Control field including the P/F bit.
+    /// Control field including the P/F bit. With `ext` the I and S frames keep only their
+    /// format bits and P/F here (N(S) and N(R) are in `ns` and `nr`).
     pub ctl: u8,
+    /// Modulo 128 (AX.25 2.2): the control field of I and S frames has two bytes.
+    pub ext: bool,
     /// Command (V2 only; V1 frames count as responses).
     pub cmd: bool,
     /// Poll/final (V2 only).
@@ -279,6 +287,11 @@ pub struct Frame {
     /// I and UI only.
     pub pid: u8,
     pub info: Vec<u8>,
+}
+
+/// An I or S frame (with sequence numbers).
+pub(crate) fn is_numbered(ctl: u8) -> bool {
+    ctl & 0x01 == 0 || ctl & 0x03 == 0x01
 }
 
 fn put_id(out: &mut Vec<u8>, a: &Callsign, bit7: bool, last: bool) {
@@ -316,7 +329,13 @@ impl Frame {
         for (n, d) in self.via.iter().enumerate() {
             put_id(&mut s, &d.call, d.repeated, n == self.via.len() - 1);
         }
-        s.push(self.ctl);
+        if self.ext && is_numbered(self.ctl) {
+            let pf = u8::from(self.ctl & CTL_PF != 0);
+            s.push(if self.ctl & 0x01 == 0 { self.ns << 1 } else { self.ctl & 0x0F });
+            s.push((self.nr << 1) | pf);
+        } else {
+            s.push(self.ctl);
+        }
         if matches!(self.kind, FrameKind::I | FrameKind::UI) {
             s.push(self.pid);
         }
@@ -324,9 +343,15 @@ impl Frame {
         s
     }
 
-    /// Decodes a received frame (without FCS). None if it is too short or has too many
-    /// digipeaters.
+    /// Decodes a received frame (without FCS) of a modulo 8 link or of no link. None if it is
+    /// too short or has too many digipeaters.
     pub fn decode(s: &[u8]) -> Option<Frame> {
+        Frame::decode_mod(s, false)
+    }
+
+    /// Decodes a received frame; `ext`: of a modulo 128 link, whose I and S frames have a
+    /// control field of two bytes.
+    pub fn decode_mod(s: &[u8], ext: bool) -> Option<Frame> {
         if s.len() < 15 || s[6] & 0x01 != 0 {
             return None;
         }
@@ -353,9 +378,19 @@ impl Frame {
         p += 1;
         f.v2 = cd != cs;
         f.cmd = f.v2 && cd;
+        if ext && is_numbered(f.ctl) {
+            let b = *s.get(p)?;
+            p += 1;
+            f.ext = true;
+            f.ns = (f.ctl >> 1) & 0x7F;
+            f.nr = b >> 1;
+            let format = if f.ctl & 0x01 == 0 { 0 } else { f.ctl & 0x0F };
+            f.ctl = format | if b & 0x01 != 0 { CTL_PF } else { 0 };
+        } else {
+            f.nr = f.ctl >> 5;
+            f.ns = (f.ctl >> 1) & 0x07;
+        }
         f.pf = f.v2 && f.ctl & CTL_PF != 0;
-        f.nr = f.ctl >> 5;
-        f.ns = (f.ctl >> 1) & 0x07;
         f.kind = FrameKind::from_ctl(f.ctl);
         if matches!(f.kind, FrameKind::I | FrameKind::UI) {
             if p >= s.len() {
@@ -421,6 +456,50 @@ mod tests {
         assert_eq!(d.src.call(), "a\n B");
         assert!(!d.src.is_valid() && d.dest.is_valid());
         assert_eq!(d.src.to_string(), "a??B");
+    }
+
+    #[test]
+    fn modulo_128_control_fields() {
+        let base = Frame {
+            dest: Callsign::parse("A").unwrap(),
+            src: Callsign::parse("B").unwrap(),
+            v2: true,
+            cmd: true,
+            ext: true,
+            ..Frame::default()
+        };
+        // I frame N(S) 100, N(R) 77, poll
+        let i = Frame {
+            kind: FrameKind::I,
+            ctl: CTL_PF,
+            ns: 100,
+            nr: 77,
+            pid: PID_TEXT,
+            info: b"x".to_vec(),
+            ..base.clone()
+        };
+        let s = i.encode();
+        assert_eq!(&s[14..17], &[200, 155, PID_TEXT]);
+        let d = Frame::decode_mod(&s, true).unwrap();
+        assert_eq!(
+            (d.kind, d.ns, d.nr, d.pf, d.info.as_slice()),
+            (FrameKind::I, 100, 77, true, &b"x"[..])
+        );
+        assert_eq!(d, Frame { pf: true, ..i });
+        // SREJ response N(R) 127 without final
+        let srej =
+            Frame { kind: FrameKind::SREJ, ctl: CTL_SREJ, nr: 127, cmd: false, ..base.clone() };
+        let s = srej.encode();
+        assert_eq!(&s[14..], &[0x0D, 0xFE]);
+        let d = Frame::decode_mod(&s, true).unwrap();
+        assert_eq!((d.kind, d.nr, d.pf, d.cmd), (FrameKind::SREJ, 127, false, false));
+        // U frames keep one byte
+        let ua = Frame { kind: FrameKind::UA, ctl: CTL_UA | CTL_PF, cmd: false, ..base };
+        let s = ua.encode();
+        assert_eq!(s.len(), 15);
+        assert_eq!(Frame::decode_mod(&s, true).unwrap().kind, FrameKind::UA);
+        // a two-byte control field cut short
+        assert!(Frame::decode_mod(&srej.encode()[..15], true).is_none());
     }
 
     #[test]

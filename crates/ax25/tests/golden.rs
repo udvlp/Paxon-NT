@@ -9,7 +9,9 @@
 //! A line of the list: time in ms, station, `tx` (sent), `tx-lost` (sent and lost on the
 //! channel) or `rx` (a frame of the test put into the engine), the frame in hex.
 
-use ax25::{Callsign, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason};
+use ax25::{
+    Callsign, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, Version,
+};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -466,6 +468,30 @@ fn single_frames(n: &mut Net) {
     n.wait(100);
 }
 
+/// AX.25 2.2: SABME and XID, data both ways with modulo 128 and lost I frames, disconnect.
+fn v22_data_and_loss(n: &mut Net) {
+    let (to_b, to_a) = (data(6000, 5), data(700, 6));
+    n.send(A, &to_b);
+    n.send(B, &to_a);
+    n.stations[A].drop = vec![6, 11, 12];
+    n.connect(A, CALL_B);
+    assert!(n.run_while(120_000, |n| n.received(B) == to_b && n.received(A) == to_a));
+    let h = n.stations[A].handle;
+    n.stations[A].engine.disconnect(h, false);
+    assert!(n.run_while(180_000, |n| n.reason(A).is_some() && n.reason(B).is_some()));
+}
+
+/// A station before AX.25 2.2 answers the SABME with FRMR: SABM, then as with 2.0.
+fn v22_fallback(n: &mut Net) {
+    let to_b = data(500, 7);
+    n.send(A, &to_b);
+    n.connect(A, CALL_B);
+    assert!(n.run_while(60_000, |n| n.received(B) == to_b));
+    let h = n.stations[A].handle;
+    n.stations[A].engine.disconnect(h, false);
+    assert!(n.run_while(120_000, |n| n.reason(A).is_some() && n.reason(B).is_some()));
+}
+
 type Exchange = (&'static str, fn() -> Net, fn(&mut Net));
 
 const EXCHANGES: &[Exchange] = &[
@@ -488,7 +514,32 @@ const EXCHANGES: &[Exchange] = &[
         },
         digipeated,
     ),
-    ("single_frames", || Net::pair(params()), single_frames),
+    (
+        "single_frames",
+        || Net::pair(Params { version: Some(Version::V20), ..params() }),
+        single_frames,
+    ),
+    (
+        "v22_data_and_loss",
+        || {
+            Net::new(&[
+                (CALL_A, Params { version: Some(Version::Connect), ..params() }),
+                (CALL_B, params()),
+            ])
+        },
+        v22_data_and_loss,
+    ),
+    (
+        "v22_fallback",
+        || {
+            let v20 = Params { version: Some(Version::V20), ..params() };
+            Net::new(&[
+                (CALL_A, Params { version: Some(Version::Connect), ..params() }),
+                (CALL_B, v20),
+            ])
+        },
+        v22_fallback,
+    ),
 ];
 
 fn list_file() -> PathBuf {

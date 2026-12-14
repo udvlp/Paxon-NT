@@ -396,7 +396,8 @@ pub fn core_settings_for_ports(c: &Config, numbers: &[u32]) -> Settings {
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
 /// (AXUDP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
-/// AATiS satellite modes: measured). None for devices without them.
+/// AATiS satellite modes: measured), and the AX.25 version (AXUDP connects with AX.25 2.2
+/// unless the text sets @V). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
     use devices::pr430::Mode;
@@ -421,7 +422,13 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
         _ => return None,
     };
-    Some(ax25::Params { air, ..ax25::Params::parse(text) })
+    let p = ax25::Params::parse(text);
+    // AXUDP connects with SABME unless @V says otherwise (radio ports: SABM, 2.2 accepted)
+    let version = match kind {
+        DeviceKind::Axudp(_) => p.version.or(Some(ax25::Version::Connect)),
+        _ => p.version,
+    };
+    Some(ax25::Params { air, version, ..p })
 }
 
 /// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
@@ -693,6 +700,20 @@ mod tests {
         // the stored text is read as before
         let p = ax25_params(&DeviceKind::Kiss(TncSettings::default())).unwrap();
         assert_eq!(p.to_text(), ax25::Params::parse(config::DEFAULT_AX25_PARAMETERS).to_text());
+    }
+
+    #[test]
+    fn axudp_connects_with_ax25_2_2_unless_the_text_says_otherwise() {
+        use ax25::Version;
+        use config::{AxudpSettings, TncSettings};
+        let version = |k: DeviceKind| ax25_params(&k).unwrap().ax25_version();
+        assert_eq!(version(DeviceKind::Axudp(AxudpSettings::default())), Version::Connect);
+        assert_eq!(version(DeviceKind::Kiss(TncSettings::default())), Version::Accept);
+        let parameters = format!("{}\n@V 0", config::DEFAULT_AX25_PARAMETERS);
+        let axudp = AxudpSettings { parameters: parameters.clone(), ..Default::default() };
+        assert_eq!(version(DeviceKind::Axudp(axudp)), Version::V20);
+        let kiss = TncSettings { parameters, ..Default::default() };
+        assert_eq!(version(DeviceKind::Kiss(kiss)), Version::V20);
     }
 
     #[test]

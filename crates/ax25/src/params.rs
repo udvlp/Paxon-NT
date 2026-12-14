@@ -33,6 +33,19 @@ pub enum Window {
     Adapt,
 }
 
+/// Which AX.25 version links speak.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Version {
+    /// 2.0 only, as TheFirmware: SABME and XID get an FRMR (`@V 0`).
+    V20,
+    /// A station that connects with SABME gets AX.25 2.2 (modulo 128, XID, selective reject);
+    /// own connects use SABM (`@V 1`).
+    Accept,
+    /// As `Accept`, and own connects try SABME first; FRMR, DM or no answer fall back to SABM
+    /// (`@V 2`).
+    Connect,
+}
+
 /// Parameters of an [`Engine`](crate::Engine); times in ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Params {
@@ -61,7 +74,15 @@ pub struct Params {
     pub max_links: usize,
     /// @U: UI frames with poll bit.
     pub ui_poll: bool,
+    /// @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
+    /// else `Accept`.
+    pub version: Option<Version>,
+    /// @K: I frames per burst on a modulo 128 link, 1..127.
+    pub max_frame_ext: u32,
 }
+
+/// @K when not set.
+pub const MAX_FRAME_EXT: u32 = 32;
 
 impl Default for Params {
     /// The default parameters.
@@ -79,6 +100,8 @@ impl Default for Params {
             digipeat: false,
             max_links: 10,
             ui_poll: false,
+            version: None,
+            max_frame_ext: MAX_FRAME_EXT,
         }
     }
 }
@@ -86,8 +109,9 @@ impl Default for Params {
 impl Params {
     /// Reads the text notation: O maxframe, F initial round trip time (below 16: x 50), N tries,
     /// @T2, @T3, @I, R digipeater (0/1), Y links at most, @U UI with poll (0/1), @L shortest
-    /// outage before a link failure. Lines that
-    /// cannot be read are ignored; missing values keep the defaults.
+    /// outage before a link failure, @V AX.25 version (0 = 2.0, 1 = 2.2 accepted, 2 = 2.2 tried
+    /// on connect), @K maxframe on modulo 128 links. Lines that cannot be read are ignored;
+    /// missing values keep the defaults.
     pub fn parse(text: &str) -> Params {
         let mut p = Params::default();
         for line in text.lines() {
@@ -117,15 +141,30 @@ impl Params {
                 "Y" if (1..=100).contains(&v) => p.max_links = v as usize,
                 "@U" => p.ui_poll = v != 0,
                 "@L" if v <= 360_000 => p.min_outage = v as u32 * 10,
+                "@V" => {
+                    p.version = match v {
+                        0 => Some(Version::V20),
+                        1 => Some(Version::Accept),
+                        2 => Some(Version::Connect),
+                        _ => p.version,
+                    }
+                }
+                "@K" if (1..=127).contains(&v) => p.max_frame_ext = v as u32,
                 _ => {}
             }
         }
         p
     }
 
-    /// The text notation of these parameters (lines separated by LF).
+    /// The AX.25 version links speak (`Accept` when @V is not set).
+    pub fn ax25_version(&self) -> Version {
+        self.version.unwrap_or(Version::Accept)
+    }
+
+    /// The text notation of these parameters (lines separated by LF). @V and @K only when set,
+    /// so that the text of earlier versions stays as it is.
     pub fn to_text(&self) -> String {
-        format!(
+        let mut s = format!(
             "O {}\nF {}\nN {}\n@T2 {}\n@T3 {}\n@I {}\nR {}\nY {}\n@U {}\n@L {}",
             self.max_frame,
             self.irtt / 10,
@@ -137,7 +176,19 @@ impl Params {
             self.max_links,
             u8::from(self.ui_poll),
             self.min_outage / 10
-        )
+        );
+        if let Some(v) = self.version {
+            let n = match v {
+                Version::V20 => 0,
+                Version::Accept => 1,
+                Version::Connect => 2,
+            };
+            s.push_str(&format!("\n@V {n}"));
+        }
+        if self.max_frame_ext != MAX_FRAME_EXT {
+            s.push_str(&format!("\n@K {}", self.max_frame_ext));
+        }
+        s
     }
 
     /// The limits the engine applies.
@@ -146,6 +197,7 @@ impl Params {
         self.irtt = self.irtt.max(100);
         self.t2 = self.t2.max(10);
         self.max_links = self.max_links.max(1);
+        self.max_frame_ext = self.max_frame_ext.clamp(1, 127);
         self
     }
 }
@@ -182,5 +234,22 @@ mod tests {
         assert!(p.ui_poll);
         assert_eq!(p.ipoll, 60);
         assert_eq!(Params::parse("@T3 0").t3, 0);
+    }
+
+    #[test]
+    fn version_and_window_of_modulo_128() {
+        let p = Params::parse(DEFAULT_PARAMS_TEXT);
+        assert_eq!((p.version, p.max_frame_ext), (None, MAX_FRAME_EXT));
+        for (text, v) in
+            [("@V 0", Version::V20), ("@V 1", Version::Accept), ("@V 2", Version::Connect)]
+        {
+            let p = Params::parse(&format!("{DEFAULT_PARAMS_TEXT}\n{text}"));
+            assert_eq!(p.version, Some(v));
+            assert_eq!(p.to_text(), format!("{DEFAULT_PARAMS_TEXT}\n{text}"));
+        }
+        assert_eq!(Params::parse("@V 3").version, None);
+        let p = Params::parse(&format!("{DEFAULT_PARAMS_TEXT}\n@K 100\n@K 128"));
+        assert_eq!(p.max_frame_ext, 100);
+        assert_eq!(p.to_text(), format!("{DEFAULT_PARAMS_TEXT}\n@K 100"));
     }
 }

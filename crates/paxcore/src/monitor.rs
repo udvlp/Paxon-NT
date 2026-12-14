@@ -58,6 +58,10 @@ pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<Moni
         FrameKind::UA => Some(FrameType::Ua),
         FrameKind::FRMR => Some(FrameType::Frmr),
         FrameKind::UI => Some(FrameType::Ui),
+        FrameKind::SABME => Some(FrameType::Sabme),
+        FrameKind::SREJ => Some(FrameType::Srej),
+        FrameKind::XID => Some(FrameType::Xid),
+        FrameKind::TEST => Some(FrameType::Test),
         _ => None,
     };
     let m = MonitorFrame {
@@ -122,6 +126,10 @@ fn render(
         Some(FrameType::Ua) => "UA".into(),
         Some(FrameType::Frmr) => "FRMR".into(),
         Some(FrameType::Ui) => "UI".into(),
+        Some(FrameType::Sabme) => "SABME".into(),
+        Some(FrameType::Srej) => format!("SREJ{nr}"),
+        Some(FrameType::Xid) => "XID".into(),
+        Some(FrameType::Test) => "TEST".into(),
         None => "???".into(),
     };
     let v = match (frame.poll_final, frame.command) {
@@ -188,6 +196,21 @@ mod tests {
         f.info = b"x".to_vec();
         let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 $CF]");
+    }
+
+    #[test]
+    fn frames_of_ax25_2_2() {
+        let name = |kind: FrameKind| {
+            let mut f = frame(kind);
+            f.via.clear();
+            f.nr = 100;
+            format(&f, false, 0, m::STATUS | m::INFORMATION).unwrap().header
+        };
+        assert_eq!(name(FrameKind::SABME), "[DG1FAZ-1 > DB0ABC SABME^]");
+        assert_eq!(name(FrameKind::SREJ), "[DG1FAZ-1 > DB0ABC SREJ100^]");
+        assert_eq!(name(FrameKind::XID), "[DG1FAZ-1 > DB0ABC XID^]");
+        assert_eq!(name(FrameKind::TEST), "[DG1FAZ-1 > DB0ABC TEST^]");
+        assert_eq!(name(FrameKind::I), "[DG1FAZ-1 > DB0ABC I1001^]");
     }
 
     #[test]
