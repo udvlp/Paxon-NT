@@ -407,7 +407,56 @@ fn open_serial_port(
     }
     p.clear(serialport::ClearBuffer::All).map_err(fail)?;
     let writer = p.try_clone().map_err(fail)?;
-    Ok(Link::new(Box::new(p), Box::new(SerialWriter(writer))))
+    Ok(Link::new(Box::new(SerialReader(p)), Box::new(SerialWriter(writer))))
+}
+
+/// How long the bytes still queued for a serial port get to go out when it is closed.
+#[cfg(windows)]
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The reading end of a serial port, dropped when the device lets go of the port. It closes the
+/// port as Paxon 3.19 does: some USB serial drivers wait on closing until the bytes still queued
+/// have gone out, and if they never go (the TNC holds them back), the close hangs in the
+/// kernel; the process cannot end any more and keeps the port until Windows restarts. So what
+/// is queued gets [`DRAIN_TIMEOUT`] to go out, then `PurgeComm` drops the rest and breaks off
+/// what is pending, and only then is the port closed.
+struct SerialReader(NativePort);
+
+#[cfg(windows)]
+type NativePort = serialport::COMPort;
+#[cfg(unix)]
+type NativePort = serialport::TTYPort;
+
+impl Read for SerialReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for SerialReader {
+    fn drop(&mut self) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Devices::Communication::{
+            COMSTAT, ClearCommError, PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR,
+            PurgeComm,
+        };
+
+        let h = self.0.as_raw_handle();
+        let begun = Instant::now();
+        while begun.elapsed() < DRAIN_TIMEOUT {
+            let mut errors = 0;
+            // SAFETY: COMSTAT is plain data; the handle is the port's, open until `self.0` drops
+            let mut stat: COMSTAT = unsafe { std::mem::zeroed() };
+            let ok = unsafe { ClearCommError(h, &raw mut errors, &raw mut stat) } != 0;
+            if !ok || stat.cbOutQue == 0 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        // SAFETY: as above
+        unsafe { PurgeComm(h, PURGE_TXABORT | PURGE_RXABORT | PURGE_TXCLEAR | PURGE_RXCLEAR) };
+    }
 }
 
 /// The writing end of a serial port; its `flush` does nothing on Windows. There the port's
