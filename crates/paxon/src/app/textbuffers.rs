@@ -20,10 +20,10 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 
 use memmap2::MmapMut;
-use widgets::Control;
 use widgets::console::{Buffer, LineHeader};
 use widgets::inputline::InputLine;
 use widgets::window::Context;
+use widgets::{Control, Fonts, Rect};
 
 use super::{App, console_name, input_name};
 use paxon::forms::main::id as main_win;
@@ -334,15 +334,39 @@ pub fn load_text_buffers(
     }
 }
 
-/// The part of an input line kept across a restart, the text written ahead: from the first
-/// paragraph with text not yet sent on (what was sent before it is the session's past, which
-/// the input line keeps all session long), with which chars of it were sent; None if all of
-/// it was sent.
+/// The input lines of the main window `form`, laid out, scrolled to their caret: at the end of
+/// the text kept from before the restart, so that its last line is in view with the caret.
+pub fn input_lines_to_caret(form: &mut Control, fonts: &Fonts, channels: usize) {
+    for no in 0..=channels {
+        let Some(c) = form.find_mut(&input_name(no)) else { continue };
+        let (face, r) = (c.face(fonts), Rect::new(0, 0, c.rect.w, c.rect.h));
+        if let Some(il) = c.input.as_mut() {
+            il.scroll_to_caret(&face, r);
+        }
+    }
+}
+
+/// The part of an input line kept across a restart, the text written ahead: the paragraphs
+/// with text not yet sent, each whole (a paragraph sent in part keeps its sent part, marked),
+/// with which chars of them were sent; None if all was sent. What was sent is the session's
+/// past, which the input line keeps all session long, but not across a restart.
 fn ahead(text: &str, sent: &[bool]) -> Option<(String, Vec<bool>)> {
     let chars: Vec<char> = text.chars().collect();
-    let first = chars.iter().zip(sent).position(|(&c, &s)| !s && c != '\n')?;
-    let start = chars[..first].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
-    Some((chars[start..].iter().collect(), sent.get(start..).unwrap_or_default().to_vec()))
+    let is_sent = |i: usize| sent.get(i).copied().unwrap_or(false);
+    let (mut kept, mut marks) = (String::new(), Vec::new());
+    let mut start = 0;
+    for end in (0..=chars.len()).filter(|&i| i == chars.len() || chars[i] == '\n') {
+        if (start..end).any(|i| !is_sent(i)) {
+            if !marks.is_empty() {
+                kept.push('\n');
+                marks.push(false);
+            }
+            kept.extend(&chars[start..end]);
+            marks.extend((start..end).map(is_sent));
+        }
+        start = end + 1;
+    }
+    (!marks.is_empty()).then_some((kept, marks))
 }
 
 /// Writes the text written ahead in input line `il` to `path` (none: no file); a failure is
@@ -517,11 +541,13 @@ mod tests {
     }
 
     #[test]
-    fn the_text_written_ahead_from_its_first_paragraph() {
+    fn the_paragraphs_not_sent_are_kept() {
         let marks = |s: &str| s.chars().map(|c| c == 's').collect::<Vec<_>>();
-        // sent before: dropped; sent after: kept, marked
+        // sent before and after: dropped
         let got = ahead("alt\nneu\nauch", &marks("sss.nnn.ssss"));
-        assert_eq!(got, Some(("neu\nauch".into(), marks("nnn.ssss"))));
+        assert_eq!(got, Some(("neu".into(), marks("nnn"))));
+        let got = ahead("a\nalt\nb\n", &marks("n.sss.n."));
+        assert_eq!(got, Some(("a\nb".into(), marks("n.n"))));
         // a paragraph sent only in part is kept whole
         let got = ahead("alt\nhalb", &marks("sss.ssnn"));
         assert_eq!(got, Some(("halb".into(), marks("ssnn"))));
@@ -607,6 +633,36 @@ mod tests {
         bad[64] = 3;
         assert!(!read_pxn(&bad, &mut Buffer::new(80, 10)));
         assert!(!read_pxn(&pxn(3)[..200], &mut Buffer::new(80, 10)));
+    }
+
+    #[test]
+    fn a_kept_input_shows_its_end_with_the_caret() {
+        let fonts = crate::resources::fonts();
+        let forms = crate::Forms::default();
+        let config = config::Config::default();
+        let data = tempfile::tempdir().unwrap();
+        let lines: Vec<String> = (1..=60).map(|i| format!("Zeile {i}")).collect();
+        let text = lines.join("\n");
+        std::fs::create_dir_all(folder(data.path())).unwrap();
+        let file = encode_input(&text, &vec![false; text.chars().count()]);
+        std::fs::write(input_file(&folder(data.path()), 1), file).unwrap();
+        let caret_in_view = |scrolled: bool| {
+            let mut form = forms.load(main_win::FORM, &fonts).unwrap();
+            super::super::build_main_window(&mut form, &fonts, &config);
+            load_text_buffers(&mut form, Some(data.path()), None, 2);
+            if scrolled {
+                input_lines_to_caret(&mut form, &fonts, 2);
+            }
+            let c = form.find(&input_name(1)).unwrap();
+            let il = c.input.as_ref().unwrap();
+            assert_eq!(il.text(), text);
+            let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+            let caret = il.caret_rect(&c.face(&fonts), r);
+            caret.y >= 0 && caret.y + caret.h <= r.h
+        };
+        // the caret at the end, below the lines shown until scrolled to
+        assert!(!caret_in_view(false));
+        assert!(caret_in_view(true));
     }
 
     #[test]

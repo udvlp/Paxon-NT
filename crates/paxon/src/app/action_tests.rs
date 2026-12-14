@@ -1890,7 +1890,7 @@ fn console_text_is_kept_across_restarts() {
         v
     };
     let all = "gesendet\nvorgeschrieben\nauch gesendet";
-    let ahead = "vorgeschrieben\nauch gesendet";
+    let ahead = "vorgeschrieben";
     let sent = marks(all, &["gesendet", "auch gesendet"]);
     let set_input = |r: &mut Rig, no: usize, text: &str, sent: &[bool]| {
         let il = r.root(main).find_mut(&input_name(no)).unwrap().input.as_mut().unwrap();
@@ -1947,11 +1947,11 @@ fn console_text_is_kept_across_restarts() {
     assert!(text(0).contains("Kanal 0"));
     assert!(!text(1).contains("Kanal"));
     assert!(!file(9).exists() && !old(9).exists() && !input_file(9).exists());
-    // the input lines from the text written ahead on, what was sent after it in its colour,
-    // the caret at the end
+    // the input lines with the text written ahead only, without what was sent before and
+    // after it, the caret at the end
     let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();
     assert_eq!(input(2).text(), ahead);
-    assert_eq!(input(2).sent(), marks(ahead, &["auch gesendet"]));
+    assert_eq!(input(2).sent(), marks(ahead, &[]));
     assert_eq!(input(2).state.selection(), (ahead.chars().count(), ahead.chars().count()));
     assert_eq!(input(1).text(), "");
 }

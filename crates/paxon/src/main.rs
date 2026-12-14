@@ -152,7 +152,10 @@ fn run_program(
     let legacy = (file.is_some() && file == config::Config::default_path())
         .then(app::legacy_text_buffers)
         .flatten();
-    app::load_text_buffers(&mut form, data, legacy.as_deref(), config.general.channels as usize);
+    let channels = config.general.channels as usize;
+    app::load_text_buffers(&mut form, data, legacy.as_deref(), channels);
+    // the text kept in the input lines with the caret at its end in view
+    app::input_lines_to_caret(&mut form, fonts, channels);
     let splash_enabled = config.general.splash_screen;
     let mut start = Start::Settings(config, file, path);
     let mut splash = app::Splash::Off;

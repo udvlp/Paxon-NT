@@ -58,7 +58,7 @@ mod updates;
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::{CheckWindow, OpenedDatabase};
 
-pub use textbuffers::{legacy_text_buffers, load_text_buffers};
+pub use textbuffers::{input_lines_to_caret, legacy_text_buffers, load_text_buffers};
 
 /// Entries kept in the history lists of the connect dialog.
 const HISTORY_LENGTH: usize = 50;
