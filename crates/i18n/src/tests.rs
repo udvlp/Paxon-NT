@@ -106,6 +106,22 @@ fn examples() {
     );
 }
 
+/// A caption is translated from every language into every other one: each language has its
+/// table (choosing another language with Portuguese set panicked in 4.0.4021).
+#[test]
+fn translate_from_and_into_every_language() {
+    let id = Id::by_name("form.main.connect-item").expect("text");
+    for from in Language::ALL {
+        for to in Language::ALL {
+            assert_eq!(
+                translate(id.text_in(from), from, to),
+                Some(id.text_in(to)),
+                "{from:?} -> {to:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn language_codes() {
     assert_eq!(Language::from_code("EN"), Some(Language::English));

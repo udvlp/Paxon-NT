@@ -151,7 +151,8 @@ pub fn isolate_thread() {
 /// have in `from` (names, calls, texts with values in them). A text that several keys share
 /// takes the translation most of them have (the first key's of equally many).
 pub fn translate(text: &str, from: Language, to: Language) -> Option<&'static str> {
-    static TEXTS: [OnceLock<HashMap<&'static str, Vec<Id>>>; 5] = [const { OnceLock::new() }; 5];
+    const N: usize = Language::ALL.len();
+    static TEXTS: [OnceLock<HashMap<&'static str, Vec<Id>>>; N] = [const { OnceLock::new() }; N];
     let texts = TEXTS[usize::from(from.index())].get_or_init(|| {
         let mut m: HashMap<&'static str, Vec<Id>> = HashMap::new();
         for id in Id::all() {
