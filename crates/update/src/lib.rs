@@ -147,8 +147,9 @@ impl Install {
     fn detect() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
         let install = if cfg!(windows) {
-            // The installer leaves its uninstaller beside the program.
-            if !exe.parent()?.join("Uninstall.exe").is_file() {
+            // The installer leaves its uninstaller beside the program. It is for x64 only: the
+            // 32-bit build for Windows 7 comes as a zip.
+            if !cfg!(target_arch = "x86_64") || !exe.parent()?.join("Uninstall.exe").is_file() {
                 return None;
             }
             Install::WindowsSetup

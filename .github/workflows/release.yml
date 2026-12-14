@@ -1,6 +1,6 @@
-# Builds the release packages for Windows (installer and zip), macOS (universal disk image) and
-# Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and aarch64; .tar.gz and .deb
-# for i686; Flatpak and Snap for x86_64) with the scripts in packaging/.
+# Builds the release packages for Windows (installer and zip; a zip for Windows 7 x86), macOS
+# (universal disk image) and Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and
+# aarch64; .tar.gz and .deb for i686; Flatpak and Snap for x86_64) with the scripts in packaging/.
 #
 # Pushing a tag `vVERSION.BUILD` (the version in the root Cargo.toml, e.g. v4.0.4000) builds
 # everything and creates a draft GitHub release with the packages attached. Running the workflow
@@ -61,7 +61,7 @@ jobs:
 
   # The builds start beside the checks instead of after them; `publish` waits for both.
   build-windows:
-    name: Package (Windows x64)
+    name: Package (Windows x64, Windows 7 x86)
     needs: [version]
     runs-on: windows-latest
     # Holds the Certum code-signing secrets: CERTUM_EMAIL, the SimplySign account, and
@@ -126,6 +126,16 @@ jobs:
           }
           packaging/windows/build.ps1 -NoBuild
 
+      # The zip for Windows 7 (32 bit): built for i686 with YY-Thunks and VC-LTL5, signed like
+      # the others (packaging/windows/win7.ps1).
+      - name: Package for Windows 7
+        run: |
+          if ($env:SIGN -eq 'true') {
+            $env:SIGN_THUMBPRINT = $env:CODESIGN_THUMBPRINT
+            $env:SIGNTOOL = $env:CODESIGN_SIGNTOOL
+          }
+          packaging/windows/win7.ps1
+
       # Ends the SimplySign session, also when a step before failed.
       - name: Log out of Certum SimplySign
         if: always() && env.SIGN == 'true'
@@ -151,6 +161,25 @@ jobs:
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
             -ArgumentList '--version'
           if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
+          # the Windows 7 zip
+          $zip = "out\Paxon-$env:RELEASE-windows7-x86.zip"
+          $list = (& 7z l -slt $zip) -join "`n"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
+            if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $zip" }
+          }
+          $exe = (Resolve-Path out\stage\windows7\Paxon\paxon.exe).Path
+          $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
+            -ArgumentList '--version'
+          if ($p.ExitCode) { throw "Windows 7 paxon.exe --version failed with exit code $($p.ExitCode)" }
+          if ($env:SIGN -eq 'true') {
+            foreach ($file in $exe, (Resolve-Path out\stage\windows7\Paxon\paxon-flexnet.exe).Path) {
+              $signature = Get-AuthenticodeSignature $file
+              if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+                throw "$file is not signed with a timestamp: $($signature.Status)"
+              }
+            }
+          }
 
       # Installs silently (as administrator, which the runner is), checks the files, the
       # signatures, the uninstall entry and a file type, and uninstalls again.

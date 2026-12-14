@@ -14,6 +14,16 @@ Setup and the programs, also those in the zip, are signed (Certum, "Open Source 
 Haueisen"). SmartScreen may still warn about a new release for a while; choose *More info* ›
 *Run anyway*. `paxon-flexnet.exe` is the 32-bit helper for PC/FlexNet's `flxapi32.dll`.
 
+### Windows 7 SP1 or later, 32-bit
+
+| Package | File and installation |
+| --- | --- |
+| Without installing | [`Paxon-@RELEASE@-windows7-x86.zip`](@DOWNLOAD@/Paxon-@RELEASE@-windows7-x86.zip): unpack into a folder of its own and start `paxon.exe` |
+
+The Windows program built for 32-bit Windows 7, with substitutes for the functions Windows 7
+lacks (YY-Thunks, VC-LTL5). It does not update itself; on Windows 10 and 11 take the x64
+package.
+
 ### macOS 11 or later, universal (Apple Silicon and Intel)
 
 | Package | File and installation |

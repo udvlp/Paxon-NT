@@ -143,9 +143,9 @@ version too (`crates/paxon/tests/version.rs` checks both).
    `curl -sL https://github.com/udvlp/Paxon-NT/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`.
    Commit "Arch: PKGBUILD for X.Y.Z" and push.
 8. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
-   18 files: Windows setup and zip, macOS dmg, Linux tar.gz (x86_64, aarch64, i686), .deb
-   (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64), AppImage (x86_64, aarch64),
-   Flatpak, Snap, `SHA256SUMS.txt`.
+   19 files: Windows setup and zip, Windows 7 zip (x86), macOS dmg, Linux tar.gz (x86_64,
+   aarch64, i686), .deb (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64),
+   AppImage (x86_64, aarch64), Flatpak, Snap, `SHA256SUMS.txt`.
 9. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
    `homebrew.yml` (the cask follows), and installed programs offer the update.
 10. Afterwards update the release line at the top of `docs/OFFEN.md`.
