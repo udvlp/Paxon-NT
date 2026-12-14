@@ -43,7 +43,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .tab(0)
                     .children([
                         line(id::TELEGRAPHY_LINE, LineShape::Top).at(12, 54, 103, 7),
-                        label(id::SPEED_LABEL, tr(t::SPEED_LABEL)).at(12, 66, 44, 13).disabled(),
+                        label(id::SPEED_LABEL, tr(t::SPEED_LABEL)).at(12, 66, 54, 13).disabled(),
                         label(id::PITCH_LABEL, tr(t::PITCH_LABEL)).at(12, 93, 54, 13).disabled(),
                         radio(id::SOUND_CARD, tr(t::SOUND_CARD))
                             .checked()

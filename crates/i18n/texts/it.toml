@@ -743,7 +743,7 @@ apply = "App&lica"
 [form.sound_settings]
 title = "Suoni"
 telegraphy-group = "Telegrafia"
-speed-label = "Vel.:"
+speed-label = "Velocità:"
 pitch-label = "Tono:"
 sound-card = "Scheda audio"
 pc-speaker = "Altoparlante PC"
