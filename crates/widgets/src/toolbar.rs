@@ -1082,8 +1082,10 @@ mod tests {
                 assert!(c == Some(color::BTN_FACE) || c == Some(STATUS_PANE), "{x},{y}: {c:?}");
             }
         }
-        // the text itself is drawn
-        assert!((3..36).any(|x| (0..20).any(|y| bmp.get(x, y) == Some(color::BTN_TEXT))));
+        // the text itself is drawn (smoothed glyphs, as Wine's Tahoma has no bitmaps, may not
+        // reach the text colour itself)
+        let text = |c: Option<_>| c != Some(color::BTN_FACE) && c != Some(STATUS_PANE);
+        assert!((3..36).any(|x| (0..20).any(|y| text(bmp.get(x, y)))));
     }
 
     /// `DT_PATH_ELLIPSIS` as Windows draws it: "..." before the last backslash, the part from
