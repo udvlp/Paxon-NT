@@ -1,5 +1,6 @@
-//! The sounds page: the sound and the announcement of each event, one event shown at a
-//! time; schemes of sounds are loaded and saved.
+//! The sounds page: the sound of each event, one event shown at a time; schemes of sounds
+//! are loaded and saved. The announcement of an event (voice or Morse code, Paxon 3 offered
+//! none of them) has no control: it is kept as stored.
 
 use super::{Page, Reply, checked, selected, set_checked, set_items, set_text, text};
 use crate::controls::{set_enabled, set_visible};
@@ -22,7 +23,7 @@ struct Entry {
     signal_checked: bool,
     signal: Signal,
     wav: String,
-    announcement_checked: bool,
+    /// As stored: no control shows it.
     announcement: Announcement,
 }
 
@@ -51,7 +52,6 @@ impl SoundsPage {
 
     fn init(&mut self, form: &mut Control) {
         set_visible(form, sounds::OWN_SOUND, false);
-        set_visible(form, sounds::OWN_ANNOUNCEMENT, false);
         let names: Vec<&str> = SoundEvent::ALL.iter().map(|e| e.info().name).collect();
         set_items(form, sounds::EVENT, &names, Some(0));
         self.index = None;
@@ -74,21 +74,6 @@ impl SoundsPage {
         }
     }
 
-    /// Keeps the announcement shown for the current event.
-    fn save_announcement(&mut self, form: &Control) {
-        if let Some(e) = self.index.and_then(|i| self.entries.get_mut(i))
-            && e.announcement_checked
-        {
-            e.announcement = if checked(form, sounds::ANNOUNCEMENT_VOICE).unwrap_or(false) {
-                Announcement::Voice
-            } else if checked(form, sounds::ANNOUNCEMENT_TELEGRAPHY).unwrap_or(false) {
-                Announcement::Cw
-            } else {
-                Announcement::Silence
-            };
-        }
-    }
-
     /// Loads an entry from the settings if not loaded yet.
     fn load(&mut self, i: usize) {
         if !self.entries[i].loaded {
@@ -98,7 +83,6 @@ impl SoundsPage {
             e.wav = s.wav_file;
             e.announcement = s.announcement;
             e.signal_checked = e.signal != Signal::Undefined;
-            e.announcement_checked = e.announcement != Announcement::Undefined;
             e.loaded = true;
         }
     }
@@ -137,7 +121,6 @@ impl SoundsPage {
     /// Another event: keeps the old one's sound, shows the new one's.
     fn event_change(&mut self, form: &mut Control) {
         self.save_signal(form);
-        self.save_announcement(form);
         self.index = selected(form, sounds::EVENT).filter(|&i| i < self.entries.len());
         let Some(i) = self.index else {
             return;
@@ -145,10 +128,6 @@ impl SoundsPage {
         self.load(i);
         set_checked(form, sounds::OWN_SOUND, true);
         self.own_sound_click(form);
-        let possible = SoundEvent::ALL[i].info().announcement_possible;
-        set_enabled(form, sounds::OWN_ANNOUNCEMENT, possible);
-        set_checked(form, sounds::OWN_ANNOUNCEMENT, possible);
-        self.own_announcement_click(form);
     }
 
     pub fn show_signal(form: &mut Control, s: Signal, wav: &str) {
@@ -156,16 +135,6 @@ impl SoundsPage {
         set_checked(form, sounds::SOUND_WAVE, s == Signal::Wave);
         set_checked(form, sounds::SOUND_NONE, !matches!(s, Signal::PcSpeaker | Signal::Wave));
         set_text(form, sounds::WAVE_FILE, wav);
-    }
-
-    pub fn show_announcement(form: &mut Control, a: Announcement) {
-        set_checked(form, sounds::ANNOUNCEMENT_VOICE, a == Announcement::Voice);
-        set_checked(form, sounds::ANNOUNCEMENT_TELEGRAPHY, a == Announcement::Cw);
-        set_checked(
-            form,
-            sounds::ANNOUNCEMENT_NONE,
-            !matches!(a, Announcement::Voice | Announcement::Cw),
-        );
     }
 
     /// The event's own sound switched: its sound or the global one.
@@ -201,26 +170,6 @@ impl SoundsPage {
         }
         if let Some(e) = form.find_mut(sounds::WAVE_FILE) {
             e.color = if wave { widgets::color::WINDOW } else { widgets::color::BTN_FACE };
-        }
-    }
-
-    /// The event's own announcement switched; of the announcements only "none" is offered.
-    fn own_announcement_click(&mut self, form: &mut Control) {
-        let b = form.find(sounds::OWN_ANNOUNCEMENT).is_some_and(|c| c.enabled && c.checked());
-        set_enabled(form, sounds::ANNOUNCEMENT_NONE, b);
-        set_enabled(form, sounds::ANNOUNCEMENT_VOICE, false);
-        set_enabled(form, sounds::ANNOUNCEMENT_TELEGRAPHY, false);
-        if let Some(i) = self.index {
-            if b {
-                if self.entries[i].announcement == Announcement::Undefined {
-                    self.entries[i].announcement = self.stored(i).announcement;
-                }
-                Self::show_announcement(form, self.entries[i].announcement);
-            } else {
-                self.save_announcement(form);
-                Self::show_announcement(form, self.stored(i).announcement);
-            }
-            self.entries[i].announcement_checked = b;
         }
     }
 
@@ -274,7 +223,6 @@ impl Page for SoundsPage {
                 Self::radio_click(form)
             }
             sounds::OWN_SOUND => self.own_sound_click(form),
-            sounds::OWN_ANNOUNCEMENT => self.own_announcement_click(form),
             sounds::WAVE_PLAY => {
                 let t = text(form, sounds::WAVE_FILE).unwrap_or_default();
                 return Some(if t.is_empty() { Reply::Done } else { Reply::PlayWav(t) });

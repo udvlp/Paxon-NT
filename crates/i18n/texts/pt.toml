@@ -745,11 +745,6 @@ apply = "Apli&car"
 
 [form.sound_settings]
 title = "Sons"
-telegraphy-group = "Telegrafia"
-speed-label = "Veloc.:"
-pitch-label = "Tom:"
-sound-card = "Placa de som"
-pc-speaker = "Altifalante do PC"
 database-link = "Os sons por indicativo definem-se na base de dados de estações."
 
 [form.sounds]
@@ -760,11 +755,6 @@ sound-none = "nenhum"
 sound-pc-speaker = "Altifalante do PC"
 sound-wave = "Ficheiro WAV"
 own-sound = "&Som próprio"
-announcement-group = "Anúncio"
-announcement-none = "nenhum"
-announcement-voice = "Voz"
-announcement-telegraphy = "Telegrafia"
-own-announcement = "A&núncio próprio"
 scheme-group = "Esquema"
 scheme-load = "Carregar..."
 scheme-save = "Guardar..."

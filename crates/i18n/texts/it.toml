@@ -742,11 +742,6 @@ apply = "App&lica"
 
 [form.sound_settings]
 title = "Suoni"
-telegraphy-group = "Telegrafia"
-speed-label = "Velocità:"
-pitch-label = "Tono:"
-sound-card = "Scheda audio"
-pc-speaker = "Altoparlante PC"
 database-link = "Imposta i suoni per nominativo nel database delle stazioni."
 
 [form.sounds]
@@ -757,11 +752,6 @@ sound-none = "nessuno"
 sound-pc-speaker = "Altoparlante PC"
 sound-wave = "File WAV"
 own-sound = "&Suono proprio"
-announcement-group = "Annuncio"
-announcement-none = "nessuno"
-announcement-voice = "Voce"
-announcement-telegraphy = "Telegrafia"
-own-announcement = "&Annuncio proprio"
 scheme-group = "Schema"
 scheme-load = "Carica..."
 scheme-save = "Salva..."

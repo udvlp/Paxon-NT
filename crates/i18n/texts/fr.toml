@@ -740,11 +740,6 @@ apply = "&Appliquer"
 
 [form.sound_settings]
 title = "Sons"
-telegraphy-group = "Morse (CW)"
-speed-label = "Vitesse\u00A0:"
-pitch-label = "Tonalité\u00A0:"
-sound-card = "Carte son"
-pc-speaker = "Haut-parleur PC"
 database-link = "Des sons par indicatif se règlent dans la base des stations."
 
 [form.sounds]
@@ -755,11 +750,6 @@ sound-none = "Aucun"
 sound-pc-speaker = "Haut-parleur PC"
 sound-wave = "Fichier son (.wav)"
 own-sound = "&Son spécifique"
-announcement-group = "Annonce"
-announcement-none = "Aucun"
-announcement-voice = "Voix"
-announcement-telegraphy = "Morse (CW)"
-own-announcement = "A&nnonce spécifique"
 scheme-group = "Schéma"
 scheme-load = "Charger..."
 scheme-save = "Enregistrer..."

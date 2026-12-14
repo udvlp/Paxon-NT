@@ -17,7 +17,7 @@ mod remote;
 mod sounds;
 mod texts;
 
-use config::{Announcement, Color, Config, Signal};
+use config::{Color, Config, Signal};
 use std::collections::{BTreeMap, BTreeSet};
 use widgets::input::Event;
 use widgets::widget::DialogResult;
@@ -560,11 +560,6 @@ impl SettingsDialog {
         SoundsPage::show_signal(form, s, wav);
     }
 
-    /// The sounds page shows the announcement `a`.
-    pub fn show_announcement(form: &mut Control, a: Announcement) {
-        SoundsPage::show_announcement(form, a);
-    }
-
     /// The wave file controls of the sounds page are enabled for a wave sound only.
     pub fn sound_radio_click(form: &mut Control) {
         SoundsPage::radio_click(form);
@@ -617,12 +612,10 @@ pub fn embed_extras(dialog: &mut Control, load: &dyn Fn(&str) -> Option<Control>
     }
     for (unit, page) in [(remote_cmds::FORM, PAGE_REMOTE), (sound_ids::FORM, PAGE_SOUNDS)] {
         if let Some(mut sub) = load(unit) {
-            // the check boxes for a sound of its own are the station database's: hidden here
-            // as in Paxon 3, where they would lie over the group boxes' captions
-            for n in [sound_ids::OWN_SOUND, sound_ids::OWN_ANNOUNCEMENT] {
-                if let Some(c) = sub.find_mut(n) {
-                    c.visible = false;
-                }
+            // the check box for a sound of its own is the station database's: hidden here
+            // as in Paxon 3, where it would lie over the group box's caption
+            if let Some(c) = sub.find_mut(sound_ids::OWN_SOUND) {
+                c.visible = false;
             }
             if let Some(p) = embed_form(dialog, tab(page), sub, 51, fonts) {
                 p.layout(fonts);
@@ -675,6 +668,7 @@ mod tests {
     use crate::forms::monitor::id as monitor;
     use crate::forms::sounds::id as sounds;
     use crate::forms::texts::id as texts;
+    use config::Announcement;
     use config::IncomingConnect;
     use config::MyCall;
     use services::sounds::SoundEvent;
@@ -815,9 +809,7 @@ mod tests {
         assert_eq!(lv.list.rows.len(), 2);
         assert_eq!(lv.list.rows[0].cells, ["DG1FAZ", "0..3, 7"]);
         // no "own sound" over the group box's caption: that is the station database's
-        for n in [sound_ids::OWN_SOUND, sound_ids::OWN_ANNOUNCEMENT] {
-            assert!(!f.find(n).unwrap().visible, "{n}");
-        }
+        assert!(!f.find(sound_ids::OWN_SOUND).unwrap().visible);
         assert_eq!(selected(&f, general::INCOMING), Some(2));
         assert_eq!(text(&f, general::CHANNELS).as_deref(), Some("6"));
         assert_eq!(text(&f, files::RECEIVE_FOLDER).as_deref(), Some(r"C:\Empfang"));
@@ -977,10 +969,10 @@ mod tests {
         assert_eq!(c.sounds[sound_key(SoundEvent::ALL[0])].signal, Signal::Wave);
     }
 
-    /// A scheme keeps what was chosen for the shown event before it was loaded (the
-    /// announcement, which a scheme does not have).
+    /// The announcement, which no control shows and a scheme does not have, stays as stored
+    /// through loading a scheme and applying.
     #[test]
-    fn loading_a_scheme_keeps_the_shown_announcement() {
+    fn the_announcement_stays_as_stored() {
         let mut c = Config::default();
         let key = sound_key(SoundEvent::ALL[0]).to_string();
         c.sounds.entry(key.clone()).or_default().announcement = Announcement::Voice;
@@ -988,10 +980,9 @@ mod tests {
         let mut f = crate::forms::sounds::build(i18n::Language::German, &fonts);
         let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
         d.fill(&mut f, &c);
-        SettingsDialog::show_announcement(&mut f, Announcement::Silence);
         d.scheme_loaded(&mut f, &BTreeMap::new());
         d.apply(&mut f, &mut c);
-        assert_eq!(c.sounds[&key].announcement, Announcement::Silence);
+        assert_eq!(c.sounds[&key].announcement, Announcement::Voice);
     }
 
     /// A relative folder is not taken; the field shows the folder in effect again.

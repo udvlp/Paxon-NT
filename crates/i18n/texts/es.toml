@@ -737,11 +737,6 @@ apply = "Apl&icar"
 
 [form.sound_settings]
 title = "Sonidos"
-telegraphy-group = "Telegrafía"
-speed-label = "Veloc.:"
-pitch-label = "Tono:"
-sound-card = "Tarj. de sonido"
-pc-speaker = "Altavoz del PC"
 database-link = "Los sonidos por indicativo los ajustas en la base de datos de estaciones."
 
 [form.sounds]
@@ -752,11 +747,6 @@ sound-none = "ninguno"
 sound-pc-speaker = "Altavoz del PC"
 sound-wave = "Archivo WAV"
 own-sound = "&Sonido propio"
-announcement-group = "Anuncio"
-announcement-none = "ninguno"
-announcement-voice = "Voz"
-announcement-telegraphy = "Telegrafía"
-own-announcement = "A&nuncio propio"
 scheme-group = "Esquema"
 scheme-load = "Cargar..."
 scheme-save = "Guardar..."

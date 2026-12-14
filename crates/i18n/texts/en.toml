@@ -716,11 +716,6 @@ apply = "&Apply"
 
 [form.sound_settings]
 title = "Sounds"
-telegraphy-group = "CW"
-speed-label = "Speed:"
-pitch-label = "Pitch:"
-sound-card = "Sound card"
-pc-speaker = "PC speaker"
 database-link = "Individual sounds can be specified in the station database."
 
 [form.sounds]
@@ -731,11 +726,6 @@ sound-none = "None"
 sound-pc-speaker = "PC speaker"
 sound-wave = "Wave file"
 own-sound = "Custom &sound"
-announcement-group = "Announcement"
-announcement-none = "None"
-announcement-voice = "Voice"
-announcement-telegraphy = "CW"
-own-announcement = "Custom a&nnouncement"
 scheme-group = "Scheme"
 scheme-load = "Load..."
 scheme-save = "Save..."

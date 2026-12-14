@@ -811,11 +811,6 @@ apply = "Übe&rnehmen"
 
 [form.sound_settings]
 title = "Klänge"
-telegraphy-group = "Telegrafie"
-speed-label = "Tempo:"
-pitch-label = "Tonhöhe:"
-sound-card = "Soundkarte"
-pc-speaker = "PC-Lautsprecher"
 database-link = "Rufzeichenabhängige Klänge stellst du in der Stationendatenbank ein."
 
 [form.sounds]
@@ -826,11 +821,6 @@ sound-none = "keiner"
 sound-pc-speaker = "PC-Lautsprecher"
 sound-wave = "Wave-Datei"
 own-sound = "Eigener &Klang"
-announcement-group = "Ansage"
-announcement-none = "keine"
-announcement-voice = "Stimme"
-announcement-telegraphy = "Telegrafie"
-own-announcement = "Eigene &Ansage"
 scheme-group = "Schema"
 scheme-load = "Laden..."
 scheme-save = "Speichern..."

@@ -45,7 +45,7 @@ struct SoundEntry {
     signal_checked: bool,
     signal: Signal,
     wav: String,
-    announcement_checked: bool,
+    /// As stored: no control shows it.
     announcement: Announcement,
 }
 
@@ -144,16 +144,13 @@ impl StationPages {
             .collect();
         let items: Vec<&str> = texts.iter().map(|t| names[t.id as usize].as_str()).collect();
         set_items(form, texts::TEXT_KIND, &items, Some(0));
-        // the check boxes over the group boxes, as wide as their caption
+        // the check box over the group box, as wide as its caption
         ui::set_caption(form, sounds::SOUND_GROUP, " ");
-        ui::set_caption(form, sounds::ANNOUNCEMENT_GROUP, " ");
-        for n in [sounds::OWN_SOUND, sounds::OWN_ANNOUNCEMENT] {
-            if let Some(c) = form.find_mut(n) {
-                c.visible = true;
-                let caption = c.caption().to_string();
-                let w = fonts.face(&c.font.name, c.font.height, c.font.bold).text_width(&caption);
-                c.rect.w = w + 20;
-            }
+        if let Some(c) = form.find_mut(sounds::OWN_SOUND) {
+            c.visible = true;
+            let caption = c.caption().to_string();
+            let w = fonts.face(&c.font.name, c.font.height, c.font.bold).text_width(&caption);
+            c.rect.w = w + 20;
         }
         let sounds: Vec<SoundEntry> = SoundEvent::ALL
             .iter()
@@ -164,7 +161,6 @@ impl StationPages {
                 signal_checked: false,
                 signal: Signal::Undefined,
                 wav: String::new(),
-                announcement_checked: false,
                 announcement: Announcement::Undefined,
             })
             .collect();
@@ -212,8 +208,7 @@ impl StationPages {
             } else {
                 (Signal::Undefined, String::new())
             };
-            let announcement =
-                if s.announcement_checked { s.announcement } else { Announcement::Undefined };
+            let announcement = s.announcement;
             let id = s.event.id();
             if signal == Signal::Undefined && announcement == Announcement::Undefined {
                 entry.delete_sound(id);
@@ -335,21 +330,6 @@ impl StationPages {
         }
     }
 
-    /// Keeps the announcement shown.
-    fn save_announcement(&mut self, form: &Control) {
-        if let Some(e) = self.sound_index.and_then(|i| self.sounds.get_mut(i))
-            && e.announcement_checked
-        {
-            e.announcement = if ui::checked(form, sounds::ANNOUNCEMENT_VOICE) {
-                Announcement::Voice
-            } else if ui::checked(form, sounds::ANNOUNCEMENT_TELEGRAPHY) {
-                Announcement::Cw
-            } else {
-                Announcement::Silence
-            };
-        }
-    }
-
     /// An entry not loaded yet: the station's setting (undefined without
     /// one), the global one without a station.
     fn load_sound(&mut self, i: usize, entry: Option<&Entry>, config: &Config) {
@@ -369,7 +349,6 @@ impl StationPages {
         e.wav = wav;
         e.announcement = announcement;
         e.signal_checked = e.signal != Signal::Undefined;
-        e.announcement_checked = e.announcement != Announcement::Undefined;
         e.loaded = true;
     }
 
@@ -420,18 +399,12 @@ impl StationPages {
     /// Another sound event chosen.
     fn event_change(&mut self, form: &mut Control, entry: Option<&Entry>, config: &Config) {
         self.save_sound(form);
-        self.save_announcement(form);
         self.sound_index = selected(form, sounds::EVENT).filter(|&i| i < self.sounds.len());
         let Some(i) = self.sound_index else { return };
         self.load_sound(i, entry, config);
         let e = &self.sounds[i];
-        let (signal_checked, announcement_checked) = (e.signal_checked, e.announcement_checked);
-        let possible = e.event.info().announcement_possible;
-        ui::set_checked(form, sounds::OWN_SOUND, signal_checked);
+        ui::set_checked(form, sounds::OWN_SOUND, e.signal_checked);
         self.sound_check_click(form, config);
-        ui::set_enabled(form, sounds::OWN_ANNOUNCEMENT, possible);
-        ui::set_checked(form, sounds::OWN_ANNOUNCEMENT, possible && announcement_checked);
-        self.announcement_check_click(form, config);
     }
 
     /// The station's own sound switched.
@@ -460,31 +433,6 @@ impl StationPages {
         SettingsDialog::sound_radio_click(form);
     }
 
-    /// The station's own announcement switched: of the announcements only "none" is offered.
-    fn announcement_check_click(&mut self, form: &mut Control, config: &Config) {
-        let b = ui::checked(form, sounds::OWN_ANNOUNCEMENT)
-            && ui::enabled(form, sounds::OWN_ANNOUNCEMENT);
-        ui::set_enabled(form, sounds::ANNOUNCEMENT_NONE, b);
-        ui::set_enabled(form, sounds::ANNOUNCEMENT_VOICE, false);
-        ui::set_enabled(form, sounds::ANNOUNCEMENT_TELEGRAPHY, false);
-        if let Some(i) = self.sound_index {
-            if b {
-                let e = &mut self.sounds[i];
-                if e.announcement == Announcement::Undefined {
-                    e.announcement = global_sound(config, e.event).announcement;
-                }
-                SettingsDialog::show_announcement(form, e.announcement);
-            } else {
-                self.save_announcement(form);
-                SettingsDialog::show_announcement(
-                    form,
-                    global_sound(config, self.sounds[i].event).announcement,
-                );
-            }
-            self.sounds[i].announcement_checked = b;
-        }
-    }
-
     // ---------------------------------------------------------------------------------------
     // Events
 
@@ -511,7 +459,6 @@ impl StationPages {
                 SettingsDialog::sound_radio_click(form)
             }
             sounds::OWN_SOUND => self.sound_check_click(form, config),
-            sounds::OWN_ANNOUNCEMENT => self.announcement_check_click(form, config),
             _ => return false,
         }
         true
