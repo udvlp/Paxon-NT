@@ -53,7 +53,7 @@ source=(
   "tahomabd-$_winetag.ttf::$_wine/fonts/tahomabd.ttf"
   "COPYING-$_winetag.LIB::$_wine/COPYING.LIB"
 )
-sha256sums=('7d22c8fa0c23a3d6761433d629ce014c4a9563e547ac58526413417b73106184'
+sha256sums=('722bd548a58290b17fe1d98e81f6faf2cd536cf3c5811e13896ecc13d0996bd4'
             '90f1abad4da0ce03da5d2277ee75a9600ce812d37c90eab76e0838ffa7937e55'
             'c29342ba99a04f983193756f01eb6de946fd4d33ba0bb7061aff11e70871b6f2'
             'e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c')
