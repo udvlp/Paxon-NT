@@ -528,14 +528,30 @@ mod rodio_backend {
         }
     }
 
-    /// The default output device with [`stream_error`]; if that cannot be opened, rodio's own
-    /// search through the other devices.
+    /// The default output device with [`stream_error`]; if that cannot be opened, the device
+    /// that is the default now, else rodio's own search through the other devices.
     fn open_sink() -> Result<rodio::MixerDeviceSink, rodio::DeviceSinkError> {
         rodio::DeviceSinkBuilder::from_default_device()
-            .and_then(|b| {
-                b.with_error_callback(stream_error as fn(rodio::CpalError)).open_sink_or_fallback()
-            })
+            .and_then(open_device)
+            .or_else(|e| present_default().ok_or(e))
             .or_else(|_| rodio::DeviceSinkBuilder::open_default_sink())
+    }
+
+    fn open_device(
+        b: rodio::DeviceSinkBuilder,
+    ) -> Result<rodio::MixerDeviceSink, rodio::DeviceSinkError> {
+        b.with_error_callback(stream_error as fn(rodio::CpalError)).open_sink_or_fallback()
+    }
+
+    /// The device that is the default output now, opened as that device. Windows: the default
+    /// device that follows the system's choice needs `ActivateAudioInterfaceAsync` (Windows 8
+    /// and later), which a build for Windows 7 does not have.
+    fn present_default() -> Option<rodio::MixerDeviceSink> {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let host = rodio::cpal::default_host();
+        let id = host.default_output_device()?.id().ok()?;
+        let device = host.output_devices().ok()?.find(|d| d.id().ok().as_ref() == Some(&id))?;
+        open_device(rodio::DeviceSinkBuilder::from_device(device).ok()?).ok()
     }
 
     impl RodioBackend {
