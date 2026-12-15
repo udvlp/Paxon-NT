@@ -284,7 +284,7 @@ hicolor icons, and depends on libasound2 (with sound) and the X11 or Wayland lib
 `--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`) as an Arch package, with
 the dependencies of `packaging/arch/PKGBUILD`, and `--rpm` as an rpm for Fedora and openSUSE,
 which requires the libraries by soname. For a new release the PKGBUILD needs the new
-`pkgver`, `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`.
+`pkgver` and the checksum of the tag archive; `arch-pkgbuild.yml` sets both (see below).
 
 **Flatpak**: app ID `app.paxon.Paxon` on the freedesktop runtime 25.08, with AppStream
 metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`). The sandbox has the network
@@ -334,6 +334,9 @@ where the secrets are missing.
 `.github/workflows/homebrew.yml` moves the cask `Casks/paxon.rb` in
 [udvlp/homebrew-tap](https://github.com/udvlp/homebrew-tap) to each published release (version
 and SHA-256 of the dmg), with the token `HOMEBREW_TAP_TOKEN` of the environment `homebrew`.
+`.github/workflows/arch-pkgbuild.yml` moves `packaging/arch/PKGBUILD` and `.SRCINFO` on `main`
+to each published release (`pkgver`, `pkgrel` 1 and the SHA-256 of the tag archive) and
+commits them as "Arch: PKGBUILD for VERSION.BUILD".
 
 ---
 

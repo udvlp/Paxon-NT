@@ -1,8 +1,10 @@
 # Maintainer: Ulf Haueisen <ulf@paxon.app>
 
 # Paxon NT for Arch Linux and Manjaro (AUR), built from the release's source: the program, Wine's
-# Tahoma for systems without Tahoma, the menu entry and the icons. For a new release: set pkgver,
-# reset pkgrel to 1, then `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`. `build.sh`
+# Tahoma for systems without Tahoma, the menu entry and the icons. A published release sets
+# pkgver, pkgrel 1 and the tag archive's checksum here and in .SRCINFO
+# (.github/workflows/arch-pkgbuild.yml); other changes need `updpkgsums` and
+# `makepkg --printsrcinfo > .SRCINFO`. `build.sh`
 # beside this file tries it out in a container; the release itself carries the same package
 # made from the release binary (packaging/linux/build.sh --arch).
 

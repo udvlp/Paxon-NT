@@ -146,17 +146,15 @@ version too (`crates/paxon/tests/version.rs` checks both).
 6. Commit "Version X.Y.Z", push `main`, then `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
-7. Arch, after the tag is on GitHub: in `packaging/arch/PKGBUILD` and `.SRCINFO` set `pkgver`
-   and replace the first `sha256sums` entry (the tag archive) by
-   `curl -sL https://github.com/udvlp/Paxon-NT/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`.
-   Commit "Arch: PKGBUILD for X.Y.Z" and push.
-8. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
+7. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
    20 files: Windows setup and zip (x64, Windows 7 x86), macOS dmg, Linux tar.gz (x86_64,
    aarch64, i686), .deb (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64),
    AppImage (x86_64, aarch64), Flatpak, Snap, `SHA256SUMS.txt`.
-9. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
-   `homebrew.yml` (the cask follows), and installed programs offer the update.
-10. Afterwards update the release line at the top of `docs/OFFEN.md`.
+8. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
+   `homebrew.yml` (the cask follows) and `arch-pkgbuild.yml` (commits "Arch: PKGBUILD for
+   X.Y.Z" to `main`: `pkgver` and the tag archive's checksum in `packaging/arch/PKGBUILD` and
+   `.SRCINFO`; pull afterwards), and installed programs offer the update.
+9. Afterwards update the release line at the top of `docs/OFFEN.md`.
 
 Installing locally on Windows: `pwsh -File packaging/windows/build.ps1` builds
 `out\Paxon-X.Y.Z-windows-x64-setup.exe`; run it elevated with `/S` (silent).

@@ -1,0 +1,67 @@
+# Moves packaging/arch/PKGBUILD and .SRCINFO on main to each published release: pkgver, pkgrel 1
+# and the SHA-256 of the tag archive (the first source). The other sources (Wine's Tahoma and its
+# license) keep their checksums.
+#
+# Runs when a release is published (not for pre-releases), or by hand for a tag whose release
+# is already public. The commit is made with the workflow's token, so it starts no other
+# workflow (the Arch build ran for the tag already).
+
+name: Arch PKGBUILD
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release, e.g. v4.0.4024"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arch-pkgbuild
+  cancel-in-progress: false
+
+jobs:
+  pkgbuild:
+    name: Update PKGBUILD and .SRCINFO
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Point the package at the release
+        working-directory: packaging/arch
+        # bash -eo pipefail: a failed download stops the step
+        shell: bash
+        run: |
+          new="${TAG#v}"
+          old=$(sed -n 's/^pkgver=//p' PKGBUILD)
+          oldsum=$(sed -n "s/^sha256sums=('\([0-9a-f]\{64\}\)'.*/\1/p" PKGBUILD)
+          test -n "$old" && test -n "$oldsum"
+          newsum=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$TAG.tar.gz" \
+            | sha256sum | cut -d' ' -f1)
+          sed -i "s/${old//./\\.}/$new/g; s/$oldsum/$newsum/; s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+          sed -i "s/${old//./\\.}/$new/g; s/$oldsum/$newsum/; s/^\tpkgrel = .*/\tpkgrel = 1/" .SRCINFO
+          grep -qx "pkgver=$new" PKGBUILD
+          grep -q "^sha256sums=('$newsum'" PKGBUILD
+          grep -qx "	pkgver = $new" .SRCINFO
+          grep -qx "	sha256sums = $newsum" .SRCINFO
+          git diff
+
+      - name: Push
+        run: |
+          if git diff --quiet; then
+            echo "PKGBUILD is on $TAG already"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Arch: PKGBUILD for ${TAG#v}"
+          # main may have moved since the checkout
+          git push || { git pull --rebase && git push; }
