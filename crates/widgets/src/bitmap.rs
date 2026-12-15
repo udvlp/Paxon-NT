@@ -232,6 +232,23 @@ impl Bitmap {
         }
     }
 
+    /// Mixes `c` into a physical pixel by `t` (0–1). The pixel is read as drawn (dark when
+    /// drawing dark), so only `c` is toned: mixing the pixel read back with a colour of the
+    /// light look and toning the result would turn a dark background light.
+    pub fn mix_px(&mut self, px: i32, py: i32, c: Rgb, t: f32) {
+        let c = self.tone(c);
+        if let Some(bg) = self.get_px(px, py) {
+            self.put_px(px, py, crate::theme::mix(bg, c, t));
+        }
+    }
+
+    /// Sets a physical pixel to `behind`, a colour read back from the bitmap, mixed with `c`
+    /// by `t`; only `c` is toned (see `mix_px`).
+    pub fn put_over(&mut self, px: i32, py: i32, behind: Rgb, c: Rgb, t: f32) {
+        let c = self.tone(c);
+        self.put_px(px, py, crate::theme::mix(behind, c, t));
+    }
+
     /// Mixes `c` into a logical pixel with coverage `a` (0–255).
     pub fn blend(&mut self, x: i32, y: i32, c: Rgb, a: u8) {
         let r = self.px_rect(Rect::new(x, y, 1, 1));

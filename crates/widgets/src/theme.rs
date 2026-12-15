@@ -291,14 +291,12 @@ fn rounded_frame(
     for py in y0..y1 {
         let edge = if (py as f32) + 0.5 >= outer.3 - bw { bottom } else { border };
         for px in x0..x1 {
-            let Some(bg) = bmp.get_px(px, py) else { continue };
             let a = rounded_coverage(outer, rad, px, py);
             if a == 0.0 {
                 continue;
             }
-            let c = mix(bg, edge, a);
-            let c = mix(c, fill, rounded_coverage(inner, rad - bw, px, py));
-            bmp.set_px(px, py, c);
+            bmp.mix_px(px, py, edge, a);
+            bmp.mix_px(px, py, fill, rounded_coverage(inner, rad - bw, px, py));
         }
     }
 }
@@ -461,10 +459,8 @@ fn fill_disc(bmp: &mut Bitmap, cx: f32, cy: f32, rad: f32, c: Rgb) {
                     }
                 }
             }
-            if inside > 0
-                && let Some(bg) = bmp.get_px(px, py)
-            {
-                bmp.set_px(px, py, mix(bg, c, inside as f32 / (N * N) as f32));
+            if inside > 0 {
+                bmp.mix_px(px, py, c, inside as f32 / (N * N) as f32);
             }
         }
     }
@@ -577,8 +573,15 @@ fn put_grey(bmp: &mut Bitmap, px: i32, py: i32, v: u8, a: f32, behind: Rgb) {
     let bg = if a < 1.0 { behind } else { bg };
     let base = color::BTN_FACE.r() as f32;
     let c = (base + (v as f32 - base) / a).clamp(0.0, 255.0);
-    let m = |b: u8| (b as f32 * (1.0 - a) + c * a + 0.5) as u8;
-    bmp.set_px(px, py, Rgb::new(m(bg.r()), m(bg.g()), m(bg.b())));
+    // `bg` is read back as drawn: only the grey is toned when drawing dark
+    let [cr, cg, cb] = if bmp.dark() {
+        let t = bmp.tone(Rgb::new(c as u8, c as u8, c as u8));
+        [t.r(), t.g(), t.b()].map(f32::from)
+    } else {
+        [c; 3]
+    };
+    let m = |b: u8, c: f32| (b as f32 * (1.0 - a) + c * a + 0.5) as u8;
+    bmp.put_px(px, py, Rgb::new(m(bg.r(), cr), m(bg.g(), cg), m(bg.b(), cb)));
 }
 
 /// The border of a Windows 11 edit (`EP_EDITBORDERNOSCROLL`) as measured: a one-pixel outline
@@ -695,14 +698,12 @@ fn soft_frame(bmp: &mut Bitmap, r: Rect, border: Rgb, bottom: Rgb, corner: f32, 
     bmp.fill_rect_px(Rect::new(x0 + 2, y1, w - 4, 1), bottom);
     for (cx, cy, dx, dy) in [(x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)] {
         let edge = if dy < 0 { bottom } else { border };
-        bmp.set_px(cx, cy, mix(behind, border, corner));
+        bmp.put_over(cx, cy, behind, border, corner);
         // next to the corner: the edge, slightly lighter (measured D4 for D2, 94 for 8D)
-        bmp.set_px(cx + dx, cy, mix(behind, edge, 0.93));
-        bmp.set_px(cx, cy + dy, mix(behind, border, 0.93));
+        bmp.put_over(cx + dx, cy, behind, edge, 0.93);
+        bmp.put_over(cx, cy + dy, behind, border, 0.93);
         // diagonally inside: a trace of the edge over the fill
-        if let Some(b) = bmp.get_px(cx + dx, cy + dy) {
-            bmp.set_px(cx + dx, cy + dy, mix(b, border, 0.18));
-        }
+        bmp.mix_px(cx + dx, cy + dy, border, 0.18);
     }
 }
 

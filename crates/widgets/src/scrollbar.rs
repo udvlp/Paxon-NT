@@ -346,10 +346,8 @@ fn capsule_part(bmp: &mut Bitmap, r: Rect, rad: f32, part: Rect, c: Rgb) {
     for py in part.y..part.bottom() {
         for px in part.x..part.right() {
             let a = theme::rounded_coverage(edges, rad, px, py);
-            if a > 0.0
-                && let Some(bg) = bmp.get_px(px, py)
-            {
-                bmp.set_px(px, py, theme::mix(bg, c, a));
+            if a > 0.0 {
+                bmp.mix_px(px, py, c, a);
             }
         }
     }
