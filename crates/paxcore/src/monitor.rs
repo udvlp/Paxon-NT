@@ -143,6 +143,13 @@ fn render(
         if is_i && frame.pid != PID_TEXT { format!(" ${:02X}", frame.pid) } else { String::new() };
     let w = if frame.dama { " DAMA" } else { "" };
     let mut text = if content { frame.text.clone() } else { Vec::new() };
+    // an APRS frame: one readable line in place of its text
+    if kind == Some(FrameType::Ui)
+        && frame.pid == PID_TEXT
+        && let Some(line) = crate::aprs::decode(&frame.dest, &text)
+    {
+        text = line;
+    }
     let mut b = String::new();
     if is_i && flags & m::INFORMATION_BINARY == 0 && looks_binary(frame.pid, &text) {
         b = format!(" BIN{}", text.len());
@@ -196,6 +203,28 @@ mod tests {
         f.info = b"x".to_vec();
         let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 $CF]");
+    }
+
+    /// An APRS UI frame shows one readable line in place of its text; other UI frames and the
+    /// same text in an I frame show as they came.
+    #[test]
+    fn aprs_frames_are_read() {
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::German);
+        let mut f = frame(FrameKind::UI);
+        f.dest = Callsign::parse("APDR15").unwrap();
+        f.info = b"=5006.12N/00840.50E-Paxon".to_vec();
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        assert_eq!(l.header, "[DG1FAZ-1 > APDR15 v DB0XY* UI^]");
+        assert_eq!(
+            String::from_utf8(l.text).unwrap(),
+            "Position 50°06.12'N 8°40.50'E (JO40IC), Haus \u{2013} Paxon"
+        );
+        f.info = b"Bake DB0ABC".to_vec();
+        assert_eq!(format(&f, false, 0, m::DEFAULT).unwrap().text, b"Bake DB0ABC");
+        let mut i = frame(FrameKind::I);
+        i.info = b"=5006.12N/00840.50E-Paxon".to_vec();
+        assert_eq!(format(&i, false, 0, m::DEFAULT).unwrap().text, i.info);
     }
 
     #[test]

@@ -1,0 +1,649 @@
+//! APRS in the monitor: the information field of an APRS UI frame as one readable line, shown
+//! in place of the raw text (APRS Protocol Reference 1.0.1 and its 1.1/1.2 addenda).
+//!
+//! Read are positions (plain, compressed, Mic-E, with time), objects and items, messages,
+//! acknowledgements and bulletins, status, weather and third-party frames. Anything else, and
+//! anything that does not parse, is left to the monitor as it came ([`decode`] gives `None`).
+//! Comments and message texts keep their bytes: the monitor shows them as received text.
+
+use i18n::aprs as t;
+
+/// Separates the description from a text of the station (comment, message, status).
+const SEP: &[u8] = " \u{2013} ".as_bytes();
+
+/// The readable line of an APRS frame to `dest` ("APRS", "APDR15-1", a Mic-E destination) with
+/// the information field `info`; `None` if it is nothing Paxon reads.
+pub fn decode(dest: &str, info: &[u8]) -> Option<Vec<u8>> {
+    let (&dti, rest) = info.split_first()?;
+    match dti {
+        b'!' | b'=' => position_line(None, rest),
+        b'/' | b'@' => {
+            let (time, rest) = timestamp(rest)?;
+            position_line(Some(time), rest)
+        }
+        b'`' | b'\'' => mic_e(dest, rest),
+        b':' => message(rest),
+        b';' => object(rest),
+        b')' => item(rest),
+        b'>' => {
+            let mut out = t::STATUS.text().as_bytes().to_vec();
+            let text = timestamp(rest).map_or(rest, |(_, r)| r);
+            if !text.is_empty() {
+                out.extend_from_slice(SEP);
+                out.extend_from_slice(text);
+            }
+            Some(out)
+        }
+        b'_' => positionless_weather(rest),
+        b'}' => third_party(rest),
+        _ => None,
+    }
+}
+
+/// A position report after its type (and time): the position, then the comment.
+fn position_line(time: Option<String>, data: &[u8]) -> Option<Vec<u8>> {
+    let (pos, comment) = position(data)?;
+    let mut head = t::POSITION.text().to_string();
+    if let Some(time) = time {
+        head.push_str(&format!(" ({time})"));
+    }
+    Some(describe(head, &pos, comment))
+}
+
+/// What a position report tells, with the rest of the field.
+#[derive(Debug, Clone, PartialEq)]
+struct Position {
+    lat: f64,
+    lon: f64,
+    table: u8,
+    symbol: u8,
+    /// Course in degrees (1..360) and speed in km/h.
+    course_speed: Option<(u32, u32)>,
+    /// Altitude in metres.
+    altitude: Option<i32>,
+}
+
+/// A position, plain or compressed, at the start of `d`.
+fn position(d: &[u8]) -> Option<(Position, &[u8])> {
+    if d.first()?.is_ascii_digit() { plain_position(d) } else { compressed_position(d) }
+}
+
+/// "4903.50N/07201.75W-": latitude, symbol table, longitude, symbol; then course/speed.
+fn plain_position(d: &[u8]) -> Option<(Position, &[u8])> {
+    if d.len() < 19 {
+        return None;
+    }
+    let lat = coordinate(&d[0..7], 2)?;
+    let lat = match d[7] {
+        b'N' => lat,
+        b'S' => -lat,
+        _ => return None,
+    };
+    let table = d[8];
+    let lon = coordinate(&d[9..17], 3)?;
+    let lon = match d[17] {
+        b'E' => lon,
+        b'W' => -lon,
+        _ => return None,
+    };
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) || !symbol_table(table) {
+        return None;
+    }
+    let mut pos = Position { lat, lon, table, symbol: d[18], course_speed: None, altitude: None };
+    let mut rest = &d[19..];
+    // course/speed "088/036" (knots); 000 or ... is no course (a weather station has its wind
+    // there)
+    if pos.symbol != b'_' && rest.len() >= 7 && rest[3] == b'/' {
+        if let (Some(c), Some(s)) = (number(&rest[0..3]), number(&rest[4..7])) {
+            if (1..=360).contains(&c) || s > 0 {
+                pos.course_speed = Some((c as u32, knots_to_kmh(s as f64)));
+            }
+            rest = &rest[7..];
+        } else if rest[0..7].iter().all(|&b| b == b'.' || b == b' ' || b == b'/') {
+            rest = &rest[7..];
+        }
+    }
+    Some((pos, rest))
+}
+
+/// "DDMM.mm" or "DDDMM.mm" (`deg` digits of degrees) in degrees; spaces (position ambiguity)
+/// count as 0.
+fn coordinate(s: &[u8], deg: usize) -> Option<f64> {
+    if s.len() != deg + 5 || s[deg + 2] != b'.' {
+        return None;
+    }
+    let digit = |b: u8| match b {
+        b'0'..=b'9' => Some((b - b'0') as f64),
+        b' ' => Some(0.0),
+        _ => None,
+    };
+    let mut d = 0.0;
+    for &b in &s[..deg] {
+        d = d * 10.0 + digit(b)?;
+    }
+    let m = digit(s[deg])? * 10.0
+        + digit(s[deg + 1])?
+        + digit(s[deg + 3])? / 10.0
+        + digit(s[deg + 4])? / 100.0;
+    if m >= 60.0 {
+        return None;
+    }
+    Some(d + m / 60.0)
+}
+
+/// "/5L!!<*e7>7P[": symbol table, base-91 latitude and longitude, symbol, course/speed or
+/// altitude, type.
+fn compressed_position(d: &[u8]) -> Option<(Position, &[u8])> {
+    if d.len() < 13 || !symbol_table(d[0]) {
+        return None;
+    }
+    let y = base91(&d[1..5])?;
+    let x = base91(&d[5..9])?;
+    let lat = 90.0 - y as f64 / 380926.0;
+    let lon = -180.0 + x as f64 / 190463.0;
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return None;
+    }
+    let (c, s, ty) = (d[10], d[11], d[12]);
+    let mut pos =
+        Position { lat, lon, table: d[0], symbol: d[9], course_speed: None, altitude: None };
+    if c != b' ' && (33..=123).contains(&c) && (33..=123).contains(&s) && (33..=123).contains(&ty) {
+        let (c, s) = ((c - 33) as i32, (s - 33) as i32);
+        if (ty - 33) & 0x18 == 0x10 {
+            // altitude in feet, 1.002^cs
+            let feet = 1.002f64.powi(c * 91 + s);
+            pos.altitude = Some(feet_to_m(feet));
+        } else if c <= 89 {
+            let knots = 1.08f64.powi(s) - 1.0;
+            let course = if c == 0 { 360 } else { (c * 4) as u32 };
+            pos.course_speed = Some((course, knots_to_kmh(knots)));
+        }
+    }
+    Some((pos, &d[13..]))
+}
+
+/// A base-91 number ('!' = 0).
+fn base91(s: &[u8]) -> Option<u32> {
+    s.iter().try_fold(0u32, |n, &b| (33..=123).contains(&b).then(|| n * 91 + (b - 33) as u32))
+}
+
+/// The primary or alternate table, or an overlay (digit or capital letter) on the alternate.
+fn symbol_table(b: u8) -> bool {
+    matches!(b, b'/' | b'\\' | b'0'..=b'9' | b'A'..=b'Z')
+}
+
+/// A time "DDHHMMz", "DDHHMM/" or "HHMMSSh" at the start of `d`, shown as "14:05 UTC".
+fn timestamp(d: &[u8]) -> Option<(String, &[u8])> {
+    if d.len() < 7 || !d[..6].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let s = std::str::from_utf8(&d[..6]).ok()?;
+    let time = match d[6] {
+        b'z' => format!("{}:{} UTC", &s[2..4], &s[4..6]),
+        b'/' => format!("{}:{}", &s[2..4], &s[4..6]),
+        b'h' => format!("{}:{}:{} UTC", &s[0..2], &s[2..4], &s[4..6]),
+        _ => return None,
+    };
+    Some((time, &d[7..]))
+}
+
+/// Mic-E: the latitude in the destination's six characters, the longitude, speed and course in
+/// the information field.
+fn mic_e(dest: &str, d: &[u8]) -> Option<Vec<u8>> {
+    let call = dest.split('-').next().unwrap_or(dest).as_bytes();
+    if call.len() != 6 || d.len() < 8 {
+        return None;
+    }
+    let mut digits = [0u8; 6];
+    for (i, &b) in call.iter().enumerate() {
+        digits[i] = match b {
+            b'0'..=b'9' => b - b'0',
+            b'A'..=b'J' => b - b'A',
+            b'P'..=b'Y' => b - b'P',
+            b'K' | b'L' | b'Z' => 0,
+            _ => return None,
+        };
+    }
+    let upper = |i: usize| (b'P'..=b'Z').contains(&call[i]);
+    let mut lat = digits[0] as f64 * 10.0
+        + digits[1] as f64
+        + (digits[2] as f64 * 10.0
+            + digits[3] as f64
+            + digits[4] as f64 / 10.0
+            + digits[5] as f64 / 100.0)
+            / 60.0;
+    if !upper(3) {
+        lat = -lat;
+    }
+    let b = |i: usize| d[i].checked_sub(28).map(i32::from);
+    let mut deg = b(0)?;
+    if upper(4) {
+        deg += 100;
+    }
+    if (180..=189).contains(&deg) {
+        deg -= 80;
+    } else if (190..=199).contains(&deg) {
+        deg -= 190;
+    }
+    let mut min = b(1)?;
+    if min >= 60 {
+        min -= 60;
+    }
+    let hmin = b(2)?;
+    if deg > 179 || min > 59 || hmin > 99 {
+        return None;
+    }
+    let mut lon = deg as f64 + (min as f64 + hmin as f64 / 100.0) / 60.0;
+    if upper(5) {
+        lon = -lon;
+    }
+    let (sp, dc, se) = (b(3)?, b(4)?, b(5)?);
+    let mut speed = sp * 10 + dc / 10;
+    if speed >= 800 {
+        speed -= 800;
+    }
+    let mut course = (dc % 10) * 100 + se;
+    if course >= 400 {
+        course -= 400;
+    }
+    let (symbol, table) = (d[6], d[7]);
+    if !symbol_table(table) || !(-90.0..=90.0).contains(&lat) {
+        return None;
+    }
+    let mut comment = &d[8..];
+    // the radio's type byte
+    if let Some((&first, rest)) = comment.split_first()
+        && matches!(first, b'>' | b']' | b'`' | b'\'')
+    {
+        comment = rest;
+    }
+    let mut altitude = None;
+    if comment.len() >= 4
+        && comment[3] == b'}'
+        && let Some(n) = base91(&comment[..3])
+    {
+        altitude = Some(n as i32 - 10000);
+        comment = &comment[4..];
+    }
+    let pos = Position {
+        lat,
+        lon,
+        table,
+        symbol,
+        course_speed: (speed > 0 || (1..=360).contains(&course))
+            .then(|| (course as u32, knots_to_kmh(speed as f64))),
+        altitude,
+    };
+    Some(describe(t::POSITION.text().to_string(), &pos, comment))
+}
+
+/// ":ADDRESSEE:text{12": a message, its acknowledgement or rejection, a bulletin.
+fn message(d: &[u8]) -> Option<Vec<u8>> {
+    if d.len() < 10 || d[9] != b':' {
+        return None;
+    }
+    let to = String::from_utf8_lossy(&d[..9]).trim_end().to_string();
+    if to.is_empty() {
+        return None;
+    }
+    let body = &d[10..];
+    let id = |s: &[u8]| String::from_utf8_lossy(s).trim().to_string();
+    if let Some(n) = body.strip_prefix(b"ack") {
+        return Some(i18n::tr!(t::ACK, &to, id(n)).into_bytes());
+    }
+    if let Some(n) = body.strip_prefix(b"rej") {
+        return Some(i18n::tr!(t::REJECT, &to, id(n)).into_bytes());
+    }
+    let (text, number) = match body.iter().rposition(|&b| b == b'{') {
+        Some(i) => (&body[..i], Some(id(&body[i + 1..]))),
+        None => (body, None),
+    };
+    let mut head = match to.strip_prefix("BLN") {
+        Some(n) => i18n::tr!(t::BULLETIN, n),
+        None => i18n::tr!(t::MESSAGE, &to),
+    };
+    if let Some(n) = number.filter(|n| !n.is_empty()) {
+        head.push_str(&format!(" ({})", i18n::tr!(t::MESSAGE_NUMBER, n)));
+    }
+    let mut out = head.into_bytes();
+    out.extend_from_slice(SEP);
+    out.extend_from_slice(text);
+    Some(out)
+}
+
+/// ";NAME_____*DDHHMMzPOSITION": an object, alive (`*`) or killed (`_`).
+fn object(d: &[u8]) -> Option<Vec<u8>> {
+    if d.len() < 17 {
+        return None;
+    }
+    let name = String::from_utf8_lossy(&d[..9]).trim_end().to_string();
+    let killed = match d[9] {
+        b'*' => false,
+        b'_' => true,
+        _ => return None,
+    };
+    let (_, rest) = timestamp(&d[10..])?;
+    named(&name, killed, rest)
+}
+
+/// ")NAME!POSITION": an item (3 to 9 characters), alive (`!`) or killed (`_`).
+fn item(d: &[u8]) -> Option<Vec<u8>> {
+    let end = d.iter().take(10).position(|&b| b == b'!' || b == b'_')?;
+    if !(3..=9).contains(&end) {
+        return None;
+    }
+    let name = String::from_utf8_lossy(&d[..end]).to_string();
+    named(&name, d[end] == b'_', &d[end + 1..])
+}
+
+/// An object or item with its position.
+fn named(name: &str, killed: bool, d: &[u8]) -> Option<Vec<u8>> {
+    let (pos, comment) = position(d)?;
+    let head = if killed { i18n::tr!(t::OBJECT_KILLED, name) } else { i18n::tr!(t::OBJECT, name) };
+    Some(describe(head, &pos, comment))
+}
+
+/// "_10090556c220s004g005t077...": weather without a position (time MMDDHHMM first).
+fn positionless_weather(d: &[u8]) -> Option<Vec<u8>> {
+    if d.len() < 8 || !d[..8].iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let w = weather(&d[8..], None);
+    if w.parts.is_empty() {
+        return None;
+    }
+    let mut out = format!("{}, {}", t::WEATHER.text(), w.parts.join(", ")).into_bytes();
+    if !w.rest.is_empty() {
+        out.extend_from_slice(SEP);
+        out.extend_from_slice(w.rest);
+    }
+    Some(out)
+}
+
+/// "}DB0ABC>APRS,TCPIP*:!4903.50N/...": a frame from another network, read in turn.
+fn third_party(d: &[u8]) -> Option<Vec<u8>> {
+    let colon = d.iter().position(|&b| b == b':')?;
+    let header = std::str::from_utf8(&d[..colon]).ok()?;
+    let (src, path) = header.split_once('>')?;
+    let dest = path.split(',').next().unwrap_or(path);
+    let inner = &d[colon + 1..];
+    let mut out = i18n::tr!(t::THIRD_PARTY, src).into_bytes();
+    out.extend_from_slice(SEP);
+    match decode(dest, inner) {
+        Some(line) => out.extend_from_slice(&line),
+        None => out.extend_from_slice(inner),
+    }
+    Some(out)
+}
+
+/// Weather values in the text after a position or a positionless report, and the rest.
+struct Weather<'a> {
+    parts: Vec<String>,
+    rest: &'a [u8],
+}
+
+/// Reads "ddd/sss" (wind direction/speed, if `wind` is not given otherwise) and the fields g, t,
+/// r, p, P, h, b (and c, s of the positionless report) of the APRS weather report.
+fn weather<'a>(d: &'a [u8], mut wind: Option<(Option<i64>, Option<i64>)>) -> Weather<'a> {
+    let mut parts = Vec::new();
+    let mut d = d;
+    let field = |s: &[u8]| -> Option<i64> {
+        let s = std::str::from_utf8(s).ok()?;
+        s.trim().parse().ok()
+    };
+    let (mut gust, mut temp, mut rain, mut hum, mut press) = (None, None, None, None, None);
+    let (mut dir, mut speed) = wind.take().unwrap_or((None, None));
+    while let Some(&c) = d.first() {
+        let len = match c {
+            b'c' | b's' | b'g' | b't' | b'r' | b'p' | b'P' | b'L' | b'l' | b'#' => 3,
+            b'h' => 2,
+            b'b' => 5,
+            _ => break,
+        };
+        if d.len() < len + 1 {
+            break;
+        }
+        let v = field(&d[1..=len]);
+        if v.is_none() && !d[1..=len].iter().all(|&b| b == b'.' || b == b' ') {
+            break;
+        }
+        match c {
+            b'c' => dir = v,
+            b's' => speed = v,
+            b'g' => gust = v,
+            b't' => temp = v,
+            b'r' => rain = v,
+            b'h' => hum = v,
+            b'b' => press = v,
+            _ => {}
+        }
+        d = &d[len + 1..];
+    }
+    if let Some(s) = speed {
+        let kmh = knots_to_kmh(s as f64 / 1.150779);
+        parts.push(match dir {
+            Some(dir) => i18n::tr!(t::WIND, dir, kmh),
+            None => i18n::tr!(t::WIND_SPEED, kmh),
+        });
+    }
+    if let Some(g) = gust {
+        parts.push(i18n::tr!(t::GUST, knots_to_kmh(g as f64 / 1.150779)));
+    }
+    if let Some(f) = temp {
+        parts.push(i18n::tr!(t::TEMPERATURE, ((f as f64 - 32.0) * 5.0 / 9.0).round() as i64));
+    }
+    if let Some(r) = rain {
+        parts.push(i18n::tr!(t::RAIN, r as f64 * 0.254));
+    }
+    if let Some(h) = hum {
+        parts.push(i18n::tr!(t::HUMIDITY, format!("{} %", if h == 0 { 100 } else { h })));
+    }
+    if let Some(b) = press {
+        parts.push(i18n::tr!(t::PRESSURE, b as f64 / 10.0));
+    }
+    Weather { parts, rest: d }
+}
+
+/// "Position 50°06.12'N 8°40.50'E (JO40HC), car, course 90°, 45 km/h, altitude 120 m – comment".
+fn describe(head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
+    let mut parts = vec![format!(
+        "{head} {} {} ({})",
+        degrees(pos.lat, 'N', 'S'),
+        degrees(pos.lon, 'E', 'W'),
+        locator(pos.lat, pos.lon)
+    )];
+    parts.push(symbol_name(pos.table, pos.symbol));
+    let mut comment = comment;
+    if pos.symbol == b'_' {
+        // a weather station: wind "ddd/sss" (mph) then the fields
+        let mut wind = None;
+        if comment.len() >= 7 && comment[3] == b'/' {
+            let n = |s: &[u8]| std::str::from_utf8(s).ok()?.trim().parse::<i64>().ok();
+            wind = Some((n(&comment[0..3]), n(&comment[4..7])));
+            comment = &comment[7..];
+        }
+        let w = weather(comment, wind);
+        parts.extend(w.parts);
+        comment = w.rest;
+    } else if let Some((course, speed)) = pos.course_speed {
+        parts.push(i18n::tr!(t::COURSE, course));
+        parts.push(i18n::tr!(t::SPEED, speed));
+    }
+    // "/A=001234" anywhere in the comment: the altitude in feet
+    let mut altitude = pos.altitude;
+    let mut rest: Vec<u8> = comment.to_vec();
+    if let Some(i) = rest.windows(3).position(|w| w == b"/A=")
+        && rest.len() >= i + 9
+        && let Some(feet) =
+            std::str::from_utf8(&rest[i + 3..i + 9]).ok().and_then(|s| s.parse::<i64>().ok())
+    {
+        altitude.get_or_insert(feet_to_m(feet as f64));
+        rest.drain(i..i + 9);
+    }
+    if let Some(m) = altitude {
+        parts.push(i18n::tr!(t::ALTITUDE, m));
+    }
+    let mut out = parts.join(", ").into_bytes();
+    let rest = rest.trim_ascii();
+    if !rest.is_empty() {
+        out.extend_from_slice(SEP);
+        out.extend_from_slice(rest);
+    }
+    out
+}
+
+/// 50.102 → "50°06.12'N".
+fn degrees(v: f64, plus: char, minus: char) -> String {
+    let hundredths = (v.abs() * 6000.0).round() as i64;
+    let (d, m) = (hundredths / 6000, hundredths % 6000);
+    let side = if v < 0.0 { minus } else { plus };
+    format!("{d}°{:02}.{:02}'{side}", m / 100, m % 100)
+}
+
+/// The Maidenhead locator (six characters) of a position.
+pub fn locator(lat: f64, lon: f64) -> String {
+    let lon = (lon + 180.0).clamp(0.0, 359.9999);
+    let lat = (lat + 90.0).clamp(0.0, 179.9999);
+    let field = |v: f64, size: f64| (v / size) as u8;
+    let (a, b) = (field(lon, 20.0), field(lat, 10.0));
+    let (c, d) = (field(lon % 20.0, 2.0), field(lat % 10.0, 1.0));
+    let (e, f) = (field(lon % 2.0, 2.0 / 24.0), field(lat % 1.0, 1.0 / 24.0));
+    [b'A' + a, b'A' + b, b'0' + c, b'0' + d, b'A' + e, b'A' + f]
+        .iter()
+        .map(|&b| b as char)
+        .collect()
+}
+
+/// The name of a common symbol, else "symbol /x".
+fn symbol_name(table: u8, symbol: u8) -> String {
+    let named = match (table == b'/', symbol) {
+        (_, b'>') => Some(t::SYMBOL_CAR),
+        (_, b'-') => Some(t::SYMBOL_HOUSE),
+        (_, b'#') => Some(t::SYMBOL_DIGI),
+        (_, b'&') => Some(t::SYMBOL_GATEWAY),
+        (_, b'_') => Some(t::SYMBOL_WEATHER),
+        (true, b'[') => Some(t::SYMBOL_PERSON),
+        (true, b'b') => Some(t::SYMBOL_BICYCLE),
+        (true, b'<') => Some(t::SYMBOL_MOTORCYCLE),
+        (true, b'k' | b'u') => Some(t::SYMBOL_TRUCK),
+        (true, b'v') => Some(t::SYMBOL_VAN),
+        (true, b'R') => Some(t::SYMBOL_CAMPER),
+        (true, b'U') => Some(t::SYMBOL_BUS),
+        (true, b's') => Some(t::SYMBOL_SHIP),
+        (true, b'\'') => Some(t::SYMBOL_AIRCRAFT),
+        (true, b'X') => Some(t::SYMBOL_HELICOPTER),
+        (true, b'O') => Some(t::SYMBOL_BALLOON),
+        (true, b'r') => Some(t::SYMBOL_REPEATER),
+        _ => None,
+    };
+    match named {
+        Some(id) => id.text().to_string(),
+        None => i18n::tr!(t::SYMBOL, format!("{}{}", table as char, symbol as char)),
+    }
+}
+
+fn knots_to_kmh(knots: f64) -> u32 {
+    (knots * 1.852).round().max(0.0) as u32
+}
+
+fn feet_to_m(feet: f64) -> i32 {
+    (feet * 0.3048).round() as i32
+}
+
+/// A number of ASCII digits.
+fn number(s: &[u8]) -> Option<i64> {
+    std::str::from_utf8(s).ok().filter(|s| s.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(dest: &str, info: &str) -> Option<String> {
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::German);
+        decode(dest, info.as_bytes()).map(|b| String::from_utf8(b).unwrap())
+    }
+
+    #[test]
+    fn plain_position_with_course_speed_altitude_and_comment() {
+        assert_eq!(
+            line("APDR15", "!5006.12N/00840.50E>088/036/A=000394Paxon").as_deref(),
+            Some(
+                "Position 50°06.12'N 8°40.50'E (JO40IC), Auto, Kurs 88°, 67 km/h, Höhe 120 m \
+                 \u{2013} Paxon"
+            )
+        );
+        // with a time, south and west, an unnamed symbol
+        assert_eq!(
+            line("APRS", "@092345z4903.50S\\07201.75Wx").as_deref(),
+            Some("Position (23:45 UTC) 49°03.50'S 72°01.75'W (FE30XW), Symbol \\x")
+        );
+    }
+
+    #[test]
+    fn compressed_position() {
+        // the example of the specification: 49°30'N 72°45'W, course 88°, 36.2 knots
+        let l = line("APRS", "=/5L!!<*e7>7P[").unwrap();
+        assert!(l.starts_with("Position 49°30.00'N 72°45.00'W (FN"), "{l}");
+        assert!(l.contains("Kurs 88°, 67 km/h"), "{l}");
+    }
+
+    #[test]
+    fn mic_e() {
+        // S32UVT: 33°25.64'N, longitude offset 100, west; "(_f": 112°07.74'
+        let l = line("S32UVT", "`(_fn\"Oj/]Kenwood").unwrap();
+        assert!(l.starts_with("Position 33°25.64'N 112°07.74'W (DM33"), "{l}");
+        assert!(l.contains("Kurs 251°, 37 km/h"), "{l}");
+        assert!(l.ends_with("\u{2013} Kenwood"), "{l}");
+        assert_eq!(line("APRS", "`(_fn\"Oj/"), None);
+    }
+
+    #[test]
+    fn messages_acks_and_bulletins() {
+        assert_eq!(
+            line("APRS", ":DG1FAZ   :Hallo Ulf{12").as_deref(),
+            Some("Nachricht an DG1FAZ (Nr. 12) \u{2013} Hallo Ulf")
+        );
+        assert_eq!(
+            line("APRS", ":DG1FAZ-3 :ack12").as_deref(),
+            Some("Bestätigung an DG1FAZ-3 für Nr. 12")
+        );
+        assert_eq!(
+            line("APRS", ":BLN1     :Treffen am Samstag").as_deref(),
+            Some("Rundspruch 1 \u{2013} Treffen am Samstag")
+        );
+        assert_eq!(line("APRS", ":kurz:x"), None);
+    }
+
+    #[test]
+    fn objects_items_status_weather_third_party() {
+        let o = line("APRS", ";LEADER   *092345z4903.50N/07201.75W>Rally").unwrap();
+        assert!(o.starts_with("Objekt LEADER 49°03.50'N"), "{o}");
+        let k = line("APRS", ";LEADER   _092345z4903.50N/07201.75W>").unwrap();
+        assert!(k.starts_with("Objekt LEADER gelöscht"), "{k}");
+        let i = line("APRS", ")AID#2!4903.50N/07201.75WA").unwrap();
+        assert!(i.starts_with("Objekt AID#2 "), "{i}");
+        assert_eq!(line("APRS", ">Net Control").as_deref(), Some("Status \u{2013} Net Control"));
+        let w = line("APRS", "!4903.50N/07201.75W_220/004g005t077r001h50b10132").unwrap();
+        assert!(w.contains("Wetterstation, Wind 220° 6 km/h, Böen 8 km/h, 25 °C"), "{w}");
+        assert!(w.contains("Luftfeuchte 50 %, Luftdruck 1013,2 hPa"), "{w}");
+        let p = line("APRS", "_10090556c220s004g005t077").unwrap();
+        assert!(p.starts_with("Wetter, Wind 220° 6 km/h"), "{p}");
+        let t = line("APRS", "}DB0ABC>APRS,TCPIP*:>Gateway").unwrap();
+        assert_eq!(t, "weitergeleitet von DB0ABC \u{2013} Status \u{2013} Gateway");
+    }
+
+    #[test]
+    fn what_is_not_aprs_stays_as_it_came() {
+        for info in ["Hallo", "!Hallo", "=", "@0923", "!4903.50X/07201.75W-", "`", ";kurz", ""] {
+            assert_eq!(line("APRS", info), None, "{info:?}");
+        }
+    }
+
+    #[test]
+    fn locators() {
+        assert_eq!(locator(50.102, 8.675), "JO40IC");
+        assert_eq!(locator(-34.9, 138.6), "PF95HC");
+    }
+}

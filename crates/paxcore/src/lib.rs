@@ -11,6 +11,7 @@
 //! passwords and the station database plug in through [`Extensions`].
 
 mod api;
+pub mod aprs;
 pub mod boxlist;
 mod channel;
 mod clock;
