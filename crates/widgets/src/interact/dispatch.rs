@@ -318,6 +318,9 @@ fn control_mouse(
             if let Some(line) = b.take_gutter_click() {
                 return Some(vec![Event::GutterClick(c.name.clone(), line)]);
             }
+            if let Some(url) = b.take_link_click() {
+                return Some(vec![Event::OpenLink(c.name.clone(), url)]);
+            }
             if let Some(text) = b.take_drag_out() {
                 return Some(vec![Event::DragText(c.name.clone(), text)]);
             }

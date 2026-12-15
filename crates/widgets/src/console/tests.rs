@@ -604,6 +604,90 @@ fn the_gutter_hint_names_the_line_under_the_mouse() {
     assert_eq!(empty.gutter_hint_at(&v, 3, 3), None);
 }
 
+/// The web addresses `links` finds in `text`, as (text of the columns, address).
+fn found_links(text: &str) -> Vec<(String, String)> {
+    let line: Vec<(char, u8)> = text.chars().map(|c| (c, 15)).collect();
+    links(&line)
+        .into_iter()
+        .map(|l| (text.chars().skip(l.start).take(l.end - l.start).collect(), l.url))
+        .collect()
+}
+
+#[test]
+fn web_addresses_are_found_in_a_line() {
+    let one = |s: &str, url: &str| vec![(s.to_string(), url.to_string())];
+    assert_eq!(
+        found_links("see https://paxon.app/help.html"),
+        one("https://paxon.app/help.html", "https://paxon.app/help.html")
+    );
+    // punctuation ending a sentence and brackets around it are not part of it
+    assert_eq!(
+        found_links("(http://db0xyz.de/a.html)."),
+        one("http://db0xyz.de/a.html", "http://db0xyz.de/a.html")
+    );
+    assert_eq!(
+        found_links("https://de.wikipedia.org/wiki/AX.25_(Protokoll), ok"),
+        one(
+            "https://de.wikipedia.org/wiki/AX.25_(Protokoll)",
+            "https://de.wikipedia.org/wiki/AX.25_(Protokoll)"
+        )
+    );
+    assert_eq!(
+        found_links("<https://a.de/?q=1&x=2>"),
+        one("https://a.de/?q=1&x=2", "https://a.de/?q=1&x=2")
+    );
+    // www. opens with http://, the scheme in any case
+    assert_eq!(found_links("www.darc.de!"), one("www.darc.de", "http://www.darc.de"));
+    assert_eq!(found_links("HTTPS://Paxon.app"), one("HTTPS://Paxon.app", "https://Paxon.app"));
+    // two in a line
+    assert_eq!(found_links("www.a.de www.b.de").len(), 2);
+    // within a word, or a scheme without an address: none
+    assert!(found_links("xwww.a.de nohttp://a.de").is_empty());
+    assert!(found_links("http:// www. https://.").is_empty());
+    assert!(found_links("ftp://a.de mailto:a@b.de").is_empty());
+}
+
+#[test]
+fn a_click_on_a_web_address_opens_it() {
+    let v = view();
+    let mut buf = Buffer::new(80, 100);
+    buf.write("Info: https://paxon.app/help.html.\r\n");
+    let origin = buf.origin(&v) as i32;
+    let row = 99 - 1 - origin;
+    let (y, at) = (row * 14 + 5, |col: i32| GUTTER + col * 8 + 3);
+    assert_eq!(buf.link_at(&v, at(6), y).as_deref(), Some("https://paxon.app/help.html"));
+    assert_eq!(buf.link_at(&v, at(32), y).as_deref(), Some("https://paxon.app/help.html"));
+    // the full stop after it, the text before it and the gutter: none
+    assert_eq!(buf.link_at(&v, at(33), y), None);
+    assert_eq!(buf.link_at(&v, at(5), y), None);
+    assert_eq!(buf.link_at(&v, 3, y), None);
+
+    buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
+    buf.mouse_up(&v, at(10), y, MouseButton::Left);
+    assert_eq!(buf.take_link_click().as_deref(), Some("https://paxon.app/help.html"));
+    assert_eq!(buf.take_link_click(), None);
+    // dragged over it: selected, not opened
+    buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
+    buf.mouse_move(&v, at(20), y);
+    buf.mouse_up(&v, at(20), y, MouseButton::Left);
+    assert_eq!(buf.take_link_click(), None);
+    assert_eq!(buf.selected_text(), "s://paxon.");
+    // pressed on it, released off it: not opened
+    buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
+    buf.mouse_up(&v, at(10), y + 14, MouseButton::Left);
+    assert_eq!(buf.take_link_click(), None);
+    // a double click selects the word, the right button only moves the caret
+    buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
+    buf.mouse_up(&v, at(10), y, MouseButton::Left);
+    buf.take_link_click();
+    buf.mouse_down(&v, at(10), y, MouseButton::Left, 2);
+    buf.mouse_up(&v, at(10), y, MouseButton::Left);
+    assert_eq!(buf.take_link_click(), None);
+    buf.mouse_down(&v, at(10), y, MouseButton::Right, 1);
+    buf.mouse_up(&v, at(10), y, MouseButton::Right);
+    assert_eq!(buf.take_link_click(), None);
+}
+
 #[test]
 fn a_click_in_the_gutter_reports_its_line() {
     let v = view();

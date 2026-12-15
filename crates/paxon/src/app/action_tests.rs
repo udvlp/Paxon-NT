@@ -338,6 +338,11 @@ fn help_repair_language_and_toolbar_text() {
         r.calls.borrow().urls,
         vec![format!("https://www.paxon.app/help.html?ver={}", paxon::version::PRODUCT)]
     );
+    // a web address clicked in a console opens in the browser
+    let main = r.form(main_win::FORM);
+    let link = Event::OpenLink(console_name(1), "http://www.darc.de".into());
+    assert_eq!(r.event(main, AppEvent::Control(link)), Flow::Continue);
+    assert_eq!(r.calls.borrow().urls.last().map(String::as_str), Some("http://www.darc.de"));
 
     r.menu(main_win::REPAIR_DATABASE_ITEM);
     let msg = r.form(msg_box::FORM);

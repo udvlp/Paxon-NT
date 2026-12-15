@@ -459,6 +459,13 @@ impl App {
         form: &str,
         event: &Event,
     ) -> Option<Flow> {
+        // a web address clicked in a console opens in the browser
+        if let Event::OpenLink(_, url) = event {
+            if let Err(e) = self.ui.host.open_url(url) {
+                paxon::log::error(format_args!("{url}: {e}"));
+            }
+            return Some(Flow::Continue);
+        }
         if form != main_win::FORM {
             return self.dialog_event(forms, cx, form, event);
         }

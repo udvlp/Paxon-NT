@@ -64,6 +64,9 @@ pub enum Event {
     /// In the named console the left button was released over its gutter, in
     /// this line of the buffer.
     GutterClick(String, i32),
+    /// In the named console a web address was clicked (left button pressed and released on it,
+    /// nothing selected); the program opens it in the browser.
+    OpenLink(String, String),
     /// The named console drags this text (its selection) out: the window host starts the drag
     /// (OLE on Windows) and does not pass the event on.
     DragText(String, String),

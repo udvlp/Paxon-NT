@@ -588,6 +588,34 @@ fn combo_box_drop_down() {
     assert_eq!(selected(&form), Some(0));
 }
 
+/// Over a web address in a console the mouse shows the hand, and a click on it reports the
+/// address to open.
+#[test]
+fn console_links_show_the_hand_and_report_a_click() {
+    let fonts = fonts();
+    let forms = paxon::form_set::Forms::new(i18n::Language::German);
+    let mut form = forms.form(main_win::FORM, None, &fonts).unwrap();
+    form.layout(&fonts);
+    let name = main_win::console(1);
+    let buf = form.find_mut(&name).unwrap().console.as_mut().unwrap();
+    buf.write("Info: https://www.paxon.app\r\n");
+    let mut ia = Interaction::new(&mut form, &fonts);
+    let p = find_path(&form, &name).unwrap();
+    let (ox, oy) = origin(&form, &p);
+    let h = form.find(&name).unwrap().rect.h;
+    // the link's line: the hand over the address, not over "Info"
+    let x = ox + widgets::console::GUTTER + 10 * 8;
+    let y = (oy..oy + h)
+        .find(|&y| ia.cursor_at(&form, &fonts, x, y) == Some(Cursor::Hand))
+        .expect("the hand over the address");
+    assert_eq!(ia.cursor_at(&form, &fonts, ox + widgets::console::GUTTER + 8, y), None);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    assert_eq!(
+        ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE),
+        vec![Event::OpenLink(name, "https://www.paxon.app".into())]
+    );
+}
+
 /// The bars of the main window report their mouse (down, moves while captured, up) and show
 /// the north-south pointer.
 #[test]

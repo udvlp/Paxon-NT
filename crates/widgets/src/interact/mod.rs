@@ -310,7 +310,8 @@ impl Interaction {
     /// mouse; `None` for the default. While a menu or a combo box's list is open the arrow,
     /// also over the controls beneath (Windows' menu loop and the list's capture). The bars of a
     /// dock are controls of their own in Delphi, with the default pointer: the dock's pointer
-    /// shows only beside them (the channel bar's dock, which moves the splitter).
+    /// shows only beside them (the channel bar's dock, which moves the splitter). Over a web
+    /// address in a console the hand.
     pub fn cursor_at(&self, root: &Control, fonts: &Fonts, x: i32, y: i32) -> Option<Cursor> {
         if self.menus.is_active() || dropped_combo(root).is_some() {
             return Some(Cursor::Arrow);
@@ -326,6 +327,14 @@ impl Interaction {
             let bars = crate::menu::dock_bars(c, &face, &fonts.assets());
             if bars.iter().any(|b| b.rect().contains(x - ox, y - oy)) {
                 return Some(Cursor::Arrow);
+            }
+        }
+        if let (Kind::Console(_), Some(buf)) = (&c.kind, &c.console) {
+            let (ox, oy) = origin(root, &path);
+            let view =
+                crate::console::View::new(Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(fonts));
+            if buf.link_at(&view, x - ox, y - oy).is_some() {
+                return Some(Cursor::Hand);
             }
         }
         c.cursor

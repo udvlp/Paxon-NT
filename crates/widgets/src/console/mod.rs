@@ -153,6 +153,10 @@ pub struct Buffer {
     last_abs_no: u32,
     /// The line of a click in the gutter not yet reported.
     gutter_click: Option<i32>,
+    /// The web address the left button went down on (a single click).
+    link_press: Option<String>,
+    /// The web address clicked, not yet reported (`take_link_click`).
+    link_click: Option<String>,
     /// The hint over the gutter: the text for a line written at `time` (see
     /// `LineHeader::time`); `None`: no hint.
     pub gutter_hint: Option<fn(i64) -> String>,
@@ -263,6 +267,8 @@ impl Buffer {
             heads: vec![LineHeader::default(); rows.max(1)].into(),
             last_abs_no: 0,
             gutter_click: None,
+            link_press: None,
+            link_click: None,
             gutter_hint: None,
             text_hint: None,
             stamp: next_stamp(),
@@ -508,6 +514,19 @@ impl Buffer {
         }
         let s: String = line[x1..x2].iter().collect();
         hint(&s).filter(|t| !t.is_empty()).map(|t| (yt, x1, x2, t))
+    }
+
+    /// The web address under (`x`, `y`) (coordinates of `view.r`), as it is opened (see
+    /// [`links`]); `None` off one.
+    pub fn link_at(&self, view: &View, x: i32, y: i32) -> Option<String> {
+        let (x, y) = (x - view.r.x, y - view.r.y);
+        if x <= GUTTER || y < 0 || x >= view.text_width(self) {
+            return None;
+        }
+        let col = usize::try_from((x - GUTTER) / view.cw).ok()?;
+        let yt = (y + self.origin(view) as i32 * view.ch) / view.ch;
+        let line = self.lines.get(usize::try_from(yt).ok()?)?;
+        links(line).into_iter().find(|l| (l.start..l.end).contains(&col)).map(|l| l.url)
     }
 
     /// The text of line `y` (0 is the oldest kept line).
@@ -782,6 +801,9 @@ impl Buffer {
         let in_text = x - view.r.x > GUTTER;
         let on_selection = self.selection.is_some_and(|s| s.contains(xt, yt_caret));
         let mut repaint = false;
+        self.link_press = (button == MouseButton::Left && in_text && clicks == 1 && !on_selection)
+            .then(|| self.link_at(view, x, y))
+            .flatten();
         if button == MouseButton::Left
             && in_text
             && clicks == 2
@@ -907,6 +929,14 @@ impl Buffer {
                 .clamp(0, self.rows as i32 - 1);
             self.gutter_click = Some(yt);
         }
+        // released on the web address it went down on, nothing selected: it is opened
+        if let Some(url) = self.link_press.take()
+            && !self.bar.captured()
+            && self.selected_text().is_empty()
+            && self.link_at(view, x, y).as_ref() == Some(&url)
+        {
+            self.link_click = Some(url);
+        }
         let mut repaint = self.bar.mouse_up();
         self.selecting = false;
         if self.on_selection.take().is_some() {
@@ -924,6 +954,11 @@ impl Buffer {
     /// The line of the last click in the gutter, once.
     pub fn take_gutter_click(&mut self) -> Option<i32> {
         self.gutter_click.take()
+    }
+
+    /// The web address of the last click on one, once.
+    pub fn take_link_click(&mut self) -> Option<String> {
+        self.link_click.take()
     }
 
     /// The selected text to drag out of the console (an OLE drag), once.
@@ -1064,6 +1099,67 @@ fn weighted(a: Rgb, wa: f32, b: Rgb) -> Rgb {
     Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
+/// A web address in a console line: its columns `start..end` and the address it opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub start: usize,
+    pub end: usize,
+    pub url: String,
+}
+
+/// The web addresses in `line`: from `http://`, `https://` or `www.` (not within a word) up to
+/// a blank, `<`, `>` or `"`, without the punctuation that ends a sentence and without closing
+/// brackets that have no opening one in the address. `www.` addresses open with `http://`.
+pub fn links(line: &[(char, u8)]) -> Vec<Link> {
+    const PREFIXES: [&str; 3] = ["https://", "http://", "www."];
+    let chars: Vec<char> = line.iter().map(|&(c, _)| c).collect();
+    let starts_with = |i: usize, p: &str| {
+        p.chars()
+            .enumerate()
+            .all(|(k, pc)| chars.get(i + k).is_some_and(|c| c.eq_ignore_ascii_case(&pc)))
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let free = i == 0 || !chars[i - 1].is_alphanumeric();
+        let Some(prefix) = PREFIXES.into_iter().find(|p| free && starts_with(i, p)) else {
+            i += 1;
+            continue;
+        };
+        let mut end = (i..chars.len())
+            .find(|&k| {
+                let c = chars[k];
+                c.is_whitespace() || c.is_control() || "<>\"".contains(c)
+            })
+            .unwrap_or(chars.len());
+        while end > i {
+            let s = &chars[i..end];
+            let c = s[s.len() - 1];
+            let count = |b: char| s.iter().filter(|&&x| x == b).count();
+            let unmatched = [('(', ')'), ('[', ']'), ('{', '}')]
+                .into_iter()
+                .any(|(open, close)| c == close && count(close) > count(open));
+            if !(".,;:!?'".contains(c) || unmatched) {
+                break;
+            }
+            end -= 1;
+        }
+        let n = prefix.len();
+        if end > i + n && chars[i + n..end].iter().any(|c| c.is_alphanumeric()) {
+            let rest: String = chars[i + n..end].iter().collect();
+            let url = match prefix {
+                "www." => format!("http://www.{rest}"),
+                p => format!("{p}{rest}"),
+            };
+            out.push(Link { start: i, end, url });
+            i = end;
+        } else {
+            i += n;
+        }
+    }
+    out
+}
+
 /// Paints the console into `r` (its whole client area, scroll bar included). The glyphs are
 /// `Face::leading` below the top of their line (Paxon.ttf has a pixel more above and below the
 /// cell at 12 px: a 14 px line).
@@ -1150,6 +1246,15 @@ fn paint_line(
         true => color::HIGHLIGHT_TEXT,
         false => buf.palette[line[k].1 as usize & 15],
     };
+    // web addresses are underlined in the colour of their characters
+    let underline_links = |b: &mut Bitmap| {
+        let uy = (y + face.ascent() + 1).min(top + ch - 1);
+        for link in links(line) {
+            for k in link.start..link.end {
+                b.hline(x(k), x(k + 1), uy, fg(k));
+            }
+        }
+    };
     let scale = b.scale();
     if !line.iter().all(|&(c, _)| face.fits_cell(c, cw, scale)) {
         for (k, &(c, _)) in line.iter().enumerate() {
@@ -1158,6 +1263,7 @@ fn paint_line(
             }
             face.draw(b, x(k), y, c.encode_utf8(&mut [0u8; 4]), fg(k));
         }
+        underline_links(b);
         return;
     }
     // the cells from `k` on for which `key` is the same as for `k`
@@ -1183,6 +1289,7 @@ fn paint_line(
         face.draw(b, x(k), y, &text, colour);
         k = end;
     }
+    underline_links(b);
 }
 
 /// Paints the text caret over a console painted by `paint` (same arguments): a line one pixel
