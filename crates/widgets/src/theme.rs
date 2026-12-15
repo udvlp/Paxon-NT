@@ -32,7 +32,6 @@ const BUTTON_BORDER: Rgb = Rgb::hex(0xD0D0D0);
 const BUTTON_BOTTOM: Rgb = Rgb::hex(0xBABABA);
 const HOT_FILL: Rgb = Rgb::hex(0xE5F1FB);
 const PRESSED_FILL: Rgb = Rgb::hex(0xCCE4F7);
-const DISABLED_FILL: Rgb = Rgb::hex(0xCCCCCC);
 const DISABLED_BORDER: Rgb = Rgb::hex(0xBFBFBF);
 const DISABLED_TEXT: Rgb = Rgb::hex(0x838383);
 const BOX_FILL: Rgb = Rgb::hex(0xF3F3F3);
@@ -337,7 +336,8 @@ pub fn button(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face: &Face, t
     caption_centered(bmp, r, caption, face, if s.disabled { BUTTON_DISABLED_TEXT } else { text });
 }
 
-/// A disabled push button (measured): nearly the face colour, a faint border, grey text.
+/// A disabled push button (measured): nearly the face colour, a faint border, grey text; a
+/// disabled drop-down list and up-down look alike.
 const BUTTON_DISABLED_FILL: Rgb = Rgb::hex(0xF9F9F9);
 const BUTTON_DISABLED_BORDER: Rgb = Rgb::hex(0xE9E9E9);
 const BUTTON_DISABLED_TEXT: Rgb = Rgb::hex(0xA0A0A0);
@@ -648,7 +648,7 @@ pub fn combobox(
     let arrow = Rect::new(r.right() - 17, r.y, 17, r.h);
     if list {
         let (fill, border, bottom) = if s.disabled {
-            (DISABLED_FILL, DISABLED_BORDER, DISABLED_BORDER)
+            (BUTTON_DISABLED_FILL, BUTTON_DISABLED_BORDER, BUTTON_DISABLED_BORDER)
         } else if s.hot || s.focused {
             (HOT_FILL, ACCENT, ACCENT)
         } else {
@@ -765,7 +765,7 @@ pub fn updown(bmp: &mut Bitmap, r: Rect, s: State) {
     let up = Rect::new(r.x, r.y, r.w, half);
     let down = Rect::new(r.x, r.y + half, r.w, r.h - half);
     let (fill, border, arrow) = if s.disabled {
-        (DISABLED_FILL, DISABLED_BORDER, DISABLED_BORDER)
+        (BUTTON_DISABLED_FILL, BUTTON_DISABLED_BORDER, BUTTON_DISABLED_BORDER)
     } else {
         (BUTTON_FILL, BUTTON_BORDER, ARROW)
     };
