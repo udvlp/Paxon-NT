@@ -193,6 +193,10 @@ fn run_program(
                 // the splash screen first, then the start with its
                 // steps shown on it, then the main window
                 (None, AppEvent::Starting) => {
+                    // light or dark before the first window
+                    if let Start::Settings(config, ..) = &start {
+                        cx.set_appearance(app::appearance(config.display.appearance));
+                    }
                     splash = app::Splash::open(splash_enabled, forms, cx);
                     Flow::Continue
                 }

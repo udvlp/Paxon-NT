@@ -224,6 +224,9 @@ pub struct Window {
     pub stay_on_top: bool,
     /// Keys go to the window's handler before the focused control.
     pub key_preview: bool,
+    /// Drawn in the light colours also when the program draws dark (a picture with a white
+    /// background on a white form).
+    pub light: bool,
     /// The control focused when the window opens.
     pub active_control: Option<String>,
     /// Width of the border between the frame and the client area.

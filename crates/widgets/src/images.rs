@@ -124,7 +124,7 @@ pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Glyph, img: &crate::wid
             for x in 0..w {
                 let sx = (x * pw / w) as usize;
                 if let Some(c) = picture.pixels[sy * pw as usize + sx] {
-                    bmp.set_px(p.x + x, p.y + y, c);
+                    bmp.put_px(p.x + x, p.y + y, c);
                 }
             }
         }

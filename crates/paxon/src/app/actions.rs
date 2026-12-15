@@ -703,6 +703,19 @@ impl App {
             self.show_channel_hint(cx);
             return Some(Flow::Handled);
         }
+        // Ctrl+Plus/Minus (with or without Shift: "+" is Shift+"=" on US keyboards): the
+        // console font larger or smaller
+        if mods.ctrl && !mods.alt {
+            let steps = match key {
+                Key::Char('+' | '=') => 1,
+                Key::Char('-') => -1,
+                _ => 0,
+            };
+            if steps != 0 {
+                self.zoom(cx, steps);
+                return Some(Flow::Handled);
+            }
+        }
         let no = self.active;
         let console = self.console_of(no);
         let console_focused = cx.root().find(&console).is_some_and(|c| c.ui.focused);

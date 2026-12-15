@@ -56,6 +56,7 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
         | AppEvent::DroppedText { .. }
         | AppEvent::DragOver { .. }
         | AppEvent::DragLeave
+        | AppEvent::ZoomWheel(_)
         | AppEvent::Activated => Flow::Continue,
         AppEvent::Closed { result, root, .. } => {
             println!("{form}: {} closed, DialogResult {result:?}", root.name);
@@ -102,13 +103,14 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Args { mode, lang, scale, smoothing } = match args::parse(&args) {
+    let Args { mode, lang, scale, smoothing, dark } = match args::parse(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("paxon-dev: {e}\n{}", args::USAGE);
             std::process::exit(2);
         }
     };
+    widgets::color::set_dark(dark);
     // before the fonts are made: their glyphs are kept
     if let Some(s) = smoothing {
         widgets::smoothing::set(s);

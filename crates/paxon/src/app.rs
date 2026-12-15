@@ -181,6 +181,16 @@ pub struct App {
 pub use images::image_list_init;
 pub use splash::Splash;
 
+/// The appearance of the settings as the window layer takes it.
+pub fn appearance(a: config::Appearance) -> widgets::window::Appearance {
+    use widgets::window::Appearance as W;
+    match a {
+        config::Appearance::System => W::System,
+        config::Appearance::Light => W::Light,
+        config::Appearance::Dark => W::Dark,
+    }
+}
+
 impl App {
     pub fn on_event(&mut self, forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
         if let Some(flow) = self.while_signing(cx, &event) {
@@ -240,6 +250,11 @@ impl App {
                 Flow::Continue
             }
             AppEvent::KeyDown(key, mods) => self.key(forms, cx, &form, key, mods),
+            AppEvent::ZoomWheel(notches) if form == main_win::FORM => {
+                self.zoom(cx, notches);
+                Flow::Handled
+            }
+            AppEvent::ZoomWheel(_) => Flow::Continue,
             AppEvent::Control(event) => self.control(forms, cx, &form, event),
             AppEvent::MouseDown(..) | AppEvent::MouseUp(..) if form == info::FORM => {
                 info_mouse(cx, &event, &mut self.info_moving)

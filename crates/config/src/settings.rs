@@ -190,9 +190,22 @@ pub enum ToolbarText {
     Bottom,
 }
 
+/// Whether the program is drawn light or dark.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    /// As the system is set
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Display {
+    /// Light, dark or as the system is set (default)
+    pub appearance: Appearance,
     /// Console font size in percent, one of [`CONSOLE_FONT_PERCENTS`], default 100
     pub font_percent: u32,
     /// The modern console font (Paxon Modern, from IBM Plex Mono) instead of Paxon's bitmap font; default on
@@ -207,6 +220,7 @@ pub struct Display {
 impl Default for Display {
     fn default() -> Self {
         Display {
+            appearance: Appearance::System,
             font_percent: 100,
             modern_font: true,
             colors: Colors::default(),

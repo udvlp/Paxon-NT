@@ -2229,6 +2229,50 @@ fn console_rows_and_font_without_restart() {
     assert!(r.h.find(settings::FORM).is_some());
 }
 
+/// Ctrl+Plus/Minus and Ctrl+wheel in the main window step through the font sizes of the display
+/// page, for consoles and input lines at once, and stop at the smallest and largest.
+#[test]
+fn ctrl_plus_minus_and_ctrl_wheel_change_the_console_font() {
+    use paxon::settings_form::{FONT_PERCENTS, console_font};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let height = |r: &mut Rig, name: &str| r.root(main).find(name).unwrap().font.height;
+    let expect = |r: &Rig, p: u32| {
+        assert_eq!(r.app.config.display.font_percent, p);
+        console_font(p as i64, r.app.config.display.modern_font).1 as i32
+    };
+    assert_eq!(r.app.config.display.font_percent, 100);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('+'), ctrl)), Flow::Handled);
+    let h = expect(&r, 125);
+    assert_eq!(height(&mut r, &console_name(1)), h);
+    assert_eq!(height(&mut r, &input_name(2)), h);
+    assert_eq!(height(&mut r, crate::app::MONITOR_VIEW), h);
+    // "+" as Shift+"=" on a US keyboard
+    let ctrl_shift = Mods { shift: true, ..ctrl };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('='), ctrl_shift)), Flow::Handled);
+    expect(&r, 150);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), ctrl)), Flow::Handled);
+    expect(&r, 125);
+    // the wheel: a notch per size, no further than the ends
+    assert_eq!(r.event(main, AppEvent::ZoomWheel(-5)), Flow::Handled);
+    let h = expect(&r, FONT_PERCENTS[0]);
+    assert_eq!(height(&mut r, &console_name(1)), h);
+    r.event(main, AppEvent::ZoomWheel(2));
+    expect(&r, FONT_PERCENTS[2]);
+    r.event(main, AppEvent::ZoomWheel(99));
+    expect(&r, *FONT_PERCENTS.last().unwrap());
+    // without Ctrl, or with AltGr (Ctrl+Alt), "-" is no zoom
+    let alt_gr = Mods { alt: true, ..ctrl };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), alt_gr)), Flow::Continue);
+    expect(&r, *FONT_PERCENTS.last().unwrap());
+    // other forms let the wheel scroll
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert_eq!(r.event(s, AppEvent::ZoomWheel(1)), Flow::Continue);
+}
+
 #[test]
 fn open_dialogs_come_to_the_front_again() {
     let fonts = crate::resources::fonts();

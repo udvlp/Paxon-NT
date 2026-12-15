@@ -264,6 +264,27 @@ where
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FormId(u32);
 
+/// Whether the program draws light or dark (`Context::set_appearance`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Appearance {
+    /// As the system is set (Windows and macOS tell when that changes; on Linux the desktop's
+    /// colour scheme is asked once, through the desktop portal).
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// When the window of a form flashes in the taskbar (bounces in the Dock, gets the urgency
+/// hint) to ask for attention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flash {
+    /// Only while the window is minimized (`Context::flash_if_minimized`).
+    Minimized,
+    /// Also while none of the program's windows has the focus (`Context::flash_if_inactive`).
+    Inactive,
+}
+
 /// What the program gets from `run_app`; each is about one form, `Context::form`.
 #[derive(Debug)]
 pub enum AppEvent {
@@ -272,6 +293,10 @@ pub enum AppEvent {
     /// A key pressed on a form with `key_preview`, before its controls get it; letters come as
     /// `Key::Char` in lower case. Not while a menu is open.
     KeyDown(Key, Mods),
+    /// The mouse wheel turned with Ctrl (Cmd on macOS) held over a form with `key_preview`,
+    /// before its controls get it: whole notches, > 0 away from the user (larger). Not while a
+    /// menu is open. `Flow::Continue` lets the control under the mouse scroll.
+    ZoomWheel(i32),
     /// A form this one opened (`Context::show_modal`, `Context::show`) has closed with
     /// `result`; `root` holds its controls as they were (to read the entries of a dialog).
     Closed { form: FormId, result: DialogResult, root: Box<Control> },

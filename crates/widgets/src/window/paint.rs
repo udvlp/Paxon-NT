@@ -84,7 +84,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         f.window.surface_size(),
         &image,
         f.scale.px(f.border).max(0) as usize,
-        s.root.color.0,
+        image.tone(s.root.color).0,
     );
     // The frame is skipped and the next one gets a new surface. No redraw is asked for here:
     // while the error lasts that would never end.

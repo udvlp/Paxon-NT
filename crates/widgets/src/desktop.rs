@@ -356,9 +356,66 @@ where
     crate::scale::FactorSource::Display
 }
 
+/// Whether the desktop prefers dark colours, where winit cannot tell (Linux): the desktop
+/// portal's `org.freedesktop.appearance color-scheme` (GNOME, KDE and others), else GNOME's
+/// `color-scheme` setting. None if neither answers or there is no preference.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn prefers_dark() -> Option<bool> {
+    use std::process::{Command, Stdio};
+    let run = |program: &str, args: &[&str]| -> Option<String> {
+        let out =
+            Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output();
+        out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into())
+    };
+    let portal = run(
+        "gdbus",
+        &[
+            "call",
+            "--session",
+            "--timeout",
+            "1",
+            "--dest",
+            "org.freedesktop.portal.Desktop",
+            "--object-path",
+            "/org/freedesktop/portal/desktop",
+            "--method",
+            "org.freedesktop.portal.Settings.Read",
+            "org.freedesktop.appearance",
+            "color-scheme",
+        ],
+    );
+    if let Some(scheme) = portal.as_deref().and_then(portal_scheme) {
+        return scheme;
+    }
+    let gnome = run("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"])?;
+    gnome_scheme(&gnome)
+}
+
+/// The portal's answer `(<<uint32 1>>,)`: 1 dark, 2 light, 0 no preference (then None).
+/// The outer None: no number in it.
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+fn portal_scheme(answer: &str) -> Option<Option<bool>> {
+    let n = answer.split("uint32").nth(1)?.trim_start().chars().next()?.to_digit(10)?;
+    Some(match n {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    })
+}
+
+/// GNOME's `color-scheme`: 'prefer-dark', 'prefer-light' or 'default'.
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+fn gnome_scheme(value: &str) -> Option<bool> {
+    let v = value.trim().trim_matches('\'');
+    match v {
+        "prefer-dark" => Some(true),
+        "prefer-light" => Some(false),
+        _ => None,
+    }
+}
+
 // Makes a dialog belong to its owner where winit cannot: on X11 transient for it. Nothing
-// elsewhere (macOS makes it a child window when it is created; Wayland offers no parent
-// through winit).
+// elsewhere (macOS and Wayland give it its owner as the parent when it is created).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use x11::transient_for as set_owner;
 
@@ -421,5 +478,20 @@ mod macos {
         let origin = PhysicalPosition::new(outer.x + inset.x, outer.y + inset.y);
         let k = w.scale_factor();
         Some(PhysicalPosition::new(p.x * k - origin.x as f64, p.y * k - origin.y as f64))
+    }
+}
+
+#[cfg(test)]
+mod scheme_tests {
+    use super::{gnome_scheme, portal_scheme};
+
+    #[test]
+    fn the_desktops_colour_scheme_is_read() {
+        assert_eq!(portal_scheme("(<<uint32 1>>,)\n"), Some(Some(true)));
+        assert_eq!(portal_scheme("(<uint32 2>,)\n"), Some(Some(false)));
+        assert_eq!(portal_scheme("(<<uint32 0>>,)"), Some(None));
+        assert_eq!(portal_scheme("Error: no such method"), None);
+        assert_eq!(gnome_scheme("'prefer-dark'\n"), Some(true));
+        assert_eq!(gnome_scheme("'default'\n"), None);
     }
 }

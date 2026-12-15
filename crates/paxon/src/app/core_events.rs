@@ -150,8 +150,13 @@ impl App {
                     let event =
                         if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
                     self.play(event, channel);
-                    // the taskbar button flashes while the main window is not visible
-                    cx.flash_if_minimized(main);
+                    // the taskbar button flashes while the main window is not visible; for a
+                    // station calling in also while another program is in front
+                    if outgoing {
+                        cx.flash_if_minimized(main);
+                    } else {
+                        cx.flash_if_inactive(main);
+                    }
                 }
                 CoreEvent::Disconnected { channel, reason } => {
                     self.images.received(channel, self.active);

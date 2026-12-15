@@ -34,6 +34,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             key_preview: true,
+            // the logo has a white background
+            light: true,
             ..Default::default()
         },
     )

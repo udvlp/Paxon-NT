@@ -65,7 +65,23 @@ fn lines(sample: &[(u8, &str)]) -> Vec<(u8, String)> {
     sample.iter().map(|&(c, t)| (c, t.to_string())).collect()
 }
 
-static BINDS: [Bind; 2] = [
+/// The appearances in the order of the combo box.
+const APPEARANCES: [config::Appearance; 3] =
+    [config::Appearance::System, config::Appearance::Light, config::Appearance::Dark];
+
+static BINDS: [Bind; 3] = [
+    Bind::Choice {
+        id: display::APPEARANCE,
+        items: || {
+            use i18n::form::display as t;
+            [t::APPEARANCE_SYSTEM, t::APPEARANCE_LIGHT, t::APPEARANCE_DARK]
+                .iter()
+                .map(|t| t.text().to_string())
+                .collect()
+        },
+        get: |c| APPEARANCES.iter().position(|&a| a == c.display.appearance),
+        set: |c, i| c.display.appearance = APPEARANCES.get(i).copied().unwrap_or_default(),
+    },
     Bind::Choice {
         id: display::FONT_SIZE,
         items: || FONT_PERCENTS.iter().map(|p| format!("{p} %")).collect(),

@@ -61,6 +61,49 @@ const SYSTEM: [u32; 31] = [
     0xF0F0F0, // 30 COLOR_MENUBAR
 ];
 
+static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the program draws dark (`set_dark`); bitmaps of forms take it when they are made.
+pub fn dark() -> bool {
+    DARK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Switches the program's colours to dark or back; forms painted afterwards follow.
+pub fn set_dark(on: bool) {
+    DARK.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Lightness of the colour black and white become in the dark colours.
+const DARK_FROM_WHITE: f32 = 0.11;
+const DARK_FROM_BLACK: f32 = 0.93;
+
+/// The dark counterpart of a colour of the light look: its lightness mirrored (white becomes
+/// a dark grey, black a light one, a dark red a light red), hue and saturation kept.
+pub fn darkened(c: Rgb) -> Rgb {
+    let (r, g, b) = (c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) / 2.0;
+    let to = DARK_FROM_WHITE + (1.0 - l) * (DARK_FROM_BLACK - DARK_FROM_WHITE);
+    let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    if max == min {
+        let v = byte(to);
+        return Rgb::new(v, v, v);
+    }
+    // the hue as the position between the channels, the chroma scaled with the new lightness
+    let chroma = max - min;
+    let s = chroma / (1.0 - (2.0 * l - 1.0).abs());
+    let new_chroma = (1.0 - (2.0 * to - 1.0).abs()) * s;
+    let scale = |v: f32| to + (v - (max + min) / 2.0) / chroma * new_chroma;
+    Rgb::new(byte(scale(r)), byte(scale(g)), byte(scale(b)))
+}
+
+/// Relative lightness 0–1 of a colour (the HSL lightness).
+pub fn lightness(c: Rgb) -> f32 {
+    let (r, g, b) = (c.r() as f32, c.g() as f32, c.b() as f32);
+    (r.max(g).max(b) + r.min(g).min(b)) / 2.0 / 255.0
+}
+
 pub fn system(index: usize) -> Rgb {
     Rgb(SYSTEM.get(index).copied().unwrap_or(0))
 }
@@ -76,3 +119,24 @@ pub const WINDOW_TEXT: Rgb = Rgb(SYSTEM[8]);
 pub const GRAY_TEXT: Rgb = Rgb(SYSTEM[17]);
 pub const HIGHLIGHT: Rgb = Rgb(SYSTEM[13]);
 pub const HIGHLIGHT_TEXT: Rgb = Rgb(SYSTEM[14]);
+
+#[cfg(test)]
+mod dark_tests {
+    use super::*;
+
+    #[test]
+    fn dark_colours_mirror_the_lightness_and_keep_the_hue() {
+        assert_eq!(darkened(Rgb::new(255, 255, 255)), Rgb::new(28, 28, 28));
+        assert_eq!(darkened(Rgb::new(0, 0, 0)), Rgb::new(237, 237, 237));
+        // a dark red becomes a light red, a light blue a dark blue
+        let red = darkened(Rgb::new(128, 0, 0));
+        assert!(red.r() > 200 && red.g() < red.r() / 2 && red.g() == red.b(), "{red:?}");
+        let blue = darkened(Rgb::new(200, 220, 255));
+        assert!(lightness(blue) < 0.3 && blue.b() > blue.g() && blue.g() > blue.r(), "{blue:?}");
+        // full lightness range in, the dark range out
+        for c in [WINDOW, WINDOW_TEXT, HIGHLIGHT, GRAY_TEXT, Rgb::new(255, 255, 0)] {
+            let l = lightness(darkened(c));
+            assert!((0.10..=0.94).contains(&l), "{c:?} -> {l}");
+        }
+    }
+}

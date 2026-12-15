@@ -675,13 +675,21 @@ impl Control {
     /// Renders the control (normally a form) into a new bitmap of its size, at the scale of
     /// `fonts` (the fonts themselves: scale 1).
     pub fn render<'f>(&self, fonts: impl Into<ScaledFonts<'f>>) -> Bitmap {
+        self.render_as(fonts, crate::color::dark())
+    }
+
+    /// `render` light, or dark if `dark` (unless the form keeps the light colours).
+    pub fn render_as<'f>(&self, fonts: impl Into<ScaledFonts<'f>>, dark: bool) -> Bitmap {
         let fonts = fonts.into();
+        let dark = dark && !self.window().is_some_and(|w| w.light);
+        let fill = if dark { crate::color::darkened(self.color) } else { self.color };
         let mut bmp = Bitmap::with_scale(
             self.rect.w.max(1) as u32,
             self.rect.h.max(1) as u32,
-            self.color,
+            fill,
             fonts.scale(),
         );
+        bmp.set_dark(dark);
         self.paint(&mut bmp, fonts, self.color);
         self.paint_popups(&mut bmp, fonts, 0, 0);
         bmp
@@ -1050,7 +1058,10 @@ impl Control {
                 // The button, no caption, a colour field with a dark frame 6 px inside.
                 theme::button(bmp, r, s, "", &face, fg);
                 bmp.frame(Rect::new(5, 5, r.w - 10, r.h - 10), color::DK_SHADOW);
-                bmp.fill_rect(Rect::new(6, 6, r.w - 12, r.h - 12), self.color);
+                // the colour chosen, as it is also when drawing dark
+                bmp.with_dark(false, |b| {
+                    b.fill_rect(Rect::new(6, 6, r.w - 12, r.h - 12), self.color);
+                });
                 bg
             }
             Kind::Button(b) => {
@@ -1083,7 +1094,8 @@ impl Control {
                         focused: self.ui.focused,
                         caret_visible: self.ui.caret_on,
                     };
-                    crate::inputline::paint(bmp, &face, r, input, look);
+                    let dark = content_dark(bmp, input.background);
+                    bmp.with_dark(dark, |b| crate::inputline::paint(b, &face, r, input, look));
                 }
                 bg
             }
@@ -1228,17 +1240,20 @@ impl Control {
                 };
                 // focused only when it takes the focus
                 let takes_focus = self.tab_stop == Some(true);
-                crate::console::paint_focused(
-                    bmp,
-                    r,
-                    buf,
-                    &face,
-                    self.color,
-                    self.ui.focused && takes_focus,
-                );
-                if self.ui.caret_on && takes_focus {
-                    crate::console::paint_caret(bmp, r, buf, &face);
-                }
+                let dark = content_dark(bmp, self.color);
+                bmp.with_dark(dark, |bmp| {
+                    crate::console::paint_focused(
+                        bmp,
+                        r,
+                        buf,
+                        &face,
+                        self.color,
+                        self.ui.focused && takes_focus,
+                    );
+                    if self.ui.caret_on && takes_focus {
+                        crate::console::paint_caret(bmp, r, buf, &face);
+                    }
+                });
                 bg
             }
             Kind::Dock(_) => {
@@ -1374,6 +1389,13 @@ impl Control {
 
 /// How far a gauge has come, 0 to 100: its progress kept within `min` and `max` (as TGauge
 /// keeps it), whatever the numbers are.
+/// Whether the text of a console or input line with background `bg` is drawn dark: when the
+/// program draws dark and the colours the user chose are light ones; colours already dark
+/// stay as they are.
+fn content_dark(bmp: &Bitmap, bg: Rgb) -> bool {
+    bmp.dark() && color::lightness(bg) >= 0.5
+}
+
 fn gauge_percent(g: &widget::Gauge) -> i32 {
     if g.max <= g.min {
         return 0;

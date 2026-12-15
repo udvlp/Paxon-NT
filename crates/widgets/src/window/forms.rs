@@ -12,7 +12,7 @@ use std::collections::{HashMap, VecDeque};
 
 use super::host::FormWindow;
 use super::paint::paint_form;
-use super::{AppEvent, Flow, FormId, closes};
+use super::{AppEvent, Appearance, Flash, Flow, FormId, closes};
 
 /// An open form: its controls, their input state, and who opened it.
 pub(super) struct Slot {
@@ -20,7 +20,7 @@ pub(super) struct Slot {
     pub(super) root: Control,
     pub(super) interaction: Interaction,
     pub(super) owner: Option<FormId>,
-    modal: bool,
+    pub(super) modal: bool,
 }
 
 /// A form removed by `Forms::remove`.
@@ -40,8 +40,9 @@ pub(super) struct Forms {
     pub(super) closing: VecDeque<(FormId, DialogResult)>,
     /// The form whose window is to be moved with the mouse (`Context::drag_window`).
     pub(super) drag: Option<FormId>,
-    /// Forms whose minimized windows are to flash (`Context::flash_if_minimized`).
-    pub(super) flash: Vec<FormId>,
+    /// Forms whose windows are to flash, and when (`Context::flash_if_minimized`,
+    /// `Context::flash_if_inactive`).
+    pub(super) flash: Vec<(FormId, Flash)>,
     /// Forms whose windows are to come to the front (`Context::bring_to_front`).
     pub(super) front: Vec<FormId>,
     /// Forms whose minimized windows are to be restored first (`Context::restore`).
@@ -50,6 +51,8 @@ pub(super) struct Forms {
     ending: bool,
     /// `AppEvent::Preparing` is to come once more (`Context::prepare_again`).
     pub(super) prepare_again: bool,
+    /// The appearance asked for and not yet applied (`Context::set_appearance`).
+    pub(super) appearance: Option<Appearance>,
 }
 
 impl Forms {
@@ -236,7 +239,19 @@ impl<'a> Context<'a> {
     /// Flashes the taskbar button of form `id` if its window is minimized (`FlashWindow` when
     /// the window is not visible), until it is activated.
     pub fn flash_if_minimized(&mut self, id: FormId) {
-        self.forms.flash.push(id);
+        self.forms.flash.push((id, Flash::Minimized));
+    }
+
+    /// Flashes the taskbar button of form `id` (bounces the Dock icon on macOS) if its window
+    /// is minimized or the program is not the active one, until it is activated.
+    pub fn flash_if_inactive(&mut self, id: FormId) {
+        self.forms.flash.push((id, Flash::Inactive));
+    }
+
+    /// Draws the program light, dark or as the system is set, from now on: every window is
+    /// painted again, the frames follow. Until it is called the colours stay as they are.
+    pub fn set_appearance(&mut self, a: Appearance) {
+        self.forms.appearance = Some(a);
     }
 
     /// Brings the window of form `id` to the front and activates it.
@@ -358,6 +373,17 @@ impl<'f> Harness<'f> {
     /// The forms brought to the front (`Context::bring_to_front`) since the last call.
     pub fn take_fronted(&mut self) -> Vec<FormId> {
         std::mem::take(&mut self.forms.front)
+    }
+
+    /// The forms asked to flash (`Context::flash_if_minimized`, `flash_if_inactive`) since the
+    /// last call.
+    pub fn take_flashed(&mut self) -> Vec<(FormId, Flash)> {
+        std::mem::take(&mut self.forms.flash)
+    }
+
+    /// The appearance asked for (`Context::set_appearance`) since the last call.
+    pub fn take_appearance(&mut self) -> Option<Appearance> {
+        self.forms.appearance.take()
     }
 
     /// Moves the focus on form `id` to the control `name` (as a click on it would).

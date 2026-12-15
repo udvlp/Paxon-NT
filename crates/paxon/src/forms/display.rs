@@ -15,6 +15,8 @@ pub mod id {
     pub const EXAMPLE_LABEL: &str = "display_example_label";
     pub const FONT_SIZE: &str = "font_size";
     pub const MODERN_FONT: &str = "modern_font";
+    pub const APPEARANCE_LABEL: &str = "appearance_label";
+    pub const APPEARANCE: &str = "appearance";
     pub const EXAMPLE_PANEL: &str = "display_example_panel";
     pub const EXAMPLE: &str = "display_example";
     pub const COLOR_PAGES: &str = "color_pages";
@@ -105,6 +107,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .at(112, 242, 106, 17)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(2),
+            // not in Paxon 3.11: light, dark or as the system is set
+            label(id::APPEARANCE_LABEL, tr(t::APPEARANCE_LABEL))
+                .transparent()
+                .at(222, 225, 203, 13)
+                .anchors(anchor::LEFT_BOTTOM),
+            combo(id::APPEARANCE, ComboStyle::DropDownList)
+                .at(222, 240, 125, 21)
+                .anchors(anchor::LEFT_BOTTOM)
+                .tab(3),
             ctl(
                 id::EXAMPLE_PANEL,
                 Kind::Panel(Panel {
@@ -113,11 +124,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(222, 37, 203, 224)
+            .at(222, 37, 203, 179)
             .anchors(Anchors::ALL)
-            .tab(3)
+            .tab(4)
             .children([ctl(id::EXAMPLE, Kind::Console(Console::default()))
-                .at(0, 0, 199, 220)
+                .at(0, 0, 199, 175)
                 .align(Align::Fill)
                 .with(|c| c.font.name = "Fixedsys".into())
                 .tab(0)]),

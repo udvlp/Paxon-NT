@@ -9,7 +9,7 @@ usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--ou
        paxon-dev --run <form> [--page <n>] [--lang EN|FR]
        paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
        paxon-dev --check <reference dir> [--diffs <dir>] [--scale 2] [--baseline <file.tsv> [--bless]]
-       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default)
+       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark])
        paxon-dev --selftest-axudp
        paxon-dev --advances <text>
        paxon-dev --pixels <file.png> <x,y,w,h>
@@ -74,6 +74,8 @@ pub struct Args {
     /// `--smoothing`: how text is smoothed (`system`: as the program does it); None: grey,
     /// the same on every system.
     pub smoothing: Option<widgets::smoothing::Smoothing>,
+    /// `--dark`: the forms drawn in the dark colours.
+    pub dark: bool,
 }
 
 /// The flags that take a value.
@@ -187,7 +189,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     } else {
         return Err("no mode given".into());
     };
-    Ok(Args { mode, lang, scale, smoothing })
+    Ok(Args { mode, lang, scale, smoothing, dark: has("--dark") })
 }
 
 #[cfg(test)]

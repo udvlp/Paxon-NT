@@ -294,9 +294,12 @@ impl App {
         }
     }
 
-    /// What the settings change in the main window at once, without a restart: the console
-    /// rows (the consoles are cleared) and the console font.
+    /// What the settings change at once, without a restart: light or dark (every window), the
+    /// console rows (the consoles are cleared) and the console font.
     pub(super) fn display_changed(&mut self, cx: &mut Context, old: &Config) {
+        if self.config.display.appearance != old.display.appearance {
+            cx.set_appearance(super::appearance(self.config.display.appearance));
+        }
         let rows = self.config.general.console_rows != old.general.console_rows;
         let (d, was) = (&self.config.display, &old.display);
         let font = d.font_percent != was.font_percent || d.modern_font != was.modern_font;
@@ -336,6 +339,21 @@ impl App {
         apply_colors(root, &c);
         self.update_channel_images(root);
         root.layout(fonts);
+    }
+
+    /// Ctrl+Plus/Minus and Ctrl+wheel in the main window: the console font `steps` of the
+    /// display page's sizes larger (< 0 smaller), at once; kept in the settings.
+    pub(super) fn zoom(&mut self, cx: &mut Context, steps: i32) {
+        let percents = settings_form::FONT_PERCENTS;
+        let d = &self.config.display;
+        let Some(now) = percents.iter().position(|&p| p == d.font_percent) else { return };
+        let to = (now as i64 + i64::from(steps)).clamp(0, percents.len() as i64 - 1) as usize;
+        if to == now {
+            return;
+        }
+        let old = self.config.clone();
+        self.config.display.font_percent = percents[to];
+        self.display_changed(cx, &old);
     }
 
     /// The number of channels changed by the core's answer (channels in use at the end stay):

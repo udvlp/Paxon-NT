@@ -33,6 +33,8 @@ pub fn build(_lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             stay_on_top: true,
+            // the logo has a white background
+            light: true,
             ..Default::default()
         },
     )

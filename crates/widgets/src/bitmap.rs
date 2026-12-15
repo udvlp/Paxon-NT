@@ -72,6 +72,11 @@ pub struct Bitmap {
     /// `at` scaled).
     origin: (i32, i32),
     clip: Rect,
+    /// Colours are drawn as their dark counterparts (`color::darkened`), pictures
+    /// (`put_px`) as they are.
+    dark: bool,
+    /// The last colour darkened and its result (text draws the same colour many times).
+    last_dark: std::cell::Cell<(u32, u32)>,
 }
 
 impl Bitmap {
@@ -93,7 +98,42 @@ impl Bitmap {
             at: (0, 0),
             origin: (0, 0),
             clip: Rect::new(0, 0, w, h),
+            dark: false,
+            last_dark: std::cell::Cell::new((u32::MAX, 0)),
         }
+    }
+
+    /// Whether colours are drawn dark.
+    pub fn dark(&self) -> bool {
+        self.dark
+    }
+
+    /// Draws the colours given from now on dark (`color::darkened`) or as they are.
+    pub fn set_dark(&mut self, on: bool) {
+        self.dark = on;
+    }
+
+    /// Runs `f` with the colours drawn as they are (dark or not as `on` says), e.g. for colours
+    /// the user chose and that are to show as they are.
+    pub fn with_dark<T>(&mut self, on: bool, f: impl FnOnce(&mut Bitmap) -> T) -> T {
+        let was = std::mem::replace(&mut self.dark, on);
+        let out = f(self);
+        self.dark = was;
+        out
+    }
+
+    /// The colour as it is drawn.
+    pub fn tone(&self, c: Rgb) -> Rgb {
+        if !self.dark {
+            return c;
+        }
+        let (from, to) = self.last_dark.get();
+        if from == c.0 {
+            return Rgb(to);
+        }
+        let d = crate::color::darkened(c);
+        self.last_dark.set((c.0, d.0));
+        d
     }
 
     pub fn scale(&self) -> Scale {
@@ -180,6 +220,13 @@ impl Bitmap {
     }
 
     pub fn set_px(&mut self, px: i32, py: i32, c: Rgb) {
+        let c = self.tone(c);
+        self.put_px(px, py, c);
+    }
+
+    /// Sets a physical pixel to `c` as it is, also when drawing dark: pictures and pixels
+    /// copied from a bitmap.
+    pub fn put_px(&mut self, px: i32, py: i32, c: Rgb) {
         if let Some(i) = self.index_px(px, py) {
             self.pixels[i] = c.0;
         }
@@ -200,6 +247,7 @@ impl Bitmap {
         if a == 0 {
             return;
         }
+        let c = self.tone(c);
         if let Some(i) = self.index_px(px, py) {
             let bg = Rgb(self.pixels[i]);
             let mix = |f: u8, b: u8| -> u8 {
@@ -215,6 +263,7 @@ impl Bitmap {
         if a == [0; 3] {
             return;
         }
+        let c = self.tone(c);
         if let Some(i) = self.index_px(px, py) {
             let bg = Rgb(self.pixels[i]);
             self.pixels[i] = Rgb::new(
@@ -231,6 +280,7 @@ impl Bitmap {
         if abs.is_empty() {
             return;
         }
+        let c = self.tone(c);
         for y in abs.y..abs.bottom() {
             let row = (y * self.width) as usize;
             self.pixels[row + abs.x as usize..row + abs.right() as usize].fill(c.0);
@@ -243,6 +293,7 @@ impl Bitmap {
         if abs.is_empty() {
             return;
         }
+        let c = self.tone(c);
         for y in abs.y..abs.bottom() {
             let row = (y * self.width) as usize;
             self.pixels[row + abs.x as usize..row + abs.right() as usize].fill(c.0);
@@ -362,5 +413,31 @@ impl Bitmap {
             })
             .collect();
         writer.write_image_data(&data).map_err(std::io::Error::other)
+    }
+}
+
+#[cfg(test)]
+mod dark_tests {
+    use super::*;
+    use crate::color::darkened;
+
+    #[test]
+    fn a_dark_bitmap_tones_colours_but_not_pictures() {
+        let white = Rgb::new(255, 255, 255);
+        let red = Rgb::new(200, 30, 30);
+        let mut bmp = Bitmap::new(4, 1, white);
+        bmp.set_px(0, 0, red);
+        assert_eq!(bmp.get_px(0, 0), Some(red));
+        bmp.set_dark(true);
+        bmp.set_px(1, 0, red);
+        bmp.set_px(2, 0, red);
+        bmp.put_px(3, 0, red);
+        assert_eq!(bmp.get_px(1, 0), Some(darkened(red)));
+        assert_eq!(bmp.get_px(2, 0), Some(darkened(red)));
+        assert_eq!(bmp.get_px(3, 0), Some(red));
+        // colours the user chose are drawn as they are
+        bmp.with_dark(false, |b| b.fill_rect(Rect::new(0, 0, 1, 1), white));
+        assert_eq!(bmp.get_px(0, 0), Some(white));
+        assert!(bmp.dark());
     }
 }

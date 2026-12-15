@@ -236,3 +236,17 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
     assert!(ia.wheel(&mut form, &fonts, x, y, 3));
     assert_eq!(selected(&form), Some(3));
 }
+
+#[test]
+fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
+    let Some((mut form, fonts, _)) = setup() else { return };
+    let light = form.render_as(&fonts, false);
+    let dark = form.render_as(&fonts, true);
+    assert!(light.pixels() != dark.pixels());
+    assert_eq!(
+        dark.get_px(299, 199),
+        Some(crate::color::darkened(light.get_px(299, 199).unwrap()))
+    );
+    form.window_mut().unwrap().light = true;
+    assert!(form.render_as(&fonts, true).pixels() == light.pixels());
+}

@@ -28,8 +28,12 @@ use super::placement::{
     monitor_rect, normal_rect, onto_monitor, outer_rect, place, saved_scale, share_of,
     window_buttons, work_area,
 };
-use super::{AppEvent, CARET_BLINK, Error, Flow, FormId, Surface, closes, display_scale};
+use super::{
+    AppEvent, Appearance, CARET_BLINK, Error, Flash, Flow, FormId, Surface, WHEEL_LINES, closes,
+    display_scale,
+};
 use crate::scale::Scale;
+use winit::window::Theme;
 
 /// The window of one form.
 pub(super) struct FormWindow {
@@ -66,6 +70,8 @@ pub(super) struct FormWindow {
     pub(super) drag_left: bool,
     /// Wheel movement not yet passed on, in lines.
     pub(super) wheel: f64,
+    /// Wheel movement with Ctrl not yet passed on as `AppEvent::ZoomWheel`, in notches.
+    pub(super) zoom: f64,
     pub(super) cursor: CursorIcon,
     pub(super) focused: bool,
     /// Whether the caret is shown in this blink phase (to be passed to painting).
@@ -208,6 +214,9 @@ pub(super) struct Host<'f, H> {
     pub(super) focus_lost: bool,
     /// Set by the program's wakers.
     pub(super) woken: super::Woken,
+    /// The appearance the program chose (`Context::set_appearance`); None: never chosen, the
+    /// colours stay as `color::set_dark` left them and the frames follow the system.
+    pub(super) appearance: Option<Appearance>,
 }
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
@@ -253,6 +262,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
+        // the frame light or dark as the program draws
+        if let Some(a) = self.appearance {
+            attrs = attrs.with_theme(frame_theme(a, crate::color::dark()));
+        }
         // Windows: owned by the owner's window, which `sysmenu` sets once it is made; drops come
         // through our own drop target (ole_drop), with text and positions; the wheel in notches,
         // not in the system's lines (WHEEL_LINES); the program's icon: icon resource 1 of the
@@ -288,11 +301,15 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // StartupWMClass the Snap's copy keeps) or the Flatpak's ID. Without it KDE shows the
         // Wayland logo.
         // X11: owned windows are dialogs (tool windows utility windows); below they are made
-        // transient for their owner. Wayland gets no owner.
+        // transient for their owner. Wayland: the owner's window is the parent
+        // (`xdg_toplevel.set_parent`), the compositor keeps the window above it; a modal form is
+        // a modal dialog (`xdg-dialog-v1`) where the compositor knows that protocol, otherwise
+        // winit makes a window with that parent.
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland};
             use winit::platform::x11::{WindowAttributesX11, WindowType};
+            use winit::raw_window_handle::HasWindowHandle;
             // the program's own icon as well, which also holds where no desktop file is
             // installed (AppImage)
             if fw.border != Border::Dialog
@@ -302,6 +319,17 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
             let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "paxon".into());
             attrs = if el.is_wayland() {
+                // (on X11 a parent would make it a child window inside the owner)
+                if let Some(handle) = owner.and_then(|o| o.window.window_handle().ok()) {
+                    // SAFETY: the handle is the owner's window, of this event loop, which
+                    // exists while this one is made.
+                    attrs = unsafe { attrs.with_parent_window(Some(handle.as_raw())) };
+                    if slot.modal {
+                        attrs = attrs
+                            .with_window_type(winit::window::WindowType::Dialog)
+                            .with_modal(true);
+                    }
+                }
                 attrs.with_platform_attributes(Box::new(
                     WindowAttributesWayland::default().with_name(id, "paxon"),
                 ))
@@ -520,6 +548,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 #[cfg(not(windows))]
                 drag_left: false,
                 wheel: 0.0,
+                zoom: 0.0,
                 cursor: CursorIcon::Default,
                 focused: true,
                 caret_visible: true,
@@ -555,7 +584,36 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
 
     /// Carries out what the program asked for: windows for new forms, closes (reporting each
     /// closed form to its owner, which may ask for more), and which windows take input.
+    /// Takes the appearance `a`: the colours light or dark, the frames of the windows alike,
+    /// every window painted again.
+    pub(super) fn set_appearance(&mut self, el: &dyn ActiveEventLoop, a: Appearance) {
+        self.appearance = Some(a);
+        let dark = match a {
+            Appearance::Light => false,
+            Appearance::Dark => true,
+            Appearance::System => system_dark(el),
+        };
+        crate::color::set_dark(dark);
+        let theme = frame_theme(a, dark);
+        for w in self.windows.values() {
+            w.window.set_theme(theme);
+            w.window.request_redraw();
+        }
+    }
+
+    /// The system's colours changed (Windows, macOS): followed if the program draws as the
+    /// system is set.
+    pub(super) fn system_theme_changed(&mut self, theme: Theme) {
+        if self.appearance == Some(Appearance::System) {
+            crate::color::set_dark(theme == Theme::Dark);
+            self.redraw_all();
+        }
+    }
+
     pub(super) fn settle(&mut self, el: &dyn ActiveEventLoop) {
+        if let Some(a) = self.forms.appearance.take() {
+            self.set_appearance(el, a);
+        }
         'settle: loop {
             let mut new: Vec<FormId> = self
                 .forms
@@ -633,9 +691,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 }
             }
         }
-        for id in std::mem::take(&mut self.forms.flash) {
+        // the program is active while one of its windows has the focus
+        let active = self.windows.values().any(|w| w.focused);
+        for (id, when) in std::mem::take(&mut self.forms.flash) {
             if let Some(w) = self.windows.get(&id)
-                && w.window.is_minimized() == Some(true)
+                && flashes(when, w.window.is_minimized() == Some(true), active)
             {
                 w.window.request_user_attention(Some(UserAttentionType::Informational));
             }
@@ -832,6 +892,56 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         self.after_input(el, id, events);
     }
 
+    /// The mouse wheel turned by `notches` (> 0 away from the user). With Ctrl (Cmd on macOS) a
+    /// form with `key_preview` gets `AppEvent::ZoomWheel` first; otherwise, or when the
+    /// program lets it pass, the control under the mouse scrolls.
+    pub(super) fn wheel(&mut self, el: &dyn ActiveEventLoop, id: FormId, notches: f64) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let zoom = f.mods.ctrl
+            && s.root.window().is_some_and(|w| w.key_preview)
+            && !s.interaction.menus.is_active();
+        let lines = if zoom {
+            f.zoom += notches;
+            let n = f.zoom.trunc();
+            f.zoom -= n;
+            if n == 0.0 {
+                return;
+            }
+            match self.call(id, AppEvent::ZoomWheel(n as i32)) {
+                Flow::Continue => {}
+                Flow::Handled => {
+                    self.settle(el);
+                    self.redraw_all();
+                    return;
+                }
+                Flow::Close(r) => {
+                    self.forms.request_close(id, r);
+                    self.settle(el);
+                    return;
+                }
+            }
+            self.settle(el);
+            n * WHEEL_LINES
+        } else {
+            f.zoom = 0.0;
+            f.wheel += notches * WHEEL_LINES;
+            let lines = f.wheel.trunc();
+            f.wheel -= lines;
+            lines
+        };
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        if lines != 0.0
+            && let Some((x, y)) = f.mouse
+            && s.interaction.wheel(&mut s.root, self.fonts, x, y, lines as i32)
+        {
+            f.window.request_redraw();
+        }
+    }
+
     /// Input to a form under a modal dialog: none reaches the controls; a click, key or close
     /// brings the dialog to the front. Returns whether the event is used up.
     pub(super) fn blocked_event(
@@ -892,5 +1002,52 @@ fn enable_ime(window: &dyn Window) {
         .with_cursor_area(LogicalPosition::new(0, 0).into(), LogicalSize::new(0, 0).into());
     if let Some(request) = ImeEnableRequest::new(caps, data) {
         let _ = window.request_ime_update(ImeRequest::Enable(request));
+    }
+}
+
+/// Whether the system is set to dark colours: as winit tells (Windows, macOS), on Linux as the
+/// desktop's colour scheme says; light where nothing tells.
+fn system_dark(el: &dyn ActiveEventLoop) -> bool {
+    match el.system_theme() {
+        Some(t) => t == Theme::Dark,
+        #[cfg(all(unix, not(target_os = "macos")))]
+        None => crate::desktop::prefers_dark().unwrap_or(false),
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        None => false,
+    }
+}
+
+/// The theme of the windows' frames for appearance `a` (`dark`: the colours drawn): None
+/// follows the system where winit can (and then tells of changes); on Linux, where it cannot,
+/// the frames take the colours drawn.
+fn frame_theme(a: Appearance, dark: bool) -> Option<Theme> {
+    match a {
+        Appearance::Light => Some(Theme::Light),
+        Appearance::Dark => Some(Theme::Dark),
+        Appearance::System if cfg!(any(windows, target_os = "macos")) => None,
+        Appearance::System => Some(if dark { Theme::Dark } else { Theme::Light }),
+    }
+}
+
+/// Whether a window asked to flash `when` does: always while minimized; with
+/// `Flash::Inactive` also while the program is not the `active` one.
+fn flashes(when: Flash, minimized: bool, active: bool) -> bool {
+    minimized || (when == Flash::Inactive && !active)
+}
+
+#[cfg(test)]
+mod flash_tests {
+    use super::{Flash, flashes};
+
+    #[test]
+    fn a_window_flashes_when_minimized_or_for_an_inactive_program() {
+        for when in [Flash::Minimized, Flash::Inactive] {
+            assert!(flashes(when, true, true));
+            assert!(flashes(when, true, false));
+            assert!(!flashes(when, false, true));
+        }
+        // a station calling in while another program is in front
+        assert!(flashes(Flash::Inactive, false, false));
+        assert!(!flashes(Flash::Minimized, false, false));
     }
 }

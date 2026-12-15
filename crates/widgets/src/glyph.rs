@@ -112,6 +112,11 @@ impl Glyph {
     /// Draws the glyph with its top left corner at the logical point (x, y). `disabled`: in one
     /// grey (there is no separate disabled image).
     pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, disabled: Option<Rgb>) {
+        // a picture keeps its colours when the program draws dark
+        bmp.with_dark(false, |bmp| self.draw_as_is(bmp, x, y, disabled));
+    }
+
+    fn draw_as_is(&self, bmp: &mut Bitmap, x: i32, y: i32, disabled: Option<Rgb>) {
         // row by row in runs of one colour
         for gy in 0..self.height {
             let row = &self.pixels[(gy * self.width) as usize..((gy + 1) * self.width) as usize];

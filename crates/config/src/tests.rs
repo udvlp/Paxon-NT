@@ -636,7 +636,11 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
     let head = "# Paxon settings\n\n";
     let expected = FORMAT_0_FILE
         .replacen(head, &format!("{head}version = 1\n\n"), 1)
-        .replacen("font_percent = 125\n", "font_percent = 125\nmodern_font = true\n", 1)
+        .replacen(
+            "font_percent = 125\n",
+            "appearance = \"system\"\nfont_percent = 125\nmodern_font = true\n",
+            1,
+        )
         .replacen("[extended]\nhigh_color = false\n\n", "", 1);
     assert_ne!(expected, FORMAT_0_FILE);
     assert_eq!(c.to_toml().unwrap(), expected);

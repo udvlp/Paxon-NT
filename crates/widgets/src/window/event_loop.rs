@@ -158,6 +158,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                     self.redraw_all();
                 }
             }
+            WindowEvent::ThemeChanged(theme) => self.system_theme_changed(theme),
             WindowEvent::ModifiersChanged(m) => {
                 let (old, new) = (f.mods, mods_of(m.state()));
                 f.mods = new;
@@ -248,21 +249,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                f.wheel += match delta {
-                    MouseScrollDelta::LineDelta(_, y) => y as f64 * WHEEL_LINES,
+                let notches = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => {
-                        p.y / f.window.scale_factor() / WHEEL_PIXELS_PER_LINE
+                        p.y / f.window.scale_factor() / WHEEL_PIXELS_PER_LINE / WHEEL_LINES
                     }
                     _ => 0.0,
                 };
-                let lines = f.wheel.trunc();
-                f.wheel -= lines;
-                if lines != 0.0
-                    && let Some((x, y)) = f.mouse
-                    && ia.wheel(root, fonts, x, y, lines as i32)
-                {
-                    f.window.request_redraw();
-                }
+                self.wheel(el, id, notches);
             }
             // winit invents presses for keys held while a window gets the focus; Windows sends
             // none (a dialog closed by a letter key would pass that letter to its owner)
@@ -410,6 +404,7 @@ where
         result: None,
         error: None,
         focus_lost: false,
+        appearance: None,
         woken,
     };
     let run = run_on_demand(&mut event_loop, &mut host);
