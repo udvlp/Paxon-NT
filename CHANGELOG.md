@@ -1,0 +1,350 @@
+# What's new in Paxon NT
+
+Paxon NT 4.0, the Rust version of the packet-radio terminal: it looks like Paxon on
+Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, the newest
+first, as in the release notes on GitHub
+(<https://github.com/udvlp/Paxon-NT/releases>).
+
+## Paxon NT 4.0.4027 (Build 4027, 2026-12-15)
+
+- Devices can be switched off and on again with the check box in front of each device
+  (Settings › Devices, effective with Apply). A switched-off device closes its port and leaves
+  it alone until it is switched on again, so devices on the same serial port can be tried one
+  after the other; it shows as "Disabled", keeps its port number and its saved connections,
+  and is not started with the program.
+
+## Paxon NT 4.0.4026 (Build 4026, 2026-12-15)
+
+- Dark mode (Settings › Display › Appearance: like the system, light or dark). Colours are
+  turned dark by their perceived lightness, so a dark blue becomes a light blue; vivid colours
+  stay as they are, as do pictures, icons and the colours you chose; consoles turn dark only on
+  a light background. The window frames follow, the system's setting also when it changes.
+- Console font size: Ctrl+Plus and Ctrl+Minus or Ctrl+mouse wheel.
+- The main window flashes in the taskbar for an incoming connect while Paxon NT is not the
+  active program (for an outgoing one only while it is minimized).
+- Wayland: dialogs belong to their main window, modal ones are modal dialogs of it.
+- Input lines: of the text not yet sent, at most the last 20 lines are kept across a restart,
+  and the caret stands in an empty line after them.
+- Station database: without a station selected, its texts, sounds and remote commands cannot
+  be set.
+- Disabled drop-down lists and up-down buttons are drawn light, like disabled buttons.
+
+## Paxon NT 4.0.4025 (Build 4025, 2026-12-15)
+
+- Monitor: APRS frames are shown as one readable line in place of their text (position with
+  locator, course, speed and altitude, messages, acknowledgements, bulletins, objects, status,
+  weather and forwarded frames), in the program's language.
+- Kernel-AX.25 (experimental, not yet tried on a real interface): an AX.25 interface of the
+  Linux kernel (`ax0` of `kissattach`, `sp0`, `bpq0`, …) as a device (Settings › Devices ›
+  Add, Linux only). Layer 2 stays Paxon NT's; other programs on the interface share
+  the radio and show in the monitor. Needs `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep
+  /usr/bin/paxon`).
+- macOS: the Mac's text keys in edits and the input line: Option+Left/Right by word,
+  Option+Backspace deletes a word, Cmd+Left/Right to the line ends, Cmd+Up/Down to the text
+  ends, Cmd+Backspace to the line start.
+- Display scaling above 100 %: labels and message boxes wrap by the width their text is drawn
+  with, so no line or letter is cut off, and the caret stands between the characters.
+- Tools › Language: OK is enabled at once.
+
+## Paxon NT 4.0.4024 (Build 4024, 2026-12-15)
+
+- Dutch as a program language (Tools › Language), with a Dutch installer on Windows.
+- Input lines: only the paragraphs not yet sent are kept across a restart, and the caret stands
+  at their end.
+- macOS: the disk image opens as a window with Paxon, Applications and an arrow between them;
+  the app in it keeps no Finder information, so strict signature checks pass.
+
+## Paxon NT 4.0.4023 (Build 4023, 2026-12-14)
+
+- Hostmode TNCs on Windows: RTS now stays on instead of following the data. With the old
+  setting Windows' serial driver could hang on closing the port after a long run: the program
+  could not be ended, not even in the Task Manager, and the port stayed taken until Windows
+  restarted. The steps of ending the program are written to paxon.log.
+- Languages: after a change of language under Tools › Language the device states (status
+  bar, Settings › Devices, device status) are shown in the new language at once.
+
+## Paxon NT 4.0.4022 (Build 4022, 2026-12-14)
+
+- Languages: changing from Portuguese to another language under Tools › Language no longer
+  ends in an "Unexpected error".
+
+## Paxon NT 4.0.4021 (Build 4021, 2026-12-14)
+
+- Languages: Portuguese (European), chosen under Tools › Language; the installer speaks it
+  too.
+- Translations: English, French, Spanish, Italian and Portuguese checked against the German
+  original; wrong meanings, untranslated texts, misspellings and differing terms corrected.
+- Dialogs: fields and buttons are wider where translated texts did not fit, so that they need
+  no abbreviations (password, baud rate, colour dialog, station list, PR430 shift, Files page).
+- Linux: on X11 the main window opens where it was closed; window managers that place new
+  windows themselves now keep its stored position.
+
+## Paxon NT 4.0.4020 (Build 4020, 2026-12-14)
+
+- Windows 7: a setup and a zip for Windows 7 SP1 and later (32 bit). Installed with the
+  setup the program updates itself; an installed Delphi Paxon stays beside it.
+- Help › About shows the processor architecture after the version (x64, x86, arm64).
+- Settings: the texts, remote commands and sounds pages show their lists again; no "Own sound"
+  check box lies over the caption of the sound group.
+- Linux: the main window keeps its size; on X11 it no longer grows by its frame at every
+  start, on Wayland the size is stored without a position.
+- Sounds: if the system's default output cannot be opened as such (Windows 7), the device
+  that is the default now plays them.
+- Serial ports: writes no longer wait for the device on Windows, so a slow TNC does not hold
+  up the program. On closing, what is still queued gets a second to go out and the rest is
+  dropped, as in Paxon 3.19: the program ends and frees the port after a long run too.
+
+## Paxon NT 4.0.4019 (Build 4019, 2026-12-14)
+
+- Languages: Spanish and Italian, chosen under Tools › Language; the installer speaks them
+  too.
+- AX.25 2.2: modulo 128 with SABME, XID negotiation of the link parameters, SREJ and
+  segmented frames. A station that answers SABME with DM or FRMR is connected with AX.25
+  2.0. The AX.25 page of a device sets the version (2.0, accept 2.2, connect with 2.2), the
+  maxframe of modulo 128 and the shortest link outage (@L).
+- AX.25: crossed SABM and DISC, TEST and XID frames, an unsolicited DM and a reset that keeps
+  the data waiting are handled as AX.25 2.2 says. An old I frame sent again (our
+  acknowledgement was lost) is acknowledged with RR instead of REJ, so that the other station
+  does not send everything after it again.
+- Files page: switches to decode received 7Plus files and to delete their parts afterwards.
+- Station database: the station type of a call applies only to the call with that SSID; SSID 0
+  takes that of the call without SSID.
+- Status bar: "dama" only for a DAMA link, a short T1 (AXUDP) as F1; captions stay inside
+  their pane and the file name pane grows up to 270 pixels as in Paxon 3.
+- Menus: Alt+Tab no longer puts the menu bar into menu mode; open menus close when Paxon
+  loses the focus.
+
+## Paxon NT 4.0.4018 (Build 4018, 2026-12-13)
+
+- 7Plus: received files are decoded as soon as all parts are there, following the 7PLUS 2.25
+  sources: lines with one wrong character are repaired, the parts are deleted afterwards,
+  missing or damaged lines give an `.err` file for the sender, and the correction file
+  (`.cor`) completes the file once it is received. Received files go to the Downloads folder.
+- Umlauts: connections send Latin-1 (Windows-1252) unless Connection › Character set says
+  UTF-8 or Automatic. Received umlauts are recognised in Latin-1 and UTF-8 whatever is set.
+- Linux: the auto-update of an AppImage named as its release gives the new one its new name,
+  so that the name tells the version.
+
+## Paxon NT 4.0.4017 (Build 4017, 2026-12-13)
+
+- Umlauts: received text is read character by character, as UTF-8 where the bytes form a
+  UTF-8 character, else as Windows-1252 as before, so that Latin-1 and UTF-8 stations both
+  show their umlauts. A station that writes UTF-8 gets UTF-8 back. Connection › Character set
+  (Automatic, Latin-1, UTF-8) fixes it for a connection. The DOS umlauts are gone.
+- Own callsigns: a connect takes an SSID no other connection uses first, so that two paths
+  to the same station no longer meet with the same callsign. A new own callsign gets all
+  SSIDs.
+- Digipeaters: "*** connected to" counts after any own line, so that shortcuts of a node
+  such as "mail" lead on to the mailbox and its functions.
+- DAMA: AATiS, 6PACK and PR430 answer a poll at once, without waiting for a free channel.
+- Linux: the AppImage adds its menu entry and icon for the user, so that GNOME shows its
+  icon.
+
+## Paxon NT 4.0.4016 (Build 4016, 2026-12-13)
+
+- AATiS AS296/AS607: when several frames go out together (an I frame with the answer to a
+  DAMA poll, say), all of them reach the air again; in 4.0.4015 only the first one did.
+  Reading and sending use handles of their own, so that neither waits for the other; the
+  device status shows the modem's firmware version.
+- 6PACK and multi-port KISS TNCs: several devices share one serial port, one for each TNC
+  number or KISS port, so that for instance both modems of a TNC3S can be used.
+- Linux: the windows show the program's icon in the task bar also when it runs as an
+  AppImage.
+- Input lines: text written ahead and not yet sent is kept when the program is closed and
+  started again.
+- Windows: a window at the edge of the screen or snapped there keeps its place on the next
+  start.
+- Message boxes: no line is cut off at a display scale of 175 %.
+
+## Paxon NT 4.0.4015 (Build 4015, 2026-12-13)
+
+- New program icon.
+- Timestamp (Settings, General): the time of day to the millisecond in front of every monitor
+  line and date and time at the end of "Connected to" and "Disconnected from".
+- AATiS AS296/AS607: frames go out at once. Before, reading the modem could hold up sending,
+  above all on Linux and slow computers, so that answers to a DAMA master came late and
+  several of them together.
+- KISS, 6PACK, PR430 and AATiS: the frames of one transmission go to the device together and
+  wait for a free channel once.
+- Direwolf: Paxon NT can start Direwolf on this computer when it does not run, with its
+  program and configuration file. Direwolf or an AATiS modem missing when the port opens no
+  longer leaves the port in error; it comes up once the device is there.
+- DAMA: as digipeater, the master's frames and the answer of the station it polls through us
+  go out at once. Answers of a connection that ends while the master holds the channel are no
+  longer lost.
+- AX.25: data received just before a disconnect or link failure is shown; fewer needless
+  polls on slow paths; a connection whose disconnect gets no answer ends after the set number
+  of tries.
+- Host mode: a disconnect after the data waits until all of it has gone to the TNC; data of
+  connections kept at the end of the program reaches the TNC.
+- Modern console font: "Paxon Modern", the same font file as in the Delphi version of Paxon,
+  with its alternate characters.
+
+## Paxon NT 4.0.4014 (Build 4014, 2026-12-13)
+
+- Faster recovery after a lost frame: when a frame from the other station is missing, Paxon NT
+  now always asks for it again with REJ. Before, an I frame or a poll of its own going out at
+  the same time could take the place of the REJ, and the other station repeated the frame only
+  after its own timeout. This also holds on a channel controlled by a DAMA master.
+- When Paxon NT cannot take more received data, it tells the other station at once (RNR)
+  instead of only with its next acknowledgement.
+- When it can take data again while it is waiting for the answer to its own poll, it no longer
+  polls a second time; only one poll may be outstanding.
+- DAMA: Paxon NT no longer sends on a channel controlled by a DAMA master without being polled,
+  also not with a second connection on the same port or after a poll it did not have to answer.
+  Its own frames that the master has not got are sent again also when the master polls with
+  data of its own. A disconnect whose answer was lost is repeated at once instead of after
+  3 minutes, and other connections on the port no longer fail while they wait for the master.
+- Timeouts on a radio channel of unknown speed (KISS, 6PACK, Direwolf) no longer shrink to a
+  fraction of a second, which made Paxon NT poll far too often.
+
+## Paxon NT 4.0.4013 (Build 4013, 2026-12-12)
+
+- The icons are always the true-colour ones; the option "Show icons in truecolor" is
+  gone from Settings › Advanced, as in Paxon 3.14.
+- Message boxes break lines where the texts do.
+
+## Paxon NT 4.0.4012 (Build 4012, 2026-12-12)
+
+- DAMA: Paxon NT works as a DAMA slave the way FlexNet does. While a DAMA master controls the
+  channel, it sends only when the master polls, sends no polls of its own, and tells KISS,
+  6PACK, PR430 and AATiS devices to send as soon as the channel is free.
+- Fewer link failures: a link now fails after N2 tries only when the other station has not
+  answered for a while. That time is the new parameter @L, 90 s by default; @L 0 behaves as
+  before. Short fades at 9600 baud or over AXUDP no longer end links. Frames that arrive out of
+  order are kept even when several are missing in between.
+- T2 follows the speed of the radio channel. On a channel of known speed it is at least the air
+  time of the next frame; on KISS, 6PACK and Direwolf Paxon NT measures the speed. The other
+  station now gets one acknowledgement for a whole burst instead of one per frame.
+- T1 starts only once the frames handed to the device can have been sent. At 1200 baud with
+  large MaxFrame values, long bursts are no longer repeated before they have gone out.
+- New versions: at its first start Paxon NT asks whether it may look for new versions; if you
+  agree, it asks GitHub at every start and then every hour (Settings › Advanced, Help › Check
+  for Updates). Installed with the Windows installer, as the macOS app or as an AppImage, it
+  downloads a new version on request, checks it against the release's checksums and installs
+  it. This release is the first that can do so: updates work from the next one on.
+- The modern console font uses the alternate forms of IBM Plex Mono for ß (no longer like a B),
+  g, l and #.
+- All dialog texts fit with Wine's Tahoma, the font of the Linux packages: wider labels and
+  columns, a wider settings dialog. "Add device" shows all eight kinds without scrolling.
+
+## Paxon NT 4.0.4011 (Build 4011, 2026-12-12)
+
+- New device: the AATiS USB modems AS296 and AS607 (9600 and 4800 baud FSK, 1200 baud AFSK and
+  the two satellite modes), without a driver. Paxon NT sets mode and TXDELAY and does layer 2
+  and the channel access itself; on Linux the packages install a udev rule for the modem.
+- New device: the PR430 transceiver, as its FlexNet driver `pr430.dll` drives it.
+  Frequency, shift, mode and transmit power are set in the device settings, frequency and mode
+  are shown in the status; the device status calibrates it.
+- New device: Direwolf (and other programs that offer KISS over TCP), default
+  `localhost:8001`. The status shows Direwolf's version; while Direwolf does not run, Paxon NT
+  tries to connect every 5 seconds.
+- 6PACK works as the FlexNet driver `6pack.dll`: a ring of up to seven TNCs (the TNC's number
+  in the KISS port field), keepalive, frames only after their announcement, and calibration
+  from the context menu of the device status.
+
+## Paxon NT 4.0.4010 (Build 4010, 2026-12-12)
+
+- New console font IBM Plex Mono, on by default; Settings › Display › "Modern font" switches
+  back to Paxon's own font.
+- Text is smoothed as the system smooths it: ClearType (with its contrast) on Windows, the
+  desktop's setting on Linux, grey on macOS.
+- Windows at 125 % or 150 %: the classic console font is smoothed as in Paxon 3 instead of
+  enlarged by whole pixels, so its strokes are evenly wide again.
+- A double click in a console selects the word under the mouse.
+- Toolbars: icons no longer jump under the mouse, neighbouring buttons keep a pixel apart, a
+  wrapped toolbar no longer shows an empty row; a scroll bar no longer stays pressed.
+- Transfers: a complete DIDADIT partial file without its index is resumed instead of received
+  anew; a read error while sending a text file aborts the transfer; the end of an overlong line
+  is never taken as a transfer header.
+- Hostmode keeps its short waits (they took 100 ms each); a link device that fails while
+  starting closes its port with an error; restored Pactor links keep their flag.
+- Settings: `.reg` files written by Wine are read correctly; a settings file reached through a
+  symbolic link stays linked when saved.
+
+## Paxon NT 4.0.4009 (Build 4009, 2026-12-11)
+
+- Linux (X11): fixed the display scaling broken since 4.0.4006. The scale reported by the
+  desktop's font DPI (`Xft.dpi`) is rounded to the nearest quarter (e.g. 101 dpi → 100 %,
+  120 dpi → 125 %), one guessed from the monitor size to a whole factor, as before 4.0.4006.
+  Text and icons are sharp again and windows have their usual size. Windows, macOS and Wayland
+  are unchanged.
+
+## Paxon NT 4.0.4008 (Build 4008, 2026-12-11)
+
+- New: 32-bit x86 Linux (i686), as `.deb` for Debian i386 (e.g. Debian 12) and as `.tar.gz`.
+- Fixed for 32-bit systems: placeholder widths and file lengths no longer depend on the word
+  size.
+
+## Paxon NT 4.0.4007 (Build 4007, 2026-12-10)
+
+- A new language (Tools › Language) takes effect at once, without a restart; open windows are
+  switched in place.
+- KISS and 6PACK: a serial port that disappears (USB adapter unplugged) is opened again every
+  5 seconds, as for hostmode.
+- Window positions are stored with their display scale and come back to the same place on
+  monitors with different scaling.
+- Aligned with Delphi Paxon 3.10: one error sound for a refused AutoBIN header (`#NO#`),
+  received PGP keys imported with `import-clean,import-minimal`, a text file with a BOM that is
+  not UTF-8 is sent as it is without the BOM.
+
+## Paxon NT 4.0.4006 (Build 4006, 2026-12-10)
+
+- Windows: dialogs have their title bar again (missing in 4.0.4005).
+- Display scaling of 125 %, 150 % and 175 % is drawn natively and sharp instead of stretched.
+- Linux arm64 packages (e.g. Raspberry Pi OS 64-bit): deb, rpm, Arch, AppImage and tar.gz.
+- File transfers:
+  - DIDADIT accepts data only up to 64 blocks beyond what has arrived; partial files in
+    `Incomplete Files` expire after 30 days and may use at most 8 GiB or half the free space.
+  - New setting "Automatic reception": always, not from mailboxes and digipeaters, or never.
+  - Text files in UTF-8 are sent as Windows-1252, as are the notices Paxon sends itself.
+  - AutoBIN plays the error sound after a CRC error.
+- PGP: keys of other stations go into Paxon's own key ring (`Station Keys` in the data folder),
+  not into your personal one.
+- AX.25: frames with invalid callsigns are only shown in the monitor; a disconnect requested
+  after the data survives a link reset; SSIDs only `-0` to `-15` (old forms are converted);
+  receive flow control as in Delphi Paxon (RNR when the program falls behind).
+- A hostmode TNC whose serial port disappears (USB adapter unplugged) is opened again every
+  5 seconds.
+- Only one Paxon runs per settings file (`paxon.lock`); a second start brings the first to the
+  front.
+- Window positions, history and held connections are kept in `state.toml` next to
+  `paxon.toml`, so the settings file only changes when settings change.
+- Colour dialog translated; access keys, colons and texts that did not fit aligned in English
+  and French; dates and numbers on Linux and macOS follow the locale.
+
+## Paxon NT 4.0.4005 (Build 4005, 2026-12-10)
+
+- New window layer (winit 0.31): input methods, file drops on Linux and macOS.
+- Faster drawing: menu layouts are cached, console lines are painted in runs, the station
+  database is saved without blocking the program.
+- Internal restructuring from the review (core, devices, transfers, forms) without visible
+  changes.
+- Fixed: two controls of the settings dialog had the same name.
+- The README is also available in German.
+
+## Paxon NT 4.0.4004 (Build 4004, 2026-12-09)
+
+- Fixes and hardening from a full code review: the AX.25 layer, the file transfers and the
+  remote commands are more robust against faulty or hostile input from the other station.
+- The settings file `paxon.toml` carries a format version; a damaged file is set aside and
+  reported instead of being overwritten, a file of a newer version is never overwritten.
+- Takes over the changes of Delphi Paxon 3.9 (build 3035).
+- Dialogs no longer stay on top of other programs; on macOS the dialogs of the settings open in
+  front of them.
+- Sound output no longer reports buffer under- and overruns (macOS).
+
+## Paxon NT 4.0.4003 (Build 4003, 2026-12-09)
+
+- The splash screen and the about dialog show the version.
+- macOS: no endless loop while the splash screen is shown.
+- Release files are named with the three-part version (`Paxon-4.0.4003-...`).
+- macOS: Homebrew installs Paxon NT (`brew install --cask udvlp/tap/paxon`).
+
+## Paxon NT 4.0.4002 (Build 4002, 2026-12-09)
+
+- The first release of Paxon NT: Paxon rewritten in Rust, with Paxon's look as on
+  Windows 11, its features, settings and files, for Windows, macOS and Linux.
+- Windows: installer and zip; shortcuts and the uninstall entry are named "Paxon NT".
+- macOS: a disk image. Linux: deb, rpm (Fedora and openSUSE), Arch package, AppImage,
+  Flatpak, Snap and tar.gz.

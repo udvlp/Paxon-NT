@@ -143,7 +143,8 @@ version too (`crates/paxon/tests/version.rs` checks both).
    below) on top of `<releases>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`.
 5. Write `packaging/whats-new/X.Y.Z.md`: the user-visible changes since `vOLD`
    (`git log vOLD..HEAD --oneline`), one English bullet each, in the style of the previous
-   files (menu paths with ›, wrapped at about 95 columns).
+   files (menu paths with ›, wrapped at about 95 columns). Put the same bullets on top of
+   `CHANGELOG.md` (every release, newest first) under `## Paxon NT X.Y.Z (Build Z, YYYY-MM-DD)`.
 6. Commit "Version X.Y.Z", push `main`, then `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
