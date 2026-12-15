@@ -32,6 +32,10 @@ pub struct Options {
     /// Changes can be undone; without it no copy of the text is kept at a change (the input
     /// line, whose text grows all session long and which offers no undo).
     pub undo: bool,
+    /// The Mac's text keys (on macOS): Option+arrow by word, Cmd+arrow to the start or end of
+    /// the line or text, Option+Backspace deletes a word, Cmd+Backspace to the line start.
+    /// Cmd arrives as Ctrl ([`crate::input::Mods`]).
+    pub mac_keys: bool,
 }
 
 impl Default for Options {
@@ -54,6 +58,7 @@ impl Options {
             auto_select: true,
             numbers_only: false,
             undo: true,
+            mac_keys: cfg!(target_os = "macos"),
         }
     }
 
@@ -75,6 +80,7 @@ impl Options {
             auto_select: e.auto_select,
             numbers_only: e.numbers_only,
             undo: true,
+            mac_keys: cfg!(target_os = "macos"),
         }
     }
 

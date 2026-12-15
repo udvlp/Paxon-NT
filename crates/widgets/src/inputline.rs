@@ -310,7 +310,10 @@ impl InputLine {
             Key::Tab if mods.shift => Response { focus_previous: true, ..Response::handled() },
             // the input line swallows Tab and its char
             Key::Tab => Response::handled(),
-            Key::Down if self.on_last_line(m, r) => self.add_line(m, r),
+            // (on the Mac, Cmd+Down goes to the end of the text)
+            Key::Down if !(self.opts.mac_keys && mods.ctrl) && self.on_last_line(m, r) => {
+                self.add_line(m, r)
+            }
             Key::Char(c) if mods.ctrl && !mods.alt && c.is_ascii_alphabetic() => {
                 let c = c.to_ascii_uppercase();
                 if mods.shift {
@@ -326,8 +329,9 @@ impl InputLine {
                 self.overwrite = !self.overwrite;
                 Response::handled()
             }
-            // Alt+Backspace would undo: the input line has no undo.
-            Key::Backspace if mods.alt => Response::handled(),
+            // Alt+Backspace would undo: the input line has no undo (on the Mac, Option+Backspace
+            // deletes a word).
+            Key::Backspace if mods.alt && !self.opts.mac_keys => Response::handled(),
             Key::Escape | Key::F(_) => Response::default(),
             _ => self.edit(m, r, |ed| ed.key(key, mods, clip)),
         }
@@ -717,7 +721,10 @@ mod tests {
 
     impl T {
         fn new() -> T {
-            T { il: InputLine::new(), clip: MemoryClipboard::default() }
+            // the PC's keys on every system
+            let mut il = InputLine::new();
+            il.opts.mac_keys = false;
+            T { il, clip: MemoryClipboard::default() }
         }
 
         fn key(&mut self, k: Key, m: Mods) -> Response {
@@ -774,6 +781,26 @@ mod tests {
             self.il.state.anchor = i;
             self
         }
+    }
+
+    /// The Mac's text keys in the input line: Option+Backspace deletes a word (it does not
+    /// undo, there is no undo), Cmd+Down goes to the end and adds no line.
+    #[test]
+    fn mac_text_keys_in_the_input_line() {
+        let mut t = T::new();
+        t.il.opts.mac_keys = true;
+        let (cmd, option) =
+            (Mods { ctrl: true, ..Mods::default() }, Mods { alt: true, ..Mods::default() });
+        t.typ("ab cd");
+        t.key(Key::Backspace, option);
+        assert_eq!(t.text(), "ab ");
+        t.at(0).key(Key::Down, cmd);
+        assert_eq!((t.text(), t.caret()), ("ab ", 3));
+        t.key(Key::Left, cmd);
+        assert_eq!(t.caret(), 0);
+        // the PC's Down in the last line still adds one
+        t.at(3).k(Key::Down);
+        assert_eq!(t.text(), "ab \n");
     }
 
     #[test]

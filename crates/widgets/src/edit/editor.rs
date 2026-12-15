@@ -37,6 +37,24 @@ impl Response {
     const MOVED: Response = Response { handled: true, changed: false, repaint: true, splice: None };
 }
 
+/// A text key of the Mac as the PC key that does the same, Shift kept (`None`: the Mac takes
+/// the key as the PC does). Cmd arrives as `ctrl`, Option as `alt`. Cmd+Backspace, which has no
+/// PC key, is handled by [`Editor::key`].
+pub fn mac_text_key(key: Key, mods: Mods) -> Option<(Key, Mods)> {
+    let (cmd, option) = (mods.ctrl && !mods.alt, mods.alt && !mods.ctrl);
+    let pc = |key: Key, ctrl: bool| Some((key, Mods { shift: mods.shift, ctrl, alt: false }));
+    match key {
+        // Option: by word
+        Key::Left | Key::Right | Key::Backspace | Key::Delete if option => pc(key, true),
+        // Cmd: to the start or end of the line, up and down to that of the text
+        Key::Left if cmd => pc(Key::Home, false),
+        Key::Right if cmd => pc(Key::End, false),
+        Key::Up if cmd => pc(Key::Home, true),
+        Key::Down if cmd => pc(Key::End, true),
+        _ => None,
+    }
+}
+
 /// An edit control at work: its text, state and options, and where it is.
 pub struct Editor<'a> {
     pub text: &'a mut String,
@@ -83,6 +101,29 @@ impl Editor<'_> {
     /// A key pressed while the control has the focus.
     pub fn key(&mut self, key: Key, mods: Mods, clip: &mut dyn Clipboard) -> Response {
         self.clamp();
+        if self.opts.mac_keys {
+            // Cmd+Backspace: everything from the start of the line to the caret
+            if key == Key::Backspace && mods.ctrl && !mods.alt && !mods.shift {
+                let lay = self.layout();
+                let (a, b) = self.state.selection();
+                let caret = self.state.caret;
+                let line = lay.caret_line(caret, self.state.caret_after_wrap());
+                let (from, to) = if a != b { (a, b) } else { (lay.lines[line].start, caret) };
+                return if from < to {
+                    self.replace(from, to, "", None)
+                } else {
+                    Response::HANDLED
+                };
+            }
+            if let Some((key, mods)) = mac_text_key(key, mods) {
+                return self.key_pc(key, mods, clip);
+            }
+        }
+        self.key_pc(key, mods, clip)
+    }
+
+    /// A key as Windows' edit control takes it (the Mac's text keys translated already).
+    fn key_pc(&mut self, key: Key, mods: Mods, clip: &mut dyn Clipboard) -> Response {
         let lay = self.layout();
         let n = lay.len();
         let (a, b) = self.state.selection();

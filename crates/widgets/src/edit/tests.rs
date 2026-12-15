@@ -33,13 +33,14 @@ impl T {
         T {
             text: text.into(),
             st: EditState::default(),
-            opts: Options::single_line(),
+            // the PC's keys on every system (the Mac's: `mac`)
+            opts: Options { mac_keys: false, ..Options::single_line() },
             clip: MemoryClipboard::default(),
         }
     }
 
     fn memo(text: &str) -> T {
-        T { opts: Options::memo(), ..T::edit(text) }
+        T { opts: Options { mac_keys: false, ..Options::memo() }, ..T::edit(text) }
     }
 
     fn ed(&mut self) -> Editor<'_> {
@@ -775,4 +776,67 @@ fn context_menu_captions_come_from_the_program() {
     );
     set_menu_captions(&[(MenuCommand::Cut, "Cou&per")]);
     assert_eq!(captions(&st)[1], "Cou&per");
+}
+
+/// The Mac's text keys (Cmd arrives as Ctrl, Option as Alt).
+#[test]
+fn mac_text_keys() {
+    let cmd = Mods { ctrl: true, ..Mods::default() };
+    let option = Mods { alt: true, ..Mods::default() };
+    let mac = |mut t: T| {
+        t.opts.mac_keys = true;
+        t
+    };
+    // Option+arrow by word, with Shift selecting
+    let mut t = mac(T::memo("one two  three\nfour"));
+    t.at(0).key(Key::Right, option);
+    assert_eq!(t.st.caret, 4);
+    t.key(Key::Right, option);
+    assert_eq!(t.st.caret, 9);
+    t.key(Key::Left, option);
+    assert_eq!(t.st.caret, 4);
+    t.key(Key::Right, Mods { shift: true, ..option });
+    assert_eq!(t.sel(), (4, 9));
+    // Cmd+Left/Right to the start and end of the line, Cmd+Up/Down of the text
+    let mut t = mac(T::memo("ab\ncd"));
+    t.at(4).key(Key::Left, cmd);
+    assert_eq!(t.st.caret, 3);
+    t.key(Key::Right, cmd);
+    assert_eq!(t.st.caret, 5);
+    t.key(Key::Up, cmd);
+    assert_eq!(t.st.caret, 0);
+    t.key(Key::Down, cmd);
+    assert_eq!(t.st.caret, 5);
+    t.at(4).key(Key::Left, Mods { shift: true, ..cmd });
+    assert_eq!(t.sel(), (4, 3));
+    // in a single line Cmd+Left/Right go to its start and end
+    let mut t = mac(T::edit("one two"));
+    t.at(3).key(Key::Left, cmd);
+    assert_eq!(t.st.caret, 0);
+    t.key(Key::Right, cmd);
+    assert_eq!(t.st.caret, 7);
+    // Option+Backspace and Option+Delete delete a word, Cmd+Backspace up to the line start
+    t.key(Key::Backspace, option);
+    assert_eq!(t.text, "one ");
+    let mut t = mac(T::edit("one two"));
+    t.at(0).key(Key::Delete, option);
+    assert_eq!(t.text, "two");
+    let mut t = mac(T::memo("ab\ncd"));
+    t.at(5).key(Key::Backspace, cmd);
+    assert_eq!(t.text, "ab\n");
+    assert_eq!(t.st.caret, 3);
+    // a selection goes first
+    let mut t = mac(T::edit("one two"));
+    t.at(1).shift(Key::Right);
+    t.key(Key::Backspace, cmd);
+    assert_eq!(t.text, "oe two");
+    // Cmd+Z still undoes; Option+Backspace no longer does
+    t.key(Key::Char('z'), cmd);
+    assert_eq!(t.text, "one two");
+    // without the Mac's keys nothing changes
+    assert_eq!(mac_text_key(Key::Left, Mods::default()), None);
+    assert_eq!(mac_text_key(Key::Home, cmd), None);
+    let mut t = T::edit("one two");
+    t.at(7).key(Key::Left, cmd);
+    assert_eq!(t.st.caret, 4);
 }
