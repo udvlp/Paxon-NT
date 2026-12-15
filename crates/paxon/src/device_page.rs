@@ -111,7 +111,7 @@ impl DeviceClass {
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Kiss => "KISS",
-            DeviceClass::Kernel => "Linux-Kernel-AX.25",
+            DeviceClass::Kernel => "Kernel-AX.25",
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Pr430 => "PR430",
         }
@@ -1239,7 +1239,7 @@ mod device_class_tests {
             "Direwolf",
             "Hostmode",
             "KISS",
-            "Linux-Kernel-AX.25",
+            "Kernel-AX.25",
             "PC/FlexNet",
             "PR430",
         ];
@@ -1364,7 +1364,7 @@ mod pr430_tests {
         let shown =
             Shown { class: DeviceClass::Kernel, status: String::new(), state: None, view: None };
         k.show(&mut form, &shown);
-        assert!(form.caption().starts_with("Linux-Kernel-AX.25"));
+        assert!(form.caption().starts_with("Kernel-AX.25"));
         assert_eq!(combo_text(&form, kernel::INTERFACE), "ax0");
         set_text(&mut form, kernel::INTERFACE, " bpq0 ");
         set_text(&mut form, ax25_page::MAX_FRAME, "3");

@@ -103,8 +103,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (the program, by default `direwolf` on the PATH, and its configuration file, passed with
   `-c`), at most once a minute, on Windows in a console window of its own; Direwolf keeps
   running when Paxon NT ends. Other programs that offer KISS over TCP work the same way.
-* **Linux kernel AX.25** (Linux only, experimental: not yet tried on a real interface): an
-  AX.25 interface of the kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
+* **Kernel-AX.25** (Linux only, experimental: not yet tried on a real interface): an AX.25
+  interface of the Linux kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
   that every radio driver of the kernel serves Paxon NT and other programs (a node, a BBS,
   `ax25d`) share the radio. Paxon NT exchanges raw frames with the interface through a packet
   socket; layer 2 runs in Paxon NT as with KISS. The monitor also shows what other programs
@@ -192,7 +192,7 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Linux kernel AX.25, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, hostmode, FlexNet |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |

@@ -231,7 +231,7 @@ fn adding_a_device_starts_it() {
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
     assert_eq!(add.name, add_dev::FORM);
     // Linux kernel AX.25 is offered on Linux only
-    let kernel: &[&str] = if cfg!(target_os = "linux") { &["Linux-Kernel-AX.25"] } else { &[] };
+    let kernel: &[&str] = if cfg!(target_os = "linux") { &["Kernel-AX.25"] } else { &[] };
     let all = [
         &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         kernel,

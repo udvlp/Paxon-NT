@@ -91,7 +91,7 @@ impl KernelFault {
 impl fmt::Display for KernelFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KernelFault::NotLinux => f.write_str("Linux kernel AX.25 exists on Linux only"),
+            KernelFault::NotLinux => f.write_str("Kernel-AX.25 exists on Linux only"),
             KernelFault::NoInterface => f.write_str("no interface set"),
             KernelFault::NotFound(i) => write!(f, "interface {i} not found"),
             KernelFault::NotAx25(i) => write!(f, "{i} is no AX.25 interface"),
