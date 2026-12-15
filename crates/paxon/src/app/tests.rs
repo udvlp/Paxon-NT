@@ -230,7 +230,14 @@ fn adding_a_device_starts_it() {
     assert_eq!(device_rows(&dialog), 1);
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
     assert_eq!(add.name, add_dev::FORM);
-    let all = ["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS", "PC/FlexNet", "PR430"];
+    // Linux kernel AX.25 is offered on Linux only
+    let kernel: &[&str] = if cfg!(target_os = "linux") { &["Linux-Kernel-AX.25"] } else { &[] };
+    let all = [
+        &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        kernel,
+        &["PC/FlexNet", "PR430"],
+    ]
+    .concat();
     assert_eq!(classes(&add), all);
     paxon::device_page::select_class(&mut add, 2);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
