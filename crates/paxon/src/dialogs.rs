@@ -5,7 +5,7 @@ use config::{Color, MyCall};
 use widgets::widget::{self, DialogResult, Kind};
 use widgets::{Control, Fonts, Rect, Rgb};
 
-use crate::controls::{checked, set_checked, set_enabled, set_text, text, wrap};
+use crate::controls::{checked, set_checked, set_enabled, set_text, text};
 use crate::forms::callsign::id as callsign;
 use crate::forms::message_box::id as msg_box;
 
@@ -107,7 +107,20 @@ fn message_box_on(
         })
         .max()
         .unwrap_or(13);
-    let text_h = |w: i32| wrap(message, w, fonts, &font).len() as i32 * line_h;
+    // as many lines as at the scale that breaks the text into the most (the label wraps by
+    // the width the text is drawn with there)
+    let text_h = |w: i32| {
+        let lines = (96..=480)
+            .step_by(24)
+            .map(|dpi| {
+                let s = widgets::Scale::from_dpi(dpi);
+                let face = fonts.at(s).face(&font.name, font.height, font.bold);
+                widgets::theme::scaled_wrap_words(message, w, &face, s).len()
+            })
+            .max()
+            .unwrap_or(1);
+        lines as i32 * line_h
+    };
     let (mut cw, mut ch) = (form.rect.w, form.rect.h);
     let mut label_w = lw;
     if text_h(lw) > lh && lw < 480 {
@@ -365,6 +378,30 @@ mod tests {
             let font = &label.font;
             let lh = fonts.at(s).face(&font.name, font.height, font.bold).scaled_height(s);
             assert!(lines.len() as i32 * lh <= label.rect.h, "{dpi} dpi");
+        }
+    }
+
+    /// At every scale the label breaks the text by the width it is drawn with there: each
+    /// line within the label (no "und" cut off at 200 %), all lines within its height.
+    #[test]
+    fn message_box_lines_fit_as_drawn_at_every_scale() {
+        let fonts = Fonts::new(None, &[]);
+        let form = crate::forms::message_box::build(i18n::Language::German, &fonts);
+        let text = "Paxon NT 4.0.4024 ist heruntergeladen. Paxon wird jetzt beendet, installiert \
+                    die neue Version und startet sie wieder.";
+        let f =
+            message_box_on(form, "Paxon", text, &[MsgButton::Ok, MsgButton::Cancel], &fonts, 1000);
+        let label = f.find(msg_box::MESSAGE).unwrap();
+        let font = &label.font;
+        for dpi in (96..=480).step_by(24) {
+            let s = widgets::Scale::from_dpi(dpi);
+            let face = fonts.at(s).face(&font.name, font.height, font.bold);
+            let lines = widgets::theme::scaled_wrap_words(label.caption(), label.rect.w, &face, s);
+            for l in &lines {
+                let w = widgets::theme::scaled_caption_width(l, &face, s);
+                assert!(w <= label.rect.w, "{dpi} dpi: {l} ({w} in {})", label.rect.w);
+            }
+            assert!(lines.len() as i32 * face.scaled_height(s) <= label.rect.h, "{dpi} dpi");
         }
     }
 

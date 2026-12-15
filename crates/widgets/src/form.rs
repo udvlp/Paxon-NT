@@ -1342,7 +1342,7 @@ impl Control {
         // markers.
         let text = if l.accel { l.caption.clone() } else { l.caption.replace('&', "&&") };
         let lines = if l.word_wrap {
-            wrap(&text, r.w, face)
+            theme::scaled_wrap_words(&text, r.w, face, bmp.scale())
         } else {
             text.split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect()
         };
@@ -1354,7 +1354,7 @@ impl Control {
             widget::VAlign::Top => 0,
         };
         for (i, line) in lines.iter().enumerate() {
-            let w = theme::caption_width(line, face);
+            let w = theme::scaled_caption_width(line, face, bmp.scale());
             let x = match l.align {
                 widget::HAlign::Center => (r.w - w) / 2,
                 widget::HAlign::Right => r.w - w,
@@ -1370,11 +1370,6 @@ impl Control {
             }
         }
     }
-}
-
-/// Greedy word wrap to `width` pixels.
-fn wrap(text: &str, width: i32, face: &Face) -> Vec<String> {
-    theme::wrap_words(text, width, face)
 }
 
 /// How far a gauge has come, 0 to 100: its progress kept within `min` and `max` (as TGauge

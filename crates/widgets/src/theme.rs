@@ -139,6 +139,11 @@ pub fn caption_width(caption: &str, face: &Face) -> i32 {
     face.text_width(&strip_accel(caption))
 }
 
+/// The width a caption covers when drawn at scale `s` (see [`Face::scaled_text_width`]).
+pub fn scaled_caption_width(caption: &str, face: &Face, s: Scale) -> i32 {
+    face.scaled_text_width(&strip_accel(caption), s)
+}
+
 /// A caption centred in `r` (`DT_CENTER | DT_VCENTER | DT_SINGLELINE`), access key underlined.
 pub fn caption_centered(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, c: Rgb) {
     let w = caption_width(caption, face);
@@ -480,7 +485,7 @@ fn caption_right_of_box(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face
     let x = if s.left_text { r.x } else { r.x + BOX + 4 };
     if s.multiline {
         let width = r.w - BOX - 4;
-        for (i, line) in wrap_words(caption, width, face).iter().enumerate() {
+        for (i, line) in scaled_wrap_words(caption, width, face, bmp.scale()).iter().enumerate() {
             draw_caption(bmp, x, r.y + i as i32 * face.scaled_height(bmp.scale()), line, face, c);
         }
         return;
@@ -491,13 +496,18 @@ fn caption_right_of_box(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face
 /// Greedy word wrap to `width` pixels as `DrawText` with `DT_WORDBREAK` does; `&` markers
 /// do not count.
 pub fn wrap_words(text: &str, width: i32, face: &Face) -> Vec<String> {
+    scaled_wrap_words(text, width, face, Scale::ONE)
+}
+
+/// [`wrap_words`] for a text drawn at scale `s`: a line fits `width` as drawn there.
+pub fn scaled_wrap_words(text: &str, width: i32, face: &Face, s: Scale) -> Vec<String> {
     let mut lines = Vec::new();
     for para in text.split('\n') {
         let mut line = String::new();
         for word in para.trim_end_matches('\r').split(' ') {
             let candidate =
                 if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if !line.is_empty() && caption_width(&candidate, face) > width {
+            if !line.is_empty() && scaled_caption_width(&candidate, face, s) > width {
                 lines.push(std::mem::replace(&mut line, word.to_string()));
             } else {
                 line = candidate;
@@ -619,7 +629,8 @@ fn edit_frame(bmp: &mut Bitmap, r: Rect, bottom: Rgb, ring: Rgb, behind: Rgb) {
 
 /// One-line text inside an edit area, vertically centred, with Windows' left margin.
 pub fn edit_text(bmp: &mut Bitmap, area: Rect, text: &str, face: &Face, c: Rgb) {
-    bmp.with_clip(area, |b| face.draw(b, 1, (area.h - face.height()) / 2, text, c));
+    // spaced as the edit control draws it, so the text does not move when the edit gets focus
+    bmp.with_clip(area, |b| face.draw_spaced(b, 1, (area.h - face.height()) / 2, text, c));
 }
 
 /// Combo box. `list`: a drop-down list (looks like a button), otherwise an edit with an arrow.

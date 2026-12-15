@@ -369,6 +369,18 @@ impl Face {
         }
     }
 
+    /// The width `text` covers when drawn at scale `s`, in logical pixels rounded up: a
+    /// TrueType face draws with the scaled instance, whose hinted advances can add up to more
+    /// than the logical width times the scale (bitmap faces keep the logical cells).
+    pub fn scaled_text_width(&self, text: &str, s: Scale) -> i32 {
+        match self {
+            Face::Outline(f, Some(big)) if !s.is_one() => {
+                s.logical_ceil(big.text_width(text)).max(f.text_width(text))
+            }
+            _ => self.text_width(text),
+        }
+    }
+
     /// Whether `draw` keeps `c` in a cell `cw` wide on a bitmap of drawing scale `scale`: the
     /// pen moves on by exactly `cw` and no pixel left or right of the cell is touched. A text
     /// made of such characters draws the same in one `draw` as one character after the other
@@ -394,6 +406,22 @@ impl Face {
             }
             Face::Bitmap(f, s, _) => (f.glyph(c).width * s) as i32 == cw,
         }
+    }
+
+    /// [`Face::draw`] with each character where the logical advances put it, as an edit
+    /// control places its caret (as under GDI scaling); the same as `draw` at 100 %.
+    pub fn draw_spaced(&self, bmp: &mut Bitmap, x: i32, y: i32, text: &str, color: Rgb) -> i32 {
+        if bmp.scale().is_one() {
+            return self.draw(bmp, x, y, text, color);
+        }
+        let mut x = x;
+        for c in text.chars() {
+            let mut b = [0; 4];
+            let s = c.encode_utf8(&mut b);
+            self.draw(bmp, x, y, s, color);
+            x += self.text_width(s);
+        }
+        x
     }
 
     /// Draws `text` with the top of its cell at `y`; returns the x after the text.
