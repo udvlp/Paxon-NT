@@ -254,6 +254,18 @@ mod tests {
         ];
         let info = paxcore::ConnectionInfo::default();
         let mut q = std::collections::VecDeque::new();
+        // The worker takes the first block and waits at the gate, so no place in the queue
+        // frees during the flood (a place freed late would take a block and reset `told`).
+        {
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            watchers[0].line(b"-----BEGIN PGP SIGNED MESSAGE-----\r", &mut io);
+            watchers[0].line(b"-----END PGP SIGNATURE-----\r", &mut io);
+        }
+        let end = Instant::now() + Duration::from_secs(10);
+        while RUNNING.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < end, "timeout");
+            std::thread::sleep(Duration::from_millis(1));
+        }
         for i in 0..100 {
             let mut io = ProtocolIo::detached(&info, &mut q);
             let w = &mut watchers[i % 2];
@@ -261,8 +273,8 @@ mod tests {
             w.line(b"-----END PGP SIGNATURE-----\r", &mut io);
         }
         let accepted: usize = watchers.iter().map(|w| w.pending).sum();
-        // those waiting, and the one being checked if the worker has taken it already
-        assert!((MAX_PENDING..=MAX_PENDING + 1).contains(&accepted), "{accepted}");
+        // those waiting, and the one being checked
+        assert_eq!(accepted, MAX_PENDING + 1);
         assert!(watchers.iter().all(|w| w.told), "each channel is told once");
         *GATE.lock().unwrap() = true;
         OPENED.notify_all();
