@@ -79,6 +79,8 @@ pub struct LineHeader {
     pub line_type: u8,
     /// The image shown in the gutter; 0 for none.
     pub image: u8,
+    /// The line goes on from the line before it: the text was wrapped at its end.
+    pub wrapped: bool,
     /// When text was last written to the line, in seconds since 1970 (UTC); 0 for
     /// none.
     pub time: i64,
@@ -96,6 +98,8 @@ pub const SCROLLBAR: i32 = scrollbar::SIZE;
 
 /// Lines the view moves when the mouse selects above or below it.
 const SELECT_SCROLL: i32 = 3;
+/// Wrapped lines before and after a line in which its web addresses are looked for.
+const LINK_LINES: usize = 8;
 /// How far the mouse pressed on the selection moves (in x or y) before the text is dragged.
 const DRAG_DISTANCE: i32 = 8;
 
@@ -295,7 +299,8 @@ impl Buffer {
         out.extend_from_slice(&(self.lines.len() as u32).to_le_bytes());
         for (line, h) in self.lines.iter().zip(&self.heads) {
             out.extend_from_slice(&h.abs_no.to_le_bytes());
-            out.extend_from_slice(&[h.line_type, h.image]);
+            // bit 7 of the line type: wrapped
+            out.extend_from_slice(&[h.line_type | u8::from(h.wrapped) << 7, h.image]);
             out.extend_from_slice(&h.time.to_le_bytes());
             out.extend_from_slice(&(line.len() as u32).to_le_bytes());
             for &(c, color) in line {
@@ -316,10 +321,12 @@ impl Buffer {
             let (text_color, last_abs_no, n) = (r.u8()?, r.u32()?, r.u32()?);
             let mut lines = Vec::new();
             for _ in 0..n {
+                let (abs_no, line_type, image) = (r.u32()?, r.u8()?, r.u8()?);
                 let h = LineHeader {
-                    abs_no: r.u32()?,
-                    line_type: r.u8()?,
-                    image: r.u8()?,
+                    abs_no,
+                    line_type: line_type & 0x7F,
+                    image,
+                    wrapped: line_type & 0x80 != 0,
                     time: r.i64()?,
                 };
                 let len = r.u32()? as usize;
@@ -434,6 +441,7 @@ impl Buffer {
                         self.line_feed();
                         feeds += 1;
                         self.cursor_x = 0;
+                        self.heads.back_mut().expect("rows >= 1").wrapped = true;
                     }
                     let line = self.lines.back_mut().expect("rows >= 1");
                     while line.len() < self.cursor_x {
@@ -525,8 +533,50 @@ impl Buffer {
         }
         let col = usize::try_from((x - GUTTER) / view.cw).ok()?;
         let yt = (y + self.origin(view) as i32 * view.ch) / view.ch;
-        let line = self.lines.get(usize::try_from(yt).ok()?)?;
-        links(line).into_iter().find(|l| (l.start..l.end).contains(&col)).map(|l| l.url)
+        let links = self.links_in_line(usize::try_from(yt).ok()?);
+        links.into_iter().find(|l| (l.start..l.end).contains(&col)).map(|l| l.url)
+    }
+
+    /// The web addresses in line `y` (see [`links`]), as the columns of this line they cover:
+    /// also those that begin in the lines before or go on in the lines after, where the text
+    /// was wrapped at the line end ([`LineHeader::wrapped`]), up to `LINK_LINES` lines away.
+    pub fn links_in_line(&self, y: usize) -> Vec<Link> {
+        let Some(line) = self.lines.get(y) else { return Vec::new() };
+        let wrapped = |k: usize| self.heads.get(k).is_some_and(|h| h.wrapped);
+        let mut first = y;
+        while first > 0 && y - first < LINK_LINES && wrapped(first) {
+            first -= 1;
+        }
+        let mut last = y;
+        while last + 1 < self.lines.len() && last - y < LINK_LINES && wrapped(last + 1) {
+            last += 1;
+        }
+        if first == last {
+            return links(line);
+        }
+        // the lines one after the other, each but the last filled to the width
+        let mut text = Vec::new();
+        let mut offset = 0;
+        for k in first..=last {
+            if k == y {
+                offset = text.len();
+            }
+            let start = text.len();
+            text.extend_from_slice(&self.lines[k]);
+            if k < last {
+                text.resize(start + self.cols.max(self.lines[k].len()), (' ', 0));
+            }
+        }
+        let end = offset + line.len();
+        links(&text)
+            .into_iter()
+            .filter(|l| l.start < end && l.end > offset)
+            .map(|l| Link {
+                start: l.start.max(offset) - offset,
+                end: l.end.min(end) - offset,
+                url: l.url,
+            })
+            .collect()
     }
 
     /// The text of line `y` (0 is the oldest kept line).
@@ -1249,7 +1299,7 @@ fn paint_line(
     // web addresses are underlined in the colour of their characters
     let underline_links = |b: &mut Bitmap| {
         let uy = (y + face.ascent() + 1).min(top + ch - 1);
-        for link in links(line) {
+        for link in buf.links_in_line(y_line) {
             for k in link.start..link.end {
                 b.hline(x(k), x(k + 1), uy, fg(k));
             }

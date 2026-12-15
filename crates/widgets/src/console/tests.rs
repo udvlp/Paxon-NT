@@ -521,7 +521,10 @@ fn line_headers_move_with_the_text() {
     buf.set_line_type(3, 1);
     buf.set_gutter_image(3, 4);
     buf.write_at("c\r\n", 0);
-    assert_eq!(buf.header(2), Some(LineHeader { abs_no: 1, line_type: 1, image: 4, time: 0 }));
+    assert_eq!(
+        buf.header(2),
+        Some(LineHeader { abs_no: 1, line_type: 1, image: 4, wrapped: false, time: 0 })
+    );
     assert_eq!(buf.line(2), "b");
     assert_eq!(buf.header(4), Some(LineHeader { abs_no: 3, ..LineHeader::default() }));
     assert_eq!(buf.header(5), None);
@@ -645,6 +648,51 @@ fn web_addresses_are_found_in_a_line() {
     assert!(found_links("xwww.a.de nohttp://a.de").is_empty());
     assert!(found_links("http:// www. https://.").is_empty());
     assert!(found_links("ftp://a.de mailto:a@b.de").is_empty());
+}
+
+/// A web address wrapped at the line end is one address in both lines; a line break written
+/// joins nothing.
+#[test]
+fn a_web_address_goes_on_in_a_wrapped_line() {
+    let mut buf = Buffer::new(20, 10);
+    buf.write("Info: https://paxon.app/help/a.html, ok\r\nhttps://a.de\r\n/b");
+    let rows = |buf: &Buffer| {
+        (5..10)
+            .map(|y| {
+                let line = buf.line(y);
+                (
+                    line.clone(),
+                    buf.links_in_line(y)
+                        .iter()
+                        .map(|l| (l.start, l.end, l.url.clone()))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let url = "https://paxon.app/help/a.html".to_string();
+    assert_eq!(
+        rows(&buf),
+        [
+            (String::new(), vec![]),
+            ("Info: https://paxon.".to_string(), vec![(6, 20, url.clone())]),
+            ("app/help/a.html, ok".to_string(), vec![(0, 15, url)]),
+            ("https://a.de".to_string(), vec![(0, 12, "https://a.de".to_string())]),
+            ("/b".to_string(), vec![]),
+        ]
+    );
+    assert!(buf.header(7).unwrap().wrapped);
+    assert!(!buf.header(8).unwrap().wrapped && !buf.header(9).unwrap().wrapped);
+
+    // a click on its second line opens the whole address
+    let v = View { r: Rect::new(0, 0, 400, 14 * 10), cw: 8, ch: 14 };
+    let origin = buf.origin(&v) as i32;
+    let y = (7 - origin) * 14 + 5;
+    let x = GUTTER + 3 * 8 + 3;
+    assert_eq!(buf.link_at(&v, x, y).as_deref(), Some("https://paxon.app/help/a.html"));
+    buf.mouse_down(&v, x, y, MouseButton::Left, 1);
+    buf.mouse_up(&v, x, y, MouseButton::Left);
+    assert_eq!(buf.take_link_click().as_deref(), Some("https://paxon.app/help/a.html"));
 }
 
 #[test]
@@ -778,6 +826,13 @@ fn saved_and_loaded() {
     assert_eq!(c.header(1).unwrap().line_type, 1);
     assert_eq!(c.header(3).unwrap().time, 1000);
     assert_eq!(c.last_abs_no(), b.last_abs_no());
+    // a line the text was wrapped into stays one
+    let mut w = Buffer::new(4, 3);
+    w.write("abcdef");
+    let mut v = Buffer::new(4, 3);
+    assert!(v.load(&w.save()));
+    assert!(v.header(2).unwrap().wrapped && !v.header(1).unwrap().wrapped);
+    assert_eq!(v.header(2).unwrap().line_type, 0);
     // the text goes on where it ended
     c.write_at("!", 1001);
     assert_eq!(c.line(3), "drei!");

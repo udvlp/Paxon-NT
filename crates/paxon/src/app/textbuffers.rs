@@ -9,7 +9,8 @@
 //! The layout of a `.pxm` file (numbers little-endian): a header of 64 bytes (`PXCM`, 1, 0,
 //! 0, 0; cols u32; rows u32; scrolled u64; cursor column u32; text colour u8; 3 bytes; last
 //! line number u32), then `rows` slots of `20 + 5 * cols` bytes: line number u32, line type
-//! u8, image u8, 2 bytes, time i64, length u32, `cols` characters u32, `cols` colours u8.
+//! u8, image u8, wrapped u8 (1: the line goes on from the one before, wrapped at its end), a
+//! byte, time i64, length u32, `cols` characters u32, `cols` colours u8.
 //! Line `y` of the console is in slot `(scrolled + y) % rows`.
 //!
 //! The text written ahead in a channel's input line, not sent yet, is kept as well, in
@@ -150,6 +151,7 @@ impl BufferFile {
         s[0..4].copy_from_slice(&h.abs_no.to_le_bytes());
         s[4] = h.line_type;
         s[5] = h.image;
+        s[6] = u8::from(h.wrapped);
         s[8..16].copy_from_slice(&h.time.to_le_bytes());
         let cells = buf.cells(y);
         let n = cells.len().min(cols);
@@ -198,6 +200,7 @@ pub(super) fn read_pxm(bytes: &[u8], buf: &mut Buffer) -> bool {
                 abs_no: u32_at(s, 0),
                 line_type: s[4],
                 image: s[5],
+                wrapped: s[6] & 1 != 0,
                 time: i64::from_le_bytes(s[8..16].try_into().expect("8 bytes")),
             };
             let n = (u32_at(s, 16) as usize).min(cols);
@@ -279,6 +282,7 @@ fn read_pxn(bytes: &[u8], buf: &mut Buffer) -> bool {
                 time: local_to_utc(i64::from(u32_at(s, 4))),
                 line_type: s[9],
                 image: s[10],
+                wrapped: false,
             };
             let n = (s[8] as usize).min(cols);
             let cells = (0..n)
@@ -599,6 +603,23 @@ mod tests {
         assert_eq!(c.text_color, 5);
         assert_eq!(c.last_abs_no(), b.last_abs_no());
         assert!(!read_pxm(b"PXCM\x01\0\0\0", &mut c));
+    }
+
+    /// A line the text was wrapped into keeps that mark across a restart.
+    #[test]
+    fn wrapped_lines_are_kept_as_such() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Buffer01.pxm");
+        let mut b = Buffer::new(8, 4);
+        b.write_at("abcdefghijk\r\nlm", 100);
+        let mut f = BufferFile::create(&path, 8, 4).unwrap();
+        f.write(&b, None);
+        drop(f);
+        let mut c = Buffer::new(8, 4);
+        assert!(read_pxm(&std::fs::read(&path).unwrap(), &mut c));
+        let wrapped = |c: &Buffer| (0..4).map(|y| c.header(y).unwrap().wrapped).collect::<Vec<_>>();
+        assert_eq!(wrapped(&b), [false, false, true, false]);
+        assert_eq!(wrapped(&c), wrapped(&b));
     }
 
     /// A buffer file of the earlier Paxon: 3 columns, 4 lines, the ring starting at line 2.
