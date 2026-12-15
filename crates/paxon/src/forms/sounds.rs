@@ -53,7 +53,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             label(id::EVENT_LABEL, tr(t::EVENT_LABEL)).transparent().focus(id::EVENT).at(
                 14,
                 24,
-                lang.pick(47, 47, 60, 60, 60, 60, 60),
+                lang.pick(47, 47, 60, 60, 60, 60, 70),
                 13,
             ),
             ctl(
@@ -65,9 +65,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 }),
             )
             .at(
-                lang.pick(60, 60, 76, 76, 76, 76, 76),
+                lang.pick(60, 60, 76, 76, 76, 76, 86),
                 20,
-                lang.pick(225, 225, 209, 209, 209, 209, 209),
+                lang.pick(225, 225, 209, 209, 209, 209, 199),
                 21,
             )
             .anchors(anchor::LEFT_TOP_RIGHT)

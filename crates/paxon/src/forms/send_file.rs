@@ -407,7 +407,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .anchors(Anchors::ALL)
                             .tab(3),
                             button(id::PARTS_PROPERTIES, tr(t::PARTS_PROPERTIES))
-                                .at(12, 121, 79, 23)
+                                .at(12, 121, lang.pick(79, 79, 79, 79, 79, 79, 89), 23)
                                 .anchors(anchor::LEFT_BOTTOM)
                                 .disabled()
                                 .tab(4),
@@ -574,7 +574,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(2)
                     .children([
-                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 15, 70, 13),
+                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 15, 80, 13),
                         edit(id::PGP_COMMENT)
                             .at(12, 30, 443, 21)
                             .anchors(anchor::LEFT_TOP_RIGHT)
