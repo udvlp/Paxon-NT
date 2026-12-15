@@ -55,6 +55,12 @@ pub(super) struct StationsDialog {
     own_incoming: Option<IncomingConnect>,
 }
 
+/// `c` and all controls in it enabled or not.
+fn enable_all(c: &mut Control, on: bool) {
+    c.enabled = on;
+    c.children.iter_mut().for_each(|c| enable_all(c, on));
+}
+
 /// The header over the pages of station `call`.
 fn station_header(call: Option<&str>) -> String {
     call.map(|c| tr!(D::PROPERTIES_OF, c)).unwrap_or_else(|| "·".into())
@@ -201,6 +207,14 @@ impl App {
         }
         ui::set_enabled(root, stations_win::REMOVE_PASSWORD, false);
         ui::set_enabled(root, stations_win::EDIT_PASSWORD, false);
+        // the texts, sounds and remote commands are a station's: without one, none can be
+        // set; with one, the pages enable what depends on their own controls again
+        for page in [stations_win::TEXTS_PAGE, stations_win::SOUNDS_PAGE, stations_win::REMOTE_PAGE]
+        {
+            if let Some(p) = root.find_mut(page) {
+                p.children.iter_mut().for_each(|c| enable_all(c, entry.is_some()));
+            }
+        }
         if let Some(s) = self.ui.stations.as_mut() {
             if entry.is_some() {
                 s.pages.set_new_call(root, entry.as_ref(), &self.config);

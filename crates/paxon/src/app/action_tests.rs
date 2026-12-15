@@ -1135,6 +1135,11 @@ fn station_database_add_and_remove() {
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     assert!(!r.h.is_modal(s));
+    // no station: its texts, sounds and remote commands cannot be set
+    let pages = [texts::TEXT, texts::TEXT_KIND, sounds::EVENT, sounds::OWN_SOUND];
+    let all = |r: &mut Rig, on: bool| pages.iter().all(|&n| ui::enabled(r.root(s), n) == on);
+    assert!(all(&mut r, false));
+    assert!(!ui::enabled(r.root(s), remote_cmds::COMMANDS));
     r.click(s, stations_win::ADD_CALLSIGN);
     let e = r.form(station_edit::FORM);
     ui::set_text(r.root(e), station_edit::CALL, "db0abc");
@@ -1142,6 +1147,10 @@ fn station_database_add_and_remove() {
     assert!(r.app.shared.db().get("DB0ABC").is_some());
     let rows = r.root(s).find(stations_win::CALLSIGNS).unwrap().list.rows.clone();
     assert!(rows.iter().any(|row| row.cells[0] == "DB0ABC"));
+    // a station: they can, the sound only once the station has a sound of its own
+    assert!(all(&mut r, true));
+    assert!(ui::enabled(r.root(s), remote_cmds::COMMANDS));
+    assert!(!ui::enabled(r.root(s), sounds::SOUND_NONE));
     ui::set_text(r.root(s), stations_win::NAME, "Testdigi");
     r.click(s, stations_win::REMOVE_CALLSIGN);
     let msg = r.form(msg_box::FORM);
