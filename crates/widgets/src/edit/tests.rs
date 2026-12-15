@@ -667,6 +667,45 @@ mod pixels {
             assert_eq!(bmp.get(cx, y + lh), Some(color::WINDOW));
         }
     }
+
+    /// Scaled, the characters stand where the caret positions are: the text before a caret
+    /// position ends at the caret and the next character starts there, wherever it stands in
+    /// the text (at 175 % the scaled font's narrower advances had put the caret into the "0"
+    /// of "44.149.28.1|0").
+    #[test]
+    fn the_caret_stands_between_the_characters_when_scaled() {
+        let fonts = Fonts::new(None, &[]);
+        let text: Vec<char> = "44.149.28.10 Gegenstation".chars().collect();
+        for dpi in [120, 144, 168, 192, 288] {
+            let scale = crate::Scale::from_dpi(dpi);
+            let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+            let area = Rect::new(2, 1, 200, 19);
+            let look = Look { fg: color::WINDOW_TEXT, focused: false, caret_visible: false };
+            let (w, h) = (scale.px(204), scale.px(21));
+            let painted = |n: usize| {
+                let s: String = text[..n].iter().collect();
+                let mut bmp = Bitmap::with_scale(204, 21, color::WINDOW, scale);
+                let st = EditState::default();
+                paint(&mut bmp, &face, area, &s, &st, &Options::single_line(), look);
+                bmp
+            };
+            for k in 1..text.len() {
+                if text[k - 1] == ' ' || text[k] == ' ' {
+                    continue;
+                }
+                let before: String = text[..k].iter().collect();
+                let caret = scale.px(area.x + 1 + face.text_width(&before));
+                let (a, b) = (painted(k), painted(k + 1));
+                let ink = |x: i32| (0..h).any(|y| a.get_px(x, y) != Some(color::WINDOW));
+                let right = (0..w).rev().find(|&x| ink(x)).unwrap();
+                assert!(right <= caret, "{dpi} dpi: {before:?} ends at {right}, caret {caret}");
+                // the first column where the next character adds ink
+                let left = (0..w).find(|&x| (0..h).any(|y| a.get_px(x, y) != b.get_px(x, y)));
+                let left = left.unwrap();
+                assert!(left >= caret, "{dpi} dpi: after {before:?} at {left}, caret {caret}");
+            }
+        }
+    }
 }
 
 #[test]

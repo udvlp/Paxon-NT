@@ -177,6 +177,22 @@ pub struct Style<'a> {
     pub caret: Option<(usize, bool)>,
 }
 
+/// Draws `chars` from `x`. At a scale other than 100 % each character stands where the
+/// layout's (logical) widths put it, as under GDI scaling: drawn in one piece, the scaled font's
+/// advances would carry the text away from the caret, the selection and the mouse.
+fn draw_run(b: &mut Bitmap, face: &Face, x: i32, y: i32, chars: &[char], widths: &[i32], c: Rgb) {
+    if b.scale().is_one() {
+        let s: String = chars.iter().collect();
+        face.draw(b, x, y, &s, c);
+        return;
+    }
+    let mut cx = x;
+    for (ch, w) in chars.iter().zip(widths) {
+        face.draw(b, cx, y, ch.encode_utf8(&mut [0; 4]), c);
+        cx += w;
+    }
+}
+
 /// Paints the visible lines of `lay` with their colours, the selection and the caret.
 pub fn paint_text(bmp: &mut Bitmap, face: &Face, lay: &Layout, at: Origin, style: &Style<'_>) {
     let lh = lay.line_height;
@@ -197,8 +213,7 @@ pub fn paint_text(bmp: &mut Bitmap, face: &Face, lay: &Layout, at: Origin, style
             while i < l.end {
                 let c = (style.color_at)(i);
                 let j = (i..l.end).find(|&j| (style.color_at)(j) != c).unwrap_or(l.end);
-                let s: String = lay.chars[i..j].iter().collect();
-                face.draw(b, cx, y + dy, &s, c);
+                draw_run(b, face, cx, y + dy, &lay.chars[i..j], &lay.widths[i..j], c);
                 cx += lay.widths[i..j].iter().sum::<i32>();
                 i = j;
             }
@@ -209,8 +224,10 @@ pub fn paint_text(bmp: &mut Bitmap, face: &Face, lay: &Layout, at: Origin, style
                     let x1 = x0 + lay.widths[s0..s1].iter().sum::<i32>();
                     let r = Rect::new(x0, y, x1 - x0, lh);
                     b.fill_rect(r, color::HIGHLIGHT);
-                    let s = lay.line_text(li);
-                    b.with_clip(r, |c| face.draw(c, x - x0, dy, &s, color::HIGHLIGHT_TEXT));
+                    let (chars, widths) = (&lay.chars[l.start..l.end], &lay.widths[l.start..l.end]);
+                    b.with_clip(r, |c| {
+                        draw_run(c, face, x - x0, dy, chars, widths, color::HIGHLIGHT_TEXT)
+                    });
                 }
             }
         }
