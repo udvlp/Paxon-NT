@@ -9,7 +9,7 @@
 > not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4024 (continues Paxon 3.8)
+* **Version:** 4.0.4025 (continues Paxon 3.8)
 * **Platforms:** Windows (x64), macOS (universal), Linux (x64, arm64 and 32-bit x86); no
   administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
@@ -103,16 +103,17 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (the program, by default `direwolf` on the PATH, and its configuration file, passed with
   `-c`), at most once a minute, on Windows in a console window of its own; Direwolf keeps
   running when Paxon NT ends. Other programs that offer KISS over TCP work the same way.
-* **Linux kernel AX.25** (Linux only): an AX.25 interface of the kernel (`ax0` of `kissattach`,
-  `sp0` of 6pack, `bpq0`, `scc0`, …), so that every radio driver of the kernel serves Paxon NT
-  and other programs (a node, a BBS, `ax25d`) share the radio. Paxon NT exchanges raw frames
-  with the interface through a packet socket; layer 2 runs in Paxon NT as with KISS. The
-  monitor also shows what other programs send on the interface; I fields are cut to the
-  interface's MTU. Needs the kernel module `ax25`, an interface that is set up and the right
-  `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep /usr/bin/paxon`; the packages do not set it, and
-  the Flatpak, the Snap and the mounted AppImage cannot have it). Paxon NT's calls must differ
-  from the call of the interface and from those of programs listening on it. While the
-  interface is missing or down, Paxon NT looks for it every 5 seconds.
+* **Linux kernel AX.25** (Linux only, experimental: not yet tried on a real interface): an
+  AX.25 interface of the kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
+  that every radio driver of the kernel serves Paxon NT and other programs (a node, a BBS,
+  `ax25d`) share the radio. Paxon NT exchanges raw frames with the interface through a packet
+  socket; layer 2 runs in Paxon NT as with KISS. The monitor also shows what other programs
+  send on the interface; I fields are cut to the interface's MTU. Needs the kernel module
+  `ax25`, an interface that is set up and the right `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep
+  /usr/bin/paxon`; the packages do not set it, and the Flatpak, the Snap and the mounted
+  AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
+  from those of programs listening on it. While the interface is missing or down, Paxon NT
+  looks for it every 5 seconds.
 
 **User interface**
 
@@ -215,7 +216,7 @@ macOS); otherwise Wine's metric-compatible Tahoma (LGPL), which the Linux packag
 `fonts` directory next to the program. `PAXON_FONTS` names a font directory searched first.
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4024); `crates/paxon/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4025); `crates/paxon/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 
@@ -261,8 +262,8 @@ kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the 
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-the root `Cargo.toml` (4.0.4024); only the Windows programs carry the four-part file
-version (4.0.0.4024).
+the root `Cargo.toml` (4.0.4025); only the Windows programs carry the four-part file
+version (4.0.0.4025).
 
 | System | Command | Result |
 |---|---|---|
@@ -335,7 +336,7 @@ aarch64 (each on a runner of its architecture), tar.gz and .deb for i686 (cross-
 Ubuntu 22.04), Flatpak and Snap for x86_64.
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4024`) runs the checks, signs (Certum
+(the version in `Cargo.toml`, now `v4.0.4025`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`, headed by
 "What's new" from `packaging/whats-new/VERSION.BUILD.md` (a tag without that file fails). The secrets are

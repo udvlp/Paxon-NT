@@ -9,7 +9,7 @@
 > Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.8, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
-* **Version:** 4.0.4024 (setzt Paxon 3.8 fort)
+* **Version:** 4.0.4025 (setzt Paxon 3.8 fort)
 * **Plattformen:** Windows (x64), macOS (Universal), Linux (x64, arm64 und 32-Bit-x86); keine
   Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
@@ -110,17 +110,18 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   übergeben mit `-c`), höchstens einmal je Minute, unter Windows in einem eigenen
   Konsolenfenster; Direwolf läuft weiter, wenn Paxon NT endet. Andere Programme, die KISS über
   TCP anbieten, gehen genauso.
-* **Linux-Kernel-AX.25** (nur Linux): ein AX.25-Interface des Kernels (`ax0` von `kissattach`,
-  `sp0` von 6pack, `bpq0`, `scc0`, …), sodass jeder Funktreiber des Kernels Paxon NT bedient und
-  andere Programme (ein Node, eine Box, `ax25d`) das Funkgerät mitbenutzen. Paxon NT tauscht über
-  einen Packet-Socket rohe Rahmen mit dem Interface aus; Layer 2 läuft in Paxon NT wie bei KISS.
-  Der Monitor zeigt auch, was andere Programme auf dem Interface senden; I-Felder werden auf die
-  MTU des Interfaces gekürzt. Braucht das Kernel-Modul `ax25`, ein eingerichtetes Interface und
-  das Recht `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep /usr/bin/paxon`; die Pakete setzen es
-  nicht, und Flatpak, Snap und das eingehängte AppImage können es nicht haben). Paxons
-  Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der Programme
-  unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv ist, sucht
-  Paxon NT alle 5 Sekunden danach.
+* **Linux-Kernel-AX.25** (nur Linux, experimentell: noch nicht an einem echten Interface
+  ausprobiert): ein AX.25-Interface des Kernels (`ax0` von `kissattach`, `sp0` von 6pack,
+  `bpq0`, `scc0`, …), sodass jeder Funktreiber des Kernels Paxon NT bedient und andere
+  Programme (ein Node, eine Box, `ax25d`) das Funkgerät mitbenutzen. Paxon NT tauscht über
+  einen Packet-Socket rohe Rahmen mit dem Interface aus; Layer 2 läuft in Paxon NT wie bei
+  KISS. Der Monitor zeigt auch, was andere Programme auf dem Interface senden; I-Felder werden
+  auf die MTU des Interfaces gekürzt. Braucht das Kernel-Modul `ax25`, ein eingerichtetes
+  Interface und das Recht `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep /usr/bin/paxon`; die
+  Pakete setzen es nicht, und Flatpak, Snap und das eingehängte AppImage können es nicht
+  haben). Paxons Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der
+  Programme unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv
+  ist, sucht Paxon NT alle 5 Sekunden danach.
 
 **Benutzeroberfläche**
 
@@ -228,7 +229,7 @@ Linux-Pakete in einem Verzeichnis `fonts` neben dem Programm mitbringen. `PAXON_
 Schriftverzeichnis, das zuerst durchsucht wird.
 
 Die Produktversion wird nur in der `Cargo.toml` im Wurzelverzeichnis festgelegt (`version` in
-`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4024); `crates/paxon/src/version.rs` und
+`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4025); `crates/paxon/src/version.rs` und
 die Paketierungsskripte (`packaging/version.sh`, `version.ps1`) lesen sie dort. Eine neue Version
 ändert auch `Cargo.lock` (`cargo metadata` oder jeder Build ohne `--locked` schreibt sie).
 
@@ -277,8 +278,8 @@ stellt einen Kernel im Speicher bereit), kann aber die DLL nicht laden. Ist
 
 Skripte in `packaging/` (ein Verzeichnis je System), Ausgabe in `out/` (bereitgestellte Dateien
 in `out/stage`). `<version>` und `<release>` sind die Release-Version VERSION.BUILD aus
-der `Cargo.toml` im Wurzelverzeichnis (4.0.4024); nur die Windows-Programme tragen die vierteilige
-Dateiversion (4.0.0.4024).
+der `Cargo.toml` im Wurzelverzeichnis (4.0.4025); nur die Windows-Programme tragen die vierteilige
+Dateiversion (4.0.0.4025).
 
 | System | Befehl | Ergebnis |
 |---|---|---|
@@ -354,7 +355,7 @@ aarch64 (jeweils auf einem Runner dieser Architektur), tar.gz und .deb für i686
 x64-Ubuntu 22.04 gebaut), Flatpak und Snap für x86_64.
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(die Version in `Cargo.toml`, derzeit `v4.0.4024`) führt die Prüfungen aus, signiert (Certum
+(die Version in `Cargo.toml`, derzeit `v4.0.4025`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
 `packaging/release-notes.md` an, vorneweg „What's new“ aus
