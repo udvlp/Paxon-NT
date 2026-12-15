@@ -1950,11 +1950,13 @@ fn console_text_is_kept_across_restarts() {
     assert!(!text(1).contains("Kanal"));
     assert!(!file(9).exists() && !old(9).exists() && !input_file(9).exists());
     // the input lines with the text written ahead only, without what was sent before and
-    // after it, the caret at the end
+    // after it, the caret in the empty line after it
     let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();
-    assert_eq!(input(2).text(), ahead);
-    assert_eq!(input(2).sent(), marks(ahead, &[]));
-    assert_eq!(input(2).state.selection(), (ahead.chars().count(), ahead.chars().count()));
+    let shown = format!("{ahead}\n");
+    assert_eq!(input(2).text(), shown);
+    assert_eq!(input(2).sent(), marks(&shown, &[]));
+    let end = shown.chars().count();
+    assert_eq!(input(2).state.selection(), (end, end));
     assert_eq!(input(1).text(), "");
 }
 

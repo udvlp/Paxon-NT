@@ -655,7 +655,8 @@ mod tests {
             }
             let c = form.find(&input_name(1)).unwrap();
             let il = c.input.as_ref().unwrap();
-            assert_eq!(il.text(), text);
+            // the caret in the empty line after the text
+            assert_eq!(il.text(), format!("{text}\n"));
             let r = Rect::new(0, 0, c.rect.w, c.rect.h);
             let caret = il.caret_rect(&c.face(&fonts), r);
             caret.y >= 0 && caret.y + caret.h <= r.h

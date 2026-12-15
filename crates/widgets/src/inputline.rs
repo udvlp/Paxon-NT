@@ -190,10 +190,16 @@ impl InputLine {
     }
 
     /// A text kept from earlier (across a restart): as `set_text`, the chars `sent` names in
-    /// the sent colour, the caret at the end. `sent` is ignored if it does not fit the text.
+    /// the sent colour, the caret in an empty line after it, where the next line is written.
+    /// `sent` is ignored if it does not fit the text.
     pub fn restore(&mut self, text: &str, sent: &[bool]) {
-        self.set_text(text);
-        if sent.len() == self.colors.len() {
+        let fits = sent.len() == text.chars().count();
+        if text.is_empty() || text.ends_with('\n') {
+            self.set_text(text);
+        } else {
+            self.set_text(&format!("{text}\n"));
+        }
+        if fits {
             for (c, &s) in self.colors.iter_mut().zip(sent) {
                 if s {
                     *c = self.sent_color;
@@ -807,17 +813,24 @@ mod tests {
     fn a_restored_text_keeps_what_was_sent() {
         let mut il = InputLine::new();
         il.restore("ab\ncd", &[true, true, false, false, false]);
-        assert_eq!(il.text(), "ab\ncd");
-        assert_eq!(il.sent(), [true, true, false, false, false]);
+        // the caret in an empty line after the text
+        assert_eq!(il.text(), "ab\ncd\n");
+        assert_eq!(il.sent(), [true, true, false, false, false, false]);
         assert_eq!(il.colors()[0], SENT_TEXT);
-        assert_eq!(il.state.selection(), (5, 5));
+        assert_eq!(il.state.selection(), (6, 6));
+        // a text that ends in an empty line already: no second one
+        il.restore("ab\n", &[true, true, false]);
+        assert_eq!((il.text(), il.state.selection()), ("ab\n", (3, 3)));
+        // nothing kept: no line
+        il.restore("", &[]);
+        assert_eq!(il.text(), "");
         // marks that do not fit the text: all of it new
         il.restore("xy", &[true]);
-        assert_eq!(il.sent(), [false, false]);
+        assert_eq!(il.sent(), [false, false, false]);
         // both colours alike: nothing counts as sent
         il.sent_color = il.new_color;
         il.restore("ab", &[true, false]);
-        assert_eq!(il.sent(), [false, false]);
+        assert_eq!(il.sent(), [false, false, false]);
     }
 
     #[test]
