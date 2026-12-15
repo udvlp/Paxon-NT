@@ -138,7 +138,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "ax25"
-version = "4.0.4027"
+version = "4.0.4028"
 
 [[package]]
 name = "base64"
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "config"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "dirs",
  "encoding_rs",
@@ -441,7 +441,7 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
 name = "devices"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "flexnet-api",
  "hidapi",
@@ -652,14 +652,14 @@ dependencies = [
 
 [[package]]
 name = "flexnet-api"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "libloading 0.9.1",
 ]
 
 [[package]]
 name = "flexnet-helper"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "devices",
  "flexnet-api",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "4.0.4027"
+version = "4.0.4028"
 
 [[package]]
 name = "indexmap"
@@ -1485,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "paxcore"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "ax25",
  "devices",
@@ -1497,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "paxon"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "ax25",
  "config",
@@ -1522,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-dev"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "i18n",
  "paxon",
@@ -2052,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "services"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "encoding_rs",
  "getrandom 0.4.4",
@@ -2202,7 +2202,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stationdb"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -2498,7 +2498,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "transfer"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "encoding_rs",
  "fs4",
@@ -2563,7 +2563,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "rustls",
  "serde_json",
@@ -2869,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "widgets"
-version = "4.0.4027"
+version = "4.0.4028"
 dependencies = [
  "arboard",
  "encoding_rs",

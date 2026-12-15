@@ -5,6 +5,13 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4028 (Build 4028, 2026-12-15)
+
+- Web addresses in the consoles (`http://`, `https://` and `www.`) are underlined and open in
+  the default browser with a click; the mouse shows the hand over them. Dragging over one still
+  selects its text. An address wrapped at the end of a console line is one address in both
+  lines, also after a restart.
+
 ## Paxon NT 4.0.4027 (Build 4027, 2026-12-15)
 
 - Devices can be switched off and on again with the check box in front of each device
