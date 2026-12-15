@@ -333,7 +333,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 .focus(id::PART_SIZE)
                                 .at(67, 19, 82, 13),
                             check(id::SPLIT, tr(t::SPLIT))
-                                .at(12, 18, lang.pick(61, 61, 70, 70, 70, 70), 17)
+                                .at(12, 18, lang.pick(61, 61, 70, 70, 70, 70, 70), 17)
                                 .tab(0),
                             ctl(
                                 id::PART_SIZE_UPDOWN,

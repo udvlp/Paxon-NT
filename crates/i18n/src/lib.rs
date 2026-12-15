@@ -1,4 +1,5 @@
-//! The texts of the program in German, English, French, Spanish, Italian and Portuguese.
+//! The texts of the program in German, English, French, Spanish, Italian, Portuguese and
+//! Dutch.
 //!
 //! The catalogs `texts/de.toml`, `en.toml` and `fr.toml` hold every text under a key; build.rs
 //! builds them in, a constant per text: `[connect] ui-destination` is
@@ -35,8 +36,8 @@ include!(concat!(env!("OUT_DIR"), "/tables.rs"));
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Id(u16);
 
-/// The languages of the program: German (the original), English, French, Spanish, Italian
-/// and Portuguese.
+/// The languages of the program: German (the original), English, French, Spanish, Italian,
+/// Portuguese and Dutch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Language {
     #[default]
@@ -46,22 +47,25 @@ pub enum Language {
     Spanish,
     Italian,
     Portuguese,
+    Dutch,
 }
 
 impl Language {
     /// All languages.
-    pub const ALL: [Language; 6] = [
+    pub const ALL: [Language; 7] = [
         Language::German,
         Language::English,
         Language::French,
         Language::Spanish,
         Language::Italian,
         Language::Portuguese,
+        Language::Dutch,
     ];
 
-    /// The language of a code: the setting's "DE", "EN", "FR", "ES", "IT", "PT" or the
+    /// The language of a code: the setting's "DE", "EN", "FR", "ES", "IT", "PT", "NL" or the
     /// language directories' "DEU", "ENU", "FRA", "ESP" (also "ESN"), "ITA", "PTG" (also
-    /// "PTB") (any case). Other codes (a language file Paxon does not have) give `None`.
+    /// "PTB"), "NLD" (any case). Other codes (a language file Paxon does not have) give
+    /// `None`.
     pub fn from_code(code: &str) -> Option<Language> {
         match code.to_ascii_uppercase().as_str() {
             "DE" | "DEU" => Some(Language::German),
@@ -70,13 +74,14 @@ impl Language {
             "ES" | "ESP" | "ESN" => Some(Language::Spanish),
             "IT" | "ITA" => Some(Language::Italian),
             "PT" | "PTG" | "PTB" => Some(Language::Portuguese),
+            "NL" | "NLD" => Some(Language::Dutch),
             _ => None,
         }
     }
 
-    /// The code of the setting: "DE", "EN", "FR", "ES", "IT", "PT".
+    /// The code of the setting: "DE", "EN", "FR", "ES", "IT", "PT", "NL".
     pub fn code(self) -> &'static str {
-        self.pick("DE", "EN", "FR", "ES", "IT", "PT")
+        self.pick("DE", "EN", "FR", "ES", "IT", "PT", "NL")
     }
 
     fn index(self) -> u8 {
@@ -85,6 +90,7 @@ impl Language {
 
     /// The value for this language, where a layout differs between the languages (a wider
     /// field for a longer text).
+    #[allow(clippy::too_many_arguments, reason = "one value per language")]
     pub fn pick<T>(
         self,
         german: T,
@@ -93,6 +99,7 @@ impl Language {
         spanish: T,
         italian: T,
         portuguese: T,
+        dutch: T,
     ) -> T {
         match self {
             Language::German => german,
@@ -101,6 +108,7 @@ impl Language {
             Language::Spanish => spanish,
             Language::Italian => italian,
             Language::Portuguese => portuguese,
+            Language::Dutch => dutch,
         }
     }
 }
@@ -133,6 +141,7 @@ pub fn language() -> Language {
         3 => Language::Spanish,
         4 => Language::Italian,
         5 => Language::Portuguese,
+        6 => Language::Dutch,
         _ => Language::German,
     }
 }
@@ -207,6 +216,7 @@ impl Id {
             Language::Spanish => ESP[i],
             Language::Italian => ITA[i],
             Language::Portuguese => PTG[i],
+            Language::Dutch => NLD[i],
         }
         .unwrap_or(DEU[i])
     }
@@ -220,6 +230,7 @@ impl Id {
             Language::Spanish => ESP[usize::from(self.0)],
             Language::Italian => ITA[usize::from(self.0)],
             Language::Portuguese => PTG[usize::from(self.0)],
+            Language::Dutch => NLD[usize::from(self.0)],
         }
     }
 }

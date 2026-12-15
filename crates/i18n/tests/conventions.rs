@@ -29,6 +29,7 @@ fn translations_keep_access_keys_colons_and_dots() {
             Language::Spanish,
             Language::Italian,
             Language::Portuguese,
+            Language::Dutch,
         ] {
             let Some(text) = id.translation(lang) else { continue };
             let excepted = |what: &str| EXCEPTIONS.contains(&(id.name(), what));
@@ -60,7 +61,8 @@ fn translations_keep_access_keys_colons_and_dots() {
                 Language::French,
                 Language::Spanish,
                 Language::Italian,
-                Language::Portuguese
+                Language::Portuguese,
+                Language::Dutch,
             ]
             .iter()
             .any(|&l| id.translation(l).is_some_and(|t| has_key(t) != german)),

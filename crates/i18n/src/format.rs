@@ -150,7 +150,7 @@ fn separators() -> (Option<char>, char) {
         Language::German => (Some('.'), ','),
         Language::English => (Some(','), '.'),
         Language::French | Language::Portuguese => (Some(' '), ','),
-        Language::Spanish | Language::Italian => (Some('.'), ','),
+        Language::Spanish | Language::Italian | Language::Dutch => (Some('.'), ','),
     }
 }
 

@@ -156,7 +156,7 @@ $readme = $readme.Replace("`r`n", "`n").Replace("`n", "`r`n")
 # The setup: paxon.nsi with X86 (Program Files\Paxon NT, 32-bit registry view)
 $licenses = Join-Path $stage 'license'
 New-Item -ItemType Directory -Force $licenses | Out-Null
-foreach ($lang in 'de', 'en', 'fr', 'es', 'it', 'pt') {
+foreach ($lang in 'de', 'en', 'fr', 'es', 'it', 'pt', 'nl') {
     $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "License-$lang.txt"), [Text.Encoding]::UTF8)
     $text = $text.Replace("`r`n", "`n").Replace("`n", "`r`n")
     [IO.File]::WriteAllText((Join-Path $licenses "License-$lang.txt"), $text, (New-Object Text.UTF8Encoding $true))

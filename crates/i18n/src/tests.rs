@@ -29,6 +29,7 @@ fn tables_complete() {
             Language::Spanish,
             Language::Italian,
             Language::Portuguese,
+            Language::Dutch,
         ] {
             match id.translation(lang) {
                 Some(text) => {
@@ -61,6 +62,7 @@ fn translations_keep_the_arguments() {
             Language::Spanish,
             Language::Italian,
             Language::Portuguese,
+            Language::Dutch,
         ] {
             let theirs = placeholders(id.text_in(lang));
             assert_eq!(german, theirs, "{} in {lang:?}: {:?}", id.name(), id.text_in(lang));
@@ -128,13 +130,14 @@ fn language_codes() {
     assert_eq!(Language::from_code("fra"), Some(Language::French));
     assert_eq!(Language::from_code("DE"), Some(Language::German));
     assert_eq!(Language::from_code(""), None);
-    assert_eq!(Language::from_code("NL"), None);
+    assert_eq!(Language::from_code("SV"), None);
     assert_eq!(Language::French.code(), "FR");
     assert_eq!(Language::from_code("es"), Some(Language::Spanish));
     assert_eq!(Language::from_code("ESN"), Some(Language::Spanish));
     assert_eq!(Language::from_code("ITA"), Some(Language::Italian));
     assert_eq!(Language::from_code("ptg"), Some(Language::Portuguese));
     assert_eq!(Language::from_code("PTB"), Some(Language::Portuguese));
+    assert_eq!(Language::from_code("nld"), Some(Language::Dutch));
     for lang in Language::ALL {
         assert_eq!(Language::from_code(lang.code()), Some(lang));
     }

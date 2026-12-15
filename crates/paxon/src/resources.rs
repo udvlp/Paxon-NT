@@ -40,6 +40,7 @@ pub fn send_file_variables(lang: i18n::Language) -> &'static [u8] {
         include_bytes!("../../../resources/rtf/ESP/SendFileVariables.rtf"),
         include_bytes!("../../../resources/rtf/ITA/SendFileVariables.rtf"),
         include_bytes!("../../../resources/rtf/PTG/SendFileVariables.rtf"),
+        include_bytes!("../../../resources/rtf/NLD/SendFileVariables.rtf"),
     )
 }
 

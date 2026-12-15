@@ -600,6 +600,7 @@ prompt-fr = "Veuillez sélectionner une langue."
 prompt-es = "Selecciona un idioma."
 prompt-it = "Seleziona una lingua."
 prompt-pt = "Selecione um idioma."
+prompt-nl = "Kies een taal."
 language-list-column-1 = "Sprache"
 ok = "OK"
 

@@ -101,7 +101,7 @@ from the Delphi DFM; they may change); `forms::by_name` / `ALL` register every f
 `--render` and the form tests). Logic refers to controls by the `id` constants, never by string
 literals.
 
-Texts live in `crates/i18n/texts/{de,en,fr,es,it,pt}.toml`; `build.rs` turns them into constants
+Texts live in `crates/i18n/texts/{de,en,fr,es,it,pt,nl}.toml`; `build.rs` turns them into constants
 (`[form.send_file_parts] file-name` → `i18n::form::send_file_parts::FILE_NAME`). German is the
 source language: every key must exist in `de.toml`; missing translations fall back to German.
 Each language uses one term per German term throughout. French puts a non-breaking space

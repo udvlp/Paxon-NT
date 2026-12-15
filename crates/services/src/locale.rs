@@ -8,8 +8,8 @@
 //!
 //! Off Windows the POSIX locale of the process stands in ([`Locale::from_env`]): `LC_ALL`, else
 //! `LC_TIME` (dates and times) or `LC_NUMERIC` (separators), else `LANG`, each looked up in a
-//! small table with the formats Windows has for German, English, French, Spanish, Italian and
-//! Portuguese ([`Locale::posix`]).
+//! small table with the formats Windows has for German, English, French, Spanish, Italian,
+//! Portuguese and Dutch ([`Locale::posix`]).
 //! `C`, `POSIX`, an unset locale and any other language get neutral formats: ISO dates, a
 //! 24-hour clock, English names, no thousands separator and the decimal point, as the C locale
 //! has them. On macOS, where programs started from the Finder get no `LANG`, an unset locale
@@ -171,6 +171,29 @@ const PORTUGUESE_NAMES: Names = Names {
     ],
 };
 
+/// Dutch, as Windows has them for nl-NL.
+const DUTCH_NAMES: Names = Names {
+    short_months: [
+        "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+    ],
+    long_months: [
+        "januari",
+        "februari",
+        "maart",
+        "april",
+        "mei",
+        "juni",
+        "juli",
+        "augustus",
+        "september",
+        "oktober",
+        "november",
+        "december",
+    ],
+    short_days: ["zo", "ma", "di", "wo", "do", "vr", "za"],
+    long_days: ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"],
+};
+
 /// Whether none of the variables that name the POSIX locale for dates and numbers is set (or
 /// all are empty).
 #[cfg(any(test, target_os = "macos"))]
@@ -274,6 +297,7 @@ impl Locale {
                     i18n::Language::Spanish => "es_ES",
                     i18n::Language::Italian => "it_IT",
                     i18n::Language::Portuguese => "pt_PT",
+                    i18n::Language::Dutch => "nl_NL",
                 });
             }
             Locale::from_env(env)
@@ -300,8 +324,9 @@ impl Locale {
 
     /// The formats of a POSIX locale name (`de_DE.UTF-8`, `en_US`, `fr_CA.utf8@euro`, `C`) as
     /// Windows has them for that locale: German (as [`Locale::fixed`]), English, French,
-    /// Spanish (as es-ES) and Italian (as it-IT), with the countries whose formats differ (`en_US` with its 12-hour clock against the
-    /// other English ones, Canadian and Swiss French, Swiss German). `C`, `POSIX`, an empty name
+    /// Spanish (as es-ES), Italian (as it-IT), Portuguese (as pt-PT) and Dutch, with the
+    /// countries whose formats differ (`en_US` with its 12-hour clock against the other English
+    /// ones, Canadian and Swiss French, Swiss German, Belgian Dutch). `C`, `POSIX`, an empty name
     /// and other languages: ISO dates (`yyyy-MM-dd`), a 24-hour clock, English names, no
     /// thousands separator and the decimal point.
     pub fn posix(name: &str) -> Locale {
@@ -389,6 +414,20 @@ impl Locale {
                 ],
                 Some(&PORTUGUESE_NAMES),
             ),
+            "nl" => {
+                let (short, separator) =
+                    if country == "BE" { ("d/MM/yyyy", "/") } else { ("d-M-yyyy", "-") };
+                Locale::table(
+                    &[
+                        (LOCALE_SSHORTDATE, short),
+                        (LOCALE_SLONGDATE, "dddd d MMMM yyyy"),
+                        (LOCALE_SDATE, separator),
+                        (LOCALE_STHOUSAND, "."),
+                        (LOCALE_SDECIMAL, ","),
+                    ],
+                    Some(&DUTCH_NAMES),
+                )
+            }
             _ => Locale::table(
                 &[
                     (LOCALE_SSHORTDATE, "yyyy-MM-dd"),
@@ -932,8 +971,14 @@ mod tests {
         );
         assert_eq!(Locale::posix("pt_PT").format("ddddd", t), "07/12/2026");
         assert_eq!(Locale::posix("pt_PT").number_separators(), (Some('\u{A0}'), ','));
+        assert_eq!(
+            f("nl_NL.UTF-8"),
+            ("7-12-2026 14:05:09".into(), "maandag 7 december 2026".into(), (Some('.'), ','))
+        );
+        assert_eq!(Locale::posix("nl_NL").format("ddd d mmm", t), "ma 7 dec");
+        assert_eq!(Locale::posix("nl_BE").format("ddddd", t), "7/12/2026");
         // neutral: C, POSIX, nothing and other languages
-        for name in ["C", "C.UTF-8", "POSIX", "", "nl_NL.UTF-8"] {
+        for name in ["C", "C.UTF-8", "POSIX", "", "sv_SE.UTF-8"] {
             assert_eq!(
                 f(name),
                 ("2026-12-07 14:05:09".into(), "Monday, 2026-12-07".into(), (None, '.')),
