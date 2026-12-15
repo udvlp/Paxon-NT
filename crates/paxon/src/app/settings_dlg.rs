@@ -200,7 +200,14 @@ impl App {
                     self.ports.remove(&port);
                 }
                 DeviceOp::Start { port, index } => {
-                    if start_device(&self.core, &self.config, index, port, &[]) {
+                    // a device enabled again takes up the connections it kept
+                    let saved = self
+                        .config
+                        .devices
+                        .get_mut(index)
+                        .map(|d| std::mem::take(&mut d.saved_connections))
+                        .unwrap_or_default();
+                    if start_device(&self.core, &self.config, index, port, &saved) {
                         self.link_ports.insert(port);
                     }
                 }

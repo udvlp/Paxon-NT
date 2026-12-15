@@ -206,6 +206,8 @@ struct Entry {
     /// As last applied; None for a device added and not applied.
     applied: Option<DeviceKind>,
     port: Option<u32>,
+    /// Runs in the core as `port`: applied and not disabled.
+    started: bool,
     /// Changed in its settings dialog since the last apply.
     changed: bool,
     /// The parameter column of the list.
@@ -367,6 +369,7 @@ impl DevicePage {
                 device: d.clone(),
                 applied: Some(d.kind.clone()),
                 port,
+                started: port.is_some() && !d.disabled,
                 changed: false,
                 param_text: String::new(),
             };
@@ -384,8 +387,12 @@ impl DevicePage {
         self.view(e).and_then(|v| v.status)
     }
 
-    /// The status column: "Inaktiv" for a device that has not run.
+    /// The status column: "Deaktiviert" for a device switched off and not running,
+    /// "Inaktiv" for one that has not run.
     fn status_text(&self, e: &Entry) -> String {
+        if e.device.disabled && !e.started {
+            return i18n::device::STATUS_DISABLED.text().to_string();
+        }
         match self.view(e) {
             Some(v) if !v.text.is_empty() => v.text.clone(),
             Some(PortView { status: Some(s), .. }) => s.text().to_string(),
@@ -409,7 +416,7 @@ impl DevicePage {
 
     /// The parameters of a hostmode device: its port, "-" while it is inactive.
     fn hostmode_param_text(&self, e: &Entry, h: &HostmodeSerialSettings) -> String {
-        if e.changed {
+        if e.changed || (e.device.disabled && !e.started) {
             return hostmode_text(h);
         }
         let shown = match &e.applied {
@@ -424,12 +431,24 @@ impl DevicePage {
         }
     }
 
+    /// The row of a device; its check box is ticked while the device is not disabled.
     fn row(&self, e: &Entry) -> Row {
-        Row::new([
+        let mut row = Row::new([
             DeviceClass::of(&e.device.kind).name().to_string(),
             e.param_text.clone(),
             self.status_text(e),
-        ])
+        ]);
+        row.state = u8::from(!e.device.disabled);
+        row
+    }
+
+    /// The check boxes of the list into the devices: a device whose box is cleared is
+    /// disabled (it stops when the page is applied), one whose box is ticked is enabled.
+    pub fn checks_changed(&mut self, page: &Control) {
+        let Some(lv) = page.find(LIST) else { return };
+        for (e, row) in self.entries.iter_mut().zip(&lv.list.rows) {
+            e.device.disabled = row.state == 0;
+        }
     }
 
     /// The devices listed, the first selected.
@@ -531,6 +550,7 @@ impl DevicePage {
             device: Device::new(kind),
             applied: None,
             port: None,
+            started: false,
             changed: false,
             param_text: String::new(),
         };
@@ -568,7 +588,7 @@ impl DevicePage {
             return;
         }
         let e = self.entries.remove(i);
-        if e.port.is_some() {
+        if e.started {
             self.deleted.push(e);
         }
         let n = self.entries.len();
@@ -666,13 +686,18 @@ impl DevicePage {
     /// Applies the page: the removed devices end, then each device takes its settings: one
     /// that is not ready or whose connection changed starts again, one added starts; otherwise
     /// new links use the new layer 2 parameters and a hostmode TNC gets its new init commands.
+    /// A disabled device ends and is not started (it keeps its port number, so that the
+    /// numbers of the others stay); one enabled again starts. All ends come before the starts,
+    /// so that a device that takes over the serial port of a disabled one finds it closed.
     /// Returns what the core is to do; `devices()` and `ports()` give the settings and ports in
     /// the new order.
     pub fn apply(&mut self, page: &mut Control) -> Vec<DeviceOp> {
+        self.checks_changed(page);
+        let mut ends = Vec::new();
         let mut ops = Vec::new();
         for e in self.deleted.drain(..) {
-            if let Some(port) = e.port {
-                ops.push(DeviceOp::Remove { port });
+            if let Some(port) = e.port.filter(|_| e.started) {
+                ends.push(DeviceOp::Remove { port });
             }
         }
         for i in 0..self.entries.len() {
@@ -684,17 +709,26 @@ impl DevicePage {
                     let p = self.next_port;
                     self.next_port += 1;
                     e.port = Some(p);
-                    ops.push(DeviceOp::Start { port: p, index: i });
-                    e.applied = Some(e.device.kind.clone());
-                    e.changed = false;
-                    continue;
+                    p
                 }
             };
+            let was_started = std::mem::replace(&mut e.started, !e.device.disabled);
+            if e.device.disabled || !was_started {
+                if was_started {
+                    ends.push(DeviceOp::Remove { port });
+                    self.views.remove(&port);
+                } else if !e.device.disabled {
+                    ops.push(DeviceOp::Start { port, index: i });
+                }
+                e.applied = Some(e.device.kind.clone());
+                e.changed = false;
+                continue;
+            }
             let old = e.applied.clone().unwrap_or_else(|| e.device.kind.clone());
             let new = &e.device.kind;
             let restart = !ready || (e.changed && needs_restart(&old, new));
             if restart {
-                ops.push(DeviceOp::Remove { port });
+                ends.push(DeviceOp::Remove { port });
                 ops.push(DeviceOp::Start { port, index: i });
             } else if e.changed {
                 match (&old, new) {
@@ -724,6 +758,8 @@ impl DevicePage {
             e.applied = Some(e.device.kind.clone());
             e.changed = false;
         }
+        ends.append(&mut ops);
+        let ops = ends;
         for i in 0..self.entries.len() {
             // a device that starts is no longer inactive
             if let Some(p) = self.entries[i].port

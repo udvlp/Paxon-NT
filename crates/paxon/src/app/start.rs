@@ -240,11 +240,15 @@ impl App {
         // shown from here on by `started`
         let splash = splash::Splash::Off;
         step(i18n::tr!(i18n::main::INIT_DEVICES));
-        // the devices run as ports numbered as they are in the settings
+        // the devices run as ports numbered as they are in the settings; a disabled one keeps
+        // its number and its saved connections, and does not start
         let mut link_ports = BTreeSet::new();
         for no in 0..config.devices.len() {
             if startup_error {
                 break;
+            }
+            if config.devices[no].disabled {
+                continue;
             }
             let saved = std::mem::take(&mut config.devices[no].saved_connections);
             if start_device(&core, &config, no, no as u32, &saved) {
@@ -304,7 +308,8 @@ impl App {
             store_placement(m, &mut self.config.windows.main);
             self.save_text_buffers_of(m);
         }
-        for d in &mut self.config.devices {
+        // (a disabled device keeps those it has: it did not run)
+        for d in self.config.devices.iter_mut().filter(|d| !d.disabled) {
             d.saved_connections.clear();
         }
         let begun = std::time::Instant::now();

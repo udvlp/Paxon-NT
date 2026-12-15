@@ -614,6 +614,10 @@ pub const DEFAULT_AX25_PARAMETERS: &str =
 pub struct Device {
     #[serde(flatten)]
     pub kind: DeviceKind,
+    /// Switched off: the program does not start the device and leaves its port (serial port,
+    /// UDP port, ...) to other devices; default false
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
     /// Connections kept over a restart of the program
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saved_connections: Vec<SavedConnection>,
@@ -621,7 +625,7 @@ pub struct Device {
 
 impl Device {
     pub fn new(kind: DeviceKind) -> Device {
-        Device { kind, saved_connections: Vec::new() }
+        Device { kind, disabled: false, saved_connections: Vec::new() }
     }
 }
 

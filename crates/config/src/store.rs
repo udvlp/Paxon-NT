@@ -68,8 +68,17 @@ struct SettingsFile<'a> {
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
     sounds: &'a std::collections::BTreeMap<String, Sound>,
     /// The devices without their saved connections.
-    devices: Vec<&'a DeviceKind>,
+    devices: Vec<DeviceSettings<'a>>,
     templates: &'a Templates,
+}
+
+/// A device of the settings file: its settings, without the saved connections.
+#[derive(Serialize)]
+struct DeviceSettings<'a> {
+    #[serde(flatten)]
+    kind: &'a DeviceKind,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    disabled: bool,
 }
 
 /// The run state.
@@ -146,7 +155,11 @@ impl Config {
             texts: &self.texts,
             remote_commands: &self.remote_commands,
             sounds: &self.sounds,
-            devices: self.devices.iter().map(|d| &d.kind).collect(),
+            devices: self
+                .devices
+                .iter()
+                .map(|d| DeviceSettings { kind: &d.kind, disabled: d.disabled })
+                .collect(),
             templates: &self.templates,
         };
         let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
@@ -554,6 +567,34 @@ mod tests {
         twins.devices[1].saved_connections.push(connection(7));
         twins.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), twins);
+    }
+
+    /// A switched-off device is written as `disabled = true` into the settings file, not into
+    /// the state file, and keeps its saved connections; an active one has no such line, and a
+    /// device of an earlier file without it is active.
+    #[test]
+    fn a_disabled_device_is_kept_as_such() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let kiss = |port: &str| {
+            Device::new(DeviceKind::Kiss(TncSettings { port: port.into(), ..Default::default() }))
+        };
+        let mut c = Config {
+            devices: vec![kiss("COM3"), kiss("COM3"), Device::new(DeviceKind::Flexnet)],
+            ..Config::default()
+        };
+        c.devices[0].disabled = true;
+        c.devices[2].disabled = true;
+        c.devices[0].saved_connections.push(SavedConnection { handle: 4, ..Default::default() });
+        c.devices[2].saved_connections.push(SavedConnection { handle: 5, ..Default::default() });
+        c.save(&path).unwrap();
+        let settings = fs::read_to_string(&path).unwrap();
+        assert_eq!(settings.matches("disabled = true").count(), 2, "{settings}");
+        assert!(!settings.contains("disabled = false"), "{settings}");
+        assert!(!fs::read_to_string(state_path(&path)).unwrap().contains("disabled"));
+        assert_eq!(Config::load(&path).unwrap(), c);
+        let old = "version = 1\n\n[[devices]]\ntype = \"kiss\"\nport = \"COM3\"\n";
+        assert!(!Config::from_toml(old).unwrap().devices[0].disabled);
     }
 
     /// The format of the state file counts as that of the settings file: a newer one is read as

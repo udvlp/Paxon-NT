@@ -102,8 +102,9 @@ impl App {
                     }
                 }
                 CoreEvent::PortStatus { port, status, text, info } => {
-                    // a removed device's last word
-                    if !self.device_ports.contains(&port) {
+                    // a removed or disabled device's last word
+                    let index = self.device_ports.iter().position(|&p| p == port);
+                    if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
                         self.ports.remove(&port);
                         continue;
                     }

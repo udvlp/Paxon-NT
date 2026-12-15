@@ -368,7 +368,7 @@ fn device(k: &RegKey) -> Option<Device> {
         .iter()
         .filter_map(|(name, s)| name.parse::<u32>().ok().map(|h| saved_connection(h, s)))
         .collect();
-    Some(Device { kind, saved_connections })
+    Some(Device { kind, disabled: false, saved_connections })
 }
 
 /// KISS and 6PACK: Port, Parameters (REG_SZ, lines ending in CR LF); Baudrate, TxDelay,

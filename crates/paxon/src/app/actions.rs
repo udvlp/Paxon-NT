@@ -1185,14 +1185,13 @@ impl App {
     }
 
     /// The core's port of the device selected in the device status if it can calibrate (6PACK,
-    /// PR430).
+    /// PR430) and is not disabled.
     fn selected_calibrating(&self, root: &Control) -> Option<u32> {
         let lv = root.find(dev_status::DEVICE_LIST)?;
         let i = widgets::lists::selected_row(&lv.list)?;
-        let calibrates = matches!(
-            self.config.devices.get(i)?.kind,
-            config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_)
-        );
+        let d = self.config.devices.get(i)?;
+        let calibrates = !d.disabled
+            && matches!(d.kind, config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_));
         if calibrates { self.device_ports.get(i).copied() } else { None }
     }
 

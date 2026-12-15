@@ -364,6 +364,12 @@ impl SettingsDialog {
             DisplayPage::example(form);
             return true;
         }
+        // a device's check box: disabled or enabled when the page is applied
+        if name == crate::device_page::LIST {
+            self.visited.insert(PAGE_DEVICES);
+            self.devices.checks_changed(form);
+            return true;
+        }
         self.pages().into_iter().any(|page| page.change(form, name))
     }
 

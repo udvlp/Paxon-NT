@@ -63,7 +63,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     columns: vec![
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_1),
-                            width: 82,
+                            width: 100,
                             ..Default::default()
                         },
                         Column {
@@ -73,11 +73,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         },
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_3),
-                            width: 190,
+                            width: 172,
                             ..Default::default()
                         },
                     ],
                     read_only: true,
+                    // ticked: the device runs; cleared: disabled, its port left to others
+                    checkboxes: true,
                     double_click_events: true,
                     ..Default::default()
                 }),

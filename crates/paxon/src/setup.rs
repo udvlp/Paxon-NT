@@ -516,11 +516,13 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
     }
 }
 
-/// The ports of the configured devices; the port number is the device's place in the list.
+/// The ports of the configured devices that are not disabled; the port number is the device's
+/// place in the list.
 pub fn ports(c: &Config) -> Vec<(u32, DeviceSpec)> {
     c.devices
         .iter()
         .enumerate()
+        .filter(|(_, d)| !d.disabled)
         .filter_map(|(i, d)| device_spec(&d.kind).map(|s| (i as u32, s)))
         .collect()
 }
@@ -1035,6 +1037,10 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert_eq!(l[0], (0, LinkSpec::Flexnet));
         assert!(!l[0].1.params().remote_after_idle);
+        // a disabled device is no port, and no UI port either
+        c.devices[1].disabled = true;
+        assert!(ports(&c).is_empty());
+        assert_eq!(core_settings(&c).ui_port, None);
     }
 
     #[test]

@@ -363,6 +363,95 @@ fn moving_a_device_keeps_it_running() {
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.1");
 }
 
+fn kiss(port: &str, baudrate: u32) -> config::Device {
+    config::Device::new(config::DeviceKind::Kiss(config::TncSettings {
+        port: port.into(),
+        baudrate,
+        ..Default::default()
+    }))
+}
+
+/// The check box of device `i` ticked or cleared, as a click does, reported to the dialog.
+fn tick(d: &mut SettingsDialog, dialog: &mut Control, i: usize, on: bool) {
+    let lv = dialog.find_mut(paxon::device_page::LIST).unwrap();
+    lv.list.rows[i].state = u8::from(on);
+    assert!(d.change(dialog, paxon::device_page::LIST));
+}
+
+fn device_cells(dialog: &Control, column: usize) -> Vec<String> {
+    let lv = dialog.find(paxon::device_page::LIST).unwrap();
+    lv.list.rows.iter().map(|r| r.cells[column].clone()).collect()
+}
+
+fn device_checks(dialog: &Control) -> Vec<u8> {
+    let lv = dialog.find(paxon::device_page::LIST).unwrap();
+    lv.list.rows.iter().map(|r| r.state).collect()
+}
+
+/// Two devices on the same serial port, one of them disabled: its check box is cleared and it
+/// shows as disabled, not as failed. Swapping the two ends the running one before the other
+/// starts, so that it finds the port free; the disabled one keeps its port number.
+#[test]
+fn disabling_a_device_frees_its_port() {
+    let fonts = crate::resources::fonts();
+    let mut config =
+        Config { devices: vec![kiss("COM3", 9600), kiss("COM3", 1200)], ..Config::default() };
+    config.devices[0].disabled = true;
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    assert_eq!(device_checks(&dialog), [0, 1]);
+    assert_eq!(device_cells(&dialog, 1), ["COM3, 9600", "COM3, 1200"]);
+    assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
+    // the status window says the same
+    let rows = paxon::device_page::status_rows(&config.devices, ctx);
+    assert_eq!(rows[0].cells[2], "Deaktiviert");
+
+    tick(&mut d, &mut dialog, 0, true);
+    tick(&mut d, &mut dialog, 1, false);
+    // nothing happens before Übernehmen
+    assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
+    assert!(config.devices[0].disabled);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Remove { port: 1 }, DeviceOp::Start { port: 0, index: 0 }]);
+    assert_eq!((config.devices[0].disabled, config.devices[1].disabled), (false, true));
+    assert_eq!(d.devices().ports(), [Some(0), Some(1)]);
+    assert_eq!(device_cells(&dialog, 2), ["Init", "Deaktiviert"]);
+    assert_eq!(device_checks(&dialog), [1, 0]);
+    // the core's last word about the ended port changes nothing
+    let view = PortView {
+        status: Some(DeviceStatus::Inactive),
+        text: "Inaktiv".into(),
+        ..PortView::default()
+    };
+    d.port_status(&mut dialog, 1, view);
+    assert_eq!(device_cells(&dialog, 2)[1], "Deaktiviert");
+    let ready = PortView {
+        status: Some(DeviceStatus::Ready),
+        text: "Bereit".into(),
+        ..PortView::default()
+    };
+    d.port_status(&mut dialog, 0, ready);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+
+    // a device added and disabled before it is applied does not start; removed, it has
+    // nothing to end
+    let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    paxon::device_page::select_class(&mut add, 2);
+    close(&mut d, &mut dialog, &add, DialogResult::Ok);
+    tick(&mut d, &mut dialog, 2, false);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(d.devices().ports(), [Some(0), Some(1), Some(2)]);
+    assert!(config.devices[2].disabled);
+    select_device(&mut dialog, 1);
+    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
+    close(&mut d, &mut dialog, &ask, DialogResult::Yes);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(d.devices().ports(), [Some(0), Some(2)]);
+    // enabled: it starts
+    tick(&mut d, &mut dialog, 1, true);
+    assert_eq!(d.apply(&mut dialog, &mut config), [DeviceOp::Start { port: 2, index: 1 }]);
+}
+
 /// Eigenschaften of an AXUDP device: a new address restarts it, a new keepalive goes to the
 /// running device, numbers out of range are clamped or ignored.
 #[test]
