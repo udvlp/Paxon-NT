@@ -1181,6 +1181,10 @@ impl Control {
                 } else {
                     (color::BTN_SHADOW, color::BTN_HIGHLIGHT)
                 };
+                // drawing dark: the dark edge colours, as they are (see `color::dark_edge`)
+                let dark = bmp.dark();
+                let (a, b) = if dark { (color::dark_edge(a), color::dark_edge(b)) } else { (a, b) };
+                bmp.set_dark(false);
                 match line.shape {
                     LineShape::Top => {
                         bmp.hline(0, r.w, 0, a);
@@ -1203,8 +1207,12 @@ impl Control {
                         bmp.frame(Rect::new(0, 0, r.w - 1, r.h - 1), a);
                     }
                     LineShape::Spacer => {}
-                    LineShape::Box => theme::edge(bmp, r, line.raised),
+                    LineShape::Box => {
+                        bmp.set_dark(dark);
+                        theme::edge(bmp, r, line.raised);
+                    }
                 }
+                bmp.set_dark(dark);
                 bg
             }
             Kind::Tabs(t) if t.hidden => bg,

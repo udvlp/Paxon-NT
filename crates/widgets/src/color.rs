@@ -73,29 +73,146 @@ pub fn set_dark(on: bool) {
     DARK.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Lightness of the colour black and white become in the dark colours.
-const DARK_FROM_WHITE: f32 = 0.11;
-const DARK_FROM_BLACK: f32 = 0.93;
+/// The greys white and black become in the dark colours.
+const DARK_FROM_WHITE: u8 = 28;
+const DARK_FROM_BLACK: u8 = 237;
 
-/// The dark counterpart of a colour of the light look: its lightness mirrored (white becomes
-/// a dark grey, black a light one, a dark red a light red), hue and saturation kept.
+/// Chroma (OKLCH) up to which a colour counts as pale and from which as vivid.
+const PALE_CHROMA: f32 = 0.05;
+const VIVID_CHROMA: f32 = 0.12;
+
+/// The dark counterpart of a colour of the light look: its perceived lightness (OKLCH)
+/// mirrored, white becoming a dark grey, black a light one, a dark red a light red; hue and
+/// chroma kept as the eye sees them (a dark blue becomes a light blue, not the lavender a
+/// mirrored HSL lightness gives), the chroma reduced where the colour would leave sRGB.
+/// Greys and pale colours (backgrounds) are mirrored; vivid ones only lightened, never
+/// darkened, so a yellow or a light green stays what it is; in between they are blended.
+/// Computed with basic arithmetic and square roots only, so it is the same on every system.
 pub fn darkened(c: Rgb) -> Rgb {
-    let (r, g, b) = (c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let l = (max + min) / 2.0;
-    let to = DARK_FROM_WHITE + (1.0 - l) * (DARK_FROM_BLACK - DARK_FROM_WHITE);
-    let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    if max == min {
-        let v = byte(to);
+    let grey = |v: u8| oklab(Rgb::new(v, v, v))[0];
+    let (from_white, from_black) = (grey(DARK_FROM_WHITE), grey(DARK_FROM_BLACK));
+    let [l, a, b] = oklab(c);
+    let mirrored = from_white + (1.0 - l) * (from_black - from_white);
+    let vivid = ((a * a + b * b).sqrt() - PALE_CHROMA) / (VIVID_CHROMA - PALE_CHROMA);
+    let vivid = vivid.clamp(0.0, 1.0);
+    let to = mirrored + (l.max(mirrored) - mirrored) * vivid;
+    if c.r() == c.g() && c.g() == c.b() {
+        // a grey stays one (L³ is its linear light)
+        let v = (from_linear(to * to * to) * 255.0).round().clamp(0.0, 255.0) as u8;
         return Rgb::new(v, v, v);
     }
-    // the hue as the position between the channels, the chroma scaled with the new lightness
-    let chroma = max - min;
-    let s = chroma / (1.0 - (2.0 * l - 1.0).abs());
-    let new_chroma = (1.0 - (2.0 * to - 1.0).abs()) * s;
-    let scale = |v: f32| to + (v - (max + min) / 2.0) / chroma * new_chroma;
-    Rgb::new(byte(scale(r)), byte(scale(g)), byte(scale(b)))
+    if let Some(rgb) = srgb([to, a, b]) {
+        return rgb;
+    }
+    // out of sRGB: the most chroma that fits, by bisection (a fixed number of steps)
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..20 {
+        let mid = (lo + hi) / 2.0;
+        if srgb([to, a * mid, b * mid]).is_some() {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    clamped([to, a * lo, b * lo])
+}
+
+/// The cube root by Newton's method (basic arithmetic only: the same on every system).
+fn cbrt(x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut y = if x < 1.0 { (x + 1.0) / 2.0 } else { x / 3.0 + 0.7 };
+    for _ in 0..30 {
+        y -= (y * y * y - x) / (3.0 * y * y);
+    }
+    y
+}
+
+/// The fifth root by Newton's method (as `cbrt`).
+fn root5(x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut y = (x + 1.0) / 2.0;
+    for _ in 0..40 {
+        let y4 = y * y * y * y;
+        y -= (y4 * y - x) / (5.0 * y4);
+    }
+    y
+}
+
+/// An sRGB channel (0–1) as linear light: `((v + 0.055) / 1.055)^2.4`, the power as
+/// `x² · (x²)^(1/5)`.
+fn to_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        return v / 12.92;
+    }
+    let x = (v + 0.055) / 1.055;
+    let x2 = x * x;
+    x2 * root5(x2)
+}
+
+/// Linear light as an sRGB channel (0–1): `1.055 · l^(1/2.4) − 0.055`, the power as
+/// `∛(l · ⁴√l)` (5/12 = (1 + 1/4) / 3).
+fn from_linear(l: f32) -> f32 {
+    if l <= 0.0031308 {
+        return l * 12.92;
+    }
+    1.055 * cbrt(l * l.sqrt().sqrt()) - 0.055
+}
+
+/// A colour in OKLab (L, a, b).
+fn oklab(c: Rgb) -> [f32; 3] {
+    let [r, g, b] = [c.r(), c.g(), c.b()].map(|v| to_linear(v as f32 / 255.0));
+    let l = cbrt(0.41222146 * r + 0.53633255 * g + 0.051445995 * b);
+    let m = cbrt(0.2119035 * r + 0.6806995 * g + 0.10739696 * b);
+    let s = cbrt(0.08830246 * r + 0.28171885 * g + 0.6299787 * b);
+    [
+        0.21045426 * l + 0.7936178 * m - 0.004072047 * s,
+        1.9779985 * l - 2.4285922 * m + 0.4505937 * s,
+        0.025904037 * l + 0.78277177 * m - 0.80867577 * s,
+    ]
+}
+
+/// An OKLab colour as linear sRGB channels.
+fn linear_of(lab: [f32; 3]) -> [f32; 3] {
+    let [ll, a, b] = lab;
+    let l = ll + 0.39633778 * a + 0.21580376 * b;
+    let m = ll - 0.105561346 * a - 0.06385417 * b;
+    let s = ll - 0.08948418 * a - 1.2914855 * b;
+    let (l, m, s) = (l * l * l, m * m * m, s * s * s);
+    [
+        4.0767417 * l - 3.3077116 * m + 0.23096994 * s,
+        -1.268438 * l + 2.6097574 * m - 0.34131938 * s,
+        -0.0041960863 * l - 0.7034186 * m + 1.7076147 * s,
+    ]
+}
+
+/// An OKLab colour in sRGB; None if it is outside (beyond rounding).
+fn srgb(lab: [f32; 3]) -> Option<Rgb> {
+    let lin = linear_of(lab);
+    lin.iter().all(|&v| (-0.0005..=1.0005).contains(&v)).then(|| clamped(lab))
+}
+
+/// An OKLab colour in sRGB, each channel clamped.
+fn clamped(lab: [f32; 3]) -> Rgb {
+    let byte = |v: f32| (from_linear(v.clamp(0.0, 1.0)) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let [r, g, b] = linear_of(lab).map(byte);
+    Rgb::new(r, g, b)
+}
+
+/// The dark counterpart of a colour of a 3D edge (sunken or raised): the shadows darker than
+/// the dark face, the highlights lighter, so an edge keeps its depth; mirrored like other
+/// colours (`darkened`) they would swap and a sunken edge would look raised.
+pub fn dark_edge(c: Rgb) -> Rgb {
+    match c {
+        BTN_SHADOW => Rgb::hex(0x141414),
+        DK_SHADOW => Rgb::hex(0x0C0C0C),
+        BTN_HIGHLIGHT => Rgb::hex(0x4D4D4D),
+        LIGHT => Rgb::hex(0x3C3C3C),
+        c => darkened(c),
+    }
 }
 
 /// Relative lightness 0–1 of a colour (the HSL lightness).
@@ -128,15 +245,38 @@ mod dark_tests {
     fn dark_colours_mirror_the_lightness_and_keep_the_hue() {
         assert_eq!(darkened(Rgb::new(255, 255, 255)), Rgb::new(28, 28, 28));
         assert_eq!(darkened(Rgb::new(0, 0, 0)), Rgb::new(237, 237, 237));
+        assert_eq!(darkened(Rgb::new(240, 240, 240)), Rgb::new(36, 36, 36));
         // a dark red becomes a light red, a light blue a dark blue
         let red = darkened(Rgb::new(128, 0, 0));
-        assert!(red.r() > 200 && red.g() < red.r() / 2 && red.g() == red.b(), "{red:?}");
+        let [r, g, b] = [red.r(), red.g(), red.b()].map(u16::from);
+        assert!(r > 200 && g < r * 2 / 3 && b < r * 2 / 3, "{red:?}");
         let blue = darkened(Rgb::new(200, 220, 255));
         assert!(lightness(blue) < 0.3 && blue.b() > blue.g() && blue.g() > blue.r(), "{blue:?}");
-        // full lightness range in, the dark range out
-        for c in [WINDOW, WINDOW_TEXT, HIGHLIGHT, GRAY_TEXT, Rgb::new(255, 255, 0)] {
-            let l = lightness(darkened(c));
-            assert!((0.10..=0.94).contains(&l), "{c:?} -> {l}");
+        // a dark blue a light blue, not lavender: more green than red in it
+        for c in [Rgb::new(0, 0, 128), Rgb::new(0, 0, 255), Rgb::new(0, 0, 192)] {
+            let d = darkened(c);
+            assert!(d.b() > 200 && d.g() > d.r() + 20, "{c:?} -> {d:?}");
+        }
+        // the roots behind it
+        for x in [0.001f32, 0.2, 0.5, 1.0, 3.0] {
+            assert!((cbrt(x) * cbrt(x) * cbrt(x) - x).abs() < 1e-5 * x.max(1.0), "{x}");
+            assert!((root5(x).powi(5) - x).abs() < 1e-5 * x.max(1.0), "{x}");
+        }
+        for v in 0..=255u8 {
+            let f = v as f32 / 255.0;
+            assert!((from_linear(to_linear(f)) - f).abs() < 1e-4, "{v}");
+        }
+        // full lightness range in, the dark range out (perceived lightness, OKLab)
+        let range = oklab(Rgb::new(27, 27, 27))[0]..=oklab(Rgb::new(238, 238, 238))[0];
+        for c in [WINDOW, WINDOW_TEXT, HIGHLIGHT, GRAY_TEXT, Rgb::hex(0xFFFFE1)] {
+            let l = oklab(darkened(c))[0];
+            assert!(range.contains(&l), "{c:?} -> {l}");
+        }
+        // pale backgrounds turn dark, vivid colours are never darkened
+        assert!(lightness(darkened(Rgb::hex(0xFFFFE1))) < 0.15);
+        assert!(lightness(darkened(Rgb::hex(0xCCE4F7))) < 0.25);
+        for c in [0xFFFF00, 0x00FF00, 0xFF0000, 0x0078D4] {
+            assert_eq!(darkened(Rgb::hex(c)), Rgb::hex(c), "{c:06X}");
         }
     }
 }

@@ -1003,14 +1003,25 @@ pub fn edge(bmp: &mut Bitmap, r: Rect, raised: bool) {
     } else {
         (color::BTN_SHADOW, color::BTN_HIGHLIGHT)
     };
-    bmp.frame2(r, tl, br);
+    edge_frame(bmp, r, tl, br);
 }
 
 /// The classic sunken 2-px edge of `WS_EX_CLIENTEDGE` windows that are not themed (panels with
 /// a single border).
 pub fn client_edge(bmp: &mut Bitmap, r: Rect) {
-    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
-    bmp.frame2(r.inflate(-1, -1), color::DK_SHADOW, color::LIGHT);
+    edge_frame(bmp, r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
+    edge_frame(bmp, r.inflate(-1, -1), color::DK_SHADOW, color::LIGHT);
+}
+
+/// A frame of 3D edge colours, top left `tl`, bottom right `br`; drawing dark, in their dark
+/// edge colours (`color::dark_edge`).
+fn edge_frame(bmp: &mut Bitmap, r: Rect, tl: Rgb, br: Rgb) {
+    if bmp.dark() {
+        let (tl, br) = (color::dark_edge(tl), color::dark_edge(br));
+        bmp.with_dark(false, |b| b.frame2(r, tl, br));
+    } else {
+        bmp.frame2(r, tl, br);
+    }
 }
 
 /// Horizontal progress bar: frame, bar, percentage.
