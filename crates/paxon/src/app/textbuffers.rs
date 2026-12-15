@@ -349,25 +349,34 @@ pub fn input_lines_to_caret(form: &mut Control, fonts: &Fonts, channels: usize) 
 /// The part of an input line kept across a restart, the text written ahead: the paragraphs
 /// with text not yet sent, each whole (a paragraph sent in part keeps its sent part, marked),
 /// with which chars of them were sent; None if all was sent. What was sent is the session's
-/// past, which the input line keeps all session long, but not across a restart.
+/// past, which the input line keeps all session long, but not across a restart. Of more than
+/// `KEPT_LINES` such paragraphs, the last ones.
 fn ahead(text: &str, sent: &[bool]) -> Option<(String, Vec<bool>)> {
     let chars: Vec<char> = text.chars().collect();
     let is_sent = |i: usize| sent.get(i).copied().unwrap_or(false);
-    let (mut kept, mut marks) = (String::new(), Vec::new());
+    let mut paragraphs = Vec::new();
     let mut start = 0;
     for end in (0..=chars.len()).filter(|&i| i == chars.len() || chars[i] == '\n') {
         if (start..end).any(|i| !is_sent(i)) {
-            if !marks.is_empty() {
-                kept.push('\n');
-                marks.push(false);
-            }
-            kept.extend(&chars[start..end]);
-            marks.extend((start..end).map(is_sent));
+            paragraphs.push(start..end);
         }
         start = end + 1;
     }
+    let skip = paragraphs.len().saturating_sub(KEPT_LINES);
+    let (mut kept, mut marks) = (String::new(), Vec::new());
+    for p in paragraphs.into_iter().skip(skip) {
+        if !marks.is_empty() {
+            kept.push('\n');
+            marks.push(false);
+        }
+        kept.extend(&chars[p.clone()]);
+        marks.extend(p.map(is_sent));
+    }
     (!marks.is_empty()).then_some((kept, marks))
 }
+
+/// The most lines of an input line kept across a restart.
+const KEPT_LINES: usize = 20;
 
 /// Writes the text written ahead in input line `il` to `path` (none: no file); a failure is
 /// logged.
@@ -555,6 +564,12 @@ mod tests {
         assert_eq!(ahead("alt\n", &marks("sssn")), None);
         assert_eq!(ahead("", &[]), None);
         assert_eq!(ahead("neu", &marks("nnn")), Some(("neu".into(), marks("nnn"))));
+        // of more lines, the last 20
+        let lines: Vec<String> = (1..=25).map(|i| format!("Zeile {i}")).collect();
+        let text = lines.join("\n");
+        let (kept, sent) = ahead(&text, &vec![false; text.chars().count()]).unwrap();
+        assert_eq!(kept, lines[5..].join("\n"));
+        assert_eq!(sent.len(), kept.chars().count());
     }
 
     #[test]
