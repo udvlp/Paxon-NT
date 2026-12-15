@@ -1203,6 +1203,8 @@ impl App {
             let i = LANGUAGES.iter().position(|(c, _)| *c == current).unwrap_or(0);
             widgets::lists::select_row(&mut lv.list, Some(i));
         }
+        // a language is selected: OK takes it (also the current one) without a change first
+        ui::set_enabled(&mut f, languages::OK, true);
         let id = cx.show_modal(f);
         self.ui.pending.insert(id, Pending::Languages);
     }
