@@ -673,6 +673,58 @@ fn ui_poll_on_connected_link() {
     assert_eq!(s.b.received, b"after");
 }
 
+/// A transport that carries short frames only (a Linux interface with a small MTU): I and UI
+/// fields are cut to its length, and everything still arrives.
+#[test]
+fn max_info_of_the_transport() {
+    let mut s = Sim::new(0, 0, test_params());
+    s.a.engine.set_max_info(100);
+    s.a.connect(CALL_B);
+    s.run_until(2000);
+    assert_eq!(s.a.connected, 1);
+    let data = make_data(250, 3);
+    assert!(s.a.engine.send_data(s.a.handle, &data));
+    assert_eq!(s.a.info().unwrap().unack, 3, "250 bytes in fields of 100");
+    s.run_until(8000);
+    assert_eq!(s.b.received, data);
+
+    let mut e = new_engine(CALL_A, test_params());
+    e.set_max_info(0);
+    assert!(e.send_ui(CALL_A, "CQ", b"abc"));
+    let out = e.take_outbox();
+    assert_eq!(out.len(), 3, "at least one byte per frame");
+    e.set_max_info(1000);
+    assert!(e.send_ui(CALL_A, "CQ", &make_data(300, 1)));
+    let sizes: Vec<usize> =
+        e.take_outbox().iter().map(|f| Frame::decode(f).unwrap().info.len()).collect();
+    assert_eq!(sizes, [MAX_INFO, 300 - MAX_INFO]);
+}
+
+/// A frame another program sent on the shared channel is only monitored, as sent.
+#[test]
+fn frames_of_other_programs_are_only_monitored() {
+    let mut other = new_engine(CALL_B, test_params());
+    assert!(other.send_ui(CALL_B, CALL_A, b"hello"));
+    let raw = other.take_outbox().remove(0);
+    let mut e = new_engine(CALL_A, test_params());
+    e.monitor_sent(&raw);
+    assert!(e.take_events().is_empty(), "nothing without monitoring");
+    e.set_monitoring(true);
+    e.monitor_sent(&raw);
+    e.monitor_sent(b"\x01");
+    e.process();
+    let events = e.take_events();
+    assert_eq!(events.len(), 1);
+    match &events[0].kind {
+        EventKind::Monitor { frame, sent } => {
+            assert!(*sent);
+            assert_eq!(frame.info, b"hello");
+        }
+        k => panic!("{k:?}"),
+    }
+    assert!(e.take_outbox().is_empty());
+}
+
 #[test]
 fn link_reset_drops_data_of_old_connection() {
     // What A had received goes to A's host before the reset, what A had not got acknowledged

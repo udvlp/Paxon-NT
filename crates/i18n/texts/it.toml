@@ -145,6 +145,12 @@ flex-helper-no-hello = "paxon-flexnet: atteso Hello, non {}"
 flex-invalid-hello = "messaggio non valido: {}"
 reopening = "{} - riapertura della porta"
 port-shared = "{0}: occupata da un altro dispositivo con altre impostazioni ({1})"
+kernel-not-linux = "L'AX.25 del kernel Linux esiste solo su Linux"
+kernel-no-interface = "Nessuna interfaccia inserita"
+kernel-not-found = "Interfaccia {} non trovata"
+kernel-not-ax25 = "{} non è un'interfaccia AX.25"
+kernel-down = "L'interfaccia {} non è attiva"
+kernel-no-permission = "Nessun permesso per i socket raw (setcap cap_net_raw+ep {})"
 
 [display]
 example-connected-to = "DG1FAZ: Connesso a DB0FT"
@@ -592,6 +598,25 @@ cancel = "Annulla"
 
 [form.info]
 copyright = "Copyright © 1996-2026 Ulf Haueisen (dg1faz), Francoforte, Germania"
+
+[form.kernel_device]
+title = "AX.25 del kernel Linux - Proprietà"
+device-page = "Kernel Linux"
+status = "Stato"
+interface-label = "&Interfaccia AX.25"
+interface-info-down = "{0}, MTU {1}, non attiva"
+hint = "Paxon scambia i frame con l'interfaccia tramite un socket raw; il livello 2 resta quello di Paxon. Per questo Paxon ha bisogno del permesso CAP_NET_RAW (setcap cap_net_raw+ep sul programma). I nominativi di Paxon devono essere diversi dal nominativo dell'interfaccia e da quelli di altri programmi sull'interfaccia."
+rtt-label = "&RTT iniziale (ms)"
+tries-label = "&Tentativi (0 = illimitati)"
+min-outage-label = "Caduta link &non prima di (s)"
+t2-label = "Ritardo &conferma T2 (ms)"
+t3-label = "Controllo &link T3 (s, 0 = off)"
+i-poll-label = "&Poll con I-frame sotto (byte)"
+max-links-label = "Link al ma&ssimo"
+ui-poll = "Frame &UI con poll"
+version-label = "&Versione AX.25"
+max-frame-ext-label = "Maxframe con modulo &128 (1-127)"
+cancel = "Annulla"
 
 [form.languages]
 language-list-column-1 = "Lingua"

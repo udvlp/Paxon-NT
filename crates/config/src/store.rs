@@ -113,6 +113,7 @@ fn device_id(kind: &DeviceKind) -> String {
         DeviceKind::Direwolf(d) => format!("{}:{}#{}", d.host, d.port, d.kiss_port),
         DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
         DeviceKind::HostmodeSerial(h) => h.port.clone(),
+        DeviceKind::Kernel(k) => k.interface.clone(),
         DeviceKind::Flexnet => String::new(),
     }
 }

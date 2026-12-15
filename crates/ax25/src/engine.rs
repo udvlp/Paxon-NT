@@ -490,6 +490,8 @@ struct Core {
     /// DAMA, digipeater on a held port: the station the master has polled through us, the
     /// master, and until when (ms) the station's frames to the master are repeated at once.
     digi_answer: Option<(Callsign, Callsign, u64)>,
+    /// The longest I or UI field the transport carries (at most [`MAX_INFO`]).
+    max_info: usize,
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
@@ -1901,6 +1903,7 @@ impl Engine {
                 released: false,
                 held: Vec::new(),
                 digi_answer: None,
+                max_info: MAX_INFO,
             },
             last_tick: None,
         }
@@ -1927,6 +1930,23 @@ impl Engine {
 
     pub fn monitoring(&self) -> bool {
         self.core.monitoring
+    }
+
+    /// The longest information field the transport carries (a Linux interface with a small
+    /// MTU): I and UI frames carry at most that many bytes, 1 to [`MAX_INFO`].
+    pub fn set_max_info(&mut self, n: usize) {
+        self.core.max_info = n.clamp(1, MAX_INFO);
+    }
+
+    /// A frame (without FCS) that another program sent on the channel of the port (a Linux
+    /// interface the kernel and other programs share): a monitor event when monitoring, and
+    /// nothing else; layer 2 does not take it as received.
+    pub fn monitor_sent(&mut self, raw: &[u8]) {
+        if self.core.monitoring
+            && let Some(f) = Frame::decode(raw)
+        {
+            self.core.event_monitor(f, true);
+        }
     }
 
     fn link_index(&self, handle: u32) -> Option<usize> {
@@ -2067,7 +2087,7 @@ impl Engine {
     }
 
     /// Queues data in I frames of [`MAX_INFO`] bytes (fewer if the other station asks so by
-    /// XID); `process` sends them. False if the link
+    /// XID, or the transport carries fewer: [`Self::set_max_info`]); `process` sends them. False if the link
     /// does not take data (none, pending, disconnected, being cleared: the data would vanish
     /// with the link).
     pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
@@ -2079,8 +2099,10 @@ impl Engine {
         {
             return false;
         }
-        // I fields as long as the other station takes (XID), at most 256 octets
-        l.send_list.extend(data.chunks(l.peer_n1.clamp(1, MAX_INFO)).map(<[u8]>::to_vec));
+        // I fields as long as the other station takes (XID) and the transport carries, at
+        // most 256 octets
+        let n = l.peer_n1.min(self.core.max_info).clamp(1, MAX_INFO);
+        l.send_list.extend(data.chunks(n).map(<[u8]>::to_vec));
         true
     }
 
@@ -2109,7 +2131,7 @@ impl Engine {
             pid: PID_TEXT,
             ..Frame::default()
         };
-        let mut chunks: Vec<&[u8]> = text.chunks(MAX_INFO).collect();
+        let mut chunks: Vec<&[u8]> = text.chunks(self.core.max_info).collect();
         if chunks.is_empty() {
             chunks.push(&[]);
         }

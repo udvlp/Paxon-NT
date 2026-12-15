@@ -20,6 +20,7 @@ pub mod flexnet_device;
 pub mod general;
 pub mod hostmode_device;
 pub mod info;
+pub mod kernel_device;
 pub mod languages;
 pub mod main;
 pub mod message_box;
@@ -92,6 +93,7 @@ pub const ALL: &[(&str, Build)] = &[
     (general::id::FORM, general::build),
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),
+    (kernel_device::id::FORM, kernel_device::build),
     (languages::id::FORM, languages::build),
     (main::id::FORM, main::build),
     (message_box::id::FORM, message_box::build),

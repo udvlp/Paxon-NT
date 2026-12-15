@@ -10,11 +10,12 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use devices::axudp::{AxudpDevice, AxudpParams};
+use devices::kernel::{KernelDevice, KernelParams};
 use devices::shutdown::{CloseLimits, Progress, join_bounded};
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{
-    Detail, Device, DeviceEvent, DeviceMessage, EventSink, FlexFault, FlexStart, ResyncStep,
-    StreamFault,
+    Detail, Device, DeviceEvent, DeviceMessage, EventSink, FlexFault, FlexStart, KernelFault,
+    ResyncStep, StreamFault,
 };
 use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
@@ -32,6 +33,7 @@ const FORWARDER_LIMITS: CloseLimits =
 pub enum DeviceSpec {
     Axudp(AxudpParams),
     Tnc(TncKind, TncParams),
+    Kernel(KernelParams),
 }
 
 impl DeviceSpec {
@@ -46,6 +48,9 @@ impl DeviceSpec {
                 id: p.radio_id(*k),
                 ready_text: p.ready_text_for(*k),
             },
+            DeviceSpec::Kernel(p) => {
+                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
+            }
         }
     }
 
@@ -54,6 +59,7 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => &p.ax25,
             DeviceSpec::Tnc(_, p) => &p.ax25,
+            DeviceSpec::Kernel(p) => &p.ax25,
         }
     }
 
@@ -61,6 +67,7 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, p.clone(), events)),
+            DeviceSpec::Kernel(p) => Box::new(KernelDevice::open(p.clone(), events)),
         }
     }
 }
@@ -157,6 +164,15 @@ pub fn detail_text(detail: &Detail) -> String {
             FlexFault::Helper(t) => tr!(D::FLEX_HELPER, t.as_str()),
             FlexFault::Other(t) => t.clone(),
         },
+        Detail::Kernel(f) => match f {
+            KernelFault::NotLinux => tr!(D::KERNEL_NOT_LINUX).to_string(),
+            KernelFault::NoInterface => tr!(D::KERNEL_NO_INTERFACE).to_string(),
+            KernelFault::NotFound(i) => tr!(D::KERNEL_NOT_FOUND, i.as_str()),
+            KernelFault::NotAx25(i) => tr!(D::KERNEL_NOT_AX25, i.as_str()),
+            KernelFault::Down(i) => tr!(D::KERNEL_DOWN, i.as_str()),
+            KernelFault::NoPermission(exe) => tr!(D::KERNEL_NO_PERMISSION, exe.as_str()),
+            KernelFault::Other(t) => t.clone(),
+        },
     }
 }
 
@@ -169,6 +185,8 @@ fn status_text(s: DeviceStatus, detail: &str) -> String {
 fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
         DeviceEvent::Frame(f) => sink.frame(f),
+        DeviceEvent::SentByOther(f) => sink.sent_by_other(f),
+        DeviceEvent::MaxInfo(n) => sink.max_info(n),
         DeviceEvent::Status { status, detail } => match status_of(status) {
             // the serial port has gone; the device opens it again
             DeviceStatus::Error if matches!(detail, Detail::Reopening(_)) => {
@@ -237,6 +255,12 @@ impl Port for DevicePort {
                     DeviceEvent::Debug(t) => crate::log::error(&t),
                     DeviceEvent::Frame(f) => {
                         sink.frame(f);
+                    }
+                    DeviceEvent::SentByOther(f) => {
+                        sink.sent_by_other(f);
+                    }
+                    DeviceEvent::MaxInfo(n) => {
+                        sink.max_info(n);
                     }
                 },
                 Err(RecvTimeoutError::Timeout) => break,

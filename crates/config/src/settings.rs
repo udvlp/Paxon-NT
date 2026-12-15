@@ -633,6 +633,9 @@ pub enum DeviceKind {
     Pr430(Pr430Settings),
     /// The software TNC Direwolf, KISS over TCP; Paxon runs AX.25
     Direwolf(DirewolfSettings),
+    /// An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
+    /// packet socket; Paxon runs AX.25
+    Kernel(KernelSettings),
 }
 
 /// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
@@ -702,6 +705,7 @@ impl DeviceKind {
                     p.power = 0;
                 }
             }
+            DeviceKind::Kernel(k) => k.interface = k.interface.trim().to_string(),
             DeviceKind::Flexnet => {}
         }
         if let DeviceKind::Sixpack(t) = self {
@@ -860,6 +864,22 @@ impl Default for DirewolfSettings {
             program: "direwolf".into(),
             config_file: String::new(),
         }
+    }
+}
+
+/// An AX.25 interface of the Linux kernel.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KernelSettings {
+    /// The name of the interface, default "ax0"
+    pub interface: String,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for KernelSettings {
+    fn default() -> Self {
+        KernelSettings { interface: "ax0".into(), parameters: DEFAULT_AX25_PARAMETERS.into() }
     }
 }
 

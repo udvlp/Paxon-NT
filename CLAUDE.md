@@ -74,7 +74,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
-  TCP), hostmode, FlexNet.
+  TCP), Linux kernel AX.25 interfaces (`kernel`: raw frames through an `AF_PACKET` socket,
+  Linux only; untested on a real interface so far), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
 - `flexnet-api` / `flexnet-helper` – the FlexNet kernel trait, the `flxapi32.dll` binding and the

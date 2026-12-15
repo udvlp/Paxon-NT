@@ -145,6 +145,12 @@ flex-helper-no-hello = "paxon-flexnet: esperado Hello, não {}"
 flex-invalid-hello = "mensagem inválida: {}"
 reopening = "{} - a reabrir a porta"
 port-shared = "{0}: ocupada por outro dispositivo com outras definições ({1})"
+kernel-not-linux = "O AX.25 do kernel Linux só existe no Linux"
+kernel-no-interface = "Nenhuma interface indicada"
+kernel-not-found = "Interface {} não encontrada"
+kernel-not-ax25 = "{} não é uma interface AX.25"
+kernel-down = "A interface {} está inativa"
+kernel-no-permission = "Sem permissão para sockets raw (setcap cap_net_raw+ep {})"
 
 [display]
 example-connected-to = "DG1FAZ: Ligado a DB0FT"
@@ -595,6 +601,25 @@ cancel = "Cancelar"
 
 [form.info]
 copyright = "Copyright © 1996-2026 Ulf Haueisen (dg1faz), Frankfurt, Alemanha"
+
+[form.kernel_device]
+title = "AX.25 do kernel Linux - Propriedades"
+device-page = "Kernel Linux"
+status = "Estado"
+interface-label = "&Interface AX.25"
+interface-info-down = "{0}, MTU {1}, inativa"
+hint = "O Paxon troca as tramas com a interface através de um socket raw; a camada 2 continua a ser a do Paxon. Para isso o Paxon precisa do direito CAP_NET_RAW (setcap cap_net_raw+ep no programa). Os indicativos do Paxon têm de ser diferentes do indicativo da interface e dos de outros programas na interface."
+rtt-label = "&RTT inicial (ms)"
+tries-label = "&Tentativas (0 = ilimitadas)"
+min-outage-label = "Cortar ligação só &após (s)"
+t2-label = "Atraso de &confirmação T2 (ms)"
+t3-label = "Verificação da &ligação T3 (s, 0 = não)"
+i-poll-label = "&Poll com trama I menor que (bytes)"
+max-links-label = "Máximo de ligaçõe&s"
+ui-poll = "Tramas &UI com poll"
+version-label = "&Versão AX.25"
+max-frame-ext-label = "Maxframe com módulo &128 (1-127)"
+cancel = "Cancelar"
 
 [form.languages]
 language-list-column-1 = "Idioma"

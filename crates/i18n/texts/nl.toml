@@ -138,6 +138,12 @@ flex-helper-no-hello = "paxon-flexnet: Hello verwacht, niet {}"
 flex-invalid-hello = "ongeldig bericht: {}"
 reopening = "{} - poort wordt opnieuw geopend"
 port-shared = "{0}: bezet door een ander apparaat met andere instellingen ({1})"
+kernel-not-linux = "Linux-kernel-AX.25 bestaat alleen onder Linux"
+kernel-no-interface = "Geen interface ingevuld"
+kernel-not-found = "Interface {} niet gevonden"
+kernel-not-ax25 = "{} is geen AX.25-interface"
+kernel-down = "Interface {} is niet actief"
+kernel-no-permission = "Geen toestemming voor raw sockets (setcap cap_net_raw+ep {})"
 
 [display]
 example-connected-to = "DG1FAZ: Verbonden met DB0FT"
@@ -557,6 +563,24 @@ cancel = "Annuleren"
 
 [form.info]
 copyright = "Copyright © 1996-2026 Ulf Haueisen (dg1faz), Frankfurt, Duitsland"
+
+[form.kernel_device]
+title = "Linux-kernel-AX.25 - Eigenschappen"
+device-page = "Linux-kernel"
+interface-label = "AX.25-&interface"
+interface-info-down = "{0}, MTU {1}, niet actief"
+hint = "Paxon wisselt de frames via een raw socket uit met de interface; laag 2 blijft die van Paxon. Daarvoor heeft Paxon het recht CAP_NET_RAW nodig (setcap cap_net_raw+ep op het programma). De roepnamen van Paxon moeten verschillen van de roepnaam van de interface en van die van andere programma's op de interface."
+rtt-label = "Begin-&RTT (ms)"
+tries-label = "P&ogingen (0 = onbeperkt)"
+min-outage-label = "Linkverbreking ten vroegste &na (s)"
+t2-label = "&Bevestigingsvertraging T2 (ms)"
+t3-label = "&Linkcontrole T3 (s, 0 = uit)"
+i-poll-label = "&Poll met I-frame onder (bytes)"
+max-links-label = "Links &hoogstens"
+ui-poll = "&UI-frames met poll"
+version-label = "&AX.25-versie"
+max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
+cancel = "Annuleren"
 
 [form.languages]
 language-list-column-1 = "Taal"

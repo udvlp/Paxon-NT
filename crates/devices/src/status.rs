@@ -58,6 +58,50 @@ pub enum Detail {
     FlexStart(FlexStart),
     /// FlexNet: the kernel is not there or has failed.
     Flex(FlexFault),
+    /// Linux kernel AX.25: the interface cannot be used.
+    Kernel(KernelFault),
+}
+
+/// Why a Linux kernel AX.25 interface cannot be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KernelFault {
+    /// The device exists on Linux only.
+    NotLinux,
+    /// No interface is set.
+    NoInterface,
+    /// There is no interface of this name (`kissattach` has not run yet, or has ended).
+    NotFound(String),
+    /// The interface is no AX.25 interface.
+    NotAx25(String),
+    /// The interface is down.
+    Down(String),
+    /// Raw sockets need the right `CAP_NET_RAW` (the program's path).
+    NoPermission(String),
+    /// Another failure of the system, as text.
+    Other(String),
+}
+
+impl KernelFault {
+    /// The interface may come (back): the device tries again.
+    pub fn retry(&self) -> bool {
+        matches!(self, KernelFault::NotFound(_) | KernelFault::Down(_) | KernelFault::Other(_))
+    }
+}
+
+impl fmt::Display for KernelFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            KernelFault::NotLinux => f.write_str("Linux kernel AX.25 exists on Linux only"),
+            KernelFault::NoInterface => f.write_str("no interface set"),
+            KernelFault::NotFound(i) => write!(f, "interface {i} not found"),
+            KernelFault::NotAx25(i) => write!(f, "{i} is no AX.25 interface"),
+            KernelFault::Down(i) => write!(f, "interface {i} is down"),
+            KernelFault::NoPermission(exe) => {
+                write!(f, "no permission for raw sockets (setcap cap_net_raw+ep {exe})")
+            }
+            KernelFault::Other(e) => f.write_str(e),
+        }
+    }
 }
 
 /// How the byte stream to a TNC failed.
@@ -261,6 +305,7 @@ impl fmt::Display for Detail {
                 FlexStart::StartingHelper => "starting paxon-flexnet...",
             }),
             Detail::Flex(e) => e.fmt(f),
+            Detail::Kernel(e) => e.fmt(f),
         }
     }
 }

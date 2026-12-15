@@ -110,6 +110,17 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   übergeben mit `-c`), höchstens einmal je Minute, unter Windows in einem eigenen
   Konsolenfenster; Direwolf läuft weiter, wenn Paxon NT endet. Andere Programme, die KISS über
   TCP anbieten, gehen genauso.
+* **Linux-Kernel-AX.25** (nur Linux): ein AX.25-Interface des Kernels (`ax0` von `kissattach`,
+  `sp0` von 6pack, `bpq0`, `scc0`, …), sodass jeder Funktreiber des Kernels Paxon NT bedient und
+  andere Programme (ein Node, eine Box, `ax25d`) das Funkgerät mitbenutzen. Paxon NT tauscht über
+  einen Packet-Socket rohe Rahmen mit dem Interface aus; Layer 2 läuft in Paxon NT wie bei KISS.
+  Der Monitor zeigt auch, was andere Programme auf dem Interface senden; I-Felder werden auf die
+  MTU des Interfaces gekürzt. Braucht das Kernel-Modul `ax25`, ein eingerichtetes Interface und
+  das Recht `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep /usr/bin/paxon`; die Pakete setzen es
+  nicht, und Flatpak, Snap und das eingehängte AppImage können es nicht haben). Paxons
+  Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der Programme
+  unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv ist, sucht
+  Paxon NT alle 5 Sekunden danach.
 
 **Benutzeroberfläche**
 
@@ -148,8 +159,8 @@ die du entscheidest: der Suche nach neuen Versionen.
   oder Wayland
 * Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
-  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf oder eine
-  AXUDP-Gegenstation
+  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, eine
+  AXUDP-Gegenstation oder ein AX.25-Interface des Linux-Kernels
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -192,7 +203,7 @@ liegt.
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
-| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Hostmode, FlexNet |
+| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Linux-Kernel-AX.25, Hostmode, FlexNet |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, Textübertragung, BinSplit |

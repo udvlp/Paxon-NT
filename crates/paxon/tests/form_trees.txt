@@ -16,6 +16,7 @@ DE/flexnet_device d2d38e583cdbaff0 2159ec4ec6b39529
 DE/general 79309962dd783ec6 0cb92464a6cc80ff
 DE/hostmode_device 1a9da7bb6e686590 425053417d80ae26
 DE/info 72f29e1569d47d49 841c3f41ebc27671
+DE/kernel_device ea04cb4913391a6c a362eeea98cfa274
 DE/languages e71bf23660891f81 5ebd27dc4681e874
 DE/main c5ae64f1e8de2b37 e927d177210b9066
 DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -63,6 +64,7 @@ EN/flexnet_device 54bfbc812aa97bcd 2159ec4ec6b39529
 EN/general 28c3e559655efafd 0cb92464a6cc80ff
 EN/hostmode_device 08ca745f171ba80e 425053417d80ae26
 EN/info 72f29e1569d47d49 841c3f41ebc27671
+EN/kernel_device 7e098fd32d4b3213 a362eeea98cfa274
 EN/languages e71bf23660891f81 5ebd27dc4681e874
 EN/main c5ae64f1e8de2b37 e927d177210b9066
 EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -110,6 +112,7 @@ ES/flexnet_device 9fbcaa6406572ec7 2159ec4ec6b39529
 ES/general 7ca38c1f951d452e 0cb92464a6cc80ff
 ES/hostmode_device f6e7b3f3b5e58d38 425053417d80ae26
 ES/info 6df500de3b2826cc 841c3f41ebc27671
+ES/kernel_device d34cf74161067cc5 a362eeea98cfa274
 ES/languages e71bf23660891f81 5ebd27dc4681e874
 ES/main c5ae64f1e8de2b37 e927d177210b9066
 ES/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -157,6 +160,7 @@ FR/flexnet_device e38768d4f6014e69 2159ec4ec6b39529
 FR/general 9da3a4b6ac73465c 0cb92464a6cc80ff
 FR/hostmode_device 1b79ae53043ce0a4 425053417d80ae26
 FR/info cc31f2ac06192d77 841c3f41ebc27671
+FR/kernel_device ce767fde9186209d a362eeea98cfa274
 FR/languages e71bf23660891f81 5ebd27dc4681e874
 FR/main c5ae64f1e8de2b37 e927d177210b9066
 FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -204,6 +208,7 @@ IT/flexnet_device ccbf32a94588a823 2159ec4ec6b39529
 IT/general 15a12731d71c65e7 0cb92464a6cc80ff
 IT/hostmode_device 858eaf1c0955cb6b 425053417d80ae26
 IT/info 47ac292c33b6df95 841c3f41ebc27671
+IT/kernel_device 2a18104b8284b096 a362eeea98cfa274
 IT/languages e71bf23660891f81 5ebd27dc4681e874
 IT/main c5ae64f1e8de2b37 e927d177210b9066
 IT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -251,6 +256,7 @@ NL/flexnet_device 12bd76d54e52d050 2159ec4ec6b39529
 NL/general 9b45663cd6ab96c5 0cb92464a6cc80ff
 NL/hostmode_device 86cd0efe1b5ec52a 425053417d80ae26
 NL/info 208259d4a0b587ab 841c3f41ebc27671
+NL/kernel_device b7c95fcfc0be996b a362eeea98cfa274
 NL/languages e71bf23660891f81 5ebd27dc4681e874
 NL/main c5ae64f1e8de2b37 e927d177210b9066
 NL/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -298,6 +304,7 @@ PT/flexnet_device 381dc38787041df5 2159ec4ec6b39529
 PT/general b349a0d86a406904 0cb92464a6cc80ff
 PT/hostmode_device 911e0b9086d4ecff 425053417d80ae26
 PT/info 105e715df51438e6 841c3f41ebc27671
+PT/kernel_device e481cc5b524a0497 a362eeea98cfa274
 PT/languages e71bf23660891f81 5ebd27dc4681e874
 PT/main c5ae64f1e8de2b37 e927d177210b9066
 PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745

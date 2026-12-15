@@ -825,6 +825,22 @@ fn one_bad_value_keeps_the_rest() {
     assert!(matches!(Config::from_toml_tolerant("[general\n"), Err(Error::Parse(_))));
 }
 
+/// A Linux kernel AX.25 device as the settings file holds it; its interface is trimmed.
+#[test]
+fn kernel_device_in_the_file() {
+    let text = "version = 1\n\n[[devices]]\ntype = \"kernel\"\ninterface = \" sp0 \"\n";
+    let c = Config::from_toml(text).unwrap();
+    let DeviceKind::Kernel(k) = &c.devices[0].kind else { panic!("{:?}", c.devices) };
+    assert_eq!(k.parameters, DEFAULT_AX25_PARAMETERS);
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    assert_eq!(kind, DeviceKind::Kernel(KernelSettings { interface: "sp0".into(), ..k.clone() }));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(DeviceKind::Kernel(KernelSettings::default())));
+    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c2.devices);
+}
+
 #[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind
