@@ -5,6 +5,24 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4031 (Build 4031, 2026-12-16)
+
+- Dialogs and menus use Segoe UI 9, the font of Windows 11. Where the system has no Segoe UI
+  (macOS, Linux), Paxon NT brings Selawik, Microsoft's open stand-in of the same measures; the
+  Linux packages no longer carry Wine's Tahoma.
+- More room between stacked check boxes and radio buttons; the settings dialog widens until
+  its tabs fit in one row.
+- With display scaling (125 % to 200 %) the letters are spaced as Windows spaces them, without
+  gaps a pixel too wide between some of them.
+- The menu Help is now Info: Website opens paxon.app, then Check for updates and About.
+  Stations moved to Tools, before Language; Repair database is gone.
+- The status bar fields F and M have room for "dama" and for a MaxFrame up to 127.
+- The text kept in the input line of a channel that was not active at the start shows its end
+  when you switch to it; it looked empty until you typed something.
+- Text sent from the input line stays marked as sent when the settings are confirmed.
+- The station identification (SID) and //version name the release with its build
+  (Paxon-4.0.4031 instead of Paxon-4.0.0).
+
 ## Paxon NT 4.0.4030 (Build 4030, 2026-12-16)
 
 - Edit › Find (Ctrl+F) searches the console of the active channel: all matches get a yellow
