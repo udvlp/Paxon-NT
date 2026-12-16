@@ -69,9 +69,13 @@ impl Default for AxudpParams {
 }
 
 impl AxudpParams {
-    /// Shown as the radio channel's name.
+    /// Shown as the radio channel's name: "AXUDP" and the device's name, without one the
+    /// other station's address.
     pub fn radio_name(&self) -> String {
-        format!("AXUDP {}:{}", self.host, self.remote_port)
+        match self.name.trim() {
+            "" => format!("AXUDP {}", crate::tnc::tcp_address(&self.host, self.remote_port)),
+            name => format!("AXUDP {name}"),
+        }
     }
 
     /// Stored (UI channel, connect history): the local port, which only one device can have.
@@ -745,6 +749,9 @@ mod tests {
         assert_eq!(p.ready_text(), "");
         let named = AxudpParams { name: " DB0XYZ ".into(), ..p.clone() };
         assert_eq!(named.ready_text(), "DB0XYZ");
+        assert_eq!(named.radio_name(), "AXUDP DB0XYZ");
+        let v6 = AxudpParams { host: "2001:db8::1".into(), remote_port: 93, ..p.clone() };
+        assert_eq!(v6.radio_name(), "AXUDP [2001:db8::1]:93");
         assert!(!p.needs_restart(&named), "a new name does not restart the device");
         let mut q = p.clone();
         q.keepalive = 0;

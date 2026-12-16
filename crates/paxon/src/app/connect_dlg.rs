@@ -39,12 +39,26 @@ impl App {
                 out.push(RadioChannel {
                     port: no,
                     radio: None,
-                    name: i.name.clone(),
+                    name: self.axudp_name(no).unwrap_or_else(|| i.name.clone()),
                     id: i.id.clone(),
                 });
             }
         }
         out
+    }
+
+    /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
+    /// new name does not restart the device); `None` for another device.
+    fn axudp_name(&self, port: u32) -> Option<String> {
+        let i = self.device_ports.iter().position(|&p| p == port)?;
+        let config::DeviceKind::Axudp(a) = &self.config.devices.get(i)?.kind else { return None };
+        let params = devices::axudp::AxudpParams {
+            host: a.host.clone(),
+            name: a.name.clone(),
+            remote_port: a.remote_port.clamp(1, 65535) as u16,
+            ..Default::default()
+        };
+        Some(params.radio_name())
     }
 
     /// Opens the connect dialog.

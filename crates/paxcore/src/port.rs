@@ -34,7 +34,7 @@ impl DeviceStatus {
 /// What an opened port tells about itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PortInfo {
-    /// Shown in the connect dialog ("AXUDP host:10093").
+    /// Shown in the connect dialog ("AXUDP host:10093", "AXUDP" and the name of a named device).
     pub name: String,
     /// Stored in settings (UI port, connect history); must stay the same when ports are added,
     /// removed or moved ("AXUDP10093").

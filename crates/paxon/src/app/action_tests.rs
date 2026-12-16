@@ -2117,6 +2117,44 @@ fn connect_dialog_keeps_the_ports_it_shows() {
     assert_eq!(r.app.config.history.ui_destinations[0].port, "TEST99");
 }
 
+/// The connect dialog names an AXUDP channel by the device's name as set now, without one by
+/// the other station's address.
+#[test]
+fn connect_dialog_names_axudp_channels() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let axudp = |host: &str, remote_port: u32, name: &str| {
+        config::Device::new(config::DeviceKind::Axudp(config::AxudpSettings {
+            host: host.into(),
+            remote_port,
+            name: name.into(),
+            ..Default::default()
+        }))
+    };
+    r.app.config.devices =
+        vec![axudp("oe2xal.oe2wao.info", 10093, "OE2XAL"), axudp("stwo.biz", 10090, "")];
+    r.app.device_ports = vec![7, 8];
+    for (no, name) in [(7, "AXUDP oe2xal.oe2wao.info:10093"), (8, "AXUDP stwo.biz:10090")] {
+        let info = paxcore::PortInfo {
+            name: name.into(),
+            id: format!("AXUDP{no}"),
+            ready_text: String::new(),
+        };
+        let state = super::PortState {
+            status: paxcore::DeviceStatus::Ready,
+            text: String::new(),
+            info: Some(info),
+        };
+        r.app.ports.insert(no, state);
+    }
+    let main = r.main;
+    r.click(main, main_win::CONNECT);
+    let d = r.form(connect::FORM);
+    let rows = &r.root(d).find(connect::PORTS).unwrap().list.rows;
+    let names: Vec<&str> = rows.iter().map(|row| row.cells[0].as_str()).collect();
+    assert_eq!(names, ["AXUDP OE2XAL", "AXUDP stwo.biz:10090"]);
+}
+
 #[test]
 fn settings_that_cannot_be_written_are_reported_once() {
     let fonts = crate::resources::fonts();
