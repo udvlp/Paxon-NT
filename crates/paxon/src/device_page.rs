@@ -396,16 +396,21 @@ impl DevicePage {
     /// The status column: "Deaktiviert" for a device switched off and not running,
     /// "Inaktiv" for one that has not run.
     fn status_text(&self, e: &Entry) -> String {
+        // after "Disabled" and "Ready" an AXUDP device's name as set now (a new name needs no
+        // restart)
+        let named = |status: &str| match &e.device.kind {
+            DeviceKind::Axudp(a) if !a.name.trim().is_empty() => {
+                format!("{status} - {}", a.name.trim())
+            }
+            _ => status.to_string(),
+        };
         if e.device.disabled && !e.started {
-            return i18n::device::STATUS_DISABLED.text().to_string();
+            return named(i18n::device::STATUS_DISABLED.text());
         }
-        // a ready AXUDP device with its name as set now (a new name needs no restart)
-        if let DeviceKind::Axudp(a) = &e.device.kind
+        if matches!(e.device.kind, DeviceKind::Axudp(_))
             && self.status(e) == Some(DeviceStatus::Ready)
         {
-            let ready = DeviceStatus::Ready.text();
-            let name = a.name.trim();
-            return if name.is_empty() { ready.to_string() } else { format!("{ready} - {name}") };
+            return named(DeviceStatus::Ready.text());
         }
         match self.view(e) {
             Some(v) if !v.text.is_empty() => v.text.clone(),

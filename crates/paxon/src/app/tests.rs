@@ -517,8 +517,16 @@ fn axudp_name_after_the_status() {
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0).name, "DB0XYZ Digi");
     assert_eq!(device_cells(&dialog, 2), ["Bereit - DB0XYZ Digi", "Bereit"]);
-    let rows = paxon::device_page::status_rows(&config.devices, ctx);
+    let rows = paxon::device_page::status_rows(&config.devices, ctx.clone());
     assert_eq!(rows[0].cells[2], "Bereit - DB0XYZ Digi");
+    // disabled: the name stays after the status
+    let mut off = config.clone();
+    off.devices[0].disabled = true;
+    let rows = paxon::device_page::status_rows(&off.devices, ctx);
+    assert_eq!(rows[0].cells[2], "Deaktiviert - DB0XYZ Digi");
+    let (page, _) =
+        settings_dialog(&FORMS, &fonts, &off, running(&off, DeviceStatus::Ready)).unwrap();
+    assert_eq!(device_cells(&page, 2), ["Deaktiviert - DB0XYZ Digi", "Bereit"]);
     // the dialog shows it again
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(paxon::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
