@@ -5,6 +5,15 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4029 (Build 4029, 2026-12-16)
+
+- AXUDP devices can have a name (Settings › Devices › Properties, optional). It stands after
+  the device's status ("Ready - DB0XYZ") and names the channel in the connect dialog ("AXUDP
+  DB0XYZ"); a new name needs no restart of the device. Without a name the connect dialog shows
+  the other station's address as before.
+- The device list and the device status window show the other station's address ("host:port")
+  of an AXUDP device under Parameters, no longer after its status.
+
 ## Paxon NT 4.0.4028 (Build 4028, 2026-12-15)
 
 - Web addresses in the consoles (`http://`, `https://` and `www.`) are underlined and open in
