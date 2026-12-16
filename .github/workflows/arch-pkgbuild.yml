@@ -1,6 +1,5 @@
 # Moves packaging/arch/PKGBUILD and .SRCINFO on main to each published release: pkgver, pkgrel 1
-# and the SHA-256 of the tag archive (the first source). The other sources (Wine's Tahoma and its
-# license) keep their checksums.
+# and the SHA-256 of the tag archive (its only source).
 #
 # Runs when a release is published (not for pre-releases), or by hand for a tag whose release
 # is already public. The commit is made with the workflow's token, so it starts no other

@@ -330,28 +330,16 @@ fn clear_console_asks_first() {
 }
 
 #[test]
-fn help_repair_language_and_toolbar_text() {
+fn website_language_and_toolbar_text() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.menu(main_win::HELP_ITEM);
-    assert_eq!(
-        r.calls.borrow().urls,
-        vec![format!("https://www.paxon.app/help.html?ver={}", paxon::version::PRODUCT)]
-    );
+    r.menu(main_win::WEBSITE_ITEM);
+    assert_eq!(r.calls.borrow().urls, ["https://paxon.app"]);
     // a web address clicked in a console opens in the browser
     let main = r.form(main_win::FORM);
     let link = Event::OpenLink(console_name(1), "http://www.darc.de".into());
     assert_eq!(r.event(main, AppEvent::Control(link)), Flow::Continue);
     assert_eq!(r.calls.borrow().urls.last().map(String::as_str), Some("http://www.darc.de"));
-
-    r.menu(main_win::REPAIR_DATABASE_ITEM);
-    let msg = r.form(msg_box::FORM);
-    r.close(msg, DialogResult::Cancel);
-    assert!(!r.app.config.state.force_database_check);
-    r.menu(main_win::REPAIR_DATABASE_ITEM);
-    let msg = r.form(msg_box::FORM);
-    r.close(msg, DialogResult::Ok);
-    assert!(r.app.config.state.force_database_check);
 
     r.menu(main_win::TOOLBAR_NO_TEXT_ITEM);
     assert_eq!(r.app.config.display.toolbar_text, config::ToolbarText::None);
@@ -2794,7 +2782,7 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     };
     r.core(CoreEvent::LinkStats { channel: 1, stats: Some(stats) });
     r.core(CoreEvent::LinkStats { channel: 1, stats: Some(LinkStats { rx_bytes: 3000, ..stats }) });
-    assert_eq!(caption(r.root(w), li::PATH), "TEST1 → DB0XYZ");
+    assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
     assert_eq!(caption(r.root(w), li::STATE), "Kanal 1");
     assert_eq!(
         caption(r.root(w), li::FRAME_COUNTS),

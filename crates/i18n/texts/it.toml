@@ -212,7 +212,6 @@ print-title = "Stampa"
 no-default-printer = "Non è selezionata alcuna stampante predefinita."
 hint-ready = "Tutti i dispositivi sono pronti|"
 hint-not-ready = "Un dispositivo non è pronto|"
-database-repair = "Il database verrà riparato e ottimizzato al prossimo avvio di Paxon."
 clear-console = "Svuotare la finestra di output?"
 already-running = "Paxon è già in esecuzione con queste impostazioni."
 
@@ -647,7 +646,7 @@ find = "T&rova..."
 find-next = "Trova &successivo"
 link-inspector = "&Ispettore del collegamento"
 exit = "&Esci"
-help = "&Sommario..."
+website = "Sito &web"
 info = "&Informazioni..."
 check-updates = "Cerca &aggiornamenti..."
 language = "&Lingua..."
@@ -661,7 +660,6 @@ send = "&Invia"
 save = "&Salva"
 settings = "I&mpostazioni"
 stations = "Sta&zioni"
-repair-database = "&Ripara database"
 add-stations = "&Aggiungi..."
 stop = "Inte&rrompi"
 toolbar-no-text = "&Solo icone"
@@ -678,8 +676,7 @@ view-menu = "&Visualizza"
 toolbar-menu = "&Barra dei comandi"
 tools-menu = "S&trumenti"
 settings-item = "&Impostazioni..."
-stations-menu = "St&azioni"
-help-menu = "A&iuto"
+info-menu = "&Info"
 toolbar = "Barra dei comandi"
 status-bar-pane-3-hint = "Baud effettivi"
 status-bar-pane-4-hint = "Tentativi"
@@ -731,7 +728,7 @@ cancel = "Annulla"
 
 [form.remote_settings]
 title = "Comandi remoti"
-database-link = "Imposta i permessi per nominativo nel database delle stazioni."
+database-link = "Imposta i permessi per nominativo in «Stazioni»."
 
 [form.remote_commands]
 remote-commands-group = "Comandi remoti"
@@ -812,7 +809,7 @@ apply = "App&lica"
 
 [form.sound_settings]
 title = "Suoni"
-database-link = "Imposta i suoni per nominativo nel database delle stazioni."
+database-link = "Imposta i suoni per nominativo in «Stazioni»."
 
 [form.sounds]
 events-group = "Eventi"
@@ -880,7 +877,7 @@ message = "Verifica del database..."
 
 [form.text_settings]
 title = "Testi"
-database-link = "Imposta i testi per nominativo nel database delle stazioni."
+database-link = "Imposta i testi per nominativo in «Stazioni»."
 
 [form.texts]
 texts-group = "Testi"
@@ -938,7 +935,7 @@ not-found = "Non trovato"
 [form.link_inspector]
 title = "Paxon - Ispettore del collegamento"
 no-link = "Nessuna connessione nel canale attivo"
-path = "{0} → {1}"
+path = "{0} > {1}"
 channel = "Canale {}"
 throughput = "Velocità"
 received = "ricevuti"

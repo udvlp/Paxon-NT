@@ -207,7 +207,6 @@ print-title = "Print"
 no-default-printer = "No default printer is selected."
 hint-ready = "All devices are ready|"
 hint-not-ready = "A device is not ready|"
-database-repair = "The database will be repaired and/or optimized upon the next startup."
 clear-console = "Clear output window?"
 already-running = "Paxon is already running with these settings."
 
@@ -627,7 +626,7 @@ find = "&Find..."
 find-next = "Find &next"
 link-inspector = "&Link inspector"
 exit = "E&xit"
-help = "&Contents..."
+website = "&Website"
 info = "&About..."
 check-updates = "Check for &updates..."
 language = "&Language..."
@@ -641,7 +640,6 @@ send = "Se&nd"
 save = "&Save"
 settings = "Se&ttings"
 stations = "Stati&ons"
-repair-database = "&Repair database"
 add-stations = "&Add..."
 stop = "Sto&p"
 toolbar-no-text = "Icons &only"
@@ -658,8 +656,7 @@ view-menu = "&View"
 toolbar-menu = "&Toolbar"
 tools-menu = "&Tools"
 settings-item = "&Settings..."
-stations-menu = "Stati&ons"
-help-menu = "&Help"
+info-menu = "&Info"
 toolbar = "Toolbar"
 status-bar-pane-8-hint = "AX.25 status"
 status-bar-pane-9-hint = "Own callsign"
@@ -704,7 +701,7 @@ cancel = "Cancel"
 
 [form.remote_settings]
 title = "Remote commands"
-database-link = "Individual permissions can be specified in the station database."
+database-link = "Individual permissions can be specified under “Stations”."
 
 [form.remote_commands]
 remote-commands-group = "Remote commands"
@@ -780,7 +777,7 @@ apply = "&Apply"
 
 [form.sound_settings]
 title = "Sounds"
-database-link = "Individual sounds can be specified in the station database."
+database-link = "Individual sounds can be specified under “Stations”."
 
 [form.sounds]
 events-group = "Events"
@@ -847,7 +844,7 @@ message = "Checking database..."
 
 [form.text_settings]
 title = "Texts"
-database-link = "Individual texts can be specified in the station database."
+database-link = "Individual texts can be specified under “Stations”."
 
 [form.texts]
 texts-group = "Texts"
@@ -905,7 +902,7 @@ not-found = "Not found"
 [form.link_inspector]
 title = "Paxon - Link inspector"
 no-link = "No connection in the active channel"
-path = "{0} → {1}"
+path = "{0} > {1}"
 channel = "Channel {}"
 throughput = "Throughput"
 received = "received"

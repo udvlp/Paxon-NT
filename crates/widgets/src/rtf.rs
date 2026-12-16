@@ -300,7 +300,7 @@ pub fn line_count(fonts: &Fonts, w: i32, paras: &[Para], font: &str) -> usize {
 mod tests {
     use super::*;
 
-    const DE: &[u8] = br"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Tahoma;}}
+    const DE: &[u8] = br"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Segoe UI;}}
 \viewkind4\uc1\pard\li57\ri57\tx398\f0\fs8\par
 \b\fs16 Info: \b0 Folgende Platzhalter k\'f6nnen verwendet werden:\par
 \pard\fi-341\li398\ri57\tx398\fs8\par
@@ -350,14 +350,14 @@ mod tests {
     fn hanging_indent_and_tabs() {
         let fonts = Fonts::new(None, &[]);
         let p = parse(DE);
-        let lines = layout(&fonts, "Tahoma", &p[3], 160);
+        let lines = layout(&fonts, "Segoe UI", &p[3], 160);
         assert_eq!(lines.len(), 1);
         let (pieces, _) = &lines[0];
         // the first line starts 57 twips in, the text after the tab at the stop of 398 twips
         assert_eq!(pieces[0].x, 4);
         assert_eq!(pieces[1].x, 27);
         // a long paragraph wraps at the left indent
-        let lines = layout(&fonts, "Tahoma", &p[1], 120);
+        let lines = layout(&fonts, "Segoe UI", &p[1], 120);
         assert!(lines.len() > 1);
         assert_eq!(lines[1].0[0].x, 4);
     }

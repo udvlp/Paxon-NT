@@ -114,19 +114,12 @@ fn dock_pointer_beside_its_bars() {
 #[test]
 fn resize_to_tiny_and_back() {
     let fonts = Fonts::new(None, &[]);
-    // Text needs Tahoma: from Windows or, as in CI, from PAXON_FONTS.
-    let has_font = cfg!(windows) || std::env::var_os("PAXON_FONTS").is_some();
     let mut f = form(&fonts);
     f.set_size(1, 1, &fonts);
-    if has_font {
-        let bmp = f.render(&fonts);
-        assert_eq!((bmp.width(), bmp.height()), (1, 1));
-    }
+    let bmp = f.render(&fonts);
+    assert_eq!((bmp.width(), bmp.height()), (1, 1));
     f.set_size(300, 150, &fonts);
     assert_eq!(f.find("edit").unwrap().rect.w, 180);
-    if !has_font {
-        return;
-    }
     let bmp = f.render(fonts.at(2));
     assert_eq!((bmp.width(), bmp.height()), (600, 300));
 }

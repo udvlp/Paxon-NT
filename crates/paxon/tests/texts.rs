@@ -1,7 +1,6 @@
 //! The texts of the forms in every language: each access key is used once per dialog (per
-//! page shown) and per menu level, and each text fits its control as Tahoma measures it,
-//! Microsoft's (Windows, macOS) and Wine's (the Linux packages, CI with `PAXON_FONTS`), which
-//! is wider in places.
+//! page shown) and per menu level, and each text fits its control in the dialog font as Segoe
+//! UI measures it (Windows) and as Selawik does (the built-in stand-in, everywhere).
 //!
 //! German keeps the texts of the Delphi original; what does not hold for them is listed in
 //! the allow lists below, with the reason. English and French are made to pass.
@@ -20,7 +19,7 @@ use widgets::{Control, Face, Fonts};
 /// test at a time sets it.
 static LANGUAGE: Mutex<()> = Mutex::new(());
 
-/// The fonts: Paxon.fon of the repository, Tahoma of the system.
+/// The fonts: Paxon.fon of the repository, the dialog font of the system.
 fn fonts() -> Fonts {
     let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
     Fonts::new(Some(&fon), &[])
@@ -72,13 +71,17 @@ fn tnc_variants(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
 }
 
 /// Runs `f` with the forms of each language.
-fn each_language(mut f: impl FnMut(Language, &Fonts, &[(String, Control)])) {
+fn each_language(f: impl FnMut(Language, &Fonts, &[(String, Control)])) {
+    each_language_in(&fonts(), f);
+}
+
+/// As `each_language`, with these fonts.
+fn each_language_in(fonts: &Fonts, mut f: impl FnMut(Language, &Fonts, &[(String, Control)])) {
     let _lock = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-    let fonts = fonts();
     for lang in Language::ALL {
         i18n::set_language(lang);
-        let forms = all_forms(lang, &fonts);
-        f(lang, &fonts, &forms);
+        let forms = all_forms(lang, fonts);
+        f(lang, fonts, &forms);
     }
     i18n::set_language(Language::German);
 }
@@ -312,8 +315,9 @@ fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
     if let Some(o) = overflow(c, &c.face(fonts)) {
         out.push(format!("{path} {:?}: {o}", c.caption()));
     }
+    // (the last tab, made active, is drawn 2 px wider)
     if let Some(right) = c.tab_rects(fonts).iter().map(|(_, r)| r.right()).max()
-        && right > c.rect.w
+        && right + 2 > c.rect.w
     {
         out.push(format!("{path} (tabs): {right} px in {}", c.rect.w));
     }
@@ -324,20 +328,21 @@ fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
 
 #[test]
 fn every_text_fits_its_control() {
-    let fonts = fonts();
-    let face = fonts.face("Tahoma", -11, false);
-    if !(matches!(face, Face::Outline(..)) && face.height() == 13) {
-        eprintln!("no Tahoma: the widths of the texts are not measured");
-        return;
-    }
     let mut found = Vec::new();
-    each_language(|lang, fonts, forms| {
-        for (name, form) in forms {
-            let mut o = Vec::new();
-            overflows(form, fonts, "", &mut o);
-            found.extend(o.into_iter().map(|o| format!("{} {name}: {o}", code(lang))));
-        }
-    });
+    // in Selawik (built in, everywhere), and in Segoe UI where the system has it
+    let mut sets = vec![(" (Selawik)", fonts().with_selawik())];
+    if fonts().has_segoe() {
+        sets.push((" (Segoe UI)", fonts()));
+    }
+    for (what, fonts) in &sets {
+        each_language_in(fonts, |lang, fonts, forms| {
+            for (name, form) in forms {
+                let mut o = Vec::new();
+                overflows(form, fonts, "", &mut o);
+                found.extend(o.into_iter().map(|o| format!("{}{what} {name}: {o}", code(lang))));
+            }
+        });
+    }
     assert!(found.is_empty(), "texts wider than their controls:\n  {}", found.join("\n  "));
 }
 

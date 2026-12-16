@@ -54,7 +54,6 @@ pub(super) enum Pending {
     ClearConsole(usize),
     /// Overwrite or append, asked for the log of a channel.
     Overwrite(usize, PathBuf),
-    RepairDatabase,
     /// "Texteingabe wirklich abbrechen?" of a send dialog.
     CloseSend(FormId),
     /// A message about a file of a send dialog's Fertigstellen: the next file follows.
@@ -182,7 +181,8 @@ impl Ui {
     }
 }
 
-const HELP_URL: &str = "https://www.paxon.app/help.html?ver=";
+/// Info › Website.
+const WEBSITE_URL: &str = "https://paxon.app";
 
 /// The items of the command toolbar that get Alt+letter from their caption.
 const TOOLBAR: &str = main_win::TOOLBAR;
@@ -553,19 +553,9 @@ impl App {
             }
             A::Language => self.open_languages(forms, cx),
             A::Stations => self.open_stations(forms, cx),
-            A::RepairDatabase => self.ask(
-                forms,
-                cx,
-                "Paxon",
-                tr!(i18n::main::DATABASE_REPAIR),
-                &[Button::Ok, Button::Cancel],
-                Pending::RepairDatabase,
-            ),
-            A::Help => {
-                // the version as major.minor.release
-                let url = format!("{HELP_URL}{}", paxon::version::PRODUCT);
-                if let Err(e) = self.ui.host.open_url(&url) {
-                    paxon::log::error(format_args!("{url}: {e}"));
+            A::Website => {
+                if let Err(e) = self.ui.host.open_url(WEBSITE_URL) {
+                    paxon::log::error(format_args!("{WEBSITE_URL}: {e}"));
                 }
             }
             A::CheckUpdates => self.check_updates(),
@@ -612,9 +602,6 @@ impl App {
                     if result == DialogResult::Yes || result == DialogResult::No =>
                 {
                     self.start_log(forms, cx, no, path, result == DialogResult::No)
-                }
-                Pending::RepairDatabase if result == DialogResult::Ok => {
-                    self.config.state.force_database_check = true
                 }
                 Pending::CloseSend(id) if result == DialogResult::Yes => {
                     if let Some(d) = self.ui.send.get_mut(&id) {

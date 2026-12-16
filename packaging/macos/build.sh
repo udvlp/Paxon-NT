@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Builds the macOS packages in out/:
-#   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt
+#   Paxon-<version>-macos-<arch>.zip   Paxon.app, README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt,
+#                                      Selawik-LICENSE.txt
 #   Paxon-<version>-macos-<arch>.dmg   Paxon.app as disk image (with --dmg): a window with the
 #                                      app, a link to /Applications and an arrow between them,
 #                                      laid out by dmgbuild (dmg-settings.py, dmg-background.py;
 #                                      dmgbuild from PyPI, or $DMGBUILD)
 # The bundle:
 #   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
-#   Paxon.app/Contents/MacOS/paxon          (forms, console font and sounds built in)
+#   Paxon.app/Contents/MacOS/paxon          (forms, fonts and sounds built in)
 #   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
 #   Paxon.app/Contents/Resources/           README.txt and the licenses as well
-# macOS has Tahoma (/System/Library/Fonts/Supplemental), so no font is shipped.
 #
 #   packaging/macos/build.sh [--no-build] [--universal] [--dmg]
 #
@@ -93,11 +93,12 @@ cp "$icons/paxon-512.png" "$iconset/icon_512x512.png"
 iconutil -c icns -o "$app/Contents/Resources/paxon.icns" "$iconset"
 rm -rf "$iconset"
 
-install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" "$stage/"
+install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" \
+    "$root/resources/fonts/Selawik-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
 # in the bundle too: the disk image shows the app alone
-install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/README.txt" \
-    "$app/Contents/Resources/"
+install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/Selawik-LICENSE.txt" \
+    "$stage/README.txt" "$app/Contents/Resources/"
 
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
 # offers "Open Anyway" rather than calling a downloaded app damaged

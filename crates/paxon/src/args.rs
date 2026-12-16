@@ -131,7 +131,6 @@ mod tests {
             "--config paxon.toml --show",
             "--render main",
             "--render-all out",
-            "--check reference/100",
             "--run settings",
             "--selftest-axudp",
             "--config paxon.toml extra",

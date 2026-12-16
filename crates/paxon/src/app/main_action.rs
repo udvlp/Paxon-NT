@@ -42,10 +42,10 @@ pub(crate) enum MainAction {
     Settings,
     Language,
     Stations,
-    RepairDatabase,
-    Help,
+    /// Info › Website: paxon.app in the browser (Paxon 3: the help).
+    Website,
     Info,
-    /// Help, look for a new version (not in Paxon 3).
+    /// Info, look for a new version (not in Paxon 3).
     CheckUpdates,
     /// The hint of the channel (the menu of a channel button).
     Hint,
@@ -56,7 +56,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 38] = [
+    pub(crate) const ALL: [MainAction; 37] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -86,8 +86,7 @@ impl MainAction {
         MainAction::Settings,
         MainAction::Language,
         MainAction::Stations,
-        MainAction::RepairDatabase,
-        MainAction::Help,
+        MainAction::Website,
         MainAction::Info,
         MainAction::CheckUpdates,
         MainAction::Hint,
@@ -130,8 +129,7 @@ impl MainAction {
             MainAction::Settings => main_win::SETTINGS,
             MainAction::Language => main_win::LANGUAGE,
             MainAction::Stations => main_win::STATIONS,
-            MainAction::RepairDatabase => main_win::REPAIR_DATABASE,
-            MainAction::Help => main_win::HELP,
+            MainAction::Website => main_win::WEBSITE,
             MainAction::Info => main_win::INFO,
             MainAction::CheckUpdates => main_win::CHECK_UPDATES,
             MainAction::Hint => main_win::HINT,

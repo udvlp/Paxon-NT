@@ -129,7 +129,7 @@ choose: the check for new versions.
 
 * **When:** at its first start Paxon NT asks whether it may look for new versions. Only if you
   agree does it ask GitHub, at every start and then every hour. You can change your answer in
-  Settings › Advanced. Help › Check for Updates asks once, whenever you click it.
+  Settings › Advanced. Info › Check for Updates asks once, whenever you click it.
 * **What is sent:** a request to `api.github.com` for the latest release of Paxon NT. Like any
   connection it shows GitHub your IP address and the time; the request names only Paxon NT and
   its version (`User-Agent: Paxon-NT/<version>`). Paxon NT keeps the newest version offered in
@@ -211,9 +211,11 @@ original: `de.toml` has every text, `en.toml` and `fr.toml` only translate them,
 miss is shown in German. Texts with arguments have `{}` placeholders (`{0}` for the first
 argument, `{:02}` for two digits; `crates/i18n/src/format.rs`).
 
-The dialog font Tahoma is not free and never shipped: the system's Tahoma is used (Windows,
-macOS); otherwise Wine's metric-compatible Tahoma (LGPL), which the Linux packages carry in a
-`fonts` directory next to the program. `PAXON_FONTS` names a font directory searched first.
+Dialogs and menus are drawn in Segoe UI 9 (`widgets::font::DIALOG_FONT`): the system's
+(Windows), else the built-in Selawik, Microsoft's free font with the metrics of Segoe UI.
+Characters Selawik lacks come from Paxon Modern. The tests measure every text in Selawik and,
+where the system has it, in Segoe UI. `PAXON_FONTS` names a font directory searched first;
+`PAXON_FONTS_ONLY=1` leaves out the system's fonts (CI renders with the built-in ones only).
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
 MAJOR.MINOR.BUILD, now 4.0.4030); `crates/paxon/src/version.rs` and the packaging scripts
@@ -233,9 +235,7 @@ The developer modes are the separate program `paxon-dev` (`crates/paxon-dev`), w
 packages do not ship; `paxon` itself knows only `--config`, `--lang`, `--import-registry`,
 `--import-reg` and `--version`. `--render` draws a form as it appears when opened (for the
 settings dialog with the page `--page` filled in), `--show` opens it in a window; the renders
-are the visual check of a form. Paxon NT, not the Delphi version, is the measure for its forms:
-`--check reference/100` still compares them with the screenshots of the Delphi version in
-`reference/`, but that is optional, and a form may differ where Paxon NT is better for it.
+are the visual check of a form. Paxon NT, not the Delphi version, is the measure for its forms.
 `crates/paxon/tests/texts.rs` checks in every language that the texts fit their controls and
 that the access keys are unique. Before a commit: `cargo fmt --all` and
 `cargo clippy --all-targets -- -D warnings` (the CI checks both).
@@ -284,15 +284,14 @@ French, Spanish, Italian, Portuguese and Dutch, the MIT license per language, st
 completely". It installs the 64-bit program to `Program Files\Paxon` with its own uninstall
 entry in the 64-bit registry view, so an installed Delphi version (`Program Files (x86)\Paxon`)
 stays. Contents: `paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`,
-`IBMPlexMono-LICENSE.txt`; forms, console fonts, icons and sounds are built into `paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+`IBMPlexMono-LICENSE.txt`, `Selawik-LICENSE.txt`; forms, fonts, icons and sounds are built into
+`paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 lists them.
 
 **Linux** needs `libasound2-dev` for sound (`--no-audio` builds a silent program), `dpkg-deb`
-for the .deb (`dpkg-shlibdeps` from `dpkg-dev` fills in library versions). The packages carry
-Wine's Tahoma, taken from the installed Wine fonts (`fonts-wine`) or downloaded from Wine's
-repository (`packaging/linux/wine-tahoma.sh`); `cargo build` downloads nothing. The .deb
-installs `/usr/bin/paxon`, the fonts in `/usr/share/paxon/fonts`, the `.desktop` file and the
-hicolor icons, and depends on libasound2 (with sound) and the X11 or Wayland libraries.
+for the .deb (`dpkg-shlibdeps` from `dpkg-dev` fills in library versions); `cargo build`
+downloads nothing. The .deb installs `/usr/bin/paxon`, the `.desktop` file and the hicolor
+icons, and depends on libasound2 (with sound) and the X11 or Wayland libraries.
 `--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`) as an Arch package, with
 the dependencies of `packaging/arch/PKGBUILD`, and `--rpm` as an rpm for Fedora and openSUSE,
 which requires the libraries by soname. For a new release the PKGBUILD needs the new
@@ -362,6 +361,12 @@ because the license reserves the name "Plex"; the same file as Delphi Paxon's, m
 `Tools/MakeModernTtf.py`. It is licensed under the SIL Open Font License 1.1, see
 [resources/fonts/IBMPlexMono-LICENSE.txt](resources/fonts/IBMPlexMono-LICENSE.txt); the packages carry it as
 `IBMPlexMono-LICENSE.txt`.
+
+The built-in dialog font Selawik (© 2015 Microsoft Corporation, with Reserved Font Name
+Selawik), Microsoft's free stand-in for Segoe UI with its metrics, draws dialogs and menus where
+the system has no Segoe UI (macOS, Linux). It is licensed under the SIL Open Font License 1.1,
+see [resources/fonts/Selawik-LICENSE.txt](resources/fonts/Selawik-LICENSE.txt); the packages
+carry it as `Selawik-LICENSE.txt`.
 
 The FlexNet interface follows the C headers of FlexNet (DK7WJ). The AX.25 layer reproduces the
 layer 2 behavior of TheFirmware 2.7b (NORD><LINK) without taking over its code.

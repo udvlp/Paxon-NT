@@ -25,7 +25,7 @@ pub const SUBMENU_DELAY: Duration = Duration::from_millis(400);
 /// The font of bars and menus (`lfMenuFont`); `fonts`: the fonts themselves for measuring, or
 /// the fonts at the scale drawn at.
 pub fn menu_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
-    fonts.into().face("Segoe UI", -12, false)
+    fonts.into().dialog(false)
 }
 
 /// A toolbar of a dock.

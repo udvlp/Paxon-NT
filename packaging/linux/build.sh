@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds the Linux packages in out/:
 #   Paxon-<version>-linux-<arch>.tar.gz   to unpack anywhere:
-#       paxon            the program (forms, console font and sounds built in)
-#       fonts/           Wine's Tahoma (LGPL) for systems without Tahoma, see wine-tahoma.sh
+#       paxon            the program (forms, fonts and sounds built in)
 #       paxon.desktop    menu entry, icons/ (16..512 px), install.sh (adds the menu entry)
-#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font Paxon Modern)
+#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font Paxon Modern),
+#       Selawik-LICENSE.txt (the dialog font Selawik)
 #   paxon_<version>_<debian arch>.deb      Debian/Ubuntu package (dpkg-deb):
-#       /usr/bin/paxon, /usr/share/paxon/fonts, /usr/share/applications/paxon.desktop,
+#       /usr/bin/paxon, /usr/share/applications/paxon.desktop,
 #       /usr/share/icons/hicolor/<size>/apps/paxon.png, /usr/share/doc/paxon
 #   Paxon-<version>-<arch>.AppImage        with --appimage (appimagetool from PATH, not
 #                                          downloaded by this script; APPIMAGE_RUNTIME names
@@ -97,7 +97,8 @@ rm -rf "$stages"
 mkdir -p "$stage/icons"
 install -m 755 "$exe" "$stage/paxon"
 strip "$stage/paxon" 2>/dev/null || true
-install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" "$stage/"
+install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" \
+    "$root/resources/fonts/Selawik-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
 install -m 644 "$here/paxon.desktop" "$stage/"
 install -m 755 "$here/install.sh" "$stage/"
@@ -106,7 +107,6 @@ install -m 644 "$here/70-paxon-aatis.rules" "$stage/"
 for s in 16 32 64 128 256 512; do
     install -m 644 "$root/resources/icons/paxon-$s.png" "$stage/icons/"
 done
-sh "$here/wine-tahoma.sh" "$stage/fonts"
 
 tar -C "$stages" --owner=0 --group=0 -czf "$out/$name.tar.gz" "$name"
 echo "tar.gz: $out/$name.tar.gz"
@@ -116,12 +116,8 @@ if [ $deb = 1 ]; then
     # the machine's own Debian architecture, unless cross-building for another
     [ -n "$target" ] || debarch=$(dpkg --print-architecture 2>/dev/null || echo "$debarch")
     pkg="$stages/deb"
-    mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/paxon" "$pkg/usr/share/applications" "$pkg/usr/share/doc/paxon"
+    mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" "$pkg/usr/share/doc/paxon"
     install -m 755 "$stage/paxon" "$pkg/usr/bin/paxon"
-    # found by the program as ../share/paxon/fonts next to /usr/bin/paxon
-    cp -r "$stage/fonts" "$pkg/usr/share/paxon/fonts"
-    chmod 755 "$pkg/usr/share/paxon/fonts"
-    chmod 644 "$pkg/usr/share/paxon/fonts/"*
     install -m 644 "$here/paxon.desktop" "$pkg/usr/share/applications/paxon.desktop"
     for s in 16 32 64 128 256 512; do
         mkdir -p "$pkg/usr/share/icons/hicolor/${s}x$s/apps"
@@ -129,6 +125,7 @@ if [ $deb = 1 ]; then
     done
     install -m 644 "$stage/README.txt" "$pkg/usr/share/doc/paxon/README.txt"
     install -m 644 "$stage/IBMPlexMono-LICENSE.txt" "$pkg/usr/share/doc/paxon/IBMPlexMono-LICENSE.txt"
+    install -m 644 "$stage/Selawik-LICENSE.txt" "$pkg/usr/share/doc/paxon/Selawik-LICENSE.txt"
     install -Dm644 "$stage/70-paxon-aatis.rules" "$pkg/usr/lib/udev/rules.d/70-paxon-aatis.rules"
     {
         echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
@@ -140,18 +137,19 @@ if [ $deb = 1 ]; then
         echo "License: MIT"
         sed -e 's/^$/./' -e 's/^/ /' "$root/LICENSE.md"
         echo
-        echo "Files: usr/share/paxon/fonts/*"
-        echo "Copyright: The Wine project authors"
-        echo "License: LGPL-2.1+"
-        echo " On Debian systems the license is in /usr/share/common-licenses/LGPL-2.1."
-        echo " See /usr/share/paxon/fonts/README.txt."
-        echo
         echo "Files: resources/fonts/PaxonModern.ttf"
         echo "Copyright: 2017 IBM Corp."
         echo "License: OFL-1.1"
         echo "Comment: The console font Paxon Modern (IBM Plex Mono Medium with alternate"
         echo " glyphs, renamed), built into usr/bin/paxon."
         sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/IBMPlexMono-LICENSE.txt"
+        echo
+        echo "Files: resources/fonts/Selawik.ttf resources/fonts/Selawik-Bold.ttf"
+        echo "Copyright: 2015 Microsoft Corporation"
+        echo "License: OFL-1.1"
+        echo "Comment: The dialog font Selawik (Reserved Font Name Selawik), built into"
+        echo " usr/bin/paxon."
+        sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/Selawik-LICENSE.txt"
     } > "$pkg/usr/share/doc/paxon/copyright"
     chmod 644 "$pkg/usr/share/doc/paxon/copyright"
 
@@ -197,10 +195,8 @@ if [ $appimage = 1 ]; then
     [ -n "$tool" ] || { echo "appimagetool not in PATH: no AppImage" >&2; exit 1; }
     appdir="$stages/Paxon.AppDir"
     rm -rf "$appdir"
-    mkdir -p "$appdir/usr/bin" "$appdir/usr/share/paxon" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
+    mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
     install -m 755 "$stage/paxon" "$appdir/usr/bin/paxon"
-    # found by the program as ../share/paxon/fonts next to usr/bin/paxon
-    cp -r "$stage/fonts" "$appdir/usr/share/paxon/fonts"
     install -m 644 "$stage/paxon.desktop" "$appdir/usr/share/applications/paxon.desktop"
     install -m 644 "$stage/paxon.desktop" "$appdir/paxon.desktop"
     install -m 644 "$stage/icons/paxon-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/paxon.png"
@@ -225,10 +221,6 @@ if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
     tree="$stages/nfpm"
     usr="$tree/usr"
     install -Dm755 "$stage/paxon" "$usr/bin/paxon"
-    mkdir -p "$usr/share/paxon"
-    cp -r "$stage/fonts" "$usr/share/paxon/fonts"
-    chmod 755 "$usr/share/paxon/fonts"
-    chmod 644 "$usr/share/paxon/fonts/"*
     install -Dm644 "$here/paxon.desktop" "$usr/share/applications/paxon.desktop"
     for s in 16 32 64 128 256 512; do
         install -Dm644 "$root/resources/icons/paxon-$s.png" "$usr/share/icons/hicolor/${s}x$s/apps/paxon.png"
@@ -236,6 +228,7 @@ if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
     install -Dm644 "$stage/README.txt" "$usr/share/doc/paxon/README.txt"
     install -Dm644 "$root/LICENSE.md" "$usr/share/licenses/paxon/LICENSE.md"
     install -Dm644 "$stage/IBMPlexMono-LICENSE.txt" "$usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt"
+    install -Dm644 "$stage/Selawik-LICENSE.txt" "$usr/share/licenses/paxon/Selawik-LICENSE.txt"
     install -Dm644 "$stage/70-paxon-aatis.rules" "$usr/lib/udev/rules.d/70-paxon-aatis.rules"
 fi
 

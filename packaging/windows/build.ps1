@@ -10,9 +10,9 @@
 # Needs: Rust with the target i686-pc-windows-msvc (rustup target add i686-pc-windows-msvc) and
 # NSIS 3 (makensis from PATH, "Program Files (x86)\NSIS" or "Program Files\NSIS").
 #
-# The program needs nothing else at run time: forms (all three languages), console font, icons,
-# version resource and the default sounds are built in (crates/paxon/build.rs,
-# crates/services/src/sounds.rs); no Tahoma is shipped, Windows has it.
+# The program needs nothing else at run time: forms (all languages), fonts, icons, version
+# resource and the default sounds are built in (crates/paxon/build.rs,
+# crates/services/src/sounds.rs).
 #
 # Signing: with SIGN_THUMBPRINT set (certificate thumbprint in CurrentUser\My; see sign.ps1)
 # paxon.exe, paxon-flexnet.exe, the uninstaller and the setup are signed. Without it nothing
@@ -60,8 +60,9 @@ New-Item -ItemType Directory -Force $files | Out-Null
 Copy-Item $exe $files
 Copy-Item $helper $files
 Copy-Item (Join-Path $root 'LICENSE.md') $files
-# the license of the console font IBM Plex Mono built into paxon.exe
+# the licenses of the console font IBM Plex Mono and the dialog font Selawik built into paxon.exe
 Copy-Item (Join-Path $root 'resources\fonts\IBMPlexMono-LICENSE.txt') $files
+Copy-Item (Join-Path $root 'resources\fonts\Selawik-LICENSE.txt') $files
 # README with CRLF, for Notepad users
 $readme = (Get-Content -Raw (Join-Path $PSScriptRoot '..\README.txt')).Replace('@VERSION@', $v.Display).Replace("`r`n", "`n").Replace("`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $files 'README.txt'), $readme)

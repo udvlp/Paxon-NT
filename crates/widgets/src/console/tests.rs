@@ -10,7 +10,7 @@ use crate::scale::Scale;
 pub(crate) fn fonts() -> Option<Fonts> {
     let fon =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
-    Some(Fonts::new(Some(&fon), &[]))
+    Some(Fonts::new(Some(&fon), &[]).with_selawik())
 }
 
 /// Every size of the console font has the cell and line of the embedded
@@ -921,7 +921,7 @@ fn lines_in_runs_paint_as_cell_by_cell() {
         Some((10, 4, 11, 4)),
     ];
     let faces = [("Paxon", -12), ("Paxon", -15), ("Paxon Small", -9), ("Courier New", -13)];
-    let faces = faces.iter().chain([("Tahoma", -11), ("Fixedsys", -12)].iter());
+    let faces = faces.iter().chain([("Segoe UI", -12), ("Fixedsys", -12)].iter());
     let mut runs = 0;
     for &(name, height) in faces {
         // whole scales and those in between (the cells' edges rounded)

@@ -2,7 +2,7 @@
 #   Paxon-<version>-windows7-x86-setup.exe   NSIS installer (paxon.nsi with X86)
 #   Paxon-<version>-windows7-x86.zip         the same files to unpack anywhere
 # with paxon.exe and paxon-flexnet.exe for 32-bit Windows 7 SP1 (they run on 64-bit Windows 7
-# and later as well), README.txt, LICENSE.md and the font's license.
+# and later as well), README.txt, LICENSE.md and the fonts' licenses.
 #
 #   pwsh packaging/windows/win7.ps1 [-Makensis <path to makensis.exe>]
 #
@@ -132,6 +132,7 @@ foreach ($exe in 'paxon.exe', 'paxon-flexnet.exe') {
 
 Copy-Item (Join-Path $root 'LICENSE.md') $files
 Copy-Item (Join-Path $root 'resources\fonts\IBMPlexMono-LICENSE.txt') $files
+Copy-Item (Join-Path $root 'resources\fonts\Selawik-LICENSE.txt') $files
 # README with CRLF, for Notepad users, and what is different in this build
 $note = @'
 Windows 7

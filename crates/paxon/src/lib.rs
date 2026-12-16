@@ -1,8 +1,7 @@
 //! The parts of the program that work without windows: the devices as ports of the core,
 //! the settings for the core, the forms and their resources, the AXUDP self test; also what
-//! the developer tool `paxon-dev` needs (`compare`, `form_set`).
+//! the developer tool `paxon-dev` needs (`form_set`).
 
-pub mod compare;
 pub mod controls;
 #[cfg(target_os = "linux")]
 pub mod desktop;

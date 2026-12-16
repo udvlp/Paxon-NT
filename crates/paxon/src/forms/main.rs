@@ -27,7 +27,7 @@ pub mod id {
     pub const FIND_NEXT: &str = "find_next";
     pub const LINK_INSPECTOR: &str = "link_inspector";
     pub const EXIT: &str = "exit";
-    pub const HELP: &str = "help";
+    pub const WEBSITE: &str = "website";
     pub const INFO: &str = "info";
     pub const CHECK_UPDATES: &str = "check_updates";
     pub const HINT: &str = "hint";
@@ -44,7 +44,6 @@ pub mod id {
     pub const SAVE: &str = "save";
     pub const SETTINGS: &str = "settings";
     pub const STATIONS: &str = "stations";
-    pub const REPAIR_DATABASE: &str = "repair_database";
     pub const ADD_STATIONS: &str = "add_stations";
     pub const STOP: &str = "stop";
     pub const TOOLBAR_NO_TEXT: &str = "toolbar_no_text";
@@ -108,12 +107,9 @@ pub mod id {
     pub const TOOLS_MENU: &str = "tools_menu";
     pub const SETTINGS_ITEM: &str = "settings_item";
     pub const LANGUAGE_ITEM: &str = "language_item";
-    pub const STATIONS_MENU: &str = "stations_menu";
     pub const STATIONS_ITEM: &str = "stations_item";
-    pub const REPAIR_DATABASE_ITEM: &str = "repair_database_item";
-    pub const HELP_MENU: &str = "help_menu";
-    pub const HELP_ITEM: &str = "help_item";
-    pub const HELP_SEPARATOR: &str = "help_separator";
+    pub const INFO_MENU: &str = "info_menu";
+    pub const WEBSITE_ITEM: &str = "website_item";
     pub const INFO_ITEM: &str = "info_item";
     pub const CHECK_UPDATES_ITEM: &str = "check_updates_item";
     pub const TOOLBAR: &str = "toolbar";
@@ -217,7 +213,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::EXIT, tr(t::EXIT)),
-                action(id::HELP, tr(t::HELP)),
+                action(id::WEBSITE, tr(t::WEBSITE)),
                 action(id::INFO, tr(t::INFO)),
                 action(id::CHECK_UPDATES, tr(t::CHECK_UPDATES)),
                 Action { name: id::HINT.into(), shortcut: ctrl(b'H'), ..Default::default() },
@@ -257,7 +253,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { image_index: Some(3), ..action(id::SAVE, tr(t::SAVE)) },
                 Action { image_index: Some(5), ..action(id::SETTINGS, tr(t::SETTINGS)) },
                 Action { image_index: Some(11), ..action(id::STATIONS, tr(t::STATIONS)) },
-                action(id::REPAIR_DATABASE, tr(t::REPAIR_DATABASE)),
                 action(id::ADD_STATIONS, tr(t::ADD_STATIONS)),
                 Action { image_index: Some(10), ..action(id::STOP, tr(t::STOP)) },
                 Action {
@@ -655,6 +650,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::SETTINGS_ITEM, tr(t::SETTINGS_ITEM))
                                 },
                                 MenuItem {
+                                    image_index: Some(11),
+                                    action: Some(id::STATIONS.into()),
+                                    ..item(id::STATIONS_ITEM, tr(t::STATIONS))
+                                },
+                                MenuItem {
                                     image_index: Some(6),
                                     action: Some(id::LANGUAGE.into()),
                                     ..item(id::LANGUAGE_ITEM, tr(t::LANGUAGE))
@@ -665,24 +665,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         MenuItem {
                             submenu: Some(vec![
                                 MenuItem {
-                                    image_index: Some(11),
-                                    action: Some(id::STATIONS.into()),
-                                    ..item(id::STATIONS_ITEM, tr(t::STATIONS))
+                                    action: Some(id::WEBSITE.into()),
+                                    ..item(id::WEBSITE_ITEM, tr(t::WEBSITE))
                                 },
-                                MenuItem {
-                                    action: Some(id::REPAIR_DATABASE.into()),
-                                    ..item(id::REPAIR_DATABASE_ITEM, tr(t::REPAIR_DATABASE))
-                                },
-                            ]),
-                            ..item(id::STATIONS_MENU, tr(t::STATIONS_MENU))
-                        },
-                        MenuItem {
-                            submenu: Some(vec![
-                                MenuItem {
-                                    action: Some(id::HELP.into()),
-                                    ..item(id::HELP_ITEM, tr(t::HELP))
-                                },
-                                separator(id::HELP_SEPARATOR),
                                 MenuItem {
                                     action: Some(id::CHECK_UPDATES.into()),
                                     ..item(id::CHECK_UPDATES_ITEM, tr(t::CHECK_UPDATES))
@@ -692,7 +677,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::INFO_ITEM, tr(t::INFO))
                                 },
                             ]),
-                            ..item(id::HELP_MENU, tr(t::HELP_MENU))
+                            ..item(id::INFO_MENU, tr(t::INFO_MENU))
                         },
                     ],
                     ..Default::default()
@@ -763,7 +748,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             Kind::StatusBar(vec![
                 Pane { size: 102, ..Default::default() },
                 Pane {
-                    size: 135,
+                    // 16 px less than in Delphi, given to the link fields F and M (Segoe UI)
+                    size: 119,
                     stretch: 1,
                     max_size: 270,
                     truncation: Truncation::Path,
@@ -790,14 +776,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 },
                 Pane {
-                    size: 33,
+                    size: 36,
                     caption: tr(t::STATUS_BAR_PANE_6),
                     hint: tr(t::STATUS_BAR_PANE_6_HINT),
                     centered: true,
                     ..Default::default()
                 },
                 Pane {
-                    size: 22,
+                    size: 35,
                     caption: tr(t::STATUS_BAR_PANE_7),
                     hint: tr(t::STATUS_BAR_PANE_7_HINT),
                     centered: true,
@@ -863,6 +849,43 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
 mod tests {
     use super::*;
 
+    /// The link fields of the status bar take their widest values in the dialog font (Segoe UI
+    /// where the system has it, Selawik everywhere): tries, unacknowledged frames, T1 ("dama"),
+    /// max frame (up to 127 with extended sequence numbers) and the own call with its SSID.
+    #[test]
+    fn the_status_fields_take_their_widest_values() {
+        let widest: [(usize, &[&str]); 6] = [
+            (3, &["T99"]),
+            (4, &["U99", "127"]),
+            (5, &["dama", "F99"]),
+            (6, &["M127"]),
+            (8, &["DB0XYZ-15", "MYCALL"]),
+            (2, &["99.99kbit/s", "999kbit/s"]),
+        ];
+        let mut sets = vec![crate::resources::fonts().with_selawik()];
+        if crate::resources::fonts().has_segoe() {
+            sets.push(crate::resources::fonts());
+        }
+        let mut wrong = Vec::new();
+        for fonts in sets {
+            let root = build(Language::German, &fonts);
+            let Kind::StatusBar(panes) = &root.find(id::STATUS_BAR).unwrap().kind else {
+                panic!("no status bar")
+            };
+            let face = fonts.dialog(false);
+            for (i, texts) in widest {
+                for text in texts {
+                    let w = widgets::theme::caption_width(text, &face);
+                    // the room inside the frame (see `toolbar::paint_statusbar`)
+                    if w > panes[i].size - 6 {
+                        wrong.push(format!("{text:?}: {w} px, pane {i} {}", panes[i].size));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// A wider window gives the file name pane up to 270 px (Delphi `MaxSize`), and the device
     /// picture moves with the panes after it.
     #[test]
@@ -877,6 +900,6 @@ mod tests {
         assert_eq!(image_x(&root), 595);
         root.rect.w += 300;
         root.layout(&fonts);
-        assert_eq!(image_x(&root), 550 + 135);
+        assert_eq!(image_x(&root), 550 + 270 - 119);
     }
 }

@@ -40,31 +40,31 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        group(id::STATION_ID_GROUP, tr(t::STATION_ID_GROUP)).at(6, 102, 235, 79).tab(1).children([
-            check(id::SEND_SID, tr(t::SEND_SID)).multiline().at(12, 18, 214, 15).tab(0),
-            check(id::HIDE_SENT_SID, tr(t::HIDE_SENT_SID)).multiline().at(12, 36, 214, 15).tab(1),
+        group(id::STATION_ID_GROUP, tr(t::STATION_ID_GROUP)).at(6, 104, 235, 85).tab(1).children([
+            check(id::SEND_SID, tr(t::SEND_SID)).multiline().at(12, 18, 214, 17).tab(0),
+            check(id::HIDE_SENT_SID, tr(t::HIDE_SENT_SID)).multiline().at(12, 39, 214, 17).tab(1),
             check(id::HIDE_RECEIVED_SID, tr(t::HIDE_RECEIVED_SID))
                 .multiline()
-                .at(12, 54, 214, 15)
+                .at(12, 60, 214, 17)
                 .tab(2),
         ]),
-        group(id::PGP_GROUP, tr(t::PGP_GROUP)).at(6, 6, 235, 85).tab(0).children([
+        group(id::PGP_GROUP, tr(t::PGP_GROUP)).at(6, 6, 235, 89).tab(0).children([
             check(id::PGP_COLLECT_KEYS, tr(t::PGP_COLLECT_KEYS))
                 .multiline()
-                .at(12, 18, 217, 30)
+                .at(12, 18, 217, 33)
                 .tab(0),
             check(id::PGP_SIMPLE_OUTPUT, tr(t::PGP_SIMPLE_OUTPUT))
                 .multiline()
-                .at(12, 48, 217, 31)
+                .at(12, 51, 217, 33)
                 .tab(1),
         ]),
         // not in Paxon 3: the right half of the page was empty
-        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 70).tab(3).children([check(
+        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 74).tab(3).children([check(
             id::UPDATE_CHECK,
             tr(t::UPDATE_CHECK),
         )
         .multiline()
-        .at(12, 18, 172, 45)
+        .at(12, 18, 172, 49)
         .tab(0)]),
     ])
     .finish(fonts)

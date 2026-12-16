@@ -89,9 +89,10 @@ pub fn parse_accel(caption: &str) -> (String, Option<usize>) {
 pub(crate) struct Tuning {
     /// Access keys are underlined; `PAXON_KEYBOARD_CUES=0` hides them.
     pub keyboard_cues: bool,
-    /// `PAXON_HINT` (`normal`, `light`, `lcd`): hinting other than for bilevel rendering.
+    /// `PAXON_HINT` (`mono`, `normal`, `light`, `lcd`): hinting other than the smoothing's.
     pub hint: Option<String>,
-    /// Enlarged text advances by unrounded widths; `PAXON_NATURAL=0` rounds them.
+    /// `PAXON_NATURAL=1`: enlarged text advances by unrounded widths; otherwise rounded, as a
+    /// program aware of the display scaling draws its text on Windows.
     pub natural: bool,
 }
 
@@ -104,7 +105,7 @@ pub(crate) fn tuning() -> &'static Tuning {
         Tuning {
             keyboard_cues: var("PAXON_KEYBOARD_CUES").is_none_or(|v| v != "0"),
             hint: var("PAXON_HINT"),
-            natural: var("PAXON_NATURAL").is_none_or(|v| v != "0"),
+            natural: var("PAXON_NATURAL").is_some_and(|v| v == "1"),
         }
     })
 }
@@ -981,6 +982,13 @@ pub fn tab_focus_rect(a: Rect, tab_height: i32) -> Rect {
 /// The focus rectangle around the caption of a check box or radio button at `r`.
 pub fn check_focus_rect(r: Rect, s: State, caption: &str, face: &Face) -> Rect {
     let x = if s.left_text { r.x } else { r.x + BOX + 4 };
+    if s.multiline {
+        // around the wrapped lines, from the top as they are drawn
+        let lines = wrap_words(caption, r.w - BOX - 4, face);
+        let w = lines.iter().map(|l| caption_width(l, face)).max().unwrap_or(0);
+        let h = face.height() * lines.len() as i32;
+        return Rect::new(x - 1, r.y - 1, w + 2, h + 2).intersect(&r);
+    }
     let y = r.y + (r.h - face.height()) / 2;
     Rect::new(x - 1, y - 1, caption_width(caption, face) + 2, face.height() + 2).intersect(&r)
 }
@@ -1138,6 +1146,24 @@ mod tests {
     use super::*;
     use crate::widget::{Chart, Series};
 
+    /// The focus rectangle of a check box with wrapped text lies around its lines, from the
+    /// top, as wide as the longest.
+    #[test]
+    fn a_wrapped_check_box_has_its_focus_around_the_lines() {
+        let fonts = crate::Fonts::new(None, &[]);
+        let face = fonts.dialog(false);
+        let caption = "Öffentliche Schlüssel automatisch zum Schlüsselring hinzufügen";
+        let r = Rect::new(12, 18, 217, 33);
+        let s = State { multiline: true, ..Default::default() };
+        let lines = wrap_words(caption, r.w - BOX - 4, &face);
+        assert_eq!(lines.len(), 2);
+        let widest = lines.iter().map(|l| caption_width(l, &face)).max().unwrap();
+        let f = check_focus_rect(r, s, caption, &face);
+        assert_eq!((f.x, f.y), (r.x + BOX + 3, r.y));
+        assert_eq!((f.w, f.h), (widest + 2, 2 * face.height() + 1));
+        assert!(f.w < caption_width(caption, &face));
+    }
+
     #[test]
     fn the_top_of_a_chart_is_a_round_number() {
         let tops: Vec<f64> =
@@ -1151,7 +1177,7 @@ mod tests {
     #[test]
     fn a_chart_draws_its_series_from_the_right() {
         let Some(fonts) = crate::console::tests::fonts() else { return };
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let (fill, line) = (Rgb::hex(0x2E9E4F), Rgb::hex(0x2F6FD0));
         let c = Chart {
             caption: "Durchsatz".into(),

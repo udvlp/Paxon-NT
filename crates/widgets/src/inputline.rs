@@ -1301,7 +1301,7 @@ mod tests {
         fn empty_is_the_background() {
             let fonts = Fonts::new(None, &[]);
             for scale in [1, 2] {
-                let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+                let face = fonts.at(scale).dialog(false);
                 let r = Rect::new(0, 0, 200, 29);
                 let mut expected = Bitmap::with_scale(200, 29, color::BTN_FACE, scale);
                 expected.fill_rect(r, BACKGROUND);
@@ -1316,7 +1316,7 @@ mod tests {
         #[test]
         fn the_drop_caret_shows_without_focus() {
             let fonts = Fonts::new(None, &[]);
-            let face = fonts.face("MS Shell Dlg", -11, false);
+            let face = fonts.dialog(false);
             let r = Rect::new(0, 0, 200, 29);
             let mut il = InputLine::new();
             let mut plain = Bitmap::new(200, 29, color::BTN_FACE);

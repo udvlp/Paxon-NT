@@ -149,7 +149,7 @@ jobs:
           foreach ($package in $setup, $zip) {
             $list = (& 7z l -slt $package) -join "`n"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
+            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
             # the developer tool is not shipped
@@ -165,7 +165,7 @@ jobs:
           foreach ($package in "out\Paxon-$env:RELEASE-windows7-x86-setup.exe", "out\Paxon-$env:RELEASE-windows7-x86.zip") {
             $list = (& 7z l -slt $package) -join "`n"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt') {
+            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
           }
@@ -412,8 +412,6 @@ jobs:
       NFPM_SHA256: ${{ matrix.nfpm_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # No fonts-wine: Ubuntu 22.04 has Wine 6's Tahoma, so packaging/linux/wine-tahoma.sh
-      # fetches the one of its pinned Wine tag instead.
       - name: Install the build and packaging tools
         run: |
           test "$(uname -m)" = "$ARCH"
@@ -450,7 +448,6 @@ jobs:
           "out/Paxon-$RELEASE-$ARCH.AppImage" --version
           tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz"
           "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/paxon" --version
-          test -s "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/fonts/tahoma.ttf"
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz" | grep paxon-dev; then exit 1; fi
 
@@ -460,9 +457,9 @@ jobs:
         run: |
           check='
             paxon --version
-            test -f /usr/share/paxon/fonts/tahoma.ttf
             test -f /usr/share/licenses/paxon/LICENSE.md
             test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
+            test -f /usr/share/licenses/paxon/Selawik-LICENSE.txt
             rpm -V paxon
             if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
           '
@@ -486,9 +483,9 @@ jobs:
             pacman -U --noconfirm /out/paxon-*-x86_64.pkg.tar.zst
             pacman -Qi paxon
             paxon --version
-            test -f /usr/share/paxon/fonts/tahoma.ttf
             test -f /usr/share/licenses/paxon/LICENSE.md
             test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
+            test -f /usr/share/licenses/paxon/Selawik-LICENSE.txt
             if ldd /usr/bin/paxon | grep 'not found'; then exit 1; fi
           "
 
@@ -548,7 +545,6 @@ jobs:
           if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
           tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-i686.tar.gz"
           "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/paxon" --version
-          test -s "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/fonts/tahoma.ttf"
           test -x "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/install.sh"
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-i686.tar.gz" | grep paxon-dev; then exit 1; fi
@@ -561,7 +557,7 @@ jobs:
             out/*.deb
           if-no-files-found: error
 
-  # The Flatpak takes the program and the fonts from the Linux package's tar.gz, so it runs the
+  # The Flatpak takes the program from the Linux package's tar.gz, so it runs the
   # same build; x86_64 only (the manifest and the runtime branch are not set up for aarch64).
   build-flatpak:
     name: Package (Linux Flatpak)
@@ -634,9 +630,6 @@ jobs:
           tar -C "$pkg" --strip-components=1 -xzf "out/linux/Paxon-$RELEASE-linux-x86_64.tar.gz"
           root=packaging/linux/snap-root
           install -Dm755 "$pkg/paxon" "$root/usr/bin/paxon"
-          # found by the program as ../share/paxon/fonts next to usr/bin/paxon
-          mkdir -p "$root/usr/share/paxon"
-          cp -r "$pkg/fonts" "$root/usr/share/paxon/fonts"
           mkdir -p "$root/usr/share/applications"
           sed 's/^Icon=.*/Icon=app.paxon.Paxon/' "$pkg/paxon.desktop" \
             > "$root/usr/share/applications/app.paxon.Paxon.desktop"
@@ -645,7 +638,7 @@ jobs:
               "$root/usr/share/icons/hicolor/${s}x$s/apps/app.paxon.Paxon.png"
           done
           install -Dm644 packaging/linux/app.paxon.Paxon.metainfo.xml -t "$root/usr/share/metainfo"
-          install -Dm644 "$pkg/README.txt" "$pkg/LICENSE.md" "$pkg/IBMPlexMono-LICENSE.txt" -t "$root/usr/share/doc/paxon"
+          install -Dm644 "$pkg/README.txt" "$pkg/LICENSE.md" "$pkg/IBMPlexMono-LICENSE.txt" "$pkg/Selawik-LICENSE.txt" -t "$root/usr/share/doc/paxon"
           install -Dm644 packaging/linux/snap/asound.conf -t "$root/etc"
 
       - name: Install snapcraft

@@ -49,7 +49,7 @@ const TEXT: Rgb = Rgb::hex(0x000000);
 ///
 /// `fonts`: the fonts themselves for measuring, or the fonts at the scale drawn at.
 pub fn hint_face<'f>(fonts: impl Into<ScaledFonts<'f>>) -> Face {
-    fonts.into().face("Segoe UI", -12, false)
+    fonts.into().dialog(false)
 }
 
 /// The short hint: the part before the first `|`.

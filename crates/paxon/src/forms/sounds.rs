@@ -73,36 +73,36 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0),
             group(id::SOUND_GROUP, tr(t::SOUND_GROUP))
-                .at(6, 48, 279, 94)
+                .at(6, 48, 279, 99)
                 .anchors(anchor::LEFT_TOP_RIGHT)
                 .tab(1)
                 .children([
                     radio(id::SOUND_NONE, tr(t::SOUND_NONE))
                         .checked()
-                        .at(12, 18, 113, 15)
+                        .at(12, 17, 113, 17)
                         .tab(0)
                         .tab_stop(true),
                     radio(id::SOUND_PC_SPEAKER, tr(t::SOUND_PC_SPEAKER))
-                        .at(12, 33, 113, 15)
+                        .at(12, 35, 113, 17)
                         .tab(1)
                         .tab_stop(true),
-                    radio(id::SOUND_WAVE, tr(t::SOUND_WAVE)).at(12, 48, 113, 15).tab(2),
-                    edit(id::WAVE_FILE).at(30, 66, 195, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(3),
+                    radio(id::SOUND_WAVE, tr(t::SOUND_WAVE)).at(12, 53, 113, 17).tab(2),
+                    edit(id::WAVE_FILE).at(30, 72, 195, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(3),
                     button(id::WAVE_BROWSE, "...".into())
-                        .at(250, 67, 19, 19)
+                        .at(250, 73, 19, 19)
                         .anchors(anchor::TOP_RIGHT)
                         .tab(5),
                     ctl(
                         id::WAVE_PLAY,
                         Kind::Button(Button { glyph: Some("play".into()), ..Default::default() }),
                     )
-                    .at(228, 67, 19, 19)
+                    .at(228, 73, 19, 19)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(4),
                     check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 14).tab(6),
                 ]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
-                .at(194, 147, 91, 73)
+                .at(194, 151, 91, 73)
                 .anchors(anchor::TOP_RIGHT)
                 .tab(3)
                 .children([

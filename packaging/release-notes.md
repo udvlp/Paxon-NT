@@ -64,11 +64,12 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 
 ### Notes for Linux
 
-- The packages bring Wine's Tahoma (LGPL) for systems without Tahoma. Sound needs ALSA
-  (`libasound2`, `alsa-lib`), the file dialogs xdg-desktop-portal or zenity. For a serial TNC
-  your user has to be in the group `dialout` (Debian, Ubuntu, Fedora, openSUSE) or `uucp` (Arch,
-  Manjaro); log in again after `sudo usermod -aG <group> $USER`. On Arch the optional packages
-  are `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups` (printing).
+- Dialogs and menus use the built-in Selawik, Microsoft's open stand-in for Segoe UI. Sound
+  needs ALSA (`libasound2`, `alsa-lib`), the file dialogs xdg-desktop-portal or zenity. For a
+  serial TNC your user has to be in the group `dialout` (Debian, Ubuntu, Fedora, openSUSE) or
+  `uucp` (Arch, Manjaro); log in again after `sudo usermod -aG <group> $USER`. On Arch the
+  optional packages are `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups`
+  (printing).
 - **Flatpak:** the sandbox may use the network (AXUDP), the serial ports, sound and your home
   folder. It keeps its settings apart from an installed package, in
   `~/.var/app/app.paxon.Paxon/config/paxon`. Printing is not available in the Flatpak (its

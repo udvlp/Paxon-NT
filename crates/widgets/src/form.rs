@@ -48,8 +48,8 @@ pub struct FontSpec {
 impl Default for FontSpec {
     fn default() -> Self {
         FontSpec {
-            name: "MS Shell Dlg".into(),
-            height: -11,
+            name: crate::font::DIALOG_FONT.0.into(),
+            height: crate::font::DIALOG_FONT.1,
             bold: false,
             color: color::WINDOW_TEXT,
         }
@@ -858,7 +858,7 @@ impl Control {
     /// Where the toolbar item `name` is, in coordinates of this control.
     pub fn toolbar_item_rect(&self, fonts: &Fonts, name: &str) -> Option<Rect> {
         if matches!(self.kind, Kind::Dock(_)) {
-            let face = fonts.face("Segoe UI", -12, false);
+            let face = fonts.dialog(false);
             for (r, bar, items, _) in self.dock_bars(&face, &fonts.assets()) {
                 let visible: Vec<_> = bar.items.iter().filter(|c| c.visible).collect();
                 if let Some(i) = visible.iter().position(|c| c.name.eq_ignore_ascii_case(name)) {
@@ -930,7 +930,7 @@ impl Control {
     fn paint_popups(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, x: i32, y: i32) {
         let (x, y) = if self.is_window() { (x, y) } else { (x + self.rect.x, y + self.rect.y) };
         if matches!(self.kind, Kind::Dock(_)) {
-            let face = fonts.face("Segoe UI", -12, false);
+            let face = fonts.dialog(false);
             let assets = fonts.logical().assets();
             for (r, bar, items, open) in self.dock_bars(&face, &assets) {
                 let Some(i) = open else { continue };
@@ -966,7 +966,7 @@ impl Control {
         let r = if self.is_window() {
             Rect::new(0, 0, self.rect.w, self.rect.h)
         } else {
-            Rect::new(self.rect.x, self.rect.y, self.rect.w, self.paint_height(fonts))
+            self.paint_rect(fonts)
         };
         bmp.with_clip(r, |b| {
             let inner = self.paint_self(b, fonts, bg);
@@ -977,13 +977,41 @@ impl Control {
         });
     }
 
+    /// Where the control is drawn (and clipped), in its parent's coordinates: its rectangle
+    /// [`paint_height`](Self::paint_height) high; a check box or radio button with a line of
+    /// text higher than itself (Segoe UI 9 in a box laid out lower) also takes in the line it
+    /// centres on itself.
+    fn paint_rect(&self, fonts: ScaledFonts<'_>) -> Rect {
+        let (x, y, w) = (self.rect.x, self.rect.y, self.rect.w);
+        let h = self.paint_height(fonts);
+        if matches!(self.kind, Kind::CheckBox(_) | Kind::RadioButton(_))
+            && !self.caption().contains('\n')
+        {
+            let fh = self.scaled_face(fonts).scaled_height(fonts.scale());
+            if fh > h {
+                let top = y + (h - fh) / 2;
+                return Rect::new(x, top, w, fh.max(y + h - top));
+            }
+        }
+        Rect::new(x, y, w, h)
+    }
+
     /// The height the control is drawn with. Combo boxes take theirs from the font: scaled, the
-    /// font is a little taller (14 instead of 13 px at 200 %), and so are they.
+    /// font is a little taller (14 instead of 13 px at 200 %), and so are they. A label without
+    /// word wrap is at least as high as its lines (as a Delphi label with `AutoSize`): forms
+    /// taken from Delphi give them the 13 px of Tahoma 8, Segoe UI 9 needs 16.
     fn paint_height(&self, fonts: ScaledFonts<'_>) -> i32 {
         let s = fonts.scale();
         if matches!(self.kind, Kind::ComboBox(_)) && !s.is_one() {
             let face = self.scaled_face(fonts);
             return self.rect.h + face.scaled_height(s) - face.height();
+        }
+        if let Kind::Label(l) = &self.kind
+            && !l.word_wrap
+            && l.valign == widget::VAlign::Top
+        {
+            let lines = l.caption.split('\n').count() as i32;
+            return self.rect.h.max(self.scaled_face(fonts).scaled_height(s) * lines);
         }
         self.rect.h
     }
@@ -1271,7 +1299,7 @@ impl Control {
             Kind::Dock(_) => {
                 // the button face, the highlight colour while the channel bar is dragged
                 bmp.fill_rect(r, self.color);
-                let bar_face = fonts.face("Segoe UI", -12, false);
+                let bar_face = fonts.dialog(false);
                 for (br, bar, items, open) in self.dock_bars(&bar_face, &fonts.logical().assets()) {
                     let shrink = bar.shrink;
                     let look = match self

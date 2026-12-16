@@ -5,7 +5,7 @@ use super::ax25_page as id;
 use super::dsl::{B, anchor, check, combo, ctl, edit, label, panel, tab_page};
 use i18n::Language;
 use widgets::Rgb;
-use widgets::widget::{ComboStyle, Cursor, Edge, Kind, Label};
+use widgets::widget::{ComboStyle, Cursor, Edge, Kind, Label, VAlign};
 
 /// The texts of the AX.25 page in the catalog of the form it is on.
 pub struct Ax25Texts {
@@ -106,10 +106,12 @@ pub fn database_panel(
             transparent: true,
             own_color: true,
             clickable: true,
+            // in the middle of the panel whatever the font's height (Segoe UI is higher)
+            valign: VAlign::Center,
             ..Default::default()
         }),
     )
-    .at(12, 6, link_width, 13)
+    .at(12, 2, link_width, 21)
     .font_color(Rgb::new(0, 0, 128));
     if let Some(cursor) = cursor {
         link = link.cursor(cursor);

@@ -22,10 +22,10 @@ fn load(name: &str, fonts: &Fonts) -> Control {
     build(i18n::Language::German, fonts)
 }
 
-/// The fonts: Paxon.fon of the repository, Tahoma of the system.
+/// The fonts: Paxon.fon of the repository, Selawik as the dialog font.
 fn fonts() -> Fonts {
     let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
-    Fonts::new(Some(&fon), &[])
+    Fonts::new(Some(&fon), &[]).with_selawik()
 }
 
 // The pages of the settings dialog and the tab each goes onto: the table of the program.

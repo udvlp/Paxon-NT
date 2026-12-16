@@ -8,7 +8,7 @@
 ;   FullVersion  4.0.0.4000    file version of paxon.exe
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
 ;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md,
-;                IBMPlexMono-LICENSE.txt
+;                IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt
 ;   LicenseDir   License-de/en/fr/es/it/pt/nl.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
 ;   OutFile      the setup to write
@@ -293,6 +293,7 @@ Section "Paxon"
 	File "${SourceDir}\README.txt"
 	File "${SourceDir}\LICENSE.md"
 	File "${SourceDir}\IBMPlexMono-LICENSE.txt"
+	File "${SourceDir}\Selawik-LICENSE.txt"
 
 	; Start menu: on an update to another folder (or without shortcuts: ">folder"), remove the
 	; old shortcut
@@ -460,6 +461,7 @@ Section "Uninstall"
 	Delete "$INSTDIR\README.txt"
 	Delete "$INSTDIR\LICENSE.md"
 	Delete "$INSTDIR\IBMPlexMono-LICENSE.txt"
+	Delete "$INSTDIR\Selawik-LICENSE.txt"
 	Delete "$INSTDIR\Uninstall.exe"
 	RMDir "$INSTDIR"
 

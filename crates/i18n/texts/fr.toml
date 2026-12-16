@@ -212,7 +212,6 @@ print-title = "Imprimer"
 no-default-printer = "Aucune imprimante par défaut n'est sélectionnée."
 hint-ready = "Tous les périphériques sont prêts|"
 hint-not-ready = "Un périphérique n'est pas prêt|"
-database-repair = "La base de données sera réparée et optimisée au prochain démarrage de Paxon."
 clear-console = "Effacer la fenêtre de sortie\u00A0?"
 already-running = "Paxon est déjà en cours d'exécution avec ces paramètres."
 
@@ -643,7 +642,7 @@ find = "&Rechercher..."
 find-next = "Rechercher le s&uivant"
 link-inspector = "&Inspecteur de liaison"
 exit = "&Quitter"
-help = "&Contenu..."
+website = "Site &web"
 info = "À &propos..."
 check-updates = "&Rechercher des mises à jour..."
 language = "&Langue..."
@@ -657,7 +656,6 @@ send = "E&nvoyer"
 save = "&Enregistrer"
 settings = "Paramè&tres"
 stations = "Stat&ions"
-repair-database = "&Réparer la base de données"
 add-stations = "&Ajouter..."
 stop = "A&rrêter"
 toolbar-no-text = "&Icônes seulement"
@@ -674,8 +672,7 @@ view-menu = "Affic&hage"
 toolbar-menu = "&Barre d'outils"
 tools-menu = "&Outils"
 settings-item = "Paramè&tres..."
-stations-menu = "&Stations"
-help-menu = "&Aide"
+info-menu = "&Info"
 toolbar = "Barre d'outils"
 status-bar-pane-3-hint = "Baud effectif"
 status-bar-pane-4-hint = "Essais"
@@ -727,7 +724,7 @@ cancel = "Annuler"
 
 [form.remote_settings]
 title = "Télécommande"
-database-link = "Des droits par indicatif se règlent dans la base des stations."
+database-link = "Des droits par indicatif se règlent sous « Stations »."
 
 [form.remote_commands]
 remote-commands-group = "Télécommande"
@@ -808,7 +805,7 @@ apply = "&Appliquer"
 
 [form.sound_settings]
 title = "Sons"
-database-link = "Des sons par indicatif se règlent dans la base des stations."
+database-link = "Des sons par indicatif se règlent sous « Stations »."
 
 [form.sounds]
 events-group = "Événements"
@@ -876,7 +873,7 @@ message = "Vérification de la base de données..."
 
 [form.text_settings]
 title = "Textes"
-database-link = "Des textes par indicatif se règlent dans la base des stations."
+database-link = "Des textes par indicatif se règlent sous « Stations »."
 
 [form.texts]
 texts-group = "Textes"
@@ -934,7 +931,7 @@ not-found = "Introuvable"
 [form.link_inspector]
 title = "Paxon - Inspecteur de liaison"
 no-link = "Aucune connexion dans le canal actif"
-path = "{0} → {1}"
+path = "{0} > {1}"
 channel = "Canal {}"
 throughput = "Débit"
 received = "reçu"

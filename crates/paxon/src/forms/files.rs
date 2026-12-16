@@ -84,12 +84,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ]),
         // not in Paxon: joining the parts of 7Plus files
         group(id::SEVEN_PLUS_GROUP, tr(t::SEVEN_PLUS_GROUP))
-            .at(6, 176, 431, 61)
+            .at(6, 176, 431, 63)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(2)
             .children([
                 check(id::DECODE_7PLUS, tr(t::DECODE_7PLUS)).at(12, 18, 400, 17).tab(0),
-                check(id::DELETE_7PLUS_PARTS, tr(t::DELETE_7PLUS_PARTS)).at(12, 38, 400, 17).tab(1),
+                check(id::DELETE_7PLUS_PARTS, tr(t::DELETE_7PLUS_PARTS)).at(12, 40, 400, 17).tab(1),
             ]),
         group(id::TRANSFER_GROUP, tr(t::TRANSFER_GROUP))
             .at(6, 210, 431, 61)

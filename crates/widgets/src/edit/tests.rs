@@ -625,7 +625,7 @@ mod pixels {
     fn selection_and_caret() {
         let fonts = Fonts::new(None, &[]);
         for scale in [1, 2] {
-            let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+            let face = fonts.at(scale).dialog(false);
             let area = Rect::new(2, 1, 117, 19);
             let paint_with = |st: &EditState, look: Look| {
                 let mut bmp = Bitmap::with_scale(121, 21, color::WINDOW, scale);
@@ -679,7 +679,7 @@ mod pixels {
         let text: Vec<char> = "44.149.28.10 Gegenstation".chars().collect();
         for dpi in [120, 144, 168, 192, 288] {
             let scale = crate::Scale::from_dpi(dpi);
-            let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+            let face = fonts.at(scale).dialog(false);
             let area = Rect::new(2, 1, 200, 19);
             let look = Look { fg: color::WINDOW_TEXT, focused: false, caret_visible: false };
             let (w, h) = (scale.px(204), scale.px(21));

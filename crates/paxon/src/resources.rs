@@ -1,13 +1,8 @@
 //! The resources the program needs at run time: the console font Paxon.fon and the bitmaps of
-//! the image lists, built into the program (build.rs, from `resources/`).
-//!
-//! Tahoma (the dialog font) is not built in, it is not free: the system's Tahoma is used where
-//! there is one (Windows, macOS); otherwise Wine's metric-compatible Tahoma (LGPL), which the
-//! packages ship as separate files in a `fonts` directory next to the program
-//! (packaging/linux). `PAXON_FONTS` (see font.rs in widgets) comes before both.
+//! the image lists, built into the program (build.rs, from `resources/`). The dialog font is
+//! the system's Segoe UI, else Selawik, built into the widgets (font.rs there).
 
-use std::path::{Path, PathBuf};
-use widgets::{Face, Fonts};
+use widgets::Fonts;
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/resources.rs"));
@@ -44,30 +39,9 @@ pub fn send_file_variables(lang: i18n::Language) -> &'static [u8] {
     )
 }
 
-/// Directories next to the program where packages put the free Tahoma replacement:
-/// `fonts` beside the executable (Windows zip, Linux tar.gz), `../share/paxon/fonts` (Linux
-/// installed under a prefix, AppImage), `../Resources/fonts` (macOS bundle).
-fn shipped_font_dirs() -> Vec<PathBuf> {
-    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf))
-    else {
-        return Vec::new();
-    };
-    [dir.join("fonts"), dir.join("../share/paxon/fonts"), dir.join("../Resources/fonts")]
-        .into_iter()
-        .filter(|d| d.is_dir())
-        .collect()
-}
-
-/// The fonts: Paxon.fon built in; Tahoma from the system, else the one shipped next to the
-/// program.
+/// The fonts: Paxon.fon built in, the others as the widgets find them.
 pub fn fonts() -> Fonts {
-    let make = |extra: &[PathBuf]| Fonts::with_fon_data(embedded::PAXON_FON, extra);
-    let fonts = make(&[]);
-    if matches!(fonts.face("Tahoma", -11, false), Face::Outline(..)) {
-        return fonts;
-    }
-    let shipped = shipped_font_dirs();
-    if shipped.is_empty() { fonts } else { make(&shipped) }
+    Fonts::with_fon_data(embedded::PAXON_FON, &[])
 }
 
 #[cfg(test)]

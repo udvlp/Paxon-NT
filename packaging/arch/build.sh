@@ -43,8 +43,6 @@ pacman -U --noconfirm paxon-*.pkg.tar.zst
 paxon --version
 test -f /usr/share/applications/paxon.desktop
 test -f /usr/share/icons/hicolor/256x256/apps/paxon.png
-test -f /usr/share/paxon/fonts/tahoma.ttf
-test -f /usr/share/paxon/fonts/tahomabd.ttf
 test -f /usr/share/licenses/paxon/LICENSE.md
 # Every library the program links comes with the package's dependencies, and so do those it
 # loads at run time.

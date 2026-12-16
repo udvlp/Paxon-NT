@@ -28,10 +28,10 @@ fn set_edit_text(form: &mut Control, name: &str, text: &str) {
     }
 }
 
-/// The fonts: Paxon.fon of the repository, Tahoma of the system.
+/// The fonts: Paxon.fon of the repository, Selawik as the dialog font.
 fn fonts() -> Fonts {
     let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
-    Fonts::new(Some(&fon), &[])
+    Fonts::new(Some(&fon), &[]).with_selawik()
 }
 
 /// The form `name` of `paxon::forms`, in German.

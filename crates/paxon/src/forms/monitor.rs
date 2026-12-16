@@ -48,23 +48,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .anchors(Anchors::ALL)
         .tab(0)
         .children([
-            label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(6, 120, 133, 13),
-            line(id::SEPARATOR, LineShape::Left).at(211, 12, 2, 95),
-            check(id::UNPROTO, tr(t::UNPROTO)).state(CheckState::Grayed).at(6, 72, 200, 16).tab(3),
+            label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(6, 125, 133, 13),
+            line(id::SEPARATOR, LineShape::Left).at(211, 12, 2, 104),
+            check(id::UNPROTO, tr(t::UNPROTO)).state(CheckState::Grayed).at(6, 81, 200, 16).tab(3),
             check(id::INFORMATION, tr(t::INFORMATION))
                 .state(CheckState::Grayed)
                 .at(6, 18, 200, 16)
                 .tab(0),
             check(id::INFORMATION_CONTENT, tr(t::INFORMATION_CONTENT))
                 .state(CheckState::Grayed)
-                .at(18, 36, 169, 16)
+                .at(18, 39, 169, 16)
                 .tab(1),
             check(id::INFORMATION_BINARY, tr(t::INFORMATION_BINARY))
                 .state(CheckState::Grayed)
-                .at(30, 54, 157, 16)
+                .at(30, 60, 157, 16)
                 .tab(2),
             check(id::LOCAL, tr(t::LOCAL)).state(CheckState::Grayed).at(216, 18, 200, 16).tab(5),
-            check(id::STATUS, tr(t::STATUS)).state(CheckState::Grayed).at(6, 90, 200, 16).tab(4),
+            check(id::STATUS, tr(t::STATUS)).state(CheckState::Grayed).at(6, 102, 200, 16).tab(4),
             ctl(
                 id::EXAMPLE_PANEL,
                 Kind::Panel(Panel {
@@ -73,17 +73,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(6, 135, 411, 118)
+            .at(6, 140, 411, 113)
             .anchors(Anchors::ALL)
             .tab(6)
             .children([ctl(id::EXAMPLE, Kind::Console(Console::default()))
-                .at(0, 0, 407, 114)
+                .at(0, 0, 407, 109)
                 .align(Align::Fill)
                 .font("Paxon Small", -9)
                 .tab(0)]),
             check(id::PORT_NUMBER, tr(t::PORT_NUMBER))
                 .state(CheckState::Grayed)
-                .at(216, 36, 200, 16)
+                .at(216, 39, 200, 16)
                 .tab(7),
         ])])
     .finish(fonts)

@@ -26,7 +26,7 @@ pub mod id {
 }
 
 /// The pages of the dialog in the order of its tabs: the form of each page and the tab it
-/// goes onto. The one table for the program, `--render`, `--check` and the tests.
+/// goes onto. The one table for the program, `--render` and the tests.
 pub const PAGES: [(&str, &str); 9] = [
     (super::general::id::FORM, id::GENERAL_PAGE),
     (super::devices::id::FORM, id::DEVICES_PAGE),
@@ -57,7 +57,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        // Paxon 3: 465; wider so that the tabs fit in one row with Wine's Tahoma too
+        // Paxon 3: 465; wider for the tabs in one row (`settings_form::fit_tabs` widens more)
         497,
         349,
         Window {

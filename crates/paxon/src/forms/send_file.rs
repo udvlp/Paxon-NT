@@ -157,10 +157,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .anchors(anchor::LEFT_TOP_RIGHT)
                             .bold(),
                         radio(id::PROTOCOL_AUTOBIN, tr(t::PROTOCOL_AUTOBIN))
-                            .at(9, 36, 70, 16)
+                            .at(9, 39, 70, 16)
                             .tab(1),
                         radio(id::PROTOCOL_BINARY, tr(t::PROTOCOL_BINARY))
-                            .at(9, 72, 70, 16)
+                            .at(9, 81, 70, 16)
                             .disabled()
                             .tab(3),
                         radio(id::PROTOCOL_TEXT, tr(t::PROTOCOL_TEXT))
@@ -169,7 +169,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .tab(0)
                             .tab_stop(true),
                         radio(id::PROTOCOL_DIDADIT, tr(t::PROTOCOL_DIDADIT))
-                            .at(9, 54, 70, 16)
+                            .at(9, 60, 70, 16)
                             .tab(2),
                     ]),
                 group(id::SEND_GROUP, tr(t::SEND_GROUP)).at(0, 0, 109, 145).tab(0).children([
@@ -178,7 +178,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(9, 18, 94, 17)
                         .tab(0)
                         .tab_stop(true),
-                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 36, 97, 17).tab(1),
+                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 39, 97, 17).tab(1),
                 ]),
                 group(id::QUEUE_GROUP, tr(t::QUEUE_GROUP))
                     .at(0, 150, 472, 146)
@@ -433,7 +433,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .at(149, 29, 70, 13)
                             .disabled(),
                         check(id::WORD_WRAP, tr(t::WORD_WRAP))
-                            .at(12, 25, 88, 22)
+                            .at(12, 25, 90, 22)
                             .disabled()
                             .tab(0)
                             .no_tab_stop(),

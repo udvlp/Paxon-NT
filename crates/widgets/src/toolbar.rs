@@ -1043,7 +1043,7 @@ mod tests {
         let pane = |framed| Pane { size: 30, framed, ..Pane::default() };
         let panes = [pane(true), pane(false)];
         let fonts = crate::font::Fonts::new(None, &[]);
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let mut bmp = Bitmap::new(100, 20, color::BTN_FACE);
         paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face);
         assert_eq!(bmp.get(0, 10), Some(STATUS_PANE));
@@ -1070,7 +1070,7 @@ mod tests {
     #[test]
     fn captions_stay_in_their_pane() {
         let Some(fonts) = crate::console::tests::fonts() else { return };
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let long = Pane { size: 40, caption: "WWWWWWWWWWWW".into(), ..Pane::default() };
         let panes = [long, Pane { size: 40, ..Pane::default() }];
         let mut bmp = Bitmap::new(100, 20, color::BTN_FACE);
@@ -1082,8 +1082,7 @@ mod tests {
                 assert!(c == Some(color::BTN_FACE) || c == Some(STATUS_PANE), "{x},{y}: {c:?}");
             }
         }
-        // the text itself is drawn (smoothed glyphs, as Wine's Tahoma has no bitmaps, may not
-        // reach the text colour itself)
+        // the text itself is drawn (smoothed glyphs may not reach the text colour itself)
         let text = |c: Option<_>| c != Some(color::BTN_FACE) && c != Some(STATUS_PANE);
         assert!((3..36).any(|x| (0..20).any(|y| text(bmp.get(x, y)))));
     }
@@ -1093,7 +1092,7 @@ mod tests {
     #[test]
     fn path_ellipsis_like_windows() {
         let Some(fonts) = crate::console::tests::fonts() else { return };
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let file = "Paxon-4.0.4018-windows-x64-setup.exe (4.6k)";
         assert_eq!(theme::path_ellipsis(file, 60, &face), file);
         let path = r"C:\Daten\Funk\Paxon\Archiv\bild.jpg (9k)";

@@ -21,7 +21,7 @@ fn fonts() -> Option<Fonts> {
 }
 
 fn face(fonts: &Fonts) -> Face {
-    fonts.face("MS Shell Dlg", -11, false)
+    fonts.dialog(false)
 }
 
 fn listbox(items: &[&str], index: i64) -> ListBox {
@@ -64,7 +64,7 @@ fn old_listbox(bmp: &mut Bitmap, r: Rect, lb: &ListBox, face: &Face, fg: Rgb, bg
 fn listbox_paints_as_before() {
     let Some(fonts) = fonts() else { return };
     for scale in [1, 2] {
-        let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+        let face = fonts.at(scale).dialog(false);
         for names in [&["Deutsch", "English", "Francais", "Nederlands"][..], &[]] {
             let obj = listbox(names, -1);
             let r = Rect::new(0, 0, 120, 97);
@@ -256,7 +256,7 @@ fn listbox_extended_multi_select() {
     let names = numbered(20);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut obj = listbox_with(&names, -1, |l| l.multi_select = true);
-    let r = Rect::new(0, 0, 120, 97);
+    let r = Rect::new(0, 0, 120, 120);
     let (mut ui, mut st) = (Ui::default(), ListState::default());
     let y = |i: i32| 1 + i * ih + 2;
     let click = |obj: &mut ListBox, ui: &mut Ui, st: &mut ListState, i: i32, m: Mods| {
@@ -547,7 +547,7 @@ fn old_listview(bmp: &mut Bitmap, r: Rect, obj: &ListView, face: &Face) {
 fn empty_listview_paints_as_before() {
     let Some(fonts) = fonts() else { return };
     for scale in [1, 2] {
-        let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+        let face = fonts.at(scale).dialog(false);
         for headers in [true, false] {
             let obj = listview(|l| l.show_headers = headers);
             let r = Rect::new(0, 0, 200, 120);
@@ -578,7 +578,8 @@ fn listview_rows_selection_and_checks() {
     let mut obj = listview(|l| (l.four_state, l.checkboxes, l.allow_grayed) = (true, true, true));
     let r = Rect::new(0, 0, 200, 120);
     let rep = Report::new(&obj, r, &face, &Assets::default(), &with_rows(30));
-    assert_eq!(rep.rh, 17);
+    // the font's height and 4 (Segoe UI 9)
+    assert_eq!(rep.rh, 20);
     assert!(rep.vbar.is_some() && rep.hbar.is_none());
     let (mut ui, mut st) = (Ui::default(), with_rows(30));
     let row_y = |i: i32| rep.rows.y + i * rep.rh + 3;
@@ -947,9 +948,8 @@ fn row_ink(
 
 #[test]
 fn listbox_items_sit_where_windows_puts_them() {
-    // measured with a native list box (WinForms, Tahoma 8, 96 dpi, 150 × 80, item 1
-    // selected and focused): items 13 px from y 2, text ink of item 0 from x 3 and line 5,
-    // the selection over x 2..147, lines 15..27
+    // as a native list box (150 × 80, item 1 selected and focused) puts them: items as high
+    // as the font (16 px, Segoe UI 9) from y 2, the selection over x 2..147, lines 18..33
     let Some(fonts) = fonts() else { return };
     let face = face(&fonts);
     let obj = listbox(&["DB0XYZ", "DL1ABC", "DG1FAZ"], 1);
@@ -959,30 +959,21 @@ fn listbox_items_sit_where_windows_puts_them() {
     let mut b = bitmap(r, 1);
     paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
     let sel: Vec<i32> = (0..80).filter(|&y| b.get(75, y) == Some(color::HIGHLIGHT)).collect();
-    assert_eq!((sel.first().copied(), sel.last().copied()), (Some(15), Some(27)));
+    assert_eq!((sel.first().copied(), sel.last().copied()), (Some(18), Some(33)));
     let xs: Vec<i32> = (0..150).filter(|&x| b.get(x, 20) == Some(color::HIGHLIGHT)).collect();
     assert_eq!((xs.first().copied(), xs.last().copied()), (Some(2), Some(147)));
-    let ink = |x: i32, y: i32| b.get(x, y).is_some_and(|c| c != color::WINDOW);
-    let first_x = (2..140).find(|&x| (2..14).any(|y| ink(x, y)));
-    let first_y = (2..14).find(|&y| (2..140).any(|x| ink(x, y)));
-    if fonts.has_microsoft_tahoma() {
-        assert_eq!((first_x, first_y), (Some(3), Some(5)));
-    }
 }
 
 #[test]
 fn listview_rows_sit_where_comctl32_puts_them() {
-    // measured with a comctl32 6 ListView (WinForms, Tahoma 8, 96 dpi): ink of the text
-    // from x 8, lines 7..14; a check box at 6..18 and the text from 24; a 12 × 13 small
-    // image (opaque columns 0..10) from 6, the text from 20
-    if !fonts().is_some_and(|f| f.has_microsoft_tahoma()) {
-        return;
-    }
+    // as a comctl32 6 ListView puts them (the ink of Selawik a pixel right of the text):
+    // the text from x 8, lines 8..16; a check box at 6..18 and the text from 24; a 12 × 13
+    // small image (opaque columns 0..10) from 6, the text from 20
     let mut assets = Assets::default();
     let Some((runs, lines)) = row_ink(&assets, |_| {}) else { return };
-    assert_eq!((runs[0].0, lines), (8, (7, 14)), "{runs:?}");
+    assert_eq!((runs[0].0, lines), (9, (8, 16)), "{runs:?}");
     let (runs, _) = row_ink(&assets, |l| l.checkboxes = true).unwrap();
-    assert_eq!((runs[0], runs[1].0), ((6, 18), 24), "{runs:?}");
+    assert_eq!((runs[0], runs[1].0), ((6, 18), 25), "{runs:?}");
     let mut data = Vec::new();
     data.extend_from_slice(&crate::images::tests::bmp24(12, 13, |x, _| {
         if x <= 10 { Rgb::new(0, 0, 0) } else { crate::images::MASK_COLOR }
@@ -992,7 +983,7 @@ fn listview_rows_sit_where_comctl32_puts_them() {
         crate::images::ImageList::from_bmp(&data, 12, crate::images::MASK_COLOR),
     );
     let (runs, _) = row_ink(&assets, |l| l.small_images = Some("small_test".into())).unwrap();
-    assert_eq!((runs[0], runs[1].0), ((6, 16), 20), "{runs:?}");
+    assert_eq!((runs[0], runs[1].0), ((6, 16), 21), "{runs:?}");
 }
 
 #[test]
@@ -1213,7 +1204,7 @@ fn combo_edit_and_autocomplete() {
 fn combo_text_paints_as_theme() {
     let Some(fonts) = fonts() else { return };
     for scale in [1, 2] {
-        let face = fonts.at(scale).face("MS Shell Dlg", -11, false);
+        let face = fonts.at(scale).dialog(false);
         let mut obj = combo(ComboStyle::DropDown, 3, -1);
         obj.text = "Paxon 3.7".into();
         let r = Rect::new(0, 0, 145, 21);

@@ -495,7 +495,7 @@ fn built_in_templates(after: bool) -> Vec<String> {
 /// line breaks and spaces, at most three other characters in a row; too wide, cut in the
 /// middle with "...".
 fn short_text(s: &str, width: i32, fonts: &widgets::Fonts) -> String {
-    short_text_in(s, width, &fonts.face("Tahoma", -11, false))
+    short_text_in(s, width, &fonts.dialog(false))
 }
 
 /// `short_text` in the font `face` (`TSendFileTemplates.GetShortString`).
@@ -1603,7 +1603,7 @@ mod tests {
     #[test]
     fn short_text_as_the_slow_way_gives_it() {
         let fonts = crate::resources::fonts();
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let texts = [
             String::new(),
             "kurz".to_string(),
@@ -1630,7 +1630,7 @@ mod tests {
     #[test]
     fn a_very_long_template_is_shortened_quickly() {
         let fonts = crate::resources::fonts();
-        let face = fonts.face("Tahoma", -11, false);
+        let face = fonts.dialog(false);
         let long = "Paxon 73 de DG1FAZ ".repeat(60_000);
         let started = std::time::Instant::now();
         let short = short_text_in(&long, 446, &face);

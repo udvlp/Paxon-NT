@@ -2,9 +2,9 @@
 //! [`crate::smoothing`]) and Windows bitmap fonts, behind one interface.
 //!
 //! TrueType text is rendered by our own code on every system, so the same font file and
-//! smoothing give the same pixels on Windows, macOS and Linux. Tahoma ("MS Shell Dlg 2") is
-//! taken from the system: Windows and macOS have it; on Linux the metric-compatible Tahoma of
-//! Wine is found as well.
+//! smoothing give the same pixels on Windows, macOS and Linux. Dialogs and menus are drawn in
+//! Segoe UI 9 ([`DIALOG_FONT`]): the system's (Windows), else the built-in Selawik, which has
+//! its metrics.
 
 use crate::bitmap::Bitmap;
 use crate::color::Rgb;
@@ -85,6 +85,11 @@ pub struct OutlineFont {
     smoothing: Smoothing,
     /// The gamma subpixel glyphs are mixed in.
     gamma: &'static Gamma,
+    /// Where the characters the font lacks are taken from (unhinted, at the same size).
+    fallback: Option<Rc<Vec<u8>>>,
+    /// Glyphs advance by their design widths rounded, not by the auto-hinter's (Selawik, which
+    /// has no hinting instructions: so it is as wide as Segoe UI with its hdmx table).
+    design_advances: bool,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
 
@@ -112,19 +117,22 @@ impl OutlineFont {
             (height * upem / (win_ascent + win_descent)).round()
         };
         let outlines = font.outline_glyphs();
-        // Hinted for bilevel rendering (as GDI hints for ClearType), drawn as the system
-        // smooths text (`smoothing`); `PAXON_HINT` tries other hinting (debug builds,
-        // `theme::Tuning`).
+        // Drawn as the system smooths text (`smoothing`) and hinted as GDI hints for it: for
+        // ClearType (subpixel) as the ClearType interpreter does (stems kept where the outline
+        // has them across, so the glyphs sit in their advances as on Windows), otherwise for
+        // bilevel rendering; `PAXON_HINT` tries other hinting (debug builds, `theme::Tuning`).
+        let smoothing = smoothing::get();
         let target: Target = match crate::theme::tuning().hint.as_deref() {
             Some("normal") => SmoothMode::Normal.into(),
             Some("light") => SmoothMode::Light.into(),
             Some("lcd") => SmoothMode::Lcd.into(),
+            Some("mono") => Target::Mono,
+            _ if matches!(smoothing, Smoothing::Subpixel { .. }) => SmoothMode::Lcd.into(),
             _ => Target::Mono,
         };
         let options = HintingOptions { engine: Engine::AutoFallback, target };
         let hinting =
             HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), options).ok();
-        let smoothing = smoothing::get();
         // GDI: tmAscent and tmDescent are the rounded Windows metrics.
         let ascent = (win_ascent * ppem / upem).round() as i32;
         let descent = (win_descent * ppem / upem).round() as i32;
@@ -141,6 +149,8 @@ impl OutlineFont {
                 Smoothing::Subpixel { gamma, .. } => gamma,
                 _ => 1000,
             }),
+            fallback: None,
+            design_advances: false,
             cache: RefCell::default(),
         })
     }
@@ -159,8 +169,24 @@ impl OutlineFont {
     }
 
     fn render(&self, c: char) -> GlyphImage {
-        let font = FontRef::new(&self.data).expect("checked in new");
-        let gid = font.charmap().map(c).unwrap_or_default();
+        let own = FontRef::new(&self.data).expect("checked in new");
+        // a character the font lacks: a no-break space as a space, others from the fallback
+        let (font, gid, hinting) = match own.charmap().map(c) {
+            Some(gid) => (own, gid, self.hinting.as_ref()),
+            None if c == '\u{a0}' => {
+                let space = own.charmap().map(' ').unwrap_or_default();
+                (own, space, self.hinting.as_ref())
+            }
+            None => match self
+                .fallback
+                .as_deref()
+                .and_then(|d| FontRef::new(d).ok())
+                .and_then(|f| Some((f.charmap().map(c)?, f)))
+            {
+                Some((gid, f)) => (f, gid, None),
+                None => (own, GlyphId::default(), self.hinting.as_ref()),
+            },
+        };
         let outlines = font.outline_glyphs();
         let subpixel = matches!(self.smoothing, Smoothing::Subpixel { .. });
         // subpixel smoothing samples three times as finely across
@@ -172,7 +198,7 @@ impl OutlineFont {
             .unwrap_or(0.0);
         let mut advance = linear;
         if let Some(glyph) = outlines.get(gid) {
-            let drawn = match &self.hinting {
+            let drawn = match hinting {
                 Some(h) => glyph.draw(DrawSettings::hinted(h, false), &mut pen),
                 None => glyph.draw(
                     DrawSettings::unhinted(Size::new(self.ppem), LocationRef::default()),
@@ -181,6 +207,7 @@ impl OutlineFont {
             };
             if let Ok(m) = drawn
                 && let Some(a) = m.advance_width
+                && !self.design_advances
             {
                 advance = a;
             }
@@ -474,6 +501,15 @@ const MODERN: (&str, &[u8]) =
 /// The advance of its characters in em.
 const MODERN_ADVANCE: f32 = 0.6;
 
+/// Selawik, Microsoft's free stand-in for Segoe UI with its metrics (SIL Open Font License
+/// 1.1 with the reserved name "Selawik", the license in `resources/fonts`), built in for the
+/// systems without Segoe UI. Version 1.01 has Latin only: the characters it lacks (other
+/// scripts in what users type) are drawn in Paxon Modern, a no-break space as a space.
+const SELAWIK: [(&str, &[u8]); 2] = [
+    ("Selawik.ttf", include_bytes!("../../../resources/fonts/Selawik.ttf")),
+    ("Selawik-Bold.ttf", include_bytes!("../../../resources/fonts/Selawik-Bold.ttf")),
+];
+
 fn source(name: &str) -> Source {
     match name.to_ascii_lowercase().as_str() {
         "courier new" => Source::TrueType { regular: "cour.ttf", bold: "courbd.ttf" },
@@ -486,10 +522,14 @@ fn source(name: &str) -> Source {
         // Fixedsys at 96 dpi; not on macOS and Linux, where Paxon's 8x12 font stands in.
         "fixedsys" => Source::FonFile("vgafix.fon"),
         "terminal" => Source::FonFile("app850.fon"),
-        // "MS Shell Dlg" stands for "MS Shell Dlg 2": Tahoma.
-        _ => Source::TrueType { regular: "tahoma.ttf", bold: "tahomabd.ttf" },
+        // any other: the dialog font
+        _ => Source::TrueType { regular: "segoeui.ttf", bold: "segoeuib.ttf" },
     }
 }
+
+/// The font of dialogs and menus: Segoe UI 9 (12 px; Windows' message and menu font), or
+/// Selawik where the system has no Segoe UI.
+pub const DIALOG_FONT: (&str, i32) = ("Segoe UI", -12);
 
 /// Loads and caches fonts.
 pub struct Fonts {
@@ -501,6 +541,8 @@ pub struct Fonts {
     /// The image lists and button pictures of the program: what laying out and painting the
     /// forms needs besides the fonts, so it goes where they go.
     assets: RefCell<Rc<Assets>>,
+    /// Segoe UI is Selawik even where the system has it.
+    selawik: bool,
 }
 
 impl Fonts {
@@ -515,14 +557,29 @@ impl Fonts {
             .collect();
         let mut search = extra.to_vec();
         search.extend(system_font_dirs());
-        let files = HashMap::from([(MODERN.0.to_string(), Some(Rc::new(MODERN.1.to_vec())))]);
+        let files = [MODERN, SELAWIK[0], SELAWIK[1]]
+            .into_iter()
+            .map(|(name, data)| (name.to_string(), Some(Rc::new(data.to_vec()))))
+            .collect();
         Fonts {
             search,
             bitmap,
             files: RefCell::new(files),
             sized: RefCell::default(),
             assets: RefCell::default(),
+            selawik: false,
         }
+    }
+
+    /// Whether "Segoe UI" is the system's Segoe UI, not Selawik.
+    pub fn has_segoe(&self) -> bool {
+        !self.selawik && self.file("segoeui.ttf").is_some()
+    }
+
+    /// Segoe UI drawn as Selawik even where the system has it (to measure texts in it).
+    pub fn with_selawik(mut self) -> Self {
+        self.selawik = true;
+        self
     }
 
     /// As `new`, with the console font from memory (a `.fon` embedded in the program).
@@ -555,7 +612,34 @@ impl Fonts {
     /// scaled exactly, a fraction of a pixel at 125 % (Tahoma 8, 11 px, is drawn at 13.75 px
     /// per em), with the advances that size has.
     fn outline(&self, data: Rc<Vec<u8>>, height: i32, s: Scale) -> Option<Face> {
-        let f = OutlineFont::new(data.clone(), height).ok()?;
+        self.outline_with(data, height, s, |_| ())
+    }
+
+    /// As `outline`, for Selawik: the characters it lacks taken from `fallback`, its advances
+    /// its design widths.
+    fn selawik(
+        &self,
+        data: Rc<Vec<u8>>,
+        height: i32,
+        s: Scale,
+        fallback: Option<Rc<Vec<u8>>>,
+    ) -> Option<Face> {
+        self.outline_with(data, height, s, |f| {
+            f.fallback = fallback.clone();
+            f.design_advances = true;
+        })
+    }
+
+    /// As `outline`, each font made as `setup` says.
+    fn outline_with(
+        &self,
+        data: Rc<Vec<u8>>,
+        height: i32,
+        s: Scale,
+        setup: impl Fn(&mut OutlineFont),
+    ) -> Option<Face> {
+        let mut f = OutlineFont::new(data.clone(), height).ok()?;
+        setup(&mut f);
         let natural = crate::theme::tuning().natural;
         let big = if s.is_one() {
             None
@@ -566,6 +650,7 @@ impl Fonts {
             };
             big.ok().map(|mut f| {
                 f.natural = natural;
+                setup(&mut f);
                 Rc::new(f)
             })
         };
@@ -586,20 +671,15 @@ impl Fonts {
         data
     }
 
-    /// Whether Tahoma is Microsoft's (OS/2 vendor `MS  `): tests measured against Windows need
-    /// it; Wine's Tahoma (vendor `Wine`, as in CI on Linux) puts some glyphs a pixel apart.
-    #[cfg(test)]
-    pub(crate) fn has_microsoft_tahoma(&self) -> bool {
-        self.file("tahoma.ttf").is_some_and(|d| {
-            FontRef::new(&d).ok().and_then(|f| f.os2().ok()).map(|t| t.ach_vend_id())
-                == Some(skrifa::raw::types::Tag::new(b"MS  "))
-        })
-    }
-
     /// The font `name` in `height` (as for [`OutlineFont::new`]), bold or not, for measuring
     /// and for drawing at scale 1; drawing at another scale takes [`ScaledFonts::face`].
     pub fn face(&self, name: &str, height: i32, bold: bool) -> Face {
         self.face_at(name, height, bold, Scale::ONE)
+    }
+
+    /// The dialog font ([`DIALOG_FONT`]), bold or not.
+    pub fn dialog(&self, bold: bool) -> Face {
+        self.face(DIALOG_FONT.0, DIALOG_FONT.1, bold)
     }
 
     /// As `face`, with the instance for drawing at `scale`.
@@ -678,6 +758,14 @@ impl Fonts {
                     return Face::Outline(Rc::new(f), big);
                 }
             }
+            // Segoe UI where the system has none: Selawik
+            Source::TrueType { regular: "segoeui.ttf", .. } if !self.has_segoe() => {
+                let data = self.file(SELAWIK[usize::from(bold)].0);
+                let modern = self.file(MODERN.0);
+                if let Some(f) = data.and_then(|d| self.selawik(d, height, scale, modern)) {
+                    return f;
+                }
+            }
             Source::TrueType { regular, bold: bold_file } => {
                 let data = if bold {
                     self.file(bold_file).or_else(|| self.file(regular))
@@ -689,12 +777,16 @@ impl Fonts {
                 }
             }
         }
-        // Fallbacks: Tahoma, then any bitmap font.
-        if let Some(f) = self.file("tahoma.ttf").and_then(|d| self.outline(d, height, scale)) {
+        // Fallbacks: Selawik, then any bitmap font.
+        let modern = self.file(MODERN.0);
+        if let Some(f) = self
+            .file(SELAWIK[usize::from(bold)].0)
+            .and_then(|d| self.selawik(d, height, scale, modern))
+        {
             return f;
         }
         Face::Bitmap(
-            self.bitmap.first().cloned().expect("no font found: neither Tahoma nor Paxon.fon"),
+            self.bitmap.first().cloned().expect("no font found: neither Selawik nor Paxon.fon"),
             1,
             None,
         )
@@ -731,16 +823,22 @@ impl<'a> ScaledFonts<'a> {
     pub fn face(&self, name: &str, height: i32, bold: bool) -> Face {
         self.fonts.face_at(name, height, bold, self.scale)
     }
+
+    /// The dialog font ([`DIALOG_FONT`]) for drawing at this scale.
+    pub fn dialog(&self, bold: bool) -> Face {
+        self.face(DIALOG_FONT.0, DIALOG_FONT.1, bold)
+    }
 }
 
 fn system_font_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(p) = std::env::var_os("PAXON_FONTS") {
         dirs.push(PathBuf::from(p));
-        // Only these fonts, the same on every system (CI compares renders across systems).
-        if std::env::var_os("PAXON_FONTS_ONLY").is_some() {
-            return dirs;
-        }
+    }
+    // Only these and the built-in fonts, the same on every system (CI compares renders
+    // across systems).
+    if std::env::var_os("PAXON_FONTS_ONLY").is_some() {
+        return dirs;
     }
     if let Some(w) = std::env::var_os("WINDIR") {
         dirs.push(PathBuf::from(w).join("Fonts"));
@@ -759,8 +857,6 @@ fn system_font_dirs() -> Vec<PathBuf> {
         "/Library/Fonts",
         "/usr/share/fonts",
         "/usr/local/share/fonts",
-        "/usr/share/wine/fonts",
-        "/opt/wine-stable/share/wine/fonts",
     ] {
         dirs.push(PathBuf::from(d));
     }

@@ -7,11 +7,10 @@
 //!   them. It does not depend on fonts and is compared everywhere.
 //! - the geometry: the rectangle of every control after the layout. The layout takes heights
 //!   from the font (measured: with another font the pages of the tab controls move, the row
-//!   of tabs being as high as its text; widths of texts move nothing), so these hashes hold
-//!   for Tahoma only: without an outline Tahoma of the usual height (Linux without
-//!   `PAXON_FONTS`) they are not compared.
+//!   of tabs being as high as its text; widths of texts move nothing), so they are taken
+//!   with the built-in Selawik, the same on every system.
 //!
-//! `PAXON_BLESS=1 cargo test -p paxon --test form_trees` rewrites the list (needs Tahoma);
+//! `PAXON_BLESS=1 cargo test -p paxon --test form_trees` rewrites the list;
 //! `PAXON_TREE_DUMP=<dir>` writes the descriptions that are hashed, one file per language and
 //! form, to compare two states with a diff tool.
 
@@ -24,10 +23,10 @@ use widgets::interact::tab_stops;
 use widgets::widget::Kind;
 use widgets::{Control, Fonts};
 
-/// The fonts: Paxon.fon of the repository, Tahoma of the system.
+/// The fonts: Paxon.fon of the repository, Selawik as the dialog font.
 fn fonts() -> Fonts {
     let fon = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/fonts/Paxon.fon");
-    Fonts::new(Some(&fon), &[])
+    Fonts::new(Some(&fon), &[]).with_selawik()
 }
 
 fn list_file() -> PathBuf {
@@ -141,9 +140,6 @@ fn code(lang: Language) -> &'static str {
     lang.code()
 }
 
-/// The height of Tahoma 8 the geometry is recorded with.
-const TAHOMA_HEIGHT: i32 = 13;
-
 const HEADER: &str = "\
 # Hashes of the control trees of the forms (crates/paxon/tests/form_trees.rs).
 # Rewritten by: PAXON_BLESS=1 cargo test -p paxon --test form_trees
@@ -165,8 +161,6 @@ fn read_list(text: &str) -> BTreeMap<String, (String, String)> {
 #[test]
 fn the_control_trees_are_the_recorded_ones() {
     let fonts = fonts();
-    let face = fonts.face("Tahoma", -11, false);
-    let tahoma = matches!(face, widgets::Face::Outline(..)) && face.height() == TAHOMA_HEIGHT;
     let dump = std::env::var_os("PAXON_TREE_DUMP").map(PathBuf::from);
     if let Some(dir) = &dump {
         std::fs::create_dir_all(dir).unwrap();
@@ -190,7 +184,6 @@ fn the_control_trees_are_the_recorded_ones() {
     i18n::set_language(Language::German);
 
     if std::env::var_os("PAXON_BLESS").is_some() {
-        assert!(tahoma, "the geometry is recorded with Tahoma; none found");
         let mut text = HEADER.to_string();
         for (key, (structure, geometry)) in &now {
             writeln!(text, "{key} {structure} {geometry}").unwrap();
@@ -201,9 +194,6 @@ fn the_control_trees_are_the_recorded_ones() {
 
     let text = std::fs::read_to_string(list_file()).expect("tests/form_trees.txt");
     let recorded = read_list(&text);
-    if !tahoma {
-        eprintln!("no Tahoma: the geometry of the forms is not compared");
-    }
     let mut wrong = Vec::new();
     for (key, (structure, geometry)) in &now {
         match recorded.get(key) {
@@ -212,7 +202,7 @@ fn the_control_trees_are_the_recorded_ones() {
                 if s != structure {
                     wrong.push(format!("{key}: structure {structure}, recorded {s}"));
                 }
-                if tahoma && g != geometry {
+                if g != geometry {
                     wrong.push(format!("{key}: geometry {geometry}, recorded {g}"));
                 }
             }

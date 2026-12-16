@@ -94,29 +94,29 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::TX_DELAY_LABEL, tr(t::TX_DELAY_LABEL))
                     .transparent()
                     .focus(id::TX_DELAY)
-                    .at(12, 92, 89, 13),
+                    .at(12, 92, 94, 13),
                 label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
                     .transparent()
                     .focus(id::PERSIST)
-                    .at(101, 92, 85, 13),
+                    .at(112, 92, 86, 13),
                 label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
                     .transparent()
                     .focus(id::SLOT_TIME)
-                    .at(190, 92, 87, 13),
+                    .at(204, 92, 86, 13),
                 label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
                     .transparent()
                     .focus(id::TX_TAIL)
-                    .at(279, 92, 88, 13),
+                    .at(296, 92, 80, 13),
                 label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
                     .transparent()
                     .focus(id::KISS_PORT)
-                    .at(198, 166, 85, 13),
+                    .at(198, 166, 90, 13),
                 ctl(id::PORT, Kind::ComboBox(ComboBox::default())).at(12, 62, 169, 21).tab(0),
                 ctl(id::BAUD_RATE, Kind::ComboBox(ComboBox::default())).at(198, 62, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 108, 50, 21).tab(2),
-                edit(id::PERSIST).numbers().at(101, 108, 50, 21).tab(3),
-                edit(id::SLOT_TIME).numbers().at(190, 108, 50, 21).tab(4),
-                edit(id::TX_TAIL).numbers().at(279, 108, 50, 21).tab(5),
+                edit(id::PERSIST).numbers().at(112, 108, 50, 21).tab(3),
+                edit(id::SLOT_TIME).numbers().at(204, 108, 50, 21).tab(4),
+                edit(id::TX_TAIL).numbers().at(296, 108, 50, 21).tab(5),
                 check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 140, 169, 17).tab(6),
                 check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 140, 169, 17).tab(7),
                 check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 164, 169, 17).tab(8),

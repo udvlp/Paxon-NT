@@ -18,12 +18,12 @@ earlier Paxon (Delphi) are taken over from the Windows registry where present.
 
 Fonts
 -----
-The dialogs use Tahoma. Windows and macOS have it. On Linux the system's Tahoma
-is used if installed (e.g. from Wine); otherwise the package ships Wine's
-metric-compatible Tahoma in the "fonts" directory (LGPL, see fonts/README.txt).
-The console fonts are built into the program: Paxon.fon and Paxon Modern, IBM
-Plex Mono with alternate forms of g, sharp s, # and l (the "modern font" of
-the display settings).
+Dialogs and menus use Segoe UI 9 where the system has it (Windows), otherwise
+Selawik, Microsoft's open stand-in for Segoe UI, built into the program
+(SIL Open Font License, see Selawik-LICENSE.txt).
+The console fonts are built into the program too: Paxon.fon and Paxon Modern,
+IBM Plex Mono with alternate forms of g, sharp s, # and l (the "modern font"
+of the display settings).
 
 License
 -------
@@ -31,3 +31,6 @@ MIT License, see LICENSE.md. Copyright (c) 1996-2026 Ulf Haueisen.
 Paxon Modern (IBM Plex Mono): SIL Open Font License 1.1, see
 IBMPlexMono-LICENSE.txt.
 Copyright (c) 2017 IBM Corp.
+Selawik (the dialog font on macOS and Linux): SIL Open Font License 1.1, see
+Selawik-LICENSE.txt.
+Copyright (c) 2015 Microsoft Corporation, with Reserved Font Name Selawik.

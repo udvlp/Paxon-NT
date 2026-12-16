@@ -648,12 +648,16 @@ pub fn compose(lang: i18n::Language, fonts: &Fonts) -> Control {
     dialog
 }
 
-/// Widens the dialog until its tabs fit in one row, should a font or a text need more than
-/// the dialog has (it is wide enough for Microsoft's and Wine's Tahoma).
+/// Room after the last tab: the active tab is drawn 2 px wider on each side, and a row that
+/// ends at the frame looks cramped.
+const TAB_ROW_ROOM: i32 = 8;
+
+/// Widens the dialog until its tabs fit in one row with [`TAB_ROW_ROOM`] to spare, should a
+/// text need more than the dialog has (French and Dutch do).
 pub(crate) fn fit_tabs(dialog: &mut Control, fonts: &Fonts) {
     let Some(pc) = dialog.find(settings::PAGES) else { return };
     let need = pc.tab_rects(fonts).iter().map(|(_, r)| r.right()).max().unwrap_or(0);
-    let dx = need - pc.rect.w;
+    let dx = need + TAB_ROW_ROOM - pc.rect.w;
     if dx <= 0 {
         return;
     }

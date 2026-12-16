@@ -1,7 +1,7 @@
 # Maintainer: Ulf Haueisen <ulf@paxon.app>
 
-# Paxon NT for Arch Linux and Manjaro (AUR), built from the release's source: the program, Wine's
-# Tahoma for systems without Tahoma, the menu entry and the icons. A published release sets
+# Paxon NT for Arch Linux and Manjaro (AUR), built from the release's source: the program, the
+# menu entry and the icons. A published release sets
 # pkgver, pkgrel 1 and the tag archive's checksum here and in .SRCINFO
 # (.github/workflows/arch-pkgbuild.yml); other changes need `updpkgsums` and
 # `makepkg --printsrcinfo > .SRCINFO`. `build.sh`
@@ -46,19 +46,10 @@ optdepends=(
 )
 # C code built by the cc crate does not link with makepkg's LTO flags.
 options=('!lto')
-# Wine's Tahoma (LGPL 2.1 or later), as packaging/linux/wine-tahoma.sh takes it.
-_winetag=wine-10.0
-_wine=https://gitlab.winehq.org/wine/wine/-/raw/$_winetag
 source=(
   "$pkgname-$pkgver.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v$pkgver.tar.gz"
-  "tahoma-$_winetag.ttf::$_wine/fonts/tahoma.ttf"
-  "tahomabd-$_winetag.ttf::$_wine/fonts/tahomabd.ttf"
-  "COPYING-$_winetag.LIB::$_wine/COPYING.LIB"
 )
-sha256sums=('d1fa3ea272b991efa55632fd3de2129c39b2aceb7880642790e14b686995322e'
-            '90f1abad4da0ce03da5d2277ee75a9600ce812d37c90eab76e0838ffa7937e55'
-            'c29342ba99a04f983193756f01eb6de946fd4d33ba0bb7061aff11e70871b6f2'
-            'e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c')
+sha256sums=('d1fa3ea272b991efa55632fd3de2129c39b2aceb7880642790e14b686995322e')
 
 prepare() {
   cd "Paxon-NT-$pkgver"
@@ -78,18 +69,6 @@ build() {
 package() {
   cd "Paxon-NT-$pkgver"
   install -Dm755 target/release/paxon "$pkgdir/usr/bin/paxon"
-  # found by the program as ../share/paxon/fonts next to /usr/bin/paxon
-  install -Dm644 "$srcdir/tahoma-$_winetag.ttf" "$pkgdir/usr/share/paxon/fonts/tahoma.ttf"
-  install -Dm644 "$srcdir/tahomabd-$_winetag.ttf" "$pkgdir/usr/share/paxon/fonts/tahomabd.ttf"
-  install -Dm644 "$srcdir/COPYING-$_winetag.LIB" "$pkgdir/usr/share/paxon/fonts/COPYING-wine.txt"
-  cat > "$pkgdir/usr/share/paxon/fonts/README.txt" <<EOF
-tahoma.ttf and tahomabd.ttf are Wine's Tahoma fonts, metric-compatible replacements for
-Microsoft's Tahoma, made by the Wine project (https://www.winehq.org).
-License: GNU Lesser General Public License 2.1 or later (COPYING-wine.txt).
-Source code (FontForge .sfd): https://gitlab.winehq.org/wine/wine/-/tree/$_winetag/fonts
-
-Paxon uses them only when the system has no Tahoma.
-EOF
   install -Dm644 packaging/linux/paxon.desktop -t "$pkgdir/usr/share/applications"
   # AATiS USB modems: /dev/hidraw* for the user at the seat
   install -Dm644 packaging/linux/70-paxon-aatis.rules -t "$pkgdir/usr/lib/udev/rules.d"
@@ -101,5 +80,5 @@ EOF
   . packaging/version.sh
   sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
   install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"
-  install -Dm644 LICENSE.md resources/fonts/IBMPlexMono-LICENSE.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 LICENSE.md resources/fonts/IBMPlexMono-LICENSE.txt resources/fonts/Selawik-LICENSE.txt -t "$pkgdir/usr/share/licenses/$pkgname"
 }

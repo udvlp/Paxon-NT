@@ -19,8 +19,7 @@ pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 pub fn release() -> String {
     RELEASE.to_string()
 }
-/// Major, minor and release ("4.0.0"): in the help address and the settings (the version
-/// that last ran).
+/// Major, minor and release ("4.0.0"): in the settings (the version that last ran).
 pub const PRODUCT: &str =
     concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"), ".0");
 /// The processor architecture the program was built for, as the packages name it ("x64",

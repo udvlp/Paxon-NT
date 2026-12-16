@@ -24,30 +24,29 @@ Rendering forms (the visual check: look at the renders) with the developer tool 
 ```
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon-dev -- --render-all out/all --lang EN
-cargo run -p paxon-dev -- --check reference/100 [--diffs out/diffs]
-cargo run -p paxon-dev -- --check reference/200 --scale 2
-cargo run -p paxon-dev -- --check reference/100 --baseline reference/expect-100.tsv [--bless]
+cargo run -p paxon-dev -- --render-all out/all200 --scale 2
 cargo run -p paxon-dev -- --run <form>           # one form interactive
+cargo run -p paxon-dev -- --advances "Text" --scale 2 --smoothing system --out out/text.png
 ```
 
-`<form>` is a module name of `crates/paxon/src/forms`. `reference/100` and `reference/200` are
-screenshots of the Delphi forms at 100 % and 200 % display scaling (FormShot, a local tool of the
-Delphi tree); `reference/expect-100.tsv` and `expect-200.tsv` hold the differing pixels per form.
-The comparison with them (`--check`) is no longer required and not part of CI: a form may move
-away from the Delphi original when Paxon NT is better for it; a form without a screenshot is
-not compared. Text fit and access keys are checked by `crates/paxon/tests/texts.rs`, for every
-language and with Wine's Tahoma (`PAXON_FONTS`). `PAXON_BLESS=1` rewrites the form
+`<form>` is a module name of `crates/paxon/src/forms`. Forms may move away from the Delphi
+original when Paxon NT is better for it. Text fit and access keys are checked by
+`crates/paxon/tests/texts.rs`, for every language, in Selawik and (where the system has it)
+Segoe UI. `PAXON_BLESS=1` rewrites the form
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
-on all five systems with Wine's Tahoma (`PAXON_FONTS`, `PAXON_FONTS_ONLY=1`) and requires
+on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent. The
 program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
 with the system's contrast on Windows, the desktop's setting on Linux, grey on macOS);
 `paxon-dev` and the tests smooth in grey unless `--smoothing rgb|bgr|mono|system` is given.
+Under subpixel smoothing TrueType is hinted for ClearType, otherwise for bilevel rendering;
+text drawn at a display scale keeps the scaled font's rounded advances, as Windows draws it.
 
-Font-dependent widget tests use the system's Tahoma and are skipped where there is none (Linux
-without `PAXON_FONTS`).
+Dialogs and menus use Segoe UI 9 (`widgets::font::DIALOG_FONT`, `Fonts::dialog`); the layout
+and the font-dependent tests take Selawik where there is no Segoe UI (`Fonts::with_selawik`).
+`PAXON_FONTS` names a font directory searched first.
 
 ## Architecture
 
@@ -56,8 +55,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxon` – the binary and a library. `src/main.rs` runs the program (`--config`, `--lang`,
   `--import-registry`, `--import-reg`, `--version`). `src/app/` is the running program (main
   window, channels, dialogs, core events).
-- `paxon-dev` – the developer tool (`--render`, `--render-all`, `--check`, `--run`,
-  `--selftest-axudp`, ...) on top of the `paxon` library (`form_set`, `compare`, `resources`);
+- `paxon-dev` – the developer tool (`--render`, `--render-all`, `--run`, `--selftest-axudp`,
+  ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the
   library part (`src/lib.rs`) holds everything testable without windows.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
@@ -115,7 +114,10 @@ Resources (console font `Paxon.fon` with the sizes 8x12 and 8x9, images, icons) 
 `resources/` and embedded by `crates/paxon/build.rs`; the modern console font "Paxon Modern"
 (`resources/fonts/PaxonModern.ttf`: IBM Plex Mono Medium with the alternates of its stylistic
 sets ss02/05/06/08 in the character map, made by `Tools/MakeModernTtf.py` of the Delphi tree;
-SIL OFL, its license shipped in every package) is embedded by `crates/widgets/src/font.rs`. Tahoma is never shipped or committed.
+SIL OFL, its license shipped in every package) is embedded by `crates/widgets/src/font.rs`, and
+so is Selawik (`resources/fonts/Selawik*.ttf`, Microsoft's OFL stand-in for Segoe UI, name
+reserved: never modify the files), which draws the program's dialogs and menus where the system
+has no Segoe UI. Segoe UI is never shipped or committed.
 
 ### Version
 
