@@ -5,6 +5,21 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4030 (Build 4030, 2026-12-16)
+
+- Edit › Find (Ctrl+F) searches the console of the active channel: all matches get a yellow
+  background while the dialog is open, it counts them, and Find next (also Ctrl+G) selects
+  one after the other, upwards or downwards, optionally matching case. A match wrapped over
+  the line end is found too.
+- View › Link inspector shows how the link of the active channel works: the path, charts of
+  the last five minutes (throughput, unacknowledged frames against MaxFrame, T1 and SRTT,
+  repeated frames and tries) and counters of the I frames sent, repeated and received, the
+  REJ frames and the bytes. Hostmode TNCs and FlexNet do layer 2 themselves: there it shows
+  what the device reports.
+- Copied console text goes on over lines wrapped at the line end: a wrapped line is no longer
+  split by a line break.
+- A disabled AXUDP device shows its name after "Disabled" too.
+
 ## Paxon NT 4.0.4029 (Build 4029, 2026-12-16)
 
 - AXUDP devices can have a name (Settings › Devices › Properties, optional). It stands after
