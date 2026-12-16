@@ -1397,6 +1397,7 @@ mod tests {
         assert_eq!(split_path("db0abc via db0xy db0z"), ("DB0ABC".into(), "DB0XY DB0Z".into()));
         assert_eq!(split_path(" DB0ABC "), ("DB0ABC".into(), String::new()));
         assert_eq!(own_sid("3.7 beta", "D", false), "{Paxon-3.7-D?}");
+        assert_eq!(own_sid("4.0.4030", "D", true), "{Paxon-4.0.4030-D}");
         assert!(valid_sid(b"{FBB-7.0-ABFHM$}"));
         assert!(!valid_sid(b"{FBB--7.0}"));
         assert!(!valid_sid(b"{FBB-7.0}"));

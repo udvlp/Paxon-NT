@@ -147,7 +147,7 @@ impl<S: Database> RemoteContext for Context<'_, S> {
     }
 
     fn version(&self) -> String {
-        crate::version::PRODUCT.to_string()
+        crate::version::RELEASE.to_string()
     }
 
     fn text(&mut self, item: TextItem) -> String {
@@ -279,7 +279,7 @@ impl RemoteSession {
                 Action::Disconnect => io.disconnect(),
                 Action::SendSid => {
                     let known = self.shared.db().lookup(&info.call, true).is_some();
-                    let sid = paxcore::own_sid(crate::version::PRODUCT, "D", known) + "\r";
+                    let sid = paxcore::own_sid(crate::version::RELEASE, "D", known) + "\r";
                     let b = paxcore::text::encode(&sid);
                     io.send(&b);
                     if !self.shared.settings().hide_sent_sid {

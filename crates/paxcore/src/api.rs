@@ -133,7 +133,7 @@ pub struct Settings {
     /// Sent after an incoming connect (after the SID); empty: none. Variables are not
     /// expanded here (see [`crate::Extensions::greeting`]).
     pub greeting: String,
-    /// Program version for the SID ("3.7").
+    /// Program version for the SID ("4.0.4030").
     pub version: String,
     /// UI frames from the monitor channel: the stored radio ID (Config.UIPort: "AXUDP10093",
     /// "HM31", "FLEX03"), looked up when sending among the open frame ports and the radio

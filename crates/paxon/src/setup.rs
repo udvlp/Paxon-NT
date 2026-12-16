@@ -361,7 +361,7 @@ pub fn core_settings(c: &Config) -> Settings {
         ui_port: ui_port(c),
         ui_destination: c.monitor.ui_destination.clone(),
         ui_my_call: c.monitor.ui_my_call.clone(),
-        version: crate::version::PRODUCT.to_string(),
+        version: crate::version::RELEASE.to_string(),
     }
 }
 
@@ -698,6 +698,18 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Other stations see the release with its build in the SID: "{Paxon-4.0.4030-D}".
+    #[test]
+    fn the_sid_names_the_build() {
+        let v = core_settings(&Config::default()).version;
+        assert_eq!(v, crate::version::RELEASE);
+        let sid = paxcore::own_sid(&v, "D", true);
+        assert_eq!(
+            sid,
+            format!("{{Paxon-{}.{}-D}}", crate::version::VERSION, crate::version::BUILD)
+        );
+    }
 
     #[test]
     fn t2_follows_the_air_time_of_radio_devices() {

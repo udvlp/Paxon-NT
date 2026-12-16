@@ -12,13 +12,15 @@ pub const VERSION: &str =
 /// ("Paxon 3.8.3034"). Paxon NT counts from 4000; raised for every release.
 pub const BUILD: u32 = parse_build(env!("CARGO_PKG_VERSION_PATCH"));
 /// The release version VERSION.BUILD ("4.0.4005"), as the title of the main window, the about
-/// dialog, the splash screen and the release files show it.
+/// dialog, the splash screen and the release files show it, and other stations see it: in the
+/// SID ("{Paxon-4.0.4005-D}") and the answer to `//version`.
 pub const RELEASE: &str = env!("CARGO_PKG_VERSION");
 /// The release version as a `String`.
 pub fn release() -> String {
     RELEASE.to_string()
 }
-/// Major, minor and release. In the SID ("{Paxon-4.0.0-D}"), `//version` and the settings.
+/// Major, minor and release ("4.0.0"): in the help address and the settings (the version
+/// that last ran).
 pub const PRODUCT: &str =
     concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"), ".0");
 /// The processor architecture the program was built for, as the packages name it ("x64",
