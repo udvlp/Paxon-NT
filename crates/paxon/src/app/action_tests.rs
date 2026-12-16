@@ -1932,6 +1932,14 @@ fn console_text_is_kept_across_restarts() {
     set_input(&mut r, 1, "weg\n", &[true, true, true, false]);
     save(&mut r);
     assert!(!input_file(1).exists());
+    // OK in the settings sets the colours anew: what was sent stays sent
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    r.press(s, settings::OK);
+    save(&mut r);
+    assert!(!input_file(1).exists(), "sent text is no text written ahead");
+    let kept = std::fs::read_to_string(input_file(2)).unwrap();
+    assert!(kept.ends_with("\nvorgeschrieben"), "{kept:?}");
     let buf = r.root(main).find_mut(&console_name(2)).unwrap().console.as_mut().unwrap();
     buf.write("weiter\r\n");
     save(&mut r);

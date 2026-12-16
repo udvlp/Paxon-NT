@@ -284,8 +284,7 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
             c.color = rgb(colors.input_background);
             if let Some(il) = c.input.as_mut() {
                 il.background = rgb(colors.input_background);
-                il.set_new_color(rgb(colors.input_new));
-                il.sent_color = rgb(colors.input_sent);
+                il.set_colors(rgb(colors.input_new), rgb(colors.input_sent));
             }
         }
     }

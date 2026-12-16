@@ -165,10 +165,15 @@ impl InputLine {
         self.new_color
     }
 
-    /// Also recolours the whole text.
-    pub fn set_new_color(&mut self, c: Rgb) {
-        self.new_color = c;
-        self.colors.iter_mut().for_each(|x| *x = c);
+    /// The colours of new and of sent text (the settings changed): the text keeps which of
+    /// it was sent, in the new colours. (Recolouring all of it in the new colour would make
+    /// sent text new: kept across a restart, see `sent`.)
+    pub fn set_colors(&mut self, new: Rgb, sent: Rgb) {
+        let was = self.sent();
+        (self.new_color, self.sent_color) = (new, sent);
+        for (c, s) in self.colors.iter_mut().zip(was) {
+            *c = if s { sent } else { new };
+        }
     }
 
     /// Replaces the text (all in the new colour), caret at the start, nothing scrolled.
@@ -922,21 +927,17 @@ mod tests {
         t.typ("Z");
         assert_eq!(t.text(), "YabZ\n");
         assert_eq!(t.colors(), "ssssn");
-        // Changing the new colour recolours everything; the sent colour only future sends.
-        t.il.set_new_color(Rgb::hex(0x123456));
-        assert!(t.il.colors().iter().all(|&c| c == Rgb::hex(0x123456)));
-        t.il.sent_color = Rgb::hex(0x00FF00);
-        t.at(0).enter();
-        assert_eq!(
-            t.il.colors(),
-            [
-                Rgb::hex(0x00FF00),
-                Rgb::hex(0x00FF00),
-                Rgb::hex(0x00FF00),
-                Rgb::hex(0x00FF00),
-                Rgb::hex(0x123456)
-            ]
-        );
+        // New colours: sent text stays sent, in the new sent colour, the rest takes the new
+        // colour.
+        let (new, sent) = (Rgb::hex(0x123456), Rgb::hex(0x00FF00));
+        t.il.set_colors(new, sent);
+        assert_eq!(t.il.colors(), [sent, sent, sent, sent, new]);
+        assert_eq!(t.il.sent(), [true, true, true, true, false]);
+        t.at(4).typ("n");
+        assert_eq!(t.il.colors(), [sent, sent, sent, sent, sent, new], "the colour before");
+        t.at(5).enter();
+        t.typ("x");
+        assert_eq!(t.il.colors().last(), Some(&new), "written after the send");
     }
 
     #[test]
