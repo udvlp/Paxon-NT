@@ -809,8 +809,15 @@ impl Buffer {
             let line = self.lines.get(i as usize).map(Vec::as_slice).unwrap_or(&[]);
             let text: String =
                 (x..x + len).map(|k| line.get(k as usize).map_or(' ', |&(c, _)| c)).collect();
-            out.push_str(text.trim_end_matches(|c: char| c <= ' '));
-            if i < y2 {
+            // a line the text goes on from at the line end (`LineHeader::wrapped`): no line
+            // break, its blanks are text
+            let goes_on = i < y2 && self.heads.get(i as usize + 1).is_some_and(|h| h.wrapped);
+            if goes_on {
+                out.push_str(&text);
+            } else {
+                out.push_str(text.trim_end_matches(|c: char| c <= ' '));
+            }
+            if i < y2 && !goes_on {
                 out.push_str("\r\n");
             }
             x = 0;

@@ -650,6 +650,23 @@ fn web_addresses_are_found_in_a_line() {
     assert!(found_links("ftp://a.de mailto:a@b.de").is_empty());
 }
 
+/// Copied text goes on where the text was wrapped at the line end, without a line break.
+#[test]
+fn copied_text_goes_on_over_wrapped_lines() {
+    let mut buf = Buffer::new(10, 10);
+    buf.write("abcdefghi jklm\r\nxy  \r\n");
+    assert_eq!(
+        (buf.line(6), buf.line(7), buf.line(8)),
+        ("abcdefghi ".into(), "jklm".into(), "xy  ".into())
+    );
+    // the blank at the wrap is text, a line break written stays one
+    buf.select(0, 6, 4, 8);
+    assert_eq!(buf.selected_text(), "abcdefghi jklm\r\nxy");
+    // from the middle of the wrapped line
+    buf.select(5, 6, 2, 7);
+    assert_eq!(buf.selected_text(), "fghi jk");
+}
+
 /// A web address wrapped at the line end is one address in both lines; a line break written
 /// joins nothing.
 #[test]
