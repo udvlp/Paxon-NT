@@ -700,6 +700,33 @@ pub struct Gauge {
     pub show_text: bool,
 }
 
+/// Values over time (not in Paxon 3): each series a step line, or filled, over the same
+/// samples, the newest at the right; the scale from 0 to a round number above the largest
+/// value shown, written top right with `unit`. The caption is written top left, the names
+/// of the series after it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Chart {
+    pub caption: String,
+    pub series: Vec<Series>,
+    /// Samples the width stands for; older ones are not drawn.
+    pub span: usize,
+    /// The least top of the scale (small values do not fill the height).
+    pub min_top: f64,
+    /// Written after the top of the scale ("B/s").
+    pub unit: String,
+}
+
+/// A series of a [`Chart`]: its values, oldest first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Series {
+    /// Written after the caption with a square in its colour.
+    pub name: String,
+    pub color: Rgb,
+    pub values: Vec<f64>,
+    /// Filled down to 0 instead of a line.
+    pub filled: bool,
+}
+
 /// A terminal console: a grid of characters in the console font (the size of an empty one;
 /// the text is `Control::console`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -964,6 +991,7 @@ pub enum Kind {
     Line(Line),
     Shape(Shape),
     Gauge(Gauge),
+    Chart(Chart),
     Console(Console),
     /// The input line of a channel (the model is `Control::input`).
     InputLine,
@@ -978,7 +1006,12 @@ impl Kind {
     pub fn is_graphic(&self) -> bool {
         matches!(
             self,
-            Kind::Label(_) | Kind::Line(_) | Kind::Image(_) | Kind::Shape(_) | Kind::Gauge(_)
+            Kind::Label(_)
+                | Kind::Line(_)
+                | Kind::Image(_)
+                | Kind::Shape(_)
+                | Kind::Gauge(_)
+                | Kind::Chart(_)
         )
     }
 
@@ -1006,6 +1039,7 @@ impl Kind {
             Kind::Line(_) => "Line",
             Kind::Shape(_) => "Shape",
             Kind::Gauge(_) => "Gauge",
+            Kind::Chart(_) => "Chart",
             Kind::Console(_) => "Console",
             Kind::InputLine => "InputLine",
             Kind::Dock(_) => "Dock",

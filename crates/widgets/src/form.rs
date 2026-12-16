@@ -1229,6 +1229,10 @@ impl Control {
                 theme::gauge(bmp, r, percent, g.fore, g.back, g.border, g.show_text, &face);
                 bg
             }
+            Kind::Chart(c) => {
+                theme::chart(bmp, r, c, &face);
+                bg
+            }
             Kind::Shape(sh) => {
                 bmp.fill_rect(r, sh.fill.unwrap_or(color::WINDOW));
                 // a pen of width n inside the bounds

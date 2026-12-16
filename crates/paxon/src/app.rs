@@ -39,6 +39,7 @@ mod connect_dlg;
 mod core_events;
 mod dragdrop;
 mod images;
+mod inspect;
 mod language;
 mod main_action;
 mod main_window;
@@ -211,6 +212,7 @@ impl App {
                 self.updates_wake(forms, cx);
                 self.ui_report(forms, cx);
                 self.updates_ask(forms, cx);
+                self.inspector_wake(cx);
                 Flow::Continue
             }
             AppEvent::Closed { form: closed, result, mut root } => {

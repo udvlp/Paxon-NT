@@ -1052,6 +1052,9 @@ pub struct Windows {
     pub main: MainWindow,
     /// The device status window; none: centred
     pub device_status: Position,
+    /// The link inspector; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub link_inspector: Position,
 }
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.
@@ -1094,6 +1097,13 @@ pub struct Position {
     pub y: Option<i32>,
     /// The display scale the position was stored at (as [`MainWindow::dpi`]).
     pub dpi: Option<u32>,
+}
+
+impl Position {
+    /// Nothing stored.
+    pub fn is_unset(&self) -> bool {
+        *self == Position::default()
+    }
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -23,6 +23,9 @@ pub mod id {
     pub const DELETE: &str = "delete";
     pub const PASTE: &str = "paste";
     pub const SELECT_ALL: &str = "select_all";
+    pub const FIND: &str = "find";
+    pub const FIND_NEXT: &str = "find_next";
+    pub const LINK_INSPECTOR: &str = "link_inspector";
     pub const EXIT: &str = "exit";
     pub const HELP: &str = "help";
     pub const INFO: &str = "info";
@@ -92,6 +95,10 @@ pub mod id {
     pub const DELETE_ITEM: &str = "delete_item";
     pub const EDIT_SEPARATOR: &str = "edit_separator";
     pub const CLEAR_CONSOLE_ITEM: &str = "clear_console_item";
+    pub const FIND_ITEM: &str = "find_item";
+    pub const FIND_NEXT_ITEM: &str = "find_next_item";
+    pub const FIND_SEPARATOR: &str = "find_separator";
+    pub const LINK_INSPECTOR_ITEM: &str = "link_inspector_item";
     pub const VIEW_MENU: &str = "view_menu";
     pub const DEVICE_STATUS_ITEM: &str = "device_status_item";
     pub const TOOLBAR_MENU: &str = "toolbar_menu";
@@ -206,6 +213,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     shortcut: ctrl(b'A'),
                     ..action(id::SELECT_ALL, tr(t::SELECT_ALL))
                 },
+                Action { shortcut: ctrl(b'F'), ..action(id::FIND, tr(t::FIND)) },
+                Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
+                action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::HELP, tr(t::HELP)),
                 action(id::INFO, tr(t::INFO)),
@@ -581,6 +591,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 },
                                 separator(id::EDIT_SEPARATOR),
                                 MenuItem {
+                                    shortcut: ctrl(b'F'),
+                                    action: Some(id::FIND.into()),
+                                    ..item(id::FIND_ITEM, tr(t::FIND))
+                                },
+                                MenuItem {
+                                    shortcut: ctrl(b'G'),
+                                    action: Some(id::FIND_NEXT.into()),
+                                    ..item(id::FIND_NEXT_ITEM, tr(t::FIND_NEXT))
+                                },
+                                separator(id::FIND_SEPARATOR),
+                                MenuItem {
                                     action: Some(id::CLEAR_CONSOLE.into()),
                                     ..item(id::CLEAR_CONSOLE_ITEM, tr(t::CLEAR_CONSOLE))
                                 },
@@ -592,6 +613,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 MenuItem {
                                     action: Some(id::DEVICE_STATUS.into()),
                                     ..item(id::DEVICE_STATUS_ITEM, tr(t::DEVICE_STATUS))
+                                },
+                                MenuItem {
+                                    action: Some(id::LINK_INSPECTOR.into()),
+                                    ..item(id::LINK_INSPECTOR_ITEM, tr(t::LINK_INSPECTOR))
                                 },
                                 MenuItem {
                                     submenu: Some(vec![

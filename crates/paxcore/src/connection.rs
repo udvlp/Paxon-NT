@@ -316,6 +316,9 @@ pub(crate) struct Connection {
     /// Frames the link has not yet sent or acknowledged.
     pub unack: usize,
     pub link: Option<crate::api::LinkStatus>,
+    /// Bytes of data received from the link and handed to it (the link inspector).
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
     pub protocol: Option<Box<dyn Protocol>>,
     /// Protocols waiting for the data stream (the send queue, SendFileQueue): files to send,
     /// started one after the other when no protocol runs.
@@ -384,6 +387,8 @@ impl Connection {
             device_queue: VecDeque::new(),
             unack: 0,
             link: None,
+            rx_bytes: 0,
+            tx_bytes: 0,
             protocol: None,
             waiting: VecDeque::new(),
             shown_queue: (Vec::new(), 0),

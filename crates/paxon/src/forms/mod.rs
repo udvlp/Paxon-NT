@@ -16,12 +16,14 @@ pub mod display;
 pub mod dsl;
 pub mod extended;
 pub mod files;
+pub mod find;
 pub mod flexnet_device;
 pub mod general;
 pub mod hostmode_device;
 pub mod info;
 pub mod kernel_device;
 pub mod languages;
+pub mod link_inspector;
 pub mod main;
 pub mod message_box;
 pub mod monitor;
@@ -89,12 +91,14 @@ pub const ALL: &[(&str, Build)] = &[
     (display::id::FORM, display::build),
     (extended::id::FORM, extended::build),
     (files::id::FORM, files::build),
+    (find::id::FORM, find::build),
     (flexnet_device::id::FORM, flexnet_device::build),
     (general::id::FORM, general::build),
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),
     (kernel_device::id::FORM, kernel_device::build),
     (languages::id::FORM, languages::build),
+    (link_inspector::id::FORM, link_inspector::build),
     (main::id::FORM, main::build),
     (message_box::id::FORM, message_box::build),
     (monitor::id::FORM, monitor::build),

@@ -309,6 +309,19 @@ impl LinkLayer for FrameLayer {
         })
     }
 
+    fn link_stats(&self, link: u32) -> Option<crate::api::L2Stats> {
+        let info = self.engine.link_info(link)?;
+        Some(crate::api::L2Stats {
+            srtt: info.srtt,
+            t1: info.t1,
+            i_sent: info.i_sent,
+            i_resent: info.i_resent,
+            i_received: info.i_received,
+            rejects: info.rejects,
+            dama: info.dama,
+        })
+    }
+
     fn service(&mut self, now: Time) -> Result<(), String> {
         if self.service_at.is_some_and(|t| t > now.at) {
             return Ok(());
@@ -369,6 +382,11 @@ mod tests {
             t1,
             max_frame: 7,
             dama,
+            srtt: 0,
+            i_sent: 0,
+            i_resent: 0,
+            i_received: 0,
+            rejects: 0,
         };
         // a short T1 (AXUDP) shows as one second, not as "dama"
         assert_eq!(frack(&info(200, false)), 1);

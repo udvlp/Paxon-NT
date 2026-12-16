@@ -118,6 +118,16 @@ pub struct LinkInfo {
     pub max_frame: u32,
     /// The other station is a DAMA master; the link sends only when polled.
     pub dama: bool,
+    /// The smoothed round trip time in ms.
+    pub srtt: u32,
+    /// I frames sent since the link was made, the repeated ones included.
+    pub i_sent: u32,
+    /// I frames sent again (after T1, REJ or SREJ).
+    pub i_resent: u32,
+    /// I frames received in sequence.
+    pub i_received: u32,
+    /// REJ and SREJ frames received.
+    pub rejects: u32,
 }
 
 /// Why [`Engine::connect`] failed.
@@ -345,6 +355,13 @@ struct Link {
     pending_ctl: Option<Frame>,
     /// The last SABM or DISC went with poll: only a DM with final answers it.
     u_poll: bool,
+    /// How many frames at the start of `send_list` have gone out at least once.
+    sent_once: usize,
+    /// Counters for the host ([`LinkInfo`]).
+    i_sent: u32,
+    i_resent: u32,
+    i_received: u32,
+    rejects: u32,
 }
 
 /// An I frame received: when (ms), its N(S), and the frames sent until then.
@@ -405,6 +422,21 @@ impl Link {
             dama_t: 0,
             pending_ctl: None,
             u_poll: false,
+            sent_once: 0,
+            i_sent: 0,
+            i_resent: 0,
+            i_received: 0,
+            rejects: 0,
+        }
+    }
+
+    /// Counts the I frame at `i` in `send_list` going out: again if it has gone out before.
+    fn count_sent(&mut self, i: usize) {
+        self.i_sent = self.i_sent.wrapping_add(1);
+        if i < self.sent_once {
+            self.i_resent = self.i_resent.wrapping_add(1);
+        } else {
+            self.sent_once = i + 1;
         }
     }
 
@@ -972,6 +1004,7 @@ impl Core {
         l.va = 0;
         l.flags = 0;
         l.srtt = l.irtt;
+        l.sent_once = 0;
         l.clear_collector();
         self.clr_t1(l);
         self.clr_t2(l);
@@ -982,6 +1015,7 @@ impl Core {
         self.res_lnk(l);
         l.rcvd_list.clear();
         l.send_list.clear();
+        l.sent_once = 0;
         l.t3 = 0;
         l.dama = false;
         l.pending_ctl = None;
@@ -1126,6 +1160,7 @@ impl Core {
             let mut f = Core::numbered(l, true, false, 0, ns);
             f.pid = PID_TEXT;
             f.info = l.send_list[n].clone();
+            l.count_sent(n);
             if n == 0 {
                 l.burst = Some(Burst { at: self.now, bytes: 0, frames: 0 });
             }
@@ -1170,6 +1205,7 @@ impl Core {
             let mut f = Core::numbered(l, true, true, 0, l.va);
             f.pid = PID_TEXT;
             f.info = l.send_list[0].clone();
+            l.count_sent(0);
             self.emit(f);
             // with nothing outstanding the frame is new: V(S) covers it, so that the final
             // can acknowledge it
@@ -1221,6 +1257,7 @@ impl Core {
                     l.flags &= !LF_MAXF1;
                 }
                 while new_ok > 0 && l.send_list.pop_front().is_some() {
+                    l.sent_once = l.sent_once.saturating_sub(1);
                     new_ok -= 1;
                 }
             } else {
@@ -1490,6 +1527,7 @@ impl Core {
                             _ => self.stma(l, &NO_ACTS, &STBL02S),
                         }
                         if kind == FrameKind::REJ && st >= State::InfoTransfer {
+                            l.rejects = l.rejects.wrapping_add(1);
                             self.sdoi(l);
                         }
                     }
@@ -1649,6 +1687,7 @@ impl Core {
     /// acknowledges as in an RR, without it acknowledges nothing (a frame not outstanding, as
     /// after a repeated SREJ, goes not again). The other station is not busy, as after an RR.
     fn receive_srej(&mut self, l: &mut Link, st: State) {
+        l.rejects = l.rejects.wrapping_add(1);
         let nr = self.rx.nr;
         if self.rx.pf && !self.srxd_nr(l) {
             return;
@@ -1680,6 +1719,7 @@ impl Core {
         let mut f = Core::numbered(l, true, false, 0, ns);
         f.pid = PID_TEXT;
         f.info = d;
+        l.count_sent(i);
         self.emit(f);
         // which copy an acknowledgement answers is not known: no round trip sample
         l.rtt = 0;
@@ -2150,6 +2190,11 @@ impl Engine {
             t1: l.it1,
             max_frame: l.k,
             dama: l.dama,
+            srtt: l.srtt,
+            i_sent: l.i_sent,
+            i_resent: l.i_resent,
+            i_received: l.i_received,
+            rejects: l.rejects,
         })
     }
 
@@ -2575,6 +2620,7 @@ fn finish(mut g: Frame) -> Frame {
 /// first segment has the header F*128 + segments to come and the PID of the whole, the others
 /// the header only. A segment missing, or another frame between them, loses the whole.
 fn take_data(l: &mut Link, info: Vec<u8>, pid: u8) {
+    l.i_received = l.i_received.wrapping_add(1);
     if pid != PID_SEGMENT {
         l.seg = None;
         if pid == PID_TEXT {

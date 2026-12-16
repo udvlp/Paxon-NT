@@ -2709,3 +2709,114 @@ fn a_part_taken_out_comes_back_after_a_panic() {
     assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"stop"));
     assert_eq!(app.popup_console.as_deref(), Some("cd"));
 }
+
+/// Edit › Find: the matches in the active channel's console get a background, Find next
+/// selects them one after the other (upwards first), the dialog counts them; closing it takes
+/// the background away, Ctrl+G still goes on.
+#[test]
+fn find_marks_counts_and_selects_in_the_console() {
+    use paxon::forms::find::id as find;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.active = 1;
+    r.write_console("Hallo DB0XYZ\r\nnichts\r\nDB0XYZ hier\r\n");
+    r.menu(main_win::FIND_ITEM);
+    let f = r.form(find::FORM);
+    assert!(!r.h.is_modal(f));
+    let main = r.main;
+    let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
+    ui::set_text(r.root(f), find::TEXT, "db0xyz");
+    r.event(f, AppEvent::Control(Event::Change(find::TEXT.into())));
+    assert_eq!(caption(r.root(f), find::COUNT), "Treffer: 2");
+    assert!(buf(&mut r).search().is_some());
+    r.click(f, find::FIND_NEXT);
+    let b = buf(&mut r);
+    assert_eq!((b.selected_text(), b.selection().unwrap().left), ("DB0XYZ".into(), 0));
+    r.menu(main_win::FIND_NEXT_ITEM);
+    assert_eq!(buf(&mut r).selection().unwrap().left, 6, "the one above");
+    // the case
+    ui::set_checked(r.root(f), find::MATCH_CASE, true);
+    r.click(f, find::MATCH_CASE);
+    assert_eq!(caption(r.root(f), find::COUNT), "Nicht gefunden");
+    r.click(f, find::FIND_NEXT);
+    assert_eq!(r.calls.borrow().beeps, 1);
+    ui::set_checked(r.root(f), find::MATCH_CASE, false);
+    r.click(f, find::MATCH_CASE);
+    r.close(f, DialogResult::Cancel);
+    assert!(r.h.find(find::FORM).is_none());
+    assert!(buf(&mut r).search().is_none(), "no background without the dialog");
+    // Find next without the dialog
+    r.menu(main_win::FIND_NEXT_ITEM);
+    assert!(r.h.find(find::FORM).is_none());
+    assert_eq!(buf(&mut r).selection().unwrap().left, 0);
+    assert!(buf(&mut r).search().is_none(), "nor with Ctrl+G alone");
+    // a selection in one line is what the dialog opens with
+    r.menu(main_win::FIND_ITEM);
+    let f = r.form(find::FORM);
+    assert_eq!(ui::text(r.root(f), find::TEXT), "DB0XYZ");
+}
+
+/// View › Link inspector: the path and the counters of the active channel's link, a sample
+/// a second in the charts; another channel starts anew.
+#[test]
+fn link_inspector_shows_the_link_of_the_active_channel() {
+    use paxcore::{L2Stats, LinkStats, LinkStatus};
+    use paxon::forms::link_inspector::id as li;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.active = 1;
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    let w = r.form(li::FORM);
+    assert!(!r.h.is_modal(w));
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(true));
+    let l2 = L2Stats {
+        srtt: 800,
+        t1: 3000,
+        i_sent: 12,
+        i_resent: 1,
+        i_received: 9,
+        ..Default::default()
+    };
+    let stats = LinkStats {
+        status: Some(LinkStatus { unack: 2, max_frame: Some(7), ..Default::default() }),
+        rx_bytes: 1000,
+        tx_bytes: 200,
+        l2: Some(l2),
+    };
+    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(stats) });
+    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(LinkStats { rx_bytes: 3000, ..stats }) });
+    assert_eq!(caption(r.root(w), li::PATH), "TEST1 → DB0XYZ");
+    assert_eq!(caption(r.root(w), li::STATE), "Kanal 1");
+    assert_eq!(
+        caption(r.root(w), li::FRAME_COUNTS),
+        "I-Frames: 12 gesendet, davon 1 wiederholt; 9 empfangen; REJ: 0"
+    );
+    assert_eq!(caption(r.root(w), li::BYTE_COUNTS), "Bytes: 3000 empfangen, 200 gesendet");
+    let series = |r: &mut Rig, name: &str| match &r.root(w).find(name).unwrap().kind {
+        Kind::Chart(c) => c.series.iter().map(|s| s.values.clone()).collect::<Vec<_>>(),
+        _ => panic!("{name} is no chart"),
+    };
+    let throughput = series(&mut r, li::THROUGHPUT);
+    assert_eq!(throughput[0].len(), 2);
+    assert!(throughput[0][1] > 0.0, "bytes received a second");
+    assert_eq!(series(&mut r, li::FRAMES), [vec![7.0, 7.0], vec![2.0, 2.0]]);
+    assert_eq!(series(&mut r, li::TIMES), [vec![3.0, 3.0], vec![0.8, 0.8]]);
+    // answers for another channel do not count
+    r.core(CoreEvent::LinkStats { channel: 2, stats: Some(stats) });
+    assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
+    // another channel: anew, without a link there
+    r.app.active = 2;
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    assert_eq!(caption(r.root(w), li::PATH), "Keine Verbindung im aktiven Kanal");
+    assert!(series(&mut r, li::FRAMES)[0].is_empty());
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    assert!(r.h.find(li::FORM).is_none());
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(false));
+}
+
+/// The caption of control `name` of `root`.
+fn caption(root: &mut Control, name: &str) -> String {
+    root.find(name).map(|c| c.caption().to_string()).unwrap_or_default()
+}

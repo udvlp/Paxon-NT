@@ -107,6 +107,21 @@ fn connect_text_disconnect() {
     a.cmd(Command::SendText { channel: 1, text: long.clone() });
     b.wait_text(1, OutputKind::Received, &long);
 
+    // the figures of the link inspector: A has sent at least the long text, B received it
+    let stats = |s: &mut Station| {
+        s.cmd(Command::LinkStats { channel: 1 });
+        match s.wait("link stats", |e| matches!(e, Event::LinkStats { channel: 1, .. })) {
+            Event::LinkStats { stats, .. } => stats.expect("a connection"),
+            _ => unreachable!(),
+        }
+    };
+    let (sa, sb) = (stats(&mut a), stats(&mut b));
+    assert!(sa.tx_bytes >= long.len() as u64 && sb.rx_bytes >= long.len() as u64);
+    let (la, lb) = (sa.l2.expect("own layer 2"), sb.l2.expect("own layer 2"));
+    assert!(la.i_sent >= 8 && la.i_resent == 0 && lb.i_received >= 8, "{la:?} {lb:?}");
+    a.cmd(Command::LinkStats { channel: 5 });
+    a.wait("no link", |e| matches!(e, Event::LinkStats { channel: 5, stats: None }));
+
     a.cmd(Command::Disconnect { channel: 1 });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);

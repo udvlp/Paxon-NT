@@ -27,8 +27,9 @@ mod worker;
 
 pub use api::{
     BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DisconnectReason, Event,
-    IncomingConnect, LinkOpener, LinkParams, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall,
-    OutputKind, SavedLink, Settings, StationType, TransferProgress, monitor as monitor_flags,
+    IncomingConnect, L2Stats, LinkOpener, LinkParams, LinkStats, LinkStatus, MAX_CHANNELS,
+    MIN_CHANNELS, MyCall, OutputKind, SavedLink, Settings, StationType, TransferProgress,
+    monitor as monitor_flags,
 };
 pub use connection::{GUTTER_CONNECTED, GUTTER_DISCONNECTED, own_sid, parse_password_prompt};
 pub use core::{CoreHandle, Events, Waker};

@@ -965,3 +965,84 @@ fn lines_in_runs_paint_as_cell_by_cell() {
         assert!(chars.all(|c| face.fits_cell(c, cw, scale)), "{scale}");
     }
 }
+
+/// A search marks its matches in every line, also over a line wrapped at the end, and
+/// selects them one after the other up and down, going on at the other end.
+#[test]
+fn a_search_finds_and_selects_its_matches() {
+    let v = view();
+    let mut buf = Buffer::new(10, 30);
+    buf.write("Hallo DB0XYZ\r\nnichts\r\nhier db0xyz und\r\nDB0XYZ\r\n");
+    let lines: Vec<String> = (23..29).map(|y| buf.line(y)).collect();
+    assert_eq!(lines, ["Hallo DB0X", "YZ", "nichts", "hier db0xy", "z und", "DB0XYZ"]);
+    assert!(!buf.find_next(&v, true), "nothing to look for");
+    assert!(buf.set_search(Some(Search { text: "db0xyz".into(), match_case: false })));
+    assert!(!buf.set_search(Some(Search { text: "db0xyz".into(), match_case: false })));
+    assert_eq!(buf.matches_in_line(23), [(6, 10)]);
+    assert_eq!(buf.matches_in_line(24), [(0, 2)]);
+    assert_eq!(buf.matches_in_line(25), []);
+    assert_eq!(buf.matches_in_line(27), [(0, 1)]);
+    // upwards from the end of what is visible: the last one first
+    let sel = |b: &Buffer| b.selection().map(|s| (s.left, s.top, s.right, s.bottom));
+    assert!(buf.find_next(&v, true));
+    assert_eq!(sel(&buf), Some((0, 28, 5, 28)));
+    assert!(buf.find_next(&v, true));
+    assert_eq!(sel(&buf), Some((5, 26, 0, 27)));
+    assert_eq!(buf.selected_text(), "db0xyz");
+    assert!(buf.find_next(&v, true));
+    assert_eq!(sel(&buf), Some((6, 23, 1, 24)));
+    assert_eq!(buf.caret(&v), (6, 23));
+    // past the start: the last one again; downwards back to the first
+    assert!(buf.find_next(&v, true));
+    assert_eq!(sel(&buf), Some((0, 28, 5, 28)));
+    assert!(buf.find_next(&v, false));
+    assert_eq!(sel(&buf), Some((6, 23, 1, 24)));
+    // the case
+    buf.set_search(Some(Search { text: "db0xyz".into(), match_case: true }));
+    assert!(buf.find_next(&v, false));
+    assert_eq!(sel(&buf), Some((5, 26, 0, 27)));
+    assert!(buf.find_next(&v, false));
+    assert_eq!(sel(&buf), Some((5, 26, 0, 27)), "the only match");
+    buf.set_search(Some(Search { text: "fehlt".into(), match_case: false }));
+    assert!(!buf.find_next(&v, false));
+    assert!(buf.set_search(None));
+    assert_eq!(buf.matches_in_line(28), []);
+}
+
+/// A match out of view is scrolled into the middle of the window.
+#[test]
+fn a_match_out_of_view_is_scrolled_into_it() {
+    let v = view();
+    let mut buf = sample(100);
+    buf.set_search(Some(Search { text: buf.line(10).trim().to_string(), match_case: true }));
+    assert!(buf.find_next(&v, true));
+    assert_eq!(buf.selection().map(|s| s.top), Some(10));
+    assert_eq!(buf.origin(&v), 6);
+    assert!(!buf.at_bottom());
+}
+
+/// The matches of a search have a yellow background, also in the dark look; the selected one
+/// is drawn as selected.
+#[test]
+fn matches_are_painted_yellow() {
+    let Some(fonts) = fonts() else { return };
+    let face = fonts.face("Paxon", -12, false);
+    let r = Rect::new(0, 0, 400, 130);
+    let mut buf = sample(100);
+    let v = View::new(r, &face);
+    buf.set_search(Some(Search { text: "Paxon".into(), match_case: true }));
+    let white = Rgb::hex(0xFFFFFF);
+    // "Line 106: Paxon" in line 98: the match from column 10
+    let (row, x) = (98 - buf.origin(&v) as i32, GUTTER + 10 * v.cw);
+    for dark in [false, true] {
+        let b = render(r, 1, |b| {
+            b.set_dark(dark);
+            paint(b, r, &buf, &face, white)
+        });
+        assert_eq!(b.get(x, row * v.ch), Some(MATCH_BACKGROUND), "dark {dark}");
+        assert_eq!(b.get(x - 2, row * v.ch), Some(b.tone(white)), "dark {dark}");
+    }
+    assert!(buf.find_next(&v, true));
+    let b = render(r, 1, |b| paint(b, r, &buf, &face, white));
+    assert_eq!(b.get(x, row * v.ch), Some(color::HIGHLIGHT));
+}

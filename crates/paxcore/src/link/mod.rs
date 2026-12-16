@@ -232,6 +232,12 @@ pub(crate) trait LinkLayer {
         None
     }
 
+    /// What the layer knows of a link for the link inspector; None if layer 2 is in the
+    /// device.
+    fn link_stats(&self, _link: u32) -> Option<crate::api::L2Stats> {
+        None
+    }
+
     /// Work besides the links (the transport of a frame port); Err ends the port.
     fn service(&mut self, _now: Time) -> Result<(), String> {
         Ok(())

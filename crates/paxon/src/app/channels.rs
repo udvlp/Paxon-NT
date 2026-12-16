@@ -126,6 +126,8 @@ impl App {
         self.status_update(root);
         self.update_images(root);
         self.focus_input(cx, true);
+        self.find_channel_changed(cx);
+        self.inspector_wake(cx);
     }
 
     /// Changes pane `panel` of the status bar.

@@ -114,6 +114,50 @@ pub struct Selection {
     pub bottom: i32,
 }
 
+/// What a console looks for (Edit › Find): its matches get a background; matches go on over
+/// lines wrapped at the line end.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Search {
+    pub text: String,
+    pub match_case: bool,
+}
+
+impl Search {
+    /// The text as it is compared: one character for each (lower case unless the case
+    /// matters).
+    fn needle(&self) -> Vec<char> {
+        self.text.chars().map(|c| fold(c, self.match_case)).collect()
+    }
+}
+
+/// A character as a search compares it.
+fn fold(c: char, match_case: bool) -> char {
+    if match_case { c } else { c.to_lowercase().next().unwrap_or(c) }
+}
+
+/// Where `needle` occurs in `hay`, without overlapping: the start of each.
+fn occurrences(hay: &[char], needle: &[char]) -> Vec<usize> {
+    let mut out = Vec::new();
+    if needle.is_empty() || needle.len() > hay.len() {
+        return out;
+    }
+    let mut i = 0;
+    while i + needle.len() <= hay.len() {
+        if hay[i..i + needle.len()] == *needle {
+            out.push(i);
+            i += needle.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The background and text colour of the matches of a search (drawn as they are, also in
+/// the dark look).
+const MATCH_BACKGROUND: Rgb = Rgb::hex(0xFFE45C);
+const MATCH_TEXT: Rgb = Rgb::hex(0x000000);
+
 impl Selection {
     pub fn contains(&self, x: i32, y: i32) -> bool {
         (y > self.top || (y == self.top && x >= self.left))
@@ -167,6 +211,8 @@ pub struct Buffer {
     /// The hint over the text: the text for the word under the mouse
     /// (letters, digits and `-`, as a callsign); `None` from it or here: no hint.
     pub text_hint: Option<fn(&str) -> Option<String>>,
+    /// What the console looks for; its matches get a background.
+    search: Option<Search>,
     /// Changes with every change of the text or the line headers (see [`Buffer::stamp`]).
     stamp: u64,
     /// Line feeds since the buffer was made or loaded ([`Buffer::scrolled`]).
@@ -275,6 +321,7 @@ impl Buffer {
             link_click: None,
             gutter_hint: None,
             text_hint: None,
+            search: None,
             stamp: next_stamp(),
             scrolled: 0,
             changed: Default::default(),
@@ -541,7 +588,25 @@ impl Buffer {
     /// also those that begin in the lines before or go on in the lines after, where the text
     /// was wrapped at the line end ([`LineHeader::wrapped`]), up to `LINK_LINES` lines away.
     pub fn links_in_line(&self, y: usize) -> Vec<Link> {
-        let Some(line) = self.lines.get(y) else { return Vec::new() };
+        let Some((text, offset)) = self.joined(y) else { return Vec::new() };
+        let end = offset + self.lines[y].len();
+        links(&text)
+            .into_iter()
+            .filter(|l| l.start < end && l.end > offset)
+            .map(|l| Link {
+                start: l.start.max(offset) - offset,
+                end: l.end.min(end) - offset,
+                url: l.url,
+            })
+            .collect()
+    }
+
+    /// Line `y` with the lines it goes on from and that go on from it where the text was
+    /// wrapped at the line end ([`LineHeader::wrapped`]), up to `LINK_LINES` lines away, one
+    /// after the other (each but the last filled to the width), and where line `y` starts in
+    /// them; None outside the buffer.
+    fn joined(&self, y: usize) -> Option<(Vec<(char, u8)>, usize)> {
+        let line = self.lines.get(y)?;
         let wrapped = |k: usize| self.heads.get(k).is_some_and(|h| h.wrapped);
         let mut first = y;
         while first > 0 && y - first < LINK_LINES && wrapped(first) {
@@ -552,9 +617,8 @@ impl Buffer {
             last += 1;
         }
         if first == last {
-            return links(line);
+            return Some((line.clone(), 0));
         }
-        // the lines one after the other, each but the last filled to the width
         let mut text = Vec::new();
         let mut offset = 0;
         for k in first..=last {
@@ -567,16 +631,117 @@ impl Buffer {
                 text.resize(start + self.cols.max(self.lines[k].len()), (' ', 0));
             }
         }
-        let end = offset + line.len();
-        links(&text)
+        Some((text, offset))
+    }
+
+    // --- search ---
+
+    /// What the console looks for: its matches get a background; None: nothing. Returns
+    /// whether it changed.
+    pub fn set_search(&mut self, search: Option<Search>) -> bool {
+        let search = search.filter(|s| !s.text.is_empty());
+        let changed = self.search != search;
+        self.search = search;
+        changed
+    }
+
+    pub fn search(&self) -> Option<&Search> {
+        self.search.as_ref()
+    }
+
+    /// The matches of the search in line `y`, as the columns `start..end` of this line they
+    /// cover (also those going on over lines wrapped at the line end).
+    pub fn matches_in_line(&self, y: usize) -> Vec<(usize, usize)> {
+        let Some(search) = &self.search else { return Vec::new() };
+        let Some((text, offset)) = self.joined(y) else { return Vec::new() };
+        let hay: Vec<char> = text.iter().map(|&(c, _)| fold(c, search.match_case)).collect();
+        let needle = search.needle();
+        let end = offset + self.lines[y].len();
+        occurrences(&hay, &needle)
             .into_iter()
-            .filter(|l| l.start < end && l.end > offset)
-            .map(|l| Link {
-                start: l.start.max(offset) - offset,
-                end: l.end.min(end) - offset,
-                url: l.url,
-            })
+            .map(|i| (i, i + needle.len()))
+            .filter(|&(a, b)| a < end && b > offset)
+            .map(|(a, b)| (a.max(offset) - offset, b.min(end) - offset))
             .collect()
+    }
+
+    /// The whole text for a search: the lines one after the other, a line wrapped at the end
+    /// filled to the width and going on without a line break, others ending in `'\n'`; and
+    /// where each line starts in it.
+    fn flat_text(&self, match_case: bool) -> (Vec<char>, Vec<usize>) {
+        let mut text = Vec::new();
+        let mut starts = Vec::with_capacity(self.lines.len());
+        for (y, line) in self.lines.iter().enumerate() {
+            starts.push(text.len());
+            text.extend(line.iter().map(|&(c, _)| fold(c, match_case)));
+            if self.heads.get(y + 1).is_some_and(|h| h.wrapped) {
+                text.resize(starts[y] + self.cols.max(line.len()), ' ');
+            } else {
+                text.push('\n');
+            }
+        }
+        (text, starts)
+    }
+
+    /// How many matches the search has in the whole text.
+    pub fn match_count(&self) -> usize {
+        let Some(search) = &self.search else { return 0 };
+        let (text, _) = self.flat_text(search.match_case);
+        occurrences(&text, &search.needle()).len()
+    }
+
+    /// Selects the next match of the search upwards (`up`) or downwards: from the selection,
+    /// else from the first visible line (downwards) or the last one (upwards); past the end of
+    /// the text it goes on at the other end. Scrolls the match into view and puts the caret at
+    /// its start. False if there is none.
+    pub fn find_next(&mut self, view: &View, up: bool) -> bool {
+        let Some(search) = &self.search else { return false };
+        let (text, starts) = self.flat_text(search.match_case);
+        let needle = search.needle();
+        let found = occurrences(&text, &needle);
+        if found.is_empty() {
+            return false;
+        }
+        let at = |x: i32, y: i32| -> usize {
+            let y = y.clamp(0, self.rows as i32 - 1) as usize;
+            starts.get(y).map_or(text.len(), |&s| s + x.max(0) as usize)
+        };
+        let pos = |p: usize| -> (i32, i32) {
+            let y = starts.partition_point(|&s| s <= p).saturating_sub(1);
+            ((p - starts[y]) as i32, y as i32)
+        };
+        let origin = self.origin(view);
+        let i = match (self.selection, up) {
+            (Some(s), false) => {
+                let from = at(s.left, s.top) + 1;
+                found.iter().find(|&&i| i >= from).or(found.first())
+            }
+            (Some(s), true) => {
+                let before = at(s.left, s.top);
+                found.iter().rev().find(|&&i| i < before).or(found.last())
+            }
+            (None, false) => {
+                let from = at(0, origin as i32);
+                found.iter().find(|&&i| i >= from).or(found.first())
+            }
+            (None, true) => {
+                let last = (origin + view.client_rows()).min(self.rows);
+                let before = starts.get(last).copied().unwrap_or(text.len());
+                found.iter().rev().find(|&&i| i < before).or(found.last())
+            }
+        };
+        let Some(&i) = i else { return false };
+        let (x0, y0) = pos(i);
+        let (x1, y1) = pos(i + needle.len() - 1);
+        self.selection = Some(Selection { left: x0, top: y0, right: x1, bottom: y1 });
+        self.anchor = Some((x0, y0));
+        self.caret = Some((x0, y0));
+        let rows = view.client_rows() as i32;
+        let origin = origin as i32;
+        if y0 < origin || y1 >= origin + rows {
+            self.scroll_to(view, y0 - rows / 2);
+        }
+        true
     }
 
     /// The text of line `y` (0 is the oldest kept line).
@@ -1299,9 +1464,22 @@ fn paint_line(
     let (top, y) = (j * ch, j * ch + face.leading().0);
     let x = |k: usize| GUTTER + k as i32 * cw;
     let selected = |k: usize| buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32));
-    let fg = |k: usize| match selected(k) {
-        true => color::HIGHLIGHT_TEXT,
-        false => buf.palette[line[k].1 as usize & 15],
+    // the matches of a search: a background and black text, drawn as they are
+    let matches = buf.matches_in_line(y_line);
+    let matched = |k: usize| !selected(k) && matches.iter().any(|&(a, e)| (a..e).contains(&k));
+    for &(a, e) in &matches {
+        b.with_dark(false, |b| {
+            b.fill_rect(Rect::new(x(a), top, x(e) - x(a), ch), MATCH_BACKGROUND)
+        });
+    }
+    let fg = |k: usize| match (selected(k), matched(k)) {
+        (true, _) => color::HIGHLIGHT_TEXT,
+        (false, true) => MATCH_TEXT,
+        (false, false) => buf.palette[line[k].1 as usize & 15],
+    };
+    // text in `colour`, as it is in a match
+    let draw = |b: &mut Bitmap, k: usize, text: &str, colour: Rgb| {
+        b.with_dark(b.dark() && !matched(k), |b| face.draw(b, x(k), y, text, colour));
     };
     // web addresses are underlined in the colour of their characters
     let underline_links = |b: &mut Bitmap| {
@@ -1318,7 +1496,7 @@ fn paint_line(
             if selected(k) {
                 b.fill_rect(Rect::new(x(k), top, cw, ch), color::HIGHLIGHT);
             }
-            face.draw(b, x(k), y, c.encode_utf8(&mut [0u8; 4]), fg(k));
+            draw(b, k, c.encode_utf8(&mut [0u8; 4]), fg(k));
         }
         underline_links(b);
         return;
@@ -1339,11 +1517,11 @@ fn paint_line(
     let mut text = String::new();
     let mut k = 0;
     while k < line.len() {
-        let colour = fg(k);
-        let end = run_end(k, &|e| fg(e) == colour);
+        let (colour, m) = (fg(k), matched(k));
+        let end = run_end(k, &|e| fg(e) == colour && matched(e) == m);
         text.clear();
         text.extend(line[k..end].iter().map(|&(c, _)| c));
-        face.draw(b, x(k), y, &text, colour);
+        draw(b, k, &text, colour);
         k = end;
     }
     underline_links(b);

@@ -319,6 +319,10 @@ pub enum Command {
         channel: usize,
         charset: Charset,
     },
+    /// Asks for the figures of the link on `channel` ([`Event::LinkStats`]).
+    LinkStats {
+        channel: usize,
+    },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
     /// are added, removed or moved); a port not listed by its own number.
@@ -558,6 +562,35 @@ impl LinkStatus {
     }
 }
 
+/// The figures of the link of a connection for the link inspector ([`Command::LinkStats`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinkStats {
+    /// The layer 2 state as the status bar shows it; None before the link reports one.
+    pub status: Option<LinkStatus>,
+    /// Bytes of data received from the link and handed to it since the connect.
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    /// What Paxon's own AX.25 layer knows of the link (frame ports); None on a link port,
+    /// whose layer 2 is in the device.
+    pub l2: Option<L2Stats>,
+}
+
+/// The figures of Paxon's own AX.25 layer for a link (see [`ax25::LinkInfo`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct L2Stats {
+    /// Smoothed round trip time and T1, in ms.
+    pub srtt: u32,
+    pub t1: u32,
+    /// I frames sent (the repeated ones included), sent again, received in sequence.
+    pub i_sent: u32,
+    pub i_resent: u32,
+    pub i_received: u32,
+    /// REJ and SREJ frames received.
+    pub rejects: u32,
+    /// The other station is a DAMA master.
+    pub dama: bool,
+}
+
 /// Progress of a transfer (set by a [`Protocol`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TransferProgress {
@@ -620,6 +653,11 @@ pub enum Event {
     LinkStatus {
         channel: usize,
         status: LinkStatus,
+    },
+    /// Answer to [`Command::LinkStats`]; None: no connection on the channel.
+    LinkStats {
+        channel: usize,
+        stats: Option<LinkStats>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (0 if none).
     ConnectResult {

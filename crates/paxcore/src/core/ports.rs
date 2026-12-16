@@ -361,7 +361,11 @@ impl Core {
             layer.set_room(link, RX_LIMIT.saturating_sub(backlog.waiting(c.channel)));
             let up = matches!(c.status, ConnStatus::Connected | ConnStatus::Disconnecting);
             // a layer that counts the frames itself: the status bar at once
-            if let Some(unack) = layer.send(link, up, &mut c.device_queue) {
+            let queued: usize = c.device_queue.iter().map(Vec::len).sum();
+            let unack = layer.send(link, up, &mut c.device_queue);
+            let left: usize = c.device_queue.iter().map(Vec::len).sum();
+            c.tx_bytes += queued.saturating_sub(left) as u64;
+            if let Some(unack) = unack {
                 c.unack = unack;
                 if let Some(ls) = c.link {
                     let ls = LinkStatus { unack: unack + c.device_queue.len(), ..ls };

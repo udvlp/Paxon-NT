@@ -141,6 +141,22 @@ impl Core {
                     });
                 }
             }
+            Command::LinkStats { channel } => {
+                let stats = self.channel_conn(channel).map(|ci| {
+                    let c = &self.conns[ci];
+                    let l2 = c.handle.link().and_then(|link| {
+                        let pi = self.port_index(c.port)?;
+                        self.ports[pi].layer.get_ref().link_stats(link)
+                    });
+                    crate::api::LinkStats {
+                        status: c.link,
+                        rx_bytes: c.rx_bytes,
+                        tx_bytes: c.tx_bytes,
+                        l2,
+                    }
+                });
+                self.events.push(Event::LinkStats { channel, stats });
+            }
             Command::StartProtocol { channel, protocol } => {
                 if let Some(ci) = self.channel_conn(channel)
                     && self.conns[ci].status == ConnStatus::Connected

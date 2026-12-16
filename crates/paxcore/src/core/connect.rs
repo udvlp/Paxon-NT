@@ -363,6 +363,7 @@ impl Core {
             }
             LayerEvent::Data { link, data } => {
                 if let Some(ci) = self.conn_index(port, link) {
+                    self.conns[ci].rx_bytes += data.len() as u64;
                     self.with_conn(ci, |c, cx| c.receive(&data, cx));
                 }
             }

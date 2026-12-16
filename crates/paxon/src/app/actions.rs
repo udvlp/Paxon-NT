@@ -108,6 +108,10 @@ pub(super) struct Ui {
     /// No language in the settings: the language dialog opens once the main window runs.
     ask_language: bool,
     pub(super) updates: super::updates::Updates,
+    /// Edit › Find: what was looked for and the dialog.
+    pub(super) find: super::inspect::Find,
+    /// View › Link inspector while it is open.
+    pub(super) inspector: Option<super::inspect::Inspector>,
 }
 
 impl Ui {
@@ -172,6 +176,8 @@ impl Ui {
             fatal: None,
             ask_language: false,
             updates: super::updates::Updates::new(false),
+            find: super::inspect::Find { up: true, ..Default::default() },
+            inspector: None,
         }
     }
 }
@@ -429,6 +435,7 @@ impl App {
             default_echo: self.config.general.local_echo,
             logging: self.ui.channels.get(no).is_some_and(|c| c.log.is_some()),
             device_status: self.ui.device_status.is_some(),
+            link_inspector: self.ui.inspector.is_some(),
         }
     }
 
@@ -528,6 +535,9 @@ impl App {
                 }
             }
             A::DeviceStatus => self.toggle_device_status(forms, cx),
+            A::LinkInspector => self.toggle_link_inspector(forms, cx),
+            A::Find => self.open_find(forms, cx),
+            A::FindNext => self.find_next(forms, cx),
             A::ToolbarNoText | A::ToolbarTextRight | A::ToolbarTextBottom => {
                 use config::ToolbarText as T;
                 let t = match action {
@@ -640,6 +650,9 @@ impl App {
             if self.ui.pending.is_empty() && self.ui.updates.waiting() {
                 (self.wake)();
             }
+            return true;
+        }
+        if self.find_closed(cx, closed) || self.inspector_closed(cx, closed, root) {
             return true;
         }
         if self.ui.device_status == Some(closed) {
@@ -810,6 +823,7 @@ impl App {
                     c.progress = progress.clone();
                 }
             }
+            CoreEvent::LinkStats { channel, stats } => self.inspector_stats(cx, *channel, *stats),
             CoreEvent::CanCancel { channel, can } => {
                 let channel = *channel;
                 if let Some(c) = self.ui.channels.get_mut(channel) {
@@ -1290,6 +1304,7 @@ impl App {
                 }
                 Some(Flow::Continue)
             }
+            (paxon::forms::find::id::FORM, _) => Some(self.find_event(forms, cx, event)),
             (send::FORM, _) => self.send_dialog_event(forms, cx, event),
             (templates::FORM, _) => self.templates_event(cx, event),
             (parts::FORM, _) => self.parts_event(cx, event),

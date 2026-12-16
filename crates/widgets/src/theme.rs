@@ -1024,6 +1024,87 @@ fn edge_frame(bmp: &mut Bitmap, r: Rect, tl: Rgb, br: Rgb) {
     }
 }
 
+/// The top of a chart's scale: the least round number (1, 2 or 5 times a power of ten) not
+/// below `v`.
+pub fn chart_top(v: f64) -> f64 {
+    if !v.is_finite() || v <= 0.0 {
+        return 1.0;
+    }
+    let mut p = 1.0;
+    while p * 10.0 <= v {
+        p *= 10.0;
+    }
+    while p > v {
+        p /= 10.0;
+    }
+    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * p).find(|&t| t >= v).unwrap_or(10.0 * p)
+}
+
+/// A chart (`widget::Chart`): a sunken frame in the window colour, the caption top left, the
+/// top of the scale top right, a grid line at half the height, and the series as step lines
+/// or filled columns, the newest sample at the right edge.
+pub fn chart(bmp: &mut Bitmap, r: Rect, c: &crate::widget::Chart, face: &Face) {
+    bmp.fill_rect(r, color::WINDOW);
+    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
+    let inner = r.inflate(-1, -1);
+    let th = face.height() + 2;
+    let plot = Rect::new(inner.x + 1, inner.y + th, inner.w - 2, inner.h - th - 1);
+    if plot.w <= 0 || plot.h <= 1 {
+        return;
+    }
+    let span = c.span.max(1);
+    let shown =
+        |s: &crate::widget::Series| s.values[s.values.len().saturating_sub(span)..].to_vec();
+    let largest = c.series.iter().flat_map(shown).fold(0.0f64, f64::max);
+    let top = chart_top(largest.max(c.min_top));
+    let mid = plot.y + plot.h / 2;
+    bmp.hline(plot.x, plot.right(), mid, GRID);
+    bmp.hline(plot.x, plot.right(), plot.y, GRID);
+    let mut lx = inner.x + 3;
+    lx = face.draw(bmp, lx, inner.y + 1, &c.caption, color::WINDOW_TEXT) + 8;
+    // the legend: a square in the colour of each series and its name
+    let square = (face.height() / 2).max(4);
+    for s in c.series.iter().filter(|s| !s.name.is_empty()) {
+        let sy = inner.y + 1 + (face.height() - square) / 2;
+        bmp.fill_rect(Rect::new(lx, sy, square, square), s.color);
+        lx = face.draw(bmp, lx + square + 3, inner.y + 1, &s.name, color::BTN_SHADOW) + 8;
+    }
+    let scale = format!("{} {}", number(top), c.unit);
+    let w = face.text_width(&scale);
+    face.draw(bmp, inner.right() - 3 - w, inner.y + 1, &scale, color::BTN_SHADOW);
+    // sample i of n (the last at the right edge) covers x(i)..x(i + 1)
+    let x = |i: usize, n: usize| plot.x + (plot.w as usize * (span + i - n) / span) as i32;
+    let y = |v: f64| {
+        plot.bottom() - 1 - ((v / top).clamp(0.0, 1.0) * (plot.h - 1) as f64).round() as i32
+    };
+    for s in &c.series {
+        let values = shown(s);
+        let n = values.len();
+        let mut last: Option<i32> = None;
+        for (i, &v) in values.iter().enumerate() {
+            let (x0, x1, y1) = (x(i, n), x(i + 1, n), y(v));
+            if s.filled {
+                bmp.fill_rect(Rect::new(x0, y1, (x1 - x0).max(1), plot.bottom() - y1), s.color);
+            } else {
+                if let Some(y0) = last {
+                    bmp.vline(x0, y0.min(y1), y0.max(y1) + 1, s.color);
+                }
+                bmp.hline(x0, x1.max(x0 + 1), y1, s.color);
+            }
+            last = Some(y1);
+        }
+    }
+}
+
+/// The grid lines of a chart.
+const GRID: Rgb = Rgb::hex(0xE0E0E0);
+
+/// A number for a chart's scale: without decimals from 1 on ("2000"), else as few as needed
+/// ("0.5").
+fn number(v: f64) -> String {
+    if v >= 1.0 { format!("{v:.0}") } else { format!("{v}") }
+}
+
 /// Horizontal progress bar: frame, bar, percentage.
 #[allow(clippy::too_many_arguments)]
 pub fn gauge(
@@ -1049,5 +1130,60 @@ pub fn gauge(
     bmp.fill_rect(Rect::new(inner.x, inner.y, w, inner.h), fore);
     if show_text {
         text_centered(bmp, inner, &format!("{percent}%"), face, color::WINDOW_TEXT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widget::{Chart, Series};
+
+    #[test]
+    fn the_top_of_a_chart_is_a_round_number() {
+        let tops: Vec<f64> =
+            [0.0, 0.3, 1.0, 1.5, 7.0, 120.0, 4999.0, f64::NAN].into_iter().map(chart_top).collect();
+        assert_eq!(tops, [1.0, 0.5, 1.0, 2.0, 10.0, 200.0, 5000.0, 1.0]);
+        assert_eq!((number(5000.0), number(0.5)), ("5000".to_string(), "0.5".to_string()));
+    }
+
+    /// The newest sample at the right edge, a filled series from the bottom up to its value,
+    /// a line at its value.
+    #[test]
+    fn a_chart_draws_its_series_from_the_right() {
+        let Some(fonts) = crate::console::tests::fonts() else { return };
+        let face = fonts.face("Tahoma", -11, false);
+        let (fill, line) = (Rgb::hex(0x2E9E4F), Rgb::hex(0x2F6FD0));
+        let c = Chart {
+            caption: "Durchsatz".into(),
+            series: vec![
+                Series {
+                    name: "rx".into(),
+                    color: fill,
+                    values: vec![0.0, 50.0, 100.0],
+                    filled: true,
+                },
+                Series {
+                    name: "tx".into(),
+                    color: line,
+                    values: vec![20.0, 20.0, 20.0],
+                    filled: false,
+                },
+            ],
+            span: 100,
+            min_top: 10.0,
+            unit: "B/s".into(),
+        };
+        let r = Rect::new(0, 0, 202, 80);
+        let mut b = Bitmap::new(202, 80, color::BTN_FACE);
+        chart(&mut b, r, &c, &face);
+        // the plot: 200 px for 100 samples, 2 px each, the last at the right edge
+        let th = face.height() + 2;
+        let plot = Rect::new(2, 1 + th, 198, 80 - 2 - th - 1);
+        let bottom = plot.bottom() - 1;
+        assert_eq!(b.get(plot.right() - 1, bottom), Some(fill), "the newest sample");
+        assert_eq!(b.get(plot.right() - 1, plot.y + 1), Some(fill), "100 of 100: full height");
+        assert_eq!(b.get(plot.right() - 7, bottom - 1), Some(color::WINDOW), "before the first");
+        let y20 = bottom - ((plot.h - 1) as f64 * 0.2).round() as i32;
+        assert_eq!(b.get(plot.right() - 5, y20), Some(line), "tx 20 of 100");
     }
 }

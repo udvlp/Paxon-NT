@@ -315,6 +315,20 @@ fn transfer(loss_ab: u32, loss_ba: u32, size: usize, max_frame: u32, busy: bool)
         s.step();
         if !disc_sent && s.a.received == s.b.to_send && s.b.received == s.a.to_send {
             disc_sent = true;
+            // the counters: every frame once as new, each received once in sequence
+            let (ia, ib) = (s.a.info().unwrap(), s.b.info().unwrap());
+            let frames = |bytes: usize| bytes.div_ceil(200) as u32;
+            if s.a.resets + s.b.resets == 0 {
+                assert_eq!(ia.i_sent - ia.i_resent, frames(size), "new frames of A");
+                assert_eq!(ib.i_sent - ib.i_resent, frames(size / 2), "new frames of B");
+                assert_eq!(ib.i_received, frames(size), "frames B took");
+                assert_eq!(ia.i_received, frames(size / 2), "frames A took");
+            }
+            if loss_ab + loss_ba == 0 {
+                assert_eq!((ia.i_resent, ia.rejects, ib.i_resent, ib.rejects), (0, 0, 0, 0));
+            } else {
+                assert!(ia.i_resent > 0 && ib.i_resent > 0, "frames lost are sent again");
+            }
             s.a.engine.disconnect(s.a.handle, false);
         }
         if s.a.disconnected && s.b.disconnected {

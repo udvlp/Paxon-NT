@@ -101,6 +101,8 @@ impl App {
                         *l = Some(status);
                     }
                 }
+                // the link inspector's (`ui_core_event`)
+                CoreEvent::LinkStats { .. } => {}
                 CoreEvent::PortStatus { port, status, text, info } => {
                     // a removed or disabled device's last word
                     let index = self.device_ports.iter().position(|&p| p == port);
