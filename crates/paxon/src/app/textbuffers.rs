@@ -340,10 +340,18 @@ pub fn load_text_buffers(
 
 /// The input lines of the main window `form`, laid out, scrolled to their caret: at the end of
 /// the text kept from before the restart, so that its last line is in view with the caret.
+/// The hidden ones (the channels not active) are not laid out; they are scrolled for the area
+/// of the one shown, which they take when their channel becomes the active one.
 pub fn input_lines_to_caret(form: &mut Control, fonts: &Fonts, channels: usize) {
+    let shown = (0..=channels)
+        .filter_map(|no| form.find(&input_name(no)))
+        .find(|c| c.visible)
+        .map(|c| Rect::new(0, 0, c.rect.w, c.rect.h));
     for no in 0..=channels {
         let Some(c) = form.find_mut(&input_name(no)) else { continue };
-        let (face, r) = (c.face(fonts), Rect::new(0, 0, c.rect.w, c.rect.h));
+        let own = Rect::new(0, 0, c.rect.w, c.rect.h);
+        let r = if c.visible { own } else { shown.unwrap_or(own) };
+        let face = c.face(fonts);
         if let Some(il) = c.input.as_mut() {
             il.scroll_to_caret(&face, r);
         }
@@ -700,6 +708,44 @@ mod tests {
         // the caret at the end, below the lines shown until scrolled to
         assert!(!caret_in_view(false));
         assert!(caret_in_view(true));
+    }
+
+    /// The input line of a channel not active at the start shows the end of its kept text when
+    /// the channel is switched to, the view full of it (not scrolled for its hidden size, with
+    /// only the empty last line in view).
+    #[test]
+    fn a_kept_input_of_another_channel_shows_its_end_too() {
+        let fonts = crate::resources::fonts();
+        let forms = crate::Forms::default();
+        let config = config::Config::default();
+        let data = tempfile::tempdir().unwrap();
+        let lines: Vec<String> = (1..=60).map(|i| format!("Zeile {i}")).collect();
+        let text = lines.join("\n");
+        std::fs::create_dir_all(folder(data.path())).unwrap();
+        let file = encode_input(&text, &vec![false; text.chars().count()]);
+        let mut form = forms.load(main_win::FORM, &fonts).unwrap();
+        super::super::build_main_window(&mut form, &fonts, &config);
+        // an input panel of several lines
+        form.rect.h += 200;
+        form.find_mut(main_win::INPUT).unwrap().rect.h = 120;
+        form.layout(&fonts);
+        // the channel not active at the start
+        let other = (1..=2).find(|&no| !form.find(&input_name(no)).unwrap().visible).unwrap();
+        let active = 3 - other;
+        std::fs::write(input_file(&folder(data.path()), other), file).unwrap();
+        load_text_buffers(&mut form, Some(data.path()), None, 2);
+        input_lines_to_caret(&mut form, &fonts, 2);
+        // switched to it
+        form.find_mut(&input_name(active)).unwrap().visible = false;
+        form.find_mut(&input_name(other)).unwrap().visible = true;
+        form.layout(&fonts);
+        let c = form.find(&input_name(other)).unwrap();
+        let face = c.face(&fonts);
+        let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+        let caret = c.input.as_ref().unwrap().caret_rect(&face, r);
+        assert!(r.h >= 4 * face.height(), "{r:?}");
+        // the caret in the last line of the view, the lines above it shown
+        assert!(caret.y + caret.h <= r.h && caret.y + 2 * caret.h > r.h, "{caret:?} in {r:?}");
     }
 
     #[test]
