@@ -597,6 +597,26 @@ mod tests {
         assert!(!Config::from_toml(old).unwrap().devices[0].disabled);
     }
 
+    /// The name of an AXUDP device is written only when it has one.
+    #[test]
+    fn an_axudp_name_is_written_when_set() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let axudp = |name: &str| {
+            Device::new(DeviceKind::Axudp(AxudpSettings {
+                host: "db0xyz.de".into(),
+                name: name.into(),
+                ..Default::default()
+            }))
+        };
+        let c = Config { devices: vec![axudp("DB0XYZ"), axudp("")], ..Config::default() };
+        c.save(&path).unwrap();
+        let settings = fs::read_to_string(&path).unwrap();
+        assert_eq!(settings.matches("name = \"DB0XYZ\"").count(), 1, "{settings}");
+        assert!(!settings.contains("name = \"\""), "{settings}");
+        assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
     /// The format of the state file counts as that of the settings file: a newer one is read as
     /// far as this program knows it, and the settings are not written over.
     #[test]

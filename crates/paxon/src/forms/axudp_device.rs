@@ -17,10 +17,12 @@ pub mod id {
     pub const REMOTE_PORT_LABEL: &str = "remote_port_label";
     pub const LOCAL_PORT_LABEL: &str = "local_port_label";
     pub const KEEPALIVE_LABEL: &str = "keepalive_label";
+    pub const NAME_LABEL: &str = "name_label";
     pub const HOST: &str = "host";
     pub const REMOTE_PORT: &str = "remote_port";
     pub const LOCAL_PORT: &str = "local_port";
     pub const KEEPALIVE: &str = "keepalive";
+    pub const NAME: &str = "name";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
@@ -84,10 +86,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::KEEPALIVE)
                     .at(12, 138, 355, 13),
+                label(id::NAME_LABEL, tr(t::NAME_LABEL))
+                    .transparent()
+                    .focus(id::NAME)
+                    .at(12, 184, 355, 13),
                 edit(id::HOST).at(12, 62, 355, 21).tab(0),
                 edit(id::REMOTE_PORT).numbers().at(12, 108, 80, 21).tab(1),
                 edit(id::LOCAL_PORT).numbers().at(198, 108, 80, 21).tab(2),
                 edit(id::KEEPALIVE).numbers().at(12, 154, 80, 21).tab(3),
+                edit(id::NAME).at(12, 200, 355, 21).tab(4),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

@@ -399,6 +399,14 @@ impl DevicePage {
         if e.device.disabled && !e.started {
             return i18n::device::STATUS_DISABLED.text().to_string();
         }
+        // a ready AXUDP device with its name as set now (a new name needs no restart)
+        if let DeviceKind::Axudp(a) = &e.device.kind
+            && self.status(e) == Some(DeviceStatus::Ready)
+        {
+            let ready = DeviceStatus::Ready.text();
+            let name = a.name.trim();
+            return if name.is_empty() { ready.to_string() } else { format!("{ready} - {name}") };
+        }
         match self.view(e) {
             Some(v) if !v.text.is_empty() => v.text.clone(),
             Some(PortView { status: Some(s), .. }) => s.text().to_string(),
@@ -834,6 +842,7 @@ impl DeviceDialog for AxudpSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         set_caption(form, axudp::STATUS, &shown.status);
         set_text(form, axudp::HOST, &self.host);
+        set_text(form, axudp::NAME, &self.name);
         set_text(form, axudp::REMOTE_PORT, &self.remote_port.to_string());
         set_text(form, axudp::LOCAL_PORT, &self.local_port.to_string());
         set_text(form, axudp::KEEPALIVE, &self.keepalive.to_string());
@@ -842,6 +851,7 @@ impl DeviceDialog for AxudpSettings {
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass) {
         self.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
+        self.name = text(dialog, axudp::NAME).unwrap_or_default().trim().to_string();
         // every number as `read_number`: the old value for none, else limited
         let port = |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535) as u32;
         self.remote_port = port(axudp::REMOTE_PORT, self.remote_port);

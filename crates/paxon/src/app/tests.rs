@@ -491,6 +491,40 @@ fn axudp_properties() {
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.9");
 }
 
+/// The name of an AXUDP device stands after its status, its address as its parameters; a new
+/// name shows at once and does not restart the device.
+#[test]
+fn axudp_name_after_the_status() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config {
+        devices: vec![axudp("db0xyz.de", 10093), axudp("44.1.2.3", 10094)],
+        ..Config::default()
+    };
+    let mut ctx = running(&config, DeviceStatus::Ready);
+    // the core's text of an earlier version: the address
+    for v in ctx.views.values_mut() {
+        v.text = "Bereit - db0xyz.de:10093".into();
+    }
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    assert_eq!(device_cells(&dialog, 1), ["db0xyz.de:10093", "44.1.2.3:10093"]);
+    assert_eq!(device_cells(&dialog, 2), ["Bereit", "Bereit"]);
+
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(paxon::controls::text(&props, axudp::NAME).as_deref(), Some(""));
+    paxon::controls::set_text(&mut props, axudp::NAME, " DB0XYZ Digi ");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(axudp_of(&config, 0).name, "DB0XYZ Digi");
+    assert_eq!(device_cells(&dialog, 2), ["Bereit - DB0XYZ Digi", "Bereit"]);
+    let rows = paxon::device_page::status_rows(&config.devices, ctx);
+    assert_eq!(rows[0].cells[2], "Bereit - DB0XYZ Digi");
+    // the dialog shows it again
+    let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(paxon::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
+    close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+}
+
 /// The numbers of the device dialogs follow one rule (`controls::read_number`): a field that
 /// holds no number keeps the old value, a number out of range is limited; the fields take
 /// digits only.

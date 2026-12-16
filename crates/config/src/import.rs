@@ -410,6 +410,7 @@ fn axudp(k: &RegKey) -> AxudpSettings {
             .int("Keepalive")
             .map_or(d.keepalive, |v| v.clamp(0, AXUDP_MAX_KEEPALIVE as i32) as u32),
         parameters: k.string("Parameters").map_or(d.parameters, parameter_lines),
+        name: d.name,
     }
 }
 

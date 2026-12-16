@@ -911,6 +911,9 @@ pub const AXUDP_MAX_KEEPALIVE: u32 = 3600;
 pub struct AxudpSettings {
     /// Host name or address of the other station
     pub host: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// UDP port of the other station, 1..65535, default 10093
     pub remote_port: u32,
     /// Own UDP port, 1..65535, default 10093
@@ -926,6 +929,7 @@ impl Default for AxudpSettings {
     fn default() -> Self {
         AxudpSettings {
             host: String::new(),
+            name: String::new(),
             remote_port: AXUDP_DEFAULT_PORT,
             local_port: AXUDP_DEFAULT_PORT,
             keepalive: AXUDP_DEFAULT_KEEPALIVE,

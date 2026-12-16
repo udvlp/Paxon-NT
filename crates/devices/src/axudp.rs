@@ -45,6 +45,8 @@ const READ_TIMEOUT: Duration = Duration::from_millis(200);
 pub struct AxudpParams {
     /// Name or IPv4 address of the remote station.
     pub host: String,
+    /// The name shown after the status ([`AxudpParams::ready_text`]); empty for none.
+    pub name: String,
     pub remote_port: u16,
     pub local_port: u16,
     /// s without a sent datagram until an empty one goes out; 0: never.
@@ -57,6 +59,7 @@ impl Default for AxudpParams {
     fn default() -> Self {
         AxudpParams {
             host: String::new(),
+            name: String::new(),
             remote_port: DEFAULT_PORT,
             local_port: DEFAULT_PORT,
             keepalive: DEFAULT_KEEPALIVE,
@@ -76,9 +79,9 @@ impl AxudpParams {
         format!("AXUDP{}", self.local_port)
     }
 
-    /// Status text when ready.
+    /// Status text when ready: the device's name (the address shows as its parameters).
     pub fn ready_text(&self) -> String {
-        format!("{}:{}", self.host, self.remote_port)
+        self.name.trim().to_string()
     }
 
     /// The device has to be opened again for `new` (otherwise only the layer 2 parameters change).
@@ -739,7 +742,10 @@ mod tests {
         let p = AxudpParams { host: "db0xyz.example".into(), ..Default::default() };
         assert_eq!(p.radio_name(), "AXUDP db0xyz.example:10093");
         assert_eq!(p.radio_id(), "AXUDP10093");
-        assert_eq!(p.ready_text(), "db0xyz.example:10093");
+        assert_eq!(p.ready_text(), "");
+        let named = AxudpParams { name: " DB0XYZ ".into(), ..p.clone() };
+        assert_eq!(named.ready_text(), "DB0XYZ");
+        assert!(!p.needs_restart(&named), "a new name does not restart the device");
         let mut q = p.clone();
         q.keepalive = 0;
         q.ax25 = "O 3".into();

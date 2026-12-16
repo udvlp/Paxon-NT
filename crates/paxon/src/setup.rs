@@ -460,6 +460,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
     match kind {
         DeviceKind::Axudp(a) => Some(DeviceSpec::Axudp(AxudpParams {
             host: a.host.clone(),
+            name: a.name.clone(),
             remote_port: a.remote_port.clamp(1, 65535) as u16,
             local_port: a.local_port.clamp(1, 65535) as u16,
             keepalive: a.keepalive,
