@@ -2801,10 +2801,13 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     // answers for another channel do not count
     r.core(CoreEvent::LinkStats { channel: 2, stats: Some(stats) });
     assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
-    // another channel: anew, without a link there
+    // another channel: anew, without a link there, its figures asked for at once (not a
+    // second after the last ones)
     r.app.active = 2;
     let main = r.main;
+    let switched = std::time::Instant::now();
     r.event(main, AppEvent::Wake);
+    assert!(r.app.ui.inspector.as_ref().unwrap().asked.is_some_and(|t| t >= switched));
     assert_eq!(caption(r.root(w), li::PATH), "Keine Verbindung im aktiven Kanal");
     assert!(series(&mut r, li::FRAMES)[0].is_empty());
     r.menu(main_win::LINK_INSPECTOR_ITEM);

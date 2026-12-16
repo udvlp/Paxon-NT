@@ -39,7 +39,7 @@ pub(super) struct Inspector {
     /// The channel shown (the active one when the samples began).
     channel: usize,
     /// When the figures were asked for last.
-    asked: Option<Instant>,
+    pub(super) asked: Option<Instant>,
     /// The previous answer and when it came: the rates are the difference to it.
     last: Option<(Instant, LinkStats)>,
     samples: VecDeque<Sample>,
@@ -295,6 +295,8 @@ impl App {
             i.channel = active;
             i.last = None;
             i.samples.clear();
+            // the new channel's figures at once, not at the next second
+            i.asked = None;
             self.inspector_show(cx, None);
         }
         let Some(i) = self.ui.inspector.as_mut() else { return };
