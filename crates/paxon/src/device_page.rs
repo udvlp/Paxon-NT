@@ -312,6 +312,12 @@ fn direwolf_text(d: &DirewolfSettings) -> String {
     if address.is_empty() { "-".into() } else { address }
 }
 
+/// The parameters of AXUDP: the other station's address "host:port".
+fn axudp_text(a: &AxudpSettings) -> String {
+    let address = devices::tnc::tcp_address(&a.host, a.remote_port.clamp(1, 65535) as u16);
+    if address.is_empty() { "-".into() } else { address }
+}
+
 fn hostmode_text(h: &HostmodeSerialSettings) -> String {
     format!("{}, {}", h.port, h.baudrate)
 }
@@ -410,7 +416,8 @@ impl DevicePage {
             DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Kernel(k) => k.interface.clone(),
-            DeviceKind::Axudp(_) | DeviceKind::Flexnet => String::new(),
+            DeviceKind::Axudp(a) => axudp_text(a),
+            DeviceKind::Flexnet => String::new(),
         }
     }
 
@@ -1368,6 +1375,14 @@ mod pr430_tests {
         assert!(form.find(tnc::KISS_PORT).expect("KISS port").visible);
         assert!(!checked(&form, tnc::SEND_PARAMS).expect("send parameters"));
         assert_eq!(direwolf_text(&d), "localhost:8001");
+        // AXUDP: the other station's address, an IPv6 address in brackets
+        let axudp = |host: &str| {
+            axudp_text(&AxudpSettings { host: host.into(), remote_port: 93, ..Default::default() })
+        };
+        assert_eq!(axudp("db0xyz.de"), "db0xyz.de:93");
+        assert_eq!(axudp("44.1.2.3"), "44.1.2.3:93");
+        assert_eq!(axudp("2001:db8::1"), "[2001:db8::1]:93");
+        assert_eq!(axudp(" "), "-");
 
         set_text(&mut form, tnc::PORT, " pi.local ");
         set_text(&mut form, tnc::BAUD_RATE, "70000");
