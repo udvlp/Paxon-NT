@@ -149,7 +149,7 @@ impl App {
             p[8] = self.config.monitor.ui_my_call.clone();
         } else if let Some(info) = self.infos.get(self.active) {
             p[0] = info.status.text().into();
-            if info.status >= ConnStatus::Disconnecting {
+            if info.status != ConnStatus::Disconnected {
                 p[8] = info.my_call.clone();
                 if let Some(Some(l)) = self.links.get(self.active) {
                     p[3..8].clone_from_slice(&link_fields(l));

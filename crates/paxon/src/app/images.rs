@@ -103,7 +103,7 @@ impl State {
     /// The symbol of a channel button.
     pub fn channel_image(&self, channel: usize, status: ConnStatus, active: bool) -> i64 {
         let received = self.received.get(channel).copied().unwrap_or(false);
-        if status < ConnStatus::Connected && !received {
+        if status != ConnStatus::Connected && !received {
             IMAGE_FREE
         } else if !received || active {
             IMAGE_CONNECTED

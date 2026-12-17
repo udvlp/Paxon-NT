@@ -386,7 +386,7 @@ pub enum Command {
 }
 
 /// State of a connection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConnStatus {
     #[default]
     Disconnected,
