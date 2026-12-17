@@ -103,9 +103,10 @@ install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/Sela
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
 # offers "Open Anyway" rather than calling a downloaded app damaged
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$app"
+    codesign --force --options runtime --timestamp --entitlements "$here/Paxon.entitlements" \
+        --sign "$MACOS_SIGN_IDENTITY" "$app"
 else
-    codesign --force --sign - "$app"
+    codesign --force --entitlements "$here/Paxon.entitlements" --sign - "$app"
     echo "MACOS_SIGN_IDENTITY not set: Paxon.app is signed ad hoc only"
 fi
 codesign --verify --strict --verbose=2 "$app"

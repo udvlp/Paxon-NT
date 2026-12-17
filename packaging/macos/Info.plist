@@ -30,6 +30,8 @@
     <true/>
     <key>NSHumanReadableCopyright</key>
     <string>© 1996-2026 Ulf Haueisen. MIT License.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>The soundmodem receives packet radio from the sound card input.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Paxon connects to AXUDP peers and TNCs in the local network.</string>
 </dict>

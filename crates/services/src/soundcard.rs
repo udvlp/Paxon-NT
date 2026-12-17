@@ -155,9 +155,15 @@ mod imp {
             // the default device as such, found in the list: a build for Windows 7 cannot
             // open the device that follows the system's choice
             let default = default.ok_or(SoundError::NotFound(String::new()))?;
+            let Ok(list) = devices else { return Ok(default) };
+            let list: Vec<Device> = list.collect();
+            // macOS names a device that is none (kAudioObjectUnknown) when there is nothing to
+            // record from (a Mac mini, a MacBook with its lid closed)
+            if list.is_empty() {
+                return Err(SoundError::NotFound(String::new()));
+            }
             let id = default.id().ok();
-            let listed =
-                devices.ok().and_then(|mut l| l.find(|d| id.is_some() && d.id().ok() == id));
+            let listed = list.into_iter().find(|d| id.is_some() && d.id().ok() == id);
             return Ok(listed.unwrap_or(default));
         }
         devices
