@@ -93,7 +93,6 @@ pub(super) struct Ui {
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
     /// Asks gpg for its version and the secret keys (another thread of a send wizard runs it).
     pub(super) ask_gpg: fn() -> super::sendfile_dlg::PgpKeys,
-    pub(super) stations: Option<super::stations::StationsDialog>,
     /// A message of the start for the user (from the station database), shown once the main
     /// window runs.
     report: Option<String>,
@@ -166,7 +165,6 @@ impl Ui {
             ask_gpg: super::sendfile_dlg::PgpKeys::ask,
             #[cfg(test)]
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
-            stations: None,
             report: None,
             warned: BTreeSet::new(),
             fatal: None,
@@ -647,10 +645,7 @@ impl App {
             }
             return true;
         }
-        if self.parts_closed(cx, closed, result, root) {
-            return true;
-        }
-        self.stations_closed(forms, cx, closed, result, root)
+        self.parts_closed(cx, closed, result, root)
     }
 
     /// Keys of the main window: Ctrl+H, the text blocks, scrolling, the focus between console
@@ -1183,7 +1178,7 @@ impl App {
                 cx.set_focus(id, paxon::device_page::LIST);
                 None
             }
-            _ => self.stations_event(forms, cx, form, event),
+            _ => None,
         }
     }
 }

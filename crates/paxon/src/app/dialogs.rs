@@ -68,6 +68,11 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// Registers `dialog` for `form`, a form the program has shown already.
+    pub(super) fn add(&mut self, form: FormId, dialog: impl Dialog + 'static) {
+        self.open.insert(form, Box::new(dialog));
+    }
+
     /// The open dialog of type `T` (the first, if there are several) and its form; for state
     /// the core's events change. Not the dialog whose call is running.
     pub(super) fn find_mut<T: Dialog>(&mut self) -> Option<(FormId, &mut T)> {
@@ -123,6 +128,20 @@ impl App {
                 resume_unwind(panic)
             }
         }
+    }
+
+    /// Calls `f` with the open dialog of type `T` taken out of the register (the first, if
+    /// there are several); None if none is open. It goes back afterwards, after a panic too.
+    pub(super) fn with_dialog_of<T: Dialog, R>(
+        &mut self,
+        f: impl FnOnce(&mut App, &mut T) -> R,
+    ) -> Option<R> {
+        let form = self.dialogs.find_mut::<T>()?.0;
+        let d: Box<dyn Any> = self.dialogs.open.remove(&form)?;
+        let mut d = d.downcast::<T>().ok()?;
+        let r = catch_unwind(AssertUnwindSafe(|| f(self, &mut d)));
+        self.dialogs.open.insert(form, d);
+        Some(r.unwrap_or_else(|panic| resume_unwind(panic)))
     }
 
     /// An event of a control of a dialog; None if the form is no dialog of the register.

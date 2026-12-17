@@ -15,6 +15,7 @@ use i18n::{stations as D, tr};
 
 use super::App;
 use super::actions::Pending;
+use super::dialogs::Dialog;
 use super::station_pages::{self, StationPages};
 use super::ui::{self, Button};
 use crate::Forms;
@@ -38,21 +39,26 @@ const INCOMING: [(IncomingConnect, i18n::Id); 3] = [
     (IncomingConnect::Busy, i18n::my_calls::INCOMING_CONNECT_BUSY),
 ];
 
-/// The station database dialog while it is open.
+/// The station database dialog.
 pub(super) struct StationsDialog {
     form: FormId,
     /// The calls of the list, in its order.
     calls: Vec<String>,
     /// The station shown and its fields as they were loaded.
     current: Option<(String, GeneralFields)>,
-    /// The dialog for a new station or a password while open (the password edited).
-    new_station: Option<FormId>,
-    password: Option<(FormId, Option<PasswordKey>)>,
     /// The texts, remote commands and sounds of the station shown.
     pages: StationPages,
     /// What checking "Firewall" shows in the combo box: the station's own setting as stored,
     /// or as chosen before the box was unchecked; None: the global one.
     own_incoming: Option<IncomingConnect>,
+}
+
+/// The dialog for a new station.
+struct NewStationDialog;
+
+/// The dialog for a new password or for the password of `key`.
+struct PasswordDialog {
+    key: Option<PasswordKey>,
 }
 
 /// `c` and all controls in it enabled or not.
@@ -84,13 +90,237 @@ fn combo_index(root: &Control, name: &str) -> Option<usize> {
     root.find(name).and_then(Control::selected)
 }
 
+impl Dialog for StationsDialog {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let s = self;
+        match event {
+            Event::Change(n) if n == stations_win::CALLSIGNS => {
+                app.store_station(s, cx.root());
+                let call = cx
+                    .root()
+                    .find(stations_win::CALLSIGNS)
+                    .and_then(|lv| lists::selected_row(&lv.list))
+                    .and_then(|i| s.calls.get(i).cloned());
+                app.show_station(cx, s, call);
+            }
+            Event::Change(n) if n == stations_win::PASSWORDS => {
+                let sel = cx
+                    .root()
+                    .find(stations_win::PASSWORDS)
+                    .and_then(|lv| lists::selected_row(&lv.list))
+                    .is_some();
+                ui::set_enabled(cx.root(), stations_win::REMOVE_PASSWORD, sel);
+                ui::set_enabled(cx.root(), stations_win::EDIT_PASSWORD, sel);
+            }
+            // a double click edits the password selected, else adds one
+            Event::DoubleClick(n) if n == stations_win::PASSWORDS => {
+                if !app.edit_password(forms, cx, s) {
+                    app.open_password(forms, cx, s, None);
+                }
+            }
+            Event::Change(n) => {
+                let entry = s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                s.pages.change(cx.root(), n, entry.as_ref(), &app.config);
+            }
+            Event::Click(n) if s.pages.click(cx.root(), n, &app.config) => {}
+            Event::Click(n) => match n.as_str() {
+                stations_win::CLOSE => {
+                    app.store_station(s, cx.root());
+                    return Flow::Close(DialogResult::Cancel);
+                }
+                sounds::WAVE_PLAY => {
+                    let t = ui::text(cx.root(), sounds::WAVE_FILE);
+                    if !t.is_empty() {
+                        app.settings_reply(cx, Reply::PlayWav(t));
+                    }
+                }
+                sounds::WAVE_BROWSE => {
+                    if let Some(f) = app.pick_wav() {
+                        ui::set_text(cx.root(), sounds::WAVE_FILE, &f);
+                    }
+                }
+                sounds::SCHEME_LOAD => {
+                    if let Some(scheme) = app.pick_scheme_to_load() {
+                        let entry =
+                            s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                        s.pages.scheme_loaded(cx.root(), &scheme, entry.as_ref(), &app.config);
+                    }
+                }
+                sounds::SCHEME_SAVE => {
+                    if let Some(path) = app.pick_scheme_to_save() {
+                        let entry =
+                            s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                        let sounds = s.pages.scheme_sounds(cx.root(), entry.as_ref(), &app.config);
+                        app.write_scheme(&path, &sounds);
+                    }
+                }
+                // checked: the station's own setting (the global one if it has none);
+                // unchecked: the choice is kept for checking again, the global one shown
+                stations_win::FIREWALL => {
+                    let root = cx.root();
+                    let on = ui::checked(root, stations_win::FIREWALL);
+                    let global = global_incoming(app.config.general.incoming_connects);
+                    let shown = combo_index(root, stations_win::INCOMING)
+                        .and_then(|i| INCOMING.get(i))
+                        .map(|(c, _)| *c);
+                    let show = if on {
+                        s.own_incoming.unwrap_or(global)
+                    } else {
+                        if s.current.is_some() {
+                            s.own_incoming = shown;
+                        }
+                        global
+                    };
+                    if let Some(c) = root.find_mut(stations_win::INCOMING) {
+                        c.set_selected(INCOMING.iter().position(|(i, _)| *i == show));
+                    }
+                    ui::set_enabled(root, stations_win::INCOMING, on);
+                    ui::set_enabled(root, stations_win::INCOMING_LABEL, on);
+                }
+                stations_win::ADD_CALLSIGN => app.open_new_station(forms, cx, ""),
+                stations_win::REMOVE_CALLSIGN => app.ask_remove_station(forms, cx, s),
+                stations_win::ADD_PASSWORD => app.open_password(forms, cx, s, None),
+                stations_win::EDIT_PASSWORD => {
+                    app.edit_password(forms, cx, s);
+                }
+                stations_win::REMOVE_PASSWORD => {
+                    let i = cx
+                        .root()
+                        .find(stations_win::PASSWORDS)
+                        .and_then(|lv| lists::selected_row(&lv.list));
+                    if let (Some(k), Some((call, _))) =
+                        (i.and_then(|i| app.password_keys(s).get(i).cloned()), s.current.clone())
+                    {
+                        app.shared.db().update(&call, |e| e.delete_password(&k));
+                        app.store_station(s, cx.root());
+                        app.show_station(cx, s, Some(call));
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    /// Del removes the station, Ins adds one (while the list has the focus).
+    fn key(
+        &mut self,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        key: Key,
+        mods: Mods,
+    ) -> Option<Flow> {
+        if mods != Mods::default() || cx.focused().as_deref() != Some(stations_win::CALLSIGNS) {
+            return None;
+        }
+        match key {
+            Key::Delete => app.ask_remove_station(forms, cx, self),
+            Key::Insert => app.open_new_station(forms, cx, ""),
+            // renaming a station is not possible: a beep (with a station selected)
+            Key::F(2) => {
+                let selected = cx
+                    .root()
+                    .find(stations_win::CALLSIGNS)
+                    .is_some_and(|lv| lists::selected_row(&lv.list).is_some());
+                if selected {
+                    app.ui.host.beep();
+                }
+            }
+            _ => return None,
+        }
+        Some(Flow::UsedUp)
+    }
+
+    /// The station shown is stored also when closed with [X] or Alt+F4.
+    fn closed(
+        mut self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        _: &mut Context,
+        _: DialogResult,
+        root: &mut Control,
+    ) {
+        app.store_station(&mut self, root);
+    }
+}
+
+impl Dialog for NewStationDialog {
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        if result == DialogResult::Ok {
+            app.add_station(forms, cx, &ui::text(root, station_edit::CALL));
+        }
+    }
+}
+
+impl Dialog for PasswordDialog {
+    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        if matches!(event, Event::Change(_)) {
+            let root = cx.root();
+            let ok = stationdb::password_dialog_ok(
+                &ui::text(root, station_pw::MY_CALL),
+                &ui::text(root, station_pw::PASSWORD),
+            );
+            ui::set_enabled(root, station_pw::OK, ok);
+        }
+        Flow::Continue
+    }
+
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        if result != DialogResult::Ok {
+            return;
+        }
+        let old = self.key;
+        app.with_dialog_of::<StationsDialog, _>(|app, s| {
+            let Some((call, _)) = s.current.clone() else { return };
+            // as typed (the combo box has upper case only), blanks included
+            let my_call = ui::text(root, station_pw::MY_CALL).to_uppercase();
+            let kind = combo_index(root, station_pw::KIND)
+                .and_then(|i| PasswordKind::ALL.get(i).copied())
+                .unwrap_or(PasswordKind::User);
+            let method = combo_index(root, station_pw::METHOD)
+                .and_then(|i| PasswordMethod::ALL.get(i).copied())
+                .unwrap_or(PasswordMethod::Baycom);
+            let value = ui::text(root, station_pw::PASSWORD);
+            if stationdb::password_dialog_ok(&my_call, &value) {
+                app.shared.db().update(&call, |e| {
+                    e.replace_password(
+                        old.as_ref(),
+                        PasswordKey::new(&my_call, kind, method),
+                        &value,
+                    )
+                });
+            }
+            if let Some(r) = cx.get(s.form) {
+                app.store_station(s, r);
+            }
+            app.show_station(cx, s, Some(call));
+        });
+    }
+}
+
 impl App {
     /// The dialog, modeless and owned by the main window (also when the links of the settings
     /// pages open it).
     pub(super) fn open_stations(&mut self, forms: &Forms, cx: &mut Context) {
         // open already: it comes to the front
-        if let Some(s) = &self.ui.stations {
-            cx.bring_to_front(s.form);
+        if let Some((form, _)) = self.dialogs.find_mut::<StationsDialog>() {
+            cx.bring_to_front(form);
             return;
         }
         let fonts = cx.fonts();
@@ -110,23 +340,15 @@ impl App {
             Some(main) => cx.show_owned(main, f),
             None => cx.show(f),
         };
-        self.ui.stations = Some(StationsDialog {
-            form,
-            calls,
-            current: None,
-            new_station: None,
-            password: None,
-            pages,
-            own_incoming: None,
-        });
-        let first = self.ui.stations.as_ref().and_then(|s| s.calls.first().cloned());
-        self.show_station(cx, first);
+        let first = calls.first().cloned();
+        let mut s = StationsDialog { form, calls, current: None, pages, own_incoming: None };
+        self.show_station(cx, &mut s, first);
+        self.dialogs.add(form, s);
     }
 
     /// The fields of the station shown go back to the database: the general page and the
     /// other pages. The database changes only if a value did.
-    fn store_station(&mut self, root: &mut Control) {
-        let Some(s) = self.ui.stations.as_mut() else { return };
+    fn store_station(&mut self, s: &mut StationsDialog, root: &mut Control) {
         let Some((call, loaded)) = s.current.take() else { return };
         let fields = GeneralFields {
             name: ui::text(root, stations_win::NAME),
@@ -149,20 +371,19 @@ impl App {
     }
 
     /// The header of the station shown again, in the language of the program now.
-    pub(super) fn station_header_again(&self, cx: &mut Context) {
-        let Some(s) = self.ui.stations.as_ref() else { return };
+    pub(super) fn station_header_again(&mut self, cx: &mut Context) {
+        let Some((form, s)) = self.dialogs.find_mut::<StationsDialog>() else { return };
         let header = station_header(s.current.as_ref().map(|(c, _)| c.as_str()));
-        if let Some(root) = cx.get(s.form) {
+        if let Some(root) = cx.get(form) {
             ui::set_caption(root, stations_win::HEADER, &header);
         }
     }
 
     /// Shows station `call` (none: the pages empty).
-    fn show_station(&mut self, cx: &mut Context, call: Option<String>) {
-        let Some(form) = self.ui.stations.as_ref().map(|s| s.form) else { return };
+    fn show_station(&mut self, cx: &mut Context, s: &mut StationsDialog, call: Option<String>) {
         let global = global_incoming(self.config.general.incoming_connects);
         let entry = call.as_deref().and_then(|c| self.shared.db().get(c).cloned());
-        let Some(root) = cx.get(form) else { return };
+        let Some(root) = cx.get(s.form) else { return };
         let fields = entry.as_ref().map(|e| GeneralFields::from_entry(e, global));
         ui::set_caption(root, stations_win::HEADER, &station_header(call.as_deref()));
         let f = fields.clone().unwrap_or(GeneralFields {
@@ -215,23 +436,17 @@ impl App {
                 p.children.iter_mut().for_each(|c| enable_all(c, entry.is_some()));
             }
         }
-        if let Some(s) = self.ui.stations.as_mut() {
-            if entry.is_some() {
-                s.pages.set_new_call(root, entry.as_ref(), &self.config);
-            }
-            s.current = call.zip(fields);
-            s.own_incoming = entry
-                .as_ref()
-                .map(|e| e.incoming_connect)
-                .filter(|&i| i != IncomingConnect::Default);
+        if entry.is_some() {
+            s.pages.set_new_call(root, entry.as_ref(), &self.config);
         }
+        s.current = call.zip(fields);
+        s.own_incoming =
+            entry.as_ref().map(|e| e.incoming_connect).filter(|&i| i != IncomingConnect::Default);
     }
 
     /// The password keys of the station shown, in the list's order.
-    fn password_keys(&self) -> Vec<PasswordKey> {
-        let Some((call, _)) = self.ui.stations.as_ref().and_then(|s| s.current.as_ref()) else {
-            return Vec::new();
-        };
+    fn password_keys(&self, s: &StationsDialog) -> Vec<PasswordKey> {
+        let Some((call, _)) = s.current.as_ref() else { return Vec::new() };
         self.shared
             .db()
             .get(call)
@@ -241,218 +456,18 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// Events of the station dialogs.
-    pub(super) fn stations_event(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        form: &str,
-        event: &Event,
-    ) -> Option<Flow> {
-        let s = self.ui.stations.as_ref()?;
-        let id = cx.form();
-        if form == station_edit::FORM || form == station_pw::FORM {
-            if form == station_pw::FORM && matches!(event, Event::Change(_)) {
-                let root = cx.root();
-                let ok = stationdb::password_dialog_ok(
-                    &ui::text(root, station_pw::MY_CALL),
-                    &ui::text(root, station_pw::PASSWORD),
-                );
-                ui::set_enabled(root, station_pw::OK, ok);
-            }
-            return Some(Flow::Continue);
-        }
-        if id != s.form {
-            return None;
-        }
-        match event {
-            Event::Change(n) if n == stations_win::CALLSIGNS => {
-                self.store_station(cx.root());
-                let call = cx
-                    .root()
-                    .find(stations_win::CALLSIGNS)
-                    .and_then(|lv| lists::selected_row(&lv.list))
-                    .and_then(|i| self.ui.stations.as_ref().and_then(|s| s.calls.get(i).cloned()));
-                self.show_station(cx, call);
-            }
-            Event::Change(n) if n == stations_win::PASSWORDS => {
-                let sel = cx
-                    .root()
-                    .find(stations_win::PASSWORDS)
-                    .and_then(|lv| lists::selected_row(&lv.list))
-                    .is_some();
-                ui::set_enabled(cx.root(), stations_win::REMOVE_PASSWORD, sel);
-                ui::set_enabled(cx.root(), stations_win::EDIT_PASSWORD, sel);
-            }
-            // a double click edits the password selected, else adds one
-            Event::DoubleClick(n) if n == stations_win::PASSWORDS => {
-                if !self.edit_password(forms, cx) {
-                    self.open_password(forms, cx, None);
-                }
-            }
-            Event::Change(n) => {
-                let entry = self
-                    .ui
-                    .stations
-                    .as_ref()
-                    .and_then(|s| s.current.as_ref())
-                    .and_then(|(c, _)| self.shared.db().get(c).cloned());
-                if let Some(s) = self.ui.stations.as_mut() {
-                    s.pages.change(cx.root(), n, entry.as_ref(), &self.config);
-                }
-            }
-            Event::Click(n)
-                if self
-                    .ui
-                    .stations
-                    .as_mut()
-                    .is_some_and(|s| s.pages.click(cx.root(), n, &self.config)) => {}
-            Event::Click(n) => match n.as_str() {
-                stations_win::CLOSE => {
-                    self.store_station(cx.root());
-                    return Some(Flow::Close(DialogResult::Cancel));
-                }
-                sounds::WAVE_PLAY => {
-                    let t = ui::text(cx.root(), sounds::WAVE_FILE);
-                    if !t.is_empty() {
-                        self.settings_reply(cx, Reply::PlayWav(t));
-                    }
-                }
-                sounds::WAVE_BROWSE => {
-                    if let Some(f) = self.pick_wav() {
-                        ui::set_text(cx.root(), sounds::WAVE_FILE, &f);
-                    }
-                }
-                sounds::SCHEME_LOAD => {
-                    if let Some(scheme) = self.pick_scheme_to_load() {
-                        let entry = self
-                            .ui
-                            .stations
-                            .as_ref()
-                            .and_then(|s| s.current.as_ref())
-                            .and_then(|(c, _)| self.shared.db().get(c).cloned());
-                        if let Some(s) = self.ui.stations.as_mut() {
-                            s.pages.scheme_loaded(cx.root(), &scheme, entry.as_ref(), &self.config);
-                        }
-                    }
-                }
-                sounds::SCHEME_SAVE => {
-                    if let Some(path) = self.pick_scheme_to_save() {
-                        let entry = self
-                            .ui
-                            .stations
-                            .as_ref()
-                            .and_then(|s| s.current.as_ref())
-                            .and_then(|(c, _)| self.shared.db().get(c).cloned());
-                        let sounds = self
-                            .ui
-                            .stations
-                            .as_mut()
-                            .map(|s| s.pages.scheme_sounds(cx.root(), entry.as_ref(), &self.config))
-                            .unwrap_or_default();
-                        self.write_scheme(&path, &sounds);
-                    }
-                }
-                // checked: the station's own setting (the global one if it has none);
-                // unchecked: the choice is kept for checking again, the global one shown
-                stations_win::FIREWALL => {
-                    let root = cx.root();
-                    let on = ui::checked(root, stations_win::FIREWALL);
-                    let global = global_incoming(self.config.general.incoming_connects);
-                    let shown = combo_index(root, stations_win::INCOMING)
-                        .and_then(|i| INCOMING.get(i))
-                        .map(|(c, _)| *c);
-                    let show = match self.ui.stations.as_mut() {
-                        Some(s) if on => s.own_incoming.unwrap_or(global),
-                        Some(s) => {
-                            if s.current.is_some() {
-                                s.own_incoming = shown;
-                            }
-                            global
-                        }
-                        None => global,
-                    };
-                    if let Some(c) = root.find_mut(stations_win::INCOMING) {
-                        c.set_selected(INCOMING.iter().position(|(i, _)| *i == show));
-                    }
-                    ui::set_enabled(root, stations_win::INCOMING, on);
-                    ui::set_enabled(root, stations_win::INCOMING_LABEL, on);
-                }
-                stations_win::ADD_CALLSIGN => self.open_new_station(forms, cx, ""),
-                stations_win::REMOVE_CALLSIGN => self.ask_remove_station(forms, cx),
-                stations_win::ADD_PASSWORD => self.open_password(forms, cx, None),
-                stations_win::EDIT_PASSWORD => {
-                    self.edit_password(forms, cx);
-                }
-                stations_win::REMOVE_PASSWORD => {
-                    let i = cx
-                        .root()
-                        .find(stations_win::PASSWORDS)
-                        .and_then(|lv| lists::selected_row(&lv.list));
-                    if let (Some(k), Some((call, _))) = (
-                        i.and_then(|i| self.password_keys().get(i).cloned()),
-                        self.ui.stations.as_ref().and_then(|s| s.current.clone()),
-                    ) {
-                        self.shared.db().update(&call, |e| e.delete_password(&k));
-                        self.store_station(cx.root());
-                        self.show_station(cx, Some(call));
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-        Some(Flow::Continue)
-    }
-
-    /// Del removes the station, Ins adds one (while the list has the focus).
-    pub(super) fn stations_key(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        key: Key,
-        mods: Mods,
-    ) -> Option<Flow> {
-        let s = self.ui.stations.as_ref()?;
-        if cx.form() != s.form
-            || mods != Mods::default()
-            || cx.focused().as_deref() != Some(stations_win::CALLSIGNS)
-        {
-            return None;
-        }
-        match key {
-            Key::Delete => self.ask_remove_station(forms, cx),
-            Key::Insert => self.open_new_station(forms, cx, ""),
-            // renaming a station is not possible: a beep (with a station selected)
-            Key::F(2) => {
-                let selected = cx
-                    .root()
-                    .find(stations_win::CALLSIGNS)
-                    .is_some_and(|lv| lists::selected_row(&lv.list).is_some());
-                if selected {
-                    self.ui.host.beep();
-                }
-            }
-            _ => return None,
-        }
-        Some(Flow::UsedUp)
-    }
-
     /// The dialog for a new station, with `text` after an invalid callsign.
     pub(super) fn open_new_station(&mut self, forms: &Forms, cx: &mut Context, text: &str) {
         let Ok(mut f) = forms.load(station_edit::FORM, cx.fonts()) else { return };
         if !text.is_empty() {
             ui::set_text(&mut f, station_edit::CALL, text);
         }
-        let d = cx.show_modal(f);
-        if let Some(s) = self.ui.stations.as_mut() {
-            s.new_station = Some(d);
-        }
+        self.dialogs.show_modal(cx, f, NewStationDialog);
     }
 
     /// Asks before the station shown is removed.
-    fn ask_remove_station(&mut self, forms: &Forms, cx: &mut Context) {
-        if let Some((call, _)) = self.ui.stations.as_ref().and_then(|s| s.current.clone()) {
+    fn ask_remove_station(&mut self, forms: &Forms, cx: &mut Context, s: &StationsDialog) {
+        if let Some((call, _)) = s.current.clone() {
             self.ask(
                 forms,
                 cx,
@@ -465,16 +480,22 @@ impl App {
     }
 
     /// Edits the password selected in the dialog; false without a selection.
-    fn edit_password(&mut self, forms: &Forms, cx: &mut Context) -> bool {
+    fn edit_password(&mut self, forms: &Forms, cx: &mut Context, s: &StationsDialog) -> bool {
         let i =
             cx.root().find(stations_win::PASSWORDS).and_then(|lv| lists::selected_row(&lv.list));
-        let Some(k) = i.and_then(|i| self.password_keys().get(i).cloned()) else { return false };
-        self.open_password(forms, cx, Some(k));
+        let Some(k) = i.and_then(|i| self.password_keys(s).get(i).cloned()) else { return false };
+        self.open_password(forms, cx, s, Some(k));
         true
     }
 
     /// The password dialog for a new password or the one of `key`.
-    fn open_password(&mut self, forms: &Forms, cx: &mut Context, key: Option<PasswordKey>) {
+    fn open_password(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        s: &StationsDialog,
+        key: Option<PasswordKey>,
+    ) {
         let Ok(mut f) = forms.load(station_pw::FORM, cx.fonts()) else { return };
         let calls: Vec<String> = self.config.my_calls.iter().map(|m| m.call.clone()).collect();
         set_combo(&mut f, station_pw::MY_CALL, &calls, None);
@@ -491,13 +512,7 @@ impl App {
             if let Some(c) = f.find_mut(station_pw::METHOD) {
                 c.set_selected(PasswordMethod::ALL.iter().position(|x| *x == k.method));
             }
-            let call = self
-                .ui
-                .stations
-                .as_ref()
-                .and_then(|s| s.current.as_ref())
-                .map(|(c, _)| c.clone())
-                .unwrap_or_default();
+            let call = s.current.as_ref().map(|(c, _)| c.clone()).unwrap_or_default();
             let value = self
                 .shared
                 .db()
@@ -518,67 +533,7 @@ impl App {
         let caption = if key.is_some() { P::EDIT_PASSWORD } else { P::ADD_PASSWORD };
         f.set_caption(caption.text());
         ui::set_enabled(&mut f, station_pw::MY_CALL, key.is_none());
-        let d = cx.show_modal(f);
-        if let Some(s) = self.ui.stations.as_mut() {
-            s.password = Some((d, key));
-        }
-    }
-
-    /// A form of the station dialogs has closed. Returns whether it was one.
-    pub(super) fn stations_closed(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        closed: FormId,
-        result: DialogResult,
-        root: &Control,
-    ) -> bool {
-        let Some(s) = self.ui.stations.as_mut() else { return false };
-        if s.form == closed {
-            // the station shown is stored also when closed with [X] or Alt+F4
-            let mut r = root.clone();
-            self.store_station(&mut r);
-            self.ui.stations = None;
-            return true;
-        }
-        if s.new_station == Some(closed) {
-            s.new_station = None;
-            if result == DialogResult::Ok {
-                self.add_station(forms, cx, &ui::text(root, station_edit::CALL));
-            }
-            return true;
-        }
-        if s.password.as_ref().is_some_and(|(f, _)| *f == closed) {
-            let (_, old) = s.password.take().unwrap_or((closed, None));
-            let Some((call, _)) = s.current.clone() else { return true };
-            if result == DialogResult::Ok {
-                // as typed (the combo box has upper case only), blanks included
-                let my_call = ui::text(root, station_pw::MY_CALL).to_uppercase();
-                let kind = combo_index(root, station_pw::KIND)
-                    .and_then(|i| PasswordKind::ALL.get(i).copied())
-                    .unwrap_or(PasswordKind::User);
-                let method = combo_index(root, station_pw::METHOD)
-                    .and_then(|i| PasswordMethod::ALL.get(i).copied())
-                    .unwrap_or(PasswordMethod::Baycom);
-                let value = ui::text(root, station_pw::PASSWORD);
-                if stationdb::password_dialog_ok(&my_call, &value) {
-                    self.shared.db().update(&call, |e| {
-                        e.replace_password(
-                            old.as_ref(),
-                            PasswordKey::new(&my_call, kind, method),
-                            &value,
-                        )
-                    });
-                }
-                if let Some(r) = cx.get(self.ui.stations.as_ref().map(|s| s.form).unwrap_or(closed))
-                {
-                    self.store_station(r);
-                }
-                self.show_station(cx, Some(call));
-            }
-            return true;
-        }
-        false
+        self.dialogs.show_modal(cx, f, PasswordDialog { key });
     }
 
     /// A new station, selected; a station of the list is only selected. An invalid callsign is
@@ -590,51 +545,52 @@ impl App {
             self.ask(forms, cx, "Paxon", tr!(D::INVALID_CALLSIGN), &[Button::Ok], again);
             return;
         };
-        let listed = self.ui.stations.as_ref().is_some_and(|s| s.calls.contains(&call));
-        // adding does not overwrite an existing station; one created meanwhile elsewhere (a
-        // remote command) is reported and shown
-        if !listed && self.shared.db().add(&call).is_err() {
-            self.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], Pending::Info);
-        }
-        self.reload_stations(cx, Some(call));
-        if let Some(form) = self.ui.stations.as_ref().map(|s| s.form) {
-            cx.set_focus(form, stations_win::CALLSIGNS);
-        }
+        self.with_dialog_of::<StationsDialog, _>(|app, s| {
+            let listed = s.calls.contains(&call);
+            // adding does not overwrite an existing station; one created meanwhile elsewhere
+            // (a remote command) is reported and shown
+            if !listed && app.shared.db().add(&call).is_err() {
+                app.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], Pending::Info);
+            }
+            app.reload_stations(cx, s, Some(call));
+            cx.set_focus(s.form, stations_win::CALLSIGNS);
+        });
     }
 
     /// Removes the station after "Ja".
     pub(super) fn remove_station(&mut self, cx: &mut Context, call: &str) {
-        let Some(s) = self.ui.stations.as_ref() else { return };
-        let i = s.calls.iter().position(|c| c == call).unwrap_or(0);
-        let left: Vec<&String> = s.calls.iter().filter(|c| *c != call).collect();
-        let next = left.get(i.min(left.len().saturating_sub(1))).map(|c| (*c).clone());
-        let deleted = self.shared.db().delete(call);
-        // not deleted: a beep, the station stays shown (and its changes are kept)
-        if !deleted {
-            self.ui.host.beep();
-            return;
-        }
-        if let Some(s) = self.ui.stations.as_mut() {
+        self.with_dialog_of::<StationsDialog, _>(|app, s| {
+            let i = s.calls.iter().position(|c| c == call).unwrap_or(0);
+            let left: Vec<&String> = s.calls.iter().filter(|c| *c != call).collect();
+            let next = left.get(i.min(left.len().saturating_sub(1))).map(|c| (*c).clone());
+            let deleted = app.shared.db().delete(call);
+            // not deleted: a beep, the station stays shown (and its changes are kept)
+            if !deleted {
+                app.ui.host.beep();
+                return;
+            }
             s.current = None;
-        }
-        self.reload_stations(cx, next);
+            app.reload_stations(cx, s, next);
+        });
     }
 
     /// The list of calls again, `select` shown.
-    fn reload_stations(&mut self, cx: &mut Context, select: Option<String>) {
-        let Some(form) = self.ui.stations.as_ref().map(|s| s.form) else { return };
-        if let Some(r) = cx.get(form) {
-            self.store_station(r);
+    fn reload_stations(
+        &mut self,
+        cx: &mut Context,
+        s: &mut StationsDialog,
+        select: Option<String>,
+    ) {
+        if let Some(r) = cx.get(s.form) {
+            self.store_station(s, r);
         }
         let calls: Vec<String> = self.shared.db().sorted().iter().map(|e| e.call.clone()).collect();
         let index = select.as_ref().and_then(|c| calls.iter().position(|x| x == c));
-        if let Some(lv) = cx.get(form).and_then(|r| r.find_mut(stations_win::CALLSIGNS)) {
+        if let Some(lv) = cx.get(s.form).and_then(|r| r.find_mut(stations_win::CALLSIGNS)) {
             lv.list.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
             lists::select_row(&mut lv.list, index);
         }
-        if let Some(s) = self.ui.stations.as_mut() {
-            s.calls = calls;
-        }
-        self.show_station(cx, select);
+        s.calls = calls;
+        self.show_station(cx, s, select);
     }
 }

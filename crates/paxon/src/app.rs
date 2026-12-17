@@ -274,9 +274,6 @@ impl App {
         if let Some(flow) = self.ui_key(cx, form, key, mods) {
             return flow;
         }
-        if let Some(flow) = self.stations_key(forms, cx, key, mods) {
-            return flow;
-        }
         if let Some(flow) = self.parts_key(cx, form, key) {
             return flow;
         }
