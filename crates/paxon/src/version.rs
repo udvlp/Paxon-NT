@@ -31,8 +31,20 @@ pub const ARCH: &str = match std::env::consts::ARCH.as_bytes() {
     b"aarch64" => "arm64",
     _ => std::env::consts::ARCH,
 };
+/// The last year of the copyright: the year of the newest release. Set only here; the test
+/// `crates/paxon/tests/version.rs` checks it against the newest release of the metainfo and
+/// the copies in `LICENSE.md`, the READMEs and the packaging, so the first release of a new
+/// year fails there until it is raised.
+macro_rules! copyright_year {
+    () => {
+        "2026"
+    };
+}
+/// The last year of the copyright (`copyright_year!`).
+pub const COPYRIGHT_YEAR: &str = copyright_year!();
 /// Copyright line of the version resource and the bundles.
-pub const COPYRIGHT: &str = "1996-2026 Ulf Haueisen, Frankfurt, Germany. MIT License.";
+pub const COPYRIGHT: &str =
+    concat!("1996-", copyright_year!(), " Ulf Haueisen, Frankfurt, Germany. MIT License.");
 
 /// The build number of the version's third part; the build fails for anything but digits
 /// (a pre-release or build suffix is no version of Paxon) or a build out of the range of a

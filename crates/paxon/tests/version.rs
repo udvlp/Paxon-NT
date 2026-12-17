@@ -2,7 +2,7 @@
 //! patterns by which the packaging scripts read it: a version bump that misses one of them
 //! fails here, with every push, and not only in the release workflow after the tag.
 
-use paxon::version::{BUILD, VERSION, release};
+use paxon::version::{BUILD, COPYRIGHT, COPYRIGHT_YEAR, VERSION, release};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -151,4 +151,33 @@ fn version_sh_gives_this_version() {
         String::from_utf8_lossy(&out.stdout).trim(),
         format!("{} {VERSION}.0.{BUILD} {VERSION} (Build {BUILD})", release())
     );
+}
+
+#[test]
+fn the_copyright_runs_to_the_year_of_the_newest_release() {
+    let text = read("packaging/linux/app.paxon.Paxon.metainfo.xml");
+    let first = text.lines().find(|l| l.contains("<release ")).expect("a <release>");
+    let year = first.split("date=\"").nth(1).and_then(|d| d.get(..4)).expect("a date");
+    assert_eq!(COPYRIGHT_YEAR, year, "copyright_year! in version.rs is not the newest release's");
+    assert!(COPYRIGHT.starts_with(&format!("1996-{year} ")), "{COPYRIGHT}");
+    // the copies outside the program; each span from 1996 ends in that year
+    for file in [
+        "LICENSE.md",
+        "README.md",
+        "README.de.md",
+        "packaging/linux/build.sh",
+        "packaging/macos/Info.plist",
+        "packaging/windows/paxon.nsi",
+    ] {
+        let text = read(file);
+        let spans: Vec<&str> = ["1996-", "1996–"]
+            .iter()
+            .flat_map(|from| text.match_indices(from).map(|(i, f)| &text[i + f.len()..]))
+            .map(|rest| rest.get(..4).unwrap_or(rest))
+            .collect();
+        assert!(!spans.is_empty(), "{file} has no copyright 1996-{year}");
+        for end in spans {
+            assert_eq!(end, year, "{file} names the copyright up to {end}, not {year}");
+        }
+    }
 }

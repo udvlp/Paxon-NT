@@ -610,7 +610,7 @@ port-label = "&Puerto"
 cancel = "Cancelar"
 
 [form.info]
-copyright = "Copyright © 1996-2026 Ulf Haueisen (dg1faz), Fráncfort, Alemania"
+copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Fráncfort, Alemania"
 
 [form.kernel_device]
 title = "Kernel-AX.25 - Propiedades"

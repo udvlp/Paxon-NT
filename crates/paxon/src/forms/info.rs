@@ -17,6 +17,11 @@ pub mod id {
     pub const COPYRIGHT: &str = "copyright";
 }
 
+/// The copyright line in `lang`, up to the year of the newest release.
+fn copyright(lang: Language) -> String {
+    i18n::format(t::COPYRIGHT.text_in(lang), &[crate::version::COPYRIGHT_YEAR.into()])
+}
+
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
@@ -66,7 +71,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .transparent()
                 .at(6, 186, 373, 15)
                 .mouse_events(),
-            label(id::COPYRIGHT, tr(t::COPYRIGHT))
+            label(id::COPYRIGHT, copyright(lang))
                 .text_align(HAlign::Center, VAlign::Center)
                 .no_accel()
                 .transparent()

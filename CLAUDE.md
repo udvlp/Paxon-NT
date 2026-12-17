@@ -151,7 +151,10 @@ version too (`crates/paxon/tests/version.rs` checks both).
    `cargo metadata --format-version 1 > /dev/null` to update `Cargo.lock`.
 3. Replace `OLD` by `X.Y.Z` (and the file version `4.0.0.<old build>` by the new one) in
    `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
-   checks the READMEs.
+   checks the READMEs. The first release of a year also raises `copyright_year!` in
+   `crates/paxon/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
+   `packaging/linux/build.sh`, `packaging/macos/Info.plist` and `packaging/windows/paxon.nsi`
+   (the same test checks them against the date of the newest release in the metainfo).
 4. Add `<release version="X.Y.Z" date="YYYY-MM-DD">` with its `<url>` (pattern of the entry
    below) on top of `<releases>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`.
 5. Write `packaging/whats-new/X.Y.Z.md`: the user-visible changes since `vOLD`
