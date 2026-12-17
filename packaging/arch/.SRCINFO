@@ -1,6 +1,6 @@
 pkgbase = paxon
 	pkgdesc = Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon
-	pkgver = 4.0.4031
+	pkgver = 4.0.4032
 	pkgrel = 1
 	url = https://www.paxon.app/
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = paxon
 	optdepends = gnupg: PGP signatures and encryption
 	optdepends = cups: printing
 	options = !lto
-	source = paxon-4.0.4031.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v4.0.4031.tar.gz
-	sha256sums = 7fec69b3b51e705309787fbaa31b7bf6b94c30a314de2ec27745a66f8d4a0aff
+	source = paxon-4.0.4032.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v4.0.4032.tar.gz
+	sha256sums = fa6a580da87bb2e8479314c1710e24ee6bca259723eea17fee85ac830e6ffe87
 
 pkgname = paxon
