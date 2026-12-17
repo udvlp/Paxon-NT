@@ -201,7 +201,7 @@ fn the_chevron_runs_the_items_that_do_not_fit() {
     st.mouse_move(&m, ex, ey);
     st.mouse_down(&m, ex, ey, MouseButton::Left);
     let out = st.mouse_up(&m, ex, ey, MouseButton::Left);
-    assert_eq!(out.events, vec![Event::Click(hidden[0].clone())]);
+    assert_eq!(out.events, vec![Event::Click(hidden[0].clone().into())]);
     assert!(!st.is_active());
 }
 
@@ -302,7 +302,7 @@ fn the_chevron_menu_works_with_the_keyboard() {
     st.key_down(&m, Key::Down, none);
     st.key_down(&m, Key::Up, none);
     let out = st.key_down(&m, Key::Enter, none);
-    assert_eq!(out.events, vec![Event::Click(hidden[0].clone())]);
+    assert_eq!(out.events, vec![Event::Click(hidden[0].clone().into())]);
     assert!(!st.is_active());
     // an access key: shared by several entries it selects the next one, Enter runs it
     let mut st = MenuState::new();
@@ -317,7 +317,7 @@ fn the_chevron_menu_works_with_the_keyboard() {
     if st.is_active() {
         out = Some(st.key_down(&m, Key::Enter, none));
     }
-    assert_eq!(out.unwrap().events, vec![Event::Click(hidden[1].clone())]);
+    assert_eq!(out.unwrap().events, vec![Event::Click(hidden[1].clone().into())]);
     // Left and right select the neighbouring items on the bar, cyclic, past separators and
     // not those behind the chevron; the menu stays open and Enter still runs its entry
     let shown: Vec<usize> = (0..tools.items().len())
@@ -338,7 +338,7 @@ fn the_chevron_menu_works_with_the_keyboard() {
     assert_eq!(st.popup_rects().len(), 1);
     st.key_down(&m, Key::Down, none);
     let out = st.key_down(&m, Key::Enter, none);
-    assert_eq!(out.events, vec![Event::Click(hidden[0].clone())]);
+    assert_eq!(out.events, vec![Event::Click(hidden[0].clone().into())]);
     // from the bar's start Left goes to its last item
     let mut st = MenuState::new();
     open(&mut st);

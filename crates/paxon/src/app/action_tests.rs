@@ -337,7 +337,7 @@ fn website_language_and_toolbar_text() {
     assert_eq!(r.calls.borrow().urls, ["https://paxon.app"]);
     // a web address clicked in a console opens in the browser
     let main = r.form(main_win::FORM);
-    let link = Event::OpenLink(console_name(1), "http://www.darc.de".into());
+    let link = Event::OpenLink(console_name(1).into(), "http://www.darc.de".into());
     assert_eq!(r.event(main, AppEvent::Control(link)), Flow::Continue);
     assert_eq!(r.calls.borrow().urls.last().map(String::as_str), Some("http://www.darc.de"));
 
@@ -1381,7 +1381,7 @@ fn edit_actions_follow_the_focus() {
     let mut r = Rig::new(&fonts);
     let main = r.main;
     let enter = |r: &mut Rig, name: String| {
-        r.event(main, AppEvent::Control(Event::Enter(name)));
+        r.event(main, AppEvent::Control(Event::Enter(name.into())));
     };
     let state = |r: &mut Rig| {
         [main_win::CUT, main_win::COPY, main_win::PASTE, main_win::DELETE]
@@ -1596,9 +1596,9 @@ fn box_lists_in_the_console() {
     assert_eq!(buf(&mut r).caret(&v).1, z);
 
     // a click in the gutter toggles reading
-    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1), a)));
+    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1).into(), a)));
     assert_eq!(image(&mut r, a), 4);
-    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1), a)));
+    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1).into(), a)));
     assert_eq!(image(&mut r, a), 3);
 
     // Enter sends (no connection here) and the marks are dots again; the input line has the
@@ -2642,7 +2642,7 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
             ..ChannelInfo::default()
         })
     };
-    r.event(main, AppEvent::Control(Event::Enter(input_name(1))));
+    r.event(main, AppEvent::Control(Event::Enter(input_name(1).into())));
     assert_eq!(state(&mut r), [true; 4]);
     // a connection on another channel changes nothing
     wake(&mut r, info(2, ConnStatus::Connected));
@@ -2651,7 +2651,7 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
     wake(&mut r, info(1, ConnStatus::Connecting));
     assert_eq!(state(&mut r), [false; 4]);
     // until the focus moves
-    r.event(main, AppEvent::Control(Event::Enter(input_name(1))));
+    r.event(main, AppEvent::Control(Event::Enter(input_name(1).into())));
     assert_eq!(state(&mut r), [true; 4]);
     // connected after connecting: still the same connection
     wake(&mut r, info(1, ConnStatus::Connected));
@@ -2659,7 +2659,7 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
     // its end: all off again
     wake(&mut r, info(1, ConnStatus::Disconnected));
     assert_eq!(state(&mut r), [false; 4]);
-    r.event(main, AppEvent::Control(Event::Enter(console_name(1))));
+    r.event(main, AppEvent::Control(Event::Enter(console_name(1).into())));
     assert_eq!(state(&mut r), [false, true, false, false]);
 }
 

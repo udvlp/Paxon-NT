@@ -7,7 +7,7 @@ use crate::bitmap::Rect;
 use crate::edit;
 use crate::font::Fonts;
 use crate::form::Control;
-use crate::input::{Event, Key, Mods, MouseButton};
+use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::lists;
 use crate::widget::{Kind, ScrollBars};
 
@@ -62,7 +62,7 @@ pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<E
     }
     edit::set_text(e, &new_text);
     b.ui.edit.select_all(&new_text);
-    let name = b.name.clone();
+    let name = Source::of(b);
     if let Some(Kind::UpDown(ud)) = node_mut(root, path).map(|c| &mut c.kind) {
         ud.position = new;
     }
@@ -95,13 +95,13 @@ pub(super) fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect
 pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
     let mut events = Vec::new();
     if r.changed {
-        events.push(Event::Change(c.name.clone()));
+        events.push(Event::Change(Source::of(c)));
     }
     if r.double_click {
-        events.push(Event::DoubleClick(c.name.clone()));
+        events.push(Event::DoubleClick(Source::of(c)));
     }
     if let Some(col) = r.column {
-        events.push(Event::ColumnClick(c.name.clone(), col));
+        events.push(Event::ColumnClick(Source::of(c), col));
     }
     events
 }
@@ -161,7 +161,7 @@ pub(super) fn edit_input_with(
     let mut events = Vec::new();
     if r.changed {
         edit::set_text(e, &text);
-        events.push(Event::Change(c.name.clone()));
+        events.push(Event::Change(Source::of(c)));
     }
     Some(events)
 }
@@ -186,13 +186,13 @@ pub(super) fn input_line(
     }
     let mut events = Vec::new();
     if resp.changed {
-        events.push(Event::Change(c.name.clone()));
+        events.push(Event::Change(Source::of(c)));
     }
     if let Some(text) = resp.send {
-        events.push(Event::SendText(c.name.clone(), text));
+        events.push(Event::SendText(Source::of(c), text));
     }
     if resp.context_menu {
-        events.push(Event::ContextPopup(c.name.clone()));
+        events.push(Event::ContextPopup(Source::of(c)));
     }
     Some(events)
 }
@@ -352,13 +352,13 @@ fn control_mouse(
                 MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
             };
             if let Some(line) = b.take_gutter_click() {
-                return Some(vec![Event::GutterClick(c.name.clone(), line)]);
+                return Some(vec![Event::GutterClick(Source::of(c), line)]);
             }
             if let Some(url) = b.take_link_click() {
-                return Some(vec![Event::OpenLink(c.name.clone(), url)]);
+                return Some(vec![Event::OpenLink(Source::of(c), url)]);
             }
             if let Some(text) = b.take_drag_out() {
-                return Some(vec![Event::DragText(c.name.clone(), text)]);
+                return Some(vec![Event::DragText(Source::of(c), text)]);
             }
             return repaint.then(Vec::new);
         }

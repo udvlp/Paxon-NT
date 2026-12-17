@@ -5,7 +5,7 @@
 use crate::bitmap::Rect;
 use crate::font::Fonts;
 use crate::form::{Control, ControlId};
-use crate::input::Event;
+use crate::input::{Event, Source};
 use crate::theme;
 use crate::widget::{CheckState, DialogResult, Kind};
 
@@ -105,7 +105,7 @@ pub(super) fn check_radio(root: &mut Control, path: &[usize]) -> Vec<Event> {
             r.checked = i == me;
         }
     }
-    let name = parent.children[me].name.clone();
+    let name = Source::of(&parent.children[me]);
     vec![Event::Click(name.clone()), Event::Change(name)]
 }
 

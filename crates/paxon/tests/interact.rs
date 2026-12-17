@@ -612,7 +612,7 @@ fn console_links_show_the_hand_and_report_a_click() {
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(
         ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE),
-        vec![Event::OpenLink(name, "https://www.paxon.app".into())]
+        vec![Event::OpenLink(name.into(), "https://www.paxon.app".into())]
     );
 }
 

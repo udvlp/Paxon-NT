@@ -14,7 +14,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::font::{Face, ScaledFonts};
 use crate::form::Control;
 use crate::images::Assets;
-use crate::input::{Event, Key, Mods, MouseButton};
+use crate::input::{self, Event, Key, Mods, MouseButton};
 use crate::toolbar::{self, BarLook, Item, PopupLook};
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 
@@ -974,7 +974,7 @@ impl MenuState {
         if lp.quit || lp.is_empty() {
             let click = lp.click.take();
             self.end();
-            return click.map(Event::Click).into_iter().collect();
+            return click.map(|n| Event::Click(input::Source::named(n))).into_iter().collect();
         }
         Vec::new()
     }
@@ -1142,7 +1142,7 @@ impl MenuState {
             && b.item_at(x, y) == Some(e)
             && let Some(Item::Button { name, enabled: true, .. }) = b.items.get(e)
         {
-            events.push(Event::Click(name.clone()));
+            events.push(Event::Click(input::Source::named(name.clone())));
         }
         self.outcome(&before, true, events)
     }
@@ -1176,7 +1176,7 @@ impl MenuState {
                     .find_map(|b| bar_shortcut(&b.toolbar.items, k))
             });
             if let Some(name) = hit {
-                return self.outcome(&before, true, vec![Event::Click(name)]);
+                return self.outcome(&before, true, vec![Event::Click(input::Source::named(name))]);
             }
             if let Some(bar) = m.menu_bar()
                 && let Some(e) = search_accelerator(bar, upper(ch))
@@ -1187,7 +1187,7 @@ impl MenuState {
                         lp.open_bar_item(c, Some(e), true)
                     })
                 } else if let Item::Button { name, .. } = &bar.items[e] {
-                    vec![Event::Click(name.clone())]
+                    vec![Event::Click(input::Source::named(name.clone()))]
                 } else {
                     Vec::new()
                 };
@@ -1195,7 +1195,9 @@ impl MenuState {
             }
         }
         match self.shortcut(m, key, mods) {
-            Some(name) => self.outcome(&before, true, vec![Event::Click(name)]),
+            Some(name) => {
+                self.outcome(&before, true, vec![Event::Click(input::Source::named(name))])
+            }
             None => Outcome::default(),
         }
     }

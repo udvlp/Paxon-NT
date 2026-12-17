@@ -12,7 +12,7 @@ use crate::bitmap::Rect;
 use crate::edit;
 use crate::font::Fonts;
 use crate::form::{Control, ControlId};
-use crate::input::{Event, Key, Mods, MouseButton};
+use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::lists;
 use crate::menu::{MenuState, Menus, Outcome};
 use crate::widget::{Cursor, Kind};
@@ -120,12 +120,12 @@ fn selecting_text(c: &Control) -> bool {
 fn mouse_event(
     root: &Control,
     path: &Path,
-    make: fn(String, i32, i32) -> Event,
+    make: fn(Source, i32, i32) -> Event,
     x: i32,
     y: i32,
 ) -> Option<Event> {
     let c = node(root, path).filter(|c| c.mouse_events)?;
-    Some(make(c.name.clone(), x, y))
+    Some(make(Source::of(c), x, y))
 }
 
 /// Removes the drop carets of the input lines in `c` (at path `at`) except the one at `keep`;
@@ -406,7 +406,7 @@ impl Interaction {
         if button == MouseButton::Right
             && let Some(c) = node(root, &path).filter(|c| c.mouse_events)
         {
-            events.push(Event::RightMouseDown(c.name.clone(), x, y));
+            events.push(Event::RightMouseDown(Source::of(c), x, y));
         }
         self.sync(root);
         events
@@ -567,8 +567,8 @@ impl Interaction {
         }
         let left = std::mem::replace(&mut self.entered, self.focus);
         [
-            left.and_then(|id| root.by_id(id)).map(|c| Event::Exit(c.name.clone())),
-            self.entered.and_then(|id| root.by_id(id)).map(|c| Event::Enter(c.name.clone())),
+            left.and_then(|id| root.by_id(id)).map(|c| Event::Exit(Source::of(c))),
+            self.entered.and_then(|id| root.by_id(id)).map(|c| Event::Enter(Source::of(c))),
         ]
         .into_iter()
         .flatten()
@@ -952,14 +952,14 @@ impl Interaction {
             if p == path && c.input.is_some() {
                 if keyboard {
                     self.context_point = (ox, oy);
-                    return vec![Event::ContextPopup(c.name.clone())];
+                    return vec![Event::ContextPopup(Source::of(c))];
                 }
                 return Vec::new();
             }
             // a console: its program builds the menu
             if p == path && c.console.is_some() {
                 self.context_point = at.unwrap_or((ox, oy));
-                return vec![Event::ContextPopup(c.name.clone())];
+                return vec![Event::ContextPopup(Source::of(c))];
             }
             if let Some(name) = c.popup_menu.clone() {
                 let (x, y) = at.unwrap_or((ox, oy));
@@ -1128,7 +1128,7 @@ impl Interaction {
     /// Clicks a button, check box or radio button as the mouse or Space does.
     fn click(&mut self, root: &mut Control, path: &[usize]) -> Vec<Event> {
         let Some(c) = node_mut(root, path) else { return Vec::new() };
-        let name = c.name.clone();
+        let name = Source::of(c);
         match &c.kind {
             k if is_button(k) => {
                 // the click first, then the button's dialog result
@@ -1237,7 +1237,7 @@ impl Interaction {
         }
         let name = c.children[page].name.clone();
         c.set_active_page(&name);
-        let pc_name = c.name.clone();
+        let pc_name = Source::of(c);
         let on_old = |id: Option<ControlId>| {
             path_of(root, id).is_some_and(|p| {
                 p.len() > pc.len() && p.starts_with(pc) && Some(p[pc.len()]) == old

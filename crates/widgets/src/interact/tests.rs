@@ -176,6 +176,17 @@ fn focus_and_capture_stay_with_their_control_when_one_is_added_before_it() {
 }
 
 #[test]
+fn an_event_carries_the_identity_of_its_control() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    assert!(ia.set_focus(&mut form, "L"));
+    let events = ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    let [Event::Change(source)] = events.as_slice() else { panic!("{events:?}") };
+    assert_eq!(source.id, Some(form.find("L").unwrap().id()));
+    // the name alone decides equality (what the program expects is named)
+    assert_eq!(*source, Source::named("L"));
+}
+
+#[test]
 fn up_down_steps_stay_within_the_limits_for_any_number() {
     let Some((mut form, fonts, mut ia)) = setup() else { return };
     let r = rect_of(&form, "U");
