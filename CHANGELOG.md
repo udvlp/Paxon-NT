@@ -5,6 +5,20 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4032 (Build 4032, 2026-12-17)
+
+- New device Soundmodem (experimental, not yet tried on the air): the sound card as the modem,
+  with no other program, on Windows, macOS and Linux. 300 baud AFSK (1600/1800 Hz), 1200 baud
+  AFSK (1200/2200 Hz) and 9600 baud FSK after G3RUH; recording and playing device, transmit
+  level, and the PTT: none (VOX), RTS or DTR of a serial port, or a GPIO pin of a USB sound
+  chip of the CM108 family. On the WA8LMF TNC Test CD the 1200 baud demodulator decodes 1036
+  frames of track 1 and 1017 of track 2.
+- FlexNet on a 64-bit Windows: when `flxapi32.dll` needs administrator rights that Paxon NT
+  lacks, Paxon NT starts its helper once more with them (one UAC prompt), and keeps running
+  without them itself. A DLL that is not found names the paths tried, with the system's reason.
+- Settings › Devices › Add lists every kind of device without scrolling.
+- A list view cell whose text is cut off shows the whole text as a hint under the mouse.
+
 ## Paxon NT 4.0.4031 (Build 4031, 2026-12-16)
 
 - Dialogs and menus use Segoe UI 9, the font of Windows 11. Where the system has no Segoe UI
