@@ -311,6 +311,7 @@ mod tests {
         a.send(Command::Connect {
             channel: None,
             port: 0,
+            radio: None,
             my_call: "DG1FAZ".into(),
             path: "DB0TST".into(),
         });

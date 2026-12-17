@@ -1067,6 +1067,7 @@ fn commands_wait_for_a_port_that_opens() {
     a.cmd(Command::Connect {
         channel: Some(1),
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });
@@ -1172,13 +1173,14 @@ fn commands_for_missing_channels_and_ports() {
     a.cmd(Command::Connect {
         channel: Some(99),
         port: 9,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });
-    a.cmd(Command::ConnectRadio {
+    a.cmd(Command::Connect {
         channel: None,
         port: 9,
-        radio: 1,
+        radio: Some(1),
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });

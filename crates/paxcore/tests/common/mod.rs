@@ -123,6 +123,7 @@ impl Station {
         self.cmd(Command::Connect {
             channel: None,
             port: 0,
+            radio: None,
             my_call: my_call.into(),
             path: path.into(),
         });

@@ -83,7 +83,7 @@ impl Core {
         }
     }
 
-    /// Command::Connect and Command::ConnectRadio: the answer now, or (link port) once the
+    /// Command::Connect: the answer now, or (link port) once the
     /// device has answered.
     pub(super) fn connect_command(
         &mut self,

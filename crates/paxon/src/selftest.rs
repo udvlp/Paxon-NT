@@ -286,6 +286,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
     a.core.send(Command::Connect {
         channel: Some(1),
         port: 0,
+        radio: None,
         my_call: "TEST1".into(),
         path: "TEST2".into(),
     });

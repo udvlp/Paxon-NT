@@ -226,6 +226,7 @@ fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "db0abc via db0xy".into(),
     });
@@ -318,10 +319,10 @@ fn connect_data_disconnect() {
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-2: Getrennt von DB0ABC\n\n"));
 
     // through the second radio port; the TNC has no channel free
-    a.cmd(Command::ConnectRadio {
+    a.cmd(Command::Connect {
         channel: Some(2),
         port: 0,
-        radio: 2,
+        radio: Some(2),
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
@@ -364,6 +365,7 @@ fn every_ssid_connected() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
     });
@@ -378,6 +380,7 @@ fn every_ssid_connected() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
     });
@@ -533,6 +536,7 @@ fn link_failure_and_device_end() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
@@ -551,6 +555,7 @@ fn link_failure_and_device_end() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
     });
@@ -637,6 +642,7 @@ fn links_kept_across_restart() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
@@ -729,6 +735,7 @@ fn connect_the_device_does_not_answer() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
     });

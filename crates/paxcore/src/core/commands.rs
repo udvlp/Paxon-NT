@@ -12,7 +12,6 @@ impl Core {
         let opening = |p: &PortEntry| p.opening.is_some();
         match c {
             Command::Connect { port, .. }
-            | Command::ConnectRadio { port, .. }
             | Command::SetKeepalive { port, .. }
             | Command::Calibrate { port, .. } => {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
@@ -76,11 +75,8 @@ impl Core {
                 }
             }
             Command::SetChannels(n) => self.set_channels(n),
-            Command::Connect { channel, port, my_call, path } => {
-                self.connect_command(channel, port, None, &my_call, &path)
-            }
-            Command::ConnectRadio { channel, port, radio, my_call, path } => {
-                self.connect_command(channel, port, Some(radio), &my_call, &path)
+            Command::Connect { channel, port, radio, my_call, path } => {
+                self.connect_command(channel, port, radio, &my_call, &path)
             }
             Command::Disconnect { channel } => self.disconnect(channel),
             Command::SendText { channel, text } => {

@@ -142,6 +142,7 @@ impl Station {
         self.cmd(Command::Connect {
             channel: None,
             port: 0,
+            radio: None,
             my_call: my_call.into(),
             path: path.into(),
         });
@@ -224,6 +225,7 @@ fn program_error_in_the_core_thread_reports_the_end() {
     a.cmd(Command::Connect {
         channel: None,
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });
@@ -321,6 +323,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     a.cmd(Command::Connect {
         channel: Some(1),
         port: 0,
+        radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });

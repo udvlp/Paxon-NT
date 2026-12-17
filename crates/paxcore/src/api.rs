@@ -264,20 +264,13 @@ pub enum Command {
     /// Sets up a link from `my_call` to `path` ("CALL DIGI DIGI", "VIA" allowed). Without SSID
     /// in `my_call`, the first free SSID of the own call is used. `channel`: the channel to use
     /// if it is free, else the next free one. Answered with [`Event::ConnectResult`].
-    /// On a link port the first radio port of [`Event::RadioPorts`] is used (see
-    /// [`Command::ConnectRadio`]) and the answer comes once the device has answered.
+    /// On a link port the connect goes through the radio port `radio` ([`RadioPort::handle`]
+    /// of [`Event::RadioPorts`]; none: the first one) and the answer comes once the device has
+    /// answered. On a frame port `radio` is ignored.
     Connect {
         channel: Option<usize>,
         port: u32,
-        my_call: String,
-        path: String,
-    },
-    /// [`Command::Connect`] on a link port through the radio port `radio`
-    /// ([`RadioPort::handle`] of [`Event::RadioPorts`]). On a frame port `radio` is ignored.
-    ConnectRadio {
-        channel: Option<usize>,
-        port: u32,
-        radio: i32,
+        radio: Option<i32>,
         my_call: String,
         path: String,
     },

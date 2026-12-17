@@ -281,20 +281,12 @@ impl App {
             }
             return Flow::Close(DialogResult::Ok);
         }
-        self.core.send(match info.radio {
-            Some(radio) => Command::ConnectRadio {
-                channel: Some(channel),
-                port,
-                radio,
-                my_call: my_call.clone(),
-                path: path.clone(),
-            },
-            None => Command::Connect {
-                channel: Some(channel),
-                port,
-                my_call: my_call.clone(),
-                path: path.clone(),
-            },
+        self.core.send(Command::Connect {
+            channel: Some(channel),
+            port,
+            radio: info.radio,
+            my_call: my_call.clone(),
+            path: path.clone(),
         });
         d.pending = Some(PendingConnect { my_call, path, port_id: info.id });
         // the dialog takes no input until the device has answered
