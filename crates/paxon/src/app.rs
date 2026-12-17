@@ -19,10 +19,8 @@ use widgets::widget::{self, DialogResult};
 use widgets::window::{AppEvent, Context, Flow, FormId};
 
 use crate::Forms;
-use paxon::forms::command::id as command;
 use paxon::forms::connect::id as connect;
 use paxon::forms::devices::id as dev;
-use paxon::forms::info::id as info;
 use paxon::forms::main::id as main_win;
 use paxon::forms::settings::id as settings;
 
@@ -40,6 +38,7 @@ mod core_events;
 mod dialogs;
 mod dragdrop;
 mod images;
+mod info_command;
 mod inspect;
 mod language;
 mod main_action;
@@ -143,8 +142,6 @@ pub struct App {
     settings_dialog: Option<SettingsDialog>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
     popup_console: Option<String>,
-    /// The info window is being moved (pressed in its top strip).
-    info_moving: bool,
     /// A bar between the panels of the main window held with the mouse.
     splitter: Option<splitters::Drag>,
     pub config: Config,
@@ -225,9 +222,6 @@ impl App {
                 if self.ui_closed(forms, cx, closed, result, &root) {
                     return Flow::Continue;
                 }
-                if root.name == command::FORM && result == DialogResult::Ok {
-                    self.open_connect(forms, cx);
-                }
                 if root.name == connect::FORM
                     && let Some(d) = self.connect.take_if(|d| d.form == closed)
                 {
@@ -267,10 +261,9 @@ impl App {
             }
             AppEvent::ZoomWheel(_) => Flow::Continue,
             AppEvent::Control(event) => self.control(forms, cx, &form, event),
-            AppEvent::MouseDown(..) | AppEvent::MouseUp(..) if form == info::FORM => {
-                info_mouse(cx, &event, &mut self.info_moving)
+            AppEvent::MouseDown(..) | AppEvent::MouseUp(..) => {
+                self.dialog_mouse(forms, cx, &event).unwrap_or(Flow::Continue)
             }
-            AppEvent::MouseDown(..) | AppEvent::MouseUp(..) => Flow::Continue,
             AppEvent::DroppedFiles { files, target } if form == main_win::FORM => {
                 self.dropped(forms, cx, dragdrop::Dropped::Files(&files), target.as_deref());
                 Flow::Continue
@@ -326,16 +319,8 @@ impl App {
                 Flow::UsedUp
             }
             (main_win::FORM, Key::Escape) if plain => {
-                open(forms, cx, command::FORM);
+                self.open_command(forms, cx);
                 Flow::UsedUp
-            }
-            (command::FORM, _) if command_key(key, mods).is_some() => {
-                if command_key(key, mods) == Some(true) {
-                    Flow::Close(DialogResult::Ok)
-                } else {
-                    self.disconnect();
-                    Flow::Close(DialogResult::Cancel)
-                }
             }
             // the device list: Ctrl+Up/Down move the device
             (settings::FORM, Key::Up | Key::Down)
@@ -362,9 +347,6 @@ impl App {
                     self.ui.host.beep();
                 }
                 Flow::UsedUp
-            }
-            (info::FORM, Key::Escape | Key::Enter | Key::Space) if plain => {
-                Flow::Close(DialogResult::Cancel)
             }
             _ => Flow::Continue,
         }
@@ -460,7 +442,7 @@ impl App {
                         Some(MainAction::Settings) => self.open_settings(forms, cx),
                         Some(MainAction::Connect) => self.open_connect(forms, cx),
                         Some(MainAction::Disconnect) => self.disconnect(),
-                        Some(MainAction::Info) => open(forms, cx, info::FORM),
+                        Some(MainAction::Info) => self.open_info(forms, cx),
                         Some(MainAction::Exit) => return Flow::Close(DialogResult::None),
                         // the edit commands: on the input line of the channel, Copy from
                         // the console whose menu it came from
@@ -501,10 +483,6 @@ impl App {
                         }
                     }
                     (connect::FORM, connect::OK) => return self.connect_ok(forms, cx),
-                    (command::FORM, command::DISCONNECT) => {
-                        self.disconnect();
-                        return Flow::Close(DialogResult::Cancel);
-                    }
                     _ => {}
                 }
                 Flow::Continue
@@ -567,44 +545,6 @@ impl App {
     }
 }
 
-/// Height of the strip at the top of the info window that moves it (the caption height less
-/// 2 pixels).
-const INFO_MOVE_STRIP: i32 = 21;
-
-/// Pressed in the top strip the info window moves with the mouse; released elsewhere inside
-/// it, it closes. `moving` says the window is being moved.
-pub fn info_mouse(cx: &mut Context, event: &AppEvent, moving: &mut bool) -> Flow {
-    match *event {
-        AppEvent::MouseDown(widgets::input::MouseButton::Left, _, y) => {
-            *moving = y < INFO_MOVE_STRIP;
-            if *moving {
-                cx.drag_window();
-            }
-            Flow::Continue
-        }
-        AppEvent::MouseUp(widgets::input::MouseButton::Left, x, y) => {
-            let (w, h) = (cx.root().rect.w, cx.root().rect.h);
-            let close = !std::mem::take(moving) && x >= 0 && y >= 0 && x < w && y < h;
-            if close { Flow::Close(DialogResult::Cancel) } else { Flow::Continue }
-        }
-        _ => Flow::Continue,
-    }
-}
-
-/// A key of the command dialog (Esc), in either case (`Upcase(Key)`): C or V connects
-/// (`true`), T or D disconnects (`false`).
-fn command_key(key: Key, mods: Mods) -> Option<bool> {
-    let Key::Char(c) = key else { return None };
-    if mods.ctrl || mods.alt {
-        return None;
-    }
-    match c.to_ascii_uppercase() {
-        'C' | 'V' => Some(true),
-        'T' | 'D' => Some(false),
-        _ => None,
-    }
-}
-
 /// An entry of the context menu that runs `action` of the main window: its caption, image
 /// and shortcut (`TToolbarElement.ActionChange`).
 fn action_item(root: &widgets::Control, action: &str) -> widget::MenuItem {
@@ -635,44 +575,9 @@ fn with_taken<T, R>(
     result.unwrap_or_else(|panic| resume_unwind(panic))
 }
 
-fn open(forms: &Forms, cx: &mut Context, unit: &str) {
-    match forms.live_form(unit, Some(0), cx.fonts()) {
-        Ok(mut d) => {
-            // the version with the architecture in bold and the logo
-            if unit == info::FORM {
-                use paxon::version::{ARCH, RELEASE};
-                ui::set_caption(&mut d, info::VERSION, &format!("Version {RELEASE} ({ARCH})"));
-                if let Some(c) = d.find_mut(info::VERSION) {
-                    c.font.bold = true;
-                }
-                images::load_picture(cx.fonts(), &mut d, info::LOGO, "Logo.jpg");
-            }
-            cx.show_modal(d);
-        }
-        Err(e) => paxon::log::error(format_args!("{unit}: {e}")),
-    }
-}
-
 #[cfg(test)]
 mod key_tests {
     use super::*;
-
-    #[test]
-    fn command_dialog_keys_in_either_case() {
-        let none = Mods::default();
-        let shift = Mods { shift: true, ..Mods::default() };
-        for c in ['c', 'C', 'v', 'V'] {
-            assert_eq!(command_key(Key::Char(c), none), Some(true), "{c}");
-            assert_eq!(command_key(Key::Char(c), shift), Some(true), "{c}");
-        }
-        for c in ['t', 'T', 'd', 'D'] {
-            assert_eq!(command_key(Key::Char(c), none), Some(false), "{c}");
-        }
-        let ctrl = Mods { ctrl: true, ..Mods::default() };
-        assert_eq!(command_key(Key::Char('c'), ctrl), None);
-        assert_eq!(command_key(Key::Char('x'), none), None);
-        assert_eq!(command_key(Key::Enter, none), None);
-    }
 
     #[test]
     fn context_menu_entries_show_the_shortcut_of_their_action() {

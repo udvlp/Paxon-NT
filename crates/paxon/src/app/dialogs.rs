@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
-use widgets::window::{Context, Flow, FormId};
+use widgets::window::{AppEvent, Context, Flow, FormId};
 
 use super::App;
 use crate::Forms;
@@ -38,6 +38,13 @@ pub(super) trait Dialog {
     ) -> Option<Flow> {
         let _ = (app, forms, cx, key, mods);
         None
+    }
+
+    /// A mouse button pressed or released on the dialog (`AppEvent::MouseDown`,
+    /// `AppEvent::MouseUp`, forms with `mouse_events`).
+    fn mouse(&mut self, app: &mut App, cx: &mut Context, event: &AppEvent) -> Flow {
+        let _ = (app, cx, event);
+        Flow::Continue
     }
 
     /// The dialog has closed with `result`; `root` holds its controls as they were.
@@ -104,6 +111,16 @@ impl App {
         event: &Event,
     ) -> Option<Flow> {
         self.with_dialog(forms, cx, |d, app, forms, cx| d.event(app, forms, cx, event))
+    }
+
+    /// A mouse button on a dialog; None if the form is no dialog of the register.
+    pub(super) fn dialog_mouse(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        event: &AppEvent,
+    ) -> Option<Flow> {
+        self.with_dialog(forms, cx, |d, app, _, cx| d.mouse(app, cx, event))
     }
 
     /// A key on a dialog; None if it is not the dialog's.

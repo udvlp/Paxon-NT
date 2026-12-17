@@ -281,7 +281,6 @@ impl App {
             buffer_failed: None,
             settings_dialog: None,
             popup_console: None,
-            info_moving: false,
             splitter: None,
             device_ports: (0..count).collect(),
             next_port: count,

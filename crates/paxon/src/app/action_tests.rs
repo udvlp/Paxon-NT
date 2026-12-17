@@ -401,6 +401,30 @@ fn website_language_and_toolbar_text() {
 }
 
 #[test]
+fn the_command_dialog_connects_or_disconnects() {
+    use paxon::forms::command::id as command;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.form(main_win::FORM);
+    let none = Mods::default();
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Escape, none)), Flow::UsedUp);
+    let c = r.form(command::FORM);
+    // another key is the controls'
+    assert_eq!(r.event(c, AppEvent::KeyDown(Key::Char('x'), none)), Flow::Continue);
+    // C connects: the connect dialog takes over
+    r.event(c, AppEvent::KeyDown(Key::Char('C'), none));
+    assert_eq!(r.h.find(command::FORM), None);
+    let d = r.form(connect::FORM);
+    r.close(d, DialogResult::Cancel);
+    // Disconnect closes it, nothing follows
+    r.event(main, AppEvent::KeyDown(Key::Escape, none));
+    let c = r.form(command::FORM);
+    r.event(c, AppEvent::Control(Event::Click(command::DISCONNECT.into())));
+    assert_eq!(r.h.find(command::FORM), None);
+    assert_eq!(r.h.find(connect::FORM), None);
+}
+
+#[test]
 fn info_closes_on_a_click_and_moves_from_its_top() {
     use widgets::input::MouseButton::{Left, Right};
     let fonts = crate::resources::fonts();
