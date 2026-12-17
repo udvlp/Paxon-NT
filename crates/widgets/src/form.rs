@@ -245,14 +245,14 @@ impl Control {
     }
 
     pub fn find(&self, name: &str) -> Option<&Control> {
-        if self.name.eq_ignore_ascii_case(name) {
+        if self.name == name {
             return Some(self);
         }
         self.children.iter().find_map(|c| c.find(name))
     }
 
     pub fn find_mut(&mut self, name: &str) -> Option<&mut Control> {
-        if self.name.eq_ignore_ascii_case(name) {
+        if self.name == name {
             return Some(self);
         }
         self.children.iter_mut().find_map(|c| c.find_mut(name))
@@ -476,7 +476,7 @@ impl Control {
     /// Tabs: the child shown, the active page or else the first page with a tab.
     pub fn active_page(&self) -> Option<usize> {
         let active = self.active_page_name();
-        let named = self.children.iter().position(|p| p.name.eq_ignore_ascii_case(active));
+        let named = self.children.iter().position(|p| p.name == active);
         named.or_else(|| self.children.iter().position(Control::tab_visible))
     }
 
@@ -486,10 +486,7 @@ impl Control {
         let pages: Vec<usize> =
             (0..self.children.len()).filter(|&i| self.children[i].tab_visible()).collect();
         let active_name = self.active_page_name();
-        let active = pages
-            .iter()
-            .position(|&i| self.children[i].name.eq_ignore_ascii_case(active_name))
-            .unwrap_or(0);
+        let active = pages.iter().position(|&i| self.children[i].name == active_name).unwrap_or(0);
         (pages, active)
     }
 
@@ -771,7 +768,7 @@ impl Control {
     /// The toolbar `name` of a dock in this control or below.
     pub fn bar_mut(&mut self, name: &str) -> Option<&mut widget::Toolbar> {
         if let Kind::Dock(bars) = &mut self.kind
-            && let Some(i) = bars.iter().position(|b| b.name.eq_ignore_ascii_case(name))
+            && let Some(i) = bars.iter().position(|b| b.name == name)
         {
             return bars.get_mut(i);
         }
@@ -782,7 +779,7 @@ impl Control {
     pub fn bar(&self, name: &str) -> Option<&widget::Toolbar> {
         self.bars()
             .iter()
-            .find(|b| b.name.eq_ignore_ascii_case(name))
+            .find(|b| b.name == name)
             .or_else(|| self.children.iter().find_map(|c| c.bar(name)))
     }
 
@@ -810,15 +807,12 @@ impl Control {
 
     /// The menu or toolbar item `name` in this control or below.
     pub fn find_item(&self, name: &str) -> Option<&widget::MenuItem> {
-        self.find_item_by(&|i| i.name.eq_ignore_ascii_case(name))
+        self.find_item_by(&|i| i.name == name)
     }
 
     /// The first menu or toolbar item named `name` or running the action `name`.
     pub fn item_of_action(&self, name: &str) -> Option<&widget::MenuItem> {
-        self.find_item_by(&|i| {
-            i.name.eq_ignore_ascii_case(name)
-                || i.action.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(name))
-        })
+        self.find_item_by(&|i| i.name == name || i.action.as_deref().is_some_and(|a| a == name))
     }
 
     /// The first menu or toolbar item in this control or below for which `f` holds.
@@ -846,14 +840,13 @@ impl Control {
 
     /// The action `name` of the window.
     pub fn action(&self, name: &str) -> Option<&widget::Action> {
-        self.window()?.actions.iter().find(|a| a.name.eq_ignore_ascii_case(name))
+        self.window()?.actions.iter().find(|a| a.name == name)
     }
 
     /// Changes the action `name` and the menu and toolbar items that run it or are named so.
     pub fn update_action(&mut self, name: &str, f: impl Fn(&mut ActionState)) {
-        if let Some(a) = self
-            .window_mut()
-            .and_then(|w| w.actions.iter_mut().find(|a| a.name.eq_ignore_ascii_case(name)))
+        if let Some(a) =
+            self.window_mut().and_then(|w| w.actions.iter_mut().find(|a| a.name == name))
         {
             let mut s = ActionState {
                 enabled: a.enabled,
@@ -865,9 +858,7 @@ impl Control {
             (a.enabled, a.checked, a.image_index) = (s.enabled, s.checked, s.image_index);
         }
         self.for_each_item_mut(&mut |i| {
-            if i.name.eq_ignore_ascii_case(name)
-                || i.action.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(name))
-            {
+            if i.name == name || i.action.as_deref().is_some_and(|a| a == name) {
                 let mut s = ActionState {
                     enabled: i.enabled,
                     checked: i.checked,
@@ -884,7 +875,7 @@ impl Control {
     /// Opens the submenu `name` of a toolbar (as if clicked); false if there is none.
     pub fn open_menu(&mut self, name: &str) -> bool {
         for bar in self.bars_mut() {
-            if bar.items.iter().any(|i| i.name.eq_ignore_ascii_case(name)) {
+            if bar.items.iter().any(|i| i.name == name) {
                 bar.open_menu = Some(name.to_string());
                 return true;
             }
@@ -898,7 +889,7 @@ impl Control {
             let face = fonts.dialog(false);
             for (r, bar, items, _) in self.dock_bars(&face, &fonts.assets()) {
                 let visible: Vec<_> = bar.items.iter().filter(|c| c.visible).collect();
-                if let Some(i) = visible.iter().position(|c| c.name.eq_ignore_ascii_case(name)) {
+                if let Some(i) = visible.iter().position(|c| c.name == name) {
                     return crate::toolbar::item_rects(r, &items, &face, bar.shrink)
                         .get(i)
                         .copied();
@@ -929,12 +920,10 @@ impl Control {
         bars.into_iter()
             .zip(rects)
             .map(|((bar, items), r)| {
-                let open = bar.open_menu.as_deref().and_then(|n| {
-                    bar.items
-                        .iter()
-                        .filter(|c| c.visible)
-                        .position(|c| c.name.eq_ignore_ascii_case(n))
-                });
+                let open = bar
+                    .open_menu
+                    .as_deref()
+                    .and_then(|n| bar.items.iter().filter(|c| c.visible).position(|c| c.name == n));
                 (r, bar, items, open)
             })
             .collect()
@@ -1339,12 +1328,7 @@ impl Control {
                 let bar_face = fonts.dialog(false);
                 for (br, bar, items, open) in self.dock_bars(&bar_face, &fonts.logical().assets()) {
                     let shrink = bar.shrink;
-                    let look = match self
-                        .ui
-                        .bar_looks
-                        .iter()
-                        .find(|(n, _)| n.eq_ignore_ascii_case(&bar.name))
-                    {
+                    let look = match self.ui.bar_looks.iter().find(|(n, _)| *n == bar.name) {
                         Some((_, look)) => crate::toolbar::BarLook { shrink, ..look.clone() },
                         None => crate::toolbar::BarLook { open, shrink, ..Default::default() },
                     };

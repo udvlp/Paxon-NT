@@ -88,7 +88,7 @@ fn counterpart<'a>(parent: Option<&'a Control>, c: &Control, i: usize) -> Option
     let found = if c.name.is_empty() {
         children.get(i).filter(|o| o.name.is_empty())
     } else {
-        children.iter().find(|o| o.name.eq_ignore_ascii_case(&c.name))
+        children.iter().find(|o| o.name == c.name)
     };
     found.filter(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&c.kind))
 }
@@ -98,7 +98,7 @@ fn by_name<'a, T>(list: Option<&'a [T]>, name: &str, key: fn(&T) -> &str) -> Opt
     if name.is_empty() {
         return None;
     }
-    list?.iter().find(|x| key(x).eq_ignore_ascii_case(name))
+    list?.iter().find(|x| key(x) == name)
 }
 
 fn menu_items(

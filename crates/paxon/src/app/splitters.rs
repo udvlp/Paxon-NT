@@ -83,7 +83,7 @@ impl Drag {
     /// The left button went down on `name` at form row `y`: a drag if `name` is one of the
     /// grips of the bars.
     pub fn start(root: &mut Control, name: &str, y: i32) -> Option<Drag> {
-        let is = |names: &[&str]| names.iter().any(|n| n.eq_ignore_ascii_case(name));
+        let is = |names: &[&str]| names.contains(&name);
         let bar = if is(&[main_win::INPUT_SPLITTER_BAR, main_win::INPUT_SPLITTER_CORNER]) {
             Bar::Output
         } else if is(&[

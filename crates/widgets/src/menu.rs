@@ -192,12 +192,12 @@ impl<'a> Menus<'a> {
     }
 
     pub fn bar(&self, name: &str) -> Option<&Bar<'a>> {
-        self.bars.iter().find(|b| b.name().eq_ignore_ascii_case(name))
+        self.bars.iter().find(|b| b.name() == name)
     }
 
     /// The context menu component `name`.
     pub fn popup_menu(&self, name: &str) -> Option<&'a PopupMenu> {
-        self.popups.iter().copied().find(|o| o.name.eq_ignore_ascii_case(name))
+        self.popups.iter().copied().find(|o| o.name == name)
     }
 
     /// The bar at (`x`, `y`) and its item there.
@@ -1055,8 +1055,7 @@ impl MenuState {
     /// Opens the menu of the bar item `name` as a click does (for tests and screenshots).
     pub fn open_menu(&mut self, m: &Menus, name: &str) -> bool {
         let found = m.bars.iter().find_map(|b| {
-            let e = (0..b.items.len())
-                .find(|&i| b.item_obj(i).is_some_and(|o| o.name.eq_ignore_ascii_case(name)))?;
+            let e = (0..b.items.len()).find(|&i| b.item_obj(i).is_some_and(|o| o.name == name))?;
             Some((b.name().to_string(), e))
         });
         let Some((bar, e)) = found else { return false };
@@ -1276,20 +1275,17 @@ impl MenuState {
 
     /// How the bar `name` is to be painted (`toolbar::paint_bar_look`).
     pub fn bar_look(&self, name: &str) -> BarLook {
-        let mine = |s: &Option<(String, usize)>| {
-            s.as_ref().filter(|(b, _)| b.eq_ignore_ascii_case(name)).map(|(_, i)| *i)
-        };
+        let mine =
+            |s: &Option<(String, usize)>| s.as_ref().filter(|(b, _)| b == name).map(|(_, i)| *i);
         let mut look = BarLook {
             hot: mine(&self.hot),
             pressed: mine(&self.pressed),
             cues: self.alt_held,
-            chevron_hot: self.hot_chevron.as_ref().is_some_and(|b| b.eq_ignore_ascii_case(name)),
+            chevron_hot: self.hot_chevron.as_ref().is_some_and(|b| b == name),
             ..BarLook::default()
         };
-        if let Some(lp) = self
-            .lp
-            .as_ref()
-            .filter(|lp| matches!(&lp.source, Source::Bar(b) if b.eq_ignore_ascii_case(name)))
+        if let Some(lp) =
+            self.lp.as_ref().filter(|lp| matches!(&lp.source, Source::Bar(b) if b == name))
         {
             look.open = lp.open;
             look.chevron_open = lp.chevron;

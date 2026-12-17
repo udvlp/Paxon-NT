@@ -447,7 +447,7 @@ impl SettingsDialog {
 
     /// Whether `form` is a dialog the settings opened and wait for.
     pub fn owns_modal(&self, form: &str) -> bool {
-        self.pending.as_ref().is_some_and(|(n, _)| n.eq_ignore_ascii_case(form))
+        self.pending.as_ref().is_some_and(|(n, _)| n == form)
     }
 
     /// An event of an open dialog of the settings; `Some(result)` closes it.

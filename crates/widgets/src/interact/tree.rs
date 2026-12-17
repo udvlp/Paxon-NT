@@ -145,7 +145,7 @@ pub(super) fn id_at(root: &Control, path: &[usize]) -> Option<ControlId> {
 
 /// The path of the control `name` (case-insensitive).
 pub fn find_path(c: &Control, name: &str) -> Option<Path> {
-    if c.name.eq_ignore_ascii_case(name) {
+    if c.name == name {
         return Some(Vec::new());
     }
     c.children.iter().enumerate().find_map(|(i, ch)| {

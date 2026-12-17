@@ -1088,7 +1088,7 @@ impl Interaction {
             && let Some(buddy) = self.focus.and_then(|id| root.by_id(id))
             && let Some(ud) = find_shown(root, &|c| {
                 matches!(&c.kind, Kind::UpDown(u)
-                    if u.buddy.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(&buddy.name)))
+                    if u.buddy.as_deref().is_some_and(|a| a == buddy.name))
             })
             && is_shown(root, &ud)
         {

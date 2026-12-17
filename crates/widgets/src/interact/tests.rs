@@ -187,6 +187,18 @@ fn an_event_carries_the_identity_of_its_control() {
 }
 
 #[test]
+fn names_that_differ_in_case_name_different_controls() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    assert!(form.find("e").is_none() && find_path(&form, "l").is_none());
+    let other = form.new_child("e", Kind::Edit(Edit::default()), Rect::new(10, 120, 80, 21));
+    form.children.push(other);
+    assert_ne!(form.find("e").unwrap().id(), form.find("E").unwrap().id());
+    assert!(ia.set_focus(&mut form, "e"));
+    assert_eq!(ia.focused_name(&form), Some("e"));
+    let _ = fonts;
+}
+
+#[test]
 fn up_down_steps_stay_within_the_limits_for_any_number() {
     let Some((mut form, fonts, mut ia)) = setup() else { return };
     let r = rect_of(&form, "U");

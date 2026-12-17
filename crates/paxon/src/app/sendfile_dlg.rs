@@ -146,7 +146,7 @@ pub(super) struct TemplatesDialog {
 /// Where control `name` is in its form.
 fn abs_rect(c: &Control, name: &str) -> Option<Rect> {
     for ch in &c.children {
-        if ch.name.eq_ignore_ascii_case(name) {
+        if ch.name == name {
             return Some(ch.rect);
         }
         if let Some(r) = abs_rect(ch, name) {
@@ -192,7 +192,7 @@ impl SendDialog {
             .map(Control::active_page_name)
             .filter(|p| !p.is_empty())
             .unwrap_or(send::START_PAGE);
-        PAGES.iter().position(|p| p.eq_ignore_ascii_case(page)).unwrap_or(0)
+        PAGES.iter().position(|p| *p == page).unwrap_or(0)
     }
 
     fn set_page(root: &mut Control, i: usize) {

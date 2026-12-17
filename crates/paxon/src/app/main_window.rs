@@ -115,7 +115,7 @@ pub(super) fn add_channel_controls(
     add_input_line(form, config, no, active);
     let button = channel_button(no, no == active, shown);
     if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
-        let monitor = bar.items.iter().position(|b| b.name.eq_ignore_ascii_case(&button_name(0)));
+        let monitor = bar.items.iter().position(|b| b.name == button_name(0));
         bar.items.insert(monitor.unwrap_or(bar.items.len()), button);
     }
 }
@@ -124,11 +124,11 @@ pub(super) fn add_channel_controls(
 pub(super) fn remove_channel_controls(form: &mut Control, no: usize) {
     for (panel, name) in [(main_win::OUTPUT, console_name(no)), (main_win::INPUT, input_name(no))] {
         if let Some(p) = form.find_mut(panel) {
-            p.children.retain(|c| !c.name.eq_ignore_ascii_case(&name));
+            p.children.retain(|c| c.name != name);
         }
     }
     if let Some(bar) = form.bar_mut(CHANNEL_TOOLBAR) {
-        bar.items.retain(|b| !b.name.eq_ignore_ascii_case(&button_name(no)));
+        bar.items.retain(|b| b.name != button_name(no));
     }
 }
 

@@ -211,7 +211,7 @@ fn modal_dialogs_block_the_forms_open_before() {
     assert!(forms.remove(dlg, DialogResult::Ok).is_empty());
 
     let mut cx = Context { forms: &mut forms, fonts: &fonts, form: main, windows: None };
-    assert_eq!(cx.find("tool"), Some(tool));
+    assert_eq!(cx.find("Tool"), Some(tool));
     assert_eq!(cx.root().name, "Main");
     let d = cx.show_modal(named(&fonts, "Dlg2"));
     assert_eq!(cx.get(d).map(|c| c.name.clone()), Some("Dlg2".into()));

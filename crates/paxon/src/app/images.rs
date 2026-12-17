@@ -129,7 +129,7 @@ impl State {
 pub fn set_button_image(root: &mut Control, button: &str, image: i64) {
     let image = usize::try_from(image).ok();
     root.for_each_item_mut(&mut |b| {
-        if b.name.eq_ignore_ascii_case(button) {
+        if b.name == button {
             b.image_index = image;
         }
     });

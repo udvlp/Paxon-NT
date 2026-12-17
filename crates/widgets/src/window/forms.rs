@@ -183,7 +183,7 @@ impl<'a> Context<'a> {
 
     /// An open form by its name (e.g. `SettingsForm`).
     pub fn find(&self, name: &str) -> Option<FormId> {
-        self.forms.slots.iter().find(|s| s.root.name.eq_ignore_ascii_case(name)).map(|s| s.id)
+        self.forms.slots.iter().find(|s| s.root.name == name).map(|s| s.id)
     }
 
     /// The open forms in the order they were opened (closes asked for not yet carried out).
@@ -362,7 +362,7 @@ impl<'f> Harness<'f> {
 
     /// An open form by its name.
     pub fn find(&self, name: &str) -> Option<FormId> {
-        self.forms.slots.iter().find(|s| s.root.name.eq_ignore_ascii_case(name)).map(|s| s.id)
+        self.forms.slots.iter().find(|s| s.root.name == name).map(|s| s.id)
     }
 
     /// The names of the open forms, in the order they were opened.
