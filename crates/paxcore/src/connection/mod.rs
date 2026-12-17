@@ -90,6 +90,26 @@ fn release(p: &mut dyn Protocol) {
     let _ = guarded(|| p.disconnected(&mut ProtocolIo::detached(&info, &mut queue)));
 }
 
+/// How text goes to the other station ([`Connection::send_text_data`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SendOpts {
+    /// Shown on the console as sent (with local echo on).
+    pub echo: bool,
+    /// Control characters written as "^A" etc. are sent as such.
+    pub control: bool,
+    /// Lines are wrapped at 78 characters.
+    pub wrap: bool,
+}
+
+impl SendOpts {
+    /// Typed or stored text: shown, control characters expanded, not wrapped.
+    pub const TEXT: SendOpts = SendOpts { echo: true, control: true, wrap: false };
+    /// Text the program answers with as it is: shown, nothing expanded or wrapped.
+    pub const PLAIN: SendOpts = SendOpts { echo: true, control: false, wrap: false };
+    /// As [`SendOpts::PLAIN`], not shown.
+    pub const HIDDEN: SendOpts = SendOpts { echo: false, ..SendOpts::PLAIN };
+}
+
 /// Everything the processing of a connection needs from the core.
 pub(crate) struct Ctx<'a, 'b> {
     pub out: Out<'b>,
@@ -319,7 +339,7 @@ impl Connection {
             if !g.is_empty() {
                 // as it is, no CR added (TTexts.SendTextItem)
                 let b = text::encode(&g);
-                self.send_text_data(&b, true, true, false, cx);
+                self.send_text_data(&b, SendOpts::TEXT, cx);
             }
         }
         if !restored {
@@ -434,7 +454,7 @@ impl Connection {
             self.station_type,
             StationType::Unknown | StationType::Terminal | StationType::Box
         );
-        self.send_text_data(&b, true, true, wrap, cx);
+        self.send_text_data(&b, SendOpts { wrap, ..SendOpts::TEXT }, cx);
     }
 
     /// Text for the other station: in UTF-8 when the menu says so or (Auto) once the other
@@ -451,14 +471,8 @@ impl Connection {
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
     /// of the text is wrapped on its own.
-    pub fn send_text_data(
-        &mut self,
-        data: &[u8],
-        echo: bool,
-        control: bool,
-        wrap: bool,
-        cx: &mut Ctx,
-    ) {
+    pub fn send_text_data(&mut self, data: &[u8], opts: SendOpts, cx: &mut Ctx) {
+        let SendOpts { echo, control, wrap } = opts;
         let mut d = if control { text::expand_control_chars(data) } else { data.to_vec() };
         if wrap {
             d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();

@@ -225,7 +225,7 @@ impl Connection {
 
     pub(super) fn send_own_response(&mut self, text: &[u8], cx: &mut Ctx) {
         self.own_responses.push(text.to_vec());
-        self.send_text_data(text, true, false, false, cx);
+        self.send_text_data(text, SendOpts::PLAIN, cx);
     }
 
     /// Sends the program's SID.
@@ -234,7 +234,8 @@ impl Connection {
         let sid = own_sid(&cx.settings.version, &caps, cx.ext.known_station(&self.call));
         let mut b = sid.into_bytes();
         b.push(b'\r');
-        self.send_text_data(&b, !cx.settings.hide_sent_sid, false, false, cx);
+        let opts = if cx.settings.hide_sent_sid { SendOpts::HIDDEN } else { SendOpts::PLAIN };
+        self.send_text_data(&b, opts, cx);
     }
 
     // ---------------------------------------------------------------------------------------
