@@ -66,12 +66,8 @@ impl Core {
             Command::RemovePort { port } => {
                 if let Some(i) = self.port_index(port) {
                     self.remove_port(i);
-                    self.events.push(Event::PortStatus {
-                        port,
-                        status: DeviceStatus::Inactive,
-                        text: DeviceStatus::Inactive.text().into(),
-                        info: None,
-                    });
+                    let off = DeviceStatus::Inactive;
+                    self.port_status(port, off, off.text().into(), None);
                 }
             }
             Command::SetParams { port, params } => {

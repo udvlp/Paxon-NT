@@ -494,7 +494,7 @@ impl Core {
                         self.port_back(pi);
                     }
                     let info = self.ports[pi].info.clone();
-                    self.events.push(Event::PortStatus { port, status, text, info });
+                    self.port_status(port, status, text, info);
                 }
             }
             Input::PortFailed { port, generation, text } => {

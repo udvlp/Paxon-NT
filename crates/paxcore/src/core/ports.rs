@@ -31,7 +31,13 @@ fn device_status(s: devices::DeviceStatus) -> DeviceStatus {
 
 impl Core {
     /// A port status event with the info of the port.
-    fn port_status(&mut self, no: u32, status: DeviceStatus, text: String, info: Option<PortInfo>) {
+    pub(super) fn port_status(
+        &mut self,
+        no: u32,
+        status: DeviceStatus,
+        text: String,
+        info: Option<PortInfo>,
+    ) {
         self.events.push(Event::PortStatus { port: no, status, text, info });
     }
 
