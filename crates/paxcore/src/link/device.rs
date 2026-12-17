@@ -63,14 +63,6 @@ fn connect_error(e: hm::ConnectError) -> ConnectError {
     }
 }
 
-fn disconnect_reason(r: hm::Reason) -> DisconnectReason {
-    match r {
-        hm::Reason::Normal => DisconnectReason::Normal,
-        hm::Reason::Busy => DisconnectReason::Busy,
-        hm::Reason::LinkFailure => DisconnectReason::LinkFailure,
-    }
-}
-
 /// A link number of the core as the handle of the device.
 fn handle(link: u32) -> Option<u16> {
     u16::try_from(link).ok()
@@ -184,11 +176,7 @@ impl DeviceLayer {
             }
             LinkEvent::Disconnected { handle, reason, path } => {
                 self.counts.remove(&handle);
-                LayerEvent::Disconnected {
-                    link: u32::from(handle),
-                    reason: disconnect_reason(reason),
-                    path,
-                }
+                LayerEvent::Disconnected { link: u32::from(handle), reason, path }
             }
             LinkEvent::FrameReject { handle, text } => {
                 LayerEvent::FrameReject { link: u32::from(handle), text: text.trim().to_string() }

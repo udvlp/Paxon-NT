@@ -407,13 +407,9 @@ impl ConnStatus {
     }
 }
 
-/// Why a connection ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DisconnectReason {
-    Normal,
-    LinkFailure,
-    Busy,
-}
+/// Why a connection ended (the reasons the devices report; the AX.25 engine's are mapped onto
+/// them).
+pub use devices::link::Reason as DisconnectReason;
 
 /// Why a connect was not started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
