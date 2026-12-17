@@ -37,6 +37,7 @@ mod boxlist;
 mod channels;
 mod connect_dlg;
 mod core_events;
+mod dialogs;
 mod dragdrop;
 mod images;
 mod inspect;
@@ -177,6 +178,8 @@ pub struct App {
     /// The channel button something is dragged over, since when, and whether it has
     /// switched to its channel (dragdrop.rs).
     drag_hover: Option<(usize, std::time::Instant, bool)>,
+    /// The dialogs that are objects of their own (dialogs.rs).
+    dialogs: dialogs::Dialogs,
 }
 
 pub use images::image_list_init;
@@ -216,6 +219,9 @@ impl App {
                 Flow::Continue
             }
             AppEvent::Closed { form: closed, result, mut root } => {
+                if self.dialog_closed(forms, cx, closed, result, &mut root) {
+                    return Flow::Continue;
+                }
                 if self.ui_closed(forms, cx, closed, result, &root) {
                     return Flow::Continue;
                 }
@@ -293,6 +299,9 @@ impl App {
     }
 
     fn key(&mut self, forms: &Forms, cx: &mut Context, form: &str, key: Key, mods: Mods) -> Flow {
+        if let Some(flow) = self.dialog_key(forms, cx, key, mods) {
+            return flow;
+        }
         if let Some(flow) = self.ui_key(cx, form, key, mods) {
             return flow;
         }
@@ -370,6 +379,9 @@ impl App {
                 Some(r) => Flow::Close(r),
                 None => Flow::Continue,
             };
+        }
+        if let Some(flow) = self.dialog_control(forms, cx, &event) {
+            return flow;
         }
         if let Some(flow) = self.ui_control(forms, cx, form, &event) {
             return flow;

@@ -23,7 +23,6 @@ use super::{App, button_name, input_name};
 use crate::Forms;
 use paxon::forms::device_status::id as dev_status;
 use paxon::forms::devices::id as devices;
-use paxon::forms::languages::id as languages;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
 use paxon::forms::send_file::id as send;
@@ -61,7 +60,6 @@ pub(super) enum Pending {
     /// "Datei konnte nicht geöffnet werden. Noch einmal versuchen?" of a send dialog: Ja
     /// tries the file again, Nein leaves it out.
     SendRetry(FormId),
-    Languages,
     /// "Station wirklich entfernen?" of the station database.
     RemoveStation(String),
     /// The question about new console rows; then OK (true) or Apply (false) goes on.
@@ -612,9 +610,6 @@ impl App {
                 Pending::SendNext(id) => self.send_resume(forms, cx, id, None),
                 Pending::SendRetry(id) => {
                     self.send_resume(forms, cx, id, Some(result == DialogResult::Yes))
-                }
-                Pending::Languages if result == DialogResult::Ok => {
-                    self.language_chosen(forms, cx, root)
                 }
                 Pending::RemoveStation(call) if result == DialogResult::Yes => {
                     self.remove_station(cx, &call)
@@ -1214,37 +1209,6 @@ impl App {
         }
     }
 
-    /// Opens the language list.
-    fn open_languages(&mut self, forms: &Forms, cx: &mut Context) {
-        let Ok(mut f) = forms.load(languages::FORM, cx.fonts()) else { return };
-        let current = self.config.general.language.to_ascii_uppercase();
-        if let Some(lv) = f.find_mut(languages::LANGUAGE_LIST) {
-            lv.list.rows = LANGUAGES.iter().map(|(_, n)| widgets::lists::Row::new([*n])).collect();
-            let i = LANGUAGES.iter().position(|(c, _)| *c == current).unwrap_or(0);
-            widgets::lists::select_row(&mut lv.list, Some(i));
-        }
-        // a language is selected: OK takes it (also the current one) without a change first
-        ui::set_enabled(&mut f, languages::OK, true);
-        let id = cx.show_modal(f);
-        self.ui.pending.insert(id, Pending::Languages);
-    }
-
-    /// OK in the language list: the choice is stored and the program shows it at once (Paxon
-    /// asked for a restart).
-    fn language_chosen(&mut self, forms: &Forms, cx: &mut Context, root: &Control) {
-        let Some(i) = root
-            .find(languages::LANGUAGE_LIST)
-            .and_then(|lv| widgets::lists::selected_row(&lv.list))
-        else {
-            return;
-        };
-        let Some((code, _)) = LANGUAGES.get(i) else { return };
-        self.config.general.language = code.to_string();
-        if let Some(lang) = i18n::Language::from_code(code) {
-            self.switch_language(forms, cx, lang);
-        }
-    }
-
     /// Events of the dialogs of the actions (not of the main window).
     fn dialog_event(
         &mut self,
@@ -1254,30 +1218,6 @@ impl App {
         event: &Event,
     ) -> Option<Flow> {
         match (form, event) {
-            // a double click only on a language
-            (languages::FORM, Event::DoubleClick(n)) if n == languages::LANGUAGE_LIST => {
-                let selected = cx
-                    .root()
-                    .find(languages::LANGUAGE_LIST)
-                    .is_some_and(|lv| widgets::lists::selected_row(&lv.list).is_some());
-                Some(if selected { Flow::Close(DialogResult::Ok) } else { Flow::Continue })
-            }
-            // closes only once a language is selected
-            (languages::FORM, Event::Close(_)) => {
-                let selected = cx
-                    .root()
-                    .find(languages::LANGUAGE_LIST)
-                    .is_some_and(|lv| widgets::lists::selected_row(&lv.list).is_some());
-                Some(if selected { Flow::Continue } else { Flow::StayOpen })
-            }
-            (languages::FORM, Event::Change(n)) if n == languages::LANGUAGE_LIST => {
-                let selected = cx
-                    .root()
-                    .find(languages::LANGUAGE_LIST)
-                    .is_some_and(|lv| widgets::lists::selected_row(&lv.list).is_some());
-                ui::set_enabled(cx.root(), languages::OK, selected);
-                Some(Flow::Continue)
-            }
             (dev_status::FORM, Event::Change(n)) if n == dev_status::DEVICE_LIST => {
                 self.update_device_menu(cx.root());
                 Some(Flow::Continue)

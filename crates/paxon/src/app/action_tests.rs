@@ -330,6 +330,36 @@ fn clear_console_asks_first() {
 }
 
 #[test]
+fn a_dialog_that_panics_is_closed() {
+    struct Panics;
+    impl super::dialogs::Dialog for Panics {
+        fn event(
+            &mut self,
+            _: &mut App,
+            _: &Forms,
+            _: &mut widgets::window::Context,
+            _: &Event,
+        ) -> Flow {
+            panic!("a fault of the dialog");
+        }
+    }
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::LANGUAGE_ITEM);
+    let lang = r.form(languages::FORM);
+    r.app.dialogs.open.insert(lang, Box::new(Panics));
+    let click = AppEvent::Control(Event::Click(languages::OK.into()));
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.event(lang, click)));
+    assert!(caught.is_err());
+    // the program goes on (`crash::guard`), and the next event carries out the close: no
+    // window is left open without its dialog
+    let main = r.form(main_win::FORM);
+    r.event(main, AppEvent::Activated);
+    assert_eq!(r.h.find(languages::FORM), None);
+    assert!(r.app.dialogs.open.is_empty());
+}
+
+#[test]
 fn website_language_and_toolbar_text() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);

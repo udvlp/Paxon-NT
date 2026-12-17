@@ -19,13 +19,80 @@
 
 use i18n::Language;
 use widgets::Control;
-use widgets::window::{Context, FormId};
+use widgets::input::Event;
+use widgets::widget::DialogResult;
+use widgets::window::{Context, Flow, FormId};
 
 use super::App;
+use super::actions::LANGUAGES;
+use super::dialogs::Dialog;
+use super::ui;
 use crate::Forms;
+use paxon::forms::languages::id as languages;
 use paxon::forms::main::id as main_win;
 
+/// Extras › Sprache: the list of the languages; OK takes the selected one at once.
+struct LanguagesDialog;
+
+impl LanguagesDialog {
+    fn selected(root: &Control) -> Option<usize> {
+        root.find(languages::LANGUAGE_LIST).and_then(|lv| widgets::lists::selected_row(&lv.list))
+    }
+}
+
+impl Dialog for LanguagesDialog {
+    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let selected = Self::selected(cx.root()).is_some();
+        match event {
+            // a double click only on a language
+            Event::DoubleClick(n) if n == languages::LANGUAGE_LIST && selected => {
+                Flow::Close(DialogResult::Ok)
+            }
+            // closes only once a language is selected
+            Event::Close(_) if !selected => Flow::StayOpen,
+            Event::Change(n) if n == languages::LANGUAGE_LIST => {
+                ui::set_enabled(cx.root(), languages::OK, selected);
+                Flow::Continue
+            }
+            _ => Flow::Continue,
+        }
+    }
+
+    /// OK: the choice is stored and the program shows it at once (Paxon asked for a restart).
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        if result != DialogResult::Ok {
+            return;
+        }
+        let Some((code, _)) = Self::selected(root).and_then(|i| LANGUAGES.get(i)) else { return };
+        app.config.general.language = code.to_string();
+        if let Some(lang) = Language::from_code(code) {
+            app.switch_language(forms, cx, lang);
+        }
+    }
+}
+
 impl App {
+    /// Opens the language list.
+    pub(super) fn open_languages(&mut self, forms: &Forms, cx: &mut Context) {
+        let Ok(mut f) = forms.load(languages::FORM, cx.fonts()) else { return };
+        let current = self.config.general.language.to_ascii_uppercase();
+        if let Some(lv) = f.find_mut(languages::LANGUAGE_LIST) {
+            lv.list.rows = LANGUAGES.iter().map(|(_, n)| widgets::lists::Row::new([*n])).collect();
+            let i = LANGUAGES.iter().position(|(c, _)| *c == current).unwrap_or(0);
+            widgets::lists::select_row(&mut lv.list, Some(i));
+        }
+        // a language is selected: OK takes it (also the current one) without a change first
+        ui::set_enabled(&mut f, languages::OK, true);
+        self.dialogs.show_modal(cx, f, LanguagesDialog);
+    }
+
     /// Switches the program from the language it has to `to`.
     pub(super) fn switch_language(&mut self, forms: &Forms, cx: &mut Context, to: Language) {
         let from = i18n::language();

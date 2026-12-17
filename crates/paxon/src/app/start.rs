@@ -294,6 +294,7 @@ impl App {
             images: Default::default(),
             splash,
             drag_hover: None,
+            dialogs: Default::default(),
         }
     }
 
