@@ -176,14 +176,14 @@ impl App {
                         if reconnect { SoundEvent::Disconnected } else { SoundEvent::ConnectedOut };
                     self.play(event, channel);
                 }
-                CoreEvent::GutterImage { channel, image } => {
+                CoreEvent::LineMark { channel, mark } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx
                         .get(main)
                         .and_then(|root| root.find_mut(&console))
                         .and_then(|c| c.console.as_mut())
                     {
-                        buf.set_gutter_image(buf.cursor_y(), image);
+                        buf.set_gutter_image(buf.cursor_y(), paxon::resources::gutter_image(mark));
                     }
                 }
                 // the actions mark it (ui_core_event)

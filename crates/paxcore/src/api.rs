@@ -469,6 +469,13 @@ pub enum OutputKind {
     MonitorLocal,
 }
 
+/// What a status line on a console reports ([`Event::LineMark`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineMark {
+    Connected,
+    Disconnected,
+}
+
 /// The character set a connection sends text in (menu Connection › Character set). Received
 /// text is always read character by character, as UTF-8 where the bytes form a UTF-8
 /// character, else as code page 1252.
@@ -655,11 +662,11 @@ pub enum Event {
         channel: usize,
         reconnect: bool,
     },
-    /// The console's cursor line (after the `Output` so far) gets this image in its gutter
-    /// (5 connected, 6 disconnected).
-    GutterImage {
+    /// The console's cursor line (after the `Output` so far) starts a status line of this kind
+    /// (the console marks it in its gutter).
+    LineMark {
         channel: usize,
-        image: u8,
+        mark: LineMark,
     },
     /// The connection of a channel changed (status, call, station type).
     Channel(ChannelInfo),

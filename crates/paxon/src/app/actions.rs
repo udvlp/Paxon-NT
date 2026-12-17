@@ -8,7 +8,8 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use paxcore::{Command, ConnStatus, Event as CoreEvent, GUTTER_CONNECTED, TransferProgress};
+use paxcore::{Command, ConnStatus, Event as CoreEvent, LineMark, TransferProgress};
+use paxon::resources::gutter_image;
 use transfer::SendJob;
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
@@ -972,7 +973,10 @@ impl App {
             // from the last "Connected to" line, without one from the first written line
             None => match (0..=last)
                 .rev()
-                .find(|&y| buf.header(y as i32).is_some_and(|h| h.image == GUTTER_CONNECTED))
+                .find(|&y| {
+                    buf.header(y as i32)
+                        .is_some_and(|h| h.image == gutter_image(LineMark::Connected))
+                })
                 .or_else(|| (0..=last).find(|&y| !buf.line(y).trim().is_empty()))
             {
                 Some(first) => (first, last),

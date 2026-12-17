@@ -176,9 +176,9 @@ impl DisplayPage {
             for y in 0..buf.rows {
                 let line = buf.line(y);
                 let image = if line == connected {
-                    paxcore::GUTTER_CONNECTED
+                    crate::resources::gutter_image(paxcore::LineMark::Connected)
                 } else if line == disconnected {
-                    paxcore::GUTTER_DISCONNECTED
+                    crate::resources::gutter_image(paxcore::LineMark::Disconnected)
                 } else {
                     continue;
                 };

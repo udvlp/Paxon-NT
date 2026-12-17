@@ -13,6 +13,14 @@ pub fn image(name: &str) -> Option<&'static [u8]> {
     embedded::IMAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, data)| *data)
 }
 
+/// The image of the console gutter (`Console-high.bmp`) that marks a status line.
+pub fn gutter_image(mark: paxcore::LineMark) -> u8 {
+    match mark {
+        paxcore::LineMark::Connected => 5,
+        paxcore::LineMark::Disconnected => 6,
+    }
+}
+
 /// Makes the button glyphs `glyph-<name>.bmp` of `resources/images` known to the forms drawn
 /// with `fonts` as `<name>`, the `glyph` of the forms' buttons.
 pub fn register_glyphs(fonts: &Fonts) {

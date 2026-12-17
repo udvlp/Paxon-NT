@@ -25,10 +25,6 @@ mod standard;
 use standard::*;
 pub use standard::{own_sid, parse_password_prompt};
 
-/// Gutter images of the status lines.
-pub const GUTTER_CONNECTED: u8 = 5;
-pub const GUTTER_DISCONNECTED: u8 = 6;
-
 /// The time `now` at the end of a status line: short date and long time of the regional
 /// settings in brackets (Paxon: `FormatDateTime('c', Now)`, there a line of its own).
 fn timestamp_suffix(now: jiff::civil::DateTime) -> String {
@@ -302,7 +298,7 @@ impl Connection {
                 s += &timestamp_suffix(cx.now.wall);
             }
             s.push('\n');
-            cx.out.status_image(&s, GUTTER_CONNECTED);
+            cx.out.status_line(&s, crate::api::LineMark::Connected);
             cx.out.event(Event::Connected { channel: self.channel, outgoing: self.outgoing });
         }
         self.report(&mut cx.out);
@@ -361,7 +357,7 @@ impl Connection {
             s
         );
         let stamp = timestamp.map(timestamp_suffix).unwrap_or_default();
-        out.status_image(&format!("{t}{stamp}\n\n"), GUTTER_DISCONNECTED);
+        out.status_line(&format!("{t}{stamp}\n\n"), crate::api::LineMark::Disconnected);
         out.event(Event::Disconnected { channel: self.channel, reason });
         out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
     }

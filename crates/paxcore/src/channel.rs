@@ -2,7 +2,7 @@
 //! one connection each. A channel keeps its display options; the console itself belongs to
 //! the UI, which gets the text as [`Event::Output`].
 
-use crate::api::{Event, OutputKind};
+use crate::api::{Event, LineMark, OutputKind};
 use crate::text;
 
 /// Connection channel without the console.
@@ -65,13 +65,12 @@ impl Out<'_> {
         self.write_bytes(OutputKind::Received, &b);
     }
 
-    /// A status line: starts in column 0, with an image in the gutter of its
-    /// first line.
-    pub fn status_image(&mut self, text: &str, image: u8) {
+    /// A status line: starts in column 0, its first line marked.
+    pub fn status_line(&mut self, text: &str, mark: LineMark) {
         if !self.chan.at_line_start {
             self.write(OutputKind::Status, "\n");
         }
-        self.events.push(Event::GutterImage { channel: self.chan.no, image });
+        self.events.push(Event::LineMark { channel: self.chan.no, mark });
         self.write(OutputKind::Status, text);
     }
 

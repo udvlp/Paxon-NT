@@ -27,11 +27,11 @@ mod worker;
 
 pub use api::{
     BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DisconnectReason, Event,
-    IncomingConnect, L2Stats, LinkFlags, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus,
-    MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, SavedLink, Settings, StationType,
+    IncomingConnect, L2Stats, LineMark, LinkFlags, LinkOpener, LinkParams, LinkPhase, LinkStats,
+    LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, SavedLink, Settings, StationType,
     TransferProgress, monitor as monitor_flags,
 };
-pub use connection::{GUTTER_CONNECTED, GUTTER_DISCONNECTED, own_sid, parse_password_prompt};
+pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, Events, Waker};
 /// The link device interface of the devices crate, for [`Command::AddLinkPort`].
 pub use devices::hostmode::{

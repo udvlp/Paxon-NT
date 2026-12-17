@@ -677,7 +677,7 @@ fn status_lines_with_image_and_timestamp() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::GutterImage { channel: 1, image } => Some(format!("[{image}]")),
+            Event::LineMark { channel: 1, mark } => Some(format!("[{mark:?}]")),
             Event::Output { channel: 1, kind: OutputKind::Status, text } if text != "\n" => {
                 Some(text.clone())
             }
@@ -685,8 +685,8 @@ fn status_lines_with_image_and_timestamp() {
         })
         .collect();
     assert_eq!(seq.len(), 4, "{seq:?}");
-    assert_eq!(seq[0], "[5]");
-    assert_eq!(seq[2], "[6]");
+    assert_eq!(seq[0], "[Connected]");
+    assert_eq!(seq[2], "[Disconnected]");
     // the clock of the net starts at TestNet::START; the disconnect comes 90 s later
     assert_eq!(seq[1], "DG1FAZ-1: Verbunden mit DB0TST (08.12.2026 14:05:33)\n");
     assert_eq!(seq[3], "DG1FAZ-1: Getrennt von DB0TST (08.12.2026 14:07:03)\n\n");
