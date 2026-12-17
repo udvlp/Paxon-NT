@@ -160,19 +160,11 @@ pub(crate) struct Connection {
     pub remote_possible: bool,
     /// Poll the protocol at this time.
     pub wake: Option<Instant>,
-    // Standard text processing
-    text_line: Vec<u8>,
-    ctext: u32,
-    sid_received: bool,
-    in_sid: bool,
-    sid: Vec<u8>,
-    diebox_login_lines: i32,
-    password_lines: i32,
-    connect_lines: i32,
+    /// The standard text processing.
+    text: TextSession,
     /// The other station has written UTF-8: text to it goes in UTF-8 (until the path goes on
     /// to another station).
     pub(crate) utf8: bool,
-    own_responses: Vec<Vec<u8>>,
     shown: Option<ChannelInfo>,
 }
 
@@ -221,16 +213,8 @@ impl Connection {
             passed_back: Vec::new(),
             remote_possible: true,
             wake: None,
-            text_line: Vec::new(),
-            ctext: MAX_CTEXT_LINES,
-            sid_received: false,
-            in_sid: false,
-            sid: Vec::new(),
-            diebox_login_lines: 0,
-            password_lines: MAX_PASSWORD_LINES_LOGIN,
-            connect_lines: 0,
+            text: TextSession::new(),
             utf8: false,
-            own_responses: Vec::new(),
             shown: None,
         }
     }
@@ -500,20 +484,11 @@ impl Connection {
             return;
         }
         while let Some(s) = self.send_queue.pop_front() {
-            // After an own password command, look for a prompt in the answer; after any own
-            // line, for "*** connected to". The automatic password answer does neither.
             if s.contains(&b'\r') {
-                if let Some(i) = self.own_responses.iter().position(|r| *r == s) {
-                    self.own_responses.remove(i);
-                } else {
-                    if is_password_command(&s) && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
-                        self.password_lines = MAX_PASSWORD_LINES_COMMAND;
-                    }
-                    self.connect_lines = MAX_CONNECT_LINES;
-                }
+                self.text.sent_line(&s);
             }
-            if !self.own_responses.is_empty() && self.send_queue.is_empty() {
-                self.own_responses.clear();
+            if self.send_queue.is_empty() {
+                self.text.sent_all();
             }
             self.device_queue.push_back(s);
         }
@@ -1162,7 +1137,7 @@ mod tests {
         t.rx(b"ab");
         t.rx(b"c\rde");
         assert_eq!(t.shown(), "abc\nde");
-        assert_eq!(t.c.text_line, b"de");
+        assert_eq!(t.c.text.line, b"de");
     }
 
     /// "Alle löschen" of the send queue: the files waiting are released and leave the queue,

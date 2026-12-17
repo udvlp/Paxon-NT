@@ -4,24 +4,23 @@
 
 use super::*;
 
-pub(super) const MAX_DIEBOX_LOGIN_LINES: i32 = 4;
+const MAX_DIEBOX_LOGIN_LINES: u32 = 4;
 /// Longest unfinished line kept: the other station decides when a CR comes.
-pub(super) const MAX_TEXT_LINE_LENGTH: usize = 8192;
-pub(super) const MAX_SID_LENGTH: usize = 78;
-pub(super) const MAX_CTEXT_LINES: u32 = 3;
+const MAX_TEXT_LINE_LENGTH: usize = 8192;
+const MAX_SID_LENGTH: usize = 78;
+const MAX_CTEXT_LINES: u32 = 3;
 /// Received lines after the connect in which a password prompt counts.
-pub(super) const MAX_PASSWORD_LINES_LOGIN: i32 = 20;
+const MAX_PASSWORD_LINES_LOGIN: u32 = 20;
 /// Received lines after an own password command (e.g. SYS).
-pub(super) const MAX_PASSWORD_LINES_COMMAND: i32 = 3;
+const MAX_PASSWORD_LINES_COMMAND: u32 = 3;
 /// Received lines after an own line in which "*** connected to" counts (a connect command or
 /// a shortcut of a node such as "mail").
-pub(super) const MAX_CONNECT_LINES: i32 = 25;
+const MAX_CONNECT_LINES: u32 = 25;
 /// Own commands after which the answer may hold a password prompt.
-pub(super) const PASSWORD_COMMANDS: [&str; 7] =
-    ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
+const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
 
 /// Words of a connect text and the station type they mean.
-pub(super) const CTEXT_KEYS: [(&str, StationType); 39] = [
+const CTEXT_KEYS: [(&str, StationType); 39] = [
     ("DieBox", StationType::Box),
     ("BayBox", StationType::Box),
     ("OpenBCM", StationType::Box),
@@ -64,7 +63,7 @@ pub(super) const CTEXT_KEYS: [(&str, StationType); 39] = [
 ];
 
 /// Lines that start a transfer, for stations that are not convers.
-pub(super) const PROTOCOL_TRIGGERS: [&[u8]; 5] =
+const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
 
 /// The call without SSID.
@@ -199,10 +198,53 @@ pub fn own_sid(version: &str, capabilities: &str, known: bool) -> String {
     format!("{{Paxon-{}-{capabilities}{q}}}", &version[..end])
 }
 
-impl Connection {
-    /// Resets the standard text processing.
-    pub(super) fn init_standard(&mut self, cx: &mut Ctx) {
-        self.text_line.clear();
+/// The state of the standard text processing: the line being received, the SID, and the
+/// counts of received lines in which a connect text, a password prompt, a DieBox login or a
+/// "*** connected to" counts. Sans-I/O: the connection hands it what it receives and sends
+/// and acts on its answers.
+#[derive(Debug)]
+pub(super) struct TextSession {
+    /// The unfinished line received so far.
+    pub(super) line: Vec<u8>,
+    /// Lines of the connect text still to come, from which the station type is read.
+    ctext: u32,
+    sid_received: bool,
+    in_sid: bool,
+    sid: Vec<u8>,
+    diebox_login_lines: u32,
+    password_lines: u32,
+    connect_lines: u32,
+    /// Lines the program sends by itself (password answers): they are no own command.
+    own_responses: Vec<Vec<u8>>,
+}
+
+/// A piece of received data added to the line ([`TextSession::push`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Piece {
+    /// The line holds UTF-8 (only looked for while it is not known).
+    pub utf8: bool,
+    /// The line the piece completed, ending in CR.
+    pub line: Option<Vec<u8>>,
+}
+
+impl TextSession {
+    pub(super) fn new() -> TextSession {
+        TextSession {
+            line: Vec::new(),
+            ctext: MAX_CTEXT_LINES,
+            sid_received: false,
+            in_sid: false,
+            sid: Vec::new(),
+            diebox_login_lines: 0,
+            password_lines: MAX_PASSWORD_LINES_LOGIN,
+            connect_lines: 0,
+            own_responses: Vec::new(),
+        }
+    }
+
+    /// Starts again, as after a connect.
+    pub(super) fn reset(&mut self) {
+        self.line.clear();
         self.sid.clear();
         self.ctext = MAX_CTEXT_LINES;
         self.own_responses.clear();
@@ -210,6 +252,167 @@ impl Connection {
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
         self.connect_lines = 0;
+    }
+
+    /// The path has gone on to another station: its connect text, login and password prompt
+    /// count again.
+    pub(super) fn path_went_on(&mut self) {
+        self.connect_lines = 0;
+        self.ctext = MAX_CTEXT_LINES;
+        self.diebox_login_lines = 0;
+        self.password_lines = MAX_PASSWORD_LINES_LOGIN;
+    }
+
+    /// Looks for the other station's SID at the start of the received text, also over several
+    /// pieces. `t` (not empty) is the piece; with `hide` the SID is taken out of it, and an
+    /// invalid one put back. Returns whether a valid SID is complete, and then whether it
+    /// offers DIDADIT ("D" in the features).
+    pub(super) fn scan_sid(&mut self, t: &mut Vec<u8>, hide: bool) -> Option<bool> {
+        if self.sid_received {
+            return None;
+        }
+        if self.line.is_empty() && t[0] == b'{' {
+            self.in_sid = true;
+        }
+        if !self.in_sid {
+            return None;
+        }
+        let close = t.iter().position(|&b| b == b'}');
+        let cr = t.iter().position(|&b| b == b'\r');
+        let i = match (close, cr) {
+            (None, c) => c,
+            (Some(a), Some(c)) if c < a => Some(c),
+            (a, _) => a,
+        };
+        if let Some(i) = i {
+            self.sid.extend_from_slice(&t[..=i]);
+            if hide {
+                t.drain(..=i);
+            }
+            self.in_sid = false;
+        } else {
+            self.sid.extend_from_slice(t);
+            if hide {
+                t.clear();
+            }
+            // too long for a SID: the text is shown below
+            if self.sid.len() > MAX_SID_LENGTH {
+                self.in_sid = false;
+            }
+        }
+        if self.in_sid || self.sid.is_empty() {
+            return None;
+        }
+        let sid = std::mem::take(&mut self.sid);
+        if valid_sid(&sid) {
+            self.sid_received = true;
+            // "{NAME-VERSION-FEATURES}"
+            let inner = &sid[1..sid.len() - 1];
+            let p = inner.iter().rposition(|&b| b == b'-');
+            return Some(p.is_some_and(|p| inner[p + 1..].contains(&b'D')));
+        }
+        if hide {
+            let mut s = sid;
+            s.extend_from_slice(t);
+            *t = s;
+        }
+        None
+    }
+
+    /// Adds received text to the line; `utf8_known`: the station is known to write UTF-8.
+    pub(super) fn push(&mut self, t: &[u8], utf8_known: bool) -> Piece {
+        self.line.extend_from_slice(t);
+        let utf8 = !utf8_known && text::has_utf8(&self.line);
+        let n = self.line.len();
+        if n > MAX_TEXT_LINE_LENGTH && self.line[n - 1] != b'\r' {
+            self.line.drain(..n - MAX_TEXT_LINE_LENGTH);
+        }
+        let line = (self.line.last() == Some(&b'\r')).then(|| std::mem::take(&mut self.line));
+        Piece { utf8, line }
+    }
+
+    /// A complete line has been handled.
+    pub(super) fn line_done(&mut self) {
+        self.ctext = self.ctext.saturating_sub(1);
+    }
+
+    /// A line in which a DieBox login may come (counted).
+    pub(super) fn diebox_line(&mut self) -> bool {
+        let b = self.diebox_login_lines < MAX_DIEBOX_LOGIN_LINES;
+        if b {
+            self.diebox_login_lines += 1;
+        }
+        b
+    }
+
+    /// The DieBox login is done.
+    pub(super) fn diebox_done(&mut self) {
+        self.diebox_login_lines = MAX_DIEBOX_LOGIN_LINES;
+    }
+
+    /// The password a prompt asks for: the user's in the connect text, else the sysop's.
+    pub(super) fn password_kind(&self) -> PasswordKind {
+        if self.ctext == 0 { PasswordKind::Sysop } else { PasswordKind::User }
+    }
+
+    /// Counts a received line for the password prompt and "*** connected to"; whether a
+    /// password prompt counts in it.
+    pub(super) fn count_line(&mut self) -> bool {
+        let prompt = self.password_lines > 0;
+        self.password_lines = self.password_lines.saturating_sub(1);
+        self.connect_lines = self.connect_lines.saturating_sub(1);
+        prompt
+    }
+
+    /// A password prompt has been answered: none counts until the next own command.
+    pub(super) fn prompt_answered(&mut self) {
+        self.password_lines = 0;
+    }
+
+    /// The connect text is still coming.
+    pub(super) fn in_ctext(&self) -> bool {
+        self.ctext != 0
+    }
+
+    /// The connect text is over.
+    pub(super) fn ctext_done(&mut self) {
+        self.ctext = 0;
+    }
+
+    /// A "*** connected to" counts: shortly after an own line.
+    pub(super) fn connect_counts(&self) -> bool {
+        self.connect_lines > 0
+    }
+
+    /// A line the program sends by itself.
+    pub(super) fn own_response(&mut self, text: &[u8]) {
+        self.own_responses.push(text.to_vec());
+    }
+
+    /// A line with CR leaves the send queue. After an own password command a prompt is looked
+    /// for in the answer; after any own line, "*** connected to". A line the program sent by
+    /// itself does neither.
+    pub(super) fn sent_line(&mut self, s: &[u8]) {
+        if let Some(i) = self.own_responses.iter().position(|r| r == s) {
+            self.own_responses.remove(i);
+            return;
+        }
+        if is_password_command(s) && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
+            self.password_lines = MAX_PASSWORD_LINES_COMMAND;
+        }
+        self.connect_lines = MAX_CONNECT_LINES;
+    }
+
+    /// The send queue is empty: lines the program sent by itself are no longer looked for.
+    pub(super) fn sent_all(&mut self) {
+        self.own_responses.clear();
+    }
+}
+
+impl Connection {
+    /// Resets the standard text processing.
+    pub(super) fn init_standard(&mut self, cx: &mut Ctx) {
+        self.text.reset();
         self.set_station_type_from_db(cx);
     }
 
@@ -224,7 +427,7 @@ impl Connection {
     }
 
     pub(super) fn send_own_response(&mut self, text: &[u8], cx: &mut Ctx) {
-        self.own_responses.push(text.to_vec());
+        self.text.own_response(text);
         self.send_text_data(text, SendOpts::PLAIN, cx);
     }
 
@@ -280,82 +483,27 @@ impl Connection {
             return None;
         }
         let hide = cx.settings.hide_received_sid;
-        if !self.sid_received {
-            if self.text_line.is_empty() && t[0] == b'{' {
-                self.in_sid = true;
+        if let Some(didadit) = self.text.scan_sid(&mut t, hide) {
+            if !hide {
+                cx.out.received(&t);
             }
-            if self.in_sid {
-                let close = t.iter().position(|&b| b == b'}');
-                let cr = t.iter().position(|&b| b == b'\r');
-                let i = match (close, cr) {
-                    (None, c) => c,
-                    (Some(a), Some(c)) if c < a => Some(c),
-                    (a, _) => a,
-                };
-                if let Some(i) = i {
-                    self.sid.extend_from_slice(&t[..=i]);
-                    if hide {
-                        t.drain(..=i);
-                    }
-                    self.in_sid = false;
-                } else {
-                    self.sid.extend_from_slice(&t);
-                    if hide {
-                        t.clear();
-                    }
-                    // too long for a SID: the text is shown below
-                    if self.sid.len() > MAX_SID_LENGTH {
-                        self.in_sid = false;
-                    }
-                }
-                if !self.in_sid && !self.sid.is_empty() {
-                    if valid_sid(&self.sid) {
-                        if !hide {
-                            cx.out.received(&t);
-                        }
-                        // "{NAME-VERSION-FEATURES}": Didadit with D
-                        let inner = &self.sid[1..self.sid.len() - 1];
-                        if let Some(p) = inner.iter().rposition(|&b| b == b'-')
-                            && inner[p + 1..].contains(&b'D')
-                        {
-                            self.bin_mode = crate::api::BinMode::Didadit;
-                        }
-                        t.clear();
-                        if cx.settings.send_sid && self.outgoing {
-                            self.send_sid(cx);
-                        }
-                        self.sid_received = true;
-                        self.sid.clear();
-                    }
-                    if !self.sid.is_empty() {
-                        if hide {
-                            let mut s = std::mem::take(&mut self.sid);
-                            s.extend_from_slice(&t);
-                            t = s;
-                        }
-                        self.sid.clear();
-                    }
-                }
+            if didadit {
+                self.bin_mode = crate::api::BinMode::Didadit;
+            }
+            t.clear();
+            if cx.settings.send_sid && self.outgoing {
+                self.send_sid(cx);
             }
         }
-
-        self.text_line.extend_from_slice(&t);
+        let piece = self.text.push(&t, self.utf8);
         // a station that writes UTF-8 gets UTF-8
-        if !self.utf8 && text::has_utf8(&self.text_line) {
+        if piece.utf8 {
             self.utf8 = true;
         }
-        let mut n = self.text_line.len();
-        if n > MAX_TEXT_LINE_LENGTH && self.text_line[n - 1] != b'\r' {
-            self.text_line.drain(..n - MAX_TEXT_LINE_LENGTH);
-            n = self.text_line.len();
-        }
         cx.out.received(&t);
-        if n == 0 || self.text_line[n - 1] != b'\r' {
-            return None;
-        }
-        let line = std::mem::take(&mut self.text_line);
+        let line = piece.line?;
         let started = self.line_complete(&line, cx);
-        self.ctext = self.ctext.saturating_sub(1);
+        self.text.line_done();
         if started { Some(line) } else { None }
     }
 
@@ -363,8 +511,7 @@ impl Connection {
     pub(super) fn line_complete(&mut self, line: &[u8], cx: &mut Ctx) -> bool {
         self.with_watcher(cx, |w, io| w.line(line, io));
         // DieBox login, only on own connections
-        if self.outgoing && self.diebox_login_lines < MAX_DIEBOX_LOGIN_LINES {
-            self.diebox_login_lines += 1;
+        if self.outgoing && self.text.diebox_line() {
             let r = cx.ext.diebox_login(line, &self.info());
             for m in &r.messages {
                 cx.out.prompt(m);
@@ -375,23 +522,17 @@ impl Connection {
                 self.send_own_response(&t, cx);
             }
             if r.done {
-                self.diebox_login_lines = MAX_DIEBOX_LOGIN_LINES;
+                self.text.diebox_done();
             }
         }
-        let kind = if self.ctext == 0 { PasswordKind::Sysop } else { PasswordKind::User };
+        let kind = self.text.password_kind();
         // Password prompts only on own connections, shortly after the connect or an own line,
         // never in convers.
-        let b =
-            self.outgoing && self.password_lines > 0 && self.station_type != StationType::Convers;
-        if self.password_lines > 0 {
-            self.password_lines -= 1;
-        }
-        if self.connect_lines > 0 {
-            self.connect_lines -= 1;
-        }
+        let counts = self.text.count_line();
+        let b = self.outgoing && counts && self.station_type != StationType::Convers;
         let prompt = if b { parse_password_prompt(line, &self.call) } else { None };
         if let Some(prompt) = prompt {
-            self.password_lines = 0;
+            self.text.prompt_answered();
             match cx.ext.password(&prompt, kind, &self.info()) {
                 Ok(Some(r)) => {
                     let mut r = text::encode(&r);
@@ -402,14 +543,14 @@ impl Connection {
                 // a status line of the program
                 Err(e) => cx.out.prompt(&e.to_string()),
             }
-            if self.ctext != 0 {
+            if self.text.in_ctext() {
                 if self.station_type == StationType::Unknown {
                     self.last_station_type = StationType::Unknown;
                     self.station_type = StationType::Box;
                 }
-                self.ctext = 0;
+                self.text.ctext_done();
             }
-        } else if self.ctext != 0 {
+        } else if self.text.in_ctext() {
             let u = text::decode(line.strip_suffix(b"\r").unwrap_or(line)).trim().to_lowercase();
             if !u.is_empty() {
                 if self.station_type == StationType::Unknown {
@@ -420,10 +561,10 @@ impl Connection {
                     if let Some((_, t)) = hit {
                         self.last_station_type = self.station_type;
                         self.station_type = t;
-                        self.ctext = 0;
+                        self.text.ctext_done();
                     }
                 } else {
-                    self.ctext = 0;
+                    self.text.ctext_done();
                 }
             }
         } else if self.station_type == StationType::Unknown {
@@ -529,15 +670,12 @@ impl Connection {
             } else {
                 return;
             }
-        } else if self.connect_lines > 0 && self.infobox_connect(&call) {
+        } else if self.text.connect_counts() && self.infobox_connect(&call) {
             // Only shortly after an own line: else the other station could send
             // "*** connected to <call>" unasked and get the password answers meant for <call>.
             // Any own line, not only a connect command (Paxon 3.11): nodes connect with
             // shortcuts too ("mail", "box").
-            self.connect_lines = 0;
-            self.ctext = MAX_CTEXT_LINES;
-            self.diebox_login_lines = 0;
-            self.password_lines = MAX_PASSWORD_LINES_LOGIN;
+            self.text.path_went_on();
             self.set_station_type_from_db(cx);
         } else {
             return;
@@ -587,5 +725,86 @@ impl Connection {
         self.station_type = StationType::Digi;
         self.utf8 = false;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sid_over_two_pieces_is_taken_out() {
+        let mut s = TextSession::new();
+        let mut t = b"{Paxon-3.7-".to_vec();
+        assert_eq!(s.scan_sid(&mut t, true), None);
+        assert!(t.is_empty());
+        let mut t = b"DH}\rHallo\r".to_vec();
+        assert_eq!(s.scan_sid(&mut t, true), Some(true));
+        assert_eq!(t, b"\rHallo\r");
+        // only one SID per connection
+        let mut t = b"{FBB-7.0-ABFHM$}".to_vec();
+        assert_eq!(s.scan_sid(&mut t, true), None);
+    }
+
+    #[test]
+    fn an_invalid_sid_is_put_back() {
+        let mut s = TextSession::new();
+        let mut t = b"{kein SID}\r".to_vec();
+        assert_eq!(s.scan_sid(&mut t, true), None);
+        assert_eq!(t, b"{kein SID}\r");
+        let mut t = b"{FBB-7.0-ABFHM$}".to_vec();
+        assert_eq!(s.scan_sid(&mut t, false), Some(false));
+        assert_eq!(t, b"{FBB-7.0-ABFHM$}");
+    }
+
+    #[test]
+    fn lines_are_put_together_and_cut() {
+        let mut s = TextSession::new();
+        assert_eq!(s.push(b"ab", false), Piece { utf8: false, line: None });
+        assert_eq!(s.push(b"c\r", false), Piece { utf8: false, line: Some(b"abc\r".to_vec()) });
+        assert!(s.push("ü".as_bytes(), false).utf8);
+        assert!(!s.push(b"x", true).utf8);
+        s.push(&[b'a'; MAX_TEXT_LINE_LENGTH + 10], true);
+        assert_eq!(s.line.len(), MAX_TEXT_LINE_LENGTH);
+    }
+
+    #[test]
+    fn own_lines_open_the_windows_for_prompts_and_connects() {
+        let mut s = TextSession::new();
+        // after the connect: prompts count, "connected to" does not
+        assert!(!s.connect_counts());
+        for _ in 0..MAX_PASSWORD_LINES_LOGIN {
+            assert!(s.count_line());
+        }
+        assert!(!s.count_line());
+        // a password answer of the program opens nothing
+        s.own_response(b"geheim\r");
+        s.sent_line(b"geheim\r");
+        assert!(!s.connect_counts());
+        assert!(!s.count_line());
+        // an own SYS: prompts for three lines, "connected to" for 25
+        s.sent_line(b"sys\r");
+        assert!(s.connect_counts());
+        assert_eq!((0..5).filter(|_| s.count_line()).count(), 3);
+        s.prompt_answered();
+        assert!(!s.count_line());
+    }
+
+    #[test]
+    fn the_connect_text_decides_the_password_and_ends() {
+        let mut s = TextSession::new();
+        assert_eq!(s.password_kind(), PasswordKind::User);
+        for _ in 0..MAX_CTEXT_LINES + 2 {
+            s.line_done();
+        }
+        assert!(!s.in_ctext());
+        assert_eq!(s.password_kind(), PasswordKind::Sysop);
+        s.path_went_on();
+        assert!(s.in_ctext());
+        assert_eq!((0..6).filter(|_| s.diebox_line()).count(), 4);
+        s.path_went_on();
+        assert!(s.diebox_line());
+        s.diebox_done();
+        assert!(!s.diebox_line());
     }
 }
