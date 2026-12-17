@@ -35,6 +35,7 @@ mod boxlist;
 mod channels;
 mod connect_dlg;
 mod core_events;
+mod device_status;
 mod dialogs;
 mod dragdrop;
 mod images;

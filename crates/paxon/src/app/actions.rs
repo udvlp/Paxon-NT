@@ -21,7 +21,6 @@ use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
-use paxon::forms::device_status::id as dev_status;
 use paxon::forms::devices::id as devices;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
@@ -85,7 +84,7 @@ pub(super) struct Ui {
     pub(super) channels: Vec<ChannelUi>,
     pub(super) pending: BTreeMap<FormId, Pending>,
     /// The device status window while it is open.
-    device_status: Option<FormId>,
+    pub(super) device_status: Option<FormId>,
     /// The send dialogs (one per channel at most).
     pub(super) send: BTreeMap<FormId, super::sendfile_dlg::SendDialog>,
     /// The templates dialog of the send wizard while it is open.
@@ -637,20 +636,6 @@ impl App {
         if self.find_closed(cx, closed) || self.inspector_closed(cx, closed, root) {
             return true;
         }
-        if self.ui.device_status == Some(closed) {
-            self.ui.device_status = None;
-            let placement = root.window().map(|w| w.placement);
-            let saved = placement.and_then(|p| p.saved());
-            self.config.windows.device_status = config::Position {
-                x: saved.map(|(x, _)| x),
-                y: saved.map(|(_, y)| y),
-                dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
-            };
-            if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
-                ui::set_action_checked(m, main_win::DEVICE_STATUS, false);
-            }
-            return true;
-        }
         if self.ui.send.remove(&closed).is_some() {
             return true;
         }
@@ -1153,62 +1138,6 @@ impl App {
         cx.bring_to_front(main);
     }
 
-    /// Shows or closes the device status.
-    fn toggle_device_status(&mut self, forms: &Forms, cx: &mut Context) {
-        if let Some(id) = self.ui.device_status {
-            cx.close(id, DialogResult::Cancel);
-            return;
-        }
-        let Ok(mut form) = forms.load(dev_status::FORM, cx.fonts()) else { return };
-        let p = self.config.windows.device_status;
-        let width = form.rect.w;
-        let Some(win) = form.window_mut() else { return };
-        // where it was (kept on a monitor), else as the form says
-        if let (Some(x), Some(y)) = (p.x, p.y) {
-            win.placement = super::main_window::saved_placement(x, y, p.dpi);
-        }
-        // only the height can change
-        let w = win.outer_size.map_or(width + 16, |(w, _)| w);
-        (win.min_width, win.max_width) = (w, w);
-        let id = cx.show(form);
-        self.ui.device_status = Some(id);
-        self.fill_device_status(cx);
-    }
-
-    /// The device status: a line per device with its parameters and state.
-    pub(super) fn fill_device_status(&self, cx: &mut Context) {
-        let Some(id) = self.ui.device_status else { return };
-        let rows = paxon::device_page::status_rows(&self.config.devices, self.device_context());
-        if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
-            lv.list.rows = rows;
-        }
-        if let Some(root) = cx.get(id) {
-            self.update_device_menu(root);
-        }
-    }
-
-    /// The core's port of the device selected in the device status if it can calibrate (6PACK,
-    /// PR430) and is not disabled.
-    fn selected_calibrating(&self, root: &Control) -> Option<u32> {
-        let lv = root.find(dev_status::DEVICE_LIST)?;
-        let i = widgets::lists::selected_row(&lv.list)?;
-        let d = self.config.devices.get(i)?;
-        let calibrates = !d.disabled
-            && matches!(d.kind, config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_));
-        if calibrates { self.device_ports.get(i).copied() } else { None }
-    }
-
-    /// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are
-    /// there for those devices only (without items it does not open).
-    fn update_device_menu(&self, root: &mut Control) {
-        let on = self.selected_calibrating(root).is_some();
-        if let Some(lv) = root.find_mut(dev_status::DEVICE_LIST) {
-            for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
-                item.visible = on;
-            }
-        }
-    }
-
     /// Events of the dialogs of the actions (not of the main window).
     fn dialog_event(
         &mut self,
@@ -1218,19 +1147,6 @@ impl App {
         event: &Event,
     ) -> Option<Flow> {
         match (form, event) {
-            (dev_status::FORM, Event::Change(n)) if n == dev_status::DEVICE_LIST => {
-                self.update_device_menu(cx.root());
-                Some(Flow::Continue)
-            }
-            (dev_status::FORM, Event::Click(n))
-                if n == dev_status::CALIBRATE || n == dev_status::CALIBRATE_STOP =>
-            {
-                if let Some(port) = self.selected_calibrating(cx.root()) {
-                    let minutes = u32::from(n == dev_status::CALIBRATE);
-                    self.core.send(Command::Calibrate { port, minutes });
-                }
-                Some(Flow::Continue)
-            }
             (paxon::forms::find::id::FORM, _) => Some(self.find_event(forms, cx, event)),
             (send::FORM, _) => self.send_dialog_event(forms, cx, event),
             (templates::FORM, _) => self.templates_event(cx, event),

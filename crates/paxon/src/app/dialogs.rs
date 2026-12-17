@@ -67,6 +67,18 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// Shows `root` as a window of the event's form (not modal), handled by `dialog`.
+    pub(super) fn show(
+        &mut self,
+        cx: &mut Context,
+        root: Control,
+        dialog: impl Dialog + 'static,
+    ) -> FormId {
+        let id = cx.show(root);
+        self.open.insert(id, Box::new(dialog));
+        id
+    }
+
     /// Shows `root` as a modal dialog of the event's form, handled by `dialog`.
     pub(super) fn show_modal(
         &mut self,
