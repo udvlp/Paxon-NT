@@ -243,9 +243,21 @@ impl App {
     pub(super) fn write(&self, root: &mut Control, channel: usize, kind: OutputKind, text: &str) {
         if let Some(buf) = root.find_mut(&self.console_of(channel)).and_then(|c| c.console.as_mut())
         {
-            buf.text_color = kind.color();
+            buf.text_color = palette_index(kind);
             buf.write(&text.replace('\n', "\r\n"));
         }
+    }
+}
+
+/// The index of the console palette in which text of a kind is written.
+fn palette_index(kind: OutputKind) -> u8 {
+    match kind {
+        OutputKind::Received | OutputKind::MonitorRx => 10,
+        OutputKind::Sent | OutputKind::MonitorTx => 1,
+        OutputKind::Status => 15,
+        OutputKind::Info => 8,
+        OutputKind::MonitorText => 5,
+        OutputKind::MonitorLocal => 6,
     }
 }
 

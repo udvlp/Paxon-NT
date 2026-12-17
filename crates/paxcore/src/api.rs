@@ -469,20 +469,6 @@ pub enum OutputKind {
     MonitorLocal,
 }
 
-impl OutputKind {
-    /// Index in the console palette.
-    pub fn color(self) -> u8 {
-        match self {
-            OutputKind::Received | OutputKind::MonitorRx => 10,
-            OutputKind::Sent | OutputKind::MonitorTx => 1,
-            OutputKind::Status => 15,
-            OutputKind::Info => 8,
-            OutputKind::MonitorText => 5,
-            OutputKind::MonitorLocal => 6,
-        }
-    }
-}
-
 /// The character set a connection sends text in (menu Connection › Character set). Received
 /// text is always read character by character, as UTF-8 where the bytes form a UTF-8
 /// character, else as code page 1252.
