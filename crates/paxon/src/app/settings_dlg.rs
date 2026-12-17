@@ -424,13 +424,16 @@ impl App {
         }
         let text = i18n::general::ROWS_CHANGED.text();
         let buttons = [ui::Button::Yes, ui::Button::No];
-        self.ask(forms, cx, "Paxon", text, &buttons, actions::Pending::ConsoleRows(ok));
+        let answer = move |app: &mut App, _: &Forms, cx: &mut Context, r| {
+            app.rows_answered(cx, r == DialogResult::Yes, ok)
+        };
+        self.ask(forms, cx, "Paxon", text, &buttons, answer);
         true
     }
 
     /// The question about the console rows answered (the event's form is the settings
     /// dialog): "Nein" keeps the rows.
-    pub(super) fn rows_answered(&mut self, cx: &mut Context, yes: bool, ok: bool) {
+    fn rows_answered(&mut self, cx: &mut Context, yes: bool, ok: bool) {
         if cx.root().name != settings::FORM {
             return;
         }

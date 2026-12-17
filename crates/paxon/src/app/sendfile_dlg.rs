@@ -16,7 +16,7 @@ use widgets::{Control, Face, Rect, color};
 use i18n::{send_file as S, tr};
 
 use super::App;
-use super::actions::Pending;
+use super::actions::no_answer;
 use super::dialogs::Dialog;
 use super::ui::{self, Button};
 use crate::Forms;
@@ -1081,7 +1081,15 @@ impl App {
                         "Paxon",
                         tr!(S::REALLY_CANCEL_TEXT_INPUT),
                         &[Button::Yes, Button::No],
-                        Pending::CloseSend(id),
+                        move |app: &mut App, _: &Forms, cx: &mut Context, r| {
+                            if r != DialogResult::Yes {
+                                return;
+                            }
+                            if let Some(d) = app.dialogs.get_mut::<SendDialog>(id) {
+                                d.ask_close = false;
+                            }
+                            cx.close(id, DialogResult::Cancel);
+                        },
                     );
                     return Flow::StayOpen;
                 }
@@ -1203,7 +1211,7 @@ impl App {
                 tr!(S::NO_PGP_KEY_TITLE),
                 tr!(S::NO_PGP_KEY),
                 &[Button::Ok],
-                Pending::Info,
+                no_answer,
             );
             // the key list has the focus when the message is closed
             focus(cx, send::PGP_KEY);
@@ -1261,7 +1269,7 @@ impl App {
             if !checked && let Err(e) = sendfile::check(&entry, &run.opts) {
                 run.failed = true;
                 let text = e.to_string();
-                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Pending::SendNext(id));
+                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Self::send_next(id));
                 return Flow::Continue;
             }
             let file = match sendfile::open(&entry) {
@@ -1270,7 +1278,17 @@ impl App {
                     run.retry = Some(entry);
                     let buttons = [Button::Yes, Button::No];
                     let text = tr!(S::FILE_OPEN_ERROR);
-                    self.ask_on(forms, cx, id, title, text, &buttons, Pending::SendRetry(id));
+                    self.ask_on(
+                        forms,
+                        cx,
+                        id,
+                        title,
+                        text,
+                        &buttons,
+                        move |app: &mut App, forms: &Forms, cx: &mut Context, r| {
+                            app.send_resume(forms, cx, id, Some(r == DialogResult::Yes))
+                        },
+                    );
                     return Flow::Continue;
                 }
             };
@@ -1318,7 +1336,7 @@ impl App {
                 }
                 let title = tr!(S::FILE_OPEN_ERROR_TITLE);
                 let text = tr!(i18n::form::send_file::NOT_CONNECTED);
-                self.ask_on(forms, cx, id, title, text, &[Button::Ok], Pending::SendNext(id));
+                self.ask_on(forms, cx, id, title, text, &[Button::Ok], Self::send_next(id));
                 false
             }
             Err(e) => {
@@ -1327,7 +1345,7 @@ impl App {
                 }
                 let title = tr!(S::FILE_OPEN_ERROR_TITLE);
                 let text = e.to_string();
-                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Pending::SendNext(id));
+                self.ask_on(forms, cx, id, title, &text, &[Button::Ok], Self::send_next(id));
                 false
             }
         }
@@ -1352,15 +1370,16 @@ impl App {
         Flow::Close(DialogResult::Ok)
     }
 
+    /// The answer to a message about a file of send wizard `id`: the next file follows.
+    fn send_next(id: FormId) -> impl super::actions::Answer {
+        move |app: &mut App, forms: &Forms, cx: &mut Context, _| {
+            app.send_resume(forms, cx, id, None)
+        }
+    }
+
     /// A message about a file of send wizard `id` answered (`retry`: the answer to "Noch
     /// einmal versuchen?"): the files go on.
-    pub(super) fn send_resume(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        id: FormId,
-        retry: Option<bool>,
-    ) {
+    fn send_resume(&mut self, forms: &Forms, cx: &mut Context, id: FormId, retry: Option<bool>) {
         let Some((flow, channel)) = self.with_dialog_at::<SendDialog, _>(id, |app, d| {
             if retry == Some(false)
                 && let Some(run) = d.sending.as_mut()
@@ -1430,12 +1449,12 @@ impl App {
                 // the connection has gone: the text is not sent, the dialog keeps it
                 let title = tr!(S::FILE_OPEN_ERROR_TITLE);
                 let text = tr!(i18n::form::send_file::NOT_CONNECTED);
-                self.ask_on(forms, cx, id, title, text, &[Button::Ok], Pending::Info);
+                self.ask_on(forms, cx, id, title, text, &[Button::Ok], no_answer);
                 Flow::Continue
             }
             Made::Text(Err(e)) => {
                 let title = tr!(S::FILE_OPEN_ERROR_TITLE);
-                self.ask_on(forms, cx, id, title, &e.to_string(), &[Button::Ok], Pending::Info);
+                self.ask_on(forms, cx, id, title, &e.to_string(), &[Button::Ok], no_answer);
                 Flow::Continue
             }
         }
@@ -1577,7 +1596,7 @@ impl App {
         if count > sendfile::MAX_PARTS {
             let title = tr!(S::FILE_OPEN_ERROR_TITLE);
             let text = SendError::TooManyParts(e.name()).to_string();
-            self.ask(forms, cx, title, &text, &[Button::Ok], Pending::Info);
+            self.ask(forms, cx, title, &text, &[Button::Ok], no_answer);
             return;
         }
         let parts = e.parts.clone().unwrap_or_else(|| vec![true; count as usize]);

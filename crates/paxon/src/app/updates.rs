@@ -23,9 +23,21 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::App;
-use super::actions::Pending;
+use super::actions::no_answer;
 use super::ui::Button;
 use crate::Forms;
+
+/// A question of the updates.
+enum UpdateQuestion {
+    /// Whether to look for new versions (asked once).
+    Consent,
+    /// A new version Paxon can install: download it?
+    Download(String),
+    /// A new version Paxon cannot install: open its page?
+    Page(String),
+    /// The new version is downloaded: quit and install it?
+    Install(update::Download),
+}
 
 /// What the threads report.
 enum Msg {
@@ -94,7 +106,7 @@ impl App {
         if std::mem::take(&mut self.ui.updates.ask) {
             let text = tr!(i18n::update::CONSENT);
             let buttons = [Button::Yes, Button::No];
-            self.ask(forms, cx, "Paxon", text, &buttons, Pending::UpdateConsent);
+            self.ask_update(forms, cx, text, &buttons, UpdateQuestion::Consent);
         } else if let Some(version) = self.ui.updates.found.take() {
             self.offer_update(forms, cx, version);
         }
@@ -196,8 +208,8 @@ impl App {
                             text = format!("{text}\r\r{}", tr!(i18n::update::INSTALL_CONNECTIONS));
                         }
                         let buttons = [Button::Ok, Button::Cancel];
-                        let pending = Pending::UpdateInstall(download);
-                        self.ask(forms, cx, "Paxon", &text, &buttons, pending);
+                        let q = UpdateQuestion::Install(download);
+                        self.ask_update(forms, cx, &text, &buttons, q);
                     }
                     Err(e) => {
                         let text = tr!(i18n::update::DOWNLOAD_FAILED, version.as_str(), e);
@@ -214,36 +226,51 @@ impl App {
         let current = update::current_version();
         let (text, pending) = if update::install().is_some() {
             let text = tr!(i18n::update::AVAILABLE_INSTALL, version.as_str(), current.as_str());
-            (text, Pending::UpdateDownload(version))
+            (text, UpdateQuestion::Download(version))
         } else {
             let text = tr!(i18n::update::AVAILABLE_PAGE, version.as_str(), current.as_str());
-            (text, Pending::UpdatePage(version))
+            (text, UpdateQuestion::Page(version))
         };
-        self.ask(forms, cx, "Paxon", &text, &[Button::Yes, Button::No], pending);
+        self.ask_update(forms, cx, &text, &[Button::Yes, Button::No], pending);
     }
 
-    /// The answer to a question of this module.
-    pub(super) fn update_answered(
+    /// Asks question `q` of the updates.
+    fn ask_update(
         &mut self,
         forms: &Forms,
         cx: &mut Context,
-        pending: Pending,
+        text: &str,
+        buttons: &[Button],
+        q: UpdateQuestion,
+    ) {
+        let answer = move |app: &mut App, forms: &Forms, cx: &mut Context, result| {
+            app.update_answered(forms, cx, q, result)
+        };
+        self.ask(forms, cx, "Paxon", text, buttons, answer);
+    }
+
+    /// The answer to a question of this module.
+    fn update_answered(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        pending: UpdateQuestion,
         result: DialogResult,
     ) {
         let yes = result == DialogResult::Yes;
         match pending {
-            Pending::UpdateConsent => {
+            UpdateQuestion::Consent => {
                 self.config.general.update_check = Some(yes);
                 self.sync_update_check();
             }
-            Pending::UpdatePage(version) if yes => {
+            UpdateQuestion::Page(version) if yes => {
                 let url = update::release_url(&version);
                 if let Err(e) = self.ui.host.open_url(&url) {
                     paxon::log::error(format_args!("{url}: {e}"));
                 }
             }
-            Pending::UpdateDownload(version) if yes => self.download_update(forms, cx, version),
-            Pending::UpdateInstall(download) if result == DialogResult::Ok => {
+            UpdateQuestion::Download(version) if yes => self.download_update(forms, cx, version),
+            UpdateQuestion::Install(download) if result == DialogResult::Ok => {
                 let Some(install) = update::install() else { return };
                 match update::apply(install, &download) {
                     // the installer waits for Paxon to end
@@ -254,7 +281,7 @@ impl App {
                     }
                     Err(e) => {
                         let text = tr!(i18n::update::INSTALL_FAILED, e);
-                        self.ask(forms, cx, "Paxon", &text, &[Button::Ok], Pending::Info);
+                        self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
                     }
                 }
             }

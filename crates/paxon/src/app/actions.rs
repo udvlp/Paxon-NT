@@ -43,40 +43,20 @@ pub(super) struct ChannelUi {
     pub(super) box_list: Option<super::boxlist::BoxList>,
 }
 
-/// What a message box or dialog opened by an action was for.
-pub(super) enum Pending {
-    ClearConsole(usize),
-    /// Overwrite or append, asked for the log of a channel.
-    Overwrite(usize, PathBuf),
-    /// "Texteingabe wirklich abbrechen?" of a send dialog.
-    CloseSend(FormId),
-    /// A message about a file of a send dialog's Fertigstellen: the next file follows.
-    SendNext(FormId),
-    /// "Datei konnte nicht geöffnet werden. Noch einmal versuchen?" of a send dialog: Ja
-    /// tries the file again, Nein leaves it out.
-    SendRetry(FormId),
-    /// "Station wirklich entfernen?" of the station database.
-    RemoveStation(String),
-    /// The question about new console rows; then OK (true) or Apply (false) goes on.
-    ConsoleRows(bool),
-    /// "Ungültiges Rufzeichen": the dialog for a new station opens again with this input.
-    NewStation(String),
-    /// A message that only needs OK.
-    Info,
-    /// The message of a failed start; the program ends after it.
-    Fatal,
-    /// Whether to look for new versions (asked once).
-    UpdateConsent,
-    /// A new version Paxon can install: download it?
-    UpdateDownload(String),
-    /// A new version Paxon cannot install: open its page?
-    UpdatePage(String),
-    /// The new version is downloaded: quit and install it?
-    UpdateInstall(update::Download),
+/// What the answer to a message box or dialog of an action does; the program, its forms, the
+/// context of the form that asked and the answer.
+pub(super) trait Answer:
+    FnOnce(&mut App, &Forms, &mut Context, DialogResult) + 'static
+{
 }
 
-/// A message box or dialog opened by an action, with what its answer is for.
-struct Question(Pending);
+impl<F: FnOnce(&mut App, &Forms, &mut Context, DialogResult) + 'static> Answer for F {}
+
+/// The answer to a message that only needs OK.
+pub(super) fn no_answer(_: &mut App, _: &Forms, _: &mut Context, _: DialogResult) {}
+
+/// A message box or dialog opened by an action, with what its answer does.
+struct Question(Box<dyn Answer>);
 
 impl Dialog for Question {
     fn closed(
@@ -87,7 +67,11 @@ impl Dialog for Question {
         result: DialogResult,
         _: &mut Control,
     ) {
-        app.answered(forms, cx, self.0, result);
+        (self.0)(app, forms, cx, result);
+        // a question of the updates waited for this one
+        if !app.questions_open() && app.ui.updates.waiting() {
+            (app.wake)();
+        }
     }
 }
 
@@ -366,7 +350,7 @@ impl App {
         channel > 0 && self.infos.get(channel).is_some_and(|i| i.status != ConnStatus::Disconnected)
     }
 
-    /// Opens a message box owned by the event's form; `pending` says what its answer is for.
+    /// Opens a message box owned by the event's form; `answer` is what its answer does.
     pub(super) fn ask(
         &mut self,
         forms: &Forms,
@@ -374,10 +358,10 @@ impl App {
         caption: &str,
         text: &str,
         buttons: &[Button],
-        pending: Pending,
+        answer: impl Answer,
     ) {
         let owner = cx.form();
-        self.ask_on(forms, cx, owner, caption, text, buttons, pending);
+        self.ask_on(forms, cx, owner, caption, text, buttons, answer);
     }
 
     /// `ask` as a message of the open form `owner`.
@@ -390,11 +374,11 @@ impl App {
         caption: &str,
         text: &str,
         buttons: &[Button],
-        pending: Pending,
+        answer: impl Answer,
     ) {
         if let Some(f) = ui::message_box(forms, cx.fonts(), caption, text, buttons) {
             let id = cx.show_modal_owned(owner, f);
-            self.dialogs.add(id, Question(pending));
+            self.dialogs.add(id, Question(Box::new(answer)));
         }
     }
 
@@ -450,11 +434,17 @@ impl App {
     pub(super) fn ui_report(&mut self, forms: &Forms, cx: &mut Context) {
         if let Some(text) = self.ui.fatal.take() {
             // (no splash screen after a failed start)
-            self.ask(forms, cx, "Paxon", &text, &[Button::Ok], Pending::Fatal);
+            // the program ends
+            let end = |_: &mut App, _: &Forms, cx: &mut Context, _| {
+                if let Some(main) = cx.find(main_win::FORM) {
+                    cx.close(main, DialogResult::Cancel);
+                }
+            };
+            self.ask(forms, cx, "Paxon", &text, &[Button::Ok], end);
             return;
         }
         if let Some(text) = self.ui.report.take() {
-            self.ask(forms, cx, "Paxon", &text, &[Button::Ok], Pending::Info);
+            self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
         }
         // the first start in a language other than German or English: the language dialog
         if std::mem::take(&mut self.ui.ask_language) {
@@ -512,7 +502,11 @@ impl App {
                 tr!(i18n::main::CLEAR_CONSOLE_TITLE),
                 tr!(i18n::main::CLEAR_CONSOLE),
                 &[Button::Yes, Button::No],
-                Pending::ClearConsole(no),
+                move |app: &mut App, _: &Forms, cx: &mut Context, r| {
+                    if r == DialogResult::Yes {
+                        app.clear_console(cx, no)
+                    }
+                },
             ),
             A::LocalEcho => {
                 if let Some(info) = self.infos.get(no).filter(|_| self.has_connection(no)) {
@@ -586,48 +580,6 @@ impl App {
             self.status_update(root);
         }
         Some(Flow::Continue)
-    }
-
-    /// A question of the actions answered with `result`.
-    fn answered(&mut self, forms: &Forms, cx: &mut Context, p: Pending, result: DialogResult) {
-        match p {
-            Pending::ClearConsole(no) if result == DialogResult::Yes => self.clear_console(cx, no),
-            Pending::Overwrite(no, path)
-                if result == DialogResult::Yes || result == DialogResult::No =>
-            {
-                self.start_log(forms, cx, no, path, result == DialogResult::No)
-            }
-            Pending::CloseSend(id) if result == DialogResult::Yes => {
-                if let Some(d) = self.dialogs.get_mut::<super::sendfile_dlg::SendDialog>(id) {
-                    d.ask_close = false;
-                }
-                cx.close(id, DialogResult::Cancel);
-            }
-            Pending::SendNext(id) => self.send_resume(forms, cx, id, None),
-            Pending::SendRetry(id) => {
-                self.send_resume(forms, cx, id, Some(result == DialogResult::Yes))
-            }
-            Pending::RemoveStation(call) if result == DialogResult::Yes => {
-                self.remove_station(cx, &call)
-            }
-            Pending::NewStation(input) => self.open_new_station(forms, cx, &input),
-            Pending::ConsoleRows(ok) => self.rows_answered(cx, result == DialogResult::Yes, ok),
-            // the program ends
-            Pending::Fatal => {
-                if let Some(main) = cx.find(main_win::FORM) {
-                    cx.close(main, DialogResult::Cancel);
-                }
-            }
-            p @ (Pending::UpdateConsent
-            | Pending::UpdateDownload(_)
-            | Pending::UpdatePage(_)
-            | Pending::UpdateInstall(_)) => self.update_answered(forms, cx, p, result),
-            _ => {}
-        }
-        // a question of the updates waited for this one
-        if !self.questions_open() && self.ui.updates.waiting() {
-            (self.wake)();
-        }
     }
 
     /// The send wizard's F keys: they go to the main window. F1..F10 and F12 switch the
@@ -922,7 +874,12 @@ impl App {
             if let Some(l) = form.find_mut(overwrite::MESSAGE) {
                 l.set_caption(&tr!(i18n::channel::OVERWRITE_OR_APPEND, file));
             }
-            self.dialogs.show_modal(cx, form, Question(Pending::Overwrite(no, path)));
+            let answer = move |app: &mut App, forms: &Forms, cx: &mut Context, r| {
+                if r == DialogResult::Yes || r == DialogResult::No {
+                    app.start_log(forms, cx, no, path, r == DialogResult::No)
+                }
+            };
+            self.dialogs.show_modal(cx, form, Question(Box::new(answer)));
         } else {
             self.start_log(forms, cx, no, path, false);
         }
@@ -953,7 +910,7 @@ impl App {
                     tr!(i18n::channel::SAVE_DIALOG_TITLE),
                     tr!(i18n::channel::FILE_ERROR),
                     &[Button::Ok],
-                    Pending::Info,
+                    no_answer,
                 );
                 return;
             }
@@ -1039,7 +996,7 @@ impl App {
             .collect();
         if let Err(e) = self.ui.host.print("Paxon", &lines) {
             let title = tr!(i18n::main::PRINT_TITLE);
-            self.ask(forms, cx, title, &e.to_string(), &[Button::Ok], Pending::Info);
+            self.ask(forms, cx, title, &e.to_string(), &[Button::Ok], no_answer);
         }
     }
 

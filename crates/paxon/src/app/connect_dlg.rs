@@ -204,7 +204,7 @@ impl App {
             return;
         }
         let caption = i18n::connect::MESSAGEBOX_CAPTION.text();
-        self.ask_on(forms, cx, dialog, caption, &text, &[ui::Button::Ok], actions::Pending::Info);
+        self.ask_on(forms, cx, dialog, caption, &text, &[ui::Button::Ok], actions::no_answer);
     }
 
     /// A station of the history selects its port.
@@ -259,7 +259,7 @@ impl App {
         else {
             let caption = i18n::connect::MESSAGEBOX_CAPTION.text();
             let text = i18n::connect::NO_CHANNEL_SELECTED.text();
-            self.ask(forms, cx, caption, text, &[ui::Button::Ok], actions::Pending::Info);
+            self.ask(forms, cx, caption, text, &[ui::Button::Ok], actions::no_answer);
             return Flow::Continue;
         };
         let port = info.port;

@@ -14,7 +14,7 @@ use widgets::window::{Context, Flow, FormId};
 use i18n::{stations as D, tr};
 
 use super::App;
-use super::actions::Pending;
+use super::actions::no_answer;
 use super::dialogs::Dialog;
 use super::station_pages::{self, StationPages};
 use super::ui::{self, Button};
@@ -457,7 +457,7 @@ impl App {
     }
 
     /// The dialog for a new station, with `text` after an invalid callsign.
-    pub(super) fn open_new_station(&mut self, forms: &Forms, cx: &mut Context, text: &str) {
+    fn open_new_station(&mut self, forms: &Forms, cx: &mut Context, text: &str) {
         let Ok(mut f) = forms.load(station_edit::FORM, cx.fonts()) else { return };
         if !text.is_empty() {
             ui::set_text(&mut f, station_edit::CALL, text);
@@ -474,7 +474,11 @@ impl App {
                 tr!(D::REMOVE_CAPTION),
                 tr!(D::REMOVE),
                 &[Button::Yes, Button::No],
-                Pending::RemoveStation(call),
+                move |app: &mut App, _: &Forms, cx: &mut Context, r| {
+                    if r == DialogResult::Yes {
+                        app.remove_station(cx, &call)
+                    }
+                },
             );
         }
     }
@@ -541,7 +545,10 @@ impl App {
     fn add_station(&mut self, forms: &Forms, cx: &mut Context, input: &str) {
         // a blank anywhere, leading and trailing ones too, makes the callsign invalid
         let Some(call) = stationdb::validate_new_call(input) else {
-            let again = Pending::NewStation(input.to_string());
+            let input = input.to_string();
+            let again = move |app: &mut App, forms: &Forms, cx: &mut Context, _| {
+                app.open_new_station(forms, cx, &input)
+            };
             self.ask(forms, cx, "Paxon", tr!(D::INVALID_CALLSIGN), &[Button::Ok], again);
             return;
         };
@@ -550,7 +557,7 @@ impl App {
             // adding does not overwrite an existing station; one created meanwhile elsewhere
             // (a remote command) is reported and shown
             if !listed && app.shared.db().add(&call).is_err() {
-                app.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], Pending::Info);
+                app.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], no_answer);
             }
             app.reload_stations(cx, s, Some(call));
             cx.set_focus(s.form, stations_win::CALLSIGNS);
@@ -558,7 +565,7 @@ impl App {
     }
 
     /// Removes the station after "Ja".
-    pub(super) fn remove_station(&mut self, cx: &mut Context, call: &str) {
+    fn remove_station(&mut self, cx: &mut Context, call: &str) {
         self.with_dialog_of::<StationsDialog, _>(|app, s| {
             let i = s.calls.iter().position(|c| c == call).unwrap_or(0);
             let left: Vec<&String> = s.calls.iter().filter(|c| *c != call).collect();
