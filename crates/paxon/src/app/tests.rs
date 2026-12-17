@@ -4,7 +4,7 @@
 use super::*;
 use crate::Forms;
 use config::Config;
-use paxcore::DeviceStatus;
+use paxcore::{DeviceStatus, StatusText};
 use paxon::device_page::{DeviceContext, DeviceOp, PortView};
 use paxon::forms::add_device::id as add_dev;
 use paxon::forms::axudp_device::id as axudp;

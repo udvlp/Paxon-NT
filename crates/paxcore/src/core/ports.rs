@@ -12,7 +12,7 @@ use crate::api::{
     ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
 };
 use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
-use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
+use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink, StatusText};
 
 /// Rounds of a port in one go at most, while layer 2 has more to do.
 const MAX_ROUNDS: usize = 8;

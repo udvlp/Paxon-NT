@@ -18,6 +18,7 @@
 //! values in it.
 
 use i18n::Language;
+use paxcore::StatusText;
 use widgets::Control;
 use widgets::input::Event;
 use widgets::widget::DialogResult;

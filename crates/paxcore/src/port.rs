@@ -10,18 +10,17 @@ use std::time::{Duration, Instant};
 
 use crate::core::Input;
 
-/// Device status.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeviceStatus {
-    Ready,
-    Init,
-    Error,
-    Inactive,
+/// Device status: the devices' states.
+pub use devices::DeviceStatus;
+
+/// The text of a device status in the program's language.
+pub trait StatusText {
+    /// The text of the status as Paxon shows it.
+    fn text(self) -> &'static str;
 }
 
-impl DeviceStatus {
-    /// The text of the status as Paxon shows it.
-    pub fn text(self) -> &'static str {
+impl StatusText for DeviceStatus {
+    fn text(self) -> &'static str {
         i18n::tr!(match self {
             DeviceStatus::Ready => i18n::device::STATUS_READY,
             DeviceStatus::Init => i18n::device::STATUS_INIT,

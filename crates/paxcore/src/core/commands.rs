@@ -4,7 +4,7 @@ use devices::hostmode::LinkCommand;
 
 use super::{Core, Layer, PortEntry};
 use crate::api::{Command, ConnStatus, Event};
-use crate::port::DeviceStatus;
+use crate::port::{DeviceStatus, StatusText};
 
 impl Core {
     /// A command needs a frame port that is still opened.

@@ -41,4 +41,6 @@ pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,
     PasswordKind, PasswordPrompt, Protocol, ProtocolIo, RemoteCommands,
 };
-pub use port::{DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink};
+pub use port::{
+    DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink, StatusText,
+};

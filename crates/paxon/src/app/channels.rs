@@ -1,7 +1,9 @@
 //! The channels in the main window: switching the active channel, the channel buttons, the
 //! status bar and the output to the consoles.
 
-use paxcore::{ChannelInfo, ConnStatus, DeviceStatus, LinkStatus, OutputKind, StationType};
+use paxcore::{
+    ChannelInfo, ConnStatus, DeviceStatus, LinkStatus, OutputKind, StationType, StatusText,
+};
 use services::sounds::SoundEvent;
 use widgets::Control;
 use widgets::widget::{self, Kind};

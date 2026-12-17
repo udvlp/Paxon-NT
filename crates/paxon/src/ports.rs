@@ -16,7 +16,7 @@ use devices::{
     Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault, ResyncStep,
     StreamFault,
 };
-use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink};
+use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink, StatusText};
 
 /// How long `open` waits for the device to report that it is open. A device still starting
 /// after that (a name lookup, a 6PACK TNC that does not answer yet) goes on in the background.
@@ -84,15 +84,6 @@ enum Route {
     Opening(mpsc::Sender<DeviceEvent>),
     Core(PortSink),
     Ended,
-}
-
-fn status_of(s: devices::DeviceStatus) -> DeviceStatus {
-    match s {
-        devices::DeviceStatus::Ready => DeviceStatus::Ready,
-        devices::DeviceStatus::Init => DeviceStatus::Init,
-        devices::DeviceStatus::Error => DeviceStatus::Error,
-        devices::DeviceStatus::Inactive => DeviceStatus::Inactive,
-    }
 }
 
 /// What a device says about its status, in the language of the program.
@@ -196,7 +187,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Frame(f) => sink.frame(f),
         DeviceEvent::SentByOther(f) => sink.sent_by_other(f),
         DeviceEvent::MaxInfo(n) => sink.max_info(n),
-        DeviceEvent::Status { status, detail } => match status_of(status) {
+        DeviceEvent::Status { status, detail } => match status {
             // the serial port has gone; the device opens it again
             DeviceStatus::Error if matches!(detail, Detail::Reopening(_)) => {
                 sink.lost(&detail_text(&detail));

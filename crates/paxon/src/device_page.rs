@@ -12,7 +12,7 @@ use config::{
     Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::DeviceStatus;
+use paxcore::{DeviceStatus, StatusText};
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
