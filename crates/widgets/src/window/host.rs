@@ -185,7 +185,7 @@ impl FormWindow {
         let icon = match self.mouse {
             Some((x, y)) => match ia.cursor_at(root, fonts, x, y).map(cursor_icon) {
                 Some(icon) => icon,
-                None if text_cursor_at(root, x, y) => CursorIcon::Text,
+                None if text_cursor_at(root, fonts, x, y) => CursorIcon::Text,
                 None => CursorIcon::Default,
             },
             None => CursorIcon::Default,

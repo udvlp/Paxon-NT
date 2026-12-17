@@ -1,6 +1,9 @@
 //! Input translation: modifier keys, named keys and shortcut characters from winit's key
 //! events, the control under the mouse and the mouse pointer over it.
 
+use crate::bitmap::Rect;
+use crate::edit::Areas;
+use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Key, Mods};
 use crate::interact::Path;
@@ -162,11 +165,19 @@ pub(super) fn cursor_icon(c: Cursor) -> CursorIcon {
 
 /// Whether the mouse shows the I-beam at (`x`, `y`) of the form: over enabled edits, memos,
 /// consoles and the edit field of combo boxes.
-pub(super) fn text_cursor_at(root: &Control, x: i32, y: i32) -> bool {
-    let Some((c, cx, _, true)) = hit_test(root, x, y) else { return false };
+pub(super) fn text_cursor_at(root: &Control, fonts: &Fonts, x: i32, y: i32) -> bool {
+    let Some((c, cx, cy, true)) = hit_test(root, x, y) else { return false };
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     match &c.kind {
         Kind::Console(_) => true,
         Kind::ComboBox(_) => combo_has_edit(c) && cx < c.rect.w - COMBO_BUTTON,
+        // the arrow over a memo's or the input line's scroll bars
+        Kind::Edit(e) => !Areas::of(r, e, &c.face(fonts)).on_bars(cx, cy),
+        Kind::InputLine => !c
+            .input
+            .as_ref()
+            .and_then(|il| il.scroll_bar(&c.face(fonts), r))
+            .is_some_and(|(b, _)| b.contains(cx, cy)),
         _ => has_caret(c),
     }
 }

@@ -8,6 +8,7 @@
 //!
 //! Positions and areas are logical pixels; `area` is the rectangle `theme::edit` returns.
 
+mod bars;
 mod clipboard;
 mod editor;
 mod layout;
@@ -21,6 +22,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+pub use bars::{Areas, paint_bars};
 pub use clipboard::*;
 pub use editor::*;
 pub use layout::*;

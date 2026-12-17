@@ -5,7 +5,7 @@ use crate::color::{self, Rgb};
 use crate::font::{Face, Fonts, ScaledFonts};
 use crate::images::Assets;
 use crate::theme::{self, Check, State};
-use crate::widget::{self, CheckState, Kind, LineShape, ScrollBars};
+use crate::widget::{self, CheckState, Kind, LineShape};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Align {
@@ -1140,17 +1140,17 @@ impl Control {
                 bg
             }
             Kind::Edit(e) => {
-                let area = theme::edit(bmp, r, s, self.color);
+                theme::edit(bmp, r, s, self.color);
+                let areas = crate::edit::Areas::of(r, e, &face);
                 let opts = crate::edit::Options::of(e);
                 let look = crate::edit::Look {
                     fg: theme::text_color(s, fg),
                     focused: self.ui.focused,
                     caret_visible: self.ui.caret_on,
                 };
-                crate::edit::paint(bmp, &face, area, &e.text, &self.ui.edit, &opts, look);
-                if opts.multiline {
-                    self.paint_memo_bars(bmp, r, e, &face);
-                }
+                let st = &self.ui.edit;
+                crate::edit::paint(bmp, &face, areas.area, &e.text, st, &opts, look);
+                crate::edit::paint_bars(bmp, &areas, &e.text, st, &opts, &face, self.enabled);
                 bg
             }
             Kind::ListBox(lb) => {
@@ -1325,42 +1325,6 @@ impl Control {
                 }
                 bg
             }
-        }
-    }
-
-    /// The scroll bars of a memo, inside its two-pixel border over the text. The vertical bar
-    /// scrolls when there are more lines than fit; the horizontal one is shown disabled.
-    fn paint_memo_bars(&self, bmp: &mut Bitmap, r: Rect, e: &widget::Edit, face: &Face) {
-        let (v, h) = match e.scroll_bars {
-            ScrollBars::Vertical => (true, false),
-            ScrollBars::Horizontal => (false, true),
-            ScrollBars::Both => (true, true),
-            ScrollBars::None => return,
-        };
-        use crate::scrollbar::{self, Range, ScrollBar};
-        let inset = if e.borderless { 0 } else { 2 };
-        let lines = e.text.split('\n').count();
-        let page = ((r.h - 2 * inset) / face.height().max(1)).max(1) as usize;
-        if e.hide_scroll_bars && lines <= page {
-            return;
-        }
-        let (_, vbar, hbar, corner) = scrollbar::split(r.inflate(-inset, -inset), v, h);
-        let st = ScrollBar::default();
-        if let Some(b) = vbar {
-            scrollbar::paint(
-                bmp,
-                b,
-                true,
-                &Range::lines(lines, page, self.ui.edit.top.min(lines)),
-                &st,
-                self.enabled,
-            );
-        }
-        if let Some(b) = hbar {
-            scrollbar::paint(bmp, b, false, &Range::default(), &st, self.enabled);
-        }
-        if let Some(c) = corner {
-            scrollbar::paint_corner(bmp, c);
         }
     }
 

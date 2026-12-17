@@ -9,7 +9,7 @@ use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, Key, Mods, MouseButton};
 use crate::lists;
-use crate::widget::Kind;
+use crate::widget::{Kind, ScrollBars};
 
 use super::tree::{find_path, find_shown, has_model, is_shown, node, node_mut, origin};
 use super::{MouseAction, Path};
@@ -72,6 +72,7 @@ pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<E
 /// Controls where a held left button repeats (scroll bar arrows, selecting beyond the edge).
 pub(super) fn repeats(k: &Kind) -> bool {
     matches!(k, Kind::ListBox(_) | Kind::ListView(_) | Kind::Console(_) | Kind::InputLine)
+        || matches!(k, Kind::Edit(e) if e.multiline && e.scroll_bars != ScrollBars::None)
 }
 
 /// The combo box whose list is dropped down.
@@ -114,6 +115,9 @@ pub(super) fn leave_all(c: &mut Control) -> bool {
     if let Some(i) = c.input.as_mut() {
         changed |= i.mouse_leave();
     }
+    if matches!(c.kind, Kind::Edit(_)) {
+        changed |= c.ui.edit.bars_mouse_leave();
+    }
     for child in &mut c.children {
         changed |= leave_all(child);
     }
@@ -126,19 +130,31 @@ pub(super) fn edit_input(
     fonts: &Fonts,
     f: impl FnOnce(&mut edit::Editor) -> edit::Response,
 ) -> Option<Vec<Event>> {
+    edit_input_with(c, fonts, |ed, _| f(ed))
+}
+
+/// `edit_input` with the areas of text and scroll bars in the control's coordinates.
+pub(super) fn edit_input_with(
+    c: &mut Control,
+    fonts: &Fonts,
+    f: impl FnOnce(&mut edit::Editor, &edit::Areas) -> edit::Response,
+) -> Option<Vec<Event>> {
     let face = c.face(fonts);
-    let area = edit::text_area(c.rect.w, c.rect.h);
     let Kind::Edit(e) = &mut c.kind else { return None };
+    let areas = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face);
     let opts = edit::Options::of(e);
     let mut text = e.text.clone();
-    let r = f(&mut edit::Editor {
-        text: &mut text,
-        state: &mut c.ui.edit,
-        opts: &opts,
-        measure: &face,
-        area,
-        cache: None,
-    });
+    let r = f(
+        &mut edit::Editor {
+            text: &mut text,
+            state: &mut c.ui.edit,
+            opts: &opts,
+            measure: &face,
+            area: areas.area,
+            cache: None,
+        },
+        &areas,
+    );
     if !r.handled {
         return None;
     }
@@ -265,12 +281,32 @@ fn control_mouse(
     }
     let resp = match (&mut c.kind, action) {
         (Kind::Edit(_), _) => {
+            // a memo's scroll bars come first, the text gets the rest
+            let handled = |repaint| edit::Response { handled: true, repaint, ..Default::default() };
             return match action {
                 MouseAction::Down(MouseButton::Left) => {
-                    edit_input(c, fonts, |ed| ed.mouse_down(x, y, mods.shift, clicks))
+                    edit_input_with(c, fonts, |ed, a| match ed.bars_mouse_down(a, x, y) {
+                        Some(repaint) => handled(repaint),
+                        None => ed.mouse_down(x, y, mods.shift, clicks),
+                    })
                 }
-                MouseAction::Move => edit_input(c, fonts, |ed| ed.mouse_move(x, y)),
-                MouseAction::Up(MouseButton::Left) => edit_input(c, fonts, |ed| ed.mouse_up()),
+                MouseAction::Move => edit_input_with(c, fonts, |ed, a| {
+                    let (repaint, captured) = ed.bars_mouse_move(a, x, y);
+                    if captured {
+                        return handled(repaint);
+                    }
+                    let mut r = ed.mouse_move(x, y);
+                    r.repaint |= repaint;
+                    r.handled |= repaint;
+                    r
+                }),
+                MouseAction::Up(MouseButton::Left) => edit_input(c, fonts, |ed| {
+                    let repaint = ed.bars_mouse_up();
+                    let mut r = ed.mouse_up();
+                    r.repaint |= repaint;
+                    r.handled |= repaint;
+                    r
+                }),
                 _ => None,
             };
         }
@@ -345,7 +381,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         Kind::Edit(e) => {
             let opts = edit::Options::of(e);
             let mut text = e.text.clone();
-            let area = edit::text_area(c.rect.w, c.rect.h);
+            let area = edit::Areas::of(r, e, &face).area;
             edit::Editor {
                 text: &mut text,
                 state: &mut c.ui.edit,

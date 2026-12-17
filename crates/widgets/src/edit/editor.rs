@@ -83,7 +83,7 @@ impl Editor<'_> {
         }
     }
 
-    fn frame(&self) -> Frame {
+    pub(super) fn frame(&self) -> Frame {
         frame(self.area, self.opts, self.measure.line_height().max(1))
     }
 

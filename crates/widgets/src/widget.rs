@@ -393,8 +393,8 @@ pub struct Edit {
     pub borderless: bool,
     /// Formatted text (RTF) shown read-only instead of `text`.
     pub rich_text: Option<String>,
-    /// Scroll bars that are not needed are hidden (input lines and formatted text; a memo
-    /// always shows the bars it has).
+    /// Scroll bars that are not needed are hidden (input lines, formatted text, and memos
+    /// that set it; without it a memo always shows the bars it has).
     pub hide_scroll_bars: bool,
     /// Losing the focus is reported.
     pub exit_events: bool,

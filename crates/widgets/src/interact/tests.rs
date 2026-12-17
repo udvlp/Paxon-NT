@@ -250,3 +250,117 @@ fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
     form.window_mut().unwrap().light = true;
     assert!(form.render_as(&fonts, true).pixels() == light.pixels());
 }
+
+/// A form with a memo "M" of 200 × 120 with `bars`: a long first line, then 39 short ones.
+fn memo_setup(bars: crate::widget::ScrollBars) -> Option<(Control, Fonts, Interaction)> {
+    let fonts = crate::console::tests::fonts()?;
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 300, 200));
+    let lines = (1..40).map(|i| format!("Line {i}"));
+    let text = std::iter::once("x".repeat(200)).chain(lines).collect::<Vec<_>>().join("\n");
+    let wrap = bars == crate::widget::ScrollBars::Vertical;
+    form.child(
+        "M",
+        Kind::Edit(Edit {
+            text,
+            multiline: true,
+            scroll_bars: bars,
+            word_wrap: wrap,
+            auto_select: false,
+            ..Edit::default()
+        }),
+        Rect::new(10, 10, 200, 120),
+        |_| {},
+    );
+    form.layout(&fonts);
+    let mut ia = Interaction::new(&mut form, &fonts);
+    ia.set_clipboard(edit::MemoryClipboard::default());
+    Some((form, fonts, ia))
+}
+
+fn memo(form: &Control) -> &EditState {
+    &form.find("M").unwrap().ui.edit
+}
+
+#[test]
+fn the_scroll_bar_of_a_memo_scrolls_and_leaves_the_caret() {
+    let Some((mut form, fonts, mut ia)) = memo_setup(crate::widget::ScrollBars::Vertical) else {
+        return;
+    };
+    let r = rect_of(&form, "M");
+    // the arrow at the bottom of the bar, inside the memo's two-pixel border
+    let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    assert_eq!((memo(&form).top, memo(&form).caret), (1, 0));
+    assert!(!memo(&form).dragging());
+    // the track below the thumb: a page of the lines that fit
+    let rows = ((r.h - 4) / form.find("M").unwrap().face(&fonts).height()) as usize;
+    ia.mouse_down(&mut form, &fonts, x, y - 20, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, x, y - 20, MouseButton::Left, NONE);
+    assert_eq!(memo(&form).top, 1 + rows);
+    assert_eq!(memo(&form).caret, 0);
+    // a right click on the bar opens no edit menu
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Right, NONE);
+    ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Right, NONE);
+    assert!(!ia.menus.is_active());
+    // the text still takes clicks
+    ia.mouse_down(&mut form, &fonts, r.x + 20, r.y + 20, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, r.x + 20, r.y + 20, MouseButton::Left, NONE);
+    assert!(memo(&form).caret > 0);
+}
+
+#[test]
+fn a_held_arrow_of_a_memo_scroll_bar_repeats() {
+    let Some((mut form, fonts, mut ia)) = memo_setup(crate::widget::ScrollBars::Vertical) else {
+        return;
+    };
+    let r = rect_of(&form, "M");
+    let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    assert_eq!(memo(&form).top, 1);
+    form.find_mut("M").unwrap().ui.edit.vbar.skip_repeat_delay();
+    let t0 = Instant::now();
+    run(&mut ia, &mut form, &fonts, t0, t0 + 3 * DRAG_TICK);
+    assert_eq!(memo(&form).top, 4);
+    ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    assert_eq!(ia.deadline(&form, t0 + 3 * DRAG_TICK), None);
+}
+
+#[test]
+fn a_memo_wraps_its_text_clear_of_the_scroll_bar() {
+    let Some((mut form, fonts, mut ia)) = memo_setup(crate::widget::ScrollBars::Vertical) else {
+        return;
+    };
+    let r = rect_of(&form, "M");
+    assert!(ia.set_focus(&mut form, "M"));
+    // End on the first line: the end of its first wrapped piece, left of the bar
+    ia.key_down(&mut form, &fonts, Key::End, NONE);
+    let caret = ia.caret_rect(&form, &fonts).unwrap();
+    assert!(memo(&form).caret > 0);
+    assert!(caret.right() <= r.right() - 2 - crate::scrollbar::SIZE, "{caret:?} {r:?}");
+}
+
+#[test]
+fn the_horizontal_bar_of_a_memo_scrolls_sideways() {
+    let Some((mut form, fonts, mut ia)) = memo_setup(crate::widget::ScrollBars::Both) else {
+        return;
+    };
+    let r = rect_of(&form, "M");
+    let size = crate::scrollbar::SIZE;
+    // the right arrow of the bottom bar, left of the corner
+    let (x, y) = (r.right() - 2 - size - 8, r.bottom() - 2 - 8);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    let x_width = form.find("M").unwrap().face(&fonts).text_width("x");
+    assert_eq!(memo(&form).scroll_x, x_width);
+    // the track right of the thumb: a third of the width, in whole chars
+    ia.mouse_down(&mut form, &fonts, x - 20, y, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, x - 20, y, MouseButton::Left, NONE);
+    let view_w = r.w - 4 - size - 2;
+    assert_eq!(memo(&form).scroll_x, x_width + view_w / 3 / x_width * x_width);
+    // the corner does nothing, not even move the caret
+    let (cx, cy) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
+    ia.mouse_down(&mut form, &fonts, cx, cy, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, cx, cy, MouseButton::Left, NONE);
+    assert_eq!(memo(&form).caret, 0);
+}

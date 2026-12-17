@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use dispatch::{
     auto_select, control_key, control_text, control_wheel, dropdown_at, dropped_combo, edit_input,
-    forward_mouse, input_line, leave_all, list_events, repeats, updown_step,
+    edit_input_with, forward_mouse, input_line, leave_all, list_events, repeats, updown_step,
 };
 use tree::{
     Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
@@ -694,6 +694,14 @@ impl Interaction {
                 c.console.as_mut().is_some_and(|b| b.repeat(&view, lx, ly))
             }
             Kind::InputLine => c.input.as_mut().is_some_and(|il| il.tick(&face, r)),
+            Kind::Edit(_) if c.ui.edit.bars_captured() => {
+                let mut moved = false;
+                edit_input_with(c, fonts, |ed, a| {
+                    moved = ed.bars_repeat(a, lx, ly);
+                    edit::Response { handled: true, repaint: moved, ..Default::default() }
+                });
+                moved
+            }
             _ => false,
         }
     }
@@ -958,6 +966,11 @@ impl Interaction {
                 let (x, y) = at.unwrap_or((ox + c.rect.w / 2, oy + c.rect.h / 2));
                 self.context_point = (x, y);
                 let Kind::Edit(e) = &c.kind else { return Vec::new() };
+                // not on a memo's scroll bars
+                let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+                if at.is_some() && edit::Areas::of(r, e, &c.face(fonts)).on_bars(x - ox, y - oy) {
+                    return Vec::new();
+                }
                 let opts = edit::Options::of(e);
                 let can_paste = self.clipboard.0.borrow_mut().get().is_some_and(|s| !s.is_empty());
                 let menu = edit::context_menu(&e.text, &c.ui.edit, &opts, can_paste);
@@ -1039,7 +1052,8 @@ impl Interaction {
             il.caret_rect(&face, Rect::new(0, 0, c.rect.w, c.rect.h))
         } else if let Kind::Edit(e) = &c.kind {
             let opts = edit::Options::of(e);
-            edit::caret_rect(&e.text, &c.ui.edit, &opts, &face, edit::text_area(c.rect.w, c.rect.h))
+            let area = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face).area;
+            edit::caret_rect(&e.text, &c.ui.edit, &opts, &face, area)
         } else {
             return None;
         };

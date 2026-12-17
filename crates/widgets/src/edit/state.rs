@@ -1,7 +1,8 @@
 //! The run-time state of an edit control: caret, selection, scroll position, undo, IME
-//! composition.
+//! composition, a memo's scroll bars.
 
 use super::Options;
+use crate::scrollbar::ScrollBar;
 
 /// Run-time state of an edit control.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -26,6 +27,9 @@ pub struct EditState {
     pub(super) eol: Option<usize>,
     /// An IME composition in progress, shown at the caret but not part of the text.
     pub preedit: Option<Preedit>,
+    /// Memos: the mouse state of the vertical and the horizontal scroll bar.
+    pub vbar: ScrollBar,
+    pub hbar: ScrollBar,
 }
 
 /// An IME composition string (`WM_IME_COMPOSITION` before the result).

@@ -67,13 +67,13 @@ fn cursor_follows_controls() {
     let f = form(&fonts);
     // The edit lies over the label (windowed above graphic).
     assert_eq!(hit_test(&f, 20, 15).map(|h| h.0.name.as_str()), Some("edit"));
-    assert!(text_cursor_at(&f, 20, 15));
-    assert!(!text_cursor_at(&f, 150, 5)); // label
-    assert!(!text_cursor_at(&f, 130, 15)); // disabled edit
-    assert!(text_cursor_at(&f, 20, 45)); // combo's edit field
-    assert!(!text_cursor_at(&f, 105, 45)); // combo's button
-    assert!(!text_cursor_at(&f, 20, 75)); // drop-down list
-    assert!(!text_cursor_at(&f, 300, 15)); // outside
+    assert!(text_cursor_at(&f, &fonts, 20, 15));
+    assert!(!text_cursor_at(&f, &fonts, 150, 5)); // label
+    assert!(!text_cursor_at(&f, &fonts, 130, 15)); // disabled edit
+    assert!(text_cursor_at(&f, &fonts, 20, 45)); // combo's edit field
+    assert!(!text_cursor_at(&f, &fonts, 105, 45)); // combo's button
+    assert!(!text_cursor_at(&f, &fonts, 20, 75)); // drop-down list
+    assert!(!text_cursor_at(&f, &fonts, 300, 15)); // outside
     assert!(at_path(&f, &vec![1]).is_some_and(has_caret));
     assert!(at_path(&f, &vec![9]).is_none());
     // a dropped combo box list: the arrow over the edit beneath too
@@ -82,6 +82,21 @@ fn cursor_follows_controls() {
     assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), None);
     f.children[2].ui.dropped = true;
     assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), Some(widget::Cursor::Arrow));
+}
+
+/// The text cursor over a memo's text, the arrow over its scroll bars and their corner.
+#[test]
+fn arrow_over_the_scroll_bars_of_a_memo() {
+    use crate::widget::{Edit, Kind, ScrollBars, Window};
+    let fonts = Fonts::new(None, &[]);
+    let mut f = Control::new("form", Kind::Window(Window::default()), Rect::new(0, 0, 200, 100));
+    let memo = Edit { multiline: true, scroll_bars: ScrollBars::Both, ..Edit::default() };
+    f.child("memo", Kind::Edit(memo), Rect::new(10, 10, 100, 60), |_| {});
+    f.layout(&fonts);
+    assert!(text_cursor_at(&f, &fonts, 30, 30));
+    assert!(!text_cursor_at(&f, &fonts, 100, 30)); // vertical bar
+    assert!(!text_cursor_at(&f, &fonts, 30, 60)); // horizontal bar
+    assert!(!text_cursor_at(&f, &fonts, 100, 60)); // corner
 }
 
 /// A dock's pointer shows beside its bars only; over a bar the arrow (the channel bar).
