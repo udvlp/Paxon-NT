@@ -9,17 +9,25 @@
 //! - 300 baud AFSK (mark 1600 Hz, space 1800 Hz): HF;
 //! - 9600 baud FSK after G3RUH (scrambled, baseband): the data port of a transceiver.
 //!
+//! Frames go as AX.25, or with forward error correction ([`Fec`]): FX.25, which AX.25
+//! receivers still read, or IL2P. The demodulator takes all three at once.
+//!
 //! Written from the published descriptions of these methods (Bell 202, G3RUH's modem, HDLC as
 //! AX.25 2.2 has it); the decision-feedback AGC, the hard limiter and the demodulators side by
-//! side of the AFSK demodulator follow the techniques of Ion Todirel, W7ION (libmodem). How
-//! each part works is described in its module.
+//! side of the AFSK demodulator follow the techniques of Ion Todirel, W7ION (libmodem); FX.25
+//! after its specification (Stensat Group, 2006), IL2P after its specification (N. Carrillo,
+//! KK4HEJ, draft 0.6). How each part works is described in its module.
 
 mod afsk;
 mod clock;
+mod decoders;
 mod filter;
+mod fx25;
 mod g3ruh;
 pub mod hdlc;
+mod il2p;
 mod modulator;
+mod rs;
 
 pub use modulator::Modulator;
 
@@ -32,6 +40,21 @@ pub enum Mode {
     Afsk1200,
     /// 9600 baud FSK after G3RUH.
     G3ruh9600,
+}
+
+/// Forward error correction of the frames sent; received, all of them are understood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Fec {
+    /// Plain AX.25.
+    #[default]
+    None,
+    /// FX.25: AX.25 with Reed-Solomon check bytes, still readable by AX.25 receivers; frames
+    /// longer than 239 bytes go as plain AX.25.
+    Fx25,
+    /// IL2P: only IL2P receivers read it.
+    Il2p,
+    /// IL2P with the trailing CRC, which received IL2P packets must then carry too.
+    Il2pCrc,
 }
 
 /// The tones of an AFSK mode in Hz.
@@ -88,11 +111,14 @@ impl Mode {
 #[derive(Debug, Clone)]
 enum Inner {
     Afsk(Box<afsk::Afsk>),
-    G3ruh(g3ruh::G3ruh),
+    G3ruh(Box<g3ruh::G3ruh>),
 }
 
-/// Frames that several slicers decode alike within this many bits are one frame.
+/// Frames that several slicers decode alike within this many bits are one frame (also the
+/// AX.25 frame in an FX.25 block and the frame of the block, dated back to where it ended).
 const SAME_FRAME_BITS: u64 = 64;
+/// The most bits an FX.25 block delivers its frame after the frame's end.
+const MAX_LAG_BITS: u64 = 255 * 8;
 
 /// Takes samples from the sound card and returns the frames in them.
 #[derive(Debug, Clone)]
@@ -111,22 +137,29 @@ pub struct Demodulator {
 impl Demodulator {
     /// For `mode`, the samples at `fs` (mono, -1..1).
     pub fn new(mode: Mode, fs: u32) -> Demodulator {
-        Self::with_params(mode, fs, &afsk::Params::for_baud(mode.baud() as f32))
+        Self::with_fec(mode, fs, Fec::None)
     }
 
-    fn with_params(mode: Mode, fs: u32, params: &afsk::Params) -> Demodulator {
+    /// As [`Demodulator::new`], for a station that sends with `fec`: with [`Fec::Il2pCrc`]
+    /// IL2P packets must carry the trailing CRC.
+    pub fn with_fec(mode: Mode, fs: u32, fec: Fec) -> Demodulator {
+        Self::with_params(mode, fs, &afsk::Params::for_baud(mode.baud() as f32), fec)
+    }
+
+    fn with_params(mode: Mode, fs: u32, params: &afsk::Params, fec: Fec) -> Demodulator {
         let rate = fs as f32;
         let baud = mode.baud() as f32;
+        let crc = fec == Fec::Il2pCrc;
         let inner = match mode.tones() {
             Some(t) => Inner::Afsk(Box::new(afsk::Afsk::new(
                 t.mark,
                 t.space,
                 baud,
-                rate,
-                mode.work_rate(),
+                (rate, mode.work_rate()),
                 params,
+                crc,
             ))),
-            None => Inner::G3ruh(g3ruh::G3ruh::new(baud, rate)),
+            None => Inner::G3ruh(Box::new(g3ruh::G3ruh::new(baud, rate, crc))),
         };
         let same = SAME_FRAME_BITS * u64::from(fs) / u64::from(mode.baud());
         Demodulator { mode, fs, inner, samples: 0, recent: Vec::new(), same }
@@ -147,10 +180,11 @@ impl Demodulator {
         for &x in samples {
             *count += 1;
             let now = *count;
-            let mut take = |f: Vec<u8>| {
-                recent.retain(|(_, at)| now - at <= *same);
-                if !recent.iter().any(|(r, _)| *r == f) {
-                    recent.push((f.clone(), now));
+            let mut take = |f: Vec<u8>, lag: u32| {
+                let at = now.saturating_sub(u64::from(lag) * *same / SAME_FRAME_BITS);
+                recent.retain(|(_, t)| now - t <= *same * (1 + MAX_LAG_BITS / SAME_FRAME_BITS));
+                if !recent.iter().any(|(r, t)| *r == f && t.abs_diff(at) <= *same) {
+                    recent.push((f.clone(), at));
                     frame(f);
                 }
             };

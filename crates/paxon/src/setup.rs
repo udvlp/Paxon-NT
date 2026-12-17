@@ -532,6 +532,12 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                     gpio: s.gpio.clamp(1, 8) as u8,
                 },
                 level: s.level.clamp(1, 100) as u8,
+                fec: match s.fec {
+                    config::SoundmodemFec::None => devices::soundmodem::Fec::None,
+                    config::SoundmodemFec::Fx25 => devices::soundmodem::Fec::Fx25,
+                    config::SoundmodemFec::Il2p => devices::soundmodem::Fec::Il2p,
+                    config::SoundmodemFec::Il2pCrc => devices::soundmodem::Fec::Il2pCrc,
+                },
             };
             Some(DeviceSpec::Tnc(
                 TncKind::Soundmodem,

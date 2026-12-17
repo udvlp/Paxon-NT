@@ -1149,6 +1149,24 @@ fn ptt_names() -> Vec<String> {
     names
 }
 
+/// The error corrections of the soundmodem dialog's list.
+const FEC_METHODS: [config::SoundmodemFec; 4] = [
+    config::SoundmodemFec::None,
+    config::SoundmodemFec::Fx25,
+    config::SoundmodemFec::Il2p,
+    config::SoundmodemFec::Il2pCrc,
+];
+
+fn fec_names() -> Vec<String> {
+    use i18n::form::soundmodem_device as t;
+    vec![
+        i18n::tr!(t::FEC_NONE).to_string(),
+        "FX.25".into(),
+        "IL2P".into(),
+        i18n::tr!(t::FEC_IL2P_CRC).to_string(),
+    ]
+}
+
 /// The PTT method chosen in the soundmodem dialog.
 fn ptt_method(dialog: &Control) -> Option<config::PttMethod> {
     selected(dialog, soundmodem::PTT).and_then(|i| PTT_METHODS.get(i).copied())
@@ -1225,6 +1243,8 @@ impl DeviceDialog for SoundmodemSettings {
         let mode = devices::soundmodem::MODES.iter().position(|&b| b == self.baudrate);
         set_items(form, soundmodem::MODE, &modes, mode.or(Some(1)));
         set_text(form, soundmodem::LEVEL, &self.level.to_string());
+        let fec = FEC_METHODS.iter().position(|&f| f == self.fec);
+        set_items(form, soundmodem::FEC, &fec_names(), fec.or(Some(0)));
         set_items(
             form,
             soundmodem::PTT,
@@ -1249,6 +1269,8 @@ impl DeviceDialog for SoundmodemSettings {
             selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
         self.baudrate = mode.copied().unwrap_or(self.baudrate);
         self.level = read_number(dialog, soundmodem::LEVEL, self.level as i64, 1, 100) as u32;
+        let fec = selected(dialog, soundmodem::FEC).and_then(|i| FEC_METHODS.get(i));
+        self.fec = fec.copied().unwrap_or(self.fec);
         self.ptt = ptt_method(dialog).unwrap_or(self.ptt);
         self.ptt_port = combo_text(dialog, soundmodem::PTT_PORT).trim().to_string();
         if matches!(self.ptt, config::PttMethod::Rts | config::PttMethod::Dtr) {
@@ -1609,6 +1631,7 @@ mod pr430_tests {
         // a device not plugged in stays in the list and chosen
         assert_eq!(chosen(soundmodem::OUTPUT), "Lautsprecher (USB)");
         assert_eq!(chosen(soundmodem::MODE), "1200 Bd AFSK");
+        assert_eq!(chosen(soundmodem::FEC), "keine (AX.25)");
         assert_eq!(selected(&form, soundmodem::PTT), Some(0));
         assert!(!form.find(soundmodem::GPIO).expect("gpio").enabled);
         set_selected(&mut form, soundmodem::PTT, Some(3));
@@ -1616,6 +1639,7 @@ mod pr430_tests {
         assert!(form.find(soundmodem::GPIO).expect("gpio").enabled);
         set_selected(&mut form, soundmodem::MODE, Some(2));
         set_text(&mut form, soundmodem::LEVEL, "300");
+        set_selected(&mut form, soundmodem::FEC, Some(3));
         set_text(&mut form, soundmodem::GPIO, "4");
         set_text(&mut form, soundmodem::TX_DELAY, "20");
         set_checked(&mut form, soundmodem::FULL_DUPLEX, true);
@@ -1624,6 +1648,7 @@ mod pr430_tests {
         assert_eq!(s.output, "Lautsprecher (USB)");
         assert_eq!((s.baudrate, s.level, s.gpio, s.tx_delay), (9600, 100, 4, 20));
         assert_eq!(s.ptt, config::PttMethod::Cm108);
+        assert_eq!(s.fec, config::SoundmodemFec::Il2pCrc);
         assert!(s.full_duplex);
 
         let kind = DeviceKind::Soundmodem(s.clone());
@@ -1634,6 +1659,7 @@ mod pr430_tests {
         };
         let sound = p.sound.as_ref().expect("sound");
         assert_eq!((sound.level, sound.ptt.gpio), (100, 4));
+        assert_eq!(sound.fec, devices::soundmodem::Fec::Il2pCrc);
         assert_eq!(sound.ptt.kind, devices::ptt::PttKind::Cm108);
         assert_eq!(soundmodem_text(&s), "default, 9600 Bd G3RUH");
         let mut e = s.clone();
@@ -1641,6 +1667,9 @@ mod pr430_tests {
         assert!(!needs_restart(&kind, &DeviceKind::Soundmodem(e)));
         let mut e = s.clone();
         e.level = 40;
+        assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
+        let mut e = s.clone();
+        e.fec = config::SoundmodemFec::Fx25;
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
     }
 

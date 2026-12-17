@@ -20,10 +20,10 @@
 //! parameters were tuned on the WA8LMF TNC Test CD (`tests::tune_cd`).
 
 use crate::clock::BitClock;
+use crate::decoders::Decoders;
 use crate::filter::{
     Decimator, Fir, Oscillator, Window, bandpass, lowpass, odd_taps, root_raised_cosine,
 };
-use crate::hdlc::{Deframer, Nrzi};
 
 /// What a path takes from the signal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,8 +138,7 @@ struct Slicer {
     decision: Decision,
     last: f32,
     clock: BitClock,
-    nrzi: Nrzi,
-    deframer: Deframer,
+    decoders: Decoders,
 }
 
 impl Slicer {
@@ -159,11 +158,11 @@ impl Slicer {
         soft
     }
 
-    fn push(&mut self, m: f32, s: f32) -> Option<Vec<u8>> {
+    fn push(&mut self, m: f32, s: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
         let soft = self.soft(m, s);
-        let level = self.clock.push(soft)?;
-        let bit = self.nrzi.decode(level);
-        self.deframer.push(bit)
+        if let Some(level) = self.clock.push(soft) {
+            self.decoders.push(level, level, frame);
+        }
     }
 
     fn reset(&mut self) {
@@ -173,8 +172,7 @@ impl Slicer {
         }
         self.last = 0.0;
         self.clock.reset();
-        self.nrzi = Nrzi::default();
-        self.deframer.reset();
+        self.decoders.reset();
     }
 }
 
@@ -221,14 +219,14 @@ pub(crate) struct Afsk {
 
 impl Afsk {
     /// For the tones `mark` and `space` (Hz) at `baud`; the samples come at `fs`, they are
-    /// demodulated at about `rate`.
+    /// demodulated at about `rate`; `il2p_crc`: IL2P packets must carry the trailing CRC.
     pub(crate) fn new(
         mark: f32,
         space: f32,
         baud: f32,
-        fs: f32,
-        rate: f32,
+        (fs, rate): (f32, f32),
         params: &Params,
+        il2p_crc: bool,
     ) -> Afsk {
         let factor = ((fs / rate).floor() as usize).max(1);
         let keep = mark.max(space) + baud;
@@ -243,8 +241,7 @@ impl Afsk {
             decision,
             last: 0.0,
             clock: BitClock::new(baud, fs, 6),
-            nrzi: Nrzi::default(),
-            deframer: Deframer::default(),
+            decoders: Decoders::new(il2p_crc),
         };
         let alpha = |bits: f32| 1.0 - (-1.0 / (bits * spb)).exp();
         let band = |margin: f32| {
@@ -283,7 +280,7 @@ impl Afsk {
     }
 
     /// The next sample; the frames it completes go to `frame`.
-    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>)) {
+    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
         let raw = match &mut self.decimator {
             Some(d) => match d.push(x) {
                 Some(x) => x,
@@ -302,9 +299,7 @@ impl Afsk {
             };
             let (m, s) = path.correlator.push(x);
             for slicer in &mut path.slicers {
-                if let Some(f) = slicer.push(m, s) {
-                    frame(f);
-                }
+                slicer.push(m, s, frame);
             }
         }
     }

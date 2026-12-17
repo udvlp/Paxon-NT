@@ -79,8 +79,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   GPIO), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
-- `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, sans-I/O
-  (samples in, frames out). Written from published descriptions only (MIT): never take code
+- `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, FX.25 and
+  IL2P (`rs`: Reed-Solomon; FX.25 and IL2P checked against the vectors of their published
+  specifications), sans-I/O (samples in, frames out). Written from published descriptions only (MIT): never take code
   or constants from Dire Wolf or its ports (GPL). Tests run every mode through generated
   signals with noise, twist and clock offset; `tests::tune` and `tests::tune_cd` (ignored; the
   latter counts frames on the WA8LMF TNC Test CD, its BIN image named by `PAXON_TNC_CD`)

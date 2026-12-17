@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::filter::{Fir, lowpass, odd_taps};
 use crate::g3ruh::Scrambler;
-use crate::hdlc;
-use crate::{Mode, Tones};
+use crate::{Fec, Mode, Tones};
+use crate::{fx25, hdlc, il2p};
 
 /// The transmit filter of G3RUH: cutoff as a part of the baud rate, length in bits.
 const G3RUH_LOWPASS: f32 = 0.55;
@@ -18,12 +18,18 @@ pub struct Modulator {
     mode: Mode,
     fs: u32,
     level: f32,
+    fec: Fec,
 }
 
 impl Modulator {
-    /// For `mode` at the sample rate `fs` of the sound card, at full level.
+    /// For `mode` at the sample rate `fs` of the sound card, at full level, plain AX.25.
     pub fn new(mode: Mode, fs: u32) -> Modulator {
-        Modulator { mode, fs, level: 1.0 }
+        Modulator { mode, fs, level: 1.0, fec: Fec::None }
+    }
+
+    /// Frames go with this forward error correction.
+    pub fn set_fec(&mut self, fec: Fec) {
+        self.fec = fec;
     }
 
     /// The peak level of the samples, 0..1.
@@ -36,7 +42,8 @@ impl Modulator {
     }
 
     /// The samples of one transmission: flags for `tx_delay` (at least two; the receivers find
-    /// the bit clock in them), the frames, flags for `tx_tail` (at least one).
+    /// the bit clock in them), the frames, flags for `tx_tail` (at least one). With IL2P
+    /// alternating bits take the place of the flags.
     pub fn transmission(
         &self,
         frames: &[Vec<u8>],
@@ -44,14 +51,41 @@ impl Modulator {
         tx_tail: Duration,
     ) -> Vec<f32> {
         let baud = f64::from(self.mode.baud());
-        let flags = |d: Duration| (d.as_secs_f64() * baud / 8.0).ceil() as usize;
-        let bits = hdlc::encode(frames, flags(tx_delay).max(2), flags(tx_tail).max(1));
-        let mut level = false;
-        let line = hdlc::nrzi_encode(&bits, &mut level);
+        let bytes = |d: Duration| (d.as_secs_f64() * baud / 8.0).ceil() as usize;
+        let (lead, tail) = (bytes(tx_delay).max(2), bytes(tx_tail).max(1));
+        let (line, scramble) = match self.fec {
+            Fec::None => (Self::nrzi(&hdlc::encode(frames, lead, tail)), true),
+            Fec::Fx25 => {
+                let mut bits = hdlc::encode(&[], lead, 0);
+                for f in frames {
+                    // too long for FX.25: as AX.25, a flag before and after it
+                    bits.extend(
+                        fx25::encode(f)
+                            .unwrap_or_else(|| hdlc::encode(std::slice::from_ref(f), 1, 0)),
+                    );
+                }
+                bits.extend(hdlc::encode(&[], tail, 0));
+                (Self::nrzi(&bits), true)
+            }
+            Fec::Il2p | Fec::Il2pCrc => {
+                let crc = self.fec == Fec::Il2pCrc;
+                let mut bytes = vec![0x55; lead];
+                // IL2P takes up to 1023 bytes of payload; Paxon's frames are shorter
+                bytes.extend(frames.iter().filter_map(|f| il2p::encode(f, crc)).flatten());
+                bytes.extend(std::iter::repeat_n(0x55, tail));
+                let bits = bytes.iter().flat_map(|b| (0..8).rev().map(move |i| b >> i & 1 == 1));
+                (bits.collect(), false)
+            }
+        };
         match self.mode.tones() {
             Some(t) => self.afsk(&line, t),
-            None => self.g3ruh(&line),
+            None => self.g3ruh(&line, scramble),
         }
+    }
+
+    /// NRZI for AX.25 and FX.25.
+    fn nrzi(bits: &[bool]) -> Vec<bool> {
+        hdlc::nrzi_encode(bits, &mut false)
     }
 
     /// The bit sent at sample `i` of `n` bits.
@@ -77,11 +111,15 @@ impl Modulator {
             .collect()
     }
 
-    /// G3RUH: the line scrambled, two levels through a low pass.
-    fn g3ruh(&self, line: &[bool]) -> Vec<f32> {
+    /// G3RUH: the line scrambled (not for IL2P, which has its own), two levels through a low
+    /// pass.
+    fn g3ruh(&self, line: &[bool], scramble: bool) -> Vec<f32> {
         let mut s = Scrambler::default();
-        let levels: Vec<f32> =
-            line.iter().map(|&b| if s.scramble(b) { 1.0 } else { -1.0 }).collect();
+        let levels: Vec<f32> = line
+            .iter()
+            .map(|&b| if scramble { s.scramble(b) } else { b })
+            .map(|b| if b { 1.0 } else { -1.0 })
+            .collect();
         let fs = self.fs as f32;
         let baud = self.mode.baud() as f32;
         let mut fir = Fir::new(lowpass(G3RUH_LOWPASS * baud, fs, odd_taps(G3RUH_SPAN * fs / baud)));

@@ -1,11 +1,12 @@
 //! 9600 baud FSK after G3RUH: the NRZI bits scrambled with the polynomial 1 + x^12 + x^17,
 //! sent as two levels through a low pass straight to the modulator of the transceiver
 //! (baseband). The receiver filters, takes the mean level away, decides each bit with the bit
-//! clock and descrambles.
+//! clock and descrambles. IL2P goes without this scrambler and NRZI (it has a scrambler of its
+//! own): the receiver hands it the bits as decided.
 
 use crate::clock::BitClock;
+use crate::decoders::Decoders;
 use crate::filter::{Fir, lowpass, odd_taps};
-use crate::hdlc::{Deframer, Nrzi};
 
 /// The cutoff of the receive filter as a part of the baud rate, its length in bits.
 const LOWPASS: f32 = 0.6;
@@ -46,12 +47,12 @@ pub(crate) struct G3ruh {
     alpha: f32,
     clock: BitClock,
     scrambler: Scrambler,
-    nrzi: Nrzi,
-    deframer: Deframer,
+    decoders: Decoders,
 }
 
 impl G3ruh {
-    pub(crate) fn new(baud: f32, fs: f32) -> G3ruh {
+    /// `il2p_crc`: IL2P packets must carry the trailing CRC.
+    pub(crate) fn new(baud: f32, fs: f32, il2p_crc: bool) -> G3ruh {
         let spb = fs / baud;
         G3ruh {
             filter: Fir::new(lowpass(LOWPASS * baud, fs, odd_taps(SPAN * spb))),
@@ -59,19 +60,17 @@ impl G3ruh {
             alpha: 1.0 - (-1.0 / (MEAN_BITS * spb)).exp(),
             clock: BitClock::new(baud, fs, MAX_RUN),
             scrambler: Scrambler::default(),
-            nrzi: Nrzi::default(),
-            deframer: Deframer::default(),
+            decoders: Decoders::new(il2p_crc),
         }
     }
 
-    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>)) {
+    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
         let y = self.filter.push(x);
         self.mean += self.alpha * (y - self.mean);
         let Some(level) = self.clock.push(y - self.mean) else { return };
-        let bit = self.nrzi.decode(self.scrambler.descramble(level));
-        if let Some(f) = self.deframer.push(bit) {
-            frame(f);
-        }
+        // IL2P has its own scrambler and goes without G3RUH's
+        let line = self.scrambler.descramble(level);
+        self.decoders.push(level, line, frame);
     }
 
     pub(crate) fn dcd(&self) -> bool {
@@ -83,8 +82,7 @@ impl G3ruh {
         self.mean = 0.0;
         self.clock.reset();
         self.scrambler = Scrambler::default();
-        self.nrzi = Nrzi::default();
-        self.deframer.reset();
+        self.decoders.reset();
     }
 }
 

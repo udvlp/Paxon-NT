@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use services::soundcard::{self, Capture, Playback};
+pub use soundmodem::Fec;
 use soundmodem::{Demodulator, Mode, Modulator};
 
 use crate::OpenError;
@@ -41,6 +42,8 @@ pub struct SoundParams {
     pub ptt: PttParams,
     /// The transmit level in percent of full scale, 1..100.
     pub level: u8,
+    /// Forward error correction of the frames sent.
+    pub fec: Fec,
 }
 
 impl Default for SoundParams {
@@ -50,6 +53,7 @@ impl Default for SoundParams {
             output: String::new(),
             ptt: PttParams::default(),
             level: DEFAULT_LEVEL,
+            fec: Fec::None,
         }
     }
 }
@@ -233,9 +237,11 @@ impl Protocol for Soundmodem {
     }
 
     fn set_sample_rates(&mut self, rates: SampleRates) {
-        self.demodulator = Some(Demodulator::new(self.mode, rates.input));
+        let fec = sound(&self.params).fec;
+        self.demodulator = Some(Demodulator::with_fec(self.mode, rates.input, fec));
         let mut m = Modulator::new(self.mode, rates.output);
         m.set_level(self.level);
+        m.set_fec(fec);
         self.modulator = Some(m);
     }
 

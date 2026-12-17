@@ -192,6 +192,53 @@ fn several_frames_in_one_transmission() {
     }
 }
 
+/// Of `count` frames sent with `fec`, one per transmission, through noise: those that come.
+fn through_fec(mode: Mode, fec: Fec, noise: f32, count: usize) -> usize {
+    let fs = 48000;
+    let mut rnd = Random(0x1234_5678_9ABC_DEF1);
+    let mut m = Modulator::new(mode, fs);
+    m.set_fec(fec);
+    let pause = vec![0.0f32; fs as usize / 5];
+    let frames: Vec<Vec<u8>> = (0..count).map(|i| frame(i, 120)).collect();
+    let delay = Duration::from_millis(if mode == Mode::G3ruh9600 { 20 } else { 120 });
+    let mut samples = pause.clone();
+    for f in &frames {
+        samples.extend(m.transmission(std::slice::from_ref(f), delay, Duration::from_millis(10)));
+        samples.extend_from_slice(&pause);
+    }
+    for x in &mut samples {
+        *x = 0.5 * *x + 0.5 * noise * rnd.gauss();
+    }
+    decoded(Demodulator::with_fec(mode, fs, fec), &frames, &samples)
+}
+
+#[test]
+fn every_fec_in_every_mode() {
+    for mode in Mode::ALL {
+        for fec in [Fec::Fx25, Fec::Il2p, Fec::Il2pCrc] {
+            assert_eq!(through_fec(mode, fec, 0.0, 10), 10, "{mode:?} {fec:?}");
+            // several frames in one transmission, one too long for FX.25
+            let fs = 48000;
+            let frames: Vec<Vec<u8>> = [30, 200, 250].iter().map(|&n| frame(n, n)).collect();
+            let mut m = Modulator::new(mode, fs);
+            m.set_fec(fec);
+            let mut samples = m.transmission(&frames, Duration::from_millis(50), Duration::ZERO);
+            samples.extend(vec![0.0; 4800]);
+            let d = Demodulator::with_fec(mode, fs, fec);
+            assert_eq!(decoded(d, &frames, &samples), 3, "{mode:?} {fec:?} together");
+        }
+    }
+}
+
+#[test]
+fn fec_gets_more_frames_through_noise() {
+    let n = |fec| through_fec(Mode::Afsk1200, fec, 1.0, 100);
+    let (ax25, fx25, il2p) = (n(Fec::None), n(Fec::Fx25), n(Fec::Il2pCrc));
+    println!("AX.25 {ax25}, FX.25 {fx25}, IL2P {il2p}");
+    // 64, 100 and 100 when tuned
+    assert!(ax25 < 80 && fx25 >= 95 && il2p >= 95, "AX.25 {ax25}, FX.25 {fx25}, IL2P {il2p}");
+}
+
 #[test]
 fn dcd_with_a_signal_and_not_with_noise() {
     let mut rnd = Random(77);
@@ -249,7 +296,7 @@ const CD_TRACKS: [(&str, u64, u64); 4] = [
 /// The frames decoded on a track of the CD image (its left channel).
 fn cd_count(bin: &[u8], from: u64, to: u64, params: &afsk::Params) -> usize {
     let bytes = &bin[(from * 2352) as usize..((to * 2352) as usize).min(bin.len())];
-    let mut d = Demodulator::with_params(Mode::Afsk1200, 44100, params);
+    let mut d = Demodulator::with_params(Mode::Afsk1200, 44100, params, Fec::None);
     let mut n = 0;
     let mut block = Vec::with_capacity(4410);
     for chunk in bytes.chunks(4410 * 4) {
@@ -365,7 +412,7 @@ fn tune() {
                 s.spawn(move || {
                     let (mut good, mut wrong) = (0, 0);
                     for (frames, samples) in signals {
-                        let mut d = Demodulator::with_params(mode, fs, p);
+                        let mut d = Demodulator::with_params(mode, fs, p, Fec::None);
                         d.process(samples, |f| {
                             if frames.contains(&f) {
                                 good += 1;

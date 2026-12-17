@@ -933,6 +933,21 @@ pub enum PttMethod {
     Cm108,
 }
 
+/// The forward error correction of the frames the soundmodem sends; it receives all of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundmodemFec {
+    /// Plain AX.25
+    #[default]
+    None,
+    /// FX.25, readable by AX.25 receivers too
+    Fx25,
+    /// IL2P
+    Il2p,
+    /// IL2P with the trailing CRC (required of the IL2P packets received too)
+    Il2pCrc,
+}
+
 /// The soundmodem: a sound card as the modem.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -943,6 +958,8 @@ pub struct SoundmodemSettings {
     pub output: String,
     /// The mode by its baud rate ([`SOUNDMODEM_MODES`]), default 1200
     pub baudrate: u32,
+    /// Forward error correction of the frames sent, default none
+    pub fec: SoundmodemFec,
     /// Keying the transmitter, default none
     pub ptt: PttMethod,
     /// The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found)
@@ -971,6 +988,7 @@ impl Default for SoundmodemSettings {
             input: String::new(),
             output: String::new(),
             baudrate: 1200,
+            fec: SoundmodemFec::None,
             ptt: PttMethod::None,
             ptt_port: String::new(),
             gpio: 3,

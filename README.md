@@ -122,8 +122,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   family (most sound card interfaces; Linux needs read and write access to its
   `/dev/hidraw*`). The demodulator decodes with several slicers at once and so copes with
   the tilt of the audio between radios; layer 2 and the channel access (p-persistence with
-  the demodulator's DCD) run in Paxon NT as with the AATiS modems. Written for Paxon NT from
-  the published descriptions of the methods (MIT); no code of Dire Wolf or its ports.
+  the demodulator's DCD) run in Paxon NT as with the AATiS modems. Forward error correction:
+  frames go as plain AX.25, as FX.25 (Reed-Solomon check bytes that AX.25 receivers skip) or
+  as IL2P (with or without its CRC; only IL2P stations read it); received, all of them are
+  understood at once. Written for Paxon NT from the published descriptions and
+  specifications (MIT); no code of Dire Wolf or its ports.
 
 **User interface**
 
@@ -203,7 +206,7 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 | `crates/paxcore` | Channels, connections and their text streams |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, soundmodem, hostmode, FlexNet |
-| `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC (pure logic, no I/O) |
+| `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
