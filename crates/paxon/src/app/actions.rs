@@ -690,7 +690,7 @@ impl App {
                 Key::F(12) => 0,
                 Key::F(11) if mods == Mods::default() => {
                     self.channel_f11(cx);
-                    return Some(Flow::Handled);
+                    return Some(Flow::UsedUp);
                 }
                 _ => return None,
             };
@@ -698,7 +698,7 @@ impl App {
                 if no <= self.channels {
                     self.activate(cx, no);
                 }
-                return Some(Flow::Handled);
+                return Some(Flow::UsedUp);
             }
             return None;
         }
@@ -708,7 +708,7 @@ impl App {
         let ctrl = mods.ctrl && !mods.alt && !mods.shift;
         if ctrl && key == Key::Char('h') {
             self.show_channel_hint(cx);
-            return Some(Flow::Handled);
+            return Some(Flow::UsedUp);
         }
         // Ctrl+Plus/Minus (with or without Shift: "+" is Shift+"=" on US keyboards): the
         // console font larger or smaller
@@ -720,7 +720,7 @@ impl App {
             };
             if steps != 0 {
                 self.zoom(cx, steps);
-                return Some(Flow::Handled);
+                return Some(Flow::UsedUp);
             }
         }
         let no = self.active;
@@ -732,12 +732,12 @@ impl App {
                     self.scroll(cx, &console, Scroll::Bottom);
                     let id = cx.form();
                     cx.set_focus(id, &input_name(no));
-                    Some(Flow::Handled)
+                    Some(Flow::UsedUp)
                 }
                 Key::Tab if mods == Mods::default() => {
                     let id = cx.form();
                     cx.set_focus(id, &input_name(no));
-                    Some(Flow::Handled)
+                    Some(Flow::UsedUp)
                 }
                 _ => self.box_console_key(cx, key, mods),
             };
@@ -745,7 +745,7 @@ impl App {
         if key == Key::F(11) && mods == Mods::default() {
             // to the last mailbox list in the console
             self.box_find_last(cx);
-            return Some(Flow::Handled);
+            return Some(Flow::UsedUp);
         }
         if mods.ctrl && !mods.alt {
             let scroll = match key {
@@ -761,7 +761,7 @@ impl App {
                 if key == Key::End {
                     cx.input_caret_to_end(&input_name(no));
                 }
-                return Some(Flow::Handled);
+                return Some(Flow::UsedUp);
             }
             if let Key::Char(c @ '0'..='9') = key {
                 if mods.shift {
@@ -773,17 +773,17 @@ impl App {
                 } else {
                     self.send_text_block(no, c);
                 }
-                return Some(Flow::Handled);
+                return Some(Flow::UsedUp);
             }
         }
         if mods.shift && !mods.ctrl && !mods.alt && key == Key::Tab {
             let id = cx.form();
             cx.set_focus(id, &console);
-            return Some(Flow::Handled);
+            return Some(Flow::UsedUp);
         }
         if mods == Mods::default() && matches!(key, Key::PageUp | Key::PageDown) {
             self.scroll(cx, &console, Scroll::Page(key == Key::PageDown));
-            return Some(Flow::Handled);
+            return Some(Flow::UsedUp);
         }
         None
     }
@@ -1268,7 +1268,7 @@ impl App {
                     .root()
                     .find(languages::LANGUAGE_LIST)
                     .is_some_and(|lv| widgets::lists::selected_row(&lv.list).is_some());
-                Some(if selected { Flow::Continue } else { Flow::Handled })
+                Some(if selected { Flow::Continue } else { Flow::StayOpen })
             }
             (languages::FORM, Event::Change(n)) if n == languages::LANGUAGE_LIST => {
                 let selected = cx

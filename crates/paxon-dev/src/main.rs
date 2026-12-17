@@ -67,7 +67,7 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
             // Escape in the main window: the command dialog
             (main_win::FORM, Key::Escape) if mods == plain => {
                 open(cx, command::FORM, true);
-                Flow::Handled
+                Flow::UsedUp
             }
             // the info window closes on Escape, Enter and Space
             (info::FORM, Key::Escape | Key::Enter | Key::Space) if mods == plain => {

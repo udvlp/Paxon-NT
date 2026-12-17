@@ -703,7 +703,7 @@ fn send_wizard_waits_for_signing() {
         assert!(!r.root(main).enabled && !r.root(w).enabled);
         r.close(w, DialogResult::Cancel);
         assert!(r.h.find(send::FORM).is_some());
-        assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::Handled);
+        assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::UsedUp);
         r.event(main, AppEvent::Wake);
         assert!(r.app.ui.signing.is_some());
         go.send(()).unwrap();
@@ -1086,7 +1086,7 @@ fn parts_selection_toggles_the_selected_parts() {
         r.root(p).find(parts::PARTS).unwrap().list.rows.iter().map(|x| x.state).collect()
     };
     let none = Mods::default();
-    assert_eq!(r.event(p, AppEvent::KeyDown(Key::Space, none)), Flow::Handled);
+    assert_eq!(r.event(p, AppEvent::KeyDown(Key::Space, none)), Flow::UsedUp);
     assert_eq!(states(&mut r), [1, 0, 0, 1]);
     // one of them unchecked: both checked
     r.root(p).find_mut(parts::PARTS).unwrap().list.rows[1].state = 1;
@@ -1171,7 +1171,7 @@ fn station_database_keys_and_new_stations() {
     // again with the input
     let none = Mods::default();
     assert!(r.h.set_focus(s, stations_win::CALLSIGNS));
-    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Insert, none)), Flow::Handled);
+    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Insert, none)), Flow::UsedUp);
     let e = r.form(station_edit::FORM);
     ui::set_text(r.root(e), station_edit::CALL, "db0 x");
     r.close(e, DialogResult::Ok);
@@ -1196,7 +1196,7 @@ fn station_database_keys_and_new_stations() {
     // Del asks before the station is removed; other keys and other controls are left alone
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Char('x'), none)), Flow::Continue);
     assert!(r.h.set_focus(s, stations_win::CALLSIGNS));
-    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Delete, none)), Flow::Handled);
+    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Delete, none)), Flow::UsedUp);
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Yes);
     assert!(r.app.shared.db().get("DB0OLD").is_none());
@@ -1478,16 +1478,16 @@ fn keys_of_the_channel() {
     let main = r.main;
     let ctrl = Mods { ctrl: true, ..Mods::default() };
     // without a hint on the button Ctrl+H shows nothing, but takes the key
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('h'), ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('h'), ctrl)), Flow::UsedUp);
     for i in 0..60 {
         r.write_console(&format!("Zeile {i}\r\n"));
     }
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Home, ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Home, ctrl)), Flow::UsedUp);
     assert!(!r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::End, ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::End, ctrl)), Flow::UsedUp);
     assert!(r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
     // Ctrl+1 without a connection sends nothing
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('1'), ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('1'), ctrl)), Flow::UsedUp);
     // Ctrl+Shift+digit puts the text block into the input line, also without a connection
     {
         let mut s = r.app.shared.settings();
@@ -1505,11 +1505,11 @@ fn keys_of_the_channel() {
             .text()
             .to_string()
     };
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('2'), shift)), Flow::Handled);
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('0'), shift)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('2'), shift)), Flow::UsedUp);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('0'), shift)), Flow::UsedUp);
     assert_eq!(input(&mut r), "Hallo ?73");
     // without a text nothing changes
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('5'), shift)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('5'), shift)), Flow::UsedUp);
     assert_eq!(input(&mut r), "Hallo ?73");
 }
 
@@ -1541,7 +1541,7 @@ fn box_lists_in_the_console() {
 
     // F11 in the input line: the console with the caret on the last list line
     let focused = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().ui.focused;
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
     assert!(focused(&mut r, &console_name(1)));
     let v = {
         let c = r.root(main).find(&console_name(1)).unwrap();
@@ -1550,11 +1550,11 @@ fn box_lists_in_the_console() {
     assert_eq!(buf(&mut r).caret(&v), (0, z));
     // Ctrl+Up: no list before this one
     let ctrl = Mods { ctrl: true, ..Mods::default() };
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Up, ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Up, ctrl)), Flow::UsedUp);
     assert_eq!(buf(&mut r).caret(&v), (0, z));
 
     // E marks for erasing and goes down; Up, then R (Space) for reading
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('e'), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('e'), Mods::default())), Flow::UsedUp);
     assert_eq!(image(&mut r, z), 1);
     assert_eq!(buf(&mut r).caret(&v).1, z + 1);
     // (the harness gives the keys to the program only, not to the console)
@@ -1568,7 +1568,7 @@ fn box_lists_in_the_console() {
             .move_caret(&v, 0, y);
     };
     caret_to(&mut r, a);
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Space, Mods::default())), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Space, Mods::default())), Flow::UsedUp);
     assert_eq!(image(&mut r, a), 3);
     // other letters beep and go on
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('x'), Mods::default())), Flow::Continue);
@@ -1603,7 +1603,7 @@ fn box_lists_in_the_console() {
 
     // Enter sends (no connection here) and the marks are dots again; the input line has the
     // focus
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::UsedUp);
     assert_eq!((image(&mut r, a), image(&mut r, z)), (4, 4));
     assert!(focused(&mut r, &input_name(1)));
     assert!(r.app.ui.channels[1].box_list.is_none());
@@ -1843,7 +1843,7 @@ fn dropped_text_and_dragging_over_the_channel_buttons() {
     // a drop is taken only by a connected channel
     assert_eq!(over(&mut r, &button_name(3)), Flow::Continue);
     r.connect(3, "DB0XYZ");
-    assert_eq!(over(&mut r, &button_name(3)), Flow::Handled);
+    assert_eq!(over(&mut r, &button_name(3)), Flow::TakeDrop);
     assert_eq!(over(&mut r, &button_name(0)), Flow::Continue);
     assert_eq!(over(&mut r, main_win::STATUS_BAR), Flow::Continue);
     // resting on a channel button switches to its channel after a moment
@@ -2068,11 +2068,11 @@ fn connect_dialog_function_keys_and_history() {
     let lv = r.root(d).find_mut(connect::PORTS).unwrap();
     widgets::lists::select_row(&mut lv.list, None);
     // F1 picks the only port, F2 has none: a beep
-    assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(1), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(1), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 0);
     let lv = &r.root(d).find(connect::PORTS).unwrap().list;
     assert_eq!(widgets::lists::selected_row(lv), Some(0));
-    assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 1);
     r.close(d, DialogResult::Cancel);
     // the history keeps 50 entries
@@ -2194,8 +2194,8 @@ fn f11_with_a_modifier_is_not_the_box_list_key() {
     let input = input_name(r.app.active);
     r.h.set_focus(main, &input);
     let shift = Mods { shift: true, ..Mods::default() };
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::Handled);
-    assert_ne!(r.event(main, AppEvent::KeyDown(Key::F(11), shift)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
+    assert_ne!(r.event(main, AppEvent::KeyDown(Key::F(11), shift)), Flow::UsedUp);
 }
 
 #[test]
@@ -2292,19 +2292,19 @@ fn ctrl_plus_minus_and_ctrl_wheel_change_the_console_font() {
         console_font(p as i64, r.app.config.display.modern_font).1 as i32
     };
     assert_eq!(r.app.config.display.font_percent, 100);
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('+'), ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('+'), ctrl)), Flow::UsedUp);
     let h = expect(&r, 125);
     assert_eq!(height(&mut r, &console_name(1)), h);
     assert_eq!(height(&mut r, &input_name(2)), h);
     assert_eq!(height(&mut r, crate::app::MONITOR_VIEW), h);
     // "+" as Shift+"=" on a US keyboard
     let ctrl_shift = Mods { shift: true, ..ctrl };
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('='), ctrl_shift)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('='), ctrl_shift)), Flow::UsedUp);
     expect(&r, 150);
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), ctrl)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), ctrl)), Flow::UsedUp);
     expect(&r, 125);
     // the wheel: a notch per size, no further than the ends
-    assert_eq!(r.event(main, AppEvent::ZoomWheel(-5)), Flow::Handled);
+    assert_eq!(r.event(main, AppEvent::ZoomWheel(-5)), Flow::UsedUp);
     let h = expect(&r, FONT_PERCENTS[0]);
     assert_eq!(height(&mut r, &console_name(1)), h);
     r.event(main, AppEvent::ZoomWheel(2));
@@ -2389,9 +2389,9 @@ fn ctrl_up_and_down_move_the_device() {
     widgets::lists::select_row(&mut lv.list, Some(0));
     assert!(r.h.set_focus(s, dev::DEVICE_LIST));
     let ctrl = Mods { ctrl: true, ..Mods::default() };
-    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Down, ctrl)), Flow::Handled);
+    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Down, ctrl)), Flow::UsedUp);
     assert!(rows(&mut r)[0].starts_with("COM99"), "{:?}", rows(&mut r));
-    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Up, ctrl)), Flow::Handled);
+    assert_eq!(r.event(s, AppEvent::KeyDown(Key::Up, ctrl)), Flow::UsedUp);
     assert!(rows(&mut r)[0].starts_with("COM98"));
     // without Ctrl the list moves its selection itself
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Down, Mods::default())), Flow::Continue);
@@ -2431,7 +2431,7 @@ fn send_wizard_focus_colours_and_f11() {
     assert!(focused(&mut r, &first));
     // F11: to the last mailbox list, the main window to the front with its console focused
     r.h.take_fronted();
-    assert_eq!(r.event(w, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(w, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
     let main = r.main;
     let console = console_name(r.app.active);
     assert!(r.root(main).find(&console).unwrap().ui.focused);
@@ -2604,7 +2604,7 @@ fn station_database_firewall_and_beeps() {
     assert!(r.h.set_focus(s, stations_win::CALLSIGNS));
     let lv = r.root(s).find_mut(stations_win::CALLSIGNS).unwrap();
     widgets::lists::select_row(&mut lv.list, Some(0));
-    assert_eq!(r.event(s, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::Handled);
+    assert_eq!(r.event(s, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 1);
     // removed meanwhile elsewhere: the removal fails with a beep
     r.click(s, stations_win::REMOVE_CALLSIGN);

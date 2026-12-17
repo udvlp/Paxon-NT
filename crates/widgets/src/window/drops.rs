@@ -76,7 +76,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let target = self.drop_target(id, x, y);
         let flow = self.call(id, AppEvent::DragOver { target });
         let input = self.drop_input(id, x, y);
-        let accepted = if input.is_some() { text } else { flow == Flow::Handled };
+        let accepted = if input.is_some() { text } else { flow == Flow::TakeDrop };
         let caret = input.filter(|_| text);
         if let Some(s) = self.forms.get_mut(id) {
             let (path, lx, ly) = match &caret {
@@ -239,11 +239,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                                 );
                                 self.after_input(el, id, events);
                             }
-                            Flow::Handled
+                            Flow::Continue
                         }
                         (_, text) if files.is_empty() => match text {
                             Some(text) => self.call(id, AppEvent::DroppedText { text, target }),
-                            None => Flow::Handled,
+                            None => Flow::Continue,
                         },
                         _ => self.call(id, AppEvent::DroppedFiles { files, target }),
                     }

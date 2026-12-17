@@ -435,7 +435,7 @@ impl App {
             }
             _ => return None,
         }
-        Some(Flow::Handled)
+        Some(Flow::UsedUp)
     }
 
     /// The dialog for a new station, with `text` after an invalid callsign.

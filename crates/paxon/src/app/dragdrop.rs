@@ -58,7 +58,7 @@ impl App {
     }
 
     /// A channel button switches to its channel once the mouse has rested
-    /// on it for a moment (once per button entered); `Flow::Handled` where a drop is taken.
+    /// on it for a moment (once per button entered); `Flow::TakeDrop` where a drop is taken.
     pub(super) fn drag_over(&mut self, cx: &mut Context, target: Option<&str>) -> Flow {
         let button = target.and_then(button_channel).filter(|&n| n > 0 && n <= self.channels);
         match (button, self.drag_hover) {
@@ -73,7 +73,7 @@ impl App {
             (Some(n), _) => self.drag_hover = Some((n, Instant::now(), false)),
             (None, _) => self.drag_hover = None,
         }
-        if self.drop_channel(target).is_some() { Flow::Handled } else { Flow::Continue }
+        if self.drop_channel(target).is_some() { Flow::TakeDrop } else { Flow::Continue }
     }
 
     /// A drop: the main window comes back and to the front, the channel

@@ -904,7 +904,7 @@ impl App {
                         &[Button::Yes, Button::No],
                         Pending::CloseSend(id),
                     );
-                    return Flow::Handled;
+                    return Flow::StayOpen;
                 }
             }
             // the templates open when the button goes down (the menu then takes the release)
@@ -1270,7 +1270,8 @@ impl App {
     pub(super) fn while_signing(&mut self, cx: &mut Context, event: &AppEvent) -> Option<Flow> {
         let s = self.ui.signing.as_mut()?;
         let flow = match event {
-            AppEvent::KeyDown(..) | AppEvent::Control(Event::Close(_)) => Flow::Handled,
+            AppEvent::KeyDown(..) => Flow::UsedUp,
+            AppEvent::Control(Event::Close(_)) => Flow::StayOpen,
             AppEvent::Control(_)
             | AppEvent::MouseDown(..)
             | AppEvent::MouseUp(..)
@@ -1548,7 +1549,7 @@ impl App {
             return None;
         }
         toggle_parts(cx.root());
-        Some(Flow::Handled)
+        Some(Flow::UsedUp)
     }
 
     /// The part selection closed: with OK the file sends only the parts checked.

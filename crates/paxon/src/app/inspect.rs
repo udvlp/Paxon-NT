@@ -212,9 +212,9 @@ impl App {
                 self.ui.find.up = ui::checked(cx.root(), find::UP);
             }
             Event::Click(n) if n == find::FIND_NEXT => self.find_next(forms, cx),
-            _ => return Flow::Continue,
+            _ => {}
         }
-        Flow::Handled
+        Flow::Continue
     }
 
     /// The find dialog has closed: the matches lose their background.

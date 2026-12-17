@@ -355,7 +355,7 @@ fn placement() {
 #[test]
 fn handled_close_keeps_the_form_open() {
     assert_eq!(closes(Flow::Continue, Some(DialogResult::Cancel)), Some(DialogResult::Cancel));
-    assert_eq!(closes(Flow::Handled, Some(DialogResult::Cancel)), None);
+    assert_eq!(closes(Flow::StayOpen, Some(DialogResult::Cancel)), None);
     assert_eq!(
         closes(Flow::Close(DialogResult::Ok), Some(DialogResult::Cancel)),
         Some(DialogResult::Ok)
@@ -365,7 +365,7 @@ fn handled_close_keeps_the_form_open() {
     let mut h = Harness::new(&fonts);
     let main = h.open(named(&fonts, "Main"));
     let mut handler = |_: &mut Context, ev: AppEvent| match ev {
-        AppEvent::Control(Event::Close(_)) => Flow::Handled,
+        AppEvent::Control(Event::Close(_)) => Flow::StayOpen,
         _ => Flow::Continue,
     };
     h.event(main, AppEvent::Control(Event::Close(DialogResult::Cancel)), &mut handler);

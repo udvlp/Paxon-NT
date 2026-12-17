@@ -461,21 +461,21 @@ impl App {
                         BoxList::find_next_list(buf, view)
                     }
                 });
-                Some(Flow::Handled)
+                Some(Flow::UsedUp)
             }
             Key::Char('r') | Key::Space => {
                 self.box_read(cx, true, true);
                 // the key goes on: Alt+R still reaches the menu
-                Some(if mods.alt { Flow::Continue } else { Flow::Handled })
+                Some(if mods.alt { Flow::Continue } else { Flow::UsedUp })
             }
             Key::Char('e') => {
                 self.box_erase(cx, true, true);
-                Some(if mods.alt { Flow::Continue } else { Flow::Handled })
+                Some(if mods.alt { Flow::Continue } else { Flow::UsedUp })
             }
             Key::Enter => {
                 self.box_run(cx);
                 // the Enter must not reach the input line that now has the focus
-                Some(Flow::Handled)
+                Some(Flow::UsedUp)
             }
             Key::Char(c) if !mods.alt && (c.is_ascii_alphabetic() || c.is_ascii_digit()) => {
                 self.ui.host.beep();

@@ -257,7 +257,7 @@ impl App {
             AppEvent::KeyDown(key, mods) => self.key(forms, cx, &form, key, mods),
             AppEvent::ZoomWheel(notches) if form == main_win::FORM => {
                 self.zoom(cx, notches);
-                Flow::Handled
+                Flow::UsedUp
             }
             AppEvent::ZoomWheel(_) => Flow::Continue,
             AppEvent::Control(event) => self.control(forms, cx, &form, event),
@@ -310,15 +310,15 @@ impl App {
                 if no <= self.channels {
                     self.activate(cx, no);
                 }
-                Flow::Handled
+                Flow::UsedUp
             }
             (main_win::FORM, Key::F(12)) if plain => {
                 self.activate(cx, 0);
-                Flow::Handled
+                Flow::UsedUp
             }
             (main_win::FORM, Key::Escape) if plain => {
                 open(forms, cx, command::FORM);
-                Flow::Handled
+                Flow::UsedUp
             }
             (command::FORM, _) if command_key(key, mods).is_some() => {
                 if command_key(key, mods) == Some(true) {
@@ -337,7 +337,7 @@ impl App {
             {
                 let button = if key == Key::Up { dev::UP } else { dev::DOWN };
                 self.control(forms, cx, form, Event::Click(button.into()));
-                Flow::Handled
+                Flow::UsedUp
             }
             // the connect dialog: F1..F12 pick the port; a key without a port beeps
             (connect::FORM, Key::F(n @ 1..=12)) if plain => {
@@ -352,7 +352,7 @@ impl App {
                 if !picked {
                     self.ui.host.beep();
                 }
-                Flow::Handled
+                Flow::UsedUp
             }
             (info::FORM, Key::Escape | Key::Enter | Key::Space) if plain => {
                 Flow::Close(DialogResult::Cancel)

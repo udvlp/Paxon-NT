@@ -30,7 +30,7 @@ use super::placement::{
 };
 use super::{
     AppEvent, Appearance, CARET_BLINK, Error, Flash, Flow, FormId, Surface, WHEEL_LINES, closes,
-    display_scale,
+    display_scale, used_up,
 };
 use crate::scale::Scale;
 use winit::window::Theme;
@@ -853,12 +853,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             && let Some(k) = named.or_else(|| shortcut_char(&event).map(Key::Char))
         {
             match self.call(id, AppEvent::KeyDown(k, mods)) {
-                Flow::Continue => {}
-                Flow::Handled => {
+                f if used_up(f) => {
                     self.settle(el);
                     self.redraw_all();
                     return;
                 }
+                Flow::Continue | Flow::UsedUp | Flow::StayOpen | Flow::TakeDrop => {}
                 Flow::Close(r) => {
                     self.forms.request_close(id, r);
                     self.settle(el);
@@ -910,12 +910,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 return;
             }
             match self.call(id, AppEvent::ZoomWheel(n as i32)) {
-                Flow::Continue => {}
-                Flow::Handled => {
+                f if used_up(f) => {
                     self.settle(el);
                     self.redraw_all();
                     return;
                 }
+                Flow::Continue | Flow::UsedUp | Flow::StayOpen | Flow::TakeDrop => {}
                 Flow::Close(r) => {
                     self.forms.request_close(id, r);
                     self.settle(el);

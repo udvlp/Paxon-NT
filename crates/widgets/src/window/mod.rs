@@ -224,10 +224,13 @@ fn run_on_demand(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
     Continue,
-    /// For `AppEvent::KeyDown`: the key is used up and does not reach the controls.
+    /// For `AppEvent::KeyDown` and `AppEvent::ZoomWheel`: used up, the controls do not get it.
+    UsedUp,
     /// For `Event::Close` (the frame's close button, Alt+F4, a button with a dialog result): the
     /// form stays open.
-    Handled,
+    StayOpen,
+    /// For `AppEvent::DragOver`: a drop there is taken.
+    TakeDrop,
     /// Close the form with this `DialogResult`. Closes asked for by the program are not
     /// queried.
     Close(DialogResult),
@@ -236,11 +239,24 @@ pub enum Flow {
 /// The `DialogResult` the form closes with after the program's answer `flow` to an event;
 /// `close`: the event was `Event::Close` with this result.
 fn closes(flow: Flow, close: Option<DialogResult>) -> Option<DialogResult> {
+    debug_assert!(
+        close.is_none() || !matches!(flow, Flow::UsedUp | Flow::TakeDrop),
+        "{flow:?} is no answer to closing"
+    );
     match flow {
         Flow::Close(r) => Some(r),
-        Flow::Handled => None,
-        Flow::Continue => close,
+        Flow::StayOpen => None,
+        _ => close,
     }
+}
+
+/// Whether the program's answer to a key or a wheel turn uses it up.
+fn used_up(flow: Flow) -> bool {
+    debug_assert!(
+        !matches!(flow, Flow::StayOpen | Flow::TakeDrop),
+        "{flow:?} is no answer to a key"
+    );
+    flow == Flow::UsedUp
 }
 
 /// The scale a window is drawn at on a display whose factor winit reports as `factor`
@@ -315,7 +331,7 @@ pub enum AppEvent {
     /// `DroppedFiles`. Windows only.
     DroppedText { text: String, target: Option<String> },
     /// Files or text are dragged over the form (`IDropTarget.DragOver`), over `target` (as for
-    /// `DroppedFiles`). The answer `Flow::Handled` takes a drop there (`DROPEFFECT_COPY`),
+    /// `DroppedFiles`). The answer `Flow::TakeDrop` takes a drop there (`DROPEFFECT_COPY`),
     /// anything else refuses it. On Linux (X11) and macOS only files, repeated every 50 ms
     /// while the drag lasts, and every drop is taken whatever the answer; without a mouse
     /// position `target` is None.
