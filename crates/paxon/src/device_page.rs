@@ -1631,7 +1631,8 @@ mod pr430_tests {
         // a device not plugged in stays in the list and chosen
         assert_eq!(chosen(soundmodem::OUTPUT), "Lautsprecher (USB)");
         assert_eq!(chosen(soundmodem::MODE), "1200 Bd AFSK");
-        assert_eq!(chosen(soundmodem::FEC), "keine (AX.25)");
+        // the list is in the program's language, not the form's
+        assert_eq!(selected(&form, soundmodem::FEC), Some(0));
         assert_eq!(selected(&form, soundmodem::PTT), Some(0));
         assert!(!form.find(soundmodem::GPIO).expect("gpio").enabled);
         set_selected(&mut form, soundmodem::PTT, Some(3));
