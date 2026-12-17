@@ -6,6 +6,7 @@
 //! back afterwards, here and nowhere else. A panic in the call closes its form (PX-7: no
 //! window left open without its state) and goes on to the program's crash handling.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
@@ -19,7 +20,7 @@ use crate::Forms;
 
 /// An open dialog of the program. `cx` is about the dialog's form, but in
 /// [`Dialog::closed`], which gets the context of the form that opened it.
-pub(super) trait Dialog {
+pub(super) trait Dialog: Any {
     /// An event of one of the dialog's controls. `Flow::StayOpen` on `Event::Close` keeps
     /// it open.
     fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
@@ -67,6 +68,15 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// The open dialog of type `T` (the first, if there are several) and its form; for state
+    /// the core's events change. Not the dialog whose call is running.
+    pub(super) fn find_mut<T: Dialog>(&mut self) -> Option<(FormId, &mut T)> {
+        self.open.iter_mut().find_map(|(&form, d)| {
+            let any: &mut dyn Any = d.as_mut();
+            any.downcast_mut::<T>().map(|d| (form, d))
+        })
+    }
+
     /// Shows `root` as a window of the event's form (not modal), handled by `dialog`.
     pub(super) fn show(
         &mut self,

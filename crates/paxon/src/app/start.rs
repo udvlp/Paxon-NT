@@ -273,7 +273,6 @@ impl App {
             link_ports,
             radio_ports: BTreeMap::new(),
             link_versions: BTreeMap::new(),
-            connect: None,
             sounds_later: Vec::new(),
             data,
             buffer_files: Vec::new(),

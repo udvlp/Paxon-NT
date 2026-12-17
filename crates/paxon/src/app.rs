@@ -14,17 +14,14 @@ use paxon::ext;
 use paxon::settings_form::{Loader, SettingsDialog};
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
-use widgets::lists;
 use widgets::widget::{self, DialogResult};
-use widgets::window::{AppEvent, Context, Flow, FormId};
+use widgets::window::{AppEvent, Context, Flow};
 
 use crate::Forms;
-use paxon::forms::connect::id as connect;
 use paxon::forms::devices::id as dev;
 use paxon::forms::main::id as main_win;
 use paxon::forms::settings::id as settings;
 
-use connect_dlg::check_connect_ok;
 use main_action::MainAction;
 use main_window::focused_console;
 
@@ -106,20 +103,6 @@ struct PendingConnect {
     port_id: String,
 }
 
-/// The connect dialog while it is open.
-struct ConnectDialog {
-    form: FormId,
-    /// The channel it connects, kept reserved for it.
-    channel: usize,
-    /// Opened for the monitor: it sets the destination of the UI frames.
-    monitor: bool,
-    /// The ports of its list, row by row, as they were when it opened.
-    radio: Vec<RadioChannel>,
-    pending: Option<PendingConnect>,
-    /// A connect that failed: its message, shown on the dialog.
-    error: Option<String>,
-}
-
 pub struct App {
     core: CoreHandle,
     /// Wakes the UI thread (`AppEvent::Wake`) from another thread.
@@ -161,8 +144,6 @@ pub struct App {
     radio_ports: BTreeMap<u32, Vec<RadioPort>>,
     /// What those devices say about themselves (Event::RadioPorts).
     link_versions: BTreeMap<u32, String>,
-    /// The connect dialog while it is open (connect_dlg.rs).
-    connect: Option<ConnectDialog>,
     /// The core's port of each device of the settings, in their order.
     device_ports: Vec<u32>,
     /// The next port number not used yet (a removed device's number is not used again).
@@ -222,12 +203,6 @@ impl App {
                 }
                 if self.ui_closed(forms, cx, closed, result, &root) {
                     return Flow::Continue;
-                }
-                if root.name == connect::FORM
-                    && let Some(d) = self.connect.take_if(|d| d.form == closed)
-                {
-                    // the channel reserved for the dialog is free again
-                    self.core.send(Command::Reserve { channel: d.channel, reserved: false });
                 }
                 // OK: the pages applied; closed otherwise, the changes are dropped
                 if root.name == settings::FORM
@@ -334,21 +309,6 @@ impl App {
                 self.control(forms, cx, form, Event::Click(button.into()));
                 Flow::UsedUp
             }
-            // the connect dialog: F1..F12 pick the port; a key without a port beeps
-            (connect::FORM, Key::F(n @ 1..=12)) if plain => {
-                let i = n as usize - 1;
-                let picked = match cx.root().find_mut(connect::PORTS) {
-                    Some(lv) if i < lv.list.rows.len() => {
-                        lists::select_row(&mut lv.list, Some(i));
-                        true
-                    }
-                    _ => false,
-                };
-                if !picked {
-                    self.ui.host.beep();
-                }
-                Flow::UsedUp
-            }
             _ => Flow::Continue,
         }
     }
@@ -414,13 +374,6 @@ impl App {
                 self.context_popup(cx, &name);
                 Flow::Continue
             }
-            Event::Change(name) if form == connect::FORM => {
-                if name == connect::CALL {
-                    self.call_combo_change(cx.root());
-                }
-                check_connect_ok(cx.root());
-                Flow::Continue
-            }
             Event::Change(name) if form == settings::FORM => {
                 if let Some(d) = self.settings_dialog.as_mut() {
                     d.change(cx.root(), &name);
@@ -483,7 +436,6 @@ impl App {
                             self.settings_reply(cx, reply);
                         }
                     }
-                    (connect::FORM, connect::OK) => return self.connect_ok(forms, cx),
                     _ => {}
                 }
                 Flow::Continue

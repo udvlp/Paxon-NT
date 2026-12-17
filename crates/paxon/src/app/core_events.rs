@@ -10,7 +10,7 @@ use widgets::window::Context;
 use paxon::forms::main::id as main_win;
 use paxon::forms::settings::id as settings;
 
-use super::connect_dlg::lock_connect_dialog;
+use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
 impl App {
@@ -122,8 +122,10 @@ impl App {
                     }
                 }
                 CoreEvent::ConnectResult { channel, result } => {
-                    let asked =
-                        self.connect.as_mut().and_then(|d| d.pending.take().map(|p| (d.form, p)));
+                    let asked = self
+                        .dialogs
+                        .find_mut::<ConnectDialog>()
+                        .and_then(|(form, d)| d.pending.take().map(|p| (form, p)));
                     if let Some((dialog, p)) = asked {
                         match result {
                             Ok(()) => {
@@ -136,7 +138,7 @@ impl App {
                                 if let Some(d) = cx.get(dialog) {
                                     lock_connect_dialog(d, false);
                                 }
-                                if let Some(d) = self.connect.as_mut() {
+                                if let Some((_, d)) = self.dialogs.find_mut::<ConnectDialog>() {
                                     d.error = Some(err.to_string());
                                 }
                             }

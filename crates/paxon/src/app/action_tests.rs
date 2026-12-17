@@ -11,6 +11,7 @@ use widgets::widget::{DialogResult, Kind, ScrollBars, Shortcut};
 use widgets::window::{AppEvent, Flow, FormId, Harness};
 use widgets::{Control, Fonts};
 
+use super::connect_dlg::ConnectDialog;
 use super::ui::{self, Host};
 use super::{App, build_main_window, button_name, console_name, input_name};
 use crate::Forms;
@@ -2034,10 +2035,10 @@ fn connect_dialog_ok_messages_and_reserve() {
     // without a port OK stays off
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
-    assert_eq!(r.app.connect.as_ref().map(|d| d.channel), Some(1));
+    assert_eq!(r.app.dialogs.find_mut::<ConnectDialog>().map(|(_, d)| d.channel), Some(1));
     assert!(!enabled(&mut r, d, connect::OK));
     r.close(d, DialogResult::Cancel);
-    assert!(r.app.connect.is_none());
+    assert!(r.app.dialogs.find_mut::<ConnectDialog>().is_none());
 
     // a port the core does not know: the connect fails with a message on the dialog
     r.app.ports.insert(
@@ -2066,7 +2067,7 @@ fn connect_dialog_ok_messages_and_reserve() {
     // an invalid SSID: a beep, the dialog stays
     r.click(d, connect::OK);
     assert_eq!(r.calls.borrow().beeps, 1);
-    assert!(r.app.connect.as_ref().is_some_and(|d| d.pending.is_none()));
+    assert!(r.app.dialogs.find_mut::<ConnectDialog>().is_some_and(|(_, d)| d.pending.is_none()));
     ui::set_text(r.root(d), connect::CALL, "DB0TST");
     r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
     // no port selected: "Kein Kanal ausgewählt."
