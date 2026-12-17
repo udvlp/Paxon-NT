@@ -274,9 +274,6 @@ impl App {
         if let Some(flow) = self.ui_key(cx, form, key, mods) {
             return flow;
         }
-        if let Some(flow) = self.parts_key(cx, form, key) {
-            return flow;
-        }
         let plain = mods == Mods::default();
         match (form, key) {
             (main_win::FORM, Key::F(n @ 1..=10)) if !mods.alt => {

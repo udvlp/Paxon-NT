@@ -947,7 +947,15 @@ fn send_wizard_tells_files_apart_as_the_system_does() {
     // picked again: nothing new
     r.click(w, send::ADD_FILE);
     r.click(w, send::NEXT);
-    let files: Vec<PathBuf> = r.app.ui.send[&w].files.iter().map(|e| e.path.clone()).collect();
+    let files: Vec<PathBuf> = r
+        .app
+        .dialogs
+        .get_mut::<super::sendfile_dlg::SendDialog>(w)
+        .unwrap()
+        .files
+        .iter()
+        .map(|e| e.path.clone())
+        .collect();
     if cfg!(windows) {
         assert_eq!(files, [upper]);
     } else {
@@ -1135,6 +1143,7 @@ fn parts_selection_toggles_the_selected_parts() {
             .collect();
     }
     let p = r.h.open(f);
+    r.app.dialogs.add(p, super::sendfile_dlg::PartsDialog { owner: p, file: 0 });
     r.root(p).layout(&fonts);
     assert!(r.h.set_focus(p, parts::PARTS));
     let states = |r: &mut Rig| -> Vec<u8> {

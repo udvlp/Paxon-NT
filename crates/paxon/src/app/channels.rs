@@ -48,7 +48,7 @@ impl App {
     /// nothing changes while the wizard is open otherwise.
     pub(super) fn focus_input(&mut self, cx: &mut Context, wizard: bool) {
         let no = self.active;
-        if let Some((&id, _)) = self.ui.send.iter().find(|(_, d)| d.channel == no) {
+        if let Some(id) = self.send_dialog_of(no) {
             if wizard {
                 cx.bring_to_front(id);
             }

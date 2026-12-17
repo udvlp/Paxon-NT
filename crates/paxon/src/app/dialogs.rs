@@ -68,6 +68,28 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// The dialog of form `form` if it is a `T`.
+    pub(super) fn get_mut<T: Dialog>(&mut self, form: FormId) -> Option<&mut T> {
+        let any: &mut dyn Any = self.open.get_mut(&form)?.as_mut();
+        any.downcast_mut::<T>()
+    }
+
+    /// The open dialogs of type `T` and their forms (not the one whose call is running).
+    pub(super) fn all<T: Dialog>(&self) -> impl Iterator<Item = (FormId, &T)> {
+        self.open.iter().filter_map(|(&form, d)| {
+            let any: &dyn Any = d.as_ref();
+            any.downcast_ref::<T>().map(|d| (form, d))
+        })
+    }
+
+    /// The open dialogs of type `T`, to change.
+    pub(super) fn all_mut<T: Dialog>(&mut self) -> impl Iterator<Item = (FormId, &mut T)> {
+        self.open.iter_mut().filter_map(|(&form, d)| {
+            let any: &mut dyn Any = d.as_mut();
+            any.downcast_mut::<T>().map(|d| (form, d))
+        })
+    }
+
     /// Registers `dialog` for `form`, a form the program has shown already.
     pub(super) fn add(&mut self, form: FormId, dialog: impl Dialog + 'static) {
         self.open.insert(form, Box::new(dialog));
@@ -137,6 +159,17 @@ impl App {
         f: impl FnOnce(&mut App, &mut T) -> R,
     ) -> Option<R> {
         let form = self.dialogs.find_mut::<T>()?.0;
+        self.with_dialog_at(form, f)
+    }
+
+    /// Calls `f` with the dialog of form `form`, if it is a `T`, taken out of the register;
+    /// it goes back afterwards, after a panic too.
+    pub(super) fn with_dialog_at<T: Dialog, R>(
+        &mut self,
+        form: FormId,
+        f: impl FnOnce(&mut App, &mut T) -> R,
+    ) -> Option<R> {
+        self.dialogs.get_mut::<T>(form)?;
         let d: Box<dyn Any> = self.dialogs.open.remove(&form)?;
         let mut d = d.downcast::<T>().ok()?;
         let r = catch_unwind(AssertUnwindSafe(|| f(self, &mut d)));

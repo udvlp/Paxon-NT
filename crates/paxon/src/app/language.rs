@@ -191,11 +191,7 @@ impl App {
                 self.status_update(root);
             }
         }
-        let channels: std::collections::BTreeSet<usize> =
-            self.ui.send.values().map(|d| d.channel).collect();
-        for channel in channels {
-            self.update_send_dialogs(cx, channel);
-        }
+        self.update_all_send_dialogs(cx);
         self.fill_device_status(cx);
         self.station_header_again(cx);
     }

@@ -17,6 +17,7 @@ use i18n::{send_file as S, tr};
 
 use super::App;
 use super::actions::Pending;
+use super::dialogs::Dialog;
 use super::ui::{self, Button};
 use crate::Forms;
 use paxon::forms::main::id as main_win;
@@ -45,8 +46,6 @@ pub(super) struct SendDialog {
     pgp_keys: Option<Vec<String>>,
     /// gpg is being asked for its keys by another thread.
     pgp_asked: Option<mpsc::Receiver<PgpKeys>>,
-    /// The part selection being edited and its file.
-    parts: Option<(FormId, usize)>,
     /// The files of a Fertigstellen while they are queued.
     sending: Option<Sending>,
 }
@@ -132,15 +131,184 @@ impl Signing {
     }
 }
 
-/// The templates dialog while it is open.
-pub(super) struct TemplatesDialog {
-    pub(super) form: FormId,
-    /// The send dialog it came from.
-    pub(super) owner: FormId,
+/// The templates dialog of a send wizard.
+struct TemplatesDialog {
     /// The templates of the text after (else before).
-    pub(super) after: bool,
+    after: bool,
     items: Vec<String>,
     selected: Option<usize>,
+}
+
+/// The part selection of a file of a send wizard.
+pub(super) struct PartsDialog {
+    /// The send wizard.
+    pub(super) owner: FormId,
+    /// The file, in the wizard's list.
+    pub(super) file: usize,
+}
+
+impl Dialog for SendDialog {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let id = cx.form();
+        let flow = app.send_dialog(forms, cx, self, event);
+        app.update_send_dialog(cx, id, self);
+        flow
+    }
+}
+
+impl Dialog for TemplatesDialog {
+    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let t = self;
+        let fonts = cx.fonts();
+        let root = cx.root();
+        match event {
+            Event::Change(n) if n == templates::TEMPLATES => {
+                let sel =
+                    root.find(templates::TEMPLATES).and_then(|lv| lists::selected_row(&lv.list));
+                t.selected = sel;
+                let text = sel.and_then(|i| t.items.get(i)).cloned().unwrap_or_default();
+                ui::set_text(root, templates::TEXT, &text);
+                ui::set_enabled(root, templates::TEXT, sel.is_some());
+            }
+            Event::Change(n) if n == templates::TEXT => {
+                if let Some(i) = t.selected
+                    && let Some(item) = t.items.get_mut(i)
+                {
+                    // lines end in CR LF, as the templates are stored
+                    *item = ui::text(root, templates::TEXT).replace('\n', "\r\n");
+                    let short = short_text(item, template_width(root), fonts);
+                    if let Some(row) =
+                        root.find_mut(templates::TEMPLATES).and_then(|lv| lv.list.rows.get_mut(i))
+                    {
+                        row.cells = vec![short];
+                    }
+                }
+            }
+            Event::Click(n) if n == templates::ADD && t.items.len() < 100 => {
+                t.items.push(String::new());
+                let i = t.items.len() - 1;
+                t.selected = Some(i);
+                if let Some(lv) = root.find_mut(templates::TEMPLATES) {
+                    lv.list.rows.push(Row::new([""]));
+                    lists::select_row(&mut lv.list, Some(i));
+                }
+                ui::set_text(root, templates::TEXT, "");
+                ui::set_enabled(root, templates::TEXT, true);
+                let id = cx.form();
+                cx.set_focus(id, templates::TEXT);
+            }
+            Event::Click(n) if n == templates::REMOVE => {
+                // the entry that moves up into its place is selected (the last one if the last
+                // was removed)
+                if let Some(i) = t.selected.filter(|&i| i < t.items.len()) {
+                    t.items.remove(i);
+                    let next = (!t.items.is_empty()).then(|| i.min(t.items.len() - 1));
+                    t.selected = next;
+                    if let Some(lv) = root.find_mut(templates::TEMPLATES) {
+                        lv.list.rows.remove(i);
+                        lists::select_row(&mut lv.list, next);
+                    }
+                    let text = next.map_or("", |n| t.items[n].as_str());
+                    ui::set_text(root, templates::TEXT, text);
+                    ui::set_enabled(root, templates::TEXT, next.is_some());
+                }
+                // the list gets the focus
+                focus(cx, templates::TEMPLATES);
+            }
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    /// OK: the templates are stored.
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        _: &mut Context,
+        result: DialogResult,
+        _: &mut Control,
+    ) {
+        if result != DialogResult::Ok {
+            return;
+        }
+        let list = if self.after {
+            &mut app.config.templates.send_text_after
+        } else {
+            &mut app.config.templates.send_text_before
+        };
+        // empty templates are not kept
+        list.items = self.items.into_iter().filter(|s| !s.is_empty()).collect();
+        list.version = config::TEMPLATES_VERSION.to_string();
+    }
+}
+
+impl Dialog for PartsDialog {
+    /// The right button on a part's caption toggles the selected parts.
+    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        if let Event::RightMouseDown(n, x, y) = event
+            && n == parts::PARTS
+        {
+            let fonts = cx.fonts();
+            let root = cx.root();
+            let Some(r) = abs_rect(root, parts::PARTS) else { return Flow::Continue };
+            let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
+                Kind::ListView(lv) => lists::listview_label_at(
+                    lv,
+                    &c.ui,
+                    &c.list,
+                    r,
+                    &c.face(fonts),
+                    &fonts.assets(),
+                    *x,
+                    *y,
+                ),
+                _ => None,
+            });
+            if on_label.is_some() {
+                toggle_parts(root);
+            }
+        }
+        Flow::Continue
+    }
+
+    /// Space toggles the selected parts.
+    fn key(
+        &mut self,
+        _: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        key: widgets::input::Key,
+        _: widgets::input::Mods,
+    ) -> Option<Flow> {
+        if key != widgets::input::Key::Space || cx.focused().as_deref() != Some(parts::PARTS) {
+            return None;
+        }
+        toggle_parts(cx.root());
+        Some(Flow::UsedUp)
+    }
+
+    /// With OK the file sends only the parts checked.
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        let Some(d) = app.dialogs.get_mut::<SendDialog>(self.owner) else { return };
+        if result == DialogResult::Ok
+            && let Some(e) = d.files.get_mut(self.file)
+            && let Some(lv) = root.find(parts::PARTS)
+        {
+            let parts: Vec<bool> = lv.list.rows.iter().map(|r| r.state & 1 == 1).collect();
+            e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
+        }
+        if let Some(r) = cx.get(self.owner) {
+            d.parts_changed(r);
+        }
+    }
 }
 
 /// Where control `name` is in its form.
@@ -655,7 +823,7 @@ impl App {
             return;
         }
         // the channel's dialog is open already: it comes to the front
-        if let Some(&id) = self.ui.send.iter().find(|(_, d)| d.channel == no).map(|(id, _)| id) {
+        if let Some(id) = self.send_dialog_of(no) {
             cx.bring_to_front(id);
             return;
         }
@@ -677,7 +845,6 @@ impl App {
             done: false,
             pgp_keys: None,
             pgp_asked: None,
-            parts: None,
             sending: None,
         };
         SendDialog::set_page(&mut f, 0);
@@ -717,14 +884,23 @@ impl App {
         }
         d.protocol_click(&mut f);
         d.send_kind(&mut f, false);
-        let id = cx.show(f);
-        self.ui.send.insert(id, d);
+        self.dialogs.show(cx, f, d);
         self.update_send_dialogs(cx, no);
+    }
+
+    /// The send wizard of channel `no`, if it is open.
+    pub(super) fn send_dialog_of(&self, no: usize) -> Option<FormId> {
+        self.dialogs.all::<SendDialog>().find(|(_, d)| d.channel == no).map(|(id, _)| id)
+    }
+
+    /// The channels with a send wizard open.
+    pub(super) fn send_channels(&self) -> std::collections::BTreeSet<usize> {
+        self.dialogs.all::<SendDialog>().map(|(_, d)| d.channel).collect()
     }
 
     /// gpg has answered a send wizard (`AppEvent::Wake`): its PGP page shows the keys.
     pub(super) fn send_pgp_answered(&mut self, cx: &mut Context) {
-        for (&id, d) in self.ui.send.iter_mut() {
+        for (id, d) in self.dialogs.all_mut::<SendDialog>() {
             let answer = match d.pgp_asked.as_ref().map(mpsc::Receiver::try_recv) {
                 None | Some(Err(mpsc::TryRecvError::Empty)) => continue,
                 Some(Ok(pgp)) => pgp,
@@ -746,18 +922,19 @@ impl App {
         no: usize,
         files: &[PathBuf],
     ) {
-        let find = |app: &App| app.ui.send.iter().find(|(_, d)| d.channel == no).map(|(&id, _)| id);
-        let (id, new) = match find(self) {
+        let (id, new) = match self.send_dialog_of(no) {
             Some(id) => (id, false),
             None => {
                 self.open_send(forms, cx, no);
-                match find(self) {
+                match self.send_dialog_of(no) {
                     Some(id) => (id, true),
                     None => return,
                 }
             }
         };
-        let (Some(d), Some(root)) = (self.ui.send.get_mut(&id), cx.get(id)) else { return };
+        let (Some(d), Some(root)) = (self.dialogs.get_mut::<SendDialog>(id), cx.get(id)) else {
+            return;
+        };
         if new {
             for n in [send::SEND_FILES, send::SEND_TEXT, send::FILES_PAGE, send::TEXT_PAGE] {
                 ui::set_enabled(root, n, false);
@@ -787,18 +964,19 @@ impl App {
         no: usize,
         text: &str,
     ) {
-        let find = |app: &App| app.ui.send.iter().find(|(_, d)| d.channel == no).map(|(&id, _)| id);
-        let (id, new) = match find(self) {
+        let (id, new) = match self.send_dialog_of(no) {
             Some(id) => (id, false),
             None => {
                 self.open_send(forms, cx, no);
-                match find(self) {
+                match self.send_dialog_of(no) {
                     Some(id) => (id, true),
                     None => return,
                 }
             }
         };
-        let (Some(d), Some(root)) = (self.ui.send.get_mut(&id), cx.get(id)) else { return };
+        let (Some(d), Some(root)) = (self.dialogs.get_mut::<SendDialog>(id), cx.get(id)) else {
+            return;
+        };
         if !ui::checked(root, send::SEND_TEXT) {
             ui::set_checked(root, send::SEND_FILES, false);
             ui::set_checked(root, send::SEND_TEXT, true);
@@ -826,6 +1004,21 @@ impl App {
     /// The wizards of a channel after a change of its connection or queue: caption, queue,
     /// Fertigstellen.
     pub(super) fn update_send_dialogs(&self, cx: &mut Context, channel: usize) {
+        for (id, d) in self.dialogs.all::<SendDialog>().filter(|(_, d)| d.channel == channel) {
+            self.update_send_dialog(cx, id, d);
+        }
+    }
+
+    /// All open send wizards (`update_send_dialogs`).
+    pub(super) fn update_all_send_dialogs(&self, cx: &mut Context) {
+        for c in self.send_channels() {
+            self.update_send_dialogs(cx, c);
+        }
+    }
+
+    /// The send wizard `id` (`update_send_dialogs`).
+    fn update_send_dialog(&self, cx: &mut Context, id: FormId, d: &SendDialog) {
+        let channel = d.channel;
         let call = self
             .infos
             .get(channel)
@@ -835,50 +1028,25 @@ impl App {
             self.infos.get(channel).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
         let names = self.queue_names(channel);
         let waiting = self.queue_waiting(channel);
-        for (&id, d) in &self.ui.send {
-            if d.channel != channel {
-                continue;
-            }
-            let Some(root) = cx.get(id) else { continue };
-            root.set_caption(&tr!(S::SEND_TITLE, call.as_deref().unwrap_or(tr!(S::NOT_CONNECTED))));
-            let page = if call.is_none() {
-                2
-            } else if names.is_empty() {
-                1
-            } else {
-                0
-            };
-            if let Some(Kind::Stack(nb)) = root.find_mut(send::QUEUE_PAGES).map(|c| &mut c.kind) {
-                nb.page_index = page;
-            }
-            ui::set_list_items(root, send::QUEUE, &names);
-            // "Alle löschen": while a file waits behind the one being sent
-            ui::set_enabled(root, send::QUEUE_DELETE, call.is_some() && waiting >= 1);
-            let b = d.done && connected;
-            ui::set_enabled(root, send::DONE, b);
-            ui::set_default(root, send::DONE, b);
-            ui::set_default(root, send::NEXT, !b);
+        let Some(root) = cx.get(id) else { return };
+        root.set_caption(&tr!(S::SEND_TITLE, call.as_deref().unwrap_or(tr!(S::NOT_CONNECTED))));
+        let page = if call.is_none() {
+            2
+        } else if names.is_empty() {
+            1
+        } else {
+            0
+        };
+        if let Some(Kind::Stack(nb)) = root.find_mut(send::QUEUE_PAGES).map(|c| &mut c.kind) {
+            nb.page_index = page;
         }
-    }
-
-    /// Events of a send wizard.
-    pub(super) fn send_dialog_event(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        event: &Event,
-    ) -> Option<Flow> {
-        let id = cx.form();
-        let d = self.ui.send.remove(&id)?;
-        let channel = d.channel;
-        let flow = super::with_taken(
-            self,
-            d,
-            |app, d| drop(app.ui.send.insert(id, d)),
-            |app, d| app.send_dialog(forms, cx, d, event),
-        );
-        self.update_send_dialogs(cx, channel);
-        Some(flow)
+        ui::set_list_items(root, send::QUEUE, &names);
+        // "Alle löschen": while a file waits behind the one being sent
+        ui::set_enabled(root, send::QUEUE_DELETE, call.is_some() && waiting >= 1);
+        let b = d.done && connected;
+        ui::set_enabled(root, send::DONE, b);
+        ui::set_default(root, send::DONE, b);
+        ui::set_default(root, send::NEXT, !b);
     }
 
     fn send_dialog(
@@ -978,7 +1146,7 @@ impl App {
                     };
                     let rest = &t[prefix.len()..];
                     if rest == send::TEMPLATE_EDIT {
-                        self.open_templates(forms, cx, id, after);
+                        self.open_templates(forms, cx, after);
                     } else if let Ok(i) = rest.parse::<usize>() {
                         let list = self.templates(after);
                         if let Some(text) = list.get(i) {
@@ -1182,19 +1350,16 @@ impl App {
         id: FormId,
         retry: Option<bool>,
     ) {
-        let Some(mut d) = self.ui.send.remove(&id) else { return };
-        if retry == Some(false)
-            && let Some(run) = d.sending.as_mut()
-        {
-            run.retry = None;
-        }
-        let channel = d.channel;
-        let flow = super::with_taken(
-            self,
-            d,
-            |app, d| drop(app.ui.send.insert(id, d)),
-            |app, d| app.send_files(forms, cx, id, d),
-        );
+        let Some((flow, channel)) = self.with_dialog_at::<SendDialog, _>(id, |app, d| {
+            if retry == Some(false)
+                && let Some(run) = d.sending.as_mut()
+            {
+                run.retry = None;
+            }
+            (app.send_files(forms, cx, id, d), d.channel)
+        }) else {
+            return;
+        };
         if let Flow::Close(r) = flow {
             cx.close(id, r);
         }
@@ -1220,7 +1385,7 @@ impl App {
             .find(main_win::FORM)
             .into_iter()
             .chain([id])
-            .chain(self.ui.send.keys().copied())
+            .chain(self.dialogs.all::<SendDialog>().map(|(id, _)| id))
             .collect();
         for f in open {
             signing.disable(cx, f);
@@ -1298,14 +1463,12 @@ impl App {
             }
         }
         cx.bring_to_front(s.form);
-        let (Some(made), Some(d)) = (made, self.ui.send.remove(&s.form)) else { return };
-        let channel = d.channel;
-        let flow = super::with_taken(
-            self,
-            d,
-            |app, d| drop(app.ui.send.insert(s.form, d)),
-            |app, d| app.send_made(forms, cx, s.form, d, made),
-        );
+        let Some(made) = made else { return };
+        let Some((flow, channel)) = self.with_dialog_at::<SendDialog, _>(s.form, |app, d| {
+            (app.send_made(forms, cx, s.form, d, made), d.channel)
+        }) else {
+            return;
+        };
         if let Flow::Close(r) = flow {
             cx.close(s.form, r);
         }
@@ -1364,7 +1527,7 @@ impl App {
         cx.popup_menu(menu, r.x, r.bottom());
     }
 
-    fn open_templates(&mut self, forms: &Forms, cx: &mut Context, owner: FormId, after: bool) {
+    fn open_templates(&mut self, forms: &Forms, cx: &mut Context, after: bool) {
         let Ok(mut f) = forms.load(templates::FORM, cx.fonts()) else { return };
         // the help on the placeholders, the first template selected
         let help = crate::resources::send_file_variables(forms.lang());
@@ -1381,85 +1544,7 @@ impl App {
         let selected = (!items.is_empty()).then_some(0);
         ui::set_text(&mut f, templates::TEXT, selected.map_or("", |i| items[i].as_str()));
         ui::set_enabled(&mut f, templates::TEXT, selected.is_some());
-        let form = cx.show_modal(f);
-        self.ui.templates = Some(TemplatesDialog { form, owner, after, items, selected });
-    }
-
-    /// Events of the templates dialog.
-    pub(super) fn templates_event(&mut self, cx: &mut Context, event: &Event) -> Option<Flow> {
-        let t = self.ui.templates.as_mut().filter(|t| t.form == cx.form())?;
-        let fonts = cx.fonts();
-        let root = cx.root();
-        match event {
-            Event::Change(n) if n == templates::TEMPLATES => {
-                let sel =
-                    root.find(templates::TEMPLATES).and_then(|lv| lists::selected_row(&lv.list));
-                t.selected = sel;
-                let text = sel.and_then(|i| t.items.get(i)).cloned().unwrap_or_default();
-                ui::set_text(root, templates::TEXT, &text);
-                ui::set_enabled(root, templates::TEXT, sel.is_some());
-            }
-            Event::Change(n) if n == templates::TEXT => {
-                if let Some(i) = t.selected
-                    && let Some(item) = t.items.get_mut(i)
-                {
-                    // lines end in CR LF, as the templates are stored
-                    *item = ui::text(root, templates::TEXT).replace('\n', "\r\n");
-                    let short = short_text(item, template_width(root), fonts);
-                    if let Some(row) =
-                        root.find_mut(templates::TEMPLATES).and_then(|lv| lv.list.rows.get_mut(i))
-                    {
-                        row.cells = vec![short];
-                    }
-                }
-            }
-            Event::Click(n) if n == templates::ADD && t.items.len() < 100 => {
-                t.items.push(String::new());
-                let i = t.items.len() - 1;
-                t.selected = Some(i);
-                if let Some(lv) = root.find_mut(templates::TEMPLATES) {
-                    lv.list.rows.push(Row::new([""]));
-                    lists::select_row(&mut lv.list, Some(i));
-                }
-                ui::set_text(root, templates::TEXT, "");
-                ui::set_enabled(root, templates::TEXT, true);
-                let id = cx.form();
-                cx.set_focus(id, templates::TEXT);
-            }
-            Event::Click(n) if n == templates::REMOVE => {
-                // the entry that moves up into its place is selected (the last one if the last
-                // was removed)
-                if let Some(i) = t.selected.filter(|&i| i < t.items.len()) {
-                    t.items.remove(i);
-                    let next = (!t.items.is_empty()).then(|| i.min(t.items.len() - 1));
-                    t.selected = next;
-                    if let Some(lv) = root.find_mut(templates::TEMPLATES) {
-                        lv.list.rows.remove(i);
-                        lists::select_row(&mut lv.list, next);
-                    }
-                    let text = next.map_or("", |n| t.items[n].as_str());
-                    ui::set_text(root, templates::TEXT, text);
-                    ui::set_enabled(root, templates::TEXT, next.is_some());
-                }
-                // the list gets the focus
-                focus(cx, templates::TEMPLATES);
-            }
-            _ => return Some(Flow::Continue),
-        }
-        Some(Flow::Continue)
-    }
-
-    /// OK in the templates dialog: the templates are stored.
-    pub(super) fn templates_done(&mut self, t: TemplatesDialog) {
-        let list = if t.after {
-            &mut self.config.templates.send_text_after
-        } else {
-            &mut self.config.templates.send_text_before
-        };
-        // empty templates are not kept
-        list.items = t.items.into_iter().filter(|s| !s.is_empty()).collect();
-        list.version = config::TEMPLATES_VERSION.to_string();
-        let _ = t.owner;
+        self.dialogs.show_modal(cx, f, TemplatesDialog { after, items, selected });
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1502,83 +1587,8 @@ impl App {
                 })
                 .collect();
         }
-        let id = cx.show_modal(f);
-        d.parts = Some((id, i));
-    }
-
-    /// Events of the part selection: the right button on a part's caption toggles the selected
-    /// parts.
-    pub(super) fn parts_event(&mut self, cx: &mut Context, event: &Event) -> Option<Flow> {
-        if let Event::RightMouseDown(n, x, y) = event
-            && n == parts::PARTS
-        {
-            let fonts = cx.fonts();
-            let root = cx.root();
-            let r = abs_rect(root, parts::PARTS)?;
-            let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
-                Kind::ListView(lv) => lists::listview_label_at(
-                    lv,
-                    &c.ui,
-                    &c.list,
-                    r,
-                    &c.face(fonts),
-                    &fonts.assets(),
-                    *x,
-                    *y,
-                ),
-                _ => None,
-            });
-            if on_label.is_some() {
-                toggle_parts(root);
-            }
-        }
-        Some(Flow::Continue)
-    }
-
-    /// Space toggles the selected parts.
-    pub(super) fn parts_key(
-        &mut self,
-        cx: &mut Context,
-        form: &str,
-        key: widgets::input::Key,
-    ) -> Option<Flow> {
-        if form != parts::FORM
-            || key != widgets::input::Key::Space
-            || cx.focused().as_deref() != Some(parts::PARTS)
-        {
-            return None;
-        }
-        toggle_parts(cx.root());
-        Some(Flow::UsedUp)
-    }
-
-    /// The part selection closed: with OK the file sends only the parts checked.
-    pub(super) fn parts_closed(
-        &mut self,
-        cx: &mut Context,
-        closed: FormId,
-        result: DialogResult,
-        root: &Control,
-    ) -> bool {
-        let Some((&owner, d)) =
-            self.ui.send.iter_mut().find(|(_, d)| d.parts.is_some_and(|(f, _)| f == closed))
-        else {
-            return false;
-        };
-        let (_, i) = d.parts.take().unwrap_or((closed, 0));
-        if result == DialogResult::Ok
-            && let Some(e) = d.files.get_mut(i)
-            && let Some(lv) = root.find(parts::PARTS)
-        {
-            let parts: Vec<bool> = lv.list.rows.iter().map(|r| r.state & 1 == 1).collect();
-            e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
-        }
-        if let Some(d) = self.ui.send.get_mut(&owner)
-            && let Some(r) = cx.get(owner)
-        {
-            d.parts_changed(r);
-        }
-        true
+        let owner = cx.form();
+        self.dialogs.show_modal(cx, f, PartsDialog { owner, file: i });
     }
 }
 

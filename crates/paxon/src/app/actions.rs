@@ -25,8 +25,6 @@ use paxon::forms::devices::id as devices;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
 use paxon::forms::send_file::id as send;
-use paxon::forms::send_file_parts::id as parts;
-use paxon::forms::send_file_templates::id as templates;
 use paxon::forms::settings::id as settings;
 
 /// What the actions keep per channel.
@@ -85,10 +83,6 @@ pub(super) struct Ui {
     pub(super) pending: BTreeMap<FormId, Pending>,
     /// The device status window while it is open.
     pub(super) device_status: Option<FormId>,
-    /// The send dialogs (one per channel at most).
-    pub(super) send: BTreeMap<FormId, super::sendfile_dlg::SendDialog>,
-    /// The templates dialog of the send wizard while it is open.
-    pub(super) templates: Option<super::sendfile_dlg::TemplatesDialog>,
     /// The files or the text of a send wizard being signed with PGP.
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
     /// Asks gpg for its version and the secret keys (another thread of a send wizard runs it).
@@ -157,8 +151,6 @@ impl Ui {
             channels: (0..=channels).map(|_| ChannelUi::default()).collect(),
             pending: BTreeMap::new(),
             device_status: None,
-            send: BTreeMap::new(),
-            templates: None,
             signing: None,
             // tests do not start the gpg of the machine
             #[cfg(not(test))]
@@ -599,7 +591,7 @@ impl App {
                     self.start_log(forms, cx, no, path, result == DialogResult::No)
                 }
                 Pending::CloseSend(id) if result == DialogResult::Yes => {
-                    if let Some(d) = self.ui.send.get_mut(&id) {
+                    if let Some(d) = self.dialogs.get_mut::<super::sendfile_dlg::SendDialog>(id) {
                         d.ask_close = false;
                     }
                     cx.close(id, DialogResult::Cancel);
@@ -631,21 +623,7 @@ impl App {
             }
             return true;
         }
-        if self.find_closed(cx, closed) || self.inspector_closed(cx, closed, root) {
-            return true;
-        }
-        if self.ui.send.remove(&closed).is_some() {
-            return true;
-        }
-        if self.ui.templates.as_ref().is_some_and(|t| t.form == closed) {
-            if let Some(t) = self.ui.templates.take()
-                && result == DialogResult::Ok
-            {
-                self.templates_done(t);
-            }
-            return true;
-        }
-        self.parts_closed(cx, closed, result, root)
+        self.find_closed(cx, closed) || self.inspector_closed(cx, closed, root)
     }
 
     /// Keys of the main window: Ctrl+H, the text blocks, scrolling, the focus between console
@@ -823,11 +801,7 @@ impl App {
 
     /// After the core's events: the send dialogs show the state of their connections.
     pub(super) fn ui_after_events(&self, cx: &mut Context) {
-        let channels: std::collections::BTreeSet<usize> =
-            self.ui.send.values().map(|d| d.channel).collect();
-        for c in channels {
-            self.update_send_dialogs(cx, c);
-        }
+        self.update_all_send_dialogs(cx);
     }
 
     /// The status and progress of the active channel, and the state of the actions.
@@ -1143,9 +1117,6 @@ impl App {
     ) -> Option<Flow> {
         match (form, event) {
             (paxon::forms::find::id::FORM, _) => Some(self.find_event(forms, cx, event)),
-            (send::FORM, _) => self.send_dialog_event(forms, cx, event),
-            (templates::FORM, _) => self.templates_event(cx, event),
-            (parts::FORM, _) => self.parts_event(cx, event),
             // the link to the station database on the texts, remote and sounds pages
             (settings::FORM, Event::Click(n))
                 if paxon::settings_form::DATABASE_LINKS.contains(&n.as_str()) =>
