@@ -284,8 +284,12 @@ mod tests {
 
     #[test]
     fn link_fields_of_the_status_bar() {
-        let l =
-            LinkStatus { state: 6 | 0x10, unack: 3, tries: 2, frack: Some(4), max_frame: Some(7) };
+        let flags = paxcore::LinkFlags {
+            phase: paxcore::LinkPhase::Reject,
+            busy: false,
+            remote_busy: true,
+        };
+        let l = LinkStatus { flags, unack: 3, tries: 2, frack: Some(4), max_frame: Some(7) };
         assert_eq!(link_fields(&l), ["T2", "U3", "F4", "M7", "reject rbusy"]);
         let l = LinkStatus { unack: 120, frack: Some(0), max_frame: Some(0), ..l };
         assert_eq!(link_fields(&l)[1..4], ["120", "dama", "M0"]);

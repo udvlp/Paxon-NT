@@ -12,7 +12,7 @@ use super::{
     Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
     Time, all_busy_text, link_calls,
 };
-use crate::api::{ConnectError, DisconnectReason, LinkParams, LinkStatus, Settings};
+use crate::api::{ConnectError, DisconnectReason, LinkFlags, LinkParams, LinkStatus, Settings};
 use crate::port::PortInfo;
 
 /// A connect on a link port that the device has not begun by then fails with a timeout.
@@ -191,7 +191,7 @@ impl DeviceLayer {
                     link: u32::from(handle),
                     state: LinkState {
                         status: LinkStatus {
-                            state: status.ax25_state,
+                            flags: LinkFlags::from_bits(status.ax25_state),
                             unack: status.unack,
                             tries: status.tries,
                             frack: status.frack,

@@ -10,7 +10,9 @@ use super::{
     Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
     Time, all_busy_text, own_calls,
 };
-use crate::api::{ConnectError, DisconnectReason, LinkStatus, Settings, monitor};
+use crate::api::{
+    ConnectError, DisconnectReason, LinkFlags, LinkPhase, LinkStatus, Settings, monitor,
+};
 use crate::port::{Port, PortInfo};
 
 pub(crate) struct FrameLayer {
@@ -25,15 +27,15 @@ pub(crate) struct FrameLayer {
 }
 
 /// The link state as bits of [`LinkStatus::state`].
-fn map_state(s: State) -> u8 {
+fn map_state(s: State) -> LinkFlags {
     use State::*;
-    let mut r = match s {
-        FrameReject => 3,
-        RejSent | RejSentDeviceBusy | RejSentRemoteBusy | RejSentBothBusy => 6,
-        WaitAck | WaitAckDeviceBusy | WaitAckRemoteBusy | WaitAckBothBusy => 7,
-        _ => 0,
+    let phase = match s {
+        FrameReject => LinkPhase::FrameReject,
+        RejSent | RejSentDeviceBusy | RejSentRemoteBusy | RejSentBothBusy => LinkPhase::Reject,
+        WaitAck | WaitAckDeviceBusy | WaitAckRemoteBusy | WaitAckBothBusy => LinkPhase::Polling,
+        _ => LinkPhase::Normal,
     };
-    if matches!(
+    let busy = matches!(
         s,
         DeviceBusy
             | BothBusy
@@ -41,10 +43,8 @@ fn map_state(s: State) -> u8 {
             | WaitAckBothBusy
             | RejSentDeviceBusy
             | RejSentBothBusy
-    ) {
-        r |= 0x08;
-    }
-    if matches!(
+    );
+    let remote_busy = matches!(
         s,
         RemoteBusy
             | BothBusy
@@ -52,10 +52,8 @@ fn map_state(s: State) -> u8 {
             | WaitAckBothBusy
             | RejSentRemoteBusy
             | RejSentBothBusy
-    ) {
-        r |= 0x10;
-    }
-    r
+    );
+    LinkFlags { phase, busy, remote_busy }
 }
 
 /// T1 for the status bar ([`LinkStatus::frack`]) in whole seconds: 0 ("dama") only for a DAMA
@@ -299,7 +297,7 @@ impl LinkLayer for FrameLayer {
         let info = self.engine.link_info(link)?;
         Some(LinkState {
             status: LinkStatus {
-                state: map_state(info.state),
+                flags: map_state(info.state),
                 unack: info.unack,
                 tries: info.tries,
                 frack: Some(frack(&info)),

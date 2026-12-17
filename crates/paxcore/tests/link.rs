@@ -282,7 +282,8 @@ fn connect_data_disconnect() {
     match a.wait("link status", |e| matches!(e, Event::LinkStatus { .. })) {
         Event::LinkStatus { channel, status } => {
             assert_eq!(channel, 1);
-            assert_eq!((status.state, status.unack, status.frack), (7, 1, Some(3)));
+            assert_eq!(status.flags.phase, paxcore::LinkPhase::Polling);
+            assert_eq!((status.unack, status.frack), (1, Some(3)));
             assert_eq!(status.state_text(), "polling");
         }
         _ => unreachable!(),

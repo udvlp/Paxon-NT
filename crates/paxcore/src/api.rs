@@ -524,12 +524,51 @@ pub struct ChannelInfo {
     pub charset: Charset,
 }
 
+/// What a link is busy with besides sending and receiving, for the status bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LinkPhase {
+    #[default]
+    Normal,
+    /// A frame reject is pending.
+    FrameReject,
+    /// A REJ has been sent.
+    Reject,
+    /// Waiting for an acknowledgement (polling).
+    Polling,
+}
+
+/// The state of a link as the status bar shows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinkFlags {
+    pub phase: LinkPhase,
+    /// The own side is busy.
+    pub busy: bool,
+    /// The other station is busy.
+    pub remote_busy: bool,
+}
+
+impl LinkFlags {
+    /// The state value the devices report (TheFirmware's status bar value, FlexNet's kernel
+    /// state): bits 0..2 3 = frame reject, 6 = REJ sent, 7 = polling; 0x08 own side busy,
+    /// 0x10 other side busy.
+    pub(crate) fn from_bits(b: u8) -> LinkFlags {
+        LinkFlags {
+            phase: match b & 0x07 {
+                3 => LinkPhase::FrameReject,
+                6 => LinkPhase::Reject,
+                7 => LinkPhase::Polling,
+                _ => LinkPhase::Normal,
+            },
+            busy: b & 0x08 != 0,
+            remote_busy: b & 0x10 != 0,
+        }
+    }
+}
+
 /// Layer 2 state of a connection for the status bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LinkStatus {
-    /// Bits 0..2 3 = frmr, 6 = reject, 7 = polling; $08 own busy,
-    /// $10 remote busy.
-    pub state: u8,
+    pub flags: LinkFlags,
     /// Frames not yet acknowledged or waiting.
     pub unack: usize,
     pub tries: u32,
@@ -542,16 +581,16 @@ impl LinkStatus {
     /// "reject busy", "polling rbusy" ...
     pub fn state_text(&self) -> String {
         let mut v = Vec::new();
-        match self.state & 0x07 {
-            3 => v.push("frmr"),
-            6 => v.push("reject"),
-            7 => v.push("polling"),
-            _ => {}
+        match self.flags.phase {
+            LinkPhase::FrameReject => v.push("frmr"),
+            LinkPhase::Reject => v.push("reject"),
+            LinkPhase::Polling => v.push("polling"),
+            LinkPhase::Normal => {}
         }
-        if self.state & 0x08 != 0 {
+        if self.flags.busy {
             v.push("busy");
         }
-        if self.state & 0x10 != 0 {
+        if self.flags.remote_busy {
             v.push("rbusy");
         }
         v.join(" ")
