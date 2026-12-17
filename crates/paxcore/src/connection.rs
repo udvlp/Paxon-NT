@@ -24,7 +24,7 @@ const MAX_DIEBOX_LOGIN_LINES: i32 = 4;
 /// Longest unfinished line kept: the other station decides when a CR comes.
 const MAX_TEXT_LINE_LENGTH: usize = 8192;
 const MAX_SID_LENGTH: usize = 78;
-const MAX_CTEXT_LINES: i32 = 3;
+const MAX_CTEXT_LINES: u32 = 3;
 /// Received lines after the connect in which a password prompt counts.
 const MAX_PASSWORD_LINES_LOGIN: i32 = 20;
 /// Received lines after an own password command (e.g. SYS).
@@ -339,7 +339,7 @@ pub(crate) struct Connection {
     pub wake: Option<Instant>,
     // Standard text processing
     text_line: Vec<u8>,
-    ctext: i32,
+    ctext: u32,
     sid_received: bool,
     in_sid: bool,
     sid: Vec<u8>,
@@ -1106,7 +1106,7 @@ impl Connection {
         }
         let line = std::mem::take(&mut self.text_line);
         let started = self.line_complete(&line, cx);
-        self.ctext -= 1;
+        self.ctext = self.ctext.saturating_sub(1);
         if started { Some(line) } else { None }
     }
 
@@ -1129,7 +1129,7 @@ impl Connection {
                 self.diebox_login_lines = MAX_DIEBOX_LOGIN_LINES;
             }
         }
-        let kind = if self.ctext <= 0 { PasswordKind::Sysop } else { PasswordKind::User };
+        let kind = if self.ctext == 0 { PasswordKind::Sysop } else { PasswordKind::User };
         // Password prompts only on own connections, shortly after the connect or an own line,
         // never in convers.
         let b =
@@ -1153,14 +1153,14 @@ impl Connection {
                 // a status line of the program
                 Err(e) => cx.out.prompt(&e.to_string()),
             }
-            if self.ctext > 0 {
+            if self.ctext != 0 {
                 if self.station_type == StationType::Unknown {
                     self.last_station_type = StationType::Unknown;
                     self.station_type = StationType::Box;
                 }
                 self.ctext = 0;
             }
-        } else if self.ctext > 0 {
+        } else if self.ctext != 0 {
             let u = text::decode(line.strip_suffix(b"\r").unwrap_or(line)).trim().to_lowercase();
             if !u.is_empty() {
                 if self.station_type == StationType::Unknown {
