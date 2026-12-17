@@ -135,8 +135,8 @@ fn a_removed_control_loses_the_mouse_and_the_focus() {
     let r = rect_of(&form, "L");
     let path = find_path(&form, "L").unwrap();
     ia.mouse_down(&mut form, &fonts, r.x + 20, r.y + 20, MouseButton::Left, NONE);
-    assert_eq!(ia.capture, Some(path.clone()));
-    assert_eq!(ia.focus, Some(path.clone()));
+    let id = form.find("L").unwrap().id();
+    assert_eq!((ia.capture, ia.focus), (Some(id), Some(id)));
     // the program removes the list (the last child) while the button is held
     form.children.retain(|c| c.name != "L");
     assert_eq!(origin(&form, &path), (0, 0));
@@ -145,9 +145,9 @@ fn a_removed_control_loses_the_mouse_and_the_focus() {
     ia.mouse_move(&mut form, &fonts, r.x + 21, r.y + 40);
     ia.tick(&mut form, &fonts, Instant::now() + Duration::from_secs(1));
     assert!(ia.caret_rect(&form, &fonts).is_none());
-    // the host forgets the paths that lead nowhere
+    // the host forgets the controls that are gone
     ia.validate(&form);
-    assert_eq!((ia.capture.clone(), ia.focus.clone()), (None, None));
+    assert_eq!((ia.capture, ia.focus), (None, None));
     assert_eq!(ia.deadline(&form, Instant::now()), None);
     ia.mouse_move(&mut form, &fonts, r.x + 22, r.y + 41);
     ia.mouse_up(&mut form, &fonts, r.x + 22, r.y + 41, MouseButton::Left, NONE);
@@ -156,6 +156,23 @@ fn a_removed_control_loses_the_mouse_and_the_focus() {
     assert!(ia.set_focus(&mut form, "E"));
     ia.validate(&form);
     assert_eq!(ia.focused_name(&form), Some("E"));
+}
+
+#[test]
+fn focus_and_capture_stay_with_their_control_when_one_is_added_before_it() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let r = rect_of(&form, "L");
+    ia.mouse_down(&mut form, &fonts, r.x + 20, r.y + 20, MouseButton::Left, NONE);
+    // the program puts a control in front of the list while the button is held
+    let label = form.new_child("New", Kind::Label(Default::default()), Rect::new(0, 0, 5, 5));
+    form.children.insert(0, label);
+    ia.validate(&form);
+    assert_eq!(ia.focused_name(&form), Some("L"));
+    let events = ia.key_down(&mut form, &fonts, Key::Down, NONE);
+    assert_eq!(events, vec![Event::Change("L".into())]);
+    assert!(form.find("L").unwrap().ui.focused);
+    assert!(!form.find("E").unwrap().ui.focused);
+    ia.mouse_up(&mut form, &fonts, r.x + 20, r.y + 20, MouseButton::Left, NONE);
 }
 
 #[test]
@@ -194,7 +211,7 @@ fn a_text_set_by_the_program_starts_the_editing_anew() {
     // it looks like the form made with this text
     let (mut fresh, _, mut ia2) = setup().unwrap();
     fresh.find_mut("E").unwrap().set_text("kurz");
-    ia2.focus = ia.focus.clone();
+    ia2.focus = Some(fresh.find("E").unwrap().id());
     ia2.set_caret_visible(&mut fresh, true);
     assert!(form.render(&fonts).pixels() == fresh.render(&fonts).pixels());
     // Ctrl+Z does not bring back what was typed before

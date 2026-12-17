@@ -137,6 +137,18 @@ fn node<'a>(root: &'a Control, path: &[usize]) -> Option<&'a Control> {
     path.iter().try_fold(root, |c, &i| c.children.get(i))
 }
 
+/// The path of the control `id`.
+fn path_of(root: &Control, id: widgets::ControlId) -> Option<CPath> {
+    if root.id() == id {
+        return Some(Vec::new());
+    }
+    root.children.iter().enumerate().find_map(|(i, c)| {
+        let mut p = path_of(c, id)?;
+        p.insert(0, i);
+        Some(p)
+    })
+}
+
 /// The children on screen (as interact.rs decides it): the visible ones; of a tab control or
 /// stack the page shown.
 fn shown(c: &Control) -> Vec<usize> {
@@ -215,7 +227,12 @@ impl<'a> Run<'a> {
     }
 
     fn focused(&self) -> String {
-        self.ia.focus.as_ref().map_or_else(|| "nothing".to_string(), |p| self.name(p))
+        self.focus_path().map_or_else(|| "nothing".to_string(), |p| self.name(&p))
+    }
+
+    /// Where the focus is.
+    fn focus_path(&self) -> Option<CPath> {
+        self.ia.focus.and_then(|id| path_of(&self.form, id))
     }
 
     fn error(&mut self, what: String) {
@@ -231,7 +248,7 @@ impl<'a> Run<'a> {
 
     /// The focus is on a shown, enabled control (or nowhere on a form without tab stops).
     fn check_focus(&mut self, after: &str) {
-        match self.ia.focus.clone() {
+        match self.focus_path() {
             Some(p) if !is_shown(&self.form, &p) => {
                 let n = self.name(&p);
                 self.error(format!(
@@ -308,7 +325,7 @@ impl<'a> Run<'a> {
         let mut reached = Vec::new();
         for _ in 0..=n {
             self.key(Key::Tab, NONE);
-            reached.extend(self.ia.focus.clone());
+            reached.extend(self.focus_path());
         }
         for s in &stops {
             if !reached.contains(s) {
@@ -318,15 +335,15 @@ impl<'a> Run<'a> {
         }
         for (i, s) in stops.iter().enumerate() {
             let next = &stops[(i + 1) % n];
-            self.ia.focus = Some(s.clone());
+            self.ia.focus = node(&self.form, s).map(Control::id);
             self.key(Key::Tab, NONE);
-            if self.ia.focus.as_ref() != Some(next) && n > 1 {
+            if self.focus_path().as_ref() != Some(next) && n > 1 {
                 let (from, to, got) = (self.name(s), self.name(next), self.focused());
                 self.error(format!("Tab from {from} goes to {got}, not {to}"));
                 continue;
             }
             self.key(Key::Tab, SHIFT);
-            if self.ia.focus.as_ref() != Some(s) {
+            if self.focus_path().as_ref() != Some(s) {
                 let (from, got) = (self.name(next), self.focused());
                 let to = self.name(s);
                 self.error(format!("Shift+Tab from {from} goes to {got}, not {to}"));
@@ -455,7 +472,7 @@ impl<'a> Run<'a> {
                 // with what the click opened (a drop-down list, a menu)
                 self.render(&format!("a click on {name}"));
             }
-            if focusable && on_top && self.ia.focus.as_ref() != Some(&path) {
+            if focusable && on_top && self.focus_path().as_ref() != Some(&path) {
                 let got = self.focused();
                 self.error(format!("a click on {name} focuses {got}"));
             }

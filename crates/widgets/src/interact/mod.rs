@@ -11,7 +11,7 @@
 use crate::bitmap::Rect;
 use crate::edit;
 use crate::font::Fonts;
-use crate::form::Control;
+use crate::form::{Control, ControlId};
 use crate::input::{Event, Key, Mods, MouseButton};
 use crate::lists;
 use crate::menu::{MenuState, Menus, Outcome};
@@ -26,8 +26,9 @@ use dispatch::{
 };
 use tree::{
     Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
-    has_edit_menu, has_model, is_button, is_clickable, is_edit, is_radio, is_shown, is_tab_stop,
-    list_cell_hint, node, node_mut, tab_at, tab_order, takes_focus, takes_text, toggle,
+    has_edit_menu, has_model, id_at, is_button, is_clickable, is_edit, is_radio, is_shown,
+    is_tab_stop, list_cell_hint, node, node_mut, path_of, tab_at, tab_order, takes_focus,
+    takes_text, toggle,
 };
 
 mod dispatch;
@@ -68,16 +69,16 @@ pub type Path = Vec<usize>;
 #[derive(Debug, Clone, Default)]
 pub struct Interaction {
     /// The focused control.
-    pub focus: Option<Path>,
+    pub focus: Option<ControlId>,
     /// The control under the mouse.
-    pub hot: Option<Path>,
+    pub hot: Option<ControlId>,
     /// The control that has the mouse captured (pressed with the left button).
-    pub capture: Option<Path>,
+    pub capture: Option<ControlId>,
     /// Keyboard cues: on from the first Tab, arrow or Alt key; the focused control then shows
     /// its focus rectangle (as Windows clears `UISF_HIDEFOCUS`).
     pub keyboard_cues: bool,
     /// The button, check box or radio button held down with Space.
-    pub space: Option<Path>,
+    pub space: Option<ControlId>,
     /// The hint (tooltip) of the control or toolbar item under the mouse.
     pub hint: crate::hint::HintState,
     /// Menus and toolbars of the form.
@@ -86,7 +87,7 @@ pub struct Interaction {
     pub caret_visible: bool,
     clipboard: Clip,
     /// The edit or memo whose built-in context menu is open.
-    edit_menu: Option<Path>,
+    edit_menu: Option<ControlId>,
     /// Where the last context menu was asked for (form coordinates).
     context_point: (i32, i32),
     /// The last left button down: when, where, and how many clicks in a row.
@@ -103,7 +104,7 @@ pub struct Interaction {
     /// Events of timed work, for `take_events`.
     pending: Vec<Event>,
     /// The focus last reported by `focus_entered`.
-    entered: Option<Path>,
+    entered: Option<ControlId>,
     /// `Event::MouseMove` events of mouse moves, for the host to deliver (`take_moves`).
     moves: Vec<Event>,
 }
@@ -162,7 +163,8 @@ impl Interaction {
             .and_then(|w| w.active_control.as_deref())
             .and_then(|n| find_path(root, n))
             .filter(|p| is_shown(root, p));
-        ia.focus = active.or_else(|| tab_stops(root).into_iter().next());
+        ia.focus =
+            active.or_else(|| tab_stops(root).into_iter().next()).and_then(|p| id_at(root, &p));
         ia.sync(root);
         ia
     }
@@ -203,13 +205,15 @@ impl Interaction {
             return true;
         }
         let hit = hit_test(root, x, y);
-        let target = self.capture.clone().or_else(|| hit.clone());
-        self.hot = match &self.capture {
+        let capture = path_of(root, self.capture);
+        let target = capture.clone().or_else(|| hit.clone());
+        let hot = match &capture {
             Some(cap) => hit.filter(|h| h == cap),
             None => hit,
         };
+        self.hot = hot.and_then(|p| id_at(root, &p));
         if let Some(ev) =
-            self.capture.as_ref().and_then(|c| mouse_event(root, c, Event::MouseMove, x, y))
+            capture.as_ref().and_then(|c| mouse_event(root, c, Event::MouseMove, x, y))
         {
             self.moves.push(ev);
         }
@@ -281,10 +285,10 @@ impl Interaction {
     }
 
     /// Forgets the controls that are no longer in the tree (the program has removed controls):
-    /// a path that leads nowhere loses the focus, the mouse or the capture. The host calls it
-    /// after every call of the program. A path that now leads to another control stays.
+    /// they lose the focus, the mouse or the capture. The host calls it after every call of the
+    /// program. Controls that only moved in the tree keep them.
     pub fn validate(&mut self, root: &Control) {
-        let dead = |p: &Option<Path>| p.as_ref().is_some_and(|p| node(root, p).is_none());
+        let dead = |id: &Option<ControlId>| id.is_some_and(|id| root.by_id(id).is_none());
         if dead(&self.capture) {
             self.capture = None;
             self.repeating = false;
@@ -319,8 +323,8 @@ impl Interaction {
         if self.menus.is_active() || dropped_combo(root).is_some() {
             return Some(Cursor::Arrow);
         }
-        if let Some(path) = &self.capture {
-            return node(root, path)?.cursor;
+        if let Some(id) = self.capture {
+            return root.by_id(id)?.cursor;
         }
         let path = hit_test(root, x, y)?;
         let c = node(root, &path)?;
@@ -369,20 +373,20 @@ impl Interaction {
         }
         let clicks = if button == MouseButton::Left { self.count_click(x, y) } else { 1 };
         let Some(path) = hit_test(root, x, y) else { return Vec::new() };
-        self.hot = Some(path.clone());
+        self.hot = id_at(root, &path);
         let mut events = Vec::new();
         if button == MouseButton::Left {
             if let Some(page) = tab_at(root, fonts, &path, x, y) {
                 // comctl32 tabs switch on button down and take the focus
                 events = self.select_page(root, &path, page);
-                self.focus = Some(path);
+                self.focus = id_at(root, &path);
                 self.sync(root);
                 return events;
             }
             if node(root, &path).is_some_and(|c| takes_focus(&c.kind)) {
-                self.focus = Some(path.clone());
+                self.focus = id_at(root, &path);
             }
-            self.capture = Some(path.clone());
+            self.capture = id_at(root, &path);
             self.repeating = node(root, &path).is_some_and(|c| repeats(&c.kind));
             events.extend(mouse_event(root, &path, Event::MouseDown, x, y));
             if node(root, &path).is_some_and(|c| matches!(c.kind, Kind::UpDown(_)))
@@ -432,14 +436,17 @@ impl Interaction {
             return events;
         }
         let hit = hit_test(root, x, y);
-        let captured = if button == MouseButton::Left { self.capture.take() } else { None };
+        let captured = match button {
+            MouseButton::Left => path_of(root, self.capture.take()),
+            _ => None,
+        };
         if let Some(cap) = captured.as_ref()
             && let Some(ev) = mouse_event(root, cap, Event::MouseUp, x, y)
         {
             // the model still sees the release (a scroll bar's pressed part ends), its own
             // events give way to the form's MouseUp
             let _ = forward_mouse(root, fonts, cap, MouseAction::Up(button), x, y, mods, 0);
-            self.hot = hit;
+            self.hot = hit.and_then(|p| id_at(root, &p));
             self.sync(root);
             return vec![ev];
         }
@@ -467,7 +474,7 @@ impl Interaction {
                 events.extend(self.context_menu(root, fonts, p, Some((x, y))));
             }
         }
-        self.hot = hit;
+        self.hot = hit.and_then(|p| id_at(root, &p));
         self.sync(root);
         events
     }
@@ -517,7 +524,10 @@ impl Interaction {
             return Vec::new();
         }
         let events = match self.space.take() {
-            Some(p) if self.focus.as_ref() == Some(&p) => self.click(root, &p),
+            Some(id) if self.focus == Some(id) => match path_of(root, Some(id)) {
+                Some(p) => self.click(root, &p),
+                None => Vec::new(),
+            },
             _ => Vec::new(),
         };
         self.sync(root);
@@ -530,7 +540,7 @@ impl Interaction {
         let events = if let Some(ev) = self.menu_text(root, fonts, text) {
             ev
         } else if let Some(c) =
-            self.focus.as_ref().and_then(|p| node_mut(root, p)).filter(|c| takes_text(&c.kind))
+            self.focus.and_then(|id| root.by_id_mut(id)).filter(|c| takes_text(&c.kind))
         {
             control_text(c, fonts, text).unwrap_or_default()
         } else {
@@ -555,10 +565,10 @@ impl Interaction {
         if self.focus == self.entered {
             return Vec::new();
         }
-        let left = std::mem::replace(&mut self.entered, self.focus.clone());
+        let left = std::mem::replace(&mut self.entered, self.focus);
         [
-            left.as_ref().and_then(|p| node(root, p)).map(|c| Event::Exit(c.name.clone())),
-            self.entered.as_ref().and_then(|p| node(root, p)).map(|c| Event::Enter(c.name.clone())),
+            left.and_then(|id| root.by_id(id)).map(|c| Event::Exit(c.name.clone())),
+            self.entered.and_then(|id| root.by_id(id)).map(|c| Event::Enter(c.name.clone())),
         ]
         .into_iter()
         .flatten()
@@ -569,7 +579,7 @@ impl Interaction {
     pub fn set_focus(&mut self, root: &mut Control, name: &str) -> bool {
         let Some(p) = find_path(root, name).filter(|p| is_shown(root, p)) else { return false };
         auto_select(root, &p);
-        self.focus = Some(p);
+        self.focus = id_at(root, &p);
         self.sync(root);
         true
     }
@@ -583,11 +593,10 @@ impl Interaction {
     /// When `tick` wants to run next: a submenu opening on hover, a selection drag scrolling,
     /// a held button repeating (every `DRAG_TICK` from `now` on, until `tick` has run it).
     pub fn deadline(&mut self, root: &Control, now: Instant) -> Option<Instant> {
-        let drag = self.focus.as_ref().and_then(|p| node(root, p)).is_some_and(selecting_text)
+        let drag = self.focus.and_then(|id| root.by_id(id)).is_some_and(selecting_text)
             || self
                 .capture
-                .as_ref()
-                .and_then(|p| node(root, p))
+                .and_then(|id| root.by_id(id))
                 .and_then(|c| c.input.as_ref())
                 .is_some_and(|i| i.captured());
         let repeat = if drag || self.repeating {
@@ -612,8 +621,8 @@ impl Interaction {
         // drags and held buttons repeat when their time has come, not at every tick
         if self.repeat_due.is_some_and(|due| due <= now) {
             self.repeat_due = Some(now + DRAG_TICK);
-            if let Some(path) = self.focus.clone()
-                && let Some(c) = node_mut(root, &path).filter(|c| selecting_text(c))
+            if let Some(id) = self.focus
+                && let Some(c) = root.by_id_mut(id).filter(|c| selecting_text(c))
             {
                 // a repaint only when the selection scrolled on (not while it cannot)
                 if is_edit(&c.kind) {
@@ -654,7 +663,7 @@ impl Interaction {
             let Kind::ComboBox(cb) = &c.kind else { return false };
             return lists::dropdown_repeat(cb, &mut c.list, rect, &face, x, y).repaint;
         }
-        let Some(path) = self.capture.clone() else { return false };
+        let Some(path) = path_of(root, self.capture) else { return false };
         if let Some((up, since, steps)) = self.updown {
             // comctl32: repeats after half a second, then about ten times a second
             let due = Duration::from_millis(500) + Duration::from_millis(100) * (steps - 1);
@@ -827,7 +836,7 @@ impl Interaction {
         mut o: Outcome,
     ) -> Option<Vec<Event>> {
         if self.edit_menu.is_some() && !self.menus.is_active() {
-            let path = self.edit_menu.take().unwrap_or_default();
+            let path = path_of(root, self.edit_menu.take()).unwrap_or_default();
             let mut events = Vec::new();
             for e in std::mem::take(&mut o.events) {
                 match &e {
@@ -976,8 +985,8 @@ impl Interaction {
                 let menu = edit::context_menu(&e.text, &c.ui.edit, &opts, can_paste);
                 let m = Menus::new(root, fonts);
                 if self.menus.popup_object(&m, menu, x, y, keyboard) {
-                    self.edit_menu = Some(path.clone());
-                    self.focus = Some(path);
+                    self.edit_menu = id_at(root, &path);
+                    self.focus = self.edit_menu;
                 }
                 self.sync(root);
                 return Vec::new();
@@ -1032,7 +1041,7 @@ impl Interaction {
     /// text ends it. Returns whether to repaint.
     pub fn set_preedit(&mut self, root: &mut Control, text: &str, cursor: Option<usize>) -> bool {
         let pre = (!text.is_empty()).then(|| edit::Preedit { text: text.to_string(), cursor });
-        let Some(c) = self.focus.as_ref().and_then(|p| node_mut(root, p)) else { return false };
+        let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)) else { return false };
         let state = match c.input.as_mut() {
             Some(il) => &mut il.state,
             None if is_edit(&c.kind) => &mut c.ui.edit,
@@ -1044,9 +1053,9 @@ impl Interaction {
     /// The caret of the focused edit, memo or input line in form coordinates (where the IME
     /// shows its candidate window).
     pub fn caret_rect(&self, root: &Control, fonts: &Fonts) -> Option<Rect> {
-        let path = self.focus.as_ref()?;
-        let c = node(root, path)?;
-        let (ox, oy) = origin(root, path);
+        let path = path_of(root, self.focus)?;
+        let c = node(root, &path)?;
+        let (ox, oy) = origin(root, &path);
         let face = c.face(fonts);
         let r = if let Some(il) = c.input.as_ref() {
             il.caret_rect(&face, Rect::new(0, 0, c.rect.w, c.rect.h))
@@ -1062,7 +1071,7 @@ impl Interaction {
 
     /// The name of the focused control.
     pub fn focused_name<'a>(&self, root: &'a Control) -> Option<&'a str> {
-        self.focus.as_ref().and_then(|p| node(root, p)).map(|c| c.name.as_str())
+        self.focus.and_then(|id| root.by_id(id)).map(|c| c.name.as_str())
     }
 
     fn key(&mut self, root: &mut Control, fonts: &Fonts, key: Key, mods: Mods) -> Vec<Event> {
@@ -1070,13 +1079,13 @@ impl Interaction {
             return events;
         }
         if key == Key::Apps || (key == Key::F(10) && mods.shift && !mods.ctrl && !mods.alt) {
-            let path = self.focus.clone().unwrap_or_default();
+            let path = path_of(root, self.focus).unwrap_or_default();
             return self.context_menu(root, fonts, path, None);
         }
         // UDS_ARROWKEYS: Up and Down in the buddy of an up-down control step its number
         if matches!(key, Key::Up | Key::Down)
             && mods == Mods::default()
-            && let Some(buddy) = self.focus.as_ref().and_then(|p| node(root, p))
+            && let Some(buddy) = self.focus.and_then(|id| root.by_id(id))
             && let Some(ud) = find_shown(root, &|c| {
                 matches!(&c.kind, Kind::UpDown(u)
                     if u.buddy.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(&buddy.name)))
@@ -1085,8 +1094,7 @@ impl Interaction {
         {
             return updown_step(root, &ud, key == Key::Up);
         }
-        if let Some(c) =
-            self.focus.as_ref().and_then(|p| node_mut(root, p)).filter(|c| has_model(&c.kind))
+        if let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)).filter(|c| has_model(&c.kind))
             && let Some(events) =
                 control_key(c, fonts, key, mods, &mut **self.clipboard.0.borrow_mut())
         {
@@ -1095,9 +1103,7 @@ impl Interaction {
         match key {
             Key::Tab if mods.ctrl => self.next_page(root, !mods.shift),
             Key::Tab => self.tab(root, mods.shift),
-            Key::Enter => match self
-                .focus
-                .clone()
+            Key::Enter => match path_of(root, self.focus)
                 .filter(|p| node(root, p).is_some_and(|c| is_button(&c.kind)))
             {
                 Some(p) => self.click(root, &p),
@@ -1105,13 +1111,8 @@ impl Interaction {
             },
             Key::Escape => self.dialog_button(root, true),
             Key::Space => {
-                if self
-                    .focus
-                    .as_ref()
-                    .and_then(|p| node(root, p))
-                    .is_some_and(|c| is_clickable(&c.kind))
-                {
-                    self.space = self.focus.clone();
+                if self.focus.and_then(|id| root.by_id(id)).is_some_and(|c| is_clickable(&c.kind)) {
+                    self.space = self.focus;
                 }
                 Vec::new()
             }
@@ -1154,14 +1155,15 @@ impl Interaction {
     fn focus_by_key(&mut self, root: &mut Control, path: Path) -> Vec<Event> {
         let radio = node(root, &path).is_some_and(|c| is_radio(&c.kind));
         auto_select(root, &path);
-        self.focus = Some(path.clone());
+        self.focus = id_at(root, &path);
         if radio { check_radio(root, &path) } else { Vec::new() }
     }
 
     /// Tab and Shift+Tab: the next tab stop in tab order, wrapping around.
     fn tab(&mut self, root: &mut Control, back: bool) -> Vec<Event> {
         let all = focus_list(root);
-        let from = self.focus.as_ref().and_then(|f| all.iter().position(|p| p == f));
+        let focus = path_of(root, self.focus);
+        let from = focus.and_then(|f| all.iter().position(|p| *p == f));
         match cycle(all.len(), from, back).find(|&i| is_tab_stop(root, &all[i])) {
             Some(i) if Some(i) != from => self.focus_by_key(root, all[i].clone()),
             _ => Vec::new(),
@@ -1172,7 +1174,9 @@ impl Interaction {
     /// they move the focus among the focusable siblings, wrapping around (tab stops or
     /// not).
     fn arrow(&mut self, root: &mut Control, forward: bool) -> Vec<Event> {
-        let Some(f) = self.focus.clone().filter(|f| !f.is_empty()) else { return Vec::new() };
+        let Some(f) = path_of(root, self.focus).filter(|f| !f.is_empty()) else {
+            return Vec::new();
+        };
         let Some(c) = node(root, &f) else { return Vec::new() };
         if matches!(c.kind, Kind::Tabs(_)) {
             let (pages, active) = c.tab_pages();
@@ -1206,7 +1210,7 @@ impl Interaction {
     /// (else of the first tab control with tabs), wrapping around.
     fn next_page(&mut self, root: &mut Control, forward: bool) -> Vec<Event> {
         let has_tabs = |c: &Control| matches!(&c.kind, Kind::Tabs(t) if !t.hidden);
-        let around_focus = self.focus.as_ref().and_then(|f| {
+        let around_focus = path_of(root, self.focus).and_then(|f| {
             (0..=f.len())
                 .rev()
                 .map(|n| f[..n].to_vec())
@@ -1234,18 +1238,19 @@ impl Interaction {
         let name = c.children[page].name.clone();
         c.set_active_page(&name);
         let pc_name = c.name.clone();
-        let on_old = |p: &Option<Path>| {
-            p.as_ref().is_some_and(|p| {
+        let on_old = |id: Option<ControlId>| {
+            path_of(root, id).is_some_and(|p| {
                 p.len() > pc.len() && p.starts_with(pc) && Some(p[pc.len()]) == old
             })
         };
-        if on_old(&self.hot) {
+        let (hot_on_old, focus_on_old) = (on_old(self.hot), on_old(self.focus));
+        if hot_on_old {
             self.hot = None;
         }
-        if on_old(&self.focus) {
+        if focus_on_old {
             let first =
                 tab_stops(root).into_iter().find(|p| p.len() > pc.len() && p.starts_with(pc));
-            self.focus = Some(first.unwrap_or_else(|| pc.to_vec()));
+            self.focus = id_at(root, &first.unwrap_or_else(|| pc.to_vec()));
         }
         vec![Event::Change(pc_name)]
     }
@@ -1269,7 +1274,7 @@ impl Interaction {
         Some(match target {
             Accel::Click(p) => self.click(root, &p),
             Accel::Toggle(p) => {
-                self.focus = Some(p.clone());
+                self.focus = id_at(root, &p);
                 self.click(root, &p)
             }
             Accel::Focus(p) => self.focus_by_key(root, p),
@@ -1287,14 +1292,14 @@ impl Interaction {
     /// returns whether anything changed.
     fn sync(&self, root: &mut Control) -> bool {
         let focus_button =
-            self.focus.as_ref().and_then(|p| node(root, p)).is_some_and(|c| is_button(&c.kind));
-        self.sync_node(root, &mut Vec::new(), focus_button)
+            self.focus.and_then(|id| root.by_id(id)).is_some_and(|c| is_button(&c.kind));
+        self.sync_node(root, focus_button)
     }
 
-    fn sync_node(&self, c: &mut Control, path: &mut Path, focus_button: bool) -> bool {
-        let is = |p: &Option<Path>| p.as_deref() == Some(path.as_slice());
+    fn sync_node(&self, c: &mut Control, focus_button: bool) -> bool {
+        let is = |id: Option<ControlId>| id == Some(c.id());
         let (focused, hot, captured, space) =
-            (is(&self.focus), is(&self.hot) && c.enabled, is(&self.capture), is(&self.space));
+            (is(self.focus), is(self.hot) && c.enabled, is(self.capture), is(self.space));
         let mut ui = c.ui.clone();
         ui.hot = hot;
         ui.focused = focused;
@@ -1325,10 +1330,8 @@ impl Interaction {
         ui.default = (focus_button && is_button(&c.kind)).then_some(focused);
         changed |= ui != c.ui;
         c.ui = ui;
-        for (i, child) in c.children.iter_mut().enumerate() {
-            path.push(i);
-            changed |= self.sync_node(child, path, focus_button);
-            path.pop();
+        for child in &mut c.children {
+            changed |= self.sync_node(child, focus_button);
         }
         changed
     }

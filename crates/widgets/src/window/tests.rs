@@ -14,7 +14,7 @@ use winit::window::WindowButtons;
 
 use super::forms::Forms;
 use super::input::{
-    at_path, char_of, has_caret, hit_test, named_key, printable, text_allowed, text_cursor_at,
+    char_of, has_caret, hit_test, named_key, printable, text_allowed, text_cursor_at,
 };
 use super::paint::blit;
 use super::placement::{onto_monitor, place, saved_scale, share_of, window_buttons};
@@ -74,8 +74,7 @@ fn cursor_follows_controls() {
     assert!(!text_cursor_at(&f, &fonts, 105, 45)); // combo's button
     assert!(!text_cursor_at(&f, &fonts, 20, 75)); // drop-down list
     assert!(!text_cursor_at(&f, &fonts, 300, 15)); // outside
-    assert!(at_path(&f, &vec![1]).is_some_and(has_caret));
-    assert!(at_path(&f, &vec![9]).is_none());
+    assert!(has_caret(&f.children[1]));
     // a dropped combo box list: the arrow over the edit beneath too
     let mut f = f;
     let ia = crate::interact::Interaction::default();

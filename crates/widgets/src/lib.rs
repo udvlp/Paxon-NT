@@ -33,5 +33,5 @@ pub mod window;
 pub use bitmap::{Bitmap, Rect};
 pub use color::Rgb;
 pub use font::{Face, Fonts, ScaledFonts};
-pub use form::Control;
+pub use form::{Control, ControlId};
 pub use scale::Scale;

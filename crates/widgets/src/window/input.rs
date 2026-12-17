@@ -6,7 +6,6 @@ use crate::edit::Areas;
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Key, Mods};
-use crate::interact::Path;
 use crate::widget::{Cursor, Kind};
 use winit::cursor::CursorIcon;
 use winit::event::KeyEvent;
@@ -94,11 +93,6 @@ pub(super) fn shortcut_char(event: &KeyEvent) -> Option<char> {
 pub(super) fn char_of(key: &WKey) -> Option<char> {
     let WKey::Character(s) = key else { return None };
     s.chars().next()?.to_lowercase().next()
-}
-
-/// The control at `path` (child indices from the form).
-pub(super) fn at_path<'a>(root: &'a Control, path: &Path) -> Option<&'a Control> {
-    path.iter().try_fold(root, |c, &i| c.children.get(i))
 }
 
 /// Combo boxes with an edit field; the others are lists.

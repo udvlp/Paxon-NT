@@ -17,7 +17,7 @@ use winit::window::WindowId;
 
 use super::forms::{Context, Forms};
 use super::host::Host;
-use super::input::{at_path, has_caret, mods_of, printable};
+use super::input::{has_caret, mods_of, printable};
 use super::{
     AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
     display_scale, run_on_demand,
@@ -321,11 +321,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 timed.push((id, events));
             }
             let blinking = f.focused
-                && s.interaction
-                    .focus
-                    .as_ref()
-                    .and_then(|p| at_path(&s.root, p))
-                    .is_some_and(has_caret);
+                && s.interaction.focus.and_then(|id| s.root.by_id(id)).is_some_and(has_caret);
             if blinking && now >= f.next_blink {
                 f.caret_visible = !f.caret_visible;
                 f.next_blink = now + CARET_BLINK;

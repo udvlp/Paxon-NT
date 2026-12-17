@@ -6,6 +6,8 @@ use crate::font::{Face, Fonts, ScaledFonts};
 use crate::images::Assets;
 use crate::theme::{self, Check, State};
 use crate::widget::{self, CheckState, Kind, LineShape};
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Align {
@@ -100,9 +102,24 @@ pub struct Ui {
     pub picture: Option<std::sync::Arc<crate::glyph::Glyph>>,
 }
 
+/// The identity of a control: it stays with the control while the tree around it changes
+/// (controls added, removed or moved before it). Every control the program makes gets a new
+/// one; a clone keeps it (a copy of a tree is the same controls).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ControlId(NonZeroU32);
+
+impl ControlId {
+    fn next() -> ControlId {
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        ControlId(NonZeroU32::new(n).expect("fewer than 2^32 controls"))
+    }
+}
+
 /// A control of a form.
 #[derive(Debug, Clone)]
 pub struct Control {
+    id: ControlId,
     pub name: String,
     /// What it is, with its properties and state.
     pub kind: Kind,
@@ -163,6 +180,7 @@ impl Control {
             _ => Align::None,
         };
         Control {
+            id: ControlId::next(),
             name: name.to_string(),
             kind,
             rect,
@@ -205,6 +223,25 @@ impl Control {
         let mut c = self.new_child(name, kind, rect);
         f(&mut c);
         self.children.push(c);
+    }
+
+    pub fn id(&self) -> ControlId {
+        self.id
+    }
+
+    /// The control `id` in this tree.
+    pub fn by_id(&self, id: ControlId) -> Option<&Control> {
+        if self.id == id {
+            return Some(self);
+        }
+        self.children.iter().find_map(|c| c.by_id(id))
+    }
+
+    pub fn by_id_mut(&mut self, id: ControlId) -> Option<&mut Control> {
+        if self.id == id {
+            return Some(self);
+        }
+        self.children.iter_mut().find_map(|c| c.by_id_mut(id))
     }
 
     pub fn find(&self, name: &str) -> Option<&Control> {

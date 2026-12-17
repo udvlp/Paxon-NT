@@ -4,7 +4,7 @@
 
 use crate::bitmap::Rect;
 use crate::font::Fonts;
-use crate::form::Control;
+use crate::form::{Control, ControlId};
 use crate::input::Event;
 use crate::theme;
 use crate::widget::{CheckState, DialogResult, Kind};
@@ -117,6 +117,30 @@ pub(super) fn node<'a>(root: &'a Control, path: &[usize]) -> Option<&'a Control>
 
 pub(super) fn node_mut<'a>(root: &'a mut Control, path: &[usize]) -> Option<&'a mut Control> {
     path.iter().try_fold(root, |c, &i| c.children.get_mut(i))
+}
+
+/// The path of the control `id`, if it is in the tree.
+pub(super) fn path_of(root: &Control, id: Option<ControlId>) -> Option<Path> {
+    fn walk(c: &Control, id: ControlId, path: &mut Path) -> bool {
+        if c.id() == id {
+            return true;
+        }
+        for (i, ch) in c.children.iter().enumerate() {
+            path.push(i);
+            if walk(ch, id, path) {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+    let mut path = Vec::new();
+    walk(root, id?, &mut path).then_some(path)
+}
+
+/// The identity of the control at `path`.
+pub(super) fn id_at(root: &Control, path: &[usize]) -> Option<ControlId> {
+    node(root, path).map(Control::id)
 }
 
 /// The path of the control `name` (case-insensitive).
