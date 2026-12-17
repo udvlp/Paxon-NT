@@ -11,16 +11,13 @@ use paxcore::{
     ChannelInfo, Command, ConnStatus, CoreHandle, DeviceStatus, LinkStatus, PortInfo, RadioPort,
 };
 use paxon::ext;
-use paxon::settings_form::{Loader, SettingsDialog};
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::{self, DialogResult};
 use widgets::window::{AppEvent, Context, Flow};
 
 use crate::Forms;
-use paxon::forms::devices::id as dev;
 use paxon::forms::main::id as main_win;
-use paxon::forms::settings::id as settings;
 
 use main_action::MainAction;
 use main_window::focused_console;
@@ -122,8 +119,6 @@ pub struct App {
     inputs_written: Vec<Option<(String, Vec<widgets::Rgb>)>>,
     /// When a buffer file could not be made last (textbuffers).
     buffer_failed: Option<std::time::Instant>,
-    /// The settings dialog while it is open.
-    settings_dialog: Option<SettingsDialog>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
     popup_console: Option<String>,
     /// A bar between the panels of the main window held with the mouse.
@@ -201,33 +196,7 @@ impl App {
                 if self.dialog_closed(forms, cx, closed, result, &mut root) {
                     return Flow::Continue;
                 }
-                if self.ui_closed(forms, cx, closed, result, &root) {
-                    return Flow::Continue;
-                }
-                // OK: the pages applied; closed otherwise, the changes are dropped
-                if root.name == settings::FORM
-                    && let Some(mut d) = self.settings_dialog.take()
-                    && result == DialogResult::Ok
-                {
-                    let old = self.config.clone();
-                    let ops = d.apply(&mut root, &mut self.config);
-                    self.devices_applied(&d, ops);
-                    self.settings_changed(cx);
-                    self.display_changed(cx, &old);
-                }
-                // a dialog opened from the settings (a device's and the others)
-                // (the dialog stays where it is: an error in it must not lose it, PX-7)
-                if let Some(d) = self.settings_dialog.as_mut()
-                    && d.owns_modal(&root.name)
-                    && cx.root().name == settings::FORM
-                {
-                    let fonts = cx.fonts();
-                    let load = |unit: &str| forms.load(unit, fonts).ok();
-                    let loader = Loader { fonts, load: &load };
-                    let reply = d.modal_closed(cx.root(), &root, result, &loader);
-                    self.config.display.custom_colors = d.custom_colors.clone();
-                    self.settings_reply(cx, reply);
-                }
+                self.ui_closed(forms, cx, closed, result, &root);
                 Flow::Continue
             }
             AppEvent::KeyDown(key, mods) => self.key(forms, cx, &form, key, mods),
@@ -292,31 +261,11 @@ impl App {
                 self.open_command(forms, cx);
                 Flow::UsedUp
             }
-            // the device list: Ctrl+Up/Down move the device
-            (settings::FORM, Key::Up | Key::Down)
-                if mods.ctrl
-                    && !mods.alt
-                    && !mods.shift
-                    && cx.focused().as_deref() == Some(paxon::device_page::LIST) =>
-            {
-                let button = if key == Key::Up { dev::UP } else { dev::DOWN };
-                self.control(forms, cx, form, Event::Click(button.into()));
-                Flow::UsedUp
-            }
             _ => Flow::Continue,
         }
     }
 
     fn control(&mut self, forms: &Forms, cx: &mut Context, form: &str, event: Event) -> Flow {
-        // the dialogs the settings opened
-        if let Some(d) = self.settings_dialog.as_mut()
-            && d.owns_modal(form)
-        {
-            return match d.modal_event(cx.root(), &event) {
-                Some(r) => Flow::Close(r),
-                None => Flow::Continue,
-            };
-        }
         if let Some(flow) = self.dialog_control(forms, cx, &event) {
             return flow;
         }
@@ -342,16 +291,6 @@ impl App {
                 }
                 Flow::Continue
             }
-            Event::DoubleClick(name) if form == settings::FORM => {
-                if let Some(d) = self.settings_dialog.as_mut() {
-                    let fonts = cx.fonts();
-                    let load = |unit: &str| forms.load(unit, fonts).ok();
-                    let loader = Loader { fonts, load: &load };
-                    let reply = d.double_click(cx.root(), &name, &loader);
-                    self.settings_reply(cx, reply);
-                }
-                Flow::Continue
-            }
             Event::SendText(name, text) if form == main_win::FORM => {
                 if let Some(no) =
                     name.strip_prefix(main_win::INPUT_LINE_PREFIX).and_then(|n| n.parse().ok())
@@ -366,12 +305,6 @@ impl App {
             }
             Event::ContextPopup(name) if form == main_win::FORM => {
                 self.context_popup(cx, &name);
-                Flow::Continue
-            }
-            Event::Change(name) if form == settings::FORM => {
-                if let Some(d) = self.settings_dialog.as_mut() {
-                    d.change(cx.root(), &name);
-                }
                 Flow::Continue
             }
             Event::Click(name) => {
@@ -407,30 +340,6 @@ impl App {
                         None => {}
                     }
                     return Flow::Continue;
-                }
-                // the buttons of the dialogs
-                match (form, name.as_str()) {
-                    (settings::FORM, settings::OK) => {
-                        if !self.ask_rows(forms, cx, true) {
-                            return Flow::Close(DialogResult::Ok);
-                        }
-                    }
-                    (settings::FORM, settings::CANCEL) => return Flow::Close(DialogResult::Cancel),
-                    (settings::FORM, settings::APPLY) => {
-                        if !self.ask_rows(forms, cx, false) {
-                            self.settings_apply(cx);
-                        }
-                    }
-                    (settings::FORM, _) => {
-                        if let Some(d) = self.settings_dialog.as_mut() {
-                            let fonts = cx.fonts();
-                            let load = |unit: &str| forms.load(unit, fonts).ok();
-                            let loader = Loader { fonts, load: &load };
-                            let reply = d.click(cx.root(), &name, &loader);
-                            self.settings_reply(cx, reply);
-                        }
-                    }
-                    _ => {}
                 }
                 Flow::Continue
             }
@@ -504,22 +413,6 @@ fn action_item(root: &widgets::Control, action: &str) -> widget::MenuItem {
         shortcut: a.and_then(|a| a.shortcut),
         ..widget::MenuItem::default()
     }
-}
-
-/// Runs `f` with `part`, a piece of the program's state taken out of `app` so that `f` can
-/// have both, and gives the piece back to `put` whatever happens: also when `f` panics. The
-/// panic guard of the event loop (`crash::guard`) lets the program go on after an error; a
-/// dialog whose state was lost on the way would stay open without anything behind it (PX-7).
-fn with_taken<T, R>(
-    app: &mut App,
-    mut part: T,
-    put: impl FnOnce(&mut App, T),
-    f: impl FnOnce(&mut App, &mut T) -> R,
-) -> R {
-    use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-    let result = catch_unwind(AssertUnwindSafe(|| f(app, &mut part)));
-    put(app, part);
-    result.unwrap_or_else(|panic| resume_unwind(panic))
 }
 
 #[cfg(test)]

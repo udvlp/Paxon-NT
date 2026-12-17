@@ -2742,32 +2742,38 @@ fn console_text_hint_uses_the_database_of_its_program() {
     drop(first);
 }
 
-/// A part of the program taken out for a call is back in its place after the call, also when
-/// the call panics (the event loop catches the panic and the program goes on, PX-7).
+/// A dialog taken out of the register for a call is back in its place after the call, also
+/// when the call panics (the event loop catches the panic and the program goes on, PX-7).
 #[test]
-fn a_part_taken_out_comes_back_after_a_panic() {
+fn a_dialog_taken_out_comes_back_after_a_panic() {
+    struct Probe(String);
+    impl super::dialogs::Dialog for Probe {}
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
+    let f = r.forms.load(paxon::forms::info::id::FORM, &fonts).unwrap();
+    let id = r.h.open(f);
+    r.app.dialogs.add(id, Probe("a".into()));
     let app = &mut r.app;
-    app.popup_console = None;
-    let put = |app: &mut App, name: String| app.popup_console = Some(name);
-    // the result of the call, the part as the call left it
-    let n = super::with_taken(app, "a".to_string(), put, |app, part| {
-        assert_eq!(app.popup_console, None);
-        part.push('b');
+    // the result of the call, the dialog as the call left it
+    let n = app.with_dialog_of::<Probe, _>(|app, d| {
+        assert!(app.dialogs.find_mut::<Probe>().is_none());
+        d.0.push('b');
         7
     });
-    assert_eq!((n, app.popup_console.as_deref()), (7, Some("ab")));
-    // a panic goes on to the caller, with the part in place
-    app.popup_console = None;
+    assert_eq!(n, Some(7));
+    assert_eq!(
+        app.dialogs.find_mut::<Probe>().map(|(f, d)| (f, d.0.clone())),
+        Some((id, "ab".into()))
+    );
+    // a panic goes on to the caller, with the dialog in place
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        super::with_taken(app, "c".to_string(), put, |_, part| {
-            part.push('d');
+        app.with_dialog_at::<Probe, ()>(id, |_, d| {
+            d.0.push('c');
             std::panic::resume_unwind(Box::new("stop"));
         })
     }));
     assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"stop"));
-    assert_eq!(app.popup_console.as_deref(), Some("cd"));
+    assert_eq!(app.dialogs.find_mut::<Probe>().map(|(_, d)| d.0.clone()), Some("abc".into()));
 }
 
 /// Edit › Find: the matches in the active channel's console get a background, Find next

@@ -8,28 +8,181 @@ use config::Config;
 use paxcore::{ChannelInfo, Command};
 use paxon::device_page::{DeviceContext, DeviceOp, PortView};
 use paxon::ext;
-use paxon::settings_form::{self, Reply, SettingsDialog};
+use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
 use paxon::setup;
+use widgets::input::{Event, Key, Mods};
 use widgets::widget::{DialogResult, Kind};
-use widgets::window::Context;
+use widgets::window::{Context, Flow};
 use widgets::{Control, Fonts};
 
 use crate::Forms;
+use paxon::forms::devices::id as devices;
 use paxon::forms::main::id as main_win;
 use paxon::forms::settings::id as settings;
 use paxon::forms::sounds::id as sounds;
 
+use super::dialogs::Dialog;
 use super::main_window::{
     add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
 };
 use super::start::start_device;
 use super::{App, MONITOR_VIEW, actions, console_name, input_name, ui};
 
+/// The settings dialog while it is open.
+pub(super) struct SettingsWindow {
+    pub(super) d: SettingsDialog,
+}
+
+/// A dialog the settings opened (a device's, a callsign's, a colour's ...); the settings
+/// dialog's state handles it.
+struct SettingsChild;
+
+impl Dialog for SettingsWindow {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let d = &mut self.d;
+        let fonts = cx.fonts();
+        let load = |unit: &str| forms.load(unit, fonts).ok();
+        let loader = Loader { fonts, load: &load };
+        match event {
+            // the link to the station database on the texts, remote and sounds pages
+            Event::Click(n) if settings_form::DATABASE_LINKS.contains(&n.as_str()) => {
+                app.open_stations(forms, cx);
+            }
+            // a page shown for the first time: its first control gets the focus
+            Event::Change(n) if n == settings::PAGES => {
+                if let Some(name) = d.page_change(cx.root()) {
+                    let id = cx.form();
+                    cx.set_focus(id, &name);
+                }
+            }
+            Event::DoubleClick(name) => {
+                let reply = d.double_click(cx.root(), name, &loader);
+                app.settings_reply(cx, Some(d), reply);
+            }
+            Event::Change(name) => {
+                d.change(cx.root(), name);
+            }
+            Event::Click(name) => match name.as_str() {
+                settings::OK => {
+                    if !app.ask_rows(forms, cx, d, true) {
+                        return Flow::Close(DialogResult::Ok);
+                    }
+                }
+                settings::CANCEL => return Flow::Close(DialogResult::Cancel),
+                settings::APPLY => {
+                    if !app.ask_rows(forms, cx, d, false) {
+                        app.settings_apply(cx, d);
+                    }
+                }
+                n => {
+                    // the buttons of the device page leave the focus on the device list (also
+                    // once the dialog they open has closed)
+                    if matches!(
+                        n,
+                        devices::ADD
+                            | devices::REMOVE
+                            | devices::PROPERTIES
+                            | devices::UP
+                            | devices::DOWN
+                    ) {
+                        let id = cx.form();
+                        cx.set_focus(id, paxon::device_page::LIST);
+                    }
+                    let reply = d.click(cx.root(), n, &loader);
+                    app.settings_reply(cx, Some(d), reply);
+                }
+            },
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    /// The device list: Ctrl+Up/Down move the device.
+    fn key(
+        &mut self,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        key: Key,
+        mods: Mods,
+    ) -> Option<Flow> {
+        if !(matches!(key, Key::Up | Key::Down)
+            && mods.ctrl
+            && !mods.alt
+            && !mods.shift
+            && cx.focused().as_deref() == Some(paxon::device_page::LIST))
+        {
+            return None;
+        }
+        let button = if key == Key::Up { devices::UP } else { devices::DOWN };
+        self.event(app, forms, cx, &Event::Click(button.into()));
+        Some(Flow::UsedUp)
+    }
+
+    /// OK: the pages applied; closed otherwise, the changes are dropped.
+    fn closed(
+        mut self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        if result != DialogResult::Ok {
+            return;
+        }
+        let old = app.config.clone();
+        let ops = self.d.apply(root, &mut app.config);
+        app.devices_applied(&self.d, ops);
+        app.settings_changed(cx);
+        app.display_changed(cx, &old);
+    }
+}
+
+impl Dialog for SettingsChild {
+    fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        let result = app.with_dialog_of::<SettingsWindow, _>(|_, s| {
+            if s.d.owns_modal(&cx.root().name) { s.d.modal_event(cx.root(), event) } else { None }
+        });
+        match result.flatten() {
+            Some(r) => Flow::Close(r),
+            None => Flow::Continue,
+        }
+    }
+
+    /// The settings dialog goes on (the dialog stays where it is: an error in it must not lose
+    /// it, PX-7).
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        root: &mut Control,
+    ) {
+        if cx.root().name != settings::FORM {
+            return;
+        }
+        let id = cx.form();
+        app.with_dialog_at::<SettingsWindow, _>(id, |app, s| {
+            if !s.d.owns_modal(&root.name) {
+                return;
+            }
+            let fonts = cx.fonts();
+            let load = |unit: &str| forms.load(unit, fonts).ok();
+            let loader = Loader { fonts, load: &load };
+            let reply = s.d.modal_closed(cx.root(), root, result, &loader);
+            app.config.display.custom_colors = s.d.custom_colors.clone();
+            app.settings_reply(cx, Some(&mut s.d), reply);
+        });
+    }
+}
+
 impl App {
     /// The dialog with the settings, the texts form on its page.
     pub(super) fn open_settings(&mut self, forms: &Forms, cx: &mut Context) {
         // open already: it comes to the front
-        if let Some(id) = cx.find(settings::FORM) {
+        if let Some((id, _)) = self.dialogs.find_mut::<SettingsWindow>() {
             cx.bring_to_front(id);
             return;
         }
@@ -38,8 +191,7 @@ impl App {
         else {
             return;
         };
-        self.settings_dialog = Some(d);
-        cx.show(dialog);
+        self.dialogs.show(cx, dialog, SettingsWindow { d });
     }
 
     /// The running devices as the device page shows them.
@@ -65,12 +217,15 @@ impl App {
         }
     }
 
-    /// What a dialog of the settings asked for.
-    pub(super) fn settings_reply(&mut self, cx: &mut Context, reply: Reply) {
+    /// What a dialog of the settings (`d`, the settings dialog's state) asked for.
+    pub(super) fn settings_reply(
+        &mut self,
+        cx: &mut Context,
+        d: Option<&mut SettingsDialog>,
+        reply: Reply,
+    ) {
         match reply {
-            Reply::Show(dialog) => {
-                cx.show_modal(dialog);
-            }
+            Reply::Show(dialog) => drop(self.dialogs.show_modal(cx, dialog, SettingsChild)),
             Reply::PlayWav(file) => {
                 // a bare name is one of the default sounds
                 let path = PathBuf::from(&file);
@@ -97,14 +252,14 @@ impl App {
             }
             Reply::LoadScheme => {
                 if let Some(scheme) = self.pick_scheme_to_load()
-                    && let Some(d) = self.settings_dialog.as_mut()
+                    && let Some(d) = d
                 {
                     d.scheme_loaded(cx.root(), &scheme);
                 }
             }
             Reply::SaveScheme => {
                 if let Some(path) = self.pick_scheme_to_save()
-                    && let Some(d) = self.settings_dialog.as_mut()
+                    && let Some(d) = d
                 {
                     let sounds = d.scheme_sounds(cx.root());
                     self.write_scheme(&path, &sounds);
@@ -252,30 +407,19 @@ impl App {
         self.focus_input(cx, false);
     }
 
-    /// Apply of the settings dialog (the event's form).
-    pub(super) fn settings_apply(&mut self, cx: &mut Context) {
-        if let Some(d) = self.settings_dialog.take() {
-            let old = self.config.clone();
-            super::with_taken(
-                self,
-                d,
-                |app, d| app.settings_dialog = Some(d),
-                |app, d| {
-                    let ops = d.apply(cx.root(), &mut app.config);
-                    app.devices_applied(d, ops);
-                },
-            );
-            self.settings_changed(cx);
-            self.display_changed(cx, &old);
-        }
+    /// Apply of the settings dialog (the event's form, `d` its state).
+    pub(super) fn settings_apply(&mut self, cx: &mut Context, d: &mut SettingsDialog) {
+        let old = self.config.clone();
+        let ops = d.apply(cx.root(), &mut self.config);
+        self.devices_applied(d, ops);
+        self.settings_changed(cx);
+        self.display_changed(cx, &old);
     }
 
     /// Other console rows clear the consoles, asked first; OK (`ok`) or Apply goes on after the
     /// answer. False: nothing to ask.
-    pub(super) fn ask_rows(&mut self, forms: &Forms, cx: &mut Context, ok: bool) -> bool {
-        let changed =
-            self.settings_dialog.as_ref().and_then(|d| d.rows_changed(cx.root(), &self.config));
-        if changed.is_none() {
+    fn ask_rows(&mut self, forms: &Forms, cx: &mut Context, d: &SettingsDialog, ok: bool) -> bool {
+        if d.rows_changed(cx.root(), &self.config).is_none() {
             return false;
         }
         let text = i18n::general::ROWS_CHANGED.text();
@@ -290,15 +434,17 @@ impl App {
         if cx.root().name != settings::FORM {
             return;
         }
-        if !yes && let Some(d) = self.settings_dialog.as_ref() {
-            d.keep_rows(cx.root(), &self.config);
-        }
-        if ok {
-            let id = cx.form();
-            cx.close(id, DialogResult::Ok);
-        } else {
-            self.settings_apply(cx);
-        }
+        let id = cx.form();
+        self.with_dialog_at::<SettingsWindow, _>(id, |app, s| {
+            if !yes {
+                s.d.keep_rows(cx.root(), &app.config);
+            }
+            if ok {
+                cx.close(id, DialogResult::Ok);
+            } else {
+                app.settings_apply(cx, &mut s.d);
+            }
+        });
     }
 
     /// What the settings change at once, without a restart: light or dark (every window), the

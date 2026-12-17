@@ -131,7 +131,7 @@ impl Dialog for StationsDialog {
                 sounds::WAVE_PLAY => {
                     let t = ui::text(cx.root(), sounds::WAVE_FILE);
                     if !t.is_empty() {
-                        app.settings_reply(cx, Reply::PlayWav(t));
+                        app.settings_reply(cx, None, Reply::PlayWav(t));
                     }
                 }
                 sounds::WAVE_BROWSE => {

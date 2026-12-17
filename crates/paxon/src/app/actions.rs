@@ -21,11 +21,9 @@ use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
-use paxon::forms::devices::id as devices;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
 use paxon::forms::send_file::id as send;
-use paxon::forms::settings::id as settings;
 
 /// What the actions keep per channel.
 #[derive(Default)]
@@ -1117,38 +1115,6 @@ impl App {
     ) -> Option<Flow> {
         match (form, event) {
             (paxon::forms::find::id::FORM, _) => Some(self.find_event(forms, cx, event)),
-            // the link to the station database on the texts, remote and sounds pages
-            (settings::FORM, Event::Click(n))
-                if paxon::settings_form::DATABASE_LINKS.contains(&n.as_str()) =>
-            {
-                self.open_stations(forms, cx);
-                Some(Flow::Continue)
-            }
-            // a page shown for the first time: its first control gets the focus
-            (settings::FORM, Event::Change(n)) if n == settings::PAGES => {
-                let first = self.settings_dialog.as_mut().and_then(|d| d.page_change(cx.root()));
-                if let Some(name) = first {
-                    let id = cx.form();
-                    cx.set_focus(id, &name);
-                }
-                Some(Flow::Continue)
-            }
-            // the buttons of the device page leave the focus on the device list (also once
-            // the dialog they open has closed); the click itself is the settings dialog's
-            (settings::FORM, Event::Click(n))
-                if matches!(
-                    n.as_str(),
-                    devices::ADD
-                        | devices::REMOVE
-                        | devices::PROPERTIES
-                        | devices::UP
-                        | devices::DOWN
-                ) =>
-            {
-                let id = cx.form();
-                cx.set_focus(id, paxon::device_page::LIST);
-                None
-            }
             _ => None,
         }
     }

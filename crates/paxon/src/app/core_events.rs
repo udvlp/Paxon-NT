@@ -8,7 +8,6 @@ use widgets::widget::DialogResult;
 use widgets::window::Context;
 
 use paxon::forms::main::id as main_win;
-use paxon::forms::settings::id as settings;
 
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
@@ -114,11 +113,11 @@ impl App {
                     self.ports.insert(port, PortState { status, text, info: info.or(old) });
                     // the device page shows the new state
                     let view = self.port_view(port);
-                    if let Some(d) = self.settings_dialog.as_mut()
-                        && let Some(id) = cx.find(settings::FORM)
+                    if let Some((id, s)) =
+                        self.dialogs.find_mut::<super::settings_dlg::SettingsWindow>()
                         && let Some(root) = cx.get(id)
                     {
-                        d.port_status(root, port, view);
+                        s.d.port_status(root, port, view);
                     }
                 }
                 CoreEvent::ConnectResult { channel, result } => {
