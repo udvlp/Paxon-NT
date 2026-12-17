@@ -41,7 +41,7 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings};
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
-use crate::connection::{Connection, Ctx, DiscLevel};
+use crate::connection::{Connection, Ctx};
 use crate::ext::Extensions;
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
@@ -381,7 +381,7 @@ impl Core {
             }
         }
         for c in &self.conns {
-            if c.disc_level == DiscLevel::End {
+            if c.disc.ending() {
                 d = d.min(DISC_CHECK);
             }
             for t in [c.wake, c.watcher_wake].into_iter().flatten() {

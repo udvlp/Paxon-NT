@@ -17,7 +17,7 @@ use crate::ext::{
     ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
     Protocol, ProtocolIo, RemoteCommands,
 };
-use crate::link::LinkRef;
+use crate::link::{DiscLevel, LinkRef};
 use crate::text;
 
 mod standard;
@@ -37,27 +37,19 @@ fn timestamp_suffix(now: jiff::civil::DateTime) -> String {
 
 /// How often a busy line watcher is asked whether its work is done.
 const WATCHER_POLL: std::time::Duration = std::time::Duration::from_millis(100);
-/// Disconnect levels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum DiscLevel {
-    #[default]
-    None,
-    /// Disconnect when everything has been sent.
-    End,
-    Ended,
-    /// Disconnect at once.
-    Cancel,
-    Canceled,
-    /// Without waiting for the other station.
-    Kill,
-    Killed,
+/// How far the disconnect of a connection has gone: the level asked for (none: not asked)
+/// and whether the link has been told. `End` is told once everything has been sent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Disc {
+    pub level: Option<DiscLevel>,
+    pub sent: bool,
 }
 
-/// What the core does with the link after a disconnect request.
-pub(crate) enum DiscAction {
-    Nothing,
-    Now,
-    Kill,
+impl Disc {
+    /// Asked to end after the data, not yet told to the link.
+    pub fn ending(&self) -> bool {
+        self.level == Some(DiscLevel::End) && !self.sent
+    }
 }
 
 /// Splits a path: upper case, "VIA" and "V" dropped; the call and the digipeaters.
@@ -133,7 +125,7 @@ pub(crate) struct Connection {
     pub status: ConnStatus,
     pub station_type: StationType,
     last_station_type: StationType,
-    pub disc_level: DiscLevel,
+    pub disc: Disc,
     pub local_echo: bool,
     /// The character set chosen in the menu (Auto: as the other station writes, [`Self::utf8`]).
     pub charset: crate::api::Charset,
@@ -208,7 +200,7 @@ impl Connection {
             status: ConnStatus::Connecting,
             station_type: StationType::Unknown,
             last_station_type: StationType::Unknown,
-            disc_level: DiscLevel::None,
+            disc: Disc::default(),
             local_echo: true,
             charset: crate::api::Charset::Latin1,
             pactor: false,
@@ -415,29 +407,25 @@ impl Connection {
         }
     }
 
-    /// Disconnect: the next level.
-    pub fn disconnect_step(&mut self) -> DiscAction {
-        self.disc_level = match self.disc_level {
-            DiscLevel::None => DiscLevel::End,
-            DiscLevel::End | DiscLevel::Ended => DiscLevel::Cancel,
-            DiscLevel::Cancel | DiscLevel::Canceled => DiscLevel::Kill,
-            l => l,
+    /// Disconnect: the next level; the level to tell the link now, if any (`End` waits until
+    /// everything has been sent).
+    pub fn disconnect_step(&mut self) -> Option<DiscLevel> {
+        let next = match self.disc.level {
+            None => DiscLevel::End,
+            Some(DiscLevel::End) => DiscLevel::Cancel,
+            Some(DiscLevel::Cancel | DiscLevel::Kill) => DiscLevel::Kill,
         };
-        match self.disc_level {
-            DiscLevel::Cancel => DiscAction::Now,
-            DiscLevel::Kill => DiscAction::Kill,
-            _ => DiscAction::Nothing,
+        if self.disc.level != Some(next) {
+            self.disc = Disc { level: Some(next), sent: false };
         }
+        (next != DiscLevel::End && !self.disc.sent).then_some(next)
     }
 
     /// The disconnect request has gone to the link.
     pub fn disc_level_done(&mut self, out: &mut Out) {
-        self.disc_level = match self.disc_level {
-            DiscLevel::End => DiscLevel::Ended,
-            DiscLevel::Cancel => DiscLevel::Canceled,
-            DiscLevel::Kill => DiscLevel::Killed,
-            l => l,
-        };
+        if self.disc.level.is_some() {
+            self.disc.sent = true;
+        }
         self.set_status(ConnStatus::Disconnecting, out);
     }
 
@@ -591,8 +579,8 @@ impl Connection {
                     cx.out.event(Event::CanCancel { channel: self.channel, can: c })
                 }
                 IoAction::Disconnect => {
-                    if self.disc_level == DiscLevel::None {
-                        self.disc_level = DiscLevel::End;
+                    if self.disc.level.is_none() {
+                        self.disc = Disc { level: Some(DiscLevel::End), sent: false };
                     }
                 }
                 // into the send queue; it starts once the text is handled (e_sendfile)

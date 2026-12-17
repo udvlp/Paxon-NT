@@ -11,8 +11,7 @@ use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
 use crate::api::{
     ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
 };
-use crate::connection::DiscLevel;
-use crate::link::{self, DeviceLayer, DiscLevel as LinkDisc, FrameLayer};
+use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
 /// Rounds of a port in one go at most, while layer 2 has more to do.
@@ -397,8 +396,8 @@ impl Core {
                 self.apply_link_state(ci, st);
             }
             // first disconnect level: when everything has gone
-            if self.conns[ci].disc_level == DiscLevel::End && self.conns[ci].idle() {
-                self.ports[i].layer().disconnect(link, LinkDisc::End);
+            if self.conns[ci].disc.ending() && self.conns[ci].idle() {
+                self.ports[i].layer().disconnect(link, DiscLevel::End);
                 self.with_conn(ci, |c, cx| c.disc_level_done(&mut cx.out));
             }
             ci += 1;

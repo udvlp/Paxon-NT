@@ -70,16 +70,8 @@ pub(crate) enum Refusal {
     NoChannel,
 }
 
-/// How a link is ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DiscLevel {
-    /// After the data sent so far.
-    End,
-    /// At once.
-    Cancel,
-    /// Forgotten at once, without waiting for the other station.
-    Kill,
-}
+/// How a link is ended (the devices' levels, for frame ports too).
+pub(crate) use devices::link::DiscLevel;
 
 /// The state of a link for the status bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

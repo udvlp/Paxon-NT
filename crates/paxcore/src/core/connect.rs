@@ -8,7 +8,7 @@ use crate::api::{
     MIN_CHANNELS, OutputKind,
 };
 use crate::channel::{Channel, Out};
-use crate::connection::{Connection, DiscAction, split_path};
+use crate::connection::{Connection, split_path};
 use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitored, Refusal};
 use crate::monitor as mon;
 use crate::text;
@@ -219,16 +219,11 @@ impl Core {
                 return;
             }
         };
-        let action = self.conns[ci].disconnect_step();
-        let level = match action {
-            DiscAction::Nothing => return,
-            DiscAction::Now => {
-                // the disconnect sound also on the second level, not on the kill
-                self.events.push(Event::DisconnectAgain { channel });
-                DiscLevel::Cancel
-            }
-            DiscAction::Kill => DiscLevel::Kill,
-        };
+        let Some(level) = self.conns[ci].disconnect_step() else { return };
+        // the disconnect sound also on the second level, not on the kill
+        if level == DiscLevel::Cancel {
+            self.events.push(Event::DisconnectAgain { channel });
+        }
         let reported = self.ports[pi].layer().disconnect(link, level);
         self.with_conn(ci, |c, cx| c.disc_level_done(&mut cx.out));
         if !reported {

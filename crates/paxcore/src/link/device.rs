@@ -158,10 +158,7 @@ impl DeviceLayer {
                 let Some(k) = wanted else {
                     // given up meanwhile: a link set up late is ended again
                     if let Ok((handle, _)) = result {
-                        self.command(LinkCommand::Disconnect {
-                            handle,
-                            level: hm::DiscLevel::Cancel,
-                        });
+                        self.command(LinkCommand::Disconnect { handle, level: DiscLevel::Cancel });
                     }
                     return;
                 };
@@ -295,15 +292,10 @@ impl LinkLayer for DeviceLayer {
     }
 
     fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool {
-        let level = match level {
-            DiscLevel::End => hm::DiscLevel::End,
-            DiscLevel::Cancel => hm::DiscLevel::Cancel,
-            DiscLevel::Kill => hm::DiscLevel::Kill,
-        };
         let sent = handle(link)
             .is_some_and(|handle| self.command(LinkCommand::Disconnect { handle, level }));
         // killed: the connection ends at once, whatever the device reports later
-        level != hm::DiscLevel::Kill && sent
+        level != DiscLevel::Kill && sent
     }
 
     fn send_ui(&mut self, radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]) {
