@@ -3,30 +3,24 @@
 //! A device runs in threads of its own and reports through a channel of `DeviceMessage`s. The
 //! adapter starts it in `Port::open`, waits a short time for it to open (so that a port that
 //! cannot be opened shows its error at once) and then hands what the device reports to the
-//! core's `PortSink` from a forwarding thread.
+//! core's `PortSink`, in the device's own thread.
 
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::kernel::{KernelDevice, KernelParams};
-use devices::shutdown::{CloseLimits, Progress, join_bounded};
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{
-    Detail, Device, DeviceEvent, DeviceMessage, EventSink, FlexFault, FlexStart, KernelFault,
-    ResyncStep, StreamFault,
+    Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault, ResyncStep,
+    StreamFault,
 };
 use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
 /// How long `open` waits for the device to report that it is open. A device still starting
 /// after that (a name lookup, a 6PACK TNC that does not answer yet) goes on in the background.
 const OPEN_WAIT: Duration = Duration::from_secs(2);
-
-/// How long `close` waits for the forwarder after the device has been closed: it only has to
-/// hand on the last events.
-const FORWARDER_LIMITS: CloseLimits =
-    CloseLimits { idle: Duration::from_secs(1), total: Duration::from_secs(1) };
 
 /// What to open.
 #[derive(Clone, Debug)]
@@ -76,13 +70,20 @@ impl DeviceSpec {
 pub struct DevicePort {
     spec: DeviceSpec,
     device: Option<Box<dyn Device>>,
-    forwarder: Option<JoinHandle<()>>,
 }
 
 impl DevicePort {
     pub fn new(spec: DeviceSpec) -> DevicePort {
-        DevicePort { spec, device: None, forwarder: None }
+        DevicePort { spec, device: None }
     }
+}
+
+/// Where the events of a device go: to `open` while it waits for the device, then to the
+/// core; after `DeviceEvent::Closed` nowhere.
+enum Route {
+    Opening(mpsc::Sender<DeviceEvent>),
+    Core(PortSink),
+    Ended,
 }
 
 fn status_of(s: devices::DeviceStatus) -> DeviceStatus {
@@ -217,29 +218,32 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     }
 }
 
-fn spawn_forwarder(rx: Receiver<DeviceMessage>, sink: PortSink) -> JoinHandle<()> {
-    thread::Builder::new()
-        .name("port-forwarder".into())
-        .spawn(move || {
-            for m in rx {
-                if !forward(&sink, m.event) {
-                    break;
-                }
-            }
-        })
-        .expect("start the port forwarder")
-}
-
 impl Port for DevicePort {
     fn open(&mut self, sink: PortSink) -> Result<PortInfo, PortError> {
         self.close();
         let (tx, rx) = mpsc::channel();
-        let mut device = self.spec.start(EventSink::new(0, tx));
+        let route = Arc::new(Mutex::new(Route::Opening(tx)));
+        let to = route.clone();
+        let events = EventSink::from_fn(move |event| {
+            let mut route = to.lock().unwrap_or_else(PoisonError::into_inner);
+            match &*route {
+                Route::Opening(tx) => tx.send(event).is_ok(),
+                Route::Core(sink) => {
+                    let on = forward(sink, event);
+                    if !on {
+                        *route = Route::Ended;
+                    }
+                    on
+                }
+                Route::Ended => false,
+            }
+        });
+        let mut device = self.spec.start(events);
         let deadline = Instant::now() + OPEN_WAIT;
         loop {
             let wait = deadline.saturating_duration_since(Instant::now());
             match rx.recv_timeout(wait) {
-                Ok(m) => match m.event {
+                Ok(event) => match event {
                     DeviceEvent::Opened { .. } => break,
                     // not there yet (Direwolf not running, USB modem unplugged): the device
                     // keeps trying, the port is lost until it reports ready
@@ -278,7 +282,16 @@ impl Port for DevicePort {
                 }
             }
         }
-        self.forwarder = Some(spawn_forwarder(rx, sink));
+        // what came meanwhile first, then the device's threads hand their events to the core
+        // themselves (they wait for the lock meanwhile, so the order is kept)
+        {
+            let mut route = route.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut on = true;
+            for event in rx.try_iter() {
+                on = on && forward(&sink, event);
+            }
+            *route = if on { Route::Core(sink) } else { Route::Ended };
+        }
         self.device = Some(device);
         Ok(self.spec.info())
     }
@@ -314,14 +327,11 @@ impl Port for DevicePort {
     }
 
     fn close(&mut self) {
-        // the device thread sends Closed last, which ends the forwarder; a device thread left
-        // running (it did not end in time) leaves its forwarder running too, and the core
-        // ignores what they still report (the sink belongs to an old generation of the port)
+        // the device thread sends Closed last; a device thread left running (it did not end in
+        // time) may still report, and the core ignores it (the sink belongs to an old
+        // generation of the port)
         if let Some(mut d) = self.device.take() {
             d.close();
-        }
-        if let Some(f) = self.forwarder.take() {
-            join_bounded(f, &Progress::default(), FORWARDER_LIMITS);
         }
     }
 }

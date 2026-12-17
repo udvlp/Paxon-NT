@@ -32,6 +32,7 @@ mod status;
 pub mod tnc;
 pub mod trace;
 
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -79,21 +80,31 @@ pub struct DeviceMessage {
     pub event: DeviceEvent,
 }
 
-/// Where a device thread sends its events.
-#[derive(Debug, Clone)]
-pub struct EventSink {
-    device: u32,
-    tx: Sender<DeviceMessage>,
+/// Where a device thread sends its events: a function that takes each event in the thread
+/// that reports it and says whether anybody still listens.
+#[derive(Clone)]
+pub struct EventSink(Arc<dyn Fn(DeviceEvent) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for EventSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("EventSink")
+    }
 }
 
 impl EventSink {
+    /// The events as `DeviceMessage`s of `device` into a channel.
     pub fn new(device: u32, tx: Sender<DeviceMessage>) -> Self {
-        EventSink { device, tx }
+        EventSink::from_fn(move |event| tx.send(DeviceMessage { device, event }).is_ok())
+    }
+
+    /// The events to `f`; it returns false when nobody listens any more.
+    pub fn from_fn(f: impl Fn(DeviceEvent) -> bool + Send + Sync + 'static) -> Self {
+        EventSink(Arc::new(f))
     }
 
     /// Sends an event; false when nobody listens any more.
     pub fn send(&self, event: DeviceEvent) -> bool {
-        self.tx.send(DeviceMessage { device: self.device, event }).is_ok()
+        (self.0)(event)
     }
 
     pub fn status(&self, status: DeviceStatus, detail: Detail) -> bool {
