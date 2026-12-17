@@ -88,7 +88,7 @@ impl App {
 
     /// After the messages of the Wake: a question waiting, once no other message is open.
     pub(super) fn updates_ask(&mut self, forms: &Forms, cx: &mut Context) {
-        if !self.ui.pending.is_empty() || self.ui.updates.downloading.is_some() {
+        if self.questions_open() || self.ui.updates.downloading.is_some() {
             return;
         }
         if std::mem::take(&mut self.ui.updates.ask) {

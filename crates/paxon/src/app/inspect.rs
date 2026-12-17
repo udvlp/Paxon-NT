@@ -17,6 +17,7 @@ use widgets::window::{Context, Flow, FormId};
 use i18n::tr;
 
 use super::App;
+use super::dialogs::Dialog;
 use super::ui;
 use crate::Forms;
 use paxon::forms::find::id as find;
@@ -61,6 +62,43 @@ struct Sample {
     /// I frames sent again in this second.
     resent: f64,
     tries: f64,
+}
+
+/// The find dialog; what it searches is in `Find`, which outlives it.
+struct FindDialog;
+
+impl Dialog for FindDialog {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        app.find_event(forms, cx, event)
+    }
+
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        _: DialogResult,
+        _: &mut Control,
+    ) {
+        app.find_closed(cx);
+    }
+}
+
+/// The link inspector's window; its figures are in `Inspector`, which the core's answers
+/// reach.
+struct InspectorDialog;
+
+impl Dialog for InspectorDialog {
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        _: DialogResult,
+        root: &mut Control,
+    ) {
+        app.inspector_closed(cx, root);
+    }
 }
 
 /// How often the inspector asks for the figures.
@@ -127,7 +165,7 @@ impl App {
         ui::set_checked(&mut form, find::MATCH_CASE, f.search.match_case);
         ui::set_checked(&mut form, find::UP, f.up);
         ui::set_checked(&mut form, find::DOWN, !f.up);
-        let id = cx.show(form);
+        let id = self.dialogs.show(cx, form, FindDialog);
         self.ui.find.form = Some(id);
         self.find_highlight(cx);
     }
@@ -198,7 +236,7 @@ impl App {
     }
 
     /// Events of the find dialog.
-    pub(super) fn find_event(&mut self, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
+    fn find_event(&mut self, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         match event {
             Event::Change(n) if n == find::TEXT => {
                 self.ui.find.search.text = ui::text(cx.root(), find::TEXT);
@@ -218,15 +256,11 @@ impl App {
     }
 
     /// The find dialog has closed: the matches lose their background.
-    pub(super) fn find_closed(&mut self, cx: &mut Context, closed: FormId) -> bool {
-        if self.ui.find.form != Some(closed) {
-            return false;
-        }
+    fn find_closed(&mut self, cx: &mut Context) {
         self.ui.find.form = None;
         if let Some(root) = cx.find(main_win::FORM).and_then(|main| cx.get(main)) {
             self.clear_matches(root, None);
         }
-        true
     }
 
     /// The consoles of the main window `root` but `keep` lose the background of their matches
@@ -265,7 +299,7 @@ impl App {
         {
             win.placement = super::main_window::saved_placement(x, y, p.dpi);
         }
-        let id = cx.show(form);
+        let id = self.dialogs.show(cx, form, InspectorDialog);
         let stop = Arc::new(AtomicBool::new(false));
         let (wake, flag) = (self.wake.clone(), stop.clone());
         let _ = std::thread::Builder::new().name("link inspector".into()).spawn(move || {
@@ -402,15 +436,7 @@ impl App {
     }
 
     /// The link inspector has closed: its thread ends, its place is kept.
-    pub(super) fn inspector_closed(
-        &mut self,
-        cx: &mut Context,
-        closed: FormId,
-        root: &Control,
-    ) -> bool {
-        if self.ui.inspector.as_ref().is_none_or(|i| i.form != closed) {
-            return false;
-        }
+    fn inspector_closed(&mut self, cx: &mut Context, root: &Control) {
         if let Some(i) = self.ui.inspector.take() {
             i.stop.store(true, Ordering::Relaxed);
         }
@@ -424,7 +450,6 @@ impl App {
         if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
             ui::set_action_checked(m, main_win::LINK_INSPECTOR, false);
         }
-        true
     }
 }
 

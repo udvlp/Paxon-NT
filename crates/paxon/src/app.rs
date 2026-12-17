@@ -193,10 +193,7 @@ impl App {
                 Flow::Continue
             }
             AppEvent::Closed { form: closed, result, mut root } => {
-                if self.dialog_closed(forms, cx, closed, result, &mut root) {
-                    return Flow::Continue;
-                }
-                self.ui_closed(forms, cx, closed, result, &root);
+                self.dialog_closed(forms, cx, closed, result, &mut root);
                 Flow::Continue
             }
             AppEvent::KeyDown(key, mods) => self.key(forms, cx, &form, key, mods),

@@ -3,7 +3,7 @@
 //! language, help; the progress of a transfer in the status bar; the keys of a channel (text
 //! blocks, scrolling, Ctrl+H).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -17,13 +17,13 @@ use widgets::window::{Context, Flow, FormId};
 
 use i18n::tr;
 
+use super::dialogs::Dialog;
 use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
 use paxon::forms::main::id as main_win;
 use paxon::forms::overwrite_append::id as overwrite;
-use paxon::forms::send_file::id as send;
 
 /// What the actions keep per channel.
 #[derive(Default)]
@@ -75,10 +75,25 @@ pub(super) enum Pending {
     UpdateInstall(update::Download),
 }
 
+/// A message box or dialog opened by an action, with what its answer is for.
+struct Question(Pending);
+
+impl Dialog for Question {
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        result: DialogResult,
+        _: &mut Control,
+    ) {
+        app.answered(forms, cx, self.0, result);
+    }
+}
+
 pub(super) struct Ui {
     pub(super) host: Box<dyn Host>,
     pub(super) channels: Vec<ChannelUi>,
-    pub(super) pending: BTreeMap<FormId, Pending>,
     /// The device status window while it is open.
     pub(super) device_status: Option<FormId>,
     /// The files or the text of a send wizard being signed with PGP.
@@ -147,7 +162,6 @@ impl Ui {
         Ui {
             host: Box::new(ui::System),
             channels: (0..=channels).map(|_| ChannelUi::default()).collect(),
-            pending: BTreeMap::new(),
             device_status: None,
             signing: None,
             // tests do not start the gpg of the machine
@@ -380,8 +394,13 @@ impl App {
     ) {
         if let Some(f) = ui::message_box(forms, cx.fonts(), caption, text, buttons) {
             let id = cx.show_modal_owned(owner, f);
-            self.ui.pending.insert(id, pending);
+            self.dialogs.add(id, Question(pending));
         }
+    }
+
+    /// Whether a message box of `ask` (or another question of the actions) is open.
+    pub(super) fn questions_open(&self) -> bool {
+        self.dialogs.all::<Question>().next().is_some()
     }
 
     /// The edit actions when the control `focused` of the active channel gets the focus: Cut,
@@ -459,7 +478,7 @@ impl App {
             return Some(Flow::Continue);
         }
         if form != main_win::FORM {
-            return self.dialog_event(forms, cx, form, event);
+            return None;
         }
         if let Event::GutterClick(console, line) = event {
             self.box_gutter_click(cx, console, *line);
@@ -569,63 +588,71 @@ impl App {
         Some(Flow::Continue)
     }
 
-    /// A form opened by the actions has closed. Returns whether it was one of them.
-    pub(super) fn ui_closed(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        closed: FormId,
-        result: DialogResult,
-        root: &Control,
-    ) -> bool {
-        if let Some(p) = self.ui.pending.remove(&closed) {
-            match p {
-                Pending::ClearConsole(no) if result == DialogResult::Yes => {
-                    self.clear_console(cx, no)
-                }
-                Pending::Overwrite(no, path)
-                    if result == DialogResult::Yes || result == DialogResult::No =>
-                {
-                    self.start_log(forms, cx, no, path, result == DialogResult::No)
-                }
-                Pending::CloseSend(id) if result == DialogResult::Yes => {
-                    if let Some(d) = self.dialogs.get_mut::<super::sendfile_dlg::SendDialog>(id) {
-                        d.ask_close = false;
-                    }
-                    cx.close(id, DialogResult::Cancel);
-                }
-                Pending::SendNext(id) => self.send_resume(forms, cx, id, None),
-                Pending::SendRetry(id) => {
-                    self.send_resume(forms, cx, id, Some(result == DialogResult::Yes))
-                }
-                Pending::RemoveStation(call) if result == DialogResult::Yes => {
-                    self.remove_station(cx, &call)
-                }
-                Pending::NewStation(input) => self.open_new_station(forms, cx, &input),
-                Pending::ConsoleRows(ok) => self.rows_answered(cx, result == DialogResult::Yes, ok),
-                // the program ends
-                Pending::Fatal => {
-                    if let Some(main) = cx.find(main_win::FORM) {
-                        cx.close(main, DialogResult::Cancel);
-                    }
-                }
-                p @ (Pending::UpdateConsent
-                | Pending::UpdateDownload(_)
-                | Pending::UpdatePage(_)
-                | Pending::UpdateInstall(_)) => self.update_answered(forms, cx, p, result),
-                _ => {}
+    /// A question of the actions answered with `result`.
+    fn answered(&mut self, forms: &Forms, cx: &mut Context, p: Pending, result: DialogResult) {
+        match p {
+            Pending::ClearConsole(no) if result == DialogResult::Yes => self.clear_console(cx, no),
+            Pending::Overwrite(no, path)
+                if result == DialogResult::Yes || result == DialogResult::No =>
+            {
+                self.start_log(forms, cx, no, path, result == DialogResult::No)
             }
-            // a question of the updates waited for this one
-            if self.ui.pending.is_empty() && self.ui.updates.waiting() {
-                (self.wake)();
+            Pending::CloseSend(id) if result == DialogResult::Yes => {
+                if let Some(d) = self.dialogs.get_mut::<super::sendfile_dlg::SendDialog>(id) {
+                    d.ask_close = false;
+                }
+                cx.close(id, DialogResult::Cancel);
             }
-            return true;
+            Pending::SendNext(id) => self.send_resume(forms, cx, id, None),
+            Pending::SendRetry(id) => {
+                self.send_resume(forms, cx, id, Some(result == DialogResult::Yes))
+            }
+            Pending::RemoveStation(call) if result == DialogResult::Yes => {
+                self.remove_station(cx, &call)
+            }
+            Pending::NewStation(input) => self.open_new_station(forms, cx, &input),
+            Pending::ConsoleRows(ok) => self.rows_answered(cx, result == DialogResult::Yes, ok),
+            // the program ends
+            Pending::Fatal => {
+                if let Some(main) = cx.find(main_win::FORM) {
+                    cx.close(main, DialogResult::Cancel);
+                }
+            }
+            p @ (Pending::UpdateConsent
+            | Pending::UpdateDownload(_)
+            | Pending::UpdatePage(_)
+            | Pending::UpdateInstall(_)) => self.update_answered(forms, cx, p, result),
+            _ => {}
         }
-        self.find_closed(cx, closed) || self.inspector_closed(cx, closed, root)
+        // a question of the updates waited for this one
+        if !self.questions_open() && self.ui.updates.waiting() {
+            (self.wake)();
+        }
+    }
+
+    /// The send wizard's F keys: they go to the main window. F1..F10 and F12 switch the
+    /// channel, F11 finds the channel's last mailbox list.
+    pub(super) fn send_key(&mut self, cx: &mut Context, key: Key, mods: Mods) -> Option<Flow> {
+        let no = match key {
+            Key::F(n @ 1..=10) => n as usize,
+            Key::F(12) => 0,
+            Key::F(11) if mods == Mods::default() => {
+                self.channel_f11(cx);
+                return Some(Flow::UsedUp);
+            }
+            _ => return None,
+        };
+        if mods == Mods::default() {
+            if no <= self.channels {
+                self.activate(cx, no);
+            }
+            return Some(Flow::UsedUp);
+        }
+        None
     }
 
     /// Keys of the main window: Ctrl+H, the text blocks, scrolling, the focus between console
-    /// and input line; the send dialog's F keys.
+    /// and input line.
     pub(super) fn ui_key(
         &mut self,
         cx: &mut Context,
@@ -633,26 +660,6 @@ impl App {
         key: Key,
         mods: Mods,
     ) -> Option<Flow> {
-        if form == send::FORM {
-            // F1..F12 go to the main window: F1..F10 and F12 switch the channel, F11 finds
-            // the channel's last mailbox list
-            let no = match key {
-                Key::F(n @ 1..=10) => n as usize,
-                Key::F(12) => 0,
-                Key::F(11) if mods == Mods::default() => {
-                    self.channel_f11(cx);
-                    return Some(Flow::UsedUp);
-                }
-                _ => return None,
-            };
-            if mods == Mods::default() {
-                if no <= self.channels {
-                    self.activate(cx, no);
-                }
-                return Some(Flow::UsedUp);
-            }
-            return None;
-        }
         if form != main_win::FORM {
             return None;
         }
@@ -915,8 +922,7 @@ impl App {
             if let Some(l) = form.find_mut(overwrite::MESSAGE) {
                 l.set_caption(&tr!(i18n::channel::OVERWRITE_OR_APPEND, file));
             }
-            let id = cx.show_modal(form);
-            self.ui.pending.insert(id, Pending::Overwrite(no, path));
+            self.dialogs.show_modal(cx, form, Question(Pending::Overwrite(no, path)));
         } else {
             self.start_log(forms, cx, no, path, false);
         }
@@ -1103,20 +1109,6 @@ impl App {
         let console = self.console_of(self.active);
         cx.set_focus(main, &console);
         cx.bring_to_front(main);
-    }
-
-    /// Events of the dialogs of the actions (not of the main window).
-    fn dialog_event(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        form: &str,
-        event: &Event,
-    ) -> Option<Flow> {
-        match (form, event) {
-            (paxon::forms::find::id::FORM, _) => Some(self.find_event(forms, cx, event)),
-            _ => None,
-        }
     }
 }
 

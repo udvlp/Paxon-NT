@@ -154,6 +154,17 @@ impl Dialog for SendDialog {
         app.update_send_dialog(cx, id, self);
         flow
     }
+
+    fn key(
+        &mut self,
+        app: &mut App,
+        _: &Forms,
+        cx: &mut Context,
+        key: widgets::input::Key,
+        mods: widgets::input::Mods,
+    ) -> Option<Flow> {
+        app.send_key(cx, key, mods)
+    }
 }
 
 impl Dialog for TemplatesDialog {
