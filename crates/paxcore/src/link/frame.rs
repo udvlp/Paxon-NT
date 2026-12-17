@@ -163,6 +163,8 @@ impl FrameLayer {
                 EventKind::FrameReject { frmr, .. } => {
                     LayerEvent::FrameReject { link, text: format_frmr(&frmr) }
                 }
+                // a refused SABM: Paxon 3.11 only wrote it to its debug output, and the
+                // hostmode TNCs' "CONNECT REQUEST fm" is not shown either
                 EventKind::ConnectRequest => continue,
             });
         }
