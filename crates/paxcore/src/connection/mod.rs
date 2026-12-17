@@ -871,6 +871,35 @@ mod tests {
         assert!(!t.events.iter().any(|e| matches!(e, Event::BoxListLine { .. })));
     }
 
+    /// RMNC/FlexNet answers "sys" right behind its prompt "=>", without a CR first (XNet sends
+    /// one): the password prompt is still found.
+    #[test]
+    fn a_prompt_right_behind_the_node_prompt_is_answered() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                _prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                _info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                Ok(Some("geheim".into()))
+            }
+        }
+        let mut t = T::new(true);
+        t.rx(b"RMNC/FlexNet V3.3h - DB0ABC\r\r=>");
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &Answers,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("sys\n", &mut cx);
+        t.c.receive(b"DB0ABC>  6 69 71 52 65\r", &mut cx);
+        let sent = String::from_utf8(t.sent()).unwrap();
+        assert_eq!(sent, "sys\rgeheim\r");
+    }
+
     #[test]
     fn connect_through_digi() {
         let mut t = T::new(true);

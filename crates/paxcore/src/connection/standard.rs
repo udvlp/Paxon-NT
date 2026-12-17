@@ -393,6 +393,10 @@ impl TextSession {
     /// for in the answer; after any own line, "*** connected to". A line the program sent by
     /// itself does neither.
     pub(super) fn sent_line(&mut self, s: &[u8]) {
+        // What the other station sent before without CR (a node's prompt "=>") ends here, as
+        // on the console: the answer starts a line of its own. Else a password prompt right
+        // behind it ("=>OE9XFR>  6 69 71 52 65", RMNC/FlexNet sends no CR first) is not seen.
+        self.line.clear();
         if let Some(i) = self.own_responses.iter().position(|r| r == s) {
             self.own_responses.remove(i);
             return;
