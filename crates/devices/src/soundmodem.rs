@@ -1,0 +1,584 @@
+//! The soundmodem: a sound card as the modem of a TNC that only does HDLC, as the AATiS modems
+//! are. The crate `soundmodem` modulates and demodulates, [`services::soundcard`] records and
+//! plays, [`crate::ptt`] keys the transmitter; Paxon runs layer 2 as for KISS.
+//!
+//! [`open`] makes the sound card a [`Link`] for the TNC device thread: the reader returns the
+//! recorded samples, the writer plays the samples it is given and keys the transmitter until
+//! they are played. The samples go over the link as 16-bit little-endian numbers.
+//! [`Soundmodem`] is the protocol on that link: it demodulates what comes in and does the
+//! channel access (p-persistence with the DCD of the demodulator, as the AATiS driver does),
+//! and in half duplex does not listen while it sends.
+
+use std::collections::VecDeque;
+use std::io::{self, ErrorKind, Read, Write};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use services::soundcard::{self, Capture, Playback};
+use soundmodem::{Demodulator, Mode, Modulator};
+
+use crate::OpenError;
+use crate::ptt::{PttKind, PttParams};
+use crate::tnc::{Link, Output, Protocol, READ_TIMEOUT, SampleRates, TncParams};
+
+pub use services::soundcard::{input_devices, output_devices};
+
+/// The modes by baud rate, as the settings store them: 300, 1200 and 9600 baud.
+pub const MODES: [u32; 3] = [300, 1200, 9600];
+
+/// The default transmit level in percent of full scale.
+pub const DEFAULT_LEVEL: u8 = 50;
+
+/// The settings of the soundmodem beyond those of a TNC (in [`TncParams`]: `baudrate` the
+/// mode, TXDELAY, persistence, slot time, TXTAIL, full duplex).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundParams {
+    /// The recording device (empty: the system's default).
+    pub input: String,
+    /// The playing device (empty: the system's default).
+    pub output: String,
+    pub ptt: PttParams,
+    /// The transmit level in percent of full scale, 1..100.
+    pub level: u8,
+}
+
+impl Default for SoundParams {
+    fn default() -> Self {
+        SoundParams {
+            input: String::new(),
+            output: String::new(),
+            ptt: PttParams::default(),
+            level: DEFAULT_LEVEL,
+        }
+    }
+}
+
+/// The name of a mode ("1200 Bd AFSK").
+pub fn mode_name(baud: u32) -> &'static str {
+    match Mode::of_baud(baud) {
+        Mode::Afsk300 => "300 Bd AFSK",
+        Mode::Afsk1200 => "1200 Bd AFSK",
+        Mode::G3ruh9600 => "9600 Bd G3RUH",
+    }
+}
+
+/// The mode of a name of [`mode_name`]; 1200 baud for another text.
+pub fn mode_of_name(name: &str) -> u32 {
+    MODES.into_iter().find(|&b| mode_name(b) == name).unwrap_or(1200)
+}
+
+fn sound(p: &TncParams) -> SoundParams {
+    p.sound.clone().unwrap_or_default()
+}
+
+/// A device name for texts: "default" for the system's default.
+fn device_name(name: &str) -> &str {
+    if name.is_empty() { "default" } else { name }
+}
+
+/// The radio channel's name: "Soundmodem" with the recording device unless it is the default.
+pub fn radio_name(p: &TncParams) -> String {
+    let s = sound(p);
+    if s.input.is_empty() { "Soundmodem".to_string() } else { format!("Soundmodem {}", s.input) }
+}
+
+/// Stored: the recording device, which only one soundmodem can have.
+pub fn radio_id(p: &TncParams) -> String {
+    format!("SOUND:{}", sound(p).input)
+}
+
+/// The status text when ready: the recording device and the mode.
+pub fn ready_text(p: &TncParams) -> String {
+    format!("{}, {}", device_name(&sound(p).input), mode_name(p.baudrate))
+}
+
+/// The samples of the link as bytes (16 bit, little endian).
+fn to_bytes(samples: &[f32], out: &mut Vec<u8>) {
+    out.reserve(2 * samples.len());
+    for &x in samples {
+        let v = (x.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+}
+
+/// Bytes of the link as samples; an odd byte waits in `odd` for the next.
+fn to_samples(data: &[u8], odd: &mut Option<u8>) -> Vec<f32> {
+    let mut bytes: Vec<u8> = odd.take().into_iter().chain(data.iter().copied()).collect();
+    if bytes.len() % 2 == 1 {
+        *odd = bytes.pop();
+    }
+    bytes.as_chunks::<2>().0.iter().map(|&b| f32::from(i16::from_le_bytes(b)) / 32768.0).collect()
+}
+
+/// How much longer than its samples a transmission is taken to be on the air (the sound
+/// card's buffers); in half duplex nothing is received meanwhile.
+const AIR_MARGIN: Duration = Duration::from_millis(150);
+
+/// The soundmodem as the protocol of the TNC device thread.
+pub struct Soundmodem {
+    params: TncParams,
+    mode: Mode,
+    level: f32,
+    demodulator: Option<Demodulator>,
+    modulator: Option<Modulator>,
+    /// A byte of a sample that is not whole yet.
+    odd: Option<u8>,
+    /// Frames waiting for a free channel.
+    queue: VecDeque<Vec<u8>>,
+    /// When the channel is looked at again; None while nothing waits.
+    next_try: Option<Instant>,
+    /// State of the random numbers of the persistence.
+    random: u32,
+    dama: bool,
+    /// Until when our own transmission is on the air.
+    sending_until: Option<Instant>,
+}
+
+impl Soundmodem {
+    pub fn new(params: &TncParams) -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0x2545_F491, |d| d.subsec_nanos() ^ d.as_secs() as u32);
+        Self::with_seed(params, seed)
+    }
+
+    /// With the random numbers of the persistence starting at `seed` (tests).
+    pub fn with_seed(params: &TncParams, seed: u32) -> Self {
+        Soundmodem {
+            params: params.clone(),
+            mode: Mode::of_baud(params.baudrate),
+            level: f32::from(sound(params).level.clamp(1, 100)) / 100.0,
+            demodulator: None,
+            modulator: None,
+            odd: None,
+            queue: VecDeque::new(),
+            next_try: None,
+            random: seed | 1,
+            dama: false,
+            sending_until: None,
+        }
+    }
+
+    /// A random byte (xorshift).
+    fn random_byte(&mut self) -> u8 {
+        let mut x = self.random;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.random = x;
+        (x >> 24) as u8
+    }
+
+    fn slot(&self) -> Duration {
+        Duration::from_millis(10 * u64::from(self.params.slot_time.max(1)))
+    }
+
+    /// Another station is sending.
+    fn dcd(&self) -> bool {
+        self.demodulator.as_ref().is_some_and(Demodulator::dcd)
+    }
+
+    /// Ends our own transmission once it is over: in half duplex the demodulator starts
+    /// afresh (it has heard nothing, or ourselves).
+    fn sending(&mut self, now: Instant) -> bool {
+        match self.sending_until {
+            Some(t) if now < t => true,
+            Some(_) => {
+                self.sending_until = None;
+                if !self.params.full_duplex
+                    && let Some(d) = &mut self.demodulator
+                {
+                    d.reset();
+                }
+                false
+            }
+            None => false,
+        }
+    }
+
+    /// The waiting frames as one transmission.
+    fn transmit(&mut self, now: Instant, out: &mut Output) {
+        let Some(m) = &self.modulator else {
+            self.queue.clear();
+            return;
+        };
+        let frames: Vec<Vec<u8>> = self.queue.drain(..).collect();
+        let samples = m.transmission(
+            &frames,
+            Duration::from_millis(10 * u64::from(self.params.tx_delay)),
+            Duration::from_millis(10 * u64::from(self.params.tx_tail)),
+        );
+        let length = Duration::from_secs_f64(samples.len() as f64 / f64::from(m.sample_rate()));
+        to_bytes(&samples, &mut out.write);
+        let start = self.sending_until.filter(|&t| t > now).unwrap_or(now);
+        self.sending_until = Some(start + length + AIR_MARGIN);
+    }
+}
+
+impl Protocol for Soundmodem {
+    fn start(&mut self, _now: Instant, out: &mut Output) {
+        self.queue.clear();
+        self.next_try = None;
+        self.sending_until = None;
+        self.odd = None;
+        if let (Some(d), Some(m)) = (&self.demodulator, &self.modulator) {
+            out.debug(format!(
+                "Soundmodem: {}, Aufnahme {} Hz, Wiedergabe {} Hz",
+                mode_name(self.params.baudrate),
+                d.sample_rate(),
+                m.sample_rate()
+            ));
+        }
+    }
+
+    fn set_sample_rates(&mut self, rates: SampleRates) {
+        self.demodulator = Some(Demodulator::new(self.mode, rates.input));
+        let mut m = Modulator::new(self.mode, rates.output);
+        m.set_level(self.level);
+        self.modulator = Some(m);
+    }
+
+    fn input(&mut self, data: &[u8], now: Instant, out: &mut Output) {
+        let samples = to_samples(data, &mut self.odd);
+        // in half duplex the receiver hears only ourselves while we send
+        if self.sending(now) && !self.params.full_duplex {
+            return;
+        }
+        if let Some(d) = &mut self.demodulator {
+            d.process(&samples, |f| out.received(f));
+        }
+    }
+
+    fn set_dama(&mut self, on: bool, _out: &mut Output) {
+        self.dama = on;
+    }
+
+    fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
+        self.queue.extend(frames.iter().cloned());
+        if !self.queue.is_empty() && self.next_try.is_none() {
+            self.next_try = Some(now);
+        }
+    }
+
+    /// p-persistence: on a free channel the waiting frames go out with a chance of
+    /// (persistence + 1) / 256, otherwise after a slot time the channel is looked at again.
+    /// Half duplex waits for the end of our own transmission; full duplex and DAMA send at
+    /// once, without looking at the DCD (the frames follow a transmission still on the air).
+    fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        let sending = self.sending(now);
+        let until_sent = self.sending_until.map(|t| t.saturating_duration_since(now));
+        let Some(next) = self.next_try else { return until_sent };
+        if self.queue.is_empty() {
+            self.next_try = None;
+            return until_sent;
+        }
+        if now < next {
+            return Some(next - now);
+        }
+        let at_once = self.params.full_duplex || self.dama;
+        let busy = !at_once && (sending || self.dcd());
+        let go = !busy && (at_once || self.random_byte() <= self.params.persistence);
+        if !go {
+            let slot = self.slot();
+            self.next_try = Some(now + slot);
+            return Some(slot);
+        }
+        self.transmit(now, out);
+        self.next_try = None;
+        self.sending_until.map(|t| t.saturating_duration_since(now))
+    }
+}
+
+/// Opens the sound card and the PTT of `params` as a [`Link`].
+pub fn open(params: &TncParams) -> Result<Link, OpenError> {
+    let s = sound(params);
+    let (capture, playback) = soundcard::open(&s.input, &s.output).map_err(OpenError::Sound)?;
+    let mode = Mode::of_baud(params.baudrate);
+    for (name, rate) in [(&s.input, capture.sample_rate()), (&s.output, playback.sample_rate())] {
+        if rate < mode.min_sample_rate() {
+            return Err(OpenError::Sound(soundcard::SoundError::Failed(
+                device_name(name).to_string(),
+                format!("{rate} Hz is too low for {}", mode_name(params.baudrate)),
+            )));
+        }
+    }
+    let ptt = crate::ptt::Ptt::open(&s.ptt)?;
+    let rates = SampleRates { input: capture.sample_rate(), output: playback.sample_rate() };
+    let playback = Arc::new(playback);
+    let keyer = Arc::new(Mutex::new(Keyer { ptt, on: false, failure: None }));
+    let release = spawn_release(Arc::clone(&keyer), Arc::clone(&playback));
+    let mut link = Link::new(
+        Box::new(Reader { capture, pending: VecDeque::new() }),
+        Box::new(Writer { playback, keyer, release, odd: None }),
+    );
+    link.sample_rates = Some(rates);
+    Ok(link)
+}
+
+struct Reader {
+    capture: Capture,
+    /// Bytes of samples recorded that did not fit the last read.
+    pending: VecDeque<u8>,
+}
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.pending.is_empty() {
+            match self.capture.read(READ_TIMEOUT) {
+                Ok(Some(block)) => {
+                    let mut bytes = Vec::new();
+                    to_bytes(&block, &mut bytes);
+                    self.pending.extend(bytes);
+                }
+                Ok(None) => return Err(ErrorKind::TimedOut.into()),
+                // the device has gone: the device thread opens it again
+                Err(e) => return Err(io::Error::new(ErrorKind::NotConnected, e)),
+            }
+        }
+        let n = buf.len().min(self.pending.len());
+        for (b, p) in buf.iter_mut().zip(self.pending.drain(..n)) {
+            *b = p;
+        }
+        Ok(n)
+    }
+}
+
+/// The PTT with its state; the writer keys it, the release thread lets it go.
+struct Keyer {
+    ptt: crate::ptt::Ptt,
+    on: bool,
+    /// The PTT has failed (its device is gone).
+    failure: Option<String>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// How often the release thread looks whether the samples are played while the transmitter
+/// is keyed.
+const RELEASE_POLL: Duration = Duration::from_millis(5);
+
+/// The thread that lets the PTT go once the samples are played; it ends, the PTT let go,
+/// when the writer is dropped.
+fn spawn_release(keyer: Arc<Mutex<Keyer>>, playback: Arc<Playback>) -> Sender<()> {
+    let (tx, rx) = mpsc::channel::<()>();
+    let _ = std::thread::Builder::new().name("soundmodem-ptt".into()).spawn(move || {
+        loop {
+            let keyed = lock(&keyer).on;
+            let wait = if keyed { RELEASE_POLL } else { Duration::from_secs(1) };
+            let ended = matches!(rx.recv_timeout(wait), Err(RecvTimeoutError::Disconnected));
+            let mut k = lock(&keyer);
+            // under the lock: the writer keys and queues under it as well
+            if k.on && (ended || !playback.playing()) {
+                k.on = false;
+                if let Err(e) = k.ptt.set(false) {
+                    k.failure = Some(e.to_string());
+                }
+            }
+            if ended {
+                return;
+            }
+        }
+    });
+    tx
+}
+
+struct Writer {
+    playback: Arc<Playback>,
+    keyer: Arc<Mutex<Keyer>>,
+    /// Wakes the release thread; dropped with the writer, which ends it.
+    release: Sender<()>,
+    odd: Option<u8>,
+}
+
+impl Write for Writer {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let samples = to_samples(buf, &mut self.odd);
+        let gone = |e: String| io::Error::new(ErrorKind::NotConnected, e);
+        let mut k = lock(&self.keyer);
+        if let Some(e) = k.failure.take() {
+            return Err(gone(e));
+        }
+        if !k.on {
+            k.ptt.set(true)?;
+            k.on = true;
+        }
+        self.playback.play(&samples).map_err(gone)?;
+        drop(k);
+        let _ = self.release.send(());
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The PTT kinds offered, with the names of their ports: serial ports for RTS and DTR, the
+/// CM108 chips for GPIO.
+pub fn ptt_ports(kind: PttKind) -> Vec<String> {
+    match kind {
+        PttKind::None => Vec::new(),
+        PttKind::Rts | PttKind::Dtr => crate::tnc::list_serial_ports(),
+        PttKind::Cm108 => crate::ptt::list_cm108(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(full_duplex: bool) -> TncParams {
+        TncParams {
+            baudrate: 1200,
+            tx_delay: 10,
+            persistence: 255,
+            slot_time: 5,
+            tx_tail: 2,
+            full_duplex,
+            sound: Some(SoundParams::default()),
+            ..TncParams::default()
+        }
+    }
+
+    fn frame(text: &str) -> Vec<u8> {
+        let mut f = Vec::new();
+        for (call, last) in [("TEST", false), ("DG1FAZ", true)] {
+            let mut a = [b' ' << 1; 7];
+            for (i, c) in call.bytes().enumerate() {
+                a[i] = c << 1;
+            }
+            a[6] = 0x60 | u8::from(last);
+            f.extend_from_slice(&a);
+        }
+        f.extend_from_slice(&[0x03, 0xF0]);
+        f.extend_from_slice(text.as_bytes());
+        f
+    }
+
+    fn modem(full_duplex: bool) -> Soundmodem {
+        let mut m = Soundmodem::with_seed(&params(full_duplex), 7);
+        m.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+        m
+    }
+
+    #[test]
+    fn bytes_and_samples() {
+        let mut b = Vec::new();
+        to_bytes(&[0.0, 0.5, -1.0, 2.0], &mut b);
+        assert_eq!(b, [0, 0, 0, 0x40, 0x01, 0x80, 0xFF, 0x7F]);
+        let mut odd = None;
+        let first = to_samples(&b[..3], &mut odd);
+        let rest = to_samples(&b[3..], &mut odd);
+        assert_eq!(first, [0.0]);
+        assert_eq!(rest.len(), 3);
+        assert!((rest[0] - 0.5).abs() < 1e-3 && (rest[1] + 1.0).abs() < 1e-3);
+        assert_eq!(odd, None);
+    }
+
+    #[test]
+    fn mode_names() {
+        for b in MODES {
+            assert_eq!(mode_of_name(mode_name(b)), b);
+        }
+        assert_eq!(mode_of_name("?"), 1200);
+    }
+
+    /// What one modem sends, the other receives: through the link's bytes.
+    #[test]
+    fn frames_go_from_one_modem_to_another() {
+        let now = Instant::now();
+        let mut a = modem(false);
+        let mut b = modem(false);
+        let mut out = Output::default();
+        a.start(now, &mut out);
+        let frames = vec![frame("hello"), frame("world")];
+        a.send(&frames, now, &mut out);
+        let wait = a.service(now, &mut out);
+        assert!(!out.write.is_empty());
+        // TXDELAY 100 ms, two frames of 23 bytes, TXTAIL 20 ms at 1200 baud: about 0.45 s
+        let air = Duration::from_secs_f64(out.write.len() as f64 / 2.0 / 48000.0);
+        assert!(air > Duration::from_millis(400) && air < Duration::from_millis(500), "{air:?}");
+        assert_eq!(wait, Some(air + AIR_MARGIN));
+        let mut got = Output::default();
+        b.start(now, &mut got);
+        for chunk in out.write.chunks(963) {
+            b.input(chunk, now, &mut got);
+        }
+        b.input(&[0; 9600], now, &mut got);
+        assert_eq!(got.frames, frames);
+    }
+
+    /// Half duplex: while the other station sends (DCD) and while we send, frames wait.
+    #[test]
+    fn half_duplex_waits_for_a_free_channel() {
+        let now = Instant::now();
+        // a second of TXDELAY
+        let mut other = Soundmodem::with_seed(&TncParams { tx_delay: 100, ..params(false) }, 3);
+        other.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+        let mut out = Output::default();
+        other.send(&[frame("busy")], now, &mut out);
+        other.service(now, &mut out);
+        let signal = out.write;
+
+        let mut m = modem(false);
+        let mut o = Output::default();
+        // the start of the other station's transmission: flags only
+        m.input(&signal[..48000], now, &mut o);
+        assert!(m.dcd());
+        m.send(&[frame("mine")], now, &mut o);
+        assert_eq!(m.service(now, &mut o), Some(m.slot()));
+        assert!(o.write.is_empty());
+        // the channel is free again
+        m.input(&signal[48000..], now, &mut o);
+        m.input(&vec![0; 96000], now, &mut o);
+        assert!(!m.dcd());
+        let later = now + m.slot();
+        let until = m.service(later, &mut o).expect("sent");
+        assert!(!o.write.is_empty());
+        // a frame of layer 2 now waits for the end of our transmission
+        let sent = o.write.len();
+        m.send(&[frame("next")], later, &mut o);
+        assert_eq!(m.service(later, &mut o), Some(m.slot()));
+        assert_eq!(o.write.len(), sent);
+        let after = later + until;
+        m.service(after, &mut o);
+        assert!(o.write.len() > sent);
+    }
+
+    /// Full duplex sends at once and keeps listening while it sends.
+    #[test]
+    fn full_duplex_sends_at_once() {
+        let now = Instant::now();
+        let mut m = modem(true);
+        let mut o = Output::default();
+        m.send(&[frame("a")], now, &mut o);
+        m.service(now, &mut o);
+        let first = o.write.len();
+        assert!(first > 0);
+        m.send(&[frame("b")], now, &mut o);
+        m.service(now, &mut o);
+        assert!(o.write.len() > first);
+        let mut other = modem(true);
+        let mut out = Output::default();
+        other.send(&[frame("heard")], now, &mut out);
+        other.service(now, &mut out);
+        out.write.extend(vec![0; 9600]);
+        m.input(&out.write, now, &mut o);
+        assert_eq!(o.frames, vec![frame("heard")]);
+    }
+
+    #[test]
+    fn names() {
+        let mut p = params(false);
+        assert_eq!(radio_name(&p), "Soundmodem");
+        assert_eq!(ready_text(&p), "default, 1200 Bd AFSK");
+        p.sound.as_mut().expect("sound").input = "USB Audio".into();
+        p.baudrate = 9600;
+        assert_eq!(radio_name(&p), "Soundmodem USB Audio");
+        assert_eq!(radio_id(&p), "SOUND:USB Audio");
+        assert_eq!(ready_text(&p), "USB Audio, 9600 Bd G3RUH");
+    }
+}

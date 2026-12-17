@@ -845,6 +845,25 @@ fn kernel_device_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+/// A soundmodem as the settings file holds it; a mode it does not have becomes 1200 baud, the
+/// numbers are limited.
+#[test]
+fn soundmodem_in_the_file() {
+    let text = "version = 1\n\n[[devices]]\ntype = \"soundmodem\"\ninput = \"USB Audio\"\n\
+        baudrate = 2400\nptt = \"cm108\"\ngpio = 12\nlevel = 0\n";
+    let c = Config::from_toml(text).unwrap();
+    let DeviceKind::Soundmodem(s) = &c.devices[0].kind else { panic!("{:?}", c.devices) };
+    assert_eq!((s.input.as_str(), s.ptt, s.tx_delay), ("USB Audio", PttMethod::Cm108, 30));
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Soundmodem(n) = &kind else { unreachable!() };
+    assert_eq!((n.baudrate, n.gpio, n.level), (1200, 8, 1));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(DeviceKind::Soundmodem(SoundmodemSettings::default())));
+    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c2.devices);
+}
+
 #[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind

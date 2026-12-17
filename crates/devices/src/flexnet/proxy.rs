@@ -4,11 +4,14 @@
 //!
 //! When the helper dies, hangs or answers nonsense, the kernel is lost: [`Kernel::failure`]
 //! names the reason, the poll loop puts the device into the error state and fails the links.
+//!
+//! A helper started with administrator rights (Windows, [`ProxyKernel::spawn_elevated`])
+//! talks over named pipes instead of stdin/stdout (`elevated`).
 
 use std::fmt;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -57,12 +60,41 @@ fn helper_path_from(var: Option<std::ffi::OsString>) -> PathBuf {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProxyFrame(u32);
 
+/// The helper process: started by Paxon itself, or elevated by the shell (Windows).
+enum Helper {
+    Child(Child),
+    #[cfg(windows)]
+    Elevated(super::elevated::Process),
+}
+
+impl Helper {
+    fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        match self {
+            Helper::Child(c) => c.try_wait(),
+            #[cfg(windows)]
+            Helper::Elevated(p) => p.try_wait(),
+        }
+    }
+
+    fn kill(&mut self) {
+        match self {
+            Helper::Child(c) => {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            #[cfg(windows)]
+            Helper::Elevated(p) => p.kill(),
+        }
+    }
+}
+
 /// The kernel behind the pipe of a running helper.
 pub struct ProxyKernel {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    /// Messages from the helper's stdout, read by a thread of their own so that a hanging
-    /// helper cannot block the device thread.
+    helper: Helper,
+    /// The helper's stdin, or its request pipe.
+    requests: Option<Box<dyn Write + Send>>,
+    /// Messages from the helper's stdout (or its response pipe), read by a thread of their own
+    /// so that a hanging helper cannot block the device thread.
     responses: Receiver<io::Result<Vec<u8>>>,
     timeout: Duration,
     digi: bool,
@@ -76,6 +108,8 @@ pub enum HelperError {
     NotFound { exe: PathBuf, source: io::Error },
     /// The helper could not be started.
     Start(io::Error),
+    /// The user declined the administrator rights the helper asked for (UAC).
+    Declined,
     /// The thread that reads the helper's answers could not be started.
     Thread(io::Error),
     /// The helper speaks another protocol version.
@@ -102,6 +136,7 @@ impl HelperError {
                 FlexFault::HelperNotFound(exe.display().to_string())
             }
             HelperError::Start(e) => FlexFault::HelperStart(e.to_string()),
+            HelperError::Declined => FlexFault::HelperDeclined,
             HelperError::Thread(e) => FlexFault::Other(e.to_string()),
             HelperError::Version(v) => FlexFault::HelperVersion(*v),
             HelperError::Kernel(reason) => FlexFault::from_code(reason),
@@ -168,29 +203,67 @@ impl ProxyKernel {
                 HelperError::Start(e)
             }
         })?;
-        let stdin = child.stdin.take();
-        let mut stdout = child.stdout.take().expect("piped stdout");
-        let (tx, responses) = mpsc::channel();
-        thread::Builder::new()
-            .name("flexnet-pipe".to_string())
-            .spawn(move || {
-                loop {
-                    let m = match read_message(&mut stdout) {
-                        Ok(Some(b)) => Ok(b),
-                        Ok(None) => Err(io::ErrorKind::UnexpectedEof.into()),
-                        Err(e) => Err(e),
-                    };
-                    let end = m.is_err();
-                    if tx.send(m).is_err() || end {
-                        break;
-                    }
+        let stdin = child.stdin.take().expect("piped stdin");
+        let stdout = child.stdout.take().expect("piped stdout");
+        Self::connect(Helper::Child(child), Box::new(stdin), Box::new(stdout))
+    }
+
+    /// Starts the helper `exe` with `args` through the shell, with administrator rights if
+    /// `elevate` (one UAC prompt; this blocks while it is shown), talking over named pipes,
+    /// and does the handshake.
+    #[cfg(windows)]
+    pub fn spawn_elevated(
+        exe: &Path,
+        args: &[&str],
+        elevate: bool,
+    ) -> Result<ProxyKernel, HelperError> {
+        use super::elevated::{StartError, start};
+        if !exe.is_file() {
+            let source = io::ErrorKind::NotFound.into();
+            return Err(HelperError::NotFound { exe: exe.to_path_buf(), source });
+        }
+        match start(exe, args, elevate, HELLO_TIMEOUT) {
+            Ok(s) => Self::connect(
+                Helper::Elevated(s.process),
+                Box::new(s.requests),
+                Box::new(s.responses),
+            ),
+            Err(StartError::Declined) => Err(HelperError::Declined),
+            Err(StartError::Io(e)) => Err(HelperError::Start(e)),
+        }
+    }
+
+    /// The handshake with a started helper: requests go to `requests`, the answers come from
+    /// `responses`.
+    fn connect(
+        helper: Helper,
+        requests: Box<dyn Write + Send>,
+        mut responses: Box<dyn Read + Send>,
+    ) -> Result<ProxyKernel, HelperError> {
+        let (tx, rx) = mpsc::channel();
+        // the helper must not outlive a failed start
+        let mut helper = helper;
+        let reader = thread::Builder::new().name("flexnet-pipe".to_string()).spawn(move || {
+            loop {
+                let m = match read_message(&mut responses) {
+                    Ok(Some(b)) => Ok(b),
+                    Ok(None) => Err(io::ErrorKind::UnexpectedEof.into()),
+                    Err(e) => Err(e),
+                };
+                let end = m.is_err();
+                if tx.send(m).is_err() || end {
+                    break;
                 }
-            })
-            .map_err(HelperError::Thread)?;
+            }
+        });
+        if let Err(e) = reader {
+            helper.kill();
+            return Err(HelperError::Thread(e));
+        }
         let mut k = ProxyKernel {
-            child,
-            stdin,
-            responses,
+            helper,
+            requests: Some(requests),
+            responses: rx,
             timeout: HELLO_TIMEOUT,
             digi: false,
             failed: None,
@@ -213,11 +286,11 @@ impl ProxyKernel {
         if self.failed.is_some() {
             return None;
         }
-        let Some(stdin) = self.stdin.as_mut() else {
+        let Some(requests) = self.requests.as_mut() else {
             self.lose(Loss::Pipe);
             return None;
         };
-        if write_message(stdin, &r.encode()).is_err() {
+        if write_message(requests, &r.encode()).is_err() {
             self.lose(Loss::Pipe);
             return None;
         }
@@ -284,7 +357,7 @@ impl ProxyKernel {
     /// The kernel is lost: the helper is ended and the reason kept for [`Kernel::failure`].
     fn lose(&mut self, loss: Loss) {
         // closing stdin ends a helper that still runs
-        self.stdin = None;
+        self.requests = None;
         let error = match loss {
             Loss::Pipe => match self.wait(Duration::from_secs(1)) {
                 Some(status) => HelperError::Crashed(status),
@@ -309,7 +382,7 @@ impl ProxyKernel {
     fn wait(&mut self, limit: Duration) -> Option<ExitStatus> {
         let end = Instant::now() + limit;
         loop {
-            match self.child.try_wait() {
+            match self.helper.try_wait() {
                 Ok(Some(s)) => return Some(s),
                 Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
                 _ => return None,
@@ -318,15 +391,14 @@ impl ProxyKernel {
     }
 
     fn kill(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.helper.kill();
     }
 }
 
 impl Drop for ProxyKernel {
     fn drop(&mut self) {
         // the helper ends when its stdin closes
-        self.stdin = None;
+        self.requests = None;
         if self.wait(EXIT_TIMEOUT).is_none() {
             self.kill();
         }

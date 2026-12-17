@@ -1,6 +1,6 @@
 [package]
 name = "devices"
-description = "Devices that carry AX.25 frames: AXUDP, KISS and 6PACK TNCs"
+description = "Devices that carry AX.25 frames: AXUDP, KISS and 6PACK TNCs, the soundmodem"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,6 +18,10 @@ helper-env = []
 serialport = { version = "4", default-features = false }
 # FlexNet: kernel interface, DLL binding and the protocol of the helper paxon-flexnet
 flexnet-api.workspace = true
+# The soundmodem: modulation and demodulation, the sound card (services::soundcard, sound
+# with the feature services/audio)
+soundmodem.workspace = true
+services.workspace = true
 # The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
 # C library with IOKit on macOS
 hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev"] }
@@ -27,7 +31,8 @@ hidapi = { version = "2.6", default-features = false, features = ["windows-nativ
 winreg.workspace = true
 # port names starting with \\ that are no serial port (named pipes): file type, peek;
 # closing a serial port (ClearCommError, PurgeComm)
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_Devices_Communication"] }
+# FlexNet helper with administrator rights: ShellExecuteExW (runas), named pipes, its process
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_Devices_Communication", "Win32_Security", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # the tests create named pipes

@@ -21,10 +21,14 @@ pub const DLL_NAME: &str = "flxapi32.dll";
 /// Why there is no kernel.
 #[derive(Debug)]
 pub enum KernelError {
-    /// The DLL was found nowhere.
-    DllNotFound,
+    /// The DLL was found nowhere: the paths tried, each with the system's reason ("" if none
+    /// was given).
+    DllNotFound(String),
     /// The DLL exists, but this 64-bit program cannot load the 32-bit DLL.
     Dll32Bit,
+    /// The DLL exists, but its initialisation failed: without administrator rights it cannot
+    /// create its shared memory.
+    DllInitFailed,
     /// Functions the DLL lacks.
     MissingFunctions(Vec<&'static str>),
     /// A function of the DLL could not be looked up.
@@ -41,8 +45,10 @@ impl KernelError {
     /// text where there is none.
     pub fn code(&self) -> String {
         match self {
-            KernelError::DllNotFound => "dll-not-found".into(),
+            KernelError::DllNotFound(tried) if tried.is_empty() => "dll-not-found".into(),
+            KernelError::DllNotFound(tried) => format!("dll-not-found:{tried}"),
             KernelError::Dll32Bit => "dll-32bit".into(),
+            KernelError::DllInitFailed => "dll-init".into(),
             KernelError::MissingFunctions(names) => format!("missing:{}", names.join("/")),
             KernelError::NotLoaded => "not-loaded".into(),
             KernelError::Unavailable => "unavailable".into(),
@@ -55,9 +61,13 @@ impl KernelError {
 impl fmt::Display for KernelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KernelError::DllNotFound => f.write_str("DLL not found"),
+            KernelError::DllNotFound(tried) if tried.is_empty() => f.write_str("DLL not found"),
+            KernelError::DllNotFound(tried) => write!(f, "DLL not found: {tried}"),
             KernelError::Dll32Bit => {
                 write!(f, "{DLL_NAME} is a 32-bit DLL; a 64-bit program cannot load it")
+            }
+            KernelError::DllInitFailed => {
+                write!(f, "{DLL_NAME} failed to initialise (administrator rights needed)")
             }
             KernelError::MissingFunctions(names) => {
                 write!(f, "not in the DLL: {}", names.join(" / "))

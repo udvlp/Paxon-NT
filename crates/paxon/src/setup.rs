@@ -422,6 +422,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         ),
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
         DeviceKind::Kernel(k) => (&k.parameters, AirTime::Learn),
+        DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
     };
     let p = ax25::Params::parse(text);
@@ -456,6 +457,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         send_params: t.send_params,
         ax25: t.parameters.clone(),
         launch: None,
+        sound: None,
     };
     match kind {
         DeviceKind::Axudp(a) => Some(DeviceSpec::Axudp(AxudpParams {
@@ -513,6 +515,39 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             interface: k.interface.trim().to_string(),
             ax25: k.parameters.clone(),
         })),
+        DeviceKind::Soundmodem(s) => {
+            use devices::ptt::{PttKind, PttParams};
+            let kind = match s.ptt {
+                config::PttMethod::None => PttKind::None,
+                config::PttMethod::Rts => PttKind::Rts,
+                config::PttMethod::Dtr => PttKind::Dtr,
+                config::PttMethod::Cm108 => PttKind::Cm108,
+            };
+            let sound = devices::soundmodem::SoundParams {
+                input: s.input.clone(),
+                output: s.output.clone(),
+                ptt: PttParams {
+                    kind,
+                    port: s.ptt_port.trim().to_string(),
+                    gpio: s.gpio.clamp(1, 8) as u8,
+                },
+                level: s.level.clamp(1, 100) as u8,
+            };
+            Some(DeviceSpec::Tnc(
+                TncKind::Soundmodem,
+                TncParams {
+                    baudrate: s.baudrate,
+                    tx_delay: byte(s.tx_delay),
+                    persistence: byte(s.persistence),
+                    slot_time: byte(s.slot_time),
+                    tx_tail: byte(s.tx_tail),
+                    full_duplex: s.full_duplex,
+                    ax25: s.parameters.clone(),
+                    sound: Some(sound),
+                    ..TncParams::default()
+                },
+            ))
+        }
         DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
     }
 }

@@ -1,6 +1,6 @@
-//! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs, the PR430 transceiver and the AATiS
-//! USB modems (frames), hostmode TNCs and FlexNet (links, layer 2 in the TNC or the FlexNet
-//! kernel).
+//! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs, the PR430 transceiver, the AATiS
+//! USB modems and the soundmodem (frames), hostmode TNCs and FlexNet (links, layer 2 in the
+//! TNC or the FlexNet kernel).
 //!
 //! Every device runs its I/O in threads of its own. It talks to the rest of the program only
 //! through channels: frames to send go in through [`Device::send`], received frames and status
@@ -24,8 +24,10 @@ pub mod launch;
 pub mod line;
 pub mod link;
 pub mod pr430;
+pub mod ptt;
 pub mod shutdown;
 pub mod sixpack;
+pub mod soundmodem;
 mod status;
 pub mod tnc;
 pub mod trace;

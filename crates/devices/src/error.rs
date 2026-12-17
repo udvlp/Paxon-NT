@@ -3,6 +3,8 @@
 use std::fmt;
 use std::io;
 
+pub use services::soundcard::SoundError;
+
 use crate::{Detail, StreamFault};
 
 /// Why the port of a TNC could not be opened.
@@ -25,16 +27,21 @@ pub enum OpenError {
     /// Another device has the serial port open with other line settings (as text: "9600",
     /// "9600, RTS/CTS"); the device tries again as with [`OpenError::Connect`].
     Shared { port: String, settings: String },
+    /// The sound card of the soundmodem cannot be used; the device tries again as with
+    /// [`OpenError::Connect`] (a USB sound card may be plugged in later), unless the program
+    /// has no sound at all.
+    Sound(SoundError),
 }
 
 impl OpenError {
     /// The device tries to open its port again: the TNC program may not run yet, the other
-    /// device on the port may close it.
+    /// device on the port may close it, the sound card may come.
     pub fn retry(&self) -> bool {
-        matches!(
-            self,
-            OpenError::Connect { .. } | OpenError::Launch { .. } | OpenError::Shared { .. }
-        )
+        match self {
+            OpenError::Connect { .. } | OpenError::Launch { .. } | OpenError::Shared { .. } => true,
+            OpenError::Sound(e) => *e != SoundError::NotBuilt,
+            _ => false,
+        }
     }
 }
 
@@ -50,6 +57,7 @@ impl fmt::Display for OpenError {
             OpenError::Shared { port, settings } => {
                 write!(f, "{port}: in use by another device with other settings ({settings})")
             }
+            OpenError::Sound(e) => e.fmt(f),
         }
     }
 }
@@ -58,6 +66,7 @@ impl std::error::Error for OpenError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             OpenError::NoPort | OpenError::Modem { .. } | OpenError::Shared { .. } => None,
+            OpenError::Sound(e) => Some(e),
             OpenError::Serial { source, .. } => Some(source),
             OpenError::File { source, .. }
             | OpenError::Connect { source, .. }
@@ -148,6 +157,11 @@ impl From<&OpenError> for Detail {
             }
             OpenError::Shared { port, settings } => {
                 Detail::PortShared { port: port.clone(), settings: settings.clone() }
+            }
+            OpenError::Sound(SoundError::NotBuilt) => Detail::NoSound,
+            OpenError::Sound(SoundError::NotFound(device)) => Detail::SoundNotFound(device.clone()),
+            OpenError::Sound(SoundError::Failed(device, error)) => {
+                Detail::OpenFailed { port: device.clone(), error: error.clone() }
             }
         }
     }

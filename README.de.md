@@ -122,6 +122,18 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   haben). Paxons Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der
   Programme unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv
   ist, sucht Paxon NT alle 5 Sekunden danach.
+* **Soundmodem** (neu, noch nicht auf der Funkstrecke ausprobiert): die Soundkarte als Modem,
+  ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
+  (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
+  38400 Hz und ein Funkgerät mit 9600-Baud-Anschluss). Aufnahme- und Wiedergabegerät
+  (Standard: das des Systems), Sendepegel und die PTT: keine (VOX), RTS oder DTR einer
+  seriellen Schnittstelle oder ein GPIO-Pin eines USB-Soundchips der CM108-Familie (die
+  meisten Soundkarten-Interfaces; Linux braucht Lese- und Schreibrecht auf sein
+  `/dev/hidraw*`). Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
+  mit der Schieflage des NF-Pegels zwischen Funkgeräten zurecht; Layer 2 und der Kanalzugriff
+  (p-Persistenz mit dem DCD des Demodulators) laufen in Paxon NT wie bei den AATiS-Modems. Für
+  Paxon NT nach den veröffentlichten Beschreibungen der Verfahren geschrieben (MIT); kein Code
+  von Dire Wolf oder seinen Portierungen.
 
 **Benutzeroberfläche**
 
@@ -161,7 +173,8 @@ die du entscheidest: der Suche nach neuen Versionen.
 * Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
   Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, eine
-  AXUDP-Gegenstation oder ein AX.25-Interface des Linux-Kernels
+  AXUDP-Gegenstation, ein AX.25-Interface des Linux-Kernels oder eine Soundkarte mit
+  Funkgeräte-Interface
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -204,11 +217,12 @@ liegt.
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
-| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Kernel-AX.25, Hostmode, FlexNet |
+| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Kernel-AX.25, Soundmodem, Hostmode, FlexNet |
+| `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, Textübertragung, BinSplit |
-| `crates/services` | Fernsteuerbefehle, Klänge, PGP |
+| `crates/services` | Fernsteuerbefehle, Klänge, Zugriff auf die Soundkarte, PGP |
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdatei und der Import der Delphi-Einstellungen |
 | `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
@@ -258,8 +272,11 @@ prüft beides).
 
 `flxapi32.dll` von PC/FlexNet ist eine 32-Bit-DLL, die das 64-Bit-Programm `paxon.exe` nicht
 laden kann. Paxon NT startet das Hilfsprogramm `paxon-flexnet.exe` (Crate
-`crates/flexnet-helper`) und reicht die Kernel-Aufrufe über dessen stdin/stdout weiter. Es wird
-für i686 gebaut und neben `paxon.exe` gelegt:
+`crates/flexnet-helper`) und reicht die Kernel-Aufrufe über dessen stdin/stdout weiter. Die DLL
+legt ihren gemeinsamen Speicher im Namensraum `Global\` an, und das braucht Administratorrechte;
+läuft Paxon NT ohne sie, startet es das Hilfsprogramm noch einmal mit ihnen (eine UAC-Abfrage je
+Start des Geräts) und spricht über zwei benannte Pipes mit ihm, während Paxon NT selbst ohne sie
+weiterläuft. Es wird für i686 gebaut und neben `paxon.exe` gelegt:
 
 ```
 rustup target add i686-pc-windows-msvc

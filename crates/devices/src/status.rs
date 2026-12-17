@@ -41,6 +41,10 @@ pub enum Detail {
     /// Another device has the serial port open with other line settings ("9600",
     /// "9600, RTS/CTS").
     PortShared { port: String, settings: String },
+    /// The soundmodem: the program was built without sound.
+    NoSound,
+    /// The soundmodem: there is no sound device of this name (empty: no default device).
+    SoundNotFound(String),
     /// The byte stream to the TNC has failed.
     Stream(StreamFault),
     /// 6PACK: the TNC on `port` does not answer.
@@ -133,14 +137,19 @@ pub enum FlexStart {
     /// `ax_init`
     KernelInit,
     StartingHelper,
+    /// The helper again, with administrator rights (UAC prompt).
+    StartingHelperElevated,
 }
 
 /// Why there is no FlexNet kernel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlexFault {
-    DllNotFound,
+    /// The paths tried with the system's reasons ("" if not given).
+    DllNotFound(String),
     /// The DLL is a 32-bit one (its name).
     Dll32Bit(String),
+    /// The DLL failed to initialise, for want of administrator rights (its name).
+    DllInitFailed(String),
     /// Functions the DLL lacks.
     MissingFunctions(Vec<String>),
     /// `ax_init` did not start the kernel.
@@ -151,6 +160,8 @@ pub enum FlexFault {
     HelperNotFound(String),
     /// The helper program cannot be started.
     HelperStart(String),
+    /// The user declined the administrator rights for the helper (UAC).
+    HelperDeclined,
     /// The helper speaks another protocol version.
     HelperVersion(u32),
     /// The helper has crashed: its exit code as shown ("0xC0000005", "3").
@@ -167,10 +178,7 @@ pub enum FlexFault {
     /// The helper has got the handshake twice.
     HelperHelloTwice,
     /// The helper's handshake reason: it speaks protocol version `helper`, Paxon `paxon`.
-    HelperProtocol {
-        helper: u32,
-        paxon: u32,
-    },
+    HelperProtocol { helper: u32, paxon: u32 },
     /// The helper's handshake reason: the first request was no handshake (the request).
     HelperNoHello(String),
     /// The helper's handshake reason: the handshake cannot be decoded.
@@ -186,10 +194,14 @@ impl FlexFault {
     /// text.
     pub fn from_code(code: &str) -> FlexFault {
         match code {
-            "dll-not-found" => FlexFault::DllNotFound,
+            "dll-not-found" => FlexFault::DllNotFound(String::new()),
             "dll-32bit" => FlexFault::Dll32Bit(flexnet_api::DLL_NAME.to_string()),
+            "dll-init" => FlexFault::DllInitFailed(flexnet_api::DLL_NAME.to_string()),
             "not-loaded" => FlexFault::NotLoaded,
             "unavailable" => FlexFault::Unavailable,
+            _ if code.starts_with("dll-not-found:") => {
+                FlexFault::DllNotFound(code["dll-not-found:".len()..].to_string())
+            }
             _ => match code.strip_prefix("missing:") {
                 Some(names) => {
                     FlexFault::MissingFunctions(names.split('/').map(str::to_string).collect())
@@ -240,9 +252,13 @@ impl fmt::Display for FlexFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         const HELPER: &str = "FlexNet helper";
         match self {
-            FlexFault::DllNotFound => f.write_str("DLL not found"),
+            FlexFault::DllNotFound(tried) if tried.is_empty() => f.write_str("DLL not found"),
+            FlexFault::DllNotFound(tried) => write!(f, "DLL not found: {tried}"),
             FlexFault::Dll32Bit(dll) => {
                 write!(f, "{dll} is a 32-bit DLL; a 64-bit program cannot load it")
+            }
+            FlexFault::DllInitFailed(dll) => {
+                write!(f, "{dll} failed to initialise (administrator rights needed)")
             }
             FlexFault::MissingFunctions(names) => {
                 write!(f, "not in the DLL: {}", names.join(" / "))
@@ -251,6 +267,9 @@ impl fmt::Display for FlexFault {
             FlexFault::Unavailable => f.write_str("FlexNet is available on Windows only"),
             FlexFault::HelperNotFound(exe) => write!(f, "{HELPER} not found: {exe}"),
             FlexFault::HelperStart(e) => write!(f, "{HELPER} cannot be started: {e}"),
+            FlexFault::HelperDeclined => {
+                write!(f, "{HELPER}: administrator rights declined; FlexNet needs them")
+            }
             FlexFault::HelperVersion(v) => {
                 let own = flexnet_api::proto::PROTOCOL_VERSION;
                 write!(f, "{HELPER} does not match Paxon (protocol {v} instead of {own})")
@@ -288,6 +307,9 @@ impl fmt::Display for Detail {
             Detail::PortShared { port, settings } => {
                 write!(f, "{port}: in use by another device with other settings ({settings})")
             }
+            Detail::NoSound => f.write_str("the program was built without sound"),
+            Detail::SoundNotFound(d) if d.is_empty() => f.write_str("no default sound device"),
+            Detail::SoundNotFound(d) => write!(f, "sound device {d} not found"),
             Detail::Stream(s) => s.fmt(f),
             Detail::TncNoAnswer { port } => write!(f, "{port} - TNC does not answer"),
             Detail::Resync(s) => match s {
@@ -303,6 +325,9 @@ impl fmt::Display for Detail {
                 FlexStart::LoadingDll => "loading the DLL...",
                 FlexStart::KernelInit => "ax_init...",
                 FlexStart::StartingHelper => "starting paxon-flexnet...",
+                FlexStart::StartingHelperElevated => {
+                    "starting paxon-flexnet with administrator rights..."
+                }
             }),
             Detail::Flex(e) => e.fmt(f),
             Detail::Kernel(e) => e.fmt(f),

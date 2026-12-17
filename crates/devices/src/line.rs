@@ -128,6 +128,7 @@ pub fn open(
         reader: Box::new(Tap { line: Arc::clone(&line), id, rx, pending: Vec::new() }),
         writer: Box::new(LineWriter(Arc::clone(&line))),
         peers: Some(Peers { line, id }),
+        sample_rates: None,
     })
 }
 

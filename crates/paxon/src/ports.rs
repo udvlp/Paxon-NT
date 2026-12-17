@@ -107,6 +107,8 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::NoAddress => tr!(D::NO_ADDRESS).to_string(),
         Detail::HostNotFound(h) => tr!(D::HOST_NOT_FOUND, h.as_str()),
         Detail::NoPort => tr!(i18n::tnc::TNC_NO_PORT).to_string(),
+        Detail::NoSound => tr!(D::SOUND_NONE).to_string(),
+        Detail::SoundNotFound(d) => tr!(D::SOUND_NOT_FOUND, d.as_str()),
         Detail::OpeningPort => tr!(i18n::hostmode::OPENING_PORT).to_string(),
         Detail::OpenFailed { port, error } => format!("{port}: {error}"),
         Detail::PortShared { port, settings } => {
@@ -136,10 +138,15 @@ pub fn detail_text(detail: &Detail) -> String {
             FlexStart::LoadingDll => tr!(D::FLEX_LOADING_DLL).to_string(),
             FlexStart::KernelInit => tr!(D::FLEX_KERNEL_INIT).to_string(),
             FlexStart::StartingHelper => tr!(D::FLEX_STARTING_HELPER).to_string(),
+            FlexStart::StartingHelperElevated => tr!(D::FLEX_STARTING_HELPER_ELEVATED).to_string(),
         },
         Detail::Flex(f) => match f {
-            FlexFault::DllNotFound => tr!(D::FLEX_DLL_NOT_FOUND).to_string(),
+            FlexFault::DllNotFound(tried) if tried.is_empty() => {
+                tr!(D::FLEX_DLL_NOT_FOUND).to_string()
+            }
+            FlexFault::DllNotFound(tried) => tr!(D::FLEX_DLL_NOT_FOUND_AT, tried.as_str()),
             FlexFault::Dll32Bit(dll) => tr!(D::FLEX_DLL_32BIT, dll.as_str()),
+            FlexFault::DllInitFailed(dll) => tr!(D::FLEX_DLL_INIT, dll.as_str()),
             FlexFault::MissingFunctions(names) => {
                 tr!(D::FLEX_MISSING_FUNCTIONS, names.join(" / ").as_str())
             }
@@ -147,6 +154,7 @@ pub fn detail_text(detail: &Detail) -> String {
             FlexFault::Unavailable => tr!(D::FLEX_UNAVAILABLE).to_string(),
             FlexFault::HelperNotFound(exe) => tr!(D::FLEX_HELPER_NOT_FOUND, exe.as_str()),
             FlexFault::HelperStart(e) => tr!(D::FLEX_HELPER_START, e.as_str()),
+            FlexFault::HelperDeclined => tr!(D::FLEX_HELPER_DECLINED).to_string(),
             FlexFault::HelperVersion(v) => {
                 tr!(D::FLEX_HELPER_VERSION, *v, devices::flexnet::PROTOCOL_VERSION)
             }

@@ -37,6 +37,7 @@ pub mod send_file_templates;
 pub mod settings;
 pub mod shared;
 pub mod sound_settings;
+pub mod soundmodem_device;
 pub mod sounds;
 pub mod splash;
 pub mod station_edit;
@@ -111,6 +112,7 @@ pub const ALL: &[(&str, Build)] = &[
     (send_file_templates::id::FORM, send_file_templates::build),
     (settings::id::FORM, settings::build),
     (sound_settings::id::FORM, sound_settings::build),
+    (soundmodem_device::id::FORM, soundmodem_device::build),
     (sounds::id::FORM, sounds::build),
     (splash::id::FORM, splash::build),
     (stations::id::FORM, stations::build),

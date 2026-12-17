@@ -447,6 +447,8 @@ dependencies = [
  "hidapi",
  "libc",
  "serialport",
+ "services",
+ "soundmodem",
  "windows-sys 0.61.2",
  "winreg",
 ]
@@ -2193,6 +2195,10 @@ dependencies = [
  "windows-sys 0.61.2",
  "x11rb 0.13.2",
 ]
+
+[[package]]
+name = "soundmodem"
+version = "4.0.4031"
 
 [[package]]
 name = "stable_deref_trait"

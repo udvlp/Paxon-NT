@@ -83,6 +83,41 @@ fn same_answers_as_the_kernel_itself() {
     assert!(p.failure().is_some());
 }
 
+/// The helper started through the shell talks over named pipes, as the one with
+/// administrator rights does (here without them: no UAC prompt).
+#[cfg(windows)]
+#[test]
+fn named_pipes_carry_the_calls_too() {
+    let mut p = ProxyKernel::spawn_elevated(&helper(), &["--fake"], false).expect("helper starts");
+    let mut k = FakeKernel::default();
+    assert!(p.failure().is_none());
+    assert_eq!(p.version(), k.version());
+    assert_eq!(p.channels(), k.channels());
+    let (mut pf, _) = p.build_frame("DL1XYZ", "DB0ABC", 1);
+    let (mut kf, _) = k.build_frame("DL1XYZ", "DB0ABC", 1);
+    let q = p.connect(&mut pf);
+    assert_eq!(q, k.connect(&mut kf));
+    // all 256 byte values, both ways
+    let data: Vec<u8> = (0..=255).collect();
+    assert!(p.ialloc(q, data.len()));
+    p.send_frame(q, &data);
+    assert_eq!(p.get_i(q), Some(data));
+    p.exit();
+    assert!(p.failure().is_none());
+    // the helper has ended after Exit: the next call loses the kernel
+    assert_eq!(p.version(), "");
+    assert!(p.failure().is_some());
+}
+
+/// A missing helper is reported as such on the way through the shell too.
+#[cfg(windows)]
+#[test]
+fn missing_helper_through_the_shell() {
+    let exe = std::path::Path::new("does-not-exist").join("paxon-flexnet.exe");
+    let e = ProxyKernel::spawn_elevated(&exe, &["--fake"], false).err().unwrap();
+    assert!(matches!(e.fault(), FlexFault::HelperNotFound(_)), "{e}");
+}
+
 fn startup() -> Startup {
     Startup {
         monitor: monitor::ENABLED | monitor::UNPROTO,
@@ -231,7 +266,14 @@ fn helper_crash_is_a_device_error() {
 
 /// The errors of a helper without a kernel.
 fn no_kernel(e: &FlexFault) -> bool {
-    matches!(e, FlexFault::DllNotFound | FlexFault::Dll32Bit(_) | FlexFault::Unavailable)
+    // (DllInitFailed: FlexNet is there, the test runs without administrator rights)
+    matches!(
+        e,
+        FlexFault::DllNotFound(_)
+            | FlexFault::Dll32Bit(_)
+            | FlexFault::DllInitFailed(_)
+            | FlexFault::Unavailable
+    )
 }
 
 /// Without FlexNet the helper reports why it has no kernel, and ends. (Where FlexNet is

@@ -259,24 +259,77 @@ unsafe fn from_c(p: *const c_char) -> String {
     crate::latin1(b)
 }
 
+/// Whether this process may create objects in the `Global\` namespace (privilege
+/// SeCreateGlobalPrivilege: administrators and services). The DLL creates its shared memory
+/// there when it loads; without the right it fails and shows its own message box ("Init
+/// Error 24"), which a test beforehand spares.
+fn may_create_global_objects() -> bool {
+    type CreateFileMappingW =
+        unsafe extern "system" fn(isize, *const c_void, u32, u32, u32, *const u16) -> isize;
+    type CloseHandle = unsafe extern "system" fn(isize) -> i32;
+    const INVALID_HANDLE_VALUE: isize = -1;
+    const PAGE_READWRITE: u32 = 0x04;
+    // SAFETY: kernel32 is a system DLL; the functions have these signatures; the name is
+    // 0-terminated
+    unsafe {
+        let Ok(kernel) = Library::new("kernel32.dll") else { return true };
+        let Ok(create) = kernel.get::<CreateFileMappingW>(b"CreateFileMappingW\0") else {
+            return true;
+        };
+        let Ok(close) = kernel.get::<CloseHandle>(b"CloseHandle\0") else { return true };
+        let name = wide(&format!(r"Global\paxon-flexnet-test-{}", std::process::id()));
+        let h = create(INVALID_HANDLE_VALUE, ptr::null(), PAGE_READWRITE, 0, 4096, name.as_ptr());
+        if h == 0 {
+            return false;
+        }
+        close(h);
+        true
+    }
+}
+
 impl Dll {
     /// Loads the DLL and looks up its functions.
     pub fn load() -> Result<Dll, KernelError> {
+        /// ERROR_DLL_INIT_FAILED (the DLL's entry point refused to load), as libloading's
+        /// `WindowsError` shows its code: only `Debug` gives it out
+        const DLL_INIT_FAILED: &str = "1114";
+        let candidates = candidates();
+        // (a 64-bit process cannot load the DLL anyway: Dll32Bit below)
+        if cfg!(target_pointer_width = "32")
+            && candidates.iter().any(|p| p.is_file())
+            && !may_create_global_objects()
+        {
+            return Err(KernelError::DllInitFailed);
+        }
         let mut found_file = false;
+        let mut init_failed = false;
         let mut lib = None;
-        for p in candidates() {
+        // each path tried, with the system's reason
+        let mut tried = Vec::new();
+        for p in candidates {
             found_file |= p.is_file();
             // SAFETY: loading the FlexNet DLL runs its initialisation, as in Paxon
-            if let Ok(l) = unsafe { Library::new(&p) } {
-                lib = Some(l);
-                break;
+            match unsafe { Library::new(&p) } {
+                Ok(l) => {
+                    lib = Some(l);
+                    break;
+                }
+                Err(libloading::Error::LoadLibraryExW { source }) => {
+                    init_failed |= format!("{source:?}") == DLL_INIT_FAILED;
+                    tried.push(format!("{}: {source}", p.display()));
+                }
+                Err(e) => tried.push(format!("{}: {e}", p.display())),
             }
         }
         let Some(lib) = lib else {
             return Err(if found_file && cfg!(target_pointer_width = "64") {
                 KernelError::Dll32Bit
+            } else if init_failed {
+                // It creates its shared memory in the Global\ namespace, which needs
+                // administrator rights.
+                KernelError::DllInitFailed
             } else {
-                KernelError::DllNotFound
+                KernelError::DllNotFound(tried.join("; "))
             });
         };
         let missing: Vec<&'static str> = NAMES

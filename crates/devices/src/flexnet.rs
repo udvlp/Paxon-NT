@@ -30,6 +30,8 @@ pub use flexnet_api::{
     stat,
 };
 
+#[cfg(windows)]
+mod elevated;
 mod proxy;
 pub use flexnet_api::proto;
 pub use flexnet_api::proto::PROTOCOL_VERSION;
@@ -775,13 +777,22 @@ fn load(sink: &LinkSink) -> Result<flexnet_api::dll::Dll, LoadError> {
     Ok(d.init()?)
 }
 
-/// A 64-bit Paxon cannot load the 32-bit DLL: the helper next to the program does.
+/// A 64-bit Paxon cannot load the 32-bit DLL: the helper next to the program does. When the
+/// DLL needs administrator rights that Paxon lacks, the helper is started again with them
+/// (one UAC prompt); Paxon itself keeps running without them.
 #[cfg(all(windows, not(target_pointer_width = "32")))]
 fn load(sink: &LinkSink) -> Result<ProxyKernel, LoadError> {
     let exe = helper_path();
     sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::StartingHelper));
     sink.debug(format!("FlexNet-Hilfsprogramm: {}", exe.display()));
-    Ok(ProxyKernel::spawn(&exe, &[])?)
+    match ProxyKernel::spawn(&exe, &[]) {
+        Err(HelperError::Kernel(code)) if code == KernelError::DllInitFailed.code() => {
+            sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::StartingHelperElevated));
+            sink.debug("FlexNet-Hilfsprogramm: mit Administratorrechten".to_string());
+            Ok(ProxyKernel::spawn_elevated(&exe, &[], true)?)
+        }
+        r => Ok(r?),
+    }
 }
 
 #[cfg(not(windows))]

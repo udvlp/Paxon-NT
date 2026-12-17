@@ -1,8 +1,9 @@
 //! TNCs that only key the transmitter and do HDLC: KISS, 6PACK and the PR430 transceiver on a
-//! serial port, the AATiS modems on the USB, Direwolf (KISS over TCP). Paxon runs layer 2
-//! itself; this module adds the serial port, the TCP connection, the settings and the device
-//! thread that drives a [`Protocol`] ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`],
-//! [`crate::pr430::Pr430`], [`crate::aatis::Aatis`]).
+//! serial port, the AATiS modems on the USB, Direwolf (KISS over TCP), the soundmodem (the
+//! sound card). Paxon runs layer 2 itself; this module adds the serial port, the TCP
+//! connection, the settings and the device thread that drives a [`Protocol`]
+//! ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`], [`crate::pr430::Pr430`],
+//! [`crate::aatis::Aatis`], [`crate::soundmodem::Soundmodem`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
@@ -50,6 +51,9 @@ pub enum TncKind {
     /// ([`tcp_address`]), `kiss_port` its radio channel; the baud rate and RTS/CTS are unused.
     /// Any other program that offers KISS over TCP works as well.
     Direwolf,
+    /// The soundmodem: a sound card as the modem ([`crate::soundmodem`]); `baudrate` is the
+    /// mode, [`TncParams::sound`] holds the devices and the PTT.
+    Soundmodem,
 }
 
 impl TncKind {
@@ -60,6 +64,7 @@ impl TncKind {
             TncKind::Aatis => "AATiS",
             TncKind::Pr430(_) => "PR430",
             TncKind::Direwolf => "Direwolf",
+            TncKind::Soundmodem => "Soundmodem",
         }
     }
 
@@ -96,6 +101,8 @@ pub struct TncParams {
     /// Direwolf: the program started when it does not run on this computer; None: it is not
     /// started.
     pub launch: Option<Launch>,
+    /// The soundmodem: the sound devices, the PTT and the transmit level.
+    pub sound: Option<crate::soundmodem::SoundParams>,
 }
 
 impl Default for TncParams {
@@ -113,6 +120,7 @@ impl Default for TncParams {
             send_params: true,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
             launch: None,
+            sound: None,
         }
     }
 }
@@ -123,6 +131,7 @@ impl TncParams {
     pub fn radio_name(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Aatis if self.port.is_empty() => kind.name().to_string(),
+            TncKind::Soundmodem => crate::soundmodem::radio_name(self),
             TncKind::Kiss | TncKind::Sixpack if self.kiss_port > 0 => {
                 format!("{} {} #{}", kind.name(), self.port, self.kiss_port)
             }
@@ -143,6 +152,7 @@ impl TncParams {
             TncKind::Aatis => format!("AATIS:{}", self.port),
             TncKind::Pr430(_) => format!("PR430:{}", self.port),
             TncKind::Direwolf => format!("DIREWOLF:{}:{}", self.port, self.kiss_port),
+            TncKind::Soundmodem => crate::soundmodem::radio_id(self),
         }
     }
 
@@ -156,6 +166,7 @@ impl TncParams {
     pub fn ready_text_for(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Aatis => crate::aatis::ready_text(self),
+            TncKind::Soundmodem => crate::soundmodem::ready_text(self),
             TncKind::Direwolf => self.port.clone(),
             TncKind::Kiss | TncKind::Sixpack | TncKind::Pr430(_) => self.ready_text(),
         }
@@ -182,6 +193,7 @@ impl TncParams {
                 p.kiss_port,
                 p.send_params,
                 &p.launch,
+                &p.sound,
             )
         }
         transport(self) != transport(new)
@@ -318,6 +330,16 @@ pub trait Protocol: Send {
     fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
     /// The port is shared with other devices ([`crate::line`]); called before the start.
     fn set_peers(&mut self, _peers: Peers) {}
+    /// The stream carries samples of a sound card at these rates (the soundmodem); called
+    /// before the start.
+    fn set_sample_rates(&mut self, _rates: SampleRates) {}
+}
+
+/// The sample rates of a sound card: recording, playing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SampleRates {
+    pub input: u32,
+    pub output: u32,
 }
 
 /// The byte stream to the TNC: a reader that returns after a while without bytes
@@ -327,12 +349,14 @@ pub struct Link {
     pub writer: Box<dyn Write + Send>,
     /// The other devices on a shared serial port ([`crate::line::open`]).
     pub peers: Option<Peers>,
+    /// A sound card: the stream is its samples ([`crate::soundmodem::open`]).
+    pub sample_rates: Option<SampleRates>,
 }
 
 impl Link {
     /// A byte stream of the device alone.
     pub fn new(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>) -> Link {
-        Link { reader, writer, peers: None }
+        Link { reader, writer, peers: None, sample_rates: None }
     }
 }
 
@@ -832,6 +856,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
         TncKind::Aatis => Box::new(Aatis::new(params)),
         TncKind::Pr430(radio) => Box::new(Pr430::new(params, radio)),
         TncKind::Direwolf => Box::new(Kiss::direwolf(params)),
+        TncKind::Soundmodem => Box::new(crate::soundmodem::Soundmodem::new(params)),
     }
 }
 
@@ -925,6 +950,11 @@ impl TncDevice {
             let open = move || crate::aatis::open(&p);
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
         }
+        if kind == TncKind::Soundmodem {
+            let p = params.clone();
+            let open = move || crate::soundmodem::open(&p);
+            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+        }
         if kind == TncKind::Direwolf {
             let open = direwolf_open(&params, events.clone());
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
@@ -960,7 +990,7 @@ impl TncDevice {
     ) -> Self {
         let ready_text = params.ready_text_for(kind);
         let init_text = match kind {
-            TncKind::Aatis => params.radio_name(kind),
+            TncKind::Aatis | TncKind::Soundmodem => params.radio_name(kind),
             _ => params.port.clone(),
         };
         let names = Names {
@@ -1105,9 +1135,12 @@ fn run(
     reader_tx: Sender<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
-    let Link { reader, mut writer, peers } = link;
+    let Link { reader, mut writer, peers, sample_rates } = link;
     if let Some(peers) = peers {
         protocol.set_peers(peers);
+    }
+    if let Some(rates) = sample_rates {
+        protocol.set_sample_rates(rates);
     }
     let stop = Arc::new(AtomicBool::new(false));
     let reader = {

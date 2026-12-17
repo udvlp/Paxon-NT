@@ -114,6 +114,16 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
   from those of programs listening on it. While the interface is missing or down, Paxon NT
   looks for it every 5 seconds.
+* **Soundmodem** (new, not yet tried on the air): the sound card as the modem, with no other
+  program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
+  9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
+  baud port). Recording and playing device (default: the system's), transmit level, and the
+  PTT: none (VOX), RTS or DTR of a serial port, or a GPIO pin of a USB sound chip of the CM108
+  family (most sound card interfaces; Linux needs read and write access to its
+  `/dev/hidraw*`). The demodulator decodes with several slicers at once and so copes with
+  the tilt of the audio between radios; layer 2 and the channel access (p-persistence with
+  the demodulator's DCD) run in Paxon NT as with the AATiS modems. Written for Paxon NT from
+  the published descriptions of the methods (MIT); no code of Dire Wolf or its ports.
 
 **User interface**
 
@@ -151,8 +161,8 @@ choose: the check for new versions.
   Wayland
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
-  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AXUDP remote station, or
-  an AX.25 interface of the Linux kernel
+  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AXUDP remote station,
+  an AX.25 interface of the Linux kernel, or a sound card with a radio interface
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -192,11 +202,12 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, soundmodem, hostmode, FlexNet |
+| `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
-| `crates/services` | Remote commands, sounds, PGP |
+| `crates/services` | Remote commands, sounds, sound card access, PGP |
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings file and the import of the Delphi settings |
 | `crates/update` | The check for new versions on GitHub, their download and installation |
@@ -244,7 +255,10 @@ that the access keys are unique. Before a commit: `cargo fmt --all` and
 
 PC/FlexNet's `flxapi32.dll` is a 32-bit DLL, which the 64-bit `paxon.exe` cannot load. Paxon NT
 starts the helper `paxon-flexnet.exe` (crate `crates/flexnet-helper`) and forwards the kernel
-calls through its stdin/stdout. Build it for i686 and put it next to `paxon.exe`:
+calls through its stdin/stdout. The DLL creates its shared memory in the `Global\` namespace,
+which needs administrator rights; when Paxon NT runs without them, it starts the helper once more
+with them (one UAC prompt per start of the device) and talks to it over two named pipes, while
+Paxon NT itself keeps running without them. Build it for i686 and put it next to `paxon.exe`:
 
 ```
 rustup target add i686-pc-windows-msvc

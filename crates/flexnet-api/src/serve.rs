@@ -179,7 +179,7 @@ mod tests {
         assert_eq!(r[3], Response::U16(0));
         assert_eq!(r[4], Response::Unit);
 
-        let r = exchange(Err(KernelError::DllNotFound), &[hello, Request::Version]);
+        let r = exchange(Err(KernelError::DllNotFound(String::new())), &[hello, Request::Version]);
         assert_eq!(
             r,
             [Response::Hello { version: PROTOCOL_VERSION, kernel: Err("dll-not-found".into()) }]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
@@ -38,6 +38,7 @@ flexnet-api = { path = "crates/flexnet-api" }
 i18n = { path = "crates/i18n" }
 paxcore = { path = "crates/paxcore" }
 services = { path = "crates/services" }
+soundmodem = { path = "crates/soundmodem" }
 stationdb = { path = "crates/stationdb" }
 transfer = { path = "crates/transfer" }
 update = { path = "crates/update" }

@@ -74,14 +74,24 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
   TCP), Linux kernel AX.25 interfaces (`kernel`: raw frames through an `AF_PACKET` socket,
-  Linux only; untested on a real interface so far), hostmode, FlexNet.
+  Linux only; untested on a real interface so far), the soundmodem (`soundmodem`: a TNC kind
+  whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
+  GPIO), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
+- `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, sans-I/O
+  (samples in, frames out). Written from published descriptions only (MIT): never take code
+  or constants from Dire Wolf or its ports (GPL). Tests run every mode through generated
+  signals with noise, twist and clock offset; `tests::tune` and `tests::tune_cd` (ignored; the
+  latter counts frames on the WA8LMF TNC Test CD, its BIN image named by `PAXON_TNC_CD`)
+  compare variants of the AFSK demodulator.
 - `flexnet-api` / `flexnet-helper` – the FlexNet kernel trait, the `flxapi32.dll` binding and the
   stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
 - `transfer` – AutoBIN, DIDADIT, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
   connection through `Transfer` and the returned `Action`s.
-- `services` – remote commands, sounds (feature `services/audio`), PGP via `gpg`, locale.
+- `services` – remote commands, sounds and sound card recording/playing for the soundmodem
+  (`soundcard`, cpal through rodio; both need feature `services/audio`, without it a stub),
+  PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
 - `config` – `paxon.toml` settings, the run state in `state.toml` next to it (`store.rs`:
   windows, history, `state`, saved connections; one `Config` in memory; another settings file

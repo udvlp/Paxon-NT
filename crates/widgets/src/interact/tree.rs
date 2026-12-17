@@ -215,6 +215,33 @@ pub(super) fn console_hint(
     })
 }
 
+/// The hint of a list view's cell under (`x`, `y`) whose text is cut off: the whole text (as
+/// Windows shows a truncated item's info tip), whatever the control's own hint.
+pub(super) fn list_cell_hint(
+    root: &Control,
+    fonts: &Fonts,
+    x: i32,
+    y: i32,
+) -> Option<crate::hint::Target> {
+    let path = hit_test(root, x, y)?;
+    let c = node(root, &path)?;
+    let Kind::ListView(lv) = &c.kind else { return None };
+    let (ox, oy) = origin(root, &path);
+    let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+    let face = c.face(fonts);
+    let (text, cell) = crate::lists::listview_clipped_cell_at(
+        lv,
+        &c.ui,
+        &c.list,
+        r,
+        &face,
+        &fonts.assets(),
+        x - ox,
+        y - oy,
+    )?;
+    Some(crate::hint::Target::new(format!("{path:?}/cell"), text, cell.offset(ox, oy)))
+}
+
 /// The deepest shown, enabled control under the point (form coordinates); windowed controls
 /// lie above graphic ones, later ones above earlier ones. Disabled controls let the point
 /// through to their parent.

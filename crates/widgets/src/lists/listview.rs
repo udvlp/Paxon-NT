@@ -501,6 +501,41 @@ pub fn listview_press(
     out
 }
 
+/// The whole text of the cell at (x, y) in a report list view drawn in `r`, with the cell's
+/// rect, if the cell shows it cut off ("..."): its hint, as Windows shows the info tip of a
+/// truncated item.
+#[allow(clippy::too_many_arguments)]
+pub fn listview_clipped_cell_at(
+    lv: &ListView,
+    ui: &Ui,
+    st: &ListState,
+    r: Rect,
+    face: &Face,
+    assets: &Assets,
+    x: i32,
+    y: i32,
+) -> Option<(String, Rect)> {
+    if !is_report(lv) {
+        return None;
+    }
+    let rep = Report::new(lv, r, face, assets, st);
+    inside(Some(rep.rows), x, y)?;
+    let top = rep.clamp_top(ui.top);
+    let sx = rep.hrange(0).clamp(ui.scroll_x);
+    let i = rep.row_at(top, y)?;
+    let c = rep.column_at(x - rep.content.x + sx)?;
+    let text = st.rows.get(i)?.cells.get(c)?;
+    let w = rep.columns[c].1;
+    // the room `paint_listview` gives the text
+    let room = if c == 0 { w - 2 - rep.caption_x() } else { w - 2 * theme::CELL_PADDING };
+    if face.text_width(text) <= room {
+        return None;
+    }
+    let left: i32 = rep.columns[..c].iter().map(|(_, w)| w).sum();
+    let y = rep.rows.y + (i - top) as i32 * rep.rh;
+    Some((text.clone(), Rect::new(rep.content.x + left - sx, y, w, rep.rh)))
+}
+
 /// The row whose caption is at (x, y) in a report list view drawn in `r`.
 #[allow(clippy::too_many_arguments)]
 pub fn listview_label_at(

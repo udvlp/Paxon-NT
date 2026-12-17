@@ -27,7 +27,7 @@ use dispatch::{
 use tree::{
     Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
     has_edit_menu, has_model, is_button, is_clickable, is_edit, is_radio, is_shown, is_tab_stop,
-    node, node_mut, tab_at, tab_order, takes_focus, takes_text, toggle,
+    list_cell_hint, node, node_mut, tab_at, tab_order, takes_focus, takes_text, toggle,
 };
 
 mod dispatch;
@@ -177,7 +177,10 @@ impl Interaction {
         let (app, console) = if self.menus.is_active() || dropped_combo(root).is_some() {
             (None, None)
         } else {
-            (crate::hint::target_at(root, &m, x, y), console_hint(root, fonts, x, y))
+            // a list view's cut-off cell shows its whole text
+            let app = list_cell_hint(root, fonts, x, y)
+                .or_else(|| crate::hint::target_at(root, &m, x, y));
+            (app, console_hint(root, fonts, x, y))
         };
         let hint = self.hint.mouse_move(Instant::now(), app, console, x, y);
         let menu = self.menus.mouse_move(&m, x, y);

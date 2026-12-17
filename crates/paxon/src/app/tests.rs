@@ -187,9 +187,21 @@ fn click(d: &mut SettingsDialog, dialog: &mut Control, button: &str, fonts: &Fon
 
 /// Closes `modal` (shown by the settings dialog) with `result`.
 fn close(d: &mut SettingsDialog, dialog: &mut Control, modal: &Control, result: DialogResult) {
-    assert!(d.owns_modal(&modal.name), "{}", modal.name);
-    let reply = d.modal_closed(dialog, modal, result);
+    let reply = close_reply(d, dialog, modal, result);
     assert!(matches!(reply, Reply::Done));
+}
+
+/// Closes `modal` with `result`: what the settings dialog does next.
+fn close_reply(
+    d: &mut SettingsDialog,
+    dialog: &mut Control,
+    modal: &Control,
+    result: DialogResult,
+) -> Reply {
+    assert!(d.owns_modal(&modal.name), "{}", modal.name);
+    let fonts = &crate::resources::fonts();
+    let load = |unit: &str| FORMS.load(unit, fonts).ok();
+    d.modal_closed(dialog, modal, result, &Loader { fonts, load: &load })
 }
 
 fn shown(reply: Reply) -> Control {
@@ -235,7 +247,7 @@ fn adding_a_device_starts_it() {
     let all = [
         &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         kernel,
-        &["PC/FlexNet", "PR430"],
+        &["PC/FlexNet", "PR430", "Soundmodem"],
     ]
     .concat();
     assert_eq!(classes(&add), all);
@@ -274,7 +286,24 @@ fn a_cancelled_device_is_not_added() {
     assert!(config.devices.is_empty());
 }
 
-/// Only one FlexNet device; at most 32 devices.
+/// Adds a FlexNet device: the message shown instead, if there is one.
+fn add_flexnet(d: &mut SettingsDialog, dialog: &mut Control, fonts: &Fonts) -> Option<String> {
+    let mut add = shown(click(d, dialog, dev::ADD, fonts));
+    let i = classes(&add).iter().position(|c| c == "PC/FlexNet").expect("FlexNet offered");
+    paxon::device_page::select_class(&mut add, i);
+    match close_reply(d, dialog, &add, DialogResult::Ok) {
+        Reply::Show(msg) => {
+            assert_eq!(msg.name, msg_box::FORM);
+            let text = msg.find(msg_box::MESSAGE).unwrap().caption().to_string();
+            close(d, dialog, &msg, DialogResult::Ok);
+            Some(text)
+        }
+        _ => None,
+    }
+}
+
+/// One FlexNet device at most: FlexNet stays in the list, a second one gets the reason why
+/// not (also while a removed one still runs); at most 32 devices.
 #[test]
 fn device_classes_and_the_limit() {
     let fonts = crate::resources::fonts();
@@ -282,9 +311,19 @@ fn device_classes_and_the_limit() {
     config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
     let (mut dialog, mut d) =
         settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(1)).unwrap();
-    let add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
-    assert!(!classes(&add).iter().any(|c| c == "PC/FlexNet"));
-    close(&mut d, &mut dialog, &add, DialogResult::Cancel);
+    let text = add_flexnet(&mut d, &mut dialog, &fonts);
+    assert_eq!(text.as_deref(), Some(i18n::devices::FLEXNET_EXISTS.text()));
+    assert_eq!(device_rows(&dialog), 1);
+    select_device(&mut dialog, 0);
+    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
+    close(&mut d, &mut dialog, &ask, DialogResult::Yes);
+    let text = add_flexnet(&mut d, &mut dialog, &fonts);
+    assert_eq!(text.as_deref(), Some(i18n::devices::FLEXNET_REMOVED.text()));
+    assert_eq!(device_rows(&dialog), 0);
+    // applied: the removed one has stopped, a new one can be added
+    d.apply(&mut dialog, &mut config);
+    assert_eq!(add_flexnet(&mut d, &mut dialog, &fonts), None);
+    assert_eq!(device_rows(&dialog), 1);
 
     config.devices = (0..32).map(|i| axudp("10.0.0.1", 10000 + i)).collect();
     let (mut dialog, mut d) =

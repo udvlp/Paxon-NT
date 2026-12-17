@@ -654,6 +654,8 @@ pub enum DeviceKind {
     /// An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
     /// packet socket; Paxon runs AX.25
     Kernel(KernelSettings),
+    /// The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25
+    Soundmodem(SoundmodemSettings),
 }
 
 /// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
@@ -724,6 +726,17 @@ impl DeviceKind {
                 }
             }
             DeviceKind::Kernel(k) => k.interface = k.interface.trim().to_string(),
+            DeviceKind::Soundmodem(s) => {
+                if !SOUNDMODEM_MODES.contains(&s.baudrate) {
+                    s.baudrate = SoundmodemSettings::default().baudrate;
+                }
+                s.gpio = s.gpio.clamp(1, 8);
+                s.level = s.level.clamp(1, 100);
+                s.tx_delay = s.tx_delay.min(255);
+                s.persistence = s.persistence.min(255);
+                s.slot_time = s.slot_time.min(255);
+                s.tx_tail = s.tx_tail.min(255);
+            }
             DeviceKind::Flexnet => {}
         }
         if let DeviceKind::Sixpack(t) = self {
@@ -898,6 +911,77 @@ pub struct KernelSettings {
 impl Default for KernelSettings {
     fn default() -> Self {
         KernelSettings { interface: "ax0".into(), parameters: DEFAULT_AX25_PARAMETERS.into() }
+    }
+}
+
+/// The modes of the soundmodem, stored as their baud rate: 300 baud AFSK (1600/1800 Hz), 1200
+/// baud AFSK (1200/2200 Hz), 9600 baud FSK after G3RUH.
+pub const SOUNDMODEM_MODES: [u32; 3] = [300, 1200, 9600];
+
+/// How the soundmodem keys the transmitter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PttMethod {
+    /// Not at all: VOX of the transceiver or of the interface
+    #[default]
+    None,
+    /// The RTS line of a serial port
+    Rts,
+    /// The DTR line of a serial port
+    Dtr,
+    /// A GPIO pin of a USB sound chip of the CM108 family
+    Cm108,
+}
+
+/// The soundmodem: a sound card as the modem.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SoundmodemSettings {
+    /// The recording device as the system names it; empty: the system's default
+    pub input: String,
+    /// The playing device as the system names it; empty: the system's default
+    pub output: String,
+    /// The mode by its baud rate ([`SOUNDMODEM_MODES`]), default 1200
+    pub baudrate: u32,
+    /// Keying the transmitter, default none
+    pub ptt: PttMethod,
+    /// The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found)
+    pub ptt_port: String,
+    /// The GPIO pin of the CM108, 1..8, default 3
+    pub gpio: u32,
+    /// Transmit level in percent of full scale, 1..100, default 50
+    pub level: u32,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..255, default 30
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Flags after the data, 10 ms, 0..255, default 3
+    pub tx_tail: u32,
+    /// Send without waiting for a free channel, and listen while sending, default false
+    pub full_duplex: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for SoundmodemSettings {
+    fn default() -> Self {
+        SoundmodemSettings {
+            input: String::new(),
+            output: String::new(),
+            baudrate: 1200,
+            ptt: PttMethod::None,
+            ptt_port: String::new(),
+            gpio: 3,
+            level: 50,
+            tx_delay: 30,
+            persistence: 63,
+            slot_time: 10,
+            tx_tail: 3,
+            full_duplex: false,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
     }
 }
 

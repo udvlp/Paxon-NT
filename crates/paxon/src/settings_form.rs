@@ -35,6 +35,7 @@ use crate::forms::display::id as display_ids;
 use crate::forms::general::id as general_ids;
 use crate::forms::remote_commands::id as remote_cmds;
 use crate::forms::settings::id as settings;
+use crate::forms::soundmodem_device::id as soundmodem;
 use crate::forms::sounds::id as sound_ids;
 use crate::forms::texts::id as text_ids;
 use crate::sound_scheme::SchemeSound;
@@ -456,6 +457,9 @@ impl SettingsDialog {
             (add_dev::FORM, Event::DoubleClick(n)) if n == add_dev::KINDS => {
                 return Some(DialogResult::Ok);
             }
+            (soundmodem::FORM, Event::Change(n)) if n == soundmodem::PTT => {
+                crate::device_page::soundmodem_ptt_changed(dialog)
+            }
             (callsign::FORM, Event::Change(n)) if n == callsign::CALL => {
                 dialogs::callsign_edit_change(dialog)
             }
@@ -497,12 +501,14 @@ impl SettingsDialog {
         None
     }
 
-    /// A dialog of the settings has closed with `result`; `form` is the settings dialog.
+    /// A dialog of the settings has closed with `result`; `form` is the settings dialog. The
+    /// reply may show the next dialog.
     pub fn modal_closed(
         &mut self,
         form: &mut Control,
         dialog: &Control,
         result: DialogResult,
+        loader: &Loader,
     ) -> Reply {
         if !self.owns_modal(&dialog.name) {
             return Reply::Ignored;
@@ -513,7 +519,17 @@ impl SettingsDialog {
         let ok = result == DialogResult::Ok;
         match pending {
             Pending::Device(m) => match m {
-                DeviceModal::Add(classes) => self.devices.add_closed(form, &classes, dialog, ok),
+                DeviceModal::Add(classes) => {
+                    let next = self.devices.add_closed(
+                        form,
+                        &classes,
+                        dialog,
+                        ok,
+                        loader.load,
+                        loader.fonts,
+                    );
+                    return self.open_device(next);
+                }
                 DeviceModal::Remove(i) => self.devices.remove_closed(form, i, result),
                 DeviceModal::Properties(i) => self.devices.properties_closed(form, i, dialog, ok),
                 DeviceModal::Message => {}

@@ -1,7 +1,7 @@
 # Hashes of the control trees of the forms (crates/paxon/tests/form_trees.rs).
 # Rewritten by: PAXON_BLESS=1 cargo test -p paxon --test form_trees
 # language/form structure geometry
-DE/add_device f78e46f3a28c1113 600c87b4672b2e05
+DE/add_device f78e46f3a28c1113 37daf649f03f196e
 DE/axudp_device cc67bdd2a726c1de d32b58f770594f4e
 DE/callsign 095ae50de9f94461 71ca39ced554bab1
 DE/color_dialog b4e86ec037f1e5cf 49c04beda80c8005
@@ -41,6 +41,7 @@ DE/settings-6 ceabdb0a26b76c55 3a64b759ee26cee4
 DE/settings-7 5630706d4e01e1a2 08a7b3905d52c63e
 DE/settings-8 d239185a5250a42c 17d7d1ca14baee1b
 DE/sound_settings 6716c427fb010a72 79a9bf4cb413d307
+DE/soundmodem_device 4ee1d5b4d41c9573 3eada7505aef7611
 DE/sounds f6ed6867b70a69be 1f766c1f20764bbe
 DE/splash c64b166670aac806 55e735e085dd916c
 DE/station_edit ed3bb992c78f1702 3dd553b76996da75
@@ -51,7 +52,7 @@ DE/text_settings 72413cbcf487a57f 7b999284c0a58f37
 DE/texts e953e9a701a54be4 6d501143fde4f0aa
 DE/tnc_device a98eece5075f87c6 2c71eb768d38b6a6
 DE/unhandled_exception 3abba67b114a39c5 f23d0146ee08a724
-EN/add_device e8a89dea5c924ac4 600c87b4672b2e05
+EN/add_device e8a89dea5c924ac4 37daf649f03f196e
 EN/axudp_device 8a7a7f16a2a41fb4 d32b58f770594f4e
 EN/callsign 7628e28ffd394eee 71ca39ced554bab1
 EN/color_dialog ecf26e1a459f072c 49c04beda80c8005
@@ -91,6 +92,7 @@ EN/settings-6 9bd0e1456737b9b7 3a64b759ee26cee4
 EN/settings-7 ff97662216ef7f2a 08a7b3905d52c63e
 EN/settings-8 bcdc51a5651c6592 17d7d1ca14baee1b
 EN/sound_settings b29c529ac44bbe4e 79a9bf4cb413d307
+EN/soundmodem_device baaf17227a5363fb 3eada7505aef7611
 EN/sounds 2ff05a54cc330045 1f766c1f20764bbe
 EN/splash c64b166670aac806 55e735e085dd916c
 EN/station_edit 5b7f9b263e37a8b4 3dd553b76996da75
@@ -101,7 +103,7 @@ EN/text_settings 66d3d2d85c3e0d0b 7b999284c0a58f37
 EN/texts c522a915621c6a0d 6d501143fde4f0aa
 EN/tnc_device ecc2762c207c56ef 2c71eb768d38b6a6
 EN/unhandled_exception 9b818bfc6a5fc74e f23d0146ee08a724
-ES/add_device ef47965fd010739e 600c87b4672b2e05
+ES/add_device ef47965fd010739e 37daf649f03f196e
 ES/axudp_device 216ef0804adb417e d32b58f770594f4e
 ES/callsign 82789f49638ab192 71ca39ced554bab1
 ES/color_dialog 17f757032606d177 49c04beda80c8005
@@ -141,6 +143,7 @@ ES/settings-6 98baca0da0abdcc3 3a64b759ee26cee4
 ES/settings-7 16562910a40ed748 08a7b3905d52c63e
 ES/settings-8 b0bbb015a514fca2 17d7d1ca14baee1b
 ES/sound_settings 6fe7df6da961628d 79a9bf4cb413d307
+ES/soundmodem_device 996b48748fe16b3e 3eada7505aef7611
 ES/sounds 91f8176a4a6b90a0 93d066e7967d4f52
 ES/splash c64b166670aac806 55e735e085dd916c
 ES/station_edit 1e726f8877c8c8a0 3dd553b76996da75
@@ -151,7 +154,7 @@ ES/text_settings 9c9ca1584e408e26 7b999284c0a58f37
 ES/texts ea54a9b5723eb070 6d501143fde4f0aa
 ES/tnc_device fb47630adb88f87f 2c71eb768d38b6a6
 ES/unhandled_exception 8e21e20db21b396b f23d0146ee08a724
-FR/add_device 002df2ca2e74bef1 600c87b4672b2e05
+FR/add_device 002df2ca2e74bef1 37daf649f03f196e
 FR/axudp_device fa0c100c27bc42af d32b58f770594f4e
 FR/callsign 1cb059db873a4b23 71ca39ced554bab1
 FR/color_dialog 750a7ef143be8e98 49c04beda80c8005
@@ -191,6 +194,7 @@ FR/settings-6 f91a47edec3ef412 3a64b759ee26cee4
 FR/settings-7 f1c54e7f8f7d73ad 08a7b3905d52c63e
 FR/settings-8 2cd4d964af0b6ba1 17d7d1ca14baee1b
 FR/sound_settings 525b75d0f079176a 79a9bf4cb413d307
+FR/soundmodem_device dbd2023f8cf991d0 3eada7505aef7611
 FR/sounds 07cb759d4490e4d8 93d066e7967d4f52
 FR/splash c64b166670aac806 55e735e085dd916c
 FR/station_edit 907cb374bf089466 3dd553b76996da75
@@ -201,7 +205,7 @@ FR/text_settings f5b489cf50670605 7b999284c0a58f37
 FR/texts 0d8e5b4cb0bdec0c 6d501143fde4f0aa
 FR/tnc_device a10ec42996ac3343 2c71eb768d38b6a6
 FR/unhandled_exception 5b91dda149c72ee5 f23d0146ee08a724
-IT/add_device eaf3bc6aaac5edb4 600c87b4672b2e05
+IT/add_device eaf3bc6aaac5edb4 37daf649f03f196e
 IT/axudp_device ea58e18efbafd67e d32b58f770594f4e
 IT/callsign 07ce571341cc7df2 71ca39ced554bab1
 IT/color_dialog fa7e831d93943447 49c04beda80c8005
@@ -241,6 +245,7 @@ IT/settings-6 d482a60292fe5388 3a64b759ee26cee4
 IT/settings-7 780d0f9b96d9e6ab 08a7b3905d52c63e
 IT/settings-8 5e2999cde4b26a36 17d7d1ca14baee1b
 IT/sound_settings b83cd7d498bd2c99 79a9bf4cb413d307
+IT/soundmodem_device aedb961160751313 3eada7505aef7611
 IT/sounds a96cfe42eff9f81f 93d066e7967d4f52
 IT/splash c64b166670aac806 55e735e085dd916c
 IT/station_edit a1a0cbf2768f2b0e 3dd553b76996da75
@@ -251,7 +256,7 @@ IT/text_settings 35ba34c882dd1c76 7b999284c0a58f37
 IT/texts c58fdc6ae52c958b 6d501143fde4f0aa
 IT/tnc_device a4e06ae1af78a081 2c71eb768d38b6a6
 IT/unhandled_exception 0b979cfd11833407 f23d0146ee08a724
-NL/add_device 94f1e4187f0f520a 600c87b4672b2e05
+NL/add_device 94f1e4187f0f520a 37daf649f03f196e
 NL/axudp_device e752f422273cda3f d32b58f770594f4e
 NL/callsign 9809e6c82f907830 71ca39ced554bab1
 NL/color_dialog 454b7d78dcf074c3 49c04beda80c8005
@@ -291,6 +296,7 @@ NL/settings-6 0241da142371bee0 3a64b759ee26cee4
 NL/settings-7 c009210f28fcb905 08a7b3905d52c63e
 NL/settings-8 30ccf4cb4e36f20e 17d7d1ca14baee1b
 NL/sound_settings d323367de575a15a 79a9bf4cb413d307
+NL/soundmodem_device 1edbef961f65e4a5 3eada7505aef7611
 NL/sounds bf5b3907122c0557 10994ec613b12872
 NL/splash c64b166670aac806 55e735e085dd916c
 NL/station_edit 2bb26cdf2fcd9777 3dd553b76996da75
@@ -301,7 +307,7 @@ NL/text_settings 5e2ad7fab5349f7f 7b999284c0a58f37
 NL/texts 3f51d18ee5895d50 6d501143fde4f0aa
 NL/tnc_device 016cd872dea16741 2c71eb768d38b6a6
 NL/unhandled_exception a67450fda560d1f4 f23d0146ee08a724
-PT/add_device 13de3abf7781f312 600c87b4672b2e05
+PT/add_device 13de3abf7781f312 37daf649f03f196e
 PT/axudp_device b3122bbe557927dc d32b58f770594f4e
 PT/callsign 624b7b0388acd326 71ca39ced554bab1
 PT/color_dialog 73d36aa0e29e4329 49c04beda80c8005
@@ -341,6 +347,7 @@ PT/settings-6 bb6cab9b6d584346 3a64b759ee26cee4
 PT/settings-7 dd403914a83da904 08a7b3905d52c63e
 PT/settings-8 01d97b7fc9a99934 17d7d1ca14baee1b
 PT/sound_settings 02a77f2b0cfa5c3d 79a9bf4cb413d307
+PT/soundmodem_device 8e25050be1e3250c 3eada7505aef7611
 PT/sounds 256bfdf8fb2de7b4 93d066e7967d4f52
 PT/splash c64b166670aac806 55e735e085dd916c
 PT/station_edit 4f199bf136c1190f 3dd553b76996da75

@@ -43,9 +43,9 @@ pub use listbox::{
     listbox_press, listbox_repeat, listbox_selected, listbox_text, listbox_wheel, paint_listbox,
 };
 pub use listview::{
-    columns, listview_key_down, listview_label_at, listview_mouse_down, listview_mouse_move,
-    listview_mouse_up, listview_press, listview_repeat, listview_text, listview_wheel,
-    paint_listview, select_row, selected_row, selected_rows,
+    columns, listview_clipped_cell_at, listview_key_down, listview_label_at, listview_mouse_down,
+    listview_mouse_move, listview_mouse_up, listview_press, listview_repeat, listview_text,
+    listview_wheel, paint_listview, select_row, selected_row, selected_rows,
 };
 
 /// Lines a notch of the mouse wheel scrolls (`SPI_GETWHEELSCROLLLINES`).

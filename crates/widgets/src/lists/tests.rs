@@ -807,6 +807,32 @@ fn listview_auto_size_column_fills_the_width() {
     assert_eq!(rep.widths(), vec![80, 30]);
 }
 
+/// A cell whose text is cut off gives its whole text as hint, with the cell's rect; a cell
+/// whose text fits gives none.
+#[test]
+fn listview_cut_off_cell_gives_its_text() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let obj = listview(|_| {});
+    let r = Rect::new(0, 0, 200, 120);
+    let mut st = with_rows(2);
+    let long = r"Fehler - DLL nicht gefunden: D:\FlexNet\flexnet32\flxapi32.dll".to_string();
+    st.rows[0].cells = vec!["A".into(), long.clone()];
+    st.rows[1].cells = vec!["B".into(), "kurz".into()];
+    let rep = Report::new(&obj, r, &face, &Assets::default(), &st);
+    let (x0, y0) = (rep.rows.x, rep.rows.y + 1);
+    let ui = Ui::default();
+    let at = |x, y| listview_clipped_cell_at(&obj, &ui, &st, r, &face, &Assets::default(), x, y);
+    let (text, cell) = at(x0 + 120, y0).unwrap();
+    assert_eq!(text, long);
+    assert_eq!((cell.x, cell.y, cell.w, cell.h), (x0 + 80, rep.rows.y, 100, rep.rh));
+    assert_eq!(at(x0 + 120, y0 + rep.rh), None);
+    assert_eq!(at(x0 + 10, y0), None);
+    // the header and below the rows: none
+    assert_eq!(at(x0 + 120, 2), None);
+    assert_eq!(at(x0 + 120, y0 + 5 * rep.rh), None);
+}
+
 #[test]
 fn listview_header_click_and_sizing() {
     let Some(fonts) = fonts() else { return };

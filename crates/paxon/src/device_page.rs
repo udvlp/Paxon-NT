@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use config::{
     AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings, KernelSettings,
-    Pr430Settings, TncSettings,
+    Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::DeviceStatus;
@@ -19,7 +19,7 @@ use widgets::{Control, Fonts};
 
 use crate::controls::{
     checked, combo_text, items, memo_lines, read_number, selected, set_caption, set_checked,
-    set_items, set_memo_lines, set_selected, set_text, set_visible, text,
+    set_enabled, set_items, set_memo_lines, set_selected, set_text, set_visible, text,
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
@@ -31,6 +31,7 @@ use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::kernel_device::id as kernel;
 use crate::forms::message_box::id as msg_box;
 use crate::forms::pr430_device::id as pr430_form;
+use crate::forms::soundmodem_device::id as soundmodem;
 use crate::forms::tnc_device::id as tnc;
 
 /// The most devices the page holds.
@@ -65,11 +66,12 @@ pub enum DeviceClass {
     Kernel,
     Flexnet,
     Pr430,
+    Soundmodem,
 }
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 9] = [
+    pub const ALL: [DeviceClass; 10] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Axudp,
@@ -79,6 +81,7 @@ impl DeviceClass {
         DeviceClass::Kernel,
         DeviceClass::Flexnet,
         DeviceClass::Pr430,
+        DeviceClass::Soundmodem,
     ];
 
     /// Whether the add dialog offers the kind on this system: Linux kernel AX.25 only on
@@ -99,6 +102,7 @@ impl DeviceClass {
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Kernel(_) => DeviceClass::Kernel,
+            DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
         }
     }
 
@@ -114,6 +118,7 @@ impl DeviceClass {
             DeviceClass::Kernel => "Kernel-AX.25",
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Pr430 => "PR430",
+            DeviceClass::Soundmodem => "Soundmodem",
         }
     }
 
@@ -129,6 +134,7 @@ impl DeviceClass {
             DeviceClass::Kernel => DeviceKind::Kernel(KernelSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet,
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
+            DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
         }
     }
 
@@ -144,6 +150,7 @@ impl DeviceClass {
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
+            DeviceClass::Soundmodem => soundmodem::FORM,
         }
     }
 }
@@ -312,6 +319,14 @@ fn direwolf_text(d: &DirewolfSettings) -> String {
     if address.is_empty() { "-".into() } else { address }
 }
 
+/// The parameters of a soundmodem: the recording device and the mode.
+fn soundmodem_text(s: &SoundmodemSettings) -> String {
+    match crate::setup::device_spec(&DeviceKind::Soundmodem(s.clone())) {
+        Some(crate::ports::DeviceSpec::Tnc(_, p)) => devices::soundmodem::ready_text(&p),
+        _ => "-".into(),
+    }
+}
+
 /// The parameters of AXUDP: the other station's address "host:port".
 fn axudp_text(a: &AxudpSettings) -> String {
     let address = devices::tnc::tcp_address(&a.host, a.remote_port.clamp(1, 65535) as u16);
@@ -429,6 +444,7 @@ impl DevicePage {
             DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Kernel(k) => k.interface.clone(),
+            DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Axudp(a) => axudp_text(a),
             DeviceKind::Flexnet => String::new(),
         }
@@ -525,8 +541,7 @@ impl DevicePage {
     }
 
     /// "Hinzufügen" clicked: the message when there are as many devices as can be,
-    /// else the dialog with the kinds of device (one FlexNet device at most, the removed ones
-    /// counted: they still run until applied).
+    /// else the dialog with the kinds of device.
     pub fn add_clicked(
         &self,
         load: &dyn Fn(&str) -> Option<Control>,
@@ -538,34 +553,47 @@ impl DevicePage {
             let form = message_box(form, "Paxon", &text, &[MsgButton::Ok], fonts);
             return Some((DeviceModal::Message, form));
         }
-        let has_flexnet =
-            self.entries.iter().chain(&self.deleted).any(|e| e.device.kind == DeviceKind::Flexnet);
-        let classes: Vec<DeviceClass> = DeviceClass::ALL
-            .into_iter()
-            .filter(|c| c.offered() && !(has_flexnet && *c == DeviceClass::Flexnet))
-            .collect();
+        let classes: Vec<DeviceClass> =
+            DeviceClass::ALL.into_iter().filter(|c| c.offered()).collect();
         let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
         Some((DeviceModal::Add(classes), form))
     }
 
-    /// The add dialog closed: the new device appended and selected.
+    /// The add dialog closed: the new device appended and selected. A second FlexNet device
+    /// is not added: the message why (Paxon runs one kernel; a removed one still runs until
+    /// applied).
     pub fn add_closed(
         &mut self,
         page: &mut Control,
         classes: &[DeviceClass],
         dialog: &Control,
         ok: bool,
-    ) {
+        load: &dyn Fn(&str) -> Option<Control>,
+        fonts: &Fonts,
+    ) -> Option<(DeviceModal, Control)> {
         if !ok {
-            return;
+            return None;
         }
-        let Some(kind) =
-            selected(dialog, add_dev::KINDS).and_then(|i| classes.get(i)).map(|c| c.new_device())
-        else {
-            return;
-        };
+        let kind = selected(dialog, add_dev::KINDS)
+            .and_then(|i| classes.get(i))
+            .map(|c| c.new_device())?;
+        if kind == DeviceKind::Flexnet {
+            let is_flexnet = |e: &&Entry| e.device.kind == DeviceKind::Flexnet;
+            let text = if self.entries.iter().any(|e| is_flexnet(&e)) {
+                Some(i18n::devices::FLEXNET_EXISTS.text())
+            } else if self.deleted.iter().any(|e| is_flexnet(&e)) {
+                Some(i18n::devices::FLEXNET_REMOVED.text())
+            } else {
+                None
+            };
+            if let Some(text) = text {
+                let form = load(msg_box::FORM)?;
+                let form = message_box(form, "Paxon", text, &[MsgButton::Ok], fonts);
+                return Some((DeviceModal::Message, form));
+            }
+        }
         let e = Entry {
             device: Device::new(kind),
             applied: None,
@@ -580,6 +608,7 @@ impl DevicePage {
             lv.list.rows.push(row);
         }
         Self::select(page, Some(self.entries.len() - 1));
+        None
     }
 
     /// "Entfernen" clicked: the question for the selected device.
@@ -825,6 +854,7 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
         DeviceKind::Direwolf(d) => d,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Kernel(k) => k,
+        DeviceKind::Soundmodem(s) => s,
         DeviceKind::Flexnet => &FlexnetDialog,
     }
 }
@@ -839,6 +869,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Kernel(k) => Some(k),
+        DeviceKind::Soundmodem(s) => Some(s),
         DeviceKind::Flexnet => None,
     }
 }
@@ -1102,6 +1133,139 @@ impl DeviceDialog for DirewolfSettings {
     }
 }
 
+/// The ways of keying the transmitter, in the order of the PTT list.
+const PTT_METHODS: [config::PttMethod; 4] = [
+    config::PttMethod::None,
+    config::PttMethod::Rts,
+    config::PttMethod::Dtr,
+    config::PttMethod::Cm108,
+];
+
+/// The PTT list: "none", then the kinds by their names.
+fn ptt_names() -> Vec<String> {
+    use i18n::form::soundmodem_device as t;
+    let mut names = vec![i18n::tr!(t::PTT_NONE).to_string()];
+    names.extend(["RTS", "DTR", "CM108"].map(String::from));
+    names
+}
+
+/// The PTT method chosen in the soundmodem dialog.
+fn ptt_method(dialog: &Control) -> Option<config::PttMethod> {
+    selected(dialog, soundmodem::PTT).and_then(|i| PTT_METHODS.get(i).copied())
+}
+
+/// The ports the PTT method can use, the GPIO only for CM108, nothing for none.
+fn show_ptt_method(form: &mut Control, method: config::PttMethod) {
+    use devices::ptt::PttKind;
+    let kind = match method {
+        config::PttMethod::None => PttKind::None,
+        config::PttMethod::Rts => PttKind::Rts,
+        config::PttMethod::Dtr => PttKind::Dtr,
+        config::PttMethod::Cm108 => PttKind::Cm108,
+    };
+    let port = combo_text(form, soundmodem::PTT_PORT);
+    set_items(form, soundmodem::PTT_PORT, &devices::soundmodem::ptt_ports(kind), None);
+    set_text(form, soundmodem::PTT_PORT, &port);
+    let some = method != config::PttMethod::None;
+    for c in [soundmodem::PTT_PORT_LABEL, soundmodem::PTT_PORT] {
+        set_enabled(form, c, some);
+    }
+    for c in [soundmodem::GPIO_LABEL, soundmodem::GPIO] {
+        set_enabled(form, c, method == config::PttMethod::Cm108);
+    }
+}
+
+/// The PTT method of the soundmodem dialog changed: its ports and the GPIO.
+pub fn soundmodem_ptt_changed(dialog: &mut Control) {
+    if let Some(m) = ptt_method(dialog) {
+        show_ptt_method(dialog, m);
+    }
+}
+
+/// A sound device list: the system's default first, then the devices found; the stored device
+/// is added when it is not there (unplugged), so that OK keeps it.
+fn show_sound_devices(form: &mut Control, name: &str, found: Vec<String>, stored: &str) {
+    use i18n::form::soundmodem_device as t;
+    let mut list = vec![i18n::tr!(t::DEFAULT_DEVICE).to_string()];
+    list.extend(found);
+    if !stored.is_empty() && !list[1..].iter().any(|d| d == stored) {
+        list.push(stored.to_string());
+    }
+    let index =
+        list[1..].iter().position(|d| !stored.is_empty() && d == stored).map_or(0, |i| i + 1);
+    set_items(form, name, &list, Some(index));
+}
+
+/// The sound device chosen in a list of [`show_sound_devices`]: empty for the default.
+fn read_sound_device(dialog: &Control, name: &str, old: &str) -> String {
+    match selected(dialog, name) {
+        Some(0) => String::new(),
+        Some(i) => items(dialog, name).get(i).cloned().unwrap_or_else(|| old.to_string()),
+        None => old.to_string(),
+    }
+}
+
+impl DeviceDialog for SoundmodemSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, soundmodem::STATUS, &shown.status);
+        show_sound_devices(
+            form,
+            soundmodem::INPUT,
+            devices::soundmodem::input_devices(),
+            &self.input,
+        );
+        show_sound_devices(
+            form,
+            soundmodem::OUTPUT,
+            devices::soundmodem::output_devices(),
+            &self.output,
+        );
+        let modes: Vec<&str> =
+            devices::soundmodem::MODES.iter().map(|&b| devices::soundmodem::mode_name(b)).collect();
+        let mode = devices::soundmodem::MODES.iter().position(|&b| b == self.baudrate);
+        set_items(form, soundmodem::MODE, &modes, mode.or(Some(1)));
+        set_text(form, soundmodem::LEVEL, &self.level.to_string());
+        set_items(
+            form,
+            soundmodem::PTT,
+            &ptt_names(),
+            PTT_METHODS.iter().position(|&m| m == self.ptt),
+        );
+        set_text(form, soundmodem::PTT_PORT, &self.ptt_port);
+        show_ptt_method(form, self.ptt);
+        set_text(form, soundmodem::GPIO, &self.gpio.to_string());
+        set_text(form, soundmodem::TX_DELAY, &self.tx_delay.to_string());
+        set_text(form, soundmodem::PERSIST, &self.persistence.to_string());
+        set_text(form, soundmodem::SLOT_TIME, &self.slot_time.to_string());
+        set_text(form, soundmodem::TX_TAIL, &self.tx_tail.to_string());
+        set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+        self.input = read_sound_device(dialog, soundmodem::INPUT, &self.input);
+        self.output = read_sound_device(dialog, soundmodem::OUTPUT, &self.output);
+        let mode =
+            selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
+        self.baudrate = mode.copied().unwrap_or(self.baudrate);
+        self.level = read_number(dialog, soundmodem::LEVEL, self.level as i64, 1, 100) as u32;
+        self.ptt = ptt_method(dialog).unwrap_or(self.ptt);
+        self.ptt_port = combo_text(dialog, soundmodem::PTT_PORT).trim().to_string();
+        if matches!(self.ptt, config::PttMethod::Rts | config::PttMethod::Dtr) {
+            self.ptt_port = devices::tnc::normalize_port_name(&self.ptt_port);
+        }
+        self.gpio = read_number(dialog, soundmodem::GPIO, self.gpio as i64, 1, 8) as u32;
+        let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
+        self.tx_delay = byte(soundmodem::TX_DELAY, self.tx_delay);
+        self.persistence = byte(soundmodem::PERSIST, self.persistence);
+        self.slot_time = byte(soundmodem::SLOT_TIME, self.slot_time);
+        self.tx_tail = byte(soundmodem::TX_TAIL, self.tx_tail);
+        self.full_duplex = checked(dialog, soundmodem::FULL_DUPLEX).unwrap_or(self.full_duplex);
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+    }
+}
+
 impl DeviceDialog for HostmodeSerialSettings {
     fn show(&self, form: &mut Control, _shown: &Shown) {
         // Windows numbers COM ports up to COM255
@@ -1166,6 +1330,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Kernel(k) => Some(&k.parameters),
+        DeviceKind::Soundmodem(s) => Some(&s.parameters),
         _ => None,
     }
 }
@@ -1300,6 +1465,7 @@ mod device_class_tests {
             "Kernel-AX.25",
             "PC/FlexNet",
             "PR430",
+            "Soundmodem",
         ];
         assert_eq!(names, all);
         // the kernel's AX.25 interfaces exist on Linux only
@@ -1320,7 +1486,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 6);
+        assert_eq!(forms.len(), 7);
     }
 }
 
@@ -1417,6 +1583,65 @@ mod pr430_tests {
         let mut e = d.clone();
         e.kiss_port = 2;
         assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
+    }
+
+    /// The soundmodem dialog: the system's default as the first device, the mode, the PTT with
+    /// its port and GPIO, limited numbers; another mode or level opens the device again, other
+    /// layer 2 parameters do not.
+    #[test]
+    fn the_soundmodem_dialog_reads_its_settings() {
+        let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut s =
+            SoundmodemSettings { output: "Lautsprecher (USB)".into(), ..Default::default() };
+        let shown = Shown {
+            class: DeviceClass::Soundmodem,
+            status: String::new(),
+            state: None,
+            view: None,
+        };
+        s.show(&mut form, &shown);
+        assert_eq!(selected(&form, soundmodem::INPUT), Some(0));
+        let chosen = |name: &str| {
+            let i = selected(&form, name).expect("chosen");
+            items(&form, name)[i].clone()
+        };
+        // a device not plugged in stays in the list and chosen
+        assert_eq!(chosen(soundmodem::OUTPUT), "Lautsprecher (USB)");
+        assert_eq!(chosen(soundmodem::MODE), "1200 Bd AFSK");
+        assert_eq!(selected(&form, soundmodem::PTT), Some(0));
+        assert!(!form.find(soundmodem::GPIO).expect("gpio").enabled);
+        set_selected(&mut form, soundmodem::PTT, Some(3));
+        soundmodem_ptt_changed(&mut form);
+        assert!(form.find(soundmodem::GPIO).expect("gpio").enabled);
+        set_selected(&mut form, soundmodem::MODE, Some(2));
+        set_text(&mut form, soundmodem::LEVEL, "300");
+        set_text(&mut form, soundmodem::GPIO, "4");
+        set_text(&mut form, soundmodem::TX_DELAY, "20");
+        set_checked(&mut form, soundmodem::FULL_DUPLEX, true);
+        s.read(&form, DeviceClass::Soundmodem);
+        assert_eq!(s.input, "");
+        assert_eq!(s.output, "Lautsprecher (USB)");
+        assert_eq!((s.baudrate, s.level, s.gpio, s.tx_delay), (9600, 100, 4, 20));
+        assert_eq!(s.ptt, config::PttMethod::Cm108);
+        assert!(s.full_duplex);
+
+        let kind = DeviceKind::Soundmodem(s.clone());
+        let Some(crate::ports::DeviceSpec::Tnc(devices::tnc::TncKind::Soundmodem, p)) =
+            crate::setup::device_spec(&kind)
+        else {
+            panic!("no soundmodem");
+        };
+        let sound = p.sound.as_ref().expect("sound");
+        assert_eq!((sound.level, sound.ptt.gpio), (100, 4));
+        assert_eq!(sound.ptt.kind, devices::ptt::PttKind::Cm108);
+        assert_eq!(soundmodem_text(&s), "default, 9600 Bd G3RUH");
+        let mut e = s.clone();
+        e.parameters = "O 2".into();
+        assert!(!needs_restart(&kind, &DeviceKind::Soundmodem(e)));
+        let mut e = s.clone();
+        e.level = 40;
+        assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
     }
 
     /// The kernel dialog keeps the interface as typed (trimmed); another interface opens the
