@@ -1,0 +1,29 @@
+//! The core the window runs on. The window talks to it only through a
+//! [`CoreLink`](paxcore::CoreLink): commands in, events out. Here the core in a thread of this
+//! process with the program's extensions and devices; tests put a fake in its place.
+
+use std::sync::Arc;
+
+use paxcore::{CoreHandle, CoreLink, Settings, Waker};
+use stationdb::StationDatabase;
+
+use crate::ext::{AppExtensions, ExtSettings, Shared};
+use crate::ports::Devices;
+
+/// What a core starts with besides the waker of the window thread.
+pub struct CoreParts {
+    /// The settings of the core.
+    pub settings: Settings,
+    /// The station database, opened (and checked) before the core starts.
+    pub db: StationDatabase,
+    /// The settings of the extensions with the folders of the program.
+    pub ext: ExtSettings,
+}
+
+/// Starts the core in a thread of this process: the program's extensions on the station
+/// database, the devices of this computer.
+pub fn in_process(parts: CoreParts, wake: Waker) -> Box<dyn CoreLink> {
+    let shared = Arc::new(Shared::new(parts.db, parts.ext));
+    let ext = Arc::new(AppExtensions::new(shared));
+    Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake)))
+}

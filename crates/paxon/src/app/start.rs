@@ -4,13 +4,12 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use config::Config;
-use paxcore::{Command, CoreHandle, CoreLink, Event as CoreEvent, Extensions, Settings};
-use paxon::ext::{self, AppExtensions};
-use paxon::ports::Devices;
+use paxcore::{Command, CoreLink, Event as CoreEvent};
+use paxon::core_link::{self, CoreParts};
+use paxon::ext;
 use paxon::setup;
 use services::sounds::{SoundEvent, Sounds};
 use widgets::Control;
@@ -21,10 +20,9 @@ use super::main_window::store_placement;
 use super::{App, Splash, actions, channel, images, model, ports, splash, stations};
 use crate::Forms;
 
-/// Starts the core with its settings, the program's extensions and the waker of the window
-/// thread.
-pub type CoreStart =
-    Box<dyn FnOnce(Settings, Arc<dyn Extensions>, paxcore::Waker) -> Box<dyn CoreLink>>;
+/// Starts the core with what it needs and the waker of the window thread; the window talks
+/// to it only through the [`CoreLink`] returned.
+pub type CoreStart = Box<dyn FnOnce(CoreParts, paxcore::Waker) -> Box<dyn CoreLink>>;
 
 /// What the program runs on besides its settings: the core and the sound output, whether the
 /// questions of a first start (language, looking for new versions) are asked and whether it
@@ -41,9 +39,7 @@ impl Deps {
     /// The core in a thread of this process, the system's sound output.
     pub fn system() -> Deps {
         Deps {
-            core: Box::new(|settings, ext, wake| {
-                Box::new(CoreHandle::spawn(settings, ext, Arc::new(Devices), Some(wake)))
-            }),
+            core: Box::new(core_link::in_process),
             sounds: Sounds::new(),
             questions: true,
             outside: true,
@@ -159,7 +155,7 @@ impl App {
         config_path: Option<PathBuf>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> App {
-        Self::start_shown(config, config_path, Arc::new(wake), &mut |_| {})
+        Self::start_shown(config, config_path, std::sync::Arc::new(wake), &mut |_| {})
     }
 
     /// [`App::start`]; `step` shows each step of the start as it begins. The database check
@@ -263,16 +259,15 @@ impl App {
                 ext::SoundSource { db: &none, sounds: &config.sounds, folder: &folders.sounds };
             sounds.play_event(SoundEvent::ProgramStart, None, &src);
         }
-        let shared = Arc::new(ext::Shared::new(db, ext::ExtSettings::new(&config, folders)));
         // the copy of the station database, filled by the core's first events; the hints over
         // the console text look it up
         let stations = stations::StationCopy::default();
         actions::set_hint_db(stations.clone());
-        let ext = Arc::new(AppExtensions::new(shared));
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let settings = setup::core_settings(&config);
         let channels = settings.channels;
-        let core = start_core(settings, ext.clone(), wake.clone());
+        let ext = ext::ExtSettings::new(&config, folders);
+        let core = start_core(CoreParts { settings, db, ext }, wake.clone());
         // shown from here on by `started`
         let splash = splash::Splash::Off;
         step(i18n::tr!(i18n::main::INIT_DEVICES));

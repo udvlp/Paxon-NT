@@ -56,7 +56,7 @@ pub(super) fn deps() -> Deps {
     let core = FakeCore::default();
     LAST.with(|l| *l.borrow_mut() = Some(core.clone()));
     Deps {
-        core: Box::new(move |_, _, _| Box::new(core)),
+        core: Box::new(move |_, _| Box::new(core)),
         sounds: Sounds::with_backend(Box::new(NullBackend)),
         questions: false,
         outside: false,

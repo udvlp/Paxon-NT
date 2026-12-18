@@ -71,9 +71,14 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core
-  thread, shares state with the window thread via `Shared` behind a mutex). The window thread
-  reads the station database from its own copy (`app/stations.rs`), filled by
-  `Event::Stations`/`Event::Station` and changed through `Command::PutStation`/`DeleteStation`.
+  thread; its state is in `Shared`, which the window thread never touches). The window starts
+  the core through `paxon::core_link` (`CoreParts`, `in_process`) and talks to it only through
+  the `CoreLink` trait (`app/fake_core.rs` in the tests). `Command` and `Event` are
+  serializable (serde; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
+  that the answer hands back. The window thread reads the station database from its own copy
+  (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through
+  `Command::PutStation`/`DeleteStation`, and plays all sounds itself (hooks ask for theirs
+  with `Event::Sound`).
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over

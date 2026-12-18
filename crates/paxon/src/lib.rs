@@ -3,6 +3,7 @@
 //! the developer tool `paxon-dev` needs (`form_set`).
 
 pub mod controls;
+pub mod core_link;
 pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod desktop;
