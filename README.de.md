@@ -243,6 +243,17 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
+Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
+Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht, und erzeugt einen
+Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
+eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
+Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und
+Schlüssel). Ein Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
+einschaltet (Datei › Fernzugriff oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse
+versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
+Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
+dem Rechner des Cores gewählt.
+
 ### Relay (selbst betreiben)
 
 Mit `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen

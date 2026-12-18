@@ -81,9 +81,13 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   every package ships `paxon-core` beside `paxon`, on Linux .deb/.rpm/Arch as a package
   `paxon-core` of its own that `paxon` needs in the same version, `packaging/linux/build.sh`);
   `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
-  side: `RemoteLink` (a `CoreLink` over TCP) and `connect_local` (finds or starts the local
-  core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
-  `separate_core`), else the core runs in its process. `tests/processes.rs` and
+  side: `RemoteLink` (a `CoreLink` over TCP, or through a relay) and `connect_local` (finds or
+  starts the local core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
+  `separate_core`), else the core runs in its process. `relay` is the core's link to a relay
+  (`general.relay`, its key pair `<stem>-relay.key`, each session bridged into the server over a
+  loopback pair, `ServerHandle::adopt`) and the client's way through one; `access` the access
+  line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
+  client on another computer asks for (`<stem>-uploads`, emptied at every start). `tests/processes.rs` and
   `tests/link.rs` run cores as processes over AXUDP with clients over TCP.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree

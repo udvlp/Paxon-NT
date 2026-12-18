@@ -226,6 +226,16 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` sets it up as the
   user's LaunchAgent `app.paxon.core`.
 
+A window on another computer needs a key of the core. On the core's computer, File › Remote
+access sets the address the core listens at and makes a key per client (or, without a window,
+`paxon-core --add-client <name> --qr`); the key comes with an access line
+`paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
+access line pasted in (or the address, the key's name and the key). A core behind NAT is
+reached through a relay when its user turns that on (File › Remote access, or
+`paxon-core --relay <wss://...>`): the address is tried first, then the relay. Files to send go
+to the core's computer first; File › Core files fetches what the core received, and the
+folders of the settings are chosen on the core's computer.
+
 ### Relay (self-hosting)
 
 `paxon-relay` lets a window reach a core behind NAT: both connect outward to the relay, which
