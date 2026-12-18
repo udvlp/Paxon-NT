@@ -646,6 +646,31 @@ impl AppExtensions {
 }
 
 impl Extensions for AppExtensions {
+    /// Writes the station database if it has changed and has a file. The database is locked
+    /// only while its contents are taken, not while the file is written. At the end a
+    /// changed database only in memory (its file could not be read) is an error; before, it
+    /// is left alone.
+    fn save(&self, end: bool) -> Result<(), String> {
+        let snapshot = {
+            let db = self.shared.db();
+            if end && db.is_dirty() && db.path().is_none() {
+                return Err("no file".into());
+            }
+            db.snapshot()
+        };
+        let Some(s) = snapshot else { return Ok(()) };
+        match s.write() {
+            Ok(()) => {
+                self.shared.db().saved(&s);
+                Ok(())
+            }
+            Err(e) => {
+                self.shared.db().original_kept(&s);
+                Err(e.to_string())
+            }
+        }
+    }
+
     fn set_settings(&self, settings: ExtensionSettings) {
         let folders = self.shared.settings().folders.with_files(&settings.files);
         self.shared.set_settings(ExtSettings::from_settings(settings, folders));

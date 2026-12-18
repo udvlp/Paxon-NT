@@ -343,28 +343,21 @@ impl App {
         let ms = begun.elapsed().as_millis();
         devices::trace::step(&format!("Ende: Kern beendet nach {ms} ms"));
         for e in events {
-            if let CoreEvent::LinksSaved(links) = e {
-                for l in links {
-                    let index = self.model.ports.device_index(l.port);
-                    if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
-                        d.saved_connections.push(setup::saved_connection(&l));
+            match e {
+                CoreEvent::LinksSaved(links) => {
+                    for l in links {
+                        let index = self.model.ports.device_index(l.port);
+                        if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
+                            d.saved_connections.push(setup::saved_connection(&l));
+                        }
                     }
                 }
+                // the core has written the station database at its end
+                CoreEvent::StationsNotSaved(e) => paxon::log::error(format_args!("{e}")),
+                _ => {}
             }
         }
         self.shared.play(SoundEvent::ProgramEnd, None);
-        // as in `persist`, written without the lock; a database only in memory cannot be saved
-        let in_memory = {
-            let db = self.shared.db();
-            db.is_dirty() && db.path().is_none()
-        };
-        let saved = match in_memory {
-            true => Err(std::io::Error::other("no file")),
-            false => save_database(&self.shared),
-        };
-        if let Err(e) = saved {
-            paxon::log::error(format_args!("{e}"));
-        }
         self.config.run.state.dirty = false;
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save(p)
@@ -379,7 +372,7 @@ impl App {
     }
 
     /// Writes what changed at once, so that a crash loses nothing: the settings file when the
-    /// settings differ from those last written, the station database when it has changed.
+    /// settings differ from those last written (the core writes the station database).
     pub fn persist(&mut self) {
         if self.startup_error {
             return;
@@ -401,31 +394,14 @@ impl App {
                 }
             }
         }
-        // (a database only in memory, because its file could not be read, is not written)
-        if let Err(e) = save_database(&self.shared) {
-            paxon::log::error(&e);
-            let text = i18n::tr!(i18n::main::DATABASE_NOT_SAVED, e.to_string());
-            if self.ui.warn_once("database", text) {
-                (self.wake)();
-            }
-        }
     }
-}
 
-/// Writes the station database if it has changed and has a file. The core thread uses the
-/// database too: it is locked only while its contents are taken, not while the file is
-/// written.
-fn save_database(shared: &ext::Shared) -> std::io::Result<()> {
-    let snapshot = shared.db().snapshot();
-    let Some(s) = snapshot else { return Ok(()) };
-    match s.write() {
-        Ok(()) => {
-            shared.db().saved(&s);
-            Ok(())
-        }
-        Err(e) => {
-            shared.db().original_kept(&s);
-            Err(e)
+    /// The core could not write the station database: told once, logged each time.
+    pub(super) fn stations_not_saved(&mut self, e: &str) {
+        paxon::log::error(e);
+        let text = i18n::tr!(i18n::main::DATABASE_NOT_SAVED, e);
+        if self.ui.warn_once("database", text) {
+            (self.wake)();
         }
     }
 }

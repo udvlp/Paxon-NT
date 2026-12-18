@@ -120,6 +120,14 @@ pub trait Extensions: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Writes what has changed (the station database) to its file, at once, so that a crash
+    /// loses nothing: called in the first round of the core, in every round in which
+    /// [`Extensions::station_changes`] had changes, and at the end (`end`). Err: why it could
+    /// not be written ([`crate::Event::StationsNotSaved`]).
+    fn save(&self, _end: bool) -> Result<(), String> {
+        Ok(())
+    }
+
     /// New settings ([`crate::Command::ExtensionSettings`]).
     fn set_settings(&self, _settings: ExtensionSettings) {}
 

@@ -254,6 +254,9 @@ pub(crate) struct Core {
     now: Now,
     generation: u64,
     quit: bool,
+    /// The station database is to be written (`Extensions::save`): in the first round and
+    /// after a change.
+    save_due: bool,
     /// Opens and closes the ports.
     worker: Worker,
     /// Commands waiting for a frame port that is opened, and all that came after them.
@@ -292,6 +295,7 @@ impl Core {
             now,
             generation: 0,
             quit: false,
+            save_due: true,
             worker,
             held: VecDeque::new(),
             backlog: Arc::default(),
@@ -340,6 +344,10 @@ impl Core {
         }
         for (call, station) in self.ext.station_changes() {
             self.events.push(Event::Station { call, station });
+            self.save_due = true;
+        }
+        if std::mem::take(&mut self.save_due) {
+            self.save(false);
         }
         now.at + self.next_wait()
     }
@@ -370,7 +378,19 @@ impl Core {
             self.input(i);
         }
         self.worker.finish();
+        // the changes of the last round included
+        for (call, station) in self.ext.station_changes() {
+            self.events.push(Event::Station { call, station });
+        }
+        self.save(true);
         self.events.push(Event::Stopped);
+    }
+
+    /// Writes the station database ([`Extensions::save`]); a failure is told.
+    fn save(&mut self, end: bool) {
+        if let Err(e) = self.ext.save(end) {
+            self.events.push(Event::StationsNotSaved(e));
+        }
     }
 
     /// The worker that opens and closes the ports (a driver without threads runs its jobs).

@@ -301,6 +301,20 @@ fn database_check_at_the_start() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The core could not write the station database: a message once, not at each failure.
+#[test]
+fn unsaved_database_is_reported_once() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core(CoreEvent::StationsNotSaved("Platte voll".into()));
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("Platte voll"), "{text}");
+    r.close(msg, DialogResult::Ok);
+    r.core(CoreEvent::StationsNotSaved("Platte voll".into()));
+    assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
+}
+
 #[test]
 fn unreadable_database_ends_the_start() {
     let fonts = crate::resources::fonts();

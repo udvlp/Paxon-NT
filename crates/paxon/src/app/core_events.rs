@@ -153,6 +153,7 @@ impl App {
                 }
                 CoreEvent::Message(text) => self.ui.add_report(text),
                 CoreEvent::Stations(all) => self.stations_told(all),
+                CoreEvent::StationsNotSaved(e) => self.stations_not_saved(&e),
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 CoreEvent::Connected { channel, outgoing } => {
                     self.model.mark_received(channel);

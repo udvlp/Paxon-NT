@@ -297,6 +297,29 @@ fn remote_context_of_a_connection() {
 }
 
 #[test]
+fn the_extensions_save_the_station_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, _, _) = open_station_database(Some(dir.path()), None).unwrap();
+    let with = |db| {
+        let c = config::Config::default();
+        let folders = Folders::new(&c.files, Some(dir.path()));
+        let sounds = Sounds::with_backend(Box::new(services::sounds::NullBackend));
+        AppExtensions::new(Arc::new(Shared::new(db, ExtSettings::new(&c, folders), sounds)))
+    };
+    let ext = with(db);
+    ext.put_station(Entry::new("DL1ABC"));
+    assert_eq!(ext.save(false), Ok(()));
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    assert!(std::fs::read_to_string(&native).unwrap().contains("DL1ABC"));
+    assert!(!ext.shared.db().is_dirty());
+    // only in memory: left alone, at the end an error
+    let ext = with(StationDatabase::new());
+    ext.put_station(Entry::new("DL1ABC"));
+    assert_eq!(ext.save(false), Ok(()));
+    assert_eq!(ext.save(true), Err("no file".to_string()));
+}
+
+#[test]
 fn station_database_next_to_the_settings() {
     let dir = tempfile::tempdir().unwrap();
     // no folder: a database without file

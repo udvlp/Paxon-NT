@@ -1179,9 +1179,24 @@ fn files_to_send_are_made_by_the_extensions() {
 
 /// The station database of the extensions: a repository behind a mutex.
 #[derive(Default)]
-struct StationExt(std::sync::Mutex<stationdb::Repository>);
+struct StationExt(std::sync::Mutex<stationdb::Repository>, Saves);
+
+/// The saves asked for (`end` of each), and whether they fail.
+#[derive(Default)]
+struct Saves {
+    asked: std::sync::Mutex<Vec<bool>>,
+    fail: std::sync::atomic::AtomicBool,
+}
 
 impl paxcore::Extensions for StationExt {
+    fn save(&self, end: bool) -> Result<(), String> {
+        self.1.asked.lock().unwrap().push(end);
+        match self.1.fail.load(std::sync::atomic::Ordering::SeqCst) {
+            true => Err("Platte voll".into()),
+            false => Ok(()),
+        }
+    }
+
     fn stations(&self) -> Vec<paxcore::Station> {
         let mut db = self.0.lock().unwrap();
         db.take_changes();
@@ -1231,6 +1246,27 @@ fn the_ui_learns_the_stations_and_their_changes() {
         a.log.iter().filter(|e| matches!(e, Event::Station { call, .. } if call == "DL1NEW"));
     assert_eq!(told.count(), 1, "{:#?}", a.log);
     assert_eq!(ext.0.lock().unwrap().name("DL1NEW"), "Neu");
+}
+
+/// The core writes the station database in its first round, after each change and at its
+/// end; a write that fails is told.
+#[test]
+fn the_core_saves_the_stations() {
+    let ext = Arc::new(StationExt::default());
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, ext.clone());
+    a.advance(Duration::from_secs(1));
+    let asked = || std::mem::take(&mut *ext.1.asked.lock().unwrap());
+    assert_eq!(asked(), [false], "once at the start, not in every round");
+    ext.1.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    a.cmd(Command::PutStation(paxcore::Station::new("DL1NEW")));
+    a.wait("told", |e| matches!(e, Event::StationsNotSaved(t) if t == "Platte voll"));
+    a.advance(Duration::from_secs(1));
+    assert_eq!(asked(), [false], "tried again only with the next change");
+    let events = a.core.shutdown(false);
+    assert_eq!(asked(), [true]);
+    assert!(events.iter().any(|e| matches!(e, Event::StationsNotSaved(_))), "{events:#?}");
 }
 
 /// Text to send as a file.

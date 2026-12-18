@@ -779,6 +779,9 @@ pub enum Event {
     /// All stations of the station database: the first state of the program's copy, sent
     /// when the core starts (if there are any).
     Stations(Vec<Station>),
+    /// The station database could not be written to its file: why. Tried again with the
+    /// next change.
+    StationsNotSaved(String),
     /// A station of the station database has changed (by the core, or by
     /// [`Command::PutStation`]/[`Command::DeleteStation`]): as it is now, None: deleted.
     Station {
