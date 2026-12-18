@@ -2,7 +2,7 @@
 //! devices, the end with the links kept for the next start, and writing what changed
 //! (`persist`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, channel, images, splash};
+use super::{App, Splash, actions, channel, images, ports, splash};
 use crate::Forms;
 
 /// The station database opened by [`App::open_database`], with what the start reports about
@@ -275,17 +275,12 @@ impl App {
             saved: None,
             channels: (0..=channels).map(channel::Channel::new).collect(),
             active: 1.min(channels),
-            ports: BTreeMap::new(),
-            link_ports,
-            radio_ports: BTreeMap::new(),
-            link_versions: BTreeMap::new(),
+            ports: ports::Ports::new(link_ports, count),
             sounds_later: Vec::new(),
             data,
             buffer_failed: None,
             popup_console: None,
             splitter: None,
-            device_ports: (0..count).collect(),
-            next_port: count,
             ui: actions::Ui::new()
                 .with_report(report)
                 .with_fatal(fatal)
@@ -322,7 +317,7 @@ impl App {
         for e in events {
             if let CoreEvent::LinksSaved(links) = e {
                 for l in links {
-                    let index = self.device_ports.iter().position(|&p| p == l.port);
+                    let index = self.ports.device_index(l.port);
                     if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
                         d.saved_connections.push(setup::saved_connection(&l));
                     }

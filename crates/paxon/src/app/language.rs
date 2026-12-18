@@ -110,7 +110,7 @@ impl App {
         let old_names = paxon::settings_form::text_kind_names();
         // the devices' states as the core worded them, "Bereit - host:port"
         let old_states: Vec<(u32, &'static str)> =
-            self.ports.iter().map(|(&no, s)| (no, s.status.text())).collect();
+            self.ports.states.iter().map(|(&no, s)| (no, s.status.text())).collect();
         i18n::set_language(to);
         extra.extend(old_names.into_iter().zip(paxon::settings_form::text_kind_names()));
         let text = |s: &str| {
@@ -121,7 +121,7 @@ impl App {
                 .or_else(|| i18n::translate(s, from, to).map(str::to_string))
         };
         for (no, old) in old_states {
-            if let Some(s) = self.ports.get_mut(&no) {
+            if let Some(s) = self.ports.states.get_mut(&no) {
                 s.text = state_again(&s.text, old, s.status.text(), &text);
             }
         }

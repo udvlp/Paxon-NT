@@ -2049,7 +2049,7 @@ fn connect_dialog_ok_messages_and_reserve() {
     assert!(r.app.dialogs.find_mut::<ConnectDialog>().is_none());
 
     // a port the core does not know: the connect fails with a message on the dialog
-    r.app.ports.insert(
+    r.app.ports.states.insert(
         99,
         super::PortState {
             status: paxcore::DeviceStatus::Ready,
@@ -2114,7 +2114,7 @@ fn connect_dialog_function_keys_and_history() {
     let mut r = Rig::new(&fonts);
     r.app.active = 1;
     let main = r.main;
-    r.app.ports.insert(
+    r.app.ports.states.insert(
         99,
         super::PortState {
             status: paxcore::DeviceStatus::Ready,
@@ -2160,7 +2160,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
             ready_text: String::new(),
         }),
     };
-    r.app.ports.insert(99, port("Testport", "TEST99"));
+    r.app.ports.states.insert(99, port("Testport", "TEST99"));
     // for the monitor: the port chosen becomes the port of the UI frames
     r.app.active = 0;
     let main = r.main;
@@ -2170,7 +2170,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
     ui::set_text(r.root(d), connect::CALL, "CQ");
     r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
     // a device gets ready while the dialog is open: its port would come before the one shown
-    r.app.ports.insert(5, port("Neu", "NEW5"));
+    r.app.ports.states.insert(5, port("Neu", "NEW5"));
     assert_eq!(r.click(d, connect::OK), Flow::Close(DialogResult::Ok));
     assert_eq!(r.app.config.monitor.ui_port, "TEST99");
     assert_eq!(r.app.config.run.history.ui_destinations[0].port, "TEST99");
@@ -2192,7 +2192,7 @@ fn connect_dialog_names_axudp_channels() {
     };
     r.app.config.devices =
         vec![axudp("oe2xal.oe2wao.info", 10093, "OE2XAL"), axudp("stwo.biz", 10090, "")];
-    r.app.device_ports = vec![7, 8];
+    r.app.ports.devices = vec![7, 8];
     for (no, name) in [(7, "AXUDP oe2xal.oe2wao.info:10093"), (8, "AXUDP stwo.biz:10090")] {
         let info = paxcore::PortInfo {
             name: name.into(),
@@ -2204,7 +2204,7 @@ fn connect_dialog_names_axudp_channels() {
             text: String::new(),
             info: Some(info),
         };
-        r.app.ports.insert(no, state);
+        r.app.ports.states.insert(no, state);
     }
     let main = r.main;
     r.click(main, main_win::CONNECT);

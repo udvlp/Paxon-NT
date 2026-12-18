@@ -93,10 +93,10 @@ impl App {
     fn radio_channels(&self) -> Vec<RadioChannel> {
         let mut out = Vec::new();
         let numbers: BTreeSet<u32> =
-            self.ports.keys().chain(self.radio_ports.keys()).copied().collect();
+            self.ports.states.keys().chain(self.ports.radio.keys()).copied().collect();
         for no in numbers {
-            if self.link_ports.contains(&no) {
-                for r in self.radio_ports.get(&no).into_iter().flatten() {
+            if self.ports.link.contains(&no) {
+                for r in self.ports.radio.get(&no).into_iter().flatten() {
                     out.push(RadioChannel {
                         port: no,
                         radio: Some(r.handle),
@@ -104,7 +104,7 @@ impl App {
                         id: r.id.clone(),
                     });
                 }
-            } else if let Some(i) = self.ports.get(&no).and_then(|s| s.info.as_ref()) {
+            } else if let Some(i) = self.ports.states.get(&no).and_then(|s| s.info.as_ref()) {
                 out.push(RadioChannel {
                     port: no,
                     radio: None,
@@ -119,7 +119,7 @@ impl App {
     /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
     /// new name does not restart the device); `None` for another device.
     fn axudp_name(&self, port: u32) -> Option<String> {
-        let i = self.device_ports.iter().position(|&p| p == port)?;
+        let i = self.ports.device_index(port)?;
         let config::DeviceKind::Axudp(a) = &self.config.devices.get(i)?.kind else { return None };
         let params = devices::axudp::AxudpParams {
             host: a.host.clone(),
@@ -271,7 +271,7 @@ impl App {
             m.ui_port = info.id.clone();
             self.core.send(Command::Settings(setup::core_settings_for_ports(
                 &self.config,
-                &self.device_ports,
+                &self.ports.devices,
             )));
             self.remember(&my_call, &path, &info.id, true);
             if let Some(id) = cx.find(main_win::FORM)

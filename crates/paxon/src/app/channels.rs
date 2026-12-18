@@ -163,21 +163,21 @@ impl App {
         }
         // the device picture's hint; without the images (images.rs) the state as text
         let not_ready: Vec<&PortState> =
-            self.ports.values().filter(|s| s.status != DeviceStatus::Ready).collect();
+            self.ports.states.values().filter(|s| s.status != DeviceStatus::Ready).collect();
         // the short hint before "|"
         let hint =
             if not_ready.is_empty() { i18n::main::HINT_READY } else { i18n::main::HINT_NOT_READY };
         let hint = hint.text().split('|').next().unwrap_or_default();
         Self::set_pane(root, 9, |p| p.hint = hint.to_string());
-        let text = not_ready.first().map(|s| s.status.text()).unwrap_or(if self.ports.is_empty() {
-            ""
-        } else {
-            DeviceStatus::Ready.text()
-        });
+        let text = not_ready
+            .first()
+            .map(|s| s.status.text())
+            .unwrap_or(if self.ports.states.is_empty() { "" } else { DeviceStatus::Ready.text() });
         let caption = if self.images.shown { "" } else { text };
         Self::set_pane(root, 10, |p| p.caption = caption.to_string());
         let detail: Vec<String> = self
             .ports
+            .states
             .values()
             .map(|s| match &s.info {
                 Some(i) => format!("{}: {}", i.name, s.text),

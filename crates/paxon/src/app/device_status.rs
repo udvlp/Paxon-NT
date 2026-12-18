@@ -97,7 +97,7 @@ impl App {
         let d = self.config.devices.get(i)?;
         let calibrates = !d.disabled
             && matches!(d.kind, config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_));
-        if calibrates { self.device_ports.get(i).copied() } else { None }
+        if calibrates { self.ports.devices.get(i).copied() } else { None }
     }
 
     /// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are

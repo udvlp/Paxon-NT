@@ -197,23 +197,24 @@ impl App {
     /// The running devices as the device page shows them.
     pub(super) fn device_context(&self) -> DeviceContext {
         DeviceContext {
-            ports: self.device_ports.clone(),
-            next_port: self.next_port,
-            views: self.device_ports.iter().map(|&p| (p, self.port_view(p))).collect(),
+            ports: self.ports.devices.clone(),
+            next_port: self.ports.next,
+            views: self.ports.devices.iter().map(|&p| (p, self.port_view(p))).collect(),
         }
     }
 
     pub(super) fn port_view(&self, port: u32) -> PortView {
-        let s = self.ports.get(&port);
+        let s = self.ports.states.get(&port);
         PortView {
             status: s.map(|s| s.status),
             text: s.map(|s| s.text.clone()).unwrap_or_default(),
             radio: self
-                .radio_ports
+                .ports
+                .radio
                 .get(&port)
                 .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
                 .unwrap_or_default(),
-            version: self.link_versions.get(&port).cloned().unwrap_or_default(),
+            version: self.ports.versions.get(&port).cloned().unwrap_or_default(),
         }
     }
 
@@ -341,18 +342,15 @@ impl App {
     pub(super) fn devices_applied(&mut self, d: &SettingsDialog, ops: Vec<DeviceOp>) {
         let pages = d.devices();
         let ports = pages.ports();
-        self.device_ports = ports.iter().copied().flatten().collect();
+        self.ports.devices = ports.iter().copied().flatten().collect();
         // the devices numbered anew by their place
         self.core.send(Command::DeviceNumbers(ports));
-        self.next_port = pages.next_port();
+        self.ports.next = pages.next_port();
         for op in ops {
             match op {
                 DeviceOp::Remove { port } => {
                     self.core.send(Command::RemovePort { port });
-                    self.link_ports.remove(&port);
-                    self.radio_ports.remove(&port);
-                    self.link_versions.remove(&port);
-                    self.ports.remove(&port);
+                    self.ports.remove(port);
                 }
                 DeviceOp::Start { port, index } => {
                     // a device enabled again takes up the connections it kept
@@ -363,7 +361,7 @@ impl App {
                         .map(|d| std::mem::take(&mut d.saved_connections))
                         .unwrap_or_default();
                     if start_device(&self.core, &self.config, index, port, &saved) {
-                        self.link_ports.insert(port);
+                        self.ports.link.insert(port);
                     }
                 }
                 DeviceOp::SetParams { port, params } => {
@@ -388,7 +386,7 @@ impl App {
     pub(super) fn settings_changed(&mut self, cx: &mut Context) {
         self.core.send(Command::Settings(setup::core_settings_for_ports(
             &self.config,
-            &self.device_ports,
+            &self.ports.devices,
         )));
         let folders = ext::Folders::new(&self.config.files, self.data.as_deref());
         self.shared.set_settings(ext::ExtSettings::new(&self.config, folders));

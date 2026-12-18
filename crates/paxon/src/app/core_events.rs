@@ -92,8 +92,8 @@ impl App {
                 }
                 // the radio ports of a hostmode TNC or FlexNet for the connect dialog
                 CoreEvent::RadioPorts { port, ports, version, .. } => {
-                    self.radio_ports.insert(port, ports);
-                    self.link_versions.insert(port, version);
+                    self.ports.radio.insert(port, ports);
+                    self.ports.versions.insert(port, version);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
                     if let Some(c) = self.channels.get_mut(channel) {
@@ -104,13 +104,13 @@ impl App {
                 CoreEvent::LinkStats { .. } => {}
                 CoreEvent::PortStatus { port, status, text, info } => {
                     // a removed or disabled device's last word
-                    let index = self.device_ports.iter().position(|&p| p == port);
+                    let index = self.ports.device_index(port);
                     if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
-                        self.ports.remove(&port);
+                        self.ports.states.remove(&port);
                         continue;
                     }
-                    let old = self.ports.get(&port).and_then(|s| s.info.clone());
-                    self.ports.insert(port, PortState { status, text, info: info.or(old) });
+                    let old = self.ports.states.get(&port).and_then(|s| s.info.clone());
+                    self.ports.states.insert(port, PortState { status, text, info: info.or(old) });
                     // the device page shows the new state
                     let view = self.port_view(port);
                     if let Some((id, s)) =

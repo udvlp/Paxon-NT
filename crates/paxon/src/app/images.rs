@@ -135,8 +135,8 @@ impl super::App {
     /// (whether one is not ready).
     pub(super) fn update_images(&mut self, root: &mut Control) {
         self.update_channel_images(root);
-        if !self.ports.is_empty() {
-            let not_ready = self.ports.values().any(|s| s.status != DeviceStatus::Ready);
+        if !self.ports.states.is_empty() {
+            let not_ready = self.ports.states.values().any(|s| s.status != DeviceStatus::Ready);
             self.images.devices_ready(root, not_ready);
         }
     }

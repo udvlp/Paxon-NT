@@ -2,12 +2,11 @@
 //! dialog. The core runs in its own thread and wakes the event loop; its events go to the
 //! consoles, the channel buttons and the status bar.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use config::Config;
-use paxcore::{Command, ConnStatus, CoreHandle, DeviceStatus, PortInfo, RadioPort};
+use paxcore::{Command, ConnStatus, CoreHandle};
 use paxon::ext;
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
@@ -26,6 +25,9 @@ mod actions;
 mod boxlist;
 mod channel;
 mod channels;
+mod ports;
+
+use ports::PortState;
 mod connect_dlg;
 mod core_events;
 mod device_status;
@@ -73,14 +75,6 @@ fn button_name(no: usize) -> String {
     main_win::channel_button(no)
 }
 
-/// What the program knows about a port.
-#[derive(Clone, Debug)]
-struct PortState {
-    status: DeviceStatus,
-    text: String,
-    info: Option<PortInfo>,
-}
-
 /// A port of the connect dialog: a frame port, or one radio port of a link device.
 #[derive(Clone, Debug)]
 struct RadioChannel {
@@ -125,17 +119,8 @@ pub struct App {
     /// The channels with a console, the monitor (0) first.
     channels: Vec<channel::Channel>,
     active: usize,
-    ports: BTreeMap<u32, PortState>,
-    /// Ports of link devices (hostmode, FlexNet).
-    link_ports: BTreeSet<u32>,
-    /// The radio ports of the link devices that have started (Event::RadioPorts).
-    radio_ports: BTreeMap<u32, Vec<RadioPort>>,
-    /// What those devices say about themselves (Event::RadioPorts).
-    link_versions: BTreeMap<u32, String>,
-    /// The core's port of each device of the settings, in their order.
-    device_ports: Vec<u32>,
-    /// The next port number not used yet (a removed device's number is not used again).
-    next_port: u32,
+    /// The ports of the devices.
+    ports: ports::Ports,
     /// The other actions of the main window and their dialogs (actions.rs).
     ui: actions::Ui,
     /// The channel symbols and the device picture (images.rs).
