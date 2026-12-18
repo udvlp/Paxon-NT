@@ -164,5 +164,17 @@ mod tests {
         assert_eq!(s.limits.sessions_per_core, 2);
         assert_eq!(s.limits.max_frame, 65536);
         assert!(Settings::from_toml("[limits]\nnone = 1\n").is_err());
+        // the sample of packaging/relay reads, every value in it uncommented too
+        let sample = include_str!("../../../packaging/relay/relay.toml");
+        assert!(Settings::from_toml(sample).is_ok());
+        let all: String = sample
+            .lines()
+            .map(|l| l.strip_prefix("# ").filter(|v| v.contains(" = ")).unwrap_or(l))
+            .map(|l| l.split("  #").next().unwrap_or(l).trim_end())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let s = Settings::from_toml(&all).unwrap();
+        assert_eq!(s.limits.connections, 10_000);
+        assert_eq!(s.listen, "127.0.0.1:8080");
     }
 }

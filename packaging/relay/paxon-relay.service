@@ -1,0 +1,49 @@
+# systemd unit of the Paxon relay (crates/paxon-relay). Install (see README.md here):
+#   install -m 755 paxon-relay /usr/local/bin/
+#   install -D -m 644 relay.toml /etc/paxon-relay/relay.toml
+#   install -m 644 paxon-relay.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now paxon-relay
+[Unit]
+Description=Paxon relay (pairs Paxon clients with cores behind NAT)
+Documentation=https://github.com/udvlp/Paxon-NT
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+# The relay keeps nothing on disk: a user of its own made at start, no home, no state.
+DynamicUser=yes
+ConfigurationDirectory=paxon-relay
+ExecStart=/usr/local/bin/paxon-relay --config /etc/paxon-relay/relay.toml --listen 127.0.0.1:8080
+Environment=PAXON_RELAY_LOG=info
+Restart=on-failure
+RestartSec=5
+# Many idle connections: room above the default limit of open files.
+LimitNOFILE=65536
+
+# Hardening: it only needs the network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

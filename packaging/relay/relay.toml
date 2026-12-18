@@ -1,0 +1,25 @@
+# Settings of the Paxon relay (paxon-relay --config relay.toml). Everything is optional; a
+# value left out keeps the default shown. Options on the command line win over this file.
+
+# The address to listen on. Behind a reverse proxy on the same machine keep it on loopback.
+# listen = "127.0.0.1:8080"
+
+# Take the client's address from the last entry of X-Forwarded-For. Only behind a reverse proxy
+# that sets it; otherwise anybody could choose the address the limits count.
+# trust_proxy = false
+
+[limits]
+# sessions_per_core = 8
+# max_frame = 65536                   # bytes per WebSocket message
+# session_bytes_per_second = 32000    # each direction, 0: no limit (32000 = 256 kbit/s)
+# core_bytes_per_day = 200000000      # per core and UTC day, 0: no limit
+# session_idle_ms = 600000
+# core_idle_ms = 90000                # cores ping every 25 s
+# handshake_ms = 10000
+# pairing_ms = 10000                  # time for the core to take a waiting client
+# window_ms = 600000                  # the window of the counts per address
+# failures_per_ip = 20
+# logins_per_ip = 30
+# cores_per_ip = 16
+# tickets_per_core = 256
+# connections = 10000
