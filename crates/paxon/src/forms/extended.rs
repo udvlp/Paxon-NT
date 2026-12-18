@@ -16,6 +16,8 @@ pub mod id {
     pub const PGP_GROUP: &str = "pgp_group";
     pub const UPDATE_GROUP: &str = "update_group";
     pub const UPDATE_CHECK: &str = "update_check";
+    pub const CORE_GROUP: &str = "core_group";
+    pub const CORE_KEEP_RUNNING: &str = "core_keep_running";
     pub const PGP_COLLECT_KEYS: &str = "pgp_collect_keys";
     pub const PGP_SIMPLE_OUTPUT: &str = "pgp_simple_output";
 }
@@ -62,6 +64,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 74).tab(3).children([check(
             id::UPDATE_CHECK,
             tr(t::UPDATE_CHECK),
+        )
+        .multiline()
+        .at(12, 18, 172, 49)
+        .tab(0)]),
+        // not in Paxon 3: the core of its own
+        group(id::CORE_GROUP, tr(t::CORE_GROUP)).at(247, 86, 190, 74).tab(4).children([check(
+            id::CORE_KEEP_RUNNING,
+            tr(t::CORE_KEEP_RUNNING),
         )
         .multiline()
         .at(12, 18, 172, 49)

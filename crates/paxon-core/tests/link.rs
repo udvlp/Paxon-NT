@@ -1,7 +1,8 @@
 //! The window's side of a core in a process of its own: [`connect_local`] starts `paxon-core`
 //! for a settings file (or finds it running), the [`RemoteLink`] is a `CoreLink` like the core
 //! in the window's process; at its end the core keeps its links in the settings file, and
-//! only them.
+//! only them. A core started by a window ends after its last window has gone, unless the
+//! settings keep it running.
 
 use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
@@ -38,6 +39,13 @@ fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
     path
 }
 
+/// The cores started end soon after their last window (they inherit the variable).
+fn short_linger() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    // SAFETY: set once, before any thread of this test program starts a core
+    ONCE.call_once(|| unsafe { std::env::set_var("PAXON_CORE_LINGER_MS", "300") });
+}
+
 fn program() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_paxon-core"))
 }
@@ -70,8 +78,14 @@ impl Window {
         }
     }
 
-    fn shutdown(&mut self) -> Vec<Event> {
+    /// Closes the window: it leaves the core.
+    fn close(&mut self) -> Vec<Event> {
         Box::new(self.link.take().unwrap()).shutdown(true)
+    }
+
+    /// File › Stop core.
+    fn stop_core(&mut self) -> Vec<Event> {
+        self.link.take().unwrap().stop_core(true)
     }
 }
 
@@ -119,6 +133,7 @@ fn connected(e: &Event) -> bool {
 
 #[test]
 fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
+    short_linger();
     let dir = tempfile::tempdir().unwrap();
     let (pa, pb) = (free_port(), free_port());
     let sa = settings(&dir.path().join("A"), "TEST1", pa, pb);
@@ -150,10 +165,10 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     let mut c = config::Config::load(&sa).unwrap();
     c.general.channels = 5;
     c.save(&sa).unwrap();
-    let events = a.shutdown();
+    let events = a.stop_core();
     assert!(matches!(events.last(), Some(Event::Stopped)));
     assert!(events.iter().any(|e| matches!(e, Event::LinksSaved { links } if links.len() == 1)));
-    // (shutdown has waited for the core to write its settings)
+    // (stop_core has waited for the core to write its settings)
     assert!(lock::running(&sa).is_none());
     let c = config::Config::load(&sa).unwrap();
     assert_eq!(c.general.channels, 5);
@@ -172,6 +187,48 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     assert_ne!(lock::running(&sb).unwrap().pid, old);
     b.link().send(Command::Snapshot { request: RequestId(5) });
     b.wait("snapshot again", |e| matches!(e, Event::Snapshot { request: RequestId(5), .. }));
-    let events = b.shutdown();
+    // the last window closed: the core ends soon
+    let events = b.close();
     assert!(matches!(events.last(), Some(Event::Stopped)));
+    until("B's core ended", || lock::running(&sb).is_none());
+}
+
+#[test]
+fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("C"), "TEST3", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut first = Window::open(&s);
+    let mut second = Window::open(&s);
+    let pid = lock::running(&s).unwrap().pid;
+    // one window gone: the core stays for the other
+    first.close();
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
+    second.link().send(Command::Snapshot { request: RequestId(1) });
+    second.wait("snapshot", |e| matches!(e, Event::Snapshot { request: RequestId(1), .. }));
+    // kept running: the last window gone, the core stays
+    let mut c = config::Config::load(&s).unwrap();
+    c.general.core_keep_running = true;
+    c.save(&s).unwrap();
+    second.close();
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
+    // a window comes and goes again: still running; File › Stop core ends it
+    let mut third = Window::open(&s);
+    assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
+    let mut fourth = Window::open(&s);
+    third.close();
+    let events = fourth.stop_core();
+    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(lock::running(&s).is_none());
+    // not kept: the last window gone, the core ends
+    let mut c = config::Config::load(&s).unwrap();
+    c.general.core_keep_running = false;
+    c.save(&s).unwrap();
+    let mut last = Window::open(&s);
+    assert_ne!(lock::running(&s).map(|i| i.pid), Some(pid));
+    last.close();
+    until("the core ended", || lock::running(&s).is_none());
 }

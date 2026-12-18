@@ -1,7 +1,7 @@
 //! `paxon-core`: the Paxon core as a program of its own, for clients over TCP.
 //!
 //! ```text
-//! paxon-core [--config FILE] [--listen ADDRESS] [--foreground]
+//! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
 //! ```
 //!
@@ -9,7 +9,9 @@
 //! another), starts the devices, listens on `--listen` (default `127.0.0.1` on a free port)
 //! and writes where into the lock file next to the settings with a key for the local clients.
 //! Other clients need a key of their own (`--add-client`). It ends when a client tells it
-//! to; then the links kept go into the settings.
+//! to; then the links kept go into the settings. Started by the window (`--with-clients`), it
+//! also ends a few seconds after its last client has gone, unless the setting
+//! `general.core_keep_running` keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests).
 
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -19,12 +21,12 @@ use std::sync::Arc;
 use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
 use paxon_core::lock::CoreLock;
-use paxon_core::server::Server;
+use paxon_core::server::{Alone, Server};
 use paxon_core::{core_link, host, log, setup, version};
 use proto::Hello;
 
 const USAGE: &str = "\
-usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground]
+usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
        paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
        paxon-core --version";
 
@@ -34,6 +36,7 @@ struct Args {
     config: Option<PathBuf>,
     listen: Option<String>,
     foreground: bool,
+    with_clients: bool,
     add_client: Option<String>,
     remove_client: Option<String>,
     list_clients: bool,
@@ -48,6 +51,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--config" => a.config = Some(value("--config")?.into()),
             "--listen" => a.listen = Some(value("--listen")?),
             "--foreground" => a.foreground = true,
+            "--with-clients" => a.with_clients = true,
             "--add-client" => a.add_client = Some(value("--add-client")?),
             "--remove-client" => a.remove_client = Some(value("--remove-client")?),
             "--clients" => a.list_clients = true,
@@ -147,7 +151,19 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     let hello =
         Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
-    let server = Server::new(listener, keys, hello);
+    let mut server = Server::new(listener, keys, hello);
+    if args.with_clients {
+        let settings = path.clone();
+        let keep =
+            Arc::new(move || Config::load(&settings).is_ok_and(|c| c.general.core_keep_running));
+        let mut alone = Alone::new(keep);
+        if let Some(ms) =
+            std::env::var("PAXON_CORE_LINGER_MS").ok().and_then(|v| v.parse::<u64>().ok())
+        {
+            alone.linger = std::time::Duration::from_millis(ms);
+        }
+        server = server.ends_alone(alone);
+    }
     let core = core_link::in_process(parts, server.waker());
     host::add_ports(&*core, &mut config);
     log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
@@ -178,6 +194,7 @@ mod tests {
         assert_eq!(a.config, Some(PathBuf::from("x.toml")));
         assert_eq!(a.listen.as_deref(), Some("0.0.0.0:4711"));
         assert!(a.foreground);
+        assert!(args(&["--with-clients"]).unwrap().with_clients);
         assert!(args(&["--config"]).is_err());
         assert!(args(&["--what"]).is_err());
         assert_eq!(

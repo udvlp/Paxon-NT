@@ -535,6 +535,8 @@ impl App {
             A::DeviceStatus => self.toggle_device_status(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
+            // the windows close when the core has ended (`core_ended`)
+            A::CoreStop => drop(self.core.send(Command::Shutdown { keep_links: true })),
             A::Find => self.open_find(forms, cx),
             A::FindNext => self.find_next(forms, cx),
             A::ToolbarNoText | A::ToolbarTextRight | A::ToolbarTextBottom => {

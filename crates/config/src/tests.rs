@@ -641,7 +641,12 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
             "appearance = \"system\"\nfont_percent = 125\nmodern_font = true\n",
             1,
         )
-        .replacen("[extended]\nhigh_color = false\n\n", "", 1);
+        .replacen("[extended]\nhigh_color = false\n\n", "", 1)
+        .replacen(
+            "splash_screen = false\n",
+            "splash_screen = false\ncore_keep_running = false\n",
+            1,
+        );
     assert_ne!(expected, FORMAT_0_FILE);
     assert_eq!(c.to_toml().unwrap(), expected);
     // what it holds, in a few places

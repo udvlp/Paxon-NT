@@ -570,6 +570,8 @@ pgp-collect-keys = "Añadir automáticamente las claves públicas al anillo de c
 pgp-simple-output = "Mostrar resultados simplificados de la comprobación de firmas"
 update-group = "Nuevas versiones"
 update-check = "Comprobar regularmente si hay una nueva versión de Paxon"
+core-group = "Core"
+core-keep-running = "Dejar el core funcionando en segundo plano al cerrar Paxon"
 
 [form.files]
 title = "Archivos"
@@ -677,6 +679,7 @@ toolbar-text-right = "Texto a la &derecha"
 toolbar-text-bottom = "Texto a&bajo"
 print = "&Imprimir..."
 core-connection = "&Conexión con el core..."
+core-stop = "Detener e&l core"
 channel-bar = "Canales"
 menu-bar = "Menú"
 file-menu = "&Archivo"

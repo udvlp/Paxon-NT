@@ -9,6 +9,9 @@
 //! - everything else to every client.
 //!
 //! A client that does not keep up (its queue full) or is silent for [`SILENCE`] is dropped.
+//!
+//! A core started by a client for itself ([`Server::ends_alone`]) ends when its last client
+//! has gone (or none came), unless it is to go on running.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
@@ -17,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted};
@@ -45,6 +48,26 @@ impl Default for Times {
         Times { heartbeat: HEARTBEAT, silence: SILENCE, handshake: HANDSHAKE }
     }
 }
+/// When a core without clients ends ([`Server::ends_alone`]).
+#[derive(Clone)]
+pub struct Alone {
+    /// How long the first client may take to come.
+    pub first: Duration,
+    /// How long the core waits after the last client has gone (one coming back, a window
+    /// started again).
+    pub linger: Duration,
+    /// Whether the core goes on running all the same (a setting, read when it would end).
+    pub keep: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Alone {
+    /// A core started by the window: the first client within a minute, gone three seconds
+    /// after the last.
+    pub fn new(keep: Arc<dyn Fn() -> bool + Send + Sync>) -> Alone {
+        Alone { first: Duration::from_secs(60), linger: Duration::from_secs(3), keep }
+    }
+}
+
 /// The events waiting for a client; more and it is dropped (a slow line).
 const QUEUE: usize = 4096;
 
@@ -111,13 +134,19 @@ pub struct Server {
     keys: Keys,
     hello: Hello,
     times: Times,
+    alone: Option<Alone>,
 }
 
 impl Server {
     /// Listens on `listener`; `hello` is what the core tells each client of itself.
     pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
         let (tx, rx) = mpsc::channel();
-        Server { listener, tx, rx, keys, hello, times: Times::default() }
+        Server { listener, tx, rx, keys, hello, times: Times::default(), alone: None }
+    }
+
+    /// The core ends without clients as `alone` says.
+    pub fn ends_alone(self, alone: Alone) -> Server {
+        Server { alone: Some(alone), ..self }
     }
 
     pub fn with_times(self, times: Times) -> Server {
@@ -142,7 +171,7 @@ impl Server {
 
     /// Serves the clients of `core` (started with [`Server::waker`]) until it ends.
     pub fn run(self, core: Box<dyn CoreLink>) -> Ended {
-        let Server { listener, tx, rx, keys, hello, times } = self;
+        let Server { listener, tx, rx, keys, hello, times, alone } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         {
@@ -155,8 +184,32 @@ impl Server {
         let mut next_request = 0u32;
         let mut seq = 0u64;
         let mut device_numbers = None;
+        // since when the core has had no client, and how long it waits then
+        let mut empty = Some((Instant::now(), alone.as_ref().map(|a| a.first)));
         let last = loop {
-            let Ok(msg) = rx.recv() else {
+            // the last client gone (left or dropped)
+            if clients.is_empty() && empty.is_none() {
+                empty = Some((Instant::now(), alone.as_ref().map(|a| a.linger)));
+            }
+            let msg = match (&alone, empty) {
+                (Some(a), Some((since, Some(wait)))) => {
+                    match rx.recv_timeout(wait.saturating_sub(since.elapsed())) {
+                        Ok(m) => Ok(m),
+                        Err(RecvTimeoutError::Timeout) if (a.keep)() => {
+                            // asked again only when a client has come and gone
+                            empty = Some((since, None));
+                            continue;
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            log::info("no client: the core ends");
+                            break core.shutdown(true);
+                        }
+                        Err(RecvTimeoutError::Disconnected) => Err(()),
+                    }
+                }
+                _ => rx.recv().map_err(|_| ()),
+            };
+            let Ok(msg) = msg else {
                 break core.shutdown(true);
             };
             match msg {
@@ -164,6 +217,7 @@ impl Server {
                 Msg::Joined { id, client } => {
                     log::info(format_args!("client \"{}\" connected", client.name));
                     clients.insert(id, client);
+                    empty = None;
                     continue;
                 }
                 Msg::Left { id } => {

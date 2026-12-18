@@ -85,6 +85,9 @@ pub struct General {
     /// has been asked (once, at a start)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,
+    /// The core started by the window goes on running when the last window has closed (its
+    /// connections stay), default false: it ends with the last window
+    pub core_keep_running: bool,
 }
 
 impl Default for General {
@@ -98,6 +101,7 @@ impl Default for General {
             timestamp: false,
             splash_screen: true,
             update_check: None,
+            core_keep_running: false,
         }
     }
 }

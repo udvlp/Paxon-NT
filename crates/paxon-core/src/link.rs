@@ -113,23 +113,48 @@ fn hello() -> Hello {
 
 /// Connects to `target`: its address, the connection and the stream it reads from.
 fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> {
-    let (address, name, key) = match target {
-        Target::Local { program, settings } => {
-            let info = match lock::running(settings) {
-                Some(info) => info,
-                None => start_local(program, settings)?,
-            };
-            (info.address.to_string(), LOCAL.to_string(), info.key)
-        }
-        Target::Remote { address, name, key } => (address.clone(), name.clone(), key.clone()),
-    };
-    let stream = tcp(&address).map_err(|e| format!("{address}: {e}"))?;
+    match target {
+        Target::Local { program, settings } => match lock::running(settings) {
+            Some(info) => {
+                let tried = open_at(&info.address.to_string(), LOCAL, &info.key);
+                if tried.is_ok() {
+                    return tried;
+                }
+                // a core that is ending (no longer listening): waited for, then one started
+                wait_ended(settings, Instant::now());
+                let info = start_local(program, settings)?;
+                open_at(&info.address.to_string(), LOCAL, &info.key)
+            }
+            None => {
+                let info = start_local(program, settings)?;
+                open_at(&info.address.to_string(), LOCAL, &info.key)
+            }
+        },
+        Target::Remote { address, name, key } => open_at(address, name, key),
+    }
+}
+
+/// Connects to the core at `address` with the key `name`.
+fn open_at(
+    address: &str,
+    name: &str,
+    key: &Key,
+) -> Result<(String, Conn, Receiver<TcpStream>), String> {
+    let stream = tcp(address).map_err(|e| format!("{address}: {e}"))?;
     let _ = stream.set_nodelay(true);
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     let writer = stream.try_clone().map_err(|e| e.to_string())?;
-    let c = stream::connect(reader, writer, Role::Desktop, (&name, &key), &hello())
+    let c = stream::connect(reader, writer, Role::Desktop, (name, key), &hello())
         .map_err(|e| format!("{address}: {e}"))?;
-    Ok((address, Conn { sender: c.sender, stream }, c.receiver))
+    Ok((address.to_string(), Conn { sender: c.sender, stream }, c.receiver))
+}
+
+/// Waits until the core of `settings` has ended (its lock file is gone), at most [`END`] from
+/// `begun`.
+fn wait_ended(settings: &Path, begun: Instant) {
+    while lock::running(settings).is_some() && begun.elapsed() < END {
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// A TCP connection to `address` ("host:port"), each of its addresses tried for [`CONNECT`].
@@ -173,6 +198,38 @@ impl RemoteLink {
             thread::spawn(move || heartbeat(&shared));
         }
         Ok(RemoteLink { shared })
+    }
+
+    /// Ends the core (for all its clients) and waits for its last events; a local core also
+    /// until it has written its settings (its lock file is gone).
+    pub fn stop_core(self, keep_links: bool) -> Vec<Event> {
+        self.shared.inbox().ending = true;
+        self.send(Command::Shutdown { keep_links });
+        let begun = Instant::now();
+        let mut events = Vec::new();
+        {
+            let mut i = self.shared.inbox();
+            loop {
+                let stopped = i.events.iter().any(|e| matches!(e, Event::Stopped));
+                events.append(&mut i.events);
+                if stopped || !i.state.connected || begun.elapsed() > END {
+                    break;
+                }
+                i = self
+                    .shared
+                    .changed
+                    .wait_timeout(i, Duration::from_millis(200))
+                    .map(|r| r.0)
+                    .unwrap_or_else(|e| e.into_inner().0);
+            }
+        }
+        if let Target::Local { settings, .. } = &self.shared.target {
+            wait_ended(settings, begun);
+        }
+        if !events.iter().any(|e| matches!(e, Event::Stopped)) {
+            events.push(Event::Stopped);
+        }
+        events
     }
 
     /// Whether the core is connected now.
@@ -264,43 +321,13 @@ impl CoreLink for RemoteLink {
         std::mem::take(&mut self.shared.inbox().events)
     }
 
-    /// Tells a local core to end and waits for its last events and until it has written its
-    /// settings (its lock file is gone). A core on another computer goes on running, with its
-    /// connections: the window only leaves it.
-    fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
+    /// Leaves the core: it goes on running for its other clients; a local core started by a
+    /// window ends a few seconds after its last client (`--with-clients`) and keeps its links
+    /// itself. [`RemoteLink::stop_core`] ends it.
+    fn shutdown(self: Box<Self>, _keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
-        if matches!(self.shared.target, Target::Remote { .. }) {
-            let mut events = self.take_events();
-            events.push(Event::Stopped);
-            return events;
-        }
-        self.send(Command::Shutdown { keep_links });
-        let begun = Instant::now();
-        let mut events = Vec::new();
-        {
-            let mut i = self.shared.inbox();
-            loop {
-                let stopped = i.events.iter().any(|e| matches!(e, Event::Stopped));
-                events.append(&mut i.events);
-                if stopped || !i.state.connected || begun.elapsed() > END {
-                    break;
-                }
-                i = self
-                    .shared
-                    .changed
-                    .wait_timeout(i, Duration::from_millis(200))
-                    .map(|r| r.0)
-                    .unwrap_or_else(|e| e.into_inner().0);
-            }
-        }
-        if let Target::Local { settings, .. } = &self.shared.target {
-            while lock::running(settings).is_some() && begun.elapsed() < END {
-                thread::sleep(Duration::from_millis(50));
-            }
-        }
-        if !events.iter().any(|e| matches!(e, Event::Stopped)) {
-            events.push(Event::Stopped);
-        }
+        let mut events = self.take_events();
+        events.push(Event::Stopped);
         events
     }
 
@@ -340,7 +367,7 @@ pub fn connect_local(program: &Path, settings: &Path, wake: Waker) -> Result<Rem
 /// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file.
 fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
     let mut p = std::process::Command::new(program);
-    p.arg("--config").arg(settings);
+    p.arg("--config").arg(settings).arg("--with-clients");
     p.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());

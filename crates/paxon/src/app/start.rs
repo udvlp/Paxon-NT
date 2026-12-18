@@ -299,14 +299,16 @@ impl App {
             if config.devices[no].disabled {
                 continue;
             }
-            let saved = std::mem::take(&mut config.devices[no].saved_connections);
-            // a core of its own has started its devices with their links
+            // a core of its own has started its devices with their links, and keeps them
             if core.separate() {
                 if setup::link_spec(&config.devices[no].kind).is_some() {
                     link_ports.insert(no as u32);
                 }
-            } else if start_device(&*core, &config, no, no as u32, &saved) {
-                link_ports.insert(no as u32);
+            } else {
+                let saved = std::mem::take(&mut config.devices[no].saved_connections);
+                if start_device(&*core, &config, no, no as u32, &saved) {
+                    link_ports.insert(no as u32);
+                }
             }
         }
         let count = config.devices.len() as u32;
@@ -339,6 +341,7 @@ impl App {
             drag_hover: None,
             last_request: 0,
             link: None,
+            core_ended: false,
             dialogs: Default::default(),
         };
         // the state of the core and the text of the consoles
@@ -357,10 +360,10 @@ impl App {
             store_placement(m, &mut self.config.run.windows.main);
             self.save_input_lines_of(m);
         }
-        // (a disabled device keeps those it has: it did not run; so does every device while
-        // the window runs on a core on another computer, which keeps its links itself)
-        let remote = self.core.link_state().is_some_and(|l| !l.local);
-        for d in self.config.devices.iter_mut().filter(|d| !d.disabled && !remote) {
+        // (a disabled device keeps those it has: it did not run; a core of its own keeps them
+        // itself)
+        let separate = self.core.separate();
+        for d in self.config.devices.iter_mut().filter(|d| !d.disabled && !separate) {
             d.saved_connections.clear();
         }
         let begun = std::time::Instant::now();
@@ -391,6 +394,9 @@ impl App {
             self.sounds.play_event(SoundEvent::ProgramEnd, None, &src);
         }
         self.config.run.state.dirty = false;
+        if separate {
+            links_from_file(self.config_path.as_deref(), &mut self.config);
+        }
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save(p)
         {
@@ -412,6 +418,9 @@ impl App {
         if let Some(p) = &self.config_path
             && self.saved.as_ref() != Some(&self.config)
         {
+            if self.core.separate() {
+                links_from_file(Some(p), &mut self.config);
+            }
             match self.config.save(p) {
                 Ok(()) => self.saved = Some(self.config.clone()),
                 Err(e) => {
@@ -469,4 +478,14 @@ pub(super) fn start_device(
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
     core.send(Command::AddPort { port, device: d.kind.clone(), saved });
     setup::link_spec(&d.kind).is_some()
+}
+
+/// With a core of its own, the links kept are the core's: what the settings file `path` has
+/// is taken into `config` before the window writes it (the core may have written them at its
+/// end).
+fn links_from_file(path: Option<&std::path::Path>, config: &mut Config) {
+    let Some(file) = path.and_then(|p| Config::load(p).ok()) else { return };
+    for (d, f) in config.devices.iter_mut().zip(file.devices) {
+        d.saved_connections = f.saved_connections;
+    }
 }

@@ -604,6 +604,8 @@ pgp-collect-keys = "Öffentliche Schlüssel automatisch zum Schlüsselring hinzu
 pgp-simple-output = "Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen"
 update-group = "Neue Versionen"
 update-check = "Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt"
+core-group = "Core"
+core-keep-running = "Core im Hintergrund weiterlaufen lassen, wenn Paxon beendet wird"
 
 [form.files]
 title = "Dateien"
@@ -735,6 +737,7 @@ toolbar-text-right = "Text &rechts"
 toolbar-text-bottom = "Text &unten"
 print = "&Drucken..."
 core-connection = "&Core-Verbindung..."
+core-stop = "C&ore beenden"
 channel-bar = "Kanäle"
 menu-bar = "Menü"
 file-menu = "&Datei"

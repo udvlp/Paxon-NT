@@ -138,6 +138,9 @@ pub struct App {
     last_request: u32,
     /// The connection to a core in another process as last shown (`link_state`).
     link: Option<paxcore::LinkState>,
+    /// The core of its own has ended (File › Stop core, here or in another window): the
+    /// program ends.
+    core_ended: bool,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,
 }
@@ -168,6 +171,9 @@ impl App {
                 self.splash.wake(cx);
                 let before = self.active_connection();
                 self.core_events(cx);
+                if self.core_ended {
+                    return Flow::Close(DialogResult::None);
+                }
                 self.connection_changed_edit_actions(cx, before);
                 self.signed(forms, cx);
                 self.send_pgp_answered(cx);

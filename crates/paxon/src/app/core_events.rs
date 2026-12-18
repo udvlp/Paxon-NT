@@ -103,6 +103,7 @@ impl App {
         let face = cx.fonts().dialog(false);
         if let Some(root) = cx.get(main) {
             Self::show_link(root, self.link.as_ref(), &face);
+            super::ui::set_action_enabled(root, main_win::CORE_STOP, self.link.is_some());
         }
     }
 
@@ -299,8 +300,8 @@ impl App {
                 | CoreEvent::CanCancel { .. }
                 | CoreEvent::SendQueue { .. }
                 | CoreEvent::LinksSaved { links: _ }
-                | CoreEvent::Stopped
                 | CoreEvent::Unknown => {}
+                CoreEvent::Stopped => self.core_ended |= self.core.separate(),
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx
