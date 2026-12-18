@@ -15,7 +15,7 @@
 //! A core started by a client for itself ([`Server::ends_alone`]) ends when its last client
 //! has gone (or none came), unless it is to go on running.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -246,6 +246,8 @@ impl Server {
         let mut next_request = 0u32;
         let mut seq = 0u64;
         let mut device_numbers = None;
+        // the channels each client keeps for its connect dialog: given free when it goes
+        let mut reserved: HashMap<u64, BTreeSet<usize>> = HashMap::new();
         // since when the core has had no client, and how long it waits then
         let mut empty = Some((Instant::now(), alone.as_ref().map(|a| a.first)));
         let last = loop {
@@ -292,6 +294,11 @@ impl Server {
                         let _ = c.stream.shutdown(Shutdown::Both);
                     }
                     asked.retain(|_, (client, _)| *client != id);
+                    for channel in reserved.remove(&id).unwrap_or_default() {
+                        if !core.send(Command::Reserve { channel, reserved: false }) {
+                            break;
+                        }
+                    }
                     continue;
                 }
                 Msg::Stop { keep_links } => break core.shutdown(keep_links),
@@ -352,8 +359,19 @@ impl Server {
                     continue;
                 }
                 Msg::Command { id, mut command } => {
-                    if let Command::DeviceNumbers { numbers } = &command {
-                        device_numbers = Some(numbers.clone());
+                    match &command {
+                        Command::DeviceNumbers { numbers } => {
+                            device_numbers = Some(numbers.clone())
+                        }
+                        Command::Reserve { channel, reserved: true } => {
+                            reserved.entry(id).or_default().insert(*channel);
+                        }
+                        Command::Reserve { channel, reserved: false } => {
+                            for kept in reserved.values_mut() {
+                                kept.remove(channel);
+                            }
+                        }
+                        _ => {}
                     }
                     if let Some(r) = command.request_mut() {
                         next_request = next_request.wrapping_add(1);

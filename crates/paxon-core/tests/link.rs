@@ -314,3 +314,38 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     assert_eq!(std::fs::read_to_string(&window).unwrap(), before);
     assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
 }
+
+/// A channel a window keeps for its connect dialog is given free when the window goes.
+#[test]
+fn a_reservation_ends_with_its_window() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("R"), "TEST7", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    let mut b = Window::open(&s);
+    a.link().send(Command::Reserve { channel: 1, reserved: true });
+    let connect = |w: &mut Window, request: u32| {
+        w.link().send(Command::Connect {
+            request: RequestId(request),
+            channel: None,
+            port: 0,
+            radio: None,
+            my_call: "TEST7".into(),
+            path: format!("TEST{request}"),
+        });
+        let answer = w.wait(
+            "the connect",
+            |e| matches!(e, Event::ConnectResult { request: r, .. } if *r == RequestId(request)),
+        );
+        let Event::ConnectResult { channel, result, .. } = answer else { unreachable!() };
+        assert!(result.is_ok(), "{result:?}");
+        channel
+    };
+    assert_eq!(connect(&mut b, 8), 2, "channel 1 is kept by the other window");
+    a.close();
+    // its reservation goes with it: the next connect takes channel 1
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(connect(&mut b, 9), 1);
+    b.stop_core();
+}
