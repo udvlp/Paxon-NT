@@ -32,7 +32,7 @@ use proto::Hello;
 
 const USAGE: &str = "\
 usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
-       paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+       paxon-core [--config FILE] --add-client NAME [--qr] | --remove-client NAME | --clients
        paxon-core [--config FILE] --relay URL|off
        paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
        paxon-core --uninstall-service | --service-status [--system|--user]
@@ -48,6 +48,8 @@ struct Args {
     add_client: Option<String>,
     remove_client: Option<String>,
     list_clients: bool,
+    /// `--qr`: the access line of a new client as a QR code too.
+    qr: bool,
     /// `--relay URL|off`: the relay set in the settings.
     relay: Option<String>,
     version: bool,
@@ -71,6 +73,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--add-client" => a.add_client = Some(value("--add-client")?),
             "--remove-client" => a.remove_client = Some(value("--remove-client")?),
             "--clients" => a.list_clients = true,
+            "--qr" => a.qr = true,
             "--relay" => a.relay = Some(value("--relay")?),
             "--version" => a.version = true,
             "--service" => a.service = true,
@@ -140,6 +143,14 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
         let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
         c.save(&path).map_err(fail)?;
         println!("key of client \"{name}\":\n{}", key.to_text());
+        let line = paxon_core::access::of(settings, name, &key).to_line();
+        println!("access line (the key in it: give it to this client only):\n{line}");
+        if args.qr {
+            match paxon_core::access::Qr::of(&line) {
+                Some(qr) => print!("{}", qr.to_text()),
+                None => println!("(too long for a QR code)"),
+            }
+        }
     }
     if let Some(name) = &args.remove_client {
         if !c.remove(name) {

@@ -6,6 +6,7 @@
 //! [`protocol`] is the relay's own protocol (for the relay, the core and the clients); the
 //! server ([`server`], feature `server`) runs on tokio and keeps nothing on disk.
 
+pub mod access;
 pub mod protocol;
 
 #[cfg(feature = "server")]

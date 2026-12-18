@@ -20,6 +20,9 @@ fn the_address_is_kept_and_keys_need_a_core_of_its_own() {
     assert_eq!(r.app.config.general.listen, "0.0.0.0:9453");
 }
 
+const KEY: &str = "92df58de-c4b7bece-82e1c320-5e6ec795-d2cbda74-8ed08230-2a21c6a3-86ba3e1e";
+const CORE: &str = "6m3jrlmhm7cphmsmkvyib7j4se";
+
 /// With the core of this computer: the keys listed, a new one made and shown, one taken back.
 #[test]
 fn keys_are_made_and_taken_back_through_the_core() {
@@ -65,16 +68,27 @@ fn keys_are_made_and_taken_back_through_the_core() {
     r.core(CoreEvent::Clients {
         request,
         clients: vec![laptop, phone],
-        key: Some("abcd".into()),
+        key: Some(KEY.into()),
         error: String::new(),
         relay: Some(paxcore::RelayInfo {
             url: "wss://relay.example.org".into(),
-            core_id: "abcdefghijklmnopqrstuvwxyz".into(),
+            core_id: CORE.into(),
             online: true,
             error: String::new(),
         }),
     });
-    assert_eq!(ui::text(r.root(d), remote::KEY), "abcd");
+    assert_eq!(ui::text(r.root(d), remote::KEY), KEY);
+    // its access line as a QR code
+    assert!(ui::enabled(r.root(d), remote::QR));
+    r.click(d, remote::QR);
+    let q = r.form(paxon::forms::qr_code::id::FORM);
+    assert!(r.root(q).find(paxon::forms::qr_code::id::IMAGE).unwrap().ui.picture.is_some());
+    let line = ui::text(r.root(q), paxon::forms::qr_code::id::LINE);
+    let a = paxon_core::access::Access::parse(&line).unwrap();
+    assert_eq!(a.name, "phone");
+    let (url, core) = a.relay.unwrap();
+    assert_eq!((url.as_str(), core.to_string().as_str()), ("wss://relay.example.org", CORE));
+    r.press(q, paxon::forms::qr_code::id::OK);
     assert_eq!(rows(&mut r).len(), 2);
     // the first taken back
     widgets::lists::select_row(&mut r.root(d).find_mut(remote::CLIENTS).unwrap().list, Some(0));

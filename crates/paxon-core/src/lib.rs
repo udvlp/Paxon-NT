@@ -3,6 +3,7 @@
 //! from the configuration, the log; and the server that `paxon-core` runs for its clients.
 //! No windows: it runs headless.
 
+pub mod access;
 pub mod clients;
 pub mod core_link;
 pub mod ext;

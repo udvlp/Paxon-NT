@@ -30,6 +30,8 @@ paxon-relay = { path = "../paxon-relay", default-features = false }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-platform-verifier = "0.7"
+# QR codes of the access lines for new clients (access.rs)
+qrcode = { version = "0.14", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # termination signals (session.rs), the user's ID (service.rs)

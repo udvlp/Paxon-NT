@@ -897,6 +897,11 @@ cancel = "Annuler"
 call-group = "Indicatif"
 ok = "OK"
 
+[form.qr_code]
+title = "Code QR"
+note = "Pour le nouveau client : scannez le code ou copiez la ligne. Les deux contiennent la clé ; ne les donnez qu’à ce client."
+ok = "OK"
+
 [form.remote_access]
 title = "Accès à distance"
 listen-label = "&Adresse à laquelle les autres ordinateurs joignent le core"
@@ -914,6 +919,7 @@ name-label = "&Nom du nouveau client"
 add = "Créer une cl&é"
 remove = "&Révoquer la clé"
 key-label = "No&uvelle clé (affichée seulement maintenant)"
+qr = "Code &QR..."
 note = "L’autre ordinateur saisit la nouvelle clé et son nom sous Fichier › Connexion au core."
 not-separate = "Les clés n’existent que pour un core dans son propre processus."
 not-here = "Seul l’ordinateur du core gère les clés."

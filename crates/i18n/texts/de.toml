@@ -992,6 +992,11 @@ ok = "Ok"
 cancel = "Abbrechen"
 call-group = "Rufzeichen"
 
+[form.qr_code]
+title = "QR-Code"
+note = "Für den neuen Client: den Code scannen oder die Zeile kopieren. Beide enthalten den Schlüssel, nur diesem Client geben."
+ok = "OK"
+
 [form.remote_access]
 title = "Fernzugriff"
 listen-label = "&Adresse, an der andere Rechner den Core erreichen"
@@ -1009,6 +1014,7 @@ name-label = "&Name des neuen Clients"
 add = "Schlüssel &erzeugen"
 remove = "Schlüssel &sperren"
 key-label = "Ne&uer Schlüssel (nur jetzt sichtbar)"
+qr = "&QR-Code..."
 note = "Den neuen Schlüssel und seinen Namen trägt der andere Rechner unter Datei › Core-Verbindung ein."
 not-separate = "Schlüssel gibt es nur für einen Core in einem eigenen Prozess."
 not-here = "Die Schlüssel verwaltet nur der Rechner des Cores."

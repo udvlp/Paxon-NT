@@ -903,6 +903,11 @@ ok = "OK"
 cancel = "Annulla"
 call-group = "Nominativo"
 
+[form.qr_code]
+title = "Codice QR"
+note = "Per il nuovo client: scansionare il codice o copiare la riga. Entrambi contengono la chiave; darli solo a questo client."
+ok = "OK"
+
 [form.remote_access]
 title = "Accesso remoto"
 listen-label = "&Indirizzo a cui gli altri computer raggiungono il core"
@@ -920,6 +925,7 @@ name-label = "&Nome del nuovo client"
 add = "C&rea chiave"
 remove = "Re&voca chiave"
 key-label = "Nuova c&hiave (visibile solo ora)"
+qr = "Codice &QR..."
 note = "L’altro computer inserisce la nuova chiave e il suo nome in File › Connessione al core."
 not-separate = "Le chiavi esistono solo per un core in un processo proprio."
 not-here = "Solo il computer del core gestisce le chiavi."

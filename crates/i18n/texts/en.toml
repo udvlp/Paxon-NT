@@ -870,6 +870,11 @@ cancel = "Cancel"
 call-group = "Callsign"
 ok = "OK"
 
+[form.qr_code]
+title = "QR code"
+note = "For the new client: scan the code or copy the line. Both contain the key; give them to this client only."
+ok = "OK"
+
 [form.remote_access]
 title = "Remote access"
 listen-label = "&Address at which other computers reach the core"
@@ -887,6 +892,7 @@ name-label = "&Name of the new client"
 add = "Create &key"
 remove = "&Revoke key"
 key-label = "New ke&y (shown only now)"
+qr = "&QR code..."
 note = "The other computer enters the new key and its name under File › Core connection."
 not-separate = "Keys exist only for a core in a process of its own."
 not-here = "Only the core's own computer manages the keys."

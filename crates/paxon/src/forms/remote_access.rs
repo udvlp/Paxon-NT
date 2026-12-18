@@ -26,6 +26,7 @@ pub mod id {
     pub const REMOVE: &str = "remove";
     pub const KEY_LABEL: &str = "key_label";
     pub const KEY: &str = "key";
+    pub const QR: &str = "qr";
     pub const NOTE: &str = "note";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
@@ -85,12 +86,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         button(id::REMOVE, tr(t::REMOVE)).at(356, 278, 116, 23).tab(6),
         label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 308, 464, 13),
         ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
-            .at(8, 323, 464, 21)
+            .at(8, 323, 360, 21)
             .font("Courier New", -12)
             .tab(7),
+        button(id::QR, tr(t::QR)).at(372, 322, 100, 23).tab(8),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 349, 464, 32),
-        ok(id::OK, tr(t::OK)).at(309, 386, 79, 23).tab(8),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(393, 386, 79, 23).tab(9),
+        ok(id::OK, tr(t::OK)).at(309, 386, 79, 23).tab(9),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(393, 386, 79, 23).tab(10),
     ])
     .finish(fonts)
 }

@@ -28,6 +28,31 @@ struct RemoteDialog {
     separate: bool,
     /// How the core's relay link stands, as told.
     relay: String,
+    relay_info: Option<RelayInfo>,
+    /// The name of the client whose key was asked for last.
+    adding: Option<String>,
+    /// The access line of the client just made (for its QR code).
+    access: Option<String>,
+}
+
+/// The QR code dialog (closes with OK).
+struct QrDialog;
+
+impl Dialog for QrDialog {}
+
+/// The picture of `qr`: one pixel a module, black on white, with the quiet zone.
+fn qr_picture(qr: &paxon_core::access::Qr) -> widgets::glyph::Glyph {
+    use widgets::color::Rgb;
+    let quiet = 4;
+    let size = qr.width + 2 * quiet;
+    let mut pixels = Vec::with_capacity(size * size);
+    for y in 0..size {
+        for x in 0..size {
+            let dark = x >= quiet && y >= quiet && qr.is_dark(x - quiet, y - quiet);
+            pixels.push(Some(if dark { Rgb::new(0, 0, 0) } else { Rgb::new(255, 255, 255) }));
+        }
+    }
+    widgets::glyph::Glyph { width: size as i32, height: size as i32, pixels }
 }
 
 /// The relay offered when the user turns it on.
@@ -72,6 +97,7 @@ impl RemoteDialog {
             ui::set_enabled(root, c, can);
         }
         ui::set_enabled(root, id::ADD, can && name);
+        ui::set_enabled(root, id::QR, can && self.access.is_some());
         ui::set_enabled(root, id::REMOVE, can && selected);
         let on = ui::checked(root, id::RELAY);
         ui::set_enabled(root, id::RELAY, self.separate);
@@ -84,13 +110,19 @@ impl RemoteDialog {
 }
 
 impl Dialog for RemoteDialog {
-    fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         match event {
             Event::Click(n) if n == id::ADD && self.cannot.is_none() => {
                 let name = ui::text(cx.root(), id::NAME).trim().to_string();
                 if !name.is_empty() {
                     let request = app.new_request();
+                    self.adding = Some(name.clone());
                     app.core.send(Command::AddClient { request, name });
+                }
+            }
+            Event::Click(n) if n == id::QR => {
+                if let Some(line) = &self.access {
+                    app.open_qr(forms, cx, line);
                 }
             }
             // turned on: the relay offered if none is typed
@@ -137,6 +169,22 @@ impl Dialog for RemoteDialog {
 }
 
 impl App {
+    /// The QR code of the access line `line`.
+    fn open_qr(&mut self, forms: &Forms, cx: &mut Context, line: &str) {
+        use paxon::forms::qr_code::id as qr;
+        let mut d = match forms.live_form(qr::FORM, Some(0), cx.fonts()) {
+            Ok(d) => d,
+            Err(e) => return paxon::log::error(format_args!("{}: {e}", qr::FORM)),
+        };
+        if let Some(code) = paxon_core::access::Qr::of(line)
+            && let Some(c) = d.find_mut(qr::IMAGE)
+        {
+            c.ui.picture = Some(std::sync::Arc::new(qr_picture(&code)));
+        }
+        ui::set_text(&mut d, qr::LINE, line);
+        self.dialogs.show_modal(cx, d, QrDialog);
+    }
+
     /// File › Remote access.
     pub(super) fn open_remote_access(&mut self, forms: &Forms, cx: &mut Context) {
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
@@ -156,7 +204,15 @@ impl App {
             ui::set_caption(&mut d, id::NOTE, why.text());
         }
         let separate = self.core.separate();
-        let dialog = RemoteDialog { clients: Vec::new(), cannot, separate, relay: String::new() };
+        let dialog = RemoteDialog {
+            clients: Vec::new(),
+            cannot,
+            separate,
+            relay: String::new(),
+            relay_info: None,
+            adding: None,
+            access: None,
+        };
         dialog.update(&mut d);
         self.dialogs.show_modal(cx, d, dialog);
         if separate {
@@ -183,9 +239,28 @@ impl App {
         }
         d.clients = clients;
         d.relay = relay.as_ref().map(relay_text).unwrap_or_default();
+        if relay.is_some() {
+            d.relay_info = relay;
+        }
         if let Some(key) = key {
             ui::set_text(root, id::KEY, &key);
             ui::set_text(root, id::NAME, "");
+            // the line for the new client: with the relay if the core is logged in at one
+            let name = d.adding.take().unwrap_or_default();
+            d.access =
+                paxon_core::access::Key::from_text(&key).filter(|_| !name.is_empty()).map(|k| {
+                    let relay = d.relay_info.as_ref().filter(|r| !r.url.is_empty()).and_then(|r| {
+                        let core = r.core_id.parse().ok()?;
+                        Some((r.url.clone(), core))
+                    });
+                    let a = paxon_core::access::Access {
+                        name,
+                        key: *k.as_bytes(),
+                        relay,
+                        address: None,
+                    };
+                    a.to_line()
+                });
         }
         if !error.is_empty() {
             ui::set_caption(root, id::NOTE, &i18n::tr!(t::KEYS_FAILED, &error));
