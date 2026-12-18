@@ -9,6 +9,15 @@ first, as in the release notes on GitHub
 
 - Back from a node on the way ("*** reconnected to"), a password prompt of that node is answered
   also when that line names the node with a different SSID or without one.
+- Inside, the window and the core (ports, connections, transfers) move apart, as a step
+  towards running them as separate programs:
+  - The core builds the devices of the ports and the transfers of the files to send.
+  - The window keeps its own copy of the station database; the core holds the database,
+    writes it after each change and reports when writing fails.
+  - The settings of the transfers, remote commands and texts go to the core.
+  - The core looks for the serial ports, modems, sound cards and AX.25 interfaces that the
+    device dialogs list.
+  - The core keeps the list of connections of the remote command //cstatus.
 
 ## Paxon NT 4.0.4033 (Build 4033, 2026-12-18)
 
