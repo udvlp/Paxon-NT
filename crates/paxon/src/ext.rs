@@ -659,6 +659,15 @@ impl Extensions for AppExtensions {
         Some(Box::new(TransferProtocol::receive(self.shared.clone(), kind, info)))
     }
 
+    fn send_file(
+        &self,
+        file: paxcore::SendFile,
+        info: &ConnectionInfo,
+    ) -> Result<Vec<Box<dyn Protocol>>, String> {
+        crate::sendfile::protocols(&self.shared, file, info, &std::env::temp_dir())
+            .map_err(|e| e.to_string())
+    }
+
     fn remote_commands(&self, _info: &ConnectionInfo) -> Option<Box<dyn RemoteCommands>> {
         Some(Box::new(RemoteSession::new(self.shared.clone())))
     }

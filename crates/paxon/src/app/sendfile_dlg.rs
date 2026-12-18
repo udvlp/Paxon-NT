@@ -1,12 +1,12 @@
-//! The send wizard with its templates and the choice of parts. Fertigstellen queues the jobs
-//! on the channel's connection (`App::send_jobs`).
+//! The send wizard with its templates and the choice of parts. Fertigstellen queues the files
+//! on the channel's connection (`App::send_file`); the core makes the jobs.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+use paxcore::SendFile;
 use paxon::sendfile::{self, FileEntry, Options, PgpSign, SendError, SendProtocol};
-use transfer::SendJob;
 use widgets::input::Event;
 use widgets::lists::{self, Row};
 use widgets::widget::{self, DialogResult, Kind, ScrollBars};
@@ -79,11 +79,11 @@ impl PgpKeys {
     }
 }
 
-/// The jobs made for a send: a file's path (as the list shows it) and its jobs or error, or
-/// the typed text's job. Signing waits for gpg (and its passphrase window).
+/// What is made for a send: a file's path (as the list shows it) and the file to send or the
+/// error, or the typed text to send. Signing waits for gpg (and its passphrase window).
 pub(super) enum Made {
-    File(String, Result<Vec<SendJob>, SendError>),
-    Text(Result<SendJob, SendError>),
+    File(String, Result<SendFile, SendError>),
+    Text(Result<SendFile, SendError>),
 }
 
 /// The files of a Fertigstellen, one after the other: a message about one waits for its
@@ -1240,11 +1240,11 @@ impl App {
         let text = ui::text(root, send::TEXT);
         let wrap = ui::checked(root, send::TEXT_WORD_WRAP);
         if opts.pgp.is_none() {
-            let made = Made::Text(sendfile::text_job(&text, wrap, &opts));
+            let made = Made::Text(sendfile::text_to_send(&text, wrap, &opts));
             return self.send_made(forms, cx, id, d, made);
         }
         // gpg and its passphrase window are waited for by another thread
-        self.start_signing(cx, id, move || Made::Text(sendfile::text_job(&text, wrap, &opts)));
+        self.start_signing(cx, id, move || Made::Text(sendfile::text_to_send(&text, wrap, &opts)));
         Flow::Continue
     }
 
@@ -1299,20 +1299,20 @@ impl App {
             let opts = run.opts.clone();
             if opts.pgp.is_some() {
                 self.start_signing(cx, id, move || {
-                    Made::File(path, sendfile::opened_file_jobs(&entry, file, &opts))
+                    Made::File(path, sendfile::opened_file(&entry, file, &opts))
                 });
                 return Flow::Continue;
             }
-            let made = sendfile::opened_file_jobs(&entry, file, &opts);
+            let made = sendfile::opened_file(&entry, file, &opts);
             if !self.file_made(forms, cx, id, d, path, made) {
                 return Flow::Continue;
             }
         }
     }
 
-    /// The jobs made for a file are queued, an error is reported; a file counts as sent only
-    /// when its jobs are queued. True: on with the next file; false: a message waits for its
-    /// answer.
+    /// The file made for a file of the list is queued, an error is reported; a file counts as
+    /// sent only when it is queued. True: on with the next file; false: a message waits for
+    /// its answer.
     fn file_made(
         &mut self,
         forms: &Forms,
@@ -1320,11 +1320,11 @@ impl App {
         id: FormId,
         d: &mut SendDialog,
         path: String,
-        made: Result<Vec<SendJob>, SendError>,
+        made: Result<SendFile, SendError>,
     ) -> bool {
         match made {
-            Ok(jobs) => {
-                if self.send_jobs(d.channel, jobs) {
+            Ok(file) => {
+                if self.send_file(d.channel, file) {
                     if let Some(run) = d.sending.as_mut() {
                         run.sent.push(path);
                     }
@@ -1426,8 +1426,8 @@ impl App {
         self.ui.signing = Some(signing);
     }
 
-    /// The jobs made for a send wizard are queued: a file's, then the next file follows; the
-    /// text's, then the dialog closes. An error is reported, the dialog stays open.
+    /// What is made for a send wizard is queued: a file, then the next file follows; the
+    /// text, then the dialog closes. An error is reported, the dialog stays open.
     fn send_made(
         &mut self,
         forms: &Forms,
@@ -1444,8 +1444,8 @@ impl App {
                     Flow::Continue
                 }
             }
-            Made::Text(Ok(job)) => {
-                if self.send_jobs(d.channel, vec![job]) {
+            Made::Text(Ok(file)) => {
+                if self.send_file(d.channel, file) {
                     d.ask_close = false;
                     return Flow::Close(DialogResult::Ok);
                 }

@@ -1126,16 +1126,65 @@ fn port_removed_before_it_opens() {
     assert!(!a.log.iter().any(port_status(DeviceStatus::Ready)), "{:#?}", a.log);
 }
 
-/// A transfer for [`Command::StartProtocol`] that does nothing.
-struct Idle;
+/// A file the extensions send as two parts, or refuse.
+struct SendExt;
 
-impl paxcore::Protocol for Idle {
+/// A part of a file to send that does nothing.
+struct Part(String);
+
+impl paxcore::Protocol for Part {
     fn name(&self) -> &str {
-        "test-idle"
+        "test-part"
     }
 
     fn receive(&mut self, _data: &[u8], _io: &mut paxcore::ProtocolIo) -> paxcore::Flow {
         paxcore::Flow::Continue
+    }
+
+    fn send_name(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+}
+
+impl paxcore::Extensions for SendExt {
+    fn send_file(
+        &self,
+        file: paxcore::SendFile,
+        info: &paxcore::ConnectionInfo,
+    ) -> Result<Vec<Box<dyn paxcore::Protocol>>, String> {
+        let paxcore::SendSource::Data { name, .. } = file.source else { unreachable!() };
+        if name == "kaputt" {
+            return Err(format!("{name} geht nicht an {}", info.call));
+        }
+        Ok(vec![Box::new(Part(format!("{name}.1"))), Box::new(Part(format!("{name}.2")))])
+    }
+}
+
+/// A file to send goes to the extensions with the connection; what they make is queued, what
+/// they refuse is told.
+#[test]
+fn files_to_send_are_made_by_the_extensions() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, Arc::new(SendExt));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::SendFile { channel: 1, file: text_file("kaputt") });
+    a.wait("message", |e| matches!(e, Event::Message(m) if m == "kaputt geht nicht an DB0TST"));
+    a.cmd(Command::SendFile { channel: 1, file: text_file("bild") });
+    a.wait("queue", |e| {
+        matches!(e, Event::SendQueue { channel: 1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
+    });
+}
+
+/// Text to send as a file.
+fn text_file(name: &str) -> paxcore::SendFile {
+    paxcore::SendFile {
+        source: paxcore::SendSource::Data { name: name.into(), data: b"Hallo".to_vec() },
+        protocol: paxcore::SendProtocol::Text,
+        text_before: None,
+        text_after: None,
+        part_kb: None,
     }
 }
 
@@ -1159,7 +1208,7 @@ fn commands_for_missing_channels_and_ports() {
             Command::SendBytes { channel, data: vec![1, 2, 3] },
             Command::Reserve { channel: 99, reserved: true },
             Command::SetLocalEcho { channel, on: false },
-            Command::StartProtocol { channel, protocol: Box::new(Idle) },
+            Command::SendFile { channel, file: text_file("x") },
             Command::CancelTransfer { channel },
             Command::RemoveWaitingFiles { channel },
             Command::PactorBreakIn { channel },

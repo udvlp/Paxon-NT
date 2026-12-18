@@ -163,11 +163,18 @@ impl Core {
                 });
                 self.events.push(Event::LinkStats { channel, stats });
             }
-            Command::StartProtocol { channel, protocol } => {
+            Command::SendFile { channel, file } => {
                 if let Some(ci) = self.channel_conn(channel)
                     && self.conns[ci].status == ConnStatus::Connected
                 {
-                    self.with_conn(ci, |c, cx| c.start_protocol(protocol, cx));
+                    match self.ext.send_file(file, &self.conns[ci].info()) {
+                        Ok(protocols) => self.with_conn(ci, |c, cx| {
+                            for p in protocols {
+                                c.start_protocol(p, cx);
+                            }
+                        }),
+                        Err(text) => self.events.push(Event::Message(text)),
+                    }
                 }
             }
             Command::CancelTransfer { channel } => {

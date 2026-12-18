@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Text to send, as the wizard makes it.
+fn text_file() -> paxcore::SendFile {
+    paxon::sendfile::text_to_send(
+        "x",
+        false,
+        &paxon::sendfile::Options::new(paxon::sendfile::SendProtocol::Text),
+    )
+    .unwrap()
+}
+
 #[test]
 fn send_wizard_queues_files() {
     let fonts = crate::resources::fonts();
@@ -103,11 +113,7 @@ fn send_wizard_waits_for_signing() {
             app.start_signing(cx, w, move || {
                 let _ = wait.recv();
                 Made::Text(if ok {
-                    Ok(transfer::SendJob::memory(
-                        b"x".to_vec(),
-                        Vec::new(),
-                        transfer::Protocol::Text,
-                    ))
+                    Ok(text_file())
                 } else {
                     Err(paxon::sendfile::SendError::Prepare(transfer::PrepareError::Io(
                         std::io::Error::other("kaputt"),
@@ -210,11 +216,7 @@ fn send_wizard_stays_open_when_the_connection_has_gone() {
         let wait = wait.take().unwrap();
         app.start_signing(cx, w, move || {
             let _ = wait.recv();
-            Made::Text(Ok(transfer::SendJob::memory(
-                b"x".to_vec(),
-                Vec::new(),
-                transfer::Protocol::Text,
-            )))
+            Made::Text(Ok(text_file()))
         });
         Flow::Continue
     });

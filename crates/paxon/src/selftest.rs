@@ -209,16 +209,13 @@ fn send_file(
     protocol: SendProtocol,
     say: &mut impl FnMut(&str),
 ) -> Result<(), String> {
-    let info = a.channel(1).ok_or("A: no connection on channel 1")?;
+    a.channel(1).ok_or("A: no connection on channel 1")?;
     let opts = Options::new(protocol);
-    let jobs = sendfile::file_jobs(&FileEntry::new(file), &opts).map_err(|e| e.to_string())?;
+    let to_send =
+        sendfile::file_to_send(&FileEntry::new(file), &opts).map_err(|e| e.to_string())?;
     let count_a = a.log.len();
     let count_b = b.log.len();
-    let conn = sendfile::connection_info(&info);
-    for job in jobs {
-        let protocol = sendfile::protocol(a.shared.clone(), job, &conn);
-        a.core.send(Command::StartProtocol { channel: 1, protocol });
-    }
+    a.core.send(Command::SendFile { channel: 1, file: to_send });
     let want = std::fs::read(file).map_err(|e| e.to_string())?;
     let target = b.shared.settings().folders.reception.join(file.file_name().unwrap());
     let end = Instant::now() + TRANSFER_TIMEOUT;

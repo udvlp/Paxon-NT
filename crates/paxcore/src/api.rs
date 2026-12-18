@@ -1,13 +1,13 @@
 //! Commands to the core and events from it, and the values they carry.
 
 use std::fmt;
+use std::path::PathBuf;
 
 use ax25::Params;
 
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
 use crate::device::DeviceKind;
-use crate::ext::Protocol;
 use crate::port::{DeviceStatus, PortInfo};
 
 /// Opens a link device (hostmode TNC, FlexNet) for [`BuiltDevice::Link`](crate::BuiltDevice::Link): called with the
@@ -227,6 +227,39 @@ pub struct SavedLink {
     pub bin_mode: BinMode,
 }
 
+/// The protocol a file is sent with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendProtocol {
+    /// As text, line endings converted to CR.
+    Text,
+    AutoBin,
+    Didadit,
+}
+
+/// Where the data of a file to send comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SendSource {
+    /// A file on the machine of the core; `parts`: the BinSplit parts to send (index = part
+    /// - 1), None: all.
+    File { path: PathBuf, parts: Option<Vec<bool>> },
+    /// Data from the user (typed text, a file signed with PGP), sent as `name`.
+    Data { name: String, data: Vec<u8> },
+}
+
+/// A file to send ([`Command::SendFile`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendFile {
+    pub source: SendSource,
+    pub protocol: SendProtocol,
+    /// Text sent before and after the file as typed (CR LF line ends, `%n` and the other
+    /// values filled in by the core); None: none.
+    pub text_before: Option<String>,
+    pub text_after: Option<String>,
+    /// Size of a BinSplit part in kB; None: the file is sent whole. Only AutoBin and Didadit
+    /// split.
+    pub part_kb: Option<u32>,
+}
+
 /// Requests to the core.
 pub enum Command {
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
@@ -321,11 +354,13 @@ pub enum Command {
         channel: usize,
         reserved: bool,
     },
-    /// Puts a protocol (a file to send) into the send queue of the connection; it gets the
-    /// data stream once those before it have ended.
-    StartProtocol {
+    /// Puts a file into the send queue of the connection: the core has the protocols made
+    /// that send it ([`Extensions::send_file`](crate::Extensions::send_file); one per part of
+    /// a split file), each gets the data stream once those before it have ended. A file that
+    /// cannot be sent is told with [`Event::Message`].
+    SendFile {
         channel: usize,
-        protocol: Box<dyn Protocol>,
+        file: SendFile,
     },
     /// The user stops a transfer.
     CancelTransfer {
@@ -607,7 +642,7 @@ pub struct L2Stats {
     pub dama: bool,
 }
 
-/// Progress of a transfer (set by a [`Protocol`]).
+/// Progress of a transfer (set by a [`Protocol`](crate::Protocol)).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TransferProgress {
     pub file_name: String,

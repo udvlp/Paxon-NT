@@ -1,12 +1,13 @@
-//! Sending files from the send wizard: the jobs for the files chosen or the text typed, and
-//! the protocol that sends them on a connection. Free of windows; the wizard itself is in the
-//! program (app/sendfile_dlg.rs).
+//! Sending files from the send wizard: the files to send for the files chosen or the text
+//! typed (checked, signed with PGP: the program's side), and the jobs and protocols that send
+//! them on a connection (the core's side, [`protocols`]). Free of windows; the wizard itself
+//! is in the program (app/sendfile_dlg.rs).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use i18n::tr;
-use paxcore::{ChannelInfo, ConnectionInfo, Protocol};
+use paxcore::{ConnectionInfo, Protocol, SendFile, SendSource};
 use transfer::{PrepareError, Preprocessor, SendJob};
 
 use crate::ext::Shared;
@@ -23,23 +24,19 @@ pub const MAX_PARTS: u64 = 0xFFFF;
 /// Column at which typed text is wrapped.
 const WRAP_COLUMN: usize = 78;
 
-/// What a protocol needs to know about the connection of a channel.
-pub fn connection_info(c: &ChannelInfo) -> ConnectionInfo {
-    ConnectionInfo {
-        channel: c.channel,
-        port: c.port,
-        my_call: c.my_call.clone(),
-        call: c.call.clone(),
-        digis: c.digis.clone(),
-        outgoing: c.outgoing,
-        station_type: c.station_type,
-        bin_mode: c.bin_mode,
-    }
-}
-
-/// The protocol that sends `job`, an entry of the connection's send queue.
-pub fn protocol(shared: Arc<Shared>, job: SendJob, info: &ConnectionInfo) -> Box<dyn Protocol> {
-    Box::new(TransferProtocol::send(shared, job, info))
+/// The protocols that send `file` on the connection `info`, one per job of [`jobs`]: the
+/// core's side of [`paxcore::Command::SendFile`]. Part files go to `temp_dir`.
+pub fn protocols(
+    shared: &Arc<Shared>,
+    file: SendFile,
+    info: &ConnectionInfo,
+    temp_dir: &Path,
+) -> Result<Vec<Box<dyn Protocol>>, SendError> {
+    let jobs = jobs(file, temp_dir)?;
+    Ok(jobs
+        .into_iter()
+        .map(|job| Box::new(TransferProtocol::send(shared.clone(), job, info)) as Box<dyn Protocol>)
+        .collect())
 }
 
 /// Signing of text with GnuPG.
@@ -59,24 +56,27 @@ pub struct Options {
     pub text_after: Option<String>,
     /// Size of a BinSplit part in kB; None: no splitting (only AutoBin and Didadit split).
     pub part_kb: Option<u32>,
-    /// Folder for the part files.
-    pub temp_dir: PathBuf,
-    /// "Paxon 3.8" for the BinSplit header.
-    pub app_version: String,
     /// Sign text (text protocol only).
     pub pgp: Option<PgpSign>,
 }
 
 impl Options {
     pub fn new(protocol: SendProtocol) -> Options {
-        Options {
-            protocol,
-            text_before: None,
-            text_after: None,
-            part_kb: None,
-            temp_dir: std::env::temp_dir(),
-            app_version: format!("Paxon {}", crate::version::VERSION),
-            pgp: None,
+        Options { protocol, text_before: None, text_after: None, part_kb: None, pgp: None }
+    }
+
+    /// The file to send from `source` with these options.
+    fn file(&self, source: SendSource, protocol: SendProtocol) -> SendFile {
+        SendFile {
+            source,
+            protocol: match protocol {
+                SendProtocol::Text => paxcore::SendProtocol::Text,
+                SendProtocol::AutoBin => paxcore::SendProtocol::AutoBin,
+                SendProtocol::Didadit => paxcore::SendProtocol::Didadit,
+            },
+            text_before: self.text_before.clone(),
+            text_after: self.text_after.clone(),
+            part_kb: part_kb(self),
         }
     }
 
@@ -202,59 +202,82 @@ pub fn open(entry: &FileEntry) -> std::io::Result<std::fs::File> {
     transfer::open_deny_write(&entry.path)
 }
 
-/// The jobs for one file of the list: checked (`check`), opened (`open`) and made
-/// (`opened_file_jobs`).
-pub fn file_jobs(entry: &FileEntry, opts: &Options) -> Result<Vec<SendJob>, SendError> {
+/// The file to send for one file of the list: checked (`check`), opened (`open`) and made
+/// (`opened_file`).
+pub fn file_to_send(entry: &FileEntry, opts: &Options) -> Result<SendFile, SendError> {
     check(entry, opts)?;
     let file = open(entry).map_err(|e| SendError::Open(entry.name(), e))?;
-    opened_file_jobs(entry, file, opts)
+    opened_file(entry, file, opts)
 }
 
-/// The jobs for the file of `entry`, opened as `file`: split into BinSplit parts if asked for,
-/// signed if it goes as text with PGP.
-pub fn opened_file_jobs(
+/// The file to send for `entry`, opened as `file`: the file itself (the core opens it
+/// again, splits it into BinSplit parts if asked for), or its text signed with PGP if it goes
+/// as text with PGP. Signing waits for gpg and the passphrase entry: not on the UI thread.
+pub fn opened_file(
     entry: &FileEntry,
     mut file: std::fs::File,
     opts: &Options,
-) -> Result<Vec<SendJob>, SendError> {
+) -> Result<SendFile, SendError> {
     let name = entry.name();
-    let part_kb = part_kb(opts);
-    let before = Options::memo(&opts.text_before);
-    let after = Options::memo(&opts.text_after);
     if let (SendProtocol::Text, Some(pgp)) = (opts.protocol, &opts.pgp) {
         // the signed text in place of the file
         let mut data = Vec::new();
         std::io::Read::read_to_end(&mut file, &mut data)
             .map_err(|e| SendError::Open(name.clone(), e))?;
-        drop(file);
         // signed as it goes on the air: a UTF-8 file as Windows-1252 (TR-18)
         let data = transfer::text_file_to_ansi(&data).unwrap_or(data);
-        let signed = sign(&data, pgp)?;
-        let n = transfer::to_ansi(&name);
-        let mut job = SendJob::memory(signed, n.clone(), SendProtocol::Text);
-        job.text_before = transfer::text_before(&transfer::insert_values(&before, &n, &n, 1, 1));
-        job.text_after = transfer::text_after(&transfer::insert_values(&after, &n, &n, 1, 1));
-        return Ok(vec![job]);
+        let data = sign(&data, pgp)?;
+        return Ok(opts.file(SendSource::Data { name, data }, SendProtocol::Text));
     }
-    let pre = Preprocessor {
-        file: entry.path.clone(),
-        protocol: opts.protocol,
-        text_before: before,
-        text_after: after,
-        size_per_part: part_kb.unwrap_or(0),
-        selected_parts: entry.parts.clone(),
-        temp_dir: opts.temp_dir.clone(),
-        app_version: opts.app_version.clone(),
+    let source = SendSource::File { path: entry.path.clone(), parts: entry.parts.clone() };
+    Ok(opts.file(source, opts.protocol))
+}
+
+/// The jobs that send `file`: data as it is; a file opened now (others may only read it
+/// then, until it is sent) and split into BinSplit parts in `temp_dir` if asked for.
+pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> {
+    let protocol = match file.protocol {
+        paxcore::SendProtocol::Text => SendProtocol::Text,
+        paxcore::SendProtocol::AutoBin => SendProtocol::AutoBin,
+        paxcore::SendProtocol::Didadit => SendProtocol::Didadit,
     };
-    let mut jobs = pre.prepare().map_err(SendError::Prepare)?;
-    // the file itself (not split): sent from the handle opened now; the parts of a split
-    // file are temporary files of their own, the file is closed once they are made
-    if let [job] = jobs.as_mut_slice()
-        && !job.is_temporary()
-    {
-        job.set_file(file);
+    let before = Options::memo(&file.text_before);
+    let after = Options::memo(&file.text_after);
+    match file.source {
+        SendSource::Data { name, data } => {
+            let n = transfer::to_ansi(&name);
+            let mut job = SendJob::memory(data, n.clone(), protocol);
+            job.text_before =
+                transfer::text_before(&transfer::insert_values(&before, &n, &n, 1, 1));
+            job.text_after = transfer::text_after(&transfer::insert_values(&after, &n, &n, 1, 1));
+            Ok(vec![job])
+        }
+        SendSource::File { path, parts } => {
+            let binary = matches!(protocol, SendProtocol::AutoBin | SendProtocol::Didadit);
+            let handle = transfer::open_deny_write(&path)
+                .map_err(|e| SendError::Open(file_name(&path), e))?;
+            let pre = Preprocessor {
+                file: path,
+                protocol,
+                text_before: before,
+                text_after: after,
+                size_per_part: file.part_kb.filter(|_| binary).unwrap_or(0),
+                selected_parts: parts,
+                temp_dir: temp_dir.to_path_buf(),
+                app_version: format!("Paxon {}", crate::version::VERSION),
+            };
+            let mut jobs = pre.prepare().map_err(SendError::Prepare)?;
+            // the file itself (not split): sent from the handle opened now; the parts of a
+            // split file are temporary files of their own, the file is closed once they are
+            // made
+            if let [job] = jobs.as_mut_slice()
+                && !job.is_temporary()
+            {
+                job.set_file(handle);
+            }
+            Ok(jobs)
+        }
     }
-    Ok(jobs)
 }
 
 /// The text typed into the wizard as it is sent: lines end in CR, each wrapped at 78 columns
@@ -272,30 +295,15 @@ pub fn typed_text(text: &str, wrap: bool) -> Vec<u8> {
     out
 }
 
-/// The job for the text typed into the wizard (sent with the text protocol, signed if asked).
-pub fn text_job(text: &str, wrap: bool, opts: &Options) -> Result<SendJob, SendError> {
+/// The text typed into the wizard as a file to send (with the text protocol, signed if
+/// asked).
+pub fn text_to_send(text: &str, wrap: bool, opts: &Options) -> Result<SendFile, SendError> {
     let mut data = typed_text(text, wrap);
     if let Some(pgp) = &opts.pgp {
         data = sign(&data, pgp)?;
     }
-    let n = b"???";
     // "???", in the queue as "___"
-    let mut job = SendJob::memory(data, n.to_vec(), SendProtocol::Text);
-    job.text_before = transfer::text_before(&transfer::insert_values(
-        &Options::memo(&opts.text_before),
-        n,
-        n,
-        1,
-        1,
-    ));
-    job.text_after = transfer::text_after(&transfer::insert_values(
-        &Options::memo(&opts.text_after),
-        n,
-        n,
-        1,
-        1,
-    ));
-    Ok(job)
+    Ok(opts.file(SendSource::Data { name: "???".into(), data }, SendProtocol::Text))
 }
 
 /// The parts chosen ("nur Teile 1..3, 5."), "keine Teile
@@ -362,18 +370,20 @@ mod tests {
     /// Typed text waits in the queue as "___" ("???" made a file name).
     #[test]
     fn typed_text_is_named_in_the_queue() {
-        let job = text_job("Hallo", false, &Options::new(SendProtocol::Text)).unwrap();
-        assert_eq!(job.target_name(), b"___");
+        let file = text_to_send("Hallo", false, &Options::new(SendProtocol::Text)).unwrap();
+        let jobs = jobs(file, &std::env::temp_dir()).unwrap();
+        assert_eq!(jobs[0].target_name(), b"___");
     }
 
-    /// Fertigstellen opens the file; it cannot be written until it has been sent.
+    /// The core opens a queued file; it cannot be written until it has been sent.
     #[cfg(windows)]
     #[test]
     fn a_queued_file_cannot_be_written() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("brief.txt");
         std::fs::write(&p, b"Hallo").unwrap();
-        let jobs = file_jobs(&FileEntry::new(&p), &Options::new(SendProtocol::AutoBin)).unwrap();
+        let file = file_to_send(&FileEntry::new(&p), &Options::new(SendProtocol::AutoBin));
+        let jobs = jobs(file.unwrap(), dir.path()).unwrap();
         assert!(std::fs::OpenOptions::new().write(true).open(&p).is_err());
         assert!(std::fs::read(&p).is_ok(), "reading stays possible");
         drop(jobs);
@@ -386,15 +396,16 @@ mod tests {
         let p = dir.path().join("bild.jpg");
         std::fs::write(&p, vec![7u8; 12 * 1024]).unwrap();
         let mut opts = Options::new(SendProtocol::Didadit);
-        opts.temp_dir = dir.path().to_path_buf();
         opts.part_kb = Some(5);
         opts.text_before = Some("s rubrik %n (%p/%q)".into());
         let mut e = FileEntry::new(&p);
         e.parts = Some(vec![true, false, true]);
-        let jobs = file_jobs(&e, &opts).unwrap();
-        assert_eq!(jobs.len(), 2);
-        assert_eq!(jobs[0].target_name, b"bild.b01");
-        assert_eq!(jobs[1].text_before, b"s rubrik bild.b03 (03/03)\r");
+        let file_jobs =
+            |e: &FileEntry, opts: &Options| file_to_send(e, opts).and_then(|f| jobs(f, dir.path()));
+        let made = file_jobs(&e, &opts).unwrap();
+        assert_eq!(made.len(), 2);
+        assert_eq!(made[0].target_name, b"bild.b01");
+        assert_eq!(made[1].text_before, b"s rubrik bild.b03 (03/03)\r");
         // text: not split
         opts.protocol = SendProtocol::Text;
         assert_eq!(file_jobs(&e, &opts).unwrap().len(), 1);
@@ -402,6 +413,12 @@ mod tests {
         let missing = FileEntry::new(dir.path().join("fehlt.txt"));
         assert!(check(&missing, &opts).is_ok());
         assert!(open(&missing).is_err());
-        assert!(matches!(file_jobs(&missing, &opts), Err(SendError::Open(..))));
+        assert!(matches!(file_to_send(&missing, &opts), Err(SendError::Open(..))));
+        // a file gone after it was queued: the core cannot open it either
+        let gone = SendFile {
+            source: SendSource::File { path: missing.path.clone(), parts: None },
+            ..file_to_send(&e, &opts).unwrap()
+        };
+        assert!(matches!(jobs(gone, dir.path()), Err(SendError::Open(..))));
     }
 }

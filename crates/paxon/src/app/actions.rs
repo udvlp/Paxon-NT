@@ -8,9 +8,8 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use paxcore::{Command, ConnStatus, Event as CoreEvent, LineMark, TransferProgress};
+use paxcore::{Command, ConnStatus, Event as CoreEvent, LineMark, SendFile, TransferProgress};
 use paxon::resources::gutter_image;
-use transfer::SendJob;
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
@@ -771,19 +770,15 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Sending
 
-    /// Puts `jobs` into the send queue of the channel's connection; the core starts them one
-    /// after the other. False: the channel is not connected (any more), nothing is queued.
+    /// Puts `file` into the send queue of the channel's connection; the core makes the jobs
+    /// and starts them one after the other. False: the channel is not connected (any more),
+    /// nothing is queued.
     #[must_use]
-    pub(super) fn send_jobs(&mut self, channel: usize, jobs: Vec<SendJob>) -> bool {
+    pub(super) fn send_file(&mut self, channel: usize, file: SendFile) -> bool {
         if !self.model.connected(channel) {
             return false;
         }
-        let Some(info) = self.model.info(channel).cloned() else { return false };
-        let info = paxon::sendfile::connection_info(&info);
-        for job in jobs {
-            let protocol = paxon::sendfile::protocol(self.shared.clone(), job, &info);
-            self.core.send(Command::StartProtocol { channel, protocol });
-        }
+        self.core.send(Command::SendFile { channel, file });
         true
     }
 

@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 
-use crate::api::{IncomingConnect, OutputKind, StationType, TransferProgress};
+use crate::api::{IncomingConnect, OutputKind, SendFile, StationType, TransferProgress};
 
 /// What a hook knows about a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -104,6 +104,17 @@ pub trait Extensions: Send + Sync {
     /// this line first.
     fn start_protocol(&self, _line: &[u8], _info: &ConnectionInfo) -> Option<Box<dyn Protocol>> {
         None
+    }
+
+    /// The protocols that send `file` on the connection ([`crate::Command::SendFile`]): one,
+    /// or one per part of a file split into BinSplit parts. Err: why it cannot be sent, for the
+    /// user.
+    fn send_file(
+        &self,
+        _file: SendFile,
+        _info: &ConnectionInfo,
+    ) -> Result<Vec<Box<dyn Protocol>>, String> {
+        Ok(Vec::new())
     }
 
     /// Remote commands ("//...") of a new connection.
