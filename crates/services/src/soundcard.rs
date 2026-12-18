@@ -43,6 +43,46 @@ const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub use imp::{Capture, Playback, input_devices, open, output_devices};
 
+/// ALSA devices that are neither a sound card nor a sound server: not offered.
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+const NOT_OFFERED: [&str; 8] =
+    ["null", "lavrate", "samplerate", "speexrate", "speex", "upmix", "vdownmix", "oss"];
+
+/// How well a device stands for the others of its name, lower is better. ALSA lists a card many
+/// times, all under the card's name (`sysdefault`, `front`, `surround51`, `dsnoop`, `hw`,
+/// `plughw`, ...): the system's way to the card with conversions comes first, the bare hardware
+/// without any last. Devices of other systems have no such names and keep their order.
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+fn rank(id: &str) -> u8 {
+    match id.split_once(':') {
+        None => 0,
+        Some(("sysdefault", _)) => 1,
+        Some(("plughw", _)) => 2,
+        Some(("front", _)) => 3,
+        Some(("hw", _)) => 5,
+        Some(_) => 4,
+    }
+}
+
+/// Of devices (id, name) as the system lists them, the ones to offer: one per name, the best
+/// by [`rank`] (the first of equal ones), in the order of the names' first appearance; the
+/// indices into `devices`. A device is chosen by its name, so the list and the choice agree.
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+fn offered(devices: &[(String, String)]) -> Vec<usize> {
+    let mut best: Vec<usize> = Vec::new();
+    for (i, (id, name)) in devices.iter().enumerate() {
+        if NOT_OFFERED.contains(&id.as_str()) {
+            continue;
+        }
+        match best.iter_mut().find(|j| devices[**j].1 == *name) {
+            Some(j) if rank(id) < rank(&devices[*j].0) => *j = i,
+            Some(_) => {}
+            None => best.push(i),
+        }
+    }
+    best
+}
+
 #[cfg(feature = "audio")]
 mod imp {
     use std::collections::VecDeque;
@@ -62,16 +102,36 @@ mod imp {
         m.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The names of the devices that record, as the system lists them.
-    pub fn input_devices() -> Vec<String> {
-        let host = cpal::default_host();
-        host.input_devices().map(|d| d.map(|d| d.to_string()).collect()).unwrap_or_default()
+    /// The devices to offer ([`super::offered`]) with their names.
+    fn offered(devices: impl Iterator<Item = Device>) -> Vec<(String, Device)> {
+        let mut keys = Vec::new();
+        let mut all: Vec<Option<Device>> = Vec::new();
+        for d in devices {
+            let Ok(desc) = d.description() else { continue };
+            let id = d.id().map(|i| i.id().to_string()).unwrap_or_default();
+            keys.push((id, desc.name().to_string()));
+            all.push(Some(d));
+        }
+        super::offered(&keys)
+            .into_iter()
+            .filter_map(|i| Some((keys[i].1.clone(), all[i].take()?)))
+            .collect()
     }
 
-    /// The names of the devices that play.
+    /// The names of the devices that record, one per name.
+    pub fn input_devices() -> Vec<String> {
+        let host = cpal::default_host();
+        host.input_devices()
+            .map(|d| offered(d).into_iter().map(|(n, _)| n).collect())
+            .unwrap_or_default()
+    }
+
+    /// The names of the devices that play, one per name.
     pub fn output_devices() -> Vec<String> {
         let host = cpal::default_host();
-        host.output_devices().map(|d| d.map(|d| d.to_string()).collect()).unwrap_or_default()
+        host.output_devices()
+            .map(|d| offered(d).into_iter().map(|(n, _)| n).collect())
+            .unwrap_or_default()
     }
 
     /// What the two halves share with the stream thread.
@@ -166,9 +226,11 @@ mod imp {
             let listed = list.into_iter().find(|d| id.is_some() && d.id().ok() == id);
             return Ok(listed.unwrap_or(default));
         }
-        devices
-            .map_err(|e| SoundError::Failed(name.to_string(), e.to_string()))?
-            .find(|d| d.to_string() == name)
+        let devices = devices.map_err(|e| SoundError::Failed(name.to_string(), e.to_string()))?;
+        offered(devices)
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| d)
             .ok_or_else(|| SoundError::NotFound(name.to_string()))
     }
 
@@ -398,5 +460,51 @@ mod imp {
 
     pub fn open(_input: &str, _output: &str) -> Result<(Capture, Playback), SoundError> {
         Err(SoundError::NotBuilt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(devices: &[(&str, &str)]) -> Vec<&'static str> {
+        let d: Vec<(String, String)> =
+            devices.iter().map(|(i, n)| (i.to_string(), n.to_string())).collect();
+        offered(&d).into_iter().map(|i| devices[i].0.to_string().leak() as &str).collect()
+    }
+
+    /// A USB sound card (CM108) and the onboard sound as ALSA lists them: one entry each, the
+    /// card by its `sysdefault`, the hardware numbers by `plughw`; the plugins are left out.
+    #[test]
+    fn a_card_listed_many_times_is_offered_once() {
+        let alsa = [
+            ("null", "Discard all samples (playback) or generate zero samples (capture)"),
+            ("pipewire", "PipeWire Sound Server"),
+            ("default", "Default ALSA Output (currently PipeWire Media Server)"),
+            ("front:CARD=PCH,DEV=0", "HDA Intel PCH, ALC3246 Analog"),
+            ("sysdefault:CARD=PCH", "HDA Intel PCH, ALC3246 Analog"),
+            ("surround51:CARD=PCH,DEV=0", "HDA Intel PCH, ALC3246 Analog"),
+            ("front:CARD=Device,DEV=0", "USB Audio Device"),
+            ("sysdefault:CARD=Device", "USB Audio Device"),
+            ("surround40:CARD=Device,DEV=0", "USB Audio Device"),
+            ("dsnoop:CARD=Device,DEV=0", "USB Audio Device"),
+            ("lavrate", "Rate Converter Plugin Using Libav/FFmpeg Library"),
+            ("hw:CARD=1,DEV=0", "USB Audio Device, USB Audio"),
+            ("plughw:CARD=1,DEV=0", "USB Audio Device, USB Audio"),
+        ];
+        assert_eq!(
+            list(&alsa),
+            [
+                "pipewire",
+                "default",
+                "sysdefault:CARD=PCH",
+                "sysdefault:CARD=Device",
+                "plughw:CARD=1,DEV=0"
+            ]
+        );
+        // other systems: every name once, the first of equal ones
+        let wasapi = [("{0.0.1}.{a}", "Mikrofon (USB Audio Device)"), ("{0.0.1}.{b}", "Line")];
+        assert_eq!(list(&wasapi), ["{0.0.1}.{a}", "{0.0.1}.{b}"]);
+        assert_eq!(list(&[("a", "X"), ("b", "X")]), ["a"]);
     }
 }
