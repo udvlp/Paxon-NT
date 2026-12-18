@@ -24,6 +24,12 @@ impl App {
         }
     }
 
+    /// A new id for a command the program waits for an answer to.
+    pub(super) fn new_request(&mut self) -> paxcore::RequestId {
+        self.last_request = self.last_request.wrapping_add(1);
+        paxcore::RequestId(self.last_request)
+    }
+
     /// Plays the sound of `event` for a connection with `call` (None: none): the station's
     /// own setting from the copy of the station database, else the global one.
     pub(super) fn play_sound(&self, event: SoundEvent, call: Option<&str>) {
@@ -121,11 +127,11 @@ impl App {
                         s.d.port_status(root, port, view);
                     }
                 }
-                CoreEvent::ConnectResult { channel, result } => {
-                    let asked = self
-                        .dialogs
-                        .find_mut::<ConnectDialog>()
-                        .and_then(|(form, d)| d.pending.take().map(|p| (form, p)));
+                CoreEvent::ConnectResult { request, channel, result } => {
+                    // the answer to the dialog's connect, not to another one
+                    let asked = self.dialogs.find_mut::<ConnectDialog>().and_then(|(form, d)| {
+                        d.pending.take_if(|p| p.request == request).map(|p| (form, p))
+                    });
                     if let Some((dialog, p)) = asked {
                         match result {
                             Ok(()) => {
@@ -152,7 +158,7 @@ impl App {
                 CoreEvent::Message(text) => self.ui.add_report(text),
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
                 CoreEvent::Stations(all) => self.stations_told(all),
-                CoreEvent::Hardware(h) => self.hardware_told(h),
+                CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
                 CoreEvent::StationsNotSaved(e) => self.stations_not_saved(&e),
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 CoreEvent::Connected { channel, outgoing } => {

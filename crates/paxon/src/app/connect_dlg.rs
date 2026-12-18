@@ -257,14 +257,16 @@ impl App {
             }
             return Flow::Close(DialogResult::Ok);
         }
+        let request = self.new_request();
         self.core.send(Command::Connect {
+            request,
             channel: Some(channel),
             port,
             radio: info.radio,
             my_call: my_call.clone(),
             path: path.clone(),
         });
-        d.pending = Some(PendingConnect { my_call, path, port_id: info.id });
+        d.pending = Some(PendingConnect { request, my_call, path, port_id: info.id });
         // the dialog takes no input until the device has answered
         lock_connect_dialog(cx.root(), true);
         Flow::Continue

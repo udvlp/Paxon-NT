@@ -155,7 +155,7 @@ pub(crate) enum Input {
         device: Box<dyn LinkDevice>,
     },
     /// From the worker: the devices of the computer ([`Command::ListHardware`]).
-    Hardware(Hardware),
+    Hardware(crate::api::RequestId, Hardware),
 }
 
 impl Input {
@@ -510,7 +510,9 @@ impl Core {
             Input::LinkOpened { port, generation, device } => {
                 self.link_opened(port, generation, device)
             }
-            Input::Hardware(h) => self.events.push(Event::Hardware(h)),
+            Input::Hardware(request, hardware) => {
+                self.events.push(Event::Hardware { request, hardware })
+            }
             Input::Frame { port, generation, frame, by_other } => {
                 let now = self.time();
                 if let Some(f) = self

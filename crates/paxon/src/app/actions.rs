@@ -720,7 +720,9 @@ impl App {
                     c.progress = progress.clone();
                 }
             }
-            CoreEvent::LinkStats { channel, stats } => self.inspector_stats(cx, *channel, *stats),
+            CoreEvent::LinkStats { channel, stats, .. } => {
+                self.inspector_stats(cx, *channel, *stats)
+            }
             CoreEvent::CanCancel { channel, can } => {
                 let channel = *channel;
                 if let Some(c) = self.model.channel_ui_mut(channel) {

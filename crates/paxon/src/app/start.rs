@@ -320,6 +320,7 @@ impl App {
             images: Default::default(),
             splash,
             drag_hover: None,
+            last_request: 0,
             dialogs: Default::default(),
         }
     }

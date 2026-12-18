@@ -154,6 +154,8 @@ pub(crate) struct Connection {
     /// Received lines may be remote commands: false on a hostmode
     /// link until the TNC has delivered what it had received before.
     pub remote_possible: bool,
+    /// The connect command that set up this connection (its answer carries it).
+    pub request: crate::api::RequestId,
     /// Poll the protocol at this time.
     pub wake: Option<Instant>,
     /// The standard text processing.
@@ -208,6 +210,7 @@ impl Connection {
             watcher_wake: None,
             passed_back: Vec::new(),
             remote_possible: true,
+            request: crate::api::RequestId::default(),
             wake: None,
             text: TextSession::new(),
             utf8: false,

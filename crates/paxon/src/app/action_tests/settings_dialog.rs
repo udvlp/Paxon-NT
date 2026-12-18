@@ -218,10 +218,10 @@ fn device_dialogs_list_the_hardware_of_the_core() {
     r.core.take_sent();
     r.click(main, main_win::SETTINGS);
     let s = r.form(settings::FORM);
-    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::ListHardware)));
+    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::ListHardware { .. })));
     let ports = vec!["COM3".to_string(), "COM7".to_string()];
     let hardware = paxcore::Hardware { serial_ports: ports.clone(), ..Default::default() };
-    r.core(CoreEvent::Hardware(hardware));
+    r.core(CoreEvent::Hardware { request: paxcore::RequestId::default(), hardware });
     let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
     widgets::lists::select_row(&mut lv.list, Some(0));
     r.click(s, dev::PROPERTIES);

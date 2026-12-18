@@ -5,7 +5,7 @@ use ax25::Callsign;
 use super::Core;
 use crate::api::{
     ChannelInfo, ConnStatus, ConnectError, DisconnectReason, Event, IncomingConnect, MAX_CHANNELS,
-    MIN_CHANNELS, OutputKind,
+    MIN_CHANNELS, OutputKind, RequestId,
 };
 use crate::channel::{Channel, Out};
 use crate::connection::{Connection, split_path};
@@ -87,24 +87,26 @@ impl Core {
     /// device has answered.
     pub(super) fn connect_command(
         &mut self,
+        request: RequestId,
         channel: Option<usize>,
         port: u32,
         radio: Option<i32>,
         my_call: &str,
         path: &str,
     ) {
-        let (channel, result) = match self.connect(channel, port, radio, my_call, path) {
+        let (channel, result) = match self.connect(request, channel, port, radio, my_call, path) {
             Ok(Some(ch)) => (ch, Ok(())),
             Ok(None) => return,
             Err((ch, e)) => (ch, Err(e)),
         };
-        self.events.push(Event::ConnectResult { channel, result });
+        self.events.push(Event::ConnectResult { request, channel, result });
     }
 
     /// Starts a connect. Ok(Some): the channel used; Ok(None): a device has the request, the
     /// answer follows.
     fn connect(
         &mut self,
+        request: RequestId,
         channel: Option<usize>,
         port: u32,
         radio: Option<i32>,
@@ -152,6 +154,7 @@ impl Core {
         let remote_possible = self.ports[pi].layer.get_ref().remote_at_once();
         let mut c = self.new_connection(port, handle, ch, &me, &path, true);
         c.remote_possible = remote_possible;
+        c.request = request;
         let ci = self.add_connection(c);
         self.with_conn(ci, |c, cx| c.report(&mut cx.out));
         Ok(done)
@@ -177,14 +180,14 @@ impl Core {
         match result {
             Ok((link, my_call)) => {
                 let pactor = self.is_pactor(no, LinkRef::Link(link));
-                let channel = self.with_conn(ci, |c, cx| {
+                let (request, channel) = self.with_conn(ci, |c, cx| {
                     c.handle = LinkRef::Link(link);
                     c.pactor = pactor;
                     c.my_call = my_call.trim().to_ascii_uppercase();
                     c.report(&mut cx.out);
-                    c.channel
+                    (c.request, c.channel)
                 });
-                self.events.push(Event::ConnectResult { channel, result: Ok(()) });
+                self.events.push(Event::ConnectResult { request, channel, result: Ok(()) });
             }
             Err(e) => self.drop_pending_connection(ci, e),
         }
@@ -197,7 +200,7 @@ impl Core {
         let channel = c.channel;
         self.channels[channel].used = false;
         self.events.push(Event::Channel(ChannelInfo { channel, ..ChannelInfo::default() }));
-        self.events.push(Event::ConnectResult { channel, result: Err(e) });
+        self.events.push(Event::ConnectResult { request: c.request, channel, result: Err(e) });
     }
 
     /// Disconnects a channel: the next disconnect level on its port.

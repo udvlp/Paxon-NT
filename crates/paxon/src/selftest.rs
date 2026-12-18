@@ -277,6 +277,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
     }
 
     a.core.send(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: Some(1),
         port: 0,
         radio: None,

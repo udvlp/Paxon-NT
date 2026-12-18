@@ -88,14 +88,21 @@ fn connect_dialog_ok_messages_and_reserve() {
     assert!(!enabled(&mut r, d, connect::CANCEL));
     let sent = r.core.take_sent();
     let connect = sent.iter().find_map(|c| match c {
-        Command::Connect { channel, port, my_call, path, .. } => {
-            Some((*channel, *port, my_call.as_str(), path.as_str()))
+        Command::Connect { request, channel, port, my_call, path, .. } => {
+            Some((*request, *channel, *port, my_call.as_str(), path.as_str()))
         }
         _ => None,
     });
-    assert_eq!(connect, Some((Some(1), 99, "DG1FAZ", "DB0TST")));
+    let Some((request, channel, port, my_call, path)) = connect else { panic!("no connect") };
+    assert_eq!((channel, port, my_call, path), (Some(1), 99, "DG1FAZ", "DB0TST"));
+    // the answer to another connect is not the dialog's
+    let no_device = Err(paxcore::ConnectError::NoDevice);
+    let other = paxcore::RequestId(request.0 + 1);
+    r.core(CoreEvent::ConnectResult { request: other, channel: 1, result: no_device });
+    assert!(r.h.find(msg_box::FORM).is_none());
+    assert!(!enabled(&mut r, d, connect::CANCEL));
     // the core knows no port 99
-    r.core(CoreEvent::ConnectResult { channel: 1, result: Err(paxcore::ConnectError::NoDevice) });
+    r.core(CoreEvent::ConnectResult { request, channel: 1, result: no_device });
     assert!(r.h.find(msg_box::FORM).is_some(), "no message: {:?}", r.h.names());
     assert!(r.h.find(connect::FORM).is_some());
     assert!(enabled(&mut r, d, connect::CANCEL));

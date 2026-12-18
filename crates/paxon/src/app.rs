@@ -91,6 +91,8 @@ struct RadioChannel {
 
 /// A connect asked for in the connect dialog, waiting for the core's answer.
 struct PendingConnect {
+    /// The id of the connect command; the answer carries it.
+    request: paxcore::RequestId,
     my_call: String,
     path: String,
     port_id: String,
@@ -133,6 +135,8 @@ pub struct App {
     /// The channel button something is dragged over, since when, and whether it has
     /// switched to its channel (dragdrop.rs).
     drag_hover: Option<(usize, std::time::Instant, bool)>,
+    /// The id of the last command the program waits for an answer to (`new_request`).
+    last_request: u32,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,
 }

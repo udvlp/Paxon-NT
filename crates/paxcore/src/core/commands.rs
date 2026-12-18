@@ -90,8 +90,8 @@ impl Core {
                 }
             }
             Command::SetChannels(n) => self.set_channels(n),
-            Command::Connect { channel, port, radio, my_call, path } => {
-                self.connect_command(channel, port, radio, &my_call, &path)
+            Command::Connect { request, channel, port, radio, my_call, path } => {
+                self.connect_command(request, channel, port, radio, &my_call, &path)
             }
             Command::Disconnect { channel } => self.disconnect(channel),
             Command::SendText { channel, text } => {
@@ -148,7 +148,7 @@ impl Core {
                     });
                 }
             }
-            Command::LinkStats { channel } => {
+            Command::LinkStats { request, channel } => {
                 let stats = self.channel_conn(channel).map(|ci| {
                     let c = &self.conns[ci];
                     let l2 = c.handle.link().and_then(|link| {
@@ -162,7 +162,7 @@ impl Core {
                         l2,
                     }
                 });
-                self.events.push(Event::LinkStats { channel, stats });
+                self.events.push(Event::LinkStats { request, channel, stats });
             }
             Command::SendFile { channel, file } => {
                 if let Some(ci) = self.channel_conn(channel)
@@ -179,11 +179,11 @@ impl Core {
                 }
             }
             // looking for sound cards and USB devices can take a while: on the worker
-            Command::ListHardware => {
+            Command::ListHardware { request } => {
                 let devices = self.devices.clone();
                 let tx = self.input_tx.clone();
                 self.worker.run(Box::new(move || {
-                    let _ = tx.send(Input::Hardware(devices.hardware()));
+                    let _ = tx.send(Input::Hardware(request, devices.hardware()));
                 }));
             }
             Command::ExtensionSettings(s) => self.ext.set_settings(*s),

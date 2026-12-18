@@ -104,7 +104,7 @@ fn connect_text_disconnect() {
 
     // the figures of the link inspector: A has sent at least the long text, B received it
     let stats = |s: &mut Station| {
-        s.cmd(Command::LinkStats { channel: 1 });
+        s.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: 1 });
         match s.wait("link stats", |e| matches!(e, Event::LinkStats { channel: 1, .. })) {
             Event::LinkStats { stats, .. } => stats.expect("a connection"),
             _ => unreachable!(),
@@ -114,8 +114,8 @@ fn connect_text_disconnect() {
     assert!(sa.tx_bytes >= long.len() as u64 && sb.rx_bytes >= long.len() as u64);
     let (la, lb) = (sa.l2.expect("own layer 2"), sb.l2.expect("own layer 2"));
     assert!(la.i_sent >= 8 && la.i_resent == 0 && lb.i_received >= 8, "{la:?} {lb:?}");
-    a.cmd(Command::LinkStats { channel: 5 });
-    a.wait("no link", |e| matches!(e, Event::LinkStats { channel: 5, stats: None }));
+    a.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: 5 });
+    a.wait("no link", |e| matches!(e, Event::LinkStats { channel: 5, stats: None, .. }));
 
     a.cmd(Command::Disconnect { channel: 1 });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
@@ -1073,6 +1073,7 @@ fn commands_wait_for_a_port_that_opens() {
     a.cmd(Command::SetChannels(5));
     a.wait("channels", |e| matches!(e, Event::Channels(5)));
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: Some(1),
         port: 0,
         radio: None,
@@ -1096,7 +1097,7 @@ fn commands_wait_for_a_port_that_opens() {
             order[..],
             [
                 Event::PortStatus { .. },
-                Event::ConnectResult { channel: 1, result: Ok(()) },
+                Event::ConnectResult { channel: 1, result: Ok(()), .. },
                 Event::Channels(6)
             ]
         ),
@@ -1315,12 +1316,12 @@ fn the_core_lists_the_hardware() {
         ..Default::default()
     };
     a.core.devices().set_hardware(hardware.clone());
-    a.cmd(Command::ListHardware);
+    a.cmd(Command::ListHardware { request: paxcore::RequestId::default() });
     a.advance(Duration::from_millis(100));
-    assert!(!a.log.iter().any(|e| matches!(e, Event::Hardware(_))), "only once the job ran");
+    assert!(!a.log.iter().any(|e| matches!(e, Event::Hardware { .. })), "only once the job ran");
     assert_eq!(a.core.jobs(), 1);
     a.core.run_job();
-    a.wait("hardware", |e| matches!(e, Event::Hardware(h) if *h == hardware));
+    a.wait("hardware", |e| matches!(e, Event::Hardware { hardware: h, .. } if *h == hardware));
 }
 
 /// Text to send as a file.
@@ -1374,6 +1375,7 @@ fn commands_for_missing_channels_and_ports() {
     a.cmd(Command::PactorBreakIn { channel: 1 });
     a.cmd(Command::PactorChangeOver { channel: 1 });
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: Some(99),
         port: 9,
         radio: None,
@@ -1381,6 +1383,7 @@ fn commands_for_missing_channels_and_ports() {
         path: "DB0TST".into(),
     });
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 9,
         radio: Some(1),
@@ -1395,8 +1398,8 @@ fn commands_for_missing_channels_and_ports() {
         matches!(
             left[..],
             [
-                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice) },
-                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice) }
+                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice), .. },
+                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice), .. }
             ]
         ),
         "{left:#?}"

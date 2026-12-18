@@ -211,7 +211,7 @@ fn a_panicking_link_opener_fails_the_port() {
 
 fn connect_result(a: &mut Station) -> (usize, Result<(), ConnectError>) {
     match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-        Event::ConnectResult { channel, result } => (channel, result),
+        Event::ConnectResult { channel, result, .. } => (channel, result),
         _ => unreachable!(),
     }
 }
@@ -219,6 +219,7 @@ fn connect_result(a: &mut Station) -> (usize, Result<(), ConnectError>) {
 /// Connects channel 1 through the fake TNC: the device gives handle `handle`.
 fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -315,6 +316,7 @@ fn connect_data_disconnect() {
 
     // through the second radio port; the TNC has no channel free
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: Some(2),
         port: 0,
         radio: Some(2),
@@ -358,6 +360,7 @@ fn every_ssid_connected() {
     connect_out(&mut a, &tnc, 3);
     // DG1FAZ-2 is connected to DB0ABC: only DG1FAZ-1 is left
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -373,6 +376,7 @@ fn every_ssid_connected() {
     tnc.event(LinkEvent::ConnectResult { request, result: Ok((5, "DG1FAZ-1".into())) });
     assert_eq!(connect_result(&mut a), (2, Ok(())));
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -529,6 +533,7 @@ fn link_failure_and_device_end() {
     // the device ends after an error while a connect waits and a link is up
     connect_out(&mut a, &tnc, 4);
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -548,6 +553,7 @@ fn link_failure_and_device_end() {
     assert_eq!(connect_result(&mut a), (2, Err(ConnectError::DeviceError)));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -635,6 +641,7 @@ fn links_kept_across_restart() {
     connect_out(&mut a, &tnc, 3);
     // a second link still being set up is not kept
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -723,6 +730,7 @@ fn connect_the_device_does_not_answer() {
     let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
     let start = a.net().elapsed();
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,

@@ -193,7 +193,8 @@ impl App {
         };
         self.dialogs.show(cx, dialog, SettingsWindow { d });
         // the devices of the core's computer as they are now (USB adapters come and go)
-        self.core.send(Command::ListHardware);
+        let request = self.new_request();
+        self.core.send(Command::ListHardware { request });
     }
 
     /// The core has told which devices its computer has.

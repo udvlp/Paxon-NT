@@ -342,7 +342,9 @@ impl App {
         if active == 0 {
             self.inspector_show(cx, None);
         } else {
-            self.core.send(Command::LinkStats { channel: active });
+            // (an answer counts for the channel shown, whoever asked)
+            let request = self.new_request();
+            self.core.send(Command::LinkStats { request, channel: active });
         }
     }
 

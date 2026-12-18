@@ -121,6 +121,7 @@ impl Station {
     /// A connect on port 0: the channel the core chose, or why not.
     pub fn connect(&mut self, my_call: &str, path: &str) -> Result<usize, ConnectError> {
         self.cmd(Command::Connect {
+            request: paxcore::RequestId::default(),
             channel: None,
             port: 0,
             radio: None,
@@ -128,7 +129,7 @@ impl Station {
             path: path.into(),
         });
         match self.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-            Event::ConnectResult { channel, result } => result.map(|_| channel),
+            Event::ConnectResult { channel, result, .. } => result.map(|_| channel),
             _ => unreachable!(),
         }
     }

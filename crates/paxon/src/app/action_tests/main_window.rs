@@ -1001,8 +1001,16 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
         tx_bytes: 200,
         l2: Some(l2),
     };
-    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(stats) });
-    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(LinkStats { rx_bytes: 3000, ..stats }) });
+    r.core(CoreEvent::LinkStats {
+        request: paxcore::RequestId::default(),
+        channel: 1,
+        stats: Some(stats),
+    });
+    r.core(CoreEvent::LinkStats {
+        request: paxcore::RequestId::default(),
+        channel: 1,
+        stats: Some(LinkStats { rx_bytes: 3000, ..stats }),
+    });
     assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
     assert_eq!(caption(r.root(w), li::STATE), "Kanal 1");
     assert_eq!(
@@ -1020,7 +1028,11 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     assert_eq!(series(&mut r, li::FRAMES), [vec![7.0, 7.0], vec![2.0, 2.0]]);
     assert_eq!(series(&mut r, li::TIMES), [vec![3.0, 3.0], vec![0.8, 0.8]]);
     // answers for another channel do not count
-    r.core(CoreEvent::LinkStats { channel: 2, stats: Some(stats) });
+    r.core(CoreEvent::LinkStats {
+        request: paxcore::RequestId::default(),
+        channel: 2,
+        stats: Some(stats),
+    });
     assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
     // another channel: anew, without a link there, its figures asked for at once (not a
     // second after the last ones)

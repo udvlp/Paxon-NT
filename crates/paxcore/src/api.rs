@@ -294,11 +294,19 @@ pub struct Hardware {
     pub interfaces: Vec<devices::kernel::Interface>,
 }
 
+/// Names a command the asker waits for an answer to ([`Command::Connect`],
+/// [`Command::LinkStats`], [`Command::ListHardware`]); the answer carries it, so that the asker
+/// knows its own answer. The asker chooses it; the core only hands it back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RequestId(pub u32);
+
 /// Requests to the core.
 pub enum Command {
     /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
     /// looked for beside the core thread.
-    ListHardware,
+    ListHardware {
+        request: RequestId,
+    },
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
     Settings(Settings),
     /// Replaces the settings of the extensions.
@@ -335,6 +343,7 @@ pub enum Command {
     /// of [`Event::RadioPorts`]; none: the first one) and the answer comes once the device has
     /// answered. On a frame port `radio` is ignored.
     Connect {
+        request: RequestId,
         channel: Option<usize>,
         port: u32,
         radio: Option<i32>,
@@ -381,6 +390,7 @@ pub enum Command {
     },
     /// Asks for the figures of the link on `channel` ([`Event::LinkStats`]).
     LinkStats {
+        request: RequestId,
         channel: usize,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
@@ -753,11 +763,13 @@ pub enum Event {
     },
     /// Answer to [`Command::LinkStats`]; None: no connection on the channel.
     LinkStats {
+        request: RequestId,
         channel: usize,
         stats: Option<LinkStats>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (0 if none).
     ConnectResult {
+        request: RequestId,
         channel: usize,
         result: Result<(), ConnectError>,
     },
@@ -800,7 +812,10 @@ pub enum Event {
     /// when the core starts (if there are any).
     Stations(Vec<Station>),
     /// The answer to [`Command::ListHardware`].
-    Hardware(Hardware),
+    Hardware {
+        request: RequestId,
+        hardware: Hardware,
+    },
     /// The station database could not be written to its file: why. Tried again with the
     /// next change.
     StationsNotSaved(String),

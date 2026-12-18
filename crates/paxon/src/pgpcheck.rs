@@ -430,6 +430,7 @@ mod tests {
         ext.pgp_check = fake_check;
         let b = start("DB0TST", pb, Arc::new(ext));
         a.send(Command::Connect {
+            request: paxcore::RequestId::default(),
             channel: None,
             port: 0,
             radio: None,

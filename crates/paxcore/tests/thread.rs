@@ -138,6 +138,7 @@ impl Station {
 
     fn connect(&mut self, my_call: &str, path: &str) -> Result<usize, ConnectError> {
         self.cmd(Command::Connect {
+            request: paxcore::RequestId::default(),
             channel: None,
             port: 0,
             radio: None,
@@ -145,7 +146,7 @@ impl Station {
             path: path.into(),
         });
         match self.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-            Event::ConnectResult { channel, result } => result.map(|_| channel),
+            Event::ConnectResult { channel, result, .. } => result.map(|_| channel),
             _ => unreachable!(),
         }
     }
@@ -221,6 +222,7 @@ fn program_error_in_the_core_thread_reports_the_end() {
     let a = Station::new(settings("DG1FAZ", &[0]), pa);
     let mut b = Station::with_ext(settings("DB0TST", &[0]), pb, Arc::new(CrashExt));
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: None,
         port: 0,
         radio: None,
@@ -316,6 +318,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     channels(&mut a, 5);
     // a connect on the port waits for it instead of failing
     a.cmd(Command::Connect {
+        request: paxcore::RequestId::default(),
         channel: Some(1),
         port: 0,
         radio: None,
@@ -327,7 +330,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
         matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Ready, .. })
     });
     match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-        Event::ConnectResult { channel, result } => assert_eq!((channel, result), (1, Ok(()))),
+        Event::ConnectResult { channel, result, .. } => assert_eq!((channel, result), (1, Ok(()))),
         _ => unreachable!(),
     }
     a.connected(1);
