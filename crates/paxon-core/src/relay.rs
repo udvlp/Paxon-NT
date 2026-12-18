@@ -159,7 +159,12 @@ fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
         let ended = identity(&parts.settings)
             .map_err(|e| format!("{}: {e}", identity_path(&parts.settings).display()))
             .and_then(|me| control(parts, &me, &url, stop, state));
-        set(state, |s| s.online = false);
+        // logged in this time: a failure afterwards starts the pauses from the shortest
+        let mut was_online = false;
+        set(state, |s| was_online = std::mem::take(&mut s.online));
+        if was_online {
+            tries = 0;
+        }
         match ended {
             Ok(()) => tries = 0,
             Err(e) => {
