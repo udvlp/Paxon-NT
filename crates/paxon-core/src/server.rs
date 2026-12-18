@@ -52,11 +52,19 @@ pub struct Times {
     pub silence: Duration,
     pub handshake: Duration,
     pub block: Duration,
+    /// The events that may wait for a client ([`QUEUE`]).
+    pub queue: usize,
 }
 
 impl Default for Times {
     fn default() -> Self {
-        Times { heartbeat: HEARTBEAT, silence: SILENCE, handshake: HANDSHAKE, block: BLOCK }
+        Times {
+            heartbeat: HEARTBEAT,
+            silence: SILENCE,
+            handshake: HANDSHAKE,
+            block: BLOCK,
+            queue: QUEUE,
+        }
     }
 }
 
@@ -792,7 +800,7 @@ fn serve_client(
     if let Some(a) = address {
         strikes.succeeded(a.ip());
     }
-    let (out, queue) = mpsc::sync_channel(QUEUE);
+    let (out, queue) = mpsc::sync_channel(times.queue);
     let name = format!("{key_name}@{peer}");
     let Ok(own) = stream.try_clone() else { return };
     let client =
@@ -867,6 +875,7 @@ mod tests {
             silence: Duration::from_millis(2500),
             handshake: Duration::from_millis(500),
             block: BLOCK,
+            queue: QUEUE,
         };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -911,6 +920,107 @@ mod tests {
             }
         };
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// A core that sends `Event::Message`s when the test says so.
+    struct Flood(Arc<Mutex<Vec<Event>>>);
+
+    impl CoreLink for Flood {
+        fn send(&self, _: Command) -> bool {
+            true
+        }
+
+        fn take_events(&self) -> Vec<Event> {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+
+        fn shutdown(self: Box<Self>, _: bool) -> Vec<Event> {
+            vec![Event::Stopped]
+        }
+    }
+
+    /// A client that does not read is dropped once its queue is full; the one that reads gets
+    /// every event, and the slow one gets in again.
+    #[test]
+    fn a_client_that_does_not_keep_up_is_dropped_and_the_others_go_on() {
+        use std::io::Read as _;
+        let times = Times { queue: 64, ..Times::default() };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([6; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default()).with_times(times);
+        let handle = server.handle();
+        let waker = server.waker();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let core = Box::new(Flood(events.clone()));
+        let run = thread::spawn(move || server.run(core));
+        let join = |name: &str| {
+            let s = TcpStream::connect(addr).unwrap();
+            let c = stream::connect(
+                s.try_clone().unwrap(),
+                s.try_clone().unwrap(),
+                proto::Role::Desktop,
+                (name, &key),
+                &Hello::default(),
+            )
+            .unwrap();
+            (s, c.sender, c.receiver)
+        };
+        // the slow one reads nothing
+        let (slow, _slow_sender, _slow_receiver) = join("slow");
+        let (_fast, _fast_sender, mut fast) = join("fast");
+        // both known to the server before the flood
+        thread::sleep(Duration::from_millis(300));
+        // (32 MB in all: more than the slow client's socket takes)
+        let text = "x".repeat(8000);
+        const N: usize = 4000;
+        let reader = thread::spawn(move || {
+            let mut got = 0;
+            while got < N {
+                match fast.receive::<ToClient<Event>>() {
+                    Ok(ToClient::Event { event: Event::Message { .. }, .. }) => got += 1,
+                    Ok(_) => {}
+                    Err(e) => panic!("the fast client lost its connection after {got}: {e}"),
+                }
+            }
+            got
+        });
+        // a few at a time: a client that reads keeps up with that
+        for chunk in 0..N / 4 {
+            {
+                let mut e = events.lock().unwrap();
+                for i in 0..4 {
+                    e.push(Event::Message { text: format!("{} {text}", chunk * 4 + i) });
+                }
+            }
+            waker();
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(reader.join().unwrap(), N);
+        // the slow one was dropped: its socket ends (after what was in it)
+        slow.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut sink = vec![0; 1 << 16];
+        let ended = loop {
+            match (&slow).read(&mut sink) {
+                Ok(0) => break true,
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break false,
+                Err(e) if e.kind() == io::ErrorKind::TimedOut => break false,
+                Err(_) => break true,
+            }
+        };
+        assert!(ended, "the slow client is still connected");
+        // and it gets in again
+        let (_again, mut sender, mut receiver) = join("slow");
+        sender.send(&ToCore::<Command>::Heartbeat).unwrap();
+        match receiver.receive::<ToClient<Event>>().unwrap() {
+            ToClient::Event { event: Event::Session { .. }, .. } => {}
+            m => panic!("{m:?}"),
+        }
         handle.stop(false);
         run.join().unwrap();
     }
