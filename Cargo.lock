@@ -1496,6 +1496,7 @@ dependencies = [
  "jiff",
  "regex",
  "services",
+ "stationdb",
 ]
 
 [[package]]

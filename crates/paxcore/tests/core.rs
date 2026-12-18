@@ -1177,6 +1177,62 @@ fn files_to_send_are_made_by_the_extensions() {
     });
 }
 
+/// The station database of the extensions: a repository behind a mutex.
+#[derive(Default)]
+struct StationExt(std::sync::Mutex<stationdb::Repository>);
+
+impl paxcore::Extensions for StationExt {
+    fn stations(&self) -> Vec<paxcore::Station> {
+        let mut db = self.0.lock().unwrap();
+        db.take_changes();
+        db.sorted().into_iter().cloned().collect()
+    }
+
+    fn station_changes(&self) -> Vec<(String, Option<paxcore::Station>)> {
+        self.0.lock().unwrap().take_changes()
+    }
+
+    fn put_station(&self, station: paxcore::Station) {
+        self.0.lock().unwrap().put(station);
+    }
+
+    fn delete_station(&self, call: &str) {
+        self.0.lock().unwrap().delete(call);
+    }
+}
+
+/// The core tells the UI the stations at its start and each change after, whoever made it;
+/// the UI's changes go to the extensions.
+#[test]
+fn the_ui_learns_the_stations_and_their_changes() {
+    let ext = Arc::new(StationExt::default());
+    ext.0.lock().unwrap().add("DB0ABC").unwrap();
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, ext.clone());
+    a.wait(
+        "all stations",
+        |e| matches!(e, Event::Stations(s) if s.len() == 1 && s[0].call == "DB0ABC"),
+    );
+    a.log.clear();
+    // changed elsewhere (a remote command)
+    ext.0.lock().unwrap().update("DB0ABC", |e| e.name = "Box".into());
+    a.wait("changed", |e| {
+        matches!(e, Event::Station { call, station: Some(s) } if call == "DB0ABC" && s.name == "Box")
+    });
+    // by the UI: put, again unchanged (nothing told), deleted
+    let new = paxcore::Station { name: "Neu".into(), ..paxcore::Station::new("DL1NEW") };
+    a.cmd(Command::PutStation(new.clone()));
+    a.wait("put", |e| matches!(e, Event::Station { call, station: Some(_) } if call == "DL1NEW"));
+    a.cmd(Command::PutStation(new));
+    a.cmd(Command::DeleteStation { call: "DB0ABC".into() });
+    a.wait("deleted", |e| matches!(e, Event::Station { call, station: None } if call == "DB0ABC"));
+    let told =
+        a.log.iter().filter(|e| matches!(e, Event::Station { call, .. } if call == "DL1NEW"));
+    assert_eq!(told.count(), 1, "{:#?}", a.log);
+    assert_eq!(ext.0.lock().unwrap().name("DL1NEW"), "Neu");
+}
+
 /// Text to send as a file.
 fn text_file(name: &str) -> paxcore::SendFile {
     paxcore::SendFile {

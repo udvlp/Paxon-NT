@@ -180,12 +180,8 @@ impl App {
     fn texts_with_values(&mut self, cx: &mut Context) {
         if let Some(main) = cx.find(main_win::FORM) {
             let shown = self.images.shown;
-            let names: Vec<Option<String>> = self
-                .model
-                .channels
-                .iter()
-                .map(|c| self.shared.db().lookup(&c.info.call, true).map(|e| e.name.clone()))
-                .collect();
+            let names: Vec<Option<String>> =
+                self.model.channels.iter().map(|c| self.station_name(&c.info.call)).collect();
             if let Some(root) = cx.get(main) {
                 for (c, name) in self.model.channels.iter().zip(&names) {
                     Self::update_button(root, &c.info, name.as_deref(), shown);

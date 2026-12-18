@@ -2,7 +2,7 @@
 //! file; [`StationDatabase`](crate::StationDatabase) keeps a repository with its file.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{
     Entry, IncomingConnect, PasswordKind, PasswordMethod, SoundSetting, StationType, TextSetting,
@@ -55,6 +55,10 @@ pub struct Repository {
     /// Counts the changes: whoever keeps a copy elsewhere (the file) sees by it whether the
     /// copy is still the newest state.
     revision: u64,
+    /// The stations changed since [`take_changes`](Self::take_changes), by normalized
+    /// callsign: whoever keeps a copy of single stations elsewhere (the program's windows)
+    /// learns them from here.
+    changed: BTreeSet<String>,
 }
 
 impl Repository {
@@ -117,9 +121,37 @@ impl Repository {
         self.revision
     }
 
-    /// A change.
-    fn touch(&mut self) {
+    /// A change of the station `call` (normalized).
+    fn touch(&mut self, call: &str) {
         self.revision += 1;
+        self.changed.insert(call.to_string());
+    }
+
+    /// The stations changed since the last call, by callsign: the station as it is now, None
+    /// if it has been deleted. A station handed out for changes counts as changed.
+    pub fn take_changes(&mut self) -> Vec<(String, Option<Entry>)> {
+        std::mem::take(&mut self.changed)
+            .into_iter()
+            .map(|call| {
+                let entry = self.stations.get(&call).cloned();
+                (call, entry)
+            })
+            .collect()
+    }
+
+    /// Puts `entry` in place of the station with its callsign, or adds it. It counts as a
+    /// change only if the station differs afterwards. False: the callsign is no valid one.
+    pub fn put(&mut self, mut entry: Entry) -> bool {
+        let call = normalize_call(&entry.call);
+        if call.is_empty() {
+            return false;
+        }
+        entry.call = call.clone();
+        if self.stations.get(&call) != Some(&entry) {
+            self.stations.insert(call.clone(), entry);
+            self.touch(&call);
+        }
+        true
     }
 
     pub fn len(&self) -> usize {
@@ -138,23 +170,24 @@ impl Repository {
     /// The station for changes; counts as a change, whether or not the caller changes anything
     /// (the whole file is written then). Prefer [`update`](Self::update).
     pub fn get_mut(&mut self, call: &str) -> Option<&mut Entry> {
-        let e = self.stations.get_mut(&normalize_call(call));
-        if e.is_some() {
-            // as `touch`, with the station borrowed
-            self.revision += 1;
+        let call = normalize_call(call);
+        if !self.stations.contains_key(&call) {
+            return None;
         }
-        e
+        self.touch(&call);
+        self.stations.get_mut(&call)
     }
 
     /// Lets `f` change the station and gives its result, `None` if there is no such station.
     /// It counts as a change only if the station differs afterwards. The callsign is the key
     /// and is not to be changed here (see [`rename`](Self::rename)).
     pub fn update<R>(&mut self, call: &str, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
-        let e = self.stations.get_mut(&normalize_call(call))?;
+        let call = normalize_call(call);
+        let e = self.stations.get_mut(&call)?;
         let before = e.clone();
         let r = f(e);
         if *e != before {
-            self.touch();
+            self.touch(&call);
         }
         Some(r)
     }
@@ -190,7 +223,7 @@ impl Repository {
         if self.stations.contains_key(&call) {
             return Err(AddError::Exists);
         }
-        self.touch();
+        self.touch(&call);
         Ok(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
     }
 
@@ -200,15 +233,16 @@ impl Repository {
         if call.is_empty() {
             return None;
         }
-        self.touch();
+        self.touch(&call);
         Some(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
     }
 
     /// Removes a station; `true` if it existed.
     pub fn delete(&mut self, call: &str) -> bool {
-        let removed = self.stations.remove(&normalize_call(call)).is_some();
+        let call = normalize_call(call);
+        let removed = self.stations.remove(&call).is_some();
         if removed {
-            self.touch();
+            self.touch(&call);
         }
         removed
     }
@@ -222,8 +256,10 @@ impl Repository {
         match self.stations.remove(&old) {
             Some(mut e) => {
                 e.call = new.clone();
-                self.stations.insert(new, e);
-                self.touch();
+                self.stations.insert(new.clone(), e);
+                // one change, of two stations
+                self.touch(&old);
+                self.changed.insert(new);
                 true
             }
             None => false,
@@ -433,6 +469,44 @@ mod tests {
         assert!(r.get_mut("DB0ABC").is_some());
         assert!(r.get_mut("DL1NONE").is_none());
         assert_eq!(r.revision(), 5);
+    }
+
+    /// The changed stations are told once each, as they are now; a deleted one as None.
+    #[test]
+    fn changes_are_taken_by_station() {
+        let mut r = Repository::from_entries([Entry::new("DB0ABC"), Entry::new("DB0OLD")]);
+        assert!(r.take_changes().is_empty(), "the stations it starts with are no change");
+        r.update("DB0ABC", |e| e.name = "Box".into());
+        r.update("DB0ABC", |e| e.name = "Digi".into());
+        r.update("DB0OLD", |e| e.name.clear());
+        r.add("dl1xyz").unwrap();
+        assert!(r.rename("DL1XYZ", "DL2XYZ"));
+        assert!(r.delete("DB0OLD"));
+        let changes: Vec<(String, Option<String>)> =
+            r.take_changes().into_iter().map(|(c, e)| (c, e.map(|e| e.name))).collect();
+        assert_eq!(
+            changes,
+            [
+                ("DB0ABC".into(), Some("Digi".into())),
+                ("DB0OLD".into(), None),
+                ("DL1XYZ".into(), None),
+                ("DL2XYZ".into(), Some(String::new())),
+            ]
+        );
+        assert!(r.take_changes().is_empty());
+        // put: a new station, the same again (no change), a changed one, no callsign
+        let mut e = Entry::new("db0new");
+        assert!(r.put(e.clone()));
+        let revision = r.revision();
+        assert!(r.put(e.clone()));
+        assert_eq!(r.revision(), revision);
+        e.name = "Neu".into();
+        assert!(r.put(e));
+        assert!(!r.put(Entry::new(" ")));
+        let changes = r.take_changes();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].1.as_ref().map(|e| e.name.as_str()), Some("Neu"));
+        assert_eq!(r.get("DB0NEW").unwrap().call, "DB0NEW");
     }
 
     /// Entries that are one station once normalized are merged: the one written as Paxon NT

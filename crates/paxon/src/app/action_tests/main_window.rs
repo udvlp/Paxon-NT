@@ -369,10 +369,8 @@ fn keys_of_the_channel() {
     // Ctrl+1 without a connection sends nothing
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('1'), ctrl)), Flow::UsedUp);
     // Ctrl+Shift+digit puts the text block into the input line, also without a connection
-    r.app.shared.update_settings(|s| {
-        s.texts.text_2 = "Hallo %N".into();
-        s.texts.text_0 = "73".into();
-    });
+    r.app.config.texts.text_2 = "Hallo %N".into();
+    r.app.config.texts.text_0 = "73".into();
     let shift = Mods { ctrl: true, shift: true, ..Mods::default() };
     let input = |r: &mut Rig| {
         r.root(main)

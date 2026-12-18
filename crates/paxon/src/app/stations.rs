@@ -1,9 +1,14 @@
 //! The station database dialog with its dialogs for a new station and a password, on the
 //! program's station database. The pages Texte, Fernsteuerung and Klänge are in station_pages.rs.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use paxcore::{Command, CoreLink};
 use paxon::settings_form::Reply;
 use stationdb::{
-    GeneralFields, IncomingConnect, PasswordKey, PasswordKind, PasswordMethod, StationType,
+    Entry, GeneralFields, IncomingConnect, PasswordKey, PasswordKind, PasswordMethod, Repository,
+    StationType,
 };
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
@@ -119,7 +124,7 @@ impl Dialog for StationsDialog {
                 }
             }
             Event::Change(n) => {
-                let entry = s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                let entry = s.current.as_ref().and_then(|(c, _)| app.station(c));
                 s.pages.change(cx.root(), n, entry.as_ref(), &app.config);
             }
             Event::Click(n) if s.pages.click(cx.root(), n, &app.config) => {}
@@ -141,15 +146,13 @@ impl Dialog for StationsDialog {
                 }
                 sounds::SCHEME_LOAD => {
                     if let Some(scheme) = app.pick_scheme_to_load() {
-                        let entry =
-                            s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                        let entry = s.current.as_ref().and_then(|(c, _)| app.station(c));
                         s.pages.scheme_loaded(cx.root(), &scheme, entry.as_ref(), &app.config);
                     }
                 }
                 sounds::SCHEME_SAVE => {
                     if let Some(path) = app.pick_scheme_to_save() {
-                        let entry =
-                            s.current.as_ref().and_then(|(c, _)| app.shared.db().get(c).cloned());
+                        let entry = s.current.as_ref().and_then(|(c, _)| app.station(c));
                         let sounds = s.pages.scheme_sounds(cx.root(), entry.as_ref(), &app.config);
                         app.write_scheme(&path, &sounds);
                     }
@@ -191,7 +194,7 @@ impl Dialog for StationsDialog {
                     if let (Some(k), Some((call, _))) =
                         (i.and_then(|i| app.password_keys(s).get(i).cloned()), s.current.clone())
                     {
-                        app.shared.db().update(&call, |e| e.delete_password(&k));
+                        app.update_station(&call, |e| e.delete_password(&k));
                         app.store_station(s, cx.root());
                         app.show_station(cx, s, Some(call));
                     }
@@ -298,7 +301,7 @@ impl Dialog for PasswordDialog {
                 .unwrap_or(PasswordMethod::Baycom);
             let value = ui::text(root, station_pw::PASSWORD);
             if stationdb::password_dialog_ok(&my_call, &value) {
-                app.shared.db().update(&call, |e| {
+                app.update_station(&call, |e| {
                     e.replace_password(
                         old.as_ref(),
                         PasswordKey::new(&my_call, kind, method),
@@ -314,7 +317,82 @@ impl Dialog for PasswordDialog {
     }
 }
 
+/// The program's copy of the station database. The core holds the database; it sends all
+/// stations at its start ([`paxcore::Event::Stations`]) and every change after that
+/// ([`paxcore::Event::Station`]). A change made here is made in the copy at once and sent to
+/// the core, which sends it back.
+pub(super) type StationCopy = Rc<RefCell<Repository>>;
+
+/// Lets `f` change the station `call` in `stations`; sent to `core` if it differs afterwards.
+fn update_station<R>(
+    stations: &StationCopy,
+    core: &dyn CoreLink,
+    call: &str,
+    f: impl FnOnce(&mut Entry) -> R,
+) -> Option<R> {
+    let mut db = stations.borrow_mut();
+    let before = db.revision();
+    let r = db.update(call, f)?;
+    if db.revision() != before
+        && let Some(e) = db.get(call)
+    {
+        core.send(Command::PutStation(e.clone()));
+    }
+    Some(r)
+}
+
 impl App {
+    /// The station with exactly this callsign, from the copy.
+    pub(super) fn station(&self, call: &str) -> Option<Entry> {
+        self.stations.borrow().get(call).cloned()
+    }
+
+    /// The name of the station that stands for `call` (`Repository::lookup`).
+    pub(super) fn station_name(&self, call: &str) -> Option<String> {
+        self.stations.borrow().lookup(call, true).map(|e| e.name.clone())
+    }
+
+    /// Lets `f` change the station `call` ([`update_station`]).
+    fn update_station<R>(&mut self, call: &str, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+        update_station(&self.stations, &*self.core, call, f)
+    }
+
+    /// Creates a station, in the copy and in the core; an existing one is not overwritten.
+    fn add_new_station(&mut self, call: &str) -> Result<(), stationdb::AddError> {
+        let e = self.stations.borrow_mut().add(call)?.clone();
+        self.core.send(Command::PutStation(e));
+        Ok(())
+    }
+
+    /// Deletes a station, in the copy and in the core; false if the copy has none.
+    fn delete_station(&mut self, call: &str) -> bool {
+        let deleted = self.stations.borrow_mut().delete(call);
+        if deleted {
+            self.core.send(Command::DeleteStation { call: call.to_string() });
+        }
+        deleted
+    }
+
+    /// The core tells all stations.
+    pub(super) fn stations_told(&mut self, all: Vec<Entry>) {
+        *self.stations.borrow_mut() = Repository::from_entries(all);
+    }
+
+    /// The core tells a station as it is now (None: deleted).
+    pub(super) fn station_told(&mut self, call: &str, station: Option<Entry>) {
+        let mut db = self.stations.borrow_mut();
+        match station {
+            Some(e) => {
+                db.put(e);
+            }
+            None => {
+                db.delete(call);
+            }
+        }
+        // the changes of the copy go nowhere
+        db.take_changes();
+    }
+
     /// The dialog, modeless and owned by the main window (also when the links of the settings
     /// pages open it).
     pub(super) fn open_stations(&mut self, forms: &Forms, cx: &mut Context) {
@@ -332,7 +410,7 @@ impl App {
         set_combo(&mut f, stations_win::STATION_TYPE, &types, Some(0));
         let incoming: Vec<&str> = INCOMING.iter().map(|(_, t)| t.text()).collect();
         set_combo(&mut f, stations_win::INCOMING, &incoming, Some(0));
-        let calls: Vec<String> = self.shared.db().sorted().iter().map(|e| e.call.clone()).collect();
+        let calls = self.stations.borrow().calls();
         if let Some(lv) = f.find_mut(stations_win::CALLSIGNS) {
             lv.list.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
         }
@@ -362,11 +440,11 @@ impl App {
                 .map(|(c, _)| *c)
                 .unwrap_or(IncomingConnect::Default),
         };
-        let mut db = self.shared.db();
         // the database counts as changed only if the station differs afterwards
-        db.update(&call, |e| {
+        let config = &self.config;
+        update_station(&self.stations, &*self.core, &call, |e| {
             fields.apply(&loaded, e);
-            s.pages.save(root, e, &self.config);
+            s.pages.save(root, e, config);
         });
     }
 
@@ -382,7 +460,7 @@ impl App {
     /// Shows station `call` (none: the pages empty).
     fn show_station(&mut self, cx: &mut Context, s: &mut StationsDialog, call: Option<String>) {
         let global = global_incoming(self.config.general.incoming_connects);
-        let entry = call.as_deref().and_then(|c| self.shared.db().get(c).cloned());
+        let entry = call.as_deref().and_then(|c| self.station(c));
         let Some(root) = cx.get(s.form) else { return };
         let fields = entry.as_ref().map(|e| GeneralFields::from_entry(e, global));
         ui::set_caption(root, stations_win::HEADER, &station_header(call.as_deref()));
@@ -447,11 +525,9 @@ impl App {
     /// The password keys of the station shown, in the list's order.
     fn password_keys(&self, s: &StationsDialog) -> Vec<PasswordKey> {
         let Some((call, _)) = s.current.as_ref() else { return Vec::new() };
-        self.shared
-            .db()
-            .get(call)
+        self.station(call)
             .map(|e| {
-                paxon::station_texts::password_rows(e).into_iter().map(|(_, _, _, k)| k).collect()
+                paxon::station_texts::password_rows(&e).into_iter().map(|(_, _, _, k)| k).collect()
             })
             .unwrap_or_default()
     }
@@ -518,9 +594,7 @@ impl App {
             }
             let call = s.current.as_ref().map(|(c, _)| c.clone()).unwrap_or_default();
             let value = self
-                .shared
-                .db()
-                .get(&call)
+                .station(&call)
                 .map(|e| e.password(&k.my_call, k.kind, k.method).to_string())
                 .unwrap_or_default();
             ui::set_text(&mut f, station_pw::PASSWORD, &value);
@@ -556,7 +630,7 @@ impl App {
             let listed = s.calls.contains(&call);
             // adding does not overwrite an existing station; one created meanwhile elsewhere
             // (a remote command) is reported and shown
-            if !listed && app.shared.db().add(&call).is_err() {
+            if !listed && app.add_new_station(&call).is_err() {
                 app.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], no_answer);
             }
             app.reload_stations(cx, s, Some(call));
@@ -570,7 +644,7 @@ impl App {
             let i = s.calls.iter().position(|c| c == call).unwrap_or(0);
             let left: Vec<&String> = s.calls.iter().filter(|c| *c != call).collect();
             let next = left.get(i.min(left.len().saturating_sub(1))).map(|c| (*c).clone());
-            let deleted = app.shared.db().delete(call);
+            let deleted = app.delete_station(call);
             // not deleted: a beep, the station stays shown (and its changes are kept)
             if !deleted {
                 app.ui.host.beep();
@@ -591,7 +665,7 @@ impl App {
         if let Some(r) = cx.get(s.form) {
             self.store_station(s, r);
         }
-        let calls: Vec<String> = self.shared.db().sorted().iter().map(|e| e.call.clone()).collect();
+        let calls = self.stations.borrow().calls();
         let index = select.as_ref().and_then(|c| calls.iter().position(|x| x == c));
         if let Some(lv) = cx.get(s.form).and_then(|r| r.find_mut(stations_win::CALLSIGNS)) {
             lv.list.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();

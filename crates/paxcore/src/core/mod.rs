@@ -273,6 +273,11 @@ impl Core {
         now: Now,
     ) -> Core {
         let n = settings.channels.clamp(MIN_CHANNELS, MAX_CHANNELS);
+        let mut events = vec![Event::Channels(n)];
+        let stations = ext.stations();
+        if !stations.is_empty() {
+            events.push(Event::Stations(stations));
+        }
         Core {
             settings,
             ext,
@@ -282,7 +287,7 @@ impl Core {
             device_numbers: BTreeMap::new(),
             channels: (0..=n).map(Channel::new).collect(),
             conns: Vec::new(),
-            events: vec![Event::Channels(n)],
+            events,
             start: now.at,
             now,
             generation: 0,
@@ -332,6 +337,9 @@ impl Core {
         self.now = now;
         if !self.quit {
             self.run_ports();
+        }
+        for (call, station) in self.ext.station_changes() {
+            self.events.push(Event::Station { call, station });
         }
         now.at + self.next_wait()
     }

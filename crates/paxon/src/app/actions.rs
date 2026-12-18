@@ -266,25 +266,26 @@ fn log_bytes(text: &str) -> Vec<u8> {
 }
 
 thread_local! {
-    /// The station database for the hints over the console text. The consoles take a plain
-    /// function for the hint (`Buffer::text_hint`), which cannot carry the database; they ask
-    /// in the thread of the windows, where the program has put it ([`set_hint_db`]). One per
-    /// thread and not per process: every program (every test) has its own.
-    static HINT_DB: std::cell::RefCell<Option<std::sync::Arc<paxon::ext::Shared>>> =
+    /// The program's copy of the station database for the hints over the console text. The
+    /// consoles take a plain function for the hint (`Buffer::text_hint`), which cannot carry
+    /// the database; they ask in the thread of the windows, where the program has put it
+    /// ([`set_hint_db`]). One per thread and not per process: every program (every test) has
+    /// its own.
+    static HINT_DB: std::cell::RefCell<Option<super::stations::StationCopy>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// From now on the hints over the console text in this thread look up `shared` (the program
-/// started last).
-pub(super) fn set_hint_db(shared: std::sync::Arc<paxon::ext::Shared>) {
-    HINT_DB.with(|db| *db.borrow_mut() = Some(shared));
+/// From now on the hints over the console text in this thread look up `stations` (the
+/// program started last).
+pub(super) fn set_hint_db(stations: super::stations::StationCopy) {
+    HINT_DB.with(|db| *db.borrow_mut() = Some(stations));
 }
 
 /// The hint over console text: callsign and name of the station the word under the mouse
 /// names, if it is in the database.
 pub(super) fn text_hint(word: &str) -> Option<String> {
-    let shared = HINT_DB.with(|db| db.borrow().clone())?;
-    let db = shared.db();
+    let stations = HINT_DB.with(|db| db.borrow().clone())?;
+    let db = stations.try_borrow().ok()?;
     db.lookup(word, true).map(|e| format!("{}\r{}", e.call, e.name))
 }
 
@@ -985,9 +986,8 @@ impl App {
         let digit = key.to_digit(10).unwrap_or(0) as u8;
         let kind = 4 + (digit + 9) % 10;
         let call = self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
-        let db = self.shared.db();
-        let settings = self.shared.settings();
-        paxon::ext::station_text(&db, &settings.texts, kind, call.as_deref())
+        let db = self.stations.borrow();
+        paxon::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
     }
 
     /// Ctrl+1..9, 0: the text block of the key, sent on the connection.

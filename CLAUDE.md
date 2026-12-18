@@ -71,7 +71,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core
-  thread, shares state with the window thread via `Shared` behind a mutex).
+  thread, shares state with the window thread via `Shared` behind a mutex). The window thread
+  reads the station database from its own copy (`app/stations.rs`), filled by
+  `Event::Stations`/`Event::Station` and changed through `Command::PutStation`/`DeleteStation`.
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over

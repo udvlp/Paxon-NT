@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 
-use crate::api::{IncomingConnect, OutputKind, SendFile, StationType, TransferProgress};
+use crate::api::{IncomingConnect, OutputKind, SendFile, Station, StationType, TransferProgress};
 
 /// What a hook knows about a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -116,6 +116,23 @@ pub trait Extensions: Send + Sync {
     ) -> Result<Vec<Box<dyn Protocol>>, String> {
         Ok(Vec::new())
     }
+
+    /// All stations of the station database ([`crate::Event::Stations`]).
+    fn stations(&self) -> Vec<Station> {
+        Vec::new()
+    }
+
+    /// The stations changed since the last call, as they are now (None: deleted); the core
+    /// asks in every round and tells them as [`crate::Event::Station`].
+    fn station_changes(&self) -> Vec<(String, Option<Station>)> {
+        Vec::new()
+    }
+
+    /// Puts a station in place of the one with its callsign ([`crate::Command::PutStation`]).
+    fn put_station(&self, _station: Station) {}
+
+    /// Deletes a station ([`crate::Command::DeleteStation`]).
+    fn delete_station(&self, _call: &str) {}
 
     /// Remote commands ("//...") of a new connection.
     fn remote_commands(&self, _info: &ConnectionInfo) -> Option<Box<dyn RemoteCommands>> {

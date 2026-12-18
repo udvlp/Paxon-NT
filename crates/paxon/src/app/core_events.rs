@@ -77,7 +77,7 @@ impl App {
                             outgoing: info.outgoing,
                         },
                     );
-                    let name = self.shared.db().lookup(&info.call, true).map(|e| e.name.clone());
+                    let name = self.station_name(&info.call);
                     if let Some(root) = cx.get(main) {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
@@ -152,6 +152,8 @@ impl App {
                     self.play(SoundEvent::Disconnecting, channel);
                 }
                 CoreEvent::Message(text) => self.ui.add_report(text),
+                CoreEvent::Stations(all) => self.stations_told(all),
+                CoreEvent::Station { call, station } => self.station_told(&call, station),
                 CoreEvent::Connected { channel, outgoing } => {
                     self.model.mark_received(channel);
                     let event =

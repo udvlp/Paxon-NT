@@ -177,6 +177,8 @@ impl Core {
                     }
                 }
             }
+            Command::PutStation(station) => self.ext.put_station(station),
+            Command::DeleteStation { call } => self.ext.delete_station(&call),
             Command::CancelTransfer { channel } => {
                 if let Some(ci) = self.channel_conn(channel) {
                     self.with_conn(ci, |c, cx| c.cancel_protocol(cx));

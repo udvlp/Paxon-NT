@@ -18,7 +18,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, channel, images, model, ports, splash};
+use super::{App, Splash, actions, channel, images, model, ports, splash, stations};
 use crate::Forms;
 
 /// Starts the core with its settings, the program's extensions and the waker of the window
@@ -262,8 +262,10 @@ impl App {
         if !startup_error {
             shared.play(SoundEvent::ProgramStart, None);
         }
-        // the hints over the console text look up the station database
-        actions::set_hint_db(shared.clone());
+        // the copy of the station database, filled by the core's first events; the hints over
+        // the console text look it up
+        let stations = stations::StationCopy::default();
+        actions::set_hint_db(stations.clone());
         let ext = Arc::new(AppExtensions::new(shared.clone()));
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let settings = setup::core_settings(&config);
@@ -292,6 +294,7 @@ impl App {
             core,
             wake,
             shared,
+            stations,
             config,
             config_path,
             saved: None,

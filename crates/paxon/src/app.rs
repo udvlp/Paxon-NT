@@ -107,6 +107,8 @@ pub struct App {
     startup_error: bool,
     /// What the hooks of the core share with the program (station database, sounds).
     shared: Arc<ext::Shared>,
+    /// The copy of the station database (stations.rs).
+    stations: stations::StationCopy,
     /// Sounds waiting for the call of their channel.
     sounds_later: Vec<(SoundEvent, usize)>,
     /// The folder of the program's data (next to the settings file).

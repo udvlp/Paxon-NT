@@ -255,7 +255,7 @@ pub fn wire_text(s: &str) -> String {
 /// name from the database, else its call ("?" without connection), "%%" a percent sign, other
 /// sequences stay; LF is dropped.
 pub fn station_text(
-    db: &StationDatabase,
+    db: &stationdb::Repository,
     texts: &config::Texts,
     kind: u8,
     call: Option<&str>,
@@ -622,6 +622,25 @@ impl AppExtensions {
 }
 
 impl Extensions for AppExtensions {
+    fn stations(&self) -> Vec<paxcore::Station> {
+        let mut db = self.shared.db();
+        // what has changed until now is in the stations told here
+        db.take_changes();
+        db.sorted().into_iter().cloned().collect()
+    }
+
+    fn station_changes(&self) -> Vec<(String, Option<paxcore::Station>)> {
+        self.shared.db().take_changes()
+    }
+
+    fn put_station(&self, station: paxcore::Station) {
+        self.shared.db().put(station);
+    }
+
+    fn delete_station(&self, call: &str) {
+        self.shared.db().delete(call);
+    }
+
     fn incoming(&self, call: &str) -> Option<IncomingConnect> {
         let db = self.shared.db();
         match db.lookup(call, true)?.incoming_connect {

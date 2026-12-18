@@ -8,7 +8,10 @@ use ax25::Params;
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
 use crate::device::DeviceKind;
+
 use crate::port::{DeviceStatus, PortInfo};
+/// A station of the station database.
+pub use stationdb::Entry as Station;
 
 /// Opens a link device (hostmode TNC, FlexNet) for [`BuiltDevice::Link`](crate::BuiltDevice::Link): called with the
 /// sink for the device's events and what the device needs at the start (monitor flags, own
@@ -361,6 +364,13 @@ pub enum Command {
     SendFile {
         channel: usize,
         file: SendFile,
+    },
+    /// Puts a station into the station database, in place of the one with its callsign
+    /// ([`Event::Station`] follows if it has changed).
+    PutStation(Station),
+    /// Deletes a station of the station database ([`Event::Station`] follows).
+    DeleteStation {
+        call: String,
     },
     /// The user stops a transfer.
     CancelTransfer {
@@ -750,6 +760,15 @@ pub enum Event {
     Channels(usize),
     /// A message for the user in a message box, e.g. why a UI frame was not sent.
     Message(String),
+    /// All stations of the station database: the first state of the program's copy, sent
+    /// when the core starts (if there are any).
+    Stations(Vec<Station>),
+    /// A station of the station database has changed (by the core, or by
+    /// [`Command::PutStation`]/[`Command::DeleteStation`]): as it is now, None: deleted.
+    Station {
+        call: String,
+        station: Option<Station>,
+    },
     /// The links kept by [`Command::Shutdown`].
     LinksSaved(Vec<SavedLink>),
     /// The core has ended; no more events follow.

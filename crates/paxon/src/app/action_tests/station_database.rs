@@ -18,7 +18,10 @@ fn station_database_add_and_remove() {
     let e = r.form(station_edit::FORM);
     ui::set_text(r.root(e), station_edit::CALL, "db0abc");
     r.close(e, DialogResult::Ok);
-    assert!(r.app.shared.db().get("DB0ABC").is_some());
+    assert!(r.app.stations.borrow_mut().get("DB0ABC").is_some());
+    // the copy changes at once, the core's database by the command sent
+    let sent = r.core.take_sent();
+    assert!(sent.iter().any(|c| matches!(c, Command::PutStation(e) if e.call == "DB0ABC")));
     let rows = r.root(s).find(stations_win::CALLSIGNS).unwrap().list.rows.clone();
     assert!(rows.iter().any(|row| row.cells[0] == "DB0ABC"));
     // a station: they can, the sound only once the station has a sound of its own
@@ -29,23 +32,27 @@ fn station_database_add_and_remove() {
     r.click(s, stations_win::REMOVE_CALLSIGN);
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::No);
-    assert!(r.app.shared.db().get("DB0ABC").is_some());
+    assert!(r.app.stations.borrow_mut().get("DB0ABC").is_some());
     // the name typed is kept when the dialog closes
     r.click(s, stations_win::CLOSE);
-    assert_eq!(r.app.shared.db().name("DB0ABC"), "Testdigi");
+    assert_eq!(r.app.stations.borrow_mut().name("DB0ABC"), "Testdigi");
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     r.click(s, stations_win::REMOVE_CALLSIGN);
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Yes);
-    assert!(r.app.shared.db().get("DB0ABC").is_none());
+    assert!(r.app.stations.borrow_mut().get("DB0ABC").is_none());
+    let sent = r.core.take_sent();
+    // the name typed went to the core when the dialog closed
+    assert!(sent.iter().any(|c| matches!(c, Command::PutStation(e) if e.name == "Testdigi")));
+    assert!(sent.iter().any(|c| matches!(c, Command::DeleteStation { call } if call == "DB0ABC")));
 }
 
 #[test]
 fn station_database_keys_and_new_stations() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.shared.db().add("DB0OLD").unwrap();
+    r.app.stations.borrow_mut().add("DB0OLD").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     // Ins in the list: a new station; an invalid callsign is reported and the dialog opens
@@ -80,7 +87,7 @@ fn station_database_keys_and_new_stations() {
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Delete, none)), Flow::UsedUp);
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Yes);
-    assert!(r.app.shared.db().get("DB0OLD").is_none());
+    assert!(r.app.stations.borrow_mut().get("DB0OLD").is_none());
     assert!(r.h.set_focus(s, stations_win::CLOSE));
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Delete, none)), Flow::Continue);
 }
@@ -89,7 +96,7 @@ fn station_database_keys_and_new_stations() {
 fn station_database_password_list_double_click() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.shared.db().add("DB0PW").unwrap();
+    r.app.stations.borrow_mut().add("DB0PW").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     // without a selection a double click adds a password
@@ -102,7 +109,8 @@ fn station_database_password_list_double_click() {
     ui::set_text(r.root(p), station_pw::MY_CALL, "dl1test ");
     ui::set_text(r.root(p), station_pw::PASSWORD, "geheim");
     r.close(p, DialogResult::Ok);
-    let stored = r.app.shared.db().get("DB0PW").unwrap().passwords_sorted()[0].key.clone();
+    let stored =
+        r.app.stations.borrow_mut().get("DB0PW").unwrap().passwords_sorted()[0].key.clone();
     assert_eq!(stored.my_call, "DL1TEST ");
     // with one it edits that password
     let lv = r.root(s).find_mut(stations_win::PASSWORDS).unwrap();
@@ -120,7 +128,7 @@ fn station_database_password_list_double_click() {
 fn station_database_edit_password_button_keeps_the_window() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.shared.db().add("DB0PW").unwrap();
+    r.app.stations.borrow_mut().add("DB0PW").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     r.event(s, AppEvent::Control(Event::DoubleClick(stations_win::PASSWORDS.into())));
@@ -143,8 +151,8 @@ fn station_database_texts_sounds_and_remote_commands() {
     use widgets::lists;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.shared.db().add("DB0ABC").unwrap();
-    r.app.shared.db().add("DL1XYZ").unwrap();
+    r.app.stations.borrow_mut().add("DB0ABC").unwrap();
+    r.app.stations.borrow_mut().add("DL1XYZ").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     let change = |r: &mut Rig, n: &str| {
@@ -201,7 +209,7 @@ fn station_database_texts_sounds_and_remote_commands() {
     }
     change(&mut r, stations_win::CALLSIGNS);
     {
-        let db = r.app.shared.db();
+        let db = r.app.stations.borrow_mut();
         let e = db.get("DB0ABC").unwrap();
         assert_eq!(
             e.text(0),
@@ -236,7 +244,7 @@ fn station_database_texts_sounds_and_remote_commands() {
     r.click(s, sounds::OWN_SOUND);
     r.close(s, DialogResult::Cancel);
     assert!(r.h.find(stations_win::FORM).is_none());
-    assert!(r.app.shared.db().get("DB0ABC").unwrap().sounds.is_empty());
+    assert!(r.app.stations.borrow_mut().get("DB0ABC").unwrap().sounds.is_empty());
 }
 
 #[test]
@@ -321,7 +329,7 @@ fn station_database_sound_schemes() {
     let dir = temp_dir("station-schemes");
     let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.join("paxon.toml")));
     let sound = dir.join("Sound");
-    r.app.shared.db().add("DB0ABC").unwrap();
+    r.app.stations.borrow_mut().add("DB0ABC").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     {
@@ -361,7 +369,7 @@ fn station_database_sound_schemes() {
 
     r.click(s, stations_win::CLOSE);
     {
-        let db = r.app.shared.db();
+        let db = r.app.stations.borrow_mut();
         let e = db.get("DB0ABC").unwrap();
         assert_eq!(e.sound(1).map(|x| x.signal), Some(2));
         assert_eq!(
@@ -381,7 +389,7 @@ fn station_database_firewall_and_beeps() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.app.config.general.incoming_connects = config::IncomingConnect::Busy;
-    r.app.shared.db().add("DB0FW").unwrap();
+    r.app.stations.borrow_mut().add("DB0FW").unwrap();
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     let combo = |r: &mut Rig| r.root(s).find(stations_win::INCOMING).unwrap().selected();
@@ -407,7 +415,8 @@ fn station_database_firewall_and_beeps() {
     // removed meanwhile elsewhere: the removal fails with a beep
     r.click(s, stations_win::REMOVE_CALLSIGN);
     let msg = r.form(msg_box::FORM);
-    assert!(r.app.shared.db().delete("DB0FW"));
+    r.core(CoreEvent::Station { call: "DB0FW".into(), station: None });
+    assert!(r.app.station("DB0FW").is_none());
     r.close(msg, DialogResult::Yes);
     assert_eq!(r.calls.borrow().beeps, 2);
 }
@@ -417,11 +426,13 @@ fn station_database_firewall_and_beeps() {
 #[test]
 fn console_text_hint_uses_the_database_of_its_program() {
     let fonts = crate::resources::fonts();
-    let first = Rig::new(&fonts);
-    first.app.shared.db().add("DB0ONE").unwrap().name = "One".into();
+    let mut first = Rig::new(&fonts);
+    // the stations the core tells at its start
+    let one = stationdb::Entry { name: "One".into(), ..stationdb::Entry::new("DB0ONE") };
+    first.core(CoreEvent::Stations(vec![one]));
     assert_eq!(crate::app::actions::text_hint("db0one").as_deref(), Some("DB0ONE\rOne"));
     let second = Rig::new(&fonts);
-    second.app.shared.db().add("DB0TWO").unwrap().name = "Two".into();
+    second.app.stations.borrow_mut().add("DB0TWO").unwrap().name = "Two".into();
     assert_eq!(crate::app::actions::text_hint("DB0TWO-3").as_deref(), Some("DB0TWO\rTwo"));
     assert_eq!(crate::app::actions::text_hint("DB0ONE"), None);
     drop(first);
