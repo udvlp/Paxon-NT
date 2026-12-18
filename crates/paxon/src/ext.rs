@@ -671,6 +671,17 @@ impl Extensions for AppExtensions {
         }
     }
 
+    fn channel_changed(&self, info: &paxcore::ChannelInfo) {
+        let line = ConnectionLine {
+            my_call: info.my_call.clone(),
+            call: info.call.clone(),
+            outgoing: info.outgoing,
+        };
+        // (a panic while another thread held the list does not stop the core)
+        let mut list = self.shared.connections.lock().unwrap_or_else(|e| e.into_inner());
+        list.update(info.channel, info.status, line);
+    }
+
     fn set_settings(&self, settings: ExtensionSettings) {
         let folders = self.shared.settings().folders.with_files(&settings.files);
         self.shared.set_settings(ExtSettings::from_settings(settings, folders));

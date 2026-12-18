@@ -358,7 +358,13 @@ impl Core {
 
     /// The events for the UI since the last call, oldest first.
     /// The received data among them counts as waiting for the UI ([`Backlog`]).
+    /// The extensions see every channel state on its way out ([`Extensions::channel_changed`]).
     pub fn drain_events(&mut self) -> impl Iterator<Item = Event> + '_ {
+        for e in &self.events {
+            if let Event::Channel(info) = e {
+                self.ext.channel_changed(info);
+            }
+        }
         self.backlog.count(&self.events, true);
         self.events.drain(..)
     }

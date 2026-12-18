@@ -520,3 +520,23 @@ fn connection_list_holds_established_connections_in_order() {
     l.update(5, ConnStatus::Connected, line("DB0NEW"));
     assert_eq!(calls(&l), ["DL1XYZ", "DB0NEW"]);
 }
+
+/// The core tells the extensions the channel states; they keep the list of `//cstatus`.
+#[test]
+fn the_extensions_keep_the_connection_list() {
+    let shared = shared();
+    let ext = AppExtensions::new(shared.clone());
+    let info = |status| paxcore::ChannelInfo {
+        channel: 2,
+        status,
+        call: "DB0ABC".into(),
+        my_call: "DG1FAZ".into(),
+        outgoing: true,
+        ..paxcore::ChannelInfo::default()
+    };
+    ext.channel_changed(&info(ConnStatus::Connected));
+    let lines = shared.connections.lock().unwrap().lines();
+    assert_eq!(lines.iter().map(|l| l.call.as_str()).collect::<Vec<_>>(), ["DB0ABC"]);
+    ext.channel_changed(&info(ConnStatus::Disconnected));
+    assert!(shared.connections.lock().unwrap().lines().is_empty());
+}

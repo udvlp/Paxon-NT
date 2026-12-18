@@ -2,7 +2,6 @@
 //! sounds that go with them.
 
 use paxcore::{ConnStatus, DisconnectReason, Event as CoreEvent, OutputKind};
-use services::remote::ConnectionLine;
 use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
 use widgets::window::Context;
@@ -66,17 +65,6 @@ impl App {
                             _ => {}
                         }
                     }
-                    // (a panic of the core thread while it read the list does not stop the
-                    // program here)
-                    self.shared.connections.lock().unwrap_or_else(|e| e.into_inner()).update(
-                        info.channel,
-                        info.status,
-                        ConnectionLine {
-                            my_call: info.my_call.clone(),
-                            call: info.call.clone(),
-                            outgoing: info.outgoing,
-                        },
-                    );
                     let name = self.station_name(&info.call);
                     if let Some(root) = cx.get(main) {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);

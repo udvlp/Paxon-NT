@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 
 use crate::api::{
-    ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station, StationType,
+    ChannelInfo, ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station, StationType,
     TransferProgress,
 };
 
@@ -127,6 +127,10 @@ pub trait Extensions: Send + Sync {
     fn save(&self, _end: bool) -> Result<(), String> {
         Ok(())
     }
+
+    /// The state of a channel as the core tells it the UI ([`crate::Event::Channel`]): the
+    /// list of established connections of `//cstatus`.
+    fn channel_changed(&self, _info: &ChannelInfo) {}
 
     /// New settings ([`crate::Command::ExtensionSettings`]).
     fn set_settings(&self, _settings: ExtensionSettings) {}

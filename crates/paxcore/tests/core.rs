@@ -1269,6 +1269,37 @@ fn the_core_saves_the_stations() {
     assert!(events.iter().any(|e| matches!(e, Event::StationsNotSaved(_))), "{events:#?}");
 }
 
+/// Records the channel states the core tells the extensions.
+#[derive(Default)]
+struct ChannelExt(std::sync::Mutex<Vec<(usize, ConnStatus)>>);
+
+impl paxcore::Extensions for ChannelExt {
+    fn channel_changed(&self, info: &paxcore::ChannelInfo) {
+        self.0.lock().unwrap().push((info.channel, info.status));
+    }
+}
+
+/// The extensions see each channel state the UI gets (the list of `//cstatus`).
+#[test]
+fn the_extensions_see_the_channel_states() {
+    let ext = Arc::new(ChannelExt::default());
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, ext.clone());
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    let told: Vec<(usize, ConnStatus)> = a
+        .log
+        .iter()
+        .filter_map(|e| match e {
+            Event::Channel(i) => Some((i.channel, i.status)),
+            _ => None,
+        })
+        .collect();
+    assert!(told.contains(&(1, ConnStatus::Connected)), "{told:?}");
+    assert_eq!(*ext.0.lock().unwrap(), told);
+}
+
 /// The devices of the computer are looked for on the worker, not in the core thread, and
 /// told when found.
 #[test]
