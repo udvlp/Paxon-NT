@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use config::Config;
-use paxcore::{Command, ConnStatus, CoreHandle};
+use paxcore::{Command, ConnStatus, CoreLink};
 use paxon::ext;
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
@@ -33,6 +33,8 @@ mod core_events;
 mod device_status;
 mod dialogs;
 mod dragdrop;
+#[cfg(test)]
+mod fake_core;
 mod images;
 mod info_command;
 mod inspect;
@@ -54,7 +56,7 @@ mod ui;
 mod updates;
 
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
-pub use start::{CheckWindow, OpenedDatabase};
+pub use start::{CheckWindow, Deps, OpenedDatabase};
 
 pub use textbuffers::{input_lines_to_caret, legacy_text_buffers, load_text_buffers};
 
@@ -95,7 +97,7 @@ struct PendingConnect {
 }
 
 pub struct App {
-    core: CoreHandle,
+    core: Box<dyn CoreLink>,
     /// Wakes the UI thread (`AppEvent::Wake`) from another thread.
     wake: paxcore::Waker,
     /// The start failed: the program ends after the message, without writing

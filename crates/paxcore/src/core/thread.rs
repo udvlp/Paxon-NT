@@ -121,6 +121,32 @@ impl CoreHandle {
     }
 }
 
+/// The program's side of a core: commands in, events out. [`CoreHandle`] is the core in this
+/// process; tests put a fake in its place.
+pub trait CoreLink {
+    /// Queues a command; false if the core has ended.
+    fn send(&self, c: Command) -> bool;
+    /// All events waiting now.
+    fn take_events(&self) -> Vec<Event>;
+    /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
+    /// one is [`Event::Stopped`].
+    fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event>;
+}
+
+impl CoreLink for CoreHandle {
+    fn send(&self, c: Command) -> bool {
+        CoreHandle::send(self, c)
+    }
+
+    fn take_events(&self) -> Vec<Event> {
+        CoreHandle::take_events(self)
+    }
+
+    fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
+        CoreHandle::shutdown(*self, keep_links)
+    }
+}
+
 impl Drop for CoreHandle {
     fn drop(&mut self) {
         if let Some(t) = self.thread.take() {

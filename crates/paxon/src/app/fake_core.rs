@@ -1,0 +1,68 @@
+//! A core for the tests of the program: it keeps the commands sent to it and hands out the
+//! events a test has put into it.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+use paxcore::{Command, CoreLink, Event};
+use services::sounds::{NullBackend, Sounds};
+
+use super::Deps;
+
+/// The commands sent and the events waiting, shared by the fake core and the test.
+#[derive(Clone, Default)]
+pub(super) struct FakeCore {
+    pub(super) sent: Arc<Mutex<Vec<Command>>>,
+    pub(super) events: Arc<Mutex<VecDeque<Event>>>,
+}
+
+impl FakeCore {
+    /// Puts an event into the queue; the program takes it at the next `Wake`.
+    pub(super) fn push(&self, e: Event) {
+        self.events.lock().unwrap().push_back(e);
+    }
+
+    /// The commands sent since the last call.
+    pub(super) fn take_sent(&self) -> Vec<Command> {
+        std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+}
+
+impl CoreLink for FakeCore {
+    fn send(&self, c: Command) -> bool {
+        self.sent.lock().unwrap().push(c);
+        true
+    }
+
+    fn take_events(&self) -> Vec<Event> {
+        self.events.lock().unwrap().drain(..).collect()
+    }
+
+    fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
+        self.send(Command::Shutdown { keep_links });
+        let mut v = self.take_events();
+        v.push(Event::Stopped);
+        v
+    }
+}
+
+thread_local! {
+    /// The fake core of the program the test of this thread started last.
+    static LAST: std::cell::RefCell<Option<FakeCore>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A fake core, no sound, no questions; [`last`] gives the test the core.
+pub(super) fn deps() -> Deps {
+    let core = FakeCore::default();
+    LAST.with(|l| *l.borrow_mut() = Some(core.clone()));
+    Deps {
+        core: Box::new(move |_, _, _| Box::new(core)),
+        sounds: Sounds::with_backend(Box::new(NullBackend)),
+        questions: false,
+    }
+}
+
+/// The fake core of the program this thread started last.
+pub(super) fn last() -> FakeCore {
+    LAST.with(|l| l.borrow().clone()).expect("a program started with the fake core")
+}

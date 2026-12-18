@@ -202,10 +202,14 @@ fn run_program(
                 (None, AppEvent::Preparing) => {
                     let mut finish =
                         |cx: &mut Context, splash: &mut app::Splash, (config, path, db): Opened| {
-                            let mut a =
-                                app::App::start_with(config, path, db, wake.clone(), &mut |t| {
-                                    splash.status(cx, t)
-                                });
+                            let mut a = app::App::start_with(
+                                config,
+                                path,
+                                db,
+                                wake.clone(),
+                                app::Deps::system(),
+                                &mut |t| splash.status(cx, t),
+                            );
                             if let Some(text) = settings_report.take() {
                                 a.report_at_start(text);
                             }

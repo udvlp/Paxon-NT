@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use config::Config;
-use paxcore::{Command, CoreHandle, Event as CoreEvent};
+use paxcore::{Command, CoreHandle, CoreLink, Event as CoreEvent, Extensions, Settings};
 use paxon::ext::{self, AppExtensions};
 use paxon::ports::DevicePort;
 use paxon::setup;
-use services::sounds::SoundEvent;
+use services::sounds::{SoundEvent, Sounds};
 use widgets::Control;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
@@ -20,6 +20,33 @@ use widgets::window::{Context, FormId};
 use super::main_window::store_placement;
 use super::{App, Splash, actions, channel, images, model, ports, splash};
 use crate::Forms;
+
+/// Starts the core with its settings, the program's extensions and the waker of the window
+/// thread.
+pub type CoreStart =
+    Box<dyn FnOnce(Settings, Arc<dyn Extensions>, paxcore::Waker) -> Box<dyn CoreLink>>;
+
+/// What the program runs on besides its settings: the core and the sound output, and whether
+/// the questions of a first start (language, looking for new versions) are asked. `main`
+/// takes [`Deps::system`]; the tests a fake core, no sound and no questions.
+pub struct Deps {
+    pub core: CoreStart,
+    pub sounds: Sounds,
+    pub questions: bool,
+}
+
+impl Deps {
+    /// The core in a thread of this process, the system's sound output.
+    pub fn system() -> Deps {
+        Deps {
+            core: Box::new(|settings, ext, wake| {
+                Box::new(CoreHandle::spawn(settings, ext, Some(wake)))
+            }),
+            sounds: Sounds::new(),
+            questions: true,
+        }
+    }
+}
 
 /// The station database opened by [`App::open_database`], with what the start reports about
 /// it, and whether it is still to be checked.
@@ -144,7 +171,7 @@ impl App {
         step(i18n::tr!(i18n::main::INIT_STATIONS));
         let mut database = Self::open_database(&mut config, config_path.as_deref());
         database.check(&mut |_, _| {});
-        Self::start_with(config, config_path, database, wake, step)
+        Self::start_with(config, config_path, database, wake, super::fake_core::deps(), step)
     }
 
     /// The first part of the start (`TStationDatabase.create`): opens the station database
@@ -192,8 +219,10 @@ impl App {
         config_path: Option<PathBuf>,
         database: OpenedDatabase,
         wake: paxcore::Waker,
+        deps: Deps,
         step: &mut dyn FnMut(&str),
     ) -> App {
+        let Deps { core: start_core, sounds, questions } = deps;
         let OpenedDatabase { data, db, note, report, fatal, check: _ } = database;
         let mut config = config;
         let startup_error = fatal.is_some();
@@ -201,9 +230,9 @@ impl App {
         if let Some(n) = note {
             paxon::log::error(format_args!("{n}"));
         }
-        let ask_language = config.general.language.is_empty() && !startup_error && !cfg!(test);
+        let ask_language = config.general.language.is_empty() && !startup_error && questions;
         // no answer yet whether to look for new versions: asked after the language
-        let ask_updates = config.general.update_check.is_none() && !startup_error && !cfg!(test);
+        let ask_updates = config.general.update_check.is_none() && !startup_error && questions;
         // (the hourly check starts on the first Wake)
         let check_updates = config.general.update_check == Some(true);
         if report.is_some() || startup_error || ask_language || ask_updates || check_updates {
@@ -229,12 +258,6 @@ impl App {
                 transfer::tidy_incomplete(&dir, std::time::SystemTime::now())
             });
         }
-        // the tests stay silent
-        #[cfg(test)]
-        let sounds =
-            services::sounds::Sounds::with_backend(Box::new(services::sounds::NullBackend));
-        #[cfg(not(test))]
-        let sounds = services::sounds::Sounds::new();
         let shared =
             Arc::new(ext::Shared::new(db, ext::ExtSettings::new(&config, folders), sounds));
         if !startup_error {
@@ -246,7 +269,7 @@ impl App {
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let settings = setup::core_settings(&config);
         let channels = settings.channels;
-        let core = CoreHandle::spawn(settings, ext.clone(), Some(wake.clone()));
+        let core = start_core(settings, ext.clone(), wake.clone());
         // shown from here on by `started`
         let splash = splash::Splash::Off;
         step(i18n::tr!(i18n::main::INIT_DEVICES));
@@ -261,7 +284,7 @@ impl App {
                 continue;
             }
             let saved = std::mem::take(&mut config.devices[no].saved_connections);
-            if start_device(&core, &config, no, no as u32, &saved) {
+            if start_device(&*core, &config, no, no as u32, &saved) {
                 link_ports.insert(no as u32);
             }
         }
@@ -423,7 +446,7 @@ pub(super) fn edit_menu_captions() {
 /// links kept at the last end of the program. Hostmode TNCs and FlexNet keep the links in the
 /// device, the core only their channels. Returns whether it is such a link device.
 pub(super) fn start_device(
-    core: &CoreHandle,
+    core: &dyn CoreLink,
     config: &Config,
     index: usize,
     port: u32,

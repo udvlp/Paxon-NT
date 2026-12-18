@@ -32,7 +32,7 @@ pub use api::{
     TransferProgress, monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
-pub use core::{CoreHandle, Events, Waker};
+pub use core::{CoreHandle, CoreLink, Events, Waker};
 /// The link device interface of the devices crate, for [`Command::AddLinkPort`].
 pub use devices::hostmode::{
     LinkCommand, LinkDevice, LinkEvent, LinkSink, RadioPort, RestoredLink, Startup,

@@ -337,7 +337,7 @@ impl App {
                         .get_mut(index)
                         .map(|d| std::mem::take(&mut d.saved_connections))
                         .unwrap_or_default();
-                    if start_device(&self.core, &self.config, index, port, &saved) {
+                    if start_device(&*self.core, &self.config, index, port, &saved) {
                         self.model.ports.link.insert(port);
                     }
                 }

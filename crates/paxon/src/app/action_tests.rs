@@ -5,13 +5,14 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use paxcore::{ChannelInfo, ConnStatus, Event as CoreEvent, TransferProgress};
+use paxcore::{ChannelInfo, Command, ConnStatus, Event as CoreEvent, TransferProgress};
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::{DialogResult, Kind, ScrollBars, Shortcut};
 use widgets::window::{AppEvent, Flow, FormId, Harness};
 use widgets::{Control, Fonts};
 
 use super::connect_dlg::ConnectDialog;
+use super::fake_core::FakeCore;
 use super::ui::{self, Host};
 use super::{App, build_main_window, button_name, console_name, input_name};
 use crate::Forms;
@@ -111,6 +112,8 @@ struct Rig<'f> {
     app: App,
     main: FormId,
     calls: Rc<RefCell<Calls>>,
+    /// The core the program runs on: what it was sent, the events for it.
+    core: FakeCore,
 }
 
 impl<'f> Rig<'f> {
@@ -127,11 +130,12 @@ impl<'f> Rig<'f> {
         let mut form = forms.load(main_win::FORM, fonts).unwrap();
         build_main_window(&mut form, fonts, &config);
         let mut app = App::start(config, path, || {});
+        let core = super::fake_core::last();
         let calls = Rc::new(RefCell::new(Calls::default()));
         app.ui.host = Box::new(Fake(calls.clone()));
         let mut h = Harness::new(fonts);
         let main = h.open(form);
-        Rig { forms, h, app, main, calls }
+        Rig { forms, h, app, main, calls, core }
     }
 
     fn event(&mut self, id: FormId, e: AppEvent) -> Flow {
@@ -174,23 +178,12 @@ impl<'f> Rig<'f> {
         self.h.get(id).unwrap()
     }
 
-    /// A core event as it comes through `core_events` (the program's hook only).
+    /// An event of the core: put into its queue, taken by the program at the `Wake` that
+    /// follows, as the core thread would wake it.
     fn core(&mut self, e: CoreEvent) {
+        self.core.push(e);
         let main = self.main;
-        let (app, _) = (&mut self.app, &self.forms);
-        self.h.event(main, AppEvent::Wake, &mut |cx, _| {
-            app.ui_core_event(cx, &e);
-            if let CoreEvent::Channel(i) = &e
-                && let Some(slot) = app.model.info_mut(i.channel)
-            {
-                *slot = i.clone();
-            }
-            app.ui_after_events(cx);
-            if let Some(root) = cx.get(main) {
-                app.status_update(root);
-            }
-            Flow::Continue
-        });
+        self.event(main, AppEvent::Wake);
     }
 
     fn connect(&mut self, channel: usize, call: &str) {
@@ -1913,7 +1906,10 @@ fn dropped_text_and_dragging_over_the_channel_buttons() {
     r.app.model.active = 1;
     over(&mut r, &button_name(2));
     assert_eq!(r.app.model.active, 1);
-    std::thread::sleep(std::time::Duration::from_millis(220));
+    // (the mouse has rested there long enough)
+    if let Some((_, since, _)) = &mut r.app.drag_hover {
+        *since -= std::time::Duration::from_millis(200);
+    }
     over(&mut r, &button_name(2));
     assert_eq!(r.app.model.active, 2);
     // on a console: the current channel, which is not connected
@@ -2093,16 +2089,17 @@ fn connect_dialog_ok_messages_and_reserve() {
     widgets::lists::select_row(&mut lv.list, Some(0));
     r.click(d, connect::OK);
     assert!(!enabled(&mut r, d, connect::CANCEL));
-    let mut shown = false;
-    for _ in 0..300 {
-        r.event(main, AppEvent::Wake);
-        if r.h.find(msg_box::FORM).is_some() {
-            shown = true;
-            break;
+    let sent = r.core.take_sent();
+    let connect = sent.iter().find_map(|c| match c {
+        Command::Connect { channel, port, my_call, path, .. } => {
+            Some((*channel, *port, my_call.as_str(), path.as_str()))
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    assert!(shown, "no message: {:?}", r.h.names());
+        _ => None,
+    });
+    assert_eq!(connect, Some((Some(1), 99, "DG1FAZ", "DB0TST")));
+    // the core knows no port 99
+    r.core(CoreEvent::ConnectResult { channel: 1, result: Err(paxcore::ConnectError::NoDevice) });
+    assert!(r.h.find(msg_box::FORM).is_some(), "no message: {:?}", r.h.names());
     assert!(r.h.find(connect::FORM).is_some());
     assert!(enabled(&mut r, d, connect::CANCEL));
     assert!(enabled(&mut r, d, connect::OK));
