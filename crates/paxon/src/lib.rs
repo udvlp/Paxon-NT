@@ -15,12 +15,11 @@ pub mod os;
 pub mod print;
 pub mod resources;
 pub mod selftest;
-pub mod session;
 pub mod settings_form;
 pub mod sound_scheme;
 
 // The core's side lives in paxon-core; its modules keep their paths here.
 pub use paxon_core::{
-    core_link, ext, host, link, log, pgpcheck, ports, remote, sendfile, setup, station_texts,
-    transfers, version,
+    core_link, ext, host, link, log, pgpcheck, ports, remote, sendfile, session, setup,
+    station_texts, transfers, version,
 };

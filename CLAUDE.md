@@ -69,7 +69,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   only to the asker, console output per client subscription), `lock` (`<stem>-core.lock`
   next to the settings: address and local key, held with a shared file lock), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
-  `--config`, `--listen`, `--foreground`; its log is `paxon-core.log`. `link` is the window's
+  `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
+  its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
+  `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
   side: `RemoteLink` (a `CoreLink` over TCP) and `connect_local` (finds or starts the local
   core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
   `separate_core`), else the core runs in its process. `tests/processes.rs` and

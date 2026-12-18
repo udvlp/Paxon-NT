@@ -22,7 +22,7 @@ use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
 use paxon_core::lock::CoreLock;
 use paxon_core::server::{Alone, Server};
-use paxon_core::{core_link, host, log, setup, version};
+use paxon_core::{core_link, host, log, session, setup, version};
 use proto::Hello;
 
 const USAGE: &str = "\
@@ -167,6 +167,12 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let core = core_link::in_process(parts, server.waker());
     host::add_ports(&*core, &mut config);
     log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
+    // the end of the session and termination signals end it as a client would
+    let stop = server.handle();
+    session::watch(move || {
+        stop.stop(true);
+        true
+    });
     let ended = server.run(core);
     // only the links go into the settings, as they are now in the file: the window may have
     // changed the rest meanwhile (until the core has settings of its own)
@@ -177,6 +183,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     log::info("core ended");
     drop(lock);
+    session::done();
     Ok(())
 }
 

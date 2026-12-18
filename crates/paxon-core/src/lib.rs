@@ -15,6 +15,7 @@ pub mod ports;
 pub mod remote;
 pub mod sendfile;
 pub mod server;
+pub mod session;
 pub mod setup;
 pub mod station_texts;
 pub mod transfers;

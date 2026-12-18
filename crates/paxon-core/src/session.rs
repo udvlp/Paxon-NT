@@ -1,11 +1,13 @@
-//! The end of the session (logoff, shutdown: WM_ENDSESSION) and termination signals (SIGTERM,
-//! SIGHUP, SIGINT): the program ends as if its main window were closed, with everything the
+//! The end of the session (logoff, shutdown: WM_ENDSESSION; console programs: Ctrl+C and the
+//! console's events) and termination signals (SIGTERM, SIGHUP, SIGINT): the program ends as if
+//! its main window were closed (`paxon-core`: as if a client ended it), with everything the
 //! normal end writes (window place and panel heights, settings, station database, console
 //! buffers, the links kept for the next start), before the process goes.
 //!
 //! A watcher asks the event loop to end (`take_asked`, after a wake). On Windows a hidden
 //! window of its own thread gets WM_ENDSESSION and holds it until the program reports that
-//! it has ended (`done`), since the session may end as soon as the message returns. On other
+//! it has ended (`done`), since the session may end as soon as the message returns; a console
+//! handler does the same for Ctrl+C, Ctrl+Break and the closing of the console. On other
 //! systems a signal handler passes the signal through a pipe to a thread; a second signal
 //! ends the process at once.
 
@@ -130,6 +132,18 @@ mod sys {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetModuleHandleW(name: *const u16) -> isize;
+        fn SetConsoleCtrlHandler(
+            handler: Option<unsafe extern "system" fn(u32) -> i32>,
+            add: i32,
+        ) -> i32;
+    }
+
+    /// Ctrl+C, Ctrl+Break, the console closed, logoff, shutdown (on a thread of the system):
+    /// the program ends, and the process with the handler's return.
+    unsafe extern "system" fn on_console(_kind: u32) -> i32 {
+        super::request();
+        super::wait_ended(super::WAIT_AT_MOST);
+        1
     }
 
     unsafe extern "system" fn wnd_proc(
@@ -156,6 +170,10 @@ mod sys {
     /// A hidden top-level window (message-only windows get no WM_ENDSESSION) on a thread of
     /// its own, so that it can wait while the event loop ends the program.
     pub fn start() {
+        // SAFETY: a handler that lives as long as the program
+        unsafe {
+            SetConsoleCtrlHandler(Some(on_console), 1);
+        }
         let _ = std::thread::Builder::new().name("session".into()).spawn(|| {
             let class: Vec<u16> = "PaxonNTSession".encode_utf16().chain([0]).collect();
             let title: Vec<u16> = [0].to_vec();

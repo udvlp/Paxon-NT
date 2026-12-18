@@ -232,3 +232,22 @@ fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
     last.close();
     until("the core ended", || lock::running(&s).is_none());
 }
+
+/// A termination signal ends the core as a client would: its settings written, its lock file
+/// gone.
+#[cfg(unix)]
+#[test]
+fn a_termination_signal_ends_the_core_cleanly() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("D"), "TEST4", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let w = Window::open(&s);
+    let pid = lock::running(&s).unwrap().pid;
+    let status = std::process::Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+    assert!(status.unwrap().success());
+    until("the core ended", || lock::running(&s).is_none());
+    until("the window told", || w.link().closed());
+    let log = std::fs::read_to_string(dir.path().join("D").join("paxon-core.log")).unwrap();
+    assert!(log.contains("core ended"), "{log}");
+}
