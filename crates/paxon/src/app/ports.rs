@@ -4,6 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use paxcore::{DeviceStatus, PortInfo, RadioPort};
+use paxon::device_page::{DeviceContext, PortView};
+
+use super::RadioChannel;
 
 /// What the program knows about a port.
 #[derive(Clone, Debug)]
@@ -45,6 +48,57 @@ impl Ports {
     /// The place in the settings of the device with `port`.
     pub(super) fn device_index(&self, port: u32) -> Option<usize> {
         self.devices.iter().position(|&p| p == port)
+    }
+
+    /// The ports of the devices for the settings and the device status window.
+    pub(super) fn device_context(&self) -> DeviceContext {
+        DeviceContext {
+            ports: self.devices.clone(),
+            next_port: self.next,
+            views: self.devices.iter().map(|&p| (p, self.view(p))).collect(),
+        }
+    }
+
+    /// What the device pages show of `port`.
+    pub(super) fn view(&self, port: u32) -> PortView {
+        let s = self.states.get(&port);
+        PortView {
+            status: s.map(|s| s.status),
+            text: s.map(|s| s.text.clone()).unwrap_or_default(),
+            radio: self
+                .radio
+                .get(&port)
+                .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
+                .unwrap_or_default(),
+            version: self.versions.get(&port).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// The ports to connect on: each radio port of a link device, each other port that has
+    /// reported itself; `name` gives a port a name of its own (`None`: the one it reported).
+    pub(super) fn radio_channels(&self, name: impl Fn(u32) -> Option<String>) -> Vec<RadioChannel> {
+        let mut out = Vec::new();
+        let numbers: BTreeSet<u32> = self.states.keys().chain(self.radio.keys()).copied().collect();
+        for no in numbers {
+            if self.link.contains(&no) {
+                for r in self.radio.get(&no).into_iter().flatten() {
+                    out.push(RadioChannel {
+                        port: no,
+                        radio: Some(r.handle),
+                        name: r.name.clone(),
+                        id: r.id.clone(),
+                    });
+                }
+            } else if let Some(i) = self.states.get(&no).and_then(|s| s.info.as_ref()) {
+                out.push(RadioChannel {
+                    port: no,
+                    radio: None,
+                    name: name(no).unwrap_or_else(|| i.name.clone()),
+                    id: i.id.clone(),
+                });
+            }
+        }
+        out
     }
 
     /// Forgets a removed device's port.

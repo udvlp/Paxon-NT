@@ -80,7 +80,8 @@ impl App {
     /// The device status: a line per device with its parameters and state.
     pub(super) fn fill_device_status(&self, cx: &mut Context) {
         let Some(id) = self.ui.device_status else { return };
-        let rows = paxon::device_page::status_rows(&self.config.devices, self.device_context());
+        let rows =
+            paxon::device_page::status_rows(&self.config.devices, self.ports.device_context());
         if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
             lv.list.rows = rows;
         }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use config::Config;
 use paxcore::Command;
-use paxon::device_page::{DeviceContext, DeviceOp, PortView};
+use paxon::device_page::{DeviceContext, DeviceOp};
 use paxon::ext;
 use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
 use paxon::setup;
@@ -187,7 +187,7 @@ impl App {
             return;
         }
         let Some((dialog, d)) =
-            settings_dialog(forms, cx.fonts(), &self.config, self.device_context())
+            settings_dialog(forms, cx.fonts(), &self.config, self.ports.device_context())
         else {
             return;
         };
@@ -195,29 +195,6 @@ impl App {
     }
 
     /// The running devices as the device page shows them.
-    pub(super) fn device_context(&self) -> DeviceContext {
-        DeviceContext {
-            ports: self.ports.devices.clone(),
-            next_port: self.ports.next,
-            views: self.ports.devices.iter().map(|&p| (p, self.port_view(p))).collect(),
-        }
-    }
-
-    pub(super) fn port_view(&self, port: u32) -> PortView {
-        let s = self.ports.states.get(&port);
-        PortView {
-            status: s.map(|s| s.status),
-            text: s.map(|s| s.text.clone()).unwrap_or_default(),
-            radio: self
-                .ports
-                .radio
-                .get(&port)
-                .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
-                .unwrap_or_default(),
-            version: self.ports.versions.get(&port).cloned().unwrap_or_default(),
-        }
-    }
-
     /// What a dialog of the settings (`d`, the settings dialog's state) asked for.
     pub(super) fn settings_reply(
         &mut self,

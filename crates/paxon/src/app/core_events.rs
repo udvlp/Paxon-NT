@@ -112,7 +112,7 @@ impl App {
                     let old = self.ports.states.get(&port).and_then(|s| s.info.clone());
                     self.ports.states.insert(port, PortState { status, text, info: info.or(old) });
                     // the device page shows the new state
-                    let view = self.port_view(port);
+                    let view = self.ports.view(port);
                     if let Some((id, s)) =
                         self.dialogs.find_mut::<super::settings_dlg::SettingsWindow>()
                         && let Some(root) = cx.get(id)

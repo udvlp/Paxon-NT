@@ -1,8 +1,6 @@
 //! The connect dialog: its ports (frame ports and the radio ports of link devices), its
 //! history, and the connect it asks the core for.
 
-use std::collections::BTreeSet;
-
 use paxcore::Command;
 use paxon::setup;
 use widgets::Control;
@@ -91,29 +89,7 @@ impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
     /// opened, and the radio ports of the link devices that have started, by device.
     fn radio_channels(&self) -> Vec<RadioChannel> {
-        let mut out = Vec::new();
-        let numbers: BTreeSet<u32> =
-            self.ports.states.keys().chain(self.ports.radio.keys()).copied().collect();
-        for no in numbers {
-            if self.ports.link.contains(&no) {
-                for r in self.ports.radio.get(&no).into_iter().flatten() {
-                    out.push(RadioChannel {
-                        port: no,
-                        radio: Some(r.handle),
-                        name: r.name.clone(),
-                        id: r.id.clone(),
-                    });
-                }
-            } else if let Some(i) = self.ports.states.get(&no).and_then(|s| s.info.as_ref()) {
-                out.push(RadioChannel {
-                    port: no,
-                    radio: None,
-                    name: self.axudp_name(no).unwrap_or_else(|| i.name.clone()),
-                    id: i.id.clone(),
-                });
-            }
-        }
-        out
+        self.ports.radio_channels(|port| self.axudp_name(port))
     }
 
     /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
