@@ -228,7 +228,7 @@ fn run_program(
                             a
                         };
                     start = match std::mem::replace(&mut start, Start::Done) {
-                        Start::Settings(config, file, path)
+                        Start::Settings(mut config, file, path)
                             if let Some(core) = separate_core(
                                 file.as_deref(),
                                 path.as_deref(),
@@ -237,6 +237,8 @@ fn run_program(
                                 &core_report,
                             ) =>
                         {
+                            // the core checks its station database itself (host::needs_check)
+                            config.run.state.force_database_check = false;
                             let db = app::App::without_database(file.as_deref());
                             *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
                             Start::Done

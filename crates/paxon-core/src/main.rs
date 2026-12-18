@@ -179,6 +179,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     if let Some(p) = save {
         let mut now = Config::load(&p).unwrap_or(config);
         host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
+        host::checked(&mut now);
         now.save(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     log::info("core ended");

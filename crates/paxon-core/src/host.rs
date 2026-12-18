@@ -34,6 +34,9 @@ pub fn legacy_text_buffers() -> Option<PathBuf> {
 /// The parts of the core for the settings `config` read from `config_path`: the station
 /// database next to it, the folders, the journals. The language of the texts sent to stations
 /// is that of the settings. Err: why the core cannot start (the station database).
+///
+/// The station database is checked (copied station by station) when the settings ask for it
+/// or were last used by another version ([`needs_check`]); its file as it was read only.
 pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String> {
     let lang = Language::from_code(&config.general.language)
         .or_else(|| setup::system_language().and_then(Language::from_code))
@@ -43,8 +46,16 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String>
     // the data of the earlier Paxon (Delphi) only for the settings in their usual place
     let usual = Config::default_path().as_deref() == Some(config_path);
     let delphi = usual.then(ext::delphi_database_path).flatten();
-    let (db, note, report) =
+    let (mut db, note, report) =
         ext::open_station_database(Some(data), delphi.as_deref()).map_err(|e| e.message())?;
+    // an imported or a damaged file (both with a note) has just been written anew
+    if needs_check(config) && note.is_none() && db.has_file() {
+        log::info("checking the station database");
+        if let Err(e) = db.check_with(&mut |_, _| {}) {
+            let file = db.path().map(|p| p.display().to_string()).unwrap_or_default();
+            log::error(format_args!("{} {e}", i18n::tr!(i18n::station_db::CHECK_INCOMPLETE, file)));
+        }
+    }
     for n in [note, report].into_iter().flatten() {
         log::info(n);
     }
@@ -56,6 +67,20 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String>
     let ext = ext::ExtSettings::new(config, folders);
     let legacy = usual.then(legacy_text_buffers).flatten();
     Ok(CoreParts { settings, db, ext, journals: Some(journal_folder(data, legacy)) })
+}
+
+/// Whether the station database is to be checked at the start: asked for, or the settings
+/// were last used by another version (a window of this version that has not written them yet,
+/// or a core alone).
+pub fn needs_check(config: &Config) -> bool {
+    let state = &config.run.state;
+    state.force_database_check || state.last_version != crate::version::PRODUCT
+}
+
+/// The check is done: noted in the settings written at the end.
+pub fn checked(config: &mut Config) {
+    config.run.state.force_database_check = false;
+    config.run.state.last_version = crate::version::PRODUCT.to_string();
 }
 
 /// Starts the devices of the settings as ports numbered as they are there, with the links
@@ -95,5 +120,51 @@ pub fn keep_links(config: &mut Config, events: &[Event], numbers: Option<&[Optio
             Event::StationsNotSaved { error } => log::error(error),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The core checks its station database after another version or when asked, then notes
+    /// that it has.
+    #[test]
+    fn the_station_database_is_checked_after_another_version() {
+        let mut c = Config::default();
+        c.run.state.last_version = "4.0.4033.0".into();
+        assert!(needs_check(&c));
+        checked(&mut c);
+        assert!(!needs_check(&c));
+        c.run.state.force_database_check = true;
+        assert!(needs_check(&c));
+        checked(&mut c);
+        assert!(!needs_check(&c));
+    }
+
+    /// A station database file of the settings' folder is checked at the start of a core of
+    /// another version than the settings last saw.
+    #[test]
+    fn the_core_checks_the_station_database_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paxon.toml");
+        let folder = dir.path().join("Database");
+        std::fs::create_dir_all(&folder).unwrap();
+        let native = folder.join(stationdb::NATIVE_FILE);
+        // as the program does not write it: the check writes it anew
+        let written = "{ \"format\": \"paxon-stations\", \"version\": 1,\n  \"stations\": [ { \"call\": \"DL1ABC\" } ] }";
+        std::fs::write(&native, written).unwrap();
+        let mut c = Config::default();
+        // (the language the other tests of this program take: German)
+        c.general.language = "de".into();
+        checked(&mut c);
+        let parts = prepare(&c, &path).unwrap();
+        assert!(parts.db.get("DL1ABC").is_some());
+        assert_eq!(std::fs::read_to_string(&native).unwrap(), written, "not checked");
+        drop(parts);
+        c.run.state.last_version = "4.0.4033.0".into();
+        let parts = prepare(&c, &path).unwrap();
+        assert!(parts.db.get("DL1ABC").is_some());
+        assert_eq!(std::fs::read_to_string(&native).unwrap(), parts.db.to_json(), "checked");
     }
 }
