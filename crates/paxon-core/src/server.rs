@@ -118,8 +118,9 @@ impl Alone {
 const QUEUE: usize = 4096;
 
 /// How many events to all clients the server keeps for a client that comes back
-/// ([`Command::Resume`]).
-pub const KEPT: usize = 4096;
+/// ([`Command::Resume`]). Fewer than a client's queue holds: a client dropped because it did
+/// not keep up has missed more, and asks for the state anew (a snapshot) instead.
+pub const KEPT: usize = QUEUE / 4;
 
 /// The events kept for clients that come back: those to all clients, with their `seq`.
 #[derive(Default)]
