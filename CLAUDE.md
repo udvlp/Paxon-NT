@@ -19,7 +19,8 @@ cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS:
 clean before a commit.
 
 Rendering forms (the visual check: look at the renders) with the developer tool `paxon-dev`
-(`crates/paxon-dev`, not shipped; also `--selftest-axudp`, `--advances`, `--pixels`, `--zoom`):
+(`crates/paxon-dev`, not shipped; also `--selftest-axudp`, `--advances`, `--pixels`, `--zoom`,
+`--dump-proto` for a recording of protocol messages in hex):
 
 ```
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show

@@ -12,6 +12,9 @@ publish.workspace = true
 paxon = { path = "../paxon" }
 i18n.workspace = true
 widgets.workspace = true
+# --dump-proto
+paxcore.workspace = true
+proto.workspace = true
 
 [lints]
 workspace = true

@@ -12,7 +12,8 @@ usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--ou
        paxon-dev --selftest-axudp
        paxon-dev --advances <text> [--scale <f>] [--out <file.png>]
        paxon-dev --pixels <file.png> <x,y,w,h>
-       paxon-dev --zoom <file.png> <x,y,w,h> <factor> <out.png>";
+       paxon-dev --zoom <file.png> <x,y,w,h> <factor> <out.png>
+       paxon-dev --dump-proto <file | ->";
 
 /// A rectangle of an image: x, y, width, height.
 pub type Region = [i32; 4];
@@ -21,6 +22,10 @@ pub type Region = [i32; 4];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
     SelfTest,
+    /// A recording of messages between client and core, readable (`-`: standard input).
+    DumpProto {
+        file: String,
+    },
     Render {
         form: String,
         page: usize,
@@ -155,6 +160,8 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
             .filter(|f| (1..=64).contains(f))
             .ok_or_else(|| format!("--zoom: a factor from 1 to 64 expected, not {factor:?}"))?;
         Mode::Zoom { file: file.into(), region: region(r)?, factor, out: out.into() }
+    } else if let Some(file) = value("--dump-proto")? {
+        Mode::DumpProto { file: file.into() }
     } else if let Some(dir) = value("--render-all")? {
         Mode::RenderAll { dir: dir.into() }
     } else if has("--selftest-axudp") {
@@ -226,6 +233,7 @@ mod tests {
         assert_eq!(a.mode, Mode::RenderAll { dir: "out/all".into() });
         assert_eq!(a.lang, Some(Language::French));
         assert_eq!(mode("--selftest-axudp"), Mode::SelfTest);
+        assert_eq!(mode("--dump-proto rec.txt"), Mode::DumpProto { file: "rec.txt".into() });
     }
 
     /// The development aids check their arguments instead of indexing past the end.

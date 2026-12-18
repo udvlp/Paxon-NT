@@ -1873,7 +1873,9 @@ name = "paxon-dev"
 version = "4.0.4034"
 dependencies = [
  "i18n",
+ "paxcore",
  "paxon",
+ "proto",
  "widgets",
 ]
 

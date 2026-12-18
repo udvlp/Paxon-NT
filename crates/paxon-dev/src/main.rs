@@ -6,6 +6,7 @@
 //! paxon-dev --run <form> [--page <n>] [--lang EN|FR]
 //! paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
 //! paxon-dev --selftest-axudp
+//! paxon-dev --dump-proto <file | ->
 //! paxon-dev --advances <text> [--out <file.png>] | --pixels <file.png> <x,y,w,h> | --zoom <file.png> <x,y,w,h> <factor> <out.png>
 //! ```
 //!
@@ -15,6 +16,7 @@
 //! `<form>` is a module of `paxon::forms`, e.g. `settings` or `send_file`.
 
 mod args;
+mod dump;
 
 use args::{Args, Mode};
 use paxon::form_set::{Forms, action_of};
@@ -158,6 +160,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 form.render(drawn).save_png(Path::new(&dir).join(format!("{name}.png")))?;
                 println!("{name}");
             }
+        }
+        Mode::DumpProto { file } => {
+            let text = if file == "-" {
+                std::io::read_to_string(std::io::stdin())?
+            } else {
+                std::fs::read_to_string(&file)?
+            };
+            print!("{}", dump::dump(&text));
         }
         Mode::SelfTest => {
             paxon::selftest::axudp(|s| println!("{s}"))?;
