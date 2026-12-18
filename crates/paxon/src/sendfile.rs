@@ -169,8 +169,9 @@ fn sign(data: &[u8], pgp: &PgpSign) -> Result<Vec<u8>, SendError> {
     if pgp.key.is_empty() {
         return Err(SendError::Pgp(tr!(i18n::send_file_prepare::NO_PGP_KEY).into()));
     }
-    let gpg = services::pgp::Gpg::new().map_err(|e| SendError::Pgp(e.to_string()))?;
-    gpg.sign(&pgp.key, &pgp.comment, data).map_err(|e| SendError::Pgp(e.to_string()))
+    let failed = |e| SendError::Pgp(crate::pgpcheck::error_text(&e));
+    let gpg = services::pgp::Gpg::new().map_err(failed)?;
+    gpg.sign(&pgp.key, &pgp.comment, data).map_err(failed)
 }
 
 /// The size of a part that applies to `opts` (only AutoBin and Didadit split).

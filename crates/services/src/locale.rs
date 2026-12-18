@@ -13,7 +13,7 @@
 //! `C`, `POSIX`, an unset locale and any other language get neutral formats: ISO dates, a
 //! 24-hour clock, English names, no thousands separator and the decimal point, as the C locale
 //! has them. On macOS, where programs started from the Finder get no `LANG`, an unset locale
-//! takes the formats of the program's language instead.
+//! takes the formats of the program's language instead ([`set_fallback`]).
 //!
 //! Tests use [`Locale::fixed`] (German formats), or set it with [`set_current`], to get fixed
 //! output.
@@ -289,16 +289,10 @@ impl Locale {
         {
             let env = |name: &str| std::env::var(name).ok();
             #[cfg(target_os = "macos")]
-            if posix_unset(&env) {
-                return Locale::posix(match i18n::language() {
-                    i18n::Language::German => "de_DE",
-                    i18n::Language::English => "en_US",
-                    i18n::Language::French => "fr_FR",
-                    i18n::Language::Spanish => "es_ES",
-                    i18n::Language::Italian => "it_IT",
-                    i18n::Language::Portuguese => "pt_PT",
-                    i18n::Language::Dutch => "nl_NL",
-                });
+            if posix_unset(&env)
+                && let Some(fallback) = *FALLBACK.read().unwrap_or_else(|e| e.into_inner())
+            {
+                return Locale::posix(fallback());
             }
             Locale::from_env(env)
         }
@@ -572,6 +566,17 @@ mod windows {
 }
 
 static CURRENT: RwLock<Option<Locale>> = RwLock::new(None);
+
+/// The POSIX locale name of the program's language ("de_DE"), for an unset locale on macOS.
+pub type Fallback = fn() -> &'static str;
+
+static FALLBACK: RwLock<Option<Fallback>> = RwLock::new(None);
+
+/// Sets where an unset locale on macOS takes its name from (the program's language). Elsewhere
+/// it is not asked.
+pub fn set_fallback(fallback: Fallback) {
+    *FALLBACK.write().unwrap_or_else(|e| e.into_inner()) = Some(fallback);
+}
 
 /// How long the settings read from the system are used before they are read again. Reading
 /// them takes some fifty calls of the system, and a `//dir` asks for them for every number

@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 
+use i18n::{pgp as P, tr};
 use paxcore::{LineWatcher, ProtocolIo};
-use services::pgp::{Collected, PgpCollector};
+use services::pgp::{Collected, Handled, Imported, PgpCollector, PgpError, SigInfo};
+use services::remote::REMOTE_PROMPT;
 use services::sounds::SoundEvent;
+use services::text::wrap_text;
 
 use crate::ext::Shared;
 
@@ -28,7 +31,129 @@ pub fn gpg_check(
     stations: &Path,
 ) -> Option<(String, Option<SoundEvent>)> {
     let gpg = services::pgp::Gpg::new().ok()?.with_stations_home(stations);
-    Some(services::pgp::handle_collected(&gpg, c, collect_keys, details))
+    Some(shown(services::pgp::handle_collected(&gpg, c, collect_keys), details))
+}
+
+/// What the channel shows and plays for a handled block.
+pub fn shown(h: Handled, details: bool) -> (String, Option<SoundEvent>) {
+    use i18n::pgp_check as C;
+    let failed = |e: &PgpError| (tr!(C::PGP_ERROR, error_text(e)), None);
+    match h {
+        Handled::TooBig => (tr!(C::PGP_MESSAGE_TOO_BIG).to_string(), None),
+        Handled::Checked(r) => (check_text(&r.info, details), Some(r.sound)),
+        Handled::Imported(i) => (import_text(&i), None),
+        Handled::KeysNotCollected => {
+            let t = tr!(C::NO_AUTO_ADD_PUBLIC_KEY);
+            (wrap_text(t, "\r", &[], 72 - REMOTE_PROMPT.len()), None)
+        }
+        Handled::Failed(e) => failed(&e),
+    }
+}
+
+/// The text of a gpg error, in the language set.
+pub fn error_text(e: &PgpError) -> String {
+    match e {
+        PgpError::NotFound => tr!(P::GPG_NOT_FOUND).to_string(),
+        PgpError::NotStarted(e) => tr!(P::GPG_NOT_STARTED, e),
+        PgpError::Timeout => tr!(P::GPG_TIMEOUT).to_string(),
+        PgpError::Gpg(s) => s.clone(),
+        PgpError::Exit(code) => tr!(P::GPG_EXIT_CODE, *code),
+        PgpError::SecretKeyRefused => tr!(P::SECRET_KEY_REFUSED).to_string(),
+    }
+}
+
+/// The text for the channel window after an import.
+pub fn import_text(i: &Imported) -> String {
+    match i {
+        Imported::Added(names) => {
+            let mut r = format!("{}\r", tr!(P::KEYS_ADDED));
+            for n in names {
+                r += &format!("\"{n}\"\r");
+            }
+            r
+        }
+        Imported::Known => format!("{}\r", tr!(P::KEYS_KNOWN)),
+    }
+}
+
+/// The text of a checked signature for the channel window (CR line ends). `details`: the
+/// English key/value form.
+pub fn check_text(info: &SigInfo, details: bool) -> String {
+    let head = if details { "Signer: ".to_string() } else { format!("{} ", tr!(P::SIGNER)) };
+    let s = if !info.checked {
+        if details {
+            format!("Unknown, ID={}", info.key_id)
+        } else {
+            tr!(P::UNKNOWN_KEY, format!("0x{}", info.key_id))
+        }
+    } else {
+        format!("\"{}\"", info.signer)
+    };
+    let indent = " ".repeat(head.chars().count() + 1);
+    let max = 72usize.saturating_sub(REMOTE_PROMPT.len() + indent.len());
+    let mut r = head;
+    r.push_str(&wrap_text(&s, &format!("\r{indent}"), &['.', ' ', '\t', '-', '@', ','], max));
+    r.push('\r');
+    let yes_no = |b: bool| if b { "true" } else { "false" };
+    if details || info.checked {
+        if details {
+            r += &format!(
+                "Checked: {}.\rVerified: {}.\rKeyValidity: ",
+                yes_no(info.checked),
+                yes_no(info.verified)
+            );
+            r += match info.validity {
+                1 => "invalid",
+                2 => "marginal",
+                3 => "complete",
+                _ => "unknown",
+            };
+            r += ".\r";
+        } else {
+            // gpg reports the validity of the key only for a correct signature
+            if info.verified && info.validity < 2 {
+                r += &format!("{}\r", tr!(P::VALIDITY_UNKNOWN));
+            }
+            r += tr!(if info.verified {
+                i18n::pgp::SIGNATURE_VERIFIED
+            } else {
+                i18n::pgp::SIGNATURE_NOT_VERIFIED
+            });
+            r.push('\r');
+        }
+        if info.created > 0
+            && let Ok(t) = jiff::Timestamp::from_second(info.created)
+        {
+            let dt = t.to_zoned_datetime(jiff::tz::TimeZone::UTC).datetime();
+            if details {
+                r += &dt.strftime("Date/Time: %Y-%m-%d %H:%M:%S UTC.\r").to_string();
+            } else {
+                r += &dt.strftime(tr!(P::CREATION_TIME)).to_string();
+                r.push('\r');
+            }
+        }
+        if details {
+            r += &format!(
+                "KeyRevoked: {}.\rKeyExpired: {}.\rSignatureExpired: {}.\r",
+                yes_no(info.key_revoked),
+                yes_no(info.key_expired),
+                yes_no(info.sig_expired)
+            );
+        } else {
+            if info.key_revoked {
+                r += &format!("{}\r", tr!(P::KEY_REVOKED));
+            }
+            if info.key_expired {
+                r += &format!("{}\r", tr!(P::KEY_EXPIRED));
+            }
+            if info.sig_expired {
+                r += &format!("{}\r", tr!(P::SIGNATURE_EXPIRED));
+            }
+        }
+    } else {
+        r += &format!("{}\r", tr!(P::SIGNATURE_NOT_CHECKED));
+    }
+    r
 }
 
 /// What a check gives: the text to show and the sound to play.
@@ -342,5 +467,94 @@ mod tests {
                 .into(),
         });
         wait(&b, &mut info, |_, i| i.contains("sammeln false"));
+    }
+
+    fn signed(checked: bool, verified: bool, validity: u8) -> SigInfo {
+        SigInfo {
+            found: true,
+            checked,
+            verified,
+            validity,
+            signer: "Test Station <test@example.org>".into(),
+            key_id: "C993777AA7B82843".into(),
+            created: 1796681066,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn signature_texts() {
+        let i = signed(true, true, 3);
+        assert_eq!(
+            check_text(&i, false),
+            "Unterzeichner: \"Test Station <test@example.org>\"\r\
+             Die Unterschrift ist gültig.\r\
+             Unterzeichnet am 07.12.2026 um 22:04:26 UTC.\r"
+        );
+        assert_eq!(
+            check_text(&i, true),
+            "Signer: \"Test Station <test@example.org>\"\r\
+             Checked: true.\rVerified: true.\rKeyValidity: complete.\r\
+             Date/Time: 2026-12-07 22:04:26 UTC.\r\
+             KeyRevoked: false.\rKeyExpired: false.\rSignatureExpired: false.\r"
+        );
+        assert!(
+            check_text(&SigInfo { created: 0, ..signed(true, false, 0) }, false)
+                .ends_with("Die Unterschrift ist ungültig, die Nachricht wurde verändert.\r")
+        );
+        assert_eq!(
+            check_text(&SigInfo { created: 0, ..signed(false, false, 0) }, false),
+            "Unterzeichner: Unbekannt (ID=0xC993777AA7B82843)\rDie Unterschrift wurde nicht überprüft.\r"
+        );
+        // good signature, unknown validity
+        assert!(
+            check_text(&signed(true, true, 0), false)
+                .contains("Die Echtheit des Unterzeichnerschlüssels ist unbekannt.\r")
+        );
+        let expired = SigInfo { key_expired: true, ..signed(true, true, 3) };
+        assert!(check_text(&expired, false).ends_with("Der Schlüssel ist abgelaufen.\r"));
+    }
+
+    #[test]
+    fn long_signer_is_wrapped() {
+        let i = SigInfo {
+            signer: "Someone With A Very Long Name (Packet Radio Station) <someone@example.org>"
+                .into(),
+            ..signed(true, true, 3)
+        };
+        let t = check_text(&i, false);
+        let first = t.split('\r').next().unwrap();
+        assert!(first.len() <= 72 - REMOTE_PROMPT.len());
+        assert!(t.contains("\r                ")); // continuation indented under the name
+    }
+
+    #[test]
+    fn import_and_error_texts() {
+        assert_eq!(
+            import_text(&Imported::Added(vec!["Test Station <test@example.org>".into()])),
+            "Folgende Schlüssel wurden dem Schlüsselring hinzugefügt:\r\"Test Station <test@example.org>\"\r"
+        );
+        assert_eq!(import_text(&Imported::Known), "Die Schlüssel sind bereits im Schlüsselbund.\r");
+        assert_eq!(error_text(&PgpError::Exit(2)), "gpg wurde mit dem Code 2 beendet.");
+        assert_eq!(
+            error_text(&PgpError::SecretKeyRefused),
+            "Der Block enthält einen geheimen Schlüssel und wurde nicht übernommen."
+        );
+        assert!(
+            shown(Handled::KeysNotCollected, false).0.starts_with("Das automatische Hinzufügen")
+        );
+    }
+
+    #[test]
+    fn creation_time_in_every_language() {
+        use i18n::Language;
+        let t = jiff::Timestamp::from_second(1796681066)
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .datetime();
+        let f = |l| t.strftime(i18n::pgp::CREATION_TIME.text_in(l)).to_string();
+        assert_eq!(f(Language::German), "Unterzeichnet am 07.12.2026 um 22:04:26 UTC.");
+        assert_eq!(f(Language::English), "Signed 12/07/2026 22:04:26 UTC.");
+        assert_eq!(f(Language::French), "Signé le 07/12/2026 à 22:04:26 UTC.");
     }
 }

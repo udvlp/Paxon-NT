@@ -2058,7 +2058,6 @@ version = "4.0.4032"
 dependencies = [
  "encoding_rs",
  "getrandom 0.4.4",
- "i18n",
  "jiff",
  "md-5",
  "rodio",

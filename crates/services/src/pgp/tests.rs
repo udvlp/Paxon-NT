@@ -99,19 +99,7 @@ fn good_signature() {
     assert_eq!(i.signer, "Test Station <test@example.org>");
     assert_eq!(i.created, 1796681066);
     assert_eq!(signature_sound(&i), SoundEvent::PgpValid);
-    assert_eq!(
-        format_check_result(&i, false),
-        "Unterzeichner: \"Test Station <test@example.org>\"\r\
-         Die Unterschrift ist gültig.\r\
-         Unterzeichnet am 07.12.2026 um 22:04:26 UTC.\r"
-    );
-    assert_eq!(
-        format_check_result(&i, true),
-        "Signer: \"Test Station <test@example.org>\"\r\
-         Checked: true.\rVerified: true.\rKeyValidity: complete.\r\
-         Date/Time: 2026-12-07 22:04:26 UTC.\r\
-         KeyRevoked: false.\rKeyExpired: false.\rSignatureExpired: false.\r"
-    );
+    assert!(!i.key_revoked && !i.key_expired && !i.sig_expired);
 }
 
 #[test]
@@ -119,26 +107,21 @@ fn bad_and_unknown_signatures() {
     let i = parse_verify_status(VERIFY_BAD).unwrap();
     assert!(i.checked && !i.verified);
     assert_eq!(signature_sound(&i), SoundEvent::PgpWrong);
-    assert!(
-        format_check_result(&i, false)
-            .ends_with("Die Unterschrift ist ungültig, die Nachricht wurde verändert.\r")
-    );
 
     let i = parse_verify_status(VERIFY_UNKNOWN).unwrap();
     assert!(!i.checked);
     assert_eq!(i.key_id, "C993777AA7B82843");
     assert_eq!(signature_sound(&i), SoundEvent::PgpUnknown);
-    assert_eq!(
-        format_check_result(&i, false),
-        "Unterzeichner: Unbekannt (ID=0xC993777AA7B82843)\rDie Unterschrift wurde nicht überprüft.\r"
-    );
     assert_eq!(parse_verify_status("[GNUPG:] NODATA 1\n"), None);
     assert_eq!(
-        error_text(VERIFY_UNKNOWN_STDERR, 2),
-        "gpg: Signature made Mon Dec  7 23:04:26 2026 WEST\r\
+        gpg_error(VERIFY_UNKNOWN_STDERR, 2),
+        PgpError::Gpg(
+            "gpg: Signature made Mon Dec  7 23:04:26 2026 WEST\r\
          gpg:                using EDDSA key B34431668D16E09F54D06CEEC993777AA7B82843\r\
          gpg:                issuer \"test@example.org\"\r\
          gpg: Can't check signature: No public key"
+                .into()
+        )
     );
 }
 
@@ -157,63 +140,33 @@ fn several_signatures_and_trust() {
     assert!(!i.checked);
     assert_eq!(i.key_id, "C993777AA7B82843");
     assert_eq!(i.created, 1796681066);
-    assert!(
-        format_check_result(&i, false)
-            .starts_with("Unterzeichner: Unbekannt (ID=0xC993777AA7B82843)\r")
-    );
     // and of a wrong signature its own signer
     let good = VERIFY_GOOD.replace("Test Station", "Other Station");
     let i = parse_verify_status(&format!("{VERIFY_BAD}{good}")).unwrap();
     assert!(i.checked && !i.verified);
     assert_eq!(i.signer, "Test Station <test@example.org>");
-    // good signature, unknown validity: valid text, but the "unknown" sound
+    // good signature, unknown validity: verified, but the "unknown" sound
     let s = VERIFY_GOOD.replace("TRUST_ULTIMATE", "TRUST_UNDEFINED");
     let i = parse_verify_status(&s).unwrap();
+    assert!(i.verified && i.validity < 2);
     assert_eq!(signature_sound(&i), SoundEvent::PgpUnknown);
-    assert!(
-        format_check_result(&i, false)
-            .contains("Die Echtheit des Unterzeichnerschlüssels ist unbekannt.\r")
-    );
     // expired key
     let s = VERIFY_GOOD.replace("GOODSIG", "EXPKEYSIG");
     let i = parse_verify_status(&s).unwrap();
     assert!(i.verified && i.key_expired);
     assert_eq!(signature_sound(&i), SoundEvent::PgpUnknown);
-    assert!(format_check_result(&i, false).ends_with("Der Schlüssel ist abgelaufen.\r"));
-}
-
-#[test]
-fn long_signer_is_wrapped() {
-    let i = SigInfo {
-        found: true,
-        checked: true,
-        verified: true,
-        validity: 3,
-        signer: "Someone With A Very Long Name (Packet Radio Station) <someone@example.org>".into(),
-        ..Default::default()
-    };
-    let t = format_check_result(&i, false);
-    let first = t.split('\r').next().unwrap();
-    assert!(first.len() <= 72 - REMOTE_PROMPT.len());
-    assert!(t.contains("\r                ")); // continuation indented under the name
 }
 
 #[test]
 fn import_results() {
     let (names, n) = parse_import_status(IMPORT_NEW);
     assert_eq!((names.as_slice(), n), (&["Test Station <test@example.org>".to_string()][..], 1));
-    assert_eq!(
-        format_import_result(&names, n, 0, "").unwrap(),
-        "Folgende Schlüssel wurden dem Schlüsselring hinzugefügt:\r\"Test Station <test@example.org>\"\r"
-    );
+    assert_eq!(import_result(&names, n, 0, ""), Ok(Imported::Added(names.clone())));
     let (names, n) = parse_import_status(IMPORT_KNOWN);
     assert!(names.is_empty());
+    assert_eq!(import_result(&names, n, 0, ""), Ok(Imported::Known));
     assert_eq!(
-        format_import_result(&names, n, 0, "").unwrap(),
-        "Die Schlüssel sind bereits im Schlüsselbund.\r"
-    );
-    assert_eq!(
-        format_import_result(&[], 0, 2, "gpg: no valid OpenPGP data found.\n"),
+        import_result(&[], 0, 2, "gpg: no valid OpenPGP data found.\n"),
         Err(PgpError::Gpg("gpg: no valid OpenPGP data found.".into()))
     );
     assert!(!has_secret_keys(SHOW_ONLY_PUBLIC));
@@ -221,12 +174,15 @@ fn import_results() {
 }
 
 #[test]
-fn error_text_skips_temp_file_lines() {
+fn gpg_error_skips_temp_file_lines() {
     let e = "gpg: signing failed: No secret key\ngpg: C:\\\\Temp\\\\pxg12-0-abcd.tmp: clear-sign failed: No secret key\n";
-    assert_eq!(error_text(e, 2), "gpg: signing failed: No secret key");
+    assert_eq!(gpg_error(e, 2), PgpError::Gpg("gpg: signing failed: No secret key".into()));
     let e = "gpg: C:\\\\Temp\\\\pxg12-0-abcd.tmp: clear-sign failed\n";
-    assert_eq!(error_text(e, 2), "gpg: C:\\Temp\\pxg12-0-abcd.tmp: clear-sign failed");
-    assert_eq!(error_text("", 2), "gpg wurde mit dem Code 2 beendet.");
+    assert_eq!(
+        gpg_error(e, 2),
+        PgpError::Gpg("gpg: C:\\Temp\\pxg12-0-abcd.tmp: clear-sign failed".into())
+    );
+    assert_eq!(gpg_error("", 2), PgpError::Exit(2));
     assert_eq!(version_from_output("gpg (GnuPG) 2.4.9\nlibgcrypt 1.12\n"), "GnuPG 2.4.9");
 }
 
@@ -355,13 +311,13 @@ fn gpg_round_trip() {
         gpg.sign(&keys[0].fingerprint, "Paxon", "Hallo Welt\rZeile 2\r".as_bytes()).unwrap();
     assert!(signed.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----\r"));
     assert!(!signed.contains(&b'\n'));
-    let r = gpg.check_signature(&signed, false).unwrap();
-    assert!(r.info.verified, "{}", r.text);
+    let r = gpg.check_signature(&signed).unwrap();
+    assert!(r.info.verified, "{r:?}");
     assert_eq!(r.sound, SoundEvent::PgpValid);
     // changed text
     let bad: Vec<u8> =
         String::from_utf8_lossy(&signed).replace("Hallo Welt", "Hallo Welx").into_bytes();
-    let r = gpg.check_signature(&bad, false).unwrap();
+    let r = gpg.check_signature(&bad).unwrap();
     assert_eq!(r.sound, SoundEvent::PgpWrong);
     // collector -> check, and public keys refused while collecting is off
     let mut c = PgpCollector::new();
@@ -369,23 +325,17 @@ fn gpg_round_trip() {
     for line in signed.split_inclusive(|&b| b == b'\r') {
         got = got.or(c.receive(line));
     }
-    let (text, sound) = handle_collected(&gpg, &got.unwrap(), false, false);
-    assert!(text.contains("Die Unterschrift ist gültig."), "{text}");
-    assert_eq!(sound, Some(SoundEvent::PgpValid));
-    let (text, _) = handle_collected(
-        &gpg,
-        &Collected::Block(PgpBlock::PublicKeys(b"x".to_vec())),
-        false,
-        false,
+    let h = handle_collected(&gpg, &got.unwrap(), false);
+    assert!(
+        matches!(&h, Handled::Checked(r) if r.info.verified && r.sound == SoundEvent::PgpValid),
+        "{h:?}"
     );
-    assert!(text.starts_with("Das automatische Hinzufügen"));
+    let keys = Collected::Block(PgpBlock::PublicKeys(b"x".to_vec()));
+    assert_eq!(handle_collected(&gpg, &keys, false), Handled::KeysNotCollected);
     // known key: nothing new
     let export: Vec<OsString> = ["--armor", "--export"].iter().map(OsString::from).collect();
     let block = gpg.run(&export, false).unwrap().stdout;
-    assert_eq!(
-        gpg.import_keys(block.as_bytes()).unwrap(),
-        "Die Schlüssel sind bereits im Schlüsselbund.\r"
-    );
+    assert_eq!(gpg.import_keys(block.as_bytes()), Ok(Imported::Known));
     // a block with the secret key is refused
     let export: Vec<OsString> = [
         "--batch",
@@ -400,12 +350,7 @@ fn gpg_round_trip() {
     .map(OsString::from)
     .collect();
     let block = gpg.run(&export, false).unwrap().stdout;
-    assert_eq!(
-        gpg.import_keys(block.as_bytes()),
-        Err(PgpError::Gpg(
-            "Der Block enthält einen geheimen Schlüssel und wurde nicht übernommen.".into()
-        ))
-    );
+    assert_eq!(gpg.import_keys(block.as_bytes()), Err(PgpError::SecretKeyRefused));
     kill_agent(&gpg, &home);
 }
 
@@ -429,11 +374,11 @@ fn station_keys_go_into_their_own_key_ring() {
     let block = other.run(&export, false).unwrap().stdout;
 
     // unknown before
-    let r = gpg.check_signature(&signed, false).unwrap();
-    assert!(!r.info.checked, "{}", r.text);
+    let r = gpg.check_signature(&signed).unwrap();
+    assert!(!r.info.checked, "{r:?}");
     let collected = Collected::Block(PgpBlock::PublicKeys(block.into_bytes()));
-    let (text, _) = handle_collected(&gpg, &collected, true, false);
-    assert!(!text.is_empty());
+    let h = handle_collected(&gpg, &collected, true);
+    assert!(matches!(h, Handled::Imported(Imported::Added(_))), "{h:?}");
     // in the key ring of the stations, not in the user's
     let list: Vec<OsString> =
         ["--batch", "--with-colons", "--list-keys"].iter().map(OsString::from).collect();
@@ -441,26 +386,13 @@ fn station_keys_go_into_their_own_key_ring() {
     let ring = Gpg { home: Some(stations.clone()), ..gpg.clone() };
     assert!(ring.run(&list, false).unwrap().stdout.contains(key.as_str()));
     // and the signature is checked with it; the own key still signs
-    let r = gpg.check_signature(&signed, false).unwrap();
-    assert!(r.info.checked && r.info.verified, "{}", r.text);
+    let r = gpg.check_signature(&signed).unwrap();
+    assert!(r.info.checked && r.info.verified, "{r:?}");
     assert_eq!(gpg.secret_keys().unwrap().len(), 1);
 
     kill_agent(&other, &other_home);
     kill_agent(&ring, &stations);
     kill_agent(&gpg, &home);
-}
-
-#[test]
-fn creation_time_in_every_language() {
-    use i18n::Language;
-    let t = jiff::Timestamp::from_second(1796681066)
-        .unwrap()
-        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-        .datetime();
-    let f = |l| t.strftime(i18n::pgp::CREATION_TIME.text_in(l)).to_string();
-    assert_eq!(f(Language::German), "Unterzeichnet am 07.12.2026 um 22:04:26 UTC.");
-    assert_eq!(f(Language::English), "Signed 12/07/2026 22:04:26 UTC.");
-    assert_eq!(f(Language::French), "Signé le 07/12/2026 à 22:04:26 UTC.");
 }
 
 #[cfg(windows)]

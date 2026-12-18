@@ -155,6 +155,16 @@ impl App {
         // (the tests keep those of the language)
         #[cfg(not(test))]
         i18n::set_separator_source(|| services::locale::current().number_separators());
+        // on macOS an unset locale takes the formats of the program's language
+        services::locale::set_fallback(|| match i18n::language() {
+            i18n::Language::German => "de_DE",
+            i18n::Language::English => "en_US",
+            i18n::Language::French => "fr_FR",
+            i18n::Language::Spanish => "es_ES",
+            i18n::Language::Italian => "it_IT",
+            i18n::Language::Portuguese => "pt_PT",
+            i18n::Language::Dutch => "nl_NL",
+        });
         // the data of the program next to the settings file; the station database of the
         // earlier Paxon (Delphi) is taken over only for the settings in their usual place,
         // not for a settings file given on the command line

@@ -71,7 +71,10 @@ impl PgpKeys {
                 info: Some(version),
                 keys: Some(keys.into_iter().map(|k| (k.display, k.fingerprint)).collect()),
             },
-            Err(e) => PgpKeys { info: Some(format!("{version}\r{e}")), keys: None },
+            Err(e) => {
+                let e = paxon::pgpcheck::error_text(&e);
+                PgpKeys { info: Some(format!("{version}\r{e}")), keys: None }
+            }
         }
     }
 }

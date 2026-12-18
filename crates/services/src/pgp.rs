@@ -16,11 +16,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use i18n::tr;
-
-use crate::remote::REMOTE_PROMPT;
 use crate::sounds::SoundEvent;
-use crate::text::{decode_utf8_or_ansi, wrap_text};
+use crate::text::decode_utf8_or_ansi;
 
 /// Checking, listing.
 pub const TIMEOUT_BATCH: Duration = Duration::from_secs(60);
@@ -29,27 +26,20 @@ pub const TIMEOUT_INTERACTIVE: Duration = Duration::from_secs(600);
 /// A received PGP block larger than this is dropped.
 pub const MAX_BLOCK: usize = 0x100000;
 
+/// Why gpg did not do what was asked; the program words it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PgpError {
     NotFound,
+    /// gpg could not be started, or a file for it not written (the system's message).
     NotStarted(String),
     Timeout,
-    /// Message of gpg (last lines of stderr) or of Paxon.
+    /// The last lines gpg wrote to stderr (CR between them).
     Gpg(String),
+    /// gpg failed without a message: its exit code.
+    Exit(i32),
+    /// A public key block held a secret key; nothing was imported.
+    SecretKeyRefused,
 }
-
-impl std::fmt::Display for PgpError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            PgpError::NotFound => f.write_str(tr!(i18n::pgp::GPG_NOT_FOUND)),
-            PgpError::NotStarted(e) => f.write_str(&tr!(i18n::pgp::GPG_NOT_STARTED, e)),
-            PgpError::Timeout => f.write_str(tr!(i18n::pgp::GPG_TIMEOUT)),
-            PgpError::Gpg(s) => f.write_str(s),
-        }
-    }
-}
-
-impl std::error::Error for PgpError {}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Parsing gpg output
@@ -82,9 +72,10 @@ pub fn split_words(s: &str, count: usize) -> Vec<&str> {
     out
 }
 
-/// The last lines gpg wrote to stderr, for an error message. Lines naming Paxon's temporary files
-/// repeat the line before them; they are left out unless nothing else is there.
-pub fn error_text(stderr: &str, code: i32) -> String {
+/// The error of a failed gpg: the last lines it wrote to stderr, else its exit code. Lines naming
+/// Paxon's temporary files repeat the line before them; they are left out unless nothing else
+/// is there.
+pub fn gpg_error(stderr: &str, code: i32) -> PgpError {
     let stderr = stderr.replace("\\\\", "\\");
     let names_temp = |l: &str| {
         let l = l.to_lowercase();
@@ -100,10 +91,10 @@ pub fn error_text(stderr: &str, code: i32) -> String {
             .collect();
         if !lines.is_empty() {
             lines.reverse();
-            return lines.join("\r");
+            return PgpError::Gpg(lines.join("\r"));
         }
     }
-    tr!(i18n::pgp::GPG_EXIT_CODE, code)
+    PgpError::Exit(code)
 }
 
 /// "gpg (GnuPG) 2.4.9" -> "GnuPG 2.4.9".
@@ -299,86 +290,6 @@ pub fn parse_verify_status(status: &str) -> Option<SigInfo> {
     Some(earlier.swap_remove(pos))
 }
 
-/// The text for the channel window (CR line ends). `details`: the English key/value form.
-pub fn format_check_result(info: &SigInfo, details: bool) -> String {
-    let head =
-        if details { "Signer: ".to_string() } else { format!("{} ", tr!(i18n::pgp::SIGNER)) };
-    let s = if !info.checked {
-        if details {
-            format!("Unknown, ID={}", info.key_id)
-        } else {
-            tr!(i18n::pgp::UNKNOWN_KEY, format!("0x{}", info.key_id))
-        }
-    } else {
-        format!("\"{}\"", info.signer)
-    };
-    let indent = " ".repeat(head.chars().count() + 1);
-    let max = 72usize.saturating_sub(REMOTE_PROMPT.len() + indent.len());
-    let mut r = head;
-    r.push_str(&wrap_text(&s, &format!("\r{indent}"), &['.', ' ', '\t', '-', '@', ','], max));
-    r.push('\r');
-    let yes_no = |b: bool| if b { "true" } else { "false" };
-    if details || info.checked {
-        if details {
-            r += &format!(
-                "Checked: {}.\rVerified: {}.\rKeyValidity: ",
-                yes_no(info.checked),
-                yes_no(info.verified)
-            );
-            r += match info.validity {
-                1 => "invalid",
-                2 => "marginal",
-                3 => "complete",
-                _ => "unknown",
-            };
-            r += ".\r";
-        } else {
-            // gpg reports the validity of the key only for a correct signature
-            if info.verified && info.validity < 2 {
-                r += &format!("{}\r", tr!(i18n::pgp::VALIDITY_UNKNOWN));
-            }
-            r += tr!(if info.verified {
-                i18n::pgp::SIGNATURE_VERIFIED
-            } else {
-                i18n::pgp::SIGNATURE_NOT_VERIFIED
-            });
-            r.push('\r');
-        }
-        if info.created > 0
-            && let Ok(t) = jiff::Timestamp::from_second(info.created)
-        {
-            let dt = t.to_zoned_datetime(jiff::tz::TimeZone::UTC).datetime();
-            if details {
-                r += &dt.strftime("Date/Time: %Y-%m-%d %H:%M:%S UTC.\r").to_string();
-            } else {
-                r += &dt.strftime(tr!(i18n::pgp::CREATION_TIME)).to_string();
-                r.push('\r');
-            }
-        }
-        if details {
-            r += &format!(
-                "KeyRevoked: {}.\rKeyExpired: {}.\rSignatureExpired: {}.\r",
-                yes_no(info.key_revoked),
-                yes_no(info.key_expired),
-                yes_no(info.sig_expired)
-            );
-        } else {
-            if info.key_revoked {
-                r += &format!("{}\r", tr!(i18n::pgp::KEY_REVOKED));
-            }
-            if info.key_expired {
-                r += &format!("{}\r", tr!(i18n::pgp::KEY_EXPIRED));
-            }
-            if info.sig_expired {
-                r += &format!("{}\r", tr!(i18n::pgp::SIGNATURE_EXPIRED));
-            }
-        }
-    } else {
-        r += &format!("{}\r", tr!(i18n::pgp::SIGNATURE_NOT_CHECKED));
-    }
-    r
-}
-
 /// The sound for a checked signature. Not checked (key unknown) is not "wrong"; a revoked or
 /// expired key or an unknown validity does not make it valid either.
 pub fn signature_sound(info: &SigInfo) -> SoundEvent {
@@ -417,23 +328,29 @@ pub fn parse_import_status(status: &str) -> (Vec<String>, u32) {
     (names, processed)
 }
 
-/// The text for the channel window after an import.
-pub fn format_import_result(
+/// What an import did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Imported {
+    /// The user IDs of the keys added.
+    Added(Vec<String>),
+    /// The keys were in the key ring already.
+    Known,
+}
+
+/// The outcome of an import: the new keys (`parse_import_status`), the exit code and stderr of
+/// gpg.
+pub fn import_result(
     names: &[String],
     processed: u32,
     code: i32,
     stderr: &str,
-) -> Result<String, PgpError> {
+) -> Result<Imported, PgpError> {
     if !names.is_empty() {
-        let mut r = format!("{}\r", tr!(i18n::pgp::KEYS_ADDED));
-        for n in names {
-            r += &format!("\"{n}\"\r");
-        }
-        Ok(r)
+        Ok(Imported::Added(names.to_vec()))
     } else if code == 0 && processed > 0 {
-        Ok(format!("{}\r", tr!(i18n::pgp::KEYS_KNOWN)))
+        Ok(Imported::Known)
     } else {
-        Err(PgpError::Gpg(error_text(stderr, code)))
+        Err(gpg_error(stderr, code))
     }
 }
 
@@ -680,8 +597,6 @@ pub mod args {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckResult {
     pub info: SigInfo,
-    /// Text for the channel window.
-    pub text: String,
     /// The sound Paxon plays for it.
     pub sound: SoundEvent,
 }
@@ -808,7 +723,7 @@ impl Gpg {
     pub fn secret_keys(&self) -> Result<Vec<SecretKey>, PgpError> {
         let o = self.run(&args::list_secret_keys(), false)?;
         if o.code != 0 {
-            return Err(PgpError::Gpg(error_text(&o.stderr, o.code)));
+            return Err(gpg_error(&o.stderr, o.code));
         }
         Ok(parse_secret_keys(&o.stdout))
     }
@@ -822,21 +737,21 @@ impl Gpg {
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
         let o = self.run(&args::sign(&status.0, &output.0, key, comment, &input.0), true)?;
         if o.code != 0 || !status.read_text().contains("[GNUPG:] SIG_CREATED") {
-            return Err(PgpError::Gpg(error_text(&o.stderr, o.code)));
+            return Err(gpg_error(&o.stderr, o.code));
         }
         Ok(ansi_armor_headers(&to_cr(&output.read())))
     }
 
     /// Checks a clear-signed message (bytes as received, trailing NULs ignored).
-    pub fn check_signature(&self, data: &[u8], details: bool) -> Result<CheckResult, PgpError> {
+    pub fn check_signature(&self, data: &[u8]) -> Result<CheckResult, PgpError> {
         let input = TempFile::new()?;
         let status = TempFile::new()?;
         let end = data.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
         std::fs::write(&input.0, to_crlf(&data[..end]))
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
         let o = self.run(&args::verify(&status.0, &input.0), false)?;
-        let mut info = parse_verify_status(&status.read_text())
-            .ok_or_else(|| PgpError::Gpg(error_text(&o.stderr, o.code)))?;
+        let mut info =
+            parse_verify_status(&status.read_text()).ok_or_else(|| gpg_error(&o.stderr, o.code))?;
         // a key the user's key ring lacks may be one collected from another station
         if !info.checked
             && let Some(g) = self.stations().filter(|g| g.home.as_deref().is_some_and(has_keys))
@@ -847,16 +762,12 @@ impl Gpg {
                 info = i;
             }
         }
-        Ok(CheckResult {
-            text: format_check_result(&info, details),
-            sound: signature_sound(&info),
-            info,
-        })
+        Ok(CheckResult { sound: signature_sound(&info), info })
     }
 
     /// Adds the keys of a public key block to the key ring. A block with secret key packets
     /// (possible under a PUBLIC KEY BLOCK header) is refused without importing anything.
-    pub fn import_keys(&self, data: &[u8]) -> Result<String, PgpError> {
+    pub fn import_keys(&self, data: &[u8]) -> Result<Imported, PgpError> {
         let input = TempFile::new()?;
         let status = TempFile::new()?;
         let end = data.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
@@ -864,10 +775,10 @@ impl Gpg {
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
         let o = self.run(&args::import_show_only(&input.0), false)?;
         if o.code != 0 {
-            return Err(PgpError::Gpg(error_text(&o.stderr, o.code)));
+            return Err(gpg_error(&o.stderr, o.code));
         }
         if has_secret_keys(&o.stdout) {
-            return Err(PgpError::Gpg(tr!(i18n::pgp::SECRET_KEY_REFUSED).into()));
+            return Err(PgpError::SecretKeyRefused);
         }
         // into the key ring of the keys of other stations (TR-7), if there is one
         let target = match self.stations() {
@@ -879,7 +790,7 @@ impl Gpg {
         };
         let o = target.run(&args::import(&status.0, &input.0), false)?;
         let (names, processed) = parse_import_status(&status.read_text());
-        format_import_result(&names, processed, o.code, &o.stderr)
+        import_result(&names, processed, o.code, &o.stderr)
     }
 }
 
@@ -977,30 +888,36 @@ impl PgpCollector {
     }
 }
 
-/// What Paxon shows (and plays) for a collected block. `collect_keys`: public keys are added to
-/// the key ring of the keys of other stations, if `gpg` has one, else to its key ring (off by
-/// default).
-pub fn handle_collected(
-    gpg: &Gpg,
-    c: &Collected,
-    collect_keys: bool,
-    details: bool,
-) -> (String, Option<SoundEvent>) {
+/// What became of a collected block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Handled {
+    /// The block grew beyond [`MAX_BLOCK`] and was dropped.
+    TooBig,
+    /// A signed message, checked.
+    Checked(CheckResult),
+    /// Public keys, imported.
+    Imported(Imported),
+    /// Public keys, not imported: collecting is off.
+    KeysNotCollected,
+    Failed(PgpError),
+}
+
+/// Checks or imports a collected block. `collect_keys`: public keys are added to the key ring
+/// of the keys of other stations, if `gpg` has one, else to its key ring (off by default).
+pub fn handle_collected(gpg: &Gpg, c: &Collected, collect_keys: bool) -> Handled {
     let r = match c {
-        Collected::TooBig => return (tr!(i18n::pgp_check::PGP_MESSAGE_TOO_BIG).to_string(), None),
+        Collected::TooBig => return Handled::TooBig,
         Collected::Block(PgpBlock::SignedMessage(d)) => {
-            gpg.check_signature(d, details).map(|r| (r.text, Some(r.sound)))
+            gpg.check_signature(d).map(Handled::Checked)
         }
         Collected::Block(PgpBlock::PublicKeys(d)) => {
-            if collect_keys {
-                gpg.import_keys(d).map(|t| (t, None))
-            } else {
-                let t = tr!(i18n::pgp_check::NO_AUTO_ADD_PUBLIC_KEY);
-                Ok((wrap_text(t, "\r", &[], 72 - REMOTE_PROMPT.len()), None))
+            if !collect_keys {
+                return Handled::KeysNotCollected;
             }
+            gpg.import_keys(d).map(Handled::Imported)
         }
     };
-    r.unwrap_or_else(|e| (tr!(i18n::pgp_check::PGP_ERROR, e.to_string()), None))
+    r.unwrap_or_else(Handled::Failed)
 }
 
 #[cfg(test)]
