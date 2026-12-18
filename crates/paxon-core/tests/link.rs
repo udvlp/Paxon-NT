@@ -289,8 +289,24 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     assert_eq!(c.my_calls[0].call, "TEST6");
     c.general.channels = 6;
     c.display.font_percent = 175;
+    // a second window on the same core is told, the one that changed them is not
+    let mut other = Window::open(&s);
+    w.link().send(Command::DeviceNumbers { numbers: vec![Some(4)] });
     w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap() });
     until("written", || config::Config::load(&s).unwrap().general.channels == 6);
+    let told = other.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
+    let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
+    assert!(settings.contains("channels = 6"), "{settings}");
+    assert_eq!(device_numbers, Some(vec![Some(4)]));
+    std::thread::sleep(Duration::from_millis(200));
+    w.log.extend(w.link().take_events());
+    assert!(!w.log.iter().any(|e| matches!(e, Event::CoreSettingsChanged { .. })), "{:?}", w.log);
+    // the ports also come with the settings asked for
+    other.link().send(Command::CoreSettings { request: paxcore::RequestId(7) });
+    let answer = other.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
+    let Event::CoreSettings { device_numbers, .. } = answer else { unreachable!() };
+    assert_eq!(device_numbers, Some(vec![Some(4)]));
+    other.close();
     let window = config::client_path(&s);
     let before = std::fs::read_to_string(&window).unwrap();
     assert!(!before.contains("175"));

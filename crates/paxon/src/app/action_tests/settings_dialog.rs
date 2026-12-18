@@ -295,3 +295,39 @@ fn another_language_at_once() {
     assert_eq!(r.app.config.texts.greeting, None);
     assert_eq!(r.app.config.files.receive, folder);
 }
+
+/// Another window has changed the settings of the core: this one takes them over at once,
+/// with the channels and the ports of the devices as the core has them, and does not give
+/// them back.
+#[test]
+fn settings_changed_by_another_window_are_taken_over() {
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(Default::default()))];
+    let mut r = Rig::with(&fonts, config, None);
+    assert_eq!(r.app.model.channel_count(), 4);
+    let mut other = r.app.config.clone();
+    other.general.channels = 6;
+    other.general.local_echo = !other.general.local_echo;
+    // a device added before the one there, which the core has as port 0
+    other.devices.insert(0, config::Device::new(config::DeviceKind::Kiss(Default::default())));
+    r.core.take_sent();
+    r.core(CoreEvent::CoreSettingsChanged {
+        settings: other.settings_toml().unwrap(),
+        device_numbers: Some(vec![Some(1), Some(0)]),
+    });
+    assert_eq!(r.app.model.channel_count(), 6);
+    let main = r.main;
+    assert!(r.root(main).find(&crate::app::console_name(6)).is_some());
+    assert_eq!(r.app.config.general.local_echo, other.general.local_echo);
+    assert_eq!(r.app.config.devices.len(), 2);
+    assert_eq!(r.app.model.ports.devices, [1, 0]);
+    assert_eq!(r.app.model.ports.next, 2);
+    // the window's own settings stay
+    assert_eq!(r.app.config.display, other.display);
+    r.app.persist();
+    assert!(
+        !r.core.take_sent().iter().any(|c| matches!(c, Command::PutCoreSettings { .. })),
+        "given back"
+    );
+}

@@ -207,11 +207,13 @@ impl App {
     }
 
     /// Asks the core for its state (`Event::Snapshot`), the output of all consoles and their
-    /// journals: what a client asks for when it starts.
+    /// journals, and a core of its own for its settings: what a client asks for when it
+    /// starts.
     pub(super) fn request_state(&mut self) {
         let request = self.new_request();
         self.core.send(paxcore::Command::Snapshot { request });
         self.core.send(paxcore::Command::Subscribe { channels: None, monitor: true });
+        self.request_core_settings();
         self.request_journals();
     }
 

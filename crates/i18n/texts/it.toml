@@ -573,6 +573,7 @@ update-group = "Nuove versioni"
 update-check = "Cerca regolarmente nuove versioni di Paxon"
 core-group = "Core"
 core-keep-running = "Lasciare il core attivo in background quando Paxon viene chiuso"
+more-windows = "Un nuovo avvio di Paxon apre un'altra finestra sullo stesso core"
 
 [form.files]
 title = "File"

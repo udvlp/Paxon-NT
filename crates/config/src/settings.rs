@@ -88,6 +88,10 @@ pub struct General {
     /// The core started by the window goes on running when the last window has closed (its
     /// connections stay), default false: it ends with the last window
     pub core_keep_running: bool,
+    /// A start with the same settings while a window runs opens another window on the same
+    /// core (only with a core in a process of its own), default false: it brings the running
+    /// window to the front
+    pub more_windows: bool,
 }
 
 impl Default for General {
@@ -102,6 +106,7 @@ impl Default for General {
             splash_screen: true,
             update_check: None,
             core_keep_running: false,
+            more_windows: false,
         }
     }
 }

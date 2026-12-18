@@ -304,8 +304,12 @@ impl App {
                 | CoreEvent::CanCancel { .. }
                 | CoreEvent::SendQueue { .. }
                 | CoreEvent::LinksSaved { links: _ }
-                | CoreEvent::CoreSettings { .. }
                 | CoreEvent::Unknown => {}
+                CoreEvent::CoreSettings { settings, device_numbers, .. }
+                | CoreEvent::CoreSettingsChanged { settings, device_numbers } => {
+                    self.core_settings_told =
+                        Some(super::core_settings::Told { settings, device_numbers });
+                }
                 CoreEvent::Stopped => self.core_ended |= self.core.separate(),
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);

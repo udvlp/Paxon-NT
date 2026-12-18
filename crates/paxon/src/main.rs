@@ -51,9 +51,12 @@ fn run_program(
     file: Option<PathBuf>,
     import: Option<paxon::setup::Import>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    // one program per settings file; a second start brings the first to the front
+    // one program per settings file; a second start brings the first to the front, or opens
+    // another window on its core if the settings allow it (`general.more_windows`)
     let settings = file.clone().or_else(config::Config::default_path);
-    let Some(lock) = instance::claim(settings.as_deref()) else {
+    let claimed = instance::claim(settings.as_deref());
+    let second = claimed.is_none() && more_windows(settings.as_deref());
+    let Some(lock) = claimed.or_else(|| second.then_some(None)) else {
         if !instance::activate_running(settings.as_deref()) {
             // (the language of the settings is not known here: that of --lang or the system)
             if lang.is_none()
@@ -73,7 +76,7 @@ fn run_program(
     let asked = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // ... on a port named in a file that goes at the end (instance::stop_listening)
     #[cfg(not(windows))]
-    let listening = settings.clone();
+    let listening = settings.clone().filter(|_| !second);
     // the App Paths entry (HKEY_CURRENT_USER); not for a start with
     // --config (another settings file: a portable or test start leaves the registry alone)
     if file.is_none()
@@ -164,7 +167,7 @@ fn run_program(
     let slot = shared.clone();
     let result = widgets::window::run_app_with_waker(form, fonts, move |waker| {
         #[cfg(not(windows))]
-        if let Some(s) = &settings {
+        if let Some(s) = settings.as_ref().filter(|_| !second) {
             let w = waker.clone();
             instance::listen(s, asked.clone(), move || {
                 w.wake();
@@ -255,6 +258,11 @@ fn run_program(
                             let db = app::App::without_database(file.as_deref());
                             *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
                             Start::Done
+                        }
+                        // another window without the core of the first: not one of its own
+                        Start::Settings(..) if second => {
+                            paxon::log::error("another window: the core is not reached");
+                            std::process::exit(2);
                         }
                         Start::Settings(mut config, file, path) => {
                             splash.status(cx, i18n::tr!(i18n::main::INIT_STATIONS));
@@ -377,6 +385,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// the core runs in this process. A core on another computer not reached is told (`report`)
 /// and the local one taken. Settings not written yet (a first start, an import) are written
 /// first (to `save`), so that the local core reads the same.
+/// Another window may start beside the one running: its settings allow it and there is a core
+/// in a process of its own to share.
+fn more_windows(settings: Option<&Path>) -> bool {
+    let allowed =
+        |s: &Path| config::Config::load_tolerant(s).is_ok_and(|l| l.value.general.more_windows);
+    settings.is_some_and(allowed) && paxon::link::core_program().is_some()
+}
+
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,

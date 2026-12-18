@@ -1037,10 +1037,19 @@ pub enum Event {
         text: String,
     },
     /// Answer to [`Command::CoreSettings`]: the text of the core's settings file; empty if it
-    /// could not be read.
+    /// could not be read. `device_numbers`: the port of each device of the settings as a
+    /// window last told them ([`Command::DeviceNumbers`]); None: numbered by their place.
     CoreSettings {
         request: RequestId,
         settings: String,
+        #[serde(default)]
+        device_numbers: Option<Vec<Option<u32>>>,
+    },
+    /// Another window has changed the core's settings ([`Command::PutCoreSettings`]): the
+    /// settings now, the ports of the devices as with [`Event::CoreSettings`].
+    CoreSettingsChanged {
+        settings: String,
+        device_numbers: Option<Vec<Option<u32>>>,
     },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]

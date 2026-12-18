@@ -326,6 +326,7 @@ impl App {
                 ports: ports::Ports::new(link_ports, count),
             },
             sounds_later: Vec::new(),
+            core_settings_told: None,
             data,
             popup_console: None,
             splitter: None,

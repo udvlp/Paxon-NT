@@ -31,6 +31,7 @@ use ports::PortState;
 mod connect_dlg;
 mod core_dlg;
 mod core_events;
+mod core_settings;
 mod device_status;
 mod dialogs;
 mod dragdrop;
@@ -113,6 +114,8 @@ pub struct App {
     stations: stations::StationCopy,
     /// Sounds waiting for the call of their channel.
     sounds_later: Vec<(SoundEvent, usize)>,
+    /// Settings told by a core of its own, taken over with the next wake (core_settings.rs).
+    core_settings_told: Option<core_settings::Told>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
@@ -174,6 +177,7 @@ impl App {
                 if self.core_ended {
                     return Flow::Close(DialogResult::None);
                 }
+                self.take_core_settings(forms, cx);
                 self.connection_changed_edit_actions(cx, before);
                 self.signed(forms, cx);
                 self.send_pgp_answered(cx);

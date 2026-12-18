@@ -132,9 +132,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Unknown => 28,
         Event::CoreSettings { .. } => 29,
         Event::Report { .. } => 30,
+        Event::CoreSettingsChanged { .. } => 31,
     }
 }
-const EVENTS: usize = 31;
+const EVENTS: usize = 32;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -379,7 +380,15 @@ fn events() -> Vec<Event> {
         },
         Event::LogError { text: "Journal01.pxj: access denied".into() },
         Event::Snapshot { request, snapshot: Box::new(snapshot()) },
-        Event::CoreSettings { request, settings: "# Paxon settings\n\nversion = 1\n".into() },
+        Event::CoreSettings {
+            request,
+            settings: "# Paxon settings\n\nversion = 1\n".into(),
+            device_numbers: Some(vec![Some(0), None, Some(3)]),
+        },
+        Event::CoreSettingsChanged {
+            settings: "# Paxon settings\n\nversion = 1\n".into(),
+            device_numbers: None,
+        },
         Event::Report { text: "Die Stationsdatenbank wurde nicht vollständig geprüft.".into() },
         Event::Unknown,
     ]

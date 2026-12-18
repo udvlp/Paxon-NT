@@ -18,6 +18,7 @@ pub mod id {
     pub const UPDATE_CHECK: &str = "update_check";
     pub const CORE_GROUP: &str = "core_group";
     pub const CORE_KEEP_RUNNING: &str = "core_keep_running";
+    pub const MORE_WINDOWS: &str = "more_windows";
     pub const PGP_COLLECT_KEYS: &str = "pgp_collect_keys";
     pub const PGP_SIMPLE_OUTPUT: &str = "pgp_simple_output";
 }
@@ -69,13 +70,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .at(12, 18, 172, 49)
         .tab(0)]),
         // not in Paxon 3: the core of its own
-        group(id::CORE_GROUP, tr(t::CORE_GROUP)).at(247, 86, 190, 74).tab(4).children([check(
-            id::CORE_KEEP_RUNNING,
-            tr(t::CORE_KEEP_RUNNING),
-        )
-        .multiline()
-        .at(12, 18, 172, 49)
-        .tab(0)]),
+        group(id::CORE_GROUP, tr(t::CORE_GROUP)).at(247, 86, 190, 125).tab(4).children([
+            check(id::CORE_KEEP_RUNNING, tr(t::CORE_KEEP_RUNNING))
+                .multiline()
+                .at(12, 18, 172, 49)
+                .tab(0),
+            check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS)).multiline().at(12, 69, 172, 49).tab(1),
+        ]),
     ])
     .finish(fonts)
 }

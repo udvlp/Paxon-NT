@@ -36,9 +36,10 @@ pub const CLIENT_FILE_NAME: &str = "client.toml";
 pub const CLIENT_STATE_FILE_NAME: &str = "client.state.toml";
 
 /// The window's values among the settings: a section, or a value of a section.
-pub const CLIENT_SETTINGS: [(&str, Option<&str>); 4] = [
+pub const CLIENT_SETTINGS: [(&str, Option<&str>); 5] = [
     ("general", Some("splash_screen")),
     ("general", Some("update_check")),
+    ("general", Some("more_windows")),
     ("display", None),
     ("sounds", None),
 ];
@@ -208,6 +209,7 @@ struct GeneralClient {
     splash_screen: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     update_check: Option<bool>,
+    more_windows: bool,
 }
 
 /// The two parts of `g`: every value in one of them.
@@ -222,6 +224,7 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         splash_screen,
         update_check,
         core_keep_running,
+        more_windows,
     } = g;
     let core = GeneralCore {
         language,
@@ -232,7 +235,12 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         timestamp: *timestamp,
         core_keep_running: *core_keep_running,
     };
-    (core, GeneralClient { splash_screen: *splash_screen, update_check: *update_check })
+    let client = GeneralClient {
+        splash_screen: *splash_screen,
+        update_check: *update_check,
+        more_windows: *more_windows,
+    };
+    (core, client)
 }
 
 /// The core's part of [`State`].

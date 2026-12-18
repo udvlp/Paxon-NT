@@ -315,8 +315,11 @@ impl Server {
                     };
                     next_request = next_request.wrapping_add(1);
                     asked.insert(RequestId(next_request), (id, request));
-                    let e =
-                        Event::CoreSettings { request: RequestId(next_request), settings: text };
+                    let e = Event::CoreSettings {
+                        request: RequestId(next_request),
+                        settings: text,
+                        device_numbers: device_numbers.clone(),
+                    };
                     pass_on(e, &mut clients, &mut asked, &mut seq);
                     continue;
                 }
@@ -326,6 +329,14 @@ impl Server {
                         match write_settings(p, &text) {
                             Ok(true) => {
                                 log::info(format_args!("settings changed by \"{who}\""));
+                                // the other windows take them over
+                                if let Ok(settings) = read_settings(p) {
+                                    let e = Event::CoreSettingsChanged {
+                                        settings,
+                                        device_numbers: device_numbers.clone(),
+                                    };
+                                    tell_others(e, id, &mut clients, &mut seq);
+                                }
                                 // the texts to stations in the language now set
                                 if let Ok(c) = Config::load_tolerant(p)
                                     && let Some(l) =
@@ -402,6 +413,23 @@ fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
     // (written also unchanged: a file of before is split then)
     new.value.save_core(path).map_err(fail)?;
     Ok(changed)
+}
+
+/// Gives `e` to every client but `id`; a client that does not keep up is dropped.
+fn tell_others(e: Event, id: u64, clients: &mut BTreeMap<u64, Client>, seq: &mut u64) {
+    *seq += 1;
+    let mut slow = Vec::new();
+    for (&other, c) in clients.iter().filter(|(other, _)| **other != id) {
+        if c.out.try_send(ToClient::Event { seq: *seq, event: e.clone() }).is_err() {
+            slow.push(other);
+        }
+    }
+    for other in slow {
+        if let Some(c) = clients.remove(&other) {
+            log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
+            let _ = c.stream.shutdown(Shutdown::Both);
+        }
+    }
 }
 
 /// Gives `e` to the clients it is for; a client that does not keep up is dropped.
