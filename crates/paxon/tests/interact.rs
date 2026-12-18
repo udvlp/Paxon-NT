@@ -642,7 +642,7 @@ fn main_window_bars_report_the_mouse() {
     );
     ia.mouse_move(&mut form, &fonts, x, y - 20);
     assert_eq!(
-        ia.take_moves(),
+        ia.take_events(),
         vec![Event::MouseMove(main_win::INPUT_SPLITTER_BAR.into(), x, y - 20)]
     );
     assert_eq!(
@@ -651,7 +651,7 @@ fn main_window_bars_report_the_mouse() {
     );
     // without the button held nothing is reported
     ia.mouse_move(&mut form, &fonts, x, y - 30);
-    assert!(ia.take_moves().is_empty());
+    assert!(ia.take_events().is_empty());
 }
 
 /// An up-down button with its buddy edit: the arrows and Up/Down in the buddy step its number

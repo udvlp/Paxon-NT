@@ -191,8 +191,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                     if repaint {
                         f.window.request_redraw();
                     }
-                    // `MouseMove` of a control with the mouse captured
-                    let moves = ia.take_moves();
+                    // `MouseMove` of a control with the mouse captured, a text dragged out
+                    let moves = ia.take_events();
                     if !moves.is_empty() {
                         self.after_input(el, id, moves);
                     }

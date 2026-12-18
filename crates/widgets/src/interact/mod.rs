@@ -101,12 +101,12 @@ pub struct Interaction {
     /// When a held button or a selection drag repeats next (`deadline` starts it, `tick` moves
     /// it on).
     repeat_due: Option<Instant>,
-    /// Events of timed work, for `take_events`.
-    pending: Vec<Event>,
+    /// The events that are no answer to a call, for the host to deliver (`take_events`):
+    /// `MouseMove` of the control with the mouse captured, a console's text dragged out, the
+    /// steps of a held up-down arrow.
+    events: Vec<Event>,
     /// The focus last reported by `focus_entered`.
     entered: Option<ControlId>,
-    /// `Event::MouseMove` events of mouse moves, for the host to deliver (`take_moves`).
-    moves: Vec<Event>,
 }
 
 /// Whether text is being selected with the mouse in an edit, memo or combo box's edit (held
@@ -215,14 +215,14 @@ impl Interaction {
         if let Some(ev) =
             capture.as_ref().and_then(|c| mouse_event(root, c, Event::MouseMove, x, y))
         {
-            self.moves.push(ev);
+            self.events.push(ev);
         }
         let forwarded = target.and_then(|t| {
             forward_mouse(root, fonts, &t, MouseAction::Move, x, y, Mods::default(), 0)
         });
         // a console's text dragged out goes to the host with the moves
         let forwarded = forwarded.map(|events| {
-            self.moves.extend(events.into_iter().filter(|e| matches!(e, Event::DragText(..))));
+            self.events.extend(events.into_iter().filter(|e| matches!(e, Event::DragText(..))));
         });
         self.sync(root) | forwarded.is_some()
     }
@@ -306,11 +306,6 @@ impl Interaction {
                 *p = None;
             }
         }
-    }
-
-    /// The `Event::MouseMove` events of the moves since the last call.
-    pub fn take_moves(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.moves)
     }
 
     /// The mouse pointer of the control with the mouse captured, else of the one under the
@@ -608,9 +603,10 @@ impl Interaction {
         [self.menus.deadline(), repeat, self.hint.deadline()].into_iter().flatten().min()
     }
 
-    /// The events of timed work done by `tick` (the held arrow of an up-down control).
+    /// The events since the last call that are no answer to a call (see `events`): of mouse
+    /// moves and of timed work done by `tick`.
     pub fn take_events(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.pending)
+        std::mem::take(&mut self.events)
     }
 
     /// Runs timed work that is due; returns whether to repaint.
@@ -673,7 +669,7 @@ impl Interaction {
                 return false;
             }
             self.updown = Some((up, since, steps + 1));
-            self.pending.extend(updown_step(root, &path, up));
+            self.events.extend(updown_step(root, &path, up));
             return true;
         }
         let (ox, oy) = origin(root, &path);
