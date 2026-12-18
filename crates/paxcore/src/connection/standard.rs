@@ -642,13 +642,19 @@ impl Connection {
         if t.len() <= 1 || t[0] == b' ' {
             return;
         }
-        let (rest, reconnect) = if let Some(i) = find(&t, b" CONNECTED TO ") {
-            (t[i + 14..].to_vec(), false)
+        let (i, rest, reconnect) = if let Some(i) = find(&t, b" CONNECTED TO ") {
+            (i, t[i + 14..].to_vec(), false)
         } else if let Some(i) = find(&t, b" RECONNECTED TO ") {
-            (t[i + 16..].to_vec(), true)
+            (i, t[i + 16..].to_vec(), true)
         } else {
             return;
         };
+        // Before it only "***" or the prompt of a node ("DB0XYZ:FFM}"), no words: a help text
+        // has "users connected to this node".
+        let before = t[..i].trim_ascii();
+        if !(before.ends_with(b"***") || !before.contains(&b' ')) {
+            return;
+        }
         let mut rest = rest;
         // "FFM:DB0FFM"
         if let Some(k) = rest.iter().position(|&b| b == b':')

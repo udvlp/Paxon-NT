@@ -1,0 +1,37 @@
+UFVBPQ:IR2UFV}
+NODE COMMANDS  (short form in capitals, e.g. N = NODES)
+------------------------------------------------------------
+?               list of commands and services on this node
+I               node info and services     V  software version
+B               disconnect (BYE)
+C call          connect to a node, station or alias
+C port call [VIA digi..]   connect on a given port (see P)
+C port !call    force a direct AX.25 connect (skip NET/ROM)
+C call S        stay: return to this node when the call ends
+N [*]           NET/ROM nodes  (* = also hidden ones)
+N call          routes to that node
+R               NET/ROM neighbours (routes)
+P               radio and network ports
+L               active AX.25 links
+U               users connected to this node
+MH port         stations heard  (MHU/MHL = UTC/local time, MHV = more)
+S [port]        statistics
+NP call         NET/ROM ping           NRR call  NET/ROM route
+LIS port        monitor a port         (LIS OFF to stop)
+CQ port [text]  call CQ on a port
+PAC n           set your packet length for this session
+
+FLEXNET COMMANDS
+------------------------------------------------------------
+D               all FlexNet destinations
+D call          one destination, with its path if known
+D call *        one destination, offers from each neighbour
+D AB*  D *AB   prefix / suffix match   (D *AB* = contains)
+D < call        destinations routed via that neighbour
+D /COST  D /CALL  D /AGE   sorted by cost / call / freshness
+FL              links to the neighbours
+FL +            links plus FlexNet routing detail
+LO              local calls of this node and how they are reached
+FLS             FlexNet statistics
+
+To reach a FlexNet destination just type:  C call

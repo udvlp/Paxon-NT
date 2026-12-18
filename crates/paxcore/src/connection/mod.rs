@@ -1063,6 +1063,23 @@ mod tests {
         assert_eq!(t.c.call, "DB0ABC-8");
     }
 
+    #[test]
+    fn the_help_of_a_node_connects_nowhere() {
+        // LinBPQ with FlexNet: "C call S        stay: return to this node when the call ends"
+        let mut t = T::new(true);
+        t.rx(b"TheNetNode DB0ABC\r");
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("help\n", &mut cx);
+        let help = include_str!("../../tests/bpq_help.txt").replace('\n', "\r");
+        t.rx(help.as_bytes());
+        assert_eq!((t.c.call.as_str(), t.c.digis.as_str()), ("DB0ABC", ""));
+    }
+
     /// A digipeater after an own connect command.
     fn at_digi() -> T {
         let mut t = T::new(true);
