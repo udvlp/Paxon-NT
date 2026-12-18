@@ -3,6 +3,7 @@
 //! the developer tool `paxon-dev` needs (`form_set`).
 
 pub mod controls;
+pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod desktop;
 pub mod device_page;
@@ -10,6 +11,7 @@ pub mod dialogs;
 pub mod ext;
 pub mod form_set;
 pub mod forms;
+pub mod instance;
 pub mod log;
 pub mod os;
 pub mod pgpcheck;
@@ -19,6 +21,7 @@ pub mod remote;
 pub mod resources;
 pub mod selftest;
 pub mod sendfile;
+pub mod session;
 pub mod settings_form;
 pub mod setup;
 pub mod sound_scheme;

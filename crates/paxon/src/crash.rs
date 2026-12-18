@@ -4,7 +4,7 @@
 //! at once (exit code 1) or copy the report to the clipboard. The same report again within
 //! 2 s is not shown (an error passing several handlers), nor any while the dialog is open.
 //! Without the windows (before the event loop, or when the dialog cannot be shown) the report
-//! goes to a plain message box and stderr. Every report goes to the error log (`paxon::log`).
+//! goes to a plain message box and stderr. Every report goes to the error log (`crate::log`).
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use widgets::input::Event;
 use widgets::window::{AppEvent, Context, Flow, FormId};
 
-use crate::Forms;
-use paxon::forms::unhandled_exception::id as error_dlg;
+use crate::form_set::Forms;
+use crate::forms::unhandled_exception::id as error_dlg;
 
 /// A report repeated within this time is not shown again.
 const REPEAT: Duration = Duration::from_secs(2);
@@ -71,7 +71,7 @@ pub fn install(caption: String, intro: String) {
         let text =
             report_text(thread.name().unwrap_or("?"), &location, &payload_text(info.payload()));
         // stderr has it from the default hook; the log keeps it for a program without console
-        paxon::log::write(&text);
+        crate::log::write(&text);
         if GUARDED.with(Cell::get) {
             CAUGHT.with(|c| *c.borrow_mut() = Some(text));
             return;
@@ -163,12 +163,12 @@ impl Reporter {
     /// Whether `text` is shown now: not again within 2 s, not while the dialog is open.
     fn admit(&mut self, text: &str, now: Instant, open: bool) -> bool {
         if self.last.as_ref().is_some_and(|(t, at)| t == text && now - *at < REPEAT) {
-            paxon::log::error("(already reported)");
+            crate::log::error("(already reported)");
             return false;
         }
         self.last = Some((text.to_string(), now));
         if open {
-            paxon::log::error("(not shown, the error dialog is open)");
+            crate::log::error("(not shown, the error dialog is open)");
             return false;
         }
         true

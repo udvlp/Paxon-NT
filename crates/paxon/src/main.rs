@@ -13,10 +13,7 @@
 
 mod app;
 mod args;
-mod crash;
-mod instance;
-mod session;
-use paxon::version;
+use paxon::{crash, instance, session, version};
 // (`crate::Forms`, `crate::action_of` and `crate::resources` for the modules of `app`)
 use paxon::form_set::{Forms, action_of};
 use paxon::resources;
