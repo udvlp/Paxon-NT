@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Instant;
 
 use paxcore::{
@@ -148,8 +148,10 @@ impl ConnectionList {
 /// and written without it (`StationDatabase::snapshot`); the remote commands run on a copy of
 /// the settings.
 pub struct Shared {
-    pub db: Mutex<StationDatabase>,
-    pub settings: Mutex<ExtSettings>,
+    db: Mutex<StationDatabase>,
+    /// Replaced as a whole ([`Shared::set_settings`]): a reader keeps its copy and never holds
+    /// a lock, so the order of locks concerns only `db` and `connections`.
+    settings: RwLock<Arc<ExtSettings>>,
     pub sounds: Sounds,
     /// The established connections, for `//cstatus`.
     pub connections: Mutex<ConnectionList>,
@@ -162,7 +164,7 @@ impl Shared {
     pub fn new(db: StationDatabase, settings: ExtSettings, sounds: Sounds) -> Shared {
         Shared {
             db: Mutex::new(db),
-            settings: Mutex::new(settings),
+            settings: RwLock::new(Arc::new(settings)),
             sounds,
             connections: Mutex::new(ConnectionList::default()),
             started: Instant::now(),
@@ -179,8 +181,25 @@ impl Shared {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn settings(&self) -> MutexGuard<'_, ExtSettings> {
-        self.settings.lock().unwrap_or_else(|e| e.into_inner())
+    /// No one holds the station database (tests).
+    #[cfg(test)]
+    pub(crate) fn db_is_free(&self) -> bool {
+        self.db.try_lock().is_ok()
+    }
+
+    /// The settings as they are now.
+    pub fn settings(&self) -> Arc<ExtSettings> {
+        Arc::clone(&self.settings.read().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Changes the settings: `f` works on a copy that then replaces them.
+    pub fn update_settings(&self, f: impl FnOnce(&mut ExtSettings)) {
+        let mut s = self.settings.write().unwrap_or_else(|e| e.into_inner());
+        f(Arc::make_mut(&mut s));
+    }
+
+    pub fn set_settings(&self, settings: ExtSettings) {
+        *self.settings.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(settings);
     }
 
     /// Milliseconds since the start (GetTickCount for `//rtt`).
@@ -191,9 +210,8 @@ impl Shared {
     /// Plays the sound of `event` for a connection with `call` (None: none). False if none is
     /// set up or another one plays.
     pub fn play(&self, event: SoundEvent, call: Option<&str>) -> bool {
-        // the lock order of `Shared`: `db` before `settings`
-        let db = self.db();
         let settings = self.settings();
+        let db = self.db();
         let src =
             SoundSource { db: &db, sounds: &settings.sounds, folder: &settings.folders.sounds };
         self.sounds.play_event(event, call, &src)

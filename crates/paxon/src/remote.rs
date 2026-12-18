@@ -4,9 +4,8 @@
 //!
 //! The commands run in the core thread and read folders and files. The station database and
 //! the settings of [`Shared`], which the thread of the windows uses too, are not locked
-//! meanwhile: the settings are copied for a command, the database is locked for each
-//! question on its own ([`SharedStations`]). Where both are locked, the database comes first
-//! (as in `Shared::play`).
+//! meanwhile: a command takes the settings as they are (`Shared::settings`, never locked
+//! while used), the database is locked for each question on its own ([`SharedStations`]).
 
 use std::sync::Arc;
 
@@ -405,7 +404,7 @@ mod tests {
     use crate::ext::{ExtSettings, Folders};
 
     /// A command reads folders and files while the thread of the windows uses the station
-    /// database and the settings.
+    /// database (the settings are never locked for long, see `Shared`).
     #[test]
     fn nothing_stays_locked_while_a_command_runs() {
         let dir = tempfile::tempdir().unwrap();
@@ -423,8 +422,7 @@ mod tests {
         };
         let mut rang = false;
         let mut ring = |_: &StationDatabase| {
-            // the database is at hand for the sound of the station; the settings are free
-            assert!(shared.settings.try_lock().is_ok());
+            // the database is at hand for the sound of the station
             rang = true;
             true
         };
@@ -441,7 +439,7 @@ mod tests {
             connections: Vec::new(),
             ring: &mut ring,
         };
-        assert!(shared.db.try_lock().is_ok() && shared.settings.try_lock().is_ok());
+        assert!(shared.db_is_free());
         // what the commands ask and change reaches the database of the program
         assert!(!cx.stations().exists("DL1ABC"));
         assert!(cx.stations_mut().add("DL1ABC"));
@@ -449,7 +447,7 @@ mod tests {
         assert_eq!(cx.stations().name("DL1ABC"), "Hans");
         assert!(cx.ring());
         let _ = cx.text(TextItem::Info);
-        assert!(shared.db.try_lock().is_ok() && shared.settings.try_lock().is_ok());
+        assert!(shared.db_is_free());
         assert!(rang);
         assert_eq!(shared.db().get("DL1ABC").map(|e| e.name.clone()), Some("Hans".to_string()));
     }

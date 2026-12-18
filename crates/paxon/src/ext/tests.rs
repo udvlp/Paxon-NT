@@ -113,11 +113,11 @@ fn automatic_reception_by_station_type() {
     let starts = |t| ext.start_protocol(b"#BIN#5#x.txt\r", &typed(t)).is_some();
     assert_eq!(shared.settings().auto_receive, AutoReceive::Always);
     assert!(all.iter().all(|&t| starts(t)));
-    shared.settings().auto_receive = AutoReceive::NotBoxOrDigi;
+    shared.update_settings(|s| s.auto_receive = AutoReceive::NotBoxOrDigi);
     for t in all {
         assert_eq!(starts(t), !matches!(t, StationType::Box | StationType::Digi), "{t:?}");
     }
-    shared.settings().auto_receive = AutoReceive::Never;
+    shared.update_settings(|s| s.auto_receive = AutoReceive::Never);
     assert!(all.iter().all(|&t| !starts(t)));
 }
 

@@ -391,7 +391,7 @@ impl App {
             &self.device_ports,
         )));
         let folders = ext::Folders::new(&self.config.files, self.data.as_deref());
-        *self.shared.settings() = ext::ExtSettings::new(&self.config, folders);
+        self.shared.set_settings(ext::ExtSettings::new(&self.config, folders));
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
         {
