@@ -1,7 +1,8 @@
-//! File › Remote access: the address at which other computers reach the core, and the keys of
-//! the clients the core lets in (made and taken back here, on the core's own computer).
+//! File › Remote access: the address at which other computers reach the core, the relay it is
+//! reached through from outside (with what the relay sees), and the keys of the clients the
+//! core lets in (made and taken back here, on the core's own computer).
 
-use super::dsl::{button, cancel, ctl, edit, label, ok, window};
+use super::dsl::{button, cancel, check, ctl, edit, label, ok, window};
 use i18n::Language;
 use i18n::form::remote_access as t;
 use widgets::widget::*;
@@ -13,6 +14,10 @@ pub mod id {
     pub const LISTEN_LABEL: &str = "listen_label";
     pub const LISTEN: &str = "listen";
     pub const LISTEN_NOTE: &str = "listen_note";
+    pub const RELAY: &str = "relay";
+    pub const RELAY_URL: &str = "relay_url";
+    pub const RELAY_NOTE: &str = "relay_note";
+    pub const RELAY_STATE: &str = "relay_state";
     pub const CLIENTS_LABEL: &str = "clients_label";
     pub const CLIENTS: &str = "clients";
     pub const NAME_LABEL: &str = "name_label";
@@ -34,7 +39,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         480,
-        333,
+        417,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -55,10 +60,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(8, 10, 464, 13),
         edit(id::LISTEN).at(8, 25, 180, 21).tab(0),
         label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 23, 276, 32),
+        check(id::RELAY, tr(t::RELAY)).at(8, 62, 184, 17).tab(1),
+        edit(id::RELAY_URL).at(196, 60, 276, 21).tab(2),
+        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 86, 464, 32),
+        label(id::RELAY_STATE, String::new()).transparent().at(8, 120, 464, 13),
         label(id::CLIENTS_LABEL, tr(t::CLIENTS_LABEL))
             .transparent()
             .focus(id::CLIENTS)
-            .at(8, 56, 464, 13),
+            .at(8, 140, 464, 13),
         ctl(
             id::CLIENTS,
             Kind::ListView(ListView {
@@ -68,20 +77,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(8, 71, 464, 100)
-        .tab(1),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 180, 220, 13),
-        edit(id::NAME).at(8, 195, 220, 21).tab(2),
-        button(id::ADD, tr(t::ADD)).at(236, 194, 116, 23).tab(3),
-        button(id::REMOVE, tr(t::REMOVE)).at(356, 194, 116, 23).tab(4),
-        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 224, 464, 13),
+        .at(8, 155, 464, 100)
+        .tab(3),
+        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 264, 220, 13),
+        edit(id::NAME).at(8, 279, 220, 21).tab(4),
+        button(id::ADD, tr(t::ADD)).at(236, 278, 116, 23).tab(5),
+        button(id::REMOVE, tr(t::REMOVE)).at(356, 278, 116, 23).tab(6),
+        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 308, 464, 13),
         ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
-            .at(8, 239, 464, 21)
+            .at(8, 323, 464, 21)
             .font("Courier New", -12)
-            .tab(5),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 265, 464, 32),
-        ok(id::OK, tr(t::OK)).at(309, 302, 79, 23).tab(6),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(393, 302, 79, 23).tab(7),
+            .tab(7),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 349, 464, 32),
+        ok(id::OK, tr(t::OK)).at(309, 386, 79, 23).tab(8),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(393, 386, 79, 23).tab(9),
     ])
     .finish(fonts)
 }

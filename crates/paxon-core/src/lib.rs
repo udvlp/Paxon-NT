@@ -12,6 +12,7 @@ pub mod lock;
 pub mod log;
 pub mod pgpcheck;
 pub mod ports;
+pub mod relay;
 pub mod remote;
 pub mod sendfile;
 pub mod server;

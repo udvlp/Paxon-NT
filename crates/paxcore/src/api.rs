@@ -330,6 +330,22 @@ pub struct Hardware {
 )]
 pub struct RequestId(pub u32);
 
+/// The core's link to a relay ([`Event::Clients`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayInfo {
+    /// The relay's address as set; empty: off.
+    pub url: String,
+    /// The core's ID at the relay; empty: none yet (made when the relay is first used).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub core_id: String,
+    /// Logged in at the relay.
+    #[serde(default)]
+    pub online: bool,
+    /// Why the last attempt failed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub error: String,
+}
+
 /// A client with a key of its own ([`Event::Clients`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteClient {
@@ -1065,6 +1081,9 @@ pub enum Event {
         key: Option<String>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         error: String,
+        /// The core's link to a relay (None: a core without one).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relay: Option<RelayInfo>,
     },
     /// The first event of a connection: the run of the core (a number new at each start of
     /// the core) that [`Command::Resume`] names.

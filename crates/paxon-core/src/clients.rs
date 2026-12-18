@@ -90,7 +90,7 @@ pub fn manage(path: &Path, asker: &str, command: &Command) -> Option<Event> {
         .iter()
         .map(|c| RemoteClient { name: c.name.clone(), created: c.created.clone() })
         .collect();
-    Some(Event::Clients { request, clients, key, error })
+    Some(Event::Clients { request, clients, key, error, relay: None })
 }
 
 impl Clients {

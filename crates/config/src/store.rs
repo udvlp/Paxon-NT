@@ -203,6 +203,8 @@ struct GeneralCore<'a> {
     core_keep_running: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
     listen: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    relay: &'a str,
 }
 
 /// The window's part of [`General`].
@@ -227,6 +229,7 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         update_check,
         core_keep_running,
         listen,
+        relay,
         more_windows,
     } = g;
     let core = GeneralCore {
@@ -238,6 +241,7 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         timestamp: *timestamp,
         core_keep_running: *core_keep_running,
         listen,
+        relay,
     };
     let client = GeneralClient {
         splash_screen: *splash_screen,

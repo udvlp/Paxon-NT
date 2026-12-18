@@ -44,6 +44,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
         clients: vec![laptop.clone()],
         key: None,
         error: String::new(),
+        relay: None,
     });
     let rows = |r: &mut Rig| {
         let lv = r.root(d).find(remote::CLIENTS).unwrap();
@@ -66,6 +67,12 @@ fn keys_are_made_and_taken_back_through_the_core() {
         clients: vec![laptop, phone],
         key: Some("abcd".into()),
         error: String::new(),
+        relay: Some(paxcore::RelayInfo {
+            url: "wss://relay.example.org".into(),
+            core_id: "abcdefghijklmnopqrstuvwxyz".into(),
+            online: true,
+            error: String::new(),
+        }),
     });
     assert_eq!(ui::text(r.root(d), remote::KEY), "abcd");
     assert_eq!(rows(&mut r).len(), 2);
@@ -78,7 +85,64 @@ fn keys_are_made_and_taken_back_through_the_core() {
         [Command::RemoveClient { name, .. }] if name == "laptop"
     ));
     // refused: the core says why
-    r.core(CoreEvent::Clients { request, clients: vec![], key: None, error: "disk full".into() });
+    r.core(CoreEvent::Clients {
+        request,
+        clients: vec![],
+        key: None,
+        error: "disk full".into(),
+        relay: None,
+    });
     let note = r.root(d).find(remote::NOTE).unwrap().caption().to_string();
     assert!(note.contains("disk full"), "{note}");
+}
+
+/// The relay: offered when turned on, refused while its address does not read, the core's
+/// state shown, kept in the settings with OK.
+#[test]
+fn the_relay_is_turned_on_with_its_address() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+        address: "127.0.0.1:9453".into(),
+        local: true,
+        connected: true,
+        generation: 0,
+    });
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    assert!(!ui::checked(r.root(d), remote::RELAY));
+    assert!(!ui::enabled(r.root(d), remote::RELAY_URL));
+    ui::set_checked(r.root(d), remote::RELAY, true);
+    r.click(d, remote::RELAY);
+    assert_eq!(ui::text(r.root(d), remote::RELAY_URL), "wss://relay.paxon.app");
+    assert!(ui::enabled(r.root(d), remote::RELAY_URL));
+    ui::set_text(r.root(d), remote::RELAY_URL, "relay.example.org");
+    r.event(d, AppEvent::Control(Event::Change(remote::RELAY_URL.into())));
+    assert!(!ui::enabled(r.root(d), remote::OK), "no ws:// or wss://");
+    ui::set_text(r.root(d), remote::RELAY_URL, "wss://relay.example.org");
+    r.event(d, AppEvent::Control(Event::Change(remote::RELAY_URL.into())));
+    assert!(ui::enabled(r.root(d), remote::OK));
+    let request = match r.core.take_sent().iter().find_map(|c| match c {
+        Command::ListClients { request } => Some(*request),
+        _ => None,
+    }) {
+        Some(q) => q,
+        None => panic!("no ListClients"),
+    };
+    r.core(CoreEvent::Clients {
+        request,
+        clients: vec![],
+        key: None,
+        error: String::new(),
+        relay: Some(paxcore::RelayInfo {
+            url: "wss://relay.example.org".into(),
+            core_id: "abcdefghijklmnopqrstuvwxyz".into(),
+            online: true,
+            error: String::new(),
+        }),
+    });
+    let state = r.root(d).find(remote::RELAY_STATE).unwrap().caption().to_string();
+    assert!(state.contains("abcdefghijklmnopqrstuvwxyz"), "{state}");
+    r.press(d, remote::OK);
+    assert_eq!(r.app.config.general.relay, "wss://relay.example.org");
 }

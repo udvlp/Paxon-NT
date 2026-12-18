@@ -336,6 +336,9 @@ fn a_reservation_ends_with_its_window() {
     let mut a = Window::open(&s);
     let mut b = Window::open(&s);
     a.link().send(Command::Reserve { channel: 1, reserved: true });
+    // (answered after the reservation: the core has it before the other window connects)
+    a.link().send(Command::Snapshot { request: RequestId(1) });
+    a.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
     let connect = |w: &mut Window, request: u32| {
         w.link().send(Command::Connect {
             request: RequestId(request),

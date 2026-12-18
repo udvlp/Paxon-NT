@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -178,6 +178,11 @@ enum Msg {
     Stop {
         keep_links: bool,
     },
+    /// A connection that came another way (a relay session, [`ServerHandle::adopt`]).
+    Adopt {
+        stream: TcpStream,
+        origin: String,
+    },
 }
 
 struct Client {
@@ -201,6 +206,13 @@ impl ServerHandle {
     /// Ends the core as `Command::Shutdown` does.
     pub fn stop(&self, keep_links: bool) {
         let _ = self.tx.send(Msg::Stop { keep_links });
+    }
+
+    /// Serves a connection that came another way as one of the listener: the handshake with
+    /// the clients' keys, then the client. `origin` names it in the log ("relay"); a key
+    /// guessed wrong does not block an address.
+    pub fn adopt(&self, stream: TcpStream, origin: String) {
+        let _ = self.tx.send(Msg::Adopt { stream, origin });
     }
 }
 
@@ -228,7 +240,12 @@ pub struct Server {
     report: Option<String>,
     /// The file of the clients' keys ([`Command::AddClient`] etc.).
     clients: Option<PathBuf>,
+    /// How the core's link to a relay stands (told with [`Event::Clients`]).
+    relay: Option<RelayInfoFn>,
 }
+
+/// How the core's link to a relay stands now.
+pub type RelayInfoFn = Box<dyn Fn() -> paxcore::RelayInfo + Send>;
 
 impl Server {
     /// Listens on `listener`; `hello` is what the core tells each client of itself.
@@ -246,6 +263,7 @@ impl Server {
             settings: None,
             report: None,
             clients: None,
+            relay: None,
         }
     }
 
@@ -264,6 +282,11 @@ impl Server {
     /// ([`Command::ListClients`], [`Command::AddClient`], [`Command::RemoveClient`]).
     pub fn with_clients(self, path: PathBuf) -> Server {
         Server { clients: Some(path), ..self }
+    }
+
+    /// The core has a link to a relay that stands as `info` says.
+    pub fn with_relay(self, info: RelayInfoFn) -> Server {
+        Server { relay: Some(info), ..self }
     }
 
     /// `text` is told to the first client that comes ([`Event::Report`]).
@@ -304,12 +327,15 @@ impl Server {
             settings,
             mut report,
             clients: keys_file,
+            relay,
         } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
+        let ids = Arc::new(AtomicU64::new(0));
         {
-            let (tx, stopping) = (tx.clone(), stopping.clone());
-            thread::spawn(move || listen(listener, tx, keys, hello, times, &stopping));
+            let (tx, stopping, ids) = (tx.clone(), stopping.clone(), ids.clone());
+            let (keys, hello) = (keys.clone(), hello.clone());
+            thread::spawn(move || listen(listener, tx, keys, hello, times, &stopping, &ids));
         }
         let mut clients: BTreeMap<u64, Client> = BTreeMap::new();
         // the server's request ids: the client and its own id
@@ -381,6 +407,23 @@ impl Server {
                     continue;
                 }
                 Msg::Stop { keep_links } => break core.shutdown(keep_links),
+                Msg::Adopt { stream, origin } => {
+                    let id = ids.fetch_add(1, Ordering::SeqCst) + 1;
+                    // not with the local key (nor the emergency brake): only clients' keys
+                    let all = keys.clone();
+                    let keys: Keys =
+                        Arc::new(
+                            move |name: &str| {
+                                if name == proto::brake::STOP_KEY { None } else { all(name) }
+                            },
+                        );
+                    let (tx, hello) = (tx.clone(), hello.clone());
+                    thread::spawn(move || {
+                        let none = Strikes::default();
+                        serve_client(id, stream, Some(&origin), &tx, &keys, &hello, times, &none);
+                    });
+                    continue;
+                }
                 // a client come back: what it has missed, if it is all still there
                 Msg::Command { id, command: Command::Resume { run: theirs, after } } => {
                     let Some(c) = clients.get(&id) else { continue };
@@ -423,12 +466,16 @@ impl Server {
                         Some(p) => crate::clients::manage(p, &c.key, &command),
                         None => None,
                     };
-                    let answer = answer.unwrap_or_else(|| Event::Clients {
+                    let mut answer = answer.unwrap_or_else(|| Event::Clients {
                         request: command.clone().request_mut().copied().unwrap_or_default(),
                         clients: vec![],
                         key: None,
                         error: "no keys here".into(),
+                        relay: None,
                     });
+                    if let Event::Clients { relay: r, .. } = &mut answer {
+                        *r = relay.as_ref().map(|f| f());
+                    }
                     if let (Command::RemoveClient { name, .. }, Event::Clients { error, .. }) =
                         (&command, &answer)
                         && error.is_empty()
@@ -683,8 +730,8 @@ fn listen(
     hello: Hello,
     times: Times,
     stopping: &AtomicBool,
+    ids: &AtomicU64,
 ) {
-    let mut next_id = 0u64;
     let strikes = Arc::new(Strikes::default());
     for stream in listener.incoming() {
         if stopping.load(Ordering::SeqCst) {
@@ -696,25 +743,31 @@ fn listen(
             let _ = stream.shutdown(Shutdown::Both);
             continue;
         }
-        next_id += 1;
-        let (id, tx, keys, hello) = (next_id, tx.clone(), keys.clone(), hello.clone());
+        let id = ids.fetch_add(1, Ordering::SeqCst) + 1;
+        let (tx, keys, hello) = (tx.clone(), keys.clone(), hello.clone());
         let strikes = strikes.clone();
-        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times, &strikes));
+        thread::spawn(move || serve_client(id, stream, None, &tx, &keys, &hello, times, &strikes));
     }
 }
 
-/// The handshake with one client, then its reader (in this thread) and its writer.
+/// The handshake with one client, then its reader (in this thread) and its writer. `origin`:
+/// how a connection that did not come through the listener came (no address of its own).
+#[allow(clippy::too_many_arguments)]
 fn serve_client(
     id: u64,
     stream: TcpStream,
+    origin: Option<&str>,
     tx: &Sender<Msg>,
     keys: &Keys,
     hello: &Hello,
     times: Times,
     strikes: &Strikes,
 ) {
-    let address = stream.peer_addr().ok();
-    let peer = address.map_or_else(|| "?".to_string(), |a| a.to_string());
+    let address = if origin.is_some() { None } else { stream.peer_addr().ok() };
+    let peer = match origin {
+        Some(o) => o.to_string(),
+        None => address.map_or_else(|| "?".to_string(), |a| a.to_string()),
+    };
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(times.handshake));
     let Ok(reader) = stream.try_clone() else { return };

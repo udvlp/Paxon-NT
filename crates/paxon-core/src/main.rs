@@ -16,13 +16,15 @@
 //! As a service (`--service`, set up by `--install-service`) see [`paxon_core::service`].
 
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
 use paxon_core::lock::{self as core_lock, CoreLock};
+use paxon_core::relay::{self, RelayLink, RelayParts};
 use paxon_core::server::{Alone, Server};
 use paxon_core::service::{self, Manage, Scope};
 use paxon_core::{core_link, host, log, session, setup, version};
@@ -31,6 +33,7 @@ use proto::Hello;
 const USAGE: &str = "\
 usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
        paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+       paxon-core [--config FILE] --relay URL|off
        paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
        paxon-core --uninstall-service | --service-status [--system|--user]
        paxon-core --version";
@@ -45,6 +48,8 @@ struct Args {
     add_client: Option<String>,
     remove_client: Option<String>,
     list_clients: bool,
+    /// `--relay URL|off`: the relay set in the settings.
+    relay: Option<String>,
     version: bool,
     /// Run as the service (`--service`).
     service: bool,
@@ -66,6 +71,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--add-client" => a.add_client = Some(value("--add-client")?),
             "--remove-client" => a.remove_client = Some(value("--remove-client")?),
             "--clients" => a.list_clients = true,
+            "--relay" => a.relay = Some(value("--relay")?),
             "--version" => a.version = true,
             "--service" => a.service = true,
             "--install-service" => a.manage = Some(Manage::Install),
@@ -109,7 +115,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let path = std::path::absolute(&path).unwrap_or(path);
-    let result = if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
+    let result = if let Some(url) = &args.relay {
+        set_relay(url, &path)
+    } else if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
         manage_clients(&args, &path)
     } else {
         service::run_as(args.service, move || run(&args, path))
@@ -146,6 +154,44 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
         }
     }
     Ok(())
+}
+
+/// `--relay URL|off`: the relay in the settings (a running core follows it), the core's ID at
+/// it.
+fn set_relay(url: &str, settings: &Path) -> Result<(), String> {
+    let url = if url.eq_ignore_ascii_case("off") { "" } else { url.trim() };
+    if !url.is_empty() {
+        relay::parse_url(url)?;
+    }
+    let fail = |e: config::Error| format!("{}: {e}", settings.display());
+    let mut c =
+        if settings.exists() { Config::load(settings).map_err(fail)? } else { Config::default() };
+    c.general.relay = url.to_string();
+    c.save_core(settings).map_err(fail)?;
+    if url.is_empty() {
+        println!("no relay");
+    } else {
+        let me = relay::identity(settings).map_err(|e| e.to_string())?;
+        println!(
+            "relay {url}
+core ID {}",
+            me.core_id()
+        );
+    }
+    Ok(())
+}
+
+/// The relay as the settings file has it now; read again only when the file has changed.
+fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) -> String {
+    let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
+    let modified = std::fs::metadata(settings).and_then(|m| m.modified()).ok();
+    if modified != seen.0 || modified.is_none() {
+        seen.0 = modified;
+        if let Ok(c) = Config::load(settings) {
+            seen.1 = c.general.relay;
+        }
+    }
+    seen.1.clone()
 }
 
 /// The core until a client ends it.
@@ -187,6 +233,18 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let hello =
         Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
     let mut server = Server::new(listener, keys, hello).with_clients(clients::clients_path(&path));
+    // the link to a relay, following the setting (general.relay)
+    let relay = {
+        let settings = path.clone();
+        let seen = Mutex::new((None, String::new()));
+        RelayLink::start(RelayParts {
+            url: Arc::new(move || relay_setting(&settings, &seen)),
+            settings: path.clone(),
+            clients: clients::clients_path(&path),
+            server: server.handle(),
+        })
+    };
+    server = server.with_relay(Box::new(move || relay.info()));
     // told to the first window
     if let Some(text) = report {
         server = server.with_report(text);

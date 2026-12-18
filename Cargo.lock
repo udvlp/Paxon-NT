@@ -1908,13 +1908,17 @@ dependencies = [
  "jiff",
  "libc",
  "paxcore",
+ "paxon-relay",
  "proto",
+ "rustls",
+ "rustls-platform-verifier",
  "serde",
  "services",
  "stationdb",
  "tempfile",
  "toml",
  "transfer",
+ "tungstenite",
  "windows-sys 0.61.2",
 ]
 

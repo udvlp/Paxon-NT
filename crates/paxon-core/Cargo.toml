@@ -24,6 +24,12 @@ dirs.workspace = true
 getrandom.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"
+# The link to a relay (relay.rs): its protocol without the server, WebSockets over TLS with
+# rustls (ring) and the platform's certificates, as the update check has them.
+paxon-relay = { path = "../paxon-relay", default-features = false }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-platform-verifier = "0.7"
 
 [target.'cfg(unix)'.dependencies]
 # termination signals (session.rs), the user's ID (service.rs)
@@ -40,6 +46,8 @@ services = { workspace = true, features = ["audio"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+# a relay on loopback for the tests of the relay link
+paxon-relay = { path = "../paxon-relay" }
 
 [lints]
 workspace = true

@@ -256,8 +256,8 @@ impl App {
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
-                CoreEvent::Clients { request, clients, key, error } => {
-                    self.clients_told(cx, request, clients, key, error)
+                CoreEvent::Clients { request, clients, key, error, relay } => {
+                    self.clients_told(cx, request, clients, key, error, relay)
                 }
                 CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
                 CoreEvent::Report { text } => {
