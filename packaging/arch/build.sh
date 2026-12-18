@@ -18,7 +18,7 @@ useradd -m build
 echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build
 work=/home/build/paxon
 install -d -o build "$work"
-install -m644 -o build "$arch/PKGBUILD" "$arch/.SRCINFO" "$work/"
+install -m644 -o build "$arch/PKGBUILD" "$arch/.SRCINFO" "$arch/paxon-core.install" "$work/"
 cd "$work"
 
 # The AUR reads the package's data from .SRCINFO, which has to follow the PKGBUILD.
@@ -39,14 +39,25 @@ else
     sudo -u build makepkg --syncdeps --noconfirm
 fi
 
+# the split package: paxon needs paxon-core
 pacman -U --noconfirm paxon-*.pkg.tar.zst
+pacman -Qi paxon | grep -q "^Depends On *: paxon-core=$(pacman -Q paxon-core | sed 's/.* \(.*\)-.*/\1/')"
 paxon --version
+paxon-core --version
+test -f /usr/lib/systemd/system/paxon-core.service
+test -f /usr/lib/systemd/user/paxon-core.service
+test -f /usr/lib/sysusers.d/paxon.conf
+test -f /usr/lib/tmpfiles.d/paxon.conf
+test -f /usr/lib/udev/rules.d/70-paxon-aatis.rules
+test -f /usr/share/licenses/paxon-core/LICENSE.md
+# the core needs no windowing libraries
+pacman -Qi paxon-core | grep '^Depends On' | grep -qv -e libx11 -e wayland -e dbus -e libxkbcommon
 test -f /usr/share/applications/paxon.desktop
 test -f /usr/share/icons/hicolor/256x256/apps/paxon.png
 test -f /usr/share/licenses/paxon/LICENSE.md
 # Every library the program links comes with the package's dependencies, and so do those it
 # loads at run time.
-if ldd /usr/bin/paxon | grep 'not found'; then
+if ldd /usr/bin/paxon /usr/bin/paxon-core | grep 'not found'; then
     exit 1
 fi
 for library in libasound.so.2 libX11.so.6 libxkbcommon-x11.so.0 libwayland-client.so.0 \

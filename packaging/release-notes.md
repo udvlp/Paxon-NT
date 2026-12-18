@@ -1,5 +1,7 @@
 Paxon @VERSION@, the Rust version of the packet-radio terminal: it looks like Paxon on
-Windows 11 and runs on Windows, macOS and Linux.
+Windows 11 and runs on Windows, macOS and Linux. Every package holds the window (`paxon`) and
+the core (`paxon-core`), which the window starts or which runs as a service
+(`paxon-core --install-service`); on Linux the .deb, .rpm and Arch packages come in two.
 
 ## Downloads
 
@@ -12,7 +14,8 @@ Windows 11 and runs on Windows, macOS and Linux.
 
 Setup and the programs, also those in the zip, are signed (Certum, "Open Source Developer Ulf
 Haueisen"). SmartScreen may still warn about a new release for a while; choose *More info* ›
-*Run anyway*. `paxon-flexnet.exe` is the 32-bit helper for PC/FlexNet's `flxapi32.dll`.
+*Run anyway*. `paxon-flexnet.exe` is the 32-bit helper for PC/FlexNet's `flxapi32.dll`. The
+setup can set up the core as a service (`/SERVICE` when silent).
 
 ### Windows 7 SP1 or later, 32-bit
 
@@ -37,9 +40,9 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 
 | Package | File and installation |
 | --- | --- |
-| Debian, Ubuntu | [`paxon_@RELEASE@_amd64.deb`](@DOWNLOAD@/paxon_@RELEASE@_amd64.deb): `sudo apt install ./paxon_*_amd64.deb` |
-| Fedora, openSUSE | [`paxon-@RELEASE@-1.x86_64.rpm`](@DOWNLOAD@/paxon-@RELEASE@-1.x86_64.rpm): `sudo dnf install ./paxon-*.x86_64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.x86_64.rpm` |
-| Arch Linux, Manjaro | [`paxon-@RELEASE@-1-x86_64.pkg.tar.zst`](@DOWNLOAD@/paxon-@RELEASE@-1-x86_64.pkg.tar.zst): `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
+| Debian, Ubuntu | [`paxon_@RELEASE@_amd64.deb`](@DOWNLOAD@/paxon_@RELEASE@_amd64.deb) and [`paxon-core_@RELEASE@_amd64.deb`](@DOWNLOAD@/paxon-core_@RELEASE@_amd64.deb): `sudo apt install ./paxon_*_amd64.deb ./paxon-core_*_amd64.deb` |
+| Fedora, openSUSE | [`paxon-@RELEASE@-1.x86_64.rpm`](@DOWNLOAD@/paxon-@RELEASE@-1.x86_64.rpm) and [`paxon-core-@RELEASE@-1.x86_64.rpm`](@DOWNLOAD@/paxon-core-@RELEASE@-1.x86_64.rpm): `sudo dnf install ./paxon-*.x86_64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.x86_64.rpm` |
+| Arch Linux, Manjaro | [`paxon-@RELEASE@-1-x86_64.pkg.tar.zst`](@DOWNLOAD@/paxon-@RELEASE@-1-x86_64.pkg.tar.zst) and [`paxon-core-@RELEASE@-1-x86_64.pkg.tar.zst`](@DOWNLOAD@/paxon-core-@RELEASE@-1-x86_64.pkg.tar.zst): `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
 | AppImage, any distribution | [`Paxon-@RELEASE@-x86_64.AppImage`](@DOWNLOAD@/Paxon-@RELEASE@-x86_64.AppImage): make it executable and start it |
 | Archive, glibc 2.35 or later | [`Paxon-@RELEASE@-linux-x86_64.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-x86_64.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
 
@@ -47,16 +50,16 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 
 | Package | File and installation |
 | --- | --- |
-| Debian | [`paxon_@RELEASE@_i386.deb`](@DOWNLOAD@/paxon_@RELEASE@_i386.deb): `sudo apt install ./paxon_*_i386.deb` |
+| Debian | [`paxon_@RELEASE@_i386.deb`](@DOWNLOAD@/paxon_@RELEASE@_i386.deb) and [`paxon-core_@RELEASE@_i386.deb`](@DOWNLOAD@/paxon-core_@RELEASE@_i386.deb): `sudo apt install ./paxon_*_i386.deb ./paxon-core_*_i386.deb` |
 | Archive, glibc 2.35 or later | [`Paxon-@RELEASE@-linux-i686.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-i686.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
 
 ### Linux arm64
 
 | Package | File and installation |
 | --- | --- |
-| Debian, Ubuntu, Raspberry Pi OS 64-bit | [`paxon_@RELEASE@_arm64.deb`](@DOWNLOAD@/paxon_@RELEASE@_arm64.deb): `sudo apt install ./paxon_*_arm64.deb` |
-| Fedora, openSUSE | [`paxon-@RELEASE@-1.aarch64.rpm`](@DOWNLOAD@/paxon-@RELEASE@-1.aarch64.rpm): `sudo dnf install ./paxon-*.aarch64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.aarch64.rpm` |
-| Arch Linux ARM, Manjaro ARM | [`paxon-@RELEASE@-1-aarch64.pkg.tar.zst`](@DOWNLOAD@/paxon-@RELEASE@-1-aarch64.pkg.tar.zst): `sudo pacman -U ./paxon-*-aarch64.pkg.tar.zst` |
+| Debian, Ubuntu, Raspberry Pi OS 64-bit | [`paxon_@RELEASE@_arm64.deb`](@DOWNLOAD@/paxon_@RELEASE@_arm64.deb) and [`paxon-core_@RELEASE@_arm64.deb`](@DOWNLOAD@/paxon-core_@RELEASE@_arm64.deb): `sudo apt install ./paxon_*_arm64.deb ./paxon-core_*_arm64.deb` |
+| Fedora, openSUSE | [`paxon-@RELEASE@-1.aarch64.rpm`](@DOWNLOAD@/paxon-@RELEASE@-1.aarch64.rpm) and [`paxon-core-@RELEASE@-1.aarch64.rpm`](@DOWNLOAD@/paxon-core-@RELEASE@-1.aarch64.rpm): `sudo dnf install ./paxon-*.aarch64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.aarch64.rpm` |
+| Arch Linux ARM, Manjaro ARM | [`paxon-@RELEASE@-1-aarch64.pkg.tar.zst`](@DOWNLOAD@/paxon-@RELEASE@-1-aarch64.pkg.tar.zst) and [`paxon-core-@RELEASE@-1-aarch64.pkg.tar.zst`](@DOWNLOAD@/paxon-core-@RELEASE@-1-aarch64.pkg.tar.zst): `sudo pacman -U ./paxon-*-aarch64.pkg.tar.zst` |
 | AppImage, any distribution | [`Paxon-@RELEASE@-aarch64.AppImage`](@DOWNLOAD@/Paxon-@RELEASE@-aarch64.AppImage): make it executable and start it |
 | Archive, glibc 2.35 or later | [`Paxon-@RELEASE@-linux-aarch64.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-aarch64.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
 
@@ -68,6 +71,22 @@ The app and the disk image are signed and notarized by Apple; the app opens with
   `uucp` (Arch, Manjaro); log in again after `sudo usermod -aG <group> $USER`. On Arch the
   optional packages are `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups`
   (printing).
+- Without a desktop (a Raspberry Pi at the radio, a server) the package `paxon-core` alone is
+  enough: it needs only glibc, libgcc and ALSA. `sudo paxon-core --install-service` makes it a
+  system service (account `paxon`, data in `/var/lib/paxon`), `paxon-core --install-service
+  --user` a service of your user. The packages never switch the service on; an update restarts
+  a running one. With the AppImage: `./Paxon-*.AppImage --core --install-service --user`.
+
+### Relay for self-hosting, Linux x64 and arm64
+
+| Package | File and installation |
+| --- | --- |
+| x86_64 | [`paxon-relay-@RELEASE@-linux-x86_64.tar.gz`](@DOWNLOAD@/paxon-relay-@RELEASE@-linux-x86_64.tar.gz) |
+| aarch64 | [`paxon-relay-@RELEASE@-linux-aarch64.tar.gz`](@DOWNLOAD@/paxon-relay-@RELEASE@-linux-aarch64.tar.gz) |
+
+`paxon-relay` pairs windows with cores behind NAT and passes their end-to-end encrypted bytes
+through. The archive holds the program, its systemd unit, `relay.toml` and `README.md` (the
+installation behind a reverse proxy with TLS). Paxon itself does not need it.
 
 ### All systems
 

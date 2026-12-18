@@ -8,7 +8,10 @@
 #                                      dmgbuild from PyPI, or $DMGBUILD)
 # The bundle:
 #   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
-#   Paxon.app/Contents/MacOS/paxon          (forms, fonts and sounds built in)
+#   Paxon.app/Contents/MacOS/paxon          the window (forms, fonts and sounds built in)
+#   Paxon.app/Contents/MacOS/paxon-core     the core, which the window starts, or a LaunchAgent
+#   Paxon.app/Contents/Library/LaunchAgents/app.paxon.core.plist
+#                                           the core as the user's LaunchAgent
 #   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
 #   Paxon.app/Contents/Resources/           README.txt and the licenses as well
 #
@@ -53,19 +56,23 @@ if [ $universal = 1 ]; then
     arch=universal
     if [ $build = 1 ]; then
         for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p paxon --target "$t" --manifest-path "$root/Cargo.toml"
+            cargo build --release --locked -p paxon -p paxon-core --target "$t" --manifest-path "$root/Cargo.toml"
         done
     fi
     exe="$out/stage/paxon-universal"
+    core="$out/stage/paxon-core-universal"
     lipo -create -output "$exe" "$target/aarch64-apple-darwin/release/paxon" "$target/x86_64-apple-darwin/release/paxon"
+    lipo -create -output "$core" "$target/aarch64-apple-darwin/release/paxon-core" "$target/x86_64-apple-darwin/release/paxon-core"
 else
     arch=$(uname -m)
     if [ $build = 1 ]; then
-        cargo build --release --locked -p paxon --manifest-path "$root/Cargo.toml"
+        cargo build --release --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml"
     fi
     exe="$target/release/paxon"
+    core="$target/release/paxon-core"
 fi
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
+[ -x "$core" ] || { echo "missing $core" >&2; exit 1; }
 
 name="Paxon-$PAXON_RELEASE-macos-$arch"
 stage="$out/stage/macos/$name"
@@ -73,6 +80,10 @@ app="$stage/Paxon.app"
 rm -rf "$out/stage/macos"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$exe" "$app/Contents/MacOS/paxon"
+install -m 755 "$core" "$app/Contents/MacOS/paxon-core"
+mkdir -p "$app/Contents/Library/LaunchAgents"
+install -m 644 "$here/app.paxon.core.plist" "$app/Contents/Library/LaunchAgents/"
+plutil -lint "$app/Contents/Library/LaunchAgents/app.paxon.core.plist" >/dev/null
 sed -e "s/@SHORT_VERSION@/$PAXON_PRODUCT/" -e "s/@BUILD@/$PAXON_BUILD/" "$here/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
@@ -101,14 +112,18 @@ install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/Sela
     "$stage/README.txt" "$app/Contents/Resources/"
 
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
-# offers "Open Anyway" rather than calling a downloaded app damaged
+# offers "Open Anyway" rather than calling a downloaded app damaged. paxon-core is signed on its
+# own first (nested code is signed before the bundle), with the same entitlements: the
+# soundmodem in the core records from the sound card.
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --entitlements "$here/Paxon.entitlements" \
-        --sign "$MACOS_SIGN_IDENTITY" "$app"
+    sign=(--force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY")
 else
-    codesign --force --entitlements "$here/Paxon.entitlements" --sign - "$app"
+    sign=(--force --sign -)
     echo "MACOS_SIGN_IDENTITY not set: Paxon.app is signed ad hoc only"
 fi
+codesign "${sign[@]}" --entitlements "$here/Paxon.entitlements" --identifier app.paxon.core \
+    "$app/Contents/MacOS/paxon-core"
+codesign "${sign[@]}" --entitlements "$here/Paxon.entitlements" "$app"
 codesign --verify --strict --verbose=2 "$app"
 
 zip="$out/$name.zip"

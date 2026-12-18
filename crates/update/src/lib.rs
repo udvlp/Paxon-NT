@@ -11,8 +11,11 @@
 //!   release, the package is checked against it and installed once the program has quit. The
 //!   checksums come from the release itself: they catch a damaged download, not a release
 //!   published by someone else (the Windows installer and the macOS app are code-signed on top).
-//! - Elsewhere (zip, tar.gz, the Linux packages, a folder Paxon NT may not
-//!   write to) the release page has to do.
+//!   Each of these packages holds both programs, the window `paxon` and the core `paxon-core`,
+//!   so that one update replaces both: the installer stops the core's service or waits for the
+//!   core the window started, an AppImage and the app are replaced as a whole.
+//! - Elsewhere (zip, tar.gz, the Linux packages, whose `paxon` needs `paxon-core` of the same
+//!   version, a folder Paxon NT may not write to) the release page has to do.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -547,6 +550,25 @@ mod tests {
             "https://github.com/udvlp/Paxon-NT/releases/tag/v4.0.4013"
         );
         assert_eq!(appimage.download_dir(), Some(PathBuf::from("/home/u")));
+    }
+
+    /// The packages the update downloads are among those the release notes list
+    /// (`packaging/release-notes.md`, the downloads of every release).
+    #[test]
+    fn the_release_notes_list_the_packages_of_the_update() {
+        let notes = include_str!("../../../packaging/release-notes.md");
+        let mut names = vec![
+            "Paxon-@RELEASE@-windows-x64-setup.exe".to_owned(),
+            "Paxon-@RELEASE@-windows7-x86-setup.exe".to_owned(),
+            Install::MacApp("/Applications/Paxon.app".into()).asset("@RELEASE@"),
+        ];
+        for arch in ["x86_64", "aarch64"] {
+            names.push(format!("Paxon-@RELEASE@-{arch}.AppImage"));
+        }
+        names.push(Install::WindowsSetup.asset("@RELEASE@"));
+        for name in names {
+            assert!(notes.contains(&format!("(@DOWNLOAD@/{name})")), "{name}");
+        }
     }
 
     #[test]

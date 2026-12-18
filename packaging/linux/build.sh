@@ -1,39 +1,47 @@
 #!/usr/bin/env bash
 # Builds the Linux packages in out/:
 #   Paxon-<version>-linux-<arch>.tar.gz   to unpack anywhere:
-#       paxon            the program (forms, fonts and sounds built in)
+#       paxon            the window (forms, fonts and sounds built in)
+#       paxon-core       the core (ports, connections; the window starts it, or a service)
 #       paxon.desktop    menu entry, icons/ (16..512 px), install.sh (adds the menu entry)
-#       README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console font Paxon Modern),
-#       Selawik-LICENSE.txt (the dialog font Selawik)
-#   paxon_<version>_<debian arch>.deb      Debian/Ubuntu package (dpkg-deb):
-#       /usr/bin/paxon, /usr/share/applications/paxon.desktop,
-#       /usr/share/icons/hicolor/<size>/apps/paxon.png, /usr/share/doc/paxon
-#   Paxon-<version>-<arch>.AppImage        with --appimage (appimagetool from PATH, not
-#                                          downloaded by this script; APPIMAGE_RUNTIME names
-#                                          a runtime file, else appimagetool fetches one)
-#   paxon-<release>-1-<arch>.pkg.tar.zst   with --arch: Arch Linux/Manjaro package (Arch Linux
-#                                          ARM on aarch64), the same files as the .deb plus
-#                                          /usr/share/licenses/paxon (nfpm and bsdtar from
-#                                          PATH, packaging/linux/nfpm.yaml)
-#   paxon-<release>-1.<arch>.rpm           with --rpm: Fedora/openSUSE package, the same files
-#                                          as the Arch package (nfpm from PATH)
+#       70-paxon-aatis.rules, README.txt, LICENSE.md, IBMPlexMono-LICENSE.txt (the console
+#       font Paxon Modern), Selawik-LICENSE.txt (the dialog font Selawik)
+#   Two packages each for Debian/Ubuntu (dpkg-deb), Fedora/openSUSE (--rpm) and Arch Linux/
+#   Manjaro (--arch; Arch Linux ARM on aarch64), from the trees in out/stage/linux/pkg:
+#     paxon-core: /usr/bin/paxon-core, the systemd units (system and user), sysusers.d and
+#       tmpfiles.d (the account paxon and /var/lib/paxon), the udev rule; needs only glibc,
+#       libgcc and libasound, so it installs without a desktop. postinst/prerm
+#       (paxon-core.postinst, paxon-core.prerm) restart a running service on an update and
+#       switch it off on removal, but never switch it on.
+#     paxon: /usr/bin/paxon, the menu entry and icons; needs paxon-core of exactly its version.
+#   paxon-core_<version>_<debian arch>.deb, paxon_<version>_<debian arch>.deb
+#   Paxon-<version>-<arch>.AppImage        with --appimage, both programs (appimagetool from
+#                                          PATH, not downloaded by this script;
+#                                          APPIMAGE_RUNTIME names a runtime file, else
+#                                          appimagetool fetches one)
+#   paxon-core-<release>-1-<arch>.pkg.tar.zst, paxon-<release>-1-<arch>.pkg.tar.zst
+#                                          with --arch (nfpm and bsdtar from PATH,
+#                                          packaging/linux/nfpm-core.yaml and nfpm.yaml)
+#   paxon-core-<release>-1.<arch>.rpm, paxon-<release>-1.<arch>.rpm
+#                                          with --rpm (nfpm from PATH)
 # <arch> is that of the machine (uname -m): x86_64, aarch64 or i686 (Debian i386, 32-bit PC),
-# or that of the --target: i686-unknown-linux-gnu cross-builds the i686 tar.gz and .deb on an
-# x86_64 machine (the program from target/i686-unknown-linux-gnu/release). i686 has the tar.gz
-# and the .deb only, no AppImage, Arch package or rpm.
+# or that of the --target: i686-unknown-linux-gnu cross-builds the i686 tar.gz and .debs on an
+# x86_64 machine (the programs from target/i686-unknown-linux-gnu/release). i686 has the tar.gz
+# and the .debs only, no AppImage, Arch package or rpm.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
 #                            [--target i686-unknown-linux-gnu]
 #
-# Build needs: Rust, a C toolchain, libasound2-dev (sound output, the `audio` feature of the
-# services crate; --no-audio builds without it: the program then stays silent), dpkg-deb for the
-# .deb (dpkg-shlibdeps, from dpkg-dev, if present, works out the library versions).
+# Build needs: Rust, a C toolchain, libasound2-dev (sound, the `audio` feature of the services
+# crate; --no-audio builds without it: the programs then stay silent and the soundmodem has no
+# sound card), dpkg-deb for the .debs (dpkg-shlibdeps, from dpkg-dev, if present, works out the
+# library versions).
 #
-# At run time the program links libc, libgcc_s and (with audio) libasound; the windowing
-# libraries are loaded when needed (X11: libX11, libXcursor, libXrandr, libXi, libxkbcommon-x11,
-# libxcb; Wayland: libwayland-client, libwayland-cursor, libxkbcommon), as is libdbus for the
-# file dialogs of xdg-desktop-portal (zenity is the fallback). The .deb lists them as
-# dependencies and recommendations.
+# At run time both programs link libc, libgcc_s and (with audio) libasound. The window loads
+# the windowing libraries when needed (X11: libX11, libXcursor, libXrandr, libXi,
+# libxkbcommon-x11, libxcb; Wayland: libwayland-client, libwayland-cursor, libxkbcommon), as
+# is libdbus for the file dialogs of xdg-desktop-portal (zenity is the fallback). The .deb of
+# paxon lists them as dependencies and recommendations.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -76,7 +84,7 @@ case $arch in
     *) echo "unsupported architecture $arch" >&2; exit 1 ;;
 esac
 if [ $arch = i686 ] && { [ $appimage = 1 ] || [ $archpkg = 1 ] || [ $rpm = 1 ]; }; then
-    echo "i686 has the tar.gz and the .deb only (no --appimage, --arch, --rpm)" >&2
+    echo "i686 has the tar.gz and the .debs only (no --appimage, --arch, --rpm)" >&2
     exit 2
 fi
 name="Paxon-$PAXON_RELEASE-linux-$arch"
@@ -85,18 +93,22 @@ stages="$out/stage/linux"
 stage="$stages/$name"
 
 if [ $build = 1 ]; then
-    cargo_args=(build --release --locked -p paxon --manifest-path "$root/Cargo.toml")
+    cargo_args=(build --release --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml")
     [ $audio = 1 ] && cargo_args+=(--features services/audio)
     [ -n "$target" ] && cargo_args+=(--target "$target")
     cargo "${cargo_args[@]}"
 fi
-exe="${CARGO_TARGET_DIR:-$root/target}${target:+/$target}/release/paxon"
-[ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
+bin="${CARGO_TARGET_DIR:-$root/target}${target:+/$target}/release"
+for program in paxon paxon-core; do
+    [ -x "$bin/$program" ] || { echo "missing $bin/$program" >&2; exit 1; }
+done
 
 rm -rf "$stages"
 mkdir -p "$stage/icons"
-install -m 755 "$exe" "$stage/paxon"
-strip "$stage/paxon" 2>/dev/null || true
+for program in paxon paxon-core; do
+    install -m 755 "$bin/$program" "$stage/$program"
+    strip "$stage/$program" 2>/dev/null || true
+done
 install -m 644 "$root/LICENSE.md" "$root/resources/fonts/IBMPlexMono-LICENSE.txt" \
     "$root/resources/fonts/Selawik-LICENSE.txt" "$stage/"
 sed "s/@VERSION@/$PAXON_DISPLAY/" "$here/../README.txt" > "$stage/README.txt"
@@ -111,69 +123,130 @@ done
 tar -C "$stages" --owner=0 --group=0 -czf "$out/$name.tar.gz" "$name"
 echo "tar.gz: $out/$name.tar.gz"
 
+# The installed files of the two packages, for dpkg-deb and nfpm alike (nfpm takes usr/ of
+# each); /usr/share/licenses is Arch's and Fedora's place, the .debs have the copyright file.
+pkgs="$stages/pkg"
+core="$pkgs/paxon-core"
+client="$pkgs/paxon"
+install -Dm755 "$stage/paxon-core" "$core/usr/bin/paxon-core"
+install -Dm644 "$here/paxon-core.service" "$core/usr/lib/systemd/system/paxon-core.service"
+install -Dm644 "$here/paxon-core.user.service" "$core/usr/lib/systemd/user/paxon-core.service"
+install -Dm644 "$here/paxon-core.sysusers" "$core/usr/lib/sysusers.d/paxon.conf"
+install -Dm644 "$here/paxon-core.tmpfiles" "$core/usr/lib/tmpfiles.d/paxon.conf"
+# the core opens the devices
+install -Dm644 "$here/70-paxon-aatis.rules" "$core/usr/lib/udev/rules.d/70-paxon-aatis.rules"
+install -Dm644 "$stage/README.txt" "$core/usr/share/doc/paxon-core/README.txt"
+install -Dm644 "$root/LICENSE.md" "$core/usr/share/licenses/paxon-core/LICENSE.md"
+
+install -Dm755 "$stage/paxon" "$client/usr/bin/paxon"
+install -Dm644 "$here/paxon.desktop" "$client/usr/share/applications/paxon.desktop"
+for s in 16 32 64 128 256 512; do
+    install -Dm644 "$root/resources/icons/paxon-$s.png" "$client/usr/share/icons/hicolor/${s}x$s/apps/paxon.png"
+done
+install -Dm644 "$stage/README.txt" "$client/usr/share/doc/paxon/README.txt"
+install -Dm644 "$root/LICENSE.md" "$client/usr/share/licenses/paxon/LICENSE.md"
+install -Dm644 "$stage/IBMPlexMono-LICENSE.txt" "$client/usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt"
+install -Dm644 "$stage/Selawik-LICENSE.txt" "$client/usr/share/licenses/paxon/Selawik-LICENSE.txt"
+
 if [ $deb = 1 ]; then
-    command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb not found (--no-deb skips the .deb)" >&2; exit 1; }
+    command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb not found (--no-deb skips the .debs)" >&2; exit 1; }
     # the machine's own Debian architecture, unless cross-building for another
     [ -n "$target" ] || debarch=$(dpkg --print-architecture 2>/dev/null || echo "$debarch")
-    pkg="$stages/deb"
-    mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" "$pkg/usr/share/doc/paxon"
-    install -m 755 "$stage/paxon" "$pkg/usr/bin/paxon"
-    install -m 644 "$here/paxon.desktop" "$pkg/usr/share/applications/paxon.desktop"
-    for s in 16 32 64 128 256 512; do
-        mkdir -p "$pkg/usr/share/icons/hicolor/${s}x$s/apps"
-        install -m 644 "$root/resources/icons/paxon-$s.png" "$pkg/usr/share/icons/hicolor/${s}x$s/apps/paxon.png"
-    done
-    install -m 644 "$stage/README.txt" "$pkg/usr/share/doc/paxon/README.txt"
-    install -m 644 "$stage/IBMPlexMono-LICENSE.txt" "$pkg/usr/share/doc/paxon/IBMPlexMono-LICENSE.txt"
-    install -m 644 "$stage/Selawik-LICENSE.txt" "$pkg/usr/share/doc/paxon/Selawik-LICENSE.txt"
-    install -Dm644 "$stage/70-paxon-aatis.rules" "$pkg/usr/lib/udev/rules.d/70-paxon-aatis.rules"
-    {
-        echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
-        echo "Upstream-Name: Paxon"
-        echo "Source: https://www.paxon.app/"
-        echo
-        echo "Files: *"
-        echo "Copyright: 1996-2026 Ulf Haueisen"
-        echo "License: MIT"
-        sed -e 's/^$/./' -e 's/^/ /' "$root/LICENSE.md"
-        echo
-        echo "Files: resources/fonts/PaxonModern.ttf"
-        echo "Copyright: 2017 IBM Corp."
-        echo "License: OFL-1.1"
-        echo "Comment: The console font Paxon Modern (IBM Plex Mono Medium with alternate"
-        echo " glyphs, renamed), built into usr/bin/paxon."
-        sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/IBMPlexMono-LICENSE.txt"
-        echo
-        echo "Files: resources/fonts/Selawik.ttf resources/fonts/Selawik-Bold.ttf"
-        echo "Copyright: 2015 Microsoft Corporation"
-        echo "License: OFL-1.1"
-        echo "Comment: The dialog font Selawik (Reserved Font Name Selawik), built into"
-        echo " usr/bin/paxon."
-        sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/Selawik-LICENSE.txt"
-    } > "$pkg/usr/share/doc/paxon/copyright"
-    chmod 644 "$pkg/usr/share/doc/paxon/copyright"
+
+    # A package's tree for dpkg-deb: the files without usr/share/licenses, the copyright file
+    # with the MIT license and, for paxon, the fonts' licenses.
+    deb_tree() { # <package>
+        local tree="$stages/deb/$1"
+        mkdir -p "$tree/DEBIAN"
+        cp -a "$pkgs/$1/usr" "$tree/"
+        rm -rf "$tree/usr/share/licenses"
+        {
+            echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
+            echo "Upstream-Name: Paxon"
+            echo "Source: https://www.paxon.app/"
+            echo
+            echo "Files: *"
+            echo "Copyright: 1996-2026 Ulf Haueisen"
+            echo "License: MIT"
+            sed -e 's/^$/./' -e 's/^/ /' "$root/LICENSE.md"
+            if [ "$1" = paxon ]; then
+                echo
+                echo "Files: resources/fonts/PaxonModern.ttf"
+                echo "Copyright: 2017 IBM Corp."
+                echo "License: OFL-1.1"
+                echo "Comment: The console font Paxon Modern (IBM Plex Mono Medium with alternate"
+                echo " glyphs, renamed), built into usr/bin/paxon."
+                sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/IBMPlexMono-LICENSE.txt"
+                echo
+                echo "Files: resources/fonts/Selawik.ttf resources/fonts/Selawik-Bold.ttf"
+                echo "Copyright: 2015 Microsoft Corporation"
+                echo "License: OFL-1.1"
+                echo "Comment: The dialog font Selawik (Reserved Font Name Selawik), built into"
+                echo " usr/bin/paxon."
+                sed -e 's/^$/./' -e 's/^/ /' "$root/resources/fonts/Selawik-LICENSE.txt"
+            fi
+        } > "$tree/usr/share/doc/$1/copyright"
+        chmod 644 "$tree/usr/share/doc/$1/copyright"
+        if [ "$1" = paxon ]; then
+            install -m 644 "$stage/IBMPlexMono-LICENSE.txt" "$stage/Selawik-LICENSE.txt" \
+                "$tree/usr/share/doc/paxon/"
+        fi
+    }
 
     # Linked libraries with versions from dpkg-shlibdeps (needs a debian/control beside it);
     # without it the plain names
-    depends=""
-    if command -v dpkg-shlibdeps >/dev/null 2>&1; then
-        shl="$stages/shlibdeps"
-        mkdir -p "$shl/debian"
-        printf 'Source: paxon\n\nPackage: paxon\nArchitecture: any\n' > "$shl/debian/control"
-        depends=$(cd "$shl" && dpkg-shlibdeps -O "$pkg/usr/bin/paxon" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || depends=""
-    fi
-    if [ -z "$depends" ]; then
-        depends="libc6, libgcc-s1"
-        [ $audio = 1 ] && depends="$depends, libasound2t64 | libasound2"
-    fi
-    size=$(du -sk "$pkg/usr" | cut -f1)
-    cat > "$pkg/DEBIAN/control" <<EOF
+    shlibdeps() { # <program>
+        local depends=""
+        if command -v dpkg-shlibdeps >/dev/null 2>&1; then
+            local shl="$stages/shlibdeps"
+            mkdir -p "$shl/debian"
+            printf 'Source: paxon\n\nPackage: paxon\nArchitecture: any\n' > "$shl/debian/control"
+            depends=$(cd "$shl" && dpkg-shlibdeps -O "$1" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || depends=""
+        fi
+        if [ -z "$depends" ]; then
+            depends="libc6, libgcc-s1"
+            [ $audio = 1 ] && depends="$depends, libasound2t64 | libasound2"
+        fi
+        echo "$depends"
+    }
+
+    deb_tree paxon-core
+    tree="$stages/deb/paxon-core"
+    install -m 755 "$here/paxon-core.postinst" "$tree/DEBIAN/postinst"
+    install -m 755 "$here/paxon-core.prerm" "$tree/DEBIAN/prerm"
+    # Up to 4.0.4034 the udev rule was paxon's.
+    cat > "$tree/DEBIAN/control" <<EOF
+Package: paxon-core
+Version: $PAXON_RELEASE
+Architecture: $debarch
+Maintainer: Ulf Haueisen <ulf@paxon.app>
+Installed-Size: $(du -sk "$tree/usr" | cut -f1)
+Depends: $(shlibdeps "$tree/usr/bin/paxon-core")
+Breaks: paxon (<< $PAXON_RELEASE)
+Replaces: paxon (<< $PAXON_RELEASE)
+Section: hamradio
+Priority: optional
+Homepage: https://www.paxon.app/
+Description: Packet-radio terminal, the core without windows
+ The core of Paxon NT: ports (AXUDP, KISS, 6PACK, host-mode TNCs, soundmodem),
+ AX.25 connections, file transfer and remote commands. The window (package
+ paxon) starts it, or it runs as a service (paxon-core --install-service), also
+ on a computer without a desktop, and windows connect to it over the network.
+EOF
+    debfile="$out/paxon-core_${PAXON_RELEASE}_$debarch.deb"
+    rm -f "$debfile"
+    dpkg-deb --root-owner-group --build "$tree" "$debfile"
+    echo "deb: $debfile"
+
+    deb_tree paxon
+    tree="$stages/deb/paxon"
+    cat > "$tree/DEBIAN/control" <<EOF
 Package: paxon
 Version: $PAXON_RELEASE
 Architecture: $debarch
 Maintainer: Ulf Haueisen <ulf@paxon.app>
-Installed-Size: $size
-Depends: $depends, libxkbcommon0, libx11-6 | libwayland-client0
+Installed-Size: $(du -sk "$tree/usr" | cut -f1)
+Depends: paxon-core (= $PAXON_RELEASE), $(shlibdeps "$tree/usr/bin/paxon"), libxkbcommon0, libx11-6 | libwayland-client0
 Recommends: libx11-xcb1, libxcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libdbus-1-3, xdg-desktop-portal | zenity
 Section: hamradio
 Priority: optional
@@ -186,7 +259,7 @@ Description: Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode)
 EOF
     debfile="$out/paxon_${PAXON_RELEASE}_$debarch.deb"
     rm -f "$debfile"
-    dpkg-deb --root-owner-group --build "$pkg" "$debfile"
+    dpkg-deb --root-owner-group --build "$tree" "$debfile"
     echo "deb: $debfile"
 fi
 
@@ -196,14 +269,26 @@ if [ $appimage = 1 ]; then
     appdir="$stages/Paxon.AppDir"
     rm -rf "$appdir"
     mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
-    install -m 755 "$stage/paxon" "$appdir/usr/bin/paxon"
+    install -m 755 "$stage/paxon" "$stage/paxon-core" "$appdir/usr/bin/"
     install -m 644 "$stage/paxon.desktop" "$appdir/usr/share/applications/paxon.desktop"
     install -m 644 "$stage/paxon.desktop" "$appdir/paxon.desktop"
     install -m 644 "$stage/icons/paxon-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/paxon.png"
     install -m 644 "$stage/icons/paxon-256.png" "$appdir/paxon.png"
+    # The window, or the core: with --core (Paxon.AppImage --core --install-service ...) and
+    # with --service, which the service set up from the AppImage runs (ExecStart is the
+    # AppImage's file).
     cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
+case "${1:-}" in
+    --core)
+        shift
+        exec "$here/usr/bin/paxon-core" "$@"
+        ;;
+    --service | --install-service | --uninstall-service | --service-status)
+        exec "$here/usr/bin/paxon-core" "$@"
+        ;;
+esac
 exec "$here/usr/bin/paxon" "$@"
 EOF
     chmod 755 "$appdir/AppRun"
@@ -211,47 +296,52 @@ EOF
     echo "AppImage: $out/Paxon-$PAXON_RELEASE-$arch.AppImage"
 fi
 
-if [ $archpkg = 1 ] || [ $rpm = 1 ]; then
+# nfpm-core.yaml and nfpm.yaml with the architecture of this machine (nfpm takes Go's names:
+# amd64, arm64), copied to out/stage/linux
+nfpm_config() { # <package>
+    local file=nfpm.yaml
+    [ "$1" = paxon-core ] && file=nfpm-core.yaml
     command -v nfpm >/dev/null 2>&1 || { echo "nfpm not in PATH: no Arch or rpm package" >&2; exit 1; }
-    # nfpm.yaml with the architecture of this machine (nfpm takes Go's names: amd64, arm64)
-    nfpm_yaml="$stages/nfpm.yaml"
-    sed "s/^arch: .*/arch: $debarch/" "$here/nfpm.yaml" > "$nfpm_yaml"
-    grep -q "^arch: $debarch\$" "$nfpm_yaml"
-    # the tree nfpm.yaml names, laid out like packaging/arch/PKGBUILD's package()
-    tree="$stages/nfpm"
-    usr="$tree/usr"
-    install -Dm755 "$stage/paxon" "$usr/bin/paxon"
-    install -Dm644 "$here/paxon.desktop" "$usr/share/applications/paxon.desktop"
-    for s in 16 32 64 128 256 512; do
-        install -Dm644 "$root/resources/icons/paxon-$s.png" "$usr/share/icons/hicolor/${s}x$s/apps/paxon.png"
-    done
-    install -Dm644 "$stage/README.txt" "$usr/share/doc/paxon/README.txt"
-    install -Dm644 "$root/LICENSE.md" "$usr/share/licenses/paxon/LICENSE.md"
-    install -Dm644 "$stage/IBMPlexMono-LICENSE.txt" "$usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt"
-    install -Dm644 "$stage/Selawik-LICENSE.txt" "$usr/share/licenses/paxon/Selawik-LICENSE.txt"
-    install -Dm644 "$stage/70-paxon-aatis.rules" "$usr/lib/udev/rules.d/70-paxon-aatis.rules"
-fi
+    sed "s/^arch: .*/arch: $debarch/" "$here/$file" > "$stages/$file"
+    grep -q "^arch: $debarch\$" "$stages/$file"
+    echo "$stages/$file"
+}
 
 if [ $rpm = 1 ]; then
-    pkgfile="$out/paxon-$PAXON_RELEASE-1.$arch.rpm"
-    rm -f "$pkgfile"
-    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$nfpm_yaml" -p rpm -t "$pkgfile")
-    echo "rpm package: $pkgfile"
+    for package in paxon-core paxon; do
+        config=$(nfpm_config $package)
+        pkgfile="$out/$package-$PAXON_RELEASE-1.$arch.rpm"
+        rm -f "$pkgfile"
+        (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$config" -p rpm -t "$pkgfile")
+        echo "rpm package: $pkgfile"
+    done
 fi
 
 if [ $archpkg = 1 ]; then
-    pkgfile="$out/paxon-$PAXON_RELEASE-1-$arch.pkg.tar.zst"
-    rm -f "$pkgfile" "$stages/nfpm.pkg.tar.zst" "$tree/.PKGINFO" "$tree/.MTREE"
-    (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$nfpm_yaml" -p archlinux -t "$stages/nfpm.pkg.tar.zst")
-    # nfpm gives the directories Go's directory bit in their mode (0o20000000755), so pacman
-    # warns "directory permissions differ" on each. The package is made again as makepkg makes
-    # it: from the same tree with nfpm's .PKGINFO, owned by root.
     command -v bsdtar >/dev/null 2>&1 || { echo "bsdtar not in PATH: no Arch package" >&2; exit 1; }
-    bsdtar -xf "$stages/nfpm.pkg.tar.zst" -C "$tree" .PKGINFO
-    owner=(--uid 0 --gid 0 --uname root --gname root)
-    (cd "$tree" &&
-        LANG=C bsdtar -czf .MTREE --format=mtree "${owner[@]}" \
-            --options='!all,use-set,type,uid,gid,mode,time,size,md5,sha256,link' .PKGINFO usr &&
-        LANG=C bsdtar -cf - "${owner[@]}" .MTREE .PKGINFO usr | zstd -q -c -T0 -19 > "$pkgfile")
-    echo "Arch package: $pkgfile"
+    for package in paxon-core paxon; do
+        config=$(nfpm_config $package)
+        pkgfile="$out/$package-$PAXON_RELEASE-1-$arch.pkg.tar.zst"
+        nfpm_pkg="$stages/$package.nfpm.pkg.tar.zst"
+        rm -f "$pkgfile" "$nfpm_pkg"
+        (cd "$root" && PAXON_RELEASE=$PAXON_RELEASE nfpm package -f "$config" -p archlinux -t "$nfpm_pkg")
+        # nfpm gives the directories Go's directory bit in their mode (0o20000000755), so pacman
+        # warns "directory permissions differ" on each. The package is made again as makepkg
+        # makes it: from the same tree with nfpm's .PKGINFO (and .INSTALL), owned by root.
+        tree="$pkgs/$package"
+        rm -f "$tree/.PKGINFO" "$tree/.INSTALL" "$tree/.MTREE"
+        bsdtar -xf "$nfpm_pkg" -C "$tree" .PKGINFO
+        meta=(.PKGINFO)
+        if bsdtar -tf "$nfpm_pkg" | grep -qx .INSTALL; then
+            bsdtar -xf "$nfpm_pkg" -C "$tree" .INSTALL
+            meta+=(.INSTALL)
+        fi
+        owner=(--uid 0 --gid 0 --uname root --gname root)
+        (cd "$tree" &&
+            LANG=C bsdtar -czf .MTREE --format=mtree "${owner[@]}" \
+                --options='!all,use-set,type,uid,gid,mode,time,size,md5,sha256,link' "${meta[@]}" usr &&
+            LANG=C bsdtar -cf - "${owner[@]}" .MTREE "${meta[@]}" usr | zstd -q -c -T0 -19 > "$pkgfile")
+        rm -f "$tree/.PKGINFO" "$tree/.INSTALL" "$tree/.MTREE"
+        echo "Arch package: $pkgfile"
+    done
 fi

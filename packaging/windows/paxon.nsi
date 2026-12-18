@@ -7,9 +7,8 @@
 ;   Build        4000          build number
 ;   FullVersion  4.0.0.4000    file version of paxon.exe
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
-;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md,
-;                IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt; paxon-core.exe where staged
-;                (with it the option to set up the core as a service, below)
+;   SourceDir    the staged files: paxon.exe, paxon-core.exe, paxon-flexnet.exe, README.txt,
+;                LICENSE.md, IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt
 ;   LicenseDir   License-de/en/fr/es/it/pt/nl.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
 ;   OutFile      the setup to write
@@ -29,14 +28,20 @@
 ;   console font, and writes the sound schemes and WAV files to %APPDATA%\Paxon\Sound on its
 ;   first start.
 ; - The pages for additional tasks and the uninstallation mode use nsDialogs.
-; - Running Paxon is detected by trying to open paxon.exe for writing, not by window class.
+; - Running Paxon is detected by trying to open paxon.exe and paxon-core.exe (a core the window
+;   started, which may go on running without it) for writing, not by window class.
 ; - File types: only those the Rust version uses (.pxd, .pxf, .pxi, .pxs); the icon is the
 ;   document icon, resource 2 of paxon.exe.
-; - With paxon-core.exe (WithCore): the option "Set up Paxon Core as a service" (off; silent:
-;   `/SERVICE`) runs `paxon-core --install-service --system` (service PaxonCore under
-;   LocalService, its data in %ProgramData%\Paxon NT). An update keeps the service as it is
-;   set up (unless the option is taken away), stops it before the files are replaced and
-;   starts it again if it ran; the uninstaller removes it.
+; - The window paxon.exe and the core paxon-core.exe are always installed both. The option
+;   "Set up Paxon Core as a service" (off; silent: `/SERVICE`) runs
+;   `paxon-core --install-service --system` (service PaxonCore under LocalService, its data in
+;   %ProgramData%\Paxon NT). An update keeps the service as it is set up (unless the option is
+;   taken away), stops it before the files are replaced and starts it again if it ran; the
+;   uninstaller removes it.
+; - With the service, an inbound firewall rule "Paxon NT Core" for TCP to paxon-core.exe on
+;   private and domain networks: Windows asks about a program that listens on the network,
+;   but not about a service. The core listens only where its settings say (loopback unless
+;   set otherwise), so the rule names the program, not a port, which the setup cannot know.
 
 Unicode true
 
@@ -102,8 +107,8 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 !include "x64.nsh"
 !include "FileFunc.nsh"
 
-!if /FileExists "${SourceDir}\paxon-core.exe"
-	!define WithCore
+!if ! /FileExists "${SourceDir}\paxon-core.exe"
+	!error "${SourceDir}\paxon-core.exe is missing: build with build.ps1"
 !endif
 
 
@@ -150,12 +155,10 @@ Var DesktopCheck
 Var FiletypesCheck
 Var CompleteRadio
 Var Complete         ; 1: uninstall completely (with settings and station database)
-!ifdef WithCore
 Var Service          ; 1/0, state of the check box "Set up Paxon Core as a service"
 Var ServiceCheck
 Var ServiceWas       ; 1: the service PaxonCore was there before this setup
 Var ServiceRan       ; 1: it ran and was stopped for the update
-!endif
 
 
 ;------------------------------------------------------------------------------
@@ -202,48 +205,81 @@ UninstPage custom un.ModePage un.ModeLeave
 ; Macros
 ;------------------------------------------------------------------------------
 
-; Waits until paxon.exe in $INSTDIR is no longer running: a running program cannot be opened
-; for writing. Aborts (stays on the page, or ends the uninstaller) on Cancel.
+; $0 = 1 while paxon.exe in $INSTDIR runs, or paxon-core.exe there other than as the service
+; PaxonCore (which the setup stops itself): a running program cannot be opened for writing.
+!macro Running UN
+Function ${UN}Running
+	StrCpy $0 0
+	${If} ${FileExists} "$INSTDIR\paxon.exe"
+		ClearErrors
+		FileOpen $1 "$INSTDIR\paxon.exe" a
+		${If} ${Errors}
+			StrCpy $0 1
+			Return
+		${EndIf}
+		FileClose $1
+	${EndIf}
+	${If} $ServiceWas != 1
+	${AndIf} ${FileExists} "$INSTDIR\paxon-core.exe"
+		ClearErrors
+		FileOpen $1 "$INSTDIR\paxon-core.exe" a
+		${If} ${Errors}
+			StrCpy $0 1
+			Return
+		${EndIf}
+		FileClose $1
+	${EndIf}
+FunctionEnd
+!macroend
+!insertmacro Running ""
+!insertmacro Running "un."
+
+; Waits until Paxon is no longer running (Running). Aborts (stays on the page, or ends the
+; uninstaller) on Cancel.
 !macro CheckRunning UN
 Function ${UN}CheckRunning
-	${IfNot} ${FileExists} "$INSTDIR\paxon.exe"
-		Return
-	${EndIf}
 	retry:
-	ClearErrors
-	FileOpen $0 "$INSTDIR\paxon.exe" a
-	${If} ${Errors}
+	Call ${UN}Running
+	${If} $0 == 1
 		MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(${UN}CLOSEPAXON)" IDOK retry
 		Abort
 	${EndIf}
-	FileClose $0
 FunctionEnd
 !macroend
 !insertmacro CheckRunning ""
 !insertmacro CheckRunning "un."
 
 ; Silent (the program's update, `/S /RELAUNCH`): waits up to a minute for the Paxon that
-; started the update to end, without asking; still running then, the setup ends unchanged.
+; started the update to end (and the core it started, which ends after its last window),
+; without asking; still running then, the setup ends unchanged.
 Function WaitForPaxon
-	${IfNot} ${FileExists} "$INSTDIR\paxon.exe"
-		Return
-	${EndIf}
-	StrCpy $1 0
+	StrCpy $2 0
 	${Do}
-		ClearErrors
-		FileOpen $0 "$INSTDIR\paxon.exe" a
-		${IfNot} ${Errors}
-			FileClose $0
+		Call Running
+		${If} $0 == 0
 			Return
 		${EndIf}
-		IntOp $1 $1 + 1
-		${If} $1 > 120
+		IntOp $2 $2 + 1
+		${If} $2 > 120
 			SetErrorLevel 2
 			Quit
 		${EndIf}
 		Sleep 500
 	${Loop}
 FunctionEnd
+
+; The inbound firewall rule of the service (see the top): removed and added again, so that an
+; update leaves one rule with the program's path of now.
+!define FirewallRuleName "Paxon NT Core"
+!macro NoFirewallRule
+	nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="${FirewallRuleName}" program="$INSTDIR\paxon-core.exe"'
+	Pop $0
+!macroend
+!macro FirewallRule
+	!insertmacro NoFirewallRule
+	nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${FirewallRuleName}" dir=in action=allow protocol=TCP profile=private,domain program="$INSTDIR\paxon-core.exe" enable=yes'
+	Pop $0
+!macroend
 
 !macro CreateFileAssociation EXTENSION INTERNALNAME DESCRIPTION
 	; Back up an existing association of another program, also that of the earlier Paxon
@@ -303,18 +339,16 @@ Section "Paxon"
 	SetShellVarContext all
 
 	SetOutPath "$INSTDIR"
-	!ifdef WithCore
-		; the files of a running service cannot be replaced; `net stop` waits for its end
-		StrCpy $ServiceRan 0
-		${If} $ServiceWas == 1
-			nsExec::Exec '"$SYSDIR\net.exe" stop PaxonCore'
-			Pop $0
-			${If} $0 == 0
-				StrCpy $ServiceRan 1
-			${EndIf}
+	; the files of a running service cannot be replaced; `net stop` waits for its end
+	StrCpy $ServiceRan 0
+	${If} $ServiceWas == 1
+		nsExec::Exec '"$SYSDIR\net.exe" stop PaxonCore'
+		Pop $0
+		${If} $0 == 0
+			StrCpy $ServiceRan 1
 		${EndIf}
-		File "${SourceDir}\paxon-core.exe"
-	!endif
+	${EndIf}
+	File "${SourceDir}\paxon-core.exe"
 	File "${SourceDir}\paxon.exe"
 	; 32-bit helper that loads PC/FlexNet's flxapi32.dll for the 64-bit program
 	File "${SourceDir}\paxon-flexnet.exe"
@@ -377,22 +411,25 @@ Section "Paxon"
 	WriteRegDWORD HKLM "${UninstKey}" "NoRepair" 1
 	WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-	!ifdef WithCore
-		${If} $Service == 1
-			${If} $ServiceWas == 1
-				${If} $ServiceRan == 1
-					nsExec::Exec '"$SYSDIR\net.exe" start PaxonCore'
-					Pop $0
-				${EndIf}
-			${Else}
-				nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-service --system'
+	${If} $Service == 1
+		${If} $ServiceWas == 1
+			${If} $ServiceRan == 1
+				nsExec::Exec '"$SYSDIR\net.exe" start PaxonCore'
 				Pop $0
 			${EndIf}
-		${ElseIf} $ServiceWas == 1
-			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
+			!insertmacro FirewallRule
+		${Else}
+			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-service --system'
 			Pop $0
+			${If} $0 == 0
+				!insertmacro FirewallRule
+			${EndIf}
 		${EndIf}
-	!endif
+	${ElseIf} $ServiceWas == 1
+		nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
+		Pop $0
+		!insertmacro NoFirewallRule
+	${EndIf}
 
 SectionEnd
 
@@ -429,22 +466,20 @@ Function .onInit
 	${If} $Filetypes == ""
 		StrCpy $Filetypes 1
 	${EndIf}
-	!ifdef WithCore
-		; the service as it is set up now, or `/SERVICE`
-		StrCpy $ServiceWas 0
-		nsExec::Exec '"$SYSDIR\sc.exe" query PaxonCore'
-		Pop $0
-		${If} $0 == 0
-			StrCpy $ServiceWas 1
-		${EndIf}
-		StrCpy $Service $ServiceWas
-		${GetParameters} $0
-		ClearErrors
-		${GetOptions} $0 "/SERVICE" $1
-		${IfNot} ${Errors}
-			StrCpy $Service 1
-		${EndIf}
-	!endif
+	; the service as it is set up now, or `/SERVICE`
+	StrCpy $ServiceWas 0
+	nsExec::Exec '"$SYSDIR\sc.exe" query PaxonCore'
+	Pop $0
+	${If} $0 == 0
+		StrCpy $ServiceWas 1
+	${EndIf}
+	StrCpy $Service $ServiceWas
+	${GetParameters} $0
+	ClearErrors
+	${GetOptions} $0 "/SERVICE" $1
+	${IfNot} ${Errors}
+		StrCpy $Service 1
+	${EndIf}
 	; silent there are no pages, and so no question while Paxon still runs: wait for it
 	${If} ${Silent}
 		ReadRegStr $STARTMENU_FOLDER HKLM "${UninstKey}" "SetupStartMenu"
@@ -493,13 +528,11 @@ Function OptionsPage
 	${If} $Filetypes == 1
 		${NSD_Check} $FiletypesCheck
 	${EndIf}
-	!ifdef WithCore
-		${NSD_CreateCheckbox} 0 52u 100% 10u "$(FIELD4)"
-		Pop $ServiceCheck
-		${If} $Service == 1
-			${NSD_Check} $ServiceCheck
-		${EndIf}
-	!endif
+	${NSD_CreateCheckbox} 0 52u 100% 10u "$(FIELD4)"
+	Pop $ServiceCheck
+	${If} $Service == 1
+		${NSD_Check} $ServiceCheck
+	${EndIf}
 	nsDialogs::Show
 
 FunctionEnd
@@ -508,9 +541,7 @@ FunctionEnd
 Function OptionsLeave
 	${NSD_GetState} $DesktopCheck $DesktopIcon
 	${NSD_GetState} $FiletypesCheck $Filetypes
-	!ifdef WithCore
-		${NSD_GetState} $ServiceCheck $Service
-	!endif
+	${NSD_GetState} $ServiceCheck $Service
 FunctionEnd
 
 
@@ -527,14 +558,14 @@ Section "Uninstall"
 
 	SetShellVarContext all
 
-	!ifdef WithCore
-		; the system service, and the task of the user's service of the account uninstalling
-		nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
-		Pop $0
-		nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --user'
-		Pop $0
-		Delete "$INSTDIR\paxon-core.exe"
-	!endif
+	; the system service, its firewall rule, and the task of the user's service of the account
+	; uninstalling
+	!insertmacro NoFirewallRule
+	nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
+	Pop $0
+	nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --user'
+	Pop $0
+	Delete "$INSTDIR\paxon-core.exe"
 	Delete "$INSTDIR\paxon.exe"
 	Delete "$INSTDIR\paxon-flexnet.exe"
 	Delete "$INSTDIR\README.txt"
@@ -566,13 +597,11 @@ Section "Uninstall"
 	RMDir /r "$APPDATA\Paxon\Incomplete Files"
 	${If} $Complete == 1
 		RMDir /r "$APPDATA\Paxon"
-		!ifdef WithCore
-			; the data of the system service
-			ReadEnvStr $0 ProgramData
-			${If} $0 != ""
-				RMDir /r "$0\Paxon NT"
-			${EndIf}
-		!endif
+		; the data of the system service
+		ReadEnvStr $0 ProgramData
+		${If} $0 != ""
+			RMDir /r "$0\Paxon NT"
+		${EndIf}
 	${EndIf}
 
 	; the App Paths entry the program writes at each start, unless another Paxon (the earlier
@@ -598,6 +627,13 @@ Function un.onInit
 	${If} $R0 != "Admin"
 		MessageBox MB_OK|MB_ICONEXCLAMATION "$(un.MUSTBEADMIN)"
 		Abort
+	${EndIf}
+	; a running service is no reason to wait: the uninstaller removes it
+	StrCpy $ServiceWas 0
+	nsExec::Exec '"$SYSDIR\sc.exe" query PaxonCore'
+	Pop $0
+	${If} $0 == 0
+		StrCpy $ServiceWas 1
 	${EndIf}
 	Call un.CheckRunning
 	StrCpy $Complete 0

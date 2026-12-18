@@ -1,0 +1,19 @@
+#!/bin/sh
+# After installing or updating the package paxon-core (.deb postinst, rpm %post, Arch
+# post_install/post_upgrade; packaging/linux/build.sh): the account and the data folder of the
+# system service, the units read again, and a running service restarted with the new program.
+# The service is never switched on here: `paxon-core --install-service` does that.
+if command -v systemd-sysusers >/dev/null 2>&1; then
+    systemd-sysusers paxon.conf || true
+fi
+if command -v systemd-tmpfiles >/dev/null 2>&1; then
+    systemd-tmpfiles --create paxon.conf || true
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl try-restart paxon-core.service || true
+fi
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload-rules 2>/dev/null || true
+fi
+true

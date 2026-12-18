@@ -5,25 +5,34 @@ which pairs them and passes their end-to-end encrypted bytes through. It never s
 keeps nothing on disk and has no accounts. It is a plain program, not part of the Paxon
 packages.
 
-## Build
+## Get it
+
+Every release has `paxon-relay-<version>-linux-x86_64.tar.gz` and
+`paxon-relay-<version>-linux-aarch64.tar.gz` (a Raspberry Pi with a 64-bit system or another ARM
+server): the program, this file, `relay.toml` and `paxon-relay.service`. Check the archive
+against the release's `SHA256SUMS.txt`. Or build it from source:
 
 ```
 cargo build --release --locked -p paxon-relay
 ```
 
-The binary is `target/release/paxon-relay`. For a Raspberry Pi or another ARM server build on it
-or cross-build for `aarch64-unknown-linux-gnu`.
+The binary is then `target/release/paxon-relay` (`packaging/relay/build.sh` makes the archive).
 
 ## Install with systemd
 
+In the unpacked archive (from source: the files in `packaging/relay` and the binary):
+
 ```
-sudo install -m 755 target/release/paxon-relay /usr/local/bin/
-sudo install -D -m 644 packaging/relay/relay.toml /etc/paxon-relay/relay.toml
-sudo install -m 644 packaging/relay/paxon-relay.service /etc/systemd/system/
+sudo install -m 755 paxon-relay /usr/local/bin/
+sudo install -D -m 644 relay.toml /etc/paxon-relay/relay.toml
+sudo install -m 644 paxon-relay.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now paxon-relay
 journalctl -u paxon-relay -f
 ```
+
+An update replaces `/usr/local/bin/paxon-relay` and runs `sudo systemctl restart paxon-relay`;
+the sessions through the relay end with the restart (it keeps no state).
 
 The unit runs it as a user of its own made at start (`DynamicUser`), reading
 `/etc/paxon-relay/relay.toml` and listening on `127.0.0.1:8080`; change `--listen` in the unit

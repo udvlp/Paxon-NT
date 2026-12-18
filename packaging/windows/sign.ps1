@@ -1,5 +1,5 @@
 # Signs files with an Authenticode code-signing certificate (SHA-256, with a timestamp) and checks
-# each signature afterwards. Called by build.ps1 (paxon.exe, paxon-flexnet.exe) and by
+# each signature afterwards. Called by build.ps1 and win7.ps1 (the programs) and by
 # paxon.nsi (uninstaller, setup) when a certificate is configured.
 #
 # Configuration, from the environment:

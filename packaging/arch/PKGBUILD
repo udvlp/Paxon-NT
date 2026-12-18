@@ -1,14 +1,17 @@
 # Maintainer: Ulf Haueisen <ulf@paxon.app>
 
-# Paxon NT for Arch Linux and Manjaro (AUR), built from the release's source: the program, the
-# menu entry and the icons. A published release sets
-# pkgver, pkgrel 1 and the tag archive's checksum here and in .SRCINFO
+# Paxon NT for Arch Linux and Manjaro (AUR), built from the release's source as a split package:
+# paxon-core (the core: ports and connections, its systemd units, sysusers.d, tmpfiles.d and
+# the udev rule; no windowing libraries, so it installs without a desktop) and paxon (the
+# window, the menu entry and the icons; needs paxon-core of exactly its version). A published
+# release sets pkgver, pkgrel 1 and the tag archive's checksum here and in .SRCINFO
 # (.github/workflows/arch-pkgbuild.yml); other changes need `updpkgsums` and
 # `makepkg --printsrcinfo > .SRCINFO`. `build.sh`
-# beside this file tries it out in a container; the release itself carries the same package
-# made from the release binary (packaging/linux/build.sh --arch).
+# beside this file tries it out in a container; the release itself carries the same packages
+# made from the release binaries (packaging/linux/build.sh --arch).
 
-pkgname=paxon
+pkgbase=paxon
+pkgname=('paxon' 'paxon-core')
 pkgver=4.0.4034
 pkgrel=1
 pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon'
@@ -16,38 +19,14 @@ pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the R
 arch=('x86_64' 'aarch64')
 url='https://www.paxon.app/'
 license=('MIT')
-# The program links glibc, libgcc_s and libasound; it loads the X11 or Wayland libraries and
-# libdbus (file dialogs through xdg-desktop-portal) when it needs them.
-depends=(
-  'alsa-lib'
-  'dbus'
-  'gcc-libs'
-  'glibc'
-  'hicolor-icon-theme'
-  'libx11'
-  'libxcb'
-  'libxcursor'
-  'libxi'
-  'libxkbcommon'
-  'libxkbcommon-x11'
-  'libxrandr'
-  'wayland'
-)
 makedepends=(
   'cargo'
   'pkgconf'
 )
-optdepends=(
-  'xdg-desktop-portal: file dialogs'
-  'zenity: file dialogs without xdg-desktop-portal'
-  'xdg-utils: opening web pages and folders'
-  'gnupg: PGP signatures and encryption'
-  'cups: printing'
-)
 # C code built by the cc crate does not link with makepkg's LTO flags.
 options=('!lto')
 source=(
-  "$pkgname-$pkgver.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v$pkgver.tar.gz"
+  "$pkgbase-$pkgver.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v$pkgver.tar.gz"
 )
 sha256sums=('342e49987ea3d464b65488bff189ecd7088d7774aff30a0ba796be7ce47d8a0d')
 
@@ -61,17 +40,41 @@ build() {
   cd "Paxon-NT-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
-  cargo build --frozen --release -p paxon --features services/audio
+  cargo build --frozen --release -p paxon -p paxon-core --features services/audio
 }
 
 # No check(): the workspace tests run in CI on Linux, Windows and macOS.
 
-package() {
+package_paxon() {
+  # The program links glibc, libgcc_s and libasound; it loads the X11 or Wayland libraries and
+  # libdbus (file dialogs through xdg-desktop-portal) when it needs them.
+  depends=(
+    "paxon-core=$pkgver"
+    'alsa-lib'
+    'dbus'
+    'gcc-libs'
+    'glibc'
+    'hicolor-icon-theme'
+    'libx11'
+    'libxcb'
+    'libxcursor'
+    'libxi'
+    'libxkbcommon'
+    'libxkbcommon-x11'
+    'libxrandr'
+    'wayland'
+  )
+  optdepends=(
+    'xdg-desktop-portal: file dialogs'
+    'zenity: file dialogs without xdg-desktop-portal'
+    'xdg-utils: opening web pages and folders'
+    'gnupg: PGP signatures and encryption'
+    'cups: printing'
+  )
+
   cd "Paxon-NT-$pkgver"
   install -Dm755 target/release/paxon "$pkgdir/usr/bin/paxon"
   install -Dm644 packaging/linux/paxon.desktop -t "$pkgdir/usr/share/applications"
-  # AATiS USB modems: /dev/hidraw* for the user at the seat
-  install -Dm644 packaging/linux/70-paxon-aatis.rules -t "$pkgdir/usr/lib/udev/rules.d"
   local s
   for s in 16 32 64 128 256 512; do
     install -Dm644 "resources/icons/paxon-$s.png" \
@@ -81,4 +84,29 @@ package() {
   sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
   install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE.md resources/fonts/IBMPlexMono-LICENSE.txt resources/fonts/Selawik-LICENSE.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_paxon-core() {
+  pkgdesc='Packet-radio terminal, the core of Paxon without windows (ports, AX.25 connections; also as a service)'
+  # glibc, libgcc_s and libasound only
+  depends=(
+    'alsa-lib'
+    'gcc-libs'
+    'glibc'
+  )
+  # restarts a running service on an update and switches it off on removal
+  install=paxon-core.install
+
+  cd "Paxon-NT-$pkgver"
+  install -Dm755 target/release/paxon-core "$pkgdir/usr/bin/paxon-core"
+  install -Dm644 packaging/linux/paxon-core.service "$pkgdir/usr/lib/systemd/system/paxon-core.service"
+  install -Dm644 packaging/linux/paxon-core.user.service "$pkgdir/usr/lib/systemd/user/paxon-core.service"
+  install -Dm644 packaging/linux/paxon-core.sysusers "$pkgdir/usr/lib/sysusers.d/paxon.conf"
+  install -Dm644 packaging/linux/paxon-core.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/paxon.conf"
+  # AATiS USB modems: /dev/hidraw* for the user at the seat (the core opens the devices)
+  install -Dm644 packaging/linux/70-paxon-aatis.rules -t "$pkgdir/usr/lib/udev/rules.d"
+  . packaging/version.sh
+  sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
+  install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE.md -t "$pkgdir/usr/share/licenses/$pkgname"
 }

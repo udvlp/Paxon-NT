@@ -1,0 +1,52 @@
+# The Arch (.pkg.tar.zst) and rpm packages of the core, paxon-core, built with nfpm
+# (https://nfpm.goreleaser.com) by `build.sh --arch --rpm` from the tree it fills in
+# out/stage/linux/pkg/paxon-core, with PAXON_RELEASE set and `arch` replaced by that of the
+# machine (amd64 or arm64; a copy in out/stage/linux):
+#   nfpm package -f out/stage/linux/nfpm-core.yaml -p archlinux -t out/paxon-core-4.0.4035-1-x86_64.pkg.tar.zst
+#   nfpm package -f out/stage/linux/nfpm-core.yaml -p rpm -t out/paxon-core-4.0.4035-1.x86_64.rpm
+# /usr/bin/paxon-core, the systemd units (system and user), sysusers.d, tmpfiles.d and the udev
+# rule; no windowing libraries, so that it installs on a computer without a desktop. The
+# scripts restart a running service on an update and switch it off on removal; they never
+# switch it on (paxon-core --install-service does). On Arch the hooks of systemd and udev also
+# take up the sysusers, tmpfiles and udev files.
+name: paxon-core
+version: ${PAXON_RELEASE}
+release: 1
+arch: amd64
+platform: linux
+maintainer: Ulf Haueisen <ulf@paxon.app>
+vendor: Ulf Haueisen
+homepage: https://www.paxon.app/
+license: MIT
+description: Packet-radio terminal, the core of Paxon without windows (ports, AX.25 connections; also as a service)
+
+contents:
+  - src: out/stage/linux/pkg/paxon-core/usr
+    dst: /usr
+    type: tree
+
+scripts:
+  postinstall: packaging/linux/paxon-core.postinst
+  preremove: packaging/linux/paxon-core.prerm
+
+archlinux:
+  packager: Ulf Haueisen <ulf@paxon.app>
+  scripts:
+    postupgrade: packaging/linux/paxon-core.postinst
+
+rpm:
+  group: Applications/Communications
+  packager: Ulf Haueisen <ulf@paxon.app>
+
+overrides:
+  archlinux:
+    depends:
+      - alsa-lib
+      - gcc-libs
+      - glibc
+  # The program links libc, libgcc_s and libasound (see build.sh).
+  rpm:
+    depends:
+      - libc.so.6()(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libasound.so.2()(64bit)

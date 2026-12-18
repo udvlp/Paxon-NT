@@ -1,0 +1,14 @@
+#!/bin/sh
+# Before removing the package paxon-core (.deb prerm, rpm %preun, Arch pre_remove;
+# packaging/linux/build.sh): the system service stopped and switched off. An update keeps it
+# (.deb: "upgrade", rpm: 1 package left; Arch calls pre_remove only on removal); postinst then
+# restarts it. The account paxon and /var/lib/paxon stay.
+case "$1" in
+    upgrade | failed-upgrade | 1) ;;
+    *)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable --now paxon-core.service 2>/dev/null || true
+        fi
+        ;;
+esac
+true

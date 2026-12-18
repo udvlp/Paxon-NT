@@ -164,7 +164,8 @@ die du entscheidest: der Suche nach neuen Versionen.
   Prüfsumme stimmt, beendet sich und startet die neue Version (unter Windows, nachdem Windows
   nach Administratorrechten gefragt hat). Ein AppImage mit dem Namen aus dem Release
   (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter dessen Namen ersetzt; ein von dir
-  umbenanntes behält deinen Namen. Andere Pakete (zip, tar.gz, .deb, .rpm, Arch)
+  umbenanntes behält deinen Namen. Das Update ersetzt Fenster und Core zusammen. Andere Pakete
+  (zip, tar.gz, .deb, .rpm, Arch)
   werden aktualisiert, wie sie installiert wurden; dort öffnet Paxon NT die Seite des Releases.
 
 ---
@@ -212,6 +213,44 @@ Als AppImage gestartet, legt Paxon NT für den Benutzer seinen Menüeintrag und 
 wie GNOME sein Symbol zeigen; wird das AppImage verschoben, zieht der Eintrag mit. Es schreibt
 nichts, wo ein Paket Paxon installiert hat oder schon eine eigene `paxon.desktop` des Benutzers
 liegt.
+
+### Fenster und Core
+
+Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Anschlüsse,
+Verbindungen, Übertragungen; ohne Fenster). Das Fenster startet den Core daneben und spricht mit
+ihm über TCP auf diesem Rechner. Der Core kann auch allein als Dienst laufen, sodass die
+Verbindungen ohne Fenster weiterlaufen und sich Fenster auf anderen Rechnern mit ihm verbinden
+(Datei › Fernzugriff):
+
+```
+paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
+paxon-core --uninstall-service | --service-status [--system|--user]
+```
+
+* **Windows:** Das Setup bietet „Paxon Core als Dienst einrichten“ (still: `/SERVICE`): den
+  Dienst `PaxonCore` unter LocalService mit seinen Daten in `%ProgramData%\Paxon NT` und eine
+  eingehende Firewall-Regel „Paxon NT Core“ für `paxon-core.exe` in privaten und
+  Domänennetzen. `--user` richtet stattdessen eine Aufgabe bei der Anmeldung ein.
+* **Linux:** Die .deb-, .rpm- und Arch-Pakete gibt es zu zweit: `paxon-core` (der Core, seine
+  systemd-Units für System und Benutzer, das Konto `paxon` mit `/var/lib/paxon`, die udev-Regel;
+  er braucht nur glibc, libgcc und libasound und lässt sich so auf einem Raspberry Pi ohne
+  Desktop installieren) und `paxon`, das `paxon-core` in genau seiner Version braucht. Die
+  Pakete schalten den Dienst nie ein; ein Update startet einen laufenden neu, das Entfernen des
+  Pakets hält ihn an. Das tar.gz enthält beide Programme; das AppImage startet den Core mit
+  `--core` (`./Paxon-<version>-x86_64.AppImage --core --install-service --user`). Andere
+  Init-Systeme starten `paxon-core --service --config <Datei>`;
+  `packaging/linux/paxon-core.openrc` ist ein Beispiel für OpenRC.
+* **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
+  LaunchAgent `app.paxon.core` des Benutzers ein.
+
+### Relay (selbst betreiben)
+
+Mit `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen
+zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts speichert. Jedes
+Release enthält `paxon-relay-<version>-linux-x86_64.tar.gz` und
+`paxon-relay-<version>-linux-aarch64.tar.gz` mit dem Programm, seiner systemd-Unit und
+`relay.toml`; [packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation
+hinter einem Reverse-Proxy mit TLS. Das Relay gehört nicht zu den Paketen des Programms.
 
 ---
 
@@ -308,9 +347,10 @@ Dateiversion (4.0.0.4034).
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) und `Paxon-<version>-windows-x64.zip` |
 | Windows 7 | `pwsh packaging/windows/win7.ps1` | `Paxon-<version>-windows7-x86-setup.exe` (`paxon.nsi` mit `X86`, nach `Program Files\Paxon NT`) und `Paxon-<version>-windows7-x86.zip`: für i686 gebaut mit YY-Thunks und VC-LTL5 (in festen Versionen heruntergeladen), für Windows 7 SP1 und neuer |
-| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch-Paket `paxon-<release>-1-<arch>.pkg.tar.zst` und rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` ist die des Rechners, `x86_64`, `aarch64` oder `i686` (`amd64`, `arm64` oder `i386` beim .deb); `--target i686-unknown-linux-gnu` baut das i686-tar.gz und -.deb über Kreuz auf x86_64 (i686 hat kein AppImage, Arch-Paket oder rpm) |
-| Arch Linux (AUR) | `packaging/arch/PKGBUILD` mit `makepkg` | baut die Quellen des Release; `packaging/arch/build.sh` probiert es in einem Arch-Container aus |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb` und `paxon-core_<version>_<arch>.deb`, optional AppImage, Arch-Pakete `paxon-<release>-1-<arch>.pkg.tar.zst` und `paxon-core-<release>-1-<arch>.pkg.tar.zst` und rpms `paxon-<release>-1.<arch>.rpm` und `paxon-core-<release>-1.<arch>.rpm`; `<arch>` ist die des Rechners, `x86_64`, `aarch64` oder `i686` (`amd64`, `arm64` oder `i386` beim .deb); `--target i686-unknown-linux-gnu` baut das i686-tar.gz und die -.debs über Kreuz auf x86_64 (i686 hat kein AppImage, Arch-Paket oder rpm) |
+| Arch Linux (AUR) | `packaging/arch/PKGBUILD` mit `makepkg` | baut die Quellen des Release als Split-Paket `paxon` und `paxon-core`; `packaging/arch/build.sh` probiert es in einem Arch-Container aus |
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` mit `Paxon.app`, optional `.dmg` |
+| Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` mit `paxon-relay`, seiner systemd-Unit, `relay.toml` und `README.md` |
 
 `--no-build` (Windows `-NoBuild`) verpackt, was bereits in `target/` liegt.
 
@@ -321,31 +361,40 @@ Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 beibehalten“ oder „Komplett deinstallieren“. Er installiert das 64-Bit-Programm nach
 `Program Files\Paxon` mit eigenem Deinstallationseintrag in der 64-Bit-Ansicht der Registry,
 sodass eine installierte Delphi-Version (`Program Files (x86)\Paxon`) erhalten bleibt. Inhalt:
-`paxon.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`, `IBMPlexMono-LICENSE.txt`,
+`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`, `IBMPlexMono-LICENSE.txt`,
 `Selawik-LICENSE.txt`; Formulare, Schriften, Icons und Klänge sind in `paxon.exe` eingebaut. `7z l out\Paxon-<version>-windows-x64-setup.exe`
-listet sie auf.
+listet sie auf. Die Option, den Core als Dienst einzurichten, und seine Firewall-Regel stehen
+unter „Fenster und Core“; solange das Fenster oder ein von ihm gestarteter Core läuft, wartet
+das Setup.
 
 **Linux** braucht `libasound2-dev` für Klang (`--no-audio` baut ein stummes Programm) und
 `dpkg-deb` für das .deb (`dpkg-shlibdeps` aus `dpkg-dev` trägt die Bibliotheksversionen ein);
-`cargo build` lädt nichts herunter. Das .deb installiert `/usr/bin/paxon`, die `.desktop`-Datei
-und die hicolor-Icons und hängt von libasound2 (mit Klang) und den X11- bzw. Wayland-Bibliotheken ab.
-`--arch` packt dieselben Dateien mit nfpm (`packaging/linux/nfpm.yaml`) als Arch-Paket, mit den
-Abhängigkeiten aus `packaging/arch/PKGBUILD`, und `--rpm` als rpm für Fedora und openSUSE, das
-die Bibliotheken über ihren Soname anfordert. Für ein neues Release braucht das PKGBUILD die
+`cargo build` lädt nichts herunter. Aus einem Build entstehen zwei Pakete, aus den Bäumen in
+`out/stage/linux/pkg`: `paxon-core` installiert `/usr/bin/paxon-core`, die systemd-Units
+(`packaging/linux/paxon-core.service`, `paxon-core.user.service`), `sysusers.d`, `tmpfiles.d`
+und die udev-Regel und hängt nur von glibc, libgcc und libasound ab; seine Skripte
+(`paxon-core.postinst`, `paxon-core.prerm`) starten einen laufenden Dienst beim Update neu und
+halten ihn beim Entfernen an. `paxon` installiert `/usr/bin/paxon`, die `.desktop`-Datei und
+die hicolor-Icons und hängt von `paxon-core` derselben Version, libasound2 (mit Klang) und den
+X11- bzw. Wayland-Bibliotheken ab. `--arch` packt dieselben Dateien mit nfpm
+(`packaging/linux/nfpm.yaml`, `nfpm-core.yaml`) als Arch-Pakete, mit den Abhängigkeiten aus
+`packaging/arch/PKGBUILD`, und `--rpm` als rpms für Fedora und openSUSE, die die Bibliotheken
+über ihren Soname anfordern. Für ein neues Release braucht das PKGBUILD die
 neue `pkgver` und die Prüfsumme des Tag-Archivs; `arch-pkgbuild.yml` setzt beides (siehe unten).
 
 Die AppStream-Metadaten (`packaging/linux/app.paxon.Paxon.metainfo.xml`, App-ID
 `app.paxon.Paxon`) führen die Releases auf; der Release-Workflow prüft, dass ihr neuestes
 `<release>` VERSION.BUILD ist.
 
-**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt. Das dmg entsteht mit
+**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; der Core ist
+`Contents/MacOS/paxon-core`, sein LaunchAgent `Contents/Library/LaunchAgents/app.paxon.core.plist`. Das dmg entsteht mit
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, ab macOS 14;
 der Release-Workflow legt es in `packaging/macos/dmgbuild-requirements.txt` fest): ein Fenster mit
 Paxon und einer Verknüpfung zu Programme auf einem Hintergrund mit Pfeil (`dmg-settings.py`; den
 Hintergrund zeichnet `dmg-background.py`, das Pillow braucht).
 
 **Signieren** ist vorbereitet, geschieht aber nicht ohne Zugangsdaten: Windows signiert
-`paxon.exe`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
+`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
 Zertifikat in `CurrentUser\My` nennt (`packaging/windows/sign.ps1`; `SIGN_TIMESTAMP`,
 `SIGNTOOL` optional). macOS signiert mit `MACOS_SIGN_IDENTITY` und notarisiert mit dem
 notarytool-Schlüsselbundprofil `MACOS_NOTARY_PROFILE` oder einem API-Schlüssel von App Store
@@ -359,9 +408,10 @@ Connect (`APPLE_API_KEY_FILE`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
 auf allen fünf bitgleich gezeichnet werden.
 
 `.github/workflows/release.yml` baut die Pakete mit den obigen Skripten: Windows-Installer und
--Zip, macOS-Universal-dmg, Linux-tar.gz, .deb, .rpm, Arch-Paket und AppImage für x86_64 und
-aarch64 (jeweils auf einem Runner dieser Architektur), tar.gz und .deb für i686 (über Kreuz auf
-x64-Ubuntu 22.04 gebaut).
+-Zip, macOS-Universal-dmg, Linux-tar.gz und AppImage sowie die .deb-, .rpm- und Arch-Pakete von
+`paxon` und `paxon-core` für x86_64 und aarch64 (jeweils auf einem Runner dieser Architektur),
+tar.gz und die .debs für i686 (über Kreuz auf x64-Ubuntu 22.04 gebaut) und das Archiv des Relays
+für x86_64 und aarch64: 26 Dateien und `SHA256SUMS.txt`.
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
 (die Version in `Cargo.toml`, derzeit `v4.0.4034`) führt die Prüfungen aus, signiert (Certum

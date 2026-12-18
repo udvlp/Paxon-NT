@@ -11,6 +11,10 @@ Windows:  paxon.exe
 Linux:    ./paxon       (./install.sh adds a menu entry for the current user)
 macOS:    Paxon.app
 
+paxon-core is the core: ports and connections, without windows. The window starts
+it; "paxon-core --install-service" sets it up as a service that runs without a
+window (macOS: Paxon.app/Contents/MacOS/paxon-core).
+
 Settings are stored in a file (paxon.toml), window positions and other values the
 program keeps for itself next to it (state.toml). At the first start the settings of an
 earlier Paxon (Delphi) are taken over from the Windows registry where present.

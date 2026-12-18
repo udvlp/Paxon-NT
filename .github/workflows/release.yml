@@ -1,6 +1,9 @@
 # Builds the release packages for Windows (installer and zip, x64 and Windows 7 x86), macOS
-# (universal disk image) and Linux (.tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and
-# aarch64; .tar.gz and .deb for i686) with the scripts in packaging/.
+# (universal disk image) and Linux (.tar.gz and AppImage for x86_64 and aarch64, .deb, .rpm and
+# Arch packages of paxon and paxon-core for x86_64 and aarch64; .tar.gz and the .debs for i686)
+# with the scripts in packaging/, and the relay's archive for self-hosting (x86_64, aarch64):
+# 26 files and SHA256SUMS.txt. Every package carries the window (paxon) and the core
+# (paxon-core); on Linux the .deb, .rpm and Arch packages split them in two.
 #
 # Pushing a tag `vVERSION.BUILD` (the version in the root Cargo.toml, e.g. v4.0.4000) builds
 # everything and creates a draft GitHub release with the packages attached. Running the workflow
@@ -88,11 +91,11 @@ jobs:
           toolchain: stable
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
 
-      # paxon.exe (x64) and the FlexNet helper paxon-flexnet.exe (i686, for the 32-bit
-      # flxapi32.dll), where packaging/windows/build.ps1 looks for them.
+      # paxon.exe and paxon-core.exe (x64) and the FlexNet helper paxon-flexnet.exe (i686, for
+      # the 32-bit flxapi32.dll), where packaging/windows/build.ps1 looks for them.
       - name: Build
         run: |
-          cargo build --release --locked -p paxon
+          cargo build --release --locked -p paxon -p paxon-core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -116,7 +119,7 @@ jobs:
           otpauth: ${{ secrets.CERTUM_OTPAUTH }}
           thumbprint: ${{ vars.CERTUM_THUMBPRINT }}
 
-      # build.ps1 signs paxon.exe and paxon-flexnet.exe before packing them, and has NSIS sign
+      # build.ps1 signs paxon.exe, paxon-core.exe and paxon-flexnet.exe before packing them, and has NSIS sign
       # the uninstaller and the setup (packaging/windows/sign.ps1).
       - name: Package for Windows
         run: |
@@ -149,7 +152,7 @@ jobs:
           foreach ($package in $setup, $zip) {
             $list = (& 7z l -slt $package) -join "`n"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
+            foreach ($f in 'paxon.exe', 'paxon-core.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
             # the developer tool is not shipped
@@ -161,11 +164,13 @@ jobs:
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
             -ArgumentList '--version'
           if ($p.ExitCode) { throw "paxon.exe --version failed with exit code $($p.ExitCode)" }
+          & out\stage\windows\Paxon\paxon-core.exe --version
+          if ($LASTEXITCODE) { throw "paxon-core.exe --version failed with exit code $LASTEXITCODE" }
           # the Windows 7 packages
           foreach ($package in "out\Paxon-$env:RELEASE-windows7-x86-setup.exe", "out\Paxon-$env:RELEASE-windows7-x86.zip") {
             $list = (& 7z l -slt $package) -join "`n"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
+            foreach ($f in 'paxon.exe', 'paxon-core.exe', 'paxon-flexnet.exe', 'README.txt', 'LICENSE.md', 'IBMPlexMono-LICENSE.txt', 'Selawik-LICENSE.txt') {
               if ($list -notmatch "(?m)^Path = $([regex]::Escape($f))$") { throw "$f missing in $package" }
             }
           }
@@ -173,8 +178,11 @@ jobs:
           $p = Start-Process $exe -Wait -PassThru -NoNewWindow -WorkingDirectory $PWD `
             -ArgumentList '--version'
           if ($p.ExitCode) { throw "Windows 7 paxon.exe --version failed with exit code $($p.ExitCode)" }
+          & out\stage\windows7\Paxon\paxon-core.exe --version
+          if ($LASTEXITCODE) { throw "Windows 7 paxon-core.exe --version failed with exit code $LASTEXITCODE" }
           if ($env:SIGN -eq 'true') {
-            foreach ($file in $exe, (Resolve-Path out\stage\windows7\Paxon\paxon-flexnet.exe).Path) {
+            foreach ($file in $exe, (Resolve-Path out\stage\windows7\Paxon\paxon-core.exe).Path,
+                (Resolve-Path out\stage\windows7\Paxon\paxon-flexnet.exe).Path) {
               $signature = Get-AuthenticodeSignature $file
               if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
                 throw "$file is not signed with a timestamp: $($signature.Status)"
@@ -182,18 +190,26 @@ jobs:
             }
           }
 
-      # Installs silently (as administrator, which the runner is), checks the files, the
-      # signatures, the uninstall entry and a file type, and uninstalls again.
+      # Installs silently (as administrator, which the runner is) with the core as a service
+      # (`/SERVICE`), checks the files, the signatures, the uninstall entry, a file type, the
+      # service and its firewall rule, and uninstalls again.
       - name: Try the Windows installer
         run: |
           $setup = "out\Paxon-$env:RELEASE-windows-x64-setup.exe"
-          Start-Process $setup -Wait -ArgumentList '/S'
+          Start-Process $setup -Wait -ArgumentList '/S', '/SERVICE'
           $dir = "$env:ProgramFiles\Paxon"
-          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
+          foreach ($f in 'paxon.exe', 'paxon-core.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
             if (-not (Test-Path "$dir\$f")) { throw "$f is not in $dir" }
           }
+          $service = Get-CimInstance Win32_Service -Filter "Name='PaxonCore'"
+          if (-not $service) { throw 'the service PaxonCore is not set up' }
+          if ($service.PathName -notlike "*$dir\paxon-core.exe*") { throw "PaxonCore runs $($service.PathName)" }
+          $rule = Get-NetFirewallRule -DisplayName 'Paxon NT Core' -ErrorAction SilentlyContinue
+          if (-not $rule) { throw 'no firewall rule Paxon NT Core' }
+          $program = ($rule | Get-NetFirewallApplicationFilter).Program
+          if ($program -ne "$dir\paxon-core.exe") { throw "the firewall rule is for $program" }
           if ($env:SIGN -eq 'true') {
-            foreach ($file in $setup, "$dir\paxon.exe", "$dir\paxon-flexnet.exe", "$dir\Uninstall.exe",
+            foreach ($file in $setup, "$dir\paxon.exe", "$dir\paxon-core.exe", "$dir\paxon-flexnet.exe", "$dir\Uninstall.exe",
                 'out\stage\windows\Paxon\paxon.exe') {
               $signature = Get-AuthenticodeSignature $file
               if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
@@ -217,6 +233,12 @@ jobs:
           if (Test-Path 'Registry::HKEY_CLASSES_ROOT\Paxon64.Database') {
             throw 'Uninstalling left the file type behind'
           }
+          # a service marked for deletion goes once nothing holds it open
+          for ($i = 0; $i -lt 30 -and (Get-Service PaxonCore -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          if (Get-Service PaxonCore -ErrorAction SilentlyContinue) { throw 'Uninstalling left the service behind' }
+          if (Get-NetFirewallRule -DisplayName 'Paxon NT Core' -ErrorAction SilentlyContinue) {
+            throw 'Uninstalling left the firewall rule behind'
+          }
 
       # The same with the Windows 7 installer (32 bit, here under WOW64): Program Files (x86),
       # the 32-bit registry view.
@@ -225,7 +247,7 @@ jobs:
           $setup = "out\Paxon-$env:RELEASE-windows7-x86-setup.exe"
           Start-Process $setup -Wait -ArgumentList '/S'
           $dir = "${env:ProgramFiles(x86)}\Paxon NT"
-          foreach ($f in 'paxon.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
+          foreach ($f in 'paxon.exe', 'paxon-core.exe', 'paxon-flexnet.exe', 'Uninstall.exe') {
             if (-not (Test-Path "$dir\$f")) { throw "$f is not in $dir" }
           }
           if ($env:SIGN -eq 'true') {
@@ -287,7 +309,7 @@ jobs:
       - name: Build
         run: |
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p paxon --target "$target"
+            cargo build --release --locked -p paxon -p paxon-core --target "$target"
           done
 
       # Into a keychain of its own, which the runner throws away with the job.
@@ -345,8 +367,12 @@ jobs:
         run: |
           app="out/stage/macos/Paxon-$RELEASE-macos-universal/Paxon.app"
           lipo -info "$app/Contents/MacOS/paxon"
-          # The hardened runtime must not keep the program from starting.
+          lipo -info "$app/Contents/MacOS/paxon-core"
+          # The hardened runtime must not keep the programs from starting.
           "$app/Contents/MacOS/paxon" --version
+          "$app/Contents/MacOS/paxon-core" --version
+          plutil -lint "$app/Contents/Library/LaunchAgents/app.paxon.core.plist"
+          codesign --verify --strict --verbose=2 "$app/Contents/MacOS/paxon-core"
           # The disk image: the app, the link to drag it to and the window's layout
           # (dmgbuild), as the updater and Homebrew mount it.
           mnt="$RUNNER_TEMP/dmg"
@@ -433,23 +459,55 @@ jobs:
           toolchain: stable
 
       - name: Build
-        run: cargo build --release --locked -p paxon --features services/audio
+        run: cargo build --release --locked -p paxon -p paxon-core -p paxon-relay --features services/audio
 
       - name: Package for Linux
-        run: packaging/linux/build.sh --no-build --appimage --arch --rpm
+        run: |
+          packaging/linux/build.sh --no-build --appimage --arch --rpm
+          packaging/relay/build.sh --no-build
 
-      # The .deb installs with its dependencies; each package's program runs.
+      # The .debs install with their dependencies; each package's programs run.
       - name: Check the packages
         run: |
+          dpkg-deb -I out/paxon-core_*.deb
           dpkg-deb -I out/paxon_*.deb
-          sudo apt-get install -y ./out/paxon_*.deb
+          sudo apt-get install -y ./out/paxon_*.deb ./out/paxon-core_*.deb
           /usr/bin/paxon --version
-          dpkg-deb -f out/paxon_*.deb Architecture | grep -qx "$NFPM_ARCH"
+          /usr/bin/paxon-core --version
+          for deb in out/paxon_*.deb out/paxon-core_*.deb; do
+            dpkg-deb -f "$deb" Architecture | grep -qx "$NFPM_ARCH"
+          done
+          dpkg-deb -f out/paxon_*.deb Depends | grep -q "paxon-core (= $RELEASE)"
+          # the core: its units and files, no windowing libraries
+          for f in /usr/lib/systemd/system/paxon-core.service /usr/lib/systemd/user/paxon-core.service \
+            /usr/lib/sysusers.d/paxon.conf /usr/lib/tmpfiles.d/paxon.conf \
+            /usr/lib/udev/rules.d/70-paxon-aatis.rules; do
+            test -f "$f"
+          done
+          if dpkg-deb -f out/paxon-core_*.deb Depends | grep -Ei 'x11|xkb|wayland|dbus'; then exit 1; fi
           "out/Paxon-$RELEASE-$ARCH.AppImage" --version
+          "out/Paxon-$RELEASE-$ARCH.AppImage" --core --version
           tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz"
           "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/paxon" --version
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/paxon-core" --version
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz" | grep paxon-dev; then exit 1; fi
+          # the relay's archive
+          tar -C "$RUNNER_TEMP" -xzf "out/paxon-relay-$RELEASE-linux-$ARCH.tar.gz"
+          for f in paxon-relay paxon-relay.service relay.toml README.md LICENSE.md; do
+            test -f "$RUNNER_TEMP/paxon-relay-$RELEASE-linux-$ARCH/$f"
+          done
+          "$RUNNER_TEMP/paxon-relay-$RELEASE-linux-$ARCH/paxon-relay" --version
+
+      # The core alone installs on a system without a desktop (a Raspberry Pi, a server).
+      - name: Try the core alone
+        run: |
+          docker run --rm -v "$PWD/out:/out:ro" debian:bookworm-slim bash -euc "
+            apt-get update
+            apt-get install -y --no-install-recommends /out/paxon-core_*_$NFPM_ARCH.deb
+            paxon-core --version
+            if dpkg -l | grep -E 'libx11|libwayland|libxkbcommon|libdbus'; then exit 1; fi
+          "
 
       # pacman takes the Arch package with its dependencies, and the program starts.
       # dnf and zypper take the rpm with its dependencies, and the program starts.
@@ -457,15 +515,19 @@ jobs:
         run: |
           check='
             paxon --version
+            paxon-core --version
             test -f /usr/share/licenses/paxon/LICENSE.md
             test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
             test -f /usr/share/licenses/paxon/Selawik-LICENSE.txt
-            rpm -V paxon
-            if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
+            test -f /usr/share/licenses/paxon-core/LICENSE.md
+            test -f /usr/lib/systemd/system/paxon-core.service
+            rpm -V paxon paxon-core
+            rpm -q --requires paxon | grep -q "^paxon-core = "
+            if ldd /usr/bin/paxon /usr/bin/paxon-core | grep "not found"; then exit 1; fi
           '
           docker run --rm -v "$PWD/out:/out:ro" fedora:latest bash -euc "
             dnf install -y /out/paxon-*.$ARCH.rpm
-            rpm -qi paxon
+            rpm -qi paxon paxon-core
             $check
           "
           docker run --rm -v "$PWD/out:/out:ro" opensuse/tumbleweed bash -euc "
@@ -481,12 +543,15 @@ jobs:
           docker run --rm -v "$PWD/out:/out:ro" archlinux:base bash -euc "
             pacman -Syu --noconfirm
             pacman -U --noconfirm /out/paxon-*-x86_64.pkg.tar.zst
-            pacman -Qi paxon
+            pacman -Qi paxon paxon-core
             paxon --version
+            paxon-core --version
             test -f /usr/share/licenses/paxon/LICENSE.md
             test -f /usr/share/licenses/paxon/IBMPlexMono-LICENSE.txt
             test -f /usr/share/licenses/paxon/Selawik-LICENSE.txt
-            if ldd /usr/bin/paxon | grep 'not found'; then exit 1; fi
+            test -f /usr/lib/systemd/system/paxon-core.service
+            pacman -Qk paxon paxon-core
+            if ldd /usr/bin/paxon /usr/bin/paxon-core | grep 'not found'; then exit 1; fi
           "
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -528,23 +593,29 @@ jobs:
           targets: i686-unknown-linux-gnu
 
       - name: Build
-        run: cargo build --release --locked -p paxon --features services/audio --target "$TARGET"
+        run: cargo build --release --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
 
       - name: Package for Linux
         run: packaging/linux/build.sh --no-build --target "$TARGET"
 
-      # The .deb installs with its i386 dependencies; each package's program runs.
+      # The .debs install with their i386 dependencies; each package's programs run.
       - name: Check the packages
         run: |
           dpkg-deb -I out/paxon_*_i386.deb
+          dpkg-deb -I out/paxon-core_*_i386.deb
           dpkg-deb -f out/paxon_*_i386.deb Architecture | grep -qx i386
+          dpkg-deb -f out/paxon-core_*_i386.deb Architecture | grep -qx i386
           file "out/stage/linux/Paxon-$RELEASE-linux-i686/paxon" | grep -q 'ELF 32-bit LSB .* Intel 80386'
-          sudo apt-get install -y ./out/paxon_*_i386.deb
+          file "out/stage/linux/Paxon-$RELEASE-linux-i686/paxon-core" | grep -q 'ELF 32-bit LSB .* Intel 80386'
+          sudo apt-get install -y ./out/paxon_*_i386.deb ./out/paxon-core_*_i386.deb
           dpkg -s paxon:i386 | grep -q '^Status: install ok installed'
+          dpkg -s paxon-core:i386 | grep -q '^Status: install ok installed'
           /usr/bin/paxon --version
-          if ldd /usr/bin/paxon | grep "not found"; then exit 1; fi
+          /usr/bin/paxon-core --version
+          if ldd /usr/bin/paxon /usr/bin/paxon-core | grep "not found"; then exit 1; fi
           tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-i686.tar.gz"
           "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/paxon" --version
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/paxon-core" --version
           test -x "$RUNNER_TEMP/Paxon-$RELEASE-linux-i686/install.sh"
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-i686.tar.gz" | grep paxon-dev; then exit 1; fi
@@ -589,6 +660,14 @@ jobs:
               sed -e "s/@RELEASE@/$RELEASE/g" -e "s|@DOWNLOAD@|$download|g"
           } > release-notes.md
           cd dist
+          # 25 files of Paxon and 2 of the relay with SHA256SUMS.txt (CLAUDE.md, "Making a
+          # release", step 7)
+          ls -1
+          count=$(ls -1 | wc -l)
+          if [ "$count" -ne 26 ]; then
+            echo "::error::$count files to release, not 26"
+            exit 1
+          fi
           sha256sum * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "Paxon NT $RELEASE" \

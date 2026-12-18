@@ -1,0 +1,19 @@
+# pacman's scripts of paxon-core (PKGBUILD): an update restarts a running service with the new
+# program, the removal stops it and switches it off. Nothing switches it on (that is
+# `paxon-core --install-service`); the hooks of systemd and udev take up the units, sysusers.d,
+# tmpfiles.d and the udev rule after the transaction.
+
+post_upgrade() {
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl try-restart paxon-core.service
+  fi
+  true
+}
+
+pre_remove() {
+  if [ -d /run/systemd/system ]; then
+    systemctl disable --now paxon-core.service 2>/dev/null
+  fi
+  true
+}

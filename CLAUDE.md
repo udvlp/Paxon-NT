@@ -77,7 +77,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
   `service` (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`,
   run with `--service`: Windows service `PaxonCore` or a logon task, systemd units with
-  `sd_notify`, launchd; the unit and plist files in `packaging/` are its generated texts);
+  `sd_notify`, launchd; the unit and plist files in `packaging/` are its generated texts;
+  every package ships `paxon-core` beside `paxon`, on Linux .deb/.rpm/Arch as a package
+  `paxon-core` of its own that `paxon` needs in the same version, `packaging/linux/build.sh`);
   `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
   side: `RemoteLink` (a `CoreLink` over TCP) and `connect_local` (finds or starts the local
   core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
@@ -144,7 +146,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `proto` – the protocol between core and clients: prelude, frames, Noise `NNpsk0` (`snow`),
   `Hello`, the envelopes `ToCore`/`ToClient`, generic over the messages so that it builds for
   `wasm32-unknown-unknown` (CI checks it); `stream` runs it blocking over TCP.
-- `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages): a
+- `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages; each
+  release has its Linux archive with the systemd unit, `packaging/relay/build.sh`): a
   core behind NAT and its clients connect outward over WebSockets, the relay pairs them by
   core ID and ticket and passes the end-to-end encrypted bytes through. `protocol` (login with
   an Ed25519 signature, tickets, `Incoming`, golden tests) builds without the server
@@ -217,9 +220,12 @@ version too (`crates/paxon/tests/version.rs` checks both).
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
 7. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
-   18 files: Windows setup and zip (x64, Windows 7 x86), macOS dmg, Linux tar.gz (x86_64,
-   aarch64, i686), .deb (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64),
-   AppImage (x86_64, aarch64), `SHA256SUMS.txt`.
+   27 files (`release.yml` counts them): Windows setup and zip (x64, Windows 7 x86), macOS
+   dmg, Linux tar.gz (x86_64, aarch64, i686), the .debs of `paxon` and `paxon-core` (amd64,
+   arm64, i386), their .rpms and Arch packages (x86_64, aarch64), AppImage (x86_64, aarch64),
+   `SHA256SUMS.txt` (25 files of Paxon), and the relay's `paxon-relay-X.Y.Z-linux-x86_64.tar.gz`
+   and `-aarch64.tar.gz`. Every Windows, macOS, tar.gz and AppImage package holds both
+   programs, `paxon` and `paxon-core`.
 8. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
    `homebrew.yml` (the cask follows) and `arch-pkgbuild.yml` (commits "Arch: PKGBUILD for
    X.Y.Z" to `main`: `pkgver` and the tag archive's checksum in `packaging/arch/PKGBUILD` and
