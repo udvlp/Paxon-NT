@@ -651,12 +651,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     self.paint(id);
                 }
             }
-            let Some((id, result)) = self.forms.closing.pop_front() else { break };
-            if self.forms.close_owned_first(id, result) {
-                continue;
-            }
-            let owner = self.forms.get(id).and_then(|s| s.owner);
-            let closed = self.forms.remove(id, result);
+            let Some(closed) = self.forms.settle_close() else { break };
+            let owner = closed.last().and_then(|c| c.owner);
             // enable the owner before its dialog goes, so that Windows activates it
             self.update_blocked();
             let mut notify = Vec::new();
@@ -682,11 +678,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 }
             }
             for c in notify {
-                let Some(o) = c.owner.filter(|&o| self.forms.get(o).is_some()) else { continue };
-                if let Flow::Close(r) = self.call(
-                    o,
-                    AppEvent::Closed { form: c.id, result: c.result, root: Box::new(c.root) },
-                ) {
+                let Some((o, ev)) = c.report(&self.forms) else { continue };
+                if let Flow::Close(r) = self.call(o, ev) {
                     self.forms.request_close(o, r);
                 }
             }

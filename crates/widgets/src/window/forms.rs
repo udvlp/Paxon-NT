@@ -31,6 +31,18 @@ pub(super) struct Closed {
     pub(super) root: Control,
 }
 
+impl Closed {
+    /// The report of the close to the owner, if the owner is still open: the owner and
+    /// `AppEvent::Closed`.
+    pub(super) fn report(self, forms: &Forms) -> Option<(FormId, AppEvent)> {
+        let owner = self.owner.filter(|&o| forms.get(o).is_some())?;
+        Some((
+            owner,
+            AppEvent::Closed { form: self.id, result: self.result, root: Box::new(self.root) },
+        ))
+    }
+}
+
 /// The open forms in the order they were opened, and the closes asked for. Free of windows, so
 /// that what decides about input and closing can be tested.
 #[derive(Default)]
@@ -115,6 +127,19 @@ impl Forms {
         }
         self.closing.push_back((id, result));
         true
+    }
+
+    /// Carries out the next close asked for, as far as the forms are concerned (the part the
+    /// host and `Harness` share): the forms removed, the closed one last with the forms it
+    /// owned before it; None when no close waits. A form of its own queues the forms it owns
+    /// first ([`Self::close_owned_first`]) and is taken up after them.
+    pub(super) fn settle_close(&mut self) -> Option<Vec<Closed>> {
+        while let Some((id, result)) = self.closing.pop_front() {
+            if !self.close_owned_first(id, result) {
+                return Some(self.remove(id, result));
+            }
+        }
+        None
     }
 
     /// Removes `id` with the forms it owns, directly or not; those close first, last opened
@@ -415,13 +440,9 @@ impl<'f> Harness<'f> {
         if let Some(r) = closes(flow, close) {
             self.forms.request_close(id, r);
         }
-        while let Some((id, result)) = self.forms.closing.pop_front() {
-            if self.forms.close_owned_first(id, result) {
-                continue;
-            }
-            for c in self.forms.remove(id, result) {
-                let Some(o) = c.owner.filter(|&o| self.forms.get(o).is_some()) else { continue };
-                let ev = AppEvent::Closed { form: c.id, result: c.result, root: Box::new(c.root) };
+        while let Some(closed) = self.forms.settle_close() {
+            for c in closed {
+                let Some((o, ev)) = c.report(&self.forms) else { continue };
                 let mut cx =
                     Context { forms: &mut self.forms, fonts: self.fonts, form: o, windows: None };
                 if let Flow::Close(r) = handler(&mut cx, ev) {
