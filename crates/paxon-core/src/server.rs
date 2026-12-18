@@ -18,12 +18,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted, Incoming};
 use proto::{Hello, Key, ToClient, ToCore};
@@ -179,18 +181,27 @@ pub struct Server {
     hello: Hello,
     times: Times,
     alone: Option<Alone>,
+    /// The settings file the clients read and change the core's settings in.
+    settings: Option<PathBuf>,
 }
 
 impl Server {
     /// Listens on `listener`; `hello` is what the core tells each client of itself.
     pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
         let (tx, rx) = mpsc::channel();
-        Server { listener, tx, rx, keys, hello, times: Times::default(), alone: None }
+        let times = Times::default();
+        Server { listener, tx, rx, keys, hello, times, alone: None, settings: None }
     }
 
     /// The core ends without clients as `alone` says.
     pub fn ends_alone(self, alone: Alone) -> Server {
         Server { alone: Some(alone), ..self }
+    }
+
+    /// The clients read and change the core's settings in the settings file `path`
+    /// ([`Command::CoreSettings`], [`Command::PutCoreSettings`]).
+    pub fn with_settings(self, path: PathBuf) -> Server {
+        Server { settings: Some(path), ..self }
     }
 
     pub fn with_times(self, times: Times) -> Server {
@@ -215,7 +226,7 @@ impl Server {
 
     /// Serves the clients of `core` (started with [`Server::waker`]) until it ends.
     pub fn run(self, core: Box<dyn CoreLink>) -> Ended {
-        let Server { listener, tx, rx, keys, hello, times, alone } = self;
+        let Server { listener, tx, rx, keys, hello, times, alone, settings } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         {
@@ -282,6 +293,33 @@ impl Server {
                 Msg::Command { command: Command::Shutdown { keep_links }, .. } => {
                     break core.shutdown(keep_links);
                 }
+                Msg::Command { id, command: Command::CoreSettings { request } } => {
+                    let text = match settings.as_deref().map(read_settings) {
+                        Some(Ok(text)) => text,
+                        Some(Err(e)) => {
+                            log::error(format_args!("settings not read: {e}"));
+                            String::new()
+                        }
+                        None => String::new(),
+                    };
+                    next_request = next_request.wrapping_add(1);
+                    asked.insert(RequestId(next_request), (id, request));
+                    let e =
+                        Event::CoreSettings { request: RequestId(next_request), settings: text };
+                    pass_on(e, &mut clients, &mut asked, &mut seq);
+                    continue;
+                }
+                Msg::Command { id, command: Command::PutCoreSettings { settings: text } } => {
+                    if let Some(p) = settings.as_deref() {
+                        let who = clients.get(&id).map(|c| c.name.clone()).unwrap_or_default();
+                        match write_settings(p, &text) {
+                            Ok(true) => log::info(format_args!("settings changed by \"{who}\"")),
+                            Ok(false) => {}
+                            Err(e) => log::error(format_args!("settings not written: {e}")),
+                        }
+                    }
+                    continue;
+                }
                 Msg::Command { id, mut command } => {
                     if let Command::DeviceNumbers { numbers } = &command {
                         device_numbers = Some(numbers.clone());
@@ -323,6 +361,27 @@ impl Server {
         }
         Ended { events: rest, device_numbers }
     }
+}
+
+/// The core's settings in the settings file `path` (as far as they can be read).
+fn read_settings(path: &Path) -> Result<String, String> {
+    let c = Config::load_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    c.value.settings_toml().map_err(|e| e.to_string())
+}
+
+/// The core's settings `text` into the settings file `path`; the run state there stays.
+/// True: they have changed.
+fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
+    let fail = |e: config::Error| format!("{}: {e}", path.display());
+    let now = Config::load_tolerant(path).map_err(fail)?;
+    if now.newer.is_some() {
+        return Err(format!("{}: written by a newer Paxon", path.display()));
+    }
+    let changed = now.value.settings_toml().map_err(fail)? != text;
+    let new = now.value.with_core_settings(text).map_err(fail)?;
+    // (written also unchanged: a file of before is split then)
+    new.value.save_core(path).map_err(fail)?;
+    Ok(changed)
 }
 
 /// Gives `e` to the clients it is for; a client that does not keep up is dropped.

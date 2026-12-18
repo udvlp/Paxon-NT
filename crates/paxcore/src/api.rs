@@ -362,6 +362,7 @@ impl Command {
             | Command::Connect { request, .. }
             | Command::LinkStats { request, .. }
             | Command::JournalPage { request, .. }
+            | Command::CoreSettings { request }
             | Command::Snapshot { request } => Some(request),
             _ => None,
         }
@@ -376,6 +377,7 @@ impl Event {
             | Event::ConnectResult { request, .. }
             | Event::Hardware { request, .. }
             | Event::JournalPage { request, .. }
+            | Event::CoreSettings { request, .. }
             | Event::Snapshot { request, .. } => Some(request),
             _ => None,
         }
@@ -584,6 +586,18 @@ pub enum Command {
     Subscribe {
         channels: Option<Vec<usize>>,
         monitor: bool,
+    },
+    /// Asks for the settings of a core in a process of its own (the text of its settings file,
+    /// without the window's part: `config::Config::settings_toml`): [`Event::CoreSettings`]
+    /// answers. A core in the window's process ignores it.
+    CoreSettings {
+        request: RequestId,
+    },
+    /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
+    /// has it): a core in a process of its own writes them to its settings file. They take
+    /// effect through the commands that go with the change ([`Command::Settings`], the ports).
+    PutCoreSettings {
+        settings: String,
     },
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]
@@ -1017,6 +1031,12 @@ pub enum Event {
     },
     /// The core has ended; no more events follow.
     Stopped,
+    /// Answer to [`Command::CoreSettings`]: the text of the core's settings file; empty if it
+    /// could not be read.
+    CoreSettings {
+        request: RequestId,
+        settings: String,
+    },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]
     Unknown,

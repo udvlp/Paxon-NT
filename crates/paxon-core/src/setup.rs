@@ -236,14 +236,17 @@ fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
     if warnings.is_empty() && newer.is_none() {
         return Loaded::new(value, Some(p.to_path_buf()), note);
     }
-    // A state file that could not be read is no damage of the settings file: the settings are
-    // there, only the run state has its defaults. The state file is set aside as
-    // `<name>.broken` (moved, so that the next save writes a fresh one); one that cannot be
-    // moved or copied (locked, no access) stays as it is, and nothing is saved.
-    let state_name = config::state_file_name(p);
-    let state = config::state_path(p);
-    let state_bad = warnings.iter().any(|w| w.section == state_name);
-    let settings_bad = warnings.iter().any(|w| w.section != state_name);
+    // A state file (or a file of the window) that could not be read is no damage of the
+    // settings file: the settings are there, only its values have their defaults. It is set
+    // aside as `<name>.broken` (moved, so that the next save writes a fresh one); one that
+    // cannot be moved or copied (locked, no access) stays as it is, and nothing is saved.
+    let sides = config::side_files(p);
+    let bad_sides: Vec<_> = sides
+        .iter()
+        .filter(|(name, _)| warnings.iter().any(|w| &w.section == name))
+        .map(|(_, path)| path.clone())
+        .collect();
+    let settings_bad = warnings.iter().any(|w| sides.iter().all(|(name, _)| &w.section != name));
     let mut aside = Vec::new();
     let saved = match newer {
         Some(_) => false,
@@ -254,10 +257,10 @@ fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
                 ok &= std::fs::copy(p, &copy).is_ok();
                 aside.push(copy);
             }
-            if state_bad {
-                let moved = spare_name(&state, "broken");
-                ok &= std::fs::rename(&state, &moved)
-                    .or_else(|_| std::fs::copy(&state, &moved).map(|_| ()))
+            for state in &bad_sides {
+                let moved = spare_name(state, "broken");
+                ok &= std::fs::rename(state, &moved)
+                    .or_else(|_| std::fs::copy(state, &moved).map(|_| ()))
                     .is_ok();
                 aside.push(moved);
             }
@@ -269,12 +272,18 @@ fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
     if let Some(v) = newer {
         list.insert(0, format!("written by a newer Paxon (format {v}), settings are not saved"));
     }
-    if saved && let [_, state_kept] = &aside[..] {
-        list.push(format!("{} kept as {}", state.display(), state_kept.display()));
+    if saved {
+        let moved = aside.iter().skip(usize::from(settings_bad));
+        for (state, kept) in bad_sides.iter().zip(moved) {
+            list.push(format!("{} kept as {}", state.display(), kept.display()));
+        }
     }
     let log = format!("{}: {}", p.display(), list.join("; "));
     // the message names the file that could not be read: the state file, if only that
-    let file = if state_bad && !settings_bad { state } else { p.to_path_buf() };
+    let file = match &bad_sides[..] {
+        [state, ..] if !settings_bad => state.clone(),
+        _ => p.to_path_buf(),
+    };
     Loaded {
         config: value,
         file: Some(p.to_path_buf()),

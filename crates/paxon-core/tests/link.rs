@@ -272,3 +272,29 @@ fn the_emergency_brake_stops_the_local_core() {
     let log = std::fs::read_to_string(dir.path().join("E").join("paxon-core.log")).unwrap();
     assert!(log.contains("emergency brake"), "{log}");
 }
+
+/// The window takes the core's settings from the core and gives them back changed; the core
+/// writes them to its files, the window's files stay the window's.
+#[test]
+fn the_window_reads_and_changes_the_settings_of_the_core() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("F"), "TEST6", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut w = Window::open(&s);
+    let text = w.link().core_settings().unwrap();
+    assert!(text.contains("TEST6") && !text.contains("[display"), "{text}");
+    let mine = config::Config::default();
+    let mut c = mine.with_core_settings(&text).unwrap().value;
+    assert_eq!(c.my_calls[0].call, "TEST6");
+    c.general.channels = 6;
+    c.display.font_percent = 175;
+    w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap() });
+    until("written", || config::Config::load(&s).unwrap().general.channels == 6);
+    let window = config::client_path(&s);
+    let before = std::fs::read_to_string(&window).unwrap();
+    assert!(!before.contains("175"));
+    w.stop_core();
+    assert_eq!(std::fs::read_to_string(&window).unwrap(), before);
+    assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
+}

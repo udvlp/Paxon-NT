@@ -394,13 +394,13 @@ impl App {
             self.sounds.play_event(SoundEvent::ProgramEnd, None, &src);
         }
         self.config.run.state.dirty = false;
-        if separate {
-            links_from_file(self.config_path.as_deref(), &mut self.config);
-        }
-        if let Some(p) = &self.config_path
-            && let Err(e) = self.config.save(p)
-        {
-            paxon::log::error(format_args!("{}: {e}", p.display()));
+        // with a core of its own the window writes its own files only (the core's settings
+        // went to it as they changed, `persist`)
+        if let Some(p) = &self.config_path {
+            let saved = if separate { self.config.save_client(p) } else { self.config.save(p) };
+            if let Err(e) = saved {
+                paxon::log::error(format_args!("{}: {e}", p.display()));
+            }
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
         let begun = std::time::Instant::now();
@@ -409,8 +409,10 @@ impl App {
         devices::trace::step(&format!("Ende: Klänge beendet nach {ms} ms"));
     }
 
-    /// Writes what changed at once, so that a crash loses nothing: the settings file when the
-    /// settings differ from those last written (the core writes the station database).
+    /// Writes what changed at once, so that a crash loses nothing: the settings files when the
+    /// settings differ from those last written (the core writes the station database). With a
+    /// core of its own the window writes its own files; the core's settings, if they have
+    /// changed, go to the core, which writes them ([`Command::PutCoreSettings`]).
     pub fn persist(&mut self) {
         if self.startup_error {
             return;
@@ -418,10 +420,18 @@ impl App {
         if let Some(p) = &self.config_path
             && self.saved.as_ref() != Some(&self.config)
         {
-            if self.core.separate() {
-                links_from_file(Some(p), &mut self.config);
-            }
-            match self.config.save(p) {
+            let saved = if self.core.separate() {
+                let core = self.config.settings_toml().ok();
+                if self.saved.as_ref().and_then(|s| s.settings_toml().ok()) != core
+                    && let Some(settings) = core
+                {
+                    self.core.send(Command::PutCoreSettings { settings });
+                }
+                self.config.save_client(p)
+            } else {
+                self.config.save(p)
+            };
+            match saved {
                 Ok(()) => self.saved = Some(self.config.clone()),
                 Err(e) => {
                     let what = format!("{}: {e}", p.display());
@@ -478,14 +488,4 @@ pub(super) fn start_device(
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
     core.send(Command::AddPort { port, device: d.kind.clone(), saved });
     setup::link_spec(&d.kind).is_some()
-}
-
-/// With a core of its own, the links kept are the core's: what the settings file `path` has
-/// is taken into `config` before the window writes it (the core may have written them at its
-/// end).
-fn links_from_file(path: Option<&std::path::Path>, config: &mut Config) {
-    let Some(file) = path.and_then(|p| Config::load(p).ok()) else { return };
-    for (d, f) in config.devices.iter_mut().zip(file.devices) {
-        d.saved_connections = f.saved_connections;
-    }
 }

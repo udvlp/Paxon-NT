@@ -229,7 +229,7 @@ fn run_program(
                         };
                     start = match std::mem::replace(&mut start, Start::Done) {
                         Start::Settings(mut config, file, path)
-                            if let Some(core) = separate_core(
+                            if let Some((core, core_settings)) = separate_core(
                                 file.as_deref(),
                                 path.as_deref(),
                                 &config,
@@ -239,6 +239,19 @@ fn run_program(
                         {
                             // the core checks its station database itself (host::needs_check)
                             config.run.state.force_database_check = false;
+                            if let Some(text) = core_settings {
+                                match config.with_core_settings(&text) {
+                                    Ok(l) => {
+                                        for w in &l.warnings {
+                                            paxon::log::error(format_args!("core settings: {w}"));
+                                        }
+                                        config = l.value;
+                                    }
+                                    Err(e) => {
+                                        paxon::log::error(format_args!("core settings: {e}"));
+                                    }
+                                }
+                            }
                             let db = app::App::without_database(file.as_deref());
                             *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
                             Start::Done
@@ -370,12 +383,20 @@ fn separate_core(
     config: &config::Config,
     wake: &paxcore::Waker,
     report: &std::cell::Cell<Option<String>>,
-) -> Option<Box<dyn paxcore::CoreLink>> {
+) -> Option<(Box<dyn paxcore::CoreLink>, Option<String>)> {
     let settings = settings?;
+    // the core's settings are the core's: the window takes them from it
+    let with_settings = |link: paxon::link::RemoteLink| {
+        let text = link.core_settings();
+        if text.is_none() {
+            paxon::log::error("paxon-core: no settings from the core");
+        }
+        Some((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
+    };
     let choice = paxon::link::CoreChoice::load(settings);
     if choice.remote {
         match choice.connect(wake.clone()) {
-            Ok(link) => return Some(Box::new(link)),
+            Ok(link) => return with_settings(link),
             Err(e) => {
                 paxon::log::error(format_args!("paxon-core: {e}"));
                 report.set(Some(i18n::tr!(i18n::main::CORE_NOT_REACHED, &e)));
@@ -389,7 +410,7 @@ fn separate_core(
         paxon::log::error(format_args!("{}: {e}", p.display()));
     }
     match paxon::link::connect_local(&program, settings, wake.clone()) {
-        Ok(link) => Some(Box::new(link)),
+        Ok(link) => with_settings(link),
         Err(e) => {
             paxon::log::error(format_args!("paxon-core: {e}"));
             None

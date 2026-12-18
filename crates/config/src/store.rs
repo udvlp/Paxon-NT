@@ -9,6 +9,13 @@
 //! go with their device. Files of format 1 before
 //! the split have the state in `paxon.toml`: it is read from there as long as there is no
 //! `state.toml`, and the next save moves it there.
+//!
+//! The window (client) and the core keep files of their own: the core `paxon.toml` and
+//! `state.toml` (the saved connections, the database check), the window `client.toml` and
+//! `client.state.toml` with what [`CLIENT_SETTINGS`] and [`CLIENT_STATE`] name (look,
+//! sounds, window places, lists). In memory they are one [`Config`]; each side writes only
+//! its files ([`Config::save_core`], [`Config::save_client`]). The window's values in the
+//! core's files (written before the split) count only as long as the window has no files.
 
 use std::fs;
 use std::io::{self, Write};
@@ -23,6 +30,25 @@ use crate::{Error, sync_dir};
 
 /// Name of the file of the run state next to `paxon.toml` ([`crate::FILE_NAME`]).
 pub const STATE_FILE_NAME: &str = "state.toml";
+/// Name of the file of the window's settings next to `paxon.toml`.
+pub const CLIENT_FILE_NAME: &str = "client.toml";
+/// Name of the file of the window's run state next to `paxon.toml`.
+pub const CLIENT_STATE_FILE_NAME: &str = "client.state.toml";
+
+/// The window's values among the settings: a section, or a value of a section.
+pub const CLIENT_SETTINGS: [(&str, Option<&str>); 4] = [
+    ("general", Some("splash_screen")),
+    ("general", Some("update_check")),
+    ("display", None),
+    ("sounds", None),
+];
+/// The window's values among the run state.
+pub const CLIENT_STATE: [(&str, Option<&str>); 4] = [
+    ("windows", None),
+    ("history", None),
+    ("state", Some("dirty")),
+    ("state", Some("update_offered")),
+];
 
 /// The sections of the run state, besides the `saved_connections` of every device.
 pub const STATE_SECTIONS: [&str; 3] = ["windows", "history", "state"];
@@ -34,20 +60,103 @@ pub const STATE_SECTIONS: [&str; 3] = ["windows", "history", "state"];
 /// copy such as `paxon.toml.bak` or `paxon.toml.broken` has none (it is read with the run
 /// state it holds itself, if any) instead of the live one of `paxon.toml`.
 pub fn state_path(settings: &Path) -> PathBuf {
+    side_path(settings, STATE_FILE_NAME, ".state.toml")
+}
+
+/// The file of the window's settings that belongs to the settings file `settings`, named as
+/// [`state_path`] names the state: `client.toml`, `<stem>.client.toml`.
+pub fn client_path(settings: &Path) -> PathBuf {
+    side_path(settings, CLIENT_FILE_NAME, ".client.toml")
+}
+
+/// The file of the window's run state: `client.state.toml`, `<stem>.client.state.toml`.
+pub fn client_state_path(settings: &Path) -> PathBuf {
+    side_path(settings, CLIENT_STATE_FILE_NAME, ".client.state.toml")
+}
+
+/// The files read with the settings file `settings`, with their names as warnings name them:
+/// the state, the window's settings, the window's state.
+pub fn side_files(settings: &Path) -> [(String, PathBuf); 3] {
+    [state_path(settings), client_path(settings), client_state_path(settings)]
+        .map(|p| (p.file_name().unwrap_or_default().to_string_lossy().into_owned(), p))
+}
+
+/// A file next to `settings`: `usual` for `paxon.toml`, else `<stem><suffix>`.
+fn side_path(settings: &Path, usual: &str, suffix: &str) -> PathBuf {
     let name = settings.file_name().unwrap_or_default();
     // (where file names do not tell case apart, neither does this)
     let same = |a: &std::ffi::OsStr, b: &str| {
         if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b }
     };
     if same(name, crate::FILE_NAME) {
-        return settings.with_file_name(STATE_FILE_NAME);
+        return settings.with_file_name(usual);
     }
     let mut state = match (settings.file_stem(), settings.extension()) {
         (Some(stem), Some(ext)) if same(ext, "toml") => stem.to_owned(),
         _ => name.to_owned(),
     };
-    state.push(".state.toml");
+    state.push(suffix);
     settings.with_file_name(state)
+}
+
+/// Whether the settings file `path` still has the window's settings in it (one written before
+/// they had files of their own).
+pub(crate) fn unsplit(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else { return false };
+    let Ok(table) = toml::from_str::<Table>(&text) else { return false };
+    CLIENT_SETTINGS.iter().any(|(section, key)| match (table.get(*section), key) {
+        (Some(_), None) => true,
+        (Some(s), Some(k)) => s.get(k).is_some(),
+        (None, _) => false,
+    })
+}
+
+/// Copies the file `path`, if there is one, to `<name>.bak` (`<name>.1.bak`, ... if that
+/// exists already).
+pub(crate) fn keep_copy(path: &Path) -> Result<(), Error> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut copy = path.with_file_name(format!("{name}.bak"));
+    let mut n = 1;
+    while copy.exists() {
+        copy = path.with_file_name(format!("{name}.{n}.bak"));
+        n += 1;
+    }
+    fs::copy(path, &copy)?;
+    Ok(())
+}
+
+/// Puts the window's values of one of its files (its table) into the table of the settings,
+/// in place of what that has of them: `paths` ([`CLIENT_SETTINGS`], [`CLIENT_STATE`]) name
+/// them.
+pub(crate) fn put_client(settings: &mut Table, mut client: Table, paths: &[(&str, Option<&str>)]) {
+    for (section, key) in paths {
+        match key {
+            None => {
+                settings.remove(*section);
+                if let Some(v) = client.remove(*section) {
+                    settings.insert(section.to_string(), v);
+                }
+            }
+            Some(key) => {
+                let value = client
+                    .get_mut(*section)
+                    .and_then(Value::as_table_mut)
+                    .and_then(|t| t.remove(*key));
+                let entry = settings
+                    .entry(section.to_string())
+                    .or_insert_with(|| Value::Table(Table::new()));
+                if let Some(t) = entry.as_table_mut() {
+                    t.remove(*key);
+                    if let Some(v) = value {
+                        t.insert(key.to_string(), v);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The name of the state file of `settings` ([`state_path`]), as warnings name it.
@@ -55,19 +164,18 @@ pub fn state_file_name(settings: &Path) -> String {
     state_path(settings).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// The settings without the run state, in the order of [`Config`].
+/// The core's settings: without the run state and the window's settings, in the order of
+/// [`Config`].
 #[derive(Serialize)]
 struct SettingsFile<'a> {
     version: u32,
-    general: &'a General,
-    display: &'a Display,
+    general: GeneralCore<'a>,
     monitor: &'a Monitor,
     files: &'a Files,
     extended: &'a Extended,
     my_calls: &'a [MyCall],
     texts: &'a Texts,
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
-    sounds: &'a std::collections::BTreeMap<String, Sound>,
     /// The devices without their saved connections.
     devices: Vec<DeviceSettings<'a>>,
     templates: &'a Templates,
@@ -80,6 +188,93 @@ struct DeviceSettings<'a> {
     kind: &'a DeviceKind,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     disabled: bool,
+}
+
+/// The core's part of [`General`].
+#[derive(Serialize)]
+struct GeneralCore<'a> {
+    language: &'a str,
+    incoming_connects: &'a IncomingConnect,
+    local_echo: bool,
+    console_rows: u32,
+    channels: u32,
+    timestamp: bool,
+    core_keep_running: bool,
+}
+
+/// The window's part of [`General`].
+#[derive(Serialize)]
+struct GeneralClient {
+    splash_screen: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update_check: Option<bool>,
+}
+
+/// The two parts of `g`: every value in one of them.
+fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
+    let General {
+        language,
+        incoming_connects,
+        local_echo,
+        console_rows,
+        channels,
+        timestamp,
+        splash_screen,
+        update_check,
+        core_keep_running,
+    } = g;
+    let core = GeneralCore {
+        language,
+        incoming_connects,
+        local_echo: *local_echo,
+        console_rows: *console_rows,
+        channels: *channels,
+        timestamp: *timestamp,
+        core_keep_running: *core_keep_running,
+    };
+    (core, GeneralClient { splash_screen: *splash_screen, update_check: *update_check })
+}
+
+/// The core's part of [`State`].
+#[derive(Serialize)]
+struct StateCore<'a> {
+    force_database_check: bool,
+    last_version: &'a str,
+}
+
+/// The window's part of [`State`].
+#[derive(Serialize)]
+struct StateClient<'a> {
+    dirty: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    update_offered: &'a str,
+}
+
+/// The two parts of `s`: every value in one of them.
+fn state_parts(s: &State) -> (StateCore<'_>, StateClient<'_>) {
+    let State { dirty, force_database_check, last_version, update_offered } = s;
+    (
+        StateCore { force_database_check: *force_database_check, last_version },
+        StateClient { dirty: *dirty, update_offered },
+    )
+}
+
+/// The window's settings.
+#[derive(Serialize)]
+struct ClientFile<'a> {
+    version: u32,
+    general: GeneralClient,
+    display: &'a Display,
+    sounds: &'a std::collections::BTreeMap<String, Sound>,
+}
+
+/// The window's run state.
+#[derive(Serialize)]
+struct ClientStateFile<'a> {
+    version: u32,
+    windows: &'a Windows,
+    history: &'a History,
+    state: StateClient<'a>,
 }
 
 /// Settings and run state in one file, in the order of the files before the state file.
@@ -125,13 +320,11 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
     Ok(format!("# Paxon settings\n\n{body}"))
 }
 
-/// The run state.
+/// The core's run state.
 #[derive(Serialize)]
 struct StateFile<'a> {
     version: u32,
-    windows: &'a Windows,
-    history: &'a History,
-    state: &'a State,
+    state: StateCore<'a>,
     /// The saved connections of the devices, an entry for every device of the settings in
     /// their order; none when no device has any.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -187,19 +380,18 @@ fn type_name(kind: &DeviceKind) -> String {
 }
 
 impl Config {
-    /// The text of `paxon.toml`: the settings without the run state.
+    /// The text of `paxon.toml`: the core's settings, without the run state and the window's
+    /// settings.
     pub fn settings_toml(&self) -> Result<String, Error> {
         let file = SettingsFile {
             version: CURRENT_VERSION,
-            general: &self.general,
-            display: &self.display,
+            general: general_parts(&self.general).0,
             monitor: &self.monitor,
             files: &self.files,
             extended: &self.extended,
             my_calls: &self.my_calls,
             texts: &self.texts,
             remote_commands: &self.remote_commands,
-            sounds: &self.sounds,
             devices: self
                 .devices
                 .iter()
@@ -211,7 +403,33 @@ impl Config {
         Ok(format!("# Paxon settings\n\n{body}"))
     }
 
-    /// The text of `state.toml`: the run state.
+    /// The text of `client.toml`: the window's settings.
+    pub fn client_toml(&self) -> Result<String, Error> {
+        let file = ClientFile {
+            version: CURRENT_VERSION,
+            general: general_parts(&self.general).1,
+            display: &self.display,
+            sounds: &self.sounds,
+        };
+        let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
+        Ok(format!(
+            "# Paxon settings of the window (those of the core are in paxon.toml)\n\n{body}"
+        ))
+    }
+
+    /// The text of `client.state.toml`: the window's run state.
+    pub fn client_state_toml(&self) -> Result<String, Error> {
+        let file = ClientStateFile {
+            version: CURRENT_VERSION,
+            windows: &self.run.windows,
+            history: &self.run.history,
+            state: state_parts(&self.run.state).1,
+        };
+        let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
+        Ok(format!("# Paxon run state of the window (written by the program)\n\n{body}"))
+    }
+
+    /// The text of `state.toml`: the core's run state.
     pub fn state_toml(&self) -> Result<String, Error> {
         let mut devices: Vec<DeviceState> = self
             .devices
@@ -225,13 +443,8 @@ impl Config {
         if devices.iter().all(|d| d.saved_connections.is_empty()) {
             devices.clear();
         }
-        let file = StateFile {
-            version: CURRENT_VERSION,
-            windows: &self.run.windows,
-            history: &self.run.history,
-            state: &self.run.state,
-            devices,
-        };
+        let file =
+            StateFile { version: CURRENT_VERSION, state: state_parts(&self.run.state).0, devices };
         let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
         Ok(format!(
             "# Paxon run state (written by the program; the settings are in paxon.toml)\n\n{body}"
@@ -379,41 +592,54 @@ mod tests {
             assert!(!settings.contains("saved_connections"));
             assert!(settings.starts_with("# Paxon settings\n\nversion = 1\n"));
             assert!(state.contains("\nversion = 1\n"), "{state}");
-            assert!(
-                state.contains("[windows.main]") && state.contains("[[devices.saved_connections]]")
-            );
+            assert!(state.contains("[[devices.saved_connections]]"), "{state}");
+            let window = fs::read_to_string(client_state_path(&path)).unwrap();
+            assert!(window.contains("[windows.main]") && !state.contains("[windows"), "{window}");
             // read back as it was, strictly and tolerantly
             assert_eq!(Config::load(&path).unwrap(), c, "format {format}");
             let again = Config::load_tolerant(&path).unwrap();
             assert_eq!((again.value, again.warnings), (c.clone(), vec![]));
-            // the run state alone changes state.toml alone
+            // the window's run state alone changes client.state.toml alone
             let mut moved = c.clone();
             moved.run.windows.main.x = Some(17);
             moved.run.history.own_callsigns.insert(0, "DL9XYZ".into());
             moved.save(&path).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(), settings);
-            assert_ne!(fs::read_to_string(state_path(&path)).unwrap(), state);
+            assert_eq!(fs::read_to_string(state_path(&path)).unwrap(), state);
+            assert_ne!(fs::read_to_string(client_state_path(&path)).unwrap(), window);
             assert_eq!(Config::load(&path).unwrap(), moved);
         }
     }
 
     #[test]
     fn the_settings_text_is_the_whole_text_without_the_run_state() {
-        // a field added to Config must go into one of the two files
+        // a field added to Config must go into one of the four files
         let mut c = Config::from_toml(FORMAT_1_WITH_STATE).unwrap();
         c.devices.push(Device::new(DeviceKind::Flexnet));
-        let mut whole: Table = toml::from_str(&c.to_toml().unwrap()).unwrap();
-        let settings: Table = toml::from_str(&c.settings_toml().unwrap()).unwrap();
-        let state: Table = toml::from_str(&c.state_toml().unwrap()).unwrap();
+        c.general.update_check = Some(true);
+        c.run.state.update_offered = "4.0.5000".into();
+        let whole: Table = toml::from_str(&c.to_toml().unwrap()).unwrap();
+        let table = |t: String| toml::from_str::<Table>(&t).unwrap();
+        let settings = table(c.settings_toml().unwrap());
+        let state = table(c.state_toml().unwrap());
+        let client = table(c.client_toml().unwrap());
+        let client_state = table(c.client_state_toml().unwrap());
         for key in STATE_SECTIONS {
-            assert!(!settings.contains_key(key));
-            assert_eq!(state.get(key), whole.remove(key).as_ref(), "{key}");
+            assert!(!settings.contains_key(key) && !client.contains_key(key));
         }
-        let Some(Value::Array(devices)) = whole.get_mut("devices") else { panic!("devices") };
-        for d in devices.iter_mut() {
-            d.as_table_mut().unwrap().remove("saved_connections");
+        assert!(!state.contains_key("windows") && !state.contains_key("history"));
+        for (section, key) in CLIENT_SETTINGS {
+            assert!(
+                key.is_some_and(|k| settings[section].get(k).is_none())
+                    || key.is_none() && settings.get(section).is_none()
+            );
         }
-        assert_eq!(settings, whole);
+        // put together again, the four are the whole
+        let mut again = settings.clone();
+        put_state(&mut again, state.clone());
+        put_client(&mut again, client, &CLIENT_SETTINGS);
+        put_client(&mut again, client_state, &CLIENT_STATE);
+        assert_eq!(again, whole);
         // an entry for every device, with its type, the connections where there are any
         let Some(Value::Array(saved)) = state.get("devices") else { panic!("state devices") };
         let types: Vec<_> = saved.iter().map(|d| d["type"].as_str().unwrap()).collect();
@@ -458,17 +684,26 @@ mod tests {
         let mut c = Config::default();
         c.general.channels = 7;
         c.run.windows.main.x = Some(3);
+        c.run.state.last_version = "4.0.4000.0".into();
         c.save(&path).unwrap();
-        fs::write(state_path(&path), "[windows.main\nx = ").unwrap();
+        fs::write(state_path(&path), "[state\nlast_version = ").unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.value.general.channels, 7);
-        assert_eq!(l.value.run.windows, Windows::default());
+        assert_eq!(l.value.run.windows, c.run.windows);
+        assert_eq!(l.value.run.state.last_version, "");
         assert_eq!(l.warnings.len(), 1);
         assert_eq!(l.warnings[0].section, STATE_FILE_NAME);
         // the strict reader takes all or nothing
         assert!(matches!(Config::load(&path), Err(Error::Parse(_))));
-        // a value that cannot be read keeps its default and is named
-        fs::write(state_path(&path), "version = 1\n[windows.main]\nx = \"left\"\ny = 4\n").unwrap();
+        // so does the window's state file; a value that cannot be read keeps its default and is
+        // named
+        let window = client_state_path(&path);
+        fs::write(&window, "[windows.main\nx = ").unwrap();
+        let l = Config::load_tolerant(&path).unwrap();
+        assert_eq!(l.value.run.windows, Windows::default());
+        assert_eq!(l.warnings.last().unwrap().section, CLIENT_STATE_FILE_NAME);
+        fs::write(&window, "version = 1\n[windows.main]\nx = \"left\"\ny = 4\n").unwrap();
+        fs::write(state_path(&path), "version = 1\n").unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!((l.value.run.windows.main.x, l.value.run.windows.main.y), (None, Some(4)));
         assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
@@ -487,14 +722,14 @@ mod tests {
         c.run.windows.main.dpi = Some(144);
         c.run.windows.device_status = Position { x: Some(5), y: Some(6), dpi: Some(120) };
         c.save(&path).unwrap();
-        let state = fs::read_to_string(state_path(&path)).unwrap();
+        let state = fs::read_to_string(client_state_path(&path)).unwrap();
         assert!(state.contains("dpi = 144"), "{state}");
         let l = Config::load(&path).unwrap();
         assert_eq!(l.run.windows, c.run.windows);
         // an older state file: positions without a scale
         let old = "version = 1\n[windows.main]\nx = 10\ny = 20\nwidth = 800\nheight = 600\n\
                    [windows.device_status]\nx = 1\ny = 2\n";
-        fs::write(state_path(&path), old).unwrap();
+        fs::write(client_state_path(&path), old).unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.warnings, vec![]);
         let w = &l.value.run.windows;
@@ -503,7 +738,7 @@ mod tests {
         // and none is not written
         let mut c = l.value;
         c.save(&path).unwrap();
-        assert!(!fs::read_to_string(state_path(&path)).unwrap().contains("dpi"));
+        assert!(!fs::read_to_string(client_state_path(&path)).unwrap().contains("dpi"));
         c.run.windows.main.dpi = Some(96);
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap().run.windows.main.dpi, Some(96));
@@ -706,5 +941,62 @@ mod tests {
         assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "new");
         assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    /// The first save of the core splits a settings file of before: the old one is kept, the
+    /// window's settings go to its files, and everything reads back as it was. The window
+    /// writes its files only.
+    #[test]
+    fn the_core_splits_an_earlier_settings_file_and_keeps_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, FORMAT_1_WITH_STATE).unwrap();
+        let c = Config::load(&path).unwrap();
+        assert!(unsplit(&path));
+        c.save_core(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(path.with_file_name("paxon.toml.bak")).unwrap(),
+            FORMAT_1_WITH_STATE
+        );
+        assert!(!unsplit(&path));
+        let core = fs::read_to_string(&path).unwrap();
+        assert!(!core.contains("[display") && !core.contains("splash_screen"), "{core}");
+        let window = fs::read_to_string(client_path(&path)).unwrap();
+        assert!(window.contains("[display]") && window.contains("splash_screen"), "{window}");
+        assert_eq!(Config::load(&path).unwrap(), c);
+        // once split, no copy more
+        c.save_core(&path).unwrap();
+        assert!(!path.with_file_name("paxon.toml.1.bak").exists());
+        // the window changes its files alone
+        let mut w = c.clone();
+        w.display.font_percent = 150;
+        w.general.splash_screen = !c.general.splash_screen;
+        w.general.channels = 3;
+        w.save_client(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), core);
+        let l = Config::load(&path).unwrap();
+        assert_eq!(
+            (l.display.font_percent, l.general.splash_screen),
+            (150, w.general.splash_screen)
+        );
+        assert_eq!(l.general.channels, c.general.channels);
+    }
+
+    /// The core's settings put into those of a window: its own part stays.
+    #[test]
+    fn the_core_settings_come_in_place_of_the_windows_copy() {
+        let mut window = Config::default();
+        window.display.font_percent = 150;
+        window.run.windows.main.x = Some(7);
+        window.general.channels = 4;
+        let mut core = Config::default();
+        core.general.channels = 12;
+        core.display.font_percent = 100;
+        core.my_calls.push(MyCall { call: "DL1ABC".into(), ssids: vec![0] });
+        let l = window.with_core_settings(&core.settings_toml().unwrap()).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        let c = l.value;
+        assert_eq!((c.general.channels, c.my_calls.len()), (12, 1));
+        assert_eq!((c.display.font_percent, c.run.windows.main.x), (150, Some(7)));
     }
 }

@@ -300,6 +300,7 @@ impl App {
                 | CoreEvent::CanCancel { .. }
                 | CoreEvent::SendQueue { .. }
                 | CoreEvent::LinksSaved { links: _ }
+                | CoreEvent::CoreSettings { .. }
                 | CoreEvent::Unknown => {}
                 CoreEvent::Stopped => self.core_ended |= self.core.separate(),
                 CoreEvent::JournalPage { channel, lines, .. } => {

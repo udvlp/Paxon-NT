@@ -274,8 +274,8 @@ impl Core {
                     Box::new(Snapshot { settings, revision: self.revision, ports, channels });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
-            // a command of a newer client
-            Command::Unknown => {}
+            // a command of a newer client; the settings file is the core process's
+            Command::Unknown | Command::CoreSettings { .. } | Command::PutCoreSettings { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

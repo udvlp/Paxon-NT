@@ -594,8 +594,9 @@ fn save_and_load() {
         .map(|e| e.unwrap().file_name())
         .collect();
     names.sort();
-    // the settings and the run state, no temporary file
-    assert_eq!(names, [FILE_NAME, STATE_FILE_NAME].map(std::ffi::OsString::from));
+    // the settings and the run state of the window and the core, no temporary file
+    let files = [CLIENT_STATE_FILE_NAME, CLIENT_FILE_NAME, FILE_NAME, STATE_FILE_NAME];
+    assert_eq!(names, files.map(std::ffi::OsString::from));
     assert_eq!(Config::load(&dir.join("missing.toml")).unwrap(), Config::default());
     std::fs::remove_dir_all(&dir).unwrap();
 }

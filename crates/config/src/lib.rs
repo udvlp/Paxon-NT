@@ -26,7 +26,10 @@ pub use load::{Loaded, Warning};
 pub use migrate::CURRENT_VERSION;
 pub use reg_file::RegFile;
 pub use settings::*;
-pub use store::{STATE_FILE_NAME, state_file_name, state_path};
+pub use store::{
+    CLIENT_FILE_NAME, CLIENT_STATE_FILE_NAME, STATE_FILE_NAME, client_path, client_state_path,
+    side_files, state_file_name, state_path,
+};
 
 /// Name of the settings file in the config folder.
 pub const FILE_NAME: &str = "paxon.toml";
@@ -92,24 +95,24 @@ impl Config {
         dirs::config_dir().map(|d| d.join(folder).join(FILE_NAME))
     }
 
-    /// Reads a settings file and the state file next to it ([`state_path`]); missing values
-    /// get their defaults, a missing file gives the defaults altogether. Any value that cannot
-    /// be read fails the whole file: the program itself reads with [`Config::load_tolerant`].
+    /// Reads a settings file with the files next to it: the state file ([`state_path`]) and
+    /// those of the window ([`client_path`], [`client_state_path`]); missing values get their
+    /// defaults, a missing file gives the defaults altogether. Any value that cannot be read
+    /// fails the whole file: the program itself reads with [`Config::load_tolerant`].
     pub fn load(path: &Path) -> Result<Config, Error> {
-        let state = read_if_there(&state_path(path))?;
-        let name = store::state_file_name(path);
-        let state = state.as_deref().map(|text| load::StateText { name: name.into(), text });
-        match read_if_there(path)? {
-            Some(text) => load::strict(&text, state.as_ref()),
-            None => load::strict("", state.as_ref()),
+        let mut texts = Vec::new();
+        for (name, side) in store::side_files(path) {
+            texts.push((name, read_if_there(&side)?));
         }
+        let text = read_if_there(path)?;
+        load::strict(text.as_deref().unwrap_or(""), &side_texts(&texts))
     }
 
     /// The settings of a file, all or nothing: a value that cannot be read is an error, and
     /// so is a file of a newer format ([`Error::Newer`]). A file of an earlier format is
     /// brought to the current one first ([`migrate`]).
     pub fn from_toml(text: &str) -> Result<Config, Error> {
-        load::strict(text, None)
+        load::strict(text, &load::Sides::default())
     }
 
     /// Reads a settings file as [`Config::from_toml_tolerant`], with the run state of the
@@ -121,22 +124,38 @@ impl Config {
     /// make this an error. Its format counts as that of the settings: a newer one is
     /// [`Loaded::newer`].
     pub fn load_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
-        let name = store::state_file_name(path);
-        let (state, unread) = match read_if_there(&state_path(path)) {
-            Ok(state) => (state, None),
-            Err(e) => (None, Some(Warning { section: name.clone(), error: e.to_string() })),
-        };
-        let state =
-            state.as_deref().map(|text| load::StateText { name: name.as_str().into(), text });
+        let mut texts = Vec::new();
+        let mut unread = Vec::new();
+        for (name, side) in store::side_files(path) {
+            match read_if_there(&side) {
+                Ok(text) => texts.push((name, text)),
+                Err(e) => unread.push(Warning { section: name, error: e.to_string() }),
+            }
+        }
+        let sides = side_texts(&texts);
         let mut loaded = match read_if_there(path)? {
-            Some(text) => load::tolerant(&text, state.as_ref())?,
-            None if state.is_some() => load::tolerant("", state.as_ref())?,
+            Some(text) => load::tolerant(&text, &sides)?,
+            None if texts.iter().any(|(_, t)| t.is_some()) => load::tolerant("", &sides)?,
             None => Loaded { value: Config::default(), warnings: Vec::new(), newer: None },
         };
-        if let Some(w) = unread {
-            loaded.warnings.insert(0, w);
-        }
+        loaded.warnings.splice(0..0, unread);
         Ok(loaded)
+    }
+
+    /// The core's part of these settings (a text of the settings file, as
+    /// [`Config::settings_toml`] gives it) in place of theirs; the window's part, the run
+    /// state and the saved connections stay (those of a device that is gone go with it).
+    pub fn with_core_settings(&self, text: &str) -> Result<Loaded<Config>, Error> {
+        let state = self.state_toml()?;
+        let client = self.client_toml()?;
+        let client_state = self.client_state_toml()?;
+        let side = |text| Some(load::StateText { name: "".into(), text });
+        let sides = load::Sides {
+            state: side(&state),
+            client: side(&client),
+            client_state: side(&client_state),
+        };
+        load::tolerant(text, &sides)
     }
 
     /// The settings of a file, as far as they can be read: only a file that is no TOML at
@@ -154,7 +173,7 @@ impl Config {
     /// For every format, lines of the texts and of the layer 2 parameters that end in
     /// CR LF (a file saved by an editor that way) end in LF.
     pub fn from_toml_tolerant(text: &str) -> Result<Loaded<Config>, Error> {
-        load::tolerant(text, None)
+        load::tolerant(text, &load::Sides::default())
     }
 
     /// Settings and run state in one text, as settings files were before the state file;
@@ -163,17 +182,48 @@ impl Config {
         store::whole_toml(self)
     }
 
-    /// Writes the settings file `path` ([`Config::settings_toml`]) and the state file next to
-    /// it ([`state_path`], [`Config::state_toml`]), each atomically: into a temporary file next
-    /// to it, then renamed over the old one, so a crash leaves either the old or the new file.
-    /// A file that has the text already is not written: a window moved changes the state file
-    /// only. The state file goes first: should the settings file then fail, the state is not
-    /// read from it any more but from the state file.
+    /// Writes all files of the settings: those of the window ([`Config::save_client`]), then
+    /// those of the core ([`Config::save_core`]). A program with the core in its own process
+    /// writes this way.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
+        self.save_client(path)?;
+        self.save_core(path)
+    }
+
+    /// Writes the core's files: the settings file `path` ([`Config::settings_toml`]) and the
+    /// state file next to it ([`state_path`], [`Config::state_toml`]), each atomically: into a
+    /// temporary file next to it, then renamed over the old one, so a crash leaves either the
+    /// old or the new file. A file that has the text already is not written. The state file
+    /// goes first: should the settings file then fail, the state is not read from it any more
+    /// but from the state file.
+    ///
+    /// A settings file that still has the window's settings (written before they had files of
+    /// their own) is kept as `<name>.bak` first, its state file as well, and the window's files
+    /// are written if there are none yet: they take over what the old files had.
+    pub fn save_core(&self, path: &Path) -> Result<(), Error> {
+        if store::unsplit(path) {
+            store::keep_copy(path)?;
+            store::keep_copy(&state_path(path))?;
+        }
+        if !client_path(path).exists() {
+            self.save_client(path)?;
+        }
         let settings = self.settings_toml()?;
         let state = self.state_toml()?;
         store::write_if_changed(&state_path(path), &state)?;
         store::write_if_changed(path, &settings)?;
+        Ok(())
+    }
+
+    /// Writes the window's files next to the settings file `path`: its settings
+    /// ([`client_path`], [`Config::client_toml`]) and its run state ([`client_state_path`],
+    /// [`Config::client_state_toml`]), the state first. A window on a core in its own process
+    /// writes only these: the core's files are the core's.
+    pub fn save_client(&self, path: &Path) -> Result<(), Error> {
+        let settings = self.client_toml()?;
+        let state = self.client_state_toml()?;
+        store::write_if_changed(&client_state_path(path), &state)?;
+        store::write_if_changed(&client_path(path), &settings)?;
         Ok(())
     }
 
@@ -216,6 +266,15 @@ impl Config {
         let tree = file.paxon_branch().ok_or(Error::NoPaxonKey)?;
         Ok(from_registry_tree(&tree))
     }
+}
+
+/// The files read with a settings file ([`store::sides`]) as the reader takes them.
+fn side_texts(texts: &[(String, Option<String>)]) -> load::Sides<'_> {
+    let side = |i: usize| {
+        let (name, text) = texts.get(i)?;
+        Some(load::StateText { name: name.as_str().into(), text: text.as_deref()? })
+    };
+    load::Sides { state: side(0), client: side(1), client_state: side(2) }
 }
 
 /// The text of the file `path`; none if there is none.

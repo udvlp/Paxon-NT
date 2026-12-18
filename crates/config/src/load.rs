@@ -1,7 +1,8 @@
 //! Reading a settings file: its syntax, its format ([`crate::migrate`]), then the settings
 //! section by section, so that one value that cannot be read costs that value and not the
-//! file. The file of the run state (`state.toml`, [`crate::store`]) is read the same way and
-//! put into the settings before they are read.
+//! file. The file of the run state (`state.toml`, [`crate::store`]) and those of the window
+//! (`client.toml`, `client.state.toml`) are read the same way and put into the settings before
+//! they are read.
 
 use std::borrow::Cow;
 
@@ -17,6 +18,17 @@ use crate::{Error, store};
 pub(crate) struct StateText<'a> {
     pub name: Cow<'a, str>,
     pub text: &'a str,
+}
+
+/// The files read with a settings file, those there are.
+#[derive(Default)]
+pub(crate) struct Sides<'a> {
+    /// The run state of the core (`state.toml`).
+    pub state: Option<StateText<'a>>,
+    /// The settings of the window (`client.toml`).
+    pub client: Option<StateText<'a>>,
+    /// The run state of the window (`client.state.toml`).
+    pub client_state: Option<StateText<'a>>,
 }
 
 /// What was read, and what of it could not be.
@@ -75,23 +87,32 @@ fn current_table(text: &str) -> Result<(Table, u32), Error> {
 /// the tolerant one lists it and keeps the settings file's run state.
 fn tables(
     text: &str,
-    state: Option<&StateText>,
-    warnings: Option<&mut Vec<Warning>>,
+    sides: &Sides,
+    mut warnings: Option<&mut Vec<Warning>>,
 ) -> Result<(Table, u32), Error> {
     let (mut table, mut version) = current_table(text)?;
-    if let Some(state) = state {
-        match current_table(state.text) {
+    let files = [
+        (&sides.state, None),
+        (&sides.client, Some(&store::CLIENT_SETTINGS[..])),
+        (&sides.client_state, Some(&store::CLIENT_STATE[..])),
+    ];
+    for (side, client) in files {
+        let Some(side) = side else { continue };
+        match current_table(side.text) {
             Ok((s, v)) => {
-                store::put_state(&mut table, s);
+                match client {
+                    None => store::put_state(&mut table, s),
+                    Some(paths) => store::put_client(&mut table, s, paths),
+                }
                 version = version.max(v);
             }
             Err(e) => {
-                let Some(warnings) = warnings else { return Err(e) };
+                let Some(warnings) = warnings.as_deref_mut() else { return Err(e) };
                 let error = match &e {
                     Error::Parse(p) => p.message().trim().to_string(),
                     e => e.to_string(),
                 };
-                warnings.push(Warning { section: state.name.to_string(), error });
+                warnings.push(Warning { section: side.name.to_string(), error });
             }
         }
     }
@@ -100,8 +121,8 @@ fn tables(
 
 /// All or nothing: any value that cannot be read is an error, and so is a file of a newer
 /// format. `state`: the text of the state file, if there is one.
-pub(crate) fn strict(text: &str, state: Option<&StateText>) -> Result<Config, Error> {
-    let (table, version) = tables(text, state, None)?;
+pub(crate) fn strict(text: &str, sides: &Sides) -> Result<Config, Error> {
+    let (table, version) = tables(text, sides, None)?;
     if version > CURRENT_VERSION {
         return Err(Error::Newer(version));
     }
@@ -113,9 +134,9 @@ pub(crate) fn strict(text: &str, state: Option<&StateText>) -> Result<Config, Er
 
 /// Only a settings file that is no TOML, or names no format, is an error; see
 /// [`Config::from_toml_tolerant`]. `state`: the text of the state file, if there is one.
-pub(crate) fn tolerant(text: &str, state: Option<&StateText>) -> Result<Loaded<Config>, Error> {
+pub(crate) fn tolerant(text: &str, sides: &Sides) -> Result<Loaded<Config>, Error> {
     let mut warnings = Vec::new();
-    let (table, version) = tables(text, state, Some(&mut warnings))?;
+    let (table, version) = tables(text, sides, Some(&mut warnings))?;
     let mut r = Reader { table, warnings };
     let mut c = Config::default();
     r.section("general", &mut c.general);

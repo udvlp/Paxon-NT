@@ -152,6 +152,10 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let hello =
         Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
     let mut server = Server::new(listener, keys, hello);
+    // the windows read and change the settings there (not a file this program must not write)
+    if let Some(p) = &save {
+        server = server.with_settings(p.clone());
+    }
     if args.with_clients {
         let settings = path.clone();
         let keep =
@@ -174,13 +178,13 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         true
     });
     let ended = server.run(core);
-    // only the links go into the settings, as they are now in the file: the window may have
-    // changed the rest meanwhile (until the core has settings of its own)
+    // the links go into the core's files, with the settings as they are now in the file
+    // (the windows have changed them meanwhile); the windows' files are theirs
     if let Some(p) = save {
         let mut now = Config::load(&p).unwrap_or(config);
         host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
         host::checked(&mut now);
-        now.save(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        now.save_core(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     log::info("core ended");
     drop(lock);

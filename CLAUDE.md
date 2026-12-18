@@ -124,11 +124,15 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`soundcard`, cpal through rodio; both need feature `services/audio`, without it a stub),
   PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
-- `config` – `paxon.toml` settings, the run state in `state.toml` next to it (`store.rs`:
-  windows, history, `state`, saved connections; in memory `Config::run` (`RunState`), the
-  saved connections with their device; another settings file `<stem>.toml` has
-  `<stem>.state.toml`, see `state_path`) and import of the Delphi registry settings / `.reg`
-  files.
+- `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's
+  `paxon.toml` and `state.toml` (its run state: saved connections, database check) and the
+  window's `client.toml` (look, sounds, splash, update check: `CLIENT_SETTINGS`) and
+  `client.state.toml` (windows, history: `CLIENT_STATE`); another settings file
+  `<stem>.toml` has `<stem>.state.toml`, `<stem>.client.toml`, ... (`state_path`,
+  `client_path`). `save` writes all, `save_core`/`save_client` one side; the core's first
+  save splits a file of before (kept as `.bak`). With a core of its own the window takes the
+  core's settings from it (`Command::CoreSettings`) and gives changes back
+  (`PutCoreSettings`). Also the import of the Delphi registry settings / `.reg` files.
 - `i18n` – text catalogs.
 - `proto` – the protocol between core and clients: prelude, frames, Noise `NNpsk0` (`snow`),
   `Hello`, the envelopes `ToCore`/`ToClient`, generic over the messages so that it builds for

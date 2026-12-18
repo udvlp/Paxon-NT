@@ -156,7 +156,8 @@ die du entscheidest: der Suche nach neuen Versionen.
 * **Was gesendet wird:** eine Anfrage an `api.github.com` nach dem neuesten Release von
   Paxon NT. Wie jede Verbindung zeigt sie GitHub deine IP-Adresse und die Uhrzeit; die Anfrage
   nennt nur Paxon NT und seine Version (`User-Agent: Paxon-NT/<Version>`). Paxon NT merkt sich
-  die neueste angebotene Version in `state.toml`, damit es jede Version nur einmal anbietet.
+  die neueste angebotene Version in `client.state.toml`, damit es jede Version nur einmal
+  anbietet.
 * **Installieren:** Eine neue Version wird nur geladen, wenn du zustimmst. Mit dem
   Windows-Installer, als macOS-App oder als AppImage installiert, lädt Paxon NT das Paket des
   Releases und `SHA256SUMS.txt` aus diesem GitHub-Release, installiert das Paket nur, wenn seine
@@ -186,12 +187,15 @@ dieses Repositorys.
 **Einstellungen** werden in einer Datei `paxon.toml` im Konfigurationsordner des Benutzers
 gespeichert (`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.config/paxon`), nicht
 in der Registry. Beim ersten Start unter Windows übernimmt Paxon NT die Einstellungen einer
-installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. Was das
-Programm während des Laufs für sich festhält (Fensterpositionen, die Listen der zuletzt
-benutzten Einträge, die über einen Neustart gehaltenen Verbindungen), steht in `state.toml`
-daneben; eine `paxon.toml` einer früheren Version, die diese Werte noch enthält, gibt sie beim
-nächsten Speichern an `state.toml` ab. Eine andere Einstellungsdatei (`--config test.toml`) hat
-ihre eigene `test.state.toml`. Kommandozeile:
+installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`.
+`paxon.toml` enthält die Einstellungen des Cores (Rufzeichen, Geräte, Kanäle, Texte, Ordner);
+die des Fensters (Darstellung, Klänge, Startbild, Update-Prüfung) stehen daneben in
+`client.toml`. Was das Programm während des Laufs für sich festhält, steht in `state.toml` (die
+über einen Neustart gehaltenen Verbindungen) und `client.state.toml` (Fensterpositionen, die
+Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
+Version verschiebt die Werte des Fensters in die neuen Dateien und behält die alte Datei als
+`paxon.toml.bak`. Eine andere Einstellungsdatei (`--config test.toml`) hat ihre eigene
+`test.state.toml`, `test.client.toml` und `test.client.state.toml`. Kommandozeile:
 
 ```
 paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]

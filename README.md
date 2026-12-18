@@ -145,7 +145,7 @@ choose: the check for new versions.
 * **What is sent:** a request to `api.github.com` for the latest release of Paxon NT. Like any
   connection it shows GitHub your IP address and the time; the request names only Paxon NT and
   its version (`User-Agent: Paxon-NT/<version>`). Paxon NT keeps the newest version offered in
-  `state.toml`, so that it offers each version once.
+  `client.state.toml`, so that it offers each version once.
 * **Installing:** a new version is downloaded only when you agree. Installed by the Windows
   installer, as the macOS app or as an AppImage, Paxon NT downloads the release's package and
   `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches,
@@ -174,11 +174,14 @@ repository.
 **Settings** are stored in a file `paxon.toml` in the user's configuration folder
 (`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.config/paxon`), not in the
 registry. At the first start on Windows, Paxon NT takes over the settings of an installed
-Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. What the program keeps
-for itself while it runs (window positions, the lists of last used entries, the connections
-kept over a restart) is in `state.toml` next to it; a `paxon.toml` of an earlier version that
-still holds these values hands them over to `state.toml` at the next save. Another settings
-file (`--config test.toml`) has its own `test.state.toml`. Command line:
+Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. `paxon.toml` holds the
+settings of the core (callsigns, devices, channels, texts, folders); those of the window (look,
+sounds, splash screen, update check) are in `client.toml` next to it. What the program keeps
+for itself while it runs is in `state.toml` (the connections kept over a restart) and
+`client.state.toml` (window positions, the lists of last used entries). The first save of a
+`paxon.toml` of an earlier version moves the window's values to the new files and keeps the
+old file as `paxon.toml.bak`. Another settings file (`--config test.toml`) has its own
+`test.state.toml`, `test.client.toml` and `test.client.state.toml`. Command line:
 
 ```
 paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]

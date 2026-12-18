@@ -13,7 +13,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use paxcore::{Command, CoreLink, Event, LinkState, Waker};
+use paxcore::{Command, CoreLink, Event, LinkState, RequestId, Waker};
 use proto::stream::{self, Receiver, Sender};
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
@@ -154,6 +154,9 @@ fn open_at(
     Ok((address.to_string(), Conn { sender: c.sender, stream }, c.receiver))
 }
 
+/// How long the core's settings are waited for ([`RemoteLink::core_settings`]).
+const SETTINGS_WAIT: Duration = Duration::from_secs(10);
+
 /// Asks the local core of `info` to stop, whatever version it is (the emergency brake); its
 /// links are kept.
 pub fn pull_brake(info: &CoreInfo) -> Result<(), String> {
@@ -184,6 +187,35 @@ fn tcp(address: &str) -> io::Result<TcpStream> {
 }
 
 impl RemoteLink {
+    /// The core's settings (the text of its settings file, [`Command::CoreSettings`]), waited
+    /// for; None if the core does not answer in time or could not read them. Other events stay.
+    pub fn core_settings(&self) -> Option<String> {
+        const ASK: RequestId = RequestId(u32::MAX);
+        if !CoreLink::send(self, Command::CoreSettings { request: ASK }) {
+            return None;
+        }
+        let begun = Instant::now();
+        let mut inbox = self.shared.inbox();
+        loop {
+            let answer = inbox
+                .events
+                .iter()
+                .position(|e| matches!(e, Event::CoreSettings { request, .. } if *request == ASK));
+            if let Some(i) = answer {
+                let Event::CoreSettings { settings, .. } = inbox.events.remove(i) else {
+                    return None;
+                };
+                return Some(settings).filter(|s| !s.is_empty());
+            }
+            let left = SETTINGS_WAIT.checked_sub(begun.elapsed())?;
+            if inbox.closed {
+                return None;
+            }
+            inbox =
+                self.shared.changed.wait_timeout(inbox, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+
     /// Connects to the core at `address` with the key named `name`; `wake` is called whenever
     /// events have come or the connection has changed (from the link's threads).
     pub fn connect(address: &str, key: (&str, &Key), wake: Waker) -> Result<RemoteLink, String> {

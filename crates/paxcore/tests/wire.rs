@@ -92,9 +92,11 @@ fn command_kind(c: &Command) -> usize {
         Command::Snapshot { .. } => 32,
         Command::Subscribe { .. } => 33,
         Command::Unknown => 34,
+        Command::CoreSettings { .. } => 35,
+        Command::PutCoreSettings { .. } => 36,
     }
 }
-const COMMANDS: usize = 35;
+const COMMANDS: usize = 37;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -128,9 +130,10 @@ fn event_kind(e: &Event) -> usize {
         Event::LogError { text: _ } => 26,
         Event::Snapshot { .. } => 27,
         Event::Unknown => 28,
+        Event::CoreSettings { .. } => 29,
     }
 }
-const EVENTS: usize = 29;
+const EVENTS: usize = 30;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -238,6 +241,8 @@ fn commands() -> Vec<Command> {
         Command::Snapshot { request: RequestId(5) },
         Command::Subscribe { channels: Some(vec![1, 3]), monitor: false },
         Command::Subscribe { channels: None, monitor: true },
+        Command::CoreSettings { request: RequestId(6) },
+        Command::PutCoreSettings { settings: "# Paxon settings\n\nversion = 1\n".into() },
         Command::Unknown,
     ]
 }
@@ -373,6 +378,7 @@ fn events() -> Vec<Event> {
         },
         Event::LogError { text: "Journal01.pxj: access denied".into() },
         Event::Snapshot { request, snapshot: Box::new(snapshot()) },
+        Event::CoreSettings { request, settings: "# Paxon settings\n\nversion = 1\n".into() },
         Event::Unknown,
     ]
 }
