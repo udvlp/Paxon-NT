@@ -206,6 +206,11 @@ impl Core {
             Command::ExtensionSettings(s) => self.ext.set_settings(*s),
             Command::PutStation(station) => self.ext.put_station(station),
             Command::DeleteStation { call } => self.ext.delete_station(&call),
+            Command::ChangeStation { request, call, station, base } => {
+                if let Err(station) = self.ext.change_station(&call, station, base) {
+                    self.events.push(Event::StationRefused { request, call, station: *station });
+                }
+            }
             Command::CancelTransfer { channel } => {
                 if let Some(ci) = self.channel_conn(channel) {
                     self.with_conn(ci, |c, cx| c.cancel_protocol(cx));

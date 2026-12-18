@@ -693,6 +693,28 @@ impl Extensions for AppExtensions {
         self.shared.db().delete(call);
     }
 
+    fn change_station(
+        &self,
+        call: &str,
+        station: Option<paxcore::Station>,
+        base: u64,
+    ) -> Result<(), Box<Option<paxcore::Station>>> {
+        let mut db = self.shared.db();
+        let now = db.get(call).cloned();
+        if paxcore::Station::revision_of(now.as_ref()) != base {
+            return Err(Box::new(now));
+        }
+        match station {
+            Some(s) => {
+                db.put(s);
+            }
+            None => {
+                db.delete(call);
+            }
+        }
+        Ok(())
+    }
+
     fn incoming(&self, call: &str) -> Option<IncomingConnect> {
         let db = self.shared.db();
         match db.lookup(call, true)?.incoming_connect {

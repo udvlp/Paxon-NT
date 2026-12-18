@@ -360,6 +360,7 @@ impl Command {
         match self {
             Command::ListHardware { request }
             | Command::Connect { request, .. }
+            | Command::ChangeStation { request, .. }
             | Command::LinkStats { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
@@ -375,6 +376,7 @@ impl Event {
         match self {
             Event::LinkStats { request, .. }
             | Event::ConnectResult { request, .. }
+            | Event::StationRefused { request, .. }
             | Event::Hardware { request, .. }
             | Event::JournalPage { request, .. }
             | Event::CoreSettings { request, .. }
@@ -516,6 +518,15 @@ pub enum Command {
     /// Puts a station into the station database, in place of the one with its callsign
     /// ([`Event::Station`] follows if it has changed).
     PutStation(Station),
+    /// Puts `station` in place of the station `call` (None: deletes it) if that is still as
+    /// the window had it: at the revision `base` ([`Station::revision_of`], 0: none). Else
+    /// nothing changes and [`Event::StationRefused`] answers.
+    ChangeStation {
+        request: RequestId,
+        call: String,
+        station: Option<Station>,
+        base: u64,
+    },
     /// Deletes a station of the station database ([`Event::Station`] follows).
     DeleteStation {
         call: String,
@@ -1005,6 +1016,13 @@ pub enum Event {
     /// A station of the station database has changed (by the core, or by
     /// [`Command::PutStation`]/[`Command::DeleteStation`]): as it is now, None: deleted.
     Station {
+        call: String,
+        station: Option<Station>,
+    },
+    /// The answer to a [`Command::ChangeStation`] that came too late: the station had been
+    /// changed since; as it is now (None: deleted).
+    StationRefused {
+        request: RequestId,
         call: String,
         station: Option<Station>,
     },

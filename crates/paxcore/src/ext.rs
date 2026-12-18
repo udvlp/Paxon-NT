@@ -152,6 +152,23 @@ pub trait Extensions: Send + Sync {
     /// Deletes a station ([`crate::Command::DeleteStation`]).
     fn delete_station(&self, _call: &str) {}
 
+    /// Puts `station` in place of the station `call` (None: deletes it) if that is still as
+    /// at the revision `base` ([`Station::revision_of`]); else changes nothing and gives the
+    /// station as it is now ([`crate::Command::ChangeStation`]).
+    fn change_station(
+        &self,
+        call: &str,
+        station: Option<Station>,
+        base: u64,
+    ) -> Result<(), Box<Option<Station>>> {
+        let _ = base;
+        match station {
+            Some(s) => self.put_station(s),
+            None => self.delete_station(call),
+        }
+        Ok(())
+    }
+
     /// Remote commands ("//...") of a new connection.
     fn remote_commands(&self, _info: &ConnectionInfo) -> Option<Box<dyn RemoteCommands>> {
         None

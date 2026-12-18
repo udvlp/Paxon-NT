@@ -21,7 +21,8 @@ fn station_database_add_and_remove() {
     assert!(r.app.stations.borrow_mut().get("DB0ABC").is_some());
     // the copy changes at once, the core's database by the command sent
     let sent = r.core.take_sent();
-    assert!(sent.iter().any(|c| matches!(c, Command::PutStation(e) if e.call == "DB0ABC")));
+    assert!(sent.iter().any(|c| matches!(c,
+        Command::ChangeStation { station: Some(e), base: 0, .. } if e.call == "DB0ABC")));
     let rows = r.root(s).find(stations_win::CALLSIGNS).unwrap().list.rows.clone();
     assert!(rows.iter().any(|row| row.cells[0] == "DB0ABC"));
     // a station: they can, the sound only once the station has a sound of its own
@@ -44,8 +45,10 @@ fn station_database_add_and_remove() {
     assert!(r.app.stations.borrow_mut().get("DB0ABC").is_none());
     let sent = r.core.take_sent();
     // the name typed went to the core when the dialog closed
-    assert!(sent.iter().any(|c| matches!(c, Command::PutStation(e) if e.name == "Testdigi")));
-    assert!(sent.iter().any(|c| matches!(c, Command::DeleteStation { call } if call == "DB0ABC")));
+    assert!(sent.iter().any(|c| matches!(c,
+        Command::ChangeStation { station: Some(e), base, .. } if e.name == "Testdigi" && *base != 0)));
+    assert!(sent.iter().any(|c| matches!(c,
+        Command::ChangeStation { call, station: None, .. } if call == "DB0ABC")));
 }
 
 #[test]
@@ -462,4 +465,22 @@ fn console_text_hint_uses_the_database_of_its_program() {
     assert_eq!(crate::app::actions::text_hint("DB0TWO-3").as_deref(), Some("DB0TWO\rTwo"));
     assert_eq!(crate::app::actions::text_hint("DB0ONE"), None);
     drop(first);
+}
+
+/// A change of this window came too late: the station as the core has it, and a message.
+#[test]
+fn a_refused_station_change_is_told() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let mut now = paxcore::Station::new("DB0ABC");
+    now.name = "Aus dem anderen Fenster".into();
+    r.core(CoreEvent::StationRefused {
+        request: paxcore::RequestId::default(),
+        call: "DB0ABC".into(),
+        station: Some(now),
+    });
+    assert_eq!(r.app.station("DB0ABC").unwrap().name, "Aus dem anderen Fenster");
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("DB0ABC"), "{text}");
 }

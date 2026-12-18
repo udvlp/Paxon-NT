@@ -94,9 +94,10 @@ fn command_kind(c: &Command) -> usize {
         Command::Unknown => 34,
         Command::CoreSettings { .. } => 35,
         Command::PutCoreSettings { .. } => 36,
+        Command::ChangeStation { .. } => 37,
     }
 }
-const COMMANDS: usize = 37;
+const COMMANDS: usize = 38;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -134,9 +135,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Report { .. } => 30,
         Event::CoreSettingsChanged { .. } => 31,
         Event::CoreSettingsRefused { .. } => 32,
+        Event::StationRefused { .. } => 33,
     }
 }
-const EVENTS: usize = 33;
+const EVENTS: usize = 34;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -224,6 +226,13 @@ fn commands() -> Vec<Command> {
         },
         Command::PutStation(station()),
         Command::DeleteStation { call: "DB0ABC-8".into() },
+        Command::ChangeStation {
+            request,
+            call: "DB0ABC-8".into(),
+            station: Some(station()),
+            base: 0x000a_bcde_f012_3456,
+        },
+        Command::ChangeStation { request, call: "DL1ABC".into(), station: None, base: 0 },
         Command::CancelTransfer { channel: 1 },
         Command::RemoveWaitingFiles { channel: 1 },
         Command::SetInitCommands { port: 3, lines: vec!["M IUSC".into()] },
@@ -353,6 +362,7 @@ fn events() -> Vec<Event> {
         Event::StationsNotSaved { error: "no file".into() },
         Event::Station { call: "DB0ABC-8".into(), station: Some(station()) },
         Event::Station { call: "DL1ABC".into(), station: None },
+        Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::Sound { event: SoundEvent::Ring, call: Some("DL1ABC".into()) },
         Event::Sound { event: SoundEvent::ProgramStart, call: None },
         Event::LinksSaved { links: vec![saved_link()] },

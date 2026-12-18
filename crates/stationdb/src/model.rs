@@ -278,6 +278,19 @@ impl Entry {
         Entry { call: normalize_call(call), ..Entry::default() }
     }
 
+    /// The revision of a station as a window has it (None: it has none): the same for the
+    /// same entry everywhere (FNV-1a over its JSON, the lower 53 bits; 0 only for none). A
+    /// window changes a station from a revision; the core refuses if the station has
+    /// changed since.
+    pub fn revision_of(entry: Option<&Entry>) -> u64 {
+        let Some(e) = entry else { return 0 };
+        let json = serde_json::to_string(e).unwrap_or_default();
+        let h = json.bytes().fold(0xcbf2_9ce4_8422_2325, |h: u64, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        (h & ((1 << 53) - 1)).max(1)
+    }
+
     /// Takes from `other` (an entry of the same station) what this one does not have: the
     /// texts that are empty here, the type and the incoming connects where they are the
     /// default, and the passwords, sounds, texts, remote commands and unknown streams of

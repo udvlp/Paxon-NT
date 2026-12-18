@@ -323,6 +323,15 @@ impl Dialog for PasswordDialog {
 /// the core, which sends it back.
 pub(super) type StationCopy = Rc<RefCell<Repository>>;
 
+/// The change of the station `call` to `station` (None: deleted), made from the station at
+/// the revision `base`: the core refuses it if the station has changed since
+/// ([`paxcore::Event::StationRefused`]).
+fn change(call: &str, station: Option<Entry>, base: u64) -> Command {
+    // (no answer is waited for: a refusal names the station)
+    let request = paxcore::RequestId::default();
+    Command::ChangeStation { request, call: call.to_string(), station, base }
+}
+
 /// Lets `f` change the station `call` in `stations`; sent to `core` if it differs afterwards.
 fn update_station<R>(
     stations: &StationCopy,
@@ -332,11 +341,12 @@ fn update_station<R>(
 ) -> Option<R> {
     let mut db = stations.borrow_mut();
     let before = db.revision();
+    let base = Entry::revision_of(db.get(call));
     let r = db.update(call, f)?;
     if db.revision() != before
         && let Some(e) = db.get(call)
     {
-        core.send(Command::PutStation(e.clone()));
+        core.send(change(call, Some(e.clone()), base));
     }
     Some(r)
 }
@@ -360,17 +370,25 @@ impl App {
     /// Creates a station, in the copy and in the core; an existing one is not overwritten.
     fn add_new_station(&mut self, call: &str) -> Result<(), stationdb::AddError> {
         let e = self.stations.borrow_mut().add(call)?.clone();
-        self.core.send(Command::PutStation(e));
+        self.core.send(change(&e.call.clone(), Some(e), 0));
         Ok(())
     }
 
     /// Deletes a station, in the copy and in the core; false if the copy has none.
     fn delete_station(&mut self, call: &str) -> bool {
+        let base = Entry::revision_of(self.stations.borrow().get(call));
         let deleted = self.stations.borrow_mut().delete(call);
         if deleted {
-            self.core.send(Command::DeleteStation { call: call.to_string() });
+            self.core.send(change(call, None, base));
         }
         deleted
+    }
+
+    /// A change of this window came after another one (another window, a remote command):
+    /// the station as it is now, and a message.
+    pub(super) fn station_refused(&mut self, call: &str, station: Option<Entry>) {
+        self.station_told(call, station);
+        self.ui.add_report(i18n::tr!(i18n::main::STATION_REFUSED, call));
     }
 
     /// The core tells all stations.

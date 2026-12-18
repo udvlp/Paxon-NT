@@ -360,3 +360,43 @@ fn a_reservation_ends_with_its_window() {
     assert_eq!(connect(&mut b, 9), 1);
     b.stop_core();
 }
+
+/// Two windows change the same station: the later change, made from the station before
+/// the first, is refused and told to its window alone.
+#[test]
+fn a_station_changed_meanwhile_is_not_overwritten() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("S"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    let mut b = Window::open(&s);
+    let change = |w: &Window, name: &str, base: u64| {
+        let mut e = paxcore::Station::new("DB0ABC");
+        e.name = name.into();
+        w.link().send(Command::ChangeStation {
+            request: RequestId(1),
+            call: "DB0ABC".into(),
+            station: Some(e),
+            base,
+        });
+    };
+    change(&a, "Erster", 0);
+    let told = b.wait("the new station", |e| matches!(e, Event::Station { station: Some(_), .. }));
+    let Event::Station { station: Some(first), .. } = told else { unreachable!() };
+    assert_eq!(first.name, "Erster");
+    // b had no station when it began: too late
+    change(&b, "Zweiter", 0);
+    let refused = b.wait("the refusal", |e| matches!(e, Event::StationRefused { .. }));
+    let Event::StationRefused { station: Some(now), .. } = refused else { unreachable!() };
+    assert_eq!(now.name, "Erster");
+    // from the station as it is now: taken
+    change(&b, "Zweiter", paxcore::Station::revision_of(Some(&first)));
+    a.wait(
+        "the change",
+        |e| matches!(e, Event::Station { station: Some(st), .. } if st.name == "Zweiter"),
+    );
+    assert!(!a.log.iter().any(|e| matches!(e, Event::StationRefused { .. })), "{:?}", a.log);
+    b.close();
+    a.stop_core();
+}

@@ -261,6 +261,9 @@ impl App {
                     self.ui.add_report(text);
                 }
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
+                CoreEvent::StationRefused { call, station, .. } => {
+                    self.station_refused(&call, station);
+                }
                 CoreEvent::Connected { channel, outgoing } => {
                     self.model.mark_received(channel);
                     let event =
