@@ -246,6 +246,8 @@ impl Server {
         let mut next_request = 0u32;
         let mut seq = 0u64;
         let mut device_numbers = None;
+        // who changed the core's settings last (told when a change is refused)
+        let mut changed_by = None::<String>;
         // the channels each client keeps for its connect dialog: given free when it goes
         let mut reserved: HashMap<u64, BTreeSet<usize>> = HashMap::new();
         // since when the core has had no client, and how long it waits then
@@ -330,12 +332,32 @@ impl Server {
                     pass_on(e, &mut clients, &mut asked, &mut seq);
                     continue;
                 }
-                Msg::Command { id, command: Command::PutCoreSettings { settings: text } } => {
+                Msg::Command { id, command: Command::PutCoreSettings { settings: text, base } } => {
                     if let Some(p) = settings.as_deref() {
                         let who = clients.get(&id).map(|c| c.name.clone()).unwrap_or_default();
+                        // made from settings that have changed since: refused
+                        let now = read_settings(p).ok();
+                        if let (Some(base), Some(now)) = (base, &now)
+                            && config::revision(now) != base
+                        {
+                            let by = changed_by.clone().unwrap_or_else(|| {
+                                p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+                            });
+                            log::info(format_args!(
+                                "settings of \"{who}\" refused: changed meanwhile by \"{by}\""
+                            ));
+                            let e = Event::CoreSettingsRefused {
+                                by,
+                                settings: now.clone(),
+                                device_numbers: device_numbers.clone(),
+                            };
+                            tell_one(e, id, &mut clients, &mut seq);
+                            continue;
+                        }
                         match write_settings(p, &text) {
                             Ok(true) => {
                                 log::info(format_args!("settings changed by \"{who}\""));
+                                changed_by = Some(who);
                                 // the other windows take them over
                                 if let Ok(settings) = read_settings(p) {
                                     let e = Event::CoreSettingsChanged {
@@ -431,6 +453,18 @@ fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
     // (written also unchanged: a file of before is split then)
     new.value.save_core(path).map_err(fail)?;
     Ok(changed)
+}
+
+/// Gives `e` to the client `id` alone.
+fn tell_one(e: Event, id: u64, clients: &mut BTreeMap<u64, Client>, seq: &mut u64) {
+    *seq += 1;
+    let full = clients
+        .get(&id)
+        .is_some_and(|c| c.out.try_send(ToClient::Event { seq: *seq, event: e }).is_err());
+    if full && let Some(c) = clients.remove(&id) {
+        log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
+        let _ = c.stream.shutdown(Shutdown::Both);
+    }
 }
 
 /// Gives `e` to every client but `id`; a client that does not keep up is dropped.

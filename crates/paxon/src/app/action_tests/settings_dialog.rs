@@ -331,3 +331,22 @@ fn settings_changed_by_another_window_are_taken_over() {
         "given back"
     );
 }
+
+/// The core refused a change of this window (another had changed the settings first): a
+/// message names who, and the core's settings apply.
+#[test]
+fn a_refused_change_is_told_and_the_cores_settings_apply() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let mut theirs = r.app.config.clone();
+    theirs.general.channels = 5;
+    r.core(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: None,
+    });
+    assert_eq!(r.app.model.channel_count(), 5);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("\"laptop\""), "{text}");
+}

@@ -133,9 +133,10 @@ fn event_kind(e: &Event) -> usize {
         Event::CoreSettings { .. } => 29,
         Event::Report { .. } => 30,
         Event::CoreSettingsChanged { .. } => 31,
+        Event::CoreSettingsRefused { .. } => 32,
     }
 }
-const EVENTS: usize = 32;
+const EVENTS: usize = 33;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -244,7 +245,10 @@ fn commands() -> Vec<Command> {
         Command::Subscribe { channels: Some(vec![1, 3]), monitor: false },
         Command::Subscribe { channels: None, monitor: true },
         Command::CoreSettings { request: RequestId(6) },
-        Command::PutCoreSettings { settings: "# Paxon settings\n\nversion = 1\n".into() },
+        Command::PutCoreSettings {
+            settings: "# Paxon settings\n\nversion = 1\n".into(),
+            base: Some(0x0012_3456_789a_bcde),
+        },
         Command::Unknown,
     ]
 }
@@ -388,6 +392,11 @@ fn events() -> Vec<Event> {
         Event::CoreSettingsChanged {
             settings: "# Paxon settings\n\nversion = 1\n".into(),
             device_numbers: None,
+        },
+        Event::CoreSettingsRefused {
+            by: "laptop".into(),
+            settings: "# Paxon settings\n\nversion = 1\n".into(),
+            device_numbers: Some(vec![Some(1)]),
         },
         Event::Report { text: "Die Stationsdatenbank wurde nicht vollständig geprüft.".into() },
         Event::Unknown,

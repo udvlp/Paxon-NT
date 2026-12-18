@@ -292,7 +292,8 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     // a second window on the same core is told, the one that changed them is not
     let mut other = Window::open(&s);
     w.link().send(Command::DeviceNumbers { numbers: vec![Some(4)] });
-    w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap() });
+    let base = Some(config::revision(&text));
+    w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
     until("written", || config::Config::load(&s).unwrap().general.channels == 6);
     let told = other.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
     let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
@@ -306,6 +307,16 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     let answer = other.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
     let Event::CoreSettings { device_numbers, .. } = answer else { unreachable!() };
     assert_eq!(device_numbers, Some(vec![Some(4)]));
+    // a change made from the settings before is refused: the other window learns by whom
+    let mut late = c.clone();
+    late.general.channels = 9;
+    let stale = late.settings_toml().unwrap();
+    other.link().send(Command::PutCoreSettings { settings: stale, base });
+    let refused = other.wait("the refusal", |e| matches!(e, Event::CoreSettingsRefused { .. }));
+    let Event::CoreSettingsRefused { by, settings, .. } = refused else { unreachable!() };
+    assert!(by.starts_with("local") && settings.contains("channels = 6"), "{by}: {settings}");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
     other.close();
     let window = config::client_path(&s);
     let before = std::fs::read_to_string(&window).unwrap();

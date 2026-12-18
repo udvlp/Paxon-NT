@@ -310,6 +310,12 @@ impl App {
                     self.core_settings_told =
                         Some(super::core_settings::Told { settings, device_numbers });
                 }
+                // the change of this window came too late: the core's settings apply
+                CoreEvent::CoreSettingsRefused { by, settings, device_numbers } => {
+                    self.core_settings_told =
+                        Some(super::core_settings::Told { settings, device_numbers });
+                    self.ui.add_report(i18n::tr!(i18n::main::CORE_SETTINGS_REFUSED, by));
+                }
                 CoreEvent::Stopped => self.core_ended |= self.core.separate(),
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);

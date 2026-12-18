@@ -426,7 +426,10 @@ impl App {
                 if self.saved.as_ref().and_then(|s| s.settings_toml().ok()) != core
                     && let Some(settings) = core
                 {
-                    self.core.send(Command::PutCoreSettings { settings });
+                    // made from the settings last had from the core (or saved)
+                    let base = self.saved.as_ref().and_then(|s| s.settings_toml().ok());
+                    let base = base.as_deref().map(config::revision);
+                    self.core.send(Command::PutCoreSettings { settings, base });
                 }
                 self.config.save_client(p)
             } else {

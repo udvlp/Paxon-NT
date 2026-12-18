@@ -302,3 +302,25 @@ fn sync_dir(file: &Path) {
 
 #[cfg(test)]
 mod tests;
+
+/// The revision of a text of the core's settings ([`Config::settings_toml`]): the same for
+/// the same text on every system and in every version (FNV-1a, its lower 53 bits: a number
+/// JavaScript keeps exactly). A window that
+/// changes the core's settings names the revision it started from; the core refuses the
+/// change if its settings have changed since.
+pub fn revision(text: &str) -> u64 {
+    let h = text
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325, |h: u64, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    h & ((1 << 53) - 1)
+}
+
+#[cfg(test)]
+mod revision_tests {
+    #[test]
+    fn a_revision_is_the_same_everywhere() {
+        assert_eq!(super::revision(""), 0x0012_9ce4_8422_2325);
+        assert_eq!(super::revision("a"), 0x0003_dc4c_8601_ec8c);
+        assert_ne!(super::revision("channels = 4"), super::revision("channels = 5"));
+    }
+}
