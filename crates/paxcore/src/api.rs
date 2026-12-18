@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use ax25::Params;
+use serde::{Deserialize, Serialize};
 
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
@@ -24,7 +25,7 @@ pub use stationdb::Entry as Station;
 pub type LinkOpener = Box<dyn FnOnce(LinkSink, Startup) -> Box<dyn LinkDevice> + Send>;
 
 /// Settings of a link port.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkParams {
     /// Remote commands of a new link count only after the device has delivered all data the
     /// link had received so far ([`devices::hostmode::LinkEvent::ReceiveIdle`]): hostmode
@@ -48,7 +49,7 @@ pub mod monitor {
 }
 
 /// An own call and the SSIDs to use with it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MyCall {
     /// Without SSID.
     pub call: String,
@@ -67,7 +68,7 @@ impl MyCall {
 }
 
 /// What happens to an incoming connect.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IncomingConnect {
     /// On the next free channel; without one the other station gets a message and is
     /// disconnected.
@@ -80,7 +81,7 @@ pub enum IncomingConnect {
 }
 
 /// Kind of the other station.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StationType {
     #[default]
     Unknown,
@@ -118,7 +119,7 @@ impl StationType {
 }
 
 /// Settings of the core.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     /// Connection channels (1..=40); channel 0 is the monitor.
     pub channels: usize,
@@ -179,7 +180,7 @@ pub const MAX_CHANNELS: usize = 40;
 
 /// The binary protocol of the other station: set by
 /// `//binmode`, or Didadit when its SID offers it; the send dialog starts with it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinMode {
     #[default]
     Unknown,
@@ -212,7 +213,7 @@ impl BinMode {
 /// A link kept across an end of the program: the layer 2 state from
 /// [`ax25::Engine::export_link`] and the connection.
 /// Storing it is the caller's business; it comes back with [`Command::AddPort`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedLink {
     pub port: u32,
     /// Frame port: the handle of the engine; link port: the handle of the device (TNC
@@ -234,7 +235,7 @@ pub struct SavedLink {
 }
 
 /// The protocol a file is sent with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SendProtocol {
     /// As text, line endings converted to CR.
     Text,
@@ -243,7 +244,7 @@ pub enum SendProtocol {
 }
 
 /// Where the data of a file to send comes from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SendSource {
     /// A file on the machine of the core; `parts`: the BinSplit parts to send (index = part
     /// - 1), None: all.
@@ -253,7 +254,7 @@ pub enum SendSource {
 }
 
 /// A file to send ([`Command::SendFile`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendFile {
     pub source: SendSource,
     pub protocol: SendProtocol,
@@ -268,7 +269,7 @@ pub struct SendFile {
 
 /// The settings of the extensions ([`crate::Extensions::set_settings`]): the parts of the
 /// program's settings that transfers, remote commands, texts and PGP checks use.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExtensionSettings {
     pub texts: config::Texts,
     /// Remote command name (lower case) -> allowed.
@@ -281,7 +282,7 @@ pub struct ExtensionSettings {
 
 /// The devices of the core's computer the settings of a device can choose from
 /// ([`Command::ListHardware`], [`crate::DeviceFactory::hardware`]).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hardware {
     /// Serial ports by name ("COM3", "/dev/ttyUSB0").
     pub serial_ports: Vec<String>,
@@ -297,10 +298,13 @@ pub struct Hardware {
 /// Names a command the asker waits for an answer to ([`Command::Connect`],
 /// [`Command::LinkStats`], [`Command::ListHardware`]); the answer carries it, so that the asker
 /// knows its own answer. The asker chooses it; the core only hands it back.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub struct RequestId(pub u32);
 
 /// Requests to the core.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
     /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
     /// looked for beside the core thread.
@@ -465,7 +469,7 @@ pub enum Command {
 }
 
 /// State of a connection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConnStatus {
     #[default]
     Disconnected,
@@ -491,7 +495,7 @@ impl ConnStatus {
 pub use devices::link::Reason as DisconnectReason;
 
 /// Why a connect was not started.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConnectError {
     /// Invalid call or path.
     Unknown,
@@ -535,7 +539,7 @@ impl fmt::Display for ConnectError {
 impl std::error::Error for ConnectError {}
 
 /// Kind of console output; decides the colour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OutputKind {
     /// Text of the other station.
     Received,
@@ -556,7 +560,7 @@ pub enum OutputKind {
 }
 
 /// What a status line on a console reports ([`Event::LineMark`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LineMark {
     Connected,
     Disconnected,
@@ -565,7 +569,7 @@ pub enum LineMark {
 /// The character set a connection sends text in (menu Connection › Character set). Received
 /// text is always read character by character, as UTF-8 where the bytes form a UTF-8
 /// character, else as code page 1252.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Charset {
     /// UTF-8 once the other station has written UTF-8, else code page 1252.
     Auto,
@@ -577,7 +581,7 @@ pub enum Charset {
 }
 
 /// What a channel shows about its connection (button caption and hint, status bar).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelInfo {
     pub channel: usize,
     pub status: ConnStatus,
@@ -597,7 +601,7 @@ pub struct ChannelInfo {
 }
 
 /// What a link is busy with besides sending and receiving, for the status bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LinkPhase {
     #[default]
     Normal,
@@ -610,7 +614,7 @@ pub enum LinkPhase {
 }
 
 /// The state of a link as the status bar shows it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkFlags {
     pub phase: LinkPhase,
     /// The own side is busy.
@@ -638,7 +642,7 @@ impl LinkFlags {
 }
 
 /// Layer 2 state of a connection for the status bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkStatus {
     pub flags: LinkFlags,
     /// Frames not yet acknowledged or waiting.
@@ -670,7 +674,7 @@ impl LinkStatus {
 }
 
 /// The figures of the link of a connection for the link inspector ([`Command::LinkStats`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkStats {
     /// The layer 2 state as the status bar shows it; None before the link reports one.
     pub status: Option<LinkStatus>,
@@ -683,7 +687,7 @@ pub struct LinkStats {
 }
 
 /// The figures of Paxon's own AX.25 layer for a link (see [`ax25::LinkInfo`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct L2Stats {
     /// Smoothed round trip time and T1, in ms.
     pub srtt: u32,
@@ -699,7 +703,7 @@ pub struct L2Stats {
 }
 
 /// Progress of a transfer (set by a [`Protocol`](crate::Protocol)).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TransferProgress {
     pub file_name: String,
     pub percent: f32,
@@ -713,7 +717,7 @@ pub struct TransferProgress {
 }
 
 /// What the core reports.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     PortStatus {
         port: u32,

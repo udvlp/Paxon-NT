@@ -6,7 +6,7 @@ use std::fmt;
 use flexnet_api::proto::fault::{self, Fault};
 
 /// State of a device, as the device list shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DeviceStatus {
     Ready,
     Init,

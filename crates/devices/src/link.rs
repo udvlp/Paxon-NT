@@ -20,7 +20,7 @@ pub mod monitor {
 }
 
 /// A radio port of the device, offered for connects and UI frames.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RadioPort {
     /// "TNC3 Port 1", "PTC-II PACTOR"
     pub name: String,
@@ -32,7 +32,7 @@ pub struct RadioPort {
 }
 
 /// Why a link ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reason {
     /// DISCONNECTED fm, LINK RESET
     Normal,

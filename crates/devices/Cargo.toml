@@ -25,6 +25,8 @@ services.workspace = true
 # The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
 # C library with IOKit on macOS
 hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev"] }
+# the values of the commands and events of the core (paxcore), which go between processes
+serde = { workspace = true, features = ["derive"] }
 
 [target.'cfg(windows)'.dependencies]
 # the serial port list (HARDWARE\DEVICEMAP\SERIALCOMM, read only)

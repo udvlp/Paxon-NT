@@ -20,6 +20,12 @@ stationdb.workspace = true
 services.workspace = true
 # Box lists (BoxListExpression); the expression needs no Unicode classes.
 regex = { version = "1.13", default-features = false, features = ["std", "perf"] }
+# commands and events go between processes (the client and the core)
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+# the test that every command and event goes through CBOR and back
+ciborium = "0.2.2"
 
 [lints]
 workspace = true

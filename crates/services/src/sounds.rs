@@ -16,7 +16,9 @@ use std::time::{Duration, Instant};
 
 use crate::text::strip_ssid;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum SoundEvent {
     Connecting,
     ConnectedOut,

@@ -31,7 +31,7 @@ impl StatusText for DeviceStatus {
 }
 
 /// What an opened port tells about itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PortInfo {
     /// Shown in the connect dialog ("AXUDP host:10093", "AXUDP" and the name of a named device).
     pub name: String,

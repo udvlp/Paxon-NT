@@ -18,6 +18,8 @@ jiff.workspace = true
 encoding_rs.workspace = true
 getrandom.workspace = true
 md-5.workspace = true
+# the values of the commands and events of the core (paxcore), which go between processes
+serde = { workspace = true, features = ["derive"] }
 # WAV files with PCM, A-law, µ-law, float, IMA and Microsoft ADPCM data
 rodio = { version = "0.23", optional = true, default-features = false, features = ["playback", "wav", "symphonia-adpcm"] }
 

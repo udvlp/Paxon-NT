@@ -9,7 +9,7 @@ pub const DEFAULT_PARAMS_TEXT: &str =
 
 /// How T2 follows the air time of the channel (not part of the stored text; the device sets
 /// it).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AirTime {
     /// No radio channel (AXUDP): T2 as set.
     #[default]
@@ -21,7 +21,7 @@ pub enum AirTime {
 }
 
 /// How many I frames a burst has (not part of the stored text; for measurements).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Window {
     /// Always O (TheFirmware).
     #[default]
@@ -34,7 +34,7 @@ pub enum Window {
 }
 
 /// Which AX.25 version links speak.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Version {
     /// 2.0 only, as TheFirmware: SABME and XID get an FRMR (`@V 0`).
     V20,
@@ -47,7 +47,7 @@ pub enum Version {
 }
 
 /// Parameters of an [`Engine`](crate::Engine); times in ms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Params {
     /// O: I frames per burst, 1..7.
     pub max_frame: u32,

@@ -116,7 +116,7 @@ pub fn max_info(mtu: usize) -> usize {
 }
 
 /// An AX.25 interface of the kernel.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Interface {
     /// "ax0"
     pub name: String,
