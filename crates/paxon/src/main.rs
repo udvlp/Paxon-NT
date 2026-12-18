@@ -114,6 +114,9 @@ fn run_program(
     // otherwise
     let lang = lang.or_else(|| Language::from_code(&config.general.language)).unwrap_or_default();
     i18n::set_language(lang);
+    // numbers with the separators of the regional settings, as Delphi in every language (the
+    // tests keep those of the language)
+    i18n::set_separator_source(|| services::locale::current().number_separators());
     let forms = &Forms::default();
     // a settings file that could not be read, or in parts only: told in a message box once
     // the main window runs

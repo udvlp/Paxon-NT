@@ -26,13 +26,15 @@ use crate::Forms;
 pub type CoreStart =
     Box<dyn FnOnce(Settings, Arc<dyn Extensions>, paxcore::Waker) -> Box<dyn CoreLink>>;
 
-/// What the program runs on besides its settings: the core and the sound output, and whether
-/// the questions of a first start (language, looking for new versions) are asked. `main`
-/// takes [`Deps::system`]; the tests a fake core, no sound and no questions.
+/// What the program runs on besides its settings: the core and the sound output, whether the
+/// questions of a first start (language, looking for new versions) are asked and whether it
+/// reaches outside (the hourly look for new versions on GitHub, the machine's gpg). `main`
+/// takes [`Deps::system`]; the tests a fake core, no sound, no questions, nothing outside.
 pub struct Deps {
     pub core: CoreStart,
     pub sounds: Sounds,
     pub questions: bool,
+    pub outside: bool,
 }
 
 impl Deps {
@@ -44,6 +46,7 @@ impl Deps {
             }),
             sounds: Sounds::new(),
             questions: true,
+            outside: true,
         }
     }
 }
@@ -178,10 +181,6 @@ impl App {
     /// next to the settings file. A check asked for once ("Stationsdatenbank reparieren") is
     /// left to [`OpenedDatabase::check`]; the flag is cleared.
     pub fn open_database(config: &mut Config, config_path: Option<&Path>) -> OpenedDatabase {
-        // numbers with the separators of the regional settings, as Delphi in every language
-        // (the tests keep those of the language)
-        #[cfg(not(test))]
-        i18n::set_separator_source(|| services::locale::current().number_separators());
         // on macOS an unset locale takes the formats of the program's language
         services::locale::set_fallback(|| match i18n::language() {
             i18n::Language::German => "de_DE",
@@ -222,7 +221,7 @@ impl App {
         deps: Deps,
         step: &mut dyn FnMut(&str),
     ) -> App {
-        let Deps { core: start_core, sounds, questions } = deps;
+        let Deps { core: start_core, sounds, questions, outside } = deps;
         let OpenedDatabase { data, db, note, report, fatal, check: _ } = database;
         let mut config = config;
         let startup_error = fatal.is_some();
@@ -310,7 +309,8 @@ impl App {
                 .with_report(report)
                 .with_fatal(fatal)
                 .with_ask_language(ask_language)
-                .with_ask_updates(ask_updates),
+                .with_updates(ask_updates, outside)
+                .with_gpg(outside),
             startup_error,
             images: Default::default(),
             splash,

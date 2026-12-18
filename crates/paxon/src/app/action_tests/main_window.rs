@@ -1,0 +1,1014 @@
+//! The main window: its bars, menus, keys, consoles and status bar.
+
+use super::*;
+
+#[test]
+fn toolbar_buttons_get_alt_letters() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let alt = |c: char| Some(Shortcut::new(c as u16, Mods { alt: true, ..Mods::default() }));
+    let send = r.root(main).find_item(main_win::SEND_BUTTON).unwrap();
+    assert_eq!(send.shortcut, alt('N'));
+    assert!(send.hint.ends_with("(Alt+N)"), "{:?}", send.hint);
+    let connect = r.root(main).find_item(main_win::CONNECT_BUTTON).unwrap();
+    assert_eq!(connect.shortcut, alt('V'));
+    // no transfer: no progress bar
+    assert!(!r.root(main).find(main_win::PROGRESS).unwrap().visible);
+}
+
+#[test]
+fn the_bars_move_with_the_mouse() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let h = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().rect.h;
+    let heights =
+        |r: &mut Rig| (h(r, main_win::OUTPUT), h(r, main_win::INPUT), h(r, main_win::MONITOR));
+    let (out, inp, mon) = heights(&mut r);
+    let color = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().color;
+    let before = color(&mut r, main_win::INPUT_SPLITTER_BAR);
+    // the bar above the input, 20 up
+    r.event(main, AppEvent::Control(Event::MouseDown(main_win::INPUT_SPLITTER_BAR.into(), 5, 100)));
+    assert_ne!(color(&mut r, main_win::INPUT_SPLITTER_BAR), before);
+    r.event(main, AppEvent::Control(Event::MouseMove(main_win::INPUT_SPLITTER_BAR.into(), 5, 80)));
+    assert_eq!(heights(&mut r), (out - 20, inp + 20, mon));
+    r.event(main, AppEvent::Control(Event::MouseUp(main_win::INPUT_SPLITTER_BAR.into(), 5, 80)));
+    assert_eq!(color(&mut r, main_win::INPUT_SPLITTER_BAR), before);
+    // the channel bar, 10 down
+    let before = color(&mut r, main_win::CHANNEL_SPLITTER_CORNER);
+    r.event(
+        main,
+        AppEvent::Control(Event::MouseDown(main_win::CHANNEL_SPLITTER_CORNER.into(), 5, 200)),
+    );
+    r.event(
+        main,
+        AppEvent::Control(Event::MouseMove(main_win::CHANNEL_SPLITTER_CORNER.into(), 5, 210)),
+    );
+    assert_eq!(heights(&mut r), (out - 10, inp + 20, mon - 10));
+    r.event(
+        main,
+        AppEvent::Control(Event::MouseUp(main_win::CHANNEL_SPLITTER_CORNER.into(), 5, 210)),
+    );
+    assert_eq!(color(&mut r, main_win::CHANNEL_SPLITTER_CORNER), before);
+}
+
+#[test]
+fn clear_console_asks_first() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.write_console("Hallo\r\n");
+    r.menu(main_win::CLEAR_CONSOLE_ITEM);
+    let msg = r.form(msg_box::FORM);
+    assert!(r.h.is_modal(msg));
+    assert_eq!(r.root(msg).find(msg_box::MESSAGE).unwrap().caption(), "Ausgabefenster löschen?");
+    r.close(msg, DialogResult::No);
+    let main = r.main;
+    let rows = r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().rows;
+    let text = |r: &mut Rig| {
+        (0..rows)
+            .map(|y| r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().line(y))
+            .collect::<String>()
+    };
+    assert!(text(&mut r).contains("Hallo"));
+    r.menu(main_win::CLEAR_CONSOLE_ITEM);
+    let msg = r.form(msg_box::FORM);
+    r.close(msg, DialogResult::Yes);
+    assert!(!text(&mut r).contains("Hallo"));
+}
+
+#[test]
+fn a_dialog_that_panics_is_closed() {
+    struct Panics;
+    impl crate::app::dialogs::Dialog for Panics {
+        fn event(
+            &mut self,
+            _: &mut App,
+            _: &Forms,
+            _: &mut widgets::window::Context,
+            _: &Event,
+        ) -> Flow {
+            panic!("a fault of the dialog");
+        }
+    }
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::LANGUAGE_ITEM);
+    let lang = r.form(languages::FORM);
+    r.app.dialogs.open.insert(lang, Box::new(Panics));
+    let click = AppEvent::Control(Event::Click(languages::OK.into()));
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.event(lang, click)));
+    assert!(caught.is_err());
+    // the program goes on (`crash::guard`), and the next event carries out the close: no
+    // window is left open without its dialog
+    let main = r.form(main_win::FORM);
+    r.event(main, AppEvent::Activated);
+    assert_eq!(r.h.find(languages::FORM), None);
+    assert!(r.app.dialogs.open.is_empty());
+}
+
+#[test]
+fn website_language_and_toolbar_text() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::WEBSITE_ITEM);
+    assert_eq!(r.calls.borrow().urls, ["https://paxon.app"]);
+    // a web address clicked in a console opens in the browser
+    let main = r.form(main_win::FORM);
+    let link = Event::OpenLink(console_name(1).into(), "http://www.darc.de".into());
+    assert_eq!(r.event(main, AppEvent::Control(link)), Flow::Continue);
+    assert_eq!(r.calls.borrow().urls.last().map(String::as_str), Some("http://www.darc.de"));
+
+    r.menu(main_win::TOOLBAR_NO_TEXT_ITEM);
+    assert_eq!(r.app.config.display.toolbar_text, config::ToolbarText::None);
+    assert_eq!(r.action(main_win::TOOLBAR_NO_TEXT, "Checked"), Some(true));
+    assert_eq!(r.action(main_win::TOOLBAR_TEXT_RIGHT, "Checked"), Some(false));
+
+    r.menu(main_win::LANGUAGE_ITEM);
+    let lang = r.form(languages::FORM);
+    assert_eq!(r.root(lang).find(languages::LANGUAGE_LIST).unwrap().list.rows.len(), 7);
+    // the current language is selected and OK takes it at once
+    assert!(r.root(lang).find(languages::OK).unwrap().enabled);
+    // not closed without a language
+    widgets::lists::select_row(
+        &mut r.root(lang).find_mut(languages::LANGUAGE_LIST).unwrap().list,
+        None,
+    );
+    r.close(lang, DialogResult::Cancel);
+    r.event(lang, AppEvent::Control(Event::DoubleClick(languages::LANGUAGE_LIST.into())));
+    assert_eq!(r.form(languages::FORM), lang);
+    widgets::lists::select_row(
+        &mut r.root(lang).find_mut(languages::LANGUAGE_LIST).unwrap().list,
+        Some(1),
+    );
+    r.close(lang, DialogResult::Ok);
+    assert_eq!(r.app.config.general.language, "EN");
+    // at once, without a restart
+    assert_eq!(r.h.names(), vec![main_win::FORM.to_string()]);
+    assert_eq!(i18n::language(), i18n::Language::English);
+}
+
+#[test]
+fn info_closes_on_a_click_and_moves_from_its_top() {
+    use widgets::input::MouseButton::{Left, Right};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::INFO_ITEM);
+    let info = r.form(info::FORM);
+    // pressed in the top strip: moves, released it stays
+    r.event(info, AppEvent::MouseDown(Left, 100, 5));
+    r.event(info, AppEvent::MouseUp(Left, 100, 5));
+    assert!(r.h.find(info::FORM).is_some());
+    // the right button does nothing
+    r.event(info, AppEvent::MouseDown(Right, 100, 100));
+    r.event(info, AppEvent::MouseUp(Right, 100, 100));
+    assert!(r.h.find(info::FORM).is_some());
+    // released outside: stays
+    r.event(info, AppEvent::MouseDown(Left, 100, 100));
+    r.event(info, AppEvent::MouseUp(Left, 1000, 100));
+    assert!(r.h.find(info::FORM).is_some());
+    r.event(info, AppEvent::MouseDown(Left, 100, 100));
+    r.event(info, AppEvent::MouseUp(Left, 100, 100));
+    assert!(r.h.find(info::FORM).is_none());
+}
+
+#[test]
+fn save_logs_the_channel() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("save");
+    let file = dir.join("kanal.txt");
+    r.calls.borrow_mut().save = Some(file.clone());
+    r.menu(main_win::SAVE_ITEM);
+    assert_eq!(r.calls.borrow().save_names, vec!["Kanal01.txt".to_string()]);
+    assert_eq!(r.action(main_win::SAVE, "Checked"), Some(true));
+    assert_eq!(r.panel(1), "kanal.txt");
+    r.core(CoreEvent::Output {
+        channel: 1,
+        kind: paxcore::OutputKind::Received,
+        text: "Grüße\n".into(),
+    });
+    r.core(CoreEvent::Output {
+        channel: 2,
+        kind: paxcore::OutputKind::Received,
+        text: "anderer Kanal\n".into(),
+    });
+    // prompts of the program are not saved
+    r.core(CoreEvent::Output {
+        channel: 1,
+        kind: paxcore::OutputKind::Info,
+        text: "<Paxon>: Hinweis\n".into(),
+    });
+    r.menu(main_win::SAVE_ITEM);
+    assert_eq!(r.action(main_win::SAVE, "Checked"), Some(false));
+    assert_eq!(std::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\n");
+
+    // the file exists: overwrite or append
+    r.menu(main_win::SAVE_ITEM);
+    let ask = r.form(overwrite::FORM);
+    assert!(r.root(ask).find(overwrite::MESSAGE).unwrap().caption().contains("\"kanal.txt\""));
+    r.close(ask, DialogResult::No);
+    r.core(CoreEvent::Output {
+        channel: 1,
+        kind: paxcore::OutputKind::Received,
+        text: "mehr\n".into(),
+    });
+    r.menu(main_win::SAVE_ITEM);
+    assert_eq!(std::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\nmehr\r\n");
+    r.menu(main_win::SAVE_ITEM);
+    let ask = r.form(overwrite::FORM);
+    r.close(ask, DialogResult::Yes);
+    r.menu(main_win::SAVE_ITEM);
+    assert_eq!(std::fs::read(&file).unwrap(), b"");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn print_sends_the_text() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.write_console("Zeile 1\r\nZeile 2\r\n");
+    r.menu(main_win::PRINT_ITEM);
+    assert_eq!(r.calls.borrow().printed, vec!["Zeile 1\r\nZeile 2\r\n\r\n".to_string()]);
+    // from the last "Connected to" line (gutter image 5) on
+    for (text, image) in [("Verbunden 1\r\n", 5), ("a\r\n", 0), ("Verbunden 2\r\n", 5), ("b", 0)] {
+        let main = r.main;
+        let buf = r.root(main).find_mut(&console_name(1)).unwrap().console.as_mut().unwrap();
+        if image > 0 {
+            buf.set_gutter_image(buf.cursor_y(), image);
+        }
+        buf.write(text);
+    }
+    r.menu(main_win::PRINT_ITEM);
+    assert_eq!(r.calls.borrow().printed[1], "Verbunden 2\r\nb\r\n");
+    // the colours of the console go to the printer, trailing blanks not
+    let main = r.main;
+    let buf = r.root(main).find_mut(&console_name(1)).unwrap().console.as_mut().unwrap();
+    buf.text_color = 10;
+    buf.write("\r\nan ");
+    buf.text_color = 1;
+    buf.write("ab   ");
+    buf.select(0, buf.cursor_y(), 79, buf.cursor_y());
+    r.menu(main_win::PRINT_ITEM);
+    let lines = r.calls.borrow().printed_lines[2].clone();
+    assert_eq!(lines, vec![vec![(10, "an ".to_string()), (1, "ab".to_string())]]);
+}
+
+#[test]
+fn progress_in_the_status_bar() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "TEST2");
+    assert_eq!(r.action(main_win::LOCAL_ECHO, "Enabled"), Some(true));
+    assert_eq!(r.action(main_win::CHANGEOVER, "Enabled"), Some(false));
+    r.core(CoreEvent::CanCancel { channel: 1, can: true });
+    assert_eq!(r.panel(1), "");
+    // while the checksum is computed
+    r.core(CoreEvent::Transfer {
+        channel: 1,
+        progress: Some(TransferProgress {
+            file_name: "bild.jpg".into(),
+            preparing: true,
+            ..TransferProgress::default()
+        }),
+    });
+    assert_eq!(r.panel(1), "Warte...");
+    r.core(CoreEvent::Transfer {
+        channel: 1,
+        progress: Some(TransferProgress {
+            file_name: "bild.jpg".into(),
+            percent: 42.25,
+            bytes: 3802,
+            total: 9000,
+            baud: 1200,
+            preparing: false,
+        }),
+    });
+    assert_eq!(r.panel(1), "bild.jpg (9k)");
+    assert_eq!(r.panel(2), "1.20kbit/s");
+    let main = r.main;
+    assert!(r.root(main).find(main_win::PROGRESS).unwrap().visible);
+    assert_eq!(r.root(main).find(main_win::PROGRESS_TEXT).unwrap().caption(), "42.3%");
+    r.core(CoreEvent::CanCancel { channel: 1, can: false });
+    assert!(!r.root(main).find(main_win::PROGRESS).unwrap().visible);
+    assert_eq!(r.panel(2), "");
+}
+
+/// A settings file that could not be read is told in a message box once the main window runs.
+#[test]
+fn a_message_of_the_start_is_shown_in_a_message_box() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.app.report_at_start("Die Einstellungsdatei kann nicht gelesen werden.".into());
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    assert!(r.h.is_modal(msg));
+    assert_eq!(
+        r.root(msg).find(msg_box::MESSAGE).unwrap().caption(),
+        "Die Einstellungsdatei kann nicht gelesen werden."
+    );
+    r.close(msg, DialogResult::Ok);
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "once");
+}
+
+#[test]
+fn edit_actions_follow_the_focus() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let enter = |r: &mut Rig, name: String| {
+        r.event(main, AppEvent::Control(Event::Enter(name.into())));
+    };
+    let state = |r: &mut Rig| {
+        [main_win::CUT, main_win::COPY, main_win::PASTE, main_win::DELETE]
+            .map(|a| r.action(a, "Enabled").unwrap_or(true))
+    };
+    // the console of the channel: only Copy
+    enter(&mut r, console_name(1));
+    assert_eq!(state(&mut r), [false, true, false, false]);
+    // other controls leave them as they are
+    enter(&mut r, main_win::STATUS_BAR.into());
+    assert_eq!(state(&mut r), [false, true, false, false]);
+    // the input line: all
+    enter(&mut r, crate::app::input_name(1));
+    assert_eq!(state(&mut r), [true, true, true, true]);
+    enter(&mut r, console_name(1));
+    // switching the channel puts the focus on its input line
+    r.click(main, &button_name(2));
+    assert_eq!(state(&mut r), [true, true, true, true]);
+    // so does a click on the active channel's button, and coming back to Paxon
+    enter(&mut r, console_name(2));
+    r.click(main, &button_name(2));
+    assert_eq!(state(&mut r), [true, true, true, true]);
+    enter(&mut r, console_name(2));
+    r.event(main, AppEvent::Activated);
+    assert_eq!(state(&mut r), [true, true, true, true]);
+    // the monitor's console
+    r.click(main, &button_name(0));
+    enter(&mut r, crate::app::MONITOR_VIEW.into());
+    assert_eq!(state(&mut r), [false, true, false, false]);
+}
+
+#[test]
+fn keys_of_the_channel() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    // without a hint on the button Ctrl+H shows nothing, but takes the key
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('h'), ctrl)), Flow::UsedUp);
+    for i in 0..60 {
+        r.write_console(&format!("Zeile {i}\r\n"));
+    }
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Home, ctrl)), Flow::UsedUp);
+    assert!(!r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::End, ctrl)), Flow::UsedUp);
+    assert!(r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
+    // Ctrl+1 without a connection sends nothing
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('1'), ctrl)), Flow::UsedUp);
+    // Ctrl+Shift+digit puts the text block into the input line, also without a connection
+    r.app.shared.update_settings(|s| {
+        s.texts.text_2 = "Hallo %N".into();
+        s.texts.text_0 = "73".into();
+    });
+    let shift = Mods { ctrl: true, shift: true, ..Mods::default() };
+    let input = |r: &mut Rig| {
+        r.root(main)
+            .find(&crate::app::input_name(1))
+            .unwrap()
+            .input
+            .as_ref()
+            .unwrap()
+            .text()
+            .to_string()
+    };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('2'), shift)), Flow::UsedUp);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('0'), shift)), Flow::UsedUp);
+    assert_eq!(input(&mut r), "Hallo ?73");
+    // without a text nothing changes
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('5'), shift)), Flow::UsedUp);
+    assert_eq!(input(&mut r), "Hallo ?73");
+}
+
+#[test]
+fn box_lists_in_the_console() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let lines = [
+        "DB0FFM>",
+        "Board ALL:",
+        "12 DL1ABC 14.03.24 12:00 1234 Erste",
+        "13 DL2XYZ 14.03.24 12:30 999 Zweite",
+        "DB0FFM> ",
+    ];
+    for l in lines {
+        r.write_console(&format!("{l}\r\n"));
+        // the core reports the lines of a list after their output
+        if paxcore::boxlist::box_list_line(l).is_some() {
+            r.core(CoreEvent::BoxListLine { channel: 1 });
+        }
+    }
+    let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
+    let b = buf(&mut r);
+    let row = |t: &str| (0..b.rows).find(|&y| b.line(y).starts_with(t)).unwrap() as i32;
+    let (a, z) = (row("12 "), row("13 "));
+    let image = |r: &mut Rig, y: i32| buf(r).header(y).unwrap().image;
+    assert_eq!((image(&mut r, a), image(&mut r, z), image(&mut r, row("Board"))), (4, 4, 0));
+
+    // F11 in the input line: the console with the caret on the last list line
+    let focused = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().ui.focused;
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
+    assert!(focused(&mut r, &console_name(1)));
+    let v = {
+        let c = r.root(main).find(&console_name(1)).unwrap();
+        widgets::console::View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(&fonts))
+    };
+    assert_eq!(buf(&mut r).caret(&v), (0, z));
+    // Ctrl+Up: no list before this one
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Up, ctrl)), Flow::UsedUp);
+    assert_eq!(buf(&mut r).caret(&v), (0, z));
+
+    // E marks for erasing and goes down; Up, then R (Space) for reading
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('e'), Mods::default())), Flow::UsedUp);
+    assert_eq!(image(&mut r, z), 1);
+    assert_eq!(buf(&mut r).caret(&v).1, z + 1);
+    // (the harness gives the keys to the program only, not to the console)
+    let caret_to = |r: &mut Rig, y: i32| {
+        r.root(main)
+            .find_mut(&console_name(1))
+            .unwrap()
+            .console
+            .as_mut()
+            .unwrap()
+            .move_caret(&v, 0, y);
+    };
+    caret_to(&mut r, a);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Space, Mods::default())), Flow::UsedUp);
+    assert_eq!(image(&mut r, a), 3);
+    // other letters beep and go on
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('x'), Mods::default())), Flow::Continue);
+    assert_eq!(r.calls.borrow().beeps, 1);
+
+    // the console's menu offers the box commands on a list line only
+    let popup = |r: &mut Rig| {
+        let (app, _) = (&mut r.app, &r.forms);
+        let mut offered = false;
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            offered = app.box_popup(cx, &console_name(1));
+            Flow::Continue
+        });
+        offered
+    };
+    caret_to(&mut r, z + 1);
+    assert!(!popup(&mut r), "the caret is on the prompt line");
+    caret_to(&mut r, z);
+    assert!(popup(&mut r));
+    // Uncheck of the menu: the line keeps its dot, the caret its line
+    r.menu(main_win::BOX_UNCHECK);
+    assert_eq!(image(&mut r, z), 4);
+    r.menu(main_win::BOX_ERASE);
+    assert_eq!(image(&mut r, z), 1);
+    assert_eq!(buf(&mut r).caret(&v).1, z);
+
+    // a click in the gutter toggles reading
+    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1).into(), a)));
+    assert_eq!(image(&mut r, a), 4);
+    r.event(main, AppEvent::Control(Event::GutterClick(console_name(1).into(), a)));
+    assert_eq!(image(&mut r, a), 3);
+
+    // Enter sends (no connection here) and the marks are dots again; the input line has the
+    // focus
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::UsedUp);
+    assert_eq!((image(&mut r, a), image(&mut r, z)), (4, 4));
+    assert!(focused(&mut r, &input_name(1)));
+    assert!(r.app.model.channels[1].ui.box_list.is_none());
+}
+
+#[test]
+fn dropped_text_and_dragging_over_the_channel_buttons() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let over = |r: &mut Rig, target: &str| {
+        r.event(main, AppEvent::DragOver { target: Some(target.into()) })
+    };
+    let text = |r: &mut Rig, text: &str, target: &str| {
+        r.event(main, AppEvent::DroppedText { text: text.into(), target: Some(target.into()) });
+    };
+    // a drop is taken only by a connected channel
+    assert_eq!(over(&mut r, &button_name(3)), Flow::Continue);
+    r.connect(3, "DB0XYZ");
+    assert_eq!(over(&mut r, &button_name(3)), Flow::TakeDrop);
+    assert_eq!(over(&mut r, &button_name(0)), Flow::Continue);
+    assert_eq!(over(&mut r, main_win::STATUS_BAR), Flow::Continue);
+    // resting on a channel button switches to its channel after a moment
+    r.app.model.active = 1;
+    over(&mut r, &button_name(2));
+    assert_eq!(r.app.model.active, 1);
+    // (the mouse has rested there long enough)
+    if let Some((_, since, _)) = &mut r.app.drag_hover {
+        *since -= std::time::Duration::from_millis(200);
+    }
+    over(&mut r, &button_name(2));
+    assert_eq!(r.app.model.active, 2);
+    // on a console: the current channel, which is not connected
+    assert_eq!(over(&mut r, &console_name(1)), Flow::Continue);
+    r.event(main, AppEvent::DragLeave);
+    assert!(r.app.drag_hover.is_none());
+
+    // text dropped on a connected channel: its wizard sends text, on the text page
+    text(&mut r, "Hallo\r\nWelt", &button_name(3));
+    assert_eq!(r.app.model.active, 3);
+    let w = r.form(send::FORM);
+    assert!(ui::checked(r.root(w), send::SEND_TEXT));
+    assert!(!ui::enabled(r.root(w), send::SEND_FILES));
+    assert!(ui::checked(r.root(w), send::PROTOCOL_TEXT));
+    assert_eq!(ui::text(r.root(w), send::TEXT), "Hallo\nWelt");
+    assert_eq!(r.root(w).find(send::PAGES).unwrap().active_page_name(), send::TEXT_PAGE);
+    assert!(ui::enabled(r.root(w), send::DONE));
+    // more text is appended on a line of its own
+    text(&mut r, "73", &console_name(3));
+    assert_eq!(r.h.names().iter().filter(|n| *n == send::FORM).count(), 1);
+    assert_eq!(ui::text(r.root(w), send::TEXT), "Hallo\nWelt\n73");
+    assert!(r.h.take_fronted().contains(&w));
+}
+
+#[test]
+fn console_text_is_kept_across_restarts() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
+    let main = r.main;
+    for no in [0, 2] {
+        let buf = r.root(main).find_mut(&console_name(no)).unwrap().console.as_mut().unwrap();
+        buf.write(&format!("Kanal {no}\r\n"));
+    }
+    // the text written ahead in the input lines; the first and the last paragraph sent
+    let marks = |text: &str, sent: &[&str]| -> Vec<bool> {
+        let paragraphs = text.split('\n').map(|p| (p, sent.contains(&p)));
+        let mut v: Vec<bool> =
+            paragraphs.flat_map(|(p, s)| std::iter::repeat_n(s, p.chars().count() + 1)).collect();
+        v.pop();
+        v
+    };
+    let all = "gesendet\nvorgeschrieben\nauch gesendet";
+    let ahead = "vorgeschrieben";
+    let sent = marks(all, &["gesendet", "auch gesendet"]);
+    let set_input = |r: &mut Rig, no: usize, text: &str, sent: &[bool]| {
+        let il = r.root(main).find_mut(&input_name(no)).unwrap().input.as_mut().unwrap();
+        il.restore(text, sent);
+    };
+    set_input(&mut r, 2, all, &sent);
+    set_input(&mut r, 1, "weg", &[]);
+    // after each event, into the mapped files: there without the end of the program (a crash)
+    let save = |r: &mut Rig| {
+        let app = &mut r.app;
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            app.save_text_buffers(cx);
+            Flow::Continue
+        });
+    };
+    save(&mut r);
+    let buffers = dir.path().join("Text Buffers");
+    let file = |no: usize| buffers.join(format!("Buffer{no:02X}.pxm"));
+    assert!(file(0).is_file() && file(2).is_file());
+    let input_file = |no: usize| buffers.join(format!("Input{no:02X}.txt"));
+    assert!(input_file(1).is_file() && input_file(2).is_file() && !input_file(0).exists());
+    // an input line all sent: its file goes
+    set_input(&mut r, 1, "weg\n", &[true, true, true, false]);
+    save(&mut r);
+    assert!(!input_file(1).exists());
+    // OK in the settings sets the colours anew: what was sent stays sent
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    r.press(s, settings::OK);
+    save(&mut r);
+    assert!(!input_file(1).exists(), "sent text is no text written ahead");
+    let kept = std::fs::read_to_string(input_file(2)).unwrap();
+    assert!(kept.ends_with("\nvorgeschrieben"), "{kept:?}");
+    let buf = r.root(main).find_mut(&console_name(2)).unwrap().console.as_mut().unwrap();
+    buf.write("weiter\r\n");
+    save(&mut r);
+    let bytes = std::fs::read(file(2)).unwrap();
+    let mut copy = widgets::console::Buffer::new(80, 10);
+    assert!(crate::app::textbuffers::read_pxm(&bytes, &mut copy));
+    let lines: Vec<String> = (0..copy.rows).map(|y| copy.line(y)).collect();
+    assert!(lines.ends_with(&["Kanal 2".into(), "weiter".into(), String::new()]), "{lines:?}");
+    let form = r.root(main).clone();
+    r.app.save_text_buffers_of(&form);
+    std::mem::drop(r);
+
+    // the next start: the text is back; the files of a channel no longer there go
+    let old = |no: usize| buffers.join(format!("Buffer{no:02X}.pxb"));
+    std::fs::write(file(9), b"alt").unwrap();
+    std::fs::write(old(9), b"alt").unwrap();
+    std::fs::write(input_file(9), b"alt").unwrap();
+    let forms = Forms::default();
+    let mut config = config::Config::default();
+    config.general.channels = 4;
+    let mut form = forms.load(main_win::FORM, &fonts).unwrap();
+    build_main_window(&mut form, &fonts, &config);
+    crate::app::load_text_buffers(&mut form, Some(dir.path()), None, 4);
+    let text = |no: usize| {
+        let buf = form.find(&console_name(no)).unwrap().console.as_ref().unwrap();
+        (0..buf.rows).map(|y| buf.line(y)).collect::<Vec<_>>().join("\n")
+    };
+    assert!(text(2).contains("Kanal 2"), "{}", text(2));
+    assert!(text(0).contains("Kanal 0"));
+    assert!(!text(1).contains("Kanal"));
+    assert!(!file(9).exists() && !old(9).exists() && !input_file(9).exists());
+    // the input lines with the text written ahead only, without what was sent before and
+    // after it, the caret in the empty line after it
+    let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();
+    let shown = format!("{ahead}\n");
+    assert_eq!(input(2).text(), shown);
+    assert_eq!(input(2).sent(), marks(&shown, &[]));
+    let end = shown.chars().count();
+    assert_eq!(input(2).state.selection(), (end, end));
+    assert_eq!(input(1).text(), "");
+}
+
+#[test]
+fn edit_context_menu_has_the_texts_of_the_program() {
+    use widgets::edit::MenuCommand as M;
+    let fonts = crate::resources::fonts();
+    let _r = Rig::new(&fonts);
+    // set at the start, from the catalog (the tests run in German)
+    let texts = i18n::edit_menu::UNDO;
+    assert_eq!(M::Undo.caption(), texts.text());
+    assert_eq!(M::SelectAll.caption(), i18n::edit_menu::SELECT_ALL.text());
+    assert_eq!(i18n::edit_menu::CUT.text_in(i18n::Language::English), "Cu&t");
+    assert_eq!(i18n::edit_menu::PASTE.text_in(i18n::Language::French), "C&oller");
+}
+
+#[test]
+fn f11_with_a_modifier_is_not_the_box_list_key() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let input = input_name(r.app.model.active);
+    r.h.set_focus(main, &input);
+    let shift = Mods { shift: true, ..Mods::default() };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
+    assert_ne!(r.event(main, AppEvent::KeyDown(Key::F(11), shift)), Flow::UsedUp);
+}
+
+#[test]
+fn channel_count_changes_without_restart() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let changed = |r: &mut Rig, n: usize| {
+        let app = &mut r.app;
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            app.channels_changed(cx, n);
+            Flow::Continue
+        });
+    };
+    let buttons = |r: &mut Rig| -> Vec<String> {
+        let bar = r.root(main).bar(main_win::CHANNEL_BAR).unwrap();
+        bar.items.iter().map(|b| b.name.clone()).collect()
+    };
+    let before = buttons(&mut r);
+    assert_eq!(before.len(), 5);
+    // more channels: consoles, input lines and buttons, the monitor's button stays last
+    changed(&mut r, 6);
+    assert_eq!(r.app.model.channel_count(), 6);
+    assert_eq!(r.app.config.general.channels, 6);
+    assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console.is_some()));
+    assert!(r.root(main).find(&input_name(6)).is_some());
+    let after = buttons(&mut r);
+    assert_eq!(after.len(), 7);
+    assert_eq!(after.last(), before.last());
+    assert_eq!(r.app.model.channels.len(), 7);
+    assert_eq!(r.app.model.channels[6].info.channel, 6);
+    // F6 reaches the new channel
+    r.event(main, AppEvent::KeyDown(Key::F(6), Mods::default()));
+    assert_eq!(r.app.model.active, 6);
+    // fewer: the active channel moves down, the controls go
+    changed(&mut r, 2);
+    assert_eq!(r.app.model.active, 2);
+    assert!(r.root(main).find(&console_name(3)).is_none());
+    assert!(r.root(main).find(&input_name(3)).is_none());
+    assert_eq!(buttons(&mut r).len(), 3);
+    assert_eq!(r.app.model.channels.len(), 3);
+}
+
+#[test]
+fn console_rows_and_font_without_restart() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let rows = r.app.config.general.console_rows;
+    let buffer_rows =
+        |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().rows;
+    assert_eq!(buffer_rows(&mut r), rows as usize);
+    // other rows: asked first; "Nein" keeps them and OK goes on
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    ui::set_text(r.root(s), general::LINES, &(rows + 100).to_string());
+    r.click(s, settings::OK);
+    let msg = r.form(msg_box::FORM);
+    assert!(r.h.find(settings::FORM).is_some());
+    r.close(msg, DialogResult::No);
+    assert!(r.h.find(settings::FORM).is_none());
+    assert_eq!(r.app.config.general.console_rows, rows);
+    assert_eq!(buffer_rows(&mut r), rows as usize);
+    // "Ja": the consoles have the new rows at once; the font size too
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    ui::set_text(r.root(s), general::LINES, &(rows + 100).to_string());
+    let combo = r.root(s).find_mut(display::FONT_SIZE).unwrap();
+    let i = paxon::settings_form::FONT_PERCENTS.iter().position(|&p| p == 150).unwrap();
+    combo.set_selected(Some(i));
+    r.click(s, settings::APPLY);
+    let msg = r.form(msg_box::FORM);
+    r.close(msg, DialogResult::Yes);
+    assert_eq!(r.app.config.general.console_rows, rows + 100);
+    assert_eq!(buffer_rows(&mut r), (rows + 100) as usize);
+    assert_eq!(r.root(main).find(&console_name(2)).unwrap().font.height, -18);
+    assert_eq!(r.root(main).find(&input_name(1)).unwrap().font.height, -18);
+    // Apply leaves the dialog open
+    assert!(r.h.find(settings::FORM).is_some());
+}
+
+/// Ctrl+Plus/Minus and Ctrl+wheel in the main window step through the font sizes of the display
+/// page, for consoles and input lines at once, and stop at the smallest and largest.
+#[test]
+fn ctrl_plus_minus_and_ctrl_wheel_change_the_console_font() {
+    use paxon::settings_form::{FONT_PERCENTS, console_font};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let height = |r: &mut Rig, name: &str| r.root(main).find(name).unwrap().font.height;
+    let expect = |r: &Rig, p: u32| {
+        assert_eq!(r.app.config.display.font_percent, p);
+        console_font(p as i64, r.app.config.display.modern_font).1 as i32
+    };
+    assert_eq!(r.app.config.display.font_percent, 100);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('+'), ctrl)), Flow::UsedUp);
+    let h = expect(&r, 125);
+    assert_eq!(height(&mut r, &console_name(1)), h);
+    assert_eq!(height(&mut r, &input_name(2)), h);
+    assert_eq!(height(&mut r, crate::app::MONITOR_VIEW), h);
+    // "+" as Shift+"=" on a US keyboard
+    let ctrl_shift = Mods { shift: true, ..ctrl };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('='), ctrl_shift)), Flow::UsedUp);
+    expect(&r, 150);
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), ctrl)), Flow::UsedUp);
+    expect(&r, 125);
+    // the wheel: a notch per size, no further than the ends
+    assert_eq!(r.event(main, AppEvent::ZoomWheel(-5)), Flow::UsedUp);
+    let h = expect(&r, FONT_PERCENTS[0]);
+    assert_eq!(height(&mut r, &console_name(1)), h);
+    r.event(main, AppEvent::ZoomWheel(2));
+    expect(&r, FONT_PERCENTS[2]);
+    r.event(main, AppEvent::ZoomWheel(99));
+    expect(&r, *FONT_PERCENTS.last().unwrap());
+    // without Ctrl, or with AltGr (Ctrl+Alt), "-" is no zoom
+    let alt_gr = Mods { alt: true, ..ctrl };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), alt_gr)), Flow::Continue);
+    expect(&r, *FONT_PERCENTS.last().unwrap());
+    // other forms let the wheel scroll
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert_eq!(r.event(s, AppEvent::ZoomWheel(1)), Flow::Continue);
+}
+
+#[test]
+fn open_dialogs_come_to_the_front_again() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    r.h.take_fronted();
+    r.click(main, main_win::SETTINGS);
+    assert_eq!(r.h.take_fronted(), vec![s]);
+    assert_eq!(r.h.names().iter().filter(|n| *n == settings::FORM).count(), 1);
+    r.close(s, DialogResult::Cancel);
+    r.menu(main_win::STATIONS_ITEM);
+    let d = r.form(stations_win::FORM);
+    r.h.take_fronted();
+    r.menu(main_win::STATIONS_ITEM);
+    assert_eq!(r.h.take_fronted(), vec![d]);
+}
+
+#[test]
+fn channel_button_hint_names_the_station() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let info = ChannelInfo {
+        channel: 1,
+        status: ConnStatus::Connected,
+        call: "DB0TST".into(),
+        ..ChannelInfo::default()
+    };
+    let hint = |r: &mut Rig, name: Option<&str>| {
+        let root = r.root(main);
+        App::update_button(root, &info, name, false);
+        root.find_item(&crate::app::button_name(1)).unwrap().hint.clone()
+    };
+    assert!(hint(&mut r, None).starts_with("DB0TST\rName: Unbekannt\rTyp: "));
+    // an entry without a name: empty
+    assert!(hint(&mut r, Some("")).starts_with("DB0TST\rName: \rTyp: "));
+    assert!(hint(&mut r, Some("Testdigi")).contains("Name: Testdigi"));
+}
+
+#[test]
+fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let state = |r: &mut Rig| {
+        [main_win::CUT, main_win::COPY, main_win::PASTE, main_win::DELETE]
+            .map(|a| r.action(a, "Enabled").unwrap_or(true))
+    };
+    // the core's events as on_event passes them (AppEvent::Wake)
+    let wake = |r: &mut Rig, e: CoreEvent| {
+        let before = r.app.active_connection();
+        r.core(e);
+        let app = &mut r.app;
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            app.connection_changed_edit_actions(cx, before);
+            Flow::Continue
+        });
+    };
+    let info = |channel: usize, status: ConnStatus| {
+        CoreEvent::Channel(ChannelInfo {
+            channel,
+            status,
+            call: "DL1ABC".into(),
+            my_call: "TEST1".into(),
+            ..ChannelInfo::default()
+        })
+    };
+    r.event(main, AppEvent::Control(Event::Enter(input_name(1).into())));
+    assert_eq!(state(&mut r), [true; 4]);
+    // a connection on another channel changes nothing
+    wake(&mut r, info(2, ConnStatus::Connected));
+    assert_eq!(state(&mut r), [true; 4]);
+    // set up on the active channel: all off
+    wake(&mut r, info(1, ConnStatus::Connecting));
+    assert_eq!(state(&mut r), [false; 4]);
+    // until the focus moves
+    r.event(main, AppEvent::Control(Event::Enter(input_name(1).into())));
+    assert_eq!(state(&mut r), [true; 4]);
+    // connected after connecting: still the same connection
+    wake(&mut r, info(1, ConnStatus::Connected));
+    assert_eq!(state(&mut r), [true; 4]);
+    // its end: all off again
+    wake(&mut r, info(1, ConnStatus::Disconnected));
+    assert_eq!(state(&mut r), [false; 4]);
+    r.event(main, AppEvent::Control(Event::Enter(console_name(1).into())));
+    assert_eq!(state(&mut r), [false, true, false, false]);
+}
+
+/// A dialog taken out of the register for a call is back in its place after the call, also
+/// when the call panics (the event loop catches the panic and the program goes on, PX-7).
+#[test]
+fn a_dialog_taken_out_comes_back_after_a_panic() {
+    struct Probe(String);
+    impl crate::app::dialogs::Dialog for Probe {}
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let f = r.forms.load(paxon::forms::info::id::FORM, &fonts).unwrap();
+    let id = r.h.open(f);
+    r.app.dialogs.add(id, Probe("a".into()));
+    let app = &mut r.app;
+    // the result of the call, the dialog as the call left it
+    let n = app.with_dialog_of::<Probe, _>(|app, d| {
+        assert!(app.dialogs.find_mut::<Probe>().is_none());
+        d.0.push('b');
+        7
+    });
+    assert_eq!(n, Some(7));
+    assert_eq!(
+        app.dialogs.find_mut::<Probe>().map(|(f, d)| (f, d.0.clone())),
+        Some((id, "ab".into()))
+    );
+    // a panic goes on to the caller, with the dialog in place
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        app.with_dialog_at::<Probe, ()>(id, |_, d| {
+            d.0.push('c');
+            std::panic::resume_unwind(Box::new("stop"));
+        })
+    }));
+    assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"stop"));
+    assert_eq!(app.dialogs.find_mut::<Probe>().map(|(_, d)| d.0.clone()), Some("abc".into()));
+}
+
+/// Edit › Find: the matches in the active channel's console get a background, Find next
+/// selects them one after the other (upwards first), the dialog counts them; closing it takes
+/// the background away, Ctrl+G still goes on.
+#[test]
+fn find_marks_counts_and_selects_in_the_console() {
+    use paxon::forms::find::id as find;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.model.active = 1;
+    r.write_console("Hallo DB0XYZ\r\nnichts\r\nDB0XYZ hier\r\n");
+    r.menu(main_win::FIND_ITEM);
+    let f = r.form(find::FORM);
+    assert!(!r.h.is_modal(f));
+    let main = r.main;
+    let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
+    ui::set_text(r.root(f), find::TEXT, "db0xyz");
+    r.event(f, AppEvent::Control(Event::Change(find::TEXT.into())));
+    assert_eq!(caption(r.root(f), find::COUNT), "Treffer: 2");
+    assert!(buf(&mut r).search().is_some());
+    r.click(f, find::FIND_NEXT);
+    let b = buf(&mut r);
+    assert_eq!((b.selected_text(), b.selection().unwrap().left), ("DB0XYZ".into(), 0));
+    r.menu(main_win::FIND_NEXT_ITEM);
+    assert_eq!(buf(&mut r).selection().unwrap().left, 6, "the one above");
+    // the case
+    ui::set_checked(r.root(f), find::MATCH_CASE, true);
+    r.click(f, find::MATCH_CASE);
+    assert_eq!(caption(r.root(f), find::COUNT), "Nicht gefunden");
+    r.click(f, find::FIND_NEXT);
+    assert_eq!(r.calls.borrow().beeps, 1);
+    ui::set_checked(r.root(f), find::MATCH_CASE, false);
+    r.click(f, find::MATCH_CASE);
+    r.close(f, DialogResult::Cancel);
+    assert!(r.h.find(find::FORM).is_none());
+    assert!(buf(&mut r).search().is_none(), "no background without the dialog");
+    // Find next without the dialog
+    r.menu(main_win::FIND_NEXT_ITEM);
+    assert!(r.h.find(find::FORM).is_none());
+    assert_eq!(buf(&mut r).selection().unwrap().left, 0);
+    assert!(buf(&mut r).search().is_none(), "nor with Ctrl+G alone");
+    // a selection in one line is what the dialog opens with
+    r.menu(main_win::FIND_ITEM);
+    let f = r.form(find::FORM);
+    assert_eq!(ui::text(r.root(f), find::TEXT), "DB0XYZ");
+}
+
+/// View › Link inspector: the path and the counters of the active channel's link, a sample
+/// a second in the charts; another channel starts anew.
+#[test]
+fn link_inspector_shows_the_link_of_the_active_channel() {
+    use paxcore::{L2Stats, LinkStats, LinkStatus};
+    use paxon::forms::link_inspector::id as li;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.model.active = 1;
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    let w = r.form(li::FORM);
+    assert!(!r.h.is_modal(w));
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(true));
+    let l2 = L2Stats {
+        srtt: 800,
+        t1: 3000,
+        i_sent: 12,
+        i_resent: 1,
+        i_received: 9,
+        ..Default::default()
+    };
+    let stats = LinkStats {
+        status: Some(LinkStatus { unack: 2, max_frame: Some(7), ..Default::default() }),
+        rx_bytes: 1000,
+        tx_bytes: 200,
+        l2: Some(l2),
+    };
+    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(stats) });
+    r.core(CoreEvent::LinkStats { channel: 1, stats: Some(LinkStats { rx_bytes: 3000, ..stats }) });
+    assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
+    assert_eq!(caption(r.root(w), li::STATE), "Kanal 1");
+    assert_eq!(
+        caption(r.root(w), li::FRAME_COUNTS),
+        "I-Frames: 12 gesendet, davon 1 wiederholt; 9 empfangen; REJ: 0"
+    );
+    assert_eq!(caption(r.root(w), li::BYTE_COUNTS), "Bytes: 3000 empfangen, 200 gesendet");
+    let series = |r: &mut Rig, name: &str| match &r.root(w).find(name).unwrap().kind {
+        Kind::Chart(c) => c.series.iter().map(|s| s.values.clone()).collect::<Vec<_>>(),
+        _ => panic!("{name} is no chart"),
+    };
+    let throughput = series(&mut r, li::THROUGHPUT);
+    assert_eq!(throughput[0].len(), 2);
+    assert!(throughput[0][1] > 0.0, "bytes received a second");
+    assert_eq!(series(&mut r, li::FRAMES), [vec![7.0, 7.0], vec![2.0, 2.0]]);
+    assert_eq!(series(&mut r, li::TIMES), [vec![3.0, 3.0], vec![0.8, 0.8]]);
+    // answers for another channel do not count
+    r.core(CoreEvent::LinkStats { channel: 2, stats: Some(stats) });
+    assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
+    // another channel: anew, without a link there, its figures asked for at once (not a
+    // second after the last ones)
+    r.app.model.active = 2;
+    let main = r.main;
+    let switched = std::time::Instant::now();
+    r.event(main, AppEvent::Wake);
+    assert!(r.app.ui.inspector.as_ref().unwrap().asked.is_some_and(|t| t >= switched));
+    assert_eq!(caption(r.root(w), li::PATH), "Keine Verbindung im aktiven Kanal");
+    assert!(series(&mut r, li::FRAMES)[0].is_empty());
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    assert!(r.h.find(li::FORM).is_none());
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(false));
+}

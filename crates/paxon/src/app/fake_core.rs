@@ -59,6 +59,7 @@ pub(super) fn deps() -> Deps {
         core: Box::new(move |_, _, _| Box::new(core)),
         sounds: Sounds::with_backend(Box::new(NullBackend)),
         questions: false,
+        outside: false,
     }
 }
 

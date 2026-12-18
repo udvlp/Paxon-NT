@@ -61,6 +61,8 @@ pub(super) struct Updates {
     auto: Option<Arc<AtomicBool>>,
     /// The question whether to check is still to be asked.
     ask: bool,
+    /// The hourly check may run (never in the tests).
+    hourly: bool,
     /// A check of the Help menu runs.
     manual: bool,
     /// A newer version waiting to be offered while another message is open.
@@ -70,9 +72,9 @@ pub(super) struct Updates {
 }
 
 impl Updates {
-    pub(super) fn new(ask: bool) -> Updates {
+    pub(super) fn new(ask: bool, hourly: bool) -> Updates {
         let (tx, rx) = mpsc::channel();
-        Updates { tx, rx, auto: None, ask, manual: false, found: None, downloading: None }
+        Updates { tx, rx, auto: None, ask, hourly, manual: false, found: None, downloading: None }
     }
 
     /// A question waits for the open message boxes to close.
@@ -112,10 +114,9 @@ impl App {
         }
     }
 
-    /// Starts or ends the hourly check as `general.update_check` says. Tests never ask
-    /// GitHub.
+    /// Starts or ends the hourly check as `general.update_check` says, where it may run.
     fn sync_update_check(&mut self) {
-        let wanted = self.config.general.update_check == Some(true) && !cfg!(test);
+        let wanted = self.config.general.update_check == Some(true) && self.ui.updates.hourly;
         let updates = &mut self.ui.updates;
         match (&updates.auto, wanted) {
             (None, true) => {

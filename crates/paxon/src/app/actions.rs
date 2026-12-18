@@ -131,9 +131,18 @@ impl Ui {
         self
     }
 
-    /// Whether to ask once if Paxon may look for new versions.
-    pub(super) fn with_ask_updates(mut self, ask: bool) -> Ui {
-        self.updates = super::updates::Updates::new(ask);
+    /// Whether to ask once if Paxon may look for new versions, and whether the hourly check
+    /// may run.
+    pub(super) fn with_updates(mut self, ask: bool, hourly: bool) -> Ui {
+        self.updates = super::updates::Updates::new(ask, hourly);
+        self
+    }
+
+    /// The PGP keys of the machine's gpg; without, none (the tests).
+    pub(super) fn with_gpg(mut self, gpg: bool) -> Ui {
+        if gpg {
+            self.ask_gpg = super::sendfile_dlg::PgpKeys::ask;
+        }
         self
     }
 
@@ -147,16 +156,12 @@ impl Ui {
             host: Box::new(ui::System),
             device_status: None,
             signing: None,
-            // tests do not start the gpg of the machine
-            #[cfg(not(test))]
-            ask_gpg: super::sendfile_dlg::PgpKeys::ask,
-            #[cfg(test)]
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
             report: None,
             warned: BTreeSet::new(),
             fatal: None,
             ask_language: false,
-            updates: super::updates::Updates::new(false),
+            updates: super::updates::Updates::new(false, false),
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
         }

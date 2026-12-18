@@ -1,0 +1,265 @@
+//! The settings dialog and writing the settings.
+
+use super::*;
+
+#[test]
+fn changed_settings_are_written_at_once() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(path.clone()));
+    r.app.persist();
+    assert!(path.is_file(), "the settings of the start");
+    let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+    // nothing changed: not written again
+    r.app.persist();
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
+    // a change is in the file right away, not only at the end
+    r.app.config.general.local_echo = !r.app.config.general.local_echo;
+    r.app.persist();
+    let loaded = config::Config::load(&path).unwrap();
+    assert_eq!(loaded.general.local_echo, r.app.config.general.local_echo);
+}
+
+#[test]
+fn settings_choose_folders_sounds_and_schemes() {
+    use i18n::{sounds as S, tr};
+    let fonts = crate::resources::fonts();
+    let dir = temp_dir("schemes");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.join("paxon.toml")));
+    let sound = dir.join("Sound");
+    // the supplied schemes next to the default sounds
+    assert!(sound.join("Default Wave.pxs").is_file());
+    assert!(sound.join("Default").join("Paxon Ring.wav").is_file());
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    // the texts, remote commands and sounds forms are on their pages once: a second, empty copy
+    // would cover the filled one
+    fn count(c: &widgets::Control, name: &str) -> usize {
+        usize::from(c.name == name) + c.children.iter().map(|k| count(k, name)).sum::<usize>()
+    }
+    for name in [texts::TEXT, remote_cmds::COMMANDS, sounds::EVENT] {
+        assert_eq!(count(r.root(s), name), 1, "{name}");
+    }
+
+    // Dateien: the folder dialog starts at the edit's folder and fills it in
+    ui::set_text(r.root(s), files::RECEIVE_FOLDER, &dir.to_string_lossy());
+    let chosen = dir.join("Empfang");
+    r.calls.borrow_mut().folder = Some(chosen.clone());
+    r.click(s, files::RECEIVE_BROWSE);
+    assert_eq!(
+        r.calls.borrow().dialogs.last().cloned(),
+        Some((
+            tr!(i18n::files::FOLDER_FOR_DOWNLOADED_FILES).to_string(),
+            dir.clone(),
+            String::new()
+        ))
+    );
+    assert_eq!(ui::text(r.root(s), files::RECEIVE_FOLDER), chosen.to_string_lossy());
+    // cancelled: the edit stays
+    r.calls.borrow_mut().folder = None;
+    r.click(s, files::REMOTE_BROWSE);
+    assert_eq!(
+        r.calls.borrow().dialogs.last().unwrap().0,
+        tr!(i18n::files::FOLDER_FOR_REMOTE_FILES)
+    );
+    // (it shows the default folder)
+    let remote = paxon::ext::Folders::new(&config::Files::default(), None).remote;
+    assert_eq!(ui::text(r.root(s), files::REMOTE_FOLDER), remote.to_string_lossy());
+
+    // Klänge: one wave file, filtered, from the folder of the sounds
+    let change = |r: &mut Rig, n: &str| {
+        r.event(s, AppEvent::Control(Event::Change(n.into())));
+    };
+    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
+    change(&mut r, sounds::EVENT);
+    let wav = sound.join("Default").join("Paxon Ring.wav");
+    r.calls.borrow_mut().file = Some(wav.clone());
+    r.click(s, sounds::WAVE_BROWSE);
+    assert_eq!(
+        r.calls.borrow().dialogs.last().cloned(),
+        Some((
+            tr!(S::OPEN_DIALOG_TITLE).to_string(),
+            sound.clone(),
+            tr!(S::OPEN_DIALOG_FILTER).to_string()
+        ))
+    );
+    assert_eq!(ui::text(r.root(s), sounds::WAVE_FILE), wav.to_string_lossy());
+
+    // a supplied scheme loaded: the PC speaker everywhere it sounds
+    r.calls.borrow_mut().file = Some(sound.join("Default PC-Speaker.pxs"));
+    r.click(s, sounds::SCHEME_LOAD);
+    assert_eq!(
+        r.calls.borrow().dialogs.last().cloned(),
+        Some((
+            tr!(S::LOAD_DIALOG_TITLE).to_string(),
+            sound.clone(),
+            tr!(S::LOAD_SAVE_DIALOG_FILTER).to_string()
+        ))
+    );
+    assert!(ui::checked(r.root(s), sounds::SOUND_PC_SPEAKER));
+    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(3));
+    change(&mut r, sounds::EVENT);
+    assert!(ui::checked(r.root(s), sounds::SOUND_NONE));
+
+    // the default wave scheme loaded and saved under a name of its own: the paths relative
+    r.calls.borrow_mut().file = Some(sound.join("Default Wave.pxs"));
+    r.click(s, sounds::SCHEME_LOAD);
+    assert!(ui::checked(r.root(s), sounds::SOUND_NONE));
+    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(6));
+    change(&mut r, sounds::EVENT);
+    assert!(ui::checked(r.root(s), sounds::SOUND_WAVE));
+    assert_eq!(ui::text(r.root(s), sounds::WAVE_FILE), wav.to_string_lossy());
+    r.calls.borrow_mut().save = Some(sound.join("Meins"));
+    r.click(s, sounds::SCHEME_SAVE);
+    assert_eq!(
+        r.calls.borrow().dialogs.last().cloned(),
+        Some((
+            tr!(S::SAVE_DIALOG_TITLE).to_string(),
+            sound.clone(),
+            tr!(S::LOAD_SAVE_DIALOG_FILTER).to_string()
+        ))
+    );
+    let saved = std::fs::read_to_string(sound.join("Meins.pxs")).unwrap();
+    assert!(
+        saved.starts_with(
+            "[Paxon Sound Scheme]\n00=0,\n01=1,\"Default\\Paxon Connected (outgoing).wav\"\n"
+        ),
+        "{saved}"
+    );
+    assert!(saved.contains("06=1,\"Default\\Paxon Ring.wav\"\n"), "{saved}");
+    assert_eq!(saved.lines().count(), 21, "{saved}");
+
+    // OK: the settings take the scheme
+    r.close(s, DialogResult::Ok);
+    let ring = &r.app.config.sounds["ring"];
+    assert_eq!(ring.signal, config::Signal::Wave);
+    assert_eq!(ring.wav_file, wav.to_string_lossy());
+    assert_eq!(r.app.config.sounds["connected_out"].signal, config::Signal::Wave);
+    std::mem::drop(r);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn settings_that_cannot_be_written_are_reported_once() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    // a folder where the settings file should be
+    let path = dir.path().join("paxon.toml");
+    std::fs::create_dir(&path).unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
+    let main = r.main;
+    r.app.persist();
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).map(|l| l.caption().to_string());
+    assert!(text.is_some_and(|t| t.contains("Einstellungen") && t.contains("paxon.toml")));
+    r.close(msg, DialogResult::Ok);
+    // the next change fails as well: no second message
+    r.app.config.general.channels = 5;
+    r.app.persist();
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
+}
+
+/// A settings page shown for the first time focuses its first control; the buttons of the
+/// device page leave the focus on the device list.
+#[test]
+fn settings_pages_and_device_buttons_focus() {
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let tnc = config::TncSettings { port: "COM98".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(tnc))];
+    let mut r = Rig::with(&fonts, config, None);
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    let page_name =
+        |r: &mut Rig, i: usize| r.root(s).find(settings::PAGES).unwrap().children[i].name.clone();
+    let show = |r: &mut Rig, page: &str| {
+        r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(page);
+        r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
+    };
+    let devices = page_name(&mut r, paxon::settings_form::PAGE_DEVICES);
+    show(&mut r, &devices);
+    let first = paxon::dialogs::first_tab_stop(r.root(s), &devices).unwrap();
+    assert!(r.root(s).find(&first).unwrap().ui.focused, "{first}");
+    // the general page was shown at the start: the focus stays where it is
+    let general = page_name(&mut r, 0);
+    show(&mut r, &general);
+    let first_general = paxon::dialogs::first_tab_stop(r.root(s), &general).unwrap();
+    assert!(!r.root(s).find(&first_general).unwrap().ui.focused);
+    show(&mut r, &devices);
+    let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(&mut lv.list, Some(0));
+    assert!(r.h.set_focus(s, dev::ADD));
+    r.click(s, dev::DOWN);
+    assert!(r.root(s).find(dev::DEVICE_LIST).unwrap().ui.focused);
+}
+
+/// Another language takes effect at once: the main window's menus and status bar and the
+/// open settings dialog show it, and what the user did in the dialog stays.
+#[test]
+fn another_language_at_once() {
+    use i18n::Language::{English, French, German};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    // the user's changes: a page, a typed value, a choice, the window's place
+    r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(settings::TEXTS_PAGE);
+    let folder = temp_dir("language").to_string_lossy().into_owned();
+    ui::set_text(r.root(s), files::RECEIVE_FOLDER, &folder);
+    r.root(s).find_mut(general::INCOMING).unwrap().set_selected(Some(2));
+    let placed = widgets::widget::Placement::Saved { x: 40, y: 50, scale: None };
+    r.root(s).window_mut().unwrap().placement = placed;
+    let greeting = ui::text(r.root(s), texts::TEXT);
+    assert_eq!(i18n::language(), German);
+    for (row, lang) in [(1, English), (2, French), (0, German), (1, English)] {
+        r.menu(main_win::LANGUAGE_ITEM);
+        let l = r.form(languages::FORM);
+        let list = &mut r.root(l).find_mut(languages::LANGUAGE_LIST).unwrap().list;
+        widgets::lists::select_row(list, Some(row));
+        r.close(l, DialogResult::Ok);
+        let open = [main_win::FORM, dev_status::FORM, settings::FORM];
+        assert_eq!(r.h.names(), open, "no restart dialog");
+        assert_eq!(i18n::language(), lang);
+        // the main window
+        let item = |r: &mut Rig, name: &str| r.root(main).find_item(name).unwrap().caption.clone();
+        assert_eq!(item(&mut r, main_win::FILE_MENU), i18n::form::main::FILE_MENU.text_in(lang));
+        assert_eq!(item(&mut r, main_win::LANGUAGE_ITEM), i18n::form::main::LANGUAGE.text_in(lang));
+        assert_eq!(r.panel(0), paxcore::ConnStatus::Disconnected.text());
+        // a window beside it
+        assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(lang));
+        // the dialog: the form's texts and those the program filled in
+        assert_eq!(r.root(s).caption(), i18n::form::settings::TITLE.text_in(lang));
+        let label = r.root(s).find(general::CHANNELS_LABEL).unwrap().caption().to_string();
+        assert_eq!(label, i18n::form::general::CHANNELS_LABEL.text_in(lang));
+        let incoming = ui::list_items(r.root(s), general::INCOMING);
+        assert_eq!(incoming[2], i18n::my_calls::INCOMING_CONNECT_BUSY.text_in(lang));
+        let kinds = ui::list_items(r.root(s), texts::TEXT_KIND);
+        assert_eq!(kinds, paxon::settings_form::text_kind_names());
+        // what the user did
+        let root = r.root(s);
+        assert_eq!(root.find(settings::PAGES).unwrap().active_page_name(), settings::TEXTS_PAGE);
+        assert_eq!(ui::text(root, files::RECEIVE_FOLDER), folder);
+        assert_eq!(root.find(general::INCOMING).unwrap().selected(), Some(2));
+        assert_eq!(root.window().unwrap().placement, placed);
+        // the program's greeting shown when the dialog opened stays the program's (CF-2)
+        assert_eq!(ui::text(root, texts::TEXT), greeting);
+    }
+    // forms opened now come in the language
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    assert!(r.h.find(dev_status::FORM).is_none());
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(English));
+    // OK keeps the greeting the program's: it follows the language
+    r.press(s, settings::OK);
+    assert_eq!(r.app.config.texts.greeting, None);
+    assert_eq!(r.app.config.files.receive, folder);
+}

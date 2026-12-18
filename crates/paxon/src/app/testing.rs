@@ -1,0 +1,240 @@
+//! The program with its main window for the tests, the system faked: the actions driven
+//! on the built-in forms, without windows, each item clicked and the dialogs answered as
+//! the user would.
+
+pub(super) use std::cell::RefCell;
+pub(super) use std::path::{Path, PathBuf};
+pub(super) use std::rc::Rc;
+
+pub(super) use paxcore::{ChannelInfo, Command, ConnStatus, Event as CoreEvent, TransferProgress};
+pub(super) use widgets::input::{Event, Key, Mods};
+pub(super) use widgets::widget::{DialogResult, Kind, ScrollBars, Shortcut};
+pub(super) use widgets::window::{AppEvent, Flow, FormId, Harness};
+pub(super) use widgets::{Control, Fonts};
+
+pub(super) use super::connect_dlg::ConnectDialog;
+pub(super) use super::fake_core::FakeCore;
+pub(super) use super::ui::{self, Host};
+pub(super) use super::{App, build_main_window, button_name, console_name, input_name};
+pub(super) use crate::Forms;
+pub(super) use paxon::forms::connect::id as connect;
+pub(super) use paxon::forms::device_status::id as dev_status;
+pub(super) use paxon::forms::devices::id as dev;
+pub(super) use paxon::forms::display::id as display;
+pub(super) use paxon::forms::files::id as files;
+pub(super) use paxon::forms::general::id as general;
+pub(super) use paxon::forms::info::id as info;
+pub(super) use paxon::forms::languages::id as languages;
+pub(super) use paxon::forms::main::id as main_win;
+pub(super) use paxon::forms::message_box::id as msg_box;
+pub(super) use paxon::forms::overwrite_append::id as overwrite;
+pub(super) use paxon::forms::remote_commands::id as remote_cmds;
+pub(super) use paxon::forms::send_file::id as send;
+pub(super) use paxon::forms::send_file_parts::id as parts;
+pub(super) use paxon::forms::send_file_templates::id as templates;
+pub(super) use paxon::forms::settings::id as settings;
+pub(super) use paxon::forms::sounds::id as sounds;
+pub(super) use paxon::forms::station_edit::id as station_edit;
+pub(super) use paxon::forms::station_password::id as station_pw;
+pub(super) use paxon::forms::stations::id as stations_win;
+pub(super) use paxon::forms::text_settings::id as text_set;
+pub(super) use paxon::forms::texts::id as texts;
+
+/// What the actions asked of the system.
+#[derive(Default)]
+pub(super) struct Calls {
+    /// Files the open dialog returns.
+    pub(super) files: Vec<PathBuf>,
+    /// The file the save dialog returns.
+    pub(super) save: Option<PathBuf>,
+    pub(super) urls: Vec<String>,
+    pub(super) printed: Vec<String>,
+    pub(super) printed_lines: Vec<Vec<paxon::print::Line>>,
+    pub(super) save_names: Vec<String>,
+    pub(super) beeps: usize,
+    /// The file the dialog for one file returns.
+    pub(super) file: Option<PathBuf>,
+    /// The folder the folder dialog returns.
+    pub(super) folder: Option<PathBuf>,
+    /// The single-file, folder and save dialogs shown: title, start folder, filter.
+    pub(super) dialogs: Vec<(String, PathBuf, String)>,
+}
+
+pub(super) struct Fake(Rc<RefCell<Calls>>);
+
+impl Host for Fake {
+    fn pick_files(&mut self, _title: &str, _dir: &Path) -> Vec<PathBuf> {
+        self.0.borrow().files.clone()
+    }
+
+    fn pick_file(&mut self, title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
+        let mut c = self.0.borrow_mut();
+        c.dialogs.push((title.into(), dir.into(), filter.into()));
+        c.file.clone()
+    }
+
+    fn pick_folder(&mut self, title: &str, dir: &Path) -> Option<PathBuf> {
+        let mut c = self.0.borrow_mut();
+        c.dialogs.push((title.into(), dir.into(), String::new()));
+        c.folder.clone()
+    }
+
+    fn pick_save(&mut self, title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf> {
+        let mut c = self.0.borrow_mut();
+        c.save_names.push(name.to_string());
+        c.dialogs.push((title.into(), dir.into(), filter.into()));
+        c.save.clone()
+    }
+
+    fn open_url(&mut self, url: &str) -> std::io::Result<()> {
+        self.0.borrow_mut().urls.push(url.to_string());
+        Ok(())
+    }
+
+    fn print(&mut self, _title: &str, lines: &[paxon::print::Line]) -> std::io::Result<()> {
+        let text: String = lines
+            .iter()
+            .map(|l| l.iter().map(|(_, t)| t.as_str()).collect::<String>() + "\r\n")
+            .collect();
+        self.0.borrow_mut().printed.push(text);
+        self.0.borrow_mut().printed_lines.push(lines.to_vec());
+        Ok(())
+    }
+
+    fn beep(&mut self) {
+        self.0.borrow_mut().beeps += 1;
+    }
+}
+
+/// The program with its main window as `run_program` makes them, the system faked.
+pub(super) struct Rig<'f> {
+    pub(super) forms: Forms,
+    pub(super) h: Harness<'f>,
+    pub(super) app: App,
+    pub(super) main: FormId,
+    pub(super) calls: Rc<RefCell<Calls>>,
+    /// The core the program runs on: what it was sent, the events for it.
+    pub(super) core: FakeCore,
+}
+
+impl<'f> Rig<'f> {
+    pub(super) fn new(fonts: &'f Fonts) -> Rig<'f> {
+        Rig::with(fonts, config::Config::default(), None)
+    }
+
+    /// With these settings, from the settings file `path` (its folder holds the data).
+    pub(super) fn with(
+        fonts: &'f Fonts,
+        mut config: config::Config,
+        path: Option<PathBuf>,
+    ) -> Rig<'f> {
+        // a test that chooses another language changes only its own thread's
+        i18n::isolate_thread();
+        let forms = Forms::default();
+        config.general.channels = 4;
+        let mut form = forms.load(main_win::FORM, fonts).unwrap();
+        build_main_window(&mut form, fonts, &config);
+        let mut app = App::start(config, path, || {});
+        let core = super::fake_core::last();
+        let calls = Rc::new(RefCell::new(Calls::default()));
+        app.ui.host = Box::new(Fake(calls.clone()));
+        let mut h = Harness::new(fonts);
+        let main = h.open(form);
+        Rig { forms, h, app, main, calls, core }
+    }
+
+    pub(super) fn event(&mut self, id: FormId, e: AppEvent) -> Flow {
+        let (app, forms) = (&mut self.app, &self.forms);
+        self.h.event(id, e, &mut |cx, e| app.on_event(forms, cx, e))
+    }
+
+    pub(super) fn click(&mut self, id: FormId, name: &str) -> Flow {
+        self.event(id, AppEvent::Control(Event::Click(name.into())))
+    }
+
+    /// Presses the button `name` as the mouse or the keyboard does: its click, then the close
+    /// with the button's dialog result if it has one (`widgets::interact`).
+    pub(super) fn press(&mut self, id: FormId, name: &str) {
+        let result = match self.root(id).find(name).map(|c| &c.kind) {
+            Some(Kind::Button(b)) => b.dialog_result,
+            _ => panic!("{name} is no button"),
+        };
+        self.click(id, name);
+        if result != DialogResult::None {
+            self.close(id, result);
+        }
+    }
+
+    /// Clicks a menu item of the main window.
+    pub(super) fn menu(&mut self, item: &str) {
+        let main = self.main;
+        self.click(main, item);
+    }
+
+    pub(super) fn close(&mut self, id: FormId, result: DialogResult) {
+        self.event(id, AppEvent::Control(Event::Close(result)));
+    }
+
+    pub(super) fn form(&self, name: &str) -> FormId {
+        self.h.find(name).unwrap_or_else(|| panic!("{name} not open: {:?}", self.h.names()))
+    }
+
+    pub(super) fn root(&mut self, id: FormId) -> &mut Control {
+        self.h.get(id).unwrap()
+    }
+
+    /// An event of the core: put into its queue, taken by the program at the `Wake` that
+    /// follows, as the core thread would wake it.
+    pub(super) fn core(&mut self, e: CoreEvent) {
+        self.core.push(e);
+        let main = self.main;
+        self.event(main, AppEvent::Wake);
+    }
+
+    pub(super) fn connect(&mut self, channel: usize, call: &str) {
+        self.core(CoreEvent::Channel(ChannelInfo {
+            channel,
+            status: ConnStatus::Connected,
+            call: call.into(),
+            my_call: "TEST1".into(),
+            local_echo: true,
+            ..ChannelInfo::default()
+        }));
+    }
+
+    pub(super) fn panel(&mut self, i: usize) -> String {
+        let main = self.main;
+        match &self.root(main).find(main_win::STATUS_BAR).unwrap().kind {
+            Kind::StatusBar(panes) => panes[i].caption.clone(),
+            _ => String::new(),
+        }
+    }
+
+    pub(super) fn action(&mut self, action: &str, prop: &str) -> Option<bool> {
+        let main = self.main;
+        let item = self.root(main).item_of_action(action)?;
+        match prop {
+            "Checked" => Some(item.checked),
+            "Enabled" => Some(item.enabled),
+            _ => panic!("{prop}"),
+        }
+    }
+
+    pub(super) fn write_console(&mut self, text: &str) {
+        let main = self.main;
+        let c = self.root(main).find_mut(&console_name(1)).unwrap();
+        c.console.as_mut().unwrap().write(text);
+    }
+}
+
+pub(super) fn temp_dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("paxon-actions-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// The caption of control `name` of `root`.
+pub(super) fn caption(root: &mut Control, name: &str) -> String {
+    root.find(name).map(|c| c.caption().to_string()).unwrap_or_default()
+}

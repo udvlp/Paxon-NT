@@ -26,6 +26,8 @@ mod boxlist;
 mod channel;
 mod channels;
 mod ports;
+#[cfg(test)]
+mod testing;
 
 use ports::PortState;
 mod connect_dlg;
