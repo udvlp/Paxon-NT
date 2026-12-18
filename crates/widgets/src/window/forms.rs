@@ -68,16 +68,10 @@ pub(super) struct Forms {
 }
 
 impl Forms {
-    pub(super) fn open(
-        &mut self,
-        mut root: Control,
-        fonts: &Fonts,
-        owner: Option<FormId>,
-        modal: bool,
-    ) -> FormId {
+    pub(super) fn open(&mut self, mut root: Control, owner: Option<FormId>, modal: bool) -> FormId {
         let id = FormId(self.next);
         self.next += 1;
-        let interaction = Interaction::new(&mut root, fonts);
+        let interaction = Interaction::new(&mut root);
         self.slots.push(Slot { id, root, interaction, owner, modal });
         id
     }
@@ -219,19 +213,19 @@ impl<'a> Context<'a> {
     /// Opens `root` as a modal dialog of this form (without a nested loop): until
     /// it closes, the forms open now get no input. Its result comes as `AppEvent::Closed`.
     pub fn show_modal(&mut self, root: Control) -> FormId {
-        self.forms.open(root, self.fonts, Some(self.form), true)
+        self.forms.open(root, Some(self.form), true)
     }
 
     /// Opens `root` as a modal dialog of the open form `owner` (a message of a dialog that
     /// comes later, e.g. after an answer of another thread); without that form of this one.
     pub fn show_modal_owned(&mut self, owner: FormId, root: Control) -> FormId {
         let owner = if self.forms.get(owner).is_some() { owner } else { self.form };
-        self.forms.open(root, self.fonts, Some(owner), true)
+        self.forms.open(root, Some(owner), true)
     }
 
     /// Opens `root` as a modeless window owned by this form; it closes with its owner.
     pub fn show(&mut self, root: Control) -> FormId {
-        self.forms.open(root, self.fonts, Some(self.form), false)
+        self.forms.open(root, Some(self.form), false)
     }
 
     /// Opens `root` as a modeless window owned by the form `owner` (another than the one whose
@@ -239,7 +233,7 @@ impl<'a> Context<'a> {
     /// form it is owned by this one.
     pub fn show_owned(&mut self, owner: FormId, root: Control) -> FormId {
         let owner = if self.forms.get(owner).is_some() { owner } else { self.form };
-        self.forms.open(root, self.fonts, Some(owner), false)
+        self.forms.open(root, Some(owner), false)
     }
 
     /// During `AppEvent::Preparing`: the forms opened now get their windows, drawn at once,
@@ -378,7 +372,7 @@ impl<'f> Harness<'f> {
 
     /// Opens a form of its own (the main form).
     pub fn open(&mut self, root: Control) -> FormId {
-        self.forms.open(root, self.fonts, None, false)
+        self.forms.open(root, None, false)
     }
 
     pub fn get(&mut self, id: FormId) -> Option<&mut Control> {

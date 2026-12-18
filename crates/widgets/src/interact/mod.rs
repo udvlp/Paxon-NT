@@ -66,7 +66,7 @@ impl std::fmt::Debug for Clip {
 pub type Path = Vec<usize>;
 
 /// Interaction state of one form.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct Interaction {
     /// The focused control.
     pub focus: Option<ControlId>,
@@ -155,8 +155,7 @@ pub enum MouseAction {
 
 impl Interaction {
     /// Starts with the focus on the form's active control, else on the first tab stop.
-    pub fn new(root: &mut Control, fonts: &Fonts) -> Self {
-        let _ = fonts;
+    pub fn new(root: &mut Control) -> Self {
         let mut ia = Interaction::default();
         let active = root
             .window()
@@ -506,14 +505,7 @@ impl Interaction {
     }
 
     /// A key released: Space clicks the control it pressed (buttons click on release).
-    pub fn key_up(
-        &mut self,
-        root: &mut Control,
-        fonts: &Fonts,
-        key: Key,
-        mods: Mods,
-    ) -> Vec<Event> {
-        let _ = (fonts, mods);
+    pub fn key_up(&mut self, root: &mut Control, key: Key) -> Vec<Event> {
         self.hint.input();
         if key != Key::Space {
             return Vec::new();

@@ -96,7 +96,7 @@ fn clicked(name: &str) -> Vec<Event> {
 fn settings_tab_order() {
     let fonts = fonts();
     let mut form = settings(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     assert_eq!(focused(&ia, &form), settings::PAGES);
     assert!(
         !form.find(settings::PAGES).unwrap().ui.cues,
@@ -131,7 +131,7 @@ fn settings_tab_order() {
 fn settings_pages() {
     let fonts = fonts();
     let mut form = settings(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let active =
         |form: &Control| form.find(settings::PAGES).unwrap().active_page_name().to_string();
 
@@ -176,7 +176,7 @@ fn settings_pages() {
 fn settings_default_and_cancel() {
     let fonts = fonts();
     let mut form = settings(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     assert_eq!(
         ia.key_down(&mut form, &fonts, Key::Enter, NONE),
         vec![Event::Click(settings::OK.into())]
@@ -198,7 +198,7 @@ fn settings_default_and_cancel() {
     // Space presses on down and toggles on release
     assert!(ia.key_down(&mut form, &fonts, Key::Space, NONE).is_empty());
     assert!(form.find(general::LOCAL_ECHO).unwrap().ui.pressed);
-    assert_eq!(ia.key_up(&mut form, &fonts, Key::Space, NONE), clicked(general::LOCAL_ECHO));
+    assert_eq!(ia.key_up(&mut form, Key::Space), clicked(general::LOCAL_ECHO));
     assert!(!checked(&form, general::LOCAL_ECHO));
     assert!(!form.find(general::LOCAL_ECHO).unwrap().ui.pressed);
     // a plain letter in an edit is text, not an access key; `auto_select` made it replace all
@@ -226,7 +226,7 @@ fn settings_default_and_cancel() {
 fn dialog_results() {
     let fonts = fonts();
     let mut form = load(overwrite::FORM, &fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     assert_eq!(focused(&ia, &form), overwrite::APPEND);
     let ev = |name: &str, r| vec![Event::Click(name.into()), Event::Close(r)];
     assert_eq!(
@@ -294,7 +294,7 @@ fn send_dialog(fonts: &Fonts, page: &str) -> Control {
 fn radio_buttons() {
     let fonts = fonts();
     let mut form = send_dialog(&fonts, send::START_PAGE);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     // only the checked radio button of a group is a tab stop
     assert_eq!(focused(&ia, &form), send::SEND_FILES);
     ia.key_down(&mut form, &fonts, Key::Tab, NONE);
@@ -348,7 +348,7 @@ fn radio_buttons() {
 fn labels_and_check_boxes() {
     let fonts = fonts();
     let mut form = send_dialog(&fonts, send::OPTIONS_PAGE);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     // a label's access key focuses its `focus_control`
     ia.key_down(&mut form, &fonts, Key::Char('g'), ALT);
     assert_eq!(focused(&ia, &form), send::PART_SIZE);
@@ -381,7 +381,7 @@ fn labels_and_check_boxes() {
 fn label_click_and_enter() {
     let fonts = fonts();
     let mut form = load(text_set::FORM, &fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     // the first report names the focus the form starts with
     let first = ia.focus_entered(&form);
     assert!(matches!(first, None | Some(Event::Enter(_))));
@@ -395,7 +395,7 @@ fn label_click_and_enter() {
 
     // `Event::Enter` once per move of the focus
     let mut form = send_dialog(&fonts, send::OPTIONS_PAGE);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     ia.focus_entered(&form);
     let at = center(&form, send::SPLIT);
     click(&mut ia, &mut form, &fonts, at);
@@ -416,7 +416,7 @@ fn label_click_and_enter() {
 fn focus_rectangle_after_keyboard_use() {
     let fonts = fonts();
     let mut form = load(overwrite::FORM, &fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let before = form.render(&fonts);
     ia.key_down(&mut form, &fonts, Key::Tab, NONE);
     ia.key_down(&mut form, &fonts, Key::Tab, SHIFT);
@@ -503,7 +503,7 @@ fn small(fonts: &widgets::Fonts) -> widgets::Control {
 fn access_keys_on_pages_and_group_boxes() {
     let fonts = fonts();
     let mut form = small(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     assert_eq!(focused(&ia, &form), "PC");
     // a group box passes the focus to its first tab stop
     assert!(ia.key_down(&mut form, &fonts, Key::Char('g'), ALT).is_empty());
@@ -529,7 +529,7 @@ fn access_keys_on_pages_and_group_boxes() {
 fn main_window_menus() {
     let fonts = fonts();
     let mut form = load(main_win::FORM, &fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let closed = form.render_with(&fonts, &ia.menus, &ia.hint);
     // Alt+U opens the menu "Verbindung"; the bar shows it open and the popup is painted
     ia.key_down(&mut form, &fonts, Key::Char('u'), ALT);
@@ -560,7 +560,7 @@ fn combo_box_drop_down() {
         Kind::ComboBox(cb) => cb.selected,
         _ => None,
     };
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let closed = form.render(&fonts);
     // a click opens the list over the form; the release does not choose
     let at = center(&form, name);
@@ -599,7 +599,7 @@ fn console_links_show_the_hand_and_report_a_click() {
     let name = main_win::console(1);
     let buf = form.find_mut(&name).unwrap().console.as_mut().unwrap();
     buf.write("Info: https://www.paxon.app\r\n");
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let p = find_path(&form, &name).unwrap();
     let (ox, oy) = origin(&form, &p);
     let h = form.find(&name).unwrap().rect.h;
@@ -622,7 +622,7 @@ fn console_links_show_the_hand_and_report_a_click() {
 fn main_window_bars_report_the_mouse() {
     let fonts = fonts();
     let mut form = load(main_win::FORM, &fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     // the channel bar's dock: the arrow over the bar, the north-south pointer beside it
     let p = find_path(&form, main_win::CHANNEL_DOCK).unwrap();
     let (dx, dy) = origin(&form, &p);
@@ -660,7 +660,7 @@ fn main_window_bars_report_the_mouse() {
 fn updown_steps_its_buddy() {
     let fonts = fonts();
     let mut form = settings(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let text = |form: &Control| edit_text(form, general::LINES);
     set_edit_text(&mut form, general::LINES, "500");
     let p = find_path(&form, general::LINES_UPDOWN).unwrap();
@@ -700,7 +700,7 @@ fn right_mouse_down_on_a_list_view() {
     form.find_mut(parts::PARTS).unwrap().list.rows =
         vec![widgets::lists::Row::new(["Teil 001"]), widgets::lists::Row::new(["Teil 002"])];
     form.layout(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     let p = find_path(&form, parts::PARTS).unwrap();
     let (x, y) = origin(&form, &p);
     let events = ia.mouse_down(&mut form, &fonts, x + 40, y + 8, MouseButton::Right, NONE);

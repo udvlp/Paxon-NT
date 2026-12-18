@@ -75,7 +75,7 @@ fn setup() -> (Control, Fonts, Interaction) {
     let fonts = Fonts::new(None, &[]);
     let mut form = form(&fonts);
     form.find_mut("IL").unwrap().input = Some(InputLine::new());
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(MemoryClipboard(Some("xy".into())));
     (form, fonts, ia)
 }
@@ -362,7 +362,7 @@ fn consoles_report_context_popup_and_copy_their_selection() {
     buf.select(0, y, 5, y);
     let selected = buf.selected_text();
     form.find_mut("C").unwrap().console = Some(buf);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(MemoryClipboard(None));
     // the right button over the console: the program builds the menu
     let c = rect_of(&form, "C");

@@ -8,6 +8,9 @@ use crate::color::{self, Rgb};
 use crate::font::Face;
 use crate::scale::Scale;
 
+/// Width of a combo box's drop-down button (`SM_CXVSCROLL` at 96 dpi).
+pub(crate) const COMBO_BUTTON: i32 = 17;
+
 /// Interaction state of a control.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct State {
@@ -649,7 +652,7 @@ pub fn combobox(
     fg: Rgb,
     bg: Rgb,
 ) {
-    let arrow = Rect::new(r.right() - 17, r.y, 17, r.h);
+    let arrow = Rect::new(r.right() - COMBO_BUTTON, r.y, COMBO_BUTTON, r.h);
     if list {
         let (fill, border, bottom) = if s.disabled {
             (BUTTON_DISABLED_FILL, BUTTON_DISABLED_BORDER, BUTTON_DISABLED_BORDER)
@@ -740,7 +743,7 @@ fn combo_arrow(bmp: &mut Bitmap, r: Rect, ink: Rgb) {
             None => {
                 let cell = (bmp.scale().factor() as i32).max(1);
                 let (gw, gh) = (LARGE[0].len() as i32 * cell, LARGE.len() as i32 * cell);
-                let (left, right) = (bmp.px_x(r.right() - 17), bmp.px_x(r.right()));
+                let (left, right) = (bmp.px_x(r.right() - COMBO_BUTTON), bmp.px_x(r.right()));
                 let (y0, y1) = (bmp.px_y(r.y + 1), bmp.px_y(r.bottom() + 1));
                 (&LARGE, 0x47, cell, (left + right - gw) / 2, (y0 + y1 - gh) / 2)
             }

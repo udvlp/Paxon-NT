@@ -172,16 +172,16 @@ fn stored_places_stay_on_a_monitor() {
 fn modal_dialogs_block_the_forms_open_before() {
     let fonts = Fonts::new(None, &[]);
     let mut forms = Forms::default();
-    let main = forms.open(named(&fonts, "Main"), &fonts, None, false);
-    let tool = forms.open(named(&fonts, "Tool"), &fonts, Some(main), false);
+    let main = forms.open(named(&fonts, "Main"), None, false);
+    let tool = forms.open(named(&fonts, "Tool"), Some(main), false);
     assert_eq!(forms.blocker(main), None); // modeless windows block nothing
-    let dlg = forms.open(named(&fonts, "Dlg"), &fonts, Some(main), true);
+    let dlg = forms.open(named(&fonts, "Dlg"), Some(main), true);
     assert_eq!(forms.blocker(main), Some(dlg));
     assert_eq!(forms.blocker(tool), Some(dlg)); // a modal dialog disables every window
     assert_eq!(forms.blocker(dlg), None);
     // a dialog of the dialog blocks it and the rest; a window it shows stays usable
-    let sub = forms.open(named(&fonts, "Sub"), &fonts, Some(dlg), true);
-    let help = forms.open(named(&fonts, "Help"), &fonts, Some(sub), false);
+    let sub = forms.open(named(&fonts, "Sub"), Some(dlg), true);
+    let help = forms.open(named(&fonts, "Help"), Some(sub), false);
     assert_eq!(forms.blocker(main), Some(sub));
     assert_eq!(forms.blocker(dlg), Some(sub));
     assert_eq!(forms.blocker(help), None);

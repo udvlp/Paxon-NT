@@ -36,7 +36,7 @@ mod sysmenu;
 #[cfg(test)]
 mod tests;
 
-pub use event_loop::{run, run_app, run_app_with_waker};
+pub use event_loop::{run_app, run_app_with_waker};
 pub use forms::{Context, Harness};
 
 /// The program's icon as a PNG, set once before the windows open ([`set_icon`]).
@@ -147,8 +147,7 @@ const WHEEL_LINES: f64 = 3.0;
 const DRAG_POLL: Duration = Duration::from_millis(50);
 /// Logical pixels of a pixel-precise wheel (touchpad) that count as one line.
 const WHEEL_PIXELS_PER_LINE: f64 = 16.0;
-/// Width of a combo box's drop-down button (`SM_CXVSCROLL` at 96 dpi).
-const COMBO_BUTTON: i32 = 17;
+use crate::theme::COMBO_BUTTON;
 
 struct Viewer {
     title: String,

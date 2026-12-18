@@ -825,7 +825,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
             // buttons click when Space is released
             if let Some(k) = named_key(&event.logical_key) {
-                let events = s.interaction.key_up(&mut s.root, self.fonts, k, mods);
+                let events = s.interaction.key_up(&mut s.root, k);
                 self.after_input(el, id, events);
             }
             return;

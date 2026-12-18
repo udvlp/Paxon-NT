@@ -209,7 +209,7 @@ struct Run<'a> {
 impl<'a> Run<'a> {
     fn new(label: &str, form: Control, fonts: &'a Fonts) -> Self {
         let mut form = form;
-        let ia = Interaction::new(&mut form, fonts);
+        let ia = Interaction::new(&mut form);
         Run {
             label: label.to_string(),
             fonts,
@@ -285,7 +285,7 @@ impl<'a> Run<'a> {
 
     fn key(&mut self, key: Key, mods: Mods) {
         self.ia.key_down(&mut self.form, self.fonts, key, mods);
-        self.ia.key_up(&mut self.form, self.fonts, key, mods);
+        self.ia.key_up(&mut self.form, key);
         self.check_focus(&format!("{key:?} {mods:?}"));
     }
 
@@ -555,7 +555,7 @@ fn all_forms_are_operable() {
         // the keys on each tab stop, each on a fresh form
         let stops = {
             let mut form = build(unit, *page, &fonts);
-            let _ = Interaction::new(&mut form, &fonts);
+            let _ = Interaction::new(&mut form);
             tab_stops(&form)
                 .into_iter()
                 .filter_map(|p| node(&form, &p).map(|c| c.name.clone()))

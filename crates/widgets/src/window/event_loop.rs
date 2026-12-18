@@ -388,7 +388,7 @@ where
         crate::ole_drop::set_waker(move || proxy.wake_up());
     }
     let mut forms = Forms::default();
-    let main = forms.open(main, fonts, None, false);
+    let main = forms.open(main, None, false);
     let mut host = Host {
         fonts,
         prepared: false,
@@ -414,21 +414,6 @@ where
     }
     let i = host.forms.index(main).ok_or(Error::MainFormLost)?;
     Ok((DialogResult::Cancel, host.forms.slots.swap_remove(i).root))
-}
-
-/// Opens a window for the form `root` and runs it until it closes; `on_event` receives what the
-/// controls report and may close the window. Returns the `DialogResult` (`Cancel` if closed by the
-/// window frame). A single-form `run_app`.
-pub fn run<F>(root: &mut Control, fonts: &Fonts, mut on_event: F) -> Result<DialogResult, Error>
-where
-    F: FnMut(&mut Control, &Fonts, Event) -> Flow,
-{
-    let (result, last) = run_app(root.clone(), fonts, |cx, event| match event {
-        AppEvent::Control(e) => on_event(cx.root(), fonts, e),
-        _ => Flow::Continue,
-    })?;
-    *root = last;
-    Ok(result)
 }
 
 /// Whether the program as a whole lost the focus (`ApplicationDeactivate`): a window lost it in

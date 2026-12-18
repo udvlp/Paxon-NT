@@ -19,11 +19,11 @@ pub mod interact;
 pub mod lists;
 pub mod menu;
 #[cfg(windows)]
-pub mod ole_drop;
+mod ole_drop;
 pub mod retranslate;
 pub mod rtf;
 pub mod scale;
-pub mod scrollbar;
+mod scrollbar;
 pub mod smoothing;
 pub mod theme;
 pub mod toolbar;

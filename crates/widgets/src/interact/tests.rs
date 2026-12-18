@@ -51,7 +51,7 @@ fn form(fonts: &Fonts) -> Control {
 fn setup() -> Option<(Control, Fonts, Interaction)> {
     let fonts = crate::console::tests::fonts()?;
     let mut form = form(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(edit::MemoryClipboard::default());
     Some((form, fonts, ia))
 }
@@ -312,7 +312,7 @@ fn memo_setup(bars: crate::widget::ScrollBars) -> Option<(Control, Fonts, Intera
         |_| {},
     );
     form.layout(&fonts);
-    let mut ia = Interaction::new(&mut form, &fonts);
+    let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(edit::MemoryClipboard::default());
     Some((form, fonts, ia))
 }

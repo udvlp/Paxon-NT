@@ -332,7 +332,7 @@ pub fn combo_key_down(
 /// without the arrow button, as `theme::combobox` paints the text.
 pub fn combo_edit_area(r: Rect) -> Rect {
     let area = edit::text_area(r.w, r.h).offset(r.x, r.y);
-    Rect::new(area.x, area.y, area.w - 17 + 2, area.h)
+    Rect::new(area.x, area.y, area.w - crate::theme::COMBO_BUTTON + 2, area.h)
 }
 
 /// The options of a combo box's edit (`max_length`, `char_case`).
