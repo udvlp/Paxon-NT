@@ -5,6 +5,11 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4034 (Build 4034, 2026-12-18)
+
+- Back from a node on the way ("*** reconnected to"), a password prompt of that node is answered
+  also when that line names the node with a different SSID or without one.
+
 ## Paxon NT 4.0.4033 (Build 4033, 2026-12-18)
 
 - The status bar shows the station type of the active connection (Digi, Mailbox, Convers,
