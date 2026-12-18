@@ -181,7 +181,7 @@ impl<'f> Rig<'f> {
         self.h.event(main, AppEvent::Wake, &mut |cx, _| {
             app.ui_core_event(cx, &e);
             if let CoreEvent::Channel(i) = &e
-                && let Some(slot) = app.info_mut(i.channel)
+                && let Some(slot) = app.model.info_mut(i.channel)
             {
                 *slot = i.clone();
             }
@@ -1669,7 +1669,7 @@ fn box_lists_in_the_console() {
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::UsedUp);
     assert_eq!((image(&mut r, a), image(&mut r, z)), (4, 4));
     assert!(focused(&mut r, &input_name(1)));
-    assert!(r.app.channels[1].ui.box_list.is_none());
+    assert!(r.app.model.channels[1].ui.box_list.is_none());
 }
 
 #[test]
@@ -1873,7 +1873,7 @@ fn dropped_files_open_the_send_wizard() {
     // on the button of a connected channel: it becomes current, its wizard sends the files
     r.connect(2, "DB0XYZ");
     drop(&mut r, vec![a.clone(), sub.clone()], &button_name(2));
-    assert_eq!(r.app.active, 2);
+    assert_eq!(r.app.model.active, 2);
     let w = r.form(send::FORM);
     let s = |p: &Path| p.to_string_lossy().to_string();
     assert_eq!(ui::list_items(r.root(w), send::FILES), vec![s(&a), s(&sub.join("b.txt"))]);
@@ -1910,12 +1910,12 @@ fn dropped_text_and_dragging_over_the_channel_buttons() {
     assert_eq!(over(&mut r, &button_name(0)), Flow::Continue);
     assert_eq!(over(&mut r, main_win::STATUS_BAR), Flow::Continue);
     // resting on a channel button switches to its channel after a moment
-    r.app.active = 1;
+    r.app.model.active = 1;
     over(&mut r, &button_name(2));
-    assert_eq!(r.app.active, 1);
+    assert_eq!(r.app.model.active, 1);
     std::thread::sleep(std::time::Duration::from_millis(220));
     over(&mut r, &button_name(2));
-    assert_eq!(r.app.active, 2);
+    assert_eq!(r.app.model.active, 2);
     // on a console: the current channel, which is not connected
     assert_eq!(over(&mut r, &console_name(1)), Flow::Continue);
     r.event(main, AppEvent::DragLeave);
@@ -1923,7 +1923,7 @@ fn dropped_text_and_dragging_over_the_channel_buttons() {
 
     // text dropped on a connected channel: its wizard sends text, on the text page
     text(&mut r, "Hallo\r\nWelt", &button_name(3));
-    assert_eq!(r.app.active, 3);
+    assert_eq!(r.app.model.active, 3);
     let w = r.form(send::FORM);
     assert!(ui::checked(r.root(w), send::SEND_TEXT));
     assert!(!ui::enabled(r.root(w), send::SEND_FILES));
@@ -2037,7 +2037,7 @@ fn console_text_is_kept_across_restarts() {
 fn connect_dialog_ok_messages_and_reserve() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.active = 1;
+    r.app.model.active = 1;
     let main = r.main;
     let enabled = |r: &mut Rig, d: FormId, n: &str| r.root(d).find(n).unwrap().enabled;
     // without a port OK stays off
@@ -2049,7 +2049,7 @@ fn connect_dialog_ok_messages_and_reserve() {
     assert!(r.app.dialogs.find_mut::<ConnectDialog>().is_none());
 
     // a port the core does not know: the connect fails with a message on the dialog
-    r.app.ports.states.insert(
+    r.app.model.ports.states.insert(
         99,
         super::PortState {
             status: paxcore::DeviceStatus::Ready,
@@ -2112,9 +2112,9 @@ fn connect_dialog_ok_messages_and_reserve() {
 fn connect_dialog_function_keys_and_history() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.active = 1;
+    r.app.model.active = 1;
     let main = r.main;
-    r.app.ports.states.insert(
+    r.app.model.ports.states.insert(
         99,
         super::PortState {
             status: paxcore::DeviceStatus::Ready,
@@ -2160,9 +2160,9 @@ fn connect_dialog_keeps_the_ports_it_shows() {
             ready_text: String::new(),
         }),
     };
-    r.app.ports.states.insert(99, port("Testport", "TEST99"));
+    r.app.model.ports.states.insert(99, port("Testport", "TEST99"));
     // for the monitor: the port chosen becomes the port of the UI frames
-    r.app.active = 0;
+    r.app.model.active = 0;
     let main = r.main;
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
@@ -2170,7 +2170,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
     ui::set_text(r.root(d), connect::CALL, "CQ");
     r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
     // a device gets ready while the dialog is open: its port would come before the one shown
-    r.app.ports.states.insert(5, port("Neu", "NEW5"));
+    r.app.model.ports.states.insert(5, port("Neu", "NEW5"));
     assert_eq!(r.click(d, connect::OK), Flow::Close(DialogResult::Ok));
     assert_eq!(r.app.config.monitor.ui_port, "TEST99");
     assert_eq!(r.app.config.run.history.ui_destinations[0].port, "TEST99");
@@ -2192,7 +2192,7 @@ fn connect_dialog_names_axudp_channels() {
     };
     r.app.config.devices =
         vec![axudp("oe2xal.oe2wao.info", 10093, "OE2XAL"), axudp("stwo.biz", 10090, "")];
-    r.app.ports.devices = vec![7, 8];
+    r.app.model.ports.devices = vec![7, 8];
     for (no, name) in [(7, "AXUDP oe2xal.oe2wao.info:10093"), (8, "AXUDP stwo.biz:10090")] {
         let info = paxcore::PortInfo {
             name: name.into(),
@@ -2204,7 +2204,7 @@ fn connect_dialog_names_axudp_channels() {
             text: String::new(),
             info: Some(info),
         };
-        r.app.ports.states.insert(no, state);
+        r.app.model.ports.states.insert(no, state);
     }
     let main = r.main;
     r.click(main, main_win::CONNECT);
@@ -2254,7 +2254,7 @@ fn f11_with_a_modifier_is_not_the_box_list_key() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.main;
-    let input = input_name(r.app.active);
+    let input = input_name(r.app.model.active);
     r.h.set_focus(main, &input);
     let shift = Mods { shift: true, ..Mods::default() };
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
@@ -2281,25 +2281,25 @@ fn channel_count_changes_without_restart() {
     assert_eq!(before.len(), 5);
     // more channels: consoles, input lines and buttons, the monitor's button stays last
     changed(&mut r, 6);
-    assert_eq!(r.app.channel_count(), 6);
+    assert_eq!(r.app.model.channel_count(), 6);
     assert_eq!(r.app.config.general.channels, 6);
     assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console.is_some()));
     assert!(r.root(main).find(&input_name(6)).is_some());
     let after = buttons(&mut r);
     assert_eq!(after.len(), 7);
     assert_eq!(after.last(), before.last());
-    assert_eq!(r.app.channels.len(), 7);
-    assert_eq!(r.app.channels[6].info.channel, 6);
+    assert_eq!(r.app.model.channels.len(), 7);
+    assert_eq!(r.app.model.channels[6].info.channel, 6);
     // F6 reaches the new channel
     r.event(main, AppEvent::KeyDown(Key::F(6), Mods::default()));
-    assert_eq!(r.app.active, 6);
+    assert_eq!(r.app.model.active, 6);
     // fewer: the active channel moves down, the controls go
     changed(&mut r, 2);
-    assert_eq!(r.app.active, 2);
+    assert_eq!(r.app.model.active, 2);
     assert!(r.root(main).find(&console_name(3)).is_none());
     assert!(r.root(main).find(&input_name(3)).is_none());
     assert_eq!(buttons(&mut r).len(), 3);
-    assert_eq!(r.app.channels.len(), 3);
+    assert_eq!(r.app.model.channels.len(), 3);
 }
 
 #[test]
@@ -2496,7 +2496,7 @@ fn send_wizard_focus_colours_and_f11() {
     r.h.take_fronted();
     assert_eq!(r.event(w, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
     let main = r.main;
-    let console = console_name(r.app.active);
+    let console = console_name(r.app.model.active);
     assert!(r.root(main).find(&console).unwrap().ui.focused);
     assert!(r.h.take_fronted().contains(&main));
     let _ = std::fs::remove_dir_all(dir);
@@ -2783,7 +2783,7 @@ fn find_marks_counts_and_selects_in_the_console() {
     use paxon::forms::find::id as find;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.active = 1;
+    r.app.model.active = 1;
     r.write_console("Hallo DB0XYZ\r\nnichts\r\nDB0XYZ hier\r\n");
     r.menu(main_win::FIND_ITEM);
     let f = r.form(find::FORM);
@@ -2829,7 +2829,7 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     use paxon::forms::link_inspector::id as li;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.app.active = 1;
+    r.app.model.active = 1;
     r.connect(1, "DB0XYZ");
     r.menu(main_win::LINK_INSPECTOR_ITEM);
     let w = r.form(li::FORM);
@@ -2872,7 +2872,7 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
     // another channel: anew, without a link there, its figures asked for at once (not a
     // second after the last ones)
-    r.app.active = 2;
+    r.app.model.active = 2;
     let main = r.main;
     let switched = std::time::Instant::now();
     r.event(main, AppEvent::Wake);

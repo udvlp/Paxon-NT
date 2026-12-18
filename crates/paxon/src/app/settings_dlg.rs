@@ -187,7 +187,7 @@ impl App {
             return;
         }
         let Some((dialog, d)) =
-            settings_dialog(forms, cx.fonts(), &self.config, self.ports.device_context())
+            settings_dialog(forms, cx.fonts(), &self.config, self.model.ports.device_context())
         else {
             return;
         };
@@ -319,15 +319,15 @@ impl App {
     pub(super) fn devices_applied(&mut self, d: &SettingsDialog, ops: Vec<DeviceOp>) {
         let pages = d.devices();
         let ports = pages.ports();
-        self.ports.devices = ports.iter().copied().flatten().collect();
+        self.model.ports.devices = ports.iter().copied().flatten().collect();
         // the devices numbered anew by their place
         self.core.send(Command::DeviceNumbers(ports));
-        self.ports.next = pages.next_port();
+        self.model.ports.next = pages.next_port();
         for op in ops {
             match op {
                 DeviceOp::Remove { port } => {
                     self.core.send(Command::RemovePort { port });
-                    self.ports.remove(port);
+                    self.model.ports.remove(port);
                 }
                 DeviceOp::Start { port, index } => {
                     // a device enabled again takes up the connections it kept
@@ -338,7 +338,7 @@ impl App {
                         .map(|d| std::mem::take(&mut d.saved_connections))
                         .unwrap_or_default();
                     if start_device(&self.core, &self.config, index, port, &saved) {
-                        self.ports.link.insert(port);
+                        self.model.ports.link.insert(port);
                     }
                 }
                 DeviceOp::SetParams { port, params } => {
@@ -363,7 +363,7 @@ impl App {
     pub(super) fn settings_changed(&mut self, cx: &mut Context) {
         self.core.send(Command::Settings(setup::core_settings_for_ports(
             &self.config,
-            &self.ports.devices,
+            &self.model.ports.devices,
         )));
         let folders = ext::Folders::new(&self.config.files, self.data.as_deref());
         self.shared.set_settings(ext::ExtSettings::new(&self.config, folders));
@@ -372,7 +372,7 @@ impl App {
         {
             let mut c = self.config.clone();
             // only the channels that have consoles
-            c.general.channels = self.channel_count() as u32;
+            c.general.channels = self.model.channel_count() as u32;
             apply_colors(root, &c);
             // the active channel again (Delphi's `ActivateChannel (true)` at the end of the
             // general page): its status and actions, e.g. local echo without a connection
@@ -442,7 +442,7 @@ impl App {
         let Some(root) = cx.get(id) else { return };
         let (face, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
         let consoles =
-            (0..=self.channel_count()).map(console_name).chain([MONITOR_VIEW.to_string()]);
+            (0..=self.model.channel_count()).map(console_name).chain([MONITOR_VIEW.to_string()]);
         for name in consoles.collect::<Vec<_>>() {
             let Some(c) = root.find_mut(&name) else { continue };
             if font {
@@ -459,7 +459,7 @@ impl App {
             }
         }
         if font {
-            for no in 0..=self.channel_count() {
+            for no in 0..=self.model.channel_count() {
                 if let Some(c) = root.find_mut(&input_name(no)) {
                     c.font.name = face.into();
                     c.font.height = height as i32;
@@ -467,7 +467,7 @@ impl App {
             }
         }
         let mut c = self.config.clone();
-        c.general.channels = self.channel_count() as u32;
+        c.general.channels = self.model.channel_count() as u32;
         apply_colors(root, &c);
         self.update_channel_images(root);
         root.layout(fonts);
@@ -491,25 +491,25 @@ impl App {
     /// The number of channels changed by the core's answer (channels in use at the end stay):
     /// the consoles, input lines and buttons of the channels added or removed.
     pub(super) fn channels_changed(&mut self, cx: &mut Context, n: usize) {
-        let old = self.channel_count();
+        let old = self.model.channel_count();
         self.config.general.channels = n as u32;
         if n == old {
             return;
         }
-        if self.active > n {
+        if self.model.active > n {
             self.activate(cx, n);
         }
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
         for no in old + 1..=n {
-            add_channel_controls(root, &self.config, no, self.active, self.images.shown);
+            add_channel_controls(root, &self.config, no, self.model.active, self.images.shown);
         }
         for no in (n + 1..=old).rev() {
             remove_channel_controls(root, no);
             self.remove_text_buffer(no);
         }
-        self.set_channel_count(n);
+        self.model.set_channel_count(n);
         apply_colors(root, &self.config);
         self.update_channel_images(root);
         root.layout(fonts);

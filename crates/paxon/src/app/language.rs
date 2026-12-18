@@ -110,7 +110,7 @@ impl App {
         let old_names = paxon::settings_form::text_kind_names();
         // the devices' states as the core worded them, "Bereit - host:port"
         let old_states: Vec<(u32, &'static str)> =
-            self.ports.states.iter().map(|(&no, s)| (no, s.status.text())).collect();
+            self.model.ports.states.iter().map(|(&no, s)| (no, s.status.text())).collect();
         i18n::set_language(to);
         extra.extend(old_names.into_iter().zip(paxon::settings_form::text_kind_names()));
         let text = |s: &str| {
@@ -121,7 +121,7 @@ impl App {
                 .or_else(|| i18n::translate(s, from, to).map(str::to_string))
         };
         for (no, old) in old_states {
-            if let Some(s) = self.ports.states.get_mut(&no) {
+            if let Some(s) = self.model.ports.states.get_mut(&no) {
                 s.text = state_again(&s.text, old, s.status.text(), &text);
             }
         }
@@ -181,12 +181,13 @@ impl App {
         if let Some(main) = cx.find(main_win::FORM) {
             let shown = self.images.shown;
             let names: Vec<Option<String>> = self
+                .model
                 .channels
                 .iter()
                 .map(|c| self.shared.db().lookup(&c.info.call, true).map(|e| e.name.clone()))
                 .collect();
             if let Some(root) = cx.get(main) {
-                for (c, name) in self.channels.iter().zip(&names) {
+                for (c, name) in self.model.channels.iter().zip(&names) {
                     Self::update_button(root, &c.info, name.as_deref(), shown);
                 }
                 self.status_update(root);

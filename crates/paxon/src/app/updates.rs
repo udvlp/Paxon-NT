@@ -206,7 +206,7 @@ impl App {
                 match result {
                     Ok(download) => {
                         let mut text = tr!(i18n::update::INSTALL, version.as_str());
-                        if (1..=self.channel_count()).any(|no| self.has_connection(no)) {
+                        if (1..=self.model.channel_count()).any(|no| self.has_connection(no)) {
                             text = format!("{text}\r\r{}", tr!(i18n::update::INSTALL_CONNECTIONS));
                         }
                         let buttons = [Button::Ok, Button::Cancel];

@@ -80,8 +80,10 @@ impl App {
     /// The device status: a line per device with its parameters and state.
     pub(super) fn fill_device_status(&self, cx: &mut Context) {
         let Some(id) = self.ui.device_status else { return };
-        let rows =
-            paxon::device_page::status_rows(&self.config.devices, self.ports.device_context());
+        let rows = paxon::device_page::status_rows(
+            &self.config.devices,
+            self.model.ports.device_context(),
+        );
         if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
             lv.list.rows = rows;
         }
@@ -98,7 +100,7 @@ impl App {
         let d = self.config.devices.get(i)?;
         let calibrates = !d.disabled
             && matches!(d.kind, config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_));
-        if calibrates { self.ports.devices.get(i).copied() } else { None }
+        if calibrates { self.model.ports.devices.get(i).copied() } else { None }
     }
 
     /// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are

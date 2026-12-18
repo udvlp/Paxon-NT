@@ -39,6 +39,7 @@ mod inspect;
 mod language;
 mod main_action;
 mod main_window;
+mod model;
 mod sendfile_dlg;
 mod settings_dlg;
 mod splash;
@@ -116,11 +117,8 @@ pub struct App {
     pub config_path: Option<PathBuf>,
     /// The settings as last written (`persist`).
     saved: Option<Config>,
-    /// The channels with a console, the monitor (0) first.
-    channels: Vec<channel::Channel>,
-    active: usize,
-    /// The ports of the devices.
-    ports: ports::Ports,
+    /// The channels, the active one and the ports.
+    model: model::Model,
     /// The other actions of the main window and their dialogs (actions.rs).
     ui: actions::Ui,
     /// The channel symbols and the device picture (images.rs).
@@ -223,7 +221,7 @@ impl App {
             (main_win::FORM, Key::F(n @ 1..=10)) if !mods.alt => {
                 let no =
                     n as usize + if mods.shift { 10 } else { 0 } + if mods.ctrl { 20 } else { 0 };
-                if no <= self.channel_count() {
+                if no <= self.model.channel_count() {
                     self.activate(cx, no);
                 }
                 Flow::UsedUp
@@ -272,7 +270,7 @@ impl App {
                 {
                     self.core.send(Command::SendText { channel: no, text });
                     // the send sound only on a connection
-                    if self.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
+                    if self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
                         self.play(SoundEvent::Tx, no);
                     }
                 }
@@ -307,7 +305,7 @@ impl App {
                                 let console = popup_console.or_else(|| focused_console(cx.root()));
                                 let target = match console {
                                     Some(c) if a == MainAction::Copy => c,
-                                    _ => input_name(self.active),
+                                    _ => input_name(self.model.active),
                                 };
                                 cx.input_command(&target, command);
                             }
@@ -370,8 +368,8 @@ impl App {
 
     /// Disconnects the active channel.
     fn disconnect(&self) {
-        if self.active > 0 {
-            self.core.send(Command::Disconnect { channel: self.active });
+        if self.model.active > 0 {
+            self.core.send(Command::Disconnect { channel: self.model.active });
         }
     }
 }

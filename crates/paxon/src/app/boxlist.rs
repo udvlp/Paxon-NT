@@ -321,7 +321,7 @@ impl App {
         cx: &mut Context,
         f: impl FnOnce(&mut BoxList, &mut Buffer, &View) -> R,
     ) -> Option<R> {
-        let no = self.active;
+        let no = self.model.active;
         let name = self.console_of(no);
         let fonts = cx.fonts();
         let main = cx.find(main_win::FORM)?;
@@ -329,7 +329,7 @@ impl App {
         let face = c.face(fonts);
         let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
         let buf = c.console.as_mut()?;
-        let list = self.channel_ui_mut(no)?.box_list.get_or_insert_with(BoxList::default);
+        let list = self.model.channel_ui_mut(no)?.box_list.get_or_insert_with(BoxList::default);
         Some(f(list, buf, &view))
     }
 
@@ -371,8 +371,8 @@ impl App {
     /// The commands go to the mailbox, the list is done; the input line gets
     /// the focus.
     pub(super) fn box_run(&mut self, cx: &mut Context) {
-        let no = self.active;
-        let Some(mut list) = self.channel_ui_mut(no).and_then(|c| c.box_list.take()) else {
+        let no = self.model.active;
+        let Some(mut list) = self.model.channel_ui_mut(no).and_then(|c| c.box_list.take()) else {
             return;
         };
         let name = self.console_of(no);
@@ -384,8 +384,8 @@ impl App {
         };
         let text = list.execute(buf);
         // one line with CR, only on a connection
-        let connected =
-            no > 0 && self.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
+        let connected = no > 0
+            && self.model.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
         if connected && !text.is_empty() {
             self.core.send(Command::SendCommand { channel: no, text: format!("{text}\r") });
         }
@@ -399,7 +399,7 @@ impl App {
     /// A click in the gutter: the selected lines, else the one clicked, toggled for
     /// reading.
     pub(super) fn box_gutter_click(&mut self, cx: &mut Context, console: &str, line: i32) {
-        if console != self.console_of(self.active) {
+        if console != self.console_of(self.model.active) {
             return;
         }
         self.with_box_list(cx, |l, buf, view| {
@@ -428,7 +428,7 @@ impl App {
     /// Whether the console's menu offers the box commands (the caret is
     /// on a line of a list of a channel, not the monitor).
     pub(super) fn box_popup(&self, cx: &mut Context, console: &str) -> bool {
-        let no = self.active;
+        let no = self.model.active;
         if no == 0 || console != self.console_of(no) {
             return false;
         }
@@ -488,7 +488,7 @@ impl App {
     /// F11 in the input line: the console to the last list, and the focus to it.
     pub(super) fn box_find_last(&mut self, cx: &mut Context) {
         self.with_box_list(cx, |_, buf, view| BoxList::find_last_list(buf, view));
-        let console = self.console_of(self.active);
+        let console = self.console_of(self.model.active);
         let id = cx.form();
         cx.set_focus(id, &console);
     }

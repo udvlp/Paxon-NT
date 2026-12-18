@@ -135,21 +135,17 @@ impl super::App {
     /// (whether one is not ready).
     pub(super) fn update_images(&mut self, root: &mut Control) {
         self.update_channel_images(root);
-        if !self.ports.states.is_empty() {
-            let not_ready = self.ports.states.values().any(|s| s.status != DeviceStatus::Ready);
+        if !self.model.ports.states.is_empty() {
+            let not_ready =
+                self.model.ports.states.values().any(|s| s.status != DeviceStatus::Ready);
             self.images.devices_ready(root, not_ready);
         }
     }
 
     /// The symbols of the channel buttons.
     pub(super) fn update_channel_images(&self, root: &mut Control) {
-        if !self.images.shown {
-            return;
-        }
-        for no in 1..=self.channel_count() {
-            let Some(c) = self.channels.get(no) else { continue };
-            let image = channel_image(c.unread, c.info.status, no == self.active);
-            set_button_image(root, &super::button_name(no), image);
+        if self.images.shown {
+            self.model.show_channel_images(root);
         }
     }
 }

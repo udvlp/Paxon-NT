@@ -18,7 +18,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, channel, images, ports, splash};
+use super::{App, Splash, actions, channel, images, model, ports, splash};
 use crate::Forms;
 
 /// The station database opened by [`App::open_database`], with what the start reports about
@@ -273,9 +273,11 @@ impl App {
             config,
             config_path,
             saved: None,
-            channels: (0..=channels).map(channel::Channel::new).collect(),
-            active: 1.min(channels),
-            ports: ports::Ports::new(link_ports, count),
+            model: model::Model {
+                channels: (0..=channels).map(channel::Channel::new).collect(),
+                active: 1.min(channels),
+                ports: ports::Ports::new(link_ports, count),
+            },
             sounds_later: Vec::new(),
             data,
             buffer_failed: None,
@@ -317,7 +319,7 @@ impl App {
         for e in events {
             if let CoreEvent::LinksSaved(links) = e {
                 for l in links {
-                    let index = self.ports.device_index(l.port);
+                    let index = self.model.ports.device_index(l.port);
                     if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
                         d.saved_connections.push(setup::saved_connection(&l));
                     }

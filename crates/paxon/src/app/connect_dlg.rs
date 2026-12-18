@@ -89,13 +89,13 @@ impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
     /// opened, and the radio ports of the link devices that have started, by device.
     fn radio_channels(&self) -> Vec<RadioChannel> {
-        self.ports.radio_channels(|port| self.axudp_name(port))
+        self.model.ports.radio_channels(|port| self.axudp_name(port))
     }
 
     /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
     /// new name does not restart the device); `None` for another device.
     fn axudp_name(&self, port: u32) -> Option<String> {
-        let i = self.ports.device_index(port)?;
+        let i = self.model.ports.device_index(port)?;
         let config::DeviceKind::Axudp(a) = &self.config.devices.get(i)?.kind else { return None };
         let params = devices::axudp::AxudpParams {
             host: a.host.clone(),
@@ -117,7 +117,7 @@ impl App {
         };
         // the picture on the left
         images::load_picture(cx.fonts(), &mut dialog, connect::IMAGE, "Connect.jpg");
-        let monitor = self.active == 0;
+        let monitor = self.model.active == 0;
         if monitor {
             dialog.set_caption(i18n::connect::UI_DESTINATION_TITLE.text());
             if let Some(l) = dialog.find_mut(connect::CALL_LABEL) {
@@ -160,7 +160,7 @@ impl App {
         check_connect_ok(&mut dialog);
         // the ports stay those of the list: a device that gets ready meanwhile does not
         // move them
-        let channel = self.active;
+        let channel = self.model.active;
         let d = ConnectDialog { channel, monitor, radio, pending: None, error: None };
         self.dialogs.show_modal(cx, dialog, d);
         // the channel is reserved; an incoming connect takes another channel
@@ -247,7 +247,7 @@ impl App {
             m.ui_port = info.id.clone();
             self.core.send(Command::Settings(setup::core_settings_for_ports(
                 &self.config,
-                &self.ports.devices,
+                &self.model.ports.devices,
             )));
             self.remember(&my_call, &path, &info.id, true);
             if let Some(id) = cx.find(main_win::FORM)

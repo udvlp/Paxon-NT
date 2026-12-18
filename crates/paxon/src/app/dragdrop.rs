@@ -51,8 +51,9 @@ impl App {
     /// The channel a drop on `target` goes to (`drop_place`); None for a channel that is not
     /// connected (DROPEFFECT_NONE).
     fn drop_channel(&self, target: Option<&str>) -> Option<usize> {
-        let no = drop_place(target, self.active)?;
-        let connected = self.info(no).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
+        let no = drop_place(target, self.model.active)?;
+        let connected =
+            self.model.info(no).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
         (no != 0 && connected).then_some(no)
     }
 
@@ -60,12 +61,12 @@ impl App {
     /// on it for a moment (once per button entered); `Flow::TakeDrop` where a drop is taken.
     pub(super) fn drag_over(&mut self, cx: &mut Context, target: Option<&str>) -> Flow {
         let button =
-            target.and_then(button_channel).filter(|&n| n > 0 && n <= self.channel_count());
+            target.and_then(button_channel).filter(|&n| n > 0 && n <= self.model.channel_count());
         match (button, self.drag_hover) {
             (Some(n), Some((h, since, switched))) if h == n => {
                 if !switched && since.elapsed() >= SWITCH_AFTER {
                     self.drag_hover = Some((n, since, true));
-                    if n != self.active {
+                    if n != self.model.active {
                         self.activate(cx, n);
                     }
                 }

@@ -15,7 +15,7 @@ use super::{App, PortState};
 impl App {
     /// Plays `event` with the station of a channel; later if its call is not known yet.
     pub(super) fn play(&mut self, event: SoundEvent, channel: usize) {
-        match self.info(channel).map(|i| i.call.as_str()) {
+        match self.model.info(channel).map(|i| i.call.as_str()) {
             Some(call) if !call.is_empty() => {
                 let call = call.to_string();
                 self.shared.play(event, Some(&call));
@@ -42,9 +42,9 @@ impl App {
                         self.write(root, channel, kind, &text);
                     }
                     if kind == OutputKind::Received && channel > 0 {
-                        self.mark_received(channel);
+                        self.model.mark_received(channel);
                         if sounds_for_received(&text) {
-                            let event = if channel == self.active {
+                            let event = if channel == self.model.active {
                                 SoundEvent::RxActive
                             } else {
                                 SoundEvent::RxInactive
@@ -54,7 +54,7 @@ impl App {
                     }
                 }
                 CoreEvent::Channel(info) => {
-                    let old = self.info(info.channel).map(|i| i.status);
+                    let old = self.model.info(info.channel).map(|i| i.status);
                     if old != Some(info.status) {
                         match info.status {
                             ConnStatus::Connecting if info.outgoing => {
@@ -82,21 +82,21 @@ impl App {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
                     if info.status == ConnStatus::Disconnected
-                        && let Some(c) = self.channels.get_mut(info.channel)
+                        && let Some(c) = self.model.channels.get_mut(info.channel)
                     {
                         c.link = None;
                     }
-                    if let Some(slot) = self.info_mut(info.channel) {
+                    if let Some(slot) = self.model.info_mut(info.channel) {
                         *slot = info;
                     }
                 }
                 // the radio ports of a hostmode TNC or FlexNet for the connect dialog
                 CoreEvent::RadioPorts { port, ports, version, .. } => {
-                    self.ports.radio.insert(port, ports);
-                    self.ports.versions.insert(port, version);
+                    self.model.ports.radio.insert(port, ports);
+                    self.model.ports.versions.insert(port, version);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
-                    if let Some(c) = self.channels.get_mut(channel) {
+                    if let Some(c) = self.model.channels.get_mut(channel) {
                         c.link = Some(status);
                     }
                 }
@@ -104,15 +104,18 @@ impl App {
                 CoreEvent::LinkStats { .. } => {}
                 CoreEvent::PortStatus { port, status, text, info } => {
                     // a removed or disabled device's last word
-                    let index = self.ports.device_index(port);
+                    let index = self.model.ports.device_index(port);
                     if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
-                        self.ports.states.remove(&port);
+                        self.model.ports.states.remove(&port);
                         continue;
                     }
-                    let old = self.ports.states.get(&port).and_then(|s| s.info.clone());
-                    self.ports.states.insert(port, PortState { status, text, info: info.or(old) });
+                    let old = self.model.ports.states.get(&port).and_then(|s| s.info.clone());
+                    self.model
+                        .ports
+                        .states
+                        .insert(port, PortState { status, text, info: info.or(old) });
                     // the device page shows the new state
-                    let view = self.ports.view(port);
+                    let view = self.model.ports.view(port);
                     if let Some((id, s)) =
                         self.dialogs.find_mut::<super::settings_dlg::SettingsWindow>()
                         && let Some(root) = cx.get(id)
@@ -150,7 +153,7 @@ impl App {
                 }
                 CoreEvent::Message(text) => self.ui.add_report(text),
                 CoreEvent::Connected { channel, outgoing } => {
-                    self.mark_received(channel);
+                    self.model.mark_received(channel);
                     let event =
                         if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
                     self.play(event, channel);
@@ -163,7 +166,7 @@ impl App {
                     }
                 }
                 CoreEvent::Disconnected { channel, reason } => {
-                    self.mark_received(channel);
+                    self.model.mark_received(channel);
                     let event = if reason == DisconnectReason::Normal {
                         SoundEvent::Disconnected
                     } else {
@@ -197,7 +200,7 @@ impl App {
         }
         // sounds of channels whose call came after the event (incoming connects)
         for (event, channel) in std::mem::take(&mut self.sounds_later) {
-            let call = self.info(channel).map(|i| i.call.clone());
+            let call = self.model.info(channel).map(|i| i.call.clone());
             self.shared.play(event, call.as_deref().filter(|c| !c.is_empty()));
         }
         if let Some(no) = activate {

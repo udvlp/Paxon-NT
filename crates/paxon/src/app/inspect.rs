@@ -149,7 +149,7 @@ impl App {
             cx.set_focus(id, find::TEXT);
             return;
         }
-        let console = self.console_of(self.active);
+        let console = self.console_of(self.model.active);
         let selected = cx
             .root()
             .find(&console)
@@ -222,7 +222,7 @@ impl App {
         cx: &mut Context,
         f: impl FnOnce(&mut widgets::console::Buffer, &View) -> R,
     ) -> Option<R> {
-        let console = self.console_of(self.active);
+        let console = self.console_of(self.model.active);
         let main = cx.find(main_win::FORM)?;
         let fonts = cx.fonts();
         let root = cx.get(main)?;
@@ -266,7 +266,7 @@ impl App {
     /// The consoles of the main window `root` but `keep` lose the background of their matches
     /// (the monitor's buffer moves between two controls).
     fn clear_matches(&self, root: &mut Control, keep: Option<&str>) {
-        let names = (0..=self.channel_count()).map(super::console_name);
+        let names = (0..=self.model.channel_count()).map(super::console_name);
         for name in names.chain([super::MONITOR_VIEW.to_string()]) {
             if keep != Some(name.as_str())
                 && let Some(buf) = root.find_mut(&name).and_then(|c| c.console.as_mut())
@@ -310,7 +310,7 @@ impl App {
         });
         self.ui.inspector = Some(Inspector {
             form: id,
-            channel: self.active,
+            channel: self.model.active,
             asked: None,
             last: None,
             samples: VecDeque::new(),
@@ -323,7 +323,7 @@ impl App {
     /// At each wake of the event loop: asks the core for the figures of the active channel's
     /// link once a second; another channel starts the charts anew.
     pub(super) fn inspector_wake(&mut self, cx: &mut Context) {
-        let active = self.active;
+        let active = self.model.active;
         let Some(i) = self.ui.inspector.as_mut() else { return };
         if i.channel != active {
             i.channel = active;
@@ -376,7 +376,7 @@ impl App {
     fn inspector_show(&mut self, cx: &mut Context, stats: Option<LinkStats>) {
         let Some(i) = &self.ui.inspector else { return };
         let no = i.channel;
-        let info = self.info(no).filter(|_| no > 0 && stats.is_some());
+        let info = self.model.info(no).filter(|_| no > 0 && stats.is_some());
         let path = match info {
             Some(info) => {
                 let to = format!("{} {}", info.call, info.digis);

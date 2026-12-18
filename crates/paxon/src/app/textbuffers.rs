@@ -423,7 +423,7 @@ impl App {
     /// The file of a channel removed.
     pub(super) fn remove_text_buffer(&mut self, no: usize) {
         // unmapped before it is removed
-        if let Some(c) = self.channels.get_mut(no) {
+        if let Some(c) = self.model.channels.get_mut(no) {
             c.buffer_file = None;
             c.input_written = None;
         }
@@ -437,7 +437,7 @@ impl App {
     /// since they were last written (the first time: all of them).
     fn save_inputs(&mut self, root: &Control) {
         let Some(dir) = self.data.as_deref().map(folder) else { return };
-        for (no, channel) in self.channels.iter_mut().enumerate() {
+        for (no, channel) in self.model.channels.iter_mut().enumerate() {
             let Some(il) = root.find(&input_name(no)).and_then(|c| c.input.as_ref()) else {
                 continue;
             };
@@ -455,7 +455,7 @@ impl App {
     /// console has changed.
     fn buffer_file(&mut self, no: usize, buf: &Buffer) -> Option<(&mut BufferFile, bool)> {
         let dir = self.data.as_deref().map(folder)?;
-        let slot = &mut self.channels.get_mut(no)?.buffer_file;
+        let slot = &mut self.model.channels.get_mut(no)?.buffer_file;
         if slot.as_ref().is_some_and(|f| (f.cols, f.rows) != (buf.cols, buf.rows)) {
             // unmapped before the file changes its size
             *slot = None;
@@ -481,7 +481,7 @@ impl App {
 
     /// The stamp of the console of channel `no` as last written.
     fn written_stamp(&self, no: usize) -> Option<u64> {
-        self.channels.get(no)?.buffer_file.as_ref().map(|f| f.stamp)
+        self.model.channels.get(no)?.buffer_file.as_ref().map(|f| f.stamp)
     }
 
     /// Writes what changed in the consoles into their files, after an event.
@@ -490,7 +490,7 @@ impl App {
             return;
         }
         let Some(id) = cx.find(main_win::FORM) else { return };
-        for no in 0..=self.channel_count() {
+        for no in 0..=self.model.channel_count() {
             let name = self.console_of(no);
             let Some(buf) =
                 cx.get(id).and_then(|r| r.find_mut(&name)).and_then(|c| c.console.as_mut())
@@ -518,7 +518,7 @@ impl App {
         if self.data.is_none() {
             return;
         }
-        for no in 0..=self.channel_count() {
+        for no in 0..=self.model.channel_count() {
             let Some(buf) = root.find(&self.console_of(no)).and_then(|c| c.console.as_ref()) else {
                 continue;
             };
@@ -528,7 +528,7 @@ impl App {
                 f.write(buf, None);
             }
         }
-        for f in self.channels.iter().filter_map(|c| c.buffer_file.as_ref()) {
+        for f in self.model.channels.iter().filter_map(|c| c.buffer_file.as_ref()) {
             let _ = f.map.flush();
         }
         self.save_inputs(root);

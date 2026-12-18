@@ -3,7 +3,7 @@
 
 use paxcore::{ChannelInfo, LinkStatus};
 
-use super::{App, actions::ChannelUi, textbuffers::BufferFile};
+use super::{actions::ChannelUi, model::Model, textbuffers::BufferFile};
 
 #[derive(Default)]
 pub(super) struct Channel {
@@ -30,7 +30,7 @@ impl Channel {
     }
 }
 
-impl App {
+impl Model {
     /// The channels with a console besides the monitor.
     pub(super) fn channel_count(&self) -> usize {
         self.channels.len() - 1
