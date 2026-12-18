@@ -112,7 +112,7 @@ fn run_program(
     }
     // the language chosen (Extras / Sprache) for forms and messages, unless --lang says
     // otherwise
-    let lang = lang.or_else(|| Language::from_code(&config.general.language)).unwrap_or_default();
+    let lang = lang.or_else(|| Language::from_code(config.window_language())).unwrap_or_default();
     i18n::set_language(lang);
     // numbers with the separators of the regional settings, as Delphi in every language (the
     // tests keep those of the language)

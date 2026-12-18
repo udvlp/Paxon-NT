@@ -72,7 +72,13 @@ impl Dialog for LanguagesDialog {
             return;
         }
         let Some((code, _)) = Self::selected(root).and_then(|i| LANGUAGES.get(i)) else { return };
-        app.config.general.language = code.to_string();
+        // the core's language too (the texts to stations), or this window's alone
+        if ui::checked(root, languages::ALSO_CORE) {
+            app.config.general.language = code.to_string();
+            app.config.display.language.clear();
+        } else {
+            app.config.display.language = code.to_string();
+        }
         if let Some(lang) = Language::from_code(code) {
             app.switch_language(forms, cx, lang);
         }
@@ -83,7 +89,7 @@ impl App {
     /// Opens the language list.
     pub(super) fn open_languages(&mut self, forms: &Forms, cx: &mut Context) {
         let Ok(mut f) = forms.load(languages::FORM, cx.fonts()) else { return };
-        let current = self.config.general.language.to_ascii_uppercase();
+        let current = self.config.window_language().to_ascii_uppercase();
         if let Some(lv) = f.find_mut(languages::LANGUAGE_LIST) {
             lv.list.rows = LANGUAGES.iter().map(|(_, n)| widgets::lists::Row::new([*n])).collect();
             let i = LANGUAGES.iter().position(|(c, _)| *c == current).unwrap_or(0);
@@ -91,6 +97,10 @@ impl App {
         }
         // a language is selected: OK takes it (also the current one) without a change first
         ui::set_enabled(&mut f, languages::OK, true);
+        // the core's language as well while the window has none of its own; a core in the
+        // window's process has the window's
+        ui::set_checked(&mut f, languages::ALSO_CORE, self.config.display.language.is_empty());
+        ui::set_enabled(&mut f, languages::ALSO_CORE, self.core.separate());
         self.dialogs.show_modal(cx, f, LanguagesDialog);
     }
 

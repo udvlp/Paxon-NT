@@ -618,6 +618,7 @@ max-frame-ext-label = "Maxframe with modulo &128 (1-127)"
 cancel = "Cancel"
 
 [form.languages]
+also-core = "Also for texts to stations"
 language-list-column-1 = "Language"
 
 [form.main]

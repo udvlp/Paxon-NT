@@ -403,6 +403,15 @@ impl Config {
         Ok(format!("# Paxon settings\n\n{body}"))
     }
 
+    /// The language of the window: its own, else the core's.
+    pub fn window_language(&self) -> &str {
+        if self.display.language.is_empty() {
+            &self.general.language
+        } else {
+            &self.display.language
+        }
+    }
+
     /// The text of `client.toml`: the window's settings.
     pub fn client_toml(&self) -> Result<String, Error> {
         let file = ClientFile {

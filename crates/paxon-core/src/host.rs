@@ -36,8 +36,9 @@ pub fn legacy_text_buffers() -> Option<PathBuf> {
 /// is that of the settings. Err: why the core cannot start (the station database).
 ///
 /// The station database is checked (copied station by station) when the settings ask for it
-/// or were last used by another version ([`needs_check`]); its file as it was read only.
-pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String> {
+/// or were last used by another version ([`needs_check`]); its file as it was read only. A
+/// check that failed comes back as a message for the user.
+pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option<String>), String> {
     let lang = Language::from_code(&config.general.language)
         .or_else(|| setup::system_language().and_then(Language::from_code))
         .unwrap_or_default();
@@ -49,11 +50,14 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String>
     let (mut db, note, report) =
         ext::open_station_database(Some(data), delphi.as_deref()).map_err(|e| e.message())?;
     // an imported or a damaged file (both with a note) has just been written anew
+    let mut failed = None;
     if needs_check(config) && note.is_none() && db.has_file() {
         log::info("checking the station database");
         if let Err(e) = db.check_with(&mut |_, _| {}) {
             let file = db.path().map(|p| p.display().to_string()).unwrap_or_default();
-            log::error(format_args!("{} {e}", i18n::tr!(i18n::station_db::CHECK_INCOMPLETE, file)));
+            let text = format!("{}\r\r{e}", i18n::tr!(i18n::station_db::CHECK_INCOMPLETE, file));
+            log::error(text.replace("\r\r", " "));
+            failed = Some(text);
         }
     }
     for n in [note, report].into_iter().flatten() {
@@ -66,7 +70,7 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<CoreParts, String>
     let settings = setup::core_settings(config);
     let ext = ext::ExtSettings::new(config, folders);
     let legacy = usual.then(legacy_text_buffers).flatten();
-    Ok(CoreParts { settings, db, ext, journals: Some(journal_folder(data, legacy)) })
+    Ok((CoreParts { settings, db, ext, journals: Some(journal_folder(data, legacy)) }, failed))
 }
 
 /// Whether the station database is to be checked at the start: asked for, or the settings
@@ -158,13 +162,13 @@ mod tests {
         // (the language the other tests of this program take: German)
         c.general.language = "de".into();
         checked(&mut c);
-        let parts = prepare(&c, &path).unwrap();
-        assert!(parts.db.get("DL1ABC").is_some());
+        let (parts, failed) = prepare(&c, &path).unwrap();
+        assert!(parts.db.get("DL1ABC").is_some() && failed.is_none());
         assert_eq!(std::fs::read_to_string(&native).unwrap(), written, "not checked");
         drop(parts);
         c.run.state.last_version = "4.0.4033.0".into();
-        let parts = prepare(&c, &path).unwrap();
-        assert!(parts.db.get("DL1ABC").is_some());
+        let (parts, failed) = prepare(&c, &path).unwrap();
+        assert!(parts.db.get("DL1ABC").is_some() && failed.is_none());
         assert_eq!(std::fs::read_to_string(&native).unwrap(), parts.db.to_json(), "checked");
     }
 }

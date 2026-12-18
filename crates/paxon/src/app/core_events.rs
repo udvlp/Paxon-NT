@@ -256,6 +256,10 @@ impl App {
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
                 CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
+                CoreEvent::Report { text } => {
+                    paxon::log::error(text.replace("\r\r", " "));
+                    self.ui.add_report(text);
+                }
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 CoreEvent::Connected { channel, outgoing } => {
                     self.model.mark_received(channel);

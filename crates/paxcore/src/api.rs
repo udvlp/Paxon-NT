@@ -1031,6 +1031,11 @@ pub enum Event {
     },
     /// The core has ended; no more events follow.
     Stopped,
+    /// A message of a core in a process of its own for the user (its station database could
+    /// not be checked at its start): the window shows it.
+    Report {
+        text: String,
+    },
     /// Answer to [`Command::CoreSettings`]: the text of the core's settings file; empty if it
     /// could not be read.
     CoreSettings {

@@ -230,6 +230,10 @@ pub struct Display {
     pub custom_colors: Vec<Color>,
     /// Toolbar captions, default right of the icons
     pub toolbar_text: ToolbarText,
+    /// The language of this window, if it has one of its own: else that of the core
+    /// (`general.language`, also the language of the texts sent to stations)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub language: String,
 }
 
 impl Default for Display {
@@ -241,6 +245,7 @@ impl Default for Display {
             colors: Colors::default(),
             custom_colors: Vec::new(),
             toolbar_text: ToolbarText::Right,
+            language: String::new(),
         }
     }
 }

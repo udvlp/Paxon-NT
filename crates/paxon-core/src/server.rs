@@ -183,6 +183,8 @@ pub struct Server {
     alone: Option<Alone>,
     /// The settings file the clients read and change the core's settings in.
     settings: Option<PathBuf>,
+    /// A message for the user, told to the first client ([`Event::Report`]).
+    report: Option<String>,
 }
 
 impl Server {
@@ -190,7 +192,7 @@ impl Server {
     pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
         let (tx, rx) = mpsc::channel();
         let times = Times::default();
-        Server { listener, tx, rx, keys, hello, times, alone: None, settings: None }
+        Server { listener, tx, rx, keys, hello, times, alone: None, settings: None, report: None }
     }
 
     /// The core ends without clients as `alone` says.
@@ -202,6 +204,11 @@ impl Server {
     /// ([`Command::CoreSettings`], [`Command::PutCoreSettings`]).
     pub fn with_settings(self, path: PathBuf) -> Server {
         Server { settings: Some(path), ..self }
+    }
+
+    /// `text` is told to the first client that comes ([`Event::Report`]).
+    pub fn with_report(self, text: String) -> Server {
+        Server { report: Some(text), ..self }
     }
 
     pub fn with_times(self, times: Times) -> Server {
@@ -226,7 +233,7 @@ impl Server {
 
     /// Serves the clients of `core` (started with [`Server::waker`]) until it ends.
     pub fn run(self, core: Box<dyn CoreLink>) -> Ended {
-        let Server { listener, tx, rx, keys, hello, times, alone, settings } = self;
+        let Server { listener, tx, rx, keys, hello, times, alone, settings, mut report } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         {
@@ -271,6 +278,10 @@ impl Server {
                 Msg::Wake => {}
                 Msg::Joined { id, client } => {
                     log::info(format_args!("client \"{}\" connected", client.name));
+                    if let Some(text) = report.take() {
+                        let event = ToClient::Event { seq: 0, event: Event::Report { text } };
+                        let _ = client.out.try_send(event);
+                    }
                     clients.insert(id, client);
                     empty = None;
                     continue;
@@ -313,7 +324,16 @@ impl Server {
                     if let Some(p) = settings.as_deref() {
                         let who = clients.get(&id).map(|c| c.name.clone()).unwrap_or_default();
                         match write_settings(p, &text) {
-                            Ok(true) => log::info(format_args!("settings changed by \"{who}\"")),
+                            Ok(true) => {
+                                log::info(format_args!("settings changed by \"{who}\""));
+                                // the texts to stations in the language now set
+                                if let Ok(c) = Config::load_tolerant(p)
+                                    && let Some(l) =
+                                        i18n::Language::from_code(&c.value.general.language)
+                                {
+                                    i18n::set_language(l);
+                                }
+                            }
                             Ok(false) => {}
                             Err(e) => log::error(format_args!("settings not written: {e}")),
                         }

@@ -602,6 +602,7 @@ max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
 cancel = "Annuleren"
 
 [form.languages]
+also-core = "Ook voor teksten aan stations"
 language-list-column-1 = "Taal"
 
 [form.main]

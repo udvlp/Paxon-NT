@@ -139,7 +139,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let lock = CoreLock::take(&path, addr, version::RELEASE).map_err(|e| e.to_string())?;
-    let parts = host::prepare(&config, &path)?;
+    let (parts, report) = host::prepare(&config, &path)?;
     let local = lock.info.key.clone();
     let clients_file = clients::clients_path(&path);
     let keys = Arc::new(move |name: &str| {
@@ -152,6 +152,10 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let hello =
         Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
     let mut server = Server::new(listener, keys, hello);
+    // told to the first window
+    if let Some(text) = report {
+        server = server.with_report(text);
+    }
     // the windows read and change the settings there (not a file this program must not write)
     if let Some(p) = &save {
         server = server.with_settings(p.clone());

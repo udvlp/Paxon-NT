@@ -1,6 +1,6 @@
 //! The dialog that picks the language.
 
-use super::dsl::{ctl, label, ok, window};
+use super::dsl::{check, ctl, label, ok, window};
 use i18n::Language;
 use i18n::form::languages as t;
 use widgets::widget::*;
@@ -17,6 +17,7 @@ pub mod id {
     pub const PROMPT_PT: &str = "prompt_pt";
     pub const PROMPT_NL: &str = "prompt_nl";
     pub const LANGUAGE_LIST: &str = "language_list";
+    pub const ALSO_CORE: &str = "also_core";
     pub const OK: &str = "ok";
 }
 
@@ -26,7 +27,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         221,
-        281,
+        301,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -65,7 +66,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         )
         .at(6, 114, 211, 137)
         .tab(0),
-        ok(id::OK, tr(t::OK)).at(72, 256, 79, 23).disabled().tab(1),
+        // the core's language too (that of the texts sent to stations); a window with the core
+        // in its own process has but one
+        check(id::ALSO_CORE, tr(t::ALSO_CORE))
+            .at(6, 256, 211, 17)
+            .state(CheckState::Checked)
+            .tab(1),
+        ok(id::OK, tr(t::OK)).at(72, 276, 79, 23).disabled().tab(2),
     ])
     .finish(fonts)
 }

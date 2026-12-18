@@ -683,6 +683,7 @@ ok = "OK"
 cancel = "Abbrechen"
 
 [form.languages]
+also-core = "Auch für Texte an Stationen"
 title = "Paxon"
 prompt-de = "Bitte wähle eine Sprache aus."
 prompt-en = "Please select a language."

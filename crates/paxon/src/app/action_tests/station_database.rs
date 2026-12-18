@@ -316,6 +316,17 @@ fn unsaved_database_is_reported_once() {
     assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
 }
 
+/// A core of its own whose check of the station database failed: the window shows it.
+#[test]
+fn a_report_of_the_core_is_shown() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core(CoreEvent::Report { text: "nicht vollständig geprüft\r\rPlatte voll".into() });
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("Platte voll"), "{text}");
+}
+
 #[test]
 fn unreadable_database_ends_the_start() {
     let fonts = crate::resources::fonts();
