@@ -3,7 +3,7 @@
 
 use paxcore::{ChannelInfo, LinkStatus};
 
-use super::{actions::ChannelUi, model::Model, textbuffers::BufferFile};
+use super::{actions::ChannelUi, model::Model};
 
 #[derive(Default)]
 pub(super) struct Channel {
@@ -15,8 +15,6 @@ pub(super) struct Channel {
     pub(super) ui: ChannelUi,
     /// Something came while it was not the active channel (its button shows it).
     pub(super) unread: bool,
-    /// The file of its console (textbuffers).
-    pub(super) buffer_file: Option<BufferFile>,
     /// The text of its input line and its colours as last written (textbuffers).
     pub(super) input_written: Option<(String, Vec<widgets::Rgb>)>,
 }

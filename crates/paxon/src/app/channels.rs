@@ -208,7 +208,7 @@ impl App {
 }
 
 /// The index of the console palette in which text of a kind is written.
-fn palette_index(kind: OutputKind) -> u8 {
+pub(super) fn palette_index(kind: OutputKind) -> u8 {
     match kind {
         OutputKind::Received | OutputKind::MonitorRx => 10,
         OutputKind::Sent | OutputKind::MonitorTx => 1,

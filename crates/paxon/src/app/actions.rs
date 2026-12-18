@@ -918,13 +918,9 @@ impl App {
             .and_then(|r| r.find_mut(&name))
             .and_then(|c| c.console.as_mut())
         {
-            let mut fresh = widgets::console::Buffer::new(buf.cols, buf.rows);
-            fresh.palette = buf.palette;
-            fresh.text_color = buf.text_color;
-            fresh.gutter_hint = buf.gutter_hint;
-            fresh.text_hint = buf.text_hint;
-            *buf = fresh;
+            super::textbuffers::fill_console(buf, &[]);
         }
+        self.core.send(Command::ClearJournal { channel: no });
     }
 
     /// Prints the selected lines, else the text written, to the printer.

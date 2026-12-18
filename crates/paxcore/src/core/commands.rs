@@ -26,10 +26,11 @@ impl Core {
 
     /// Runs a command, or holds it until the port it needs is open. Commands behind a held
     /// one wait too: they may build on it (text for the connection a held connect sets up).
-    /// The end of the program does not wait.
+    /// The end of the program does not wait, nor do the journals.
     pub(super) fn command(&mut self, c: Command) {
         if matches!(c, Command::Shutdown { .. }) {
             self.held.clear();
+        } else if matches!(c, Command::JournalPage { .. } | Command::ClearJournal { .. }) {
         } else if !self.held.is_empty() || self.needs_opening(&c) {
             self.held.push_back(c);
             return;
@@ -50,6 +51,12 @@ impl Core {
         match c {
             Command::Settings(s) => {
                 let n = s.channels;
+                if s.console_rows != self.settings.console_rows {
+                    for j in &mut self.journals {
+                        j.resize(s.console_rows);
+                    }
+                    self.journal_errors();
+                }
                 let old = std::mem::replace(&mut self.settings, s);
                 for p in &mut self.ports {
                     p.layer().apply_settings(&old, &self.settings);
@@ -234,6 +241,19 @@ impl Core {
                 self.device_command(channel, |handle| LinkCommand::PactorChangeOver { handle })
             }
             Command::Shutdown { keep_links } => self.shutdown(keep_links),
+            Command::JournalPage { request, channel, before, count } => {
+                // what the events so far wrote included
+                self.feed_journals();
+                let lines =
+                    self.journals.get(channel).map_or_else(Vec::new, |j| j.page(before, count));
+                self.events.push(Event::JournalPage { request, channel, lines });
+            }
+            Command::ClearJournal { channel } => {
+                self.feed_journals();
+                if let Some(j) = self.journals.get_mut(channel) {
+                    j.clear();
+                }
+            }
         }
     }
 

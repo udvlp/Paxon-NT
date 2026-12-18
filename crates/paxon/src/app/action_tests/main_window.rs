@@ -75,6 +75,8 @@ fn clear_console_asks_first() {
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Yes);
     assert!(!text(&mut r).contains("Hallo"));
+    // and the core's journal of it
+    assert!(r.core.take_sent().contains(&Command::ClearJournal { channel: 1 }));
 }
 
 #[test]
@@ -535,15 +537,47 @@ fn dropped_text_and_dragging_over_the_channel_buttons() {
     assert!(r.h.take_fronted().contains(&w));
 }
 
+/// The consoles get their text from the journals of the core, asked for at the start; the
+/// text written ahead in the input lines is kept by the program itself.
 #[test]
-fn console_text_is_kept_across_restarts() {
+fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
     let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
     let main = r.main;
+    let asked: Vec<usize> = r
+        .core
+        .take_sent()
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::JournalPage { channel, before: None, count: 1250, .. } => Some(channel),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [0, 1, 2, 3, 4]);
     for no in [0, 2] {
         let buf = r.root(main).find_mut(&console_name(no)).unwrap().console.as_mut().unwrap();
-        buf.write(&format!("Kanal {no}\r\n"));
+        buf.write("alt\r\n");
+        let run = paxcore::JournalRun {
+            kind: paxcore::OutputKind::Received,
+            time: 1_766_000_000,
+            text: format!("Kanal {no}"),
+        };
+        let line = paxcore::JournalLine { runs: vec![run], end: Some(0), ..Default::default() };
+        r.core(CoreEvent::JournalPage {
+            request: paxcore::RequestId::default(),
+            channel: no,
+            lines: vec![line],
+        });
+    }
+    let text = |r: &mut Rig, no: usize| {
+        let buf = r.root(main).find(&console_name(no)).unwrap().console.clone().unwrap();
+        (0..buf.rows).map(|y| buf.line(y)).collect::<Vec<_>>().join("\n")
+    };
+    for no in [0, 2] {
+        // in place of what the console had
+        assert!(text(&mut r, no).ends_with(&format!("Kanal {no}\n")), "{}", text(&mut r, no));
+        assert!(!text(&mut r, no).contains("alt"));
     }
     // the text written ahead in the input lines; the first and the last paragraph sent
     let marks = |text: &str, sent: &[&str]| -> Vec<bool> {
@@ -566,14 +600,14 @@ fn console_text_is_kept_across_restarts() {
     let save = |r: &mut Rig| {
         let app = &mut r.app;
         r.h.event(main, AppEvent::Wake, &mut |cx, _| {
-            app.save_text_buffers(cx);
+            app.save_input_lines(cx);
             Flow::Continue
         });
     };
     save(&mut r);
     let buffers = dir.path().join("Text Buffers");
-    let file = |no: usize| buffers.join(format!("Buffer{no:02X}.pxm"));
-    assert!(file(0).is_file() && file(2).is_file());
+    // the program writes no console text of its own
+    assert!(!buffers.join("Buffer02.pxm").exists());
     let input_file = |no: usize| buffers.join(format!("Input{no:02X}.txt"));
     assert!(input_file(1).is_file() && input_file(2).is_file() && !input_file(0).exists());
     // an input line all sent: its file goes
@@ -588,37 +622,20 @@ fn console_text_is_kept_across_restarts() {
     assert!(!input_file(1).exists(), "sent text is no text written ahead");
     let kept = std::fs::read_to_string(input_file(2)).unwrap();
     assert!(kept.ends_with("\nvorgeschrieben"), "{kept:?}");
-    let buf = r.root(main).find_mut(&console_name(2)).unwrap().console.as_mut().unwrap();
-    buf.write("weiter\r\n");
-    save(&mut r);
-    let bytes = std::fs::read(file(2)).unwrap();
-    let mut copy = widgets::console::Buffer::new(80, 10);
-    assert!(crate::app::textbuffers::read_pxm(&bytes, &mut copy));
-    let lines: Vec<String> = (0..copy.rows).map(|y| copy.line(y)).collect();
-    assert!(lines.ends_with(&["Kanal 2".into(), "weiter".into(), String::new()]), "{lines:?}");
     let form = r.root(main).clone();
-    r.app.save_text_buffers_of(&form);
+    r.app.save_input_lines_of(&form);
     std::mem::drop(r);
 
-    // the next start: the text is back; the files of a channel no longer there go
-    let old = |no: usize| buffers.join(format!("Buffer{no:02X}.pxb"));
-    std::fs::write(file(9), b"alt").unwrap();
-    std::fs::write(old(9), b"alt").unwrap();
+    // the next start: the text written ahead is back; the files of a channel no longer
+    // there go
     std::fs::write(input_file(9), b"alt").unwrap();
     let forms = Forms::default();
     let mut config = config::Config::default();
     config.general.channels = 4;
     let mut form = forms.load(main_win::FORM, &fonts).unwrap();
     build_main_window(&mut form, &fonts, &config);
-    crate::app::load_text_buffers(&mut form, Some(dir.path()), None, 4);
-    let text = |no: usize| {
-        let buf = form.find(&console_name(no)).unwrap().console.as_ref().unwrap();
-        (0..buf.rows).map(|y| buf.line(y)).collect::<Vec<_>>().join("\n")
-    };
-    assert!(text(2).contains("Kanal 2"), "{}", text(2));
-    assert!(text(0).contains("Kanal 0"));
-    assert!(!text(1).contains("Kanal"));
-    assert!(!file(9).exists() && !old(9).exists() && !input_file(9).exists());
+    crate::app::load_input_lines(&mut form, Some(dir.path()), 4);
+    assert!(!input_file(9).exists());
     // the input lines with the text written ahead only, without what was sent before and
     // after it, the caret in the empty line after it
     let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();

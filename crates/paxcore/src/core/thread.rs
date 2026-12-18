@@ -13,6 +13,7 @@ use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
 use crate::device::DeviceFactory;
 use crate::ext::Extensions;
+use crate::journal::JournalFolder;
 use crate::worker::Worker;
 
 /// Called after events have been queued (e.g. to wake a winit event loop through its
@@ -74,16 +75,22 @@ impl Events {
 
 impl CoreHandle {
     /// Starts the core thread; `devices` builds the devices of its ports. `waker` is called
-    /// whenever events are waiting.
+    /// whenever events are waiting. `journals`: where the journals of the consoles are kept
+    /// (None: in memory).
     pub fn spawn(
         settings: Settings,
         ext: Arc<dyn Extensions>,
         devices: Arc<dyn DeviceFactory>,
         waker: Option<Waker>,
+        journals: Option<JournalFolder>,
     ) -> CoreHandle {
         let (tx, rx) = mpsc::channel();
         let (etx, erx) = mpsc::channel();
-        let core = Core::new(settings, ext, devices, tx.clone(), Worker::default(), Now::system());
+        let mut core =
+            Core::new(settings, ext, devices, tx.clone(), Worker::default(), Now::system());
+        if let Some(f) = journals {
+            core.open_journals(f);
+        }
         let events = Events { rx: erx, tx: tx.clone(), backlog: core.backlog() };
         let thread = std::thread::Builder::new()
             .name("paxcore".into())

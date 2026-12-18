@@ -44,6 +44,14 @@ pub(super) struct BoxList {
     commands: Vec<(u32, BoxCommand)>,
 }
 
+/// Line `y` of `buf` is a line of a message list: type 1 and a dot in the gutter.
+pub(super) fn mark_list_line(buf: &mut Buffer, y: i32) {
+    if y >= 0 {
+        buf.set_gutter_image(y, IMAGE_LIST);
+        buf.set_line_type(y, LIST_LINE);
+    }
+}
+
 /// How line `y` is marked.
 pub(super) fn checked(buf: &Buffer, y: i32) -> LineType {
     match buf.header(y) {
@@ -409,7 +417,7 @@ impl App {
     }
 
     /// The line above the cursor of the channel's console
-    /// is a line of a list.
+    /// is a line of a list (see [`mark_list_line`]).
     pub(super) fn box_list_line(&self, cx: &mut Context, channel: usize) {
         let name = self.console_of(channel);
         let Some(main) = cx.find(main_win::FORM) else { return };
@@ -418,11 +426,7 @@ impl App {
         else {
             return;
         };
-        let y = buf.cursor_y() - 1;
-        if y >= 0 {
-            buf.set_gutter_image(y, IMAGE_LIST);
-            buf.set_line_type(y, LIST_LINE);
-        }
+        mark_list_line(buf, buf.cursor_y() - 1);
     }
 
     /// Whether the console's menu offers the box commands (the caret is

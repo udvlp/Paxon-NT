@@ -11,16 +11,23 @@ use jiff::civil::DateTime;
 pub(crate) struct Now {
     pub at: Instant,
     pub wall: DateTime,
+    /// The time in UTC (the times of the console lines).
+    pub utc: jiff::Timestamp,
 }
 
 impl Now {
     /// The clocks of the system.
     pub fn system() -> Now {
-        Now { at: Instant::now(), wall: jiff::ZonedDateTime::now().datetime() }
+        let z = jiff::ZonedDateTime::now();
+        Now { at: Instant::now(), wall: z.datetime(), utc: z.timestamp() }
     }
 
     /// The moment `d` later on both clocks (a virtual clock that is moved by hand).
     pub fn after(self, d: Duration) -> Now {
-        Now { at: self.at + d, wall: self.wall.checked_add(d).unwrap_or(self.wall) }
+        Now {
+            at: self.at + d,
+            wall: self.wall.checked_add(d).unwrap_or(self.wall),
+            utc: self.utc.checked_add(d).unwrap_or(self.utc),
+        }
     }
 }

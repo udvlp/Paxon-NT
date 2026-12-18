@@ -147,13 +147,9 @@ fn run_program(
     form.set_caption(&instance::window_caption());
     app::build_main_window(&mut form, fonts, &config);
     let data = file.as_deref().and_then(std::path::Path::parent);
-    // the console buffers of the earlier Paxon (Delphi) are taken over only for the settings
-    // in their usual place
-    let legacy = (file.is_some() && file == config::Config::default_path())
-        .then(app::legacy_text_buffers)
-        .flatten();
     let channels = config.general.channels as usize;
-    app::load_text_buffers(&mut form, data, legacy.as_deref(), channels);
+    // (the consoles get their text from the core once it runs)
+    app::load_input_lines(&mut form, data, channels);
     // the text kept in the input lines with the caret at its end in view
     app::input_lines_to_caret(&mut form, fonts, channels);
     let splash_enabled = config.general.splash_screen;
@@ -266,7 +262,7 @@ fn run_program(
                         let flow = app.on_event(forms, cx, event);
                         // what the event changed is written at once (a crash loses nothing)
                         app.persist();
-                        app.save_text_buffers(cx);
+                        app.save_input_lines(cx);
                         flow
                     });
                     match handled {

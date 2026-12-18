@@ -150,6 +150,8 @@ pub struct Settings {
     pub ui_port: Option<u32>,
     pub ui_destination: String,
     pub ui_my_call: String,
+    /// Lines the journal of each console keeps.
+    pub console_rows: usize,
 }
 
 impl Default for Settings {
@@ -170,6 +172,7 @@ impl Default for Settings {
             ui_port: None,
             ui_destination: String::new(),
             ui_my_call: String::new(),
+            console_rows: 1250,
         }
     }
 }
@@ -466,6 +469,18 @@ pub enum Command {
     Shutdown {
         keep_links: bool,
     },
+    /// The last `count` lines of the journal of a channel's console before line `before`
+    /// (None: the newest), answered by [`Event::JournalPage`].
+    JournalPage {
+        request: RequestId,
+        channel: usize,
+        before: Option<u64>,
+        count: usize,
+    },
+    /// Empties the journal of a channel's console (Edit › Clear).
+    ClearJournal {
+        channel: usize,
+    },
 }
 
 /// State of a connection.
@@ -557,6 +572,33 @@ pub enum OutputKind {
     MonitorText,
     /// Monitor: local events of a TNC (init answers, Pactor commands).
     MonitorLocal,
+}
+
+/// A line of the journal of a console: the text between two line breaks, as the core wrote it
+/// ([`Event::Output`], [`Event::LineMark`], [`Event::BoxListLine`]). The console wraps it to
+/// its width.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalLine {
+    /// The number of the line, counting all lines of the channel's journal.
+    pub no: u64,
+    /// The text, in the pieces it was written in.
+    pub runs: Vec<JournalRun>,
+    /// When the line was ended (seconds since 1970, UTC); None: the last line, open, the
+    /// cursor on it.
+    pub end: Option<i64>,
+    /// The line starts a status line of this kind.
+    pub mark: Option<LineMark>,
+    /// The line is a line of a mailbox's message list.
+    pub list: bool,
+}
+
+/// Text of one kind written in one second, part of a [`JournalLine`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalRun {
+    pub kind: OutputKind,
+    /// Seconds since 1970, UTC.
+    pub time: i64,
+    pub text: String,
 }
 
 /// What a status line on a console reports ([`Event::LineMark`]).
@@ -836,6 +878,14 @@ pub enum Event {
         event: SoundEvent,
         call: Option<String>,
     },
+    /// Answer to [`Command::JournalPage`]: lines of the journal, oldest first.
+    JournalPage {
+        request: RequestId,
+        channel: usize,
+        lines: Vec<JournalLine>,
+    },
+    /// An error the program logs and does not show (a journal file that could not be made).
+    LogError(String),
     /// The links kept by [`Command::Shutdown`].
     LinksSaved(Vec<SavedLink>),
     /// The core has ended; no more events follow.

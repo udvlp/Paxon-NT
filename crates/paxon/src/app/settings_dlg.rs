@@ -441,7 +441,8 @@ impl App {
     }
 
     /// What the settings change at once, without a restart: light or dark (every window), the
-    /// console rows (the consoles are cleared) and the console font.
+    /// console rows (the consoles are filled anew from the journals of the core) and the
+    /// console font.
     pub(super) fn display_changed(&mut self, cx: &mut Context, old: &Config) {
         if self.config.display.appearance != old.display.appearance {
             cx.set_appearance(super::appearance(self.config.display.appearance));
@@ -486,6 +487,9 @@ impl App {
         apply_colors(root, &c);
         self.update_channel_images(root);
         root.layout(fonts);
+        if rows {
+            self.request_journals();
+        }
     }
 
     /// Ctrl+Plus/Minus and Ctrl+wheel in the main window: the console font `steps` of the

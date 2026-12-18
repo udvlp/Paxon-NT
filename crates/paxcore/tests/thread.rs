@@ -55,6 +55,7 @@ impl Station {
             Some(Arc::new(move || {
                 w.fetch_add(1, Ordering::SeqCst);
             })),
+            None,
         );
         let st = Station { core, devices, log: Vec::new(), pending: Vec::new(), wakes };
         st.cmd(st.devices.add_port(0, Box::new(port), params(), Vec::new()));
@@ -288,7 +289,7 @@ impl Port for SlowPort {
 fn bare_station(s: Settings) -> Station {
     let devices = Arc::new(TestDevices::new());
     Station {
-        core: CoreHandle::spawn(s, Arc::new(NoExtensions), devices.clone(), None),
+        core: CoreHandle::spawn(s, Arc::new(NoExtensions), devices.clone(), None, None),
         devices,
         log: Vec::new(),
         pending: Vec::new(),
@@ -348,7 +349,13 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     // the end of the program waits for the close
     let core = std::mem::replace(
         &mut a.core,
-        CoreHandle::spawn(settings("X", &[0]), Arc::new(NoExtensions), Arc::new(NoDevices), None),
+        CoreHandle::spawn(
+            settings("X", &[0]),
+            Arc::new(NoExtensions),
+            Arc::new(NoDevices),
+            None,
+            None,
+        ),
     );
     let (done_tx, done) = mpsc::channel();
     let end = std::thread::spawn(move || {
@@ -423,7 +430,13 @@ fn closing_a_link_device_does_not_hold_up_the_core() {
 
     let core = std::mem::replace(
         &mut a.core,
-        CoreHandle::spawn(Settings::default(), Arc::new(NoExtensions), Arc::new(NoDevices), None),
+        CoreHandle::spawn(
+            Settings::default(),
+            Arc::new(NoExtensions),
+            Arc::new(NoDevices),
+            None,
+            None,
+        ),
     );
     let (done_tx, done) = mpsc::channel();
     let end = std::thread::spawn(move || {

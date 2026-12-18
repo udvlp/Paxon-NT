@@ -55,7 +55,7 @@ impl Station {
         let settings = Settings { my_calls: vec![MyCall::new(call, &[0])], ..Settings::default() };
         let shared = shared_in(dir);
         let ext = Arc::new(AppExtensions::new(shared.clone()));
-        let core = CoreHandle::spawn(settings, ext, Arc::new(Devices), None);
+        let core = CoreHandle::spawn(settings, ext, Arc::new(Devices), None, None);
         // short timers (F: IRTT 500 ms, @T2: 50 ms), the device as the program builds it
         let parameters = format!("{}\nF 50\n@T2 5\n", config::DEFAULT_AX25_PARAMETERS);
         let device = DeviceKind::Axudp(config::AxudpSettings {

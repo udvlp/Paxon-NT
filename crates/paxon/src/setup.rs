@@ -362,6 +362,7 @@ pub fn core_settings(c: &Config) -> Settings {
         ui_destination: c.monitor.ui_destination.clone(),
         ui_my_call: c.monitor.ui_my_call.clone(),
         version: crate::version::RELEASE.to_string(),
+        console_rows: c.general.console_rows as usize,
     }
 }
 

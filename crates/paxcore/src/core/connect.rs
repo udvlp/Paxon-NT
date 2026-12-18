@@ -24,15 +24,21 @@ impl Core {
         if n < count {
             while count > n && !self.channels[count].used {
                 self.channels.pop();
+                if let Some(j) = self.journals.pop() {
+                    j.remove();
+                }
                 count -= 1;
             }
         } else {
             while count < n {
                 count += 1;
                 self.channels.push(Channel::new(count));
+                let j = self.new_journal(count);
+                self.journals.push(j);
             }
         }
         self.events.push(Event::Channels(count));
+        self.journal_errors();
     }
 
     // -----------------------------------------------------------------------------------------

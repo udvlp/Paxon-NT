@@ -1543,10 +1543,12 @@ dependencies = [
  "devices",
  "i18n",
  "jiff",
+ "memmap2",
  "regex",
  "serde",
  "services",
  "stationdb",
+ "tempfile",
 ]
 
 [[package]]

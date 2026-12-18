@@ -15,7 +15,8 @@ use common::{Station, settings};
 use paxcore::testing::TestNet;
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
-    LoopbackPort, NoExtensions, OutputKind, Port, PortError, PortInfo, PortSink, Settings,
+    JournalLine, LineMark, LoopbackPort, NoExtensions, OutputKind, Port, PortError, PortInfo,
+    PortSink, RequestId, Settings,
 };
 
 fn params() -> Params {
@@ -704,6 +705,51 @@ fn status_lines_with_image_and_timestamp() {
     // without Timestamp neither
     assert!(!b.text(0, OutputKind::MonitorRx).contains(":05:"));
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Getrennt von DG1FAZ-1\n\n"));
+}
+
+/// The journal of a channel's console keeps what the core wrote there, as lines with their
+/// marks and times; a client asks for it page by page.
+#[test]
+fn the_journal_keeps_the_lines_of_a_console() {
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
+    connect_pair(&mut a, &mut b);
+    b.cmd(Command::SendText { channel: 1, text: "Hallo\nDu".into() });
+    a.wait_text(1, OutputKind::Received, "Hallo\nDu");
+    let page = |a: &mut Station, before, count| {
+        let request = RequestId(7);
+        a.cmd(Command::JournalPage { request, channel: 1, before, count });
+        a.net().settle();
+        a.pump();
+        a.log
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                Event::JournalPage { request: RequestId(7), channel: 1, lines } => {
+                    Some(lines.clone())
+                }
+                _ => None,
+            })
+            .expect("an answer")
+    };
+    let text = |l: &JournalLine| l.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+    let lines = page(&mut a, None, 100);
+    let texts: Vec<String> = lines.iter().map(text).collect();
+    assert_eq!(texts.last().map(String::as_str), Some("Du"), "{texts:?}");
+    assert_eq!(texts[texts.len() - 2], "Hallo");
+    assert_eq!(lines.last().unwrap().end, None, "the cursor's line");
+    // the status line starts with its mark
+    let status = lines.iter().find(|l| text(l).contains("Verbunden mit DB0TST")).unwrap();
+    assert_eq!(status.mark, Some(LineMark::Connected));
+    assert_eq!(status.runs[0].kind, OutputKind::Status);
+    // the time of the net's clock, in UTC
+    let start = TestNet::START.to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
+    assert_eq!(lines[0].runs[0].time, start.timestamp().as_second());
+    // pages count back from a line
+    let before = lines.last().unwrap().no;
+    let older = page(&mut a, Some(before), 1);
+    assert_eq!(older.iter().map(text).collect::<Vec<_>>(), ["Hallo"]);
+    a.cmd(Command::ClearJournal { channel: 1 });
+    assert!(page(&mut a, None, 100).is_empty());
 }
 
 // ---------------------------------------------------------------------------------------------

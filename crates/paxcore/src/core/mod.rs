@@ -46,6 +46,7 @@ use crate::clock::Now;
 use crate::connection::{Connection, Ctx};
 use crate::device::DeviceFactory;
 use crate::ext::Extensions;
+use crate::journal::{self, Journal, JournalFolder};
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
 use crate::worker::Worker;
@@ -266,6 +267,12 @@ pub(crate) struct Core {
     /// Commands waiting for a frame port that is opened, and all that came after them.
     held: VecDeque<Command>,
     backlog: Arc<Backlog>,
+    /// The journal of each console, by channel.
+    journals: Vec<Journal>,
+    /// The events the journals have taken ([`Core::feed_journals`]).
+    journal_fed: usize,
+    /// Where the journals are kept; None: in memory only.
+    journal_folder: Option<JournalFolder>,
 }
 
 impl Core {
@@ -285,6 +292,7 @@ impl Core {
         if !stations.is_empty() {
             events.push(Event::Stations(stations));
         }
+        let journals = (0..=n).map(|_| Journal::new(settings.console_rows)).collect();
         Core {
             settings,
             ext,
@@ -303,7 +311,56 @@ impl Core {
             worker,
             held: VecDeque::new(),
             backlog: Arc::default(),
+            journals,
+            journal_fed: 0,
+            journal_folder: None,
         }
+    }
+
+    /// Keeps the journals in files in `folder` from now on, taking over what is there (and
+    /// the console buffers of earlier versions); the files of channels no longer there are
+    /// removed.
+    pub fn open_journals(&mut self, folder: JournalFolder) {
+        let first = !folder.dir.exists();
+        let rows = self.settings.console_rows;
+        self.journals =
+            (0..self.channels.len()).map(|ch| Journal::open(ch, rows, &folder, first)).collect();
+        journal::remove_above(&folder.dir, self.channels.len() - 1);
+        self.journal_folder = Some(folder);
+        self.journal_errors();
+    }
+
+    /// The journal of a new channel.
+    fn new_journal(&self, channel: usize) -> Journal {
+        let rows = self.settings.console_rows;
+        match &self.journal_folder {
+            Some(f) => Journal::open(channel, rows, f, false),
+            None => Journal::new(rows),
+        }
+    }
+
+    /// The journals take the console output of the events since the last time.
+    fn feed_journals(&mut self) {
+        let time = self.now.utc.as_second();
+        for e in &self.events[self.journal_fed..] {
+            let ch = match e {
+                Event::Output { channel, .. }
+                | Event::LineMark { channel, .. }
+                | Event::BoxListLine { channel } => *channel,
+                _ => continue,
+            };
+            if let Some(j) = self.journals.get_mut(ch) {
+                j.take(e, time);
+            }
+        }
+        self.journal_fed = self.events.len();
+    }
+
+    /// The files of the journals that could not be made are told (to be logged).
+    fn journal_errors(&mut self) {
+        let errors: Vec<String> =
+            self.journals.iter_mut().filter_map(Journal::take_error).collect();
+        self.events.extend(errors.into_iter().map(Event::LogError));
     }
 
     /// The count of received data waiting for the UI; the driver tells it what the UI takes.
@@ -365,6 +422,12 @@ impl Core {
                 self.ext.channel_changed(info);
             }
         }
+        self.feed_journals();
+        for j in &mut self.journals {
+            j.save();
+        }
+        self.journal_errors();
+        self.journal_fed = 0;
         self.backlog.count(&self.events, true);
         self.events.drain(..)
     }
@@ -393,6 +456,10 @@ impl Core {
             self.events.push(Event::Station { call, station });
         }
         self.save(true);
+        self.feed_journals();
+        for j in &mut self.journals {
+            j.flush();
+        }
         self.events.push(Event::Stopped);
     }
 

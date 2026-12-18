@@ -17,7 +17,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, channel, images, model, ports, splash, stations};
+use super::{App, Splash, actions, channel, images, model, ports, splash, stations, textbuffers};
 use crate::Forms;
 
 /// Starts the core with what it needs and the waker of the window thread; the window talks
@@ -267,7 +267,13 @@ impl App {
         let settings = setup::core_settings(&config);
         let channels = settings.channels;
         let ext = ext::ExtSettings::new(&config, folders);
-        let core = start_core(CoreParts { settings, db, ext }, wake.clone());
+        // the journals of the consoles next to the settings; those of the earlier Paxon
+        // (Delphi) are taken over only for the settings in their usual place
+        let legacy = (config_path.is_some() && config_path == Config::default_path())
+            .then(textbuffers::legacy_text_buffers)
+            .flatten();
+        let journals = data.as_deref().map(|d| textbuffers::journal_folder(d, legacy));
+        let core = start_core(CoreParts { settings, db, ext, journals }, wake.clone());
         // shown from here on by `started`
         let splash = splash::Splash::Off;
         step(i18n::tr!(i18n::main::INIT_DEVICES));
@@ -287,7 +293,7 @@ impl App {
             }
         }
         let count = config.devices.len() as u32;
-        App {
+        let mut app = App {
             core,
             wake,
             sounds,
@@ -302,7 +308,6 @@ impl App {
             },
             sounds_later: Vec::new(),
             data,
-            buffer_failed: None,
             popup_console: None,
             splitter: None,
             ui: actions::Ui::new()
@@ -317,7 +322,10 @@ impl App {
             drag_hover: None,
             last_request: 0,
             dialogs: Default::default(),
-        }
+        };
+        // the text of the consoles
+        app.request_journals();
+        app
     }
 
     /// Ends the core, keeps the links in information transfer for the next start, saves the
@@ -329,7 +337,7 @@ impl App {
         }
         if let Some(m) = main {
             store_placement(m, &mut self.config.run.windows.main);
-            self.save_text_buffers_of(m);
+            self.save_input_lines_of(m);
         }
         // (a disabled device keeps those it has: it did not run)
         for d in self.config.devices.iter_mut().filter(|d| !d.disabled) {

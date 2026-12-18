@@ -78,7 +78,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   that the answer hands back. The window thread reads the station database from its own copy
   (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through
   `Command::PutStation`/`DeleteStation`, and plays all sounds itself (hooks ask for theirs
-  with `Event::Sound`).
+  with `Event::Sound`). The text of the consoles belongs to the core: a journal of logical
+  lines per channel (`paxcore::journal`, mapped files `Text Buffers\JournalNN.pxj`, taking
+  over the older `.pxm` and the Delphi `.pxn`); the window asks for it with
+  `Command::JournalPage` and wraps the lines into its consoles (`app/textbuffers.rs`).
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over

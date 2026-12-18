@@ -58,7 +58,7 @@ mod updates;
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::{CheckWindow, Deps, OpenedDatabase};
 
-pub use textbuffers::{input_lines_to_caret, legacy_text_buffers, load_text_buffers};
+pub use textbuffers::{input_lines_to_caret, load_input_lines};
 
 /// Entries kept in the history lists of the connect dialog.
 const HISTORY_LENGTH: usize = 50;
@@ -114,8 +114,6 @@ pub struct App {
     sounds_later: Vec<(SoundEvent, usize)>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
-    /// When a buffer file could not be made last (textbuffers).
-    buffer_failed: Option<std::time::Instant>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
     popup_console: Option<String>,
     /// A bar between the panels of the main window held with the mouse.

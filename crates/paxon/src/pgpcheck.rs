@@ -312,6 +312,7 @@ mod tests {
             ext,
             devices.clone(),
             None,
+            None,
         );
         let params = ax25::Params { irtt: 100, t2: 10, t3: 0, ..ax25::Params::default() };
         core.send(devices.add_port(0, Box::new(port), params, Vec::new()));

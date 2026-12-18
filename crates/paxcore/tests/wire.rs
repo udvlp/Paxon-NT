@@ -5,10 +5,10 @@ use std::fmt::Debug;
 
 use paxcore::{
     BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DeviceStatus,
-    DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect, L2Stats, LineMark,
-    LinkFlags, LinkPhase, LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, RadioPort,
-    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SoundEvent, Station,
-    StationType, TransferProgress,
+    DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect, JournalLine, JournalRun,
+    L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, MyCall, OutputKind, PortInfo,
+    RadioPort, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SoundEvent,
+    Station, StationType, TransferProgress,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -55,9 +55,11 @@ fn command_kind(c: &Command) -> usize {
         Command::PactorBreakIn { .. } => 27,
         Command::PactorChangeOver { .. } => 28,
         Command::Shutdown { .. } => 29,
+        Command::JournalPage { .. } => 30,
+        Command::ClearJournal { .. } => 31,
     }
 }
-const COMMANDS: usize = 30;
+const COMMANDS: usize = 32;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -87,9 +89,11 @@ fn event_kind(e: &Event) -> usize {
         Event::Sound { .. } => 22,
         Event::LinksSaved(_) => 23,
         Event::Stopped => 24,
+        Event::JournalPage { .. } => 25,
+        Event::LogError(_) => 26,
     }
 }
-const EVENTS: usize = 25;
+const EVENTS: usize = 27;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -186,6 +190,14 @@ fn commands() -> Vec<Command> {
         Command::PactorBreakIn { channel: 2 },
         Command::PactorChangeOver { channel: 2 },
         Command::Shutdown { keep_links: true },
+        Command::JournalPage {
+            request: RequestId(3),
+            channel: 2,
+            before: Some(1 << 40),
+            count: 50,
+        },
+        Command::JournalPage { request: RequestId(4), channel: 0, before: None, count: 1250 },
+        Command::ClearJournal { channel: 2 },
     ]
 }
 
@@ -293,6 +305,32 @@ fn events() -> Vec<Event> {
         Event::Sound { event: SoundEvent::ProgramStart, call: None },
         Event::LinksSaved(vec![saved_link()]),
         Event::Stopped,
+        Event::JournalPage {
+            request,
+            channel: 1,
+            lines: vec![
+                JournalLine {
+                    no: 7,
+                    runs: vec![
+                        JournalRun {
+                            kind: OutputKind::Received,
+                            time: 1_766_000_000,
+                            text: "Hallo ".into(),
+                        },
+                        JournalRun {
+                            kind: OutputKind::Sent,
+                            time: 1_766_000_001,
+                            text: "Welt".into(),
+                        },
+                    ],
+                    end: Some(1_766_000_002),
+                    mark: Some(LineMark::Connected),
+                    list: true,
+                },
+                JournalLine { no: 8, ..JournalLine::default() },
+            ],
+        },
+        Event::LogError("Journal01.pxj: access denied".into()),
     ]
 }
 

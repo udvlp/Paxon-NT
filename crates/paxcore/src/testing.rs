@@ -128,7 +128,10 @@ impl Default for TestNet {
 impl TestNet {
     /// A net without cores. Its clock shows [`TestNet::START`].
     pub fn new() -> TestNet {
-        let start = Now { at: Instant::now(), wall: TestNet::START };
+        let utc = TestNet::START
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .map_or(jiff::Timestamp::UNIX_EPOCH, |z| z.timestamp());
+        let start = Now { at: Instant::now(), wall: TestNet::START, utc };
         TestNet { net: Rc::new(RefCell::new(Net { start, now: start, cores: Vec::new() })) }
     }
 

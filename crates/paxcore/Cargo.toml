@@ -22,10 +22,13 @@ services.workspace = true
 regex = { version = "1.13", default-features = false, features = ["std", "perf"] }
 # commands and events go between processes (the client and the core)
 serde = { workspace = true, features = ["derive"] }
+# the journals of the consoles, mapped files
+memmap2 = "0.9"
 
 [dev-dependencies]
 # the test that every command and event goes through CBOR and back
 ciborium = "0.2.2"
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -205,6 +205,17 @@ impl App {
                 | CoreEvent::SendQueue { .. }
                 | CoreEvent::LinksSaved(_)
                 | CoreEvent::Stopped => {}
+                CoreEvent::JournalPage { channel, lines, .. } => {
+                    let console = self.console_of(channel);
+                    if let Some(buf) = cx
+                        .get(main)
+                        .and_then(|root| root.find_mut(&console))
+                        .and_then(|c| c.console.as_mut())
+                    {
+                        super::textbuffers::fill_console(buf, &lines);
+                    }
+                }
+                CoreEvent::LogError(text) => paxon::log::error(format_args!("{text}")),
             }
         }
         // sounds of channels whose call came after the event (incoming connects)

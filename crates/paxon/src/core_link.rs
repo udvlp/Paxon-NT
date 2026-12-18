@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use paxcore::journal::JournalFolder;
 use paxcore::{CoreHandle, CoreLink, Settings, Waker};
 use stationdb::StationDatabase;
 
@@ -18,6 +19,8 @@ pub struct CoreParts {
     pub db: StationDatabase,
     /// The settings of the extensions with the folders of the program.
     pub ext: ExtSettings,
+    /// Where the core keeps the journals of the consoles; None: in memory only.
+    pub journals: Option<JournalFolder>,
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
@@ -25,5 +28,5 @@ pub struct CoreParts {
 pub fn in_process(parts: CoreParts, wake: Waker) -> Box<dyn CoreLink> {
     let shared = Arc::new(Shared::new(parts.db, parts.ext));
     let ext = Arc::new(AppExtensions::new(shared));
-    Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake)))
+    Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
 }
