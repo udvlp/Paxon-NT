@@ -607,6 +607,14 @@ pub enum Command {
     /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
     /// has it): a core in a process of its own writes them to its settings file. They take
     /// effect through the commands that go with the change ([`Command::Settings`], the ports).
+    /// After a connection that broke: the events since `after` (the `seq` of the last event
+    /// had) of the core's run `run` ([`Event::Session`]), as far as the core still has them
+    /// ([`Event::Resumed`] follows them). Comes after the [`Command::Subscribe`] of the new
+    /// connection.
+    Resume {
+        run: u64,
+        after: u64,
+    },
     /// `base`: the revision of the settings the change was made from (`config::revision`);
     /// if the core's have changed since, the change is refused
     /// ([`Event::CoreSettingsRefused`]). None: written without that check.
@@ -1018,6 +1026,16 @@ pub enum Event {
     Station {
         call: String,
         station: Option<Station>,
+    },
+    /// The first event of a connection: the run of the core (a number new at each start of
+    /// the core) that [`Command::Resume`] names.
+    Session {
+        run: u64,
+    },
+    /// The answer to [`Command::Resume`]: `complete`, every event since was told again;
+    /// else some were not kept and the client asks for the state anew.
+    Resumed {
+        complete: bool,
     },
     /// The answer to a [`Command::ChangeStation`] that came too late: the station had been
     /// changed since; as it is now (None: deleted).

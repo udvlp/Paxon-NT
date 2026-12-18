@@ -73,13 +73,38 @@ struct Shared {
     inbox: Mutex<Inbox>,
     changed: Condvar,
     conn: Mutex<Option<Conn>>,
+    /// What a connection that broke needs to resume ([`Command::Resume`]).
+    resume: Mutex<Resume>,
     /// The link has been dropped: the threads end.
     done: AtomicBool,
     target: Target,
     wake: Waker,
 }
 
+/// What resuming after a broken connection needs: the run of the core and the last event
+/// had; the client's subscription to give the new connection; the commands not answered yet
+/// (with one of them lost, the client asks for the state anew).
+#[derive(Default)]
+struct Resume {
+    run: Option<u64>,
+    last: u64,
+    subscribe: Option<Command>,
+    pending: std::collections::HashSet<paxcore::RequestId>,
+}
+
 impl Shared {
+    fn resume(&self) -> MutexGuard<'_, Resume> {
+        self.resume.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The connection is new to the client: it asks for the state again.
+    fn new_generation(&self) {
+        self.resume().pending.clear();
+        let mut i = self.inbox();
+        i.state.generation = i.state.generation.wrapping_add(1);
+        self.notify(i);
+    }
+
     fn inbox(&self) -> MutexGuard<'_, Inbox> {
         self.inbox.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -231,6 +256,7 @@ impl RemoteLink {
             inbox: Mutex::new(Inbox { events: Vec::new(), state, ending: false, closed: false }),
             changed: Condvar::new(),
             conn: Mutex::new(Some(conn)),
+            resume: Mutex::new(Resume::default()),
             done: AtomicBool::new(false),
             target,
             wake,
@@ -278,6 +304,14 @@ impl RemoteLink {
         events
     }
 
+    /// Breaks the connection as a network would (tests): the link connects again.
+    #[doc(hidden)]
+    pub fn break_connection(&self) {
+        if let Some(c) = self.shared.conn().as_ref() {
+            let _ = c.stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
     /// Whether the core is connected now.
     pub fn connected(&self) -> bool {
         self.shared.inbox().state.connected
@@ -289,20 +323,61 @@ impl RemoteLink {
     }
 }
 
-/// Reads the events of the connection; when it breaks without the core's end, connects again.
+/// Reads the events of the connection; when it breaks without the core's end, connects again
+/// and resumes where it was if the core still has what was missed ([`Command::Resume`]), else
+/// the client asks for the state anew ([`LinkState::generation`]).
 fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
+    // a connection made again, not yet resumed or new
+    let mut again = false;
     loop {
         loop {
             let m = receiver.receive::<ToClient<Event>>();
-            let mut i = shared.inbox();
             match m {
-                Ok(ToClient::Event { event, .. }) => {
+                Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
+                    let mut r = shared.resume();
+                    let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty();
+                    r.run = Some(run);
+                    if again && same {
+                        let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
+                        commands.push(Command::Resume { run, after: r.last });
+                        drop(r);
+                        if let Some(c) = shared.conn().as_mut() {
+                            for command in commands {
+                                let _ = c.sender.send(&ToCore::Command { command });
+                            }
+                        }
+                    } else if again {
+                        drop(r);
+                        shared.new_generation();
+                    }
+                    again = false;
+                }
+                Ok(ToClient::Event { event: Event::Resumed { complete }, seq }) => {
+                    shared.resume().last = seq;
+                    if !complete {
+                        shared.new_generation();
+                    }
+                }
+                Ok(ToClient::Event { mut event, seq }) => {
+                    // a core that does not tell its run: the state anew
+                    if std::mem::take(&mut again) {
+                        shared.new_generation();
+                    }
+                    {
+                        let mut r = shared.resume();
+                        r.last = r.last.max(seq);
+                        if let Some(request) = event.request_mut() {
+                            r.pending.remove(request);
+                        }
+                    }
+                    let mut i = shared.inbox();
                     i.ending |= matches!(event, Event::Stopped);
                     i.events.push(event);
                     shared.notify(i);
                 }
                 Ok(ToClient::Heartbeat | ToClient::Unknown) => {}
                 Err(_) => {
+                    let mut i = shared.inbox();
                     i.state.connected = false;
                     i.closed = i.ending;
                     shared.notify(i);
@@ -331,8 +406,9 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                 let mut i = shared.inbox();
                 i.state.address = address;
                 i.state.connected = true;
-                i.state.generation = i.state.generation.wrapping_add(1);
                 shared.notify(i);
+                // resumed or new: told by the first event (Event::Session)
+                again = true;
                 break receiver;
             }
         };
@@ -356,7 +432,19 @@ fn heartbeat(shared: &Shared) {
 }
 
 impl CoreLink for RemoteLink {
-    fn send(&self, command: Command) -> bool {
+    fn send(&self, mut command: Command) -> bool {
+        {
+            let mut r = self.shared.resume();
+            if matches!(command, Command::Subscribe { .. }) {
+                r.subscribe = Some(command.clone());
+            }
+            // (a station change is answered only if it is refused)
+            if !matches!(command, Command::ChangeStation { .. })
+                && let Some(request) = command.request_mut()
+            {
+                r.pending.insert(*request);
+            }
+        }
         match self.shared.conn().as_mut() {
             Some(c) => c.sender.send(&ToCore::Command { command }).is_ok(),
             None => false,

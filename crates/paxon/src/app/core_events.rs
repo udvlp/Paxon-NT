@@ -307,6 +307,9 @@ impl App {
                 | CoreEvent::CanCancel { .. }
                 | CoreEvent::SendQueue { .. }
                 | CoreEvent::LinksSaved { links: _ }
+                // (the link to a core of its own takes these)
+                | CoreEvent::Session { .. }
+                | CoreEvent::Resumed { .. }
                 | CoreEvent::Unknown => {}
                 CoreEvent::CoreSettings { settings, device_numbers, .. }
                 | CoreEvent::CoreSettingsChanged { settings, device_numbers } => {

@@ -400,3 +400,37 @@ fn a_station_changed_meanwhile_is_not_overwritten() {
     b.close();
     a.stop_core();
 }
+
+/// A connection that breaks while the core runs on: the window gets what it missed, and
+/// need not ask for the state anew.
+#[test]
+fn a_broken_connection_resumes_where_it_was() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("C"), "TEST5", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    let mut b = Window::open(&s);
+    a.link().send(Command::Snapshot { request: RequestId(1) });
+    a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.link().break_connection();
+    until("broken", || !a.link().connected());
+    // meanwhile on the core: a connect in channel 1
+    b.link().send(Command::Connect {
+        request: RequestId(2),
+        channel: Some(1),
+        port: 0,
+        radio: None,
+        my_call: "TEST5".into(),
+        path: "TEST6".into(),
+    });
+    b.wait("the connect", |e| matches!(e, Event::ConnectResult { .. }));
+    // the window is back, has seen the connect, and is the same connection to its window
+    a.wait("the connect missed", |e| matches!(e, Event::Channel(i) if i.channel == 1));
+    assert!(a.link().connected());
+    assert_eq!(a.link().link_state().unwrap().generation, 0);
+    let log = std::fs::read_to_string(s.with_file_name("paxon-core.log")).unwrap();
+    assert!(log.contains("resumed after"), "{log}");
+    a.close();
+    b.stop_core();
+}

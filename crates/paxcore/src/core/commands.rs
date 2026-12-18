@@ -280,7 +280,10 @@ impl Core {
                 self.events.push(Event::Snapshot { request, snapshot });
             }
             // a command of a newer client; the settings file is the core process's
-            Command::Unknown | Command::CoreSettings { .. } | Command::PutCoreSettings { .. } => {}
+            Command::Unknown
+            | Command::CoreSettings { .. }
+            | Command::PutCoreSettings { .. }
+            | Command::Resume { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

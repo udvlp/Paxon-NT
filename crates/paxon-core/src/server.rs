@@ -117,6 +117,43 @@ impl Alone {
 /// The events waiting for a client; more and it is dropped (a slow line).
 const QUEUE: usize = 4096;
 
+/// How many events to all clients the server keeps for a client that comes back
+/// ([`Command::Resume`]).
+pub const KEPT: usize = 4096;
+
+/// The events kept for clients that come back: those to all clients, with their `seq`.
+#[derive(Default)]
+struct Kept {
+    events: std::collections::VecDeque<(u64, Event)>,
+    /// The highest `seq` no longer kept.
+    gone: u64,
+}
+
+impl Kept {
+    fn push(&mut self, seq: u64, e: &Event) {
+        if self.events.len() == KEPT
+            && let Some((s, _)) = self.events.pop_front()
+        {
+            self.gone = s;
+        }
+        self.events.push_back((seq, e.clone()));
+    }
+
+    /// The events after `after`, if none of them has gone.
+    fn since(&self, after: u64) -> Option<impl Iterator<Item = &(u64, Event)>> {
+        (after >= self.gone).then(|| self.events.iter().filter(move |(s, _)| *s > after))
+    }
+}
+
+/// A number for this run of the core: clients that come back resume only in the same run.
+fn new_run() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or_default();
+    (nanos ^ (u64::from(std::process::id()) << 32)) & ((1 << 53) - 1)
+}
+
 /// The keys the server lets in, looked up for each connection (so that a key taken back
 /// counts at once).
 pub type Keys = Arc<dyn Fn(&str) -> Option<Key> + Send + Sync>;
@@ -246,6 +283,9 @@ impl Server {
         let mut next_request = 0u32;
         let mut seq = 0u64;
         let mut device_numbers = None;
+        // this run of the core, and the events kept for clients that come back
+        let run = new_run();
+        let mut kept = Kept::default();
         // who changed the core's settings last (told when a change is refused)
         let mut changed_by = None::<String>;
         // the channels each client keeps for its connect dialog: given free when it goes
@@ -282,6 +322,9 @@ impl Server {
                 Msg::Wake => {}
                 Msg::Joined { id, client } => {
                     log::info(format_args!("client \"{}\" connected", client.name));
+                    let _ = client
+                        .out
+                        .try_send(ToClient::Event { seq: 0, event: Event::Session { run } });
                     if let Some(text) = report.take() {
                         let event = ToClient::Event { seq: 0, event: Event::Report { text } };
                         let _ = client.out.try_send(event);
@@ -304,6 +347,34 @@ impl Server {
                     continue;
                 }
                 Msg::Stop { keep_links } => break core.shutdown(keep_links),
+                // a client come back: what it has missed, if it is all still there
+                Msg::Command { id, command: Command::Resume { run: theirs, after } } => {
+                    let Some(c) = clients.get(&id) else { continue };
+                    let since = kept.since(after).filter(|_| theirs == run);
+                    let complete = since.is_some();
+                    let mut full = false;
+                    for (s, e) in since.into_iter().flatten() {
+                        if c.subscription.wants(e) {
+                            let m = ToClient::Event { seq: *s, event: e.clone() };
+                            full |= c.out.try_send(m).is_err();
+                        }
+                    }
+                    let m = ToClient::Event { seq, event: Event::Resumed { complete } };
+                    full |= c.out.try_send(m).is_err();
+                    log::info(format_args!(
+                        "client \"{}\" resumed after {after}{}",
+                        c.name,
+                        if complete { "" } else { ": not all kept" }
+                    ));
+                    if full && let Some(c) = clients.remove(&id) {
+                        log::info(format_args!(
+                            "client \"{}\" dropped: it does not keep up",
+                            c.name
+                        ));
+                        let _ = c.stream.shutdown(Shutdown::Both);
+                    }
+                    continue;
+                }
                 Msg::Command { id, command: Command::Subscribe { channels, monitor } } => {
                     if let Some(c) = clients.get_mut(&id) {
                         c.subscription = Subscription { channels, monitor };
@@ -329,7 +400,7 @@ impl Server {
                         settings: text,
                         device_numbers: device_numbers.clone(),
                     };
-                    pass_on(e, &mut clients, &mut asked, &mut seq);
+                    pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
                     continue;
                 }
                 Msg::Command { id, command: Command::PutCoreSettings { settings: text, base } } => {
@@ -364,7 +435,7 @@ impl Server {
                                         settings,
                                         device_numbers: device_numbers.clone(),
                                     };
-                                    tell_others(e, id, &mut clients, &mut seq);
+                                    tell_others(e, id, &mut clients, &mut seq, &mut kept);
                                 }
                                 // the texts to stations in the language now set
                                 if let Ok(c) = Config::load_tolerant(p)
@@ -409,7 +480,7 @@ impl Server {
             let mut ended = false;
             for e in core.take_events() {
                 ended |= matches!(e, Event::Stopped);
-                pass_on(e, &mut clients, &mut asked, &mut seq);
+                pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
             }
             if ended {
                 break Vec::new();
@@ -418,7 +489,7 @@ impl Server {
         let mut rest = Vec::new();
         for e in last {
             rest.push(e.clone());
-            pass_on(e, &mut clients, &mut asked, &mut seq);
+            pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
         }
         // the writers send what is queued, then end with their senders
         for (_, c) in std::mem::take(&mut clients) {
@@ -468,8 +539,15 @@ fn tell_one(e: Event, id: u64, clients: &mut BTreeMap<u64, Client>, seq: &mut u6
 }
 
 /// Gives `e` to every client but `id`; a client that does not keep up is dropped.
-fn tell_others(e: Event, id: u64, clients: &mut BTreeMap<u64, Client>, seq: &mut u64) {
+fn tell_others(
+    e: Event,
+    id: u64,
+    clients: &mut BTreeMap<u64, Client>,
+    seq: &mut u64,
+    kept: &mut Kept,
+) {
     *seq += 1;
+    kept.push(*seq, &e);
     let mut slow = Vec::new();
     for (&other, c) in clients.iter().filter(|(other, _)| **other != id) {
         if c.out.try_send(ToClient::Event { seq: *seq, event: e.clone() }).is_err() {
@@ -490,6 +568,7 @@ fn pass_on(
     clients: &mut BTreeMap<u64, Client>,
     asked: &mut HashMap<RequestId, (u64, RequestId)>,
     seq: &mut u64,
+    kept: &mut Kept,
 ) {
     *seq += 1;
     let only = match e.request_mut() {
@@ -503,6 +582,10 @@ fn pass_on(
         },
         None => None,
     };
+    // kept for clients that come back: what goes to all
+    if only.is_none() {
+        kept.push(*seq, &e);
+    }
     let mut slow = Vec::new();
     for (id, c) in clients.iter() {
         if only.is_some_and(|o| o != *id) || !c.subscription.wants(&e) {
@@ -631,6 +714,24 @@ mod tests {
     use paxcore::{CoreHandle, Settings};
 
     use super::*;
+
+    /// The events kept for clients that come back: those after a `seq`, as long as none of
+    /// them has gone.
+    #[test]
+    fn kept_events_resume_only_while_none_is_gone() {
+        let mut k = Kept::default();
+        for s in 1..=KEPT as u64 {
+            k.push(s, &Event::Stopped);
+        }
+        assert_eq!(k.since(0).unwrap().count(), KEPT);
+        assert_eq!(
+            k.since(KEPT as u64 - 2).unwrap().map(|(s, _)| *s).collect::<Vec<_>>(),
+            [KEPT as u64 - 1, KEPT as u64]
+        );
+        k.push(KEPT as u64 + 1, &Event::Stopped);
+        assert!(k.since(0).is_none(), "the first is gone");
+        assert_eq!(k.since(1).unwrap().count(), KEPT);
+    }
 
     /// A client quiet for longer than the handshake may take stays connected; one quiet for
     /// longer than the silence is dropped.
