@@ -266,7 +266,7 @@ impl App {
     /// The consoles of the main window `root` but `keep` lose the background of their matches
     /// (the monitor's buffer moves between two controls).
     fn clear_matches(&self, root: &mut Control, keep: Option<&str>) {
-        let names = (0..=self.channels).map(super::console_name);
+        let names = (0..=self.channel_count()).map(super::console_name);
         for name in names.chain([super::MONITOR_VIEW.to_string()]) {
             if keep != Some(name.as_str())
                 && let Some(buf) = root.find_mut(&name).and_then(|c| c.console.as_mut())
@@ -376,7 +376,7 @@ impl App {
     fn inspector_show(&mut self, cx: &mut Context, stats: Option<LinkStats>) {
         let Some(i) = &self.ui.inspector else { return };
         let no = i.channel;
-        let info = self.infos.get(no).filter(|_| no > 0 && stats.is_some());
+        let info = self.info(no).filter(|_| no > 0 && stats.is_some());
         let path = match info {
             Some(info) => {
                 let to = format!("{} {}", info.call, info.digis);

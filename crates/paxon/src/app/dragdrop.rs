@@ -52,15 +52,15 @@ impl App {
     /// connected (DROPEFFECT_NONE).
     fn drop_channel(&self, target: Option<&str>) -> Option<usize> {
         let no = drop_place(target, self.active)?;
-        let connected =
-            self.infos.get(no).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
+        let connected = self.info(no).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
         (no != 0 && connected).then_some(no)
     }
 
     /// A channel button switches to its channel once the mouse has rested
     /// on it for a moment (once per button entered); `Flow::TakeDrop` where a drop is taken.
     pub(super) fn drag_over(&mut self, cx: &mut Context, target: Option<&str>) -> Flow {
-        let button = target.and_then(button_channel).filter(|&n| n > 0 && n <= self.channels);
+        let button =
+            target.and_then(button_channel).filter(|&n| n > 0 && n <= self.channel_count());
         match (button, self.drag_hover) {
             (Some(n), Some((h, since, switched))) if h == n => {
                 if !switched && since.elapsed() >= SWITCH_AFTER {

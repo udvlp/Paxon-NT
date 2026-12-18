@@ -329,7 +329,7 @@ impl App {
         let face = c.face(fonts);
         let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
         let buf = c.console.as_mut()?;
-        let list = self.ui.channels.get_mut(no)?.box_list.get_or_insert_with(BoxList::default);
+        let list = self.channel_ui_mut(no)?.box_list.get_or_insert_with(BoxList::default);
         Some(f(list, buf, &view))
     }
 
@@ -372,7 +372,7 @@ impl App {
     /// the focus.
     pub(super) fn box_run(&mut self, cx: &mut Context) {
         let no = self.active;
-        let Some(mut list) = self.ui.channels.get_mut(no).and_then(|c| c.box_list.take()) else {
+        let Some(mut list) = self.channel_ui_mut(no).and_then(|c| c.box_list.take()) else {
             return;
         };
         let name = self.console_of(no);
@@ -384,8 +384,8 @@ impl App {
         };
         let text = list.execute(buf);
         // one line with CR, only on a connection
-        let connected = no > 0
-            && self.infos.get(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
+        let connected =
+            no > 0 && self.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
         if connected && !text.is_empty() {
             self.core.send(Command::SendCommand { channel: no, text: format!("{text}\r") });
         }

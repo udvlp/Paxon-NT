@@ -20,7 +20,7 @@ impl App {
     /// Delphi: from the connect until the link is gone).
     pub(super) fn active_connection(&self) -> (usize, bool) {
         let no = self.active;
-        let status = self.infos.get(no).map(|i| i.status).unwrap_or_default();
+        let status = self.info(no).map(|i| i.status).unwrap_or_default();
         (no, status != ConnStatus::Disconnected)
     }
 
@@ -71,7 +71,7 @@ impl App {
             self.focus_input(cx, true);
             return;
         }
-        if no > self.channels {
+        if no > self.channel_count() {
             return;
         }
         let Some(id) = cx.find(main_win::FORM) else {
@@ -121,7 +121,7 @@ impl App {
         show(root, &view(old), false);
         show(root, &input_name(old), false);
         self.active = no;
-        self.images.activated(no);
+        self.mark_read(no);
         show(root, &view(no), true);
         show(root, &input_name(no), true);
         root.layout(fonts);
@@ -149,11 +149,11 @@ impl App {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
             p[7] = self.config.monitor.ui_destination.clone();
             p[8] = self.config.monitor.ui_my_call.clone();
-        } else if let Some(info) = self.infos.get(self.active) {
+        } else if let Some(info) = self.info(self.active) {
             p[0] = info.status.text().into();
             if info.status != ConnStatus::Disconnected {
                 p[8] = info.my_call.clone();
-                if let Some(Some(l)) = self.links.get(self.active) {
+                if let Some(l) = &self.channels[self.active].link {
                     p[3..8].clone_from_slice(&link_fields(l));
                 }
             }

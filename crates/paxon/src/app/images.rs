@@ -74,44 +74,12 @@ pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) 
 pub struct State {
     /// The program shows images ([`shown`] of its fonts, taken when the start is done).
     pub shown: bool,
-    /// Per channel: something came while it was not the active one.
-    received: Vec<bool>,
     /// A device is not ready; the picture changes only when it does,
     /// so there is none while all devices are ready from the start.
     devices_not_ready: bool,
 }
 
 impl State {
-    /// Something came on `channel` (received text, connected, disconnected), unless it is the
-    /// active one.
-    pub fn received(&mut self, channel: usize, active: usize) {
-        if channel != active && channel > 0 {
-            if self.received.len() <= channel {
-                self.received.resize(channel + 1, false);
-            }
-            self.received[channel] = true;
-        }
-    }
-
-    /// The channel became the active one: nothing new on it.
-    pub fn activated(&mut self, channel: usize) {
-        if let Some(r) = self.received.get_mut(channel) {
-            *r = false;
-        }
-    }
-
-    /// The symbol of a channel button.
-    pub fn channel_image(&self, channel: usize, status: ConnStatus, active: bool) -> i64 {
-        let received = self.received.get(channel).copied().unwrap_or(false);
-        if status != ConnStatus::Connected && !received {
-            IMAGE_FREE
-        } else if !received || active {
-            IMAGE_CONNECTED
-        } else {
-            IMAGE_RECEIVED
-        }
-    }
-
     /// The device picture of the status bar, after a device's state
     /// changed (`not_ready`: one is not ready).
     pub fn devices_ready(&mut self, root: &mut Control, not_ready: bool) {
@@ -122,6 +90,17 @@ impl State {
         if let Some(c) = root.find_mut(main_win::DEVICE_IMAGE) {
             c.ui.picture = device_picture(not_ready);
         }
+    }
+}
+
+/// The symbol of a channel button: `unread`, something came while it was not the active one.
+pub fn channel_image(unread: bool, status: ConnStatus, active: bool) -> i64 {
+    if status != ConnStatus::Connected && !unread {
+        IMAGE_FREE
+    } else if !unread || active {
+        IMAGE_CONNECTED
+    } else {
+        IMAGE_RECEIVED
     }
 }
 
@@ -167,9 +146,9 @@ impl super::App {
         if !self.images.shown {
             return;
         }
-        for no in 1..=self.channels {
-            let status = self.infos.get(no).map(|i| i.status).unwrap_or_default();
-            let image = self.images.channel_image(no, status, no == self.active);
+        for no in 1..=self.channel_count() {
+            let Some(c) = self.channels.get(no) else { continue };
+            let image = channel_image(c.unread, c.info.status, no == self.active);
             set_button_image(root, &super::button_name(no), image);
         }
     }
@@ -207,18 +186,11 @@ mod tests {
 
     #[test]
     fn channel_symbols() {
-        let mut s = State::default();
-        assert_eq!(s.channel_image(1, ConnStatus::Disconnected, false), IMAGE_FREE);
-        assert_eq!(s.channel_image(1, ConnStatus::Connected, false), IMAGE_CONNECTED);
-        // received while another channel is active: marked until activated
-        s.received(1, 2);
-        assert_eq!(s.channel_image(1, ConnStatus::Connected, false), IMAGE_RECEIVED);
-        assert_eq!(s.channel_image(1, ConnStatus::Disconnected, false), IMAGE_RECEIVED);
-        assert_eq!(s.channel_image(1, ConnStatus::Connected, true), IMAGE_CONNECTED);
-        s.activated(1);
-        assert_eq!(s.channel_image(1, ConnStatus::Disconnected, false), IMAGE_FREE);
-        // nothing marked on the active channel
-        s.received(2, 2);
-        assert_eq!(s.channel_image(2, ConnStatus::Connected, false), IMAGE_CONNECTED);
+        assert_eq!(channel_image(false, ConnStatus::Disconnected, false), IMAGE_FREE);
+        assert_eq!(channel_image(false, ConnStatus::Connected, false), IMAGE_CONNECTED);
+        // something came while another channel is active: marked until activated
+        assert_eq!(channel_image(true, ConnStatus::Connected, false), IMAGE_RECEIVED);
+        assert_eq!(channel_image(true, ConnStatus::Disconnected, false), IMAGE_RECEIVED);
+        assert_eq!(channel_image(true, ConnStatus::Connected, true), IMAGE_CONNECTED);
     }
 }

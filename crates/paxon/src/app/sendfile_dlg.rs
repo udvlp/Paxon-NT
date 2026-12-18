@@ -884,7 +884,7 @@ impl App {
         text_wrap(&mut f);
         // the binary mode of the connection, AutoBin without one
         let mode = if self.has_connection(no) {
-            self.infos.get(no).map_or(paxcore::BinMode::Unknown, |i| i.bin_mode)
+            self.info(no).map_or(paxcore::BinMode::Unknown, |i| i.bin_mode)
         } else {
             paxcore::BinMode::Unknown
         };
@@ -1034,12 +1034,11 @@ impl App {
     fn update_send_dialog(&self, cx: &mut Context, id: FormId, d: &SendDialog) {
         let channel = d.channel;
         let call = self
-            .infos
-            .get(channel)
+            .info(channel)
             .filter(|i| i.status != paxcore::ConnStatus::Disconnected)
             .map(|i| i.call.clone());
         let connected =
-            self.infos.get(channel).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
+            self.info(channel).is_some_and(|i| i.status == paxcore::ConnStatus::Connected);
         let names = self.queue_names(channel);
         let waiting = self.queue_waiting(channel);
         let Some(root) = cx.get(id) else { return };

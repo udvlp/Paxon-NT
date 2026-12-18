@@ -181,13 +181,13 @@ impl App {
         if let Some(main) = cx.find(main_win::FORM) {
             let shown = self.images.shown;
             let names: Vec<Option<String>> = self
-                .infos
+                .channels
                 .iter()
-                .map(|i| self.shared.db().lookup(&i.call, true).map(|e| e.name.clone()))
+                .map(|c| self.shared.db().lookup(&c.info.call, true).map(|e| e.name.clone()))
                 .collect();
             if let Some(root) = cx.get(main) {
-                for (info, name) in self.infos.iter().zip(&names) {
-                    Self::update_button(root, info, name.as_deref(), shown);
+                for (c, name) in self.channels.iter().zip(&names) {
+                    Self::update_button(root, &c.info, name.as_deref(), shown);
                 }
                 self.status_update(root);
             }

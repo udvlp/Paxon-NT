@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use config::Config;
-use paxcore::{ChannelInfo, Command};
+use paxcore::Command;
 use paxon::device_page::{DeviceContext, DeviceOp, PortView};
 use paxon::ext;
 use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
@@ -26,7 +26,7 @@ use super::main_window::{
     add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
 };
 use super::start::start_device;
-use super::{App, MONITOR_VIEW, actions, console_name, input_name, ui};
+use super::{App, MONITOR_VIEW, console_name, input_name, ui};
 
 /// The settings dialog while it is open.
 pub(super) struct SettingsWindow {
@@ -397,7 +397,7 @@ impl App {
         {
             let mut c = self.config.clone();
             // only the channels that have consoles
-            c.general.channels = self.channels as u32;
+            c.general.channels = self.channel_count() as u32;
             apply_colors(root, &c);
             // the active channel again (Delphi's `ActivateChannel (true)` at the end of the
             // general page): its status and actions, e.g. local echo without a connection
@@ -466,7 +466,8 @@ impl App {
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
         let (face, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
-        let consoles = (0..=self.channels).map(console_name).chain([MONITOR_VIEW.to_string()]);
+        let consoles =
+            (0..=self.channel_count()).map(console_name).chain([MONITOR_VIEW.to_string()]);
         for name in consoles.collect::<Vec<_>>() {
             let Some(c) = root.find_mut(&name) else { continue };
             if font {
@@ -483,7 +484,7 @@ impl App {
             }
         }
         if font {
-            for no in 0..=self.channels {
+            for no in 0..=self.channel_count() {
                 if let Some(c) = root.find_mut(&input_name(no)) {
                     c.font.name = face.into();
                     c.font.height = height as i32;
@@ -491,7 +492,7 @@ impl App {
             }
         }
         let mut c = self.config.clone();
-        c.general.channels = self.channels as u32;
+        c.general.channels = self.channel_count() as u32;
         apply_colors(root, &c);
         self.update_channel_images(root);
         root.layout(fonts);
@@ -515,7 +516,7 @@ impl App {
     /// The number of channels changed by the core's answer (channels in use at the end stay):
     /// the consoles, input lines and buttons of the channels added or removed.
     pub(super) fn channels_changed(&mut self, cx: &mut Context, n: usize) {
-        let old = self.channels;
+        let old = self.channel_count();
         self.config.general.channels = n as u32;
         if n == old {
             return;
@@ -531,16 +532,9 @@ impl App {
         }
         for no in (n + 1..=old).rev() {
             remove_channel_controls(root, no);
-            self.images.activated(no);
             self.remove_text_buffer(no);
         }
-        self.channels = n;
-        self.infos.resize_with(n + 1, ChannelInfo::default);
-        for (channel, i) in self.infos.iter_mut().enumerate() {
-            i.channel = channel;
-        }
-        self.links.resize(n + 1, None);
-        self.ui.channels.resize_with(n + 1, actions::ChannelUi::default);
+        self.set_channel_count(n);
         apply_colors(root, &self.config);
         self.update_channel_images(root);
         root.layout(fonts);

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use config::Config;
-use paxcore::{ChannelInfo, Command, CoreHandle, Event as CoreEvent};
+use paxcore::{Command, CoreHandle, Event as CoreEvent};
 use paxon::ext::{self, AppExtensions};
 use paxon::ports::DevicePort;
 use paxon::setup;
@@ -18,7 +18,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, images, splash};
+use super::{App, Splash, actions, channel, images, splash};
 use crate::Forms;
 
 /// The station database opened by [`App::open_database`], with what the start reports about
@@ -273,26 +273,20 @@ impl App {
             config,
             config_path,
             saved: None,
-            channels,
+            channels: (0..=channels).map(channel::Channel::new).collect(),
             active: 1.min(channels),
-            infos: (0..=channels)
-                .map(|channel| ChannelInfo { channel, ..ChannelInfo::default() })
-                .collect(),
-            links: vec![None; channels + 1],
             ports: BTreeMap::new(),
             link_ports,
             radio_ports: BTreeMap::new(),
             link_versions: BTreeMap::new(),
             sounds_later: Vec::new(),
             data,
-            buffer_files: Vec::new(),
-            inputs_written: Vec::new(),
             buffer_failed: None,
             popup_console: None,
             splitter: None,
             device_ports: (0..count).collect(),
             next_port: count,
-            ui: actions::Ui::new(channels)
+            ui: actions::Ui::new()
                 .with_report(report)
                 .with_fatal(fatal)
                 .with_ask_language(ask_language)

@@ -181,7 +181,7 @@ impl<'f> Rig<'f> {
         self.h.event(main, AppEvent::Wake, &mut |cx, _| {
             app.ui_core_event(cx, &e);
             if let CoreEvent::Channel(i) = &e
-                && let Some(slot) = app.infos.get_mut(i.channel)
+                && let Some(slot) = app.info_mut(i.channel)
             {
                 *slot = i.clone();
             }
@@ -1669,7 +1669,7 @@ fn box_lists_in_the_console() {
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Enter, Mods::default())), Flow::UsedUp);
     assert_eq!((image(&mut r, a), image(&mut r, z)), (4, 4));
     assert!(focused(&mut r, &input_name(1)));
-    assert!(r.app.ui.channels[1].box_list.is_none());
+    assert!(r.app.channels[1].ui.box_list.is_none());
 }
 
 #[test]
@@ -2281,15 +2281,15 @@ fn channel_count_changes_without_restart() {
     assert_eq!(before.len(), 5);
     // more channels: consoles, input lines and buttons, the monitor's button stays last
     changed(&mut r, 6);
-    assert_eq!(r.app.channels, 6);
+    assert_eq!(r.app.channel_count(), 6);
     assert_eq!(r.app.config.general.channels, 6);
     assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console.is_some()));
     assert!(r.root(main).find(&input_name(6)).is_some());
     let after = buttons(&mut r);
     assert_eq!(after.len(), 7);
     assert_eq!(after.last(), before.last());
-    assert_eq!(r.app.infos.len(), 7);
-    assert_eq!(r.app.infos[6].channel, 6);
+    assert_eq!(r.app.channels.len(), 7);
+    assert_eq!(r.app.channels[6].info.channel, 6);
     // F6 reaches the new channel
     r.event(main, AppEvent::KeyDown(Key::F(6), Mods::default()));
     assert_eq!(r.app.active, 6);
@@ -2299,7 +2299,7 @@ fn channel_count_changes_without_restart() {
     assert!(r.root(main).find(&console_name(3)).is_none());
     assert!(r.root(main).find(&input_name(3)).is_none());
     assert_eq!(buttons(&mut r).len(), 3);
-    assert_eq!(r.app.ui.channels.len(), 3);
+    assert_eq!(r.app.channels.len(), 3);
 }
 
 #[test]

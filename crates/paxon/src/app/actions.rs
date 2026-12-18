@@ -78,7 +78,6 @@ impl Dialog for Question {
 
 pub(super) struct Ui {
     pub(super) host: Box<dyn Host>,
-    pub(super) channels: Vec<ChannelUi>,
     /// The device status window while it is open.
     pub(super) device_status: Option<FormId>,
     /// The files or the text of a send wizard being signed with PGP.
@@ -143,10 +142,9 @@ impl Ui {
         self
     }
 
-    pub(super) fn new(channels: usize) -> Ui {
+    pub(super) fn new() -> Ui {
         Ui {
             host: Box::new(ui::System),
-            channels: (0..=channels).map(|_| ChannelUi::default()).collect(),
             device_status: None,
             signing: None,
             // tests do not start the gpg of the machine
@@ -344,11 +342,11 @@ pub const LANGUAGES: [(&str, &str); 7] = [
 impl App {
     /// Whether the channel has an established connection.
     fn connected(&self, channel: usize) -> bool {
-        self.infos.get(channel).is_some_and(|i| i.status == ConnStatus::Connected)
+        self.info(channel).is_some_and(|i| i.status == ConnStatus::Connected)
     }
 
     pub(super) fn has_connection(&self, channel: usize) -> bool {
-        channel > 0 && self.infos.get(channel).is_some_and(|i| i.status != ConnStatus::Disconnected)
+        channel > 0 && self.info(channel).is_some_and(|i| i.status != ConnStatus::Disconnected)
     }
 
     /// Opens a message box owned by the event's form; `answer` is what its answer does.
@@ -414,7 +412,7 @@ impl App {
     /// What the actions of the active channel depend on.
     fn channel_facts(&self) -> ChannelFacts {
         let no = self.active;
-        let info = self.infos.get(no);
+        let info = self.info(no);
         ChannelFacts {
             channel: no,
             connection: self.has_connection(no),
@@ -422,7 +420,7 @@ impl App {
             charset: info.map(|i| i.charset).unwrap_or_default(),
             pactor: info.is_some_and(|i| i.pactor),
             default_echo: self.config.general.local_echo,
-            logging: self.ui.channels.get(no).is_some_and(|c| c.log.is_some()),
+            logging: self.channel_ui(no).is_some_and(|c| c.log.is_some()),
             device_status: self.ui.device_status.is_some(),
             link_inspector: self.ui.inspector.is_some(),
         }
@@ -492,7 +490,7 @@ impl App {
             A::Save => self.save(forms, cx, no),
             A::Stop => {
                 // cancels the file running; the others stay queued
-                if no > 0 && self.ui.channels.get(no).is_some_and(|c| c.busy) {
+                if no > 0 && self.channel_ui(no).is_some_and(|c| c.busy) {
                     self.core.send(Command::CancelTransfer { channel: no });
                 }
             }
@@ -510,7 +508,7 @@ impl App {
                 },
             ),
             A::LocalEcho => {
-                if let Some(info) = self.infos.get(no).filter(|_| self.has_connection(no)) {
+                if let Some(info) = self.info(no).filter(|_| self.has_connection(no)) {
                     self.core.send(Command::SetLocalEcho { channel: no, on: !info.local_echo });
                 }
             }
@@ -525,7 +523,7 @@ impl App {
                 }
             }
             A::Changeover | A::Breakin => {
-                if self.infos.get(no).is_some_and(|i| i.pactor) && self.has_connection(no) {
+                if self.info(no).is_some_and(|i| i.pactor) && self.has_connection(no) {
                     self.core.send(if action == A::Changeover {
                         Command::PactorChangeOver { channel: no }
                     } else {
@@ -596,7 +594,7 @@ impl App {
             _ => return None,
         };
         if mods == Mods::default() {
-            if no <= self.channels {
+            if no <= self.channel_count() {
                 self.activate(cx, no);
             }
             return Some(Flow::UsedUp);
@@ -704,7 +702,7 @@ impl App {
         match e {
             // the log: what the channel's console shows, but not the messages of the program
             CoreEvent::Output { channel, text, kind } if *kind != paxcore::OutputKind::Info => {
-                if let Some(c) = self.ui.channels.get_mut(*channel)
+                if let Some(c) = self.channel_ui_mut(*channel)
                     && let Some((path, f)) = c.log.as_mut()
                     && let Err(e) = f.write_all(&log_bytes(text))
                 {
@@ -717,14 +715,14 @@ impl App {
                 }
             }
             CoreEvent::Transfer { channel, progress } => {
-                if let Some(c) = self.ui.channels.get_mut(*channel) {
+                if let Some(c) = self.channel_ui_mut(*channel) {
                     c.progress = progress.clone();
                 }
             }
             CoreEvent::LinkStats { channel, stats } => self.inspector_stats(cx, *channel, *stats),
             CoreEvent::CanCancel { channel, can } => {
                 let channel = *channel;
-                if let Some(c) = self.ui.channels.get_mut(channel) {
+                if let Some(c) = self.channel_ui_mut(channel) {
                     c.busy = *can;
                     if !can {
                         c.progress = None;
@@ -733,7 +731,7 @@ impl App {
                 self.update_send_dialogs(cx, channel);
             }
             CoreEvent::SendQueue { channel, files, waiting } => {
-                if let Some(c) = self.ui.channels.get_mut(*channel) {
+                if let Some(c) = self.channel_ui_mut(*channel) {
                     c.queue = files.clone();
                     c.waiting = *waiting;
                 }
@@ -742,7 +740,7 @@ impl App {
             CoreEvent::Channel(info) => {
                 let channel = info.channel;
                 if info.status == ConnStatus::Disconnected
-                    && let Some(c) = self.ui.channels.get_mut(channel)
+                    && let Some(c) = self.channel_ui_mut(channel)
                 {
                     c.queue.clear();
                     c.waiting = 0;
@@ -765,7 +763,7 @@ impl App {
     /// The status and progress of the active channel, and the state of the actions.
     pub(super) fn ui_status(&self, root: &mut Control) {
         let no = self.active;
-        let c = self.ui.channels.get(no);
+        let c = self.channel_ui(no);
         let connected = no > 0 && self.connected(no);
         // a transfer with a file: GoText has none, the status stays as it is
         let progress = c.and_then(|c| c.progress.as_ref()).filter(|_| connected);
@@ -812,7 +810,7 @@ impl App {
         if !self.connected(channel) {
             return false;
         }
-        let Some(info) = self.infos.get(channel).cloned() else { return false };
+        let Some(info) = self.info(channel).cloned() else { return false };
         let info = paxon::sendfile::connection_info(&info);
         for job in jobs {
             let protocol = paxon::sendfile::protocol(self.shared.clone(), job, &info);
@@ -825,12 +823,12 @@ impl App {
     /// sent until it is done (also while its checksum is computed), then those waiting,
     /// `//read` files included; never a file being received.
     pub(super) fn queue_names(&self, channel: usize) -> Vec<String> {
-        self.ui.channels.get(channel).map(|c| c.queue.clone()).unwrap_or_default()
+        self.channel_ui(channel).map(|c| c.queue.clone()).unwrap_or_default()
     }
 
     /// How many files of the channel's send queue wait: all but the one being sent.
     pub(super) fn queue_waiting(&self, channel: usize) -> usize {
-        self.ui.channels.get(channel).map_or(0, |c| c.waiting)
+        self.channel_ui(channel).map_or(0, |c| c.waiting)
     }
 
     /// "Alle löschen" of the send queue: the files waiting leave it, the one being sent stays.
@@ -845,11 +843,11 @@ impl App {
 
     /// Ends the log, or asks for a file and starts one with the selected text.
     fn save(&mut self, forms: &Forms, cx: &mut Context, no: usize) {
-        let Some(c) = self.ui.channels.get_mut(no) else { return };
+        let Some(c) = self.channel_ui_mut(no) else { return };
         if c.log.take().is_some() {
             return;
         }
-        let name = match self.infos.get(no).filter(|_| self.has_connection(no)) {
+        let name = match self.info(no).filter(|_| self.has_connection(no)) {
             Some(i) => format!("{}.txt", i.call),
             None => format!("{}.txt", tr!(i18n::channel::CHANNEL, no)),
         };
@@ -933,7 +931,7 @@ impl App {
         };
         let _ = file.write_all(&transfer::to_ansi(&text));
         if (text.is_empty() || continued)
-            && let Some(c) = self.ui.channels.get_mut(no)
+            && let Some(c) = self.channel_ui_mut(no)
         {
             c.log = Some((path, file));
         }
@@ -1023,7 +1021,7 @@ impl App {
     fn text_block(&self, no: usize, key: char) -> String {
         let digit = key.to_digit(10).unwrap_or(0) as u8;
         let kind = 4 + (digit + 9) % 10;
-        let call = self.infos.get(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
+        let call = self.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
         let db = self.shared.db();
         let settings = self.shared.settings();
         paxon::ext::station_text(&db, &settings.texts, kind, call.as_deref())

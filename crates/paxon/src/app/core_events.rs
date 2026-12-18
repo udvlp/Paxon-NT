@@ -15,7 +15,7 @@ use super::{App, PortState};
 impl App {
     /// Plays `event` with the station of a channel; later if its call is not known yet.
     pub(super) fn play(&mut self, event: SoundEvent, channel: usize) {
-        match self.infos.get(channel).map(|i| i.call.as_str()) {
+        match self.info(channel).map(|i| i.call.as_str()) {
             Some(call) if !call.is_empty() => {
                 let call = call.to_string();
                 self.shared.play(event, Some(&call));
@@ -42,7 +42,7 @@ impl App {
                         self.write(root, channel, kind, &text);
                     }
                     if kind == OutputKind::Received && channel > 0 {
-                        self.images.received(channel, self.active);
+                        self.mark_received(channel);
                         if sounds_for_received(&text) {
                             let event = if channel == self.active {
                                 SoundEvent::RxActive
@@ -54,7 +54,7 @@ impl App {
                     }
                 }
                 CoreEvent::Channel(info) => {
-                    let old = self.infos.get(info.channel).map(|i| i.status);
+                    let old = self.info(info.channel).map(|i| i.status);
                     if old != Some(info.status) {
                         match info.status {
                             ConnStatus::Connecting if info.outgoing => {
@@ -82,11 +82,11 @@ impl App {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
                     if info.status == ConnStatus::Disconnected
-                        && let Some(l) = self.links.get_mut(info.channel)
+                        && let Some(c) = self.channels.get_mut(info.channel)
                     {
-                        *l = None;
+                        c.link = None;
                     }
-                    if let Some(slot) = self.infos.get_mut(info.channel) {
+                    if let Some(slot) = self.info_mut(info.channel) {
                         *slot = info;
                     }
                 }
@@ -96,8 +96,8 @@ impl App {
                     self.link_versions.insert(port, version);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
-                    if let Some(l) = self.links.get_mut(channel) {
-                        *l = Some(status);
+                    if let Some(c) = self.channels.get_mut(channel) {
+                        c.link = Some(status);
                     }
                 }
                 // the link inspector's (`ui_core_event`)
@@ -150,7 +150,7 @@ impl App {
                 }
                 CoreEvent::Message(text) => self.ui.add_report(text),
                 CoreEvent::Connected { channel, outgoing } => {
-                    self.images.received(channel, self.active);
+                    self.mark_received(channel);
                     let event =
                         if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
                     self.play(event, channel);
@@ -163,7 +163,7 @@ impl App {
                     }
                 }
                 CoreEvent::Disconnected { channel, reason } => {
-                    self.images.received(channel, self.active);
+                    self.mark_received(channel);
                     let event = if reason == DisconnectReason::Normal {
                         SoundEvent::Disconnected
                     } else {
@@ -197,7 +197,7 @@ impl App {
         }
         // sounds of channels whose call came after the event (incoming connects)
         for (event, channel) in std::mem::take(&mut self.sounds_later) {
-            let call = self.infos.get(channel).map(|i| i.call.clone());
+            let call = self.info(channel).map(|i| i.call.clone());
             self.shared.play(event, call.as_deref().filter(|c| !c.is_empty()));
         }
         if let Some(no) = activate {

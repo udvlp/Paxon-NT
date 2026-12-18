@@ -7,9 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use config::Config;
-use paxcore::{
-    ChannelInfo, Command, ConnStatus, CoreHandle, DeviceStatus, LinkStatus, PortInfo, RadioPort,
-};
+use paxcore::{Command, ConnStatus, CoreHandle, DeviceStatus, PortInfo, RadioPort};
 use paxon::ext;
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
@@ -26,6 +24,7 @@ use main_window::focused_console;
 mod action_tests;
 mod actions;
 mod boxlist;
+mod channel;
 mod channels;
 mod connect_dlg;
 mod core_events;
@@ -113,10 +112,6 @@ pub struct App {
     sounds_later: Vec<(SoundEvent, usize)>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
-    /// The buffer files of the consoles, by channel (textbuffers).
-    buffer_files: Vec<Option<textbuffers::BufferFile>>,
-    /// The text of each channel's input line and its colours as last written (textbuffers).
-    inputs_written: Vec<Option<(String, Vec<widgets::Rgb>)>>,
     /// When a buffer file could not be made last (textbuffers).
     buffer_failed: Option<std::time::Instant>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
@@ -127,11 +122,9 @@ pub struct App {
     pub config_path: Option<PathBuf>,
     /// The settings as last written (`persist`).
     saved: Option<Config>,
-    /// Channels with a console (0 = monitor).
-    channels: usize,
+    /// The channels with a console, the monitor (0) first.
+    channels: Vec<channel::Channel>,
     active: usize,
-    infos: Vec<ChannelInfo>,
-    links: Vec<Option<LinkStatus>>,
     ports: BTreeMap<u32, PortState>,
     /// Ports of link devices (hostmode, FlexNet).
     link_ports: BTreeSet<u32>,
@@ -245,7 +238,7 @@ impl App {
             (main_win::FORM, Key::F(n @ 1..=10)) if !mods.alt => {
                 let no =
                     n as usize + if mods.shift { 10 } else { 0 } + if mods.ctrl { 20 } else { 0 };
-                if no <= self.channels {
+                if no <= self.channel_count() {
                     self.activate(cx, no);
                 }
                 Flow::UsedUp
@@ -294,7 +287,7 @@ impl App {
                 {
                     self.core.send(Command::SendText { channel: no, text });
                     // the send sound only on a connection
-                    if self.infos.get(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
+                    if self.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
                         self.play(SoundEvent::Tx, no);
                     }
                 }
