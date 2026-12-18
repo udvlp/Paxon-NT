@@ -271,11 +271,24 @@ fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> 
         FromRelay::Ready { max_frame } => (max_frame as usize).clamp(1024, 1 << 20),
         m => return Err(unexpected(&m)),
     };
-    let (mut ours, theirs) = pair().map_err(io_text)?;
-    server.adopt(theirs, format!("relay {}", session.short()));
-    // the server's bytes, read in a thread of their own
+    server.adopt(bridge(ws, max).map_err(io_text)?, format!("relay {}", session.short()));
+    Ok(())
+}
+
+/// A socket on loopback whose bytes are those of the relay session `ws` (messages of at most
+/// `max` bytes); a thread passes them both ways until one side goes.
+fn bridge(ws: Ws, max: usize) -> io::Result<TcpStream> {
+    let (ours, theirs) = pair()?;
+    let reader = ours.try_clone()?;
+    thread::spawn(move || pump(ws, ours, reader, max));
+    Ok(theirs)
+}
+
+/// Passes bytes between the relay session `ws` and the loopback socket `ours` (`reader`: a
+/// clone of it) until one side goes.
+fn pump(mut ws: Ws, mut ours: TcpStream, mut reader: TcpStream, max: usize) {
+    // the other side's bytes, read in a thread of their own
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
-    let mut reader = ours.try_clone().map_err(io_text)?;
     thread::spawn(move || {
         let mut buf = vec![0; max];
         loop {
@@ -289,8 +302,10 @@ fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> 
             }
         }
     });
-    ws.get_ref().tcp().set_read_timeout(Some(POLL)).map_err(io_text)?;
-    let ended = loop {
+    if ws.get_ref().tcp().set_read_timeout(Some(POLL)).is_err() {
+        return;
+    }
+    loop {
         // what the server sent meanwhile; gone: the server's side has ended
         let mut gone = false;
         loop {
@@ -310,26 +325,22 @@ fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> 
         }
         if gone {
             let _ = ws.close(None);
-            break Ok(());
+            break;
         }
         match ws.read() {
             Ok(Message::Binary(b)) => {
                 if ours.write_all(&b).is_err() {
                     let _ = ws.close(None);
-                    break Ok(());
+                    break;
                 }
             }
-            Ok(Message::Close(_)) => break Ok(()),
+            Ok(Message::Close(_)) => break,
             Ok(_) => {}
             Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
-            Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => {
-                break Ok(());
-            }
-            Err(e) => break Err(ws_text(e)),
+            Err(_) => break,
         }
-    };
+    }
     let _ = ours.shutdown(Shutdown::Both);
-    ended
 }
 
 /// A client's way to the core `core` through the relay `url` with the client key `key`: the
@@ -339,15 +350,28 @@ pub fn client(
     core: &CoreId,
     key: &proto::Key,
 ) -> Result<(RelayReader, RelayWriter), String> {
-    let mut ws = open(url, &connect_path(core))?;
-    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(key.as_bytes()) })?;
-    match answer(&mut ws)? {
-        FromRelay::Ready { .. } => {}
-        m => return Err(unexpected(&m)),
-    }
+    let (ws, _) = client_session(url, core, key)?;
     ws.get_ref().tcp().set_read_timeout(Some(POLL)).map_err(io_text)?;
     let ws = Arc::new(Mutex::new(ws));
     Ok((RelayReader { ws: ws.clone(), buf: Vec::new(), at: 0 }, RelayWriter { ws }))
+}
+
+/// The relay session of a client: the WebSocket ready for the session's bytes and the
+/// largest message.
+fn client_session(url: &str, core: &CoreId, key: &proto::Key) -> Result<(Ws, usize), String> {
+    let mut ws = open(url, &connect_path(core))?;
+    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(key.as_bytes()) })?;
+    match answer(&mut ws)? {
+        FromRelay::Ready { max_frame } => Ok((ws, (max_frame as usize).clamp(1024, 1 << 20))),
+        m => Err(unexpected(&m)),
+    }
+}
+
+/// [`client`] as a socket on loopback (bridged by a thread of its own), for code that runs on
+/// TCP streams (`link::RemoteLink`).
+pub fn client_stream(url: &str, core: &CoreId, key: &proto::Key) -> Result<TcpStream, String> {
+    let (ws, max) = client_session(url, core, key)?;
+    bridge(ws, max).map_err(io_text)
 }
 
 /// The reading half of a client's relay session.

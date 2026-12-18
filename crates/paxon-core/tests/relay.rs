@@ -102,6 +102,55 @@ fn the_core_logs_in_again_when_the_relay_comes_back() {
     snapshot_through(&url, &id, &key);
 }
 
+/// The window's link through the relay (File › Core connection with an access line): it gets
+/// the state, and after a broken connection it is through the relay again.
+#[test]
+fn the_window_runs_on_a_core_behind_the_relay() {
+    use paxcore::CoreLink;
+    let r = relay_at("127.0.0.1:0");
+    let url = format!("ws://{}", r.addr());
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(dir.path(), &url);
+    let mut clients = Clients::default();
+    let key: Key = clients.add("laptop", "2026-12-18".into()).unwrap();
+    clients.save(&clients_path(&s)).unwrap();
+    let _core = Core(
+        Process::new(env!("CARGO_BIN_EXE_paxon-core")).arg("--config").arg(&s).spawn().unwrap(),
+    );
+    until("started", || lock::running(&s));
+    let id = until("a core ID", || relay::core_id(&s));
+    let line = paxon_core::access::of(&s, "laptop", &key).to_line();
+    let choice = paxon_core::link::CoreChoice::from_access(
+        &paxon_core::access::Access::parse(&line).unwrap(),
+    );
+    assert_eq!(choice.relay(), Some((url.clone(), id)));
+    let link = until("logged in at the relay", || choice.connect(std::sync::Arc::new(|| {})).ok());
+    let state = link.link_state().unwrap();
+    assert!(state.address.starts_with("relay 127.0.0.1:"), "{}", state.address);
+    assert!(!state.local);
+    // (asked again now and then: a command sent while the connection is down is lost)
+    let snapshot = |link: &paxon_core::link::RemoteLink, request: u32| {
+        let mut tries = 0;
+        until("a snapshot", || {
+            if tries % 20 == 0 {
+                link.send(Command::Snapshot { request: RequestId(request) });
+            }
+            tries += 1;
+            link.take_events().into_iter().find(
+                |e| matches!(e, Event::Snapshot { request: q, .. } if *q == RequestId(request)),
+            )
+        });
+    };
+    snapshot(&link, 1);
+    let before = link.link_state().unwrap().generation;
+    link.break_connection();
+    // through the relay again: a new session there, the state asked anew or resumed
+    snapshot(&link, 2);
+    let after = link.link_state().unwrap();
+    assert!(after.connected && after.address.starts_with("relay "), "{after:?}");
+    assert!(after.generation >= before);
+}
+
 #[test]
 fn a_client_reaches_the_core_through_the_relay() {
     let r = relay_at("127.0.0.1:0");

@@ -1,5 +1,6 @@
 //! File › Core connection: the core the window runs on from the next start, this computer's
-//! or one on another computer ([`paxon::link::CoreChoice`], next to the settings).
+//! or one on another computer ([`paxon::link::CoreChoice`], next to the settings), reached at
+//! its address or through its relay; an access line pasted in fills in the fields.
 
 use widgets::Control;
 use widgets::input::Event;
@@ -9,6 +10,7 @@ use widgets::window::{Context, Flow};
 use i18n::form::core_connection as t;
 use paxon::forms::core_connection::id;
 use paxon::link::CoreChoice;
+use paxon_core::access::Access;
 
 use super::App;
 use super::dialogs::Dialog;
@@ -25,11 +27,16 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
         return None;
     }
     let address = choice.address.trim();
+    let relay = choice.relay.trim();
     let valid = address
         .rsplit_once(':')
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p > 0));
-    if !valid {
+    if !valid && !(address.is_empty() && !relay.is_empty()) {
         Some(t::BAD_ADDRESS)
+    } else if !relay.is_empty() && paxon_core::relay::parse_url(relay).is_err() {
+        Some(t::BAD_RELAY)
+    } else if !relay.is_empty() && choice.relay().is_none() {
+        Some(t::BAD_CORE)
     } else if choice.name.trim().is_empty() {
         Some(t::NO_NAME)
     } else if choice.key().is_none() {
@@ -46,19 +53,65 @@ fn read(root: &Control) -> CoreChoice {
         address: ui::text(root, id::ADDRESS).trim().to_string(),
         name: ui::text(root, id::NAME).trim().to_string(),
         key: ui::text(root, id::KEY).trim().to_string(),
+        relay: ui::text(root, id::RELAY).trim().to_string(),
+        core: ui::text(root, id::CORE).trim().to_string(),
+    }
+}
+
+/// Shows `choice` in the fields.
+fn show(root: &mut Control, choice: &CoreChoice) {
+    ui::set_text(root, id::ADDRESS, &choice.address);
+    ui::set_text(root, id::NAME, &choice.name);
+    ui::set_text(root, id::KEY, &choice.key);
+    ui::set_text(root, id::RELAY, &choice.relay);
+    ui::set_text(root, id::CORE, &choice.core);
+}
+
+/// An access line pasted in: its fields filled in (and the line taken out, so that the key
+/// is not there twice); one that does not read says why.
+fn take_access(root: &mut Control) -> Option<String> {
+    let line = ui::text(root, id::ACCESS).trim().to_string();
+    if line.is_empty() {
+        return None;
+    }
+    match Access::parse(&line) {
+        Ok(a) => {
+            show(root, &CoreChoice::from_access(&a));
+            ui::set_text(root, id::ACCESS, "");
+            None
+        }
+        Err(e) => Some(i18n::tr!(t::BAD_ACCESS, &e.to_string())),
     }
 }
 
 /// The fields of the other computer only for it; OK only for a choice without problem, whose
 /// problem shows in place of the note.
 fn update(root: &mut Control) {
+    let bad_access = if ui::checked(root, id::REMOTE) { take_access(root) } else { None };
     let choice = read(root);
-    for f in [id::ADDRESS_LABEL, id::ADDRESS, id::NAME_LABEL, id::NAME, id::KEY_LABEL, id::KEY] {
+    for f in [
+        id::ACCESS_LABEL,
+        id::ACCESS,
+        id::ADDRESS_LABEL,
+        id::ADDRESS,
+        id::NAME_LABEL,
+        id::NAME,
+        id::RELAY_LABEL,
+        id::RELAY,
+        id::CORE_LABEL,
+        id::CORE,
+        id::KEY_LABEL,
+        id::KEY,
+    ] {
         ui::set_enabled(root, f, choice.remote);
     }
     let problem = problem(&choice);
-    ui::set_caption(root, id::NOTE, problem.unwrap_or(t::NOTE).text());
-    ui::set_enabled(root, id::OK, problem.is_none());
+    let note = match (&bad_access, problem) {
+        (Some(why), _) => why.clone(),
+        (None, p) => p.unwrap_or(t::NOTE).text().to_string(),
+    };
+    ui::set_caption(root, id::NOTE, &note);
+    ui::set_enabled(root, id::OK, problem.is_none() && bad_access.is_none());
 }
 
 impl Dialog for CoreDialog {
@@ -104,9 +157,7 @@ impl App {
         };
         let choice = CoreChoice::load(settings);
         ui::set_checked(&mut d, if choice.remote { id::REMOTE } else { id::LOCAL }, true);
-        ui::set_text(&mut d, id::ADDRESS, &choice.address);
-        ui::set_text(&mut d, id::NAME, &choice.name);
-        ui::set_text(&mut d, id::KEY, &choice.key);
+        show(&mut d, &choice);
         update(&mut d);
         self.dialogs.show_modal(cx, d, CoreDialog);
     }
@@ -119,8 +170,13 @@ mod tests {
     #[test]
     fn a_core_elsewhere_needs_address_name_and_key() {
         let key = "03".repeat(32);
-        let ok =
-            CoreChoice { remote: true, address: "pi:40259".into(), name: "laptop".into(), key };
+        let ok = CoreChoice {
+            remote: true,
+            address: "pi:40259".into(),
+            name: "laptop".into(),
+            key,
+            ..CoreChoice::default()
+        };
         assert_eq!(problem(&ok), None);
         assert_eq!(problem(&CoreChoice::default()), None);
         let bad = |c: CoreChoice| problem(&c);
@@ -130,6 +186,21 @@ mod tests {
         assert_eq!(bad(CoreChoice { address: "[::1]:5".into(), ..ok.clone() }), None);
         assert_eq!(bad(CoreChoice { name: " ".into(), ..ok.clone() }), Some(t::NO_NAME));
         assert_eq!(bad(CoreChoice { key: "12ab".into(), ..ok.clone() }), Some(t::BAD_KEY));
+        // through a relay: no address needed, but the core ID
+        let core = "6m3jrlmhm7cphmsmkvyib7j4se".to_string();
+        let relayed = CoreChoice {
+            address: String::new(),
+            relay: "wss://relay.example.org".into(),
+            core: core.clone(),
+            ..ok.clone()
+        };
+        assert_eq!(problem(&relayed), None);
+        assert_eq!(bad(CoreChoice { core: "x".into(), ..relayed.clone() }), Some(t::BAD_CORE));
+        assert_eq!(
+            bad(CoreChoice { relay: "relay".into(), ..relayed.clone() }),
+            Some(t::BAD_RELAY)
+        );
+        assert_eq!(bad(CoreChoice { relay: String::new(), ..relayed }), Some(t::BAD_ADDRESS));
         // the local core needs none of it
         assert_eq!(bad(CoreChoice { remote: false, address: "x".into(), ..ok }), None);
     }

@@ -19,8 +19,10 @@ use proto::{Hello, Key, Role, ToClient, ToCore};
 
 use crate::clients::{LOCAL, sibling};
 use crate::lock::{self, CoreInfo};
+use crate::relay;
 use crate::server::HEARTBEAT;
 use crate::version;
+use paxon_relay::protocol::CoreId;
 
 /// How long a core started here has to write its lock file, and how long the end of a core
 /// is waited for.
@@ -41,15 +43,9 @@ const AGAIN: [Duration; 4] = [
 enum Target {
     /// The core of a settings file on this computer, started from `program` if it is not
     /// running.
-    Local {
-        program: PathBuf,
-        settings: PathBuf,
-    },
-    Remote {
-        address: String,
-        name: String,
-        key: Key,
-    },
+    Local { program: PathBuf, settings: PathBuf },
+    /// A core on another computer: at `address` directly (empty: none), else through `relay`.
+    Remote { address: String, relay: Option<(String, CoreId)>, name: String, key: Key },
 }
 
 /// The events come, the state of the connection.
@@ -160,8 +156,31 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> 
                 open_at(&info.address.to_string(), LOCAL, &info.key)
             }
         },
-        Target::Remote { address, name, key } => open_at(address, name, key),
+        Target::Remote { address, relay, name, key } => {
+            // directly first (the same network), then through the relay
+            let direct = if address.is_empty() { None } else { Some(open_at(address, name, key)) };
+            match (direct, relay) {
+                (Some(Ok(done)), _) => Ok(done),
+                (direct, Some((url, core))) => {
+                    let through = format!("relay {}", short_url(url));
+                    let stream = relay::client_stream(url, core, key)
+                        .map_err(|e| format!("{through}: {e}"))?;
+                    open_on(stream, &through, name, key).map_err(|e| match direct {
+                        Some(Err(d)) => format!("{d}; {e}"),
+                        _ => e,
+                    })
+                }
+                (Some(Err(e)), None) => Err(e),
+                (None, None) => Err("no address".into()),
+            }
+        }
     }
+}
+
+/// The relay's host (and port) without the scheme, for the status line.
+fn short_url(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split('/').next().unwrap_or(rest)
 }
 
 /// Connects to the core at `address` with the key `name`.
@@ -171,6 +190,16 @@ fn open_at(
     key: &Key,
 ) -> Result<(String, Conn, Receiver<TcpStream>), String> {
     let stream = tcp(address).map_err(|e| format!("{address}: {e}"))?;
+    open_on(stream, address, name, key)
+}
+
+/// The handshake with the core on `stream` (reached at `address`) with the key `name`.
+fn open_on(
+    stream: TcpStream,
+    address: &str,
+    name: &str,
+    key: &Key,
+) -> Result<(String, Conn, Receiver<TcpStream>), String> {
     let _ = stream.set_nodelay(true);
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     let writer = stream.try_clone().map_err(|e| e.to_string())?;
@@ -245,7 +274,20 @@ impl RemoteLink {
     /// events have come or the connection has changed (from the link's threads).
     pub fn connect(address: &str, key: (&str, &Key), wake: Waker) -> Result<RemoteLink, String> {
         let (name, key) = (key.0.to_string(), key.1.clone());
-        RemoteLink::start(Target::Remote { address: address.to_string(), name, key }, wake)
+        let address = address.to_string();
+        RemoteLink::start(Target::Remote { address, relay: None, name, key }, wake)
+    }
+
+    /// Connects to the core `core` through the relay `url` with the key named `name`.
+    pub fn connect_relay(
+        url: &str,
+        core: &CoreId,
+        key: (&str, &Key),
+        wake: Waker,
+    ) -> Result<RemoteLink, String> {
+        let (name, key) = (key.0.to_string(), key.1.clone());
+        let relay = Some((url.to_string(), *core));
+        RemoteLink::start(Target::Remote { address: String::new(), relay, name, key }, wake)
     }
 
     fn start(target: Target, wake: Waker) -> Result<RemoteLink, String> {
@@ -546,6 +588,12 @@ pub struct CoreChoice {
     /// [`Key::to_text`].
     #[serde(default)]
     pub key: String,
+    /// The relay the core is reached through when not at `address` (empty: none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub relay: String,
+    /// The core's ID at the relay.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub core: String,
 }
 
 impl CoreChoice {
@@ -572,10 +620,39 @@ impl CoreChoice {
         Key::from_text(&self.key)
     }
 
-    /// Connects to the core on the other computer.
+    /// The relay and the core's ID there, if both read.
+    pub fn relay(&self) -> Option<(String, CoreId)> {
+        let url = self.relay.trim();
+        if url.is_empty() {
+            return None;
+        }
+        Some((url.to_string(), self.core.trim().parse().ok()?))
+    }
+
+    /// The choice an access line gives (the core on another computer).
+    pub fn from_access(a: &crate::access::Access) -> CoreChoice {
+        let (relay, core) =
+            a.relay.as_ref().map(|(r, c)| (r.clone(), c.to_string())).unwrap_or_default();
+        CoreChoice {
+            remote: true,
+            address: a.address.clone().unwrap_or_default(),
+            name: a.name.clone(),
+            key: Key::from_bytes(a.key).to_text(),
+            relay,
+            core,
+        }
+    }
+
+    /// Connects to the core on the other computer: at its address, else through its relay.
     pub fn connect(&self, wake: Waker) -> Result<RemoteLink, String> {
         let key = self.key().ok_or_else(|| format!("{}: no key", self.address))?;
-        RemoteLink::connect(&self.address, (&self.name, &key), wake)
+        let target = Target::Remote {
+            address: self.address.trim().to_string(),
+            relay: self.relay(),
+            name: self.name.clone(),
+            key,
+        };
+        RemoteLink::start(target, wake)
     }
 }
 
@@ -595,12 +672,15 @@ mod tests {
             address: "pi:40259".into(),
             name: "laptop".into(),
             key: key.to_text(),
+            relay: "wss://relay.example.org".into(),
+            core: "6m3jrlmhm7cphmsmkvyib7j4se".into(),
         };
         c.save(&settings).unwrap();
         assert_eq!(CoreChoice::load(&settings), c);
         assert_eq!(c.key(), Some(key));
-        // nothing listens there: an error, soon
-        let c = CoreChoice { address: "127.0.0.1:1".into(), ..c };
+        assert_eq!(c.relay().map(|r| r.0), Some("wss://relay.example.org".into()));
+        // nothing listens there: an error, soon (no relay: nothing goes out to the network)
+        let c = CoreChoice { address: "127.0.0.1:1".into(), relay: String::new(), ..c };
         assert!(c.connect(Arc::new(|| {})).is_err());
     }
 }
