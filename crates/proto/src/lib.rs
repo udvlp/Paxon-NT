@@ -1,0 +1,32 @@
+//! The protocol between the Paxon core (`paxon-core`) and its clients (the window, later the
+//! mobile app), sans-I/O apart from [`stream`], which runs it over any `Read + Write`.
+//!
+//! A connection, in this order:
+//! 1. [`Prelude`]: 8 bytes in clear text, `PXNT`, protocol version, role; the client's first,
+//!    then the core's with the version of the session. A core refusing the version sends its
+//!    own and the program version as a frame, then closes.
+//! 2. The client names its key (a frame in clear text).
+//! 3. Noise `NNpsk0` with that key ([`noise`]); the prolog binds both preludes and the key name.
+//! 4. [`Hello`] both ways (encrypted), the client first.
+//! 5. [`ToCore`] and [`ToClient`] messages, each one frame: `length u32 BE | ciphertext`.
+//!
+//! The messages are CBOR (serde): an enum is a map with the variant's name under `t`, a variant
+//! not known is read as `Unknown`, fields not known are skipped, new fields need
+//! `#[serde(default)]`. [`VERSION`] counts the changes a peer of the old version cannot read.
+
+mod error;
+pub mod frame;
+mod message;
+pub mod noise;
+mod prelude;
+pub mod stream;
+
+pub use error::Error;
+pub use message::{Hello, ToClient, ToCore, decode, encode};
+pub use noise::Key;
+pub use prelude::{MAGIC, PRELUDE_LEN, Prelude, Role, session_version};
+
+/// The protocol version: raised by a change an older peer cannot read (a field removed,
+/// renamed or changed, a message removed, a required field added, framing, Noise or encoding
+/// changed). Client and core connect only with the same version; the app also one apart.
+pub const VERSION: u16 = 1;

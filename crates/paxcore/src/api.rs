@@ -178,6 +178,25 @@ impl Default for Settings {
     }
 }
 
+/// A result without a value on the wire: the error, or nothing for success (the unit of `Ok`
+/// would not come back through the tagged enums).
+mod error_or_ok {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer, E: Serialize>(
+        r: &Result<(), E>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        r.as_ref().err().serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>, E: Deserialize<'de>>(
+        d: D,
+    ) -> Result<Result<(), E>, D::Error> {
+        Ok(Option::<E>::deserialize(d)?.map_or(Ok(()), Err))
+    }
+}
+
 /// Least and most connection channels.
 pub const MIN_CHANNELS: usize = 1;
 pub const MAX_CHANNELS: usize = 40;
@@ -254,7 +273,11 @@ pub enum SendSource {
     /// - 1), None: all.
     File { path: PathBuf, parts: Option<Vec<bool>> },
     /// Data from the user (typed text, a file signed with PGP), sent as `name`.
-    Data { name: String, data: Vec<u8> },
+    Data {
+        name: String,
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+    },
 }
 
 /// A file to send ([`Command::SendFile`]).
@@ -307,8 +330,10 @@ pub struct Hardware {
 )]
 pub struct RequestId(pub u32);
 
-/// Requests to the core.
+/// Requests to the core. On the wire (CBOR) a map with the variant's name under `t`; a variant
+/// the core does not know comes as [`Command::Unknown`] and is ignored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t")]
 pub enum Command {
     /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
     /// looked for beside the core thread.
@@ -343,7 +368,9 @@ pub enum Command {
         params: Params,
     },
     /// Sets the number of connection channels; channels in use at the end stay.
-    SetChannels(usize),
+    SetChannels {
+        channels: usize,
+    },
     /// Sets up a link from `my_call` to `path` ("CALL DIGI DIGI", "VIA" allowed). Without SSID
     /// in `my_call`, the first free SSID of the own call is used. `channel`: the channel to use
     /// if it is free, else the next free one. Answered with [`Event::ConnectResult`].
@@ -385,6 +412,7 @@ pub enum Command {
     /// Bytes as they are: no conversion, no echo.
     SendBytes {
         channel: usize,
+        #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
     SetLocalEcho {
@@ -404,7 +432,9 @@ pub enum Command {
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
     /// are added, removed or moved); a port not listed by its own number.
-    DeviceNumbers(Vec<Option<u32>>),
+    DeviceNumbers {
+        numbers: Vec<Option<u32>>,
+    },
     /// Keeps a channel for a connect being entered in the connect dialog: incoming
     /// connects and connects without a channel take another one; `Connect` to it still works.
     Reserve {
@@ -493,6 +523,9 @@ pub enum Command {
         channels: Option<Vec<usize>>,
         monitor: bool,
     },
+    /// A command of a newer client that this core does not know; ignored.
+    #[serde(other)]
+    Unknown,
 }
 
 /// State of a connection.
@@ -770,8 +803,10 @@ pub struct TransferProgress {
     pub preparing: bool,
 }
 
-/// What the core reports.
+/// What the core reports. On the wire (CBOR) a map with the variant's name under `t`; a
+/// variant the client does not know comes as [`Event::Unknown`] and is ignored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t")]
 pub enum Event {
     PortStatus {
         port: u32,
@@ -829,6 +864,7 @@ pub enum Event {
     ConnectResult {
         request: RequestId,
         channel: usize,
+        #[serde(with = "error_or_ok")]
         result: Result<(), ConnectError>,
     },
     Connected {
@@ -863,12 +899,18 @@ pub enum Event {
         channel: usize,
     },
     /// The number of connection channels changed.
-    Channels(usize),
+    Channels {
+        count: usize,
+    },
     /// A message for the user in a message box, e.g. why a UI frame was not sent.
-    Message(String),
+    Message {
+        text: String,
+    },
     /// All stations of the station database: the first state of the program's copy, sent
     /// when the core starts (if there are any).
-    Stations(Vec<Station>),
+    Stations {
+        stations: Vec<Station>,
+    },
     /// The answer to [`Command::ListHardware`].
     Hardware {
         request: RequestId,
@@ -876,7 +918,9 @@ pub enum Event {
     },
     /// The station database could not be written to its file: why. Tried again with the
     /// next change.
-    StationsNotSaved(String),
+    StationsNotSaved {
+        error: String,
+    },
     /// A station of the station database has changed (by the core, or by
     /// [`Command::PutStation`]/[`Command::DeleteStation`]): as it is now, None: deleted.
     Station {
@@ -902,9 +946,16 @@ pub enum Event {
         snapshot: Box<Snapshot>,
     },
     /// An error the program logs and does not show (a journal file that could not be made).
-    LogError(String),
+    LogError {
+        text: String,
+    },
     /// The links kept by [`Command::Shutdown`].
-    LinksSaved(Vec<SavedLink>),
+    LinksSaved {
+        links: Vec<SavedLink>,
+    },
     /// The core has ended; no more events follow.
     Stopped,
+    /// An event of a newer core that this client does not know; ignored.
+    #[serde(other)]
+    Unknown,
 }

@@ -307,12 +307,12 @@ fn database_check_at_the_start() {
 fn unsaved_database_is_reported_once() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.core(CoreEvent::StationsNotSaved("Platte voll".into()));
+    r.core(CoreEvent::StationsNotSaved { error: "Platte voll".into() });
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("Platte voll"), "{text}");
     r.close(msg, DialogResult::Ok);
-    r.core(CoreEvent::StationsNotSaved("Platte voll".into()));
+    r.core(CoreEvent::StationsNotSaved { error: "Platte voll".into() });
     assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
 }
 
@@ -444,7 +444,7 @@ fn console_text_hint_uses_the_database_of_its_program() {
     let mut first = Rig::new(&fonts);
     // the stations the core tells at its start
     let one = stationdb::Entry { name: "One".into(), ..stationdb::Entry::new("DB0ONE") };
-    first.core(CoreEvent::Stations(vec![one]));
+    first.core(CoreEvent::Stations { stations: vec![one] });
     assert_eq!(crate::app::actions::text_hint("db0one").as_deref(), Some("DB0ONE\rOne"));
     let second = Rig::new(&fonts);
     second.app.stations.borrow_mut().add("DB0TWO").unwrap().name = "Two".into();

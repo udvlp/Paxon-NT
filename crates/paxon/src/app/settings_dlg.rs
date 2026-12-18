@@ -332,7 +332,7 @@ impl App {
         let ports = pages.ports();
         self.model.ports.devices = ports.iter().copied().flatten().collect();
         // the devices numbered anew by their place
-        self.core.send(Command::DeviceNumbers(ports));
+        self.core.send(Command::DeviceNumbers { numbers: ports });
         self.model.ports.next = pages.next_port();
         for op in ops {
             match op {

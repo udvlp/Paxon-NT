@@ -85,7 +85,7 @@ impl State {
     /// Takes what an event tells of the state.
     pub fn take(&mut self, e: &Event) {
         match e {
-            Event::Channels(n) => self.set_channels(*n),
+            Event::Channels { count: n } => self.set_channels(*n),
             Event::Channel(info) => {
                 if let Some(c) = self.channels.get_mut(info.channel) {
                     if info.status == ConnStatus::Disconnected {
@@ -182,7 +182,7 @@ mod tests {
         assert!(c.link.is_none() && c.transfer.is_none() && !c.can_cancel);
         assert!(c.send_queue.is_empty());
         assert_eq!(c.info.call, "DB0ABC");
-        s.take(&Event::Channels(4));
+        s.take(&Event::Channels { count: 4 });
         assert_eq!(s.channels.len(), 5);
         assert_eq!(s.channels[4].info.channel, 4);
         // a port keeps its info and radio ports when its status changes

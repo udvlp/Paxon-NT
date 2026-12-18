@@ -58,8 +58,9 @@ impl Core {
                 if imported && let Some(f) = self.ports[pi].frame() {
                     f.disconnect(s.handle, DiscLevel::Cancel);
                     let (call, _) = split_path(&s.path);
-                    self.events
-                        .push(Event::Message(i18n::tr!(i18n::channel::LINK_NOT_RESUMED, call)));
+                    self.events.push(Event::Message {
+                        text: i18n::tr!(i18n::channel::LINK_NOT_RESUMED, call),
+                    });
                 }
                 continue;
             };
@@ -135,7 +136,7 @@ impl Core {
             }
         }
         if keep_links {
-            self.events.push(Event::LinksSaved(kept));
+            self.events.push(Event::LinksSaved { links: kept });
         }
     }
 }

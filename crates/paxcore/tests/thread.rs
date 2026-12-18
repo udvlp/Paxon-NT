@@ -298,8 +298,8 @@ fn bare_station(s: Settings) -> Station {
 }
 
 fn channels(st: &mut Station, n: usize) {
-    st.cmd(Command::SetChannels(n));
-    st.wait("channels", |e| matches!(e, Event::Channels(c) if *c == n));
+    st.cmd(Command::SetChannels { channels: n });
+    st.wait("channels", |e| matches!(e, Event::Channels { count: c } if *c == n));
 }
 
 /// While a port is opened or closed, the core goes on with everything else; what was asked of

@@ -350,7 +350,7 @@ impl App {
         devices::trace::step(&format!("Ende: Kern beendet nach {ms} ms"));
         for e in events {
             match e {
-                CoreEvent::LinksSaved(links) => {
+                CoreEvent::LinksSaved { links } => {
                     for l in links {
                         let index = self.model.ports.device_index(l.port);
                         if let Some(d) = index.and_then(|i| self.config.devices.get_mut(i)) {
@@ -359,7 +359,7 @@ impl App {
                     }
                 }
                 // the core has written the station database at its end
-                CoreEvent::StationsNotSaved(e) => paxon::log::error(format_args!("{e}")),
+                CoreEvent::StationsNotSaved { error: e } => paxon::log::error(format_args!("{e}")),
                 _ => {}
             }
         }

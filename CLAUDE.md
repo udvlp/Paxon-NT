@@ -34,8 +34,10 @@ original when Paxon NT is better for it. Text fit and access keys are checked by
 `crates/paxon/tests/texts.rs`, for every language, in Selawik and (where the system has it)
 Segoe UI. `PAXON_BLESS=1` rewrites the form
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
-(`crates/ax25/tests/golden_frames.txt`) and the transfer action sequences
-(`crates/transfer/tests/action_sequences.txt`). CI also renders all forms (with `paxon-dev`)
+(`crates/ax25/tests/golden_frames.txt`), the transfer action sequences
+(`crates/transfer/tests/action_sequences.txt`) and the bytes of the protocol between client and
+core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt`; a recorded
+line that no longer reads needs a new `proto::VERSION`). CI also renders all forms (with `paxon-dev`)
 on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent. The
 program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
@@ -74,7 +76,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   thread; its state is in `Shared`, which the window thread never touches). The window starts
   the core through `paxon::core_link` (`CoreParts`, `in_process`) and talks to it only through
   the `CoreLink` trait (`app/fake_core.rs` in the tests). `Command` and `Event` are
-  serializable (serde; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
+  serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
+  peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
   that the answer hands back. The window thread reads the station database from its own copy
   (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through
   `Command::PutStation`/`DeleteStation`, and plays all sounds itself (hooks ask for theirs
@@ -112,6 +115,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `<stem>.state.toml`, see `state_path`) and import of the Delphi registry settings / `.reg`
   files.
 - `i18n` – text catalogs.
+- `proto` – the protocol between core and clients: prelude, frames, Noise `NNpsk0` (`snow`),
+  `Hello`, the envelopes `ToCore`/`ToClient`, generic over the messages so that it builds for
+  `wasm32-unknown-unknown` (CI checks it); `stream` runs it blocking over TCP.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS

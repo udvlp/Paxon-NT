@@ -40,6 +40,19 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
 
+  wasm:
+    name: Protocol for WebAssembly
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      # the protocol crate stays buildable for a client in a web view (the mobile app)
+      - run: cargo build -p proto --locked --target wasm32-unknown-unknown
+
   deny:
     name: Advisories, licenses and sources
     runs-on: ubuntu-latest

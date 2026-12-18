@@ -139,7 +139,7 @@ impl Station {
         events
             .iter()
             .find_map(|e| match e {
-                Event::LinksSaved(v) => Some(v.clone()),
+                Event::LinksSaved { links: v } => Some(v.clone()),
                 _ => None,
             })
             .expect("links saved")

@@ -1,0 +1,50 @@
+use std::fmt;
+use std::io;
+
+/// Why a connection failed or a message could not be read.
+#[derive(Debug)]
+pub enum Error {
+    Io(io::Error),
+    /// The peer does not speak this protocol (no `PXNT`, an unknown role).
+    NotPaxon,
+    /// The peer speaks another protocol version; `program` is its program version if it told.
+    Version {
+        protocol: u16,
+        program: String,
+    },
+    /// The core has no key of this name (or it was revoked).
+    UnknownKey(String),
+    /// The handshake or a message did not decrypt: another key, or the data was changed.
+    Crypto,
+    /// A frame longer than [`crate::frame::MAX_FRAME`].
+    TooLarge(usize),
+    /// A message that is no valid CBOR of the expected type.
+    Decode(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io(e) => write!(f, "{e}"),
+            Error::NotPaxon => f.write_str("not a Paxon core or client"),
+            Error::Version { protocol, program } if program.is_empty() => {
+                write!(f, "protocol version {protocol}")
+            }
+            Error::Version { protocol, program } => {
+                write!(f, "protocol version {protocol} (Paxon NT {program})")
+            }
+            Error::UnknownKey(name) => write!(f, "unknown key \"{name}\""),
+            Error::Crypto => f.write_str("wrong key or damaged data"),
+            Error::TooLarge(n) => write!(f, "message of {n} bytes too large"),
+            Error::Decode(e) => write!(f, "unreadable message: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Self {
+        Error::Io(e)
+    }
+}

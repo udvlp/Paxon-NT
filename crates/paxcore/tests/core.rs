@@ -188,8 +188,8 @@ fn monitor() {
 
     // without a destination: a message box, no frame
     a.cmd(Command::SendText { channel: 0, text: "ohne Ziel\n".into() });
-    match a.wait("message", |e| matches!(e, Event::Message(_))) {
-        Event::Message(m) => assert!(m.contains("UI"), "{m}"),
+    match a.wait("message", |e| matches!(e, Event::Message { text: _ })) {
+        Event::Message { text: m } => assert!(m.contains("UI"), "{m}"),
         _ => unreachable!(),
     }
 
@@ -204,7 +204,7 @@ fn monitor() {
     b.wait_text(0, OutputKind::MonitorText, "Hallo alle\n");
 
     // the device of port 0 now second in the list: device number 1
-    b.cmd(Command::DeviceNumbers(vec![None, Some(0)]));
+    b.cmd(Command::DeviceNumbers { numbers: vec![None, Some(0)] });
     a.cmd(Command::SendText { channel: 0, text: "Nummer\n".into() });
     b.wait_text(0, OutputKind::MonitorRx, "[100: DG1FAZ > CQ UI^]\n");
 }
@@ -324,7 +324,7 @@ fn kept_link_without_a_channel_is_disconnected() {
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     // and the user is told why the connection is gone
     a2.wait("message", |e| {
-        matches!(e, Event::Message(m)
+        matches!(e, Event::Message { text: m }
             if m == "Die Verbindung mit DB0TST wurde getrennt, weil kein Kanal für sie frei ist.")
     });
     assert!(
@@ -1135,7 +1135,7 @@ fn shutdown_without_keeping_links_sends_disc() {
 
     let events = a.shutdown(false);
     assert!(matches!(events.last(), Some(Event::Stopped)));
-    assert!(!events.iter().any(|e| matches!(e, Event::LinksSaved(_))));
+    assert!(!events.iter().any(|e| matches!(e, Event::LinksSaved { links: _ })));
     let mut ended: Vec<usize> = events
         .iter()
         .filter_map(|e| match e {
@@ -1155,7 +1155,7 @@ fn shutdown_without_keeping_links_sends_disc() {
     assert_eq!(state.lock().unwrap().closed, 1);
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     assert_eq!(b.disconnected(2), DisconnectReason::Normal);
-    assert!(!a.core.send(Command::SetChannels(3)), "the core has ended");
+    assert!(!a.core.send(Command::SetChannels { channels: 3 }), "the core has ended");
 }
 
 /// While a port is opened, what was asked of it waits, and what was asked after that too; the
@@ -1170,8 +1170,8 @@ fn commands_wait_for_a_port_that_opens() {
     a.core.hold_jobs(true);
     add_port(&a, pa);
     a.wait("init", port_status(DeviceStatus::Init));
-    a.cmd(Command::SetChannels(5));
-    a.wait("channels", |e| matches!(e, Event::Channels(5)));
+    a.cmd(Command::SetChannels { channels: 5 });
+    a.wait("channels", |e| matches!(e, Event::Channels { count: 5 }));
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(1),
@@ -1180,11 +1180,11 @@ fn commands_wait_for_a_port_that_opens() {
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });
-    a.cmd(Command::SetChannels(6));
+    a.cmd(Command::SetChannels { channels: 6 });
     a.advance(Duration::from_secs(30));
     assert_eq!(a.core.jobs(), 1);
     let waiting = |e: &Event| {
-        matches!(e, Event::ConnectResult { .. } | Event::Channels(6))
+        matches!(e, Event::ConnectResult { .. } | Event::Channels { count: 6 })
             || port_status(DeviceStatus::Ready)(e)
     };
     assert!(!a.log.iter().any(waiting), "{:#?}", a.log);
@@ -1198,7 +1198,7 @@ fn commands_wait_for_a_port_that_opens() {
             [
                 Event::PortStatus { .. },
                 Event::ConnectResult { channel: 1, result: Ok(()), .. },
-                Event::Channels(6)
+                Event::Channels { count: 6 }
             ]
         ),
         "{order:#?}"
@@ -1271,7 +1271,10 @@ fn files_to_send_are_made_by_the_extensions() {
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
     a.cmd(Command::SendFile { channel: 1, file: text_file("kaputt") });
-    a.wait("message", |e| matches!(e, Event::Message(m) if m == "kaputt geht nicht an DB0TST"));
+    a.wait(
+        "message",
+        |e| matches!(e, Event::Message { text: m } if m == "kaputt geht nicht an DB0TST"),
+    );
     a.cmd(Command::SendFile { channel: 1, file: text_file("bild") });
     a.wait("queue", |e| {
         matches!(e, Event::SendQueue { channel: 1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
@@ -1328,7 +1331,7 @@ fn the_ui_learns_the_stations_and_their_changes() {
     let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, ext.clone());
     a.wait(
         "all stations",
-        |e| matches!(e, Event::Stations(s) if s.len() == 1 && s[0].call == "DB0ABC"),
+        |e| matches!(e, Event::Stations { stations: s } if s.len() == 1 && s[0].call == "DB0ABC"),
     );
     a.log.clear();
     // changed elsewhere (a remote command)
@@ -1362,12 +1365,15 @@ fn the_core_saves_the_stations() {
     assert_eq!(asked(), [false], "once at the start, not in every round");
     ext.1.fail.store(true, std::sync::atomic::Ordering::SeqCst);
     a.cmd(Command::PutStation(paxcore::Station::new("DL1NEW")));
-    a.wait("told", |e| matches!(e, Event::StationsNotSaved(t) if t == "Platte voll"));
+    a.wait("told", |e| matches!(e, Event::StationsNotSaved { error: t } if t == "Platte voll"));
     a.advance(Duration::from_secs(1));
     assert_eq!(asked(), [false], "tried again only with the next change");
     let events = a.core.shutdown(false);
     assert_eq!(asked(), [true]);
-    assert!(events.iter().any(|e| matches!(e, Event::StationsNotSaved(_))), "{events:#?}");
+    assert!(
+        events.iter().any(|e| matches!(e, Event::StationsNotSaved { error: _ })),
+        "{events:#?}"
+    );
 }
 
 /// Records the channel states the core tells the extensions.

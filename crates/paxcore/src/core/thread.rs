@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(core.drain_events().count(), 1, "the channels");
         // each of these commands leaves one event
         for _ in 0..3 * INPUT_BATCH {
-            tx.send(Input::Command(Command::SetChannels(4))).unwrap();
+            tx.send(Input::Command(Command::SetChannels { channels: 4 })).unwrap();
         }
         let first = rx.try_recv().ok();
         assert_eq!(core.handle_waiting(first, &rx, now), INPUT_BATCH);
@@ -244,7 +244,7 @@ mod tests {
 
         // the end of the program ends the batch
         tx.send(Input::Command(Command::Shutdown { keep_links: false })).unwrap();
-        tx.send(Input::Command(Command::SetChannels(4))).unwrap();
+        tx.send(Input::Command(Command::SetChannels { channels: 4 })).unwrap();
         assert_eq!(core.handle_waiting(None, &rx, now), 1);
         assert!(core.quit() && core.drain_events().count() == 0);
     }

@@ -105,7 +105,7 @@ impl Core {
                     f.engine.set_params(params);
                 }
             }
-            Command::SetChannels(n) => self.set_channels(n),
+            Command::SetChannels { channels: n } => self.set_channels(n),
             Command::Connect { request, channel, port, radio, my_call, path } => {
                 self.connect_command(request, channel, port, radio, &my_call, &path)
             }
@@ -141,7 +141,7 @@ impl Core {
                     c.reserved = reserved;
                 }
             }
-            Command::DeviceNumbers(ports) => {
+            Command::DeviceNumbers { numbers: ports } => {
                 self.device_numbers = ports
                     .into_iter()
                     .enumerate()
@@ -190,7 +190,7 @@ impl Core {
                                 c.start_protocol(p, cx);
                             }
                         }),
-                        Err(text) => self.events.push(Event::Message(text)),
+                        Err(text) => self.events.push(Event::Message { text }),
                     }
                 }
             }
@@ -273,6 +273,8 @@ impl Core {
                     Box::new(Snapshot { settings, revision: self.revision, ports, channels });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
+            // a command of a newer client
+            Command::Unknown => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

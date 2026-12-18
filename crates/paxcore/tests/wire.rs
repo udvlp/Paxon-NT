@@ -13,13 +13,44 @@ use paxcore::{
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
-/// `v` written as CBOR and read again.
+/// `v` written as CBOR and read again; its numbers fit JavaScript, its maps have texts as keys.
 fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(v: &T) {
-    let mut bytes = Vec::new();
-    ciborium::into_writer(v, &mut bytes).expect("written");
-    let back: T = ciborium::from_reader(bytes.as_slice()).expect("read");
+    let bytes = proto::encode(v);
+    let back: T = proto::decode(&bytes).unwrap_or_else(|e| panic!("read {v:?}: {e}"));
     assert_eq!(&back, v);
+    let value: ciborium::Value = proto::decode(&bytes).unwrap();
+    if let Err(what) = fits_typescript(&value) {
+        panic!("{v:?}: {what}");
+    }
+}
+
+/// Integers whose size is at most 2^53 (JavaScript's numbers are exact up to there), maps with
+/// texts as keys.
+fn fits_typescript(v: &ciborium::Value) -> Result<(), String> {
+    use ciborium::Value;
+    match v {
+        Value::Integer(i) => {
+            let i = i128::from(*i);
+            if i.unsigned_abs() > 1 << 53 {
+                return Err(format!("{i} is beyond 2^53"));
+            }
+        }
+        Value::Array(a) => a.iter().try_for_each(fits_typescript)?,
+        Value::Map(m) => {
+            for (k, v) in m {
+                if !matches!(k, Value::Text(_)) {
+                    return Err(format!("map key {k:?} is no text"));
+                }
+                fits_typescript(v)?;
+            }
+        }
+        Value::Tag(_, v) => fits_typescript(v)?,
+        _ => {}
+    }
+    Ok(())
 }
 
 /// The place of a command in the list of its kinds. A new kind does not compile here until it
@@ -32,7 +63,7 @@ fn command_kind(c: &Command) -> usize {
         Command::AddPort { .. } => 3,
         Command::RemovePort { .. } => 4,
         Command::SetParams { .. } => 5,
-        Command::SetChannels(_) => 6,
+        Command::SetChannels { channels: _ } => 6,
         Command::Connect { .. } => 7,
         Command::Disconnect { .. } => 8,
         Command::SendText { .. } => 9,
@@ -42,7 +73,7 @@ fn command_kind(c: &Command) -> usize {
         Command::SetLocalEcho { .. } => 13,
         Command::SetCharset { .. } => 14,
         Command::LinkStats { .. } => 15,
-        Command::DeviceNumbers(_) => 16,
+        Command::DeviceNumbers { numbers: _ } => 16,
         Command::Reserve { .. } => 17,
         Command::SendFile { .. } => 18,
         Command::PutStation(_) => 19,
@@ -60,9 +91,10 @@ fn command_kind(c: &Command) -> usize {
         Command::ClearJournal { .. } => 31,
         Command::Snapshot { .. } => 32,
         Command::Subscribe { .. } => 33,
+        Command::Unknown => 34,
     }
 }
-const COMMANDS: usize = 34;
+const COMMANDS: usize = 35;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -83,21 +115,22 @@ fn event_kind(e: &Event) -> usize {
         Event::CanCancel { .. } => 13,
         Event::SendQueue { .. } => 14,
         Event::DisconnectAgain { .. } => 15,
-        Event::Channels(_) => 16,
-        Event::Message(_) => 17,
-        Event::Stations(_) => 18,
+        Event::Channels { count: _ } => 16,
+        Event::Message { text: _ } => 17,
+        Event::Stations { stations: _ } => 18,
         Event::Hardware { .. } => 19,
-        Event::StationsNotSaved(_) => 20,
+        Event::StationsNotSaved { error: _ } => 20,
         Event::Station { .. } => 21,
         Event::Sound { .. } => 22,
-        Event::LinksSaved(_) => 23,
+        Event::LinksSaved { links: _ } => 23,
         Event::Stopped => 24,
         Event::JournalPage { .. } => 25,
-        Event::LogError(_) => 26,
+        Event::LogError { text: _ } => 26,
         Event::Snapshot { .. } => 27,
+        Event::Unknown => 28,
     }
 }
-const EVENTS: usize = 28;
+const EVENTS: usize = 29;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -156,7 +189,7 @@ fn commands() -> Vec<Command> {
         Command::AddPort { port: 3, device: config::DeviceKind::Flexnet, saved: Vec::new() },
         Command::RemovePort { port: 2 },
         Command::SetParams { port: 2, params: ax25::Params::default() },
-        Command::SetChannels(20),
+        Command::SetChannels { channels: 20 },
         Command::Connect {
             request,
             channel: Some(4),
@@ -173,7 +206,7 @@ fn commands() -> Vec<Command> {
         Command::SetLocalEcho { channel: 1, on: false },
         Command::SetCharset { channel: 1, charset: Charset::Utf8 },
         Command::LinkStats { request, channel: 1 },
-        Command::DeviceNumbers(vec![Some(0), None, Some(2)]),
+        Command::DeviceNumbers { numbers: vec![Some(0), None, Some(2)] },
         Command::Reserve { channel: 5, reserved: true },
         Command::SendFile {
             channel: 1,
@@ -205,6 +238,7 @@ fn commands() -> Vec<Command> {
         Command::Snapshot { request: RequestId(5) },
         Command::Subscribe { channels: Some(vec![1, 3]), monitor: false },
         Command::Subscribe { channels: None, monitor: true },
+        Command::Unknown,
     ]
 }
 
@@ -301,16 +335,16 @@ fn events() -> Vec<Event> {
         Event::CanCancel { channel: 2, can: true },
         Event::SendQueue { channel: 2, files: vec!["a.zip".into(), "b.txt".into()], waiting: 1 },
         Event::DisconnectAgain { channel: 2 },
-        Event::Channels(10),
-        Event::Message("Keine Verbindung".into()),
-        Event::Stations(vec![station(), Station::new("DL1ABC")]),
+        Event::Channels { count: 10 },
+        Event::Message { text: "Keine Verbindung".into() },
+        Event::Stations { stations: vec![station(), Station::new("DL1ABC")] },
         Event::Hardware { request, hardware },
-        Event::StationsNotSaved("no file".into()),
+        Event::StationsNotSaved { error: "no file".into() },
         Event::Station { call: "DB0ABC-8".into(), station: Some(station()) },
         Event::Station { call: "DL1ABC".into(), station: None },
         Event::Sound { event: SoundEvent::Ring, call: Some("DL1ABC".into()) },
         Event::Sound { event: SoundEvent::ProgramStart, call: None },
-        Event::LinksSaved(vec![saved_link()]),
+        Event::LinksSaved { links: vec![saved_link()] },
         Event::Stopped,
         Event::JournalPage {
             request,
@@ -337,8 +371,9 @@ fn events() -> Vec<Event> {
                 JournalLine { no: 8, ..JournalLine::default() },
             ],
         },
-        Event::LogError("Journal01.pxj: access denied".into()),
+        Event::LogError { text: "Journal01.pxj: access denied".into() },
         Event::Snapshot { request, snapshot: Box::new(snapshot()) },
+        Event::Unknown,
     ]
 }
 
@@ -394,4 +429,114 @@ fn snapshot() -> Snapshot {
             },
         ],
     }
+}
+
+/// A message of a newer peer: its tag is not known here, its fields neither.
+#[test]
+fn unknown_messages_are_read_as_unknown() {
+    #[derive(Serialize)]
+    struct Newer {
+        t: &'static str,
+        channel: usize,
+        what: Vec<String>,
+    }
+    let mut bytes = Vec::new();
+    ciborium::into_writer(
+        &Newer { t: "SomethingNew", channel: 3, what: vec!["x".into()] },
+        &mut bytes,
+    )
+    .unwrap();
+    let c: Command = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(c, Command::Unknown);
+    let e: Event = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(e, Event::Unknown);
+    // a known message with a field it does not know yet
+    #[derive(Serialize)]
+    struct More {
+        t: &'static str,
+        channel: usize,
+        later: bool,
+    }
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&More { t: "ClearJournal", channel: 2, later: true }, &mut bytes)
+        .unwrap();
+    let c: Command = ciborium::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(c, Command::ClearJournal { channel: 2 });
+}
+
+fn golden_file() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden_messages.txt")
+}
+
+const HEADER: &str = "\
+# The samples of crates/paxcore/tests/wire.rs as CBOR in hex: what goes between client and
+# core. Every line must still be read by the current code; one that is not is a change an
+# older peer cannot follow (raise proto::VERSION). Rewritten by:
+# PAXON_BLESS=1 cargo test -p paxcore --test wire
+";
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+}
+
+fn record() -> String {
+    let mut out = format!("{HEADER}protocol {}\n\n[commands]\n", proto::VERSION);
+    for c in commands() {
+        writeln!(out, "{}", hex(&proto::encode(&c))).unwrap();
+    }
+    out.push_str("\n[events]\n");
+    for e in events() {
+        writeln!(out, "{}", hex(&proto::encode(&e))).unwrap();
+    }
+    out
+}
+
+/// Every recorded message is read; then the samples must give the same bytes.
+#[test]
+fn the_messages_are_the_recorded_ones() {
+    let now = record();
+    if std::env::var_os("PAXON_BLESS").is_some() {
+        std::fs::write(golden_file(), &now).unwrap();
+        return;
+    }
+    let recorded = std::fs::read_to_string(golden_file()).expect("tests/golden_messages.txt");
+    let recorded = recorded.replace("\r\n", "\n");
+    let protocol = format!("protocol {}", proto::VERSION);
+    assert!(
+        recorded.lines().any(|l| l == protocol),
+        "recorded for another protocol version: PAXON_BLESS=1 records {protocol}"
+    );
+    let unknown = [hex(&proto::encode(&Command::Unknown)), hex(&proto::encode(&Event::Unknown))];
+    let mut section = "";
+    for (no, line) in recorded.lines().enumerate() {
+        if line.starts_with('[') {
+            section = line;
+            continue;
+        }
+        if line.is_empty() || line.starts_with('#') || line.starts_with("protocol") {
+            continue;
+        }
+        let bytes = unhex(line);
+        let read = if section == "[commands]" {
+            proto::decode::<Command>(&bytes).map(|c| c == Command::Unknown)
+        } else {
+            proto::decode::<Event>(&bytes).map(|e| e == Event::Unknown)
+        };
+        match read {
+            Ok(true) if !unknown.iter().any(|u| u == line) => {
+                panic!("line {}: no longer known; raise proto::VERSION", no + 1)
+            }
+            Ok(_) => {}
+            Err(e) => panic!("line {}: no longer read ({e}); raise proto::VERSION", no + 1),
+        }
+    }
+    assert!(
+        recorded == now,
+        "the messages are encoded otherwise than recorded, but the recorded ones are still \
+         read: a compatible change; PAXON_BLESS=1 records it"
+    );
 }

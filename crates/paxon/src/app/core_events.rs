@@ -194,15 +194,15 @@ impl App {
                         }
                     }
                 }
-                CoreEvent::Channels(n) => self.channels_changed(cx, n),
+                CoreEvent::Channels { count: n } => self.channels_changed(cx, n),
                 CoreEvent::DisconnectAgain { channel } => {
                     self.play(SoundEvent::Disconnecting, channel);
                 }
-                CoreEvent::Message(text) => self.ui.add_report(text),
+                CoreEvent::Message { text } => self.ui.add_report(text),
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
-                CoreEvent::Stations(all) => self.stations_told(all),
+                CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
-                CoreEvent::StationsNotSaved(e) => self.stations_not_saved(&e),
+                CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 CoreEvent::Connected { channel, outgoing } => {
                     self.model.mark_received(channel);
@@ -246,8 +246,9 @@ impl App {
                 | CoreEvent::Transfer { .. }
                 | CoreEvent::CanCancel { .. }
                 | CoreEvent::SendQueue { .. }
-                | CoreEvent::LinksSaved(_)
-                | CoreEvent::Stopped => {}
+                | CoreEvent::LinksSaved { links: _ }
+                | CoreEvent::Stopped
+                | CoreEvent::Unknown => {}
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx
@@ -258,7 +259,7 @@ impl App {
                         super::textbuffers::fill_console(buf, &lines);
                     }
                 }
-                CoreEvent::LogError(text) => paxon::log::error(format_args!("{text}")),
+                CoreEvent::LogError { text } => paxon::log::error(format_args!("{text}")),
                 CoreEvent::Snapshot { snapshot, .. } => self.apply_snapshot(cx, main, *snapshot),
             }
         }

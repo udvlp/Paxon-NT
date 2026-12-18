@@ -320,10 +320,10 @@ impl Core {
         now: Now,
     ) -> Core {
         let n = settings.channels.clamp(MIN_CHANNELS, MAX_CHANNELS);
-        let mut events = vec![Event::Channels(n)];
+        let mut events = vec![Event::Channels { count: n }];
         let stations = ext.stations();
         if !stations.is_empty() {
-            events.push(Event::Stations(stations));
+            events.push(Event::Stations { stations });
         }
         let journals = (0..=n).map(|_| Journal::new(settings.console_rows)).collect();
         Core {
@@ -397,7 +397,7 @@ impl Core {
     fn journal_errors(&mut self) {
         let errors: Vec<String> =
             self.journals.iter_mut().filter_map(Journal::take_error).collect();
-        self.events.extend(errors.into_iter().map(Event::LogError));
+        self.events.extend(errors.into_iter().map(|text| Event::LogError { text }));
     }
 
     /// The count of received data waiting for the UI; the driver tells it what the UI takes.
@@ -506,7 +506,7 @@ impl Core {
     /// Writes the station database ([`Extensions::save`]); a failure is told.
     fn save(&mut self, end: bool) {
         if let Err(e) = self.ext.save(end) {
-            self.events.push(Event::StationsNotSaved(e));
+            self.events.push(Event::StationsNotSaved { error: e });
         }
     }
 

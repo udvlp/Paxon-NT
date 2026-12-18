@@ -37,7 +37,7 @@ impl Core {
                 self.journals.push(j);
             }
         }
-        self.events.push(Event::Channels(count));
+        self.events.push(Event::Channels { count });
         self.journal_errors();
     }
 
@@ -262,7 +262,7 @@ impl Core {
             None
         };
         if let Some(m) = msg {
-            self.events.push(Event::Message(m.to_string()));
+            self.events.push(Event::Message { text: m.to_string() });
             return;
         }
         // the radio channel whose ID is the UI port
@@ -282,7 +282,8 @@ impl Core {
                 .map(|i| (i, None))
         });
         let Some((pi, radio)) = target else {
-            self.events.push(Event::Message(i18n::tr!(i18n::channel::NO_UI_PORT).to_string()));
+            self.events
+                .push(Event::Message { text: i18n::tr!(i18n::channel::NO_UI_PORT).to_string() });
             return;
         };
         let data = text::encode(text);
