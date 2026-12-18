@@ -689,6 +689,7 @@ status-bar-pane-4-hint = "Intentos"
 status-bar-pane-5-hint = "Tramas sin confirmar"
 status-bar-pane-8-hint = "Estado AX.25"
 status-bar-pane-9-hint = "Indicativo propio"
+status-bar-station-type-hint = "Tipo de estación, reconocido o fijado en la base de datos de estaciones"
 
 [form.monitor]
 example-label = "Vista previa"

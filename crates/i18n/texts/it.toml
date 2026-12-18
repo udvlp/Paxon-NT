@@ -691,6 +691,7 @@ status-bar-pane-4-hint = "Tentativi"
 status-bar-pane-5-hint = "Frame non confermati"
 status-bar-pane-8-hint = "Stato AX.25"
 status-bar-pane-9-hint = "Nominativo proprio"
+status-bar-station-type-hint = "Tipo di stazione, riconosciuto o impostato nel database delle stazioni"
 
 [form.monitor]
 title = "Monitor"

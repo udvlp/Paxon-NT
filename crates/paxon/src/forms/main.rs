@@ -748,8 +748,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             Kind::StatusBar(vec![
                 Pane { size: 102, ..Default::default() },
                 Pane {
-                    // 16 px less than in Delphi, given to the link fields F and M (Segoe UI)
-                    size: 119,
+                    // 76 px less than in Delphi: 16 given to the link fields F and M (Segoe
+                    // UI), 60 to the station type; a window 60 px wider than the smallest
+                    // gives them back
+                    size: 59,
                     stretch: 1,
                     max_size: 270,
                     truncation: Truncation::Path,
@@ -804,6 +806,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     centered: true,
                     ..Default::default()
                 },
+                // the station type of the connection (not in Delphi)
+                Pane {
+                    size: 60,
+                    hint: tr(t::STATUS_BAR_STATION_TYPE_HINT),
+                    centered: true,
+                    truncation: Truncation::End,
+                    ..Default::default()
+                },
                 Pane {
                     size: 19,
                     framed: false,
@@ -854,12 +864,13 @@ mod tests {
     /// max frame (up to 127 with extended sequence numbers) and the own call with its SSID.
     #[test]
     fn the_status_fields_take_their_widest_values() {
-        let widest: [(usize, &[&str]); 6] = [
+        let widest: [(usize, &[&str]); 7] = [
             (3, &["T99"]),
             (4, &["U99", "127"]),
             (5, &["dama", "F99"]),
             (6, &["M127"]),
             (8, &["DB0XYZ-15", "MYCALL"]),
+            (9, &["Mailbox", "Terminal", "Terminale", "Convers", "Cluster"]),
             (2, &["99.99kbit/s", "999kbit/s"]),
         ];
         let mut sets = vec![crate::resources::fonts().with_selawik()];
@@ -900,6 +911,6 @@ mod tests {
         assert_eq!(image_x(&root), 595);
         root.rect.w += 300;
         root.layout(&fonts);
-        assert_eq!(image_x(&root), 550 + 270 - 119);
+        assert_eq!(image_x(&root), 550 + 270 - 59);
     }
 }

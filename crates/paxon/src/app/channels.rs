@@ -237,7 +237,7 @@ pub(super) fn link_fields(l: &LinkStatus) -> [String; 5] {
     ]
 }
 
-fn station_type_text(t: StationType) -> &'static str {
+pub(super) fn station_type_text(t: StationType) -> &'static str {
     use i18n::interfaces as I;
     match t {
         StationType::Unknown => I::STATION_TYPE_AUTOMATIC,

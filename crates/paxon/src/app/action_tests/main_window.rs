@@ -821,6 +821,31 @@ fn channel_button_hint_names_the_station() {
     assert!(hint(&mut r, Some("Testdigi")).contains("Name: Testdigi"));
 }
 
+/// The status bar shows the station type of the active channel's connection once it is known
+/// (recognized or set in the station database), and nothing without a connection.
+#[test]
+fn the_status_bar_shows_the_station_type() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.model.active = 1;
+    let info = |status, station_type| {
+        CoreEvent::Channel(ChannelInfo {
+            channel: 1,
+            status,
+            call: "DB0TST".into(),
+            my_call: "TEST1".into(),
+            station_type,
+            ..ChannelInfo::default()
+        })
+    };
+    r.core(info(ConnStatus::Connected, paxcore::StationType::Unknown));
+    assert_eq!(r.panel(9), "");
+    r.core(info(ConnStatus::Connected, paxcore::StationType::Box));
+    assert_eq!(r.panel(9), "Mailbox");
+    r.core(info(ConnStatus::Disconnected, paxcore::StationType::Box));
+    assert_eq!(r.panel(9), "");
+}
+
 #[test]
 fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
     let fonts = crate::resources::fonts();

@@ -1,14 +1,14 @@
 //! What the main window shows, apart from the settings: the channels, which one is active, the
 //! ports of the devices.
 
-use paxcore::{ConnStatus, DeviceStatus, StatusText};
+use paxcore::{ConnStatus, DeviceStatus, StationType, StatusText};
 use paxon::forms::main::id as main_win;
 use widgets::Control;
 use widgets::widget::Kind;
 
 use super::actions::{baud_text, percent_text, transfer_text};
 use super::channel::Channel;
-use super::channels::link_fields;
+use super::channels::{link_fields, station_type_text};
 use super::images::{channel_image, set_button_image};
 use super::ports::Ports;
 use super::{App, PortState};
@@ -32,7 +32,7 @@ impl Model {
     /// The status bar for the active channel (`monitor`: the settings of the monitor) and the
     /// device state; `shown`: the program shows images.
     pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor, shown: bool) {
-        let mut p = vec![String::new(); 9];
+        let mut p = vec![String::new(); 10];
         if self.active == 0 {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
             p[7] = monitor.ui_destination.clone();
@@ -41,6 +41,9 @@ impl Model {
             p[0] = info.status.text().into();
             if info.status != ConnStatus::Disconnected {
                 p[8] = info.my_call.clone();
+                if info.station_type != StationType::Unknown {
+                    p[9] = station_type_text(info.station_type).into();
+                }
                 if let Some(l) = &self.channels[self.active].link {
                     p[3..8].clone_from_slice(&link_fields(l));
                 }
@@ -56,13 +59,13 @@ impl Model {
         let hint =
             if not_ready.is_empty() { i18n::main::HINT_READY } else { i18n::main::HINT_NOT_READY };
         let hint = hint.text().split('|').next().unwrap_or_default();
-        App::set_pane(root, 9, |p| p.hint = hint.to_string());
+        App::set_pane(root, 10, |p| p.hint = hint.to_string());
         let text = not_ready
             .first()
             .map(|s| s.status.text())
             .unwrap_or(if self.ports.states.is_empty() { "" } else { DeviceStatus::Ready.text() });
         let caption = if shown { "" } else { text };
-        App::set_pane(root, 10, |p| p.caption = caption.to_string());
+        App::set_pane(root, 11, |p| p.caption = caption.to_string());
         let detail: Vec<String> = self
             .ports
             .states
@@ -72,7 +75,7 @@ impl Model {
                 None => s.text.clone(),
             })
             .collect();
-        App::set_pane(root, 10, |p| p.hint = detail.join("\r"));
+        App::set_pane(root, 11, |p| p.hint = detail.join("\r"));
     }
 
     /// The transfer of the active channel (or its log file) and the Stop button.

@@ -649,6 +649,7 @@ status-bar-pane-4-hint = "Pogingen"
 status-bar-pane-5-hint = "Onbevestigde frames"
 status-bar-pane-8-hint = "AX.25-status"
 status-bar-pane-9-hint = "Eigen roepnaam"
+status-bar-station-type-hint = "Stationstype, herkend of ingesteld in de stationsdatabase"
 
 [form.monitor]
 example-label = "Voorbeeld"

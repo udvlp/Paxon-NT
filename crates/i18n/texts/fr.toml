@@ -687,6 +687,7 @@ status-bar-pane-4-hint = "Essais"
 status-bar-pane-5-hint = "Trames non acquittées"
 status-bar-pane-8-hint = "État AX.25"
 status-bar-pane-9-hint = "Mon indicatif"
+status-bar-station-type-hint = "Type de station, reconnu ou défini dans la base de données des stations"
 
 [form.monitor]
 title = "Moniteur"

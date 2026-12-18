@@ -668,6 +668,7 @@ info-menu = "&Info"
 toolbar = "Toolbar"
 status-bar-pane-8-hint = "AX.25 status"
 status-bar-pane-9-hint = "Own callsign"
+status-bar-station-type-hint = "Station type, recognized or set in the station database"
 
 [form.monitor]
 example-label = "Preview"

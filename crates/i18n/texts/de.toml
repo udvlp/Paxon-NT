@@ -756,6 +756,7 @@ status-bar-pane-8 = "S"
 status-bar-pane-8-hint = "ax25-Status"
 status-bar-pane-9 = "MYCALL"
 status-bar-pane-9-hint = "Eigenes Rufzeichen"
+status-bar-station-type-hint = "Stationstyp, erkannt oder in der Stationsdatenbank gesetzt"
 
 [form.monitor]
 title = "Monitor"
