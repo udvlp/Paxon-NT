@@ -14,8 +14,6 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use i18n::tr;
-
 use crate::text::strip_ssid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -45,8 +43,6 @@ pub enum SoundEvent {
 /// Properties of an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SoundEventInfo {
-    /// Name in the settings (in the language set).
-    pub name: &'static str,
     /// Number of the settings key (`Sounds\NN`).
     pub id: u8,
     pub announcement_possible: bool,
@@ -59,14 +55,13 @@ pub struct SoundEventInfo {
 }
 
 const fn info(
-    name: &'static str,
     id: u8,
     announcement_possible: bool,
     only_global: bool,
     parallel: bool,
     low_priority: bool,
 ) -> SoundEventInfo {
-    SoundEventInfo { name, id, announcement_possible, only_global, parallel, low_priority }
+    SoundEventInfo { id, announcement_possible, only_global, parallel, low_priority }
 }
 
 impl SoundEvent {
@@ -96,54 +91,26 @@ impl SoundEvent {
     pub fn info(self) -> SoundEventInfo {
         use SoundEvent::*;
         match self {
-            Connecting => info(tr!(i18n::sound_names::SEN_CONNECTING), 0, true, false, false, true),
-            ConnectedOut => {
-                info(tr!(i18n::sound_names::SEN_CONNECTED_OUT), 1, true, false, false, false)
-            }
-            ConnectedIn => {
-                info(tr!(i18n::sound_names::SEN_CONNECTED_IN), 2, true, false, false, false)
-            }
-            Disconnecting => {
-                info(tr!(i18n::sound_names::SEN_DISCONNECTING), 3, true, false, false, true)
-            }
-            Disconnected => {
-                info(tr!(i18n::sound_names::SEN_DISCONNECTED), 4, true, false, false, false)
-            }
-            LinkFailure => {
-                info(tr!(i18n::sound_names::SEN_LINKFAILURE), 5, true, false, false, false)
-            }
-            Ring => info(tr!(i18n::sound_names::SEN_RING), 6, true, false, true, false),
-            RxActive => info(tr!(i18n::sound_names::SEN_RX_ACTIVE), 7, false, false, true, true),
-            RxInactive => {
-                info(tr!(i18n::sound_names::SEN_RX_INACTIVE), 8, false, false, true, true)
-            }
-            Tx => info(tr!(i18n::sound_names::SEN_TX), 9, false, false, true, true),
-            TransferStart => {
-                info(tr!(i18n::sound_names::SEN_TRANSFER_START), 10, false, false, false, false)
-            }
-            TransferSuccess => {
-                info(tr!(i18n::sound_names::SEN_TRANSFER_SUCCESS), 11, false, false, false, false)
-            }
-            TransferCancel => {
-                info(tr!(i18n::sound_names::SEN_TRANSFER_CANCEL), 12, false, false, false, false)
-            }
-            TransferError => {
-                info(tr!(i18n::sound_names::SEN_TRANSFER_ERROR), 13, false, false, false, false)
-            }
-            PgpValid => info(tr!(i18n::sound_names::SEN_PGP_VALID), 14, false, true, false, false),
-            PgpUnknown => {
-                info(tr!(i18n::sound_names::SEN_PGP_UNKNOWN), 15, false, true, false, false)
-            }
-            PgpWrong => info(tr!(i18n::sound_names::SEN_PGP_WRONG), 16, false, true, false, false),
-            ChannelSwitch => {
-                info(tr!(i18n::sound_names::SEN_CHANNELSWITCH), 17, false, true, true, true)
-            }
-            ProgramStart => {
-                info(tr!(i18n::sound_names::SEN_PROGRAMSTART), 18, false, true, false, false)
-            }
-            ProgramEnd => {
-                info(tr!(i18n::sound_names::SEN_PROGRAMEND), 19, false, true, false, false)
-            }
+            Connecting => info(0, true, false, false, true),
+            ConnectedOut => info(1, true, false, false, false),
+            ConnectedIn => info(2, true, false, false, false),
+            Disconnecting => info(3, true, false, false, true),
+            Disconnected => info(4, true, false, false, false),
+            LinkFailure => info(5, true, false, false, false),
+            Ring => info(6, true, false, true, false),
+            RxActive => info(7, false, false, true, true),
+            RxInactive => info(8, false, false, true, true),
+            Tx => info(9, false, false, true, true),
+            TransferStart => info(10, false, false, false, false),
+            TransferSuccess => info(11, false, false, false, false),
+            TransferCancel => info(12, false, false, false, false),
+            TransferError => info(13, false, false, false, false),
+            PgpValid => info(14, false, true, false, false),
+            PgpUnknown => info(15, false, true, false, false),
+            PgpWrong => info(16, false, true, false, false),
+            ChannelSwitch => info(17, false, true, true, true),
+            ProgramStart => info(18, false, true, false, false),
+            ProgramEnd => info(19, false, true, false, false),
         }
     }
 

@@ -21,7 +21,7 @@ impl Page for RemotePage {
             .into_iter()
             .map(|name| {
                 let cmd = services::remote::find(&name);
-                let help = cmd.map(|c| c.help()).unwrap_or("");
+                let help = cmd.map(crate::remote::help).unwrap_or("");
                 let on = c
                     .remote_commands
                     .get(&name.to_lowercase())

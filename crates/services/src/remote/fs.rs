@@ -122,14 +122,6 @@ pub struct AccessDenied {
     pub path: String,
 }
 
-impl std::fmt::Display for AccessDenied {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&i18n::tr!(i18n::remote::REMOTE_COMMAND_DIR_FOLDER_ACCESS_DENIED, &self.path))
-    }
-}
-
-impl std::error::Error for AccessDenied {}
-
 /// The files that `path` names below the working folder `wd`: a folder (all its entries) or
 /// a file name or wildcard in a folder.
 pub fn find_remote_files(

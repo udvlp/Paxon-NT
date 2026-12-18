@@ -9,14 +9,14 @@
 //! the password can be searched offline, so it should be long and used for nothing else.
 //!
 //! Sans-I/O: `RemoteCommands::handle_line` takes one received line and returns what to do; the
-//! connection, station database and remote folder come in through `RemoteContext`.
+//! connection, station database and remote folder come in through `RemoteContext`. The texts of
+//! the answers are [`Say`]s, worded by the program ([`Wording`]) in the language it sends in.
 
 pub mod fs;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use i18n::{remote as R, thousands, tr};
 use md5::{Digest, Md5};
 
 use crate::locale::Locale;
@@ -109,31 +109,64 @@ impl Command {
     pub fn name(self) -> &'static str {
         self.def().name
     }
-
-    /// Short help for `//help` (in the language set).
-    pub fn help(self) -> &'static str {
-        match self {
-            Command::Binmode => tr!(R::REMOTE_COMMAND_BINMODE_HELP),
-            Command::Cd => tr!(R::REMOTE_COMMAND_CD_HELP),
-            Command::CStatus => tr!(R::REMOTE_COMMAND_C_STATUS_HELP),
-            Command::Delete => tr!(R::REMOTE_COMMAND_DELETE_HELP),
-            Command::Dir => tr!(R::REMOTE_COMMAND_DIR_HELP),
-            Command::Disconnect => tr!(R::REMOTE_COMMAND_DISCONNECT_HELP),
-            Command::Echo => tr!(R::REMOTE_COMMAND_ECHO_HELP),
-            Command::Help => tr!(R::REMOTE_COMMAND_HELP_HELP),
-            Command::Info => tr!(R::REMOTE_COMMAND_INFO_HELP),
-            Command::Name => tr!(R::REMOTE_COMMAND_NAME_HELP),
-            Command::News => tr!(R::REMOTE_COMMAND_NEWS_HELP),
-            Command::Quit => tr!(R::REMOTE_COMMAND_QUIT_HELP),
-            Command::Read => tr!(R::REMOTE_COMMAND_READ_HELP),
-            Command::Ring => tr!(R::REMOTE_COMMAND_RING_HELP),
-            Command::Rtt => tr!(R::REMOTE_COMMAND_RTT_HELP),
-            Command::Sid => tr!(R::REMOTE_COMMAND_SID_HELP),
-            Command::Sys => tr!(R::REMOTE_COMMAND_SYS_HELP),
-            Command::Version => tr!(R::REMOTE_COMMAND_VERSION_HELP),
-        }
-    }
 }
+
+/// A text of the answers; the program words it ([`Wording`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Say {
+    /// The short help of a command (`//help`).
+    Help(Command),
+    /// Above the allowed commands.
+    HelpEnabled,
+    /// In front of the denied commands.
+    HelpDisabled,
+    InvalidCommand,
+    Denied,
+    /// The program's version.
+    Version(String),
+    /// `//ring`: whether a sound rang.
+    Rang(bool),
+    NoInfo,
+    NoNews,
+    SysOk,
+    SysFailed,
+    /// No sysop password stored for the station.
+    SysNoPassword(String),
+    /// The command could not be carried out.
+    Error,
+    LoginRequired,
+    /// `//dir`: the folder as the station sees it, the wildcard.
+    DirHeader {
+        folder: String,
+        wildcard: String,
+    },
+    /// `//dir`: the number of files, their bytes.
+    DirSummary {
+        files: usize,
+        bytes: u64,
+    },
+    /// `//dir`: no access to the folder (as requested).
+    DirDenied(String),
+    /// `//cd`: the working folder now.
+    CdCurrent(String),
+    CdInvalid,
+    /// `//read`: no access to the folder or file.
+    ReadDenied(String),
+    DeleteNoParam,
+    DeleteNotFound,
+    Deleted(String),
+    DeleteDenied(String),
+    NameHello(String),
+    NameUnknown,
+    NameError,
+    CStatusTitle,
+    /// `//rtt`: the round trip in seconds.
+    Rtt(u64),
+    RttError,
+}
+
+/// Words a [`Say`] in the language the program sends in.
+pub type Wording = fn(&Say) -> String;
 
 /// The command that `typed` abbreviates (case-insensitive, at least its minimum length).
 pub fn find(typed: &str) -> Option<Command> {
@@ -314,6 +347,20 @@ pub trait RemoteContext {
     }
 }
 
+/// `n` with the thousands separator of `locale`.
+fn thousands(locale: &Locale, n: u64) -> String {
+    let digits = n.to_string();
+    let Some(sep) = locale.number_separators().0 else { return digits };
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// What the connection has to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -369,12 +416,7 @@ pub struct RemoteCommands {
     /// Wrong answers on this connection.
     failed_logins: u8,
     random: RandomSource,
-}
-
-impl Default for RemoteCommands {
-    fn default() -> Self {
-        Self::new()
-    }
+    say: Wording,
 }
 
 impl std::fmt::Debug for RemoteCommands {
@@ -404,13 +446,14 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl RemoteCommands {
-    pub fn new() -> Self {
-        Self::with_random(Box::new(os_random))
+    pub fn new(say: Wording) -> Self {
+        Self::with_random(Box::new(os_random), say)
     }
 
     /// With another random source (tests).
-    pub fn with_random(random: RandomSource) -> Self {
+    pub fn with_random(random: RandomSource, say: Wording) -> Self {
         Self {
+            say,
             working_dir: Vec::new(),
             login_digest: None,
             login_lines: 0,
@@ -453,12 +496,12 @@ impl RemoteCommands {
             self.login_lines = 0;
             let text = if self.sysop_logged_in {
                 self.failed_logins = 0;
-                tr!(R::REMOTE_COMMAND_SYS_OK)
+                Say::SysOk
             } else {
                 self.failed_logins = self.failed_logins.saturating_add(1);
-                tr!(R::REMOTE_COMMAND_SYS_FAILED)
+                Say::SysFailed
             };
-            return Some(vec![prompt(text)]);
+            return Some(vec![self.prompt(text)]);
         }
         self.login_lines = self.login_lines.saturating_sub(1);
         if self.login_lines == 0 {
@@ -487,11 +530,7 @@ impl RemoteCommands {
             allowed
         });
         let Some(command) = command else {
-            let text = if allowed {
-                tr!(R::INVALID_REMOTE_COMMAND)
-            } else {
-                tr!(R::REMOTE_COMMAND_DENIED)
-            };
+            let text = (self.say)(&if allowed { Say::InvalidCommand } else { Say::Denied });
             return vec![Action::Send {
                 text: format!("{REMOTE_PROMPT}{text}\r"),
                 control_chars: true,
@@ -508,19 +547,17 @@ impl RemoteCommands {
     ) -> Vec<Action> {
         match command {
             Command::Echo => vec![send(format!("{params}\r"))],
-            Command::Help => vec![help(ctx)],
+            Command::Help => vec![help(ctx, self.say)],
             Command::Quit => vec![Action::SendEndText, Action::Disconnect],
-            Command::Version => vec![prompt(tr!(R::VERSION, ctx.version()))],
+            Command::Version => vec![self.prompt(Say::Version(ctx.version()))],
             Command::Disconnect => vec![Action::Disconnect],
             Command::Sid => vec![Action::SendSid],
-            Command::Ring => {
-                vec![prompt(if ctx.ring() { tr!(R::DID_RING) } else { tr!(R::DIDNT_RING) })]
-            }
-            Command::Info => vec![station_text(ctx, TextItem::Info, tr!(R::NO_INFO))],
-            Command::News => vec![station_text(ctx, TextItem::News, tr!(R::NO_NEWS))],
-            Command::Name => vec![name(params, ctx)],
-            Command::CStatus => cstatus(ctx),
-            Command::Rtt => vec![rtt(params, ctx.tick_ms())],
+            Command::Ring => vec![self.prompt(Say::Rang(ctx.ring()))],
+            Command::Info => vec![station_text(ctx, TextItem::Info, &(self.say)(&Say::NoInfo))],
+            Command::News => vec![station_text(ctx, TextItem::News, &(self.say)(&Say::NoNews))],
+            Command::Name => vec![self.prompt(name(params, ctx))],
+            Command::CStatus => cstatus(ctx, &(self.say)(&Say::CStatusTitle)),
+            Command::Rtt => vec![rtt(params, ctx.tick_ms(), self.say)],
             // file names in the answers with the separator of the remote folder
             Command::Dir => self.dir(&params.replace('/', "\\"), ctx),
             Command::Cd => self.cd(&params.replace('/', "\\"), ctx),
@@ -557,7 +594,7 @@ impl RemoteCommands {
         self.login_digest = None;
         // No endless guessing: the answers of one connection are limited.
         if self.failed_logins >= MAX_FAILED_LOGINS {
-            return vec![prompt(tr!(R::REMOTE_COMMAND_DENIED))];
+            return vec![self.prompt(Say::Denied)];
         }
         let call = ctx.call();
         let my_call = ctx.my_call();
@@ -569,10 +606,10 @@ impl RemoteCommands {
             .filter(|&c| c != '\r' && c != '\n')
             .collect();
         if pwd.is_empty() {
-            return vec![prompt(tr!(R::REMOTE_COMMAND_SYS_NO_PASSWORD, &call))];
+            return vec![self.prompt(Say::SysNoPassword(call))];
         }
         let Some(challenge) = self.random_digits(LOGIN_CHALLENGE_DIGITS) else {
-            return vec![prompt(tr!(R::REMOTE_COMMAND_ERROR))];
+            return vec![self.prompt(Say::Error)];
         };
         self.login_digest = Some(md5_hex(&(challenge.clone() + &pwd)));
         self.login_lines = LOGIN_ANSWER_LINES;
@@ -583,12 +620,10 @@ impl RemoteCommands {
     fn dir(&mut self, params: &str, ctx: &mut dyn RemoteContext) -> Vec<Action> {
         match find_remote_files(ctx.remote_fs(), &self.working_dir, params) {
             Ok(found) => {
-                let header = tr!(
-                    R::REMOTE_COMMAND_DIR_HEADER,
-                    display(&found.folder),
-                    DELIM,
-                    &found.wildcard
-                );
+                let header = (self.say)(&Say::DirHeader {
+                    folder: display(&found.folder),
+                    wildcard: found.wildcard.clone(),
+                });
                 let mut out = vec![prompt(format!("{header}\r"))];
                 let locale = ctx.locale();
                 for f in &found.files {
@@ -597,7 +632,7 @@ impl RemoteCommands {
                     let (size, name) = if f.is_dir {
                         (format!("{:<11}", "<DIR>"), format!("{}{DELIM}", f.name))
                     } else {
-                        (format!("{:>11}", thousands(f.size)), f.name.clone())
+                        (format!("{:>11}", thousands(&locale, f.size)), f.name.clone())
                     };
                     out.push(send(format!("{time} {size} {name}\r")));
                 }
@@ -606,13 +641,11 @@ impl RemoteCommands {
                 if !found.files.is_empty() {
                     out.push(send("\r"));
                 }
-                out.push(send(format!(
-                    "         {}\r",
-                    tr!(R::REMOTE_COMMAND_DIR_SUMMARY, files.len(), total)
-                )));
+                let summary = (self.say)(&Say::DirSummary { files: files.len(), bytes: total });
+                out.push(send(format!("         {summary}\r")));
                 out
             }
-            Err(denied) => vec![prompt(denied.to_string())],
+            Err(denied) => vec![self.prompt(Say::DirDenied(denied.path))],
         }
     }
 
@@ -647,18 +680,15 @@ impl RemoteCommands {
             };
             match found {
                 Some(t) => self.working_dir = t,
-                None => return vec![prompt(tr!(R::REMOTE_COMMAND_CD_INVALID_PARAMETER))],
+                None => return vec![self.prompt(Say::CdInvalid)],
             }
         }
-        vec![prompt(tr!(
-            R::REMOTE_COMMAND_CD_CURRENT_DIRECTORY,
-            format!("{}{DELIM}", display(&self.working_dir))
-        ))]
+        vec![self.prompt(Say::CdCurrent(format!("{}{DELIM}", display(&self.working_dir))))]
     }
 
     fn read(&mut self, params: &str, ctx: &mut dyn RemoteContext) -> Vec<Action> {
-        let denied =
-            |folder: &str| prompt(tr!(R::REMOTE_COMMAND_READ_FOLDER_ACCESS_DENIED, folder));
+        let say = self.say;
+        let denied = |folder: &str| prompt(say(&Say::ReadDenied(folder.to_string())));
         let fs = ctx.remote_fs();
         // A folder name does not mean "all files in it": only files or wildcards named explicitly
         if resolve(&self.working_dir, params).is_some_and(|t| fs.is_dir(&t)) {
@@ -708,12 +738,13 @@ impl RemoteCommands {
             self.sysop_logged_in = false;
         }
         if !self.sysop_logged_in {
-            return vec![prompt(tr!(R::REMOTE_COMMAND_LOGIN_REQUIRED))];
+            return vec![self.prompt(Say::LoginRequired)];
         }
         if params.is_empty() {
-            return vec![prompt(tr!(R::REMOTE_COMMAND_DELETE_NO_PARAM))];
+            return vec![self.prompt(Say::DeleteNoParam)];
         }
-        let not_found = || vec![prompt(tr!(R::REMOTE_COMMAND_DELETE_NOT_FOUND))];
+        let say = self.say;
+        let not_found = || vec![prompt(say(&Say::DeleteNotFound))];
         // A folder name does not mean "all files in it"
         if resolve(&self.working_dir, params).is_some_and(|t| ctx.remote_fs().is_dir(&t)) {
             return not_found();
@@ -726,12 +757,17 @@ impl RemoteCommands {
             let mut rel = found.folder.clone();
             rel.push(f.name.clone());
             if ctx.remote_fs_mut().delete(&rel) {
-                out.push(prompt(tr!(R::REMOTE_COMMAND_DELETE_FILE_DELETED, &f.name)));
+                out.push(self.prompt(Say::Deleted(f.name.clone())));
             } else {
-                out.push(prompt(tr!(R::REMOTE_COMMAND_DELETE_FILE_ACCESS_DENIED, &f.name)));
+                out.push(self.prompt(Say::DeleteDenied(f.name.clone())));
             }
         }
         if out.is_empty() { not_found() } else { out }
+    }
+
+    /// The answer `text` with Paxon's prompt in front.
+    fn prompt(&self, text: Say) -> Action {
+        prompt((self.say)(&text))
     }
 }
 
@@ -743,7 +779,7 @@ fn station_text(ctx: &mut dyn RemoteContext, item: TextItem, none: &str) -> Acti
     Action::Send { text, control_chars: true }
 }
 
-fn help(ctx: &mut dyn RemoteContext) -> Action {
+fn help(ctx: &mut dyn RemoteContext, say: Wording) -> Action {
     let call = ctx.call();
     let list = command_list();
     let width = list.iter().map(|s| s.chars().count()).max().unwrap_or(0);
@@ -751,21 +787,21 @@ fn help(ctx: &mut dyn RemoteContext) -> Action {
         list.iter().partition(|s| remote_command_allowed(&call, s, ctx.settings(), ctx.stations()));
     let mut u = REMOTE_PROMPT.to_string();
     if !enabled.is_empty() {
-        u.push_str(&format!("{}\r\r", tr!(R::HELP_ENABLED)));
+        u.push_str(&format!("{}\r\r", say(&Say::HelpEnabled)));
         for s in &enabled {
-            let h = find(s).map(|c| format!(" - {}", c.help())).unwrap_or_default();
+            let h = find(s).map(|c| format!(" - {}", say(&Say::Help(c)))).unwrap_or_default();
             u.push_str(&format!("  //{s:<width$}{h}\r"));
         }
         u.push('\r');
     }
     if !disabled.is_empty() {
         let names: Vec<&str> = disabled.iter().map(|s| s.as_str()).collect();
-        u.push_str(&format!("{} {}.\r\r", tr!(R::HELP_DISABLED), names.join(", ")));
+        u.push_str(&format!("{} {}.\r\r", say(&Say::HelpDisabled), names.join(", ")));
     }
     send(u)
 }
 
-fn name(params: &str, ctx: &mut dyn RemoteContext) -> Action {
+fn name(params: &str, ctx: &mut dyn RemoteContext) -> Say {
     // The name comes from the remote station: no control characters, limited length. No '^'
     // either: the name is inserted (%N) into the station's own texts, which interpret ^ sequences.
     let n: String = params.chars().filter(|&c| c >= ' ' && c != '^').collect();
@@ -777,8 +813,8 @@ fn name(params: &str, ctx: &mut dyn RemoteContext) -> Action {
     if n.is_empty() {
         let st = ctx.stations();
         return match open_try(st, &call, true).map(|k| st.name(&k)).filter(|s| !s.is_empty()) {
-            Some(name) => prompt(tr!(R::NAME_HELLO, name)),
-            None => prompt(tr!(R::NAME_UNKNOWN)),
+            Some(name) => Say::NameHello(name),
+            None => Say::NameUnknown,
         };
     }
     // Only the station's own entry is changed. An SSID other than 0 never gets an entry of its own
@@ -805,23 +841,23 @@ fn name(params: &str, ctx: &mut dyn RemoteContext) -> Action {
     match key {
         Some(k) => {
             st.set_name(&k, n);
-            prompt(tr!(R::NAME_HELLO, n))
+            Say::NameHello(n.to_string())
         }
-        None => prompt(tr!(R::NAME_ERROR)),
+        None => Say::NameError,
     }
 }
 
-fn cstatus(ctx: &mut dyn RemoteContext) -> Vec<Action> {
+fn cstatus(ctx: &mut dyn RemoteContext, title: &str) -> Vec<Action> {
     let mut s = String::new();
     for c in ctx.connections() {
         let dir = if c.outgoing { '>' } else { '<' };
         s.push_str(&format!("  {:<9} {dir} {:<9}\r", c.my_call, c.call));
     }
     s.push('\r');
-    vec![prompt(format!("{}\r", tr!(R::C_STATUS_TITLE))), send(s)]
+    vec![prompt(format!("{title}\r")), send(s)]
 }
 
-fn rtt(params: &str, tick: u32) -> Action {
+fn rtt(params: &str, tick: u32, say: Wording) -> Action {
     if params.is_empty() {
         return send(format!("//e //rtt {tick}\r"));
     }
@@ -829,9 +865,9 @@ fn rtt(params: &str, tick: u32) -> Action {
     let n = params.parse::<i32>().unwrap_or(0) as u32;
     if n > 0 {
         let ms = tick.wrapping_sub(n);
-        prompt(tr!(R::RTT_RESULT, (ms as f64 / 1000.0).round() as u64))
+        prompt(say(&Say::Rtt((ms as f64 / 1000.0).round() as u64)))
     } else {
-        prompt(tr!(R::RTT_ERROR))
+        prompt(say(&Say::RttError))
     }
 }
 

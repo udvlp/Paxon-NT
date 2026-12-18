@@ -52,7 +52,8 @@ impl SoundsPage {
 
     fn init(&mut self, form: &mut Control) {
         set_visible(form, sounds::OWN_SOUND, false);
-        let names: Vec<&str> = SoundEvent::ALL.iter().map(|e| e.info().name).collect();
+        let names: Vec<&str> =
+            SoundEvent::ALL.iter().map(|&e| crate::sound_scheme::event_name(e)).collect();
         set_items(form, sounds::EVENT, &names, Some(0));
         self.index = None;
         self.event_change(form);

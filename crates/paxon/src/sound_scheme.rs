@@ -359,6 +359,34 @@ pub fn write(path: &Path, sounds: &[(u8, SchemeSound)], default_dir: &Path) -> i
     std::fs::write(path, bytes)
 }
 
+/// The name of a sound event in the settings, in the language set.
+pub fn event_name(event: services::sounds::SoundEvent) -> &'static str {
+    use i18n::{sound_names as N, tr};
+    use services::sounds::SoundEvent::*;
+    match event {
+        Connecting => tr!(N::SEN_CONNECTING),
+        ConnectedOut => tr!(N::SEN_CONNECTED_OUT),
+        ConnectedIn => tr!(N::SEN_CONNECTED_IN),
+        Disconnecting => tr!(N::SEN_DISCONNECTING),
+        Disconnected => tr!(N::SEN_DISCONNECTED),
+        LinkFailure => tr!(N::SEN_LINKFAILURE),
+        Ring => tr!(N::SEN_RING),
+        RxActive => tr!(N::SEN_RX_ACTIVE),
+        RxInactive => tr!(N::SEN_RX_INACTIVE),
+        Tx => tr!(N::SEN_TX),
+        TransferStart => tr!(N::SEN_TRANSFER_START),
+        TransferSuccess => tr!(N::SEN_TRANSFER_SUCCESS),
+        TransferCancel => tr!(N::SEN_TRANSFER_CANCEL),
+        TransferError => tr!(N::SEN_TRANSFER_ERROR),
+        PgpValid => tr!(N::SEN_PGP_VALID),
+        PgpUnknown => tr!(N::SEN_PGP_UNKNOWN),
+        PgpWrong => tr!(N::SEN_PGP_WRONG),
+        ChannelSwitch => tr!(N::SEN_CHANNELSWITCH),
+        ProgramStart => tr!(N::SEN_PROGRAMSTART),
+        ProgramEnd => tr!(N::SEN_PROGRAMEND),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

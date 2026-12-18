@@ -164,7 +164,8 @@ impl StationPages {
                 announcement: Announcement::Undefined,
             })
             .collect();
-        let items: Vec<&str> = sounds.iter().map(|s| s.event.info().name).collect();
+        let items: Vec<&str> =
+            sounds.iter().map(|s| paxon::sound_scheme::event_name(s.event)).collect();
         set_items(form, sounds::EVENT, &items, Some(0));
         // the remote commands: a fourth state, "as set globally"
         if let Some(widgets::widget::Kind::ListView(v)) =
@@ -294,8 +295,10 @@ impl StationPages {
         lv.list.rows = services::remote::command_list()
             .into_iter()
             .map(|name| {
-                let help =
-                    services::remote::find(&name).map(|c| c.help()).unwrap_or("").to_string();
+                let help = services::remote::find(&name)
+                    .map(paxon::remote::help)
+                    .unwrap_or("")
+                    .to_string();
                 let global = global_remote(config, &name);
                 let mut row = Row::new([name.clone(), help]);
                 row.state = u8::from(global);

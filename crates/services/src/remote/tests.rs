@@ -3,6 +3,52 @@ use std::collections::BTreeMap;
 use super::fs::mem::MemFs;
 use super::*;
 
+/// The German wording of the program (`[remote]` of the texts), for the answers below.
+fn german(s: &Say) -> String {
+    let help = |c: Command| match c {
+        Command::Binmode => "Wählt ein Binärübertragungsprotokoll aus",
+        Command::Echo => "Sendet Text zurück",
+        _ => "…",
+    };
+    match s {
+        Say::Help(c) => help(*c).into(),
+        Say::HelpEnabled => "Verfügbare Fernsteuerbefehle:".into(),
+        Say::HelpDisabled => "Gesperrte Fernsteuerbefehle:".into(),
+        Say::InvalidCommand => "Ungültiger Fernsteuerbefehl.".into(),
+        Say::Denied => "Fernsteuerbefehl gesperrt.".into(),
+        Say::Version(v) => format!("Version {v}"),
+        Say::Rang(true) => "Es hat geklingelt.".into(),
+        Say::Rang(false) => "Es hat nicht geklingelt.".into(),
+        Say::NoInfo => "Kein Info-Text vorhanden.".into(),
+        Say::NoNews => "Keine Neuigkeiten.".into(),
+        Say::SysOk => "Sysop-Anmeldung erfolgreich.".into(),
+        Say::SysFailed => "Sysop-Anmeldung fehlgeschlagen.".into(),
+        Say::SysNoPassword(c) => format!("Kein Sysop-Passwort (MD5) für {c} gespeichert."),
+        Say::Error => "Fehler bei der Ausführung des Fernsteuerbefehls.".into(),
+        Say::LoginRequired => "Erst mit //sys anmelden.".into(),
+        Say::DirHeader { folder, wildcard } => format!("Inhalt von {folder}\\{wildcard}"),
+        Say::DirSummary { files, bytes } => {
+            format!("{files} Dateien, {} Bytes", thousands(&crate::locale::Locale::fixed(), *bytes))
+        }
+        Say::DirDenied(p) | Say::ReadDenied(p) => format!("Zugriff verweigert. Ordner: {p}"),
+        Say::CdCurrent(p) => format!("Aktueller Ordner: {p}"),
+        Say::CdInvalid => "Ungültiger Parameter".into(),
+        Say::DeleteNoParam => "Parameter erforderlich".into(),
+        Say::DeleteNotFound => "Datei(en) nicht gefunden".into(),
+        Say::Deleted(f) => format!("{f}: gelöscht"),
+        Say::DeleteDenied(f) => format!("{f}: Zugriff verweigert"),
+        Say::NameHello(n) => format!("Hallo {n}."),
+        Say::NameUnknown => "Name unbekannt.".into(),
+        Say::NameError | Say::RttError => "Fehler.".into(),
+        Say::CStatusTitle => "Verbindungs-Status:".into(),
+        Say::Rtt(s) => format!("Laufzeit: {s} sek."),
+    }
+}
+
+fn with_random(random: RandomSource) -> RemoteCommands {
+    RemoteCommands::with_random(random, german)
+}
+
 #[derive(Default)]
 struct Entry {
     name: String,
@@ -217,14 +263,14 @@ fn line_detection() {
     assert!(!is_remote_command("// x"));
     assert!(!is_remote_command("//"));
     assert!(!is_remote_command("hello"));
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     assert!(rc.handle_line("hello\r", &mut ctx).is_empty());
 }
 
 #[test]
 fn echo_version_and_unknown() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     assert_eq!(run(&mut rc, &mut ctx, "//e  hello ^Z \r"), "hello ^Z\r");
     let a = rc.handle_line("//e x", &mut ctx);
@@ -244,7 +290,7 @@ fn echo_version_and_unknown() {
 
 #[test]
 fn full_queue_ignores_commands() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.queued_blocks = MAX_QUEUED_FOR_REMOTE + 1;
     assert_eq!(rc.handle_line("//help", &mut ctx), vec![Action::Ignored]);
@@ -276,7 +322,7 @@ fn permissions_per_station() {
 
 #[test]
 fn help_lists_enabled_and_denied() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     let t = run(&mut rc, &mut ctx, "//h");
     assert!(t.starts_with("<Paxon>: Verfügbare Fernsteuerbefehle:\r\r  //BINmode    - Wählt"));
@@ -286,7 +332,7 @@ fn help_lists_enabled_and_denied() {
 
 #[test]
 fn sys_login_with_fixed_random() {
-    let mut rc = RemoteCommands::with_random(fixed(&[3, 14, 15, 92, 65, 35, 89, 79, 32, 38]));
+    let mut rc = with_random(fixed(&[3, 14, 15, 92, 65, 35, 89, 79, 32, 38]));
     let mut ctx = Ctx::new("DL1ABC-3");
     ctx.allow_all();
     ctx.fs.add("a.txt", false, 1);
@@ -322,7 +368,7 @@ fn sys_login_with_fixed_random() {
 
 #[test]
 fn sys_challenge_expires_after_five_lines() {
-    let mut rc = RemoteCommands::with_random(fixed(&[0]));
+    let mut rc = with_random(fixed(&[0]));
     let mut ctx = Ctx::new("DL1ABC");
     ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
     assert_eq!(run(&mut rc, &mut ctx, "//sys"), "DL0PAX> [0000000000]\r");
@@ -336,11 +382,11 @@ fn sys_challenge_expires_after_five_lines() {
 #[test]
 fn random_digits_are_unbiased_and_need_a_source() {
     // bytes 250..255 are dropped
-    let mut rc = RemoteCommands::with_random(fixed(&[255, 251, 7, 250, 19]));
+    let mut rc = with_random(fixed(&[255, 251, 7, 250, 19]));
     let mut ctx = Ctx::new("DL1ABC");
     ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
     assert_eq!(run(&mut rc, &mut ctx, "//sys"), "DL0PAX> [7979797979]\r");
-    let mut rc = RemoteCommands::with_random(Box::new(|_: &mut [u8]| false));
+    let mut rc = with_random(Box::new(|_: &mut [u8]| false));
     assert_eq!(
         run(&mut rc, &mut ctx, "//sys"),
         "<Paxon>: Fehler bei der Ausführung des Fernsteuerbefehls.\r"
@@ -367,7 +413,7 @@ fn mem_fs(ctx: &mut Ctx) {
 
 #[test]
 fn dir_listing() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     mem_fs(&mut ctx);
@@ -396,7 +442,7 @@ fn dir_listing() {
 
 #[test]
 fn dir_dates_in_the_regional_format() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     ctx.fs.add("b.bin", false, 10);
@@ -412,7 +458,7 @@ fn dir_dates_in_the_regional_format() {
 
 #[test]
 fn cd_stays_inside() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     mem_fs(&mut ctx);
@@ -433,7 +479,7 @@ fn cd_stays_inside() {
 
 #[test]
 fn read_queues_files() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     mem_fs(&mut ctx);
@@ -476,7 +522,7 @@ fn read_queues_files() {
 
 #[test]
 fn delete_needs_login_and_explicit_names() {
-    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut rc = with_random(fixed(&[1]));
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     mem_fs(&mut ctx);
@@ -503,7 +549,7 @@ fn delete_needs_login_and_explicit_names() {
 
 #[test]
 fn name_rules() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     assert_eq!(run(&mut rc, &mut ctx, "//n"), "<Paxon>: Name unbekannt.\r");
     assert_eq!(run(&mut rc, &mut ctx, "//n  Ulf^Z\x07 "), "<Paxon>: Hallo UlfZ.\r");
@@ -527,7 +573,7 @@ fn name_rules() {
 
 #[test]
 fn misc_commands() {
-    let mut rc = RemoteCommands::new();
+    let mut rc = RemoteCommands::new(german);
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     assert_eq!(run(&mut rc, &mut ctx, "//rt"), "//e //rtt 100000\r");
@@ -558,7 +604,7 @@ fn misc_commands() {
 /// TR-5: after three wrong answers the connection gets no further challenge.
 #[test]
 fn sys_is_locked_after_three_failures() {
-    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut rc = with_random(fixed(&[1]));
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
@@ -575,7 +621,7 @@ fn sys_is_locked_after_three_failures() {
     assert!(!rc.sysop_logged_in());
 
     // a challenge that ran out without an answer is no failure, a success clears the count
-    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut rc = with_random(fixed(&[1]));
     for _ in 0..2 {
         run(&mut rc, &mut ctx, "//sys");
         run(&mut rc, &mut ctx, &"0".repeat(32));
@@ -593,7 +639,7 @@ fn sys_is_locked_after_three_failures() {
 /// TR-5: the login belongs to the station that answered the challenge.
 #[test]
 fn sys_login_is_bound_to_the_call() {
-    let mut rc = RemoteCommands::with_random(fixed(&[1]));
+    let mut rc = with_random(fixed(&[1]));
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     mem_fs(&mut ctx);

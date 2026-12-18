@@ -10,17 +10,82 @@
 
 use std::sync::Arc;
 
+use i18n::{remote as R, tr};
 use paxcore::{ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType};
+use services::remote::fs::DELIM;
 use services::remote::fs::{DirFs, RemoteFs};
 use services::remote::{
-    Action, BinMode, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext,
-    Stations, TextItem,
+    Action, BinMode, Command, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext,
+    Say, Stations, TextItem,
 };
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
 
 use crate::ext::{Shared, SoundSource, station_text, text_kind};
 use crate::transfers::TransferProtocol;
+
+/// The short help of a remote command, in the language set.
+pub fn help(command: Command) -> &'static str {
+    match command {
+        Command::Binmode => tr!(R::REMOTE_COMMAND_BINMODE_HELP),
+        Command::Cd => tr!(R::REMOTE_COMMAND_CD_HELP),
+        Command::CStatus => tr!(R::REMOTE_COMMAND_C_STATUS_HELP),
+        Command::Delete => tr!(R::REMOTE_COMMAND_DELETE_HELP),
+        Command::Dir => tr!(R::REMOTE_COMMAND_DIR_HELP),
+        Command::Disconnect => tr!(R::REMOTE_COMMAND_DISCONNECT_HELP),
+        Command::Echo => tr!(R::REMOTE_COMMAND_ECHO_HELP),
+        Command::Help => tr!(R::REMOTE_COMMAND_HELP_HELP),
+        Command::Info => tr!(R::REMOTE_COMMAND_INFO_HELP),
+        Command::Name => tr!(R::REMOTE_COMMAND_NAME_HELP),
+        Command::News => tr!(R::REMOTE_COMMAND_NEWS_HELP),
+        Command::Quit => tr!(R::REMOTE_COMMAND_QUIT_HELP),
+        Command::Read => tr!(R::REMOTE_COMMAND_READ_HELP),
+        Command::Ring => tr!(R::REMOTE_COMMAND_RING_HELP),
+        Command::Rtt => tr!(R::REMOTE_COMMAND_RTT_HELP),
+        Command::Sid => tr!(R::REMOTE_COMMAND_SID_HELP),
+        Command::Sys => tr!(R::REMOTE_COMMAND_SYS_HELP),
+        Command::Version => tr!(R::REMOTE_COMMAND_VERSION_HELP),
+    }
+}
+
+/// The answers of the remote commands in the language set.
+pub fn say(s: &Say) -> String {
+    match s {
+        Say::Help(c) => help(*c).to_string(),
+        Say::HelpEnabled => tr!(R::HELP_ENABLED).to_string(),
+        Say::HelpDisabled => tr!(R::HELP_DISABLED).to_string(),
+        Say::InvalidCommand => tr!(R::INVALID_REMOTE_COMMAND).to_string(),
+        Say::Denied => tr!(R::REMOTE_COMMAND_DENIED).to_string(),
+        Say::Version(v) => tr!(R::VERSION, v),
+        Say::Rang(true) => tr!(R::DID_RING).to_string(),
+        Say::Rang(false) => tr!(R::DIDNT_RING).to_string(),
+        Say::NoInfo => tr!(R::NO_INFO).to_string(),
+        Say::NoNews => tr!(R::NO_NEWS).to_string(),
+        Say::SysOk => tr!(R::REMOTE_COMMAND_SYS_OK).to_string(),
+        Say::SysFailed => tr!(R::REMOTE_COMMAND_SYS_FAILED).to_string(),
+        Say::SysNoPassword(call) => tr!(R::REMOTE_COMMAND_SYS_NO_PASSWORD, call),
+        Say::Error => tr!(R::REMOTE_COMMAND_ERROR).to_string(),
+        Say::LoginRequired => tr!(R::REMOTE_COMMAND_LOGIN_REQUIRED).to_string(),
+        Say::DirHeader { folder, wildcard } => {
+            tr!(R::REMOTE_COMMAND_DIR_HEADER, folder, DELIM, wildcard)
+        }
+        Say::DirSummary { files, bytes } => tr!(R::REMOTE_COMMAND_DIR_SUMMARY, *files, *bytes),
+        Say::DirDenied(path) => tr!(R::REMOTE_COMMAND_DIR_FOLDER_ACCESS_DENIED, path),
+        Say::CdCurrent(folder) => tr!(R::REMOTE_COMMAND_CD_CURRENT_DIRECTORY, folder),
+        Say::CdInvalid => tr!(R::REMOTE_COMMAND_CD_INVALID_PARAMETER).to_string(),
+        Say::ReadDenied(folder) => tr!(R::REMOTE_COMMAND_READ_FOLDER_ACCESS_DENIED, folder),
+        Say::DeleteNoParam => tr!(R::REMOTE_COMMAND_DELETE_NO_PARAM).to_string(),
+        Say::DeleteNotFound => tr!(R::REMOTE_COMMAND_DELETE_NOT_FOUND).to_string(),
+        Say::Deleted(name) => tr!(R::REMOTE_COMMAND_DELETE_FILE_DELETED, name),
+        Say::DeleteDenied(name) => tr!(R::REMOTE_COMMAND_DELETE_FILE_ACCESS_DENIED, name),
+        Say::NameHello(name) => tr!(R::NAME_HELLO, name),
+        Say::NameUnknown => tr!(R::NAME_UNKNOWN).to_string(),
+        Say::NameError => tr!(R::NAME_ERROR).to_string(),
+        Say::CStatusTitle => tr!(R::C_STATUS_TITLE).to_string(),
+        Say::Rtt(seconds) => tr!(R::RTT_RESULT, *seconds),
+        Say::RttError => tr!(R::RTT_ERROR).to_string(),
+    }
+}
 
 /// The station database as the remote commands see it.
 pub struct DbStations<'a>(pub &'a mut StationDatabase);
@@ -211,7 +276,7 @@ pub struct RemoteSession {
 
 impl RemoteSession {
     pub fn new(shared: Arc<Shared>) -> RemoteSession {
-        RemoteSession { shared, commands: RemoteCommands::new() }
+        RemoteSession { shared, commands: RemoteCommands::new(say) }
     }
 
     /// The binary protocol of the connection (`//binmode`, or Didadit from the SID).

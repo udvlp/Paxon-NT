@@ -236,10 +236,13 @@ fn remote_context_of_a_connection() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("readme.txt"), "hallo").unwrap();
     let mut db = db();
-    let mut rc = RemoteCommands::with_random(Box::new(|b: &mut [u8]| {
-        b.fill(1);
-        true
-    }));
+    let mut rc = RemoteCommands::with_random(
+        Box::new(|b: &mut [u8]| {
+            b.fill(1);
+            true
+        }),
+        crate::remote::say,
+    );
     let mut rang = false;
     // //name stores the name in the database
     let a = run(&mut rc, &mut db, dir.path(), "//name Anne\r", &mut rang);
