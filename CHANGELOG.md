@@ -5,6 +5,20 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4033 (Build 4033, 2026-12-18)
+
+- The status bar shows the station type of the active connection (Digi, Mailbox, Convers,
+  Terminal, Cluster), as recognized or as set in the station database.
+- Soundmodem on macOS: Paxon NT asks for access to the microphone and may record; without a
+  recording device the soundmodem says so.
+- Settings › Devices › Soundmodem lists each sound card once on Linux instead of once for every
+  ALSA device of it.
+- A password prompt that follows a node's prompt without a line end (RMNC, FlexNet) is answered.
+- Text boxes with several lines: the scroll bars work, and the text wraps clear of them.
+- A program error in a dialog closes that dialog; Paxon NT keeps running.
+- The releases no longer contain a Flatpak and a Snap; on Linux take the .deb, the .rpm, the Arch
+  package or the AppImage.
+
 ## Paxon NT 4.0.4032 (Build 4032, 2026-12-17)
 
 - New device Soundmodem (experimental, not yet tried on the air): the sound card as the modem,

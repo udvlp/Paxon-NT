@@ -33,6 +33,9 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="4.0.4033" date="2026-12-18">
+      <url type="details">https://github.com/udvlp/Paxon-NT/releases/tag/v4.0.4033</url>
+    </release>
     <release version="4.0.4032" date="2026-12-17">
       <url type="details">https://github.com/udvlp/Paxon-NT/releases/tag/v4.0.4032</url>
     </release>
