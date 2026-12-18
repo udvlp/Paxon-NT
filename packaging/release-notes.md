@@ -40,8 +40,6 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 | Debian, Ubuntu | [`paxon_@RELEASE@_amd64.deb`](@DOWNLOAD@/paxon_@RELEASE@_amd64.deb): `sudo apt install ./paxon_*_amd64.deb` |
 | Fedora, openSUSE | [`paxon-@RELEASE@-1.x86_64.rpm`](@DOWNLOAD@/paxon-@RELEASE@-1.x86_64.rpm): `sudo dnf install ./paxon-*.x86_64.rpm` or `sudo zypper install --allow-unsigned-rpm ./paxon-*.x86_64.rpm` |
 | Arch Linux, Manjaro | [`paxon-@RELEASE@-1-x86_64.pkg.tar.zst`](@DOWNLOAD@/paxon-@RELEASE@-1-x86_64.pkg.tar.zst): `sudo pacman -U ./paxon-*-x86_64.pkg.tar.zst` |
-| Flatpak | [`Paxon-@RELEASE@-x86_64.flatpak`](@DOWNLOAD@/Paxon-@RELEASE@-x86_64.flatpak): `flatpak install --user ./Paxon-*-x86_64.flatpak` (takes the runtime from Flathub) |
-| Snap | [`Paxon-@RELEASE@-x86_64.snap`](@DOWNLOAD@/Paxon-@RELEASE@-x86_64.snap): `sudo snap install --dangerous ./Paxon-*-x86_64.snap` (not from the Snap Store) |
 | AppImage, any distribution | [`Paxon-@RELEASE@-x86_64.AppImage`](@DOWNLOAD@/Paxon-@RELEASE@-x86_64.AppImage): make it executable and start it |
 | Archive, glibc 2.35 or later | [`Paxon-@RELEASE@-linux-x86_64.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-x86_64.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
 
@@ -70,16 +68,6 @@ The app and the disk image are signed and notarized by Apple; the app opens with
   `uucp` (Arch, Manjaro); log in again after `sudo usermod -aG <group> $USER`. On Arch the
   optional packages are `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups`
   (printing).
-- **Flatpak:** the sandbox may use the network (AXUDP), the serial ports, sound and your home
-  folder. It keeps its settings apart from an installed package, in
-  `~/.var/app/app.paxon.Paxon/config/paxon`. Printing is not available in the Flatpak (its
-  runtime has no `lp`).
-- **Snap:** the network, sound and your home folder (without hidden files) are connected on
-  install; printing works where the `cups` interface is connected (`snap connections paxon`
-  shows it). A USB serial adapter (`/dev/ttyUSB*`, `/dev/ttyACM*`) needs
-  `sudo snap connect paxon:raw-usb`; built-in serial ports (`/dev/ttyS*`) cannot be reached from
-  the snap, so use another package for them. Settings and the PGP keyring are kept in
-  `~/snap/paxon`.
 
 ### All systems
 

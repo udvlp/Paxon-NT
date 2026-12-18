@@ -19,7 +19,7 @@ The user interface is available in German, English, French, Spanish, Italian, Po
 
 Releases for Windows (x64: installer and `.zip`), macOS (universal `.dmg`) and Linux (x64 and
 arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit x86 (i686, Debian i386):
-`.deb` and `.tar.gz`; x64 only: Flatpak and Snap) are on
+`.deb` and `.tar.gz`) are on
 the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
 from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
@@ -110,8 +110,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   socket; layer 2 runs in Paxon NT as with KISS. The monitor also shows what other programs
   send on the interface; I fields are cut to the interface's MTU. Needs the kernel module
   `ax25`, an interface that is set up and the right `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep
-  /usr/bin/paxon`; the packages do not set it, and the Flatpak, the Snap and the mounted
-  AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
+  /usr/bin/paxon`; the packages do not set it, and the mounted AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
   from those of programs listening on it. While the interface is missing or down, Paxon NT
   looks for it every 5 seconds.
 * **Soundmodem** (new, not yet tried on the air): the sound card as the modem, with no other
@@ -153,7 +152,7 @@ choose: the check for new versions.
   quits and starts the new version (on Windows after Windows has asked for administrator
   rights). An AppImage named as the release names it (`Paxon-<version>-x86_64.AppImage`) is
   replaced by the new one under its new name; one you renamed keeps your name. Other packages
-  (zip, tar.gz, .deb, .rpm, Arch, Flatpak, Snap) are updated as they were installed; there
+  (zip, tar.gz, .deb, .rpm, Arch) are updated as they were installed; there
   Paxon NT opens the release page.
 
 ---
@@ -288,8 +287,6 @@ version (4.0.0.4032).
 | Windows 7 | `pwsh packaging/windows/win7.ps1` | `Paxon-<version>-windows7-x86-setup.exe` (`paxon.nsi` with `X86`, to `Program Files\Paxon NT`) and `Paxon-<version>-windows7-x86.zip`: built for i686 with YY-Thunks and VC-LTL5 (downloaded at pinned versions), for Windows 7 SP1 and later |
 | Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb`, optional AppImage, Arch package `paxon-<release>-1-<arch>.pkg.tar.zst` and rpm `paxon-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64` or `i686` (`amd64`, `arm64` or `i386` for the .deb); `--target i686-unknown-linux-gnu` cross-builds the i686 tar.gz and .deb on x86_64 (i686 has no AppImage, Arch package or rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source; `packaging/arch/build.sh` tries it in an Arch container |
-| Flatpak | `packaging/linux/flatpak/app.paxon.Paxon.yml` with `flatpak-builder` | `Paxon-<version>-x86_64.flatpak` from the unpacked tar.gz in `out/flatpak` |
-| Snap | `snapcraft` in `packaging/linux` (`snap/snapcraft.yaml`) | `paxon_<release>_amd64.snap` from the tree in `packaging/linux/snap-root` (laid out by release.yml) |
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
 
 `--no-build` (Windows `-NoBuild`) packages what is already in `target/`.
@@ -314,17 +311,9 @@ the dependencies of `packaging/arch/PKGBUILD`, and `--rpm` as an rpm for Fedora 
 which requires the libraries by soname. For a new release the PKGBUILD needs the new
 `pkgver` and the checksum of the tag archive; `arch-pkgbuild.yml` sets both (see below).
 
-**Flatpak**: app ID `app.paxon.Paxon` on the freedesktop runtime 25.08, with AppStream
-metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`). The sandbox has the network
-(AXUDP), all devices (serial TNCs), PulseAudio, the home folder and the gpg-agent socket. The
-runtime has `gpg`, `xdg-open` and `zenity`, but no `lp`: printing does not work there.
-
-**Snap**: strict confinement on core24 with the GNOME extension; ALSA plays through PulseAudio
-(`packaging/linux/snap/asound.conf`), `lp` and `gpg` come inside. USB serial adapters need the
-manual connection `raw-usb`; `/dev/ttyS*` is out of reach. Whether the AATiS modems
-(`/dev/hidraw*`) are reachable from the Snap has not been tried. Flatpak and Snap take their version
-from the newest `<release>` in the metainfo, which the release workflow checks against
-VERSION.BUILD.
+The AppStream metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`, app ID
+`app.paxon.Paxon`) lists the releases; the release workflow checks that its newest `<release>`
+is VERSION.BUILD.
 
 **macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`. The dmg is made with
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, macOS 14 or
@@ -349,7 +338,7 @@ bit-identically on the five.
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
 and zip, macOS universal dmg, Linux tar.gz, .deb, .rpm, Arch package and AppImage for x86_64 and
 aarch64 (each on a runner of its architecture), tar.gz and .deb for i686 (cross-built on x64
-Ubuntu 22.04), Flatpak and Snap for x86_64.
+Ubuntu 22.04).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
 (the version in `Cargo.toml`, now `v4.0.4032`) runs the checks, signs (Certum

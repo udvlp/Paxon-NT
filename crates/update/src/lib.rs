@@ -11,7 +11,7 @@
 //!   release, the package is checked against it and installed once the program has quit. The
 //!   checksums come from the release itself: they catch a damaged download, not a release
 //!   published by someone else (the Windows installer and the macOS app are code-signed on top).
-//! - Elsewhere (zip, tar.gz, the Linux packages, Flatpak, Snap, a folder Paxon NT may not
+//! - Elsewhere (zip, tar.gz, the Linux packages, a folder Paxon NT may not
 //!   write to) the release page has to do.
 
 use std::fs;

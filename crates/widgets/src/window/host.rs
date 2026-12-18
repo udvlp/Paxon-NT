@@ -297,9 +297,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
         }
         // The desktop file the window belongs to (its icon in the title bar and the task bar):
-        // Wayland's app ID and X11's WM_CLASS name it, "paxon" (paxon.desktop, whose
-        // StartupWMClass the Snap's copy keeps) or the Flatpak's ID. Without it KDE shows the
-        // Wayland logo.
+        // Wayland's app ID and X11's WM_CLASS name it, "paxon" (paxon.desktop). Without it KDE
+        // shows the Wayland logo.
         // X11: owned windows are dialogs (tool windows utility windows); below they are made
         // transient for their owner. Wayland: the owner's window is the parent
         // (`xdg_toplevel.set_parent`), the compositor keeps the window above it; a modal form is
@@ -317,7 +316,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             {
                 attrs = attrs.with_window_icon(Some(icon));
             }
-            let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "paxon".into());
             attrs = if el.is_wayland() {
                 // (on X11 a parent would make it a child window inside the owner)
                 if let Some(handle) = owner.and_then(|o| o.window.window_handle().ok()) {
@@ -331,7 +329,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     }
                 }
                 attrs.with_platform_attributes(Box::new(
-                    WindowAttributesWayland::default().with_name(id, "paxon"),
+                    WindowAttributesWayland::default().with_name("paxon", "paxon"),
                 ))
             } else {
                 // X11: a stored place as the window's position from the start. Only then does
@@ -342,7 +340,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     let s = fw.placement.saved_scale().unwrap_or(guess);
                     attrs = attrs.with_position(PhysicalPosition::new(s.px(x), s.px(y)));
                 }
-                let mut x11 = WindowAttributesX11::default().with_name(id, "paxon");
+                let mut x11 = WindowAttributesX11::default().with_name("paxon", "paxon");
                 if owner.is_some() {
                     let kind = match fw.border {
                         Border::ToolWindow | Border::ResizableToolWindow => WindowType::Utility,

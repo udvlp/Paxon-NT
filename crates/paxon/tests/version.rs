@@ -32,7 +32,7 @@ fn has_build(number: &str) -> bool {
 #[test]
 fn the_newest_release_of_the_metainfo_is_this_version() {
     let text = read("packaging/linux/app.paxon.Paxon.metainfo.xml");
-    // the first <release>, as the release workflow, the Flatpak and the Snap read it
+    // the first <release>, as the release workflow reads it
     let first = text.lines().find(|l| l.contains("<release ")).expect("a <release>");
     assert!(
         first.contains(&format!("version=\"{}\"", release())),

@@ -166,9 +166,9 @@ version too (`crates/paxon/tests/version.rs` checks both).
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
 7. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
-   20 files: Windows setup and zip (x64, Windows 7 x86), macOS dmg, Linux tar.gz (x86_64,
+   18 files: Windows setup and zip (x64, Windows 7 x86), macOS dmg, Linux tar.gz (x86_64,
    aarch64, i686), .deb (amd64, arm64, i386), .rpm and Arch package (x86_64, aarch64),
-   AppImage (x86_64, aarch64), Flatpak, Snap, `SHA256SUMS.txt`.
+   AppImage (x86_64, aarch64), `SHA256SUMS.txt`.
 8. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
    `homebrew.yml` (the cask follows) and `arch-pkgbuild.yml` (commits "Arch: PKGBUILD for
    X.Y.Z" to `main`: `pkgver` and the tag archive's checksum in `packaging/arch/PKGBUILD` and
