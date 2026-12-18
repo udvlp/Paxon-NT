@@ -338,6 +338,7 @@ impl App {
             splash,
             drag_hover: None,
             last_request: 0,
+            link: None,
             dialogs: Default::default(),
         };
         // the state of the core and the text of the consoles

@@ -816,6 +816,11 @@ mod tests {
         assert!(is_password_command(b"hello\rpriv 12\r"));
         assert!(!is_password_command(b"c db0abc\r"));
         assert!(!is_password_command(b"sysop2\r"));
+        // SYSOP shortened, as XNet takes it
+        assert!(is_password_command(b"sy\r"));
+        assert!(is_password_command(b"SYSO\r"));
+        assert!(!is_password_command(b"s\r"));
+        assert!(!is_password_command(b"syx\r"));
     }
 
     #[test]
@@ -928,10 +933,11 @@ mod tests {
             }
             t.c.send_text("quit\n", &mut cx);
             t.c.receive(format!("*** reconnected to {back}\r\r=>").as_bytes(), &mut cx);
-            t.c.send_text("sys\n", &mut cx);
-            t.c.receive(format!("{first}> 1 2 3 4 5\r").as_bytes(), &mut cx);
+            // XNet takes "sy" and puts two blanks behind the call
+            t.c.send_text("sy\n", &mut cx);
+            t.c.receive(format!("{first}>  19 9 18 24 10\r").as_bytes(), &mut cx);
             let sent = String::from_utf8(t.sent()).unwrap();
-            let want = format!("c oe9xfr\rsys\rpw-OE9XFR\rlinks\rquit\rsys\rpw-{first}\r");
+            let want = format!("c oe9xfr\rsys\rpw-OE9XFR\rlinks\rquit\rsy\rpw-{first}\r");
             if sent != want {
                 failed.push(format!("{first} / {back}: {sent:?}"));
             }

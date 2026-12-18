@@ -135,6 +135,8 @@ pub struct App {
     drag_hover: Option<(usize, std::time::Instant, bool)>,
     /// The id of the last command the program waits for an answer to (`new_request`).
     last_request: u32,
+    /// The connection to a core in another process as last shown (`link_state`).
+    link: Option<paxcore::LinkState>,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,
 }

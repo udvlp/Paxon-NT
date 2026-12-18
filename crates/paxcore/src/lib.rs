@@ -39,7 +39,7 @@ pub use api::{
     monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
-pub use core::{CoreHandle, CoreLink, Events, Waker};
+pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
 /// The link device interface of the devices crate, for [`BuiltDevice::Link`].
 pub use devices::hostmode::{

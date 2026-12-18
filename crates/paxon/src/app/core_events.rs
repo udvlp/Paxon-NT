@@ -12,6 +12,9 @@ use paxon::forms::main::id as main_win;
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
+/// The status bar's pane of the core (`show_link`).
+const CORE_PANE: usize = 12;
+
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
     /// events would have made them, without the sounds of their changes.
@@ -82,11 +85,60 @@ impl App {
         self.sounds.play_event(event, call, &src);
     }
 
+    /// The connection to a core in another process: shown in the status bar; connected again,
+    /// the client asks for the state of the core again (what came meanwhile is lost).
+    fn link_changed(&mut self, cx: &mut Context, main: FormId) {
+        let state = self.core.link_state();
+        if state == self.link {
+            return;
+        }
+        let again = match (&self.link, &state) {
+            (Some(old), Some(new)) => new.connected && new.generation != old.generation,
+            _ => false,
+        };
+        self.link = state;
+        if again {
+            self.request_state();
+        }
+        let face = cx.fonts().dialog(false);
+        if let Some(root) = cx.get(main) {
+            Self::show_link(root, self.link.as_ref(), &face);
+        }
+    }
+
+    /// The pane of the core in the status bar: the address of a core on another computer,
+    /// "Core disconnected" while the connection is being made again; nothing for the local
+    /// core connected or a core in this process.
+    pub(super) fn show_link(
+        root: &mut widgets::Control,
+        link: Option<&paxcore::LinkState>,
+        face: &widgets::font::Face,
+    ) {
+        use i18n::main as t;
+        let (caption, hint) = match link {
+            Some(l) if !l.connected => (
+                t::CORE_PANE_LOST.text().to_string(),
+                i18n::tr!(t::CORE_PANE_LOST_HINT, &l.address),
+            ),
+            Some(l) if !l.local => (l.address.clone(), i18n::tr!(t::CORE_PANE_HINT, &l.address)),
+            _ => (String::new(), String::new()),
+        };
+        let size =
+            if caption.is_empty() { 0 } else { widgets::theme::caption_width(&caption, face) + 8 };
+        Self::set_pane(root, CORE_PANE, |p| {
+            p.framed = size > 0;
+            p.size = size;
+            p.caption = caption;
+            p.hint = hint;
+        });
+    }
+
     pub(super) fn core_events(&mut self, cx: &mut Context) {
         // without the main window (not there yet, or gone) the events wait for it
         let Some(main) = cx.find(main_win::FORM) else {
             return;
         };
+        self.link_changed(cx, main);
         let events = self.core.take_events();
         if events.is_empty() {
             return;
@@ -283,4 +335,48 @@ impl App {
 /// a line without text).
 pub(super) fn sounds_for_received(text: &str) -> bool {
     text.chars().any(|c| c != '\n')
+}
+
+#[cfg(test)]
+mod tests {
+    use widgets::font::Fonts;
+    use widgets::widget::Kind;
+
+    use super::*;
+
+    fn pane(root: &widgets::Control) -> widgets::widget::Pane {
+        let Some(Kind::StatusBar(panes)) = root.find(main_win::STATUS_BAR).map(|b| &b.kind) else {
+            panic!("no status bar")
+        };
+        panes[CORE_PANE].clone()
+    }
+
+    /// The core's pane: nothing for a local core connected, the address of a core on another
+    /// computer, "Core disconnected" while connecting again.
+    #[test]
+    fn the_status_bar_shows_the_core() {
+        let fonts = Fonts::new(None, &[]);
+        let face = fonts.dialog(false);
+        let mut root = paxon::forms::main::build(i18n::Language::German, &fonts);
+        assert_eq!(pane(&root).size, 0);
+        let mut s = paxcore::LinkState {
+            address: "127.0.0.1:9453".into(),
+            local: true,
+            connected: true,
+            generation: 0,
+        };
+        App::show_link(&mut root, Some(&s), &face);
+        assert_eq!((pane(&root).size, pane(&root).framed), (0, false));
+        s.connected = false;
+        App::show_link(&mut root, Some(&s), &face);
+        let p = pane(&root);
+        assert_eq!(p.caption, "Core getrennt");
+        assert!(p.framed && p.size > widgets::theme::caption_width(&p.caption, &face));
+        assert!(p.hint.contains("127.0.0.1:9453"), "{}", p.hint);
+        s = paxcore::LinkState { address: "pi:9453".into(), local: false, connected: true, ..s };
+        App::show_link(&mut root, Some(&s), &face);
+        assert_eq!(pane(&root).caption, "pi:9453");
+        App::show_link(&mut root, None, &face);
+        assert_eq!(pane(&root).size, 0);
+    }
 }

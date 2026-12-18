@@ -28,7 +28,7 @@ mod persist;
 mod ports;
 mod thread;
 
-pub use thread::{CoreHandle, CoreLink, Events, Waker};
+pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;

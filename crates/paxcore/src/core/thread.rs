@@ -150,6 +150,23 @@ pub trait CoreLink {
     fn separate(&self) -> bool {
         false
     }
+    /// The connection to a core in another process; None: the core runs in this process.
+    fn link_state(&self) -> Option<LinkState> {
+        None
+    }
+}
+
+/// The connection of a client to a core in another process ([`CoreLink::link_state`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkState {
+    /// Where the core listens ("127.0.0.1:9453").
+    pub address: String,
+    /// The core of this computer's settings, started by the client if it was not running.
+    pub local: bool,
+    pub connected: bool,
+    /// Counts the connections: each new one has lost what the core sent meanwhile, the
+    /// client asks for the state again.
+    pub generation: u32,
 }
 
 impl CoreLink for CoreHandle {

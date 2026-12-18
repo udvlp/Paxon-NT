@@ -75,6 +75,15 @@ impl Window {
     }
 }
 
+/// Waits until `f` is true.
+fn until(what: &str, f: impl Fn() -> bool) {
+    let begun = Instant::now();
+    while !f() {
+        assert!(begun.elapsed() < WAIT, "not {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Ends a process the hard way.
 fn kill(pid: u32) {
     let pid = pid.to_string();
@@ -151,11 +160,18 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     assert_eq!(c.devices[0].saved_connections.len(), 1);
     // the other window of A is told that the core ends, not that it is lost
     again.wait("A stopped (second window)", |e| matches!(e, Event::Stopped));
-    assert!(!again.log.iter().any(|e| matches!(e, Event::Message { .. })));
-    // B's core gone without a word: its window is told
-    kill(lock::running(&sb).unwrap().pid);
-    b.wait("connection lost", |e| matches!(e, Event::Message { .. }));
-    assert!(b.link().closed());
+    until("A closed (second window)", || again.link().closed());
+    assert_eq!(again.link().link_state().unwrap().generation, 0);
+    // B's core gone without a word: the window sees the connection lost, the core started
+    // again and connected again
+    let old = lock::running(&sb).unwrap().pid;
+    kill(old);
+    until("B lost", || !b.link().connected());
+    until("B again", || b.link().link_state().is_some_and(|s| s.connected && s.generation == 1));
+    assert!(!b.link().closed());
+    assert_ne!(lock::running(&sb).unwrap().pid, old);
+    b.link().send(Command::Snapshot { request: RequestId(5) });
+    b.wait("snapshot again", |e| matches!(e, Event::Snapshot { request: RequestId(5), .. }));
     let events = b.shutdown();
     assert!(matches!(events.last(), Some(Event::Stopped)));
 }

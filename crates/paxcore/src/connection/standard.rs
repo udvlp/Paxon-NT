@@ -79,11 +79,13 @@ pub(super) fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-/// Whether a line of `text` starts with a password command.
+/// Whether a line of `text` starts with a password command. Nodes take SYSOP shortened to its
+/// first two letters (XNet: "sy").
 pub(super) fn is_password_command(text: &[u8]) -> bool {
     text.split(|&b| b == b'\r' || b == b'\n').any(|line| {
         let w = String::from_utf8_lossy(line).trim().to_ascii_uppercase();
-        PASSWORD_COMMANDS.contains(&w.split(' ').next().unwrap_or(""))
+        let w = w.split(' ').next().unwrap_or("");
+        PASSWORD_COMMANDS.contains(&w) || (w.len() >= 2 && "SYSOP".starts_with(w))
     })
 }
 
