@@ -6,10 +6,11 @@ use ax25::Params;
 
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
+use crate::device::DeviceKind;
 use crate::ext::Protocol;
-use crate::port::{DeviceStatus, Port, PortInfo};
+use crate::port::{DeviceStatus, PortInfo};
 
-/// Opens a link device (hostmode TNC, FlexNet) for [`Command::AddLinkPort`]: called with the
+/// Opens a link device (hostmode TNC, FlexNet) for [`BuiltDevice::Link`](crate::BuiltDevice::Link): called with the
 /// sink for the device's events and what the device needs at the start (monitor flags, own
 /// calls, the links kept at the last end of the program). It runs in the thread of the core
 /// that opens and closes the ports one after the other, after the ports removed before have
@@ -204,8 +205,7 @@ impl BinMode {
 
 /// A link kept across an end of the program: the layer 2 state from
 /// [`ax25::Engine::export_link`] and the connection.
-/// Storing it is the caller's business; it comes back with [`Command::AddPort`] or
-/// [`Command::AddLinkPort`].
+/// Storing it is the caller's business; it comes back with [`Command::AddPort`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedLink {
     pub port: u32,
@@ -231,22 +231,17 @@ pub struct SavedLink {
 pub enum Command {
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
     Settings(Settings),
-    /// Adds a port and opens it; `saved`: links of this port kept at the last end of the program.
-    /// The port opens in the background ([`Event::PortStatus`] tells how it went); commands
-    /// that need it (a connect) wait until then, and the commands after them too.
+    /// Adds a port with the device `device` describes and opens it; `saved`: links of this
+    /// port kept at the last end of the program. The core's
+    /// [`DeviceFactory`](crate::DeviceFactory) builds the
+    /// device: a frame port (layer 2 in the core) or a link port (hostmode TNC, FlexNet: layer
+    /// 2 runs in the device; its radio ports come as [`Event::RadioPorts`] once it has
+    /// started). The port opens in the background ([`Event::PortStatus`] tells how it went);
+    /// commands that need a frame port (a connect) wait until then, and the commands after
+    /// them too.
     AddPort {
         port: u32,
-        transport: Box<dyn Port>,
-        params: Params,
-        saved: Vec<SavedLink>,
-    },
-    /// Adds a link port (hostmode TNC, FlexNet: layer 2 runs in the device) and opens it with
-    /// `open`; `saved`: links of this port kept at the last end of the program. Its radio
-    /// ports come as [`Event::RadioPorts`] once the device has started.
-    AddLinkPort {
-        port: u32,
-        open: LinkOpener,
-        params: LinkParams,
+        device: DeviceKind,
         saved: Vec<SavedLink>,
     },
     /// Ends the links of the port and closes it. The port is gone at once; its device is

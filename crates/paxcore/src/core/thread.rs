@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use super::{Backlog, Core, Input};
 use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
+use crate::device::DeviceFactory;
 use crate::ext::Extensions;
 use crate::worker::Worker;
 
@@ -72,11 +73,17 @@ impl Events {
 }
 
 impl CoreHandle {
-    /// Starts the core thread. `waker` is called whenever events are waiting.
-    pub fn spawn(settings: Settings, ext: Arc<dyn Extensions>, waker: Option<Waker>) -> CoreHandle {
+    /// Starts the core thread; `devices` builds the devices of its ports. `waker` is called
+    /// whenever events are waiting.
+    pub fn spawn(
+        settings: Settings,
+        ext: Arc<dyn Extensions>,
+        devices: Arc<dyn DeviceFactory>,
+        waker: Option<Waker>,
+    ) -> CoreHandle {
         let (tx, rx) = mpsc::channel();
         let (etx, erx) = mpsc::channel();
-        let core = Core::new(settings, ext, tx.clone(), Worker::default(), Now::system());
+        let core = Core::new(settings, ext, devices, tx.clone(), Worker::default(), Now::system());
         let events = Events { rx: erx, tx: tx.clone(), backlog: core.backlog() };
         let thread = std::thread::Builder::new()
             .name("paxcore".into())
@@ -213,6 +220,7 @@ mod tests {
         let mut core = Core::new(
             Settings::default(),
             Arc::new(NoExtensions),
+            Arc::new(crate::device::NoDevices),
             tx.clone(),
             Worker::manual(),
             now,

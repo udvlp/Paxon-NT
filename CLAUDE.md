@@ -67,9 +67,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
   6PACK; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs, FlexNet;
-  layer 2 in the device). Transfers, remote commands, passwords and the station database plug in
-  through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core thread,
-  shares state with the window thread via `Shared` behind a mutex).
+  layer 2 in the device). `Command::AddPort` names the device as the settings describe it
+  (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
+  in tests `TestDevices`). Transfers, remote commands, passwords and the station database
+  plug in through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core
+  thread, shares state with the window thread via `Shared` behind a mutex).
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over

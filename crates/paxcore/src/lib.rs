@@ -6,9 +6,11 @@
 //! out); [`testing`] drives it that way on a virtual clock.
 //! A port is either a frame port ([`Port`]: AXUDP, KISS, 6PACK; layer 2 is the `ax25` engine
 //! of the core) or a link port ([`LinkDevice`]: hostmode TNCs, FlexNet; layer 2 runs in the
-//! device, see [`Command::AddLinkPort`]). Connections, channels, texts and hooks are the same
-//! for both. [`LoopbackPort`] connects two cores in tests. File transfers, remote commands,
-//! passwords and the station database plug in through [`Extensions`].
+//! device). [`Command::AddPort`] names the device as the settings describe it; a
+//! [`DeviceFactory`] builds it in the core. Connections, channels, texts and hooks are the
+//! same for both. [`LoopbackPort`] connects two cores in tests ([`TestDevices`]). File
+//! transfers, remote commands, passwords and the station database plug in through
+//! [`Extensions`].
 
 mod api;
 pub mod aprs;
@@ -17,6 +19,7 @@ mod channel;
 mod clock;
 mod connection;
 mod core;
+mod device;
 mod ext;
 mod link;
 pub mod monitor;
@@ -33,7 +36,8 @@ pub use api::{
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, Waker};
-/// The link device interface of the devices crate, for [`Command::AddLinkPort`].
+pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
+/// The link device interface of the devices crate, for [`BuiltDevice::Link`].
 pub use devices::hostmode::{
     LinkCommand, LinkDevice, LinkEvent, LinkSink, RadioPort, RestoredLink, Startup,
 };

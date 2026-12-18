@@ -280,7 +280,9 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
-    use paxcore::{Command, CoreHandle, Event, LoopbackPort, MyCall, OutputKind, Settings};
+    use paxcore::{
+        Command, CoreHandle, Event, LoopbackPort, MyCall, OutputKind, Settings, TestDevices,
+    };
     use services::pgp::PgpBlock;
     use services::sounds::{NullBackend, Sounds};
 
@@ -306,17 +308,15 @@ mod tests {
     }
 
     fn start(call: &str, port: LoopbackPort, ext: Arc<dyn paxcore::Extensions>) -> CoreHandle {
+        let devices = Arc::new(TestDevices::new());
         let core = CoreHandle::spawn(
             Settings { my_calls: vec![MyCall::new(call, &[0])], ..Settings::default() },
             ext,
+            devices.clone(),
             None,
         );
-        core.send(Command::AddPort {
-            port: 0,
-            transport: Box::new(port),
-            params: ax25::Params { irtt: 100, t2: 10, t3: 0, ..ax25::Params::default() },
-            saved: Vec::new(),
-        });
+        let params = ax25::Params { irtt: 100, t2: 10, t3: 0, ..ax25::Params::default() };
+        core.send(devices.add_port(0, Box::new(port), params, Vec::new()));
         core
     }
 

@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 i18n.workspace = true
 ax25.workspace = true
+# the description of a device in Command::AddPort
+config.workspace = true
 devices.workspace = true
 jiff.workspace = true
 # the regional settings for the timestamp lines

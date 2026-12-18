@@ -39,12 +39,7 @@ fn station_ext(
 }
 
 fn add_port(st: &Station, port: impl Port + 'static) {
-    st.cmd(Command::AddPort {
-        port: 0,
-        transport: Box::new(port),
-        params: params(),
-        saved: Vec::new(),
-    });
+    st.cmd(st.core.devices().add_port(0, Box::new(port), params(), Vec::new()));
 }
 
 fn pair(sa: Settings, sb: Settings) -> (Station, Station) {
@@ -127,6 +122,19 @@ fn connect_text_disconnect() {
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Getrennt von DB0TST\n\n"));
     assert!(b.text(1, OutputKind::Status).contains("DB0TST: Getrennt von DG1FAZ-1\n\n"));
+}
+
+/// A device the factory cannot build (none of that kind here): the port shows an error, and
+/// a connect through it is refused instead of waiting for it.
+#[test]
+fn a_device_that_cannot_be_built_is_an_error() {
+    let net = TestNet::new();
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.cmd(Command::AddPort { port: 0, device: paxcore::DeviceKind::Flexnet, saved: Vec::new() });
+    a.wait("error", |e| {
+        matches!(e, Event::PortStatus { port: 0, status: DeviceStatus::Error, .. })
+    });
+    assert!(a.connect("DG1FAZ", "DB0TST").is_err());
 }
 
 #[test]
@@ -281,7 +289,7 @@ fn links_kept_across_restart() {
     assert!(events.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
 
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
-    a2.cmd(Command::AddPort { port: 0, transport: Box::new(pa2), params: params(), saved });
+    a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
     a2.wait("restored", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     a2.cmd(Command::SendText { channel: 1, text: "nachher\n".into() });
     b.wait_text(1, OutputKind::Received, "nachher\n");
@@ -310,7 +318,7 @@ fn kept_link_without_a_channel_is_disconnected() {
     sa.channels = 1;
     let mut a2 = Station::new(&net, sa, Arc::new(NoExtensions));
     a2.cmd(Command::Reserve { channel: 1, reserved: true });
-    a2.cmd(Command::AddPort { port: 0, transport: Box::new(pa2), params: params(), saved });
+    a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
     // B does not keep the link until its link failure
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     // and the user is told why the connection is gone

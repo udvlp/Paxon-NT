@@ -57,7 +57,7 @@ struct Tnc {
 }
 
 impl Tnc {
-    /// The opener for Command::AddLinkPort and the test's end.
+    /// The opener for the link port and the test's end.
     fn new(net: &TestNet) -> (paxcore::LinkOpener, Tnc) {
         let (tx, rx) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
@@ -192,7 +192,7 @@ fn with_tnc_ext(
     let net = TestNet::new();
     let mut st = Station::new(&net, s, ext);
     let (open, tnc) = Tnc::new(&net);
-    st.cmd(Command::AddLinkPort { port: 0, open, params, saved: Vec::new() });
+    st.cmd(st.core.devices().add_link_port(0, open, params, Vec::new()));
     st.wait("init", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Init, .. }));
     tnc.start();
     st.wait("ready", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Ready, .. }));
@@ -205,12 +205,7 @@ fn a_panicking_link_opener_fails_the_port() {
     let net = TestNet::new();
     let mut st = Station::new(&net, settings("DG1FAZ", &[1, 2]), Arc::new(NoExtensions));
     let open: paxcore::LinkOpener = Box::new(|_, _| panic!("device start"));
-    st.cmd(Command::AddLinkPort {
-        port: 0,
-        open,
-        params: LinkParams::default(),
-        saved: Vec::new(),
-    });
+    st.cmd(st.core.devices().add_link_port(0, open, LinkParams::default(), Vec::new()));
     st.wait("error", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Error, .. }));
 }
 
@@ -673,12 +668,7 @@ fn links_kept_across_restart() {
     let net = a.net();
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[1, 2]), Arc::new(NoExtensions));
     let (open, tnc2) = Tnc::new(&net);
-    a2.cmd(Command::AddLinkPort {
-        port: 0,
-        open,
-        params: LinkParams::default(),
-        saved: saved.clone(),
-    });
+    a2.cmd(a2.core.devices().add_link_port(0, open, LinkParams::default(), saved.clone()));
     a2.wait("restored", |e| {
         matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0ABC" && i.channel == 1)
     });
@@ -713,7 +703,7 @@ fn commands_for_a_starting_link_device_wait_for_it() {
     let (open, tnc) = Tnc::new(&net);
     // the device takes its time to start
     a.core.hold_jobs(true);
-    a.cmd(Command::AddLinkPort { port: 0, open, params: LinkParams::default(), saved: Vec::new() });
+    a.cmd(a.core.devices().add_link_port(0, open, LinkParams::default(), Vec::new()));
     a.cmd(Command::SetInitCommands { port: 0, lines: vec!["T 30".into()] });
     a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["T 20".into()] });
     net.advance(Duration::from_secs(5));

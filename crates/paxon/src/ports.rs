@@ -1,4 +1,5 @@
-//! The devices of the `devices` crate as ports of the core (opening, sending, closing).
+//! The devices of the `devices` crate as ports of the core (building, opening, sending,
+//! closing).
 //!
 //! A device runs in threads of its own and reports through a channel of `DeviceMessage`s. The
 //! adapter starts it in `Port::open`, waits a short time for it to open (so that a port that
@@ -16,7 +17,12 @@ use devices::{
     Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault, ResyncStep,
     StreamFault,
 };
-use paxcore::{DeviceStatus, Port, PortError, PortInfo, PortSink, StatusText};
+use paxcore::{
+    BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
+    StatusText,
+};
+
+use crate::setup;
 
 /// How long `open` waits for the device to report that it is open. A device still starting
 /// after that (a name lookup, a 6PACK TNC that does not answer yet) goes on in the background.
@@ -62,6 +68,24 @@ impl DeviceSpec {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, p.clone(), events)),
             DeviceSpec::Kernel(p) => Box::new(KernelDevice::open(p.clone(), events)),
+        }
+    }
+}
+
+/// The devices of the settings as the core builds them for its ports: frame ports with the
+/// layer 2 parameters of the device, link ports (hostmode TNC, FlexNet) with their opener.
+pub struct Devices;
+
+impl DeviceFactory for Devices {
+    fn build(&self, _port: u32, device: &DeviceKind) -> Option<BuiltDevice> {
+        if let Some(spec) = setup::device_spec(device) {
+            let params =
+                setup::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
+            let transport = Box::new(DevicePort::new(spec));
+            Some(BuiltDevice::Frame { transport, params })
+        } else {
+            let spec = setup::link_spec(device)?;
+            Some(BuiltDevice::Link { params: spec.params(), open: spec.opener() })
         }
     }
 }
@@ -341,6 +365,35 @@ mod tests {
 
     fn text(f: FlexFault) -> String {
         detail_text(&Detail::Flex(f))
+    }
+
+    /// The core gets frame ports with the device's layer 2 parameters and link ports with
+    /// theirs, as the settings describe them.
+    #[test]
+    fn the_factory_builds_frame_and_link_ports() {
+        let kiss = config::TncSettings {
+            parameters: format!("{}\nO 3", config::DEFAULT_AX25_PARAMETERS),
+            ..Default::default()
+        };
+        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(0, &DeviceKind::Kiss(kiss))
+        else {
+            panic!("frame port expected");
+        };
+        assert_eq!((params.max_frame, params.air), (3, ax25::AirTime::Learn));
+        let axudp = DeviceKind::Axudp(config::AxudpSettings::default());
+        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(1, &axudp) else {
+            panic!("frame port expected");
+        };
+        assert_eq!(params.ax25_version(), ax25::Version::Connect);
+        let hostmode = DeviceKind::HostmodeSerial(config::HostmodeSerialSettings::default());
+        let Some(BuiltDevice::Link { params, .. }) = Devices.build(2, &hostmode) else {
+            panic!("link port expected");
+        };
+        assert!(params.remote_after_idle);
+        let Some(BuiltDevice::Link { params, .. }) = Devices.build(3, &DeviceKind::Flexnet) else {
+            panic!("link port expected");
+        };
+        assert!(!params.remote_after_idle);
     }
 
     /// The failures of the FlexNet helper in the program's language (German in the tests),

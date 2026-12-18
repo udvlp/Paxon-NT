@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use ax25::Params;
 use paxcore::{
     Command, ConnStatus, ConnectError, CoreHandle, DeviceStatus, DisconnectReason, Event,
-    IncomingConnect, LinkCommand, LinkDevice, LinkParams, LoopbackPort, MyCall, NoExtensions,
-    OutputKind, Port, PortError, PortInfo, PortSink, Settings,
+    IncomingConnect, LinkCommand, LinkDevice, LinkParams, LoopbackPort, MyCall, NoDevices,
+    NoExtensions, OutputKind, Port, PortError, PortInfo, PortSink, Settings, TestDevices,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,6 +33,7 @@ fn settings(call: &str, ssids: &[u8]) -> Settings {
 
 struct Station {
     core: CoreHandle,
+    devices: Arc<TestDevices>,
     log: Vec<Event>,
     pending: Vec<Event>,
     wakes: Arc<AtomicUsize>,
@@ -46,20 +47,17 @@ impl Station {
     fn with_ext(s: Settings, port: LoopbackPort, ext: Arc<dyn paxcore::Extensions>) -> Station {
         let wakes = Arc::new(AtomicUsize::new(0));
         let w = wakes.clone();
+        let devices = Arc::new(TestDevices::new());
         let core = CoreHandle::spawn(
             s,
             ext,
+            devices.clone(),
             Some(Arc::new(move || {
                 w.fetch_add(1, Ordering::SeqCst);
             })),
         );
-        let st = Station { core, log: Vec::new(), pending: Vec::new(), wakes };
-        st.cmd(Command::AddPort {
-            port: 0,
-            transport: Box::new(port),
-            params: params(),
-            saved: Vec::new(),
-        });
+        let st = Station { core, devices, log: Vec::new(), pending: Vec::new(), wakes };
+        st.cmd(st.devices.add_port(0, Box::new(port), params(), Vec::new()));
         st
     }
 
@@ -286,8 +284,10 @@ impl Port for SlowPort {
 }
 
 fn bare_station(s: Settings) -> Station {
+    let devices = Arc::new(TestDevices::new());
     Station {
-        core: CoreHandle::spawn(s, Arc::new(NoExtensions), None),
+        core: CoreHandle::spawn(s, Arc::new(NoExtensions), devices.clone(), None),
+        devices,
         log: Vec::new(),
         pending: Vec::new(),
         wakes: Arc::new(AtomicUsize::new(0)),
@@ -309,12 +309,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     // after the stations: a failing test lets the port go before the cores end
     let (slow, gates) = SlowPort::new(pa);
 
-    a.cmd(Command::AddPort {
-        port: 0,
-        transport: Box::new(slow),
-        params: params(),
-        saved: Vec::new(),
-    });
+    a.cmd(a.devices.add_port(0, Box::new(slow), params(), Vec::new()));
     assert_eq!(gates.at(), "open");
     a.wait("init", |e| matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Init, .. }));
     // the open hangs; the core still answers
@@ -350,7 +345,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     // the end of the program waits for the close
     let core = std::mem::replace(
         &mut a.core,
-        CoreHandle::spawn(settings("X", &[0]), Arc::new(NoExtensions), None),
+        CoreHandle::spawn(settings("X", &[0]), Arc::new(NoExtensions), Arc::new(NoDevices), None),
     );
     let (done_tx, done) = mpsc::channel();
     let end = std::thread::spawn(move || {
@@ -370,12 +365,7 @@ fn port_removed_while_it_opens() {
     let (pa, _pb, _) = LoopbackPort::pair("A", "B");
     let mut a = bare_station(settings("DG1FAZ", &[0]));
     let (slow, gates) = SlowPort::new(pa);
-    a.cmd(Command::AddPort {
-        port: 0,
-        transport: Box::new(slow),
-        params: params(),
-        saved: Vec::new(),
-    });
+    a.cmd(a.devices.add_port(0, Box::new(slow), params(), Vec::new()));
     assert_eq!(gates.at(), "open");
     a.cmd(Command::RemovePort { port: 0 });
     a.wait("inactive", |e| {
@@ -422,7 +412,7 @@ fn closing_a_link_device_does_not_hold_up_the_core() {
     let (release, gate) = mpsc::channel();
     let open: paxcore::LinkOpener =
         Box::new(move |_, _| Box::new(SlowDevice { at: at_tx, gate }) as Box<dyn LinkDevice>);
-    a.cmd(Command::AddLinkPort { port: 0, open, params: LinkParams::default(), saved: Vec::new() });
+    a.cmd(a.devices.add_link_port(0, open, LinkParams::default(), Vec::new()));
     a.cmd(Command::RemovePort { port: 0 });
     assert_eq!(at.recv_timeout(TIMEOUT), Ok("close"));
     a.wait("inactive", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Inactive, .. }));
@@ -430,7 +420,7 @@ fn closing_a_link_device_does_not_hold_up_the_core() {
 
     let core = std::mem::replace(
         &mut a.core,
-        CoreHandle::spawn(Settings::default(), Arc::new(NoExtensions), None),
+        CoreHandle::spawn(Settings::default(), Arc::new(NoExtensions), Arc::new(NoDevices), None),
     );
     let (done_tx, done) = mpsc::channel();
     let end = std::thread::spawn(move || {

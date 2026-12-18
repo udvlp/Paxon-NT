@@ -42,6 +42,7 @@ use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLi
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
 use crate::connection::{Connection, Ctx};
+use crate::device::DeviceFactory;
 use crate::ext::Extensions;
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
@@ -236,6 +237,8 @@ impl PortEntry {
 pub(crate) struct Core {
     settings: Settings,
     ext: Arc<dyn Extensions>,
+    /// Builds the devices of [`Command::AddPort`].
+    devices: Arc<dyn DeviceFactory>,
     /// The sending end of the queue of inputs, for the ports and the worker: what they report
     /// comes back through [`Core::handle`].
     input_tx: Sender<Input>,
@@ -264,6 +267,7 @@ impl Core {
     pub fn new(
         settings: Settings,
         ext: Arc<dyn Extensions>,
+        devices: Arc<dyn DeviceFactory>,
         input_tx: Sender<Input>,
         worker: Worker,
         now: Now,
@@ -272,6 +276,7 @@ impl Core {
         Core {
             settings,
             ext,
+            devices,
             input_tx,
             ports: Vec::new(),
             device_numbers: BTreeMap::new(),

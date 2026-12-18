@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use config::Config;
 use paxcore::{Command, CoreHandle, CoreLink, Event as CoreEvent, Extensions, Settings};
 use paxon::ext::{self, AppExtensions};
-use paxon::ports::DevicePort;
+use paxon::ports::Devices;
 use paxon::setup;
 use services::sounds::{SoundEvent, Sounds};
 use widgets::Control;
@@ -42,7 +42,7 @@ impl Deps {
     pub fn system() -> Deps {
         Deps {
             core: Box::new(|settings, ext, wake| {
-                Box::new(CoreHandle::spawn(settings, ext, Some(wake)))
+                Box::new(CoreHandle::spawn(settings, ext, Arc::new(Devices), Some(wake)))
             }),
             sounds: Sounds::new(),
             questions: true,
@@ -456,20 +456,6 @@ pub(super) fn start_device(
         return false;
     };
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
-    if let Some(spec) = setup::device_spec(&d.kind) {
-        let params =
-            setup::ax25_params(&d.kind).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
-        core.send(Command::AddPort {
-            port,
-            transport: Box::new(DevicePort::new(spec)),
-            params,
-            saved,
-        });
-        false
-    } else if let Some(spec) = setup::link_spec(&d.kind) {
-        core.send(Command::AddLinkPort { port, params: spec.params(), open: spec.opener(), saved });
-        true
-    } else {
-        false
-    }
+    core.send(Command::AddPort { port, device: d.kind.clone(), saved });
+    setup::link_spec(&d.kind).is_some()
 }

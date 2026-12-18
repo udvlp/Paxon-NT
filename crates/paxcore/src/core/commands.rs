@@ -4,6 +4,7 @@ use devices::hostmode::LinkCommand;
 
 use super::{Core, Layer, PortEntry};
 use crate::api::{Command, ConnStatus, Event};
+use crate::device::BuiltDevice;
 use crate::port::{DeviceStatus, StatusText};
 
 impl Core {
@@ -56,12 +57,25 @@ impl Core {
                     self.set_channels(n);
                 }
             }
-            Command::AddPort { port, transport, params, saved } => {
-                self.add_port(port, transport, params, saved)
-            }
-            Command::AddLinkPort { port, open, params, saved } => {
-                self.add_link_port(port, open, params, saved)
-            }
+            Command::AddPort { port, device, saved } => match self.devices.build(port, &device) {
+                Some(BuiltDevice::Frame { transport, params }) => {
+                    self.add_port(port, transport, params, saved)
+                }
+                Some(BuiltDevice::Link { open, params }) => {
+                    self.add_link_port(port, open, params, saved)
+                }
+                None => {
+                    // no such device here: a port that is gone takes its saved links along
+                    if let Some(i) = self.port_index(port) {
+                        self.remove_port(i);
+                    }
+                    for s in &saved {
+                        self.drop_saved(s);
+                    }
+                    let text = DeviceStatus::Error.text().to_string();
+                    self.port_status(port, DeviceStatus::Error, text, None);
+                }
+            },
             Command::RemovePort { port } => {
                 if let Some(i) = self.port_index(port) {
                     self.remove_port(i);

@@ -8,14 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use devices::axudp::AxudpParams;
 use paxcore::{
-    ChannelInfo, Command, CoreHandle, DeviceStatus, Event, MyCall, OutputKind, Settings,
+    ChannelInfo, Command, CoreHandle, DeviceKind, DeviceStatus, Event, MyCall, OutputKind, Settings,
 };
 use services::sounds::{NullBackend, Sounds};
 
 use crate::ext::{AppExtensions, ExtSettings, Folders, Shared};
-use crate::ports::{DevicePort, DeviceSpec};
+use crate::ports::Devices;
 use crate::sendfile::{self, FileEntry, Options, SendProtocol};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -56,21 +55,19 @@ impl Station {
     fn start(name: &'static str, call: &str, local: u16, remote: u16, dir: &Path) -> Station {
         let settings = Settings { my_calls: vec![MyCall::new(call, &[0])], ..Settings::default() };
         let shared = shared_in(dir);
-        let core = CoreHandle::spawn(settings, Arc::new(AppExtensions::new(shared.clone())), None);
-        let spec = DeviceSpec::Axudp(AxudpParams {
+        let ext = Arc::new(AppExtensions::new(shared.clone()));
+        let core = CoreHandle::spawn(settings, ext, Arc::new(Devices), None);
+        // short timers (F: IRTT 500 ms, @T2: 50 ms), the device as the program builds it
+        let parameters = format!("{}\nF 50\n@T2 5\n", config::DEFAULT_AX25_PARAMETERS);
+        let device = DeviceKind::Axudp(config::AxudpSettings {
             host: "127.0.0.1".into(),
-            remote_port: remote,
-            local_port: local,
+            remote_port: remote.into(),
+            local_port: local.into(),
             keepalive: 0,
-            ..AxudpParams::default()
+            parameters,
+            ..Default::default()
         });
-        let params = ax25::Params { irtt: 500, t2: 50, ..ax25::Params::parse(spec.ax25_text()) };
-        core.send(Command::AddPort {
-            port: 0,
-            transport: Box::new(DevicePort::new(spec)),
-            params,
-            saved: Vec::new(),
-        });
+        core.send(Command::AddPort { port: 0, device, saved: Vec::new() });
         Station { name, core, log: Vec::new(), shared }
     }
 

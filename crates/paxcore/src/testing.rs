@@ -22,6 +22,7 @@ use jiff::civil::{DateTime, date};
 use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
 use crate::core::{Backlog, Core, Input};
+use crate::device::TestDevices;
 use crate::ext::Extensions;
 use crate::worker::Worker;
 
@@ -31,6 +32,7 @@ const MIN_STEP: Duration = Duration::from_millis(1);
 
 struct Slot {
     core: Core,
+    devices: Arc<TestDevices>,
     tx: Sender<Input>,
     rx: Receiver<Input>,
     events: Vec<Event>,
@@ -133,15 +135,17 @@ impl TestNet {
     /// Date and time of day of the virtual clock when the net is made (the timestamp lines).
     pub const START: DateTime = date(2026, 12, 8).at(14, 5, 33, 0);
 
-    /// A new core on this net.
+    /// A new core on this net. Its devices are those handed to [`TestCore::devices`].
     pub fn core(&self, settings: Settings, ext: Arc<dyn Extensions>) -> TestCore {
         let mut net = self.net.borrow_mut();
         let (tx, rx) = mpsc::channel();
         let now = net.now;
-        let core = Core::new(settings, ext, tx.clone(), Worker::manual(), now);
+        let devices = Arc::new(TestDevices::new());
+        let core = Core::new(settings, ext, devices.clone(), tx.clone(), Worker::manual(), now);
         net.cores.push(Slot {
             backlog: core.backlog(),
             core,
+            devices,
             tx,
             rx,
             events: Vec::new(),
@@ -212,6 +216,11 @@ impl TestCore {
     /// The net of this core.
     pub fn net(&self) -> &TestNet {
         &self.net
+    }
+
+    /// The devices of this core's ports: what a test hands in here is what the core builds.
+    pub fn devices(&self) -> Arc<TestDevices> {
+        self.slot(|s| s.devices.clone())
     }
 
     /// Queues a command: the core takes it when the net settles next. False if the core has
