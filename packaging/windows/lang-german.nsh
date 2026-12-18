@@ -12,6 +12,7 @@ LangString IOTITLE3 ${LANG_GERMAN} "Welche zusätzlichen Aufgaben sollen ausgef�
 LangString FIELD1 ${LANG_GERMAN} "Wähle zusätzliche Aufgaben, die Setup während der Installation von Paxon ausführen soll, und klicke danach auf 'Installieren'."
 LangString FIELD2 ${LANG_GERMAN} "Symbol auf dem Desktop erstellen"
 LangString FIELD3 ${LANG_GERMAN} "Dateitypen registrieren"
+LangString FIELD4 ${LANG_GERMAN} "Paxon Core als Dienst einrichten"
 LangString un.CLOSEPAXON ${LANG_GERMAN} "Setup hat entdeckt, dass Paxon zur Zeit ausgeführt wird. Bitte schließe Paxon jetzt, $\r$\nund klicke auf 'OK', um fortzufahren, oder auf 'Abbrechen', um Setup zu beenden."
 LangString un.MUSTBEADMIN ${LANG_GERMAN} "Du musst als Administrator angemeldet sein, um dieses Programm zu deinstallieren."
 LangString un.IOTITLE2 ${LANG_GERMAN} "Art der Deinstallation"

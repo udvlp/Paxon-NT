@@ -11,6 +11,7 @@ LangString IOTITLE3 ${LANG_ENGLISH} "Which additional tasks should be performed?
 LangString FIELD1 ${LANG_ENGLISH} "Select the additional tasks you would like Setup to perform while installing Paxon, then click 'Install'."
 LangString FIELD2 ${LANG_ENGLISH} "Create Icon on Desktop"
 LangString FIELD3 ${LANG_ENGLISH} "Register Filetypes"
+LangString FIELD4 ${LANG_ENGLISH} "Set up Paxon Core as a service"
 LangString un.CLOSEPAXON ${LANG_ENGLISH} "Setup has detected that Paxon is currently running.$\r$\nPlease close Paxon now, then click 'OK' to continue, or 'Cancel' to exit Setup."
 LangString un.MUSTBEADMIN ${LANG_ENGLISH} "You must be logged in as an administrator when uninstalling this program."
 LangString un.IOTITLE2 ${LANG_ENGLISH} "Uninstallation Mode"

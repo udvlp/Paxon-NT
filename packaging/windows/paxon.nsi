@@ -8,7 +8,8 @@
 ;   FullVersion  4.0.0.4000    file version of paxon.exe
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
 ;   SourceDir    the staged files: paxon.exe, paxon-flexnet.exe, README.txt, LICENSE.md,
-;                IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt
+;                IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt; paxon-core.exe where staged
+;                (with it the option to set up the core as a service, below)
 ;   LicenseDir   License-de/en/fr/es/it/pt/nl.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
 ;   OutFile      the setup to write
@@ -31,6 +32,11 @@
 ; - Running Paxon is detected by trying to open paxon.exe for writing, not by window class.
 ; - File types: only those the Rust version uses (.pxd, .pxf, .pxi, .pxs); the icon is the
 ;   document icon, resource 2 of paxon.exe.
+; - With paxon-core.exe (WithCore): the option "Set up Paxon Core as a service" (off; silent:
+;   `/SERVICE`) runs `paxon-core --install-service --system` (service PaxonCore under
+;   LocalService, its data in %ProgramData%\Paxon NT). An update keeps the service as it is
+;   set up (unless the option is taken away), stops it before the files are replaced and
+;   starts it again if it ran; the uninstaller removes it.
 
 Unicode true
 
@@ -96,6 +102,10 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 !include "x64.nsh"
 !include "FileFunc.nsh"
 
+!if /FileExists "${SourceDir}\paxon-core.exe"
+	!define WithCore
+!endif
+
 
 ;------------------------------------------------------------------------------
 ; Configuration
@@ -140,6 +150,12 @@ Var DesktopCheck
 Var FiletypesCheck
 Var CompleteRadio
 Var Complete         ; 1: uninstall completely (with settings and station database)
+!ifdef WithCore
+Var Service          ; 1/0, state of the check box "Set up Paxon Core as a service"
+Var ServiceCheck
+Var ServiceWas       ; 1: the service PaxonCore was there before this setup
+Var ServiceRan       ; 1: it ran and was stopped for the update
+!endif
 
 
 ;------------------------------------------------------------------------------
@@ -287,6 +303,18 @@ Section "Paxon"
 	SetShellVarContext all
 
 	SetOutPath "$INSTDIR"
+	!ifdef WithCore
+		; the files of a running service cannot be replaced; `net stop` waits for its end
+		StrCpy $ServiceRan 0
+		${If} $ServiceWas == 1
+			nsExec::Exec '"$SYSDIR\net.exe" stop PaxonCore'
+			Pop $0
+			${If} $0 == 0
+				StrCpy $ServiceRan 1
+			${EndIf}
+		${EndIf}
+		File "${SourceDir}\paxon-core.exe"
+	!endif
 	File "${SourceDir}\paxon.exe"
 	; 32-bit helper that loads PC/FlexNet's flxapi32.dll for the 64-bit program
 	File "${SourceDir}\paxon-flexnet.exe"
@@ -349,6 +377,23 @@ Section "Paxon"
 	WriteRegDWORD HKLM "${UninstKey}" "NoRepair" 1
 	WriteUninstaller "$INSTDIR\Uninstall.exe"
 
+	!ifdef WithCore
+		${If} $Service == 1
+			${If} $ServiceWas == 1
+				${If} $ServiceRan == 1
+					nsExec::Exec '"$SYSDIR\net.exe" start PaxonCore'
+					Pop $0
+				${EndIf}
+			${Else}
+				nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-service --system'
+				Pop $0
+			${EndIf}
+		${ElseIf} $ServiceWas == 1
+			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
+			Pop $0
+		${EndIf}
+	!endif
+
 SectionEnd
 
 
@@ -384,6 +429,22 @@ Function .onInit
 	${If} $Filetypes == ""
 		StrCpy $Filetypes 1
 	${EndIf}
+	!ifdef WithCore
+		; the service as it is set up now, or `/SERVICE`
+		StrCpy $ServiceWas 0
+		nsExec::Exec '"$SYSDIR\sc.exe" query PaxonCore'
+		Pop $0
+		${If} $0 == 0
+			StrCpy $ServiceWas 1
+		${EndIf}
+		StrCpy $Service $ServiceWas
+		${GetParameters} $0
+		ClearErrors
+		${GetOptions} $0 "/SERVICE" $1
+		${IfNot} ${Errors}
+			StrCpy $Service 1
+		${EndIf}
+	!endif
 	; silent there are no pages, and so no question while Paxon still runs: wait for it
 	${If} ${Silent}
 		ReadRegStr $STARTMENU_FOLDER HKLM "${UninstKey}" "SetupStartMenu"
@@ -432,6 +493,13 @@ Function OptionsPage
 	${If} $Filetypes == 1
 		${NSD_Check} $FiletypesCheck
 	${EndIf}
+	!ifdef WithCore
+		${NSD_CreateCheckbox} 0 52u 100% 10u "$(FIELD4)"
+		Pop $ServiceCheck
+		${If} $Service == 1
+			${NSD_Check} $ServiceCheck
+		${EndIf}
+	!endif
 	nsDialogs::Show
 
 FunctionEnd
@@ -440,6 +508,9 @@ FunctionEnd
 Function OptionsLeave
 	${NSD_GetState} $DesktopCheck $DesktopIcon
 	${NSD_GetState} $FiletypesCheck $Filetypes
+	!ifdef WithCore
+		${NSD_GetState} $ServiceCheck $Service
+	!endif
 FunctionEnd
 
 
@@ -456,6 +527,14 @@ Section "Uninstall"
 
 	SetShellVarContext all
 
+	!ifdef WithCore
+		; the system service, and the task of the user's service of the account uninstalling
+		nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --system'
+		Pop $0
+		nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --user'
+		Pop $0
+		Delete "$INSTDIR\paxon-core.exe"
+	!endif
 	Delete "$INSTDIR\paxon.exe"
 	Delete "$INSTDIR\paxon-flexnet.exe"
 	Delete "$INSTDIR\README.txt"
@@ -487,6 +566,13 @@ Section "Uninstall"
 	RMDir /r "$APPDATA\Paxon\Incomplete Files"
 	${If} $Complete == 1
 		RMDir /r "$APPDATA\Paxon"
+		!ifdef WithCore
+			; the data of the system service
+			ReadEnvStr $0 ProgramData
+			${If} $0 != ""
+				RMDir /r "$0\Paxon NT"
+			${EndIf}
+		!endif
 	${EndIf}
 
 	; the App Paths entry the program writes at each start, unless another Paxon (the earlier

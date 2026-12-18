@@ -11,6 +11,7 @@ LangString IOTITLE3 ${LANG_PORTUGUESE} "Que tarefas adicionais devem ser realiza
 LangString FIELD1 ${LANG_PORTUGUESE} "Selecione as tarefas adicionais que a instalação do Paxon deve realizar e clique em 'Instalar'."
 LangString FIELD2 ${LANG_PORTUGUESE} "Criar um ícone no ambiente de trabalho"
 LangString FIELD3 ${LANG_PORTUGUESE} "Associar os tipos de ficheiro"
+LangString FIELD4 ${LANG_PORTUGUESE} "Instalar o Paxon Core como serviço"
 LangString un.CLOSEPAXON ${LANG_PORTUGUESE} "O programa de desinstalação detetou que o Paxon está em execução.$\r$\nFeche agora o Paxon e clique em 'OK' para continuar, ou em 'Cancelar' para sair."
 LangString un.MUSTBEADMIN ${LANG_PORTUGUESE} "Tem de iniciar sessão como administrador para desinstalar este programa."
 LangString un.IOTITLE2 ${LANG_PORTUGUESE} "Tipo de desinstalação"
