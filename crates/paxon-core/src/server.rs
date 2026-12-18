@@ -9,13 +9,15 @@
 //! - everything else to every client.
 //!
 //! A client that does not keep up (its queue full) or is silent for [`SILENCE`] is dropped.
+//! An address that failed the handshake [`STRIKES`] times is not let in for a while
+//! ([`Times::block`]).
 //!
 //! A core started by a client for itself ([`Server::ends_alone`]) ends when its last client
 //! has gone (or none came), unless it is to go on running.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -34,6 +36,12 @@ pub const HEARTBEAT: Duration = Duration::from_secs(10);
 pub const SILENCE: Duration = Duration::from_secs(30);
 /// The time a client has for the handshake.
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
+/// Failed handshakes of an address after which it is blocked for [`Times::block`].
+pub const STRIKES: u32 = 5;
+/// How long an address is blocked; failures older than this are forgotten.
+pub const BLOCK: Duration = Duration::from_secs(60);
+/// How long a failed handshake is held before the connection closes (a guesser slowed down).
+const FAILED: Duration = Duration::from_secs(1);
 
 /// The times of a server ([`Server::with_times`]; the tests take shorter ones).
 #[derive(Clone, Copy, Debug)]
@@ -41,11 +49,47 @@ pub struct Times {
     pub heartbeat: Duration,
     pub silence: Duration,
     pub handshake: Duration,
+    pub block: Duration,
 }
 
 impl Default for Times {
     fn default() -> Self {
-        Times { heartbeat: HEARTBEAT, silence: SILENCE, handshake: HANDSHAKE }
+        Times { heartbeat: HEARTBEAT, silence: SILENCE, handshake: HANDSHAKE, block: BLOCK }
+    }
+}
+
+/// The failed handshakes per address: how many, since when.
+#[derive(Default)]
+struct Brake {
+    strikes: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+}
+
+impl Brake {
+    fn strikes(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, (u32, Instant)>> {
+        self.strikes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether `ip` is blocked now.
+    fn blocked(&self, ip: IpAddr, block: Duration) -> bool {
+        let mut s = self.strikes();
+        s.retain(|_, (_, first)| first.elapsed() < block);
+        s.get(&ip).is_some_and(|(n, _)| *n >= STRIKES)
+    }
+
+    fn failed(&self, ip: IpAddr, block: Duration) {
+        let mut s = self.strikes();
+        let e = s.entry(ip).or_insert((0, Instant::now()));
+        if e.1.elapsed() >= block {
+            *e = (0, Instant::now());
+        }
+        e.0 += 1;
+        if e.0 == STRIKES {
+            log::info(format_args!("{ip} blocked: {STRIKES} failed attempts"));
+        }
+    }
+
+    fn succeeded(&self, ip: IpAddr) {
+        self.strikes().remove(&ip);
     }
 }
 /// When a core without clients ends ([`Server::ends_alone`]).
@@ -328,14 +372,21 @@ fn listen(
     stopping: &AtomicBool,
 ) {
     let mut next_id = 0u64;
+    let brake = Arc::new(Brake::default());
     for stream in listener.incoming() {
         if stopping.load(Ordering::SeqCst) {
             break;
         }
         let Ok(stream) = stream else { continue };
+        // a blocked address is not even answered
+        if stream.peer_addr().is_ok_and(|a| brake.blocked(a.ip(), times.block)) {
+            let _ = stream.shutdown(Shutdown::Both);
+            continue;
+        }
         next_id += 1;
         let (id, tx, keys, hello) = (next_id, tx.clone(), keys.clone(), hello.clone());
-        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times));
+        let brake = brake.clone();
+        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times, &brake));
     }
 }
 
@@ -347,8 +398,10 @@ fn serve_client(
     keys: &Keys,
     hello: &Hello,
     times: Times,
+    brake: &Brake,
 ) {
-    let peer = stream.peer_addr().map_or_else(|_| "?".to_string(), |a| a.to_string());
+    let address = stream.peer_addr().ok();
+    let peer = address.map_or_else(|| "?".to_string(), |a| a.to_string());
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(times.handshake));
     let Ok(reader) = stream.try_clone() else { return };
@@ -358,9 +411,16 @@ fn serve_client(
         Ok(a) => a,
         Err(e) => {
             log::info(format_args!("connection from {peer} refused: {e}"));
+            if let Some(a) = address {
+                brake.failed(a.ip(), times.block);
+            }
+            thread::sleep(FAILED);
             return;
         }
     };
+    if let Some(a) = address {
+        brake.succeeded(a.ip());
+    }
     let (out, queue) = mpsc::sync_channel(QUEUE);
     let name = format!("{key_name}@{peer}");
     let Ok(own) = stream.try_clone() else { return };
@@ -416,6 +476,7 @@ mod tests {
             heartbeat: Duration::from_secs(60),
             silence: Duration::from_millis(2500),
             handshake: Duration::from_millis(500),
+            block: BLOCK,
         };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -460,6 +521,51 @@ mod tests {
             }
         };
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// An address with too many failed handshakes is not let in, with the right key neither,
+    /// until its block has passed.
+    #[test]
+    fn guessing_keys_blocks_the_address_for_a_while() {
+        let block = Duration::from_millis(2500);
+        let times = Times { block, ..Times::default() };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([5; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default()).with_times(times);
+        let handle = server.handle();
+        let waker = server.waker();
+        let ext = Arc::new(paxcore::NoExtensions);
+        let devices = Arc::new(paxcore::NoDevices);
+        let core =
+            Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
+        let run = thread::spawn(move || server.run(core));
+        let attempt = move |key: Key| {
+            let s = TcpStream::connect(addr).unwrap();
+            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+            stream::connect(
+                s.try_clone().unwrap(),
+                s,
+                proto::Role::Desktop,
+                ("x", &key),
+                &Hello::default(),
+            )
+            .is_ok()
+        };
+        let wrong: Vec<_> = (0..STRIKES)
+            .map(|_| thread::spawn(move || attempt(Key::from_bytes([6; 32]))))
+            .collect();
+        let begun = Instant::now();
+        for w in wrong {
+            assert!(!w.join().unwrap());
+        }
+        assert!(!attempt(key.clone()), "blocked");
+        thread::sleep(block.saturating_sub(begun.elapsed()) + Duration::from_millis(300));
+        assert!(attempt(key), "the block has passed");
         handle.stop(false);
         run.join().unwrap();
     }
