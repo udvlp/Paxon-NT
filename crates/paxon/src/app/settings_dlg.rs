@@ -89,7 +89,16 @@ impl Dialog for SettingsWindow {
                         cx.set_focus(id, paxon::device_page::LIST);
                     }
                     let reply = d.click(cx.root(), n, &loader);
-                    app.settings_reply(cx, Some(d), reply);
+                    // a core on another computer: its folders
+                    if let Reply::PickFolder { edit, .. } = &reply
+                        && app.remote_core()
+                    {
+                        let pick =
+                            super::core_files::Pick { form: cx.form(), edit: edit.to_string() };
+                        app.open_core_files(forms, cx, Some(pick));
+                    } else {
+                        app.settings_reply(cx, Some(d), reply);
+                    }
                 }
             },
             _ => {}

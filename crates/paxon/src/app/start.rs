@@ -342,6 +342,7 @@ impl App {
             drag_hover: None,
             last_request: 0,
             link: None,
+            files: Default::default(),
             core_ended: false,
             dialogs: Default::default(),
         };

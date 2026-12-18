@@ -354,6 +354,20 @@ pub struct RemoteClient {
     pub created: String,
 }
 
+/// A file or folder on the core's computer ([`Event::Folder`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderEntry {
+    pub name: String,
+    /// A folder (else a file).
+    #[serde(default)]
+    pub folder: bool,
+    #[serde(default)]
+    pub size: u64,
+    /// Last changed, `YYYY-MM-DD HH:MM` local time of the core (empty: not known).
+    #[serde(default)]
+    pub modified: String,
+}
+
 /// The consoles a client wants the output of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subscription {
@@ -391,6 +405,9 @@ impl Command {
             | Command::LinkStats { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
+            | Command::Upload { request, .. }
+            | Command::ListFolder { request, .. }
+            | Command::Download { request, .. }
             | Command::Snapshot { request } => Some(request),
             _ => None,
         }
@@ -405,6 +422,9 @@ impl Event {
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::Clients { request, .. }
+            | Event::Uploaded { request, .. }
+            | Event::Folder { request, .. }
+            | Event::Downloaded { request, .. }
             | Event::Hardware { request, .. }
             | Event::JournalPage { request, .. }
             | Event::CoreSettings { request, .. }
@@ -666,6 +686,33 @@ pub enum Command {
         settings: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<u64>,
+    },
+    /// A piece of a file the client puts on the core's computer (to send it from there,
+    /// [`SendSource::File`]): `data` at `offset` of the file `name` of the upload `upload`
+    /// (a number of the client's, new for every file); `last`, the file is complete.
+    /// [`Event::Uploaded`] answers every piece (the client sends the next then).
+    Upload {
+        request: RequestId,
+        upload: u64,
+        name: String,
+        offset: u64,
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+        last: bool,
+    },
+    /// The files and folders in `path` on the core's computer; empty: the places to start
+    /// from (the folder of received files, the home folder, the drives). [`Event::Folder`]
+    /// answers.
+    ListFolder {
+        request: RequestId,
+        path: String,
+    },
+    /// A piece of the file `path` on the core's computer from `offset`
+    /// ([`Event::Downloaded`]).
+    Download {
+        request: RequestId,
+        path: String,
+        offset: u64,
     },
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]
@@ -1084,6 +1131,36 @@ pub enum Event {
         /// The core's link to a relay (None: a core without one).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relay: Option<RelayInfo>,
+    },
+    /// The answer to a piece of [`Command::Upload`]: `path`, where the file is on the core's
+    /// computer once the last piece is written; `error`, why it was not (the upload ends).
+    Uploaded {
+        request: RequestId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        path: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        error: String,
+    },
+    /// The answer to [`Command::ListFolder`]: the folder as the core names it (its full path,
+    /// empty for the places) and what is in it, folders first.
+    Folder {
+        request: RequestId,
+        path: String,
+        entries: Vec<FolderEntry>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        error: String,
+    },
+    /// The answer to [`Command::Download`]: `data` from `offset` of the file `path` of `size`
+    /// bytes (empty at its end).
+    Downloaded {
+        request: RequestId,
+        path: String,
+        offset: u64,
+        size: u64,
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        error: String,
     },
     /// The first event of a connection: the run of the core (a number new at each start of
     /// the core) that [`Command::Resume`] names.

@@ -99,9 +99,12 @@ fn command_kind(c: &Command) -> usize {
         Command::ListClients { .. } => 39,
         Command::AddClient { .. } => 40,
         Command::RemoveClient { .. } => 41,
+        Command::Upload { .. } => 42,
+        Command::ListFolder { .. } => 43,
+        Command::Download { .. } => 44,
     }
 }
-const COMMANDS: usize = 42;
+const COMMANDS: usize = 45;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -143,9 +146,12 @@ fn event_kind(e: &Event) -> usize {
         Event::Session { .. } => 34,
         Event::Resumed { .. } => 35,
         Event::Clients { .. } => 36,
+        Event::Uploaded { .. } => 37,
+        Event::Folder { .. } => 38,
+        Event::Downloaded { .. } => 39,
     }
 }
-const EVENTS: usize = 37;
+const EVENTS: usize = 40;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -244,6 +250,16 @@ fn commands() -> Vec<Command> {
         Command::ListClients { request },
         Command::AddClient { request, name: "laptop".into() },
         Command::RemoveClient { request, name: "laptop".into() },
+        Command::Upload {
+            request,
+            upload: 3,
+            name: "bild.jpg".into(),
+            offset: 262_144,
+            data: vec![0xff, 0xd8, 0, 1],
+            last: true,
+        },
+        Command::ListFolder { request, path: "/home/pi/Paxon/Empfang".into() },
+        Command::Download { request, path: "/home/pi/Paxon/Empfang/bild.jpg".into(), offset: 0 },
         Command::CancelTransfer { channel: 1 },
         Command::RemoveWaitingFiles { channel: 1 },
         Command::SetInitCommands { port: 3, lines: vec!["M IUSC".into()] },
@@ -375,6 +391,39 @@ fn events() -> Vec<Event> {
         Event::Station { call: "DL1ABC".into(), station: None },
         Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::Session { run: 0x0012_3456_789a_bcde },
+        Event::Uploaded {
+            request,
+            path: "/home/pi/.paxon/Uploads/3/bild.jpg".into(),
+            error: String::new(),
+        },
+        Event::Uploaded { request, path: String::new(), error: "disk full".into() },
+        Event::Folder {
+            request,
+            path: "/home/pi/Paxon/Empfang".into(),
+            entries: vec![
+                paxcore::FolderEntry {
+                    name: "alt".into(),
+                    folder: true,
+                    size: 0,
+                    modified: String::new(),
+                },
+                paxcore::FolderEntry {
+                    name: "bild.jpg".into(),
+                    folder: false,
+                    size: 52_301,
+                    modified: "2026-12-19 10:04".into(),
+                },
+            ],
+            error: String::new(),
+        },
+        Event::Downloaded {
+            request,
+            path: "/home/pi/Paxon/Empfang/bild.jpg".into(),
+            offset: 0,
+            size: 52_301,
+            data: vec![0xff, 0xd8],
+            error: String::new(),
+        },
         Event::Resumed { complete: true },
         Event::Clients {
             request,

@@ -32,8 +32,8 @@ mod worker;
 
 pub use api::{
     BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DisconnectReason, Event,
-    ExtensionSettings, Hardware, IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark,
-    LinkFlags, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS,
+    ExtensionSettings, FolderEntry, Hardware, IncomingConnect, JournalLine, JournalRun, L2Stats,
+    LineMark, LinkFlags, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS,
     MIN_CHANNELS, MyCall, OutputKind, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile,
     SendProtocol, SendSource, Settings, SoundEvent, Station, StationType, Subscription,
     TransferProgress, monitor as monitor_flags,

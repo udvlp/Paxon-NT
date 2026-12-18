@@ -507,6 +507,23 @@ impl Server {
                     }
                     continue;
                 }
+                // files on the core's computer: answered to the asker alone
+                Msg::Command {
+                    id,
+                    command:
+                        command @ (Command::Upload { .. }
+                        | Command::ListFolder { .. }
+                        | Command::Download { .. }),
+                } => {
+                    let answer = match settings.as_deref() {
+                        Some(p) => crate::files::answer(p, &command),
+                        None => None,
+                    };
+                    if let Some(answer) = answer {
+                        tell_one(answer, id, &mut clients, &mut seq);
+                    }
+                    continue;
+                }
                 Msg::Command { command: Command::Shutdown { keep_links }, .. } => {
                     break core.shutdown(keep_links);
                 }

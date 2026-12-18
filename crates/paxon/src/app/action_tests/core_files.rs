@@ -1,0 +1,204 @@
+//! Files over the computer boundary: a file to send goes to the core's computer first, File ›
+//! Files on the core fetches a received file, a folder of the settings is chosen there.
+
+use super::*;
+use paxcore::{FolderEntry, SendSource};
+use paxon::forms::core_files::id as files;
+
+/// The window on a core on another computer.
+fn remote(r: &mut Rig) {
+    *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+        address: "pi:9453".into(),
+        local: false,
+        connected: true,
+        generation: 0,
+    });
+    r.core(CoreEvent::Message { text: String::new() });
+}
+
+fn entry(name: &str, folder: bool, size: u64) -> FolderEntry {
+    FolderEntry { name: name.into(), folder, size, modified: "2026-12-19 10:04".into() }
+}
+
+/// A file of this computer is uploaded piece by piece (each after the answer to the last),
+/// then sent from where the core put it.
+#[test]
+fn a_file_to_send_is_uploaded_first() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    remote(&mut r);
+    let dir = temp_dir("upload");
+    let a = dir.join("bild.jpg");
+    std::fs::write(&a, vec![7u8; 300 * 1024]).unwrap();
+    r.calls.borrow_mut().files = vec![a.clone()];
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    r.core.take_sent();
+    r.click(w, send::DONE);
+    let mut pieces = Vec::new();
+    loop {
+        let sent = r.core.take_sent();
+        let Some((request, offset, len, last)) = sent.iter().find_map(|c| match c {
+            Command::Upload { request, offset, data, last, name, .. } => {
+                assert_eq!(name, "bild.jpg");
+                Some((*request, *offset, data.len(), *last))
+            }
+            _ => None,
+        }) else {
+            panic!("no piece: {sent:?}")
+        };
+        assert!(!sent.iter().any(|c| matches!(c, Command::SendFile { .. })));
+        pieces.push((offset, len, last));
+        let path = if last { "/home/pi/.paxon/paxon-uploads/1/bild.jpg" } else { "" };
+        r.core(CoreEvent::Uploaded { request, path: path.into(), error: String::new() });
+        if last {
+            break;
+        }
+    }
+    assert_eq!(pieces, [(0, 256 * 1024, false), (256 * 1024, 44 * 1024, true)]);
+    let sent = r.core.take_sent();
+    let file = sent
+        .iter()
+        .find_map(|c| match c {
+            Command::SendFile { channel: 1, file } => Some(file.clone()),
+            _ => None,
+        })
+        .expect("sent from the core's computer");
+    assert!(
+        matches!(&file.source, SendSource::File { path, .. } if path.to_string_lossy() == "/home/pi/.paxon/paxon-uploads/1/bild.jpg")
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// File › Files on the core: the places, a folder opened, a file fetched in pieces.
+#[test]
+fn a_received_file_is_fetched_from_the_core() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    // only with a core on another computer
+    assert_eq!(r.action(main_win::CORE_FILES, "Enabled"), Some(false));
+    remote(&mut r);
+    assert_eq!(r.action(main_win::CORE_FILES, "Enabled"), Some(true));
+    r.core.take_sent();
+    r.menu(main_win::CORE_FILES_ITEM);
+    let d = r.form(files::FORM);
+    let asked = |r: &mut Rig| {
+        r.core.take_sent().iter().find_map(|c| match c {
+            Command::ListFolder { request, path } => Some((*request, path.clone())),
+            _ => None,
+        })
+    };
+    let (request, path) = asked(&mut r).unwrap();
+    assert_eq!(path, "");
+    r.core(CoreEvent::Folder {
+        request,
+        path: String::new(),
+        entries: vec![entry("/home/pi/Empfang", true, 0), entry("/", true, 0)],
+        error: String::new(),
+    });
+    assert_eq!(r.root(d).find(files::LIST).unwrap().list.rows.len(), 2);
+    assert!(!ui::enabled(r.root(d), files::UP));
+    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    r.event(d, AppEvent::Control(Event::DoubleClick(files::LIST.into())));
+    let (request, path) = asked(&mut r).unwrap();
+    assert_eq!(path, "/home/pi/Empfang");
+    r.core(CoreEvent::Folder {
+        request,
+        path: path.clone(),
+        entries: vec![entry("alt", true, 0), entry("bild.jpg", false, 300_000)],
+        error: String::new(),
+    });
+    assert_eq!(r.root(d).find(files::PATH).unwrap().caption(), "/home/pi/Empfang");
+    let rows = r.root(d).find(files::LIST).unwrap().list.rows.clone();
+    assert_eq!(rows[1].cells, vec!["bild.jpg", "293 KB", "2026-12-19 10:04"]);
+
+    let dir = temp_dir("download");
+    let target = dir.join("bild.jpg");
+    r.calls.borrow_mut().save = Some(target.clone());
+    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(1));
+    r.click(d, files::TAKE);
+    assert_eq!(r.calls.borrow().save_names, ["bild.jpg"]);
+    let mut offset = 0u64;
+    loop {
+        let (request, at) = r
+            .core
+            .take_sent()
+            .iter()
+            .find_map(|c| match c {
+                Command::Download { request, path, offset } => {
+                    assert_eq!(path, "/home/pi/Empfang/bild.jpg");
+                    Some((*request, *offset))
+                }
+                _ => None,
+            })
+            .expect("a piece asked for");
+        assert_eq!(at, offset);
+        let n = (300_000 - offset).min(200_000) as usize;
+        r.core(CoreEvent::Downloaded {
+            request,
+            path: "/home/pi/Empfang/bild.jpg".into(),
+            offset,
+            size: 300_000,
+            data: vec![5; n],
+            error: String::new(),
+        });
+        offset += n as u64;
+        if offset >= 300_000 {
+            break;
+        }
+    }
+    assert_eq!(std::fs::read(&target).unwrap().len(), 300_000);
+    let note = r.root(d).find(files::NOTE).unwrap().caption().to_string();
+    assert!(note.contains("bild.jpg"), "{note}");
+    // up again
+    r.click(d, files::UP);
+    assert_eq!(asked(&mut r).unwrap().1, "/home/pi");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A folder of the settings is chosen on the core's computer: the dialog starts at the
+/// folder in the edit and puts the one chosen there.
+#[test]
+fn a_folder_of_the_settings_is_chosen_on_the_core() {
+    use paxon::forms::files::id as page;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    remote(&mut r);
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    ui::set_text(r.root(s), page::RECEIVE_FOLDER, "/home/pi/Empfang");
+    r.core.take_sent();
+    r.click(s, page::RECEIVE_BROWSE);
+    // not this computer's folder dialog
+    assert!(r.calls.borrow().dialogs.is_empty());
+    let d = r.form(files::FORM);
+    assert_eq!(
+        r.root(d).find(files::TAKE).unwrap().caption(),
+        i18n::form::core_files::CHOOSE.text()
+    );
+    let (request, path) = r
+        .core
+        .take_sent()
+        .iter()
+        .find_map(|c| match c {
+            Command::ListFolder { request, path } => Some((*request, path.clone())),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(path, "/home/pi/Empfang");
+    r.core(CoreEvent::Folder {
+        request,
+        path: path.clone(),
+        entries: vec![entry("neu", true, 0), entry("bild.jpg", false, 5)],
+        error: String::new(),
+    });
+    // the folder selected is chosen
+    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    r.click(d, files::TAKE);
+    assert!(r.h.find(files::FORM).is_none());
+    assert_eq!(ui::text(r.root(s), page::RECEIVE_FOLDER), "/home/pi/Empfang/neu");
+}

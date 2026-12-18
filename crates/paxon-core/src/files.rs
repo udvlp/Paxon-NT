@@ -1,0 +1,273 @@
+//! Files over the computer boundary: what a client on another computer puts on the core's
+//! computer to send it from there ([`Command::Upload`], into `<stem>-uploads` next to the
+//! settings, emptied at every start of the core), the folders it looks into
+//! ([`Command::ListFolder`]: the received files, the paths of the settings) and the files it
+//! fetches ([`Command::Download`]). Answered by the core process's server to the asker alone.
+//!
+//! A client with a key controls the station and may send any file of the core's computer
+//! over the air anyway; reading the files of the core's user adds nothing to that.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use paxcore::{Command, Event, FolderEntry, RequestId};
+
+use crate::clients::sibling;
+use crate::ext::Folders;
+
+/// The largest piece of a download.
+pub const PIECE: usize = 256 * 1024;
+
+/// The folder of the uploads for the settings file `settings`.
+pub fn uploads_dir(settings: &Path) -> PathBuf {
+    sibling(settings, "uploads")
+}
+
+/// Empties the folder of the uploads (at the start of the core: what was sent is done).
+pub fn clear_uploads(settings: &Path) {
+    let dir = uploads_dir(settings);
+    if dir.exists() {
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// The answer to a command about files (None: not one), for the core of the settings file
+/// `settings`.
+pub fn answer(settings: &Path, command: &Command) -> Option<Event> {
+    Some(match command {
+        Command::Upload { request, upload, name, offset, data, last } => {
+            match upload_piece(&uploads_dir(settings), *upload, name, *offset, data, *last) {
+                Ok(path) => Event::Uploaded {
+                    request: *request,
+                    path: path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                    error: String::new(),
+                },
+                Err(e) => {
+                    Event::Uploaded { request: *request, path: String::new(), error: e.to_string() }
+                }
+            }
+        }
+        Command::ListFolder { request, path } => folder(settings, *request, path),
+        Command::Download { request, path, offset } => download(*request, path, *offset),
+        _ => return None,
+    })
+}
+
+/// Only the last part of a name a client gives, never empty, `.` or `..`.
+fn plain_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    let last: String = last.chars().filter(|c| !c.is_control() && *c != ':').collect();
+    if last.is_empty() || last == "." || last == ".." { "upload".into() } else { last }
+}
+
+/// Writes a piece of an upload; the file's path once the last piece is written.
+fn upload_piece(
+    dir: &Path,
+    upload: u64,
+    name: &str,
+    offset: u64,
+    data: &[u8],
+    last: bool,
+) -> io::Result<Option<PathBuf>> {
+    let folder = dir.join(upload.to_string());
+    let path = folder.join(plain_name(name));
+    let mut file = if offset == 0 {
+        fs::create_dir_all(&folder)?;
+        File::create(&path)?
+    } else {
+        let f = OpenOptions::new().append(true).open(&path)?;
+        if f.metadata()?.len() != offset {
+            return Err(io::Error::other(format!("piece at {offset} out of order")));
+        }
+        f
+    };
+    file.write_all(data)?;
+    file.sync_data()?;
+    Ok(last.then_some(path))
+}
+
+/// `YYYY-MM-DD HH:MM` in the core's local time.
+fn when(t: SystemTime) -> String {
+    jiff::Timestamp::try_from(t)
+        .ok()
+        .map(|t| {
+            t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// The places to start from: the received files, the home folder, the drives (or `/`).
+fn places(settings: &Path) -> Vec<FolderEntry> {
+    let config = config::Config::load(settings).unwrap_or_default();
+    let folders = Folders::new(&config.files, settings.parent());
+    let mut places = vec![folders.reception];
+    places.extend(dirs::home_dir());
+    if cfg!(windows) {
+        places.extend(
+            (b'A'..=b'Z')
+                .map(|d| PathBuf::from(format!("{}:\\", d as char)))
+                .filter(|p| p.exists()),
+        );
+    } else {
+        places.push(PathBuf::from("/"));
+    }
+    let mut seen = Vec::new();
+    places
+        .into_iter()
+        .filter(|p| {
+            let new = !seen.contains(p);
+            seen.push(p.clone());
+            new
+        })
+        .map(|p| FolderEntry {
+            name: p.to_string_lossy().into_owned(),
+            folder: true,
+            size: 0,
+            modified: String::new(),
+        })
+        .collect()
+}
+
+fn folder(settings: &Path, request: RequestId, path: &str) -> Event {
+    if path.trim().is_empty() {
+        return Event::Folder {
+            request,
+            path: String::new(),
+            entries: places(settings),
+            error: String::new(),
+        };
+    }
+    let dir = PathBuf::from(path.trim());
+    let path = fs::canonicalize(&dir).map_or(dir.clone(), plain_path);
+    let read = || -> io::Result<Vec<FolderEntry>> {
+        let mut entries = Vec::new();
+        for e in fs::read_dir(&path)? {
+            let Ok(e) = e else { continue };
+            let Ok(m) = e.metadata() else { continue };
+            entries.push(FolderEntry {
+                name: e.file_name().to_string_lossy().into_owned(),
+                folder: m.is_dir(),
+                size: if m.is_dir() { 0 } else { m.len() },
+                modified: m.modified().map(when).unwrap_or_default(),
+            });
+        }
+        entries.sort_by(|a, b| {
+            b.folder.cmp(&a.folder).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        Ok(entries)
+    };
+    let (entries, error) = match read() {
+        Ok(e) => (e, String::new()),
+        Err(e) => (Vec::new(), e.to_string()),
+    };
+    Event::Folder { request, path: path.to_string_lossy().into_owned(), entries, error }
+}
+
+/// A canonical path without Windows' `\\?\` in front.
+fn plain_path(p: PathBuf) -> PathBuf {
+    let text = p.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
+        _ => p,
+    }
+}
+
+fn download(request: RequestId, path: &str, offset: u64) -> Event {
+    let read = || -> io::Result<(u64, Vec<u8>)> {
+        let mut f = File::open(path)?;
+        let size = f.metadata()?.len();
+        f.seek(SeekFrom::Start(offset.min(size)))?;
+        let mut data = Vec::with_capacity(PIECE.min((size - offset.min(size)) as usize));
+        f.take(PIECE as u64).read_to_end(&mut data)?;
+        Ok((size, data))
+    };
+    let (size, data, error) = match read() {
+        Ok((size, data)) => (size, data, String::new()),
+        Err(e) => (0, Vec::new(), e.to_string()),
+    };
+    Event::Downloaded { request, path: path.into(), offset, size, data, error }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn up(settings: &Path, offset: u64, data: &[u8], last: bool) -> Event {
+        let command = Command::Upload {
+            request: RequestId(1),
+            upload: 7,
+            name: "../../evil/Bild 1.jpg".into(),
+            offset,
+            data: data.to_vec(),
+            last,
+        };
+        answer(settings, &command).unwrap()
+    }
+
+    #[test]
+    fn an_upload_lands_in_its_folder_piece_by_piece() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        assert_eq!(
+            up(&settings, 0, b"abc", false),
+            Event::Uploaded { request: RequestId(1), path: String::new(), error: String::new() }
+        );
+        // a piece out of order is refused
+        let Event::Uploaded { error, .. } = up(&settings, 9, b"x", false) else { panic!() };
+        assert!(error.contains("out of order"), "{error}");
+        let Event::Uploaded { path, error, .. } = up(&settings, 3, b"def", true) else { panic!() };
+        assert_eq!(error, "");
+        let path = PathBuf::from(path);
+        assert_eq!(path, uploads_dir(&settings).join("7").join("Bild 1.jpg"));
+        assert_eq!(fs::read(&path).unwrap(), b"abcdef");
+        clear_uploads(&settings);
+        assert!(!uploads_dir(&settings).exists());
+    }
+
+    #[test]
+    fn folders_list_folders_first_and_files_come_in_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        fs::create_dir(dir.path().join("zeta")).unwrap();
+        fs::write(dir.path().join("Alpha.txt"), vec![7u8; PIECE + 10]).unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        let Some(Event::Folder { entries, error, path: shown, .. }) =
+            answer(&settings, &Command::ListFolder { request: RequestId(2), path: path.clone() })
+        else {
+            panic!()
+        };
+        assert_eq!(error, "");
+        assert!(!shown.starts_with(r"\\?\"), "{shown}");
+        let names: Vec<_> = entries.iter().map(|e| (e.name.as_str(), e.folder)).collect();
+        assert_eq!(names, [("zeta", true), ("Alpha.txt", false)]);
+        assert_eq!(entries[1].size, PIECE as u64 + 10);
+        assert_eq!(entries[1].modified.len(), 16);
+
+        let file = dir.path().join("Alpha.txt").to_string_lossy().into_owned();
+        let piece = |offset| {
+            let c = Command::Download { request: RequestId(3), path: file.clone(), offset };
+            match answer(&settings, &c) {
+                Some(Event::Downloaded { size, data, error, .. }) => (size, data.len(), error),
+                e => panic!("{e:?}"),
+            }
+        };
+        assert_eq!(piece(0), (PIECE as u64 + 10, PIECE, String::new()));
+        assert_eq!(piece(PIECE as u64), (PIECE as u64 + 10, 10, String::new()));
+        assert_eq!(piece(PIECE as u64 + 10), (PIECE as u64 + 10, 0, String::new()));
+        let c = Command::Download { request: RequestId(3), path: "/nowhere/x".into(), offset: 0 };
+        assert!(
+            matches!(answer(&settings, &c), Some(Event::Downloaded { error, .. }) if !error.is_empty())
+        );
+
+        // the places: the received files first
+        let Some(Event::Folder { entries, path, .. }) =
+            answer(&settings, &Command::ListFolder { request: RequestId(4), path: " ".into() })
+        else {
+            panic!()
+        };
+        assert_eq!(path, "");
+        assert!(!entries.is_empty() && entries.iter().all(|e| e.folder));
+    }
+}

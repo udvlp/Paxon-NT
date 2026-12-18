@@ -7,6 +7,7 @@ pub mod access;
 pub mod clients;
 pub mod core_link;
 pub mod ext;
+pub mod files;
 pub mod host;
 pub mod link;
 pub mod lock;

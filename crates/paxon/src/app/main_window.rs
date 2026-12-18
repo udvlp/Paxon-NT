@@ -38,6 +38,10 @@ pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
     }
     apply_colors(form, config);
     actions::prepare(form, config);
+    // only with a core of its own (on another computer for its files): enabled once it is
+    for a in [main_win::CORE_STOP, main_win::CORE_FILES] {
+        super::ui::set_action_enabled(form, a, false);
+    }
     form.layout(fonts);
 }
 

@@ -1324,7 +1324,7 @@ impl App {
     ) -> bool {
         match made {
             Ok(file) => {
-                if self.send_file(d.channel, file) {
+                if self.send_file(cx, d.channel, file) {
                     if let Some(run) = d.sending.as_mut() {
                         run.sent.push(path);
                     }
@@ -1445,7 +1445,7 @@ impl App {
                 }
             }
             Made::Text(Ok(file)) => {
-                if self.send_file(d.channel, file) {
+                if self.send_file(cx, d.channel, file) {
                     d.ask_close = false;
                     return Flow::Close(DialogResult::Ok);
                 }

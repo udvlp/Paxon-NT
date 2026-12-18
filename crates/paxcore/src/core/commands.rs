@@ -279,14 +279,18 @@ impl Core {
                     Box::new(Snapshot { settings, revision: self.revision, ports, channels });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
-            // a command of a newer client; the settings file is the core process's
+            // a command of a newer client; the settings file and the files on the core's
+            // computer are the core process's
             Command::Unknown
             | Command::CoreSettings { .. }
             | Command::PutCoreSettings { .. }
             | Command::Resume { .. }
             | Command::ListClients { .. }
             | Command::AddClient { .. }
-            | Command::RemoveClient { .. } => {}
+            | Command::RemoveClient { .. }
+            | Command::Upload { .. }
+            | Command::ListFolder { .. }
+            | Command::Download { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

@@ -536,6 +536,7 @@ impl App {
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
+            A::CoreFiles => self.open_core_files(forms, cx, None),
             // the windows close when the core has ended (`core_ended`)
             A::CoreStop => drop(self.core.send(Command::Shutdown { keep_links: true })),
             A::Find => self.open_find(forms, cx),
@@ -781,11 +782,14 @@ impl App {
     /// and starts them one after the other. False: the channel is not connected (any more),
     /// nothing is queued.
     #[must_use]
-    pub(super) fn send_file(&mut self, channel: usize, file: SendFile) -> bool {
+    pub(super) fn send_file(&mut self, cx: &mut Context, channel: usize, file: SendFile) -> bool {
         if !self.model.connected(channel) {
             return false;
         }
-        self.core.send(Command::SendFile { channel, file });
+        // a file of this computer to a core on another: uploaded first
+        if !self.upload_to_send(cx, channel, &file) {
+            self.core.send(Command::SendFile { channel, file });
+        }
         true
     }
 

@@ -11,6 +11,7 @@ pub mod color_dialog;
 pub mod command;
 pub mod connect;
 pub mod core_connection;
+pub mod core_files;
 pub mod device_status;
 pub mod devices;
 pub mod display;
@@ -91,6 +92,7 @@ pub const ALL: &[(&str, Build)] = &[
     (command::id::FORM, command::build),
     (connect::id::FORM, connect::build),
     (core_connection::id::FORM, core_connection::build),
+    (core_files::id::FORM, core_files::build),
     (remote_access::id::FORM, remote_access::build),
     (qr_code::id::FORM, qr_code::build),
     (devices::id::FORM, devices::build),

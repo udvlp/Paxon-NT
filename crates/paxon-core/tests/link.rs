@@ -291,6 +291,9 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     c.display.font_percent = 175;
     // a second window on the same core is told, the one that changed them is not
     let mut other = Window::open(&s);
+    // (answered once the core has it: it is there before the change comes)
+    other.link().send(Command::Snapshot { request: RequestId(1) });
+    other.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
     w.link().send(Command::DeviceNumbers { numbers: vec![Some(4)] });
     let base = Some(config::revision(&text));
     w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
@@ -471,4 +474,71 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     assert!(RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).is_err());
     b.close();
     a.stop_core();
+}
+
+/// Files over the computer boundary with the core process: a file uploaded in pieces lands in
+/// the uploads folder, its folder is listed, it comes back in pieces; the next start of the
+/// core empties the uploads.
+#[test]
+fn files_go_to_the_core_and_come_back() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("F"), "TEST7", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut w = Window::open(&s);
+    let data: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+    let mut path = String::new();
+    for (i, piece) in data.chunks(256 * 1024).enumerate() {
+        let request = RequestId(100 + i as u32);
+        let last = (i + 1) * 256 * 1024 >= data.len();
+        w.link().send(Command::Upload {
+            request,
+            upload: 1,
+            name: "bild.jpg".into(),
+            offset: (i * 256 * 1024) as u64,
+            data: piece.to_vec(),
+            last,
+        });
+        let e = w.wait(
+            "the piece written",
+            |e| matches!(e, Event::Uploaded { request: r, .. } if *r == request),
+        );
+        let Event::Uploaded { path: p, error, .. } = e else { unreachable!() };
+        assert_eq!(error, "");
+        assert_eq!(p.is_empty(), !last);
+        path = p;
+    }
+    let uploads = paxon_core::files::uploads_dir(&s);
+    assert!(Path::new(&path).starts_with(&uploads), "{path}");
+
+    let folder = Path::new(&path).parent().unwrap().to_string_lossy().into_owned();
+    w.link().send(Command::ListFolder { request: RequestId(200), path: folder });
+    let e = w.wait("the folder", |e| matches!(e, Event::Folder { request: RequestId(200), .. }));
+    let Event::Folder { entries, error, .. } = e else { unreachable!() };
+    assert_eq!(error, "");
+    assert_eq!(entries.len(), 1);
+    assert_eq!((entries[0].name.as_str(), entries[0].size), ("bild.jpg", data.len() as u64));
+
+    let mut back = Vec::new();
+    loop {
+        let request = RequestId(300 + back.len() as u32 / 1000);
+        w.link().send(Command::Download { request, path: path.clone(), offset: back.len() as u64 });
+        let e = w.wait(
+            "a piece",
+            |e| matches!(e, Event::Downloaded { request: r, .. } if *r == request),
+        );
+        w.log.clear();
+        let Event::Downloaded { data: piece, size, error, .. } = e else { unreachable!() };
+        assert_eq!((error.as_str(), size), ("", data.len() as u64));
+        if piece.is_empty() {
+            break;
+        }
+        back.extend(piece);
+    }
+    assert_eq!(back, data);
+    w.stop_core();
+    // the next start: the uploads are gone
+    let w = Window::open(&s);
+    assert!(!uploads.exists());
+    drop(w);
 }

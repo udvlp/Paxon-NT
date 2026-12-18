@@ -231,6 +231,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
         .map_err(|e| e.to_string())?;
+    // what clients put here to send it is done (the core held the lock: no other uses it)
+    paxon_core::files::clear_uploads(&path);
     let (parts, report) = host::prepare(&config, &path)?;
     let local = lock.info.key.clone();
     let clients_file = clients::clients_path(&path);

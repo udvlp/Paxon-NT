@@ -31,6 +31,7 @@ use ports::PortState;
 mod connect_dlg;
 mod core_dlg;
 mod core_events;
+mod core_files;
 mod core_settings;
 mod device_status;
 mod dialogs;
@@ -147,6 +148,8 @@ pub struct App {
     core_ended: bool,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,
+    /// Files on their way to and from a core on another computer (core_files.rs).
+    files: core_files::Transfers,
 }
 
 pub use images::image_list_init;

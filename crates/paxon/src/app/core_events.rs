@@ -105,6 +105,8 @@ impl App {
         if let Some(root) = cx.get(main) {
             Self::show_link(root, self.link.as_ref(), &face);
             super::ui::set_action_enabled(root, main_win::CORE_STOP, self.link.is_some());
+            let remote = self.link.as_ref().is_some_and(|l| !l.local);
+            super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
         }
     }
 
@@ -125,6 +127,24 @@ impl App {
             Some(l) if !l.local => (l.address.clone(), i18n::tr!(t::CORE_PANE_HINT, &l.address)),
             _ => (String::new(), String::new()),
         };
+        Self::core_pane(root, caption, hint, face);
+    }
+
+    /// The pane of the core shows `text` (how far a file to or from the core is).
+    pub(super) fn show_core_pane(
+        root: &mut widgets::Control,
+        text: String,
+        face: &widgets::font::Face,
+    ) {
+        Self::core_pane(root, text, String::new(), face);
+    }
+
+    fn core_pane(
+        root: &mut widgets::Control,
+        caption: String,
+        hint: String,
+        face: &widgets::font::Face,
+    ) {
         let size =
             if caption.is_empty() { 0 } else { widgets::theme::caption_width(&caption, face) + 8 };
         Self::set_pane(root, CORE_PANE, |p| {
@@ -256,6 +276,15 @@ impl App {
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
+                CoreEvent::Uploaded { request, path, error } => {
+                    self.uploaded(cx, request, path, error)
+                }
+                CoreEvent::Folder { request, path, entries, error } => {
+                    self.folder_told(cx, request, path, entries, error)
+                }
+                CoreEvent::Downloaded { request, offset, size, data, error, .. } => {
+                    self.downloaded(cx, request, offset, size, data, error)
+                }
                 CoreEvent::Clients { request, clients, key, error, relay } => {
                     self.clients_told(cx, request, clients, key, error, relay)
                 }
