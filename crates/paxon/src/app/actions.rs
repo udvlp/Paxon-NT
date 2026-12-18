@@ -36,9 +36,9 @@ pub(super) struct ChannelUi {
     pub(super) busy: bool,
     /// The connection's send queue as the core last reported it: the file being sent (until
     /// it is done), then those waiting; `//read` files included.
-    queue: Vec<String>,
+    pub(super) queue: Vec<String>,
     /// How many files of `queue` are not being sent yet.
-    waiting: usize,
+    pub(super) waiting: usize,
     /// The lines of mailbox lists marked in the console, until they are sent.
     pub(super) box_list: Option<super::boxlist::BoxList>,
 }

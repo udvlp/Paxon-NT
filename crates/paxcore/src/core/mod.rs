@@ -49,6 +49,7 @@ use crate::ext::Extensions;
 use crate::journal::{self, Journal, JournalFolder};
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
+use crate::state::State;
 use crate::worker::Worker;
 
 /// Inputs handled in one go at most before the ports run and the events go out.
@@ -269,10 +270,42 @@ pub(crate) struct Core {
     backlog: Arc<Backlog>,
     /// The journal of each console, by channel.
     journals: Vec<Journal>,
-    /// The events the journals have taken ([`Core::feed_journals`]).
+    /// The events the journals have taken ([`Core::feed`]).
     journal_fed: usize,
     /// Where the journals are kept; None: in memory only.
     journal_folder: Option<JournalFolder>,
+    /// The state as the events have told it, for [`Command::Snapshot`].
+    state: State,
+    /// Counts the changes of the settings.
+    revision: u64,
+    /// The consoles whose output goes out ([`Command::Subscribe`]).
+    subscription: Subscription,
+}
+
+/// The consoles a client wants the output of.
+pub(crate) struct Subscription {
+    /// None: all channels.
+    pub channels: Option<Vec<usize>>,
+    pub monitor: bool,
+}
+
+impl Default for Subscription {
+    fn default() -> Self {
+        Subscription { channels: None, monitor: true }
+    }
+}
+
+impl Subscription {
+    /// Whether `e` goes out: console output only of the channels subscribed.
+    fn wants(&self, e: &Event) -> bool {
+        let ch = match e {
+            Event::Output { channel, .. }
+            | Event::LineMark { channel, .. }
+            | Event::BoxListLine { channel } => *channel,
+            _ => return true,
+        };
+        if ch == 0 { self.monitor } else { self.channels.as_ref().is_none_or(|c| c.contains(&ch)) }
+    }
 }
 
 impl Core {
@@ -314,6 +347,9 @@ impl Core {
             journals,
             journal_fed: 0,
             journal_folder: None,
+            state: State::new(n),
+            revision: 0,
+            subscription: Subscription::default(),
         }
     }
 
@@ -339,10 +375,11 @@ impl Core {
         }
     }
 
-    /// The journals take the console output of the events since the last time.
-    fn feed_journals(&mut self) {
+    /// The journals and the state take the events since the last time.
+    fn feed(&mut self) {
         let time = self.now.utc.as_second();
         for e in &self.events[self.journal_fed..] {
+            self.state.take(e);
             let ch = match e {
                 Event::Output { channel, .. }
                 | Event::LineMark { channel, .. }
@@ -422,12 +459,15 @@ impl Core {
                 self.ext.channel_changed(info);
             }
         }
-        self.feed_journals();
+        self.feed();
         for j in &mut self.journals {
             j.save();
         }
         self.journal_errors();
         self.journal_fed = 0;
+        // (the journals take what is not subscribed as well)
+        let sub = &self.subscription;
+        self.events.retain(|e| sub.wants(e));
         self.backlog.count(&self.events, true);
         self.events.drain(..)
     }
@@ -456,7 +496,7 @@ impl Core {
             self.events.push(Event::Station { call, station });
         }
         self.save(true);
-        self.feed_journals();
+        self.feed();
         for j in &mut self.journals {
             j.flush();
         }

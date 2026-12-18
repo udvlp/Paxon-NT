@@ -2,11 +2,12 @@
 
 use devices::hostmode::LinkCommand;
 
-use super::{Core, Layer, PortEntry};
+use super::{Core, Layer, PortEntry, Subscription};
 use crate::api::{Command, ConnStatus, Event};
 use crate::core::Input;
 use crate::device::BuiltDevice;
 use crate::port::{DeviceStatus, StatusText};
+use crate::state::Snapshot;
 
 impl Core {
     /// A command needs a frame port that is still opened.
@@ -26,11 +27,18 @@ impl Core {
 
     /// Runs a command, or holds it until the port it needs is open. Commands behind a held
     /// one wait too: they may build on it (text for the connection a held connect sets up).
-    /// The end of the program does not wait, nor do the journals.
+    /// The end of the program does not wait, nor do the journals, the snapshot and the
+    /// subscriptions.
     pub(super) fn command(&mut self, c: Command) {
         if matches!(c, Command::Shutdown { .. }) {
             self.held.clear();
-        } else if matches!(c, Command::JournalPage { .. } | Command::ClearJournal { .. }) {
+        } else if matches!(
+            c,
+            Command::JournalPage { .. }
+                | Command::ClearJournal { .. }
+                | Command::Snapshot { .. }
+                | Command::Subscribe { .. }
+        ) {
         } else if !self.held.is_empty() || self.needs_opening(&c) {
             self.held.push_back(c);
             return;
@@ -58,6 +66,7 @@ impl Core {
                     self.journal_errors();
                 }
                 let old = std::mem::replace(&mut self.settings, s);
+                self.revision += 1;
                 for p in &mut self.ports {
                     p.layer().apply_settings(&old, &self.settings);
                 }
@@ -243,13 +252,32 @@ impl Core {
             Command::Shutdown { keep_links } => self.shutdown(keep_links),
             Command::JournalPage { request, channel, before, count } => {
                 // what the events so far wrote included
-                self.feed_journals();
+                self.feed();
                 let lines =
                     self.journals.get(channel).map_or_else(Vec::new, |j| j.page(before, count));
                 self.events.push(Event::JournalPage { request, channel, lines });
             }
+            Command::Snapshot { request } => {
+                // what the events so far told included
+                self.feed();
+                let mut channels = self.state.channels.clone();
+                for (c, ch) in channels.iter_mut().zip(&self.channels) {
+                    c.reserved = ch.reserved;
+                }
+                let ports = (self.state.ports.values())
+                    .filter(|p| self.port_index(p.port).is_some())
+                    .cloned()
+                    .collect();
+                let settings = self.settings.clone();
+                let snapshot =
+                    Box::new(Snapshot { settings, revision: self.revision, ports, channels });
+                self.events.push(Event::Snapshot { request, snapshot });
+            }
+            Command::Subscribe { channels, monitor } => {
+                self.subscription = Subscription { channels, monitor };
+            }
             Command::ClearJournal { channel } => {
-                self.feed_journals();
+                self.feed();
                 if let Some(j) = self.journals.get_mut(channel) {
                     j.clear();
                 }

@@ -647,6 +647,36 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     assert_eq!(input(1).text(), "");
 }
 
+/// At the start the program asks for the core's state and takes it as the events would
+/// have made it.
+#[test]
+fn the_state_of_the_core_is_taken_at_the_start() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let sent = r.core.take_sent();
+    assert!(sent.iter().any(|c| matches!(c, Command::Snapshot { .. })));
+    assert!(sent.contains(&Command::Subscribe { channels: None, monitor: true }));
+    let mut channels: Vec<paxcore::ChannelSnapshot> = (0..=4)
+        .map(|no| paxcore::ChannelSnapshot {
+            info: ChannelInfo { channel: no, ..Default::default() },
+            ..Default::default()
+        })
+        .collect();
+    channels[2].info.status = ConnStatus::Connected;
+    channels[2].info.call = "DB0XYZ".into();
+    channels[2].link = Some(paxcore::LinkStatus { tries: 3, ..Default::default() });
+    channels[2].send_queue = vec!["a.txt".into()];
+    let snapshot = paxcore::Snapshot { channels, ..Default::default() };
+    r.core(CoreEvent::Snapshot {
+        request: paxcore::RequestId::default(),
+        snapshot: Box::new(snapshot),
+    });
+    let m = &r.app.model;
+    assert_eq!(m.info(2).unwrap().call, "DB0XYZ");
+    assert_eq!(m.channels[2].link.unwrap().tries, 3);
+    assert_eq!(m.channels[2].ui.queue, ["a.txt"]);
+}
+
 #[test]
 fn edit_context_menu_has_the_texts_of_the_program() {
     use widgets::edit::MenuCommand as M;

@@ -752,6 +752,60 @@ fn the_journal_keeps_the_lines_of_a_console() {
     assert!(page(&mut a, None, 100).is_empty());
 }
 
+/// The snapshot tells the state a client would have built from the events; a subscription
+/// keeps the output of other consoles away, not out of their journals.
+#[test]
+fn snapshot_and_subscriptions() {
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::Reserve { channel: 2, reserved: true });
+    a.cmd(Command::Settings(settings("DG1FAZ", &[1])));
+    let snapshot = |a: &mut Station| {
+        a.cmd(Command::Snapshot { request: RequestId(9) });
+        a.net().settle();
+        a.pump();
+        a.log
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                Event::Snapshot { request: RequestId(9), snapshot } => Some(snapshot.clone()),
+                _ => None,
+            })
+            .expect("an answer")
+    };
+    let s = snapshot(&mut a);
+    assert_eq!(s.revision, 1);
+    assert_eq!(s.channels.len(), s.settings.channels + 1);
+    let c = &s.channels[1];
+    assert_eq!(c.info.status, ConnStatus::Connected);
+    assert_eq!(c.info.call, "DB0TST");
+    assert!(s.channels[2].reserved);
+    assert_eq!(s.ports.len(), 1);
+    assert_eq!(s.ports[0].status, DeviceStatus::Ready);
+    // only channel 2 and no monitor: the text on channel 1 does not come
+    a.cmd(Command::Subscribe { channels: Some(vec![2]), monitor: false });
+    a.net().settle();
+    a.pump();
+    let from = a.log.len();
+    b.cmd(Command::SendText { channel: 1, text: "geheim\n".into() });
+    b.wait_text(1, OutputKind::Sent, "geheim");
+    a.net().run_until(Duration::from_secs(10), || false);
+    a.pump();
+    let consoles = a.log[from..].iter().filter(|e| matches!(e, Event::Output { .. })).count();
+    assert_eq!(consoles, 0, "{:?}", &a.log[from..]);
+    // the journal has it all the same
+    a.cmd(Command::JournalPage { request: RequestId(1), channel: 1, before: None, count: 5 });
+    a.net().settle();
+    a.pump();
+    let has = a.log.iter().any(|e| match e {
+        Event::JournalPage { channel: 1, lines, .. } => {
+            lines.iter().any(|l| l.runs.iter().any(|r| r.text.contains("geheim")))
+        }
+        _ => false,
+    });
+    assert!(has);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Ports that come and go
 

@@ -323,8 +323,8 @@ impl App {
             last_request: 0,
             dialogs: Default::default(),
         };
-        // the text of the consoles
-        app.request_journals();
+        // the state of the core and the text of the consoles
+        app.request_state();
         app
     }
 

@@ -4,11 +4,12 @@
 use std::fmt::Debug;
 
 use paxcore::{
-    BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DeviceStatus,
-    DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect, JournalLine, JournalRun,
-    L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, MyCall, OutputKind, PortInfo,
-    RadioPort, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SoundEvent,
-    Station, StationType, TransferProgress,
+    BinMode, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
+    DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect,
+    JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus,
+    MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RequestId, SavedLink,
+    SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent, Station, StationType,
+    TransferProgress,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -57,9 +58,11 @@ fn command_kind(c: &Command) -> usize {
         Command::Shutdown { .. } => 29,
         Command::JournalPage { .. } => 30,
         Command::ClearJournal { .. } => 31,
+        Command::Snapshot { .. } => 32,
+        Command::Subscribe { .. } => 33,
     }
 }
-const COMMANDS: usize = 32;
+const COMMANDS: usize = 34;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -91,9 +94,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Stopped => 24,
         Event::JournalPage { .. } => 25,
         Event::LogError(_) => 26,
+        Event::Snapshot { .. } => 27,
     }
 }
-const EVENTS: usize = 27;
+const EVENTS: usize = 28;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -198,6 +202,9 @@ fn commands() -> Vec<Command> {
         },
         Command::JournalPage { request: RequestId(4), channel: 0, before: None, count: 1250 },
         Command::ClearJournal { channel: 2 },
+        Command::Snapshot { request: RequestId(5) },
+        Command::Subscribe { channels: Some(vec![1, 3]), monitor: false },
+        Command::Subscribe { channels: None, monitor: true },
     ]
 }
 
@@ -331,6 +338,7 @@ fn events() -> Vec<Event> {
             ],
         },
         Event::LogError("Journal01.pxj: access denied".into()),
+        Event::Snapshot { request, snapshot: Box::new(snapshot()) },
     ]
 }
 
@@ -357,5 +365,33 @@ fn every_event_goes_through_cbor_and_back() {
     all_kinds(&samples, event_kind, EVENTS);
     for e in &samples {
         round_trip(e);
+    }
+}
+
+fn snapshot() -> Snapshot {
+    let info = PortInfo { name: "AXUDP".into(), ..PortInfo::default() };
+    let radio = RadioPorts { device_name: "TNC2".into(), version: "2.7b".into(), ports: vec![] };
+    Snapshot {
+        settings: Settings::default(),
+        revision: 3,
+        ports: vec![PortSnapshot {
+            port: 1,
+            status: DeviceStatus::Ready,
+            text: "Ready".into(),
+            info: Some(info),
+            radio: Some(radio),
+        }],
+        channels: vec![
+            ChannelSnapshot::default(),
+            ChannelSnapshot {
+                link: Some(LinkStatus::default()),
+                transfer: Some(TransferProgress::default()),
+                can_cancel: true,
+                send_queue: vec!["a.txt".into()],
+                waiting: 1,
+                reserved: true,
+                ..ChannelSnapshot::default()
+            },
+        ],
     }
 }

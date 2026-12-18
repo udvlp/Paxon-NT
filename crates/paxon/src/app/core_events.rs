@@ -4,7 +4,7 @@
 use paxcore::{ConnStatus, DisconnectReason, Event as CoreEvent, OutputKind};
 use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
-use widgets::window::Context;
+use widgets::window::{Context, FormId};
 
 use paxon::ext;
 use paxon::forms::main::id as main_win;
@@ -13,6 +13,49 @@ use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
 impl App {
+    /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
+    /// events would have made them, without the sounds of their changes.
+    fn apply_snapshot(&mut self, cx: &mut Context, main: FormId, s: paxcore::Snapshot) {
+        if s.channels.len() != self.model.channels.len() {
+            self.channels_changed(cx, s.channels.len().saturating_sub(1));
+        }
+        for p in s.ports {
+            // the devices removed or disabled meanwhile are not shown
+            let index = self.model.ports.device_index(p.port);
+            if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
+                continue;
+            }
+            if let Some(r) = p.radio {
+                self.model.ports.radio.insert(p.port, r.ports);
+                self.model.ports.versions.insert(p.port, r.version);
+            }
+            let state = PortState { status: p.status, text: p.text, info: p.info };
+            self.model.ports.states.insert(p.port, state);
+        }
+        for c in s.channels {
+            let no = c.info.channel;
+            if let Some(ch) = self.model.channels.get_mut(no) {
+                ch.link = c.link;
+            }
+            if let Some(u) = self.model.channel_ui_mut(no) {
+                u.progress = c.transfer;
+                u.busy = c.can_cancel;
+                u.queue = c.send_queue;
+                u.waiting = c.waiting;
+            }
+            let name = self.station_name(&c.info.call);
+            if let Some(root) = cx.get(main) {
+                Self::update_button(root, &c.info, name.as_deref(), self.images.shown);
+            }
+            if let Some(slot) = self.model.info_mut(no) {
+                *slot = c.info;
+            }
+        }
+        if let Some(root) = cx.get(main) {
+            self.status_update(root);
+        }
+    }
+
     /// Plays `event` with the station of a channel; later if its call is not known yet.
     pub(super) fn play(&mut self, event: SoundEvent, channel: usize) {
         match self.model.info(channel).map(|i| i.call.as_str()) {
@@ -216,6 +259,7 @@ impl App {
                     }
                 }
                 CoreEvent::LogError(text) => paxon::log::error(format_args!("{text}")),
+                CoreEvent::Snapshot { snapshot, .. } => self.apply_snapshot(cx, main, *snapshot),
             }
         }
         // sounds of channels whose call came after the event (incoming connects)

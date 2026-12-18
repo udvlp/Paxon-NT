@@ -12,6 +12,7 @@ use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 use crate::device::DeviceKind;
 
 use crate::port::{DeviceStatus, PortInfo};
+use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
 pub use services::sounds::SoundEvent;
 /// A station of the station database.
@@ -481,6 +482,17 @@ pub enum Command {
     ClearJournal {
         channel: usize,
     },
+    /// The state of the core, answered by [`Event::Snapshot`].
+    Snapshot {
+        request: RequestId,
+    },
+    /// Which consoles the client wants the output of ([`Event::Output`], [`Event::LineMark`],
+    /// [`Event::BoxListLine`]): the channels `channels` (None: all) and, with `monitor`, the
+    /// monitor. Until then: all of them.
+    Subscribe {
+        channels: Option<Vec<usize>>,
+        monitor: bool,
+    },
 }
 
 /// State of a connection.
@@ -883,6 +895,11 @@ pub enum Event {
         request: RequestId,
         channel: usize,
         lines: Vec<JournalLine>,
+    },
+    /// Answer to [`Command::Snapshot`].
+    Snapshot {
+        request: RequestId,
+        snapshot: Box<Snapshot>,
     },
     /// An error the program logs and does not show (a journal file that could not be made).
     LogError(String),
