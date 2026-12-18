@@ -1,11 +1,13 @@
 //! The protocol over a stream (TCP), blocking: [`connect`] for a client, [`accept`] for the
-//! core, then a [`Sender`] and a [`Receiver`] that may run in threads of their own.
+//! core, then a [`Sender`] and a [`Receiver`] that may run in threads of their own; [`stop`]
+//! pulls the emergency brake ([`crate::brake`]).
 
 use std::io::{Read, Write};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::brake::{self, NONCE_LEN, PROOF_LEN};
 use crate::frame::{read_frame, write_frame};
 use crate::noise::{self, Initiator, Opener, Sealer};
 use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, encode};
@@ -90,6 +92,30 @@ pub(crate) fn connect_with<R: Read, W: Write>(
     Ok(Connected { sender, receiver, hello, version: core.version })
 }
 
+/// Asks the core on the other end to stop (the emergency brake), proved with its key named
+/// [`brake::STOP_KEY`]; Ok: it agreed and is ending.
+pub fn stop<R: Read, W: Write>(mut reader: R, mut writer: W, key: &Key) -> Result<(), Error> {
+    writer.write_all(&brake::stop_prelude())?;
+    writer.flush()?;
+    let mut nonce = [0; NONCE_LEN];
+    reader.read_exact(&mut nonce)?;
+    writer.write_all(&brake::proof(key, &nonce))?;
+    writer.flush()?;
+    let mut answer = [0];
+    match reader.read_exact(&mut answer) {
+        Ok(()) if answer[0] == brake::AGREED => Ok(()),
+        Ok(()) => Err(Error::NotPaxon),
+        Err(_) => Err(Error::Crypto),
+    }
+}
+
+/// What came in.
+pub enum Incoming<R, W> {
+    Client(Accepted<R, W>),
+    /// The emergency brake, proved: the core is to end as `Shutdown { keep_links: true }` does.
+    Stop,
+}
+
 /// A client the core has accepted.
 pub struct Accepted<R, W> {
     pub connected: Connected<R, W>,
@@ -99,15 +125,31 @@ pub struct Accepted<R, W> {
 }
 
 /// The core's side. `keys` gives the key of a name (None: unknown or revoked). A client of
-/// another protocol version gets the core's prelude and `hello.program` and the error.
+/// another protocol version gets the core's prelude and `hello.program` and the error. A stop
+/// request is answered here and reported as [`Incoming::Stop`] once its proof holds.
 pub fn accept<R: Read, W: Write>(
     mut reader: R,
     mut writer: W,
     keys: impl Fn(&str) -> Option<Key>,
     hello: &Hello,
-) -> Result<Accepted<R, W>, Error> {
+) -> Result<Incoming<R, W>, Error> {
     let mut theirs = [0; PRELUDE_LEN];
     reader.read_exact(&mut theirs)?;
+    if brake::is_stop(&theirs) {
+        let key = keys(brake::STOP_KEY).ok_or_else(|| Error::UnknownKey(brake::STOP_KEY.into()))?;
+        let mut nonce = [0; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(|e| Error::Io(std::io::Error::other(e)))?;
+        writer.write_all(&nonce)?;
+        writer.flush()?;
+        let mut proof = [0; PROOF_LEN];
+        reader.read_exact(&mut proof)?;
+        if !brake::holds(&key, &nonce, &proof) {
+            return Err(Error::Crypto);
+        }
+        writer.write_all(&[brake::AGREED])?;
+        writer.flush()?;
+        return Ok(Incoming::Stop);
+    }
     let client = Prelude::parse(&theirs)?;
     let Some(version) = crate::session_version(VERSION, client) else {
         writer.write_all(&Prelude::new(Role::Core).to_bytes())?;
@@ -131,7 +173,7 @@ pub fn accept<R: Read, W: Write>(
     let theirs: Hello = receiver.receive()?;
     sender.send(hello)?;
     let connected = Connected { sender, receiver, hello: theirs, version };
-    Ok(Accepted { connected, role: client.role, key_name })
+    Ok(Incoming::Client(Accepted { connected, role: client.role, key_name }))
 }
 
 /// Sends messages: CBOR, sealed, framed.
@@ -193,7 +235,10 @@ mod tests {
         let core = thread::spawn(move || {
             let (s, _) = listener.accept().unwrap();
             let keys = |name: &str| (name == "laptop").then(|| Key::from_bytes([1; 32]));
-            accept(s.try_clone().unwrap(), s, keys, &hello("core"))
+            accept(s.try_clone().unwrap(), s, keys, &hello("core")).map(|i| match i {
+                Incoming::Client(a) => a,
+                Incoming::Stop => panic!("no stop asked"),
+            })
         });
         let s = TcpStream::connect(addr).unwrap();
         let client =
@@ -249,5 +294,25 @@ mod tests {
         assert_eq!(client.unwrap().version, VERSION);
         let (_, client) = run(VERSION + 2, Role::App, key());
         assert!(matches!(client, Err(Error::Version { .. })));
+    }
+
+    /// The brake with the local key stops the core; with another key it does not, and the
+    /// client hears no agreement.
+    #[test]
+    fn the_brake_stops_the_core_with_the_local_key_only() {
+        for (key, agreed) in [([9; 32], true), ([8; 32], false)] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let core = thread::spawn(move || {
+                let (s, _) = listener.accept().unwrap();
+                let keys = |name: &str| (name == "local").then(|| Key::from_bytes([9; 32]));
+                let got = accept(s.try_clone().unwrap(), s, keys, &hello("core"));
+                matches!(got, Ok(Incoming::Stop))
+            });
+            let s = TcpStream::connect(addr).unwrap();
+            let asked = stop(s.try_clone().unwrap(), s, &Key::from_bytes(key));
+            assert_eq!(asked.is_ok(), agreed);
+            assert_eq!(core.join().unwrap(), agreed);
+        }
     }
 }

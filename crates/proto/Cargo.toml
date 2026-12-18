@@ -14,10 +14,13 @@ publish.workspace = true
 serde = { workspace = true, features = ["derive"] }
 ciborium = "0.2.2"
 snow = { version = "0.10.3", default-features = false, features = ["std", "use-chacha20poly1305", "use-blake2", "use-curve25519", "use-getrandom"] }
+# the emergency brake (brake.rs): keyed BLAKE2s, as Noise uses
+blake2 = "0.11"
+getrandom.workspace = true
 
 # Noise's random numbers in a web view come from the browser (crypto.getRandomValues).
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-getrandom = { version = "0.4.4", features = ["wasm_js"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 [lints]
 workspace = true

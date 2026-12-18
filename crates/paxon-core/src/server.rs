@@ -25,7 +25,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
-use proto::stream::{self, Accepted};
+use proto::stream::{self, Accepted, Incoming};
 use proto::{Hello, Key, ToClient, ToCore};
 
 use crate::log;
@@ -60,11 +60,11 @@ impl Default for Times {
 
 /// The failed handshakes per address: how many, since when.
 #[derive(Default)]
-struct Brake {
+struct Strikes {
     strikes: Mutex<HashMap<IpAddr, (u32, Instant)>>,
 }
 
-impl Brake {
+impl Strikes {
     fn strikes(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, (u32, Instant)>> {
         self.strikes.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -372,21 +372,21 @@ fn listen(
     stopping: &AtomicBool,
 ) {
     let mut next_id = 0u64;
-    let brake = Arc::new(Brake::default());
+    let strikes = Arc::new(Strikes::default());
     for stream in listener.incoming() {
         if stopping.load(Ordering::SeqCst) {
             break;
         }
         let Ok(stream) = stream else { continue };
         // a blocked address is not even answered
-        if stream.peer_addr().is_ok_and(|a| brake.blocked(a.ip(), times.block)) {
+        if stream.peer_addr().is_ok_and(|a| strikes.blocked(a.ip(), times.block)) {
             let _ = stream.shutdown(Shutdown::Both);
             continue;
         }
         next_id += 1;
         let (id, tx, keys, hello) = (next_id, tx.clone(), keys.clone(), hello.clone());
-        let brake = brake.clone();
-        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times, &brake));
+        let strikes = strikes.clone();
+        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times, &strikes));
     }
 }
 
@@ -398,7 +398,7 @@ fn serve_client(
     keys: &Keys,
     hello: &Hello,
     times: Times,
-    brake: &Brake,
+    strikes: &Strikes,
 ) {
     let address = stream.peer_addr().ok();
     let peer = address.map_or_else(|| "?".to_string(), |a| a.to_string());
@@ -408,18 +408,23 @@ fn serve_client(
     let Ok(writer) = stream.try_clone() else { return };
     let accepted = stream::accept(reader, writer, |name| keys(name), hello);
     let Accepted { connected, key_name, .. } = match accepted {
-        Ok(a) => a,
+        Ok(Incoming::Client(a)) => a,
+        Ok(Incoming::Stop) => {
+            log::info(format_args!("{peer} pulled the emergency brake: the core ends"));
+            let _ = tx.send(Msg::Stop { keep_links: true });
+            return;
+        }
         Err(e) => {
             log::info(format_args!("connection from {peer} refused: {e}"));
             if let Some(a) = address {
-                brake.failed(a.ip(), times.block);
+                strikes.failed(a.ip(), times.block);
             }
             thread::sleep(FAILED);
             return;
         }
     };
     if let Some(a) = address {
-        brake.succeeded(a.ip());
+        strikes.succeeded(a.ip());
     }
     let (out, queue) = mpsc::sync_channel(QUEUE);
     let name = format!("{key_name}@{peer}");

@@ -2038,6 +2038,7 @@ dependencies = [
 name = "proto"
 version = "4.0.4034"
 dependencies = [
+ "blake2",
  "ciborium",
  "getrandom 0.4.4",
  "serde",

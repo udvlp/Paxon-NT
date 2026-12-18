@@ -26,7 +26,7 @@ pub struct Clients {
 }
 
 /// The name of the local key in the lock file; no client may have it.
-pub const LOCAL: &str = "local";
+pub const LOCAL: &str = proto::brake::STOP_KEY;
 
 /// The file of the clients for the settings file `settings`.
 pub fn clients_path(settings: &Path) -> PathBuf {

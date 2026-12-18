@@ -10,10 +10,14 @@
 //! 4. [`Hello`] both ways (encrypted), the client first.
 //! 5. [`ToCore`] and [`ToClient`] messages, each one frame: `length u32 BE | ciphertext`.
 //!
+//! Apart from that, from the first version on and never changed: the emergency brake
+//! ([`brake`]), with which a program ends its local core whatever version that speaks.
+//!
 //! The messages are CBOR (serde): an enum is a map with the variant's name under `t`, a variant
 //! not known is read as `Unknown`, fields not known are skipped, new fields need
 //! `#[serde(default)]`. [`VERSION`] counts the changes a peer of the old version cannot read.
 
+pub mod brake;
 mod error;
 pub mod frame;
 mod message;

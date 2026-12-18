@@ -251,3 +251,24 @@ fn a_termination_signal_ends_the_core_cleanly() {
     let log = std::fs::read_to_string(dir.path().join("D").join("paxon-core.log")).unwrap();
     assert!(log.contains("core ended"), "{log}");
 }
+
+/// A core of another version (still running after an update) is stopped with the emergency
+/// brake, with its key from the lock file only; it keeps its links.
+#[test]
+fn the_emergency_brake_stops_the_local_core() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("E"), "TEST5", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let w = Window::open(&s);
+    let info = lock::running(&s).unwrap();
+    let wrong = lock::CoreInfo { key: proto::Key::from_bytes([1; 32]), ..info.clone() };
+    assert!(paxon_core::link::pull_brake(&wrong).is_err());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(lock::running(&s).map(|i| i.pid), Some(info.pid));
+    paxon_core::link::pull_brake(&info).unwrap();
+    until("the core ended", || lock::running(&s).is_none());
+    until("the window told", || w.link().closed());
+    let log = std::fs::read_to_string(dir.path().join("E").join("paxon-core.log")).unwrap();
+    assert!(log.contains("emergency brake"), "{log}");
+}

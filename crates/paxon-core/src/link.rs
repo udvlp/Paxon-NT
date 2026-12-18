@@ -116,12 +116,17 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> 
     match target {
         Target::Local { program, settings } => match lock::running(settings) {
             Some(info) => {
-                let tried = open_at(&info.address.to_string(), LOCAL, &info.key);
-                if tried.is_ok() {
-                    return tried;
+                let begun = Instant::now();
+                if info.program == version::RELEASE {
+                    let tried = open_at(&info.address.to_string(), LOCAL, &info.key);
+                    if tried.is_ok() {
+                        return tried;
+                    }
                 }
-                // a core that is ending (no longer listening): waited for, then one started
-                wait_ended(settings, Instant::now());
+                // a core of another version (still running after an update) is stopped, one
+                // that is ending (no longer listening) waited for; then one started
+                let _ = pull_brake(&info);
+                wait_ended(settings, begun);
                 let info = start_local(program, settings)?;
                 open_at(&info.address.to_string(), LOCAL, &info.key)
             }
@@ -147,6 +152,15 @@ fn open_at(
     let c = stream::connect(reader, writer, Role::Desktop, (name, key), &hello())
         .map_err(|e| format!("{address}: {e}"))?;
     Ok((address.to_string(), Conn { sender: c.sender, stream }, c.receiver))
+}
+
+/// Asks the local core of `info` to stop, whatever version it is (the emergency brake); its
+/// links are kept.
+pub fn pull_brake(info: &CoreInfo) -> Result<(), String> {
+    let stream = tcp(&info.address.to_string()).map_err(|e| e.to_string())?;
+    let _ = stream.set_read_timeout(Some(CONNECT));
+    let reader = stream.try_clone().map_err(|e| e.to_string())?;
+    stream::stop(reader, stream, &info.key).map_err(|e| e.to_string())
 }
 
 /// Waits until the core of `settings` has ended (its lock file is gone), at most [`END`] from
