@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Instant;
 
 use paxcore::{
-    ConnStatus, ConnectionInfo, Extensions, IncomingConnect, LineWatcher, PasswordError,
-    PasswordKind, PasswordPrompt, Protocol, RemoteCommands, StationType,
+    ConnStatus, ConnectionInfo, ExtensionSettings, Extensions, IncomingConnect, LineWatcher,
+    PasswordError, PasswordKind, PasswordPrompt, Protocol, RemoteCommands, StationType,
 };
 use services::remote::{ConnectionLine, RemoteCommandSettings};
 use services::sounds::{
@@ -45,6 +45,8 @@ pub struct Folders {
     /// The key ring (GnuPG home) of the public keys collected from other stations
     /// (`Station Keys`; TR-7: not the user's own key ring).
     pub station_keys: PathBuf,
+    /// The folder of the settings file the others were made for.
+    pub data: Option<PathBuf>,
 }
 
 impl Folders {
@@ -58,14 +60,21 @@ impl Folders {
         let or = |s: &str, d: PathBuf| {
             if s.trim().is_empty() { d } else { PathBuf::from(s.trim()) }
         };
-        let data = data.map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
+        let given = data.map(Path::to_path_buf);
+        let data = given.clone().unwrap_or_else(std::env::temp_dir);
         Folders {
             reception: or(&files.receive, downloads),
             remote: or(&files.remote, documents.join("Paxon")),
             incomplete: data.join("Incomplete Files"),
             sounds: data.join("Sound").join("Default"),
             station_keys: data.join("Station Keys"),
+            data: given,
         }
+    }
+
+    /// The folders of other settings, with the same folder of the settings file.
+    pub fn with_files(&self, files: &config::Files) -> Folders {
+        Folders::new(files, self.data.as_deref())
     }
 }
 
@@ -91,22 +100,37 @@ pub struct ExtSettings {
 
 impl ExtSettings {
     pub fn new(c: &config::Config, folders: Folders) -> ExtSettings {
+        ExtSettings::from_settings(extension_settings(c), folders)
+    }
+
+    pub fn from_settings(s: ExtensionSettings, folders: Folders) -> ExtSettings {
         let mut remote = RemoteCommandSettings::default();
-        for (name, &on) in &c.remote_commands {
+        for (name, &on) in &s.remote_commands {
             remote.set_enabled(name, on);
         }
         ExtSettings {
-            texts: c.texts.clone(),
+            texts: s.texts,
             remote,
-            sounds: c.sounds.clone(),
-            hide_sent_sid: c.extended.sid.hide_sent,
-            pgp_collect_keys: c.extended.pgp.collect_public_keys,
-            pgp_details: c.extended.pgp.detailed_output,
+            sounds: s.sounds,
+            hide_sent_sid: s.extended.sid.hide_sent,
+            pgp_collect_keys: s.extended.pgp.collect_public_keys,
+            pgp_details: s.extended.pgp.detailed_output,
             folders,
-            auto_receive: c.files.auto_receive,
-            decode_7plus: c.files.decode_7plus,
-            delete_7plus_parts: c.files.delete_7plus_parts,
+            auto_receive: s.files.auto_receive,
+            decode_7plus: s.files.decode_7plus,
+            delete_7plus_parts: s.files.delete_7plus_parts,
         }
+    }
+}
+
+/// The parts of the program's settings the extensions use ([`paxcore::Command::ExtensionSettings`]).
+pub fn extension_settings(c: &config::Config) -> ExtensionSettings {
+    ExtensionSettings {
+        texts: c.texts.clone(),
+        remote_commands: c.remote_commands.clone(),
+        sounds: c.sounds.clone(),
+        files: c.files.clone(),
+        extended: c.extended.clone(),
     }
 }
 
@@ -622,6 +646,11 @@ impl AppExtensions {
 }
 
 impl Extensions for AppExtensions {
+    fn set_settings(&self, settings: ExtensionSettings) {
+        let folders = self.shared.settings().folders.with_files(&settings.files);
+        self.shared.set_settings(ExtSettings::from_settings(settings, folders));
+    }
+
     fn stations(&self) -> Vec<paxcore::Station> {
         let mut db = self.shared.db();
         // what has changed until now is in the stations told here

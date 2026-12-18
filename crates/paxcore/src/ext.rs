@@ -4,7 +4,10 @@
 
 use std::collections::VecDeque;
 
-use crate::api::{IncomingConnect, OutputKind, SendFile, Station, StationType, TransferProgress};
+use crate::api::{
+    ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station, StationType,
+    TransferProgress,
+};
 
 /// What a hook knows about a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -116,6 +119,9 @@ pub trait Extensions: Send + Sync {
     ) -> Result<Vec<Box<dyn Protocol>>, String> {
         Ok(Vec::new())
     }
+
+    /// New settings ([`crate::Command::ExtensionSettings`]).
+    fn set_settings(&self, _settings: ExtensionSettings) {}
 
     /// All stations of the station database ([`crate::Event::Stations`]).
     fn stations(&self) -> Vec<Station> {

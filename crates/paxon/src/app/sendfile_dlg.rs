@@ -1114,7 +1114,7 @@ impl App {
                 send::SEND_FILES => d.send_kind(cx.root(), false),
                 send::SEND_TEXT => d.send_kind(cx.root(), true),
                 send::ADD_FILE => {
-                    let dir = self.shared.settings().folders.reception.clone();
+                    let dir = self.folders().reception;
                     let picked = self.ui.host.pick_files(tr!(S::OPEN_DIALOG_TITLE), &dir);
                     d.add_files(cx.root(), picked);
                 }

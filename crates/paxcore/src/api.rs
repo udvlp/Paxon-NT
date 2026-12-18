@@ -1,5 +1,6 @@
 //! Commands to the core and events from it, and the values they carry.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -263,10 +264,25 @@ pub struct SendFile {
     pub part_kb: Option<u32>,
 }
 
+/// The settings of the extensions ([`crate::Extensions::set_settings`]): the parts of the
+/// program's settings that transfers, remote commands, texts and PGP checks use.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExtensionSettings {
+    pub texts: config::Texts,
+    /// Remote command name (lower case) -> allowed.
+    pub remote_commands: BTreeMap<String, bool>,
+    /// Event name -> sound.
+    pub sounds: BTreeMap<String, config::Sound>,
+    pub files: config::Files,
+    pub extended: config::Extended,
+}
+
 /// Requests to the core.
 pub enum Command {
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
     Settings(Settings),
+    /// Replaces the settings of the extensions.
+    ExtensionSettings(Box<ExtensionSettings>),
     /// Adds a port with the device `device` describes and opens it; `saved`: links of this
     /// port kept at the last end of the program. The core's
     /// [`DeviceFactory`](crate::DeviceFactory) builds the

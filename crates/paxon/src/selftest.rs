@@ -43,6 +43,7 @@ fn shared_in(dir: &Path) -> Arc<Shared> {
         incomplete: dir.join("Incomplete Files"),
         sounds: dir.join("Sound"),
         station_keys: dir.join("Station Keys"),
+        data: Some(dir.to_path_buf()),
     };
     Arc::new(Shared::new(
         stationdb::StationDatabase::new(),

@@ -113,12 +113,35 @@ fn automatic_reception_by_station_type() {
     let starts = |t| ext.start_protocol(b"#BIN#5#x.txt\r", &typed(t)).is_some();
     assert_eq!(shared.settings().auto_receive, AutoReceive::Always);
     assert!(all.iter().all(|&t| starts(t)));
-    shared.update_settings(|s| s.auto_receive = AutoReceive::NotBoxOrDigi);
+    // new settings from the program (Command::ExtensionSettings)
+    let mut c = config::Config::default();
+    c.files.auto_receive = AutoReceive::NotBoxOrDigi;
+    ext.set_settings(super::extension_settings(&c));
     for t in all {
         assert_eq!(starts(t), !matches!(t, StationType::Box | StationType::Digi), "{t:?}");
     }
-    shared.update_settings(|s| s.auto_receive = AutoReceive::Never);
+    c.files.auto_receive = AutoReceive::Never;
+    ext.set_settings(super::extension_settings(&c));
     assert!(all.iter().all(|&t| !starts(t)));
+}
+
+/// New settings keep the folders below the folder of the settings file; those the settings
+/// name follow them.
+#[test]
+fn new_settings_keep_the_data_folders() {
+    let shared = shared();
+    let ext = AppExtensions::new(shared.clone());
+    let before = shared.settings().folders.clone();
+    let mut c = config::Config::default();
+    let dir = std::env::temp_dir().join("Empfang");
+    c.files.receive = dir.to_string_lossy().into_owned();
+    c.texts.text_1 = "Hallo".into();
+    ext.set_settings(super::extension_settings(&c));
+    let after = shared.settings();
+    assert_eq!(after.folders.reception, dir);
+    assert_eq!(after.folders.incomplete, before.incomplete);
+    assert_eq!(after.folders.station_keys, before.station_keys);
+    assert_eq!(after.texts.text_1, "Hallo");
 }
 
 #[test]

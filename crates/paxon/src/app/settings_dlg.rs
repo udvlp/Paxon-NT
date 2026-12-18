@@ -210,7 +210,7 @@ impl App {
                 let path = if path.components().count() > 1 {
                     path
                 } else {
-                    self.shared.settings().folders.sounds.join(path)
+                    self.folders().sounds.join(path)
                 };
                 // at once, cutting off the sound playing
                 self.shared.sounds.play_now(&path);
@@ -250,7 +250,7 @@ impl App {
     /// The folder `Sound` with the sound schemes, the default sounds in its subfolder
     /// `Default`, in the data folder; the supplied schemes and sounds are installed into it.
     fn sound_folder(&self) -> PathBuf {
-        let sounds = self.shared.settings().folders.sounds.clone();
+        let sounds = self.folders().sounds;
         sounds.parent().map(Path::to_path_buf).unwrap_or(sounds)
     }
 
@@ -308,7 +308,7 @@ impl App {
         path: &Path,
         sounds: &[(u8, paxon::sound_scheme::SchemeSound)],
     ) {
-        let default = self.shared.settings().folders.sounds.clone();
+        let default = self.folders().sounds;
         if let Err(e) = paxon::sound_scheme::write(path, sounds, &default) {
             paxon::log::error(format_args!("{}: {e}", path.display()));
         }
@@ -357,6 +357,11 @@ impl App {
         }
     }
 
+    /// The program's folders as the settings name them (received files, sounds).
+    pub(super) fn folders(&self) -> ext::Folders {
+        ext::Folders::new(&self.config.files, self.data.as_deref())
+    }
+
     /// What follows a change of the settings (OK or Apply): the core and the extensions take
     /// the new ones, the consoles their colours (the number of channels follows the core's
     /// answer, rows and font `display_changed`).
@@ -365,8 +370,7 @@ impl App {
             &self.config,
             &self.model.ports.devices,
         )));
-        let folders = ext::Folders::new(&self.config.files, self.data.as_deref());
-        self.shared.set_settings(ext::ExtSettings::new(&self.config, folders));
+        self.core.send(Command::ExtensionSettings(Box::new(ext::extension_settings(&self.config))));
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
         {

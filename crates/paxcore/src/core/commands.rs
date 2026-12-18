@@ -177,6 +177,7 @@ impl Core {
                     }
                 }
             }
+            Command::ExtensionSettings(s) => self.ext.set_settings(*s),
             Command::PutStation(station) => self.ext.put_station(station),
             Command::DeleteStation { call } => self.ext.delete_station(&call),
             Command::CancelTransfer { channel } => {

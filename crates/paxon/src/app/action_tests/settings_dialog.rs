@@ -137,6 +137,13 @@ fn settings_choose_folders_sounds_and_schemes() {
     assert_eq!(ring.signal, config::Signal::Wave);
     assert_eq!(ring.wav_file, wav.to_string_lossy());
     assert_eq!(r.app.config.sounds["connected_out"].signal, config::Signal::Wave);
+    // ... and so do the extensions, through the core
+    let sent = r.core.take_sent();
+    let ext = sent.iter().rev().find_map(|c| match c {
+        Command::ExtensionSettings(s) => Some(s),
+        _ => None,
+    });
+    assert_eq!(ext.map(|s| &s.sounds), Some(&r.app.config.sounds));
     std::mem::drop(r);
     let _ = std::fs::remove_dir_all(&dir);
 }

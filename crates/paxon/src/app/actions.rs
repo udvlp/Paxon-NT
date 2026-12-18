@@ -815,7 +815,7 @@ impl App {
             Some(i) => format!("{}.txt", i.call),
             None => format!("{}.txt", tr!(i18n::channel::CHANNEL, no)),
         };
-        let dir = self.shared.settings().folders.reception.clone();
+        let dir = self.folders().reception;
         let Some(mut path) = self.ui.host.pick_save(
             tr!(i18n::channel::SAVE_DIALOG_TITLE),
             &dir,
