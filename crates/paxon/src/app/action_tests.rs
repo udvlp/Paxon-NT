@@ -1491,9 +1491,9 @@ fn database_check_at_the_start() {
     .unwrap();
     // "Stationsdatenbank reparieren" asked for: the file is written anew, the flag cleared
     let mut config = config::Config::default();
-    config.state.force_database_check = true;
+    config.run.state.force_database_check = true;
     let mut r = Rig::with(&fonts, config, Some(dir.join("paxon.toml")));
-    assert!(!r.app.config.state.force_database_check);
+    assert!(!r.app.config.run.state.force_database_check);
     assert_eq!(std::fs::read_to_string(&native).unwrap(), r.app.shared.db().to_json());
     let main = r.main;
     r.event(main, AppEvent::Wake);
@@ -2143,9 +2143,9 @@ fn connect_dialog_function_keys_and_history() {
     for i in 0..60 {
         r.app.remember(&format!("DL{i}AA"), &format!("DB{i}ZZ"), "TEST99", false);
     }
-    assert_eq!(r.app.config.history.own_callsigns.len(), 50);
-    assert_eq!(r.app.config.history.stations.len(), 50);
-    assert_eq!(r.app.config.history.stations[0].call, "DB59ZZ");
+    assert_eq!(r.app.config.run.history.own_callsigns.len(), 50);
+    assert_eq!(r.app.config.run.history.stations.len(), 50);
+    assert_eq!(r.app.config.run.history.stations[0].call, "DB59ZZ");
 }
 
 #[test]
@@ -2174,7 +2174,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
     r.app.ports.insert(5, port("Neu", "NEW5"));
     assert_eq!(r.click(d, connect::OK), Flow::Close(DialogResult::Ok));
     assert_eq!(r.app.config.monitor.ui_port, "TEST99");
-    assert_eq!(r.app.config.history.ui_destinations[0].port, "TEST99");
+    assert_eq!(r.app.config.run.history.ui_destinations[0].port, "TEST99");
 }
 
 /// The connect dialog names an AXUDP channel by the device's name as set now, without one by
@@ -2564,7 +2564,7 @@ fn device_status_position_is_kept_at_the_end() {
         widgets::widget::Placement::Saved { x: 12, y: 34, scale };
     r.menu(main_win::EXIT_ITEM);
     assert!(r.h.find(dev_status::FORM).is_none());
-    let p = r.app.config.windows.device_status;
+    let p = r.app.config.run.windows.device_status;
     assert_eq!((p.x, p.y, p.dpi), (Some(12), Some(34), Some(120)));
     // opened again at the next start: at the position with its scale
     let mut r = Rig::with(&fonts, r.app.config.clone(), None);

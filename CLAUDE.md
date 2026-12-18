@@ -95,9 +95,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
 - `config` – `paxon.toml` settings, the run state in `state.toml` next to it (`store.rs`:
-  windows, history, `state`, saved connections; one `Config` in memory; another settings file
-  `<stem>.toml` has `<stem>.state.toml`, see `state_path`) and import of the Delphi registry
-  settings / `.reg` files.
+  windows, history, `state`, saved connections; in memory `Config::run` (`RunState`), the
+  saved connections with their device; another settings file `<stem>.toml` has
+  `<stem>.state.toml`, see `state_path`) and import of the Delphi registry settings / `.reg`
+  files.
 - `i18n` – text catalogs.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's

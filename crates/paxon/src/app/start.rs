@@ -162,7 +162,7 @@ impl App {
         let delphi = (config_path.is_some() && config_path == Config::default_path().as_deref())
             .then(ext::delphi_database_path)
             .flatten();
-        let check = std::mem::take(&mut config.state.force_database_check);
+        let check = std::mem::take(&mut config.run.state.force_database_check);
         let (db, note, report, fatal) =
             match ext::open_station_database(data.as_deref(), delphi.as_deref()) {
                 Ok((db, note, report)) => (db, note, report, None),
@@ -303,7 +303,7 @@ impl App {
             return;
         }
         if let Some(m) = main {
-            store_placement(m, &mut self.config.windows.main);
+            store_placement(m, &mut self.config.run.windows.main);
             self.save_text_buffers_of(m);
         }
         // (a disabled device keeps those it has: it did not run)
@@ -338,7 +338,7 @@ impl App {
         if let Err(e) = saved {
             paxon::log::error(format_args!("{e}"));
         }
-        self.config.state.dirty = false;
+        self.config.run.state.dirty = false;
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save(p)
         {

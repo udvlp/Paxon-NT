@@ -43,7 +43,7 @@ impl Dialog for DeviceStatusDialog {
         app.ui.device_status = None;
         let placement = root.window().map(|w| w.placement);
         let saved = placement.and_then(|p| p.saved());
-        app.config.windows.device_status = config::Position {
+        app.config.run.windows.device_status = config::Position {
             x: saved.map(|(x, _)| x),
             y: saved.map(|(_, y)| y),
             dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
@@ -62,7 +62,7 @@ impl App {
             return;
         }
         let Ok(mut form) = forms.load(dev_status::FORM, cx.fonts()) else { return };
-        let p = self.config.windows.device_status;
+        let p = self.config.run.windows.device_status;
         let width = form.rect.w;
         let Some(win) = form.window_mut() else { return };
         // where it was (kept on a monitor), else as the form says

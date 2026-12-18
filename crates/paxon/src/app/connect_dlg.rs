@@ -150,7 +150,7 @@ impl App {
         }
         // own calls: the history first, then the others, then history entries no longer own
         let own: Vec<String> = self.config.my_calls.iter().map(|m| m.call.to_uppercase()).collect();
-        let hist = &self.config.history.own_callsigns;
+        let hist = &self.config.run.history.own_callsigns;
         let mut calls: Vec<String> = hist.iter().filter(|h| own.contains(h)).cloned().collect();
         calls.extend(own.iter().filter(|c| !calls.contains(c)).cloned().collect::<Vec<_>>());
         calls.extend(hist.iter().filter(|h| !own.contains(h) && !h.is_empty()).cloned());
@@ -158,9 +158,9 @@ impl App {
             c.set_items(&calls, (!calls.is_empty()).then_some(0));
         }
         let stations = if monitor {
-            &self.config.history.ui_destinations
+            &self.config.run.history.ui_destinations
         } else {
-            &self.config.history.stations
+            &self.config.run.history.stations
         };
         if let Some(c) = dialog.find_mut(connect::CALL) {
             let calls: Vec<&str> = stations.iter().map(|s| s.call.as_str()).collect();
@@ -211,9 +211,9 @@ impl App {
     fn call_combo_change(&self, d: &ConnectDialog, dialog: &mut Control) {
         let text = dialog.find(connect::CALL).map(|c| c.text().to_string()).unwrap_or_default();
         let stations = if d.monitor {
-            &self.config.history.ui_destinations
+            &self.config.run.history.ui_destinations
         } else {
-            &self.config.history.stations
+            &self.config.run.history.stations
         };
         let Some(s) = stations.iter().find(|s| s.call.eq_ignore_ascii_case(&text)) else {
             return;
@@ -296,14 +296,14 @@ impl App {
 
     /// The history lists of the connect dialog.
     pub(super) fn remember(&mut self, my_call: &str, path: &str, port_id: &str, monitor: bool) {
-        let own = &mut self.config.history.own_callsigns;
+        let own = &mut self.config.run.history.own_callsigns;
         own.retain(|c| c != my_call);
         own.insert(0, my_call.to_string());
         own.truncate(HISTORY_LENGTH);
         let list = if monitor {
-            &mut self.config.history.ui_destinations
+            &mut self.config.run.history.ui_destinations
         } else {
-            &mut self.config.history.stations
+            &mut self.config.run.history.stations
         };
         list.retain(|s| s.call != path);
         list.insert(0, config::MruStation { call: path.to_string(), port: port_id.to_string() });

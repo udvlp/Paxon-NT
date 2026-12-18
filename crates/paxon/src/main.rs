@@ -103,9 +103,9 @@ fn run_program(
     if let Some(n) = note {
         paxon::log::error(format_args!("{n}"));
     }
-    config.state.dirty = true;
+    config.run.state.dirty = true;
     // the version of this start; another one checks the database
-    config.state.started(paxon::version::PRODUCT);
+    config.run.state.started(paxon::version::PRODUCT);
     // the first start: the language of the system (German or English); any other is asked
     // for once the main window runs
     if config.general.language.is_empty()
@@ -141,7 +141,7 @@ fn run_program(
     // the forms show images from here on
     app::image_list_init(fonts);
     let mut form = forms.load(main_win::FORM, fonts)?;
-    app::restore_placement(&mut form, &config.windows.main, fonts);
+    app::restore_placement(&mut form, &config.run.windows.main, fonts);
     app::editor_gutter(&mut form, fonts);
     // "Paxon NT 4.0.4005"
     form.set_caption(&instance::window_caption());

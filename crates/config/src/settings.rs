@@ -29,9 +29,20 @@ pub struct Config {
     pub sounds: BTreeMap<String, Sound>,
     /// The devices, in the order of their port numbers
     pub devices: Vec<Device>,
+    pub templates: Templates,
+    /// What the program keeps for itself while it runs (the file `state.toml`), besides the
+    /// saved connections of the devices, which go with their device.
+    #[serde(flatten)]
+    pub run: RunState,
+}
+
+/// The run state: what the program keeps for itself, not the user's settings. It is written
+/// to the state file ([`crate::store`]), often (every window move, every entry of a list).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunState {
     pub windows: Windows,
     pub history: History,
-    pub templates: Templates,
     pub state: State,
 }
 
@@ -1321,10 +1332,8 @@ impl Default for Config {
             remote_commands: default_remote_commands(),
             sounds: default_sounds(),
             devices: Vec::new(),
-            windows: Windows::default(),
-            history: History::default(),
             templates: Templates::default(),
-            state: State::default(),
+            run: RunState::default(),
         }
     }
 }
@@ -1345,7 +1354,7 @@ impl Config {
             d.kind.normalize();
         }
         self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
-        let w = &mut self.windows.main;
+        let w = &mut self.run.windows.main;
         w.input_height = w.input_height.max(0);
         w.monitor_height = w.monitor_height.max(0);
         for c in &mut self.my_calls {
@@ -1359,7 +1368,7 @@ impl Config {
         }
         let m = &mut self.monitor;
         m.ui_my_call = legacy_ssids(&m.ui_my_call);
-        let h = &mut self.history;
+        let h = &mut self.run.history;
         for s in &mut h.own_callsigns {
             *s = legacy_ssids(s);
         }

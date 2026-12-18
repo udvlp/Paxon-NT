@@ -971,7 +971,7 @@ mod tests {
         let file = dir.path().join("paxon.toml");
         let mut good = Config::default();
         good.general.channels = 12;
-        good.windows.main.x = Some(5);
+        good.run.windows.main.x = Some(5);
         good.save(&file).unwrap();
         let settings = std::fs::read(&file).unwrap();
         let state = config::state_path(&file);
@@ -981,7 +981,7 @@ mod tests {
         assert!(l.damaged.is_none(), "{:?}", l.damaged);
         assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
         assert_eq!(l.config.general.channels, 12);
-        assert_eq!(l.config.windows, config::Windows::default());
+        assert_eq!(l.config.run.windows, config::Windows::default());
         assert!(!l.channels_unknown());
         assert_eq!(std::fs::read(&file).unwrap(), settings, "the settings file stays");
         assert!(!dir.path().join("paxon.toml.damaged").exists());

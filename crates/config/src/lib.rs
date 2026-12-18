@@ -160,8 +160,7 @@ impl Config {
     /// Settings and run state in one text, as settings files were before the state file;
     /// [`Config::from_toml`] reads it. The files are written by [`Config::save`].
     pub fn to_toml(&self) -> Result<String, Error> {
-        let body = toml::to_string_pretty(self).map_err(Error::Serialize)?;
-        Ok(format!("# Paxon settings\n\n{body}"))
+        store::whole_toml(self)
     }
 
     /// Writes the settings file `path` ([`Config::settings_toml`]) and the state file next to

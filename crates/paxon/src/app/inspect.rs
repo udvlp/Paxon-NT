@@ -293,7 +293,7 @@ impl App {
             return;
         }
         let Ok(mut form) = forms.load(li::FORM, cx.fonts()) else { return };
-        let p = self.config.windows.link_inspector;
+        let p = self.config.run.windows.link_inspector;
         if let Some(win) = form.window_mut()
             && let (Some(x), Some(y)) = (p.x, p.y)
         {
@@ -442,7 +442,7 @@ impl App {
         }
         let placement = root.window().map(|w| w.placement);
         let saved = placement.and_then(|p| p.saved());
-        self.config.windows.link_inspector = config::Position {
+        self.config.run.windows.link_inspector = config::Position {
             x: saved.map(|(x, _)| x),
             y: saved.map(|(_, y)| y),
             dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),

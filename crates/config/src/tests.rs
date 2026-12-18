@@ -245,13 +245,13 @@ fn imports_every_group() {
     assert_eq!(h.init, vec!["M ISUC", "Y 4", "\u{c4}"]);
     assert_eq!(h.deinit, vec!["JHOST0"]);
 
-    let w = &c.windows.main;
+    let w = &c.run.windows.main;
     assert_eq!((w.x, w.y, w.width, w.height), (Some(-256), Some(16), Some(1024), Some(768)));
     assert_eq!(w.state, WindowState::Maximized);
     assert_eq!((w.input_height, w.monitor_height), (80, 64));
-    assert_eq!(c.windows.device_status, Position { x: Some(100), y: Some(200), dpi: None });
+    assert_eq!(c.run.windows.device_status, Position { x: Some(100), y: Some(200), dpi: None });
 
-    let h = &c.history;
+    let h = &c.run.history;
     assert_eq!(h.own_callsigns, vec!["DL1ABC", "DL1ABC-1"]);
     assert_eq!(
         h.stations,
@@ -269,7 +269,7 @@ fn imports_every_group() {
     assert_eq!(c.templates.send_text_before, Templates::default().send_text_before);
 
     assert_eq!(
-        c.state,
+        c.run.state,
         State {
             dirty: false,
             force_database_check: true,
@@ -496,7 +496,7 @@ fn normalize_closes_the_gaps() {
     let c = Config::from_toml(&text).unwrap();
     assert_eq!(c.my_calls, vec![MyCall { call: "DL1ABC".into(), ssids: vec![3] }]);
     assert_eq!(c.display.custom_colors.len(), MAX_CUSTOM_COLORS);
-    assert_eq!((c.windows.main.input_height, c.windows.main.monitor_height), (0, 0));
+    assert_eq!((c.run.windows.main.input_height, c.run.windows.main.monitor_height), (0, 0));
     let bauds: Vec<u32> = c
         .devices
         .iter()
@@ -570,7 +570,7 @@ fn german_names_before_3_0() {
     assert_eq!(c.general.language, "NL");
     let DeviceKind::HostmodeSerial(h) = &c.devices[0].kind else { panic!() };
     assert_eq!(h.port, "COM3");
-    assert_eq!(c.history.own_callsigns, vec!["DL9XYZ"]);
+    assert_eq!(c.run.history.own_callsigns, vec!["DL9XYZ"]);
     assert_eq!(c.files.receive, r"C:\Rx");
     assert_eq!(c.sounds.len(), 1);
     assert_eq!(c.sounds["channel_switch"].signal, Signal::Silence);
@@ -648,7 +648,7 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
     assert_eq!(c.version, CURRENT_VERSION);
     assert_eq!(c.general.channels, 10);
     assert_eq!(c.texts.greeting.as_deref(), Some("\nHallo %n...\n"));
-    assert_eq!(c.history.send_text_before, "s test@dl\r\n");
+    assert_eq!(c.run.history.send_text_before, "s test@dl\r\n");
     assert_eq!(c.templates.send_text_after.items, vec!["***end\r\n", "NNNN\r\n"]);
     assert_eq!(c.devices.len(), 4);
     assert_eq!(c.devices[0].saved_connections[0].channel, Some(2));
@@ -818,8 +818,8 @@ fn one_bad_value_keeps_the_rest() {
     assert!(!c.monitor.port);
     // a sound that cannot be read is none; the defaults do not come back for the others
     assert_eq!(c.sounds.keys().collect::<Vec<_>>(), ["ring"]);
-    assert_eq!(c.windows, d.windows);
-    assert_eq!(c.state.last_version, "4.0.4003");
+    assert_eq!(c.run.windows, d.run.windows);
+    assert_eq!(c.run.state.last_version, "4.0.4003");
     // sections of another kind than expected
     let l = Config::from_toml_tolerant("general = 1\ndevices = \"x\"\nsounds = []\n").unwrap();
     let sections: Vec<&str> = l.warnings.iter().map(|w| w.section.as_str()).collect();
@@ -960,10 +960,10 @@ fn one_bad_value_of_a_list_entry_keeps_the_entry() {
     // sections: the list without the entry, the entry without the value
     assert_eq!(c.display.font_percent, 150);
     assert_eq!(c.display.custom_colors, [Color::Rgb(1, 2, 3), Color::Rgb(4, 5, 6)]);
-    assert_eq!(c.history.own_callsigns, ["DL1ABC"]);
+    assert_eq!(c.run.history.own_callsigns, ["DL1ABC"]);
     let station = |call: &str, port: &str| MruStation { call: call.into(), port: port.into() };
     assert_eq!(
-        c.history.stations,
+        c.run.history.stations,
         [station("DB0AAA", "AXUDP10093"), station("DB0BBB", ""), station("DB0CCC", "")]
     );
     assert_eq!(
@@ -1132,9 +1132,9 @@ ui_destinations = [{ call = "CQ-16", port = "" }]
 "#;
     let c = Config::from_toml(text).unwrap();
     assert_eq!(c.monitor.ui_my_call, "DG1FAZ-15");
-    assert_eq!(c.history.own_callsigns, ["DG1FAZ-3", "DG1FAZ-2"]);
-    assert_eq!(c.history.stations[0].call, "DB0ABC-0 DB0XY-3");
-    assert_eq!(c.history.ui_destinations[0].call, "CQ-16", "invalid before: unchanged");
+    assert_eq!(c.run.history.own_callsigns, ["DG1FAZ-3", "DG1FAZ-2"]);
+    assert_eq!(c.run.history.stations[0].call, "DB0ABC-0 DB0XY-3");
+    assert_eq!(c.run.history.ui_destinations[0].call, "CQ-16", "invalid before: unchanged");
     let t = Config::from_toml_tolerant(text).unwrap();
     assert_eq!(t.value, c);
 }
@@ -1150,12 +1150,12 @@ stations = [{ call = "DB0ABC-03", port = "1" }, { call = "DB0XYZ", port = "" }, 
 ui_destinations = [{ call = "CQ--0", port = "" }, { call = "CQ-0", port = "3" }]
 "#;
     for c in [Config::from_toml(text).unwrap(), Config::from_toml_tolerant(text).unwrap().value] {
-        assert_eq!(c.history.own_callsigns, ["DG1FAZ-2", "DG1FAZ-15"]);
+        assert_eq!(c.run.history.own_callsigns, ["DG1FAZ-2", "DG1FAZ-15"]);
         let calls: Vec<_> =
-            c.history.stations.iter().map(|s| (s.call.as_str(), s.port.as_str())).collect();
+            c.run.history.stations.iter().map(|s| (s.call.as_str(), s.port.as_str())).collect();
         assert_eq!(calls, [("DB0ABC-3", "1"), ("DB0XYZ", "")]);
-        assert_eq!(c.history.ui_destinations.len(), 1);
-        assert_eq!(c.history.ui_destinations[0].port, "");
+        assert_eq!(c.run.history.ui_destinations.len(), 1);
+        assert_eq!(c.run.history.ui_destinations[0].port, "");
     }
 }
 

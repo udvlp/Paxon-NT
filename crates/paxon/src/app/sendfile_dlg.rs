@@ -860,8 +860,8 @@ impl App {
         };
         SendDialog::set_page(&mut f, 0);
         ui::set_enabled(&mut f, send::BACK, false);
-        ui::set_text(&mut f, send::TEXT_BEFORE, &self.config.history.send_text_before);
-        ui::set_text(&mut f, send::TEXT_AFTER, &self.config.history.send_text_after);
+        ui::set_text(&mut f, send::TEXT_BEFORE, &self.config.run.history.send_text_before);
+        ui::set_text(&mut f, send::TEXT_AFTER, &self.config.run.history.send_text_after);
         ui::set_text(&mut f, send::PGP_COMMENT, &self.config.extended.pgp.comment);
         // gpg is asked for its version and keys by another thread (two starts of gpg): the
         // wizard opens at once and gets them when they have come (`send_pgp_answered`);
@@ -1217,8 +1217,8 @@ impl App {
             focus(cx, send::PGP_KEY);
             return Flow::Continue;
         }
-        self.config.history.send_text_before = ui::text(root, send::TEXT_BEFORE);
-        self.config.history.send_text_after = ui::text(root, send::TEXT_AFTER);
+        self.config.run.history.send_text_before = ui::text(root, send::TEXT_BEFORE);
+        self.config.run.history.send_text_after = ui::text(root, send::TEXT_AFTER);
         self.config.extended.pgp.comment = ui::text(root, send::PGP_COMMENT);
         if let Some(p) = &opts.pgp {
             self.config.extended.pgp.key = p.key.clone();

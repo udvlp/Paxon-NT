@@ -171,7 +171,9 @@ impl App {
                 let current = update::current_version();
                 match result {
                     Ok(tag) => match update::newer(&tag, &current) {
-                        Some(version) if manual || version != self.config.state.update_offered => {
+                        Some(version)
+                            if manual || version != self.config.run.state.update_offered =>
+                        {
                             self.ui.updates.found = Some(version)
                         }
                         Some(_) => {}
@@ -222,7 +224,7 @@ impl App {
 
     /// Offers the new version: to install where Paxon can, else its page.
     fn offer_update(&mut self, forms: &Forms, cx: &mut Context, version: String) {
-        self.config.state.update_offered = version.clone();
+        self.config.run.state.update_offered = version.clone();
         let current = update::current_version();
         let (text, pending) = if update::install().is_some() {
             let text = tr!(i18n::update::AVAILABLE_INSTALL, version.as_str(), current.as_str());

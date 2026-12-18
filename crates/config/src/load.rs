@@ -128,10 +128,10 @@ pub(crate) fn tolerant(text: &str, state: Option<&StateText>) -> Result<Loaded<C
     r.map("remote_commands", &mut c.remote_commands);
     r.map("sounds", &mut c.sounds);
     r.list("devices", &mut c.devices);
-    r.section("windows", &mut c.windows);
-    r.section("history", &mut c.history);
+    r.section("windows", &mut c.run.windows);
+    r.section("history", &mut c.run.history);
     r.section("templates", &mut c.templates);
-    r.section("state", &mut c.state);
+    r.section("state", &mut c.run.state);
     c.normalize();
     // read as far as this program knows the settings; the caller keeps the file
     let newer = (version > CURRENT_VERSION).then_some(version);

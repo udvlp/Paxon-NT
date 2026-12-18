@@ -4,8 +4,9 @@
 //! start, the connections kept over a restart). The program changes the state often (every
 //! window move, every entry of a list); the settings only when the user changes them.
 //!
-//! In memory both are one [`Config`]; the run state is its `windows`, `history` and `state`
-//! and the `saved_connections` of its devices ([`STATE_SECTIONS`]). Files of format 1 before
+//! In memory the run state is the [`RunState`] of a [`Config`] (`config.run`: `windows`,
+//! `history`, `state`, [`STATE_SECTIONS`]) and the `saved_connections` of its devices, which
+//! go with their device. Files of format 1 before
 //! the split have the state in `paxon.toml`: it is read from there as long as there is no
 //! `state.toml`, and the next save moves it there.
 
@@ -79,6 +80,49 @@ struct DeviceSettings<'a> {
     kind: &'a DeviceKind,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     disabled: bool,
+}
+
+/// Settings and run state in one file, in the order of the files before the state file.
+#[derive(Serialize)]
+struct WholeFile<'a> {
+    version: u32,
+    general: &'a General,
+    display: &'a Display,
+    monitor: &'a Monitor,
+    files: &'a Files,
+    extended: &'a Extended,
+    my_calls: &'a [MyCall],
+    texts: &'a Texts,
+    remote_commands: &'a std::collections::BTreeMap<String, bool>,
+    sounds: &'a std::collections::BTreeMap<String, Sound>,
+    devices: &'a [Device],
+    windows: &'a Windows,
+    history: &'a History,
+    templates: &'a Templates,
+    state: &'a State,
+}
+
+/// The text of [`Config::to_toml`].
+pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
+    let file = WholeFile {
+        version: c.version,
+        general: &c.general,
+        display: &c.display,
+        monitor: &c.monitor,
+        files: &c.files,
+        extended: &c.extended,
+        my_calls: &c.my_calls,
+        texts: &c.texts,
+        remote_commands: &c.remote_commands,
+        sounds: &c.sounds,
+        devices: &c.devices,
+        windows: &c.run.windows,
+        history: &c.run.history,
+        templates: &c.templates,
+        state: &c.run.state,
+    };
+    let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
+    Ok(format!("# Paxon settings\n\n{body}"))
 }
 
 /// The run state.
@@ -183,9 +227,9 @@ impl Config {
         }
         let file = StateFile {
             version: CURRENT_VERSION,
-            windows: &self.windows,
-            history: &self.history,
-            state: &self.state,
+            windows: &self.run.windows,
+            history: &self.run.history,
+            state: &self.run.state,
             devices,
         };
         let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
@@ -319,10 +363,10 @@ mod tests {
             let c = loaded.value;
             assert_eq!(c, Config::from_toml(file).unwrap(), "format {format}: read as before");
             // the run state is there
-            assert_eq!(c.history.send_text_before, "s test@dl\r\n");
+            assert_eq!(c.run.history.send_text_before, "s test@dl\r\n");
             assert_eq!(c.devices[0].saved_connections[0].channel, Some(2));
-            assert_eq!(c.windows.main.input_height, 80);
-            assert_eq!(c.state.last_version, "4.0.4003");
+            assert_eq!(c.run.windows.main.input_height, 80);
+            assert_eq!(c.run.state.last_version, "4.0.4003");
             assert!(!state_path(&path).exists());
 
             c.save(&path).unwrap();
@@ -344,8 +388,8 @@ mod tests {
             assert_eq!((again.value, again.warnings), (c.clone(), vec![]));
             // the run state alone changes state.toml alone
             let mut moved = c.clone();
-            moved.windows.main.x = Some(17);
-            moved.history.own_callsigns.insert(0, "DL9XYZ".into());
+            moved.run.windows.main.x = Some(17);
+            moved.run.history.own_callsigns.insert(0, "DL9XYZ".into());
             moved.save(&path).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(), settings);
             assert_ne!(fs::read_to_string(state_path(&path)).unwrap(), state);
@@ -395,10 +439,10 @@ mod tests {
             [[devices]]\ntype = \"axudp\"\n[[devices.saved_connections]]\nhandle = 6\n";
         fs::write(state_path(&path), state).unwrap();
         for c in [Config::load(&path).unwrap(), Config::load_tolerant(&path).unwrap().value] {
-            assert_eq!(c.windows.main.input_height, 99);
+            assert_eq!(c.run.windows.main.input_height, 99);
             // a section state.toml does not have is the default, not the one of paxon.toml
-            assert_eq!(c.history, History::default());
-            assert_eq!(c.state, State::default());
+            assert_eq!(c.run.history, History::default());
+            assert_eq!(c.run.state, State::default());
             // device 1 is a KISS TNC: not the connections of an AXUDP device
             assert!(c.devices[0].saved_connections.is_empty());
             assert_eq!(c.devices[1].saved_connections.len(), 1);
@@ -413,12 +457,12 @@ mod tests {
         let path = dir.path().join(FILE_NAME);
         let mut c = Config::default();
         c.general.channels = 7;
-        c.windows.main.x = Some(3);
+        c.run.windows.main.x = Some(3);
         c.save(&path).unwrap();
         fs::write(state_path(&path), "[windows.main\nx = ").unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.value.general.channels, 7);
-        assert_eq!(l.value.windows, Windows::default());
+        assert_eq!(l.value.run.windows, Windows::default());
         assert_eq!(l.warnings.len(), 1);
         assert_eq!(l.warnings[0].section, STATE_FILE_NAME);
         // the strict reader takes all or nothing
@@ -426,7 +470,7 @@ mod tests {
         // a value that cannot be read keeps its default and is named
         fs::write(state_path(&path), "version = 1\n[windows.main]\nx = \"left\"\ny = 4\n").unwrap();
         let l = Config::load_tolerant(&path).unwrap();
-        assert_eq!((l.value.windows.main.x, l.value.windows.main.y), (None, Some(4)));
+        assert_eq!((l.value.run.windows.main.x, l.value.run.windows.main.y), (None, Some(4)));
         assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
         assert_eq!(l.warnings[0].section, "windows.main.x");
     }
@@ -438,31 +482,31 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         let mut c = Config::default();
-        c.windows.main.x = Some(-1200);
-        c.windows.main.y = Some(40);
-        c.windows.main.dpi = Some(144);
-        c.windows.device_status = Position { x: Some(5), y: Some(6), dpi: Some(120) };
+        c.run.windows.main.x = Some(-1200);
+        c.run.windows.main.y = Some(40);
+        c.run.windows.main.dpi = Some(144);
+        c.run.windows.device_status = Position { x: Some(5), y: Some(6), dpi: Some(120) };
         c.save(&path).unwrap();
         let state = fs::read_to_string(state_path(&path)).unwrap();
         assert!(state.contains("dpi = 144"), "{state}");
         let l = Config::load(&path).unwrap();
-        assert_eq!(l.windows, c.windows);
+        assert_eq!(l.run.windows, c.run.windows);
         // an older state file: positions without a scale
         let old = "version = 1\n[windows.main]\nx = 10\ny = 20\nwidth = 800\nheight = 600\n\
                    [windows.device_status]\nx = 1\ny = 2\n";
         fs::write(state_path(&path), old).unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.warnings, vec![]);
-        let w = &l.value.windows;
+        let w = &l.value.run.windows;
         assert_eq!((w.main.x, w.main.y, w.main.dpi), (Some(10), Some(20), None));
         assert_eq!(w.device_status, Position { x: Some(1), y: Some(2), dpi: None });
         // and none is not written
         let mut c = l.value;
         c.save(&path).unwrap();
         assert!(!fs::read_to_string(state_path(&path)).unwrap().contains("dpi"));
-        c.windows.main.dpi = Some(96);
+        c.run.windows.main.dpi = Some(96);
         c.save(&path).unwrap();
-        assert_eq!(Config::load(&path).unwrap().windows.main.dpi, Some(96));
+        assert_eq!(Config::load(&path).unwrap().run.windows.main.dpi, Some(96));
     }
 
     /// A state file that cannot be read at all (here: no UTF-8; also no access or locked by
@@ -474,12 +518,12 @@ mod tests {
         let path = dir.path().join(FILE_NAME);
         let mut c = Config::default();
         c.general.channels = 7;
-        c.windows.main.x = Some(3);
+        c.run.windows.main.x = Some(3);
         c.save(&path).unwrap();
         fs::write(state_path(&path), b"version = 1\n[windows.main]\nx = \"\xe4\"\n").unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.value.general.channels, 7);
-        assert_eq!(l.value.windows, Windows::default());
+        assert_eq!(l.value.run.windows, Windows::default());
         assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
         assert_eq!(l.warnings[0].section, STATE_FILE_NAME);
         assert_eq!(l.newer, None);
@@ -513,22 +557,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let main = dir.path().join(FILE_NAME);
         let mut c = Config::default();
-        c.windows.main.x = Some(11);
+        c.run.windows.main.x = Some(11);
         c.save(&main).unwrap();
         let test = dir.path().join("test.toml");
         let mut t = Config::default();
-        t.windows.main.x = Some(22);
+        t.run.windows.main.x = Some(22);
         t.save(&test).unwrap();
         assert!(dir.path().join("test.state.toml").is_file());
-        assert_eq!(Config::load(&main).unwrap().windows.main.x, Some(11));
-        assert_eq!(Config::load(&test).unwrap().windows.main.x, Some(22));
+        assert_eq!(Config::load(&main).unwrap().run.windows.main.x, Some(11));
+        assert_eq!(Config::load(&test).unwrap().run.windows.main.x, Some(22));
         let bak = dir.path().join("paxon.toml.bak");
         fs::copy(&main, &bak).unwrap();
         let l = Config::load_tolerant(&bak).unwrap();
-        assert_eq!((l.value.windows.main.x, l.warnings), (None, vec![]));
+        assert_eq!((l.value.run.windows.main.x, l.warnings), (None, vec![]));
         // a copy that has the run state inside (written before the state file) keeps it
         fs::write(&bak, FORMAT_1_WITH_STATE).unwrap();
-        assert_eq!(Config::load(&bak).unwrap().state.last_version, "4.0.4003");
+        assert_eq!(Config::load(&bak).unwrap().run.state.last_version, "4.0.4003");
     }
 
     /// The saved connections stay with their device when the state file was written for
@@ -630,7 +674,7 @@ mod tests {
             .unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.newer, Some(newer));
-        assert_eq!(l.value.state.last_version, "9");
+        assert_eq!(l.value.run.state.last_version, "9");
         assert!(matches!(Config::load(&path), Err(Error::Newer(v)) if v == newer));
     }
 

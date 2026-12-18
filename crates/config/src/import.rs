@@ -179,7 +179,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     // window positions: \Windows\Main\X, Y, DX, DY, S (window state 0..2), InputHeight,
     // MonitorHeight; \Windows\DeviceStatus\X, Y (REG_DWORD)
     let main = key("Windows\\Main");
-    c.windows.main = MainWindow {
+    c.run.windows.main = MainWindow {
         x: main.int("X"),
         y: main.int("Y"),
         dpi: None,
@@ -194,13 +194,13 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         monitor_height: main.int("MonitorHeight").unwrap_or(64),
     };
     let ds = key("Windows\\DeviceStatus");
-    c.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y"), dpi: None };
+    c.run.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y"), dpi: None };
 
     // history: \History\OwnCallsign (comma list; before 3.0 "Eigenes Rufzeichen"), Station and
     // UI-Destination (comma list: call, "#port" …), SendTextBefore, SendTextAfter (REG_SZ; before
     // 3.0 "Senden Text Vorher"/"Nachher"), taken as they are
     let h = key("History");
-    c.history = History {
+    c.run.history = History {
         own_callsigns: comma_text::parse(&h.string_or_empty("OwnCallsign")),
         stations: stations(&h.string_or_empty("Station")),
         ui_destinations: stations(&h.string_or_empty("UI-Destination")),
@@ -219,7 +219,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     }
 
     // state: Dirty, ForceDatabaseCheck (REG_SZ "1"/"0"), LastVersion (REG_SZ)
-    c.state = State {
+    c.run.state = State {
         dirty: r.string_bool("Dirty", false),
         force_database_check: r.string_bool("ForceDatabaseCheck", false),
         last_version: r.string_or_empty("LastVersion"),
