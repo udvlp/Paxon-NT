@@ -45,6 +45,11 @@ impl Deps {
             outside: true,
         }
     }
+
+    /// [`Deps::system`] with `core`, a core already running (in a process of its own).
+    pub fn with_core(core: Box<dyn CoreLink>) -> Deps {
+        Deps { core: Box::new(move |_, _| core), ..Deps::system() }
+    }
 }
 
 /// The station database opened by [`App::open_database`], with what the start reports about
@@ -173,6 +178,13 @@ impl App {
         Self::start_with(config, config_path, database, wake, super::fake_core::deps(), step)
     }
 
+    /// No station database in the window: a core of its own has it.
+    pub fn without_database(config_path: Option<&Path>) -> OpenedDatabase {
+        let data = config_path.and_then(|p| p.parent()).map(Path::to_path_buf);
+        let db = stationdb::StationDatabase::new();
+        OpenedDatabase { data, db, note: None, report: None, fatal: None, check: false }
+    }
+
     /// The first part of the start (`TStationDatabase.create`): opens the station database
     /// next to the settings file. A check asked for once ("Stationsdatenbank reparieren") is
     /// left to [`OpenedDatabase::check`]; the flag is cleared.
@@ -288,7 +300,12 @@ impl App {
                 continue;
             }
             let saved = std::mem::take(&mut config.devices[no].saved_connections);
-            if start_device(&*core, &config, no, no as u32, &saved) {
+            // a core of its own has started its devices with their links
+            if core.separate() {
+                if setup::link_spec(&config.devices[no].kind).is_some() {
+                    link_ports.insert(no as u32);
+                }
+            } else if start_device(&*core, &config, no, no as u32, &saved) {
                 link_ports.insert(no as u32);
             }
         }

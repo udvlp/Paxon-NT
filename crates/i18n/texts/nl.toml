@@ -191,6 +191,7 @@ select-all = "&Alles selecteren"
 [main]
 settings-not-saved = "De instellingen konden niet worden opgeslagen.\r\r{}"
 database-not-saved = "De stationsdatabase kon niet worden opgeslagen.\r\r{}"
+core-connection-lost = "De verbinding met de core is verbroken. Opdrachten en uitvoer gaan verloren tot de volgende start."
 init-fonts = "Lettertypen initialiseren..."
 init-stations = "Database initialiseren..."
 init-channels = "Kanalen initialiseren..."

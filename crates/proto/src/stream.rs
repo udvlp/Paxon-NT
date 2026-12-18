@@ -153,6 +153,13 @@ pub struct Receiver<R> {
     opener: Opener,
 }
 
+impl<R> Receiver<R> {
+    /// The stream read from (its timeouts).
+    pub fn get_ref(&self) -> &R {
+        &self.reader
+    }
+}
+
 impl<R: Read> Receiver<R> {
     pub fn receive<T: DeserializeOwned>(&mut self) -> Result<T, Error> {
         let sealed = read_frame(&mut self.reader)?;

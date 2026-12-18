@@ -200,13 +200,20 @@ fn run_program(
                 // runs in the next Preparing, the rest of the start once that window has gone
                 (None, AppEvent::Preparing) => {
                     let mut finish =
-                        |cx: &mut Context, splash: &mut app::Splash, (config, path, db): Opened| {
+                        |cx: &mut Context,
+                         splash: &mut app::Splash,
+                         (config, path, db): Opened,
+                         core: Option<Box<dyn paxcore::CoreLink>>| {
+                            let deps = match core {
+                                Some(c) => app::Deps::with_core(c),
+                                None => app::Deps::system(),
+                            };
                             let mut a = app::App::start_with(
                                 config,
                                 path,
                                 db,
                                 wake.clone(),
-                                app::Deps::system(),
+                                deps,
                                 &mut |t| splash.status(cx, t),
                             );
                             if let Some(text) = settings_report.take() {
@@ -216,6 +223,14 @@ fn run_program(
                             a
                         };
                     start = match std::mem::replace(&mut start, Start::Done) {
+                        Start::Settings(config, file, path)
+                            if let Some(core) =
+                                separate_core(file.as_deref(), path.as_deref(), &config, &wake) =>
+                        {
+                            let db = app::App::without_database(file.as_deref());
+                            *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
+                            Start::Done
+                        }
                         Start::Settings(mut config, file, path) => {
                             splash.status(cx, i18n::tr!(i18n::main::INIT_STATIONS));
                             // (the database is next to the settings file, saved or not)
@@ -224,7 +239,7 @@ fn run_program(
                                 let window = app::CheckWindow::open(forms, cx);
                                 Start::Checking((config, path, db), window)
                             } else {
-                                *slot = Some(finish(cx, &mut splash, (config, path, db)));
+                                *slot = Some(finish(cx, &mut splash, (config, path, db), None));
                                 Start::Done
                             }
                         }
@@ -233,7 +248,7 @@ fn run_program(
                             Start::Checked((config, path, db))
                         }
                         Start::Checked(opened) => {
-                            *slot = Some(finish(cx, &mut splash, opened));
+                            *slot = Some(finish(cx, &mut splash, opened, None));
                             Start::Done
                         }
                         Start::Done => Start::Done,
@@ -329,4 +344,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// The core of the settings file `settings` as a process of its own (`paxon-core` next to the
+/// program): the one running, or one started now. None: no such program, or it could not be
+/// reached; then the core runs in this process. Settings not written yet (a first start, an
+/// import) are written first (to `save`), so that the core reads the same.
+fn separate_core(
+    settings: Option<&std::path::Path>,
+    save: Option<&std::path::Path>,
+    config: &config::Config,
+    wake: &paxcore::Waker,
+) -> Option<Box<dyn paxcore::CoreLink>> {
+    let settings = settings?;
+    let program = paxon::link::core_program()?;
+    if let Some(p) = save.filter(|p| !p.exists())
+        && let Err(e) = config.save(p)
+    {
+        paxon::log::error(format_args!("{}: {e}", p.display()));
+    }
+    match paxon::link::connect_local(&program, settings, wake.clone()) {
+        Ok(link) => Some(Box::new(link)),
+        Err(e) => {
+            paxon::log::error(format_args!("paxon-core: {e}"));
+            None
+        }
+    }
 }

@@ -201,6 +201,7 @@ select-all = "Seleccionar t&odo"
 [main]
 settings-not-saved = "No se ha podido guardar la configuración.\r\r{}"
 database-not-saved = "No se ha podido guardar la base de datos de estaciones.\r\r{}"
+core-connection-lost = "Se ha interrumpido la conexión con el core. Las órdenes y las salidas se pierden hasta el próximo inicio."
 init-fonts = "Inicializando fuentes..."
 init-stations = "Inicializando base de datos..."
 init-channels = "Inicializando canales..."

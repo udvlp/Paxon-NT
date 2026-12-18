@@ -73,16 +73,21 @@ pub fn add_ports(core: &dyn CoreLink, config: &mut Config) {
 }
 
 /// The links the core kept at its end ([`Event::LinksSaved`] among `events`) into the
-/// settings, for the next start.
-pub fn keep_links(config: &mut Config, events: &[Event]) {
+/// settings, for the next start. `numbers`: the port of each device of the settings (None:
+/// the device's place, as [`add_ports`] numbered them).
+pub fn keep_links(config: &mut Config, events: &[Event], numbers: Option<&[Option<u32>]>) {
     for d in config.devices.iter_mut().filter(|d| !d.disabled) {
         d.saved_connections.clear();
     }
+    let index = |port: u32| match numbers {
+        Some(n) => n.iter().position(|p| *p == Some(port)),
+        None => Some(port as usize),
+    };
     for e in events {
         match e {
             Event::LinksSaved { links } => {
                 for l in links {
-                    if let Some(d) = config.devices.get_mut(l.port as usize) {
+                    if let Some(d) = index(l.port).and_then(|i| config.devices.get_mut(i)) {
                         d.saved_connections.push(setup::saved_connection(l));
                     }
                 }

@@ -204,6 +204,7 @@ select-all = "Selecionar t&udo"
 [main]
 settings-not-saved = "Não foi possível guardar as definições.\r\r{}"
 database-not-saved = "Não foi possível guardar a base de dados de estações.\r\r{}"
+core-connection-lost = "A ligação ao core foi interrompida. Os comandos e as saídas perdem-se até ao próximo arranque."
 init-fonts = "A inicializar tipos de letra..."
 init-stations = "A inicializar base de dados..."
 init-channels = "A inicializar canais..."

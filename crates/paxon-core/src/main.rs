@@ -134,7 +134,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let listen = args.listen.as_deref().unwrap_or("127.0.0.1:0");
     let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
-    let lock = CoreLock::take(&path, addr, version::VERSION).map_err(|e| e.to_string())?;
+    let lock = CoreLock::take(&path, addr, version::RELEASE).map_err(|e| e.to_string())?;
     let parts = host::prepare(&config, &path)?;
     let local = lock.info.key.clone();
     let clients_file = clients::clients_path(&path);
@@ -146,15 +146,18 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     });
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     let hello =
-        Hello { program: version::VERSION.into(), name: name.unwrap_or_default(), knows: vec![] };
+        Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
     let server = Server::new(listener, keys, hello);
     let core = core_link::in_process(parts, server.waker());
     host::add_ports(&*core, &mut config);
-    log::info(format_args!("{} listens on {addr} ({})", version::PRODUCT, path.display()));
-    let rest = server.run(core);
-    host::keep_links(&mut config, &rest);
+    log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
+    let ended = server.run(core);
+    // only the links go into the settings, as they are now in the file: the window may have
+    // changed the rest meanwhile (until the core has settings of its own)
     if let Some(p) = save {
-        config.save(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let mut now = Config::load(&p).unwrap_or(config);
+        host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
+        now.save(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     log::info("core ended");
     drop(lock);

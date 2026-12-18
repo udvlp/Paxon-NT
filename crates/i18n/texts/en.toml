@@ -199,6 +199,7 @@ select-all = "Select &all"
 [main]
 settings-not-saved = "The settings could not be saved.\r\r{}"
 database-not-saved = "The station database could not be saved.\r\r{}"
+core-connection-lost = "The connection to the core has been lost. Commands and output are lost until the next start."
 init-fonts = "Initializing fonts..."
 init-stations = "Initializing database..."
 init-channels = "Initializing channels..."

@@ -145,6 +145,11 @@ pub trait CoreLink {
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
     /// one is [`Event::Stopped`].
     fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event>;
+    /// Whether the core is a process of its own that starts its devices and keeps its links
+    /// in the settings itself (`paxon-core`); false: in this process, started by the window.
+    fn separate(&self) -> bool {
+        false
+    }
 }
 
 impl CoreLink for CoreHandle {

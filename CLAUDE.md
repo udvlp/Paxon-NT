@@ -69,8 +69,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   only to the asker, console output per client subscription), `lock` (`<stem>-core.lock`
   next to the settings: address and local key, held with a shared file lock), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
-  `--config`, `--listen`, `--foreground`; its log is `paxon-core.log`. `tests/processes.rs`
-  runs two cores as processes over AXUDP with clients over TCP.
+  `--config`, `--listen`, `--foreground`; its log is `paxon-core.log`. `link` is the window's
+  side: `RemoteLink` (a `CoreLink` over TCP) and `connect_local` (finds or starts the local
+  core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
+  `separate_core`), else the core runs in its process. `tests/processes.rs` and
+  `tests/link.rs` run cores as processes over AXUDP with clients over TCP.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
   of controls with a `Kind` enum (`widget.rs`); `interact/` does focus, tab order, hit testing

@@ -30,7 +30,21 @@ pub const HEARTBEAT: Duration = Duration::from_secs(10);
 /// A client silent for this long is dropped.
 pub const SILENCE: Duration = Duration::from_secs(30);
 /// The time a client has for the handshake.
-const HANDSHAKE: Duration = Duration::from_secs(10);
+pub const HANDSHAKE: Duration = Duration::from_secs(10);
+
+/// The times of a server ([`Server::with_times`]; the tests take shorter ones).
+#[derive(Clone, Copy, Debug)]
+pub struct Times {
+    pub heartbeat: Duration,
+    pub silence: Duration,
+    pub handshake: Duration,
+}
+
+impl Default for Times {
+    fn default() -> Self {
+        Times { heartbeat: HEARTBEAT, silence: SILENCE, handshake: HANDSHAKE }
+    }
+}
 /// The events waiting for a client; more and it is dropped (a slow line).
 const QUEUE: usize = 4096;
 
@@ -80,6 +94,15 @@ impl ServerHandle {
     }
 }
 
+/// What a server tells at its end.
+pub struct Ended {
+    /// The core's last events (the links kept, the station database not saved).
+    pub events: Vec<Event>,
+    /// The ports of the devices in the order of the device list as a client last told them
+    /// ([`Command::DeviceNumbers`]); None: as the core started them.
+    pub device_numbers: Option<Vec<Option<u32>>>,
+}
+
 /// A server listening, its core not started yet.
 pub struct Server {
     listener: TcpListener,
@@ -87,13 +110,18 @@ pub struct Server {
     rx: Receiver<Msg>,
     keys: Keys,
     hello: Hello,
+    times: Times,
 }
 
 impl Server {
     /// Listens on `listener`; `hello` is what the core tells each client of itself.
     pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
         let (tx, rx) = mpsc::channel();
-        Server { listener, tx, rx, keys, hello }
+        Server { listener, tx, rx, keys, hello, times: Times::default() }
+    }
+
+    pub fn with_times(self, times: Times) -> Server {
+        Server { times, ..self }
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -112,21 +140,21 @@ impl Server {
         })
     }
 
-    /// Serves the clients of `core` (started with [`Server::waker`]) until it ends; returns
-    /// its last events (the links kept, the station database not saved).
-    pub fn run(self, core: Box<dyn CoreLink>) -> Vec<Event> {
-        let Server { listener, tx, rx, keys, hello } = self;
+    /// Serves the clients of `core` (started with [`Server::waker`]) until it ends.
+    pub fn run(self, core: Box<dyn CoreLink>) -> Ended {
+        let Server { listener, tx, rx, keys, hello, times } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         {
             let (tx, stopping) = (tx.clone(), stopping.clone());
-            thread::spawn(move || listen(listener, tx, keys, hello, &stopping));
+            thread::spawn(move || listen(listener, tx, keys, hello, times, &stopping));
         }
         let mut clients: BTreeMap<u64, Client> = BTreeMap::new();
         // the server's request ids: the client and its own id
         let mut asked: HashMap<RequestId, (u64, RequestId)> = HashMap::new();
         let mut next_request = 0u32;
         let mut seq = 0u64;
+        let mut device_numbers = None;
         let last = loop {
             let Ok(msg) = rx.recv() else {
                 break core.shutdown(true);
@@ -157,6 +185,9 @@ impl Server {
                     break core.shutdown(keep_links);
                 }
                 Msg::Command { id, mut command } => {
+                    if let Command::DeviceNumbers { numbers } = &command {
+                        device_numbers = Some(numbers.clone());
+                    }
                     if let Some(r) = command.request_mut() {
                         next_request = next_request.wrapping_add(1);
                         asked.insert(RequestId(next_request), (id, *r));
@@ -192,7 +223,7 @@ impl Server {
             // wakes the listener to see it should end
             let _ = TcpStream::connect_timeout(&a, Duration::from_secs(1));
         }
-        rest
+        Ended { events: rest, device_numbers }
     }
 }
 
@@ -234,7 +265,14 @@ fn pass_on(
 }
 
 /// Accepts clients until `stopping`.
-fn listen(listener: TcpListener, tx: Sender<Msg>, keys: Keys, hello: Hello, stopping: &AtomicBool) {
+fn listen(
+    listener: TcpListener,
+    tx: Sender<Msg>,
+    keys: Keys,
+    hello: Hello,
+    times: Times,
+    stopping: &AtomicBool,
+) {
     let mut next_id = 0u64;
     for stream in listener.incoming() {
         if stopping.load(Ordering::SeqCst) {
@@ -243,15 +281,22 @@ fn listen(listener: TcpListener, tx: Sender<Msg>, keys: Keys, hello: Hello, stop
         let Ok(stream) = stream else { continue };
         next_id += 1;
         let (id, tx, keys, hello) = (next_id, tx.clone(), keys.clone(), hello.clone());
-        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello));
+        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello, times));
     }
 }
 
 /// The handshake with one client, then its reader (in this thread) and its writer.
-fn serve_client(id: u64, stream: TcpStream, tx: &Sender<Msg>, keys: &Keys, hello: &Hello) {
+fn serve_client(
+    id: u64,
+    stream: TcpStream,
+    tx: &Sender<Msg>,
+    keys: &Keys,
+    hello: &Hello,
+    times: Times,
+) {
     let peer = stream.peer_addr().map_or_else(|_| "?".to_string(), |a| a.to_string());
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(HANDSHAKE));
+    let _ = stream.set_read_timeout(Some(times.handshake));
     let Ok(reader) = stream.try_clone() else { return };
     let Ok(writer) = stream.try_clone() else { return };
     let accepted = stream::accept(reader, writer, |name| keys(name), hello);
@@ -262,7 +307,6 @@ fn serve_client(id: u64, stream: TcpStream, tx: &Sender<Msg>, keys: &Keys, hello
             return;
         }
     };
-    let _ = stream.set_read_timeout(Some(SILENCE));
     let (out, queue) = mpsc::sync_channel(QUEUE);
     let name = format!("{key_name}@{peer}");
     let Ok(own) = stream.try_clone() else { return };
@@ -272,10 +316,12 @@ fn serve_client(id: u64, stream: TcpStream, tx: &Sender<Msg>, keys: &Keys, hello
     }
     let mut sender = connected.sender;
     let mut receiver = connected.receiver;
+    // (on the handle read from: on Windows each handle of the socket has its own)
+    let _ = receiver.get_ref().set_read_timeout(Some(times.silence));
     let writer_stream = stream;
     thread::spawn(move || {
         loop {
-            let m = match queue.recv_timeout(HEARTBEAT) {
+            let m = match queue.recv_timeout(times.heartbeat) {
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -298,4 +344,69 @@ fn serve_client(id: u64, stream: TcpStream, tx: &Sender<Msg>, keys: &Keys, hello
         }
     }
     let _ = tx.send(Msg::Left { id });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use paxcore::{CoreHandle, Settings};
+
+    use super::*;
+
+    /// A client quiet for longer than the handshake may take stays connected; one quiet for
+    /// longer than the silence is dropped.
+    #[test]
+    fn a_quiet_client_stays_until_its_silence_is_too_long() {
+        let times = Times {
+            heartbeat: Duration::from_secs(60),
+            silence: Duration::from_millis(2500),
+            handshake: Duration::from_millis(500),
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([5; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default()).with_times(times);
+        let handle = server.handle();
+        let waker = server.waker();
+        let ext = Arc::new(paxcore::NoExtensions);
+        let devices = Arc::new(paxcore::NoDevices);
+        let core =
+            Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
+        let run = thread::spawn(move || server.run(core));
+        let s = TcpStream::connect(addr).unwrap();
+        let c = stream::connect(
+            s.try_clone().unwrap(),
+            s,
+            proto::Role::Desktop,
+            ("x", &key),
+            &Hello::default(),
+        )
+        .unwrap();
+        let (mut sender, mut receiver) = (c.sender, c.receiver);
+        thread::sleep(Duration::from_millis(1200));
+        sender
+            .send(&ToCore::Command { command: Command::Snapshot { request: RequestId(7) } })
+            .unwrap();
+        let got = loop {
+            let m = receiver.receive::<ToClient<Event>>().expect("still connected");
+            if let ToClient::Event { event: Event::Snapshot { request, .. }, .. } = m {
+                break request;
+            }
+        };
+        assert_eq!(got, RequestId(7));
+        // now silent for longer than the silence
+        let begun = Instant::now();
+        let ended = loop {
+            match receiver.receive::<ToClient<Event>>() {
+                Err(_) => break begun.elapsed(),
+                Ok(_) => assert!(begun.elapsed() < Duration::from_secs(10)),
+            }
+        };
+        assert!(ended >= Duration::from_millis(2000), "{ended:?}");
+        handle.stop(false);
+        run.join().unwrap();
+    }
 }
