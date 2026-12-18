@@ -96,9 +96,12 @@ fn command_kind(c: &Command) -> usize {
         Command::PutCoreSettings { .. } => 36,
         Command::ChangeStation { .. } => 37,
         Command::Resume { .. } => 38,
+        Command::ListClients { .. } => 39,
+        Command::AddClient { .. } => 40,
+        Command::RemoveClient { .. } => 41,
     }
 }
-const COMMANDS: usize = 39;
+const COMMANDS: usize = 42;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -139,9 +142,10 @@ fn event_kind(e: &Event) -> usize {
         Event::StationRefused { .. } => 33,
         Event::Session { .. } => 34,
         Event::Resumed { .. } => 35,
+        Event::Clients { .. } => 36,
     }
 }
-const EVENTS: usize = 36;
+const EVENTS: usize = 37;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -237,6 +241,9 @@ fn commands() -> Vec<Command> {
         },
         Command::ChangeStation { request, call: "DL1ABC".into(), station: None, base: 0 },
         Command::Resume { run: 0x001f_ffff_ffff_ffff, after: 4711 },
+        Command::ListClients { request },
+        Command::AddClient { request, name: "laptop".into() },
+        Command::RemoveClient { request, name: "laptop".into() },
         Command::CancelTransfer { channel: 1 },
         Command::RemoveWaitingFiles { channel: 1 },
         Command::SetInitCommands { port: 3, lines: vec!["M IUSC".into()] },
@@ -369,6 +376,18 @@ fn events() -> Vec<Event> {
         Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Resumed { complete: true },
+        Event::Clients {
+            request,
+            clients: vec![paxcore::RemoteClient {
+                name: "laptop".into(),
+                created: "2026-12-18".into(),
+            }],
+            key: Some(
+                "0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd".into(),
+            ),
+            error: String::new(),
+        },
+        Event::Clients { request, clients: vec![], key: None, error: "kein Name".into() },
         Event::Sound { event: SoundEvent::Ring, call: Some("DL1ABC".into()) },
         Event::Sound { event: SoundEvent::ProgramStart, call: None },
         Event::LinksSaved { links: vec![saved_link()] },

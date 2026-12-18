@@ -28,6 +28,7 @@ pub mod id {
     pub const LINK_INSPECTOR: &str = "link_inspector";
     pub const EXIT: &str = "exit";
     pub const CORE_CONNECTION: &str = "core_connection";
+    pub const REMOTE_ACCESS: &str = "remote_access";
     pub const CORE_STOP: &str = "core_stop";
     pub const WEBSITE: &str = "website";
     pub const INFO: &str = "info";
@@ -77,6 +78,7 @@ pub mod id {
     pub const FILE_SEPARATOR_2: &str = "file_separator_2";
     pub const EXIT_ITEM: &str = "exit_item";
     pub const CORE_CONNECTION_ITEM: &str = "core_connection_item";
+    pub const REMOTE_ACCESS_ITEM: &str = "remote_access_item";
     pub const CORE_STOP_ITEM: &str = "core_stop_item";
     pub const CONNECTION_MENU: &str = "connection_menu";
     pub const CONNECT_ITEM: &str = "connect_item";
@@ -218,6 +220,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::CORE_CONNECTION, tr(t::CORE_CONNECTION)),
+                action(id::REMOTE_ACCESS, tr(t::REMOTE_ACCESS)),
                 // only with a core of its own (enabled by the program)
                 Action { enabled: false, ..action(id::CORE_STOP, tr(t::CORE_STOP)) },
                 action(id::WEBSITE, tr(t::WEBSITE)),
@@ -494,6 +497,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 MenuItem {
                                     action: Some(id::CORE_CONNECTION.into()),
                                     ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
+                                },
+                                MenuItem {
+                                    action: Some(id::REMOTE_ACCESS.into()),
+                                    ..item(id::REMOTE_ACCESS_ITEM, tr(t::REMOTE_ACCESS))
                                 },
                                 MenuItem {
                                     action: Some(id::CORE_STOP.into()),

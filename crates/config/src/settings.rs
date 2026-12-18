@@ -88,6 +88,10 @@ pub struct General {
     /// The core started by the window goes on running when the last window has closed (its
     /// connections stay), default false: it ends with the last window
     pub core_keep_running: bool,
+    /// Where the core started by the window listens for clients ("0.0.0.0:9453": on every
+    /// network of the computer); empty: only on this computer. From its next start.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub listen: String,
     /// A start with the same settings while a window runs opens another window on the same
     /// core (only with a core in a process of its own), default false: it brings the running
     /// window to the front
@@ -106,6 +110,7 @@ impl Default for General {
             splash_screen: true,
             update_check: None,
             core_keep_running: false,
+            listen: String::new(),
             more_windows: false,
         }
     }

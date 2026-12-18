@@ -434,3 +434,38 @@ fn a_broken_connection_resumes_where_it_was() {
     a.close();
     b.stop_core();
 }
+
+/// The window on the core's computer makes a key for another computer, which connects with
+/// it; taken back, the other computer is let go at once and not let in again. The other
+/// computer itself cannot make keys.
+#[test]
+fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("K"), "TEST7", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    a.link().send(Command::AddClient { request: RequestId(1), name: "laptop".into() });
+    let key = match a.wait("the key", |e| matches!(e, Event::Clients { .. })) {
+        Event::Clients { key: Some(key), clients, error, .. } => {
+            assert!(error.is_empty(), "{error}");
+            assert_eq!(clients.len(), 1);
+            assert_eq!(clients[0].name, "laptop");
+            proto::Key::from_text(&key).unwrap()
+        }
+        e => panic!("{e:?}"),
+    };
+    let address = a.link().link_state().unwrap().address;
+    let laptop = RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).unwrap();
+    let mut b = Window { link: Some(laptop), log: Vec::new() };
+    b.link().send(Command::Snapshot { request: RequestId(9) });
+    b.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    b.link().send(Command::AddClient { request: RequestId(2), name: "phone".into() });
+    let refused = b.wait("refused", |e| matches!(e, Event::Clients { .. }));
+    assert!(matches!(refused, Event::Clients { key: None, ref error, .. } if !error.is_empty()));
+    a.link().send(Command::RemoveClient { request: RequestId(3), name: "laptop".into() });
+    until("the laptop let go", || !b.link().connected());
+    assert!(RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).is_err());
+    b.close();
+    a.stop_core();
+}

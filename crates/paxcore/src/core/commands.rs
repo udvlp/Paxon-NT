@@ -283,7 +283,10 @@ impl Core {
             Command::Unknown
             | Command::CoreSettings { .. }
             | Command::PutCoreSettings { .. }
-            | Command::Resume { .. } => {}
+            | Command::Resume { .. }
+            | Command::ListClients { .. }
+            | Command::AddClient { .. }
+            | Command::RemoveClient { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

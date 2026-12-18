@@ -7,6 +7,7 @@ use super::testing::*;
 mod connect_dialog;
 mod device_status;
 mod main_window;
+mod remote_access;
 mod send_wizard;
 mod settings_dialog;
 mod station_database;

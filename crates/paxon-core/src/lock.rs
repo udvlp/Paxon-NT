@@ -165,8 +165,28 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Where the windows of this computer reach a core listening on `addr`: on loopback when it
+/// listens on every network (`0.0.0.0`, `::`).
+pub fn reachable(mut addr: SocketAddr) -> SocketAddr {
+    if addr.ip().is_unspecified() {
+        addr.set_ip(match addr {
+            SocketAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+        });
+    }
+    addr
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_core_on_every_network_is_reached_on_loopback() {
+        let r = |a: &str| super::reachable(a.parse().unwrap()).to_string();
+        assert_eq!(r("0.0.0.0:9453"), "127.0.0.1:9453");
+        assert_eq!(r("[::]:9453"), "[::1]:9453");
+        assert_eq!(r("192.0.2.1:9453"), "192.0.2.1:9453");
+    }
+
     use super::*;
 
     #[test]

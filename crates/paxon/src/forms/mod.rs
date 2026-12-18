@@ -30,6 +30,7 @@ pub mod message_box;
 pub mod monitor;
 pub mod overwrite_append;
 pub mod pr430_device;
+pub mod remote_access;
 pub mod remote_commands;
 pub mod remote_settings;
 pub mod send_file;
@@ -89,6 +90,7 @@ pub const ALL: &[(&str, Build)] = &[
     (command::id::FORM, command::build),
     (connect::id::FORM, connect::build),
     (core_connection::id::FORM, core_connection::build),
+    (remote_access::id::FORM, remote_access::build),
     (devices::id::FORM, devices::build),
     (device_status::id::FORM, device_status::build),
     (display::id::FORM, display::build),

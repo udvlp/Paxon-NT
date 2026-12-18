@@ -44,6 +44,7 @@ mod language;
 mod main_action;
 mod main_window;
 mod model;
+mod remote_dlg;
 mod sendfile_dlg;
 mod settings_dlg;
 mod splash;

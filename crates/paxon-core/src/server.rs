@@ -181,7 +181,10 @@ enum Msg {
 }
 
 struct Client {
+    /// The name of its key and where it is (`laptop@192.0.2.1:50000`).
     name: String,
+    /// The name of its key.
+    key: String,
     out: SyncSender<ToClient<Event>>,
     /// To end its reader as well.
     stream: TcpStream,
@@ -223,6 +226,8 @@ pub struct Server {
     settings: Option<PathBuf>,
     /// A message for the user, told to the first client ([`Event::Report`]).
     report: Option<String>,
+    /// The file of the clients' keys ([`Command::AddClient`] etc.).
+    clients: Option<PathBuf>,
 }
 
 impl Server {
@@ -230,7 +235,18 @@ impl Server {
     pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
         let (tx, rx) = mpsc::channel();
         let times = Times::default();
-        Server { listener, tx, rx, keys, hello, times, alone: None, settings: None, report: None }
+        Server {
+            listener,
+            tx,
+            rx,
+            keys,
+            hello,
+            times,
+            alone: None,
+            settings: None,
+            report: None,
+            clients: None,
+        }
     }
 
     /// The core ends without clients as `alone` says.
@@ -242,6 +258,12 @@ impl Server {
     /// ([`Command::CoreSettings`], [`Command::PutCoreSettings`]).
     pub fn with_settings(self, path: PathBuf) -> Server {
         Server { settings: Some(path), ..self }
+    }
+
+    /// The local client manages the keys of the clients in the file `path`
+    /// ([`Command::ListClients`], [`Command::AddClient`], [`Command::RemoveClient`]).
+    pub fn with_clients(self, path: PathBuf) -> Server {
+        Server { clients: Some(path), ..self }
     }
 
     /// `text` is told to the first client that comes ([`Event::Report`]).
@@ -271,7 +293,18 @@ impl Server {
 
     /// Serves the clients of `core` (started with [`Server::waker`]) until it ends.
     pub fn run(self, core: Box<dyn CoreLink>) -> Ended {
-        let Server { listener, tx, rx, keys, hello, times, alone, settings, mut report } = self;
+        let Server {
+            listener,
+            tx,
+            rx,
+            keys,
+            hello,
+            times,
+            alone,
+            settings,
+            mut report,
+            clients: keys_file,
+        } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         {
@@ -374,6 +407,43 @@ impl Server {
                         ));
                         let _ = c.stream.shutdown(Shutdown::Both);
                     }
+                    continue;
+                }
+                // the keys of the clients: answered to the asker only; a client whose key is
+                // taken back goes at once
+                Msg::Command {
+                    id,
+                    command:
+                        command @ (Command::ListClients { .. }
+                        | Command::AddClient { .. }
+                        | Command::RemoveClient { .. }),
+                } => {
+                    let Some(c) = clients.get(&id) else { continue };
+                    let answer = match &keys_file {
+                        Some(p) => crate::clients::manage(p, &c.key, &command),
+                        None => None,
+                    };
+                    let answer = answer.unwrap_or_else(|| Event::Clients {
+                        request: command.clone().request_mut().copied().unwrap_or_default(),
+                        clients: vec![],
+                        key: None,
+                        error: "no keys here".into(),
+                    });
+                    if let (Command::RemoveClient { name, .. }, Event::Clients { error, .. }) =
+                        (&command, &answer)
+                        && error.is_empty()
+                    {
+                        log::info(format_args!("key of client \"{name}\" taken back"));
+                        let gone: Vec<u64> = clients
+                            .iter()
+                            .filter(|(_, g)| g.key == *name)
+                            .map(|(k, _)| *k)
+                            .collect();
+                        for g in gone.iter().filter_map(|k| clients.remove(k)) {
+                            let _ = g.stream.shutdown(Shutdown::Both);
+                        }
+                    }
+                    tell_one(answer, id, &mut clients, &mut seq);
                     continue;
                 }
                 Msg::Command { id, command: Command::Subscribe { channels, monitor } } => {
@@ -672,7 +742,8 @@ fn serve_client(
     let (out, queue) = mpsc::sync_channel(QUEUE);
     let name = format!("{key_name}@{peer}");
     let Ok(own) = stream.try_clone() else { return };
-    let client = Client { name, out, stream: own, subscription: Subscription::default() };
+    let client =
+        Client { name, key: key_name, out, stream: own, subscription: Subscription::default() };
     if tx.send(Msg::Joined { id, client }).is_err() {
         return;
     }

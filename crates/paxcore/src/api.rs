@@ -330,6 +330,14 @@ pub struct Hardware {
 )]
 pub struct RequestId(pub u32);
 
+/// A client with a key of its own ([`Event::Clients`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteClient {
+    pub name: String,
+    /// When its key was made (as the core wrote it down).
+    pub created: String,
+}
+
 /// The consoles a client wants the output of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subscription {
@@ -361,6 +369,9 @@ impl Command {
             Command::ListHardware { request }
             | Command::Connect { request, .. }
             | Command::ChangeStation { request, .. }
+            | Command::ListClients { request }
+            | Command::AddClient { request, .. }
+            | Command::RemoveClient { request, .. }
             | Command::LinkStats { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
@@ -377,6 +388,7 @@ impl Event {
             Event::LinkStats { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
+            | Event::Clients { request, .. }
             | Event::Hardware { request, .. }
             | Event::JournalPage { request, .. }
             | Event::CoreSettings { request, .. }
@@ -607,6 +619,22 @@ pub enum Command {
     /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
     /// has it): a core in a process of its own writes them to its settings file. They take
     /// effect through the commands that go with the change ([`Command::Settings`], the ports).
+    /// The clients with a key of their own ([`Event::Clients`] answers).
+    ListClients {
+        request: RequestId,
+    },
+    /// A new client `name` with a new key: [`Event::Clients`] answers with the key, shown
+    /// once to be given to the other computer.
+    AddClient {
+        request: RequestId,
+        name: String,
+    },
+    /// Takes the key of the client `name` back: it cannot connect any more (a lost laptop).
+    /// [`Event::Clients`] answers.
+    RemoveClient {
+        request: RequestId,
+        name: String,
+    },
     /// After a connection that broke: the events since `after` (the `seq` of the last event
     /// had) of the core's run `run` ([`Event::Session`]), as far as the core still has them
     /// ([`Event::Resumed`] follows them). Comes after the [`Command::Subscribe`] of the new
@@ -1026,6 +1054,17 @@ pub enum Event {
     Station {
         call: String,
         station: Option<Station>,
+    },
+    /// The answer to [`Command::ListClients`], [`Command::AddClient`] and
+    /// [`Command::RemoveClient`]: the clients now; `key`, the text of the key of a client just
+    /// added; `error`, why the command could not be done (empty: done).
+    Clients {
+        request: RequestId,
+        clients: Vec<RemoteClient>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        error: String,
     },
     /// The first event of a connection: the run of the core (a number new at each start of
     /// the core) that [`Command::Resume`] names.

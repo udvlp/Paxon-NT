@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use paxcore::{Command, CoreLink, Event};
+use paxcore::{Command, CoreLink, Event, LinkState};
 use services::sounds::{NullBackend, Sounds};
 
 use super::Deps;
@@ -14,6 +14,8 @@ use super::Deps;
 pub(super) struct FakeCore {
     pub(super) sent: Arc<Mutex<Vec<Command>>>,
     pub(super) events: Arc<Mutex<VecDeque<Event>>>,
+    /// Set: a core in a process of its own, connected like this.
+    pub(super) link: Arc<Mutex<Option<LinkState>>>,
 }
 
 impl FakeCore {
@@ -43,6 +45,14 @@ impl CoreLink for FakeCore {
         let mut v = self.take_events();
         v.push(Event::Stopped);
         v
+    }
+
+    fn separate(&self) -> bool {
+        self.link.lock().unwrap().is_some()
+    }
+
+    fn link_state(&self) -> Option<LinkState> {
+        self.link.lock().unwrap().clone()
     }
 }
 

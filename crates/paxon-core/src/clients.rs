@@ -5,6 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use paxcore::{Command, Event, RemoteClient};
 use proto::Key;
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +45,52 @@ pub fn new_key() -> io::Result<Key> {
     let mut b = [0; 32];
     getrandom::fill(&mut b).map_err(|e| io::Error::other(e.to_string()))?;
     Ok(Key::from_bytes(b))
+}
+
+/// Today as a key's date of making (`YYYY-MM-DD`, UTC).
+pub fn today() -> String {
+    jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date().to_string()
+}
+
+/// What a client asked of the keys ([`Command::ListClients`], [`Command::AddClient`],
+/// [`Command::RemoveClient`]) done on the file `path`: the [`Event::Clients`] answering it.
+/// Only the window on the core's own computer (the local key) manages the keys.
+pub fn manage(path: &Path, asker: &str, command: &Command) -> Option<Event> {
+    let (request, change) = match command {
+        Command::ListClients { request } => (*request, None),
+        Command::AddClient { request, name } => (*request, Some((true, name.trim()))),
+        Command::RemoveClient { request, name } => (*request, Some((false, name.as_str()))),
+        _ => return None,
+    };
+    let mut key = None;
+    let mut error = String::new();
+    let mut clients = Clients::load(path).unwrap_or_else(|e| {
+        error = format!("{}: {e}", path.display());
+        Clients::default()
+    });
+    match change {
+        _ if !error.is_empty() => {}
+        Some(_) if asker != LOCAL => error = "only on the core's own computer".into(),
+        Some((true, name)) => match clients.add(name, today()) {
+            Ok(k) => key = Some(k.to_text()),
+            Err(e) => error = e.to_string(),
+        },
+        Some((false, name)) if !clients.remove(name) => error = format!("no client \"{name}\""),
+        Some((false, _)) | None => {}
+    }
+    if change.is_some()
+        && error.is_empty()
+        && let Err(e) = clients.save(path)
+    {
+        error = format!("{}: {e}", path.display());
+        key = None;
+    }
+    let clients = clients
+        .clients
+        .iter()
+        .map(|c| RemoteClient { name: c.name.clone(), created: c.created.clone() })
+        .collect();
+    Some(Event::Clients { request, clients, key, error })
 }
 
 impl Clients {

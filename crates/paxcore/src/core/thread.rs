@@ -164,8 +164,8 @@ pub struct LinkState {
     /// The core of this computer's settings, started by the client if it was not running.
     pub local: bool,
     pub connected: bool,
-    /// Counts the connections: each new one has lost what the core sent meanwhile, the
-    /// client asks for the state again.
+    /// Counts the connections that could not resume where the last one ended: each has lost
+    /// what the core sent meanwhile, the client asks for the state again.
     pub generation: u32,
 }
 

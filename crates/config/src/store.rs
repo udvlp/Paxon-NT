@@ -201,6 +201,8 @@ struct GeneralCore<'a> {
     channels: u32,
     timestamp: bool,
     core_keep_running: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    listen: &'a str,
 }
 
 /// The window's part of [`General`].
@@ -224,6 +226,7 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         splash_screen,
         update_check,
         core_keep_running,
+        listen,
         more_windows,
     } = g;
     let core = GeneralCore {
@@ -234,6 +237,7 @@ fn general_parts(g: &General) -> (GeneralCore<'_>, GeneralClient) {
         channels: *channels,
         timestamp: *timestamp,
         core_keep_running: *core_keep_running,
+        listen,
     };
     let client = GeneralClient {
         splash_screen: *splash_screen,

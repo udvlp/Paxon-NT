@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
-use paxon_core::lock::CoreLock;
+use paxon_core::lock::{self as core_lock, CoreLock};
 use paxon_core::server::{Alone, Server};
 use paxon_core::service::{self, Manage, Scope};
 use paxon_core::{core_link, host, log, session, setup, version};
@@ -129,9 +129,7 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut c = Clients::load(&path).map_err(fail)?;
     if let Some(name) = &args.add_client {
-        let today =
-            jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date().to_string();
-        let key = c.add(name, today).map_err(|e| e.to_string())?;
+        let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
         c.save(&path).map_err(fail)?;
         println!("key of client \"{name}\":\n{}", key.to_text());
     }
@@ -166,10 +164,16 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     let save = loaded.path.clone();
     let mut config = loaded.config;
-    let listen = args.listen.as_deref().unwrap_or("127.0.0.1:0");
-    let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
+    // the address of the command line, else of the settings, else only this computer
+    let listen = match args.listen.as_deref() {
+        Some(a) => a.to_string(),
+        None if !config.general.listen.trim().is_empty() => config.general.listen.trim().into(),
+        None => "127.0.0.1:0".into(),
+    };
+    let listener = TcpListener::bind(&listen).map_err(|e| format!("{listen}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
-    let lock = CoreLock::take(&path, addr, version::RELEASE).map_err(|e| e.to_string())?;
+    let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
+        .map_err(|e| e.to_string())?;
     let (parts, report) = host::prepare(&config, &path)?;
     let local = lock.info.key.clone();
     let clients_file = clients::clients_path(&path);
@@ -182,7 +186,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     let hello =
         Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
-    let mut server = Server::new(listener, keys, hello);
+    let mut server = Server::new(listener, keys, hello).with_clients(clients::clients_path(&path));
     // told to the first window
     if let Some(text) = report {
         server = server.with_report(text);

@@ -85,8 +85,9 @@ impl App {
         self.sounds.play_event(event, call, &src);
     }
 
-    /// The connection to a core in another process: shown in the status bar; connected again,
-    /// the client asks for the state of the core again (what came meanwhile is lost).
+    /// The connection to a core in another process: shown in the status bar; connected again
+    /// without what came meanwhile (the link resumes where it can), the client asks for the
+    /// state of the core again.
     fn link_changed(&mut self, cx: &mut Context, main: FormId) {
         let state = self.core.link_state();
         if state == self.link {
@@ -255,6 +256,9 @@ impl App {
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
+                CoreEvent::Clients { request, clients, key, error } => {
+                    self.clients_told(cx, request, clients, key, error)
+                }
                 CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
                 CoreEvent::Report { text } => {
                     paxon::log::error(text.replace("\r\r", " "));
