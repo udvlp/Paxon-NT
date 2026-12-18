@@ -705,8 +705,13 @@ impl Connection {
         true
     }
 
+    /// Back to the station `call` of the path. Nodes name it with or without the SSID the
+    /// path has ("reconnected to OE9XVF" for OE9XVF-8): the exact call first, else the last
+    /// station with the same call without SSID. The path keeps the call it has.
     pub(super) fn infobox_reconnect(&mut self, call: &str) -> bool {
-        let Some(n) = self.history.iter().rposition(|h| h == call) else {
+        let exact = self.history.iter().rposition(|h| h == call);
+        let base = || self.history.iter().rposition(|h| strip_ssid(h) == strip_ssid(call));
+        let Some(n) = exact.or_else(base) else {
             return false;
         };
         self.call = self.history[n].clone();

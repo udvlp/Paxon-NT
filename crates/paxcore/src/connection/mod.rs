@@ -867,6 +867,67 @@ mod tests {
         assert!(!t.events.iter().any(|e| matches!(e, Event::BoxListLine { .. })));
     }
 
+    /// Back from a station on the way ("*** reconnected to"), long after the connect: a "sys"
+    /// there is answered with the password of the station gone back to, also when the node
+    /// names it with another SSID or without one, or with its alias.
+    #[test]
+    fn sys_after_a_reconnect_is_answered() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                _prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                Ok(Some(format!("pw-{}", info.call)))
+            }
+        }
+        let mut failed = Vec::new();
+        for (first, back) in [
+            ("OE9XVF", "OE9XVF"),
+            ("OE9XVF-8", "OE9XVF-8"),
+            ("OE9XVF", "OE9XVF-0"),
+            ("OE9XVF-8", "OE9XVF"),
+            ("OE9XVF", "OE9XVF-8"),
+            ("OE9XVF", "DOR:OE9XVF"),
+        ] {
+            let mut c = Connection::new(0, LinkRef::Link(1), 1, "DG1FAZ", first, true);
+            c.status = ConnStatus::Connected;
+            let mut t = T {
+                c,
+                events: Vec::new(),
+                chan: Channel::new(1),
+                settings: Settings { version: "3.7".into(), ..Settings::default() },
+            };
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &Answers,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.receive(b"(XNET) OE9XVF Dornbirn\r=>", &mut cx);
+            t.c.send_text("c oe9xfr\n", &mut cx);
+            t.c.receive(b"*** connected to OE9XFR\r=>", &mut cx);
+            t.c.send_text("sys\n", &mut cx);
+            t.c.receive(b"OE9XFR> 1 2 3 4 5\r", &mut cx);
+            t.c.send_text("links\n", &mut cx);
+            for i in 0..30 {
+                t.c.receive(format!("link {i}\r").as_bytes(), &mut cx);
+            }
+            t.c.send_text("quit\n", &mut cx);
+            t.c.receive(format!("*** reconnected to {back}\r\r=>").as_bytes(), &mut cx);
+            t.c.send_text("sys\n", &mut cx);
+            t.c.receive(format!("{first}> 1 2 3 4 5\r").as_bytes(), &mut cx);
+            let sent = String::from_utf8(t.sent()).unwrap();
+            let want = format!("c oe9xfr\rsys\rpw-OE9XFR\rlinks\rquit\rsys\rpw-{first}\r");
+            if sent != want {
+                failed.push(format!("{first} / {back}: {sent:?}"));
+            }
+        }
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
     /// RMNC/FlexNet answers "sys" right behind its prompt "=>", without a CR first (XNet sends
     /// one): the password prompt is still found.
     #[test]
