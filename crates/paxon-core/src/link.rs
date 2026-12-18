@@ -132,8 +132,42 @@ fn hello() -> Hello {
     Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] }
 }
 
+/// Why no connection to a core was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnectError {
+    /// The core at `at` speaks another protocol version, `newer` than this program's or
+    /// older; `program`, its program version if it told: one side is to be updated.
+    Version {
+        at: String,
+        newer: bool,
+        protocol: u16,
+        program: String,
+    },
+    Other(String),
+}
+
+impl std::fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConnectError::Version { at, protocol, program, .. } if program.is_empty() => {
+                write!(f, "{at}: protocol version {protocol}")
+            }
+            ConnectError::Version { at, protocol, program, .. } => {
+                write!(f, "{at}: protocol version {protocol} (Paxon NT {program})")
+            }
+            ConnectError::Other(e) => f.write_str(e),
+        }
+    }
+}
+
+impl From<String> for ConnectError {
+    fn from(e: String) -> ConnectError {
+        ConnectError::Other(e)
+    }
+}
+
 /// Connects to `target`: its address, the connection and the stream it reads from.
-fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> {
+fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     match target {
         Target::Local { program, settings } => match lock::running(settings) {
             Some(info) => {
@@ -165,13 +199,16 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> 
                     let through = format!("relay {}", short_url(url));
                     let stream = relay::client_stream(url, core, key)
                         .map_err(|e| format!("{through}: {e}"))?;
-                    open_on(stream, &through, name, key).map_err(|e| match direct {
-                        Some(Err(d)) => format!("{d}; {e}"),
-                        _ => e,
+                    open_on(stream, &through, name, key).map_err(|e| match (direct, e) {
+                        // the version tells what to do, wherever it came from
+                        (Some(Err(d @ ConnectError::Version { .. })), _)
+                        | (_, d @ ConnectError::Version { .. }) => d,
+                        (Some(Err(d)), e) => ConnectError::Other(format!("{d}; {e}")),
+                        (_, e) => e,
                     })
                 }
                 (Some(Err(e)), None) => Err(e),
-                (None, None) => Err("no address".into()),
+                (None, None) => Err(ConnectError::Other("no address".into())),
             }
         }
     }
@@ -188,7 +225,7 @@ fn open_at(
     address: &str,
     name: &str,
     key: &Key,
-) -> Result<(String, Conn, Receiver<TcpStream>), String> {
+) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     let stream = tcp(address).map_err(|e| format!("{address}: {e}"))?;
     open_on(stream, address, name, key)
 }
@@ -199,12 +236,22 @@ fn open_on(
     address: &str,
     name: &str,
     key: &Key,
-) -> Result<(String, Conn, Receiver<TcpStream>), String> {
+) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     let _ = stream.set_nodelay(true);
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     let writer = stream.try_clone().map_err(|e| e.to_string())?;
-    let c = stream::connect(reader, writer, Role::Desktop, (name, key), &hello())
-        .map_err(|e| format!("{address}: {e}"))?;
+    let c =
+        stream::connect(reader, writer, Role::Desktop, (name, key), &hello()).map_err(
+            |e| match e {
+                proto::Error::Version { protocol, program } => ConnectError::Version {
+                    at: address.to_string(),
+                    newer: protocol > proto::VERSION,
+                    protocol,
+                    program,
+                },
+                e => ConnectError::Other(format!("{address}: {e}")),
+            },
+        )?;
     Ok((address.to_string(), Conn { sender: c.sender, stream }, c.receiver))
 }
 
@@ -272,7 +319,11 @@ impl RemoteLink {
 
     /// Connects to the core at `address` with the key named `name`; `wake` is called whenever
     /// events have come or the connection has changed (from the link's threads).
-    pub fn connect(address: &str, key: (&str, &Key), wake: Waker) -> Result<RemoteLink, String> {
+    pub fn connect(
+        address: &str,
+        key: (&str, &Key),
+        wake: Waker,
+    ) -> Result<RemoteLink, ConnectError> {
         let (name, key) = (key.0.to_string(), key.1.clone());
         let address = address.to_string();
         RemoteLink::start(Target::Remote { address, relay: None, name, key }, wake)
@@ -284,13 +335,13 @@ impl RemoteLink {
         core: &CoreId,
         key: (&str, &Key),
         wake: Waker,
-    ) -> Result<RemoteLink, String> {
+    ) -> Result<RemoteLink, ConnectError> {
         let (name, key) = (key.0.to_string(), key.1.clone());
         let relay = Some((url.to_string(), *core));
         RemoteLink::start(Target::Remote { address: String::new(), relay, name, key }, wake)
     }
 
-    fn start(target: Target, wake: Waker) -> Result<RemoteLink, String> {
+    fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
         let local = matches!(target, Target::Local { .. });
         let state = LinkState { address, local, connected: true, generation: 0 };
@@ -537,7 +588,7 @@ pub fn core_program() -> Option<PathBuf> {
 /// `program`; connected with the local key.
 pub fn connect_local(program: &Path, settings: &Path, wake: Waker) -> Result<RemoteLink, String> {
     let target = Target::Local { program: program.to_path_buf(), settings: settings.to_path_buf() };
-    RemoteLink::start(target, wake)
+    RemoteLink::start(target, wake).map_err(|e| e.to_string())
 }
 
 /// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file.
@@ -644,7 +695,7 @@ impl CoreChoice {
     }
 
     /// Connects to the core on the other computer: at its address, else through its relay.
-    pub fn connect(&self, wake: Waker) -> Result<RemoteLink, String> {
+    pub fn connect(&self, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let key = self.key().ok_or_else(|| format!("{}: no key", self.address))?;
         let target = Target::Remote {
             address: self.address.trim().to_string(),
@@ -659,6 +710,41 @@ impl CoreChoice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A core of another protocol version: the error says which, and that it is newer or older.
+    #[test]
+    fn a_core_of_another_version_says_which_side_to_update() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        for (version, newer) in [(proto::VERSION + 1, true), (proto::VERSION - 1, false)] {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = l.local_addr().unwrap().to_string();
+            let core = thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let mut theirs = [0; proto::PRELUDE_LEN];
+                s.read_exact(&mut theirs).unwrap();
+                let mine = proto::Prelude { version, role: Role::Core };
+                s.write_all(&mine.to_bytes()).unwrap();
+                proto::frame::write_frame(&mut s, b"4.0.9999").unwrap();
+                s.flush().unwrap();
+                // until the client has read it
+                let _ = s.read(&mut [0; 1]);
+            });
+            let key = Key::from_bytes([1; 32]);
+            let e = RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).err().unwrap();
+            assert_eq!(
+                e,
+                ConnectError::Version {
+                    at: address.clone(),
+                    newer,
+                    protocol: version,
+                    program: "4.0.9999".into(),
+                }
+            );
+            assert!(e.to_string().contains("Paxon NT 4.0.9999"), "{e}");
+            core.join().unwrap();
+        }
+    }
 
     #[test]
     fn the_choice_is_kept_next_to_the_settings() {

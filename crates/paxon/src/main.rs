@@ -393,6 +393,24 @@ fn more_windows(settings: Option<&Path>) -> bool {
     settings.is_some_and(allowed) && paxon::link::core_program().is_some()
 }
 
+/// What the user is told when the core on another computer is not reached: with another
+/// protocol version, which side is to be updated.
+fn not_reached(e: &paxon::link::ConnectError) -> String {
+    use i18n::main as t;
+    match e {
+        paxon::link::ConnectError::Version { newer, protocol, program, .. } => {
+            let theirs = if program.is_empty() {
+                i18n::tr!(t::CORE_PROTOCOL, protocol)
+            } else {
+                format!("Paxon NT {program}")
+            };
+            let mine = format!("Paxon NT {}", paxon::version::RELEASE);
+            i18n::tr!(if *newer { t::CORE_NEWER } else { t::CORE_OLDER }, &theirs, &mine)
+        }
+        e => i18n::tr!(t::CORE_NOT_REACHED, &e.to_string()),
+    }
+}
+
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,
@@ -415,7 +433,7 @@ fn separate_core(
             Ok(link) => return with_settings(link),
             Err(e) => {
                 paxon::log::error(format_args!("paxon-core: {e}"));
-                report.set(Some(i18n::tr!(i18n::main::CORE_NOT_REACHED, &e)));
+                report.set(Some(not_reached(&e)));
             }
         }
     }
@@ -431,5 +449,29 @@ fn separate_core(
             paxon::log::error(format_args!("paxon-core: {e}"));
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use paxon::link::ConnectError;
+
+    #[test]
+    fn the_message_says_which_side_to_update() {
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::English);
+        let version = |newer, program: &str| ConnectError::Version {
+            at: "pi:9453".into(),
+            newer,
+            protocol: 9,
+            program: program.into(),
+        };
+        let m = not_reached(&version(true, "4.1.5000"));
+        assert!(m.contains("newer (Paxon NT 4.1.5000)") && m.contains("on this computer"), "{m}");
+        let m = not_reached(&version(false, ""));
+        assert!(m.contains("older (protocol 9)") && m.contains("on the other computer"), "{m}");
+        let m = not_reached(&ConnectError::Other("pi:9453: refused".into()));
+        assert!(m.contains("cannot be reached (pi:9453: refused)"), "{m}");
     }
 }
