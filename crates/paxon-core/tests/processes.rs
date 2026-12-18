@@ -85,6 +85,8 @@ impl Drop for Core {
 /// A client of a core.
 struct Client {
     sender: Sender<TcpStream>,
+    /// To break the connection.
+    stream: TcpStream,
     events: Receiver<Event>,
     log: Vec<Event>,
 }
@@ -95,7 +97,13 @@ impl Client {
         let stream = TcpStream::connect(info.address).unwrap();
         let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
         let key = key.unwrap_or(info.key);
-        let c = connect(stream.try_clone().unwrap(), stream, Role::Desktop, (LOCAL, &key), &hello)?;
+        let c = connect(
+            stream.try_clone().unwrap(),
+            stream.try_clone().unwrap(),
+            Role::Desktop,
+            (LOCAL, &key),
+            &hello,
+        )?;
         let mut receiver = c.receiver;
         let (tx, events) = mpsc::channel();
         thread::spawn(move || {
@@ -107,7 +115,12 @@ impl Client {
                 }
             }
         });
-        Ok(Client { sender: c.sender, events, log: Vec::new() })
+        Ok(Client { sender: c.sender, stream, events, log: Vec::new() })
+    }
+
+    /// The connection breaks (a window that crashes, a network that goes).
+    fn break_off(self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 
     fn send(&mut self, command: Command) {
@@ -176,6 +189,9 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
 
     let mut a = Client::connect(&core_a, None).unwrap();
     let mut b = Client::connect(&core_b, None).unwrap();
+    // a client of A for channel 1 only, without the monitor
+    let mut one = Client::connect(&core_a, None).unwrap();
+    one.send(Command::Subscribe { channels: Some(vec![1]), monitor: false });
     // a second client of A that wants no console: it sees the states, not the text, and not
     // the answers to the first
     let mut quiet = Client::connect(&core_a, None).unwrap();
@@ -208,6 +224,32 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     b.wait_text(1, "Hallo von A, Grüße\n");
     b.send(Command::SendText { channel: 1, text: "Antwort von B\n".into() });
     a.wait_text(1, "Antwort von B\n");
+    one.wait_text(1, "Antwort von B\n");
+
+    // the window that sends a file goes in the middle of it: the core sends it to the end
+    let text: String = (1..=200).map(|i| format!("Zeile {i} der langen Datei\n")).collect();
+    let file = paxcore::SendFile {
+        source: paxcore::SendSource::Data { name: "lang.txt".into(), data: text.into_bytes() },
+        protocol: paxcore::SendProtocol::Text,
+        text_before: None,
+        text_after: None,
+        part_kb: None,
+    };
+    a.send(Command::SendFile { channel: 1, file });
+    a.break_off();
+    b.wait_text(1, "Zeile 200 der langen Datei\n");
+    // and a window that comes again finds the connection as it was
+    let mut a = Client::connect(&core_a, None).unwrap();
+    a.send(Command::Snapshot { request: RequestId(2) });
+    match a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. })) {
+        Event::Snapshot { snapshot, .. } => {
+            let ch = snapshot.channels.iter().find(|c| c.info.channel == 1).expect("channel 1");
+            assert_eq!(ch.info.status, ConnStatus::Connected);
+        }
+        e => panic!("{e:?}"),
+    }
+    one.pump();
+    assert!(!one.log.iter().any(|e| matches!(e, Event::Output { channel: 0, .. })));
 
     a.send(Command::Disconnect { channel: 1 });
     a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }));
