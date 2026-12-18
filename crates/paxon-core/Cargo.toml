@@ -26,8 +26,12 @@ serde = { workspace = true, features = ["derive"] }
 toml = "1"
 
 [target.'cfg(unix)'.dependencies]
-# termination signals (session.rs)
+# termination signals (session.rs), the user's ID (service.rs)
 libc.workspace = true
+
+# the Windows service (service/windows.rs)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Services"] }
 
 # Sound (the soundmodem's sound card) on the desktop systems; on Linux it needs the ALSA
 # development package, so there it is switched on by hand (feature services/audio).

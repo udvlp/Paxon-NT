@@ -1,0 +1,2 @@
+# The data of the Paxon NT core as a system service (paxon-core.service).
+d /var/lib/paxon 0750 paxon paxon -

@@ -1,0 +1,37 @@
+# Paxon NT: the core (paxon-core) as a system service under the account paxon,
+# with its data in /var/lib/paxon. Switched on by `paxon-core --install-service --system`
+# or `systemctl enable --now paxon-core.service`.
+[Unit]
+Description=Paxon NT core (packet radio)
+Documentation=https://www.paxon.app/
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/paxon-core --service --config /var/lib/paxon/paxon.toml
+User=paxon
+Group=paxon
+StateDirectory=paxon
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/paxon
+UMask=0027
+Restart=on-failure
+RestartSec=5
+RestartSteps=1
+RestartMaxDelaySec=30
+WatchdogSec=30
+TimeoutStopSec=40
+# kernel AX.25 interfaces (raw frames through an AF_PACKET socket)
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+# folders for received files outside /var/lib/paxon, for example:
+# ReadWritePaths=/srv/paxon
+
+[Install]
+WantedBy=multi-user.target

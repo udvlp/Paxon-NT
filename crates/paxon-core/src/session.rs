@@ -29,6 +29,8 @@ struct State {
 }
 
 static STATE: OnceLock<State> = OnceLock::new();
+/// An end asked for before the watcher started ([`end`]).
+static PENDING: AtomicBool = AtomicBool::new(false);
 
 /// Starts watching for the end of the session; `wake` wakes the event loop.
 pub fn watch(wake: impl Fn() -> bool + Send + Sync + 'static) {
@@ -40,6 +42,18 @@ pub fn watch(wake: impl Fn() -> bool + Send + Sync + 'static) {
     };
     if STATE.set(state).is_ok() {
         sys::start();
+        if PENDING.swap(false, Ordering::SeqCst) {
+            request();
+        }
+    }
+}
+
+/// Ends the program as the end of the session would (the service manager stops the
+/// service); asked before [`watch`], when the watcher starts.
+pub fn end() {
+    PENDING.store(true, Ordering::SeqCst);
+    if STATE.get().is_some() && PENDING.swap(false, Ordering::SeqCst) {
+        request();
     }
 }
 

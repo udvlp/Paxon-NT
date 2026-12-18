@@ -1,0 +1,7 @@
+# The account of the Paxon NT core as a system service (paxon-core.service): serial ports
+# (dialout, on Arch uucp), sound cards (audio), USB modems and CM108 PTT (plugdev).
+u paxon - "Paxon NT core" /var/lib/paxon
+m paxon dialout
+m paxon uucp
+m paxon audio
+m paxon plugdev

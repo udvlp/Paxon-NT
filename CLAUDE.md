@@ -38,8 +38,10 @@ tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`), the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`) and the bytes of the protocol between client and
 core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt`; a recorded
-line that no longer reads needs a new `proto::VERSION`) and of the relay's protocol
-(`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`). CI also renders all forms (with `paxon-dev`)
+line that no longer reads needs a new `proto::VERSION`), of the relay's protocol
+(`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`) and the service files of
+the packages (systemd units, `sysusers.d`, `tmpfiles.d`, the LaunchAgent plist;
+`paxon_core::service`). CI also renders all forms (with `paxon-dev`)
 on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent. The
 program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
@@ -73,6 +75,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
   `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
   its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
+  `service` (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`,
+  run with `--service`: Windows service `PaxonCore` or a logon task, systemd units with
+  `sd_notify`, launchd; the unit and plist files in `packaging/` are its generated texts);
   `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
   side: `RemoteLink` (a `CoreLink` over TCP) and `connect_local` (finds or starts the local
   core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`

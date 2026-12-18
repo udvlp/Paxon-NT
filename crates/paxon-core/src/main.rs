@@ -3,6 +3,7 @@
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+//! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
 //! ```
 //!
 //! It reads the settings (`paxon.toml` in the program's folder unless `--config` names
@@ -12,6 +13,7 @@
 //! to; then the links kept go into the settings. Started by the window (`--with-clients`), it
 //! also ends a few seconds after its last client has gone, unless the setting
 //! `general.core_keep_running` keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests).
+//! As a service (`--service`, set up by `--install-service`) see [`paxon_core::service`].
 
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -22,12 +24,15 @@ use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
 use paxon_core::lock::CoreLock;
 use paxon_core::server::{Alone, Server};
+use paxon_core::service::{self, Manage, Scope};
 use paxon_core::{core_link, host, log, session, setup, version};
 use proto::Hello;
 
 const USAGE: &str = "\
 usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
        paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+       paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
+       paxon-core --uninstall-service | --service-status [--system|--user]
        paxon-core --version";
 
 /// What the command line asks for.
@@ -41,6 +46,12 @@ struct Args {
     remove_client: Option<String>,
     list_clients: bool,
     version: bool,
+    /// Run as the service (`--service`).
+    service: bool,
+    /// `--install-service`, `--uninstall-service`, `--service-status`.
+    manage: Option<Manage>,
+    /// `--system`, `--user`.
+    scope: Option<Scope>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -56,6 +67,12 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--remove-client" => a.remove_client = Some(value("--remove-client")?),
             "--clients" => a.list_clients = true,
             "--version" => a.version = true,
+            "--service" => a.service = true,
+            "--install-service" => a.manage = Some(Manage::Install),
+            "--uninstall-service" => a.manage = Some(Manage::Uninstall),
+            "--service-status" => a.manage = Some(Manage::Status),
+            "--system" => a.scope = Some(Scope::System),
+            "--user" => a.scope = Some(Scope::User),
             _ => return Err(format!("unknown argument {arg}")),
         }
     }
@@ -74,6 +91,19 @@ fn main() -> ExitCode {
         println!("{}", version::PRODUCT);
         return ExitCode::SUCCESS;
     }
+    if let Some(what) = args.manage {
+        let setup = service::Setup::here(args.scope, args.config.clone(), args.listen.clone());
+        return match setup.and_then(|s| service::manage(what, &s)) {
+            Ok(said) => {
+                println!("{said}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let Some(path) = args.config.clone().or_else(Config::default_path) else {
         eprintln!("no folder for the settings; name a file with --config");
         return ExitCode::FAILURE;
@@ -82,7 +112,7 @@ fn main() -> ExitCode {
     let result = if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
         manage_clients(&args, &path)
     } else {
-        run(&args, path)
+        service::run_as(args.service, move || run(&args, path))
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -125,7 +155,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let loaded = setup::load_config(Some(path.clone()), None);
     let data = loaded.data_folder().map(std::path::Path::to_path_buf);
     if let Some(d) = &data {
-        log::init_core(d, args.foreground);
+        // a service on Unix logs to stderr too: journald, launchd
+        log::init_core(d, args.foreground || (args.service && cfg!(unix)));
     }
     if let Some(n) = &loaded.note {
         log::info(n);
@@ -181,7 +212,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         stop.stop(true);
         true
     });
+    service::ready();
     let ended = server.run(core);
+    service::stopping();
     // the links go into the core's files, with the settings as they are now in the file
     // (the windows have changed them meanwhile); the windows' files are theirs
     if let Some(p) = save {
@@ -217,5 +250,11 @@ mod tests {
             args(&["--add-client", "laptop"]).unwrap().add_client.as_deref(),
             Some("laptop")
         );
+        let a = args(&["--install-service", "--user", "--listen", "0.0.0.0:4711"]).unwrap();
+        assert_eq!((a.manage, a.scope), (Some(Manage::Install), Some(Scope::User)));
+        let a = args(&["--uninstall-service", "--system"]).unwrap();
+        assert_eq!((a.manage, a.scope), (Some(Manage::Uninstall), Some(Scope::System)));
+        assert_eq!(args(&["--service-status"]).unwrap().manage, Some(Manage::Status));
+        assert!(args(&["--service", "--config", "x.toml"]).unwrap().service);
     }
 }

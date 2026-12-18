@@ -1,0 +1,450 @@
+//! The Windows side: the service of the service control manager (`PaxonCore`) for the system
+//! service, a task of the task scheduler at the user's logon for the user service.
+//!
+//! Run as a service (`--service`), the main thread hands itself to the service control
+//! manager (`StartServiceCtrlDispatcherW`), which runs the core on a thread of its own
+//! ([`service_main`]); a stop, or the shutdown of the system (pre-shutdown, with time to keep
+//! the links), ends the core as a client would ([`crate::session::end`]). Started otherwise
+//! with `--service` (the user's task), the core runs as it is, without a console of its own.
+
+use std::ffi::c_void;
+use std::io;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_CALL_NOT_IMPLEMENTED, ERROR_FAILED_SERVICE_CONTROLLER_CONNECT,
+    ERROR_SERVICE_ALREADY_RUNNING, ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_EXISTS,
+    ERROR_SERVICE_NOT_ACTIVE, ERROR_SERVICE_SPECIFIC_ERROR, NO_ERROR,
+};
+use windows_sys::Win32::Storage::FileSystem::DELETE;
+use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
+use windows_sys::Win32::System::Services::*;
+
+use super::{
+    DESCRIPTION, DISPLAY_NAME, Manage, RESTART_SECS, STOP_SECS, Scope, Setup, TASK_NAME,
+    WINDOWS_NAME, command, system_data,
+};
+
+type Run = Box<dyn FnOnce() -> Result<(), String> + Send>;
+
+/// The core to run as the service, and its result.
+static RUN: Mutex<Option<Run>> = Mutex::new(None);
+static RESULT: Mutex<Option<Result<(), String>>> = Mutex::new(None);
+/// The handle of the service's status (null outside the service).
+static STATUS: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static CHECKPOINT: AtomicU32 = AtomicU32::new(0);
+
+/// The account of the system service.
+const ACCOUNT: &str = r"NT AUTHORITY\LocalService";
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+fn last_error() -> io::Error {
+    io::Error::last_os_error()
+}
+
+fn is(e: &io::Error, code: u32) -> bool {
+    e.raw_os_error() == i32::try_from(code).ok()
+}
+
+/// Runs `run` as the service; not started by the service control manager (the user's
+/// task, or by hand), as it is.
+pub fn dispatch(run: Run) -> Result<(), String> {
+    *RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some(run);
+    let mut name = wide(WINDOWS_NAME);
+    let table = [
+        SERVICE_TABLE_ENTRYW {
+            lpServiceName: name.as_mut_ptr(),
+            lpServiceProc: Some(service_main),
+        },
+        SERVICE_TABLE_ENTRYW { lpServiceName: std::ptr::null_mut(), lpServiceProc: None },
+    ];
+    // SAFETY: a table ended by nulls, alive until the dispatcher returns
+    if unsafe { StartServiceCtrlDispatcherW(table.as_ptr()) } == 0 {
+        let e = last_error();
+        if !is(&e, ERROR_FAILED_SERVICE_CONTROLLER_CONNECT) {
+            return Err(format!("service control manager: {e}"));
+        }
+        let run = RUN.lock().unwrap_or_else(|e| e.into_inner()).take();
+        hide_console();
+        return run.map_or(Ok(()), |r| r());
+    }
+    RESULT.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or(Ok(()))
+}
+
+/// A console made for this program alone (the task starts it with one) goes away; one shared
+/// with a shell stays.
+fn hide_console() {
+    let mut pids = [0u32; 2];
+    // SAFETY: a live buffer of two entries
+    if unsafe { GetConsoleProcessList(pids.as_mut_ptr(), 2) } == 1 {
+        // SAFETY: no arguments
+        unsafe { FreeConsole() };
+    }
+}
+
+fn set_status(state: u32, exit: Option<u32>, wait_ms: u32) {
+    let handle = STATUS.load(Ordering::SeqCst);
+    if handle.is_null() {
+        return;
+    }
+    let accepted =
+        if state == SERVICE_RUNNING { SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_PRESHUTDOWN } else { 0 };
+    let pending = state == SERVICE_START_PENDING || state == SERVICE_STOP_PENDING;
+    let status = SERVICE_STATUS {
+        dwServiceType: SERVICE_WIN32_OWN_PROCESS,
+        dwCurrentState: state,
+        dwControlsAccepted: accepted,
+        dwWin32ExitCode: if exit.is_some() { ERROR_SERVICE_SPECIFIC_ERROR } else { NO_ERROR },
+        dwServiceSpecificExitCode: exit.unwrap_or(0),
+        dwCheckPoint: if pending { CHECKPOINT.fetch_add(1, Ordering::SeqCst) + 1 } else { 0 },
+        dwWaitHint: wait_ms,
+    };
+    // SAFETY: the handle of this service and a live status
+    unsafe { SetServiceStatus(handle, &status) };
+}
+
+/// The core listens: the service runs.
+pub fn ready() {
+    set_status(SERVICE_RUNNING, None, 0);
+}
+
+unsafe extern "system" fn service_main(_argc: u32, _argv: *mut windows_sys::core::PWSTR) {
+    let name = wide(WINDOWS_NAME);
+    // SAFETY: a NUL-terminated name; the handler lives as long as the program
+    let handle =
+        unsafe { RegisterServiceCtrlHandlerExW(name.as_ptr(), Some(handler), std::ptr::null()) };
+    if handle.is_null() {
+        return;
+    }
+    STATUS.store(handle, Ordering::SeqCst);
+    set_status(SERVICE_START_PENDING, None, 30_000);
+    let run = RUN.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let result = run.map_or(Ok(()), |r| r());
+    // a failure is one for the service control manager too: it restarts the service
+    let exit = result.is_err().then_some(1);
+    *RESULT.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+    set_status(SERVICE_STOPPED, exit, 0);
+}
+
+unsafe extern "system" fn handler(control: u32, _: u32, _: *mut c_void, _: *mut c_void) -> u32 {
+    match control {
+        SERVICE_CONTROL_STOP | SERVICE_CONTROL_PRESHUTDOWN | SERVICE_CONTROL_SHUTDOWN => {
+            set_status(SERVICE_STOP_PENDING, None, STOP_SECS * 1000);
+            crate::session::end();
+            NO_ERROR
+        }
+        SERVICE_CONTROL_INTERROGATE => NO_ERROR,
+        _ => ERROR_CALL_NOT_IMPLEMENTED,
+    }
+}
+
+/// A handle of the service control manager, closed when dropped.
+struct Handle(SC_HANDLE);
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        // SAFETY: a handle this program opened
+        unsafe { CloseServiceHandle(self.0) };
+    }
+}
+
+fn manager(access: u32) -> Result<Handle, String> {
+    // SAFETY: the local computer's database
+    let h = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), access) };
+    if h.is_null() { Err(denied(last_error())) } else { Ok(Handle(h)) }
+}
+
+fn denied(e: io::Error) -> String {
+    if is(&e, ERROR_ACCESS_DENIED) {
+        "the system service needs administrator rights (an elevated prompt)".into()
+    } else {
+        format!("service control manager: {e}")
+    }
+}
+
+/// The service, or None if there is none.
+fn open(scm: &Handle, access: u32) -> Result<Option<Handle>, String> {
+    let name = wide(WINDOWS_NAME);
+    // SAFETY: an open manager and a NUL-terminated name
+    let h = unsafe { OpenServiceW(scm.0, name.as_ptr(), access) };
+    if !h.is_null() {
+        return Ok(Some(Handle(h)));
+    }
+    let e = last_error();
+    if is(&e, ERROR_SERVICE_DOES_NOT_EXIST) { Ok(None) } else { Err(denied(e)) }
+}
+
+fn query(service: &Handle) -> Result<SERVICE_STATUS, String> {
+    // SAFETY: an all-integer struct
+    let mut s: SERVICE_STATUS = unsafe { std::mem::zeroed() };
+    // SAFETY: an open service and a live status
+    if unsafe { QueryServiceStatus(service.0, &mut s) } == 0 {
+        return Err(format!("{WINDOWS_NAME}: {}", last_error()));
+    }
+    Ok(s)
+}
+
+/// Waits until the service is in `state` (or no longer pending), at most `limit`.
+fn wait_for(service: &Handle, state: u32, limit: Duration) -> Result<u32, String> {
+    let start = Instant::now();
+    loop {
+        let now = query(service)?.dwCurrentState;
+        let pending = now == SERVICE_START_PENDING || now == SERVICE_STOP_PENDING;
+        if now == state || !pending || start.elapsed() > limit {
+            return Ok(now);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn state_word(state: u32) -> &'static str {
+    match state {
+        SERVICE_RUNNING => "running",
+        SERVICE_STOPPED => "stopped",
+        SERVICE_START_PENDING => "starting",
+        SERVICE_STOP_PENDING => "stopping",
+        _ => "in another state",
+    }
+}
+
+pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
+    match (setup.scope, what) {
+        (Scope::System, Manage::Install) => install(setup),
+        (Scope::System, Manage::Uninstall) => uninstall(),
+        (Scope::System, Manage::Status) => status(),
+        (Scope::User, Manage::Install) => install_task(setup),
+        (Scope::User, Manage::Uninstall) => match schtasks(&["/Delete", "/TN", TASK_NAME, "/F"]) {
+            Ok(_) => Ok(format!(
+                "task \"{TASK_NAME}\" removed; a core it started runs until it is ended"
+            )),
+            Err(_) if task_status().is_none() => Ok(format!("no task \"{TASK_NAME}\"")),
+            Err(e) => Err(e),
+        },
+        (Scope::User, Manage::Status) => {
+            Ok(task_status().unwrap_or_else(|| format!("no task \"{TASK_NAME}\"")))
+        }
+    }
+}
+
+fn install(setup: &Setup) -> Result<String, String> {
+    let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
+    let data = system_data();
+    std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+    secure(&data)?;
+    let line = wide(&setup.windows_command_line());
+    let display = wide(DISPLAY_NAME);
+    let account = wide(ACCOUNT);
+    let name = wide(WINDOWS_NAME);
+    // SAFETY: an open manager and NUL-terminated strings
+    let created = unsafe {
+        CreateServiceW(
+            scm.0,
+            name.as_ptr(),
+            display.as_ptr(),
+            SERVICE_ALL_ACCESS,
+            SERVICE_WIN32_OWN_PROCESS,
+            SERVICE_AUTO_START,
+            SERVICE_ERROR_NORMAL,
+            line.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            account.as_ptr(),
+            std::ptr::null(),
+        )
+    };
+    let service = if created.is_null() {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_EXISTS) {
+            return Err(denied(e));
+        }
+        // set up again: the program and its options as now
+        let service = open(&scm, SERVICE_ALL_ACCESS)?.ok_or("the service went away")?;
+        // SAFETY: an open service and NUL-terminated strings
+        let changed = unsafe {
+            ChangeServiceConfigW(
+                service.0,
+                SERVICE_WIN32_OWN_PROCESS,
+                SERVICE_AUTO_START,
+                SERVICE_ERROR_NORMAL,
+                line.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                account.as_ptr(),
+                std::ptr::null(),
+                display.as_ptr(),
+            )
+        };
+        if changed == 0 {
+            return Err(denied(last_error()));
+        }
+        service
+    } else {
+        Handle(created)
+    };
+    configure(&service)?;
+    // SAFETY: an open service, no arguments
+    if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_ALREADY_RUNNING) {
+            return Err(format!("the service was set up but did not start: {e}"));
+        }
+    }
+    let state = wait_for(&service, SERVICE_RUNNING, Duration::from_secs(30))?;
+    let log = data.join(crate::log::CORE_FILE);
+    if state == SERVICE_RUNNING {
+        Ok(format!(
+            "service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") runs; its settings: {}",
+            setup.settings().unwrap_or_default().display()
+        ))
+    } else {
+        Err(format!(
+            "service {WINDOWS_NAME} was set up but is {}; see {}",
+            state_word(state),
+            log.display()
+        ))
+    }
+}
+
+/// Description, delayed automatic start, restart after failures (also after an end with an
+/// error), time to keep the links at the shutdown.
+fn configure(service: &Handle) -> Result<(), String> {
+    let mut description = wide(DESCRIPTION);
+    let d = SERVICE_DESCRIPTIONW { lpDescription: description.as_mut_ptr() };
+    let delayed = SERVICE_DELAYED_AUTO_START_INFO { fDelayedAutostart: 1 };
+    let (first, later) = RESTART_SECS;
+    let mut actions = [
+        SC_ACTION { Type: SC_ACTION_RESTART, Delay: first * 1000 },
+        SC_ACTION { Type: SC_ACTION_RESTART, Delay: later * 1000 },
+        SC_ACTION { Type: SC_ACTION_RESTART, Delay: later * 1000 },
+    ];
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        // the count of failures begins anew after a day
+        dwResetPeriod: 86_400,
+        lpRebootMsg: std::ptr::null_mut(),
+        lpCommand: std::ptr::null_mut(),
+        cActions: 3,
+        lpsaActions: actions.as_mut_ptr(),
+    };
+    let flag = SERVICE_FAILURE_ACTIONS_FLAG { fFailureActionsOnNonCrashFailures: 1 };
+    let preshutdown = SERVICE_PRESHUTDOWN_INFO { dwPreshutdownTimeout: STOP_SECS * 1000 };
+    let infos: [(u32, *const c_void); 5] = [
+        (SERVICE_CONFIG_DESCRIPTION, (&raw const d).cast()),
+        (SERVICE_CONFIG_DELAYED_AUTO_START_INFO, (&raw const delayed).cast()),
+        (SERVICE_CONFIG_FAILURE_ACTIONS, (&raw const failure).cast()),
+        (SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, (&raw const flag).cast()),
+        (SERVICE_CONFIG_PRESHUTDOWN_INFO, (&raw const preshutdown).cast()),
+    ];
+    for (level, info) in infos {
+        // SAFETY: an open service and the structure that belongs to the level, alive here
+        if unsafe { ChangeServiceConfig2W(service.0, level, info) } == 0 {
+            return Err(format!("service configuration {level}: {}", last_error()));
+        }
+    }
+    Ok(())
+}
+
+/// The data folder of the system service: the system and the administrators may do
+/// everything, the service (LocalService) change, the user setting it up read (the lock file
+/// with the local clients' key); no one else.
+fn secure(data: &std::path::Path) -> Result<(), String> {
+    let icacls = system_tool("icacls.exe");
+    let dir = data.to_string_lossy();
+    let mut args = vec![
+        dir.as_ref(),
+        "/inheritance:r",
+        "/grant:r",
+        "*S-1-5-18:(OI)(CI)F",
+        "*S-1-5-32-544:(OI)(CI)F",
+        "*S-1-5-19:(OI)(CI)M",
+    ];
+    let user = this_user();
+    let grant = user.as_ref().map(|u| format!("{u}:(OI)(CI)RX"));
+    if let Some(g) = &grant {
+        args.push(g);
+    }
+    args.push("/Q");
+    command(&icacls, &args).map(|_| ())
+}
+
+/// `DOMAIN\name` of the user running this program.
+fn this_user() -> Option<String> {
+    let name = std::env::var("USERNAME").ok()?;
+    Some(match std::env::var("USERDOMAIN") {
+        Ok(d) if !d.is_empty() => format!(r"{d}\{name}"),
+        _ => name,
+    })
+}
+
+/// A program of System32, not one found in the PATH.
+fn system_tool(name: &str) -> String {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    format!(r"{root}\System32\{name}")
+}
+
+fn uninstall() -> Result<String, String> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let Some(service) = open(&scm, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE)? else {
+        return Ok(format!("no service {WINDOWS_NAME}"));
+    };
+    // SAFETY: an all-integer struct
+    let mut s: SERVICE_STATUS = unsafe { std::mem::zeroed() };
+    // SAFETY: an open service and a live status
+    if unsafe { ControlService(service.0, SERVICE_CONTROL_STOP, &mut s) } == 0 {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_NOT_ACTIVE) {
+            return Err(format!("{WINDOWS_NAME} does not stop: {e}"));
+        }
+    }
+    let wait = Duration::from_secs(u64::from(STOP_SECS) + 5);
+    let state = wait_for(&service, SERVICE_STOPPED, wait)?;
+    // SAFETY: an open service
+    if unsafe { DeleteService(service.0) } == 0 {
+        return Err(format!("{WINDOWS_NAME}: {}", last_error()));
+    }
+    Ok(if state == SERVICE_STOPPED {
+        format!("service {WINDOWS_NAME} stopped and removed")
+    } else {
+        format!("service {WINDOWS_NAME} removed; it is still {}", state_word(state))
+    })
+}
+
+fn status() -> Result<String, String> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let Some(service) = open(&scm, SERVICE_QUERY_STATUS)? else {
+        return Ok(format!("no service {WINDOWS_NAME}"));
+    };
+    let s = query(&service)?;
+    Ok(format!("service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") is {}", state_word(s.dwCurrentState)))
+}
+
+fn schtasks(args: &[&str]) -> Result<String, String> {
+    command(&system_tool("schtasks.exe"), args)
+}
+
+/// The task's state as `schtasks` tells it; None without the task.
+fn task_status() -> Option<String> {
+    schtasks(&["/Query", "/TN", TASK_NAME, "/FO", "LIST"]).ok().map(|t| t.trim().to_string())
+}
+
+fn install_task(setup: &Setup) -> Result<String, String> {
+    let user = this_user().ok_or("no user name (USERNAME)")?;
+    let xml = setup.windows_task_xml(&user);
+    // the task scheduler reads UTF-16 with a byte order mark
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
+    let file = std::env::temp_dir().join(format!("paxon-core-task-{}.xml", std::process::id()));
+    std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    let f = file.to_string_lossy().into_owned();
+    let created = schtasks(&["/Create", "/TN", TASK_NAME, "/XML", &f, "/F"]);
+    let _ = std::fs::remove_file(&file);
+    created?;
+    schtasks(&["/Run", "/TN", TASK_NAME])?;
+    Ok(format!("task \"{TASK_NAME}\" set up: the core starts at each logon of {user}, now too"))
+}

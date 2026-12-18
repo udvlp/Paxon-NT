@@ -1,0 +1,21 @@
+# Paxon NT: the core (paxon-core) as a service of the user, with the user's settings.
+# Switched on by `paxon-core --install-service --user` or
+# `systemctl --user enable --now paxon-core.service`; without a login it runs after
+# `loginctl enable-linger`.
+[Unit]
+Description=Paxon NT core (packet radio)
+Documentation=https://www.paxon.app/
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/paxon-core --service
+Restart=on-failure
+RestartSec=5
+RestartSteps=1
+RestartMaxDelaySec=30
+WatchdogSec=30
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target

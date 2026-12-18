@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# The Paxon NT core as a system service under OpenRC (systemd has paxon-core.service). As
+# root: copy this file to /etc/init.d/paxon-core, make an account (for example
+# `useradd --system --home-dir /var/lib/paxon --groups dialout,audio,plugdev paxon`), then
+#   rc-update add paxon-core default
+#   rc-service paxon-core start
+# Other init systems (runit, s6, SysV) run the same command: `paxon-core --service` logs to
+# stderr and to paxon-core.log next to the settings, and ends cleanly on SIGTERM, keeping the
+# links for the next start.
+
+description="Paxon NT core (packet radio)"
+command="/usr/bin/paxon-core"
+command_args="--service --config /var/lib/paxon/paxon.toml"
+command_user="paxon:paxon"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+# time to keep the links before it is killed
+retry="TERM/40/KILL/5"
+
+depend() {
+	need net
+	after alsasound
+}
+
+start_pre() {
+	checkpath --directory --mode 0750 --owner paxon:paxon /var/lib/paxon
+}
