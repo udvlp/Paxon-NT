@@ -1,9 +1,9 @@
 //! The program's hooks of the core: the station database (incoming connects, station types,
 //! names, passwords), the texts with their variables, remote commands, file transfers started
-//! by the other station, and the sounds.
+//! by the other station, and the settings of the sounds (the hooks ask for a sound with
+//! `ProtocolIo::sound`; the window plays it).
 //!
-//! Everything the hooks share lives in [`Shared`]; the hooks run in the core thread, the
-//! program's window thread reads and changes the same state (settings, sounds of its events).
+//! Everything the hooks share lives in [`Shared`]; the hooks run in the core thread.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,9 +16,9 @@ use paxcore::{
 };
 use services::remote::{ConnectionLine, RemoteCommandSettings};
 use services::sounds::{
-    AnnouncementType, SignalType, SoundEvent, SoundSetting, SoundSettingsSource, Sounds,
+    AnnouncementType, SignalType, SoundEvent, SoundSetting, SoundSettingsSource,
 };
-use stationdb::{PasswordMethod, StationDatabase};
+use stationdb::{PasswordMethod, Repository, StationDatabase};
 
 use crate::remote::RemoteSession;
 use crate::transfers::TransferProtocol;
@@ -165,10 +165,9 @@ impl ConnectionList {
 
 /// What the hooks and the program share.
 ///
-/// Lock order: whoever holds `db` and `settings` together takes `db` first (`play`,
-/// `greeting`, the end text of the remote commands, the text blocks of the channels);
-/// `connections` is never held with another of them, and the sounds' own lock comes after
-/// both (`play`). The program saves the station database from a snapshot taken under the lock
+/// Lock order: whoever holds `db` and `settings` together takes `db` first (`greeting`, the
+/// end text of the remote commands); `connections` is never held with another of them. The
+/// program saves the station database from a snapshot taken under the lock
 /// and written without it (`StationDatabase::snapshot`); the remote commands run on a copy of
 /// the settings.
 pub struct Shared {
@@ -176,7 +175,6 @@ pub struct Shared {
     /// Replaced as a whole ([`Shared::set_settings`]): a reader keeps its copy and never holds
     /// a lock, so the order of locks concerns only `db` and `connections`.
     settings: RwLock<Arc<ExtSettings>>,
-    pub sounds: Sounds,
     /// The established connections, for `//cstatus`.
     pub connections: Mutex<ConnectionList>,
     started: Instant,
@@ -185,11 +183,10 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(db: StationDatabase, settings: ExtSettings, sounds: Sounds) -> Shared {
+    pub fn new(db: StationDatabase, settings: ExtSettings) -> Shared {
         Shared {
             db: Mutex::new(db),
             settings: RwLock::new(Arc::new(settings)),
-            sounds,
             connections: Mutex::new(ConnectionList::default()),
             started: Instant::now(),
             pgp: std::sync::OnceLock::new(),
@@ -229,16 +226,6 @@ impl Shared {
     /// Milliseconds since the start (GetTickCount for `//rtt`).
     pub fn tick_ms(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
-    }
-
-    /// Plays the sound of `event` for a connection with `call` (None: none). False if none is
-    /// set up or another one plays.
-    pub fn play(&self, event: SoundEvent, call: Option<&str>) -> bool {
-        let settings = self.settings();
-        let db = self.db();
-        let src =
-            SoundSource { db: &db, sounds: &settings.sounds, folder: &settings.folders.sounds };
-        self.sounds.play_event(event, call, &src)
     }
 }
 
@@ -326,7 +313,7 @@ pub fn expand_variables(text: &str, name: &str) -> String {
 
 /// The sound settings: those of the station database, the global ones of the settings.
 pub struct SoundSource<'a> {
-    pub db: &'a StationDatabase,
+    pub db: &'a Repository,
     pub sounds: &'a BTreeMap<String, config::Sound>,
     /// Where the default sounds are; a bare file name is taken from there.
     pub folder: &'a Path,

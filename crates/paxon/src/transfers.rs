@@ -311,7 +311,7 @@ impl TransferProtocol {
             Err(e) => {
                 // the file cannot be sent: as an aborted transfer, with its sound
                 io.prompt(&format!("{}: {e}", self.file_name));
-                self.shared.play(SoundEvent::TransferError, Some(&self.ctx.call));
+                io.sound(SoundEvent::TransferError);
                 self.state = State::Idle;
                 self.after_end(io)
             }
@@ -330,7 +330,6 @@ impl TransferProtocol {
     /// Carries out what the transfer asked for; Done once it has ended.
     fn apply(&mut self, mut out: Output, io: &mut ProtocolIo) -> Flow {
         let work = out.work.take();
-        let call = self.ctx.call.clone();
         let mut shows_progress = true;
         // the name of a file received, for the status bar, as soon as it is known
         if let State::Running(t) = &self.state {
@@ -398,7 +397,7 @@ impl TransferProtocol {
                         transfer::Sound::Cancel => SoundEvent::TransferCancel,
                         transfer::Sound::Error => SoundEvent::TransferError,
                     };
-                    self.shared.play(event, Some(&call));
+                    io.sound(event);
                 }
                 Action::Saved(p) => {
                     if let Some(n) = p.file_name() {
@@ -614,68 +613,48 @@ impl Protocol for TransferProtocol {
 mod tests {
     use super::*;
     use crate::ext::{ExtSettings, Folders};
-    use services::sounds::Sounds;
     use std::collections::VecDeque;
 
-    /// Counts the tones played.
-    struct Count(Arc<std::sync::atomic::AtomicUsize>);
-
-    impl services::sounds::AudioBackend for Count {
-        fn play_wav(&mut self, _path: &std::path::Path) {}
-        fn play_samples(&mut self, _samples: &[f32], _rate: u32) {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-    }
-
-    /// Program parts with the tone of `event` counted in `played`; received files go to
-    /// `dir/received`, not to the user's documents.
-    fn shared(
-        dir: &std::path::Path,
-        event: &str,
-        played: &Arc<std::sync::atomic::AtomicUsize>,
-    ) -> Arc<Shared> {
+    /// Program parts; received files go to `dir/received`, not to the user's documents.
+    fn shared(dir: &std::path::Path) -> Arc<Shared> {
         let mut c = config::Config::default();
         c.files.receive = dir.join("received").to_string_lossy().into_owned();
-        let tone = config::Sound { signal: config::Signal::PcSpeaker, ..Default::default() };
-        c.sounds.insert(event.into(), tone);
         Arc::new(Shared::new(
             stationdb::StationDatabase::from_entries([]),
             ExtSettings::new(&c, Folders::new(&c.files, Some(dir))),
-            Sounds::with_backend(Box::new(Count(played.clone()))),
         ))
     }
 
-    fn wait_for(played: &Arc<std::sync::atomic::AtomicUsize>) -> bool {
+    /// Polls `p` until it is done (at most 2 s); the sounds it asked for meanwhile.
+    fn poll_to_end(
+        p: &mut TransferProtocol,
+        info: &ConnectionInfo,
+        q: &mut VecDeque<Vec<u8>>,
+    ) -> Option<Vec<SoundEvent>> {
+        let mut heard = Vec::new();
         for _ in 0..200 {
-            if played.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-                return true;
+            let mut io = ProtocolIo::detached(info, q);
+            let flow = p.poll(&mut io);
+            heard.extend(io.sounds());
+            if flow == Flow::Done {
+                return Some(heard);
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        false
+        None
     }
 
     /// A file that cannot be opened when its turn comes: a message and the error sound.
     #[test]
     fn a_file_that_cannot_start_sounds_the_error() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_error", &played);
+        let shared = shared(dir.path());
         let job = SendJob::new(dir.path().join("weg.txt"), transfer::Protocol::Didadit);
         let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
         let mut p = TransferProtocol::send(shared, job, &info);
-        let mut done = false;
-        for _ in 0..200 {
-            let mut io = ProtocolIo::detached(&info, &mut q);
-            if p.poll(&mut io) == Flow::Done {
-                done = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(done);
-        assert!(wait_for(&played), "no error sound");
+        let heard = poll_to_end(&mut p, &info, &mut q).expect("done");
+        assert_eq!(heard, [SoundEvent::TransferError]);
     }
 
     /// Stop while the file is prepared: once it is ready it ends as cancelled (ABORT block,
@@ -683,8 +662,7 @@ mod tests {
     #[test]
     fn stop_while_preparing_cancels_once_ready() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_cancel", &played);
+        let shared = shared(dir.path());
         let path = dir.path().join("a.txt");
         std::fs::write(&path, vec![b'x'; 4000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::Didadit);
@@ -694,16 +672,8 @@ mod tests {
         assert_eq!(p.send_name().as_deref(), Some("a.txt"));
         let mut io = ProtocolIo::detached(&info, &mut q);
         assert_eq!(p.cancel(&mut io), Flow::Continue);
-        let mut done = false;
-        for _ in 0..200 {
-            let mut io = ProtocolIo::detached(&info, &mut q);
-            if p.poll(&mut io) == Flow::Done {
-                done = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(done);
+        let mut heard = io.sounds();
+        heard.extend(poll_to_end(&mut p, &info, &mut q).expect("done"));
         // the header, INFO, then the ABORT block
         assert_eq!(q.front().map(Vec::as_slice), Some(&b"#DIDADIT#\r"[..]));
         let abort = q.iter().any(|p| {
@@ -713,15 +683,14 @@ mod tests {
                     .is_some_and(|b| b.id == transfer::didadit_proto::BLOCK_ABORT)
         });
         assert!(abort, "{q:?}");
-        assert!(wait_for(&played), "no cancel sound");
+        assert!(heard.contains(&SoundEvent::TransferCancel), "{heard:?}");
     }
 
     /// What arrives while the file is prepared goes to the send module once it runs.
     #[test]
     fn data_received_while_preparing_waits_for_the_send() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_error", &played);
+        let shared = shared(dir.path());
         let path = dir.path().join("b.txt");
         std::fs::write(&path, vec![b'y'; 2000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::AutoBin);
@@ -731,25 +700,16 @@ mod tests {
         // the receiver refuses before the header is out: the refusal belongs to the send
         let mut io = ProtocolIo::detached(&info, &mut q);
         assert_eq!(p.receive(b"#NO#\r", &mut io), Flow::Continue);
-        let mut done = false;
-        for _ in 0..200 {
-            let mut io = ProtocolIo::detached(&info, &mut q);
-            if p.poll(&mut io) == Flow::Done {
-                done = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(done, "#NO# did not end the send");
-        assert!(wait_for(&played), "no error sound");
+        let mut heard = io.sounds();
+        heard.extend(poll_to_end(&mut p, &info, &mut q).expect("#NO# did not end the send"));
+        assert!(heard.contains(&SoundEvent::TransferError), "{heard:?}");
     }
 
     /// A part file is deleted when the connection ends while its checksum is computed.
     #[test]
     fn disconnect_while_preparing_deletes_the_part_file() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_error", &played);
+        let shared = shared(dir.path());
         let src = dir.path().join("gross.bin");
         std::fs::write(&src, vec![7u8; 12 * 1024]).unwrap();
         let mut pre = transfer::Preprocessor::new(&src, transfer::Protocol::Didadit);
@@ -814,8 +774,7 @@ mod tests {
 
         // to a terminal: "<Paxon>: " and the text, in code page 1252 (no longer UTF-8)
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_error", &played);
+        let shared = shared(dir.path());
         let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
         let mut t = TransferProtocol::receive(shared, Kind::GoText, &info);
         let mut q = VecDeque::new();
@@ -853,8 +812,7 @@ mod tests {
     #[test]
     fn a_received_file_is_stored_beside_the_core() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_success", &played);
+        let shared = shared(dir.path());
         let reception = shared.settings().folders.reception.clone();
         let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
@@ -883,8 +841,7 @@ mod tests {
     #[test]
     fn a_file_stored_while_the_link_ends_is_told() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_success", &played);
+        let shared = shared(dir.path());
         let reception = shared.settings().folders.reception.clone();
         assert!(reception.starts_with(dir.path()));
         std::fs::create_dir_all(&reception).unwrap();
@@ -911,8 +868,7 @@ mod tests {
     #[test]
     fn gotext_shows_no_progress() {
         let dir = tempfile::tempdir().unwrap();
-        let played = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let shared = shared(dir.path(), "transfer_error", &played);
+        let shared = shared(dir.path());
         let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::GoText, &info);
         let mut q = VecDeque::new();

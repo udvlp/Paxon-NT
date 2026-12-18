@@ -37,11 +37,7 @@ fn db() -> StationDatabase {
 fn shared() -> Arc<Shared> {
     let c = config::Config::default();
     let folders = Folders::new(&c.files, Some(&std::env::temp_dir()));
-    Arc::new(Shared::new(
-        db(),
-        ExtSettings::new(&c, folders),
-        Sounds::with_backend(Box::new(services::sounds::NullBackend)),
-    ))
+    Arc::new(Shared::new(db(), ExtSettings::new(&c, folders)))
 }
 
 fn info(call: &str) -> ConnectionInfo {
@@ -303,8 +299,7 @@ fn the_extensions_save_the_station_database() {
     let with = |db| {
         let c = config::Config::default();
         let folders = Folders::new(&c.files, Some(dir.path()));
-        let sounds = Sounds::with_backend(Box::new(services::sounds::NullBackend));
-        AppExtensions::new(Arc::new(Shared::new(db, ExtSettings::new(&c, folders), sounds)))
+        AppExtensions::new(Arc::new(Shared::new(db, ExtSettings::new(&c, folders))))
     };
     let ext = with(db);
     ext.put_station(Entry::new("DL1ABC"));

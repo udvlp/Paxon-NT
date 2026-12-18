@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 use paxcore::{
     ChannelInfo, Command, CoreHandle, DeviceKind, DeviceStatus, Event, MyCall, OutputKind, Settings,
 };
-use services::sounds::{NullBackend, Sounds};
 
 use crate::ext::{AppExtensions, ExtSettings, Folders, Shared};
 use crate::ports::Devices;
@@ -48,7 +47,6 @@ fn shared_in(dir: &Path) -> Arc<Shared> {
     Arc::new(Shared::new(
         stationdb::StationDatabase::new(),
         ExtSettings::new(&config::Config::default(), folders),
-        Sounds::with_backend(Box::new(NullBackend)),
     ))
 }
 

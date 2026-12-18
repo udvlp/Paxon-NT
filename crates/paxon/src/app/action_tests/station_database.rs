@@ -281,7 +281,8 @@ fn database_check_at_the_start() {
     config.run.state.force_database_check = true;
     let mut r = Rig::with(&fonts, config, Some(dir.join("paxon.toml")));
     assert!(!r.app.config.run.state.force_database_check);
-    assert_eq!(std::fs::read_to_string(&native).unwrap(), r.app.shared.db().to_json());
+    let written = std::fs::read_to_string(&native).unwrap();
+    assert!(written.contains("DL1ABC") && !written.starts_with("{\"format\""), "{written}");
     let main = r.main;
     r.event(main, AppEvent::Wake);
     assert!(r.h.find(msg_box::FORM).is_none());

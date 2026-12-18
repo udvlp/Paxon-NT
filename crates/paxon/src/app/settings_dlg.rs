@@ -223,7 +223,7 @@ impl App {
                     self.folders().sounds.join(path)
                 };
                 // at once, cutting off the sound playing
-                self.shared.sounds.play_now(&path);
+                self.sounds.play_now(&path);
             }
             Reply::PickFolder { edit, title } => {
                 let dir = PathBuf::from(

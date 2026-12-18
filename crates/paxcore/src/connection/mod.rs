@@ -362,6 +362,12 @@ impl Connection {
         out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
     }
 
+    /// The sound of `event` with the other station.
+    fn sound(&self, event: crate::api::SoundEvent) -> Event {
+        let call = Some(self.call.clone()).filter(|c| !c.is_empty());
+        Event::Sound { event, call }
+    }
+
     /// What the running protocol shows at the disconnect: its text and progress. The link is
     /// gone: nothing goes out, what it hands back to the text stream is only shown.
     fn show_last(&self, actions: Vec<IoAction>, out: &mut Out) {
@@ -379,6 +385,7 @@ impl Connection {
                 IoAction::PassBack(d) => {
                     out.write(OutputKind::Received, &text::decode_for_console(&d))
                 }
+                IoAction::Sound(event) => out.event(self.sound(event)),
                 IoAction::CanCancel(_)
                 | IoAction::Disconnect
                 | IoAction::StartProtocol(_)
@@ -560,6 +567,7 @@ impl Connection {
                     queued = true;
                 }
                 IoAction::PassBack(d) => self.passed_back.extend_from_slice(&d),
+                IoAction::Sound(event) => cx.out.event(self.sound(event)),
             }
         }
         if queued {
@@ -1162,6 +1170,50 @@ mod tests {
         assert_eq!(t.c.status, ConnStatus::Disconnected);
         assert!(t.c.protocol.is_none() && t.c.waiting.is_empty());
         assert!(t.events.iter().any(|e| matches!(e, Event::Disconnected { .. })));
+    }
+
+    /// A sound a hook asks for goes to the program with the call of the other station, also
+    /// from a protocol at the disconnect.
+    #[test]
+    fn sounds_of_hooks_are_told_with_the_call() {
+        use crate::api::SoundEvent;
+        struct Ring;
+        impl RemoteCommands for Ring {
+            fn command(&mut self, _line: &[u8], io: &mut ProtocolIo) {
+                io.sound(SoundEvent::Ring);
+            }
+        }
+        struct Failing;
+        impl Protocol for Failing {
+            fn name(&self) -> &str {
+                "test-failing"
+            }
+            fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
+                Flow::Continue
+            }
+            fn disconnected(&mut self, io: &mut ProtocolIo) {
+                io.sound(SoundEvent::TransferError);
+            }
+        }
+        let sounds = |events: &[Event]| -> Vec<(SoundEvent, Option<String>)> {
+            events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Sound { event, call } => Some((*event, call.clone())),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut t = T::new(false);
+        let call = Some(t.c.call.clone());
+        t.c.remote = Some(Box::new(Ring));
+        t.rx(b"//ring\r");
+        assert_eq!(sounds(&t.events), [(SoundEvent::Ring, call.clone())]);
+        t.events.clear();
+        t.c.protocol = Some(Box::new(Failing));
+        let mut out = Out { events: &mut t.events, chan: &mut t.chan };
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        assert_eq!(sounds(&t.events), [(SoundEvent::TransferError, call)]);
     }
 
     /// What the running protocol shows at the disconnect (a file stored meanwhile) comes before

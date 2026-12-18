@@ -257,16 +257,18 @@ impl App {
                 transfer::tidy_incomplete(&dir, std::time::SystemTime::now())
             });
         }
-        let shared =
-            Arc::new(ext::Shared::new(db, ext::ExtSettings::new(&config, folders), sounds));
         if !startup_error {
-            shared.play(SoundEvent::ProgramStart, None);
+            let none = stationdb::Repository::default();
+            let src =
+                ext::SoundSource { db: &none, sounds: &config.sounds, folder: &folders.sounds };
+            sounds.play_event(SoundEvent::ProgramStart, None, &src);
         }
+        let shared = Arc::new(ext::Shared::new(db, ext::ExtSettings::new(&config, folders)));
         // the copy of the station database, filled by the core's first events; the hints over
         // the console text look it up
         let stations = stations::StationCopy::default();
         actions::set_hint_db(stations.clone());
-        let ext = Arc::new(AppExtensions::new(shared.clone()));
+        let ext = Arc::new(AppExtensions::new(shared));
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let settings = setup::core_settings(&config);
         let channels = settings.channels;
@@ -293,7 +295,7 @@ impl App {
         App {
             core,
             wake,
-            shared,
+            sounds,
             stations,
             config,
             config_path,
@@ -357,7 +359,13 @@ impl App {
                 _ => {}
             }
         }
-        self.shared.play(SoundEvent::ProgramEnd, None);
+        {
+            // (the core is gone: `play_sound` cannot be called)
+            let db = self.stations.borrow();
+            let folder = ext::Folders::new(&self.config.files, self.data.as_deref()).sounds;
+            let src = ext::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
+            self.sounds.play_event(SoundEvent::ProgramEnd, None, &src);
+        }
         self.config.run.state.dirty = false;
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save(p)
@@ -366,7 +374,7 @@ impl App {
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
         let begun = std::time::Instant::now();
-        self.shared.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
+        self.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
         let ms = begun.elapsed().as_millis();
         devices::trace::step(&format!("Ende: Klänge beendet nach {ms} ms"));
     }

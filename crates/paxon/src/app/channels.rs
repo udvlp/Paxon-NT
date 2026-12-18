@@ -75,7 +75,7 @@ impl App {
         let Some(id) = cx.find(main_win::FORM) else {
             return;
         };
-        self.shared.play(SoundEvent::ChannelSwitch, None);
+        self.play_sound(SoundEvent::ChannelSwitch, None);
         let fonts = cx.fonts();
         let old = self.model.active;
         let Some(root) = cx.get(id) else { return };

@@ -268,8 +268,7 @@ impl LineWatcher for PgpWatcher {
             };
             io.prompt(&text);
             if let Some(e) = sound {
-                let call = io.info().call.clone();
-                self.shared.play(e, Some(&call));
+                io.sound(e);
             }
         }
     }
@@ -284,7 +283,6 @@ mod tests {
         Command, CoreHandle, Event, LoopbackPort, MyCall, OutputKind, Settings, TestDevices,
     };
     use services::pgp::PgpBlock;
-    use services::sounds::{NullBackend, Sounds};
 
     use super::*;
     use crate::ext::{AppExtensions, ExtSettings, Folders};
@@ -370,7 +368,6 @@ mod tests {
         let shared = Arc::new(Shared::new(
             stationdb::StationDatabase::new(),
             ExtSettings::new(&c, Folders::new(&c.files, Some(&std::env::temp_dir()))),
-            Sounds::with_backend(Box::new(NullBackend)),
         ));
         // two connections share the worker
         let mut watchers = [
@@ -428,7 +425,6 @@ mod tests {
         let shared = Arc::new(Shared::new(
             stationdb::StationDatabase::new(),
             ExtSettings::new(&c, Folders::new(&c.files, Some(&std::env::temp_dir()))),
-            Sounds::with_backend(Box::new(NullBackend)),
         ));
         let mut ext = AppExtensions::new(shared);
         ext.pgp_check = fake_check;

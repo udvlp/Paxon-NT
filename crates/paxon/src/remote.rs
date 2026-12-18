@@ -302,10 +302,16 @@ impl RemoteSession {
             let settings = shared.settings().clone();
             let connections = shared.connections.lock().unwrap_or_else(|e| e.into_inner()).lines();
             let call = info.call.clone();
+            // the program plays the sound (Event::Sound); the other station is told whether
+            // one is set up
+            let mut rang = false;
             let mut ring = |db: &StationDatabase| {
                 let src =
                     SoundSource { db, sounds: &settings.sounds, folder: &settings.folders.sounds };
-                shared.sounds.play_event(SoundEvent::Ring, Some(&call), &src)
+                let audible =
+                    services::sounds::resolve(SoundEvent::Ring, Some(&call), &src).audible();
+                rang |= audible;
+                audible
             };
             let mut cx = Context {
                 info: &info,
@@ -320,7 +326,11 @@ impl RemoteSession {
                 connections,
                 ring: &mut ring,
             };
-            self.commands.call(&text, &mut cx)
+            let actions = self.commands.call(&text, &mut cx);
+            if rang {
+                io.sound(SoundEvent::Ring);
+            }
+            actions
         };
         self.apply(actions, &info, io);
         true
@@ -410,10 +420,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let config = config::Config::default();
         let folders = Folders::new(&config.files, Some(dir.path()));
-        let sounds =
-            services::sounds::Sounds::with_backend(Box::new(services::sounds::NullBackend));
-        let shared =
-            Shared::new(StationDatabase::new(), ExtSettings::new(&config, folders), sounds);
+        let shared = Shared::new(StationDatabase::new(), ExtSettings::new(&config, folders));
         let settings = shared.settings().clone();
         let info = ConnectionInfo {
             call: "DL1ABC".into(),

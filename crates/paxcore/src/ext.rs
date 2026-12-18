@@ -271,6 +271,7 @@ pub(crate) enum IoAction {
     StartProtocol(Box<dyn Protocol>),
     PassBack(Vec<u8>),
     SetBinMode(crate::api::BinMode),
+    Sound(crate::api::SoundEvent),
 }
 
 /// What a protocol or remote command may do with its connection.
@@ -400,6 +401,24 @@ impl<'a> ProtocolIo<'a> {
     /// The binary protocol of the other station (`//binmode`); it stays with the connection.
     pub fn set_bin_mode(&mut self, m: crate::api::BinMode) {
         self.actions.push(IoAction::SetBinMode(m));
+    }
+
+    /// The sound of `event` with the station of the connection: told the program as
+    /// [`crate::Event::Sound`], which plays it.
+    pub fn sound(&mut self, event: crate::api::SoundEvent) {
+        self.actions.push(IoAction::Sound(event));
+    }
+
+    /// The sounds asked for so far, for tests of protocols outside the core.
+    #[doc(hidden)]
+    pub fn sounds(&self) -> Vec<crate::api::SoundEvent> {
+        let mut v = Vec::new();
+        for a in &self.actions {
+            if let IoAction::Sound(e) = a {
+                v.push(*e);
+            }
+        }
+        v
     }
 
     /// Asks to be polled again after `d` at the latest.

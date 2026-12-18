@@ -11,6 +11,8 @@ use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 use crate::device::DeviceKind;
 
 use crate::port::{DeviceStatus, PortInfo};
+/// The events a sound can go with ([`Event::Sound`]).
+pub use services::sounds::SoundEvent;
 /// A station of the station database.
 pub use stationdb::Entry as Station;
 
@@ -807,6 +809,13 @@ pub enum Event {
     Station {
         call: String,
         station: Option<Station>,
+    },
+    /// A hook asks for the sound of `event` with the station `call` (a transfer, `//ring`, a
+    /// PGP check); the program plays it by its own sound settings. The sounds that go with
+    /// the other events (connects, received text) are the program's business.
+    Sound {
+        event: SoundEvent,
+        call: Option<String>,
     },
     /// The links kept by [`Command::Shutdown`].
     LinksSaved(Vec<SavedLink>),

@@ -3,11 +3,9 @@
 //! consoles, the channel buttons and the status bar.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use config::Config;
 use paxcore::{Command, ConnStatus, CoreLink};
-use paxon::ext;
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::{self, DialogResult};
@@ -105,8 +103,9 @@ pub struct App {
     /// The start failed: the program ends after the message, without writing
     /// the settings, the station database or the kept links.
     startup_error: bool,
-    /// What the hooks of the core share with the program (station database, sounds).
-    shared: Arc<ext::Shared>,
+    /// The sound output: the program plays the sounds of its events and those the core asks
+    /// for (`Event::Sound`) by its settings and its copy of the station database.
+    sounds: services::sounds::Sounds,
     /// The copy of the station database (stations.rs).
     stations: stations::StationCopy,
     /// Sounds waiting for the call of their channel.

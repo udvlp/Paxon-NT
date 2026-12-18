@@ -175,6 +175,13 @@ pub struct SoundSetting {
     pub announcement: AnnouncementType,
 }
 
+impl SoundSetting {
+    /// Something is to be heard: a signal or an announcement.
+    pub fn audible(&self) -> bool {
+        self.signal > SignalType::Silence || self.announcement > AnnouncementType::Silence
+    }
+}
+
 /// Where the settings come from: the station database and the global settings.
 pub trait SoundSettingsSource {
     /// The setting in the station entry `call` (exactly this name): undefined if the entry has
@@ -703,9 +710,7 @@ impl Sounds {
 
     /// Plays `event` with this setting.
     pub fn play(&self, event: SoundEvent, setting: SoundSetting) -> bool {
-        if setting.signal <= SignalType::Silence
-            && setting.announcement <= AnnouncementType::Silence
-        {
+        if !setting.audible() {
             return false;
         }
         if !self.shared.available.load(Ordering::SeqCst) {

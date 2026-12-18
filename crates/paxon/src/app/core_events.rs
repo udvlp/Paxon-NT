@@ -6,6 +6,7 @@ use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
 use widgets::window::Context;
 
+use paxon::ext;
 use paxon::forms::main::id as main_win;
 
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
@@ -17,10 +18,19 @@ impl App {
         match self.model.info(channel).map(|i| i.call.as_str()) {
             Some(call) if !call.is_empty() => {
                 let call = call.to_string();
-                self.shared.play(event, Some(&call));
+                self.play_sound(event, Some(&call));
             }
             _ => self.sounds_later.push((event, channel)),
         }
+    }
+
+    /// Plays the sound of `event` for a connection with `call` (None: none): the station's
+    /// own setting from the copy of the station database, else the global one.
+    pub(super) fn play_sound(&self, event: SoundEvent, call: Option<&str>) {
+        let db = self.stations.borrow();
+        let folder = self.folders().sounds;
+        let src = ext::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
+        self.sounds.play_event(event, call, &src);
     }
 
     pub(super) fn core_events(&mut self, cx: &mut Context) {
@@ -57,10 +67,10 @@ impl App {
                     if old != Some(info.status) {
                         match info.status {
                             ConnStatus::Connecting if info.outgoing => {
-                                self.shared.play(SoundEvent::Connecting, Some(&info.call));
+                                self.play_sound(SoundEvent::Connecting, Some(&info.call));
                             }
                             ConnStatus::Disconnecting => {
-                                self.shared.play(SoundEvent::Disconnecting, Some(&info.call));
+                                self.play_sound(SoundEvent::Disconnecting, Some(&info.call));
                             }
                             _ => {}
                         }
@@ -140,6 +150,7 @@ impl App {
                     self.play(SoundEvent::Disconnecting, channel);
                 }
                 CoreEvent::Message(text) => self.ui.add_report(text),
+                CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
                 CoreEvent::Stations(all) => self.stations_told(all),
                 CoreEvent::Hardware(h) => self.hardware_told(h),
                 CoreEvent::StationsNotSaved(e) => self.stations_not_saved(&e),
@@ -193,7 +204,7 @@ impl App {
         // sounds of channels whose call came after the event (incoming connects)
         for (event, channel) in std::mem::take(&mut self.sounds_later) {
             let call = self.model.info(channel).map(|i| i.call.clone());
-            self.shared.play(event, call.as_deref().filter(|c| !c.is_empty()));
+            self.play_sound(event, call.as_deref().filter(|c| !c.is_empty()));
         }
         if let Some(no) = activate {
             self.activate(cx, no);
