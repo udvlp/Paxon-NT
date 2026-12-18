@@ -3,29 +3,24 @@
 //! the developer tool `paxon-dev` needs (`form_set`).
 
 pub mod controls;
-pub mod core_link;
 pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod desktop;
 pub mod device_page;
 pub mod dialogs;
-pub mod ext;
 pub mod form_set;
 pub mod forms;
 pub mod instance;
-pub mod log;
 pub mod os;
-pub mod pgpcheck;
-pub mod ports;
 pub mod print;
-pub mod remote;
 pub mod resources;
 pub mod selftest;
-pub mod sendfile;
 pub mod session;
 pub mod settings_form;
-pub mod setup;
 pub mod sound_scheme;
-pub mod station_texts;
-pub mod transfers;
-pub mod version;
+
+// The core's side lives in paxon-core; its modules keep their paths here.
+pub use paxon_core::{
+    core_link, ext, host, log, pgpcheck, ports, remote, sendfile, setup, station_texts, transfers,
+    version,
+};

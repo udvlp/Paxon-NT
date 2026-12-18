@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
 # ("Paxon NT 4.0.4034", tag v4.0.4034). Raise BUILD for every release. Read by
-# crates/paxon/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
+# crates/paxon-core/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
 # `version = "4.0.4034"` on a line of its own in this section).
 version = "4.0.4034"
 edition = "2024"
@@ -37,6 +37,8 @@ devices = { path = "crates/devices" }
 flexnet-api = { path = "crates/flexnet-api" }
 i18n = { path = "crates/i18n" }
 paxcore = { path = "crates/paxcore" }
+paxon-core = { path = "crates/paxon-core" }
+proto = { path = "crates/proto" }
 services = { path = "crates/services" }
 soundmodem = { path = "crates/soundmodem" }
 stationdb = { path = "crates/stationdb" }

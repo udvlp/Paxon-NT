@@ -2,7 +2,8 @@
 
 use devices::hostmode::LinkCommand;
 
-use super::{Core, Layer, PortEntry, Subscription};
+use super::{Core, Layer, PortEntry};
+use crate::api::Subscription;
 use crate::api::{Command, ConnStatus, Event};
 use crate::core::Input;
 use crate::device::BuiltDevice;

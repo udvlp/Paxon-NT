@@ -1836,6 +1836,7 @@ dependencies = [
  "libc",
  "memmap2",
  "paxcore",
+ "paxon-core",
  "rfd",
  "services",
  "stationdb",
@@ -1844,6 +1845,27 @@ dependencies = [
  "update",
  "widgets",
  "x11-dl",
+]
+
+[[package]]
+name = "paxon-core"
+version = "4.0.4034"
+dependencies = [
+ "ax25",
+ "config",
+ "devices",
+ "dirs",
+ "getrandom 0.4.4",
+ "i18n",
+ "jiff",
+ "paxcore",
+ "proto",
+ "serde",
+ "services",
+ "stationdb",
+ "tempfile",
+ "toml",
+ "transfer",
 ]
 
 [[package]]

@@ -1,0 +1,112 @@
+//! The keys of the clients a core lets in (`<stem>-clients.toml` next to the settings, readable
+//! by the user only): one per client with its name, made by `paxon-core --add-client NAME`,
+//! taken back one by one (a lost laptop).
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use proto::Key;
+use serde::{Deserialize, Serialize};
+
+/// One client's key.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Client {
+    pub name: String,
+    /// [`Key::to_text`].
+    pub key: String,
+    /// When it was made (`YYYY-MM-DD`).
+    #[serde(default)]
+    pub created: String,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Clients {
+    #[serde(default, rename = "client")]
+    pub clients: Vec<Client>,
+}
+
+/// The name of the local key in the lock file; no client may have it.
+pub const LOCAL: &str = "local";
+
+/// The file of the clients for the settings file `settings`.
+pub fn clients_path(settings: &Path) -> PathBuf {
+    sibling(settings, "clients.toml")
+}
+
+/// `<stem>-<suffix>` next to `settings`.
+pub(crate) fn sibling(settings: &Path, suffix: &str) -> PathBuf {
+    let stem = settings.file_stem().and_then(|s| s.to_str()).unwrap_or("paxon");
+    settings.with_file_name(format!("{stem}-{suffix}"))
+}
+
+/// 32 random bytes.
+pub fn new_key() -> io::Result<Key> {
+    let mut b = [0; 32];
+    getrandom::fill(&mut b).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(Key::from_bytes(b))
+}
+
+impl Clients {
+    /// The file read; none there: no clients.
+    pub fn load(path: &Path) -> io::Result<Clients> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str(&text).map_err(|e| io::Error::other(e.to_string())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Clients::default()),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
+        crate::lock::write_private(path, text.as_bytes())
+    }
+
+    /// The key of `name`.
+    pub fn key(&self, name: &str) -> Option<Key> {
+        let c = self.clients.iter().find(|c| c.name == name)?;
+        Key::from_text(&c.key)
+    }
+
+    /// A new key for `name`, replacing one it had.
+    pub fn add(&mut self, name: &str, created: String) -> io::Result<Key> {
+        if name.is_empty() || name == LOCAL || name.len() > proto::stream::MAX_KEY_NAME {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("name \"{name}\"")));
+        }
+        let key = new_key()?;
+        self.clients.retain(|c| c.name != name);
+        self.clients.push(Client { name: name.into(), key: key.to_text(), created });
+        Ok(key)
+    }
+
+    /// Takes the key of `name` back; false if there was none.
+    pub fn remove(&mut self, name: &str) -> bool {
+        let n = self.clients.len();
+        self.clients.retain(|c| c.name != name);
+        self.clients.len() != n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_added_kept_and_taken_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = clients_path(&dir.path().join("paxon.toml"));
+        assert!(path.ends_with("paxon-clients.toml"));
+        let mut c = Clients::load(&path).unwrap();
+        assert!(c.clients.is_empty());
+        let laptop = c.add("laptop", "2026-12-18".into()).unwrap();
+        let phone = c.add("phone", String::new()).unwrap();
+        assert_ne!(laptop, phone);
+        assert!(c.add(LOCAL, String::new()).is_err());
+        c.save(&path).unwrap();
+        let mut c = Clients::load(&path).unwrap();
+        assert_eq!(c.key("laptop"), Some(laptop));
+        assert!(c.remove("phone"));
+        assert!(!c.remove("phone"));
+        assert_eq!(c.key("phone"), None);
+        assert_eq!(c.clients[0].created, "2026-12-18");
+    }
+}

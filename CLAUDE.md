@@ -61,6 +61,16 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the
   library part (`src/lib.rs`) holds everything testable without windows.
+- `paxon-core` – the core's side without windows (no widgets/winit): the extensions (`ext`,
+  `remote`, `transfers`, `pgpcheck`, `sendfile`), devices (`ports`), the core settings from
+  the configuration (`setup`), `log`, `version`, `core_link` (re-exported by `paxon` under
+  the same paths), and the binary `paxon-core`: `host` (settings → core and ports, links kept
+  at the end), `server` (TCP clients over `proto`, a reader and a writer thread each; answers
+  only to the asker, console output per client subscription), `lock` (`<stem>-core.lock`
+  next to the settings: address and local key, held with a shared file lock), `clients`
+  (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
+  `--config`, `--listen`, `--foreground`; its log is `paxon-core.log`. `tests/processes.rs`
+  runs two cores as processes over AXUDP with clients over TCP.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
   of controls with a `Kind` enum (`widget.rs`); `interact/` does focus, tab order, hit testing
@@ -72,7 +82,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   layer 2 in the device). `Command::AddPort` names the device as the settings describe it
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
-  plug in through the `Extensions` trait, implemented in `paxon/src/ext.rs` (runs in the core
+  plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
   thread; its state is in `Shared`, which the window thread never touches). The window starts
   the core through `paxon::core_link` (`CoreParts`, `in_process`) and talks to it only through
   the `CoreLink` trait (`app/fake_core.rs` in the tests). `Command` and `Event` are
@@ -152,7 +162,7 @@ has no Segoe UI. Segoe UI is never shipped or committed.
 ### Version
 
 The product version is set only in the root `Cargo.toml`: `version = "4.0.4034"` in
-`[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon/src/version.rs`
+`[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon-core/src/version.rs`
 derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
 in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Cargo.lock` (run
@@ -171,7 +181,7 @@ version too (`crates/paxon/tests/version.rs` checks both).
 3. Replace `OLD` by `X.Y.Z` (and the file version `4.0.0.<old build>` by the new one) in
    `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
    checks the READMEs. The first release of a year also raises `copyright_year!` in
-   `crates/paxon/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
+   `crates/paxon-core/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
    `packaging/linux/build.sh`, `packaging/macos/Info.plist` and `packaging/windows/paxon.nsi`
    (the same test checks them against the date of the newest release in the metainfo).
 4. Add `<release version="X.Y.Z" date="YYYY-MM-DD">` with its `<url>` (pattern of the entry

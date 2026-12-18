@@ -35,7 +35,8 @@ pub use api::{
     ExtensionSettings, Hardware, IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark,
     LinkFlags, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS,
     MIN_CHANNELS, MyCall, OutputKind, RequestId, SavedLink, SendFile, SendProtocol, SendSource,
-    Settings, SoundEvent, Station, StationType, TransferProgress, monitor as monitor_flags,
+    Settings, SoundEvent, Station, StationType, Subscription, TransferProgress,
+    monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, Waker};

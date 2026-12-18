@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 
 use devices::hostmode::{LinkDevice, LinkEvent};
 
+use crate::api::Subscription;
 use crate::api::{
     Command, Event, Hardware, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings,
 };
@@ -280,32 +281,6 @@ pub(crate) struct Core {
     revision: u64,
     /// The consoles whose output goes out ([`Command::Subscribe`]).
     subscription: Subscription,
-}
-
-/// The consoles a client wants the output of.
-pub(crate) struct Subscription {
-    /// None: all channels.
-    pub channels: Option<Vec<usize>>,
-    pub monitor: bool,
-}
-
-impl Default for Subscription {
-    fn default() -> Self {
-        Subscription { channels: None, monitor: true }
-    }
-}
-
-impl Subscription {
-    /// Whether `e` goes out: console output only of the channels subscribed.
-    fn wants(&self, e: &Event) -> bool {
-        let ch = match e {
-            Event::Output { channel, .. }
-            | Event::LineMark { channel, .. }
-            | Event::BoxListLine { channel } => *channel,
-            _ => return true,
-        };
-        if ch == 0 { self.monitor } else { self.channels.as_ref().is_none_or(|c| c.contains(&ch)) }
-    }
 }
 
 impl Core {

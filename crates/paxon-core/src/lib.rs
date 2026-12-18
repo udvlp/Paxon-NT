@@ -1,0 +1,20 @@
+//! The core's side of Paxon NT beyond `paxcore`: the extensions (transfers, remote commands,
+//! passwords, station database), the building of the devices, the settings the core takes
+//! from the configuration, the log; and the server that `paxon-core` runs for its clients.
+//! No windows: it runs headless.
+
+pub mod clients;
+pub mod core_link;
+pub mod ext;
+pub mod host;
+pub mod lock;
+pub mod log;
+pub mod pgpcheck;
+pub mod ports;
+pub mod remote;
+pub mod sendfile;
+pub mod server;
+pub mod setup;
+pub mod station_texts;
+pub mod transfers;
+pub mod version;

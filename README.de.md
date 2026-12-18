@@ -247,7 +247,7 @@ zuerst durchsucht wird; `PAXON_FONTS_ONLY=1` lässt die Schriften des Systems we
 nur mit den eingebauten).
 
 Die Produktversion wird nur in der `Cargo.toml` im Wurzelverzeichnis festgelegt (`version` in
-`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4034); `crates/paxon/src/version.rs` und
+`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4034); `crates/paxon-core/src/version.rs` und
 die Paketierungsskripte (`packaging/version.sh`, `version.ps1`) lesen sie dort. Eine neue Version
 ändert auch `Cargo.lock` (`cargo metadata` oder jeder Build ohne `--locked` schreibt sie).
 

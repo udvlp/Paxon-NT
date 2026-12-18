@@ -1,0 +1,185 @@
+//! `paxon-core`: the Paxon core as a program of its own, for clients over TCP.
+//!
+//! ```text
+//! paxon-core [--config FILE] [--listen ADDRESS] [--foreground]
+//! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+//! ```
+//!
+//! It reads the settings (`paxon.toml` in the program's folder unless `--config` names
+//! another), starts the devices, listens on `--listen` (default `127.0.0.1` on a free port)
+//! and writes where into the lock file next to the settings with a key for the local clients.
+//! Other clients need a key of their own (`--add-client`). It ends when a client tells it
+//! to; then the links kept go into the settings.
+
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use config::Config;
+use paxon_core::clients::{self, Clients, LOCAL};
+use paxon_core::lock::CoreLock;
+use paxon_core::server::Server;
+use paxon_core::{core_link, host, log, setup, version};
+use proto::Hello;
+
+const USAGE: &str = "\
+usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground]
+       paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+       paxon-core --version";
+
+/// What the command line asks for.
+#[derive(Debug, Default)]
+struct Args {
+    config: Option<PathBuf>,
+    listen: Option<String>,
+    foreground: bool,
+    add_client: Option<String>,
+    remove_client: Option<String>,
+    list_clients: bool,
+    version: bool,
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut a = Args::default();
+    while let Some(arg) = args.next() {
+        let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
+        match arg.as_str() {
+            "--config" => a.config = Some(value("--config")?.into()),
+            "--listen" => a.listen = Some(value("--listen")?),
+            "--foreground" => a.foreground = true,
+            "--add-client" => a.add_client = Some(value("--add-client")?),
+            "--remove-client" => a.remove_client = Some(value("--remove-client")?),
+            "--clients" => a.list_clients = true,
+            "--version" => a.version = true,
+            _ => return Err(format!("unknown argument {arg}")),
+        }
+    }
+    Ok(a)
+}
+
+fn main() -> ExitCode {
+    let args = match parse(std::env::args().skip(1)) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    if args.version {
+        println!("{}", version::PRODUCT);
+        return ExitCode::SUCCESS;
+    }
+    let Some(path) = args.config.clone().or_else(Config::default_path) else {
+        eprintln!("no folder for the settings; name a file with --config");
+        return ExitCode::FAILURE;
+    };
+    let path = std::path::absolute(&path).unwrap_or(path);
+    let result = if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
+        manage_clients(&args, &path)
+    } else {
+        run(&args, path)
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            log::error(&e);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `--add-client`, `--remove-client`, `--clients`.
+fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String> {
+    let path = clients::clients_path(settings);
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut c = Clients::load(&path).map_err(fail)?;
+    if let Some(name) = &args.add_client {
+        let today =
+            jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date().to_string();
+        let key = c.add(name, today).map_err(|e| e.to_string())?;
+        c.save(&path).map_err(fail)?;
+        println!("key of client \"{name}\":\n{}", key.to_text());
+    }
+    if let Some(name) = &args.remove_client {
+        if !c.remove(name) {
+            return Err(format!("no client \"{name}\""));
+        }
+        c.save(&path).map_err(fail)?;
+        println!("key of client \"{name}\" taken back");
+    }
+    if args.list_clients {
+        for client in &c.clients {
+            println!("{}\t{}", client.name, client.created);
+        }
+    }
+    Ok(())
+}
+
+/// The core until a client ends it.
+fn run(args: &Args, path: PathBuf) -> Result<(), String> {
+    let loaded = setup::load_config(Some(path.clone()), None);
+    let data = loaded.data_folder().map(std::path::Path::to_path_buf);
+    if let Some(d) = &data {
+        log::init_core(d, args.foreground);
+    }
+    if let Some(n) = &loaded.note {
+        log::info(n);
+    }
+    if let Some(r) = loaded.report() {
+        log::error(r);
+    }
+    let save = loaded.path.clone();
+    let mut config = loaded.config;
+    let listen = args.listen.as_deref().unwrap_or("127.0.0.1:0");
+    let listener = TcpListener::bind(listen).map_err(|e| format!("{listen}: {e}"))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let lock = CoreLock::take(&path, addr, version::VERSION).map_err(|e| e.to_string())?;
+    let parts = host::prepare(&config, &path)?;
+    let local = lock.info.key.clone();
+    let clients_file = clients::clients_path(&path);
+    let keys = Arc::new(move |name: &str| {
+        if name == LOCAL {
+            return Some(local.clone());
+        }
+        Clients::load(&clients_file).ok()?.key(name)
+    });
+    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
+    let hello =
+        Hello { program: version::VERSION.into(), name: name.unwrap_or_default(), knows: vec![] };
+    let server = Server::new(listener, keys, hello);
+    let core = core_link::in_process(parts, server.waker());
+    host::add_ports(&*core, &mut config);
+    log::info(format_args!("{} listens on {addr} ({})", version::PRODUCT, path.display()));
+    let rest = server.run(core);
+    host::keep_links(&mut config, &rest);
+    if let Some(p) = save {
+        config.save(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    log::info("core ended");
+    drop(lock);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(a: &[&str]) -> Result<Args, String> {
+        parse(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn the_command_line_is_read() {
+        let a = args(&["--config", "x.toml", "--listen", "0.0.0.0:4711", "--foreground"]).unwrap();
+        assert_eq!(a.config, Some(PathBuf::from("x.toml")));
+        assert_eq!(a.listen.as_deref(), Some("0.0.0.0:4711"));
+        assert!(a.foreground);
+        assert!(args(&["--config"]).is_err());
+        assert!(args(&["--what"]).is_err());
+        assert_eq!(
+            args(&["--add-client", "laptop"]).unwrap().add_client.as_deref(),
+            Some("laptop")
+        );
+    }
+}

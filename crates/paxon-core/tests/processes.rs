@@ -1,0 +1,229 @@
+//! Two `paxon-core` processes, each with an AXUDP device, the one sending to the other on
+//! the loopback interface: clients connect to them over TCP (with the key of the lock file),
+//! connect the two stations, send text both ways, disconnect and end the cores.
+
+use std::net::{TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command as Process};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use paxcore::{Command, ConnStatus, Event, OutputKind, RequestId};
+use paxon_core::clients::LOCAL;
+use paxon_core::lock;
+use proto::stream::{Sender, connect};
+use proto::{Hello, Key, Role, ToClient, ToCore};
+
+const WAIT: Duration = Duration::from_secs(20);
+
+fn free_port() -> u16 {
+    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+/// The settings of a core with the call `call` and an AXUDP device from `local` to `remote`.
+fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
+    let mut c = config::Config::default();
+    c.general.language = "en".into();
+    c.my_calls = vec![config::MyCall { call: call.into(), ssids: vec![0] }];
+    let parameters = format!("{}\nF 50\n@T2 5\n", config::DEFAULT_AX25_PARAMETERS);
+    let kind = config::DeviceKind::Axudp(config::AxudpSettings {
+        host: "127.0.0.1".into(),
+        remote_port: remote.into(),
+        local_port: local.into(),
+        keepalive: 0,
+        parameters,
+        ..Default::default()
+    });
+    c.devices = vec![config::Device { kind, disabled: false, saved_connections: vec![] }];
+    let path = dir.join("paxon.toml");
+    c.save(&path).unwrap();
+    path
+}
+
+/// A running `paxon-core`: ended (killed) when dropped if it did not end itself.
+struct Core {
+    child: Child,
+    settings: PathBuf,
+}
+
+impl Core {
+    fn start(settings: PathBuf) -> Core {
+        let child = Process::new(env!("CARGO_BIN_EXE_paxon-core"))
+            .arg("--config")
+            .arg(&settings)
+            .spawn()
+            .unwrap();
+        let begun = Instant::now();
+        while lock::running(&settings).is_none() {
+            assert!(begun.elapsed() < WAIT, "the core did not start");
+            thread::sleep(Duration::from_millis(50));
+        }
+        Core { child, settings }
+    }
+
+    /// Waits for the process to end by itself.
+    fn ended(&mut self) -> bool {
+        let begun = Instant::now();
+        while begun.elapsed() < WAIT {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.success();
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A client of a core.
+struct Client {
+    sender: Sender<TcpStream>,
+    events: Receiver<Event>,
+    log: Vec<Event>,
+}
+
+impl Client {
+    fn connect(core: &Core, key: Option<Key>) -> Result<Client, proto::Error> {
+        let info = lock::running(&core.settings).expect("running");
+        let stream = TcpStream::connect(info.address).unwrap();
+        let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
+        let key = key.unwrap_or(info.key);
+        let c = connect(stream.try_clone().unwrap(), stream, Role::Desktop, (LOCAL, &key), &hello)?;
+        let mut receiver = c.receiver;
+        let (tx, events) = mpsc::channel();
+        thread::spawn(move || {
+            while let Ok(m) = receiver.receive::<ToClient<Event>>() {
+                if let ToClient::Event { event, .. } = m
+                    && tx.send(event).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Ok(Client { sender: c.sender, events, log: Vec::new() })
+    }
+
+    fn send(&mut self, command: Command) {
+        self.sender.send(&ToCore::Command { command }).unwrap();
+    }
+
+    /// The events that came by now.
+    fn pump(&mut self) {
+        self.log.extend(self.events.try_iter());
+    }
+
+    /// Waits for an event that `f` accepts (among those come before as well).
+    fn wait(&mut self, what: &str, f: impl Fn(&Event) -> bool) -> Event {
+        let begun = Instant::now();
+        loop {
+            self.pump();
+            if let Some(e) = self.log.iter().find(|e| f(e)) {
+                return e.clone();
+            }
+            assert!(begun.elapsed() < WAIT, "no {what}: {:?}", self.log);
+            if let Ok(e) = self.events.recv_timeout(Duration::from_millis(50)) {
+                self.log.push(e);
+            }
+        }
+    }
+
+    fn received(&self, channel: usize) -> String {
+        let mut text = String::new();
+        for e in &self.log {
+            if let Event::Output { channel: c, kind: OutputKind::Received, text: t } = e
+                && *c == channel
+            {
+                text.push_str(t);
+            }
+        }
+        text
+    }
+
+    fn wait_text(&mut self, channel: usize, text: &str) {
+        let begun = Instant::now();
+        while !self.received(channel).contains(text) {
+            assert!(begun.elapsed() < WAIT, "no \"{text}\": {:?}", self.received(channel));
+            if let Ok(e) = self.events.recv_timeout(Duration::from_millis(50)) {
+                self.log.push(e);
+            }
+        }
+    }
+}
+
+fn connected(channel: usize) -> impl Fn(&Event) -> bool {
+    move |e| matches!(e, Event::Channel(i) if i.channel == channel && i.status == ConnStatus::Connected)
+}
+
+#[test]
+fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
+    let dir = tempfile::tempdir().unwrap();
+    let (da, db) = (dir.path().join("A"), dir.path().join("B"));
+    std::fs::create_dir_all(&da).unwrap();
+    std::fs::create_dir_all(&db).unwrap();
+    let (pa, pb) = (free_port(), free_port());
+    let mut core_a = Core::start(settings(&da, "TEST1", pa, pb));
+    let mut core_b = Core::start(settings(&db, "TEST2", pb, pa));
+
+    // a wrong key gets no connection
+    assert!(Client::connect(&core_a, Some(Key::from_bytes([9; 32]))).is_err());
+
+    let mut a = Client::connect(&core_a, None).unwrap();
+    let mut b = Client::connect(&core_b, None).unwrap();
+    // a second client of A that wants no console: it sees the states, not the text, and not
+    // the answers to the first
+    let mut quiet = Client::connect(&core_a, None).unwrap();
+    quiet.send(Command::Subscribe { channels: Some(vec![]), monitor: false });
+    quiet.send(Command::Snapshot { request: RequestId(1) });
+    let s = quiet.wait("snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    let Event::Snapshot { request, snapshot } = s else { unreachable!() };
+    assert_eq!(request, RequestId(1));
+    assert_eq!(snapshot.ports.len(), 1);
+    a.send(Command::Snapshot { request: RequestId(1) });
+    a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. }));
+
+    a.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(1),
+        port: 0,
+        radio: None,
+        my_call: "TEST1".into(),
+        path: "TEST2".into(),
+    });
+    match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
+        Event::ConnectResult { request: RequestId(1), result: Ok(()), .. } => {}
+        e => panic!("connect refused: {e:?}"),
+    }
+    a.wait("A connected", connected(1));
+    b.wait("B connected", connected(1));
+    quiet.wait("A connected (second client)", connected(1));
+
+    a.send(Command::SendText { channel: 1, text: "Hallo von A, Grüße\n".into() });
+    b.wait_text(1, "Hallo von A, Grüße\n");
+    b.send(Command::SendText { channel: 1, text: "Antwort von B\n".into() });
+    a.wait_text(1, "Antwort von B\n");
+
+    a.send(Command::Disconnect { channel: 1 });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }));
+    b.wait("B disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }));
+    quiet.pump();
+    assert!(!quiet.log.iter().any(|e| matches!(e, Event::ConnectResult { .. })));
+    assert!(!quiet.log.iter().any(|e| matches!(e, Event::Output { channel: 1, .. })));
+    assert_eq!(quiet.log.iter().filter(|e| matches!(e, Event::Snapshot { .. })).count(), 1);
+
+    a.send(Command::Shutdown { keep_links: true });
+    b.send(Command::Shutdown { keep_links: true });
+    a.wait("A stopped", |e| matches!(e, Event::Stopped));
+    assert!(core_a.ended(), "A ended");
+    assert!(core_b.ended(), "B ended");
+    assert!(lock::running(&core_a.settings).is_none());
+    assert!(!lock::lock_path(&core_a.settings).exists());
+    // the journal of the console is the core's
+    assert!(da.join("Text Buffers").join("Journal01.pxj").exists());
+}

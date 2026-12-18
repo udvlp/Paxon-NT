@@ -330,6 +330,68 @@ pub struct Hardware {
 )]
 pub struct RequestId(pub u32);
 
+/// The consoles a client wants the output of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Subscription {
+    /// None: all channels.
+    pub channels: Option<Vec<usize>>,
+    pub monitor: bool,
+}
+
+impl Default for Subscription {
+    fn default() -> Self {
+        Subscription { channels: None, monitor: true }
+    }
+}
+
+impl Subscription {
+    /// Whether `e` goes out: console output only of the channels subscribed.
+    pub fn wants(&self, e: &Event) -> bool {
+        let Some(ch) = e.console() else {
+            return true;
+        };
+        if ch == 0 { self.monitor } else { self.channels.as_ref().is_none_or(|c| c.contains(&ch)) }
+    }
+}
+
+impl Command {
+    /// The id of a command that is answered: the answer ([`Event::request_mut`]) carries it.
+    pub fn request_mut(&mut self) -> Option<&mut RequestId> {
+        match self {
+            Command::ListHardware { request }
+            | Command::Connect { request, .. }
+            | Command::LinkStats { request, .. }
+            | Command::JournalPage { request, .. }
+            | Command::Snapshot { request } => Some(request),
+            _ => None,
+        }
+    }
+}
+
+impl Event {
+    /// The id of the command this event answers; None: an event for every client.
+    pub fn request_mut(&mut self) -> Option<&mut RequestId> {
+        match self {
+            Event::LinkStats { request, .. }
+            | Event::ConnectResult { request, .. }
+            | Event::Hardware { request, .. }
+            | Event::JournalPage { request, .. }
+            | Event::Snapshot { request, .. } => Some(request),
+            _ => None,
+        }
+    }
+
+    /// The console of console output ([`Command::Subscribe`]).
+    pub fn console(&self) -> Option<usize> {
+        match self {
+            Event::Output { channel, .. }
+            | Event::LineMark { channel, .. }
+            | Event::BoxListLine { channel } => Some(*channel),
+            _ => None,
+        }
+    }
+}
+
 /// Requests to the core. On the wire (CBOR) a map with the variant's name under `t`; a variant
 /// the core does not know comes as [`Command::Unknown`] and is ignored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

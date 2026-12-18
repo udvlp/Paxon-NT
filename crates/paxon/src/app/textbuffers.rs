@@ -12,7 +12,6 @@
 use std::path::{Path, PathBuf};
 
 use paxcore::JournalLine;
-use paxcore::journal::JournalFolder;
 use widgets::console::Buffer;
 use widgets::inputline::InputLine;
 use widgets::window::Context;
@@ -23,23 +22,10 @@ use paxon::forms::main::id as main_win;
 
 /// The folder of the journals and the input lines in the program's data folder.
 fn folder(data: &Path) -> PathBuf {
-    data.join("Text Buffers")
+    paxon::host::text_buffers(data)
 }
 
-/// Where the core keeps the journals of the consoles: in the data folder `data`; `legacy`:
-/// the buffers of the earlier Paxon, taken over at the first start.
-pub(super) fn journal_folder(data: &Path, legacy: Option<PathBuf>) -> JournalFolder {
-    JournalFolder { dir: folder(data), legacy }
-}
-
-/// Where the earlier Paxon keeps its console buffers: `Ulf Haueisen\Paxon\Text Buffers` in
-/// the roaming application data. Windows only.
-pub(super) fn legacy_text_buffers() -> Option<PathBuf> {
-    if !cfg!(windows) {
-        return None;
-    }
-    dirs::config_dir().map(|d| d.join("Ulf Haueisen").join("Paxon").join("Text Buffers"))
-}
+pub(super) use paxon::host::{journal_folder, legacy_text_buffers};
 
 /// The console `buf` with `lines` of a journal (oldest first) in place of its text, wrapped
 /// to its width as they were when they were written: each piece with the colour of its kind

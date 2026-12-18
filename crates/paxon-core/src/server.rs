@@ -1,0 +1,301 @@
+//! The core's server: clients connect over TCP ([`proto`]), each with a thread that reads its
+//! commands and one that writes its events; the core runs in its own thread as in the window.
+//! One loop in the calling thread passes commands to the core and events to the clients:
+//!
+//! - an answer (an event with a [`RequestId`]) goes only to the client that asked; the ids of
+//!   the clients are mapped to ids of the server, so that two clients may use the same;
+//! - console output only to the clients that subscribed to its console
+//!   ([`Command::Subscribe`] is the server's, per client; the core sends all);
+//! - everything else to every client.
+//!
+//! A client that does not keep up (its queue full) or is silent for [`SILENCE`] is dropped.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io;
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
+use proto::stream::{self, Accepted};
+use proto::{Hello, Key, ToClient, ToCore};
+
+use crate::log;
+
+/// A client sends a heartbeat when it had nothing to send for this long; the core as well.
+pub const HEARTBEAT: Duration = Duration::from_secs(10);
+/// A client silent for this long is dropped.
+pub const SILENCE: Duration = Duration::from_secs(30);
+/// The time a client has for the handshake.
+const HANDSHAKE: Duration = Duration::from_secs(10);
+/// The events waiting for a client; more and it is dropped (a slow line).
+const QUEUE: usize = 4096;
+
+/// The keys the server lets in, looked up for each connection (so that a key taken back
+/// counts at once).
+pub type Keys = Arc<dyn Fn(&str) -> Option<Key> + Send + Sync>;
+
+/// What the loop of the server is told.
+enum Msg {
+    /// The core has events.
+    Wake,
+    Joined {
+        id: u64,
+        client: Client,
+    },
+    Command {
+        id: u64,
+        command: Command,
+    },
+    Left {
+        id: u64,
+    },
+    /// End the core (from [`ServerHandle::stop`]).
+    Stop {
+        keep_links: bool,
+    },
+}
+
+struct Client {
+    name: String,
+    out: SyncSender<ToClient<Event>>,
+    /// To end its reader as well.
+    stream: TcpStream,
+    subscription: Subscription,
+}
+
+/// Stops a running server from another thread (a termination signal).
+#[derive(Clone)]
+pub struct ServerHandle {
+    tx: Sender<Msg>,
+}
+
+impl ServerHandle {
+    /// Ends the core as `Command::Shutdown` does.
+    pub fn stop(&self, keep_links: bool) {
+        let _ = self.tx.send(Msg::Stop { keep_links });
+    }
+}
+
+/// A server listening, its core not started yet.
+pub struct Server {
+    listener: TcpListener,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    keys: Keys,
+    hello: Hello,
+}
+
+impl Server {
+    /// Listens on `listener`; `hello` is what the core tells each client of itself.
+    pub fn new(listener: TcpListener, keys: Keys, hello: Hello) -> Server {
+        let (tx, rx) = mpsc::channel();
+        Server { listener, tx, rx, keys, hello }
+    }
+
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.listener.local_addr()
+    }
+
+    pub fn handle(&self) -> ServerHandle {
+        ServerHandle { tx: self.tx.clone() }
+    }
+
+    /// The waker for the core: it wakes the loop of the server.
+    pub fn waker(&self) -> Waker {
+        let tx = Mutex::new(self.tx.clone());
+        Arc::new(move || {
+            let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::Wake);
+        })
+    }
+
+    /// Serves the clients of `core` (started with [`Server::waker`]) until it ends; returns
+    /// its last events (the links kept, the station database not saved).
+    pub fn run(self, core: Box<dyn CoreLink>) -> Vec<Event> {
+        let Server { listener, tx, rx, keys, hello } = self;
+        let addr = listener.local_addr().ok();
+        let stopping = Arc::new(AtomicBool::new(false));
+        {
+            let (tx, stopping) = (tx.clone(), stopping.clone());
+            thread::spawn(move || listen(listener, tx, keys, hello, &stopping));
+        }
+        let mut clients: BTreeMap<u64, Client> = BTreeMap::new();
+        // the server's request ids: the client and its own id
+        let mut asked: HashMap<RequestId, (u64, RequestId)> = HashMap::new();
+        let mut next_request = 0u32;
+        let mut seq = 0u64;
+        let last = loop {
+            let Ok(msg) = rx.recv() else {
+                break core.shutdown(true);
+            };
+            match msg {
+                Msg::Wake => {}
+                Msg::Joined { id, client } => {
+                    log::info(format_args!("client \"{}\" connected", client.name));
+                    clients.insert(id, client);
+                    continue;
+                }
+                Msg::Left { id } => {
+                    if let Some(c) = clients.remove(&id) {
+                        log::info(format_args!("client \"{}\" disconnected", c.name));
+                        let _ = c.stream.shutdown(Shutdown::Both);
+                    }
+                    asked.retain(|_, (client, _)| *client != id);
+                    continue;
+                }
+                Msg::Stop { keep_links } => break core.shutdown(keep_links),
+                Msg::Command { id, command: Command::Subscribe { channels, monitor } } => {
+                    if let Some(c) = clients.get_mut(&id) {
+                        c.subscription = Subscription { channels, monitor };
+                    }
+                    continue;
+                }
+                Msg::Command { command: Command::Shutdown { keep_links }, .. } => {
+                    break core.shutdown(keep_links);
+                }
+                Msg::Command { id, mut command } => {
+                    if let Some(r) = command.request_mut() {
+                        next_request = next_request.wrapping_add(1);
+                        asked.insert(RequestId(next_request), (id, *r));
+                        *r = RequestId(next_request);
+                    }
+                    if !core.send(command) {
+                        break core.shutdown(true);
+                    }
+                    continue;
+                }
+            }
+            let mut ended = false;
+            for e in core.take_events() {
+                ended |= matches!(e, Event::Stopped);
+                pass_on(e, &mut clients, &mut asked, &mut seq);
+            }
+            if ended {
+                break Vec::new();
+            }
+        };
+        let mut rest = Vec::new();
+        for e in last {
+            rest.push(e.clone());
+            pass_on(e, &mut clients, &mut asked, &mut seq);
+        }
+        // the writers send what is queued, then end with their senders
+        for (_, c) in std::mem::take(&mut clients) {
+            drop(c.out);
+            let _ = c.stream.shutdown(Shutdown::Read);
+        }
+        stopping.store(true, Ordering::SeqCst);
+        if let Some(a) = addr {
+            // wakes the listener to see it should end
+            let _ = TcpStream::connect_timeout(&a, Duration::from_secs(1));
+        }
+        rest
+    }
+}
+
+/// Gives `e` to the clients it is for; a client that does not keep up is dropped.
+fn pass_on(
+    mut e: Event,
+    clients: &mut BTreeMap<u64, Client>,
+    asked: &mut HashMap<RequestId, (u64, RequestId)>,
+    seq: &mut u64,
+) {
+    *seq += 1;
+    let only = match e.request_mut() {
+        Some(r) => match asked.remove(r) {
+            Some((client, theirs)) => {
+                *r = theirs;
+                Some(client)
+            }
+            // asked by a client that has gone
+            None => return,
+        },
+        None => None,
+    };
+    let mut slow = Vec::new();
+    for (id, c) in clients.iter() {
+        if only.is_some_and(|o| o != *id) || !c.subscription.wants(&e) {
+            continue;
+        }
+        match c.out.try_send(ToClient::Event { seq: *seq, event: e.clone() }) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => slow.push(*id),
+        }
+    }
+    for id in slow {
+        if let Some(c) = clients.remove(&id) {
+            log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
+            let _ = c.stream.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+/// Accepts clients until `stopping`.
+fn listen(listener: TcpListener, tx: Sender<Msg>, keys: Keys, hello: Hello, stopping: &AtomicBool) {
+    let mut next_id = 0u64;
+    for stream in listener.incoming() {
+        if stopping.load(Ordering::SeqCst) {
+            break;
+        }
+        let Ok(stream) = stream else { continue };
+        next_id += 1;
+        let (id, tx, keys, hello) = (next_id, tx.clone(), keys.clone(), hello.clone());
+        thread::spawn(move || serve_client(id, stream, &tx, &keys, &hello));
+    }
+}
+
+/// The handshake with one client, then its reader (in this thread) and its writer.
+fn serve_client(id: u64, stream: TcpStream, tx: &Sender<Msg>, keys: &Keys, hello: &Hello) {
+    let peer = stream.peer_addr().map_or_else(|_| "?".to_string(), |a| a.to_string());
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(HANDSHAKE));
+    let Ok(reader) = stream.try_clone() else { return };
+    let Ok(writer) = stream.try_clone() else { return };
+    let accepted = stream::accept(reader, writer, |name| keys(name), hello);
+    let Accepted { connected, key_name, .. } = match accepted {
+        Ok(a) => a,
+        Err(e) => {
+            log::info(format_args!("connection from {peer} refused: {e}"));
+            return;
+        }
+    };
+    let _ = stream.set_read_timeout(Some(SILENCE));
+    let (out, queue) = mpsc::sync_channel(QUEUE);
+    let name = format!("{key_name}@{peer}");
+    let Ok(own) = stream.try_clone() else { return };
+    let client = Client { name, out, stream: own, subscription: Subscription::default() };
+    if tx.send(Msg::Joined { id, client }).is_err() {
+        return;
+    }
+    let mut sender = connected.sender;
+    let mut receiver = connected.receiver;
+    let writer_stream = stream;
+    thread::spawn(move || {
+        loop {
+            let m = match queue.recv_timeout(HEARTBEAT) {
+                Ok(m) => m,
+                Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+            if sender.send(&m).is_err() {
+                break;
+            }
+        }
+        let _ = writer_stream.shutdown(Shutdown::Write);
+    });
+    loop {
+        match receiver.receive::<ToCore<Command>>() {
+            Ok(ToCore::Command { command }) => {
+                if tx.send(Msg::Command { id, command }).is_err() {
+                    break;
+                }
+            }
+            Ok(ToCore::Heartbeat | ToCore::Unknown) => {}
+            Err(_) => break,
+        }
+    }
+    let _ = tx.send(Msg::Left { id });
+}

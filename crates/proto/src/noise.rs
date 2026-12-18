@@ -28,6 +28,28 @@ impl Key {
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
+
+    /// The key as text to pass on: 64 hex digits in groups of eight.
+    pub fn to_text(&self) -> String {
+        let hex: Vec<String> =
+            self.0.chunks(4).map(|c| c.iter().map(|b| format!("{b:02x}")).collect()).collect();
+        hex.join("-")
+    }
+
+    /// A key from its text; spaces and dashes between the digits do not count.
+    pub fn from_text(text: &str) -> Option<Key> {
+        let digits: Vec<u8> = text
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '-' | '\t'))
+            .map(|c| c.to_digit(16).map(|d| d as u8))
+            .collect::<Option<_>>()?;
+        let bytes: Vec<u8> =
+            digits.chunks(2).map(|p| p[0] << 4 | p.get(1).copied().unwrap_or(0xff)).collect();
+        if digits.len() != 64 {
+            return None;
+        }
+        Some(Key(bytes.try_into().ok()?))
+    }
 }
 
 impl fmt::Debug for Key {
@@ -147,6 +169,18 @@ mod tests {
         let (i, first) = Initiator::start(a, b"prolog")?;
         let (core, answer) = respond(b, prolog_b, &first)?;
         Ok((i.finish(&answer)?, core))
+    }
+
+    #[test]
+    fn a_key_goes_through_its_text() {
+        let key = Key::from_bytes(core::array::from_fn(|i| i as u8 * 7));
+        let text = key.to_text();
+        assert_eq!(text.len(), 64 + 7);
+        assert!(text.starts_with("00070e15-"));
+        assert_eq!(Key::from_text(&text), Some(key.clone()));
+        assert_eq!(Key::from_text(&text.to_uppercase().replace('-', " ")), Some(key));
+        assert_eq!(Key::from_text("00ff"), None);
+        assert_eq!(Key::from_text(&"x".repeat(64)), None);
     }
 
     #[test]
