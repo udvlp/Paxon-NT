@@ -30,6 +30,8 @@ pub(super) struct Ports {
     pub(super) devices: Vec<u32>,
     /// The next port number not used yet (a removed device's number is not used again).
     pub(super) next: u32,
+    /// The devices of the computer of the core, as last told (Event::Hardware).
+    pub(super) hardware: paxcore::Hardware,
 }
 
 impl Ports {
@@ -42,6 +44,7 @@ impl Ports {
             versions: BTreeMap::new(),
             devices: (0..count).collect(),
             next: count,
+            hardware: paxcore::Hardware::default(),
         }
     }
 
@@ -56,6 +59,7 @@ impl Ports {
             ports: self.devices.clone(),
             next_port: self.next,
             views: self.devices.iter().map(|&p| (p, self.view(p))).collect(),
+            hardware: self.hardware.clone(),
         }
     }
 

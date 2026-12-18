@@ -88,6 +88,18 @@ impl DeviceFactory for Devices {
             Some(BuiltDevice::Link { params: spec.params(), open: spec.opener() })
         }
     }
+
+    fn hardware(&self) -> paxcore::Hardware {
+        paxcore::Hardware {
+            serial_ports: devices::tnc::list_serial_ports(),
+            modems: devices::aatis::list_modems(),
+            sound_inputs: devices::soundmodem::input_devices(),
+            sound_outputs: devices::soundmodem::output_devices(),
+            interfaces: devices::kernel::interfaces(std::path::Path::new(
+                devices::kernel::SYS_CLASS_NET,
+            )),
+        }
+    }
 }
 
 /// A device of the `devices` crate as a port of the core.

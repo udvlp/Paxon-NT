@@ -38,7 +38,9 @@ use std::time::{Duration, Instant};
 
 use devices::hostmode::{LinkDevice, LinkEvent};
 
-use crate::api::{Command, Event, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings};
+use crate::api::{
+    Command, Event, Hardware, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings,
+};
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
 use crate::connection::{Connection, Ctx};
@@ -152,6 +154,8 @@ pub(crate) enum Input {
         generation: u64,
         device: Box<dyn LinkDevice>,
     },
+    /// From the worker: the devices of the computer ([`Command::ListHardware`]).
+    Hardware(Hardware),
 }
 
 impl Input {
@@ -500,6 +504,7 @@ impl Core {
             Input::LinkOpened { port, generation, device } => {
                 self.link_opened(port, generation, device)
             }
+            Input::Hardware(h) => self.events.push(Event::Hardware(h)),
             Input::Frame { port, generation, frame, by_other } => {
                 let now = self.time();
                 if let Some(f) = self

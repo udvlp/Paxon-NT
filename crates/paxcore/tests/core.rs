@@ -1269,6 +1269,29 @@ fn the_core_saves_the_stations() {
     assert!(events.iter().any(|e| matches!(e, Event::StationsNotSaved(_))), "{events:#?}");
 }
 
+/// The devices of the computer are looked for on the worker, not in the core thread, and
+/// told when found.
+#[test]
+fn the_core_lists_the_hardware() {
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    a.advance(Duration::from_millis(100));
+    a.core.hold_jobs(true);
+    let hardware = paxcore::Hardware {
+        serial_ports: vec!["COM3".into()],
+        sound_inputs: vec!["Mikrofon (USB)".into()],
+        ..Default::default()
+    };
+    a.core.devices().set_hardware(hardware.clone());
+    a.cmd(Command::ListHardware);
+    a.advance(Duration::from_millis(100));
+    assert!(!a.log.iter().any(|e| matches!(e, Event::Hardware(_))), "only once the job ran");
+    assert_eq!(a.core.jobs(), 1);
+    a.core.run_job();
+    a.wait("hardware", |e| matches!(e, Event::Hardware(h) if *h == hardware));
+}
+
 /// Text to send as a file.
 fn text_file(name: &str) -> paxcore::SendFile {
     paxcore::SendFile {

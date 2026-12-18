@@ -192,6 +192,16 @@ impl App {
             return;
         };
         self.dialogs.show(cx, dialog, SettingsWindow { d });
+        // the devices of the core's computer as they are now (USB adapters come and go)
+        self.core.send(Command::ListHardware);
+    }
+
+    /// The core has told which devices its computer has.
+    pub(super) fn hardware_told(&mut self, hardware: paxcore::Hardware) {
+        if let Some((_, s)) = self.dialogs.find_mut::<SettingsWindow>() {
+            s.d.set_hardware(hardware.clone());
+        }
+        self.model.ports.hardware = hardware;
     }
 
     /// The running devices as the device page shows them.

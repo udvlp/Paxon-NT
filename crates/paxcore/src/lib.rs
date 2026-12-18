@@ -30,10 +30,10 @@ mod worker;
 
 pub use api::{
     BinMode, ChannelInfo, Charset, Command, ConnStatus, ConnectError, DisconnectReason, Event,
-    ExtensionSettings, IncomingConnect, L2Stats, LineMark, LinkFlags, LinkOpener, LinkParams,
-    LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, SavedLink,
-    SendFile, SendProtocol, SendSource, Settings, Station, StationType, TransferProgress,
-    monitor as monitor_flags,
+    ExtensionSettings, Hardware, IncomingConnect, L2Stats, LineMark, LinkFlags, LinkOpener,
+    LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind,
+    SavedLink, SendFile, SendProtocol, SendSource, Settings, Station, StationType,
+    TransferProgress, monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, Waker};

@@ -12,7 +12,7 @@ use config::{
     Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, StatusText};
+use paxcore::{DeviceStatus, Hardware, StatusText};
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
@@ -176,7 +176,19 @@ pub struct DeviceContext {
     /// The next unused port number.
     pub next_port: u32,
     pub views: BTreeMap<u32, PortView>,
+    /// The devices of the computer of the core, as last told ([`paxcore::Event::Hardware`]).
+    pub hardware: Hardware,
 }
+
+/// No devices (tests).
+#[cfg(test)]
+static NO_HARDWARE: Hardware = Hardware {
+    serial_ports: Vec::new(),
+    modems: Vec::new(),
+    sound_inputs: Vec::new(),
+    sound_outputs: Vec::new(),
+    interfaces: Vec::new(),
+};
 
 impl DeviceContext {
     /// The devices numbered as they are in the settings.
@@ -185,6 +197,7 @@ impl DeviceContext {
             ports: (0..count as u32).collect(),
             next_port: count as u32,
             views: BTreeMap::new(),
+            hardware: Hardware::default(),
         }
     }
 }
@@ -241,6 +254,8 @@ pub struct DevicePage {
     deleted: Vec<Entry>,
     next_port: u32,
     views: BTreeMap<u32, PortView>,
+    /// The devices of the computer of the core, for the lists of the device dialogs.
+    hardware: Hardware,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -339,14 +354,14 @@ fn hostmode_text(h: &HostmodeSerialSettings) -> String {
 
 /// The ports the hostmode dialog offers: COM1..COM255 on Windows, the serial ports of the
 /// computer elsewhere (USB adapters included), the port of the settings always.
-fn hostmode_ports(h: &HostmodeSerialSettings) -> (Vec<String>, Option<usize>) {
+fn hostmode_ports(h: &HostmodeSerialSettings, found: &[String]) -> (Vec<String>, Option<usize>) {
     if cfg!(windows)
         && let Some(n) = crate::setup::com_number(&h.port)
     {
         let ports = (1..=255).map(|n| format!("COM{n}")).collect();
         return (ports, (1..=255).contains(&n).then(|| n as usize - 1));
     }
-    let mut ports = devices::tnc::list_serial_ports();
+    let mut ports = found.to_vec();
     let current = crate::setup::hostmode_port(h);
     if !ports.contains(&current) {
         ports.insert(0, current.clone());
@@ -383,6 +398,7 @@ impl DevicePage {
             deleted: Vec::new(),
             next_port: ctx.next_port,
             views: ctx.views,
+            hardware: ctx.hardware,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -692,10 +708,21 @@ impl DevicePage {
         let e = self.entries.get(i)?;
         let class = DeviceClass::of(&e.device.kind);
         let mut form = load(class.form())?;
-        let shown =
-            Shown { class, status: self.status_text(e), state: self.status(e), view: self.view(e) };
+        let shown = Shown {
+            class,
+            status: self.status_text(e),
+            state: self.status(e),
+            view: self.view(e),
+            hardware: &self.hardware,
+        };
         dialog_of(&e.device.kind).show(&mut form, &shown);
         Some((DeviceModal::Properties(i), form))
+    }
+
+    /// The devices of the computer of the core: the device dialogs opened from now on list
+    /// them.
+    pub fn set_hardware(&mut self, hardware: Hardware) {
+        self.hardware = hardware;
     }
 
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
@@ -832,6 +859,8 @@ struct Shown<'a> {
     status: String,
     state: Option<DeviceStatus>,
     view: Option<&'a PortView>,
+    /// The devices of the computer of the core the lists offer.
+    hardware: &'a Hardware,
 }
 
 /// The settings dialog of a kind of device (the form of `DeviceClass::form`).
@@ -916,8 +945,7 @@ fn interface_info(i: Option<&devices::kernel::Interface>) -> String {
 
 impl DeviceDialog for KernelSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
-        let found =
-            devices::kernel::interfaces(std::path::Path::new(devices::kernel::SYS_CLASS_NET));
+        let found = &shown.hardware.interfaces;
         let names: Vec<&str> = found.iter().map(|i| i.name.as_str()).collect();
         set_caption(form, kernel::STATUS, &shown.status);
         set_items(form, kernel::INTERFACE, &names, None);
@@ -957,14 +985,14 @@ impl DeviceDialog for TncSettings {
             use i18n::form::tnc_device as t;
             set_caption(form, tnc::PORT_LABEL, i18n::tr!(t::MODEM_LABEL));
             set_caption(form, tnc::BAUD_RATE_LABEL, i18n::tr!(t::MODE_LABEL));
-            set_items(form, tnc::PORT, &devices::aatis::list_modems(), None);
+            set_items(form, tnc::PORT, &shown.hardware.modems, None);
             let modes: Vec<String> =
                 devices::aatis::MODES.iter().map(|&m| devices::aatis::mode_name(m)).collect();
             let mode = devices::aatis::MODES.iter().position(|&m| m == self.baudrate);
             set_items(form, tnc::BAUD_RATE, &modes, mode.or(Some(0)));
         } else {
-            let ports = devices::tnc::list_serial_ports();
-            set_items(form, tnc::PORT, &ports, None);
+            let ports = &shown.hardware.serial_ports;
+            set_items(form, tnc::PORT, ports, None);
             let bauds: Vec<String> = TNC_BAUDRATES.iter().map(u32::to_string).collect();
             set_items(form, tnc::BAUD_RATE, &bauds, None);
             set_text(form, tnc::BAUD_RATE, &self.baudrate.to_string());
@@ -1028,8 +1056,8 @@ impl DeviceDialog for Pr430Settings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         use i18n::form::pr430_device as t;
         set_caption(form, pr430_form::STATUS, &shown.status);
-        let ports = devices::tnc::list_serial_ports();
-        set_items(form, pr430_form::PORT, &ports, None);
+        let ports = &shown.hardware.serial_ports;
+        set_items(form, pr430_form::PORT, ports, None);
         set_text(form, pr430_form::PORT, &self.port);
         set_text(form, pr430_form::FREQUENCY, &mhz_text(self.frequency));
         set_text(form, pr430_form::TX_DELAY, &self.tx_delay.to_string());
@@ -1229,13 +1257,13 @@ impl DeviceDialog for SoundmodemSettings {
         show_sound_devices(
             form,
             soundmodem::INPUT,
-            devices::soundmodem::input_devices(),
+            shown.hardware.sound_inputs.clone(),
             &self.input,
         );
         show_sound_devices(
             form,
             soundmodem::OUTPUT,
-            devices::soundmodem::output_devices(),
+            shown.hardware.sound_outputs.clone(),
             &self.output,
         );
         let modes: Vec<&str> =
@@ -1289,9 +1317,9 @@ impl DeviceDialog for SoundmodemSettings {
 }
 
 impl DeviceDialog for HostmodeSerialSettings {
-    fn show(&self, form: &mut Control, _shown: &Shown) {
+    fn show(&self, form: &mut Control, shown: &Shown) {
         // Windows numbers COM ports up to COM255
-        let (ports, port) = hostmode_ports(self);
+        let (ports, port) = hostmode_ports(self, &shown.hardware.serial_ports);
         set_items(form, hostmode::PORT, &ports, port);
         // a baud rate not in the list is added, so that OK keeps it
         let mut bauds: Vec<String> = HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
@@ -1454,7 +1482,7 @@ mod hostmode_port_tests {
         assert_eq!(h.port, "/dev/ttyUSB0");
         assert_eq!(crate::setup::hostmode_port(&h), "/dev/ttyUSB0");
         assert_eq!(hostmode_text(&h), "/dev/ttyUSB0, 38400");
-        let (ports, index) = hostmode_ports(&h);
+        let (ports, index) = hostmode_ports(&h, &[]);
         assert_eq!(index.map(|i| ports[i].as_str()), Some("/dev/ttyUSB0"));
         // nothing chosen: the port stays
         set_hostmode_port(&mut h, "");
@@ -1464,7 +1492,7 @@ mod hostmode_port_tests {
             set_hostmode_port(&mut h, "COM4");
             assert_eq!(h.port, "COM4");
             assert_eq!(hostmode_text(&h), "COM4, 38400");
-            let (ports, index) = hostmode_ports(&h);
+            let (ports, index) = hostmode_ports(&h, &[]);
             assert_eq!((ports.len(), index), (255, Some(3)));
         }
     }
@@ -1543,8 +1571,13 @@ mod pr430_tests {
         let build = crate::forms::by_name(tnc::FORM).expect("form");
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let mut t = TncSettings { baudrate: 9612, ..TncSettings::default() };
-        let shown =
-            Shown { class: DeviceClass::Aatis, status: String::new(), state: None, view: None };
+        let shown = Shown {
+            class: DeviceClass::Aatis,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
         t.show(&mut form, &shown);
         assert_eq!(combo_text(&form, tnc::BAUD_RATE), "9600/1200");
         let modes = items(&form, tnc::BAUD_RATE);
@@ -1566,8 +1599,13 @@ mod pr430_tests {
         let build = crate::forms::by_name(tnc::FORM).expect("form");
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let mut d = DirewolfSettings::default();
-        let shown =
-            Shown { class: DeviceClass::Direwolf, status: String::new(), state: None, view: None };
+        let shown = Shown {
+            class: DeviceClass::Direwolf,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
         d.show(&mut form, &shown);
         assert!(form.caption().starts_with("Direwolf"));
         assert_eq!(combo_text(&form, tnc::PORT), "localhost");
@@ -1621,6 +1659,7 @@ mod pr430_tests {
             status: String::new(),
             state: None,
             view: None,
+            hardware: &NO_HARDWARE,
         };
         s.show(&mut form, &shown);
         assert_eq!(selected(&form, soundmodem::INPUT), Some(0));
@@ -1682,8 +1721,13 @@ mod pr430_tests {
         let build = crate::forms::by_name(kernel::FORM).expect("form");
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let mut k = KernelSettings::default();
-        let shown =
-            Shown { class: DeviceClass::Kernel, status: String::new(), state: None, view: None };
+        let shown = Shown {
+            class: DeviceClass::Kernel,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
         k.show(&mut form, &shown);
         assert!(form.caption().starts_with("Kernel-AX.25"));
         assert_eq!(combo_text(&form, kernel::INTERFACE), "ax0");
@@ -1723,7 +1767,13 @@ mod pr430_tests {
     fn the_direwolf_dialog_keeps_the_start_of_direwolf() {
         let build = crate::forms::by_name(tnc::FORM).expect("form");
         let fonts = crate::resources::fonts();
-        let shown = |class| Shown { class, status: String::new(), state: None, view: None };
+        let shown = |class| Shown {
+            class,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
         let start_controls =
             [tnc::START_PROGRAM, tnc::PROGRAM_LABEL, tnc::PROGRAM, tnc::CONFIG_FILE_LABEL];
         let mut form = build(i18n::Language::German, &fonts);

@@ -205,6 +205,31 @@ fn settings_pages_and_device_buttons_focus() {
     assert!(r.root(s).find(dev::DEVICE_LIST).unwrap().ui.focused);
 }
 
+/// Opening the settings asks the core which devices its computer has; the device dialogs
+/// list what it told.
+#[test]
+fn device_dialogs_list_the_hardware_of_the_core() {
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let tnc = config::TncSettings { port: "COM98".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(tnc))];
+    let mut r = Rig::with(&fonts, config, None);
+    let main = r.main;
+    r.core.take_sent();
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::ListHardware)));
+    let ports = vec!["COM3".to_string(), "COM7".to_string()];
+    let hardware = paxcore::Hardware { serial_ports: ports.clone(), ..Default::default() };
+    r.core(CoreEvent::Hardware(hardware));
+    let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(&mut lv.list, Some(0));
+    r.click(s, dev::PROPERTIES);
+    let d = r.form(paxon::forms::tnc_device::id::FORM);
+    let items = ui::list_items(r.root(d), paxon::forms::tnc_device::id::PORT);
+    assert_eq!(items, ports);
+}
+
 /// Another language takes effect at once: the main window's menus and status bar and the
 /// open settings dialog show it, and what the user did in the dialog stays.
 #[test]

@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use crate::api::{Command, LinkOpener, LinkParams, SavedLink};
+use crate::api::{Command, Hardware, LinkOpener, LinkParams, SavedLink};
 use crate::port::Port;
 
 /// What the settings say about a device: its kind and the settings of that kind.
@@ -26,6 +26,11 @@ pub trait DeviceFactory: Send + Sync {
     /// The device for `port` as `device` describes it. None: no such device here; the port
     /// shows an error.
     fn build(&self, port: u32, device: &DeviceKind) -> Option<BuiltDevice>;
+
+    /// The devices of the computer the settings can choose from; runs beside the core thread.
+    fn hardware(&self) -> Hardware {
+        Hardware::default()
+    }
 }
 
 /// A factory that builds nothing: a core without devices.
@@ -42,11 +47,18 @@ impl DeviceFactory for NoDevices {
 #[derive(Default)]
 pub struct TestDevices {
     waiting: Mutex<HashMap<u32, VecDeque<BuiltDevice>>>,
+    /// What [`DeviceFactory::hardware`] finds.
+    hardware: Mutex<Hardware>,
 }
 
 impl TestDevices {
     pub fn new() -> TestDevices {
         TestDevices::default()
+    }
+
+    /// From now on the computer has these devices.
+    pub fn set_hardware(&self, hardware: Hardware) {
+        *self.hardware.lock().unwrap_or_else(PoisonError::into_inner) = hardware;
     }
 
     fn put(&self, port: u32, device: BuiltDevice) {
@@ -84,5 +96,9 @@ impl DeviceFactory for TestDevices {
     fn build(&self, port: u32, _device: &DeviceKind) -> Option<BuiltDevice> {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.get_mut(&port).and_then(VecDeque::pop_front)
+    }
+
+    fn hardware(&self) -> Hardware {
+        self.hardware.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }

@@ -555,6 +555,11 @@ impl SettingsDialog {
         self.devices.port_status(form, port, view);
     }
 
+    /// The devices of the computer of the core, for the device dialogs opened from now on.
+    pub fn set_hardware(&mut self, hardware: paxcore::Hardware) {
+        self.devices.set_hardware(hardware);
+    }
+
     /// The console rows entered, if they differ from the settings (the program asks before
     /// applying them).
     pub fn rows_changed(&self, form: &Control, c: &Config) -> Option<u32> {

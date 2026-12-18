@@ -277,8 +277,26 @@ pub struct ExtensionSettings {
     pub extended: config::Extended,
 }
 
+/// The devices of the core's computer the settings of a device can choose from
+/// ([`Command::ListHardware`], [`crate::DeviceFactory::hardware`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hardware {
+    /// Serial ports by name ("COM3", "/dev/ttyUSB0").
+    pub serial_ports: Vec<String>,
+    /// AATiS USB modems.
+    pub modems: Vec<String>,
+    /// Sound cards for recording and playing (the soundmodem).
+    pub sound_inputs: Vec<String>,
+    pub sound_outputs: Vec<String>,
+    /// AX.25 interfaces of the Linux kernel.
+    pub interfaces: Vec<devices::kernel::Interface>,
+}
+
 /// Requests to the core.
 pub enum Command {
+    /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
+    /// looked for beside the core thread.
+    ListHardware,
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
     Settings(Settings),
     /// Replaces the settings of the extensions.
@@ -779,6 +797,8 @@ pub enum Event {
     /// All stations of the station database: the first state of the program's copy, sent
     /// when the core starts (if there are any).
     Stations(Vec<Station>),
+    /// The answer to [`Command::ListHardware`].
+    Hardware(Hardware),
     /// The station database could not be written to its file: why. Tried again with the
     /// next change.
     StationsNotSaved(String),

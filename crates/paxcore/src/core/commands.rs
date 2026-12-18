@@ -4,6 +4,7 @@ use devices::hostmode::LinkCommand;
 
 use super::{Core, Layer, PortEntry};
 use crate::api::{Command, ConnStatus, Event};
+use crate::core::Input;
 use crate::device::BuiltDevice;
 use crate::port::{DeviceStatus, StatusText};
 
@@ -176,6 +177,14 @@ impl Core {
                         Err(text) => self.events.push(Event::Message(text)),
                     }
                 }
+            }
+            // looking for sound cards and USB devices can take a while: on the worker
+            Command::ListHardware => {
+                let devices = self.devices.clone();
+                let tx = self.input_tx.clone();
+                self.worker.run(Box::new(move || {
+                    let _ = tx.send(Input::Hardware(devices.hardware()));
+                }));
             }
             Command::ExtensionSettings(s) => self.ext.set_settings(*s),
             Command::PutStation(station) => self.ext.put_station(station),
