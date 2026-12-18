@@ -38,7 +38,8 @@ tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`), the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`) and the bytes of the protocol between client and
 core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt`; a recorded
-line that no longer reads needs a new `proto::VERSION`). CI also renders all forms (with `paxon-dev`)
+line that no longer reads needs a new `proto::VERSION`) and of the relay's protocol
+(`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`). CI also renders all forms (with `paxon-dev`)
 on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent. The
 program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
@@ -138,6 +139,13 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `proto` – the protocol between core and clients: prelude, frames, Noise `NNpsk0` (`snow`),
   `Hello`, the envelopes `ToCore`/`ToClient`, generic over the messages so that it builds for
   `wasm32-unknown-unknown` (CI checks it); `stream` runs it blocking over TCP.
+- `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages): a
+  core behind NAT and its clients connect outward over WebSockets, the relay pairs them by
+  core ID and ticket and passes the end-to-end encrypted bytes through. `protocol` (login with
+  an Ed25519 signature, tickets, `Incoming`, golden tests) builds without the server
+  (`default-features = false`, also for wasm32); the server (feature `server`) is the one
+  async part of the workspace (tokio, `tokio-tungstenite`), all state in memory. Tests run it
+  on localhost with a synchronous fake core and clients (`tests/relay.rs`).
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS

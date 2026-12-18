@@ -1,0 +1,54 @@
+[package]
+name = "paxon-relay"
+description = "The Paxon relay: pairs clients with cores behind NAT and passes their encrypted bytes through"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The relay's protocol (`protocol`: messages, core IDs, tickets, signatures) builds without the
+# server, for the core and the clients (`default-features = false`), wasm32-unknown-unknown too.
+# The server (feature `server`, the binary) is async, unlike the rest of the workspace: a relay
+# holds many idle connections. It is not part of the program's packages.
+[features]
+default = ["server"]
+server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:log", "dep:jiff", "dep:toml"]
+
+[[bin]]
+name = "paxon-relay"
+path = "src/main.rs"
+required-features = ["server"]
+
+[[test]]
+name = "relay"
+required-features = ["server"]
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_bytes.workspace = true
+ciborium = "0.2.2"
+sha2 = "0.11"
+hmac = "0.13"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
+data-encoding = "2.11"
+getrandom.workspace = true
+
+tokio = { version = "1.54", optional = true, features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
+tokio-tungstenite = { version = "0.30", optional = true, default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3.34", optional = true, default-features = false, features = ["sink", "std"] }
+log = { version = "0.4.35", optional = true }
+jiff = { workspace = true, optional = true }
+toml = { version = "1", optional = true }
+
+# Random numbers in a web view come from the browser (crypto.getRandomValues).
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+
+[dev-dependencies]
+# The fake core and client of the tests are synchronous, as the core's relay link will be.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+[lints]
+workspace = true
