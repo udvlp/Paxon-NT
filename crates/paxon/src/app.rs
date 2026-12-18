@@ -29,6 +29,7 @@ mod testing;
 
 use ports::PortState;
 mod connect_dlg;
+mod core_dlg;
 mod core_events;
 mod device_status;
 mod dialogs;

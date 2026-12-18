@@ -27,6 +27,7 @@ pub mod id {
     pub const FIND_NEXT: &str = "find_next";
     pub const LINK_INSPECTOR: &str = "link_inspector";
     pub const EXIT: &str = "exit";
+    pub const CORE_CONNECTION: &str = "core_connection";
     pub const WEBSITE: &str = "website";
     pub const INFO: &str = "info";
     pub const CHECK_UPDATES: &str = "check_updates";
@@ -74,6 +75,7 @@ pub mod id {
     pub const PRINT_ITEM: &str = "print_item";
     pub const FILE_SEPARATOR_2: &str = "file_separator_2";
     pub const EXIT_ITEM: &str = "exit_item";
+    pub const CORE_CONNECTION_ITEM: &str = "core_connection_item";
     pub const CONNECTION_MENU: &str = "connection_menu";
     pub const CONNECT_ITEM: &str = "connect_item";
     pub const DISCONNECT_ITEM: &str = "disconnect_item";
@@ -213,6 +215,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::EXIT, tr(t::EXIT)),
+                action(id::CORE_CONNECTION, tr(t::CORE_CONNECTION)),
                 action(id::WEBSITE, tr(t::WEBSITE)),
                 action(id::INFO, tr(t::INFO)),
                 action(id::CHECK_UPDATES, tr(t::CHECK_UPDATES)),
@@ -483,6 +486,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     shortcut: ctrl(b'P'),
                                     action: Some(id::PRINT.into()),
                                     ..item(id::PRINT_ITEM, tr(t::PRINT))
+                                },
+                                MenuItem {
+                                    action: Some(id::CORE_CONNECTION.into()),
+                                    ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
                                 },
                                 separator(id::FILE_SEPARATOR_2),
                                 MenuItem {

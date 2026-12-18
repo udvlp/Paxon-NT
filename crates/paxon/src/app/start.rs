@@ -357,8 +357,10 @@ impl App {
             store_placement(m, &mut self.config.run.windows.main);
             self.save_input_lines_of(m);
         }
-        // (a disabled device keeps those it has: it did not run)
-        for d in self.config.devices.iter_mut().filter(|d| !d.disabled) {
+        // (a disabled device keeps those it has: it did not run; so does every device while
+        // the window runs on a core on another computer, which keeps its links itself)
+        let remote = self.core.link_state().is_some_and(|l| !l.local);
+        for d in self.config.devices.iter_mut().filter(|d| !d.disabled && !remote) {
             d.saved_connections.clear();
         }
         let begun = std::time::Instant::now();

@@ -10,6 +10,7 @@ pub mod callsign;
 pub mod color_dialog;
 pub mod command;
 pub mod connect;
+pub mod core_connection;
 pub mod device_status;
 pub mod devices;
 pub mod display;
@@ -87,6 +88,7 @@ pub const ALL: &[(&str, Build)] = &[
     (color_dialog::id::FORM, color_dialog::build),
     (command::id::FORM, command::build),
     (connect::id::FORM, connect::build),
+    (core_connection::id::FORM, core_connection::build),
     (devices::id::FORM, devices::build),
     (device_status::id::FORM, device_status::build),
     (display::id::FORM, display::build),

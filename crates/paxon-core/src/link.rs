@@ -5,7 +5,8 @@
 //! seconds (a local core that is gone is started again) and counts the connections
 //! ([`LinkState::generation`]); the client then asks for the state again.
 
-use std::net::{Shutdown, TcpStream};
+use std::io;
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -16,7 +17,7 @@ use paxcore::{Command, CoreLink, Event, LinkState, Waker};
 use proto::stream::{self, Receiver, Sender};
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
-use crate::clients::LOCAL;
+use crate::clients::{LOCAL, sibling};
 use crate::lock::{self, CoreInfo};
 use crate::server::HEARTBEAT;
 use crate::version;
@@ -25,6 +26,8 @@ use crate::version;
 /// is waited for.
 const START: Duration = Duration::from_secs(15);
 const END: Duration = Duration::from_secs(30);
+/// How long a connection to a core may take to be made.
+const CONNECT: Duration = Duration::from_secs(5);
 /// The waits between the tries to connect again: longer each time, up to the last.
 const AGAIN: [Duration; 4] = [
     Duration::from_millis(500),
@@ -120,13 +123,25 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), String> 
         }
         Target::Remote { address, name, key } => (address.clone(), name.clone(), key.clone()),
     };
-    let stream = TcpStream::connect(&address).map_err(|e| format!("{address}: {e}"))?;
+    let stream = tcp(&address).map_err(|e| format!("{address}: {e}"))?;
     let _ = stream.set_nodelay(true);
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     let writer = stream.try_clone().map_err(|e| e.to_string())?;
     let c = stream::connect(reader, writer, Role::Desktop, (&name, &key), &hello())
         .map_err(|e| format!("{address}: {e}"))?;
     Ok((address, Conn { sender: c.sender, stream }, c.receiver))
+}
+
+/// A TCP connection to `address` ("host:port"), each of its addresses tried for [`CONNECT`].
+fn tcp(address: &str) -> io::Result<TcpStream> {
+    let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
+    for a in address.to_socket_addrs()? {
+        match TcpStream::connect_timeout(&a, CONNECT) {
+            Ok(s) => return Ok(s),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 impl RemoteLink {
@@ -249,10 +264,16 @@ impl CoreLink for RemoteLink {
         std::mem::take(&mut self.shared.inbox().events)
     }
 
-    /// Tells the core to end and waits for its last events; a local core also until it has
-    /// written its settings (its lock file is gone).
+    /// Tells a local core to end and waits for its last events and until it has written its
+    /// settings (its lock file is gone). A core on another computer goes on running, with its
+    /// connections: the window only leaves it.
     fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
+        if matches!(self.shared.target, Target::Remote { .. }) {
+            let mut events = self.take_events();
+            events.push(Event::Stopped);
+            return events;
+        }
         self.send(Command::Shutdown { keep_links });
         let begun = Instant::now();
         let mut events = Vec::new();
@@ -342,5 +363,83 @@ fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
             return Err(format!("{} did not start", program.display()));
         }
         thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Which core the window of a settings file runs on (`<stem>-remote.toml` next to the
+/// settings, readable by the user only, set in File › Core connection): the core of this
+/// computer, or one on another computer with the key it gave this client
+/// (`paxon-core --add-client NAME`). The other computer's data is kept while the local core
+/// is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CoreChoice {
+    /// The core on another computer.
+    #[serde(default)]
+    pub remote: bool,
+    /// "host:port".
+    #[serde(default)]
+    pub address: String,
+    /// The name of the key.
+    #[serde(default)]
+    pub name: String,
+    /// [`Key::to_text`].
+    #[serde(default)]
+    pub key: String,
+}
+
+impl CoreChoice {
+    /// The file of the choice for the settings file `settings`.
+    pub fn path(settings: &Path) -> PathBuf {
+        sibling(settings, "remote.toml")
+    }
+
+    /// The choice for `settings`; none made (or unreadable): the local core.
+    pub fn load(settings: &Path) -> CoreChoice {
+        std::fs::read_to_string(CoreChoice::path(settings))
+            .ok()
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, settings: &Path) -> io::Result<()> {
+        let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
+        crate::lock::write_private(&CoreChoice::path(settings), text.as_bytes())
+    }
+
+    /// The key, if its text is one.
+    pub fn key(&self) -> Option<Key> {
+        Key::from_text(&self.key)
+    }
+
+    /// Connects to the core on the other computer.
+    pub fn connect(&self, wake: Waker) -> Result<RemoteLink, String> {
+        let key = self.key().ok_or_else(|| format!("{}: no key", self.address))?;
+        RemoteLink::connect(&self.address, (&self.name, &key), wake)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_choice_is_kept_next_to_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        assert!(CoreChoice::path(&settings).ends_with("paxon-remote.toml"));
+        assert_eq!(CoreChoice::load(&settings), CoreChoice::default());
+        let key = Key::from_bytes([7; 32]);
+        let c = CoreChoice {
+            remote: true,
+            address: "pi:40259".into(),
+            name: "laptop".into(),
+            key: key.to_text(),
+        };
+        c.save(&settings).unwrap();
+        assert_eq!(CoreChoice::load(&settings), c);
+        assert_eq!(c.key(), Some(key));
+        // nothing listens there: an error, soon
+        let c = CoreChoice { address: "127.0.0.1:1".into(), ..c };
+        assert!(c.connect(Arc::new(|| {})).is_err());
     }
 }

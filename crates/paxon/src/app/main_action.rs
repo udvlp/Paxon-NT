@@ -14,6 +14,8 @@ pub(crate) enum MainAction {
     Save,
     Stop,
     Print,
+    /// File › Core connection (not in Paxon 3).
+    CoreConnection,
     Exit,
     Connect,
     Disconnect,
@@ -56,11 +58,12 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 37] = [
+    pub(crate) const ALL: [MainAction; 38] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
         MainAction::Print,
+        MainAction::CoreConnection,
         MainAction::Exit,
         MainAction::Connect,
         MainAction::Disconnect,
@@ -104,6 +107,7 @@ impl MainAction {
             MainAction::Save => main_win::SAVE,
             MainAction::Stop => main_win::STOP,
             MainAction::Print => main_win::PRINT,
+            MainAction::CoreConnection => main_win::CORE_CONNECTION,
             MainAction::Exit => main_win::EXIT,
             MainAction::Connect => main_win::CONNECT,
             MainAction::Disconnect => main_win::DISCONNECT,

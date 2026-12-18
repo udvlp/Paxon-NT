@@ -122,6 +122,8 @@ fn run_program(
     // the main window runs
     let mut settings_report =
         damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
+    // the core on another computer not reached: told once the main window runs
+    let core_report = std::cell::Cell::new(None::<String>);
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -219,13 +221,21 @@ fn run_program(
                             if let Some(text) = settings_report.take() {
                                 a.report_at_start(text);
                             }
+                            if let Some(text) = core_report.take() {
+                                a.report_at_start(text);
+                            }
                             a.started(cx, std::mem::take(splash), wake.clone());
                             a
                         };
                     start = match std::mem::replace(&mut start, Start::Done) {
                         Start::Settings(config, file, path)
-                            if let Some(core) =
-                                separate_core(file.as_deref(), path.as_deref(), &config, &wake) =>
+                            if let Some(core) = separate_core(
+                                file.as_deref(),
+                                path.as_deref(),
+                                &config,
+                                &wake,
+                                &core_report,
+                            ) =>
                         {
                             let db = app::App::without_database(file.as_deref());
                             *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
@@ -346,17 +356,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The core of the settings file `settings` as a process of its own (`paxon-core` next to the
-/// program): the one running, or one started now. None: no such program, or it could not be
-/// reached; then the core runs in this process. Settings not written yet (a first start, an
-/// import) are written first (to `save`), so that the core reads the same.
+/// The core of the settings file `settings` as a process of its own: the core on another
+/// computer chosen in File › Core connection, else the local one (`paxon-core` next to the
+/// program), running or started now. None: no such program, or it could not be reached; then
+/// the core runs in this process. A core on another computer not reached is told (`report`)
+/// and the local one taken. Settings not written yet (a first start, an import) are written
+/// first (to `save`), so that the local core reads the same.
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,
     config: &config::Config,
     wake: &paxcore::Waker,
+    report: &std::cell::Cell<Option<String>>,
 ) -> Option<Box<dyn paxcore::CoreLink>> {
     let settings = settings?;
+    let choice = paxon::link::CoreChoice::load(settings);
+    if choice.remote {
+        match choice.connect(wake.clone()) {
+            Ok(link) => return Some(Box::new(link)),
+            Err(e) => {
+                paxon::log::error(format_args!("paxon-core: {e}"));
+                report.set(Some(i18n::tr!(i18n::main::CORE_NOT_REACHED, &e)));
+            }
+        }
+    }
     let program = paxon::link::core_program()?;
     if let Some(p) = save.filter(|p| !p.exists())
         && let Err(e) = config.save(p)
