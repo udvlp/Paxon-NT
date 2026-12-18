@@ -78,6 +78,48 @@ impl Glyph {
         Some(Glyph::masked(width, height, px, transparent))
     }
 
+    /// A PNG picture, opaque (alpha left out): 8-bit greyscale, RGB and their alpha forms
+    /// (with `png`'s expansion also palettes and fewer bits).
+    pub fn from_png(data: &[u8]) -> Option<Glyph> {
+        let mut d = png::Decoder::new(std::io::Cursor::new(data));
+        d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = d.read_info().ok()?;
+        let mut buf = vec![0; reader.output_buffer_size()?];
+        let info = reader.next_frame(&mut buf).ok()?;
+        let buf = &buf[..info.buffer_size()];
+        let step = match info.color_type {
+            png::ColorType::Grayscale => 1,
+            png::ColorType::GrayscaleAlpha => 2,
+            png::ColorType::Rgb => 3,
+            png::ColorType::Rgba => 4,
+            png::ColorType::Indexed => return None,
+        };
+        let pixels: Vec<Option<Rgb>> = buf
+            .chunks_exact(step)
+            .map(|p| {
+                Some(if step < 3 { Rgb::new(p[0], p[0], p[0]) } else { Rgb::new(p[0], p[1], p[2]) })
+            })
+            .collect();
+        let (w, h) = (i32::try_from(info.width).ok()?, i32::try_from(info.height).ok()?);
+        (pixels.len() == (w as usize) * (h as usize)).then_some(Glyph {
+            width: w,
+            height: h,
+            pixels,
+        })
+    }
+
+    /// A picture file as its first bytes tell: PNG, JPEG or BMP (opaque).
+    pub fn from_picture(data: &[u8]) -> Option<Glyph> {
+        if data.starts_with(b"\x89PNG") {
+            Glyph::from_png(data)
+        } else if data.starts_with(&[0xff, 0xd8]) {
+            Glyph::from_jpeg(data)
+        } else {
+            let (width, height, px) = decode_bmp(data)?;
+            Some(Glyph { width, height, pixels: px.into_iter().map(Some).collect() })
+        }
+    }
+
     /// A JPEG picture, opaque. Greyscale and RGB; others give `None`.
     pub fn from_jpeg(data: &[u8]) -> Option<Glyph> {
         let mut d = jpeg_decoder::Decoder::new(data);
@@ -160,6 +202,27 @@ const DISABLED: Rgb = Rgb::hex(0xA0A0A0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_png_reads_in_grey_and_colour() {
+        for (colour, px) in [
+            (png::ColorType::Grayscale, vec![0u8, 255]),
+            (png::ColorType::Rgba, vec![255, 0, 0, 255, 0, 0, 255, 0]),
+        ] {
+            let mut data = Vec::new();
+            let mut e = png::Encoder::new(&mut data, 2, 1);
+            e.set_color(colour);
+            e.write_header().unwrap().write_image_data(&px).unwrap();
+            let g = Glyph::from_picture(&data).unwrap();
+            assert_eq!((g.width, g.height), (2, 1));
+            let want = if colour == png::ColorType::Grayscale {
+                [Rgb::new(0, 0, 0), Rgb::new(255, 255, 255)]
+            } else {
+                [Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)]
+            };
+            assert_eq!(g.pixels, want.map(Some).to_vec());
+        }
+    }
 
     #[test]
     fn draw_fills_every_pixel_of_the_glyph() {

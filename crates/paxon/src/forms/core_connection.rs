@@ -2,7 +2,7 @@
 //! another computer (its address or its relay and core ID, and the name and text of the key it
 //! gave this client; all of it from an access line pasted in).
 
-use super::dsl::{cancel, edit, label, ok, radio, window};
+use super::dsl::{button, cancel, edit, label, ok, radio, window};
 use i18n::Language;
 use i18n::form::core_connection as t;
 use widgets::widget::*;
@@ -15,6 +15,7 @@ pub mod id {
     pub const REMOTE: &str = "remote";
     pub const ACCESS_LABEL: &str = "access_label";
     pub const ACCESS: &str = "access";
+    pub const QR_PICTURE: &str = "qr_picture";
     pub const ADDRESS_LABEL: &str = "address_label";
     pub const ADDRESS: &str = "address";
     pub const NAME_LABEL: &str = "name_label";
@@ -57,32 +58,33 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .transparent()
             .focus(id::ACCESS)
             .at(26, 58, 526, 13),
-        edit(id::ACCESS).at(26, 73, 526, 21).tab(2),
+        edit(id::ACCESS).at(26, 73, 400, 21).tab(2),
+        button(id::QR_PICTURE, tr(t::QR_PICTURE)).at(432, 72, 120, 23).tab(3),
         label(id::ADDRESS_LABEL, tr(t::ADDRESS_LABEL))
             .transparent()
             .focus(id::ADDRESS)
             .at(26, 102, 220, 13),
-        edit(id::ADDRESS).at(26, 117, 220, 21).tab(3),
+        edit(id::ADDRESS).at(26, 117, 220, 21).tab(4),
         label(id::NAME_LABEL, tr(t::NAME_LABEL))
             .transparent()
             .focus(id::NAME)
             .at(256, 102, 200, 13),
-        edit(id::NAME).at(256, 117, 160, 21).tab(4),
+        edit(id::NAME).at(256, 117, 160, 21).tab(5),
         label(id::RELAY_LABEL, tr(t::RELAY_LABEL))
             .transparent()
             .focus(id::RELAY)
             .at(26, 146, 220, 13),
-        edit(id::RELAY).at(26, 161, 220, 21).tab(5),
+        edit(id::RELAY).at(26, 161, 220, 21).tab(6),
         label(id::CORE_LABEL, tr(t::CORE_LABEL))
             .transparent()
             .focus(id::CORE)
             .at(256, 146, 296, 13),
-        edit(id::CORE).at(256, 161, 296, 21).font("Courier New", -12).tab(6),
+        edit(id::CORE).at(256, 161, 296, 21).font("Courier New", -12).tab(7),
         label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(26, 190, 200, 13),
-        edit(id::KEY).at(26, 205, 526, 21).font("Courier New", -12).tab(7),
+        edit(id::KEY).at(26, 205, 526, 21).font("Courier New", -12).tab(8),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(26, 236, 526, 48),
-        ok(id::OK, tr(t::OK)).at(389, 293, 79, 23).tab(8),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 293, 79, 23).tab(9),
+        ok(id::OK, tr(t::OK)).at(389, 293, 79, 23).tab(9),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 293, 79, 23).tab(10),
     ])
     .finish(fonts)
 }

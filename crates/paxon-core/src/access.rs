@@ -64,9 +64,35 @@ impl Qr {
     }
 }
 
+/// The text of the first QR code found in a picture of `width` × `height` pixels, `grey`
+/// giving the brightness of each (0 black); None: no code read.
+pub fn read_qr(width: usize, height: usize, grey: impl Fn(usize, usize) -> u8) -> Option<String> {
+    let mut img = rqrr::PreparedImage::prepare_from_greyscale(width, height, grey);
+    img.detect_grids().into_iter().find_map(|g| g.decode().ok().map(|(_, text)| text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_code_is_read_back_from_its_picture() {
+        let key = proto::Key::from_bytes([3; 32]);
+        let line =
+            Access { name: "laptop".into(), key: *key.as_bytes(), relay: None, address: None }
+                .to_line();
+        let qr = Qr::of(&line).unwrap();
+        // 3 pixels a module, a quiet zone of 4 modules
+        let (scale, quiet) = (3, 4);
+        let size = (qr.width + 2 * quiet) * scale;
+        let grey = |x: usize, y: usize| {
+            let (mx, my) = (x / scale, y / scale);
+            let dark = mx >= quiet && my >= quiet && qr.is_dark(mx - quiet, my - quiet);
+            if dark { 0 } else { 255 }
+        };
+        assert_eq!(read_qr(size, size, grey).as_deref(), Some(line.as_str()));
+        assert_eq!(read_qr(40, 40, |_, _| 255), None);
+    }
 
     #[test]
     fn a_line_with_the_relay_and_its_qr_code() {

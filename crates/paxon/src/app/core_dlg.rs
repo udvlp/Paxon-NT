@@ -92,6 +92,7 @@ fn update(root: &mut Control) {
     for f in [
         id::ACCESS_LABEL,
         id::ACCESS,
+        id::QR_PICTURE,
         id::ADDRESS_LABEL,
         id::ADDRESS,
         id::NAME_LABEL,
@@ -114,10 +115,38 @@ fn update(root: &mut Control) {
     ui::set_enabled(root, id::OK, problem.is_none() && bad_access.is_none());
 }
 
+/// The access line of the QR code in the picture file `path`; why not, as the user is told.
+fn access_of_picture(path: &std::path::Path) -> Result<String, String> {
+    let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let picture =
+        widgets::glyph::Glyph::from_picture(&data).ok_or_else(|| t::NO_QR.text().to_string())?;
+    let (w, h) = (picture.width as usize, picture.height as usize);
+    let grey = |x: usize, y: usize| {
+        let c = picture.pixels[y * w + x].unwrap_or(widgets::color::Rgb::new(255, 255, 255));
+        ((u32::from(c.r()) * 30 + u32::from(c.g()) * 59 + u32::from(c.b()) * 11) / 100) as u8
+    };
+    paxon_core::access::read_qr(w, h, grey).ok_or_else(|| t::NO_QR.text().to_string())
+}
+
 impl Dialog for CoreDialog {
-    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+    fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        // QR picture: its access line as if pasted in
+        let mut problem = None;
+        if matches!(event, Event::Click(n) if n == id::QR_PICTURE) {
+            let dir = dirs::picture_dir().or_else(dirs::download_dir).unwrap_or_default();
+            if let Some(path) = app.ui.host.pick_file(t::QR_TITLE.text(), &dir, t::QR_FILTER.text())
+            {
+                match access_of_picture(&path) {
+                    Ok(line) => ui::set_text(cx.root(), id::ACCESS, &line),
+                    Err(e) => problem = Some(e),
+                }
+            }
+        }
         if matches!(event, Event::Change(_) | Event::Click(_)) {
             update(cx.root());
+        }
+        if let Some(p) = problem {
+            ui::set_caption(cx.root(), id::NOTE, &p);
         }
         Flow::Continue
     }
