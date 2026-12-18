@@ -1,0 +1,414 @@
+//! A relay on localhost with a fake core and fake clients, both synchronous (`tungstenite`) as
+//! the core's relay link will be.
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use paxon_relay::protocol::{
+    CORE_PATH, CoreId, FromRelay, Identity, Reason, Ticket, TicketHash, ToRelay, VERSION, close,
+    connect_path, decode, encode, session_path,
+};
+use paxon_relay::server::{Limits, Running, Settings, spawn};
+use tungstenite::protocol::Message;
+
+type Sock = tungstenite::WebSocket<TcpStream>;
+
+const KEY: [u8; 32] = [0x11; 32];
+const OTHER_KEY: [u8; 32] = [0x22; 32];
+
+fn relay(limits: Limits) -> Running {
+    let settings = Settings { listen: "127.0.0.1:0".into(), trust_proxy: false, limits };
+    spawn(settings).expect("relay starts")
+}
+
+/// Limits for fast tests: no throttle.
+fn quick() -> Limits {
+    Limits { session_bytes_per_second: 0, ..Limits::default() }
+}
+
+fn open(addr: SocketAddr, path: &str) -> Sock {
+    let s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let (ws, _) = tungstenite::client(format!("ws://{addr}{path}"), s).unwrap();
+    ws
+}
+
+fn send(ws: &mut Sock, m: &ToRelay) {
+    ws.send(Message::Binary(encode(m).into())).unwrap();
+}
+
+/// The next message of the relay's protocol.
+fn recv(ws: &mut Sock) -> FromRelay {
+    loop {
+        match ws.read().unwrap() {
+            Message::Binary(b) => return decode(&b).expect("a relay message"),
+            Message::Ping(_) | Message::Pong(_) => {}
+            m => panic!("unexpected {m:?}"),
+        }
+    }
+}
+
+/// The next binary message, passed through.
+fn recv_bytes(ws: &mut Sock) -> Vec<u8> {
+    loop {
+        match ws.read().unwrap() {
+            Message::Binary(b) => return b.to_vec(),
+            Message::Ping(_) | Message::Pong(_) => {}
+            m => panic!("unexpected {m:?}"),
+        }
+    }
+}
+
+/// Reads until the relay closes; its close code.
+fn close_code(ws: &mut Sock) -> Option<u16> {
+    loop {
+        match ws.read() {
+            Ok(Message::Close(f)) => return f.map(|f| f.code.into()),
+            Ok(_) => {}
+            Err(e) => panic!("no close frame: {e}"),
+        }
+    }
+}
+
+fn hashes(keys: &[[u8; 32]]) -> Vec<TicketHash> {
+    keys.iter().map(|k| Ticket::of(k).hash()).collect()
+}
+
+struct FakeCore {
+    me: Identity,
+    control: Sock,
+}
+
+impl FakeCore {
+    fn login(addr: SocketAddr, seed: u8, keys: &[[u8; 32]]) -> Result<FakeCore, Reason> {
+        let me = Identity::from_seed([seed; 32]);
+        let mut control = open(addr, CORE_PATH);
+        let FromRelay::Challenge { version, nonce } = recv(&mut control) else {
+            panic!("no challenge")
+        };
+        assert_eq!(version, VERSION);
+        send(&mut control, &me.login(&nonce, hashes(keys)));
+        match recv(&mut control) {
+            FromRelay::LoggedIn { max_frame } => {
+                assert_eq!(max_frame, 65536);
+                Ok(FakeCore { me, control })
+            }
+            FromRelay::Refused { reason } => Err(reason),
+            m => panic!("unexpected {m:?}"),
+        }
+    }
+
+    fn id(&self) -> CoreId {
+        self.me.core_id()
+    }
+
+    /// Takes the next waiting client: the data connection, ready.
+    fn accept(&mut self, addr: SocketAddr) -> Sock {
+        let FromRelay::Incoming { session } = recv(&mut self.control) else {
+            panic!("no incoming")
+        };
+        let mut data = open(addr, &session_path(&session));
+        let FromRelay::Challenge { nonce, .. } = recv(&mut data) else { panic!("no challenge") };
+        send(&mut data, &self.me.accept(&session, &nonce));
+        assert_eq!(recv(&mut data), FromRelay::Ready { max_frame: 65536 });
+        data
+    }
+}
+
+/// A client asking for `core` with the ticket of `key`.
+fn connect(addr: SocketAddr, core: CoreId, key: [u8; 32]) -> Result<Sock, Reason> {
+    let mut ws = open(addr, &connect_path(&core));
+    send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&key) });
+    match recv(&mut ws) {
+        FromRelay::Ready { .. } => Ok(ws),
+        FromRelay::Refused { reason } => Err(reason),
+        m => panic!("unexpected {m:?}"),
+    }
+}
+
+/// A client and the core's side of its session.
+fn pair(addr: SocketAddr, core: &mut FakeCore, key: [u8; 32]) -> (Sock, Sock) {
+    let id = core.id();
+    let client = thread::spawn(move || connect(addr, id, key));
+    let data = core.accept(addr);
+    (client.join().unwrap().expect("client admitted"), data)
+}
+
+#[test]
+fn pairs_by_ticket_and_passes_bytes_unchanged() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    // every byte value, the largest message, an empty one
+    let all: Vec<u8> = (0..=255).collect();
+    let big: Vec<u8> = (0..65536).map(|i| (i * 7 % 251) as u8).collect();
+    for m in [all.clone(), big.clone(), Vec::new(), b"prelude".to_vec()] {
+        client.send(Message::Binary(m.clone().into())).unwrap();
+        assert_eq!(recv_bytes(&mut data), m);
+        data.send(Message::Binary(m.clone().into())).unwrap();
+        assert_eq!(recv_bytes(&mut client), m);
+    }
+    // many in a row, both ways at once
+    for i in 0..200u32 {
+        client.send(Message::Binary(i.to_be_bytes().to_vec().into())).unwrap();
+        data.send(Message::Binary((i + 1000).to_be_bytes().to_vec().into())).unwrap();
+    }
+    for i in 0..200u32 {
+        assert_eq!(recv_bytes(&mut data), i.to_be_bytes());
+        assert_eq!(recv_bytes(&mut client), (i + 1000).to_be_bytes());
+    }
+    // a second client of the same core runs beside the first
+    let (mut client2, mut data2) = pair(r.addr(), &mut core, KEY);
+    client2.send(Message::Binary(b"two".to_vec().into())).unwrap();
+    client.send(Message::Binary(b"one".to_vec().into())).unwrap();
+    assert_eq!(recv_bytes(&mut data2), b"two");
+    assert_eq!(recv_bytes(&mut data), b"one");
+}
+
+#[test]
+fn a_message_over_the_limit_ends_the_session() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    let _ = client.send(Message::Binary(vec![0; 65537].into()));
+    assert_eq!(close_code(&mut data), Some(close::PEER_GONE));
+}
+
+#[test]
+fn wrong_ticket_and_unknown_core_are_refused() {
+    let r = relay(quick());
+    let core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    assert_eq!(connect(r.addr(), core.id(), OTHER_KEY).err(), Some(Reason::Ticket));
+    let nobody = Identity::from_seed([9; 32]).core_id();
+    assert_eq!(connect(r.addr(), nobody, KEY).err(), Some(Reason::Unreachable));
+    // a path the relay does not know is no WebSocket at all
+    let s = TcpStream::connect(r.addr()).unwrap();
+    let url = format!("ws://{}/connect/not-an-id", r.addr());
+    assert!(tungstenite::client(url, s).is_err());
+}
+
+#[test]
+fn a_dropped_client_is_seen_by_the_core() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (client, mut data) = pair(r.addr(), &mut core, KEY);
+    // the connection breaks without a close frame
+    drop(client);
+    assert_eq!(close_code(&mut data), Some(close::PEER_GONE));
+}
+
+#[test]
+fn a_dropped_core_is_seen_by_the_client() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    data.close(None).unwrap();
+    assert_eq!(close_code(&mut client), Some(close::PEER_GONE));
+}
+
+#[test]
+fn sessions_outlive_the_control_connection() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let id = core.id();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    drop(core);
+    client.send(Message::Binary(b"still".to_vec().into())).unwrap();
+    assert_eq!(recv_bytes(&mut data), b"still");
+    // but a new client finds the core gone (once the relay has seen the control connection go)
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while connect(r.addr(), id, KEY).err() != Some(Reason::Unreachable) {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_removed_ticket_ends_its_sessions() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY, OTHER_KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    let (mut other, _other_data) = pair(r.addr(), &mut core, OTHER_KEY);
+    send(&mut core.control, &ToRelay::Tickets { tickets: hashes(&[OTHER_KEY]) });
+    assert_eq!(close_code(&mut client), Some(close::REVOKED));
+    assert_eq!(close_code(&mut data), Some(close::REVOKED));
+    other.send(Message::Binary(b"on".to_vec().into())).unwrap();
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Ticket));
+}
+
+#[test]
+fn a_login_needs_the_challenge_signed() {
+    let r = relay(quick());
+    let me = Identity::from_seed([1; 32]);
+    let mut control = open(r.addr(), CORE_PATH);
+    let FromRelay::Challenge { .. } = recv(&mut control) else { panic!() };
+    // signed some other challenge
+    send(&mut control, &me.login(&[0; 32], Vec::new()));
+    assert_eq!(recv(&mut control), FromRelay::Refused { reason: Reason::Signature });
+}
+
+#[test]
+fn a_session_needs_the_cores_signature() {
+    let r = relay(Limits { pairing_ms: 500, ..quick() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (id, addr) = (core.id(), r.addr());
+    let client = thread::spawn(move || connect(addr, id, KEY));
+    let FromRelay::Incoming { session } = recv(&mut core.control) else { panic!() };
+    // another core tries to take the session
+    let thief = Identity::from_seed([2; 32]);
+    let mut data = open(r.addr(), &session_path(&session));
+    let FromRelay::Challenge { nonce, .. } = recv(&mut data) else { panic!() };
+    send(&mut data, &thief.accept(&session, &nonce));
+    assert_eq!(recv(&mut data), FromRelay::Refused { reason: Reason::Session });
+    // the client is not let through to it and hears that the core did not come
+    assert_eq!(client.join().unwrap().err(), Some(Reason::Unreachable));
+}
+
+#[test]
+fn a_core_that_does_not_take_the_session_is_unreachable() {
+    let r = relay(Limits { pairing_ms: 300, ..quick() });
+    let core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let start = Instant::now();
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Unreachable));
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_new_login_replaces_the_old_one() {
+    let r = relay(quick());
+    let mut first = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let mut second = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    assert_eq!(close_code(&mut first.control), Some(close::REPLACED));
+    let (mut client, mut data) = pair(r.addr(), &mut second, KEY);
+    client.send(Message::Binary(b"x".to_vec().into())).unwrap();
+    assert_eq!(recv_bytes(&mut data), b"x");
+}
+
+#[test]
+fn sessions_per_core_are_limited() {
+    let r = relay(Limits { sessions_per_core: 1, ..quick() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (client, mut data) = pair(r.addr(), &mut core, KEY);
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Busy));
+    drop(client);
+    assert_eq!(close_code(&mut data), Some(close::PEER_GONE));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let id = core.id();
+        let addr = r.addr();
+        let c = thread::spawn(move || connect(addr, id, KEY));
+        // the core takes it if the relay let it through
+        if let Ok(FromRelay::Incoming { session }) = try_recv(&mut core.control) {
+            let mut data = open(addr, &session_path(&session));
+            let FromRelay::Challenge { nonce, .. } = recv(&mut data) else { panic!() };
+            send(&mut data, &core.me.accept(&session, &nonce));
+        }
+        if c.join().unwrap().is_ok() {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+}
+
+/// The next message within a short time.
+fn try_recv(ws: &mut Sock) -> Result<FromRelay, ()> {
+    ws.get_ref().set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+    let r = match ws.read() {
+        Ok(Message::Binary(b)) => decode(&b).ok_or(()),
+        _ => Err(()),
+    };
+    ws.get_ref().set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    r
+}
+
+#[test]
+fn failed_attempts_per_address_are_limited() {
+    let r = relay(Limits { failures_per_ip: 2, ..quick() });
+    let core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    assert_eq!(connect(r.addr(), core.id(), OTHER_KEY).err(), Some(Reason::Ticket));
+    assert_eq!(connect(r.addr(), core.id(), OTHER_KEY).err(), Some(Reason::Ticket));
+    // now even the right ticket waits for the window to pass
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Limit));
+}
+
+#[test]
+fn logins_per_address_are_limited() {
+    let r = relay(Limits { cores_per_ip: 2, ..quick() });
+    let _a = FakeCore::login(r.addr(), 1, &[]).unwrap();
+    let _b = FakeCore::login(r.addr(), 2, &[]).unwrap();
+    assert_eq!(FakeCore::login(r.addr(), 3, &[]).err(), Some(Reason::Limit));
+    // the same core again replaces itself
+    assert!(FakeCore::login(r.addr(), 2, &[]).is_ok());
+
+    let r = relay(Limits { logins_per_ip: 2, ..quick() });
+    let _a = FakeCore::login(r.addr(), 1, &[]).unwrap();
+    let _b = FakeCore::login(r.addr(), 1, &[]).unwrap();
+    assert_eq!(FakeCore::login(r.addr(), 1, &[]).err(), Some(Reason::Limit));
+}
+
+#[test]
+fn the_days_data_per_core_are_limited() {
+    let r = relay(Limits { core_bytes_per_day: 1000, ..quick() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    client.send(Message::Binary(vec![1; 600].into())).unwrap();
+    assert_eq!(recv_bytes(&mut data).len(), 600);
+    data.send(Message::Binary(vec![2; 600].into())).unwrap();
+    assert_eq!(close_code(&mut client), Some(close::QUOTA));
+    assert_eq!(close_code(&mut data), Some(close::QUOTA));
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Limit));
+}
+
+#[test]
+fn idle_sessions_end() {
+    let r = relay(Limits { session_idle_ms: 300, ..quick() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    assert_eq!(close_code(&mut client), Some(close::IDLE));
+    assert_eq!(close_code(&mut data), Some(close::IDLE));
+}
+
+#[test]
+fn sessions_are_throttled() {
+    let r = relay(Limits { session_bytes_per_second: 500_000, ..Limits::default() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+    let start = Instant::now();
+    let writer = thread::spawn(move || {
+        for _ in 0..16 {
+            client.send(Message::Binary(vec![0; 65536].into())).unwrap();
+        }
+        client
+    });
+    let mut got = 0;
+    while got < 16 * 65536 {
+        got += recv_bytes(&mut data).len();
+    }
+    // a second's worth goes at once, the other half takes half a second
+    let took = start.elapsed();
+    assert!(took >= Duration::from_millis(400), "{took:?}");
+    let _client = writer.join().unwrap();
+}
+
+#[test]
+fn health() {
+    let r = relay(quick());
+    let mut s = TcpStream::connect(r.addr()).unwrap();
+    s.write_all(b"GET /health HTTP/1.1\r\nHost: relay\r\n\r\n").unwrap();
+    let mut reply = String::new();
+    s.read_to_string(&mut reply).unwrap();
+    assert!(reply.starts_with("HTTP/1.1 200 OK"), "{reply}");
+    assert!(reply.ends_with("\r\n\r\nok\n"), "{reply}");
+}
+
+#[test]
+fn a_stopped_relay_drops_everything() {
+    let r = relay(quick());
+    let addr = r.addr();
+    let mut core = FakeCore::login(addr, 1, &[KEY]).unwrap();
+    let (mut client, _data) = pair(addr, &mut core, KEY);
+    r.stop();
+    assert!(client.read().is_err() || client.read().is_err());
+}

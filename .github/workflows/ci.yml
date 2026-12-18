@@ -52,6 +52,8 @@ jobs:
           targets: wasm32-unknown-unknown
       # the protocol crate stays buildable for a client in a web view (the mobile app)
       - run: cargo build -p proto --locked --target wasm32-unknown-unknown
+      # and so does the relay's protocol, without the server
+      - run: cargo build -p paxon-relay --no-default-features --locked --target wasm32-unknown-unknown
 
   deny:
     name: Advisories, licenses and sources
