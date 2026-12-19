@@ -28,6 +28,25 @@ pub(crate) const CTL_XID: u8 = 0xAF;
 pub(crate) const CTL_TEST: u8 = 0xE3;
 pub(crate) const CTL_PF: u8 = 0x10;
 
+/// The kind of an S frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Supervisory {
+    Rr,
+    Rnr,
+    Rej,
+}
+
+impl Supervisory {
+    /// The format bits of the control field.
+    pub(crate) fn ctl(self) -> u8 {
+        match self {
+            Supervisory::Rr => CTL_RR,
+            Supervisory::Rnr => CTL_RNR,
+            Supervisory::Rej => CTL_REJ,
+        }
+    }
+}
+
 /// A station: call (1 to 6 letters and digits) and SSID 0..15.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Callsign {

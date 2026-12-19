@@ -9,12 +9,12 @@ impl Engine {
     /// transfer that is not being cleared.
     pub fn export_link(&self, handle: u32) -> Option<Vec<String>> {
         let l = &self.links[self.link_index(handle)?];
-        if l.pending || l.state < State::InfoTransfer || l.flags & LF_DSLE != 0 {
+        if l.incoming() || l.state < State::InfoTransfer || l.flags.disc_after_data {
             return None;
         }
         // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
         // station may hold the frames up to the old V(S).
-        let mut vs = if l.flags & LF_MAXF1 != 0 { l.old_vs } else { l.vs };
+        let mut vs = if l.flags.one_by_one { l.old_vs } else { l.vs };
         if (vs.wrapping_sub(l.va) & l.m()) as usize > l.send_list.len() {
             vs = (l.va + l.send_list.len() as u8) & l.m();
         }
@@ -98,8 +98,9 @@ impl Engine {
         // Frames may have been lost while the program was not running: ask, as after T1. The
         // answer acknowledges what has arrived; the rest is sent again.
         l.state = State::WaitAck;
-        l.flags |= LF_DIRTY | LF_PEERUP;
-        c.send_s(&mut l, CTL_RR, true);
+        l.flags.dirty = true;
+        l.flags.peer_up = true;
+        c.send_s(&mut l, Supervisory::Rr, true);
         self.links.push(l);
         true
     }

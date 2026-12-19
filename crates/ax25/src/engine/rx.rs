@@ -53,7 +53,7 @@ impl Core {
 
     pub(super) fn receive(&mut self, l: &mut Link) {
         self.dama_rx(l);
-        if l.t3 != 0 {
+        if l.t3.is_running() {
             self.set_t3(l);
         }
         let st = l.state;
@@ -64,7 +64,7 @@ impl Core {
                 FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ
             )
         {
-            l.flags |= LF_PEERUP;
+            l.flags.peer_up = true;
         }
 
         match kind {
@@ -92,14 +92,14 @@ impl Core {
                 // is kept. V(R) stays, so the frame is not acknowledged and comes again after
                 // the busy state; the answer is RNR (TheFirmware has no such limit).
                 if st >= State::InfoTransfer && l.rcvd_list.len() >= RCVD_MAX {
-                    if l.flags & LF_BUSY == 0 {
-                        l.flags |= LF_BUSY;
+                    if !l.flags.busy {
+                        l.flags.busy = true;
                         self.stma(l, &NO_ACTS, &STBL21S);
                     }
                     if self.rx.pf {
-                        self.send_s(l, CTL_RNR, false);
+                        self.send_s(l, Supervisory::Rnr, false);
                     } else {
-                        self.set_t2(l, CTL_RNR);
+                        self.set_t2(l, Supervisory::Rnr);
                     }
                     return;
                 }
@@ -115,10 +115,10 @@ impl Core {
                     l.coll[self.rx.ns as usize] = Some((self.rx.info.clone(), self.rx.pid));
                     return;
                 }
-                let keep = st >= State::InfoTransfer && l.flags & LF_DSLE == 0;
+                let keep = st >= State::InfoTransfer && !l.flags.disc_after_data;
                 if keep {
                     if matches!(self.rx.pid, PID_TEXT | PID_SEGMENT) {
-                        l.flags |= LF_FIRCVD;
+                        l.flags.got_i = true;
                     }
                     take_data(l, self.rx.info.clone(), self.rx.pid);
                 }
@@ -363,11 +363,11 @@ impl Core {
         self.emit(f);
         // which copy an acknowledgement answers is not known: no round trip sample
         l.rtt = 0;
-        if l.t1 == 0 {
+        if !l.t1.is_running() {
             self.set_t1(l);
         }
         self.clr_t2(l);
-        l.t3 = 0;
+        l.t3 = Timer::STOPPED;
     }
 
     /// Our SABME has been refused (FRMR, DM) or not answered: SABM, as a station before 2.2
@@ -383,9 +383,9 @@ impl Core {
     pub(super) fn link_up(&mut self, l: &mut Link) {
         let resetting = std::mem::take(&mut l.resetting);
         // a reset keeps own busy and a disconnect asked for after the data (`reset_data`)
-        let keep = if resetting { l.flags & (LF_BUSY | LF_DSLE) } else { 0 };
+        let keep = if resetting { l.flags.kept_on_reset() } else { Flags::default() };
         self.res_lnk(l);
-        l.flags |= keep;
+        l.flags = keep;
         // the round trip of the path as at the connect (digipeaters)
         self.set_isrtt(l);
         if !resetting {
@@ -418,8 +418,7 @@ impl Core {
                             self.set_modulo(l, ext);
                             l.handle = self.next_handle;
                             self.next_handle += 1;
-                            l.pending = true;
-                            l.pending_pf = self.rx.pf;
+                            l.phase = Phase::Incoming { poll: self.rx.pf };
                             self.new_event(EventKind::Incoming, Some(l));
                         } else {
                             self.connect_request();
@@ -452,7 +451,7 @@ impl Core {
                     _ => {
                         // A SABM before the other station has sent anything on the link repeats
                         // the connect (the UA got lost): the link stays as it is.
-                        if l.flags & (LF_FIRCVD | LF_PEERUP) != 0 || l.ext != ext {
+                        if (l.flags.got_i || l.flags.peer_up) || l.ext != ext {
                             self.reset_data(l);
                             self.set_modulo(l, ext);
                             l.via = reverse_path(&self.rx.via);

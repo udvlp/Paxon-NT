@@ -83,7 +83,7 @@ impl Engine {
     pub(super) fn purge(&mut self) {
         let held = &mut self.core.held;
         self.links.retain_mut(|l| {
-            let keep = l.state != State::Disconnected || l.pending;
+            let keep = l.state != State::Disconnected || l.incoming();
             if !keep && let Some(f) = l.pending_ctl.take() {
                 held.push((f.encode(), f));
             }
@@ -130,8 +130,8 @@ impl Engine {
     pub fn disconnect(&mut self, handle: u32, now: bool) {
         let Some(i) = self.link_index(handle) else { return };
         let (l, c) = (&mut self.links[i], &mut self.core);
-        if l.pending {
-            l.pending = false;
+        if l.incoming() {
+            l.phase = Phase::Host;
         } else {
             match l.state {
                 State::Disconnected => {}
@@ -141,10 +141,10 @@ impl Engine {
                 }
                 State::DisconnectRequest => c.end_keeping_disc(l, Reason::Normal),
                 _ => {
-                    if l.flags & LF_DSLE != 0 || now {
+                    if l.flags.disc_after_data || now {
                         c.disc(l);
                     } else {
-                        l.flags |= LF_DSLE;
+                        l.flags.disc_after_data = true;
                         l.rcvd_list.clear();
                         if l.send_list.is_empty() {
                             c.disc(l);
@@ -160,8 +160,8 @@ impl Engine {
     pub fn kill(&mut self, handle: u32) {
         let Some(i) = self.link_index(handle) else { return };
         let (l, c) = (&mut self.links[i], &mut self.core);
-        if l.pending {
-            l.pending = false;
+        if l.incoming() {
+            l.phase = Phase::Host;
         } else if l.state != State::Disconnected {
             if l.state != State::DisconnectRequest {
                 c.send_command_u(l, CTL_DISC);
@@ -182,13 +182,11 @@ impl Engine {
     pub fn accept(&mut self, handle: u32) {
         let Some(i) = self.link_index(handle) else { return };
         let (l, c) = (&mut self.links[i], &mut self.core);
-        if !l.pending {
-            return;
-        }
-        l.pending = false;
+        let Phase::Incoming { poll } = l.phase else { return };
+        l.phase = Phase::Host;
         c.res_lnk(l);
         l.it1 = A3 * l.irtt;
-        c.emit(Core::link_frame(l, false, l.pending_pf, CTL_UA));
+        c.emit(Core::link_frame(l, false, poll, CTL_UA));
         l.state = State::InfoTransfer;
     }
 
@@ -196,13 +194,11 @@ impl Engine {
     pub fn refuse(&mut self, handle: u32, send_dm: bool) {
         let Some(i) = self.link_index(handle) else { return };
         let (l, c) = (&mut self.links[i], &mut self.core);
-        if !l.pending {
-            return;
-        }
+        let Phase::Incoming { poll } = l.phase else { return };
         if send_dm {
-            c.emit(Core::link_frame(l, false, l.pending_pf, CTL_DM));
+            c.emit(Core::link_frame(l, false, poll, CTL_DM));
         }
-        l.pending = false;
+        l.phase = Phase::Host;
         l.state = State::Disconnected;
         self.purge();
     }
@@ -214,9 +210,9 @@ impl Engine {
     pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
         let Some(i) = self.link_index(handle) else { return false };
         let l = &mut self.links[i];
-        if l.pending
+        if l.incoming()
             || matches!(l.state, State::Disconnected | State::DisconnectRequest)
-            || l.flags & LF_DSLE != 0
+            || l.flags.disc_after_data
         {
             return false;
         }
@@ -292,7 +288,10 @@ impl Engine {
         // I and S frames of a modulo 128 link have a control field of two bytes
         if is_numbered(f.ctl)
             && f.via.iter().all(|d| d.repeated)
-            && self.links.iter().any(|l| l.ext && !l.pending && l.my == f.dest && l.peer == f.src)
+            && self
+                .links
+                .iter()
+                .any(|l| l.ext && !l.incoming() && l.my == f.dest && l.peer == f.src)
         {
             let Some(g) = Frame::decode_mod(raw, true) else { return };
             f = g;
@@ -317,12 +316,12 @@ impl Engine {
         let (dest, src) = (c.rx.dest.clone(), c.rx.src.clone());
         if let Some(i) = self.links.iter().position(|l| l.my == dest && l.peer == src) {
             let l = &mut self.links[i];
-            if !l.pending {
+            if !l.incoming() {
                 c.receive(l);
             } else if c.rx.kind == FrameKind::DISC {
                 // the other station gives up before the host has answered the connect: it gets
                 // the DM (no UA has gone out), the host the end of the link
-                l.pending = false;
+                l.phase = Phase::Host;
                 c.send_reply_u(Some(l), CTL_DM);
                 c.event_reason(l, Reason::Normal);
             }
@@ -334,7 +333,7 @@ impl Engine {
             c.receive(&mut t);
             // an incoming connect waits for the host; an answer held while the port is held
             // waits without the link
-            if t.pending {
+            if t.incoming() {
                 self.links.push(t);
             } else if let Some(f) = t.pending_ctl.take() {
                 c.held.push((f.encode(), f));
@@ -360,8 +359,12 @@ impl Engine {
         c.now += dt as u64;
         // the port stays held as long as there is a slave link, before the timers of the
         // other links run: they must not send meanwhile
-        let live = |l: &Link| !l.pending && l.state != State::Disconnected;
-        if self.links.iter().any(|l| live(l) && l.slave() && l.dama_t > dt) {
+        let live = |l: &Link| !l.incoming() && l.state != State::Disconnected;
+        if self
+            .links
+            .iter()
+            .any(|l| live(l) && l.slave() && l.dama_t.left().is_some_and(|t| t > dt))
+        {
             c.dama_until = c.now + DAMA_HOLD;
         }
         for l in self.links.iter_mut() {
@@ -371,50 +374,44 @@ impl Engine {
 
             if l.slave() {
                 // T1, T2 and T3 rest while the master polls
-                if l.dama_t > dt {
-                    l.dama_t -= dt;
+                if !l.dama_t.run(dt) {
                     continue;
                 }
                 l.dama = false;
-                l.t1 = dt;
-                l.rs_type = 0;
+                l.t1 = Timer::ms(dt);
+                l.rs_type = None;
             }
 
             if l.tries > 0 {
                 l.outage = l.outage.saturating_add(dt);
             }
 
-            if l.t1 != 0 {
-                if l.t1 <= dt {
-                    l.t1 = 0;
-                    l.flags |= LF_DIRTY;
-                    c.set_t3(l);
-                    l.tries += 1;
-                    // in information transfer a fade shorter than @L does not end the link
-                    let holding = l.state >= State::InfoTransfer && l.outage < c.params.min_outage;
-                    if l.n2 == 0 || l.tries < l.n2 || holding {
-                        if l.n2 != 0 && l.tries >= l.n2 {
-                            // past N2: poll less often, as FlexNet does
-                            l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
-                        }
-                        c.stma(l, &STBL23A, &STBL23S);
-                    } else if l.state == State::DisconnectRequest {
-                        // the DISC has gone N2 times without an answer: the link ends as asked,
-                        // without another DISC (AX.25 2.2, awaiting release; TheFirmware and
-                        // Delphi send one more and report a link failure)
-                        l.tries = 0;
-                        c.end_keeping_disc(l, Reason::Normal);
-                        continue;
-                    } else {
-                        l.tries = 0;
-                        // what has been received (and acknowledged) still goes to the host
-                        c.deliver(l, true);
-                        c.send_command_u(l, CTL_DISC);
-                        c.end_keeping_disc(l, Reason::LinkFailure);
-                        continue;
+            if l.t1.is_running() && l.t1.run(dt) {
+                l.flags.dirty = true;
+                c.set_t3(l);
+                l.tries += 1;
+                // in information transfer a fade shorter than @L does not end the link
+                let holding = l.state >= State::InfoTransfer && l.outage < c.params.min_outage;
+                if l.n2 == 0 || l.tries < l.n2 || holding {
+                    if l.n2 != 0 && l.tries >= l.n2 {
+                        // past N2: poll less often, as FlexNet does
+                        l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
                     }
+                    c.stma(l, &STBL23A, &STBL23S);
+                } else if l.state == State::DisconnectRequest {
+                    // the DISC has gone N2 times without an answer: the link ends as asked,
+                    // without another DISC (AX.25 2.2, awaiting release; TheFirmware and
+                    // Delphi send one more and report a link failure)
+                    l.tries = 0;
+                    c.end_keeping_disc(l, Reason::Normal);
+                    continue;
                 } else {
-                    l.t1 -= dt;
+                    l.tries = 0;
+                    // what has been received (and acknowledged) still goes to the host
+                    c.deliver(l, true);
+                    c.send_command_u(l, CTL_DISC);
+                    c.end_keeping_disc(l, Reason::LinkFailure);
+                    continue;
                 }
             }
 
@@ -423,21 +420,12 @@ impl Engine {
                 l.rtt = l.rtt.saturating_add(dt);
             }
 
-            if l.rs_type != 0 {
-                if l.t2 <= dt {
-                    c.flush_t2(l);
-                } else {
-                    l.t2 -= dt;
-                }
+            if l.rs_type.is_some() && l.t2.run(dt) {
+                c.flush_t2(l);
             }
 
-            if l.t3 != 0 {
-                if l.t3 <= dt {
-                    l.t3 = 0;
-                    c.stma(l, &STBL24A, &STBL23S);
-                } else {
-                    l.t3 -= dt;
-                }
+            if l.t3.is_running() && l.t3.run(dt) {
+                c.stma(l, &STBL24A, &STBL23S);
             }
         }
         self.purge();
@@ -491,7 +479,7 @@ impl Engine {
             }
         }
         for l in self.links.iter_mut() {
-            if l.pending {
+            if l.incoming() {
                 continue;
             }
             let sending = matches!(
@@ -499,7 +487,7 @@ impl Engine {
                 State::InfoTransfer | State::RejSent | State::DeviceBusy | State::RejSentDeviceBusy
             );
             if sending && l.vs == l.va {
-                if l.flags & LF_MAXF1 == 0 {
+                if !l.flags.one_by_one {
                     let k = l.k as usize;
                     c.sdi(l, k);
                 } else {
@@ -509,25 +497,25 @@ impl Engine {
             }
         }
         for l in self.links.iter_mut() {
-            if l.pending || l.state == State::Disconnected {
+            if l.incoming() || l.state == State::Disconnected {
                 continue;
             }
-            if l.flags & LF_DSLE != 0 && l.send_list.is_empty() {
+            if l.flags.disc_after_data && l.send_list.is_empty() {
                 c.disc(l);
             } else {
                 c.deliver(l, false);
-                if l.flags & LF_BUSY == 0 {
+                if !l.flags.busy {
                     if !l.rcvd_list.is_empty() {
-                        l.flags |= LF_BUSY;
+                        l.flags.busy = true;
                         // RNR at the next opportunity (AX.25 2.2, 6.4.10); a response waiting
                         // for T2 becomes the RNR
-                        if l.state >= State::InfoTransfer && l.rs_type == 0 {
-                            c.set_t2(l, CTL_RNR);
+                        if l.state >= State::InfoTransfer && l.rs_type.is_none() {
+                            c.set_t2(l, Supervisory::Rnr);
                         }
                         c.stma(l, &NO_ACTS, &STBL21S);
                     }
                 } else if l.rcvd_list.is_empty() {
-                    l.flags &= !LF_BUSY;
+                    l.flags.busy = false;
                     c.stma(l, &STBL22A, &STBL22S);
                 }
             }
@@ -543,16 +531,16 @@ impl Engine {
         let gate = if !slave && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
         self.links
             .iter()
-            .filter(|l| !l.pending && l.state != State::Disconnected)
+            .filter(|l| !l.incoming() && l.state != State::Disconnected)
             .flat_map(|l| {
                 if l.slave() {
-                    [l.dama_t, 0, 0]
+                    [l.dama_t.left(), None, None]
                 } else {
-                    [l.t1, if l.rs_type != 0 { l.t2 } else { 0 }, l.t3]
+                    [l.t1.left(), l.rs_type.and(l.t2.left()), l.t3.left()]
                 }
             })
-            .chain([gate])
-            .filter(|&t| t > 0)
+            .chain([(gate > 0).then_some(gate)])
+            .flatten()
             .min()
     }
 
@@ -569,7 +557,7 @@ impl Engine {
         // a poll that brought no frame (an S frame in link setup, a connect refused without
         // answer) releases nothing beyond this round; only an incoming connect the host has
         // not answered yet keeps the release for its UA or DM
-        if !out.is_empty() || !self.links.iter().any(|l| l.pending) {
+        if !out.is_empty() || !self.links.iter().any(|l| l.incoming()) {
             self.core.released = false;
         }
         out

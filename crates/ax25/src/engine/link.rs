@@ -12,12 +12,81 @@ pub(super) enum NextI {
     Collect,
 }
 
+/// Whether the host has the link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Phase {
+    /// An incoming SABM waits for [`Engine::accept`] or [`Engine::refuse`]; `poll`: it came
+    /// with poll.
+    Incoming { poll: bool },
+    /// The host has the link.
+    Host,
+}
+
+/// What the link has noted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Flags {
+    /// An I frame has been received on this link.
+    pub(super) got_i: bool,
+    /// T1 expired: the running round trip measurement is invalid.
+    pub(super) dirty: bool,
+    /// After REJ: one I frame at a time.
+    pub(super) one_by_one: bool,
+    /// Own busy.
+    pub(super) busy: bool,
+    /// Disconnect when everything has been sent.
+    pub(super) disc_after_data: bool,
+    /// An I or S frame came in information transfer: the other station has the UA, a SABM
+    /// from it is a link reset and not a repeated SABM.
+    pub(super) peer_up: bool,
+}
+
+impl Flags {
+    /// What a link reset keeps: own busy and a disconnect asked for after the data.
+    pub(super) fn kept_on_reset(self) -> Flags {
+        Flags { busy: self.busy, disc_after_data: self.disc_after_data, ..Flags::default() }
+    }
+}
+
+/// A timer: the ms left, or stopped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Timer(Option<NonZeroU32>);
+
+impl Timer {
+    pub(super) const STOPPED: Timer = Timer(None);
+
+    /// A timer running `ms` (0: stopped).
+    pub(super) fn ms(ms: u32) -> Timer {
+        Timer(NonZeroU32::new(ms))
+    }
+
+    pub(super) fn is_running(self) -> bool {
+        self.0.is_some()
+    }
+
+    /// The ms left; None when stopped.
+    pub(super) fn left(self) -> Option<u32> {
+        self.0.map(NonZeroU32::get)
+    }
+
+    /// Lets `dt` ms pass. True: the timer has expired (or was stopped); it is stopped then.
+    pub(super) fn run(&mut self, dt: u32) -> bool {
+        match self.left() {
+            Some(t) if t > dt => {
+                *self = Timer::ms(t - dt);
+                false
+            }
+            _ => {
+                *self = Timer::STOPPED;
+                true
+            }
+        }
+    }
+}
+
 pub(super) struct Link {
     pub(super) handle: u32,
     pub(super) state: State,
-    /// Incoming SABM, not yet answered.
-    pub(super) pending: bool,
-    pub(super) pending_pf: bool,
+    pub(super) phase: Phase,
     pub(super) my: Callsign,
     pub(super) peer: Callsign,
     /// Towards the other station.
@@ -30,11 +99,11 @@ pub(super) struct Link {
     pub(super) rtt_nr: u8,
     /// Ms of the round trip measurement before the frame could have gone out.
     pub(super) rtt_skip: u32,
-    pub(super) flags: u8,
-    // remaining ms, 0 = off
-    pub(super) t1: u32,
-    pub(super) t2: u32,
-    pub(super) t3: u32,
+    pub(super) flags: Flags,
+    pub(super) t1: Timer,
+    /// Runs while `rs_type` waits; stopped then: the response goes at the next `advance`.
+    pub(super) t2: Timer,
+    pub(super) t3: Timer,
     pub(super) rtt: u32,
     pub(super) srtt: u32,
     pub(super) irtt: u32,
@@ -44,8 +113,8 @@ pub(super) struct Link {
     pub(super) outage: u32,
     pub(super) n2: u32,
     pub(super) k: u32,
-    /// Response to send when T2 expires; 0 = none.
-    pub(super) rs_type: u8,
+    /// Response to send when T2 expires.
+    pub(super) rs_type: Option<Supervisory>,
     pub(super) frmr: [u8; 3],
     /// I frames: the unacknowledged ones first, then the unsent.
     pub(super) send_list: VecDeque<Vec<u8>>,
@@ -79,7 +148,7 @@ pub(super) struct Link {
     /// DAMA slave: the other station is a DAMA master (its frames carry the DAMA bit).
     pub(super) dama: bool,
     /// DAMA slave: ms until the link works without DAMA again unless the master is heard.
-    pub(super) dama_t: u32,
+    pub(super) dama_t: Timer,
     /// The S or U frame waiting while the port is held (the latest one); an S frame gets the
     /// current N(R) when it goes out.
     pub(super) pending_ctl: Option<Frame>,
@@ -107,8 +176,7 @@ impl Link {
         Link {
             handle: 0,
             state: State::Disconnected,
-            pending: false,
-            pending_pf: false,
+            phase: Phase::Host,
             my,
             peer,
             via,
@@ -119,10 +187,10 @@ impl Link {
             old_vs: 0,
             rtt_nr: 0,
             rtt_skip: 0,
-            flags: 0,
-            t1: 0,
-            t2: 0,
-            t3: 0,
+            flags: Flags::default(),
+            t1: Timer::STOPPED,
+            t2: Timer::STOPPED,
+            t3: Timer::STOPPED,
             rtt: 0,
             srtt: 0,
             irtt: 0,
@@ -131,7 +199,7 @@ impl Link {
             outage: 0,
             n2: 0,
             k: 0,
-            rs_type: 0,
+            rs_type: None,
             frmr: [0; 3],
             send_list: VecDeque::new(),
             rcvd_list: VecDeque::new(),
@@ -149,7 +217,7 @@ impl Link {
             rx_bytes: 0,
             prev_bytes: 0,
             dama: false,
-            dama_t: 0,
+            dama_t: Timer::STOPPED,
             pending_ctl: None,
             u_poll: false,
             sent_once: 0,
@@ -196,6 +264,11 @@ impl Link {
     /// the master polls no link it has cleared, so T1 repeats the DISC.
     pub(super) fn slave(&self) -> bool {
         self.dama && self.state != State::DisconnectRequest
+    }
+
+    /// An incoming SABM waits for the host.
+    pub(super) fn incoming(&self) -> bool {
+        matches!(self.phase, Phase::Incoming { .. })
     }
 
     pub(super) fn is_wait_ack(&self) -> bool {

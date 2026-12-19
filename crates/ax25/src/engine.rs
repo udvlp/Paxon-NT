@@ -2,11 +2,12 @@
 
 use std::collections::VecDeque;
 use std::fmt;
+use std::num::NonZeroU32;
 
 use crate::frame::{
-    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RNR, CTL_RR, CTL_SABM, CTL_SABME, CTL_TEST,
-    CTL_UA, CTL_UI, CTL_XID, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
-    is_numbered, parse_path, reverse_path, same_path, via_to_string,
+    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RR, CTL_SABM, CTL_SABME, CTL_TEST, CTL_UA,
+    CTL_UI, CTL_XID, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
+    Supervisory, is_numbered, parse_path, reverse_path, same_path, via_to_string,
 };
 use crate::params::{AirTime, Params, Version, Window};
 
@@ -16,7 +17,7 @@ mod persist;
 mod rx;
 mod tables;
 
-use link::{LastI, Link, NextI};
+use link::{Flags, LastI, Link, NextI, Phase, Timer};
 use tables::*;
 
 /// Link states, numbered as in TheFirmware.
@@ -164,15 +165,6 @@ impl fmt::Display for ConnectError {
 }
 
 impl std::error::Error for ConnectError {}
-
-// link flags
-const LF_FIRCVD: u8 = 0x01; // an I frame has been received on this link
-const LF_DIRTY: u8 = 0x02; // T1 expired: the running round trip measurement is invalid
-const LF_MAXF1: u8 = 0x04; // after REJ: one I frame at a time
-const LF_BUSY: u8 = 0x08; // own busy
-const LF_DSLE: u8 = 0x10; // disconnect when everything has been sent
-const LF_PEERUP: u8 = 0x20; // an I or S frame came in information transfer: the other station
-// has the UA, a SABM from it is a link reset and not a repeated SABM
 
 const A3: u32 = 2; // T1 = A3 x SRTT
 const RTT_MIN: u32 = 100;
@@ -507,7 +499,7 @@ impl Core {
         l.dama = self.rx.dama;
         if l.dama {
             self.dama_until = self.now + DAMA_HOLD;
-            l.dama_t = DAMA_T1;
+            l.dama_t = Timer::ms(DAMA_T1);
             if self.rx.cmd && self.rx.pf {
                 self.released = true;
             }
@@ -562,8 +554,8 @@ impl Core {
     /// Also called when a frame is sent: T1 starts then, on a radio channel once what has
     /// been handed to the device can have been sent.
     fn set_t1(&self, l: &mut Link) {
-        l.t1 = l.it1 + self.send_left();
-        l.t3 = 0;
+        l.t1 = Timer::ms(l.it1 + self.send_left());
+        l.t3 = Timer::STOPPED;
     }
 
     /// Ms until what has been handed to the device can have gone out (estimated from the air
@@ -579,16 +571,16 @@ impl Core {
     }
 
     fn clr_t1(&self, l: &mut Link) {
-        l.t1 = 0;
+        l.t1 = Timer::STOPPED;
         l.tries = 0;
         l.outage = 0;
         self.set_t3(l);
     }
 
-    fn set_t2(&self, l: &mut Link, rs_type: u8) {
-        l.rs_type = rs_type;
+    fn set_t2(&self, l: &mut Link, rs_type: Supervisory) {
+        l.rs_type = Some(rs_type);
         // a DAMA slave acknowledges only in the answer to the master's poll
-        l.t2 = if l.dama { 0 } else { self.params.t2.max(self.auto_t2(l)) };
+        l.t2 = if l.dama { Timer::STOPPED } else { Timer::ms(self.params.t2.max(self.auto_t2(l))) };
     }
 
     /// µs a byte takes on the air: None without a radio channel, or (`Learn`) while too few
@@ -647,7 +639,7 @@ impl Core {
     /// an earlier copy that was collected).
     fn measure_burst(&mut self, l: &mut Link, acked: u8) {
         let Some(b) = l.burst.take() else { return };
-        let whole = b.frames == acked as usize && l.flags & (LF_DIRTY | LF_MAXF1) == 0;
+        let whole = b.frames == acked as usize && !l.flags.dirty && !l.flags.one_by_one;
         if self.params.air != AirTime::Learn || !whole {
             return;
         }
@@ -678,15 +670,16 @@ impl Core {
     }
 
     fn clr_t2(&self, l: &mut Link) {
-        l.rs_type = 0;
-        l.t2 = 0;
+        l.rs_type = None;
+        l.t2 = Timer::STOPPED;
     }
 
     /// Sends the response waiting for T2 now (RNR in own busy), without final.
     fn flush_t2(&mut self, l: &mut Link) {
-        let t = if l.flags & LF_BUSY != 0 { CTL_RNR } else { l.rs_type };
+        let t = if l.flags.busy { Some(Supervisory::Rnr) } else { l.rs_type };
+        let Some(t) = t else { return };
         l.ltxd_nr = l.vr;
-        let f = Core::numbered(l, false, false, t, 0);
+        let f = Core::numbered(l, false, false, t.ctl(), 0);
         self.emit_link(l, f);
         self.clr_t2(l);
     }
@@ -695,13 +688,13 @@ impl Core {
     /// an RNR of own busy would be lost with it (AX.25 2.2, 6.4.4.1 and 6.4.10); they go
     /// first.
     fn flush_t2_before_i(&mut self, l: &mut Link) {
-        if l.rs_type != 0 && (l.rs_type != CTL_RR || l.flags & LF_BUSY != 0) {
+        if l.rs_type.is_some_and(|t| t != Supervisory::Rr || l.flags.busy) {
             self.flush_t2(l);
         }
     }
 
     fn set_t3(&self, l: &mut Link) {
-        l.t3 = self.params.t3;
+        l.t3 = Timer::ms(self.params.t3);
     }
 
     fn set_isrtt(&self, l: &mut Link) {
@@ -712,7 +705,7 @@ impl Core {
 
     fn clr_rtt(&self, l: &mut Link) {
         if l.rtt != 0 && !l.dama {
-            if l.flags & LF_DIRTY == 0 {
+            if !l.flags.dirty {
                 // from when the frame can have been sent, as T1
                 l.rtt = l.rtt.saturating_sub(l.rtt_skip).clamp(RTT_MIN, RTT_MAX);
                 l.srtt = (10 * l.srtt + l.rtt) / 11;
@@ -727,7 +720,7 @@ impl Core {
             l.it1 = A3 * l.srtt;
         }
         l.rtt = 0;
-        l.flags &= !LF_DIRTY;
+        l.flags.dirty = false;
     }
 
     fn res_lnk(&self, l: &mut Link) {
@@ -736,7 +729,7 @@ impl Core {
         l.vr = 0;
         l.ltxd_nr = 0;
         l.va = 0;
-        l.flags = 0;
+        l.flags = Flags::default();
         l.srtt = l.irtt;
         l.sent_once = 0;
         l.clear_collector();
@@ -750,7 +743,7 @@ impl Core {
         l.rcvd_list.clear();
         l.send_list.clear();
         l.sent_once = 0;
-        l.t3 = 0;
+        l.t3 = Timer::STOPPED;
         l.dama = false;
         l.pending_ctl = None;
     }
@@ -762,12 +755,12 @@ impl Core {
     /// sends the DISC once the data has gone.
     fn reset_data(&mut self, l: &mut Link) {
         self.deliver(l, true);
-        let keep = l.flags & (LF_BUSY | LF_DSLE);
+        let keep = l.flags.kept_on_reset();
         if l.vs != l.va {
             l.send_list.clear();
         }
         self.res_lnk(l);
-        l.flags |= keep;
+        l.flags = keep;
     }
 
     fn mclrlk(&mut self, l: &mut Link) {
@@ -791,7 +784,7 @@ impl Core {
         l.state = State::DisconnectRequest;
     }
 
-    fn send_s(&mut self, l: &mut Link, s_type: u8, command: bool) {
+    fn send_s(&mut self, l: &mut Link, s_type: Supervisory, command: bool) {
         // a DAMA slave does not poll: the master's poll asks for its state
         if command && l.dama {
             return;
@@ -800,16 +793,20 @@ impl Core {
         // N(R)). A poll of our own would lose a waiting REJ: the poll is the REJ command (AX.25
         // 2.2, 4.3.2.3), one frame, which also survives a port held under DAMA, where a link
         // keeps only its latest frame. An RNR poll tells own busy itself.
-        let s_type =
-            if command && s_type == CTL_RR && l.rs_type == CTL_REJ { CTL_REJ } else { s_type };
+        let s_type = if command && s_type == Supervisory::Rr && l.rs_type == Some(Supervisory::Rej)
+        {
+            Supervisory::Rej
+        } else {
+            s_type
+        };
         self.clr_t2(l);
         l.ltxd_nr = l.vr;
         if command {
-            let f = Core::numbered(l, true, true, s_type, 0);
+            let f = Core::numbered(l, true, true, s_type.ctl(), 0);
             let sent = self.emit_link(l, f);
             self.t1_for(l, sent);
         } else {
-            let f = self.s_reply(l, s_type);
+            let f = self.s_reply(l, s_type.ctl());
             self.emit_link(l, f);
         }
     }
@@ -821,8 +818,8 @@ impl Core {
         if sent {
             self.set_t1(l);
         } else {
-            l.t1 = 0;
-            l.t3 = 0;
+            l.t1 = Timer::STOPPED;
+            l.t3 = Timer::STOPPED;
         }
     }
 
@@ -912,7 +909,7 @@ impl Core {
                 }
             }
             self.clr_t2(l);
-            l.t3 = 0;
+            l.t3 = Timer::STOPPED;
             n += 1;
         }
     }
@@ -921,7 +918,7 @@ impl Core {
     fn sdoi(&mut self, l: &mut Link) {
         l.rtt = 0;
         if l.vs != l.va {
-            l.flags |= LF_MAXF1;
+            l.flags.one_by_one = true;
             l.old_vs = l.vs;
             l.vs = l.va;
             self.sdi(l, 1);
@@ -948,9 +945,9 @@ impl Core {
             }
             self.set_t1(l);
             self.clr_t2(l);
-            l.t3 = 0;
+            l.t3 = Timer::STOPPED;
         } else {
-            self.send_s(l, CTL_RR, true);
+            self.send_s(l, Supervisory::Rr, true);
         }
     }
 
@@ -982,13 +979,13 @@ impl Core {
                     Window::Adapt => (new_ok as u32 + 1).min(max),
                 };
                 if new_ok != outstd {
-                    if l.flags & LF_MAXF1 != 0 {
+                    if l.flags.one_by_one {
                         l.vs = self.rx.nr;
                     } else {
                         self.set_t1(l);
                     }
                 } else {
-                    l.flags &= !LF_MAXF1;
+                    l.flags.one_by_one = false;
                 }
                 while new_ok > 0 && l.send_list.pop_front().is_some() {
                     l.sent_once = l.sent_once.saturating_sub(1);
@@ -1005,9 +1002,9 @@ impl Core {
         if self.rx.pf && (!self.rx.cmd || master_poll) {
             self.clr_t1(l);
             l.rtt = 0;
-            l.flags &= !LF_DIRTY;
+            l.flags.dirty = false;
             l.vs = l.va;
-        } else if l.is_wait_ack() && l.t1 == 0 && l.pending_ctl.is_none() {
+        } else if l.is_wait_ack() && !l.t1.is_running() && l.pending_ctl.is_none() {
             // a poll held under DAMA starts T1 when it goes out
             self.set_t1(l);
         }
@@ -1043,7 +1040,7 @@ impl Core {
         let st = l.state as usize;
         match (old, self.rx.pf) {
             (true, true) => self.do_action(l, POLL_ACTS[st]),
-            (true, false) if l.rs_type == 0 => self.do_action(l, STBL01A[st]),
+            (true, false) if l.rs_type.is_none() => self.do_action(l, STBL01A[st]),
             (true, false) => {}
             (false, true) => self.stma(l, &STB26B_A, &STBL26S),
             (false, false) => self.stma(l, &STBL26A, &STBL26S),
@@ -1076,14 +1073,14 @@ impl Core {
             Action::Dm => self.send_reply_u(Some(l), CTL_DM),
             Action::Ua => self.send_reply_u(Some(l), CTL_UA),
             Action::Frmr => self.send_frmr(l),
-            Action::RrRes => self.send_s(l, CTL_RR, false),
-            Action::RnrRes => self.send_s(l, CTL_RNR, false),
-            Action::RejRes => self.send_s(l, CTL_REJ, false),
-            Action::T2Rr => self.set_t2(l, CTL_RR),
-            Action::T2Rnr => self.set_t2(l, CTL_RNR),
-            Action::T2Rej => self.set_t2(l, CTL_REJ),
-            Action::RrCmd => self.send_s(l, CTL_RR, true),
-            Action::RnrCmd => self.send_s(l, CTL_RNR, true),
+            Action::RrRes => self.send_s(l, Supervisory::Rr, false),
+            Action::RnrRes => self.send_s(l, Supervisory::Rnr, false),
+            Action::RejRes => self.send_s(l, Supervisory::Rej, false),
+            Action::T2Rr => self.set_t2(l, Supervisory::Rr),
+            Action::T2Rnr => self.set_t2(l, Supervisory::Rnr),
+            Action::T2Rej => self.set_t2(l, Supervisory::Rej),
+            Action::RrCmd => self.send_s(l, Supervisory::Rr, true),
+            Action::RnrCmd => self.send_s(l, Supervisory::Rnr, true),
             Action::Sabm => {
                 // An own SABME not answered twice: SABM, which a station before AX.25 2.2 that
                 // ignores SABME answers.
