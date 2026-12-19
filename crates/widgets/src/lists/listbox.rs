@@ -183,21 +183,6 @@ pub fn listbox_press(
     }
 }
 
-/// `listbox_press` without modifier keys and as a single click.
-#[allow(clippy::too_many_arguments)]
-pub fn listbox_mouse_down(
-    lb: &mut ListBox,
-    ui: &mut Ui,
-    st: &mut ListState,
-    r: Rect,
-    face: &Face,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-) -> Response {
-    listbox_press(lb, ui, st, r, face, x, y, button, Mods::default(), 1)
-}
-
 /// The mouse moved: hot tracking of the bar, dragging its thumb, or selecting with the button
 /// held (scrolling when above or below the items; call again from a timer while it rests).
 /// Extended multi-select lists select from the anchor; `LBS_MULTIPLESEL` only moves the caret.

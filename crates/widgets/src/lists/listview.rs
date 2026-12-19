@@ -541,21 +541,6 @@ pub fn listview_label_at(
     (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
 }
 
-/// `listview_press` without modifier keys and as a single click.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_mouse_down(
-    lv: &ListView,
-    st: &mut ListState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-) -> Response {
-    listview_press(lv, st, r, face, assets, x, y, button, Mods::default(), 1)
-}
-
 /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
 /// `min_width` and `max_width`), a pressed column header.
 #[allow(clippy::too_many_arguments)]

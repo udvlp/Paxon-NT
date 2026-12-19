@@ -60,6 +60,36 @@ fn old_listbox(bmp: &mut Bitmap, r: Rect, lb: &ListBox, face: &Face, fg: Rgb, bg
     });
 }
 
+/// `listbox_press` without modifier keys and as a single click.
+#[allow(clippy::too_many_arguments)]
+fn listbox_mouse_down(
+    lb: &mut ListBox,
+    ui: &mut Ui,
+    st: &mut ListState,
+    r: Rect,
+    face: &Face,
+    x: i32,
+    y: i32,
+    button: MouseButton,
+) -> Response {
+    listbox_press(lb, ui, st, r, face, x, y, button, Mods::default(), 1)
+}
+
+/// `listview_press` without modifier keys and as a single click.
+#[allow(clippy::too_many_arguments)]
+fn listview_mouse_down(
+    lv: &ListView,
+    st: &mut ListState,
+    r: Rect,
+    face: &Face,
+    assets: &Assets,
+    x: i32,
+    y: i32,
+    button: MouseButton,
+) -> Response {
+    listview_press(lv, st, r, face, assets, x, y, button, Mods::default(), 1)
+}
+
 #[test]
 fn listbox_paints_as_before() {
     let Some(fonts) = fonts() else { return };
