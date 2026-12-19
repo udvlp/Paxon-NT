@@ -80,7 +80,7 @@ pub(super) fn repeats(k: &Kind) -> bool {
 
 /// The combo box whose list is dropped down.
 pub(super) fn dropped_combo(root: &Control) -> Option<Path> {
-    find_shown(root, &|c| matches!(c.kind, Kind::ComboBox(_)) && c.ui.dropped)
+    find_shown(root, &|c| matches!(&c.kind, Kind::ComboBox(cb) if cb.dropped))
 }
 
 /// Where the drop-down list of the combo box at `path` lies in the form.
@@ -216,14 +216,14 @@ pub(super) fn control_key(
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.key(key, mods, clip)),
         Kind::ListBox(lb) => {
-            lists::lend(lb, |lb, st| lists::listbox_key(lb, &mut c.ui, st, r, &face, key, mods))
+            lists::lend(lb, |lb, st| lists::listbox_key(lb, st, r, &face, key, mods))
         }
         Kind::ListView(lv) => lists::lend(lv, |lv, st| {
-            lists::listview_key_down(lv, &mut c.ui, st, r, &face, &fonts.assets(), key, mods)
+            lists::listview_key_down(lv, st, r, &face, &fonts.assets(), key, mods)
         }),
-        Kind::ComboBox(cb) => lists::lend(cb, |cb, st| {
-            lists::combo_text_key(cb, &mut c.ui, st, r, &face, key, mods, clip)
-        }),
+        Kind::ComboBox(cb) => {
+            lists::lend(cb, |cb, st| lists::combo_text_key(cb, st, r, &face, key, mods, clip))
+        }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
             return c.console_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
@@ -243,14 +243,12 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
     }
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.input(text)),
-        Kind::ListBox(lb) => {
-            lists::lend(lb, |lb, st| lists::listbox_text(lb, &mut c.ui, st, r, &face, text))
+        Kind::ListBox(lb) => lists::lend(lb, |lb, st| lists::listbox_text(lb, st, r, &face, text)),
+        Kind::ListView(lv) => {
+            lists::lend(lv, |lv, st| lists::listview_text(lv, st, r, &face, &fonts.assets(), text))
         }
-        Kind::ListView(lv) => lists::lend(lv, |lv, st| {
-            lists::listview_text(lv, &mut c.ui, st, r, &face, &fonts.assets(), text)
-        }),
         Kind::ComboBox(cb) => {
-            lists::lend(cb, |cb, st| lists::combo_text_input(cb, &mut c.ui, st, r, &face, text))
+            lists::lend(cb, |cb, st| lists::combo_text_input(cb, st, r, &face, text))
         }
         _ => return None,
     };
@@ -321,15 +319,15 @@ fn control_mouse(
         }
         (Kind::ListView(lv), MouseAction::Down(b)) => lists::lend(lv, |lv, st| {
             let assets = fonts.assets();
-            lists::listview_press(lv, &mut c.ui, st, r, &face, &assets, x, y, b, mods, clicks)
+            lists::listview_press(lv, st, r, &face, &assets, x, y, b, mods, clicks)
         }),
         (Kind::ListView(lv), MouseAction::Move) => lists::lend(lv, |lv, st| {
-            lists::listview_mouse_move(lv, &mut c.ui, st, r, &face, &fonts.assets(), x, y)
+            lists::listview_mouse_move(lv, st, r, &face, &fonts.assets(), x, y)
         }),
         (Kind::ListView(lv), MouseAction::Up(b)) => lists::listview_mouse_up(&mut lv.list, b),
-        (Kind::ComboBox(cb), MouseAction::Down(b)) => lists::lend(cb, |cb, st| {
-            lists::combo_press(cb, &mut c.ui, st, r, &face, x, y, b, mods, clicks)
-        }),
+        (Kind::ComboBox(cb), MouseAction::Down(b)) => {
+            lists::lend(cb, |cb, st| lists::combo_press(cb, st, r, &face, x, y, b, mods, clicks))
+        }
         (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, r, &face, x, y),
         (Kind::ComboBox(cb), MouseAction::Up(b)) => lists::combo_release(cb, r, &face, b),
         (Kind::Console(_), _) => {
@@ -381,13 +379,17 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
             }
             .wheel(lines)
         }
-        Kind::ListBox(lb) => lists::listbox_wheel(lb, &mut c.ui, r, &face, lines).repaint,
+        Kind::ListBox(lb) => {
+            lists::lend(lb, |lb, st| lists::listbox_wheel(lb, st, r, &face, lines)).repaint
+        }
         Kind::ListView(lv) => {
-            lists::listview_wheel(lv, &mut c.ui, &lv.list, r, &face, &fonts.assets(), lines).repaint
+            lists::lend(lv, |lv, st| {
+                lists::listview_wheel(lv, st, r, &face, &fonts.assets(), lines)
+            })
+            .repaint
         }
         Kind::ComboBox(cb) => {
-            lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, &mut c.ui, st, &face, lines))
-                .repaint
+            lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, st, &face, lines)).repaint
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);

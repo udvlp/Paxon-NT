@@ -219,22 +219,22 @@ impl Report {
         Rect::new(x + tx - 2, y, (face.text_width(text) + 4).min(w0 - tx + 2), self.rh)
     }
 
-    /// Keeps `ui.top` and `ui.scroll_x` in range.
-    fn normalise(&self, ui: &mut Ui) {
-        ui.top = self.clamp_top(ui.top);
-        ui.scroll_x = self.hrange(0).clamp(ui.scroll_x);
+    /// Keeps `st.top` and `st.scroll_x` in range.
+    fn normalise(&self, st: &mut ListState) {
+        st.top = self.clamp_top(st.top);
+        st.scroll_x = self.hrange(0).clamp(st.scroll_x);
     }
 
     /// Applies actions of the bars; returns whether the view moved.
-    fn scroll(&self, ui: &mut Ui, v: Option<Scroll>, h: Option<Scroll>) -> bool {
+    fn scroll(&self, st: &mut ListState, v: Option<Scroll>, h: Option<Scroll>) -> bool {
         let mut moved = false;
         if let Some(s) = v {
-            let range = self.vrange(ui.top);
-            moved |= apply(&mut ui.top, &range, s, self.page() as i32 - 1);
+            let range = self.vrange(st.top);
+            moved |= apply(&mut st.top, &range, s, self.page() as i32 - 1);
         }
         if let Some(s) = h {
-            let range = self.hrange(ui.scroll_x);
-            moved |= apply_x(&mut ui.scroll_x, &range, s, self.content.w);
+            let range = self.hrange(st.scroll_x);
+            moved |= apply_x(&mut st.scroll_x, &range, s, self.content.w);
         }
         moved
     }
@@ -250,7 +250,7 @@ fn check_of(state: u8) -> (Check, bool) {
 }
 
 /// Paints a list view into `r` (its whole rectangle): frame, column header, and in report
-/// style the rows of `st` from `ui.top`, scrolled by `ui.scroll_x`, with check boxes, the
+/// style the rows of `st` from `st.top`, scrolled by `st.scroll_x`, with check boxes, the
 /// selection (focused: highlighted; unfocused only without `hide_selection`, in the button
 /// face colour) and with keyboard cues the focus rectangle on the focused row. Other view
 /// styles show the frame only.
@@ -272,8 +272,8 @@ pub fn paint_listview(
         return;
     }
     let rep = Report::new(lv, r, face, assets, st);
-    let top = rep.clamp_top(ui.top);
-    let sx = rep.hrange(0).clamp(ui.scroll_x);
+    let top = rep.clamp_top(st.top);
+    let sx = rep.hrange(0).clamp(st.scroll_x);
     if rep.header_h > 0 {
         let h = rep.header_h;
         let hdr = Rect::new(rep.content.x, rep.content.y, rep.content.w, h);
@@ -398,14 +398,7 @@ pub fn select_row(st: &mut ListState, i: Option<usize>) -> bool {
 
 /// Changes the selection of a list view at row `i` as `sel` says, focuses it and scrolls it
 /// into view.
-fn listview_apply(
-    lv: &ListView,
-    ui: &mut Ui,
-    st: &mut ListState,
-    rep: &Report,
-    i: usize,
-    sel: Sel,
-) -> Response {
+fn listview_apply(lv: &ListView, st: &mut ListState, rep: &Report, i: usize, sel: Sel) -> Response {
     let mut set: BTreeSet<usize> = selected_rows(st).into_iter().collect();
     let sel = match sel {
         // single selection: Ctrl+Space toggles the focused row alone
@@ -419,8 +412,8 @@ fn listview_apply(
     }
     let mut out = Response::changed(changed);
     out.repaint |= st.focus.replace(i) != Some(i);
-    let top = scroll_into_view(rep.clamp_top(ui.top), i, rep.page());
-    out.repaint |= std::mem::replace(&mut ui.top, top) != top;
+    let top = scroll_into_view(rep.clamp_top(st.top), i, rep.page());
+    out.repaint |= std::mem::replace(&mut st.top, top) != top;
     out
 }
 
@@ -433,7 +426,6 @@ fn listview_apply(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_press(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -448,20 +440,20 @@ pub fn listview_press(
         return Response::default();
     }
     let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(ui);
+    rep.normalise(st);
     if button == MouseButton::Left {
         if let Some(b) = inside(rep.vbar, x, y) {
-            let o = st.vbar.mouse_down(b, true, &rep.vrange(ui.top), x, y);
-            return Response::repaint(o.repaint | rep.scroll(ui, o.scroll, None));
+            let o = st.vbar.mouse_down(b, true, &rep.vrange(st.top), x, y);
+            return Response::repaint(o.repaint | rep.scroll(st, o.scroll, None));
         }
         if let Some(b) = inside(rep.hbar, x, y) {
-            let o = st.hbar.mouse_down(b, false, &rep.hrange(ui.scroll_x), x, y);
-            return Response::repaint(o.repaint | rep.scroll(ui, None, o.scroll));
+            let o = st.hbar.mouse_down(b, false, &rep.hrange(st.scroll_x), x, y);
+            return Response::repaint(o.repaint | rep.scroll(st, None, o.scroll));
         }
     }
     if rep.header_h > 0 && inside(Some(rep.header_rect()), x, y).is_some() {
         if button == MouseButton::Left {
-            let hx = x - rep.content.x + ui.scroll_x;
+            let hx = x - rep.content.x + st.scroll_x;
             if let Some(col) = rep.divider_at(hx) {
                 st.header = Some(HeaderDrag::Size { col, x0: x, w0: rep.columns[col].1 });
             } else if lv.column_click {
@@ -473,7 +465,7 @@ pub fn listview_press(
     if inside(Some(rep.rows), x, y).is_none() {
         return Response::default();
     }
-    let Some(i) = rep.row_at(ui.top, y) else {
+    let Some(i) = rep.row_at(st.top, y) else {
         if mods.ctrl || mods.shift {
             return Response::default();
         }
@@ -488,11 +480,11 @@ pub fn listview_press(
     } else {
         selection_mode(lv.multi_select, true, mods, true)
     };
-    let mut out = listview_apply(lv, ui, st, &rep, i, sel);
+    let mut out = listview_apply(lv, st, &rep, i, sel);
     if button == MouseButton::Left {
         out.double_click = clicks >= 2;
         let (c0, c1) = rep.check_x();
-        let cx = x - rep.rows.x + ui.scroll_x;
+        let cx = x - rep.rows.x + st.scroll_x;
         if rep.checks && cx >= c0 && cx < c1 {
             st.rows[i].state = next_state(lv, &st.rows[i]);
             out |= Response::changed(true);
@@ -507,7 +499,6 @@ pub fn listview_press(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_clipped_cell_at(
     lv: &ListView,
-    ui: &Ui,
     st: &ListState,
     r: Rect,
     face: &Face,
@@ -520,8 +511,8 @@ pub fn listview_clipped_cell_at(
     }
     let rep = Report::new(lv, r, face, assets, st);
     inside(Some(rep.rows), x, y)?;
-    let top = rep.clamp_top(ui.top);
-    let sx = rep.hrange(0).clamp(ui.scroll_x);
+    let top = rep.clamp_top(st.top);
+    let sx = rep.hrange(0).clamp(st.scroll_x);
     let i = rep.row_at(top, y)?;
     let c = rep.column_at(x - rep.content.x + sx)?;
     let text = st.rows.get(i)?.cells.get(c)?;
@@ -540,7 +531,6 @@ pub fn listview_clipped_cell_at(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_label_at(
     lv: &ListView,
-    ui: &Ui,
     st: &ListState,
     r: Rect,
     face: &Face,
@@ -554,8 +544,8 @@ pub fn listview_label_at(
     let rep = Report::new(lv, r, face, assets, st);
     inside(Some(rep.rows), x, y)?;
     // where the rows are painted: the scroll positions kept in range
-    let i = rep.row_at(rep.clamp_top(ui.top), y)?;
-    let cx = x - rep.rows.x + rep.hrange(0).clamp(ui.scroll_x);
+    let i = rep.row_at(rep.clamp_top(st.top), y)?;
+    let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x);
     let text = st.rows[i].cells.first().map_or("", String::as_str);
     let x0 = rep.caption_x();
     (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
@@ -565,7 +555,6 @@ pub fn listview_label_at(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_mouse_down(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -574,7 +563,7 @@ pub fn listview_mouse_down(
     y: i32,
     button: MouseButton,
 ) -> Response {
-    listview_press(lv, ui, st, r, face, assets, x, y, button, Mods::default(), 1)
+    listview_press(lv, st, r, face, assets, x, y, button, Mods::default(), 1)
 }
 
 /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
@@ -582,7 +571,6 @@ pub fn listview_mouse_down(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_mouse_move(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -594,7 +582,7 @@ pub fn listview_mouse_move(
         return Response::default();
     }
     let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(ui);
+    rep.normalise(st);
     let mut out = Response::default();
     match st.header {
         Some(HeaderDrag::Size { col, x0, w0 }) => {
@@ -609,11 +597,11 @@ pub fn listview_mouse_move(
             out.repaint |= std::mem::replace(&mut st.widths[col], w) != w;
             // the view may now scroll less far
             let rep = Report::new(lv, r, face, assets, st);
-            rep.normalise(ui);
+            rep.normalise(st);
             return out;
         }
         Some(HeaderDrag::Press { col, .. }) => {
-            let hx = x - rep.content.x + ui.scroll_x;
+            let hx = x - rep.content.x + st.scroll_x;
             let over =
                 inside(Some(rep.header_rect()), x, y).is_some() && rep.column_at(hx) == Some(col);
             st.header = Some(HeaderDrag::Press { col, over });
@@ -622,12 +610,12 @@ pub fn listview_mouse_move(
         None => {}
     }
     if let Some(b) = rep.vbar {
-        let o = st.vbar.mouse_move(b, true, &rep.vrange(ui.top), x, y);
-        out.repaint |= o.repaint | rep.scroll(ui, o.scroll, None);
+        let o = st.vbar.mouse_move(b, true, &rep.vrange(st.top), x, y);
+        out.repaint |= o.repaint | rep.scroll(st, o.scroll, None);
     }
     if let Some(b) = rep.hbar {
-        let o = st.hbar.mouse_move(b, false, &rep.hrange(ui.scroll_x), x, y);
-        out.repaint |= o.repaint | rep.scroll(ui, None, o.scroll);
+        let o = st.hbar.mouse_move(b, false, &rep.hrange(st.scroll_x), x, y);
+        out.repaint |= o.repaint | rep.scroll(st, None, o.scroll);
     }
     out
 }
@@ -651,7 +639,6 @@ pub fn listview_mouse_up(st: &mut ListState, button: MouseButton) -> Response {
 #[allow(clippy::too_many_arguments)]
 pub fn listview_repeat(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -663,17 +650,16 @@ pub fn listview_repeat(
         return Response::default();
     }
     let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(ui);
-    let v = rep.vbar.and_then(|b| st.vbar.repeat(b, true, &rep.vrange(ui.top), x, y));
-    let h = rep.hbar.and_then(|b| st.hbar.repeat(b, false, &rep.hrange(ui.scroll_x), x, y));
-    Response::repaint(rep.scroll(ui, v, h))
+    rep.normalise(st);
+    let v = rep.vbar.and_then(|b| st.vbar.repeat(b, true, &rep.vrange(st.top), x, y));
+    let h = rep.hbar.and_then(|b| st.hbar.repeat(b, false, &rep.hrange(st.scroll_x), x, y));
+    Response::repaint(rep.scroll(st, v, h))
 }
 
 /// The mouse wheel: `lines` > 0 scrolls up.
 pub fn listview_wheel(
     lv: &ListView,
-    ui: &mut Ui,
-    st: &ListState,
+    st: &mut ListState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -681,9 +667,9 @@ pub fn listview_wheel(
 ) -> Response {
     let rep = Report::new(lv, r, face, assets, st);
     // from where the rows are painted (the rows may have been replaced by fewer)
-    let shown = rep.clamp_top(ui.top) as i32;
+    let shown = rep.clamp_top(st.top) as i32;
     let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
-    Response::repaint(std::mem::replace(&mut ui.top, top) != top)
+    Response::repaint(std::mem::replace(&mut st.top, top) != top)
 }
 
 /// Keys of a list view: navigation keys move the focus and the selection (multi-select: Shift
@@ -694,7 +680,6 @@ pub fn listview_wheel(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_key_down(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -706,7 +691,7 @@ pub fn listview_key_down(
         return Response::default();
     }
     let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(ui);
+    rep.normalise(st);
     let multi = lv.multi_select;
     match key {
         Key::Space if rep.checks && !mods.ctrl => {
@@ -720,7 +705,7 @@ pub fn listview_key_down(
                     let mut out = Response::default();
                     if lv.four_state {
                         // a click on the check box focuses and selects the item
-                        out |= listview_apply(lv, ui, st, &rep, i, Sel::Caret);
+                        out |= listview_apply(lv, st, &rep, i, Sel::Caret);
                     }
                     st.rows[i].state = next_state(lv, &st.rows[i]);
                     out |= Response::changed(true);
@@ -733,28 +718,22 @@ pub fn listview_key_down(
             match st.focus.filter(|&f| f < st.rows.len()).or((rep.count > 0).then_some(0)) {
                 Some(i) => {
                     let sel = if mods.ctrl { Sel::Toggle } else { space_mode(true, mods) };
-                    listview_apply(lv, ui, st, &rep, i, sel)
+                    listview_apply(lv, st, &rep, i, sel)
                 }
                 None => Response::default(),
             }
         }
         Key::Left | Key::Right => {
             let s = if key == Key::Left { Scroll::PageUp } else { Scroll::PageDown };
-            let range = rep.hrange(ui.scroll_x);
-            Response::repaint(apply_x(&mut ui.scroll_x, &range, s, 16))
+            let range = rep.hrange(st.scroll_x);
+            Response::repaint(apply_x(&mut st.scroll_x, &range, s, 16))
         }
         _ => {
-            match navigate(key, st.focus.filter(|&f| f < rep.count), rep.count, ui.top, rep.page())
+            match navigate(key, st.focus.filter(|&f| f < rep.count), rep.count, st.top, rep.page())
             {
                 Some(i) => {
-                    let mut out = listview_apply(
-                        lv,
-                        ui,
-                        st,
-                        &rep,
-                        i,
-                        selection_mode(multi, true, mods, false),
-                    );
+                    let mut out =
+                        listview_apply(lv, st, &rep, i, selection_mode(multi, true, mods, false));
                     out.repaint = true;
                     out
                 }
@@ -768,7 +747,6 @@ pub fn listview_key_down(
 /// alone.
 pub fn listview_text(
     lv: &ListView,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -785,7 +763,7 @@ pub fn listview_text(
         return Response::default();
     };
     let rep = Report::new(lv, r, face, assets, st);
-    let mut out = listview_apply(lv, ui, st, &rep, i, Sel::Only);
+    let mut out = listview_apply(lv, st, &rep, i, Sel::Only);
     out.repaint = true;
     out
 }

@@ -453,6 +453,8 @@ pub struct ComboBox {
     pub auto_complete: bool,
     /// The state of its edit: caret, selection, scrolling and undo.
     pub edit: crate::edit::EditState,
+    /// The drop-down list is open.
+    pub dropped: bool,
     /// The open list: highlighted item, scrolling.
     pub list: crate::lists::ListState,
 }
@@ -470,6 +472,7 @@ impl Default for ComboBox {
             max_length: 0,
             auto_complete: true,
             edit: crate::edit::EditState::default(),
+            dropped: false,
             list: crate::lists::ListState::default(),
         }
     }

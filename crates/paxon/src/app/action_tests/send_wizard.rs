@@ -514,7 +514,6 @@ fn parts_selection_toggles_the_selected_parts() {
     let label = |x: i32, y: i32| {
         widgets::lists::listview_label_at(
             view,
-            &lv.ui,
             &view.list,
             rect,
             &lv.face(&fonts),

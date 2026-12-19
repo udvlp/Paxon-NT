@@ -320,9 +320,10 @@ impl<'a> Run<'a> {
 
     /// Closes an open drop-down list or menu, as Escape does.
     fn close_popups(&mut self) {
-        let dropped = shown_controls(&self.form)
-            .into_iter()
-            .any(|p| node(&self.form, &p).is_some_and(|c| c.ui.dropped));
+        let dropped = shown_controls(&self.form).into_iter().any(|p| {
+            node(&self.form, &p)
+                .is_some_and(|c| matches!(&c.kind, Kind::ComboBox(cb) if cb.dropped))
+        });
         if dropped || self.ia.menus.is_active() {
             self.key(Key::Escape, NONE);
             if self.ia.menus.is_active() {

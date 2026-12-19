@@ -605,7 +605,7 @@ fn combo_box_drop_down() {
     // a click opens the list over the form; the release does not choose
     let at = center(&form, name);
     assert!(click(&mut ia, &mut form, &fonts, at).is_empty());
-    assert!(form.find(name).unwrap().ui.dropped);
+    assert!(matches!(&form.find(name).unwrap().kind, Kind::ComboBox(cb) if cb.dropped));
     assert_eq!(focused(&ia, &form), name);
     assert!(form.render(&fonts).pixels() != closed.pixels());
     // a click on the second item selects it and closes the list
@@ -622,7 +622,7 @@ fn combo_box_drop_down() {
         change(name)
     );
     assert_eq!(selected(&form), Some(1));
-    assert!(!form.find(name).unwrap().ui.dropped);
+    assert!(!matches!(&form.find(name).unwrap().kind, Kind::ComboBox(cb) if cb.dropped));
     // Up selects the first item while closed; Tab away keeps it
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), change(name));
     assert_eq!(selected(&form), Some(0));

@@ -39,8 +39,8 @@ pub use combo::{
     dropdown_repeat, paint_combo_text, paint_dropdown,
 };
 pub use listbox::{
-    listbox_key, listbox_key_down, listbox_mouse_down, listbox_mouse_move, listbox_mouse_up,
-    listbox_press, listbox_repeat, listbox_selected, listbox_text, listbox_wheel, paint_listbox,
+    listbox_key, listbox_mouse_down, listbox_mouse_move, listbox_mouse_up, listbox_press,
+    listbox_repeat, listbox_selected, listbox_text, listbox_wheel, paint_listbox,
 };
 pub use listview::{
     columns, listview_clipped_cell_at, listview_key_down, listview_label_at, listview_mouse_down,
@@ -60,9 +60,13 @@ const COMBO_SEARCH_TIMEOUT: Duration = Duration::from_millis(500);
 /// `item_height` of an owner-drawn list box that sets none.
 const DEFAULT_ITEM_HEIGHT: i32 = 16;
 
-/// Run-time state of list controls beyond their widget and `Ui`.
+/// Run-time state of list controls beyond their properties.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListState {
+    /// List boxes and list views: the first visible item or row.
+    pub top: usize,
+    /// List views: horizontal scroll position in pixels.
+    pub scroll_x: i32,
     pub vbar: ScrollBar,
     pub hbar: ScrollBar,
     /// List views: the rows, filled by the program (selection in `Row::selected`).

@@ -62,7 +62,7 @@ fn default_item(
     face.draw(bmp, rect.x + 2, rect.y + (rect.h - face.height()) / 2, text, look.fg);
 }
 
-/// Paints a list box into `r` (its whole rectangle): frame, items from `ui.top`, the
+/// Paints a list box into `r` (its whole rectangle): frame, items from `st.top`, the
 /// selection (a list box shows it with or without focus), a vertical bar if the items do not
 /// fit, and with keyboard cues the focus rectangle on the caret's item. Owner-drawn styles use
 /// `item_height` and `st.painter`.
@@ -81,7 +81,7 @@ pub fn paint_listbox(
     theme::list_frame(bmp, r, bg);
     let texts = items(lb);
     let list = listbox_list(lb, r, face);
-    let top = list.clamp_top(ui.top);
+    let top = list.clamp_top(st.top);
     let fg = if enabled { fg } else { color::GRAY_TEXT };
     let owner = owner_draw(lb);
     bmp.with_clip(list.content, |b| {
@@ -125,7 +125,6 @@ pub fn paint_listbox(
 /// scrolls it into view.
 fn listbox_apply(
     lb: &mut ListBox,
-    ui: &mut Ui,
     st: &mut ListState,
     list: &ItemList,
     i: usize,
@@ -140,8 +139,8 @@ fn listbox_apply(
     } else {
         Response::changed(set_selected(lb, Some(i)))
     };
-    let top = scroll_into_view(list.clamp_top(ui.top), i, list.page());
-    out.repaint |= std::mem::replace(&mut ui.top, top) != top;
+    let top = scroll_into_view(list.clamp_top(st.top), i, list.page());
+    out.repaint |= std::mem::replace(&mut st.top, top) != top;
     out
 }
 
@@ -166,17 +165,17 @@ pub fn listbox_press(
         return Response::default();
     }
     let list = listbox_list(lb, r, face);
-    ui.top = list.clamp_top(ui.top);
+    st.top = list.clamp_top(st.top);
     if let Some(b) = inside(list.bar, x, y) {
-        let o = st.vbar.mouse_down(b, true, &list.range(ui.top), x, y);
-        let moved = o.scroll.is_some_and(|s| list.scroll(&mut ui.top, s));
+        let o = st.vbar.mouse_down(b, true, &list.range(st.top), x, y);
+        let moved = o.scroll.is_some_and(|s| list.scroll(&mut st.top, s));
         return Response::repaint(o.repaint | moved);
     }
     ui.pressed = true;
-    match list.item_at(ui.top, y) {
+    match list.item_at(st.top, y) {
         Some(i) => {
             let sel = selection_mode(lb.multi_select, lb.extended_select, mods, true);
-            let mut out = listbox_apply(lb, ui, st, &list, i, sel);
+            let mut out = listbox_apply(lb, st, &list, i, sel);
             out.double_click = clicks >= 2;
             out
         }
@@ -213,20 +212,20 @@ pub fn listbox_mouse_move(
     y: i32,
 ) -> Response {
     let list = listbox_list(lb, r, face);
-    ui.top = list.clamp_top(ui.top);
+    st.top = list.clamp_top(st.top);
     let mut out = Response::default();
     if let Some(b) = list.bar {
-        let o = st.vbar.mouse_move(b, true, &list.range(ui.top), x, y);
-        out.repaint |= o.repaint | o.scroll.is_some_and(|s| list.scroll(&mut ui.top, s));
+        let o = st.vbar.mouse_move(b, true, &list.range(st.top), x, y);
+        out.repaint |= o.repaint | o.scroll.is_some_and(|s| list.scroll(&mut st.top, s));
     }
     if ui.pressed && !st.vbar.captured() && list.count > 0 {
         let c = list.content;
         let i = if y < c.y {
-            ui.top.saturating_sub(1)
+            st.top.saturating_sub(1)
         } else if y >= c.y + list.page() as i32 * list.ih {
-            (ui.top + list.page()).min(list.count - 1)
+            (st.top + list.page()).min(list.count - 1)
         } else {
-            list.item_at(ui.top, y).unwrap_or(list.count - 1)
+            list.item_at(st.top, y).unwrap_or(list.count - 1)
         };
         let sel = match (lb.multi_select, lb.extended_select) {
             (false, _) => Sel::Only,
@@ -234,7 +233,7 @@ pub fn listbox_mouse_move(
             (true, false) => Sel::Caret,
         };
         if selected(lb) != Some(i) {
-            out |= listbox_apply(lb, ui, st, &list, i, sel);
+            out |= listbox_apply(lb, st, &list, i, sel);
         }
     }
     out
@@ -253,7 +252,6 @@ pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListState, button: MouseButton) ->
 #[allow(clippy::too_many_arguments)]
 pub fn listbox_repeat(
     lb: &ListBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -262,15 +260,21 @@ pub fn listbox_repeat(
 ) -> Response {
     let list = listbox_list(lb, r, face);
     let Some(b) = list.bar else { return Response::default() };
-    let s = st.vbar.repeat(b, true, &list.range(ui.top), x, y);
-    Response::repaint(s.is_some_and(|s| list.scroll(&mut ui.top, s)))
+    let s = st.vbar.repeat(b, true, &list.range(st.top), x, y);
+    Response::repaint(s.is_some_and(|s| list.scroll(&mut st.top, s)))
 }
 
 /// The mouse wheel: `lines` > 0 scrolls up (a notch is `WHEEL_LINES`).
-pub fn listbox_wheel(lb: &ListBox, ui: &mut Ui, r: Rect, face: &Face, lines: i32) -> Response {
+pub fn listbox_wheel(
+    lb: &ListBox,
+    st: &mut ListState,
+    r: Rect,
+    face: &Face,
+    lines: i32,
+) -> Response {
     let list = listbox_list(lb, r, face);
-    let top = list.clamp_top((ui.top as i32 - lines).max(0) as usize);
-    Response::repaint(std::mem::replace(&mut ui.top, top) != top)
+    let top = list.clamp_top((st.top as i32 - lines).max(0) as usize);
+    Response::repaint(std::mem::replace(&mut st.top, top) != top)
 }
 
 /// Keys of a list box: Up, Down, Home, End, Page Up and Page Down move the caret and the
@@ -280,7 +284,6 @@ pub fn listbox_wheel(lb: &ListBox, ui: &mut Ui, r: Rect, face: &Face, lines: i32
 #[allow(clippy::too_many_arguments)]
 pub fn listbox_key(
     lb: &mut ListBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -291,16 +294,16 @@ pub fn listbox_key(
         return Response::default();
     }
     let list = listbox_list(lb, r, face);
-    ui.top = list.clamp_top(ui.top);
+    st.top = list.clamp_top(st.top);
     let (multi, extended) = (lb.multi_select, lb.extended_select);
     if key == Key::Space && multi && list.count > 0 {
         let caret = selected(lb).unwrap_or(0).min(list.count - 1);
-        return listbox_apply(lb, ui, st, &list, caret, space_mode(extended, mods));
+        return listbox_apply(lb, st, &list, caret, space_mode(extended, mods));
     }
-    match navigate(key, selected(lb), list.count, ui.top, list.page()) {
+    match navigate(key, selected(lb), list.count, st.top, list.page()) {
         Some(i) => {
             let mut out =
-                listbox_apply(lb, ui, st, &list, i, selection_mode(multi, extended, mods, false));
+                listbox_apply(lb, st, &list, i, selection_mode(multi, extended, mods, false));
             // the caret moved: its focus rectangle
             out.repaint = true;
             out
@@ -309,22 +312,9 @@ pub fn listbox_key(
     }
 }
 
-/// `listbox_key` for single-select list boxes (no `ListState`).
-pub fn listbox_key_down(
-    lb: &mut ListBox,
-    ui: &mut Ui,
-    r: Rect,
-    face: &Face,
-    key: Key,
-    mods: Mods,
-) -> Response {
-    listbox_key(lb, ui, &mut ListState::default(), r, face, key, mods)
-}
-
 /// Typed text: incremental search, the item found is selected as by the arrow keys.
 pub fn listbox_text(
     lb: &mut ListBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -337,7 +327,7 @@ pub fn listbox_text(
     let Some(i) = found else { return Response::default() };
     let list = listbox_list(lb, r, face);
     let sel = selection_mode(lb.multi_select, lb.extended_select, Mods::default(), false);
-    let mut out = listbox_apply(lb, ui, st, &list, i, sel);
+    let mut out = listbox_apply(lb, st, &list, i, sel);
     out.repaint = true;
     out
 }

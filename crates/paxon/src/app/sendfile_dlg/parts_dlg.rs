@@ -22,7 +22,6 @@ impl Dialog for PartsDialog {
             let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
                 Kind::ListView(lv) => lists::listview_label_at(
                     lv,
-                    &c.ui,
                     &lv.list,
                     r,
                     &c.face(fonts),

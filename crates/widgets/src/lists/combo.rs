@@ -84,12 +84,12 @@ pub fn paint_dropdown(bmp: &mut Bitmap, rect: Rect, cb: &ComboBox, st: &ListStat
     }
 }
 
-/// Opens the drop-down list (`ui.dropped`), the current item highlighted and in view.
-pub fn drop_open(cb: &ComboBox, ui: &mut Ui, st: &mut ListState) -> Response {
-    if ui.dropped {
+/// Opens the drop-down list (`cb.dropped`), the current item highlighted and in view.
+pub fn drop_open(cb: &mut ComboBox, st: &mut ListState) -> Response {
+    if cb.dropped {
         return Response::default();
     }
-    ui.dropped = true;
+    cb.dropped = true;
     st.drop_hot = selected(cb);
     st.drop_top = st.drop_hot.map_or(0, |i| scroll_into_view(0, i, drop_count(cb)));
     st.vbar = ScrollBar::default();
@@ -105,11 +105,11 @@ fn select_edit_text(cb: &mut ComboBox) {
 }
 
 /// Closes the drop-down list; with `accept` the highlighted item becomes the selection.
-pub fn drop_close(cb: &mut ComboBox, ui: &mut Ui, st: &mut ListState, accept: bool) -> Response {
-    if !ui.dropped {
+pub fn drop_close(cb: &mut ComboBox, st: &mut ListState, accept: bool) -> Response {
+    if !cb.dropped {
         return Response::default();
     }
-    ui.dropped = false;
+    cb.dropped = false;
     st.vbar = ScrollBar::default();
     let changed = accept && st.drop_hot.is_some() && set_combo_index(cb, st.drop_hot);
     if changed {
@@ -119,16 +119,11 @@ pub fn drop_close(cb: &mut ComboBox, ui: &mut Ui, st: &mut ListState, accept: bo
 }
 
 /// A mouse button down on the combo box itself: the left button opens or closes the list.
-pub fn combo_mouse_down(
-    cb: &mut ComboBox,
-    ui: &mut Ui,
-    st: &mut ListState,
-    button: MouseButton,
-) -> Response {
+pub fn combo_mouse_down(cb: &mut ComboBox, st: &mut ListState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
-    if ui.dropped { drop_close(cb, ui, st, false) } else { drop_open(cb, ui, st) }
+    if cb.dropped { drop_close(cb, st, false) } else { drop_open(cb, st) }
 }
 
 /// A mouse button down while the list is open, at (`x`, `y`) in the coordinates of `rect`: on
@@ -137,7 +132,6 @@ pub fn combo_mouse_down(
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_down(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     rect: Rect,
     face: &Face,
@@ -145,7 +139,7 @@ pub fn dropdown_mouse_down(
     y: i32,
 ) -> Response {
     if inside(Some(rect), x, y).is_none() {
-        return drop_close(cb, ui, st, false);
+        return drop_close(cb, st, false);
     }
     let list = dropdown_list(rect, items(cb).len(), face);
     st.drop_top = list.clamp_top(st.drop_top);
@@ -190,7 +184,6 @@ pub fn dropdown_mouse_move(
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_up(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     rect: Rect,
     face: &Face,
@@ -211,7 +204,7 @@ pub fn dropdown_mouse_up(
     match list.item_at(st.drop_top, y) {
         Some(i) => {
             st.drop_hot = Some(i);
-            drop_close(cb, ui, st, true)
+            drop_close(cb, st, true)
         }
         None => Response::default(),
     }
@@ -235,14 +228,8 @@ pub fn dropdown_repeat(
 /// The mouse wheel, in notches (> 0 up): over the open list it scrolls the list
 /// (`WHEEL_LINES` per notch), on the closed combo box it moves the selection one item per
 /// notch.
-pub fn combo_wheel(
-    cb: &mut ComboBox,
-    ui: &mut Ui,
-    st: &mut ListState,
-    face: &Face,
-    notches: i32,
-) -> Response {
-    combo_wheel_lines(cb, ui, st, face, notches.saturating_mul(WHEEL_LINES))
+pub fn combo_wheel(cb: &mut ComboBox, st: &mut ListState, face: &Face, notches: i32) -> Response {
+    combo_wheel_lines(cb, st, face, notches.saturating_mul(WHEEL_LINES))
 }
 
 /// The mouse wheel in lines (> 0 up, `WHEEL_LINES` a notch): the open list scrolls by them; on
@@ -250,13 +237,12 @@ pub fn combo_wheel(
 /// time), each moving the selection one item.
 pub fn combo_wheel_lines(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     face: &Face,
     lines: i32,
 ) -> Response {
     let count = items(cb).len();
-    if ui.dropped {
+    if cb.dropped {
         st.wheel_rest = 0;
         // where the list is does not matter for how far it scrolls, only its height
         let h = dropdown_height(count, drop_count(cb), face);
@@ -287,25 +273,19 @@ pub fn combo_wheel_lines(
 /// highlighted item); Up, Down, Page Up, Page Down (and Home, End, which otherwise belong to
 /// the edit, for `ComboStyle::DropDownList`) move the selection when closed, the highlight
 /// when open; Enter takes the highlighted item and closes, Escape closes.
-pub fn combo_key_down(
-    cb: &mut ComboBox,
-    ui: &mut Ui,
-    st: &mut ListState,
-    key: Key,
-    mods: Mods,
-) -> Response {
+pub fn combo_key_down(cb: &mut ComboBox, st: &mut ListState, key: Key, mods: Mods) -> Response {
     let count = items(cb).len();
     let page = drop_count(cb);
     if (mods.alt && matches!(key, Key::Down | Key::Up)) || (key == Key::F(4) && !mods.alt) {
-        return if ui.dropped { drop_close(cb, ui, st, true) } else { drop_open(cb, ui, st) };
+        return if cb.dropped { drop_close(cb, st, true) } else { drop_open(cb, st) };
     }
     if mods.alt {
         return Response::default();
     }
-    if ui.dropped {
+    if cb.dropped {
         match key {
-            Key::Enter => return drop_close(cb, ui, st, true),
-            Key::Escape => return drop_close(cb, ui, st, false),
+            Key::Enter => return drop_close(cb, st, true),
+            Key::Escape => return drop_close(cb, st, false),
             _ => {}
         }
         let top = st.drop_top;
@@ -386,7 +366,6 @@ fn edit_response(r: edit::Response, changed: bool) -> Response {
 #[allow(clippy::too_many_arguments)]
 pub fn combo_text_key(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -394,7 +373,7 @@ pub fn combo_text_key(
     mods: Mods,
     clip: &mut dyn edit::Clipboard,
 ) -> Response {
-    let out = combo_key_down(cb, ui, st, key, mods);
+    let out = combo_key_down(cb, st, key, mods);
     if out.repaint
         || out.changed
         || !is_editable(cb)
@@ -417,7 +396,6 @@ pub fn combo_text_key(
 #[allow(clippy::too_many_arguments)]
 pub fn combo_text_input(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -450,7 +428,7 @@ pub fn combo_text_input(
             (0..n).map(|k| (start + k) % n).find(|&i| labels[i].to_lowercase().starts_with(&first))
         });
         let Some(i) = found else { return Response::default() };
-        if ui.dropped {
+        if cb.dropped {
             st.drop_hot = Some(i);
             st.drop_top = scroll_into_view(st.drop_top, i, drop_count(cb));
             return Response::repaint(true);
@@ -480,7 +458,7 @@ pub fn combo_text_input(
             });
             let index_changed = selected(cb) != Some(i);
             cb.selected = Some(i);
-            if ui.dropped {
+            if cb.dropped {
                 st.drop_hot = Some(i);
                 st.drop_top = scroll_into_view(st.drop_top, i, drop_count(cb));
             }
@@ -499,7 +477,6 @@ pub fn combo_text_input(
 #[allow(clippy::too_many_arguments)]
 pub fn combo_press(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     st: &mut ListState,
     r: Rect,
     face: &Face,
@@ -516,7 +493,7 @@ pub fn combo_press(
         let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.mouse_down(x, y, mods.shift, clicks));
         return edit_response(resp, false);
     }
-    combo_mouse_down(cb, ui, st, button)
+    combo_mouse_down(cb, st, button)
 }
 
 /// The mouse moved over a combo box or while it has the mouse: selects in the edit while the

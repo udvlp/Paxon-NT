@@ -63,7 +63,7 @@ fn rect_of(form: &Control, name: &str) -> Rect {
 }
 
 fn top(form: &Control) -> usize {
-    form.find("L").unwrap().ui.top
+    form.find_list("L").unwrap().top
 }
 
 /// Runs the timed work as the host does, each time it is due, up to `until`.
@@ -224,7 +224,7 @@ fn a_text_set_by_the_program_starts_the_editing_anew() {
     assert!(form.find("E").unwrap().edit_state().unwrap().scroll_x > 0);
     assert!(form.find("E").unwrap().edit_state().unwrap().can_undo());
     // the same text changes nothing
-    let typed = form.find("E").unwrap().ui.clone();
+    let typed = form.find("E").unwrap().ui;
     form.find_mut("E").unwrap().set_text("ein Text, der nicht in das Feld passt");
     assert!(form.find("E").unwrap().ui == typed);
     // another one: caret and scroll position at the start, nothing to undo

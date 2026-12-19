@@ -82,7 +82,9 @@ fn cursor_follows_controls() {
     let mut f = f;
     let ia = crate::interact::Interaction::default();
     assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), None);
-    f.children[2].ui.dropped = true;
+    if let widget::Kind::ComboBox(cb) = &mut f.children[2].kind {
+        cb.dropped = true;
+    }
     assert_eq!(ia.cursor_at(&f, &fonts, 20, 15), Some(widget::Cursor::Arrow));
 }
 

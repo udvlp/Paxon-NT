@@ -67,9 +67,11 @@ pub struct ActionState {
     pub image_index: Option<usize>,
 }
 
-/// Run-time state of a control that is not one of its properties (those, like the state of a
-/// check box, the text of an edit or the active page, are in its `kind`).
-#[derive(Debug, Clone, Default, PartialEq)]
+/// How the interaction shows on a control: mouse, focus, keyboard cues, caret. `Interaction`
+/// sets it on every change of these; what a control keeps of its own (the text and caret of
+/// an edit, the rows and scroll position of a list, the state of a check box) is in its
+/// `kind`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ui {
     /// Under the mouse.
     pub hot: bool,
@@ -77,12 +79,6 @@ pub struct Ui {
     pub pressed: bool,
     /// Has the keyboard focus.
     pub focused: bool,
-    /// Lists, memos, consoles: index of the first visible line or item.
-    pub top: usize,
-    /// Horizontal scroll position in pixels (edits, lists).
-    pub scroll_x: i32,
-    /// Combo boxes: the drop-down list is open.
-    pub dropped: bool,
     /// Keyboard cues are on: a focused control shows its focus rectangle (Windows hides it
     /// until the keyboard is used, `UISF_HIDEFOCUS`).
     pub cues: bool,
@@ -1145,7 +1141,7 @@ impl Control {
             }
         }
         if let Kind::ComboBox(cb) = &self.kind
-            && self.ui.dropped
+            && cb.dropped
         {
             let face = self.scaled_face(fonts);
             let s = bmp.scale();
