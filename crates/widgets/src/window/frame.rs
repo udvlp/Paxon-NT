@@ -60,30 +60,15 @@ pub(super) fn attributes(attrs: WindowAttributes) -> WindowAttributes {
     }
 }
 
-/// Gives the window its own title bar or the system's again, once it is made (`made`: just
-/// made with [`attributes`]). False where that is not possible while the window is open
-/// (macOS).
-pub(super) fn set_own(window: &dyn Window, on: bool, made: bool) -> bool {
+/// Gives the window, just made with [`attributes`], its own title bar where that takes more
+/// than the attributes (Windows).
+pub(super) fn set_own(window: &dyn Window) {
     #[cfg(windows)]
-    {
-        let _ = made;
-        if let Some(h) = hwnd(window) {
-            super::caption::set(h, on);
-        }
-        true
+    if let Some(h) = hwnd(window) {
+        super::caption::set(h);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if !made {
-            window.set_decorations(!on);
-        }
-        true
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = (window, on);
-        made
-    }
+    #[cfg(not(windows))]
+    let _ = window;
 }
 
 /// How much higher the client area is than winit counts it: a size asked of winit is that

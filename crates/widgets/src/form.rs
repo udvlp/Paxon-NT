@@ -415,8 +415,8 @@ impl Control {
         }
     }
 
-    /// Shows or hides a form's own title bar (its first child, a `Kind::TitleBar`), before
-    /// its window opens or through the window host (`Context::set_own_title_bar`). The form
+    /// Shows or hides a form's own title bar (its first child, a `Kind::TitleBar`) before its
+    /// window opens; the window shows it where the system allows it (not Windows before 10). The form
     /// grows or shrinks by the bar and its border (`Window::border_width`), which lies inside
     /// the form while it shows the bar and around it otherwise. False if the form has no bar.
     pub fn show_title_bar(&mut self, on: bool, fonts: &Fonts) -> bool {

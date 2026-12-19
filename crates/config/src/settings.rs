@@ -246,9 +246,6 @@ pub struct Display {
     pub custom_colors: Vec<Color>,
     /// Toolbar captions, default right of the icons
     pub toolbar_text: ToolbarText,
-    /// The main window's own title bar with the status symbols instead of the system's;
-    /// default on (Windows from 10 on, macOS from the next start, Linux)
-    pub own_title_bar: bool,
     /// The language of this window, if it has one of its own: else that of the core
     /// (`general.language`, also the language of the texts sent to stations)
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -264,7 +261,6 @@ impl Default for Display {
             colors: Colors::default(),
             custom_colors: Vec::new(),
             toolbar_text: ToolbarText::Right,
-            own_title_bar: true,
             language: String::new(),
         }
     }

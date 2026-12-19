@@ -50,8 +50,6 @@ pub(crate) enum MainAction {
     ToolbarNoText,
     ToolbarTextRight,
     ToolbarTextBottom,
-    /// View, the own title bar with the status symbols (not in Paxon 3).
-    OwnTitleBar,
     Settings,
     Language,
     Stations,
@@ -69,7 +67,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 43] = [
+    pub(crate) const ALL: [MainAction; 42] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -101,7 +99,6 @@ impl MainAction {
         MainAction::ToolbarNoText,
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
-        MainAction::OwnTitleBar,
         MainAction::Settings,
         MainAction::Language,
         MainAction::Stations,
@@ -150,7 +147,6 @@ impl MainAction {
             MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
-            MainAction::OwnTitleBar => main_win::OWN_TITLE_BAR,
             MainAction::Settings => main_win::SETTINGS,
             MainAction::Language => main_win::LANGUAGE,
             MainAction::Stations => main_win::STATIONS,

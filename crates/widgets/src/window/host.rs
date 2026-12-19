@@ -396,7 +396,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // the own title bar: a size asked of winit is smaller by what the client area gained
         // from the caption (Windows)
         if own {
-            frame::set_own(&*window, true, true);
+            frame::set_own(&*window);
         }
         let extra = frame::extra_height(&*window);
         let ask = |s: PhysicalSize<u32>| PhysicalSize::new(s.width, s.height.saturating_sub(extra));
@@ -645,9 +645,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Some(a) = self.forms.appearance.take() {
             self.set_appearance(el, a);
         }
-        for (id, on) in std::mem::take(&mut self.forms.own_frame) {
-            self.set_own_frame(id, on);
-        }
         'settle: loop {
             let mut new: Vec<FormId> = self
                 .forms
@@ -827,29 +824,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             return;
         };
         paint_form(self.fonts, s, f);
-    }
-
-    /// The window of form `id` shows the form's own title bar or the system's
-    /// (`Context::set_own_title_bar`), where the system can change that while it is open.
-    fn set_own_frame(&mut self, id: FormId, on: bool) {
-        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
-            return;
-        };
-        let has_bar = (s.root.children.first())
-            .is_some_and(|c| matches!(c.kind, crate::widget::Kind::TitleBar(_)));
-        if on == f.own_frame
-            || !has_bar
-            || !frame::supported()
-            || !frame::set_own(&*f.window, on, false)
-        {
-            return;
-        }
-        s.root.show_title_bar(on, self.fonts);
-        f.own_frame = on;
-        f.edge = None;
-        f.border = form_border(&s.root);
-        let size = f.window.surface_size();
-        self.resize(id, size);
     }
 
     /// The window's client area changed: the form takes the new logical size.

@@ -190,9 +190,6 @@ pub(super) fn prepare(form: &mut Control, config: &config::Config) {
         }
     }
     toolbar_text_checked(form, config.display.toolbar_text);
-    ui::set_action_checked(form, main_win::OWN_TITLE_BAR, config.display.own_title_bar);
-    let supported = widgets::window::own_title_bar_supported();
-    form.update_action(main_win::OWN_TITLE_BAR, |s| s.visible = supported);
 }
 
 /// The command bar's display mode and the check marks of its actions.
@@ -541,16 +538,6 @@ impl App {
                 // the dock as high as the bar now is
                 let fonts = cx.fonts();
                 cx.root().layout(fonts);
-            }
-            A::OwnTitleBar => {
-                let on = !self.config.display.own_title_bar;
-                self.config.display.own_title_bar = on;
-                if let Some(main) = cx.find(main_win::FORM) {
-                    if let Some(root) = cx.get(main) {
-                        ui::set_action_checked(root, main_win::OWN_TITLE_BAR, on);
-                    }
-                    cx.set_own_title_bar(main, on);
-                }
             }
             A::Language => self.open_languages(forms, cx),
             A::Stations => self.open_stations(forms, cx),

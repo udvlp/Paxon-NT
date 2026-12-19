@@ -55,10 +55,8 @@ pub mod id {
     pub const TOOLBAR_NO_TEXT: &str = "toolbar_no_text";
     pub const TOOLBAR_TEXT_RIGHT: &str = "toolbar_text_right";
     pub const TOOLBAR_TEXT_BOTTOM: &str = "toolbar_text_bottom";
-    /// View › Own title bar (not in Paxon 3).
-    pub const OWN_TITLE_BAR: &str = "own_title_bar";
     pub const PRINT: &str = "print";
-    /// The own title bar (shown with View › Own title bar) and its status symbols.
+    /// The own title bar (where the system allows it) and its status symbols.
     pub const TITLE_BAR: &str = "title_bar";
     pub const TITLE_CORE: &str = "title_core";
     pub const TITLE_PORTS: &str = "title_ports";
@@ -121,7 +119,6 @@ pub mod id {
     pub const TOOLBAR_NO_TEXT_ITEM: &str = "toolbar_no_text_item";
     pub const TOOLBAR_TEXT_RIGHT_ITEM: &str = "toolbar_text_right_item";
     pub const TOOLBAR_TEXT_BOTTOM_ITEM: &str = "toolbar_text_bottom_item";
-    pub const OWN_TITLE_BAR_ITEM: &str = "own_title_bar_item";
     pub const TOOLS_MENU: &str = "tools_menu";
     pub const SETTINGS_ITEM: &str = "settings_item";
     pub const LANGUAGE_ITEM: &str = "language_item";
@@ -296,7 +293,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..action(id::TOOLBAR_TEXT_BOTTOM, tr(t::TOOLBAR_TEXT_BOTTOM))
                 },
                 Action { shortcut: ctrl(b'P'), ..action(id::PRINT, tr(t::PRINT)) },
-                action(id::OWN_TITLE_BAR, tr(t::OWN_TITLE_BAR)),
             ],
             ..Default::default()
         },
@@ -710,10 +706,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                         },
                                     ]),
                                     ..item(id::TOOLBAR_MENU, tr(t::TOOLBAR_MENU))
-                                },
-                                MenuItem {
-                                    action: Some(id::OWN_TITLE_BAR.into()),
-                                    ..item(id::OWN_TITLE_BAR_ITEM, tr(t::OWN_TITLE_BAR))
                                 },
                             ]),
                             ..item(id::VIEW_MENU, tr(t::VIEW_MENU))

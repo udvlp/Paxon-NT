@@ -42,12 +42,6 @@ mod tests;
 pub use event_loop::{run_app, run_app_with_waker};
 pub use forms::{Context, Harness};
 
-/// Whether windows of this system can have their own title bar (`crate::titlebar`): not on
-/// Windows before 10.
-pub fn own_title_bar_supported() -> bool {
-    frame::supported()
-}
-
 /// The program's icon as a PNG, set once before the windows open ([`set_icon`]).
 static ICON_PNG: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
 

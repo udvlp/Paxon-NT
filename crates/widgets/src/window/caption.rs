@@ -150,21 +150,17 @@ fn state<'a>(hwnd: isize) -> Option<&'a State> {
     address(hwnd).map(|a| unsafe { &*(a as *const State) })
 }
 
-/// Takes the caption of the window `hwnd` into its client area, or gives it back.
-pub(super) fn set(hwnd: isize, on: bool) {
-    if on == state(hwnd).is_some() {
+/// Takes the caption of the window `hwnd` into its client area.
+pub(super) fn set(hwnd: isize) {
+    if state(hwnd).is_some() {
         return;
     }
     // SAFETY: `hwnd` is a window of this thread; the state lives until the subclass is removed
-    // (here or at WM_NCDESTROY).
+    // at WM_NCDESTROY.
     unsafe {
-        if on {
-            let data = Box::into_raw(Box::<State>::default()) as usize;
-            STATES.with_borrow_mut(|s| s.push((hwnd, data)));
-            SetWindowSubclass(hwnd, own_caption, SUBCLASS_ID, data);
-        } else {
-            remove(hwnd);
-        }
+        let data = Box::into_raw(Box::<State>::default()) as usize;
+        STATES.with_borrow_mut(|s| s.push((hwnd, data)));
+        SetWindowSubclass(hwnd, own_caption, SUBCLASS_ID, data);
         // the frame anew
         let flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
         SetWindowPos(hwnd, 0, 0, 0, 0, 0, flags);

@@ -141,11 +141,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
-* Eigene Titelzeile (Ansicht › Eigene Titelzeile, voreingestellt) mit Statussymbolen für die
-  Verbindung zum Core (auf diesem Rechner oder einem anderen, verloren) und die Geräte (alle
-  bereit oder nicht); ein Klick öffnet Datei › Core-Verbindung bzw. den Gerätestatus. Windows
-  10 und 11 behalten die Andocklayouts und das Verhalten der Fensterknöpfe, macOS seine Ampel
-  (das Umschalten wirkt beim nächsten Start); unter Linux zeichnet Paxon NT den ganzen Rahmen
+* Eigene Titelzeile mit Statussymbolen für die Verbindung zum Core (auf diesem Rechner oder
+  einem anderen, verloren) und die Geräte (alle bereit oder nicht); ein Klick öffnet Datei ›
+  Core-Verbindung bzw. den Gerätestatus. Windows 10 und 11 behalten die Andocklayouts und das
+  Verhalten der Fensterknöpfe (Windows 7 behält seine Titelzeile), macOS seine Ampel; unter
+  Linux zeichnet Paxon NT den ganzen Rahmen
 * Drucken der Konsole (Windows: Standarddrucker; macOS und Linux: PostScript an `lp`)
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
 
