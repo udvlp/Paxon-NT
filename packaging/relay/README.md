@@ -35,8 +35,9 @@ An update replaces `/usr/local/bin/paxon-relay` and runs `sudo systemctl restart
 the sessions through the relay end with the restart (it keeps no state).
 
 The unit runs it as a user of its own made at start (`DynamicUser`), reading
-`/etc/paxon-relay/relay.toml` and listening on `127.0.0.1:8080`; change `--listen` in the unit
-(`systemctl edit paxon-relay`) or `listen` in the file. The relay needs no data directory.
+`/etc/paxon-relay/relay.toml` and listening on `127.0.0.1:8080`. The unit gives `--listen`,
+which wins over `listen` in the file: change the address in the unit (`systemctl edit
+paxon-relay`, a new `ExecStart=`). The relay needs no data directory.
 
 ## TLS
 
