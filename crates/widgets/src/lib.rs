@@ -28,6 +28,7 @@ pub mod smoothing;
 pub mod theme;
 pub mod titlebar;
 pub mod toolbar;
+pub mod vector;
 pub mod widget;
 pub mod window;
 

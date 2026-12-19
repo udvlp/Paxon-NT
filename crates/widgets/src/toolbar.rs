@@ -587,34 +587,49 @@ fn image_effect(bmp: &mut Bitmap, x: i32, y: i32, g: &crate::glyph::Glyph, effec
             if c == bg {
                 continue;
             }
-            let out = match effect {
-                Effect::Highlight => {
-                    let w = color::WINDOW;
-                    let mix = |s: u8, w: u8| ((s as u32 * 178 + w as u32 * 77) >> 8) as u8;
-                    Rgb::new(mix(c.r(), w.r()), mix(c.g(), w.g()), mix(c.b(), w.b()))
-                }
-                Effect::Shadow => {
-                    let f = ((c.r() as u32 * 77 + c.g() as u32 * 150 + c.b() as u32 * 29) >> 8) / 3
-                        + (255 - 255 / 3);
-                    let dark = |d: u8| ((d as u32 * f) >> 8) as u8;
-                    Rgb::new(dark(bg.r()), dark(bg.g()), dark(bg.b()))
-                }
-            };
-            bmp.set(px, py, out);
+            bmp.set(px, py, effect.colour(c, bg));
+        }
+    }
+}
+
+impl Effect {
+    /// The colour of an image's pixel `c` drawn over `bg`.
+    fn colour(self, c: Rgb, bg: Rgb) -> Rgb {
+        match self {
+            Effect::Highlight => {
+                let w = color::WINDOW;
+                let mix = |s: u8, w: u8| ((s as u32 * 178 + w as u32 * 77) >> 8) as u8;
+                Rgb::new(mix(c.r(), w.r()), mix(c.g(), w.g()), mix(c.b(), w.b()))
+            }
+            Effect::Shadow => {
+                let f = ((c.r() as u32 * 77 + c.g() as u32 * 150 + c.b() as u32 * 29) >> 8) / 3
+                    + (255 - 255 / 3);
+                let dark = |d: u8| ((d as u32 * f) >> 8) as u8;
+                Rgb::new(dark(bg.r()), dark(bg.g()), dark(bg.b()))
+            }
         }
     }
 }
 
 /// An item's image with its top left corner at (`x`, `y`): normal lightened; `active` (hot,
-/// checked or pressed) as it is; disabled grey.
+/// checked or pressed) as it is; disabled grey. SVG images are drawn for the physical pixels
+/// they cover, smoothed.
 fn draw_item_image(bmp: &mut Bitmap, x: i32, y: i32, img: &ItemImage, enabled: bool, active: bool) {
-    let Some(g) = img.list.images.get(img.index) else { return };
-    if !enabled {
-        image_effect(bmp, x, y, g, Effect::Shadow);
+    let effect = if !enabled {
+        Some(Effect::Shadow)
     } else if active {
-        g.draw(bmp, x, y, None);
+        None
     } else {
-        image_effect(bmp, x, y, g, Effect::Highlight);
+        Some(Effect::Highlight)
+    };
+    if let Some(v) = &img.list.vector {
+        v.draw(bmp, x, y, img.index, |c, bg| effect.map_or(c, |e| e.colour(c, bg)));
+        return;
+    }
+    let Some(g) = img.list.images.get(img.index) else { return };
+    match effect {
+        Some(e) => image_effect(bmp, x, y, g, e),
+        None => g.draw(bmp, x, y, None),
     }
 }
 
@@ -1031,7 +1046,7 @@ mod tests {
             crate::images::MASK_COLOR,
         );
         ItemImage {
-            list: Arc::new(ImageList { width: 2, height: 1, images: vec![g] }),
+            list: Arc::new(ImageList { width: 2, height: 1, images: vec![g], vector: None }),
             index: 0,
             with_text: true,
             over_text: false,

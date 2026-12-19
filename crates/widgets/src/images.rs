@@ -10,20 +10,33 @@ use std::sync::Arc;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
 use crate::glyph::{self, Glyph};
+use crate::vector::VectorImages;
 
 /// The colour that is transparent in Paxon's image strips (`ImageList_AddMasked`,
 /// `ImageList_LoadImage` with `RGB (255, 0, 255)`).
 pub const MASK_COLOR: Rgb = Rgb::hex(0xFF00FF);
 
-/// An image list: images of the same size, the strip of a bitmap cut from left to right.
-#[derive(Debug, Clone, PartialEq)]
+/// An image list: images of the same size, the strip of a bitmap cut from left to right, or
+/// SVG files.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ImageList {
     pub width: i32,
     pub height: i32,
+    /// The images at their logical size (of SVG: the pixels at least half covered).
     pub images: Vec<Glyph>,
+    /// The images as SVG, drawn sharp at every scale (`None`: a bitmap's).
+    pub vector: Option<Arc<VectorImages>>,
 }
 
 impl ImageList {
+    /// The images of SVG files, one per index, `width` × `height` logical pixels each; an empty
+    /// file is an empty cell. `None` if a file is not SVG.
+    pub fn from_svg(width: i32, height: i32, sources: &[&[u8]]) -> Option<ImageList> {
+        let vector = VectorImages::new(width, height, sources)?;
+        let images = (0..vector.count()).map(|i| vector.glyph(i)).collect();
+        Some(ImageList { width, height, images, vector: Some(Arc::new(vector)) })
+    }
+
     /// The images of a .bmp strip `width` pixels wide each (as high as the bitmap), with
     /// `transparent` masked out.
     pub fn from_bmp(bmp: &[u8], width: i32, transparent: Rgb) -> Option<ImageList> {
@@ -40,7 +53,7 @@ impl ImageList {
                 Glyph::masked(width, h, cut, transparent)
             })
             .collect();
-        Some(ImageList { width, height: h, images })
+        Some(ImageList { width, height: h, images, vector: None })
     }
 
     pub fn count(&self) -> usize {
@@ -54,7 +67,9 @@ impl ImageList {
 
     /// Draws the image with its top left corner at (`x`, `y`).
     pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, index: usize) {
-        if let Some(g) = self.images.get(index) {
+        if let Some(v) = &self.vector {
+            v.draw(bmp, x, y, index, |c, _| c);
+        } else if let Some(g) = self.images.get(index) {
             g.draw(bmp, x, y, None);
         }
     }

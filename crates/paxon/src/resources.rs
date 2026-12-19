@@ -1,5 +1,6 @@
-//! The resources the program needs at run time: the console font Paxon.fon and the bitmaps of
-//! the image lists, built into the program (build.rs, from `resources/`). The dialog font is
+//! The resources the program needs at run time: the console font Paxon.fon, the bitmaps of
+//! the image lists and the SVG images of the command bar, built into the program (build.rs,
+//! from `resources/`). The dialog font is
 //! the system's Segoe UI, else Selawik, built into the widgets (font.rs there).
 
 use widgets::Fonts;
@@ -11,6 +12,17 @@ mod embedded {
 /// The built-in bitmap `name` (a file of `resources/images`, e.g. `Toolbar-small-high.bmp`).
 pub fn image(name: &str) -> Option<&'static [u8]> {
     embedded::IMAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, data)| *data)
+}
+
+/// The SVG images of the command bar and menus (`resources/toolbar`), by their index in the
+/// image list; an empty slice where there is none.
+pub fn toolbar_svg() -> Vec<&'static [u8]> {
+    let count = embedded::TOOLBAR_SVG.iter().map(|(i, _)| i + 1).max().unwrap_or(0);
+    let mut images: Vec<&[u8]> = vec![&[]; count];
+    for &(i, data) in embedded::TOOLBAR_SVG {
+        images[i] = data;
+    }
+    images
 }
 
 /// The image of the console gutter (`Console-high.bmp`) that marks a status line.

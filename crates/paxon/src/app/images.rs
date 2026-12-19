@@ -14,10 +14,9 @@ use super::ui;
 use paxon::forms::main::id as main_win;
 use paxon::forms::stations::id as stations_win;
 
-/// The image lists of the main window: name, bitmap (the true-colour ones of Paxon 3), the
-/// width of an image.
-const LISTS: [(&str, &str, i32); 4] = [
-    (main_win::TOOLBAR_IMAGES, "Toolbar-small-high.bmp", 16),
+/// The image lists of the main window from bitmaps: name, bitmap (the true-colour ones of
+/// Paxon 3), the width of an image. The command bar's images are SVG (`TOOLBAR_SIZE`).
+const LISTS: [(&str, &str, i32); 3] = [
     (main_win::GUTTER_IMAGES, "Console-high.bmp", 8),
     (main_win::CHANNEL_IMAGES, "ChannelState-high.bmp", 10),
     // the symbols of the station database's callsign list
@@ -42,8 +41,15 @@ pub fn image_list_init(fonts: &Fonts) {
                 .and_then(|b| ImageList::from_bmp(b, width, MASK_COLOR));
             assets.set_list(name, list);
         }
+        let svg = crate::resources::toolbar_svg();
+        let toolbar = ImageList::from_svg(TOOLBAR_SIZE, TOOLBAR_SIZE, &svg);
+        assets.set_list(main_win::TOOLBAR_IMAGES, toolbar);
     });
 }
+
+/// The logical size of the command bar's and menus' images (`resources/toolbar`, drawn
+/// for the display scale).
+const TOOLBAR_SIZE: i32 = 16;
 
 /// Whether the forms drawn with `fonts` show images ([`image_list_init`] ran).
 pub fn shown(fonts: &Fonts) -> bool {
@@ -163,6 +169,12 @@ mod tests {
         let bar = assets.list(main_win::TOOLBAR_IMAGES).unwrap();
         assert_eq!((bar.width, bar.height), (16, 16));
         assert!(bar.get(IMAGE_STOP_DISABLED).is_some());
+        // every SVG read; the cells 7 and 8 are empty, as in the bitmap of Paxon 3
+        let svg = bar.vector.as_ref().expect("the command bar's images are SVG");
+        assert_eq!(svg.count(), 21);
+        for i in 0..svg.count() {
+            assert_eq!(svg.raster(i, 32, 32).is_some(), !matches!(i, 7 | 8), "image {i}");
+        }
         let channels = assets.list(main_win::CHANNEL_IMAGES).unwrap();
         assert_eq!((channels.width, channels.height, channels.count()), (10, 13, 3));
         let gutter = assets.list(main_win::GUTTER_IMAGES).unwrap();

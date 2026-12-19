@@ -393,7 +393,7 @@ fn solid_list(w: i32, h: i32, n: usize) -> widgets::images::ImageList {
         vec![color::Rgb::new(0, 0, 128); (w * h) as usize],
         widgets::images::MASK_COLOR,
     );
-    widgets::images::ImageList { width: w, height: h, images: vec![g; n] }
+    widgets::images::ImageList { width: w, height: h, images: vec![g; n], vector: None }
 }
 
 #[test]

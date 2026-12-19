@@ -1,5 +1,6 @@
 //! Embeds the resources the program needs at run time (the console font
-//! `resources/fonts/Paxon.fon` and the bitmaps in `resources/images`) and, for Windows, the
+//! `resources/fonts/Paxon.fon`, the bitmaps in `resources/images` and the SVG images of the
+//! command bar in `resources/toolbar`) and, for Windows, the
 //! version resource, the program icon and the document icon. Nothing is downloaded here.
 
 use std::fmt::Write as _;
@@ -34,6 +35,23 @@ fn main() {
     for path in files(&images, "bmp").into_iter().chain(files(&images, "jpg")) {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         writeln!(code, "    ({name:?}, include_bytes!({:?})),", path.to_string_lossy()).unwrap();
+    }
+    code.push_str("];\n");
+    let toolbar = resources.join("toolbar");
+    println!("cargo:rerun-if-changed={}", toolbar.display());
+    code.push_str(
+        "\n/// The images of the command bar and menus: index in the image list (the number the \
+         file name begins with), SVG file.\n",
+    );
+    code.push_str("pub static TOOLBAR_SVG: &[(usize, &[u8])] = &[\n");
+    for path in files(&toolbar, "svg") {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let index: usize = name
+            .split('-')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("{name}: the name begins with the image's index"));
+        writeln!(code, "    ({index}, include_bytes!({:?})),", path.to_string_lossy()).unwrap();
     }
     code.push_str("];\n");
     std::fs::write(out.join("resources.rs"), code).unwrap();
