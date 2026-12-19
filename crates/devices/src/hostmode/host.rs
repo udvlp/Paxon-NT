@@ -27,8 +27,8 @@ use super::frame::{self, MAX_DATA, POLL_CHANNEL, Read, Response, ResponseReader}
 use super::text::{self, LinkMessage, starts_text};
 use super::{
     ConnectError, DiscLevel, FrameType, HostmodeParams, LinkCommand, LinkEvent, LinkSink,
-    LinkStatus, MonitorFrame, RadioPort, Reason, Refusal, Startup, interleave_calls, monitor,
-    to_latin1,
+    LinkStatus, MonitorFrame, RadioId, RadioPort, Reason, Refusal, Startup, interleave_calls,
+    monitor, to_latin1,
 };
 use crate::shutdown::StopFlags;
 use crate::{Detail, DeviceEvent, DeviceStatus, ResyncStep, StreamError};
@@ -622,7 +622,7 @@ impl<P: Port> Host<P> {
                     if let Some(s) = self.ptc_port_name()? {
                         *slot = Some(RadioPort {
                             name: format!("{} {s}", self.device_name),
-                            handle: n as i32 + 1,
+                            handle: RadioId::Port(n as u8 + 1),
                             id: self.radio_id(&(n + 1).to_string()),
                         });
                         found = true;
@@ -634,7 +634,7 @@ impl<P: Port> Host<P> {
                 let s = self.ptc_port_name()?.unwrap_or_default();
                 ports[0] = Some(RadioPort {
                     name: format!("{} {s}", self.device_name),
-                    handle: -1,
+                    handle: RadioId::Only,
                     id: self.radio_id("0"),
                 });
                 found = true;
@@ -651,7 +651,7 @@ impl<P: Port> Host<P> {
             if self.pactor.is_some() {
                 ports[7] = Some(RadioPort {
                     name: format!("{} PACTOR", self.device_name),
-                    handle: 255,
+                    handle: RadioId::PACTOR,
                     id: self.radio_id("255"),
                 });
             }
@@ -663,7 +663,7 @@ impl<P: Port> Host<P> {
                     let s = if n == 0 { "intern".to_string() } else { format!("Port {n}") };
                     ports[n] = Some(RadioPort {
                         name: format!("{} {s}", self.device_name),
-                        handle: n as i32,
+                        handle: RadioId::Port(n as u8),
                         id: self.radio_id(&n.to_string()),
                     });
                     found = true;
@@ -673,7 +673,7 @@ impl<P: Port> Host<P> {
         if !found {
             ports[0] = Some(RadioPort {
                 name: self.device_name.clone(),
-                handle: -1,
+                handle: RadioId::Only,
                 id: self.radio_id(""),
             });
         }
@@ -1198,7 +1198,7 @@ impl<P: Port> Host<P> {
                     self.debug("UI: Ziel oder Rufzeichen zu lang");
                     return Ok(());
                 }
-                let mut v = if port >= 0 { format!("{port}:") } else { String::new() };
+                let mut v = port.number().map(|n| format!("{n}:")).unwrap_or_default();
                 v.push_str(&dest);
                 self.debug(format!("UI {v}"));
                 self.cmd(0, &format!("I{my_call}"))?;
@@ -1299,7 +1299,7 @@ impl<P: Port> Host<P> {
         }
 
         if let Some(pc) = self.pactor
-            && port == 255
+            && port == RadioId::PACTOR
         {
             let t = self.cmd(pc, "C")?.text();
             let result = if starts_text(&t, "*** SIMULT") {
@@ -1365,7 +1365,7 @@ impl<P: Port> Host<P> {
             result = Err(ConnectError::NoSsid);
             for my_call in my_calls {
                 self.set_connect_call(ch, my_call)?;
-                let mut p = if port >= 0 { format!("{port}:") } else { String::new() };
+                let mut p = port.number().map(|n| format!("{n}:")).unwrap_or_default();
                 p.push_str(path);
                 self.debug(format!("Connecte...: {p}"));
                 let r = self.cmd(ch, &format!("C{p}"))?;

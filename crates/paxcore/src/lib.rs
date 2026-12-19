@@ -46,7 +46,7 @@ pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
 /// The link device interface of the devices crate, for [`BuiltDevice::Link`].
 pub use devices::hostmode::{
-    LinkCommand, LinkDevice, LinkEvent, LinkSink, RadioPort, RestoredLink, Startup,
+    LinkCommand, LinkDevice, LinkEvent, LinkSink, RadioId, RadioPort, RestoredLink, Startup,
 };
 pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,

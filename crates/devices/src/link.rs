@@ -19,14 +19,53 @@ pub mod monitor {
     pub const ENABLED: u32 = STATUS | INFORMATION | UNPROTO;
 }
 
+/// A radio port of a link device as connects and UI frames name it. On the wire the number
+/// of the Delphi version: the port's, -1 for [`RadioId::Only`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(into = "i32", try_from = "i32")]
+pub enum RadioId {
+    /// The TNC has one radio port: the path goes without a number.
+    Only,
+    /// The port number put before the path ("1:DB0ABC"); FlexNet's channel.
+    Port(u8),
+}
+
+impl RadioId {
+    /// The Pactor port of a PTC.
+    pub const PACTOR: RadioId = RadioId::Port(255);
+
+    /// The port's number; none for [`RadioId::Only`].
+    pub fn number(self) -> Option<u8> {
+        match self {
+            RadioId::Only => None,
+            RadioId::Port(n) => Some(n),
+        }
+    }
+}
+
+impl From<RadioId> for i32 {
+    fn from(r: RadioId) -> i32 {
+        r.number().map_or(-1, i32::from)
+    }
+}
+
+impl TryFrom<i32> for RadioId {
+    type Error = String;
+
+    fn try_from(n: i32) -> Result<RadioId, String> {
+        match n {
+            -1 => Ok(RadioId::Only),
+            _ => u8::try_from(n).map(RadioId::Port).map_err(|_| format!("no radio port {n}")),
+        }
+    }
+}
+
 /// A radio port of the device, offered for connects and UI frames.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RadioPort {
     /// "TNC3 Port 1", "PTC-II PACTOR"
     pub name: String,
-    /// The port number put before the path ("1:DB0ABC"); -1 when the TNC has only one.
-    /// 255 is the Pactor port of a PTC.
-    pub handle: i32,
+    pub handle: RadioId,
     /// Stored (UI channel, connect history): "HM31".
     pub id: String,
 }
@@ -197,7 +236,7 @@ pub enum LinkCommand {
     /// waiting at `deadline` fails with [`ConnectError::Timeout`].
     Connect {
         request: u32,
-        port: i32,
+        port: RadioId,
         path: String,
         my_calls: Vec<String>,
         deadline: Instant,
@@ -222,7 +261,7 @@ pub enum LinkCommand {
     },
     /// A UI frame from `my_call` to `dest` ("CQ DB0XYZ") on radio port `port`.
     SendUi {
-        port: i32,
+        port: RadioId,
         dest: String,
         my_call: String,
         text: Vec<u8>,
@@ -353,6 +392,16 @@ pub fn interleave_calls(calls: &[Vec<String>]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radio_ids_are_the_numbers_of_before() {
+        for (radio, n) in [(RadioId::Only, -1), (RadioId::Port(0), 0), (RadioId::PACTOR, 255)] {
+            assert_eq!(i32::from(radio), n);
+            assert_eq!(RadioId::try_from(n), Ok(radio));
+        }
+        assert!(RadioId::try_from(256).is_err());
+        assert!(RadioId::try_from(-2).is_err());
+    }
 
     #[test]
     fn calls_interleaved() {

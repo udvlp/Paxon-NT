@@ -373,7 +373,7 @@ fn flexnet_properties_name_the_kernel() {
     let port = ctx.ports[0];
     let view = ctx.views.get_mut(&port).unwrap();
     view.version = "PC/FlexNet Kernel Version 3.3h mit Digipeater-Modul".into();
-    view.radio = vec![(16, "FlexNet Digi".into())];
+    view.radio = vec![(paxcore::RadioId::Port(16), "FlexNet Digi".into())];
     let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     select_device(&mut dialog, 0);
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));

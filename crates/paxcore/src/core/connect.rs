@@ -15,6 +15,7 @@ use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitor
 use crate::monitor as mon;
 use crate::say::Say;
 use crate::text;
+use devices::hostmode::RadioId;
 
 impl Core {
     // -----------------------------------------------------------------------------------------
@@ -99,7 +100,7 @@ impl Core {
         request: RequestId,
         channel: Option<ChannelNo>,
         port: PortId,
-        radio: Option<i32>,
+        radio: Option<RadioId>,
         my_call: &str,
         path: &str,
     ) {
@@ -118,7 +119,7 @@ impl Core {
         request: RequestId,
         channel: Option<ChannelNo>,
         port: PortId,
-        radio: Option<i32>,
+        radio: Option<RadioId>,
         my_call: &str,
         path: &str,
     ) -> Result<Option<ChannelNo>, (Option<ChannelNo>, ConnectError)> {

@@ -13,6 +13,7 @@ use std::time::Duration;
 use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
 use paxcore::PortId;
+use paxcore::RadioId;
 use paxcore::testing::{CH1, CON1, TestNet, ch};
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
@@ -1540,7 +1541,7 @@ fn commands_for_missing_channels_and_ports() {
         request: paxcore::RequestId::default(),
         channel: None,
         port: PortId(9),
-        radio: Some(1),
+        radio: Some(RadioId::Port(1)),
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });

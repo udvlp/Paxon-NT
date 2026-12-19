@@ -21,6 +21,7 @@ use crate::port::PortInfo;
 use crate::say::{Say, Words};
 use crate::text;
 use crate::worker::Job;
+use devices::hostmode::RadioId;
 
 /// I frames handed to layer 2 at most (sent, not yet acknowledged, or waiting).
 pub(crate) const TX_LIMIT: usize = 8;
@@ -159,7 +160,7 @@ pub(crate) trait LinkLayer {
     /// radio port of a device, None for its first.
     fn connect(
         &mut self,
-        radio: Option<i32>,
+        radio: Option<RadioId>,
         my_calls: Vec<String>,
         path: &str,
         now: Time,
@@ -192,11 +193,11 @@ pub(crate) trait LinkLayer {
     fn disconnect(&mut self, link: LinkHandle, level: DiscLevel) -> bool;
 
     /// A UI frame from `my_call` to `dest`.
-    fn send_ui(&mut self, radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]);
+    fn send_ui(&mut self, radio: Option<RadioId>, my_call: &str, dest: &str, data: &[u8]);
 
     /// Whether the radio channel with the stored ID `id` is on this port (`info`: what the
     /// port told when it opened); Some(radio port) if so.
-    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<i32>>;
+    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<RadioId>>;
 
     // The rounds: begin, then for every link set_room and send, process, then link_state.
 

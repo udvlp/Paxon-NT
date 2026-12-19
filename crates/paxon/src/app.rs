@@ -89,7 +89,7 @@ fn button_name(no: usize) -> String {
 struct RadioChannel {
     port: paxcore::PortId,
     /// The radio port of a link device ([`RadioPort::handle`]).
-    radio: Option<i32>,
+    radio: Option<paxcore::RadioId>,
     name: String,
     /// Stored in the history and as UI port.
     id: String,

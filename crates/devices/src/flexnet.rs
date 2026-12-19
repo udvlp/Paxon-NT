@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::hostmode::{
     ConnectError, DiscLevel, FrameType, LinkCommand, LinkDevice, LinkEvent, LinkSink, LinkStatus,
-    MonitorFrame, RadioPort, Reason, Refusal, Startup, monitor,
+    MonitorFrame, RadioId, RadioPort, Reason, Refusal, Startup, monitor,
 };
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::{Detail, DeviceEvent, DeviceStatus, FlexFault, FlexStart};
@@ -102,7 +102,7 @@ pub fn radio_ports(digi: bool, channels: &[(u8, String)]) -> Vec<RadioPort> {
     if digi {
         return vec![RadioPort {
             name: "FlexNet Digi".to_string(),
-            handle: 16,
+            handle: RadioId::Port(16),
             id: "FLEXDIGI".to_string(),
         }];
     }
@@ -111,7 +111,7 @@ pub fn radio_ports(digi: bool, channels: &[(u8, String)]) -> Vec<RadioPort> {
         .filter(|(n, _)| *n < 16)
         .map(|(n, name)| RadioPort {
             name: name.clone(),
-            handle: i32::from(*n),
+            handle: RadioId::Port(*n),
             id: format!("FLEX{n:02}"),
         })
         .collect()
@@ -119,11 +119,11 @@ pub fn radio_ports(digi: bool, channels: &[(u8, String)]) -> Vec<RadioPort> {
 
 /// The path for `build_frame`: on channels 1..15 the channel goes in front of the digipeaters
 /// ("DB0ABC 3 DB0XYZ").
-pub fn connect_path(path: &str, port: i32) -> String {
+pub fn connect_path(path: &str, port: RadioId) -> String {
     let path = path.trim();
-    if !(1..=15).contains(&port) {
+    let Some(port @ 1..=15) = port.number() else {
         return path.to_string();
-    }
+    };
     match path.split_once(' ') {
         Some((call, digis)) => format!("{call} {port} {}", digis.trim()),
         None => format!("{path} {port}"),
@@ -637,7 +637,10 @@ impl<K: Kernel> FlexHost<K> {
                 None => self.debug(format!("Daten für QSO {handle} ohne Verbindung")),
             },
             LinkCommand::SendUi { port, dest, my_call, text } => {
-                let dest = format!("{dest} {port}");
+                let dest = match port.number() {
+                    Some(n) => format!("{dest} {n}"),
+                    None => dest,
+                };
                 // a frame per 256 bytes (an empty text: one empty frame, as the AX.25 engine
                 // sends it)
                 let mut chunks: Vec<&[u8]> = text.chunks(MAX_INFO).collect();
@@ -667,13 +670,14 @@ impl<K: Kernel> FlexHost<K> {
     /// A connect: the own calls in turn until one has no link to the station.
     fn connect(
         &mut self,
-        port: i32,
+        port: RadioId,
         path: &str,
         my_calls: &[String],
     ) -> Result<(u16, String), ConnectError> {
         let path = connect_path(path, port);
         for my_call in my_calls {
-            let (mut frame, fp) = self.kernel.build_frame(my_call, &path, port.clamp(0, 255) as u8);
+            let channel = port.number().unwrap_or(0);
+            let (mut frame, fp) = self.kernel.build_frame(my_call, &path, channel);
             self.debug(format!("MyCall: {my_call} Call: {}", fp.dest));
             if *my_call == fp.dest {
                 continue;
@@ -877,7 +881,7 @@ mod tests {
     fn ports() {
         let ch = vec![(0, "AFSK 1200".to_string()), (3, "FSK 9600".to_string())];
         let p = radio_ports(false, &ch);
-        assert_eq!(p[1].handle, 3);
+        assert_eq!(p[1].handle, RadioId::Port(3));
         assert_eq!(p[1].id, "FLEX03");
         assert_eq!(p[1].name, "FSK 9600");
         assert_eq!(radio_ports(true, &ch)[0].id, "FLEXDIGI");
@@ -885,10 +889,11 @@ mod tests {
 
     #[test]
     fn paths() {
-        assert_eq!(connect_path("DB0ABC", 3), "DB0ABC 3");
-        assert_eq!(connect_path("DB0ABC DB0XYZ", 3), "DB0ABC 3 DB0XYZ");
-        assert_eq!(connect_path("DB0ABC DB0XYZ", 0), "DB0ABC DB0XYZ");
-        assert_eq!(connect_path("DB0ABC", 16), "DB0ABC");
+        assert_eq!(connect_path("DB0ABC", RadioId::Port(3)), "DB0ABC 3");
+        assert_eq!(connect_path("DB0ABC DB0XYZ", RadioId::Port(3)), "DB0ABC 3 DB0XYZ");
+        assert_eq!(connect_path("DB0ABC DB0XYZ", RadioId::Port(0)), "DB0ABC DB0XYZ");
+        assert_eq!(connect_path("DB0ABC", RadioId::Port(16)), "DB0ABC");
+        assert_eq!(connect_path("DB0ABC", RadioId::Only), "DB0ABC");
         let fp =
             FramePath { src: "DL1XYZ".into(), dest: "DB0ABC".into(), digis: "3 DB0XYZ".into() };
         assert_eq!(fp.path(), "DB0ABC 3 DB0XYZ");
@@ -1087,7 +1092,7 @@ mod tests {
         let k = FakeKernel::default();
         let connect = LinkCommand::Connect {
             request: 9,
-            port: 2,
+            port: RadioId::Port(2),
             path: "DB0ABC".into(),
             my_calls: vec!["DL1XYZ".into(), "DL1XYZ-1".into()],
             deadline: Instant::now() + Duration::from_secs(8),
@@ -1169,7 +1174,7 @@ mod tests {
     fn long_ui_text_in_frames_of_256() {
         let k = FakeKernel::default();
         let ui = LinkCommand::SendUi {
-            port: 1,
+            port: RadioId::Port(1),
             dest: "CQ".into(),
             my_call: "DL1XYZ".into(),
             text: vec![b'x'; 600],

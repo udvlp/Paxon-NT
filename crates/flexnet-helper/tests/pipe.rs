@@ -163,7 +163,7 @@ fn is_status(e: &LinkEvent, want: DeviceStatus) -> bool {
 fn connect(d: &FlexnetDevice, rx: &Receiver<LinkEvent>) -> u16 {
     assert!(d.command(LinkCommand::Connect {
         request: 1,
-        port: 3,
+        port: devices::hostmode::RadioId::Port(3),
         path: "DB0ABC".into(),
         my_calls: vec!["DL1XYZ".into()],
         deadline: Instant::now() + Duration::from_secs(10),
@@ -205,7 +205,7 @@ fn device_over_the_pipe() {
 
     // an incoming connect, and the monitor shows the UI frame that triggered it
     d.command(LinkCommand::SendUi {
-        port: 0,
+        port: devices::hostmode::RadioId::Port(0),
         dest: "SABM".into(),
         my_call: "DL1XYZ-1".into(),
         text: b"DB0IN".to_vec(),
@@ -241,7 +241,7 @@ fn helper_crash_is_a_device_error() {
     let h = connect(&d, &rx);
     // the fake helper exits on a UI frame to CRASH
     d.command(LinkCommand::SendUi {
-        port: 0,
+        port: devices::hostmode::RadioId::Port(0),
         dest: "CRASH".into(),
         my_call: "DL1XYZ".into(),
         text: Vec::new(),

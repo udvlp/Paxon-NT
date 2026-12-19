@@ -43,7 +43,8 @@ pub use host::{Host, Port, Timeouts};
 
 pub use crate::link::{
     ConnectError, DiscLevel, FrameType, LinkCommand, LinkDevice, LinkEvent, LinkSink, LinkStatus,
-    MonitorFrame, RadioPort, Reason, Refusal, RestoredLink, Startup, interleave_calls, monitor,
+    MonitorFrame, RadioId, RadioPort, Reason, Refusal, RestoredLink, Startup, interleave_calls,
+    monitor,
 };
 
 /// The status bar value of a TheFirmware link state: 3 frame reject, 6 REJ sent, 7 waiting

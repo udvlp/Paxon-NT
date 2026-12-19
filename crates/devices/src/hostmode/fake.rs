@@ -398,7 +398,7 @@ impl Test {
     fn connect(&mut self, request: u32, my_calls: &[&str]) -> Result<(u16, String), ConnectError> {
         self.command(LinkCommand::Connect {
             request,
-            port: -1,
+            port: RadioId::Only,
             path: "DB0ABC".into(),
             my_calls: my_calls.iter().map(|s| s.to_string()).collect(),
             deadline: Instant::now() + Duration::from_secs(8),
@@ -434,7 +434,7 @@ fn init_tnc2() {
         LinkEvent::Info {
             device_name: "TNC2".into(),
             version: "TNC2 TheFirmware V2.7".into(),
-            ports: vec![RadioPort { name: "TNC2".into(), handle: -1, id: "HM3".into() }],
+            ports: vec![RadioPort { name: "TNC2".into(), handle: RadioId::Only, id: "HM3".into() }],
             pactor_channel: None,
         }
     );
@@ -480,9 +480,12 @@ fn tnc3_ports_and_extended_hostmode() {
     }
     let mut t = start_with(tnc, startup());
     let LinkEvent::Info { ports, .. } = t.ready() else { unreachable!() };
-    let names: Vec<(&str, i32, &str)> =
+    let names: Vec<(&str, RadioId, &str)> =
         ports.iter().map(|p| (p.name.as_str(), p.handle, p.id.as_str())).collect();
-    assert_eq!(names, [("TNC3 Port 1", 1, "HM31"), ("TNC3 Port 2", 2, "HM32")]);
+    assert_eq!(
+        names,
+        [("TNC3 Port 1", RadioId::Port(1), "HM31"), ("TNC3 Port 2", RadioId::Port(2), "HM32")]
+    );
     // a link found by polling "G" on 255
     t.tnc().incoming(2, "DB0XYZ");
     let inc = t.wait("Incoming", |e| match e {
@@ -522,19 +525,19 @@ fn ptc_ports() {
     let mut t = start_with(tnc, startup());
     let LinkEvent::Info { ports, pactor_channel, .. } = t.ready() else { unreachable!() };
     assert_eq!(pactor_channel, Some(2));
-    let names: Vec<(&str, i32)> = ports.iter().map(|p| (p.name.as_str(), p.handle)).collect();
+    let names: Vec<(&str, RadioId)> = ports.iter().map(|p| (p.name.as_str(), p.handle)).collect();
     assert_eq!(
         names,
         [
-            ("PTC-II HIGH SPEED MODEM at 9600 baud.", 1),
-            ("PTC-II HIGH SPEED MODEM at 9600 baud.", 2),
-            ("PTC-II PACTOR", 255)
+            ("PTC-II HIGH SPEED MODEM at 9600 baud.", RadioId::Port(1)),
+            ("PTC-II HIGH SPEED MODEM at 9600 baud.", RadioId::Port(2)),
+            ("PTC-II PACTOR", RadioId::PACTOR)
         ]
     );
     // a Pactor connect goes to the Pactor channel without SSID search
     t.command(LinkCommand::Connect {
         request: 1,
-        port: 255,
+        port: RadioId::PACTOR,
         path: "DL2ABC".into(),
         my_calls: vec!["DL1XYZ".into()],
         deadline: Instant::now() + Duration::from_secs(8),
@@ -601,7 +604,7 @@ fn connect_errors() {
     assert_eq!(t.connect(3, &["DL1XYZ-2"]), Err(ConnectError::NoFreeChannel));
     t.command(LinkCommand::Connect {
         request: 4,
-        port: -1,
+        port: RadioId::Only,
         path: "DB0ABC".into(),
         my_calls: vec!["DL1XYZ".into()],
         deadline: Instant::now() - Duration::from_secs(1),
@@ -1062,7 +1065,7 @@ fn ui_frame() {
     let mut t = start_with(FakeTnc::new(2), startup());
     t.ready();
     t.command(LinkCommand::SendUi {
-        port: 1,
+        port: RadioId::Port(1),
         dest: "CQ".into(),
         my_call: "DL1XYZ".into(),
         text: b"hello all".to_vec(),

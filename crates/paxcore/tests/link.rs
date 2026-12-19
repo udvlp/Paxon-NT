@@ -13,6 +13,7 @@ use std::time::Duration;
 use common::{Station, TIMEOUT, settings};
 use devices::hostmode::{DiscLevel, LinkStatus as DevLinkStatus, MonitorFrame, Reason, Refusal};
 use devices::{Detail, DeviceEvent, DeviceStatus as DevStatus};
+use paxcore::RadioId;
 use paxcore::testing::{CH1, TestNet, ch};
 use paxcore::{
     ChannelNo, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event,
@@ -101,8 +102,16 @@ impl Tnc {
             device_name: "TNC3".into(),
             version: "TheFirmware 2.7".into(),
             ports: vec![
-                RadioPort { name: "TNC3 Port 1".into(), handle: 1, id: "HM31".into() },
-                RadioPort { name: "TNC3 Port 2".into(), handle: 2, id: "HM32".into() },
+                RadioPort {
+                    name: "TNC3 Port 1".into(),
+                    handle: RadioId::Port(1),
+                    id: "HM31".into(),
+                },
+                RadioPort {
+                    name: "TNC3 Port 2".into(),
+                    handle: RadioId::Port(2),
+                    id: "HM32".into(),
+                },
             ],
             pactor_channel: None,
         });
@@ -233,7 +242,7 @@ fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
         unreachable!()
     };
     // the first radio port, the SSIDs of the own call, the path without VIA
-    assert_eq!((port, path.as_str()), (1, "DB0ABC DB0XY"));
+    assert_eq!((port, path.as_str()), (RadioId::Port(1), "DB0ABC DB0XY"));
     assert_eq!(my_calls, ["DG1FAZ-1", "DG1FAZ-2"]);
     tnc.event(LinkEvent::ConnectResult { request, result: Ok((handle, "DG1FAZ-2".into())) });
     assert_eq!(connect_result(a), (1, Ok(())));
@@ -320,7 +329,7 @@ fn connect_data_disconnect() {
         request: paxcore::RequestId::default(),
         channel: Some(ch(2)),
         port: PortId(0),
-        radio: Some(2),
+        radio: Some(RadioId::Port(2)),
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
     });
@@ -329,7 +338,7 @@ fn connect_data_disconnect() {
     else {
         unreachable!()
     };
-    assert_eq!((port, my_calls), (2, vec!["DG1FAZ-1".to_string()]));
+    assert_eq!((port, my_calls), (RadioId::Port(2), vec!["DG1FAZ-1".to_string()]));
     tnc.event(LinkEvent::ConnectResult {
         request,
         result: Err(devices::hostmode::ConnectError::NoFreeChannel),
@@ -610,7 +619,7 @@ fn monitor_and_ui() {
     assert_eq!(
         tnc.expect("ui", |c| matches!(c, LinkCommand::SendUi { .. })),
         LinkCommand::SendUi {
-            port: 1,
+            port: RadioId::Port(1),
             dest: "CQ DB0XY".into(),
             my_call: "DG1FAZ".into(),
             text: b"Hallo alle\r".to_vec(),
@@ -624,7 +633,7 @@ fn monitor_and_ui() {
     assert_eq!(
         tnc.expect("ui on port 2", |c| matches!(c, LinkCommand::SendUi { .. })),
         LinkCommand::SendUi {
-            port: 2,
+            port: RadioId::Port(2),
             dest: "CQ DB0XY".into(),
             my_call: "DG1FAZ".into(),
             text: b"Port 2\r".to_vec(),

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use ax25::Params;
 use serde::{Deserialize, Serialize};
 
-use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
+use devices::hostmode::{LinkDevice, LinkSink, RadioId, RadioPort, Startup};
 
 use crate::device::DeviceKind;
 pub use crate::ids::{ChannelNo, Console, LinkHandle, PortId};
@@ -433,7 +433,7 @@ pub enum Command {
         request: RequestId,
         channel: Option<ChannelNo>,
         port: PortId,
-        radio: Option<i32>,
+        radio: Option<RadioId>,
         my_call: String,
         path: String,
     },

@@ -13,7 +13,7 @@ use config::{
     Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware, PortId};
+use paxcore::{DeviceStatus, Hardware, PortId, RadioId};
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
@@ -168,7 +168,7 @@ pub struct PortView {
     /// The status text, e.g. "Bereit - host:port".
     pub text: String,
     /// The radio ports of a link device (handle, name).
-    pub radio: Vec<(i32, String)>,
+    pub radio: Vec<(RadioId, String)>,
     /// What a link device says about itself ("PC/FlexNet Kernel Version 3.3h mit
     /// Digipeater-Modul"); empty before it has.
     pub version: String,
@@ -1385,7 +1385,11 @@ impl DeviceDialog for FlexnetDialog {
         };
         set_caption(form, flexnet::HEADING, &heading);
         let channels: Vec<String> = match shown.view {
-            Some(v) if ready => v.radio.iter().map(|(h, n)| format!("{h} {n}")).collect(),
+            Some(v) if ready => v
+                .radio
+                .iter()
+                .map(|(h, n)| h.number().map_or(n.clone(), |no| format!("{no} {n}")))
+                .collect(),
             _ => Vec::new(),
         };
         set_items(form, flexnet::CHANNELS, &channels, None);

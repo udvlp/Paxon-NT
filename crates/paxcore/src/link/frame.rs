@@ -14,6 +14,7 @@ use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings, monitor,
 };
 use crate::port::{Port, PortInfo};
+use devices::hostmode::RadioId;
 
 pub(crate) struct FrameLayer {
     /// None while the worker opens it, and after it has been given to the worker to close.
@@ -198,7 +199,7 @@ impl LinkLayer for FrameLayer {
 
     fn connect(
         &mut self,
-        _radio: Option<i32>,
+        _radio: Option<RadioId>,
         my_calls: Vec<String>,
         path: &str,
         _now: Time,
@@ -244,11 +245,11 @@ impl LinkLayer for FrameLayer {
         true
     }
 
-    fn send_ui(&mut self, _radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]) {
+    fn send_ui(&mut self, _radio: Option<RadioId>, my_call: &str, dest: &str, data: &[u8]) {
         self.engine.send_ui(my_call, dest, data);
     }
 
-    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<i32>> {
+    fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<RadioId>> {
         info.is_some_and(|info| info.id == id).then_some(None)
     }
 

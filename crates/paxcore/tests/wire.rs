@@ -5,6 +5,7 @@ use std::fmt::Debug;
 
 use paxcore::testing::ch;
 
+use paxcore::RadioId;
 use paxcore::{
     BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
     DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect,
@@ -366,7 +367,7 @@ fn commands() -> Vec<Command> {
             request,
             channel: Some(ch(4)),
             port: PortId(2),
-            radio: Some(255),
+            radio: Some(RadioId::PACTOR),
             my_call: "DG1FAZ".into(),
             path: "DB0ABC VIA DB0XYZ".into(),
         },
@@ -506,7 +507,11 @@ fn events() -> Vec<Event> {
             port: PortId(3),
             device_name: "PTC-II".into(),
             version: "3.2".into(),
-            ports: vec![RadioPort { name: "PTC-II PACTOR".into(), handle: 255, id: "HM31".into() }],
+            ports: vec![RadioPort {
+                name: "PTC-II PACTOR".into(),
+                handle: RadioId::PACTOR,
+                id: "HM31".into(),
+            }],
         },
         Event::Output { channel: ch(0), kind: OutputKind::MonitorRx, text: "fm DB0ABC\n".into() },
         Event::BoxListLine { channel: ch(1) },

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use devices::hostmode::{
-    self as hm, LinkCommand, LinkDevice, LinkEvent, RadioPort, Refusal as HmRefusal,
+    self as hm, LinkCommand, LinkDevice, LinkEvent, RadioId, RadioPort, Refusal as HmRefusal,
 };
 
 use super::{
@@ -140,8 +140,8 @@ impl DeviceLayer {
     }
 
     /// The radio port for connects and UI frames without a choice: the first one.
-    fn default_radio(&self) -> i32 {
-        self.radio.first().map_or(-1, |r| r.handle)
+    fn default_radio(&self) -> RadioId {
+        self.radio.first().map_or(RadioId::Only, |r| r.handle)
     }
 
     /// An event of the device about its links as an event of the layer.
@@ -234,7 +234,7 @@ impl LinkLayer for DeviceLayer {
 
     fn connect(
         &mut self,
-        radio: Option<i32>,
+        radio: Option<RadioId>,
         my_calls: Vec<String>,
         path: &str,
         now: Time,
@@ -291,7 +291,7 @@ impl LinkLayer for DeviceLayer {
         level != DiscLevel::Kill && sent
     }
 
-    fn send_ui(&mut self, radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]) {
+    fn send_ui(&mut self, radio: Option<RadioId>, my_call: &str, dest: &str, data: &[u8]) {
         let port = radio.unwrap_or_else(|| self.default_radio());
         self.command(LinkCommand::SendUi {
             port,
@@ -301,7 +301,7 @@ impl LinkLayer for DeviceLayer {
         });
     }
 
-    fn ui_radio(&self, _info: Option<&PortInfo>, id: &str) -> Option<Option<i32>> {
+    fn ui_radio(&self, _info: Option<&PortInfo>, id: &str) -> Option<Option<RadioId>> {
         self.radio.iter().find(|r| r.id == id).map(|r| Some(r.handle))
     }
 
