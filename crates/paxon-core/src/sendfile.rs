@@ -254,6 +254,10 @@ pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> 
         }
         SendSource::File { path, parts } => {
             let binary = matches!(protocol, SendProtocol::AutoBin | SendProtocol::Didadit);
+            // nor over the air, to be read at another station (CC-9)
+            if crate::files::secret(&path) {
+                return Err(SendError::Open(file_name(&path), crate::files::keys_refused()));
+            }
             let handle = transfer::open_deny_write(&path)
                 .map_err(|e| SendError::Open(file_name(&path), e))?;
             let pre = Preprocessor {
