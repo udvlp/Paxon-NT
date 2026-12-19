@@ -33,7 +33,7 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-platform-verifier = "0.7"
 # QR codes of the access lines for new clients (access.rs)
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 # and read back from a picture (File › Core connection › QR picture)
 rqrr = "0.11"
 # the starter of the shared library (feature shared, shared.rs)
