@@ -68,7 +68,7 @@ impl Dialog for PartsDialog {
             && let Some(e) = d.files.get_mut(self.file)
             && let Some(lv) = root.find_list(parts::PARTS)
         {
-            let parts: Vec<bool> = lv.rows.iter().map(|r| r.state & 1 == 1).collect();
+            let parts: Vec<bool> = lv.rows.iter().map(|r| r.check.is_checked()).collect();
             e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
         }
         if let Some(r) = cx.get(self.owner) {
@@ -80,9 +80,9 @@ impl Dialog for PartsDialog {
 /// The selected parts all checked if one of them is not, else all unchecked.
 fn toggle_parts(root: &mut Control) {
     let Some(lv) = root.find_list_mut(parts::PARTS) else { return };
-    let on = lv.rows.iter().any(|r| r.selected && r.state & 1 == 0);
+    let on = lv.rows.iter().any(|r| r.selected && !r.check.is_checked());
     for r in lv.rows.iter_mut().filter(|r| r.selected) {
-        r.state = on as u8;
+        r.check = lists::RowCheck::checked(on);
     }
 }
 
@@ -118,7 +118,7 @@ impl App {
                 .enumerate()
                 .map(|(n, &on)| {
                     let mut r = Row::new([tr!(i18n::send_file_parts::LIST_ITEM, n + 1)]);
-                    r.state = on as u8;
+                    r.check = lists::RowCheck::checked(on);
                     r
                 })
                 .collect();

@@ -8,7 +8,7 @@ use config::{Announcement, Config, Signal, Sound};
 use services::sounds::SoundEvent;
 use stationdb::{Entry, SoundSetting, TextKind, TextSetting};
 use std::collections::BTreeMap;
-use widgets::lists::Row;
+use widgets::lists::{Row, RowCheck};
 use widgets::{Control, Fonts};
 
 use super::ui;
@@ -203,10 +203,10 @@ impl StationPages {
         if let Some(lv) = form.find_list(remote_cmds::COMMANDS) {
             for r in &lv.rows {
                 let Some(name) = r.cells.first() else { continue };
-                if r.state >= 2 {
+                if r.check.is_inherited() {
                     entry.delete_remote_command(name);
                 } else {
-                    entry.set_remote_command(name, r.state == 1);
+                    entry.set_remote_command(name, r.check.is_checked());
                 }
             }
         }
@@ -264,12 +264,12 @@ impl StationPages {
                     .to_string();
                 let global = global_remote(config, &name);
                 let mut row = Row::new([name.clone(), help]);
-                row.state = u8::from(global);
+                row.check = RowCheck::checked(global);
                 if call.is_some() {
-                    row.data = usize::from(global);
-                    row.state = match entry.and_then(|e| e.remote_command(&name)) {
-                        Some(on) => u8::from(on),
-                        None => 2 + u8::from(global),
+                    row.inherited = global;
+                    row.check = match entry.and_then(|e| e.remote_command(&name)) {
+                        Some(on) => RowCheck::checked(on),
+                        None => RowCheck::inherited(global),
                     };
                 }
                 row

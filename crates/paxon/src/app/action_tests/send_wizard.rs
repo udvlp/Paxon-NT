@@ -488,7 +488,7 @@ fn parts_selection_toggles_the_selected_parts() {
         lv.rows = (1..=4)
             .map(|n| {
                 let mut row = widgets::lists::Row::new([format!("Teil {n:03}")]);
-                row.state = 1;
+                row.check = widgets::lists::RowCheck::Checked;
                 row.selected = n == 2 || n == 3;
                 row
             })
@@ -498,16 +498,18 @@ fn parts_selection_toggles_the_selected_parts() {
     r.app.dialogs.add(p, crate::app::sendfile_dlg::PartsDialog { owner: p, file: 0 });
     r.root(p).layout(&fonts);
     assert!(r.h.set_focus(p, parts::PARTS));
-    let states = |r: &mut Rig| -> Vec<u8> {
-        r.root(p).find_list(parts::PARTS).unwrap().rows.iter().map(|x| x.state).collect()
+    let states = |r: &mut Rig| -> Vec<bool> {
+        let rows = &r.root(p).find_list(parts::PARTS).unwrap().rows;
+        rows.iter().map(|x| x.check.is_checked()).collect()
     };
     let none = Mods::default();
     assert_eq!(r.event(p, AppEvent::KeyDown(Key::Space, none)), Flow::UsedUp);
-    assert_eq!(states(&mut r), [1, 0, 0, 1]);
+    assert_eq!(states(&mut r), [true, false, false, true]);
     // one of them unchecked: both checked
-    r.root(p).find_list_mut(parts::PARTS).unwrap().rows[1].state = 1;
+    r.root(p).find_list_mut(parts::PARTS).unwrap().rows[1].check =
+        widgets::lists::RowCheck::Checked;
     r.event(p, AppEvent::KeyDown(Key::Space, none));
-    assert_eq!(states(&mut r), [1, 1, 1, 1]);
+    assert_eq!(states(&mut r), [true; 4]);
 
     // the right button on the caption of the third part, then right of it
     let lv = r.root(p).find(parts::PARTS).unwrap();
@@ -531,9 +533,9 @@ fn parts_selection_toggles_the_selected_parts() {
     let beside = (x..rect.right()).find(|&bx| label(bx, y).is_none()).unwrap() + 20;
     let right = |x, y| AppEvent::Control(Event::RightMouseDown(parts::PARTS.into(), x, y));
     r.event(p, right(x + 2, y));
-    assert_eq!(states(&mut r), [1, 0, 0, 1]);
+    assert_eq!(states(&mut r), [true, false, false, true]);
     r.event(p, right(beside, y));
-    assert_eq!(states(&mut r), [1, 0, 0, 1]);
+    assert_eq!(states(&mut r), [true, false, false, true]);
 }
 
 #[test]

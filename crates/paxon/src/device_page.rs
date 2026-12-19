@@ -14,7 +14,7 @@ use config::{
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId};
-use widgets::lists::{self, Row};
+use widgets::lists::{self, Row, RowCheck};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
 
@@ -509,7 +509,7 @@ impl DevicePage {
             e.param_text.clone(),
             self.status_text(e),
         ]);
-        row.state = u8::from(!e.device.disabled);
+        row.check = RowCheck::checked(!e.device.disabled);
         row
     }
 
@@ -518,7 +518,7 @@ impl DevicePage {
     pub fn checks_changed(&mut self, page: &Control) {
         let Some(lv) = page.find_list(LIST) else { return };
         for (e, row) in self.entries.iter_mut().zip(&lv.rows) {
-            e.device.disabled = row.state == 0;
+            e.device.disabled = !row.check.is_checked();
         }
     }
 

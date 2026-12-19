@@ -431,10 +431,10 @@ impl<'a> Run<'a> {
         {
             self.ia.set_focus(&mut self.form, &c.name);
             let before = node(&self.form, path)
-                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.state).collect::<Vec<_>>()));
+                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.check).collect::<Vec<_>>()));
             self.key(Key::Space, NONE);
             let after = node(&self.form, path)
-                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.state).collect::<Vec<_>>()));
+                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.check).collect::<Vec<_>>()));
             if before == after {
                 self.finding(format!("Space does not toggle {name}"));
             }

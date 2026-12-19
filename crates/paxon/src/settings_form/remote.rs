@@ -4,7 +4,7 @@ use super::Page;
 use crate::forms::remote_commands::id as remote_cmds;
 use config::Config;
 use widgets::Control;
-use widgets::lists::Row;
+use widgets::lists::{Row, RowCheck};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct RemotePage;
@@ -29,7 +29,7 @@ impl Page for RemotePage {
                     .or_else(|| cmd.map(|c| c.def().default_enabled))
                     .unwrap_or(false);
                 let mut row = Row::new([name, help.to_string()]);
-                row.state = u8::from(on);
+                row.check = RowCheck::checked(on);
                 row
             })
             .collect();
@@ -39,9 +39,9 @@ impl Page for RemotePage {
         let Some(lv) = form.find_list(remote_cmds::COMMANDS) else { return };
         for r in &lv.rows {
             if let Some(name) = r.cells.first()
-                && r.state < 2
+                && !r.check.is_inherited()
             {
-                c.remote_commands.insert(name.to_lowercase(), r.state == 1);
+                c.remote_commands.insert(name.to_lowercase(), r.check.is_checked());
             }
         }
     }

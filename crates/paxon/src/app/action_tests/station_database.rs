@@ -198,7 +198,7 @@ fn station_database_texts_sounds_and_remote_commands() {
     assert!(!ui::checked(r.root(s), sounds::OWN_SOUND));
     assert!(!ui::enabled(r.root(s), sounds::SOUND_NONE));
     let rows = r.root(s).find_list(remote_cmds::COMMANDS).unwrap().rows.clone();
-    assert!(rows.iter().all(|row| row.state >= 2));
+    assert!(rows.iter().all(|row| row.check.is_inherited()));
 
     // a greeting of its own, the second text block after the global one
     ui::set_text(r.root(s), texts::TEXT, "Hallo %n\n");
@@ -222,8 +222,8 @@ fn station_database_texts_sounds_and_remote_commands() {
     // remote commands: the first one denied, the second one granted
     {
         let lv = r.root(s).find_list_mut(remote_cmds::COMMANDS).unwrap();
-        lv.rows[0].state = 0;
-        lv.rows[1].state = 1;
+        lv.rows[0].check = widgets::lists::RowCheck::Unchecked;
+        lv.rows[1].check = widgets::lists::RowCheck::Checked;
     }
     let (first, second) = (rows[0].cells[0].clone(), rows[1].cells[0].clone());
 

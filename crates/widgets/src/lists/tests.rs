@@ -564,7 +564,10 @@ fn listview_rows_selection_and_checks() {
         )
         .changed
     );
-    assert_eq!((selected_row(&st), st.focus, st.rows[2].state), (Some(2), Some(2), 0));
+    assert_eq!(
+        (selected_row(&st), st.focus, st.rows[2].check),
+        (Some(2), Some(2), RowCheck::Unchecked)
+    );
     listview_mouse_down(
         &obj,
         &mut st,
@@ -575,16 +578,16 @@ fn listview_rows_selection_and_checks() {
         row_y(2),
         MouseButton::Left,
     );
-    assert_eq!(st.rows[2].state, 1);
+    assert_eq!(st.rows[2].check, RowCheck::Checked);
     // four states with `allow_grayed`: 1 -> 2 (data 0) -> 0, and 1 -> 3 with data
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
-    assert_eq!(st.rows[2].state, 2);
+    assert_eq!(st.rows[2].check, RowCheck::InheritedUnchecked);
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
-    assert_eq!(st.rows[2].state, 0);
-    st.rows[2].data = 1;
+    assert_eq!(st.rows[2].check, RowCheck::Unchecked);
+    st.rows[2].inherited = true;
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
-    assert_eq!(st.rows[2].state, 3);
+    assert_eq!(st.rows[2].check, RowCheck::InheritedChecked);
     // keys and the wheel
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::End, m);
     assert_eq!((selected_row(&st), st.top), (Some(29), 30 - rep.page()));
@@ -718,7 +721,7 @@ fn listview_multi_select() {
     assert_eq!((selected_rows(&st), st.focus), (vec![2, 3, 4], Some(3)));
     // Space toggles the focused row's check box, Ctrl+Space its selection
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, NONE);
-    assert_eq!(st.rows[3].state, 1);
+    assert_eq!(st.rows[3].check, RowCheck::Checked);
     listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, CTRL);
     assert_eq!(selected_rows(&st), vec![2, 4]);
     // typing searches the captions from the focused row

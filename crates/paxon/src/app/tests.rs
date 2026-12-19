@@ -442,7 +442,7 @@ fn kiss(port: &str, baudrate: u32) -> config::Device {
 /// The check box of device `i` ticked or cleared, as a click does, reported to the dialog.
 fn tick(d: &mut SettingsDialog, dialog: &mut Control, i: usize, on: bool) {
     let lv = dialog.find_list_mut(crate::device_page::LIST).unwrap();
-    lv.rows[i].state = u8::from(on);
+    lv.rows[i].check = widgets::lists::RowCheck::checked(on);
     assert!(d.change(dialog, crate::device_page::LIST));
 }
 
@@ -451,9 +451,9 @@ fn device_cells(dialog: &Control, column: usize) -> Vec<String> {
     lv.rows.iter().map(|r| r.cells[column].clone()).collect()
 }
 
-fn device_checks(dialog: &Control) -> Vec<u8> {
+fn device_checks(dialog: &Control) -> Vec<bool> {
     let lv = dialog.find_list(crate::device_page::LIST).unwrap();
-    lv.rows.iter().map(|r| r.state).collect()
+    lv.rows.iter().map(|r| r.check.is_checked()).collect()
 }
 
 /// Two devices on the same serial port, one of them disabled: its check box is cleared and it
@@ -467,7 +467,7 @@ fn disabling_a_device_frees_its_port() {
     config.devices[0].disabled = true;
     let ctx = running(&config, DeviceStatus::Ready);
     let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
-    assert_eq!(device_checks(&dialog), [0, 1]);
+    assert_eq!(device_checks(&dialog), [false, true]);
     assert_eq!(device_cells(&dialog, 1), ["COM3, 9600", "COM3, 1200"]);
     assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
     // the status window says the same
@@ -487,7 +487,7 @@ fn disabling_a_device_frees_its_port() {
     assert_eq!((config.devices[0].disabled, config.devices[1].disabled), (false, true));
     assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1))]);
     assert_eq!(device_cells(&dialog, 2), ["Init", "Deaktiviert"]);
-    assert_eq!(device_checks(&dialog), [1, 0]);
+    assert_eq!(device_checks(&dialog), [true, false]);
     // the core's last word about the ended port changes nothing
     let view = PortView {
         status: Some(DeviceStatus::Inactive),

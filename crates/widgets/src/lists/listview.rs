@@ -14,8 +14,8 @@ use crate::theme::{self, Check, State};
 use crate::widget::ListView;
 
 use super::{
-    HeaderDrag, ListState, Response, Row, SEARCH_TIMEOUT, Sel, apply, apply_x, focus_rect, inside,
-    navigate, scroll_into_view, search, select_in, selection_mode, space_mode,
+    HeaderDrag, ListState, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply, apply_x,
+    focus_rect, inside, navigate, scroll_into_view, search, select_in, selection_mode, space_mode,
 };
 
 /// The columns of a list view: caption and width.
@@ -240,13 +240,9 @@ impl Report {
     }
 }
 
-fn check_of(state: u8) -> (Check, bool) {
-    match state {
-        1 => (Check::Checked, false),
-        2 => (Check::Unchecked, true),
-        3 => (Check::Checked, true),
-        _ => (Check::Unchecked, false),
-    }
+fn check_of(check: RowCheck) -> (Check, bool) {
+    let mark = if check.is_checked() { Check::Checked } else { Check::Unchecked };
+    (mark, check.is_inherited())
 }
 
 /// Paints a list view into `r` (its whole rectangle): frame, column header, and in report
@@ -309,7 +305,7 @@ pub fn paint_listview(
                 let text = &*theme::end_ellipsis(text, room, face);
                 let colour = if selected && (row_select || c == 0) { sel_fg } else { fg };
                 if c == 0 && rep.checks {
-                    let (check, grey) = check_of(row.state);
+                    let (check, grey) = check_of(row.check);
                     let s = State { disabled: grey || !enabled, ..State::default() };
                     theme::checkbox(
                         b,
@@ -354,20 +350,14 @@ pub fn paint_listview(
 }
 
 /// The next check state after a click (without four states it toggles).
-fn next_state(lv: &ListView, row: &Row) -> u8 {
+fn next_check(lv: &ListView, row: &Row) -> RowCheck {
     if !lv.four_state {
-        return if row.state == 1 { 0 } else { 1 };
+        return RowCheck::checked(row.check != RowCheck::Checked);
     }
-    match row.state {
-        0 => 1,
-        1 if lv.allow_grayed => {
-            if row.data == 0 {
-                2
-            } else {
-                3
-            }
-        }
-        _ => 0,
+    match row.check {
+        RowCheck::Unchecked => RowCheck::Checked,
+        RowCheck::Checked if lv.allow_grayed => RowCheck::inherited(row.inherited),
+        _ => RowCheck::Unchecked,
     }
 }
 
@@ -486,7 +476,7 @@ pub fn listview_press(
         let (c0, c1) = rep.check_x();
         let cx = x - rep.rows.x + st.scroll_x;
         if rep.checks && cx >= c0 && cx < c1 {
-            st.rows[i].state = next_state(lv, &st.rows[i]);
+            st.rows[i].check = next_check(lv, &st.rows[i]);
             out |= Response::changed(true);
         }
     }
@@ -707,7 +697,7 @@ pub fn listview_key_down(
                         // a click on the check box focuses and selects the item
                         out |= listview_apply(lv, st, &rep, i, Sel::Caret);
                     }
-                    st.rows[i].state = next_state(lv, &st.rows[i]);
+                    st.rows[i].check = next_check(lv, &st.rows[i]);
                     out |= Response::changed(true);
                     out
                 }

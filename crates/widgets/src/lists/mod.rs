@@ -146,12 +146,43 @@ pub enum HeaderDrag {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     pub cells: Vec<String>,
-    /// The check box: 0 unchecked, 1 checked; with four states also 2 and 3, unchecked and
-    /// checked taken from elsewhere (drawn grey).
-    pub state: u8,
-    /// With `allow_grayed`, a click on a checked item goes to 2 if this is 0, else to 3.
-    pub data: usize,
+    /// The check box.
+    pub check: RowCheck,
+    /// With `allow_grayed`, the value taken from elsewhere: a click on a checked row goes
+    /// back to it.
+    pub inherited: bool,
     pub selected: bool,
+}
+
+/// The check box of a list view's row; with four states (`ListView::four_state`) also the
+/// two taken from elsewhere, drawn grey.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowCheck {
+    #[default]
+    Unchecked,
+    Checked,
+    InheritedUnchecked,
+    InheritedChecked,
+}
+
+impl RowCheck {
+    pub fn checked(on: bool) -> RowCheck {
+        if on { RowCheck::Checked } else { RowCheck::Unchecked }
+    }
+
+    pub fn inherited(on: bool) -> RowCheck {
+        if on { RowCheck::InheritedChecked } else { RowCheck::InheritedUnchecked }
+    }
+
+    /// Checked, set or taken from elsewhere.
+    pub fn is_checked(self) -> bool {
+        matches!(self, RowCheck::Checked | RowCheck::InheritedChecked)
+    }
+
+    /// Taken from elsewhere (grey).
+    pub fn is_inherited(self) -> bool {
+        matches!(self, RowCheck::InheritedUnchecked | RowCheck::InheritedChecked)
+    }
 }
 
 impl Row {
