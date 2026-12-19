@@ -456,7 +456,7 @@ pub struct ComboBox {
     /// The drop-down list is open.
     pub dropped: bool,
     /// The open list: highlighted item, scrolling.
-    pub list: crate::lists::ListState,
+    pub list: crate::lists::ComboState,
 }
 
 impl Default for ComboBox {
@@ -473,7 +473,7 @@ impl Default for ComboBox {
             auto_complete: true,
             edit: crate::edit::EditState::default(),
             dropped: false,
-            list: crate::lists::ListState::default(),
+            list: Default::default(),
         }
     }
 }
@@ -493,7 +493,7 @@ pub struct ListBox {
     pub owner_draw: bool,
     pub double_click_events: bool,
     /// Selection, scroll bars and what the mouse and keyboard are doing.
-    pub list: crate::lists::ListState,
+    pub list: crate::lists::ListBoxState,
 }
 
 impl Default for ListBox {
@@ -507,7 +507,7 @@ impl Default for ListBox {
             item_height: 0,
             owner_draw: false,
             double_click_events: false,
-            list: crate::lists::ListState::default(),
+            list: Default::default(),
         }
     }
 }
@@ -590,7 +590,7 @@ pub struct ListView {
     pub report: bool,
     pub double_click_events: bool,
     /// Rows, selection, scroll bars and what the mouse and keyboard are doing.
-    pub list: crate::lists::ListState,
+    pub list: crate::lists::ListViewState,
 }
 
 impl Default for ListView {
@@ -609,7 +609,7 @@ impl Default for ListView {
             small_images: None,
             report: true,
             double_click_events: false,
-            list: crate::lists::ListState::default(),
+            list: Default::default(),
         }
     }
 }

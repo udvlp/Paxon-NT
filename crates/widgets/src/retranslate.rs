@@ -249,6 +249,8 @@ mod tests {
             ..Default::default()
         };
         root.children.push(Control::new("List", Kind::ListBox(lb), Rect::new(8, 40, 200, 100)));
+        let lv = Kind::ListView(widget::ListView::default());
+        root.children.push(Control::new("Rows", lv, Rect::new(8, 140, 200, 50)));
         root
     }
 
@@ -270,7 +272,7 @@ mod tests {
         if let Kind::Edit(e) = &mut edit.kind {
             e.text = "DL1ABC".into();
         }
-        cur.find_list_mut("List").unwrap().rows =
+        cur.find_list_mut("Rows").unwrap().rows =
             vec![crate::lists::Row::new(["Neu", "DB0XYZ"]), crate::lists::Row::new(["Neu?"])];
         cur.set_caption("Einstellungen - DL1ABC");
         cur.retranslate(&old, &new, &translate);
@@ -286,7 +288,7 @@ mod tests {
             Kind::ListBox(l) => assert_eq!(l.items, ["one", "two"]),
             _ => unreachable!(),
         }
-        let rows = &cur.find_list("List").unwrap().rows;
+        let rows = &cur.find_list("Rows").unwrap().rows;
         assert_eq!(rows[0].cells, ["New", "DB0XYZ"]);
         assert_eq!(rows[1].cells, ["Neu?"]);
         // set by the program, unknown to the catalogs: stays for the program to set again

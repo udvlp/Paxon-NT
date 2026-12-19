@@ -62,8 +62,19 @@ fn rect_of(form: &Control, name: &str) -> Rect {
     Rect::new(x, y, c.rect.w, c.rect.h)
 }
 
+/// The list box "L".
+fn list(form: &mut Control) -> &mut crate::lists::ListBoxState {
+    match &mut form.find_mut("L").unwrap().kind {
+        Kind::ListBox(lb) => &mut lb.list,
+        _ => unreachable!("a list box"),
+    }
+}
+
 fn top(form: &Control) -> usize {
-    form.find_list("L").unwrap().top
+    match &form.find("L").unwrap().kind {
+        Kind::ListBox(lb) => lb.list.top,
+        _ => unreachable!("a list box"),
+    }
 }
 
 /// Runs the timed work as the host does, each time it is due, up to `until`.
@@ -83,7 +94,7 @@ fn a_held_scroll_bar_arrow_repeats_when_its_time_has_come() {
     let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(top(&form), 1);
-    form.find_list_mut("L").unwrap().vbar.skip_repeat_delay();
+    list(&mut form).vbar.skip_repeat_delay();
     let t0 = Instant::now();
     // the time of the next repeat is fixed when first asked for and does not move with the
     // clock (it would never come)

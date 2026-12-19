@@ -13,7 +13,7 @@ use crate::scrollbar::{self, ScrollBar};
 use crate::widget::ComboBox;
 
 use super::{
-    COMBO_SEARCH_TIMEOUT, ItemList, ListState, Response, WHEEL_LINES, drop_count, inside,
+    COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Response, WHEEL_LINES, drop_count, inside,
     is_editable, items, navigate, scroll_into_view, selected, set_combo_index,
 };
 
@@ -51,7 +51,7 @@ fn dropdown_list(rect: Rect, count: usize, face: &Face) -> ItemList {
 /// Paints the open drop-down list into `rect` (from `dropdown_rect`): white, a frame of one
 /// physical pixel, the items from `st.drop_top` with the highlighted one (`st.drop_hot`), a
 /// vertical bar if not all items fit. Paint it after everything else.
-pub fn paint_dropdown(bmp: &mut Bitmap, rect: Rect, cb: &ComboBox, st: &ListState, face: &Face) {
+pub fn paint_dropdown(bmp: &mut Bitmap, rect: Rect, cb: &ComboBox, st: &ComboState, face: &Face) {
     let texts = items(cb);
     bmp.fill_rect(rect, color::WINDOW);
     let Rect { x, y, w, h } = bmp.px_rect(rect);
@@ -85,7 +85,7 @@ pub fn paint_dropdown(bmp: &mut Bitmap, rect: Rect, cb: &ComboBox, st: &ListStat
 }
 
 /// Opens the drop-down list (`cb.dropped`), the current item highlighted and in view.
-pub fn drop_open(cb: &mut ComboBox, st: &mut ListState) -> Response {
+pub fn drop_open(cb: &mut ComboBox, st: &mut ComboState) -> Response {
     if cb.dropped {
         return Response::default();
     }
@@ -105,7 +105,7 @@ fn select_edit_text(cb: &mut ComboBox) {
 }
 
 /// Closes the drop-down list; with `accept` the highlighted item becomes the selection.
-pub fn drop_close(cb: &mut ComboBox, st: &mut ListState, accept: bool) -> Response {
+pub fn drop_close(cb: &mut ComboBox, st: &mut ComboState, accept: bool) -> Response {
     if !cb.dropped {
         return Response::default();
     }
@@ -119,7 +119,7 @@ pub fn drop_close(cb: &mut ComboBox, st: &mut ListState, accept: bool) -> Respon
 }
 
 /// A mouse button down on the combo box itself: the left button opens or closes the list.
-pub fn combo_mouse_down(cb: &mut ComboBox, st: &mut ListState, button: MouseButton) -> Response {
+pub fn combo_mouse_down(cb: &mut ComboBox, st: &mut ComboState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
@@ -132,7 +132,7 @@ pub fn combo_mouse_down(cb: &mut ComboBox, st: &mut ListState, button: MouseButt
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_down(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     rect: Rect,
     face: &Face,
     x: i32,
@@ -158,7 +158,7 @@ pub fn dropdown_mouse_down(
 /// it is highlighted.
 pub fn dropdown_mouse_move(
     cb: &ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     rect: Rect,
     face: &Face,
     x: i32,
@@ -184,7 +184,7 @@ pub fn dropdown_mouse_move(
 #[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_up(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     rect: Rect,
     face: &Face,
     x: i32,
@@ -213,7 +213,7 @@ pub fn dropdown_mouse_up(
 /// Auto-repeat of the list's bar while the button is held (call from a timer).
 pub fn dropdown_repeat(
     cb: &ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     rect: Rect,
     face: &Face,
     x: i32,
@@ -228,7 +228,7 @@ pub fn dropdown_repeat(
 /// The mouse wheel, in notches (> 0 up): over the open list it scrolls the list
 /// (`WHEEL_LINES` per notch), on the closed combo box it moves the selection one item per
 /// notch.
-pub fn combo_wheel(cb: &mut ComboBox, st: &mut ListState, face: &Face, notches: i32) -> Response {
+pub fn combo_wheel(cb: &mut ComboBox, st: &mut ComboState, face: &Face, notches: i32) -> Response {
     combo_wheel_lines(cb, st, face, notches.saturating_mul(WHEEL_LINES))
 }
 
@@ -237,7 +237,7 @@ pub fn combo_wheel(cb: &mut ComboBox, st: &mut ListState, face: &Face, notches: 
 /// time), each moving the selection one item.
 pub fn combo_wheel_lines(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     face: &Face,
     lines: i32,
 ) -> Response {
@@ -273,7 +273,7 @@ pub fn combo_wheel_lines(
 /// highlighted item); Up, Down, Page Up, Page Down (and Home, End, which otherwise belong to
 /// the edit, for `ComboStyle::DropDownList`) move the selection when closed, the highlight
 /// when open; Enter takes the highlighted item and closes, Escape closes.
-pub fn combo_key_down(cb: &mut ComboBox, st: &mut ListState, key: Key, mods: Mods) -> Response {
+pub fn combo_key_down(cb: &mut ComboBox, st: &mut ComboState, key: Key, mods: Mods) -> Response {
     let count = items(cb).len();
     let page = drop_count(cb);
     if (mods.alt && matches!(key, Key::Down | Key::Up)) || (key == Key::F(4) && !mods.alt) {
@@ -366,7 +366,7 @@ fn edit_response(r: edit::Response, changed: bool) -> Response {
 #[allow(clippy::too_many_arguments)]
 pub fn combo_text_key(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     r: Rect,
     face: &Face,
     key: Key,
@@ -396,7 +396,7 @@ pub fn combo_text_key(
 #[allow(clippy::too_many_arguments)]
 pub fn combo_text_input(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     r: Rect,
     face: &Face,
     text: &str,
@@ -411,12 +411,12 @@ pub fn combo_text_input(
         let found = if auto {
             // the letters typed so far, from the first item; else Windows' next item
             let now = Instant::now();
-            if st.search_at.is_none_or(|t| now.duration_since(t) >= COMBO_SEARCH_TIMEOUT) {
-                st.search.clear();
+            if st.search.at.is_none_or(|t| now.duration_since(t) >= COMBO_SEARCH_TIMEOUT) {
+                st.search.text.clear();
             }
-            st.search_at = Some(now);
-            st.search.push_str(&typed.to_lowercase());
-            let prefix = st.search.clone();
+            st.search.at = Some(now);
+            st.search.text.push_str(&typed.to_lowercase());
+            let prefix = st.search.text.clone();
             labels.iter().position(|s| s.to_lowercase().starts_with(&prefix))
         } else {
             None
@@ -477,7 +477,7 @@ pub fn combo_text_input(
 #[allow(clippy::too_many_arguments)]
 pub fn combo_press(
     cb: &mut ComboBox,
-    st: &mut ListState,
+    st: &mut ComboState,
     r: Rect,
     face: &Face,
     x: i32,

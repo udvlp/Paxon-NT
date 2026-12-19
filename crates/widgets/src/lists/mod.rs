@@ -1,13 +1,14 @@
 //! List controls: list boxes, list views in report style (optionally with four check states)
 //! and combo boxes (their drop-down list and edit): painting, mouse and keyboard.
 //!
-//! Items, `selected` and text of list and combo boxes are in their `ListBox` or `ComboBox`;
-//! scroll positions are in `Ui` (`top`, `scroll_x`,
-//! `dropped`), the edit of a combo box in `Ui::edit`. What is neither, the rows of a list view
-//! (filled at run time), the selection of multi-select lists, column widths changed by the user,
-//! the typed search and the mouse state of scroll bars, headers and drop-down lists, is in
-//! `ListState`. Positions are in the control's own coordinates (its top left corner at 0, 0),
-//! the drop-down list's in the coordinates its rectangle is given in.
+//! Items, `selected` and text of list and combo boxes are in their `ListBox` or `ComboBox`,
+//! the edit of a combo box in its `edit`. What the program does not set, the rows of a list
+//! view (filled at run time), scroll positions, the selection of multi-select lists, column
+//! widths changed by the user, the typed search and the mouse state of scroll bars, headers and
+//! drop-down lists, is in the state of each kind (`ListBoxState`, `ListViewState`,
+//! `ComboState`, the field `list`); the functions take it apart from the properties.
+//! Positions are in the control's own coordinates (its top left corner at 0, 0), the drop-down
+//! list's in the coordinates its rectangle is given in.
 //!
 //! The functions return a `Response`; `changed` means the selection, a check state or the text
 //! changed (`Event::Change`).
@@ -60,73 +61,100 @@ const COMBO_SEARCH_TIMEOUT: Duration = Duration::from_millis(500);
 /// `item_height` of an owner-drawn list box that sets none.
 const DEFAULT_ITEM_HEIGHT: i32 = 16;
 
-/// Run-time state of list controls beyond their properties.
+/// Incremental search (typing in a list): the letters typed so far and when the last one came.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ListState {
-    /// List boxes and list views: the first visible item or row.
+pub struct Search {
+    pub text: String,
+    pub at: Option<Instant>,
+}
+
+/// Run-time state of a list box beyond its properties.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListBoxState {
+    /// The first visible item.
     pub top: usize,
-    /// List views: horizontal scroll position in pixels.
+    pub vbar: ScrollBar,
+    /// Multi-select: the selected items; `selected` is the caret.
+    pub marked: BTreeSet<usize>,
+    /// Multi-select: where a Shift selection starts.
+    pub anchor: Option<usize>,
+    pub search: Search,
+    /// Owner-drawn: the program's painter of an item (else the default).
+    pub painter: Option<ItemPainter>,
+}
+
+/// Run-time state of a list view: its rows, filled by the program, and what the user did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListViewState {
+    /// The first visible row.
+    pub top: usize,
+    /// Horizontal scroll position in pixels.
     pub scroll_x: i32,
     pub vbar: ScrollBar,
     pub hbar: ScrollBar,
-    /// List views: the rows, filled by the program (selection in `Row::selected`).
+    /// The rows (selection in `Row::selected`).
     pub rows: Vec<Row>,
-    /// List views: the focused row, where the keyboard works.
+    /// The focused row, where the keyboard works.
     pub focus: Option<usize>,
-    /// Multi-select list boxes: the selected items; `selected` is the caret.
-    pub marked: BTreeSet<usize>,
-    /// Multi-select lists: where a Shift selection starts.
+    /// Multi-select: where a Shift selection starts.
     pub anchor: Option<usize>,
-    /// List views: column widths changed by dragging a header divider (empty: as declared).
+    /// Column widths changed by dragging a header divider (empty: as declared).
     pub widths: Vec<i32>,
-    /// List views: a header column pressed or a divider dragged.
+    /// A header column pressed or a divider dragged.
     pub header: Option<HeaderDrag>,
-    /// Incremental search: the letters typed so far and when the last one came.
-    pub search: String,
-    pub search_at: Option<Instant>,
-    /// Owner-drawn list boxes: the program's painter of an item (else the default).
-    pub painter: Option<ItemPainter>,
-    /// Combo boxes: the highlighted item of the open drop-down list (it follows the mouse).
-    pub drop_hot: Option<usize>,
-    /// Combo boxes: the first visible item of the drop-down list.
-    pub drop_top: usize,
-    /// Combo boxes: wheel lines that are not a whole notch yet (touchpads scroll in small
-    /// steps).
-    pub wheel_rest: i32,
+    pub search: Search,
 }
 
-/// The kinds with a [`ListState`] (in their field `list`).
+/// Run-time state of a combo box's drop-down list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ComboState {
+    /// The highlighted item of the open list (it follows the mouse).
+    pub drop_hot: Option<usize>,
+    /// The first visible item of the open list.
+    pub drop_top: usize,
+    pub vbar: ScrollBar,
+    /// Wheel lines that are not a whole notch yet (touchpads scroll in small steps).
+    pub wheel_rest: i32,
+    pub search: Search,
+}
+
+/// The kinds with a run-time state of a list (in their field `list`).
 pub trait HasList {
-    fn list_state(&mut self) -> &mut ListState;
+    type State: Default;
+    fn list_state(&mut self) -> &mut Self::State;
 }
 
 impl HasList for crate::widget::ListBox {
-    fn list_state(&mut self) -> &mut ListState {
+    type State = ListBoxState;
+    fn list_state(&mut self) -> &mut ListBoxState {
         &mut self.list
     }
 }
 
 impl HasList for crate::widget::ListView {
-    fn list_state(&mut self) -> &mut ListState {
+    type State = ListViewState;
+    fn list_state(&mut self) -> &mut ListViewState {
         &mut self.list
     }
 }
 
 impl HasList for ComboBox {
-    fn list_state(&mut self) -> &mut ListState {
+    type State = ComboState;
+    fn list_state(&mut self) -> &mut ComboState {
         &mut self.list
     }
 }
 
 impl<T: HasList> HasList for Box<T> {
-    fn list_state(&mut self) -> &mut ListState {
+    type State = T::State;
+    fn list_state(&mut self) -> &mut T::State {
         T::list_state(self)
     }
 }
 
 /// Runs `f` with the list state of `p` lent out of it: the functions of this module take a
 /// list's properties and its state apart.
-pub(crate) fn lend<P: HasList, R>(p: &mut P, f: impl FnOnce(&mut P, &mut ListState) -> R) -> R {
+pub(crate) fn lend<P: HasList, R>(p: &mut P, f: impl FnOnce(&mut P, &mut P::State) -> R) -> R {
     let mut st = std::mem::take(p.list_state());
     let out = f(p, &mut st);
     *p.list_state() = st;
@@ -205,7 +233,7 @@ pub struct ItemLook {
 pub type PaintItem =
     fn(bmp: &mut Bitmap, rect: Rect, index: usize, text: &str, face: &Face, look: ItemLook);
 
-/// A `PaintItem` kept in `ListState`.
+/// A `PaintItem` kept in `ListBoxState`.
 #[derive(Clone, Copy)]
 pub struct ItemPainter(pub PaintItem);
 
@@ -487,7 +515,7 @@ fn inside(r: Option<Rect>, x: i32, y: i32) -> Option<Rect> {
 /// within `timeout`, from `cur` on; a letter typed again and again steps through the items
 /// starting with it.
 fn search<'a>(
-    st: &mut ListState,
+    st: &mut Search,
     labels: impl Iterator<Item = &'a str>,
     cur: Option<usize>,
     text: &str,
@@ -499,23 +527,23 @@ fn search<'a>(
         return None;
     }
     let now = Instant::now();
-    if st.search_at.is_none_or(|t| now.duration_since(t) > timeout) {
-        st.search.clear();
+    if st.at.is_none_or(|t| now.duration_since(t) > timeout) {
+        st.text.clear();
     }
-    st.search_at = Some(now);
-    st.search.push_str(&text);
+    st.at = Some(now);
+    st.text.push_str(&text);
     let labels: Vec<String> = labels.map(str::to_lowercase).collect();
     let n = labels.len();
     if n == 0 {
         return None;
     }
-    let first = st.search.chars().next()?;
-    let repeated = st.search.chars().all(|c| c == first);
+    let first = st.text.chars().next()?;
+    let repeated = st.text.chars().all(|c| c == first);
     // a new search or the same letter again: from the item after the current one
     let (prefix, start) = if repeated {
         (first.to_string(), cur.map_or(0, |c| c + 1))
     } else {
-        (st.search.clone(), cur.unwrap_or(0))
+        (st.text.clone(), cur.unwrap_or(0))
     };
     (0..n).map(|k| (start + k) % n).find(|&i| labels[i].starts_with(&prefix))
 }
@@ -657,7 +685,13 @@ impl ItemList {
     }
 }
 
-/// The mouse left a list box or list view.
-pub fn mouse_leave(st: &mut ListState) -> Response {
-    Response::repaint(st.vbar.mouse_leave() | st.hbar.mouse_leave())
+/// The mouse left a list box, list view or combo box: the hot parts of its bars go dark.
+pub fn mouse_leave(kind: &mut crate::widget::Kind) -> Response {
+    use crate::widget::Kind;
+    Response::repaint(match kind {
+        Kind::ListBox(lb) => lb.list.vbar.mouse_leave(),
+        Kind::ListView(lv) => lv.list.vbar.mouse_leave() | lv.list.hbar.mouse_leave(),
+        Kind::ComboBox(cb) => cb.list.vbar.mouse_leave(),
+        _ => false,
+    })
 }

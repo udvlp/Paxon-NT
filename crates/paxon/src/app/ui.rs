@@ -109,9 +109,7 @@ pub fn text(form: &Control, name: &str) -> String {
 pub fn set_list_items(form: &mut Control, name: &str, items: &[String]) {
     if let Some(c) = form.find_mut(name) {
         c.set_items(items, None);
-        if let Some(st) = c.list_mut() {
-            *st = Default::default();
-        }
+        c.reset_list();
     }
 }
 

@@ -224,32 +224,39 @@ impl Control {
         }
     }
 
-    /// The state of a list box, list view or combo box: rows, selection, scroll bars.
-    pub fn list(&self) -> Option<&crate::lists::ListState> {
+    /// The state of a list view: its rows, selection, scroll position.
+    pub fn list(&self) -> Option<&crate::lists::ListViewState> {
         match &self.kind {
-            Kind::ListBox(lb) => Some(&lb.list),
             Kind::ListView(lv) => Some(&lv.list),
-            Kind::ComboBox(cb) => Some(&cb.list),
             _ => None,
         }
     }
 
-    pub fn list_mut(&mut self) -> Option<&mut crate::lists::ListState> {
+    pub fn list_mut(&mut self) -> Option<&mut crate::lists::ListViewState> {
         match &mut self.kind {
-            Kind::ListBox(lb) => Some(&mut lb.list),
             Kind::ListView(lv) => Some(&mut lv.list),
-            Kind::ComboBox(cb) => Some(&mut cb.list),
             _ => None,
         }
     }
 
-    /// The list state of the control `name` (see [`Control::list`]).
-    pub fn find_list(&self, name: &str) -> Option<&crate::lists::ListState> {
+    /// The state of the list view `name` (see [`Control::list`]).
+    pub fn find_list(&self, name: &str) -> Option<&crate::lists::ListViewState> {
         self.find(name).and_then(Control::list)
     }
 
-    pub fn find_list_mut(&mut self, name: &str) -> Option<&mut crate::lists::ListState> {
+    pub fn find_list_mut(&mut self, name: &str) -> Option<&mut crate::lists::ListViewState> {
         self.find_mut(name).and_then(Control::list_mut)
+    }
+
+    /// A list box, list view or combo box as new: no rows, no selection of its own, at the
+    /// top.
+    pub fn reset_list(&mut self) {
+        match &mut self.kind {
+            Kind::ListBox(lb) => lb.list = Default::default(),
+            Kind::ListView(lv) => lv.list = Default::default(),
+            Kind::ComboBox(cb) => cb.list = Default::default(),
+            _ => {}
+        }
     }
 
     /// The editing state of an edit or memo, or of a combo box's edit.

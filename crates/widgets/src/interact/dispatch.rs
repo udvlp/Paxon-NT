@@ -111,7 +111,7 @@ pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
 
 /// The mouse left the window: lists and consoles drop their hot scroll bar parts.
 pub(super) fn leave_all(c: &mut Control) -> bool {
-    let mut changed = c.list_mut().is_some_and(|st| lists::mouse_leave(st).repaint);
+    let mut changed = lists::mouse_leave(&mut c.kind).repaint;
     if let Some(b) = c.console_mut() {
         changed |= b.mouse_leave();
     }

@@ -65,7 +65,7 @@ fn old_listbox(bmp: &mut Bitmap, r: Rect, lb: &ListBox, face: &Face, fg: Rgb, bg
 fn listbox_mouse_down(
     lb: &mut ListBox,
     ui: &mut Ui,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     x: i32,
@@ -79,7 +79,7 @@ fn listbox_mouse_down(
 #[allow(clippy::too_many_arguments)]
 fn listview_mouse_down(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -105,7 +105,7 @@ fn listbox_paints_as_before() {
                 r,
                 &obj,
                 &Ui::default(),
-                &ListState::default(),
+                &Default::default(),
                 true,
                 &face,
                 color::WINDOW_TEXT,
@@ -128,7 +128,7 @@ fn listbox_selection_and_scroll_bar_are_painted() {
     let r = Rect::new(0, 0, 120, 97);
     let mut b = bitmap(r, 1);
     let ui = Ui::default();
-    let st = ListState { top: 1, ..ListState::default() };
+    let st = ListBoxState { top: 1, ..Default::default() };
     paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
     // item 2 is the second visible line, highlighted up to the scroll bar
     assert_eq!(b.get(3, 2 + ih + 1), Some(color::HIGHLIGHT));
@@ -162,7 +162,7 @@ fn listbox_keyboard() {
     let mut obj = listbox(&names, -1);
     let r = Rect::new(0, 0, 120, 97);
     let page = ((97 - 2) / face.height()) as usize;
-    let mut st = ListState::default();
+    let mut st = Default::default();
     let m = Mods::default();
     assert!(listbox_key(&mut obj, &mut st, r, &face, Key::Down, m).changed);
     assert_eq!(selected(&obj), Some(0));
@@ -189,7 +189,7 @@ fn listbox_mouse() {
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut obj = listbox(&names, -1);
     let r = Rect::new(0, 0, 120, 97);
-    let (mut ui, mut st) = (Ui::default(), ListState::default());
+    let (mut ui, mut st) = (Ui::default(), Default::default());
     assert!(
         listbox_mouse_down(
             &mut obj,
@@ -234,7 +234,7 @@ fn listbox_mouse() {
     assert!(listbox_repeat(&obj, &mut st, r, &face, 120 - 9, 97 - 5).repaint);
     assert_eq!(st.top, 2);
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
-    assert!(mouse_leave(&mut st).repaint);
+    assert!(st.vbar.mouse_leave());
     // a click below the items changes nothing
     let mut short = listbox(&["a", "b"], 0);
     let mut ui = Ui::default();
@@ -258,9 +258,9 @@ fn listbox_extended_multi_select() {
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut obj = listbox_with(&names, -1, |l| l.multi_select = true);
     let r = Rect::new(0, 0, 120, 120);
-    let (mut ui, mut st) = (Ui::default(), ListState::default());
+    let (mut ui, mut st) = (Ui::default(), Default::default());
     let y = |i: i32| 1 + i * ih + 2;
-    let click = |obj: &mut ListBox, ui: &mut Ui, st: &mut ListState, i: i32, m: Mods| {
+    let click = |obj: &mut ListBox, ui: &mut Ui, st: &mut ListBoxState, i: i32, m: Mods| {
         let out = listbox_press(obj, ui, st, r, &face, 10, y(i), MouseButton::Left, m, 1);
         listbox_mouse_up(ui, st, MouseButton::Left);
         out
@@ -299,7 +299,7 @@ fn listbox_simple_multi_select() {
         (l.multi_select, l.extended_select) = (true, false)
     });
     let r = Rect::new(0, 0, 120, 97);
-    let (mut ui, mut st) = (Ui::default(), ListState::default());
+    let (mut ui, mut st) = (Ui::default(), Default::default());
     listbox_press(&mut obj, &mut ui, &mut st, r, &face, 10, 1 + ih + 2, MouseButton::Left, NONE, 1);
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     listbox_press(
@@ -333,17 +333,17 @@ fn listbox_sorted_and_search() {
     assert_eq!(add_item(&mut obj, "baycom"), 2);
     assert_eq!(list_items(&obj)[2], "baycom");
     let r = Rect::new(0, 0, 120, 97);
-    let mut st = ListState::default();
+    let mut st = Default::default();
     assert!(listbox_text(&mut obj, &mut st, r, &face, "h").changed);
     assert_eq!(selected(&obj), Some(4));
     // "a" again and again steps through the items with "a"
-    st.search_at = None;
+    st.search.at = None;
     listbox_text(&mut obj, &mut st, r, &face, "a");
     assert_eq!(selected(&obj), Some(0));
     listbox_text(&mut obj, &mut st, r, &face, "a");
     assert_eq!(selected(&obj), Some(1));
     // a prefix
-    st.search_at = None;
+    st.search.at = None;
     listbox_text(&mut obj, &mut st, r, &face, "f");
     listbox_text(&mut obj, &mut st, r, &face, "l");
     assert_eq!(selected(&obj), Some(3));
@@ -363,7 +363,7 @@ fn owner_drawn_listbox() {
         r,
         &obj,
         &Ui::default(),
-        &ListState::default(),
+        &Default::default(),
         true,
         &face,
         color::WINDOW_TEXT,
@@ -375,7 +375,7 @@ fn owner_drawn_listbox() {
     fn red(bmp: &mut Bitmap, rect: Rect, _: usize, _: &str, _: &Face, _: ItemLook) {
         bmp.fill_rect(Rect::new(rect.x, rect.y, 4, rect.h), Rgb::hex(0xFF0000));
     }
-    let st = ListState { painter: Some(ItemPainter(red)), ..ListState::default() };
+    let st = ListBoxState { painter: Some(ItemPainter(red)), ..Default::default() };
     let mut b = bitmap(r, 1);
     paint_listbox(
         &mut b,
@@ -443,7 +443,7 @@ fn combo_wheel_adds_up_small_steps() {
     let Some(fonts) = fonts() else { return };
     let face = face(&fonts);
     let mut obj = combo(ComboStyle::DropDownList, 12, 3);
-    let mut st = ListState::default();
+    let mut st = Default::default();
     // a touchpad gives a line at a time: three make a notch
     assert!(!combo_wheel_lines(&mut obj, &mut st, &face, -1).changed);
     assert!(!combo_wheel_lines(&mut obj, &mut st, &face, -1).changed);
@@ -525,8 +525,8 @@ fn rows(n: usize) -> Vec<Row> {
     (0..n).map(|i| Row::new([format!("Name {i}"), format!("Wert {i}")])).collect()
 }
 
-fn with_rows(n: usize) -> ListState {
-    ListState { rows: rows(n), ..ListState::default() }
+fn with_rows(n: usize) -> ListViewState {
+    ListViewState { rows: rows(n), ..Default::default() }
 }
 
 /// form.rs before the list view model (commit b2f9ef9).
@@ -554,7 +554,7 @@ fn empty_listview_paints_as_before() {
                 r,
                 &obj,
                 &Ui::default(),
-                &ListState::default(),
+                &Default::default(),
                 true,
                 &face,
                 &Assets::default(),
@@ -644,7 +644,7 @@ fn listview_rows_selection_and_checks() {
     select_row(&mut few, Some(0));
     let mut ui = Ui { focused: true, ..Ui::default() };
     let y = rep.rows.y + 1;
-    let paint = |ui: &Ui, obj: &ListView, few: &ListState| {
+    let paint = |ui: &Ui, obj: &ListView, few: &ListViewState| {
         let mut b = bitmap(r, 1);
         paint_listview(
             &mut b,
@@ -919,10 +919,10 @@ fn dragging_the_divider_of_an_auto_size_column() {
     let obj = listview(|l| l.columns[1].auto_size = true);
     let r = Rect::new(0, 0, 200, 120);
     let mut st = with_rows(3);
-    let shown = |st: &ListState| Report::new(&obj, r, &face, &Assets::default(), st).widths();
+    let shown = |st: &ListViewState| Report::new(&obj, r, &face, &Assets::default(), st).widths();
     assert_eq!(shown(&st), vec![80, 116]);
     let hy = 1 + 5;
-    let drag = |st: &mut ListState, from: i32, to: i32| {
+    let drag = |st: &mut ListViewState, from: i32, to: i32| {
         listview_press(
             &obj,
             st,
@@ -974,7 +974,7 @@ fn row_ink(
     };
     f(&mut obj);
     let r = Rect::new(0, 0, 150, 60);
-    let st = ListState { rows: vec![Row::new(["DB0XYZ".to_string()])], ..ListState::default() };
+    let st = ListViewState { rows: vec![Row::new(["DB0XYZ".to_string()])], ..Default::default() };
     let mut b = bitmap(r, 1);
     paint_listview(
         &mut b,
@@ -1009,7 +1009,7 @@ fn listbox_items_sit_where_windows_puts_them() {
     let face = face(&fonts);
     let obj = listbox(&["DB0XYZ", "DL1ABC", "DG1FAZ"], 1);
     let r = Rect::new(0, 0, 150, 80);
-    let st = ListState::default();
+    let st = Default::default();
     let ui = Ui { focused: true, ..Ui::default() };
     let mut b = bitmap(r, 1);
     paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
@@ -1116,7 +1116,7 @@ fn dropdown_mouse_and_painting() {
     let face = face(&fonts);
     let ih = face.height();
     let mut obj = combo(ComboStyle::DropDownList, 12, 1);
-    let mut st = ListState::default();
+    let mut st = Default::default();
     assert!(combo_mouse_down(&mut obj, &mut st, MouseButton::Left).repaint);
     assert!(obj.dropped);
     assert_eq!(st.drop_hot, Some(1));
@@ -1159,7 +1159,7 @@ fn dropdown_mouse_and_painting() {
 #[test]
 fn combo_keyboard() {
     let mut obj = combo(ComboStyle::DropDown, 12, -1);
-    let mut st = ListState::default();
+    let mut st = Default::default();
     let m = Mods::default();
     let alt = Mods { alt: true, ..Mods::default() };
     // closed: Down selects and takes the text
@@ -1195,7 +1195,7 @@ fn combo_edit_and_autocomplete() {
         add_item(&mut obj, s);
     }
     let r = Rect::new(0, 0, 145, 21);
-    let mut st = ListState::default();
+    let mut st = Default::default();
     let mut clip = edit::MemoryClipboard::default();
     // typing completes to the first item, the completed part selected
     assert!(combo_text_input(&mut obj, &mut st, r, &face, "c").changed);
@@ -1407,9 +1407,9 @@ fn too_wide_cells_and_headers_end_in_an_ellipsis() {
     let r = Rect::new(0, 0, 200, 120);
     let paint = |name: &str, value: &str, header: &str| {
         let obj = listview(|l| l.columns[1].caption = header.into());
-        let st = ListState {
+        let st = ListViewState {
             rows: vec![Row::new([name.to_string(), value.to_string()])],
-            ..ListState::default()
+            ..Default::default()
         };
         let mut b = bitmap(r, 1);
         let ui = Ui::default();
@@ -1428,7 +1428,7 @@ fn too_wide_cells_and_headers_end_in_an_ellipsis() {
         b
     };
     let long = "Ein Text, der nicht in die Spalte passt";
-    let rep = Report::new(&listview(|_| {}), r, &face, &Assets::default(), &ListState::default());
+    let rep = Report::new(&listview(|_| {}), r, &face, &Assets::default(), &Default::default());
     // the first column (80 wide) from its caption, the second (100 wide) with 6 px each side
     let name = theme::end_ellipsis(long, 80 - 2 - rep.caption_x(), &face);
     let value = theme::end_ellipsis(long, 100 - 12, &face);

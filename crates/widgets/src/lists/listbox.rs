@@ -11,8 +11,8 @@ use crate::theme;
 use crate::widget::ListBox;
 
 use super::{
-    DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListState, PaintItem, Response, SEARCH_TIMEOUT, Sel,
-    focus_rect, inside, items, navigate, scroll_into_view, search, select_in, selected,
+    DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListBoxState, PaintItem, Response, SEARCH_TIMEOUT,
+    Sel, focus_rect, inside, items, navigate, scroll_into_view, search, select_in, selected,
     selection_mode, set_selected, space_mode,
 };
 
@@ -36,12 +36,12 @@ pub(super) fn listbox_list(lb: &ListBox, r: Rect, face: &Face) -> ItemList {
 }
 
 /// Whether item `i` of a list box is selected.
-fn listbox_is_selected(lb: &ListBox, st: &ListState, i: usize) -> bool {
+fn listbox_is_selected(lb: &ListBox, st: &ListBoxState, i: usize) -> bool {
     if lb.multi_select { st.marked.contains(&i) } else { selected(lb) == Some(i) }
 }
 
 /// The selected items of a list box (single-select: `selected`).
-pub fn listbox_selected(lb: &ListBox, st: &ListState) -> Vec<usize> {
+pub fn listbox_selected(lb: &ListBox, st: &ListBoxState) -> Vec<usize> {
     let count = items(lb).len();
     if lb.multi_select {
         st.marked.iter().copied().filter(|&i| i < count).collect()
@@ -72,7 +72,7 @@ pub fn paint_listbox(
     r: Rect,
     lb: &ListBox,
     ui: &Ui,
-    st: &ListState,
+    st: &ListBoxState,
     enabled: bool,
     face: &Face,
     fg: Rgb,
@@ -125,7 +125,7 @@ pub fn paint_listbox(
 /// scrolls it into view.
 fn listbox_apply(
     lb: &mut ListBox,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     list: &ItemList,
     i: usize,
     sel: Sel,
@@ -152,7 +152,7 @@ fn listbox_apply(
 pub fn listbox_press(
     lb: &mut ListBox,
     ui: &mut Ui,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     x: i32,
@@ -190,7 +190,7 @@ pub fn listbox_press(
 pub fn listbox_mouse_move(
     lb: &mut ListBox,
     ui: &mut Ui,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     x: i32,
@@ -225,7 +225,7 @@ pub fn listbox_mouse_move(
 }
 
 /// A mouse button up: ends selecting and the scroll bar's capture.
-pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListState, button: MouseButton) -> Response {
+pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListBoxState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
@@ -237,7 +237,7 @@ pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListState, button: MouseButton) ->
 #[allow(clippy::too_many_arguments)]
 pub fn listbox_repeat(
     lb: &ListBox,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     x: i32,
@@ -252,7 +252,7 @@ pub fn listbox_repeat(
 /// The mouse wheel: `lines` > 0 scrolls up (a notch is `WHEEL_LINES`).
 pub fn listbox_wheel(
     lb: &ListBox,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     lines: i32,
@@ -269,7 +269,7 @@ pub fn listbox_wheel(
 #[allow(clippy::too_many_arguments)]
 pub fn listbox_key(
     lb: &mut ListBox,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     key: Key,
@@ -300,14 +300,20 @@ pub fn listbox_key(
 /// Typed text: incremental search, the item found is selected as by the arrow keys.
 pub fn listbox_text(
     lb: &mut ListBox,
-    st: &mut ListState,
+    st: &mut ListBoxState,
     r: Rect,
     face: &Face,
     text: &str,
 ) -> Response {
     let found = {
         let labels = items(lb);
-        search(st, labels.iter().map(String::as_str), selected(lb), text, SEARCH_TIMEOUT)
+        search(
+            &mut st.search,
+            labels.iter().map(String::as_str),
+            selected(lb),
+            text,
+            SEARCH_TIMEOUT,
+        )
     };
     let Some(i) = found else { return Response::default() };
     let list = listbox_list(lb, r, face);

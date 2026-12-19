@@ -14,7 +14,7 @@ use crate::theme::{self, Check, State};
 use crate::widget::ListView;
 
 use super::{
-    HeaderDrag, ListState, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply, apply_x,
+    HeaderDrag, ListViewState, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply, apply_x,
     focus_rect, inside, navigate, scroll_into_view, search, select_in, selection_mode, space_mode,
 };
 
@@ -91,7 +91,7 @@ impl Report {
         r: Rect,
         face: &Face,
         assets: &Assets,
-        st: &ListState,
+        st: &ListViewState,
     ) -> Self {
         // Windows 11: the client edge is 2 px, the border line and one pixel of the background
         let area = r.inflate(-2, -2);
@@ -220,13 +220,13 @@ impl Report {
     }
 
     /// Keeps `st.top` and `st.scroll_x` in range.
-    fn normalise(&self, st: &mut ListState) {
+    fn normalise(&self, st: &mut ListViewState) {
         st.top = self.clamp_top(st.top);
         st.scroll_x = self.hrange(0).clamp(st.scroll_x);
     }
 
     /// Applies actions of the bars; returns whether the view moved.
-    fn scroll(&self, st: &mut ListState, v: Option<Scroll>, h: Option<Scroll>) -> bool {
+    fn scroll(&self, st: &mut ListViewState, v: Option<Scroll>, h: Option<Scroll>) -> bool {
         let mut moved = false;
         if let Some(s) = v {
             let range = self.vrange(st.top);
@@ -256,7 +256,7 @@ pub fn paint_listview(
     r: Rect,
     lv: &ListView,
     ui: &Ui,
-    st: &ListState,
+    st: &ListViewState,
     enabled: bool,
     face: &Face,
     assets: &Assets,
@@ -362,18 +362,18 @@ fn next_check(lv: &ListView, row: &Row) -> RowCheck {
 }
 
 /// The selected rows of a list view.
-pub fn selected_rows(st: &ListState) -> Vec<usize> {
+pub fn selected_rows(st: &ListViewState) -> Vec<usize> {
     st.rows.iter().enumerate().filter(|(_, r)| r.selected).map(|(i, _)| i).collect()
 }
 
 /// The first selected row.
-pub fn selected_row(st: &ListState) -> Option<usize> {
+pub fn selected_row(st: &ListViewState) -> Option<usize> {
     st.rows.iter().position(|r| r.selected)
 }
 
 /// Selects only row `i` (none with `None`) and focuses it. Returns whether the selection
 /// changed.
-pub fn select_row(st: &mut ListState, i: Option<usize>) -> bool {
+pub fn select_row(st: &mut ListViewState, i: Option<usize>) -> bool {
     let mut changed = false;
     for (k, r) in st.rows.iter_mut().enumerate() {
         let want = Some(k) == i;
@@ -388,7 +388,13 @@ pub fn select_row(st: &mut ListState, i: Option<usize>) -> bool {
 
 /// Changes the selection of a list view at row `i` as `sel` says, focuses it and scrolls it
 /// into view.
-fn listview_apply(lv: &ListView, st: &mut ListState, rep: &Report, i: usize, sel: Sel) -> Response {
+fn listview_apply(
+    lv: &ListView,
+    st: &mut ListViewState,
+    rep: &Report,
+    i: usize,
+    sel: Sel,
+) -> Response {
     let mut set: BTreeSet<usize> = selected_rows(st).into_iter().collect();
     let sel = match sel {
         // single selection: Ctrl+Space toggles the focused row alone
@@ -416,7 +422,7 @@ fn listview_apply(lv: &ListView, st: &mut ListState, rep: &Report, i: usize, sel
 #[allow(clippy::too_many_arguments)]
 pub fn listview_press(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -489,7 +495,7 @@ pub fn listview_press(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_clipped_cell_at(
     lv: &ListView,
-    st: &ListState,
+    st: &ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -521,7 +527,7 @@ pub fn listview_clipped_cell_at(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_label_at(
     lv: &ListView,
-    st: &ListState,
+    st: &ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -546,7 +552,7 @@ pub fn listview_label_at(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_mouse_move(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -597,7 +603,7 @@ pub fn listview_mouse_move(
 
 /// A mouse button up: ends the bars' capture and column sizing; a column header pressed and
 /// released on it is clicked (`Response::column`).
-pub fn listview_mouse_up(st: &mut ListState, button: MouseButton) -> Response {
+pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
@@ -614,7 +620,7 @@ pub fn listview_mouse_up(st: &mut ListState, button: MouseButton) -> Response {
 #[allow(clippy::too_many_arguments)]
 pub fn listview_repeat(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -634,7 +640,7 @@ pub fn listview_repeat(
 /// The mouse wheel: `lines` > 0 scrolls up.
 pub fn listview_wheel(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -655,7 +661,7 @@ pub fn listview_wheel(
 #[allow(clippy::too_many_arguments)]
 pub fn listview_key_down(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -722,7 +728,7 @@ pub fn listview_key_down(
 /// alone.
 pub fn listview_text(
     lv: &ListView,
-    st: &mut ListState,
+    st: &mut ListViewState,
     r: Rect,
     face: &Face,
     assets: &Assets,
@@ -734,7 +740,9 @@ pub fn listview_text(
     let labels: Vec<String> =
         st.rows.iter().map(|r| r.cells.first().cloned().unwrap_or_default()).collect();
     let cur = st.focus;
-    let Some(i) = search(st, labels.iter().map(String::as_str), cur, text, SEARCH_TIMEOUT) else {
+    let Some(i) =
+        search(&mut st.search, labels.iter().map(String::as_str), cur, text, SEARCH_TIMEOUT)
+    else {
         return Response::default();
     };
     let rep = Report::new(lv, r, face, assets, st);
