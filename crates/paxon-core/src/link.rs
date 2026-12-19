@@ -9,7 +9,7 @@ use std::io;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use proto::{Hello, Key, Role, ToClient, ToCore};
 use crate::clients::{LOCAL, sibling};
 use crate::lock::{self, CoreInfo};
 use crate::relay;
-use crate::server::HEARTBEAT;
+use crate::server::{HANDSHAKE, HEARTBEAT, SILENCE};
 use crate::version;
 use paxon_relay::protocol::CoreId;
 
@@ -59,9 +59,11 @@ struct Inbox {
     closed: bool,
 }
 
-/// The connection being used: its sender and the socket (shut down to end the reader).
+/// The connection being used: what goes to its writer and the socket (shut down to end the
+/// reader).
 struct Conn {
-    sender: Sender<TcpStream>,
+    /// To the connection's writer thread: the window never waits for the network (CC-13).
+    out: mpsc::Sender<ToCore<Command>>,
     stream: TcpStream,
     /// The core's program version.
     program: String,
@@ -221,7 +223,7 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectE
                     let through = format!("relay {}", short_url(url));
                     let stream = relay::client_stream(url, core, key)
                         .map_err(|e| format!("{through}: {e}"))?;
-                    open_on(stream, &through, name, key).map_err(|e| match (direct, e) {
+                    open_on(stream, &through, name, key, LIMITS).map_err(|e| match (direct, e) {
                         // the version tells what to do, wherever it came from
                         (Some(Err(d @ ConnectError::Version { .. })), _)
                         | (_, d @ ConnectError::Version { .. }) => d,
@@ -249,8 +251,20 @@ fn open_at(
     key: &Key,
 ) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     let stream = tcp(address).map_err(|e| format!("{address}: {e}"))?;
-    open_on(stream, address, name, key)
+    open_on(stream, address, name, key, LIMITS)
 }
+
+/// How long the window waits for its core (CC-13).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// For the whole handshake.
+    handshake: Duration,
+    /// Then: a connection silent for longer is lost (the core sends heartbeats), and so is
+    /// one that takes no more in that time.
+    silence: Duration,
+}
+
+const LIMITS: Limits = Limits { handshake: HANDSHAKE, silence: SILENCE };
 
 /// The handshake with the core on `stream` (reached at `address`) with the key `name`.
 fn open_on(
@@ -258,10 +272,16 @@ fn open_on(
     address: &str,
     name: &str,
     key: &Key,
+    limits: Limits,
 ) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     let _ = stream.set_nodelay(true);
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     let writer = stream.try_clone().map_err(|e| e.to_string())?;
+    // a core that hangs does not hold the window (each handle its own times on Windows)
+    let _ = reader.set_read_timeout(Some(limits.handshake));
+    // (a write that does not go through in this time ends the connection; set on the handle
+    // that writes: on Windows each handle has its own times)
+    let _ = writer.set_write_timeout(Some(limits.silence));
     let c =
         stream::connect(reader, writer, Role::Desktop, (name, key), &hello()).map_err(
             |e| match e {
@@ -275,7 +295,28 @@ fn open_on(
             },
         )?;
     let program = c.hello.program.clone();
-    Ok((address.to_string(), Conn { sender: c.sender, stream, program }, c.receiver))
+    // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
+    let _ = c.receiver.get_ref().set_read_timeout(Some(limits.silence));
+    let out = writer_thread(c.sender, stream.try_clone().map_err(|e| e.to_string())?);
+    Ok((address.to_string(), Conn { out, stream, program }, c.receiver))
+}
+
+/// The thread that writes what the client sends; a write that does not go through in time
+/// ([`Limits::silence`]) ends the connection (the reader then sees it lost).
+fn writer_thread(
+    mut sender: Sender<TcpStream>,
+    stream: TcpStream,
+) -> mpsc::Sender<ToCore<Command>> {
+    let (tx, rx) = mpsc::channel::<ToCore<Command>>();
+    thread::spawn(move || {
+        for m in rx {
+            if sender.send(&m).is_err() {
+                let _ = stream.shutdown(Shutdown::Both);
+                break;
+            }
+        }
+    });
+    tx
 }
 
 /// How long the core's settings are waited for ([`RemoteLink::core_settings`]).
@@ -464,7 +505,7 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                         drop(r);
                         if let Some(c) = shared.conn().as_mut() {
                             for command in commands {
-                                let _ = c.sender.send(&ToCore::Command { command });
+                                let _ = c.out.send(ToCore::Command { command });
                             }
                         }
                     } else if again {
@@ -554,7 +595,7 @@ fn heartbeat(shared: &Shared) {
             thread::sleep(Duration::from_millis(250));
         }
         if let Some(c) = shared.conn().as_mut() {
-            let _ = c.sender.send(&ToCore::<Command>::Heartbeat);
+            let _ = c.out.send(ToCore::<Command>::Heartbeat);
         }
     }
 }
@@ -574,7 +615,7 @@ impl CoreLink for RemoteLink {
             }
         }
         match self.shared.conn().as_mut() {
-            Some(c) => c.sender.send(&ToCore::Command { command }).is_ok(),
+            Some(c) => c.out.send(ToCore::Command { command }).is_ok(),
             None => false,
         }
     }
@@ -823,6 +864,49 @@ mod tests {
             assert!(e.to_string().contains("Paxon NT 4.0.9999"), "{e}");
             core.join().unwrap();
         }
+    }
+
+    /// A core that hangs holds the window neither in the handshake nor after it (CC-13).
+    #[test]
+    fn a_silent_core_is_left() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        let key = Key::from_bytes([3; 32]);
+        let limits =
+            Limits { handshake: Duration::from_millis(300), silence: Duration::from_millis(300) };
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = l.local_addr().unwrap().to_string();
+        // in the handshake: a core that takes the connection and says nothing
+        let silent = thread::spawn({
+            let l = l.try_clone().unwrap();
+            move || {
+                let (mut s, _) = l.accept().unwrap();
+                let _ = s.read_to_end(&mut Vec::new());
+            }
+        });
+        let begun = Instant::now();
+        let stream = tcp(&address).unwrap();
+        assert!(open_on(stream, &address, "laptop", &key, limits).is_err());
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        silent.join().unwrap();
+        // after it: a core that answers the handshake, then sends nothing
+        let core = thread::spawn(move || {
+            let (s, _) = l.accept().unwrap();
+            let reader = s.try_clone().unwrap();
+            let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
+            let accepted = stream::accept(reader, s, |_| Some(Key::from_bytes([3; 32])), &hello);
+            let Ok(stream::Incoming::Client(mut a)) = accepted else { panic!() };
+            // until the client goes
+            let _ = a.connected.receiver.receive::<ToCore<Command>>();
+        });
+        let stream = tcp(&address).unwrap();
+        let (_, _conn, mut receiver) = open_on(stream, &address, "laptop", &key, limits).unwrap();
+        let begun = Instant::now();
+        assert!(receiver.receive::<ToClient<Event>>().is_err());
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        drop(_conn);
+        drop(receiver);
+        core.join().unwrap();
     }
 
     #[test]
