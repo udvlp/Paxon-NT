@@ -63,6 +63,8 @@ struct Inbox {
 struct Conn {
     sender: Sender<TcpStream>,
     stream: TcpStream,
+    /// The core's program version.
+    program: String,
 }
 
 struct Shared {
@@ -130,6 +132,26 @@ pub struct RemoteLink {
 fn hello() -> Hello {
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] }
+}
+
+/// Why an update request got no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateRequestError {
+    /// The core closed: it is older than update requests (before 4.0.4035).
+    TooOld,
+    /// Not reached, a key it does not take, or another failure.
+    Failed(String),
+}
+
+impl std::fmt::Display for UpdateRequestError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UpdateRequestError::TooOld => {
+                f.write_str("the core is too old to be updated from here")
+            }
+            UpdateRequestError::Failed(e) => f.write_str(e),
+        }
+    }
 }
 
 /// Why no connection to a core was made.
@@ -252,7 +274,8 @@ fn open_on(
                 e => ConnectError::Other(format!("{address}: {e}")),
             },
         )?;
-    Ok((address.to_string(), Conn { sender: c.sender, stream }, c.receiver))
+    let program = c.hello.program.clone();
+    Ok((address.to_string(), Conn { sender: c.sender, stream, program }, c.receiver))
 }
 
 /// How long the core's settings are waited for ([`RemoteLink::core_settings`]).
@@ -344,7 +367,8 @@ impl RemoteLink {
     fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
         let local = matches!(target, Target::Local { .. });
-        let state = LinkState { address, local, connected: true, generation: 0 };
+        let program = conn.program.clone();
+        let state = LinkState { address, local, connected: true, generation: 0, program };
         let shared = Arc::new(Shared {
             inbox: Mutex::new(Inbox { events: Vec::new(), state, ending: false, closed: false }),
             changed: Condvar::new(),
@@ -495,9 +519,11 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
             }
             tries += 1;
             if let Ok((address, conn, receiver)) = open(&shared.target) {
+                let program = conn.program.clone();
                 *shared.conn() = Some(conn);
                 let mut i = shared.inbox();
                 i.state.address = address;
+                i.state.program = program;
                 i.state.connected = true;
                 shared.notify(i);
                 // resumed or new: told by the first event (Event::Session)
@@ -691,6 +717,50 @@ impl CoreChoice {
             key: Key::from_bytes(a.key).to_text(),
             relay,
             core,
+        }
+    }
+
+    /// Asks the core on the other computer to install `version` (an update request): at its
+    /// address, else through its relay. Its answer and reason.
+    pub fn request_update(
+        &self,
+        version: &str,
+    ) -> Result<(proto::upgrade::Answer, String), UpdateRequestError> {
+        use UpdateRequestError::{Failed, TooOld};
+        let key = self.key().ok_or_else(|| Failed(format!("{}: no key", self.address)))?;
+        let ask = |stream: TcpStream, at: &str| {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+            let reader = stream.try_clone().map_err(|e| Failed(e.to_string()))?;
+            stream::request_update(reader, stream, (&self.name, &key), version).map_err(|e| match e
+            {
+                proto::Error::NoUpdate => TooOld,
+                e => Failed(format!("{at}: {e}")),
+            })
+        };
+        let address = self.address.trim();
+        let direct = if address.is_empty() {
+            None
+        } else {
+            Some(
+                tcp(address)
+                    .map_err(|e| Failed(format!("{address}: {e}")))
+                    .and_then(|s| ask(s, address)),
+            )
+        };
+        match (direct, self.relay()) {
+            (Some(Ok(done)), _) => Ok(done),
+            (Some(Err(TooOld)), _) => Err(TooOld),
+            (direct, Some((url, core))) => {
+                let through = format!("relay {}", short_url(&url));
+                let stream = relay::client_stream(&url, &core, &key)
+                    .map_err(|e| Failed(format!("{through}: {e}")))?;
+                ask(stream, &through).map_err(|e| match (direct, e) {
+                    (Some(Err(Failed(d))), Failed(e)) => Failed(format!("{d}; {e}")),
+                    (_, e) => e,
+                })
+            }
+            (Some(Err(e)), None) => Err(e),
+            (None, None) => Err(Failed("no address".into())),
         }
     }
 

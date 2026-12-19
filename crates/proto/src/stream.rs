@@ -8,8 +8,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::brake::{self, NONCE_LEN, PROOF_LEN};
-use crate::frame::{read_frame, write_frame};
+use crate::frame::{self, read_frame, write_frame};
 use crate::noise::{self, Initiator, Opener, Sealer};
+use crate::upgrade;
 use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, encode};
 
 /// The longest key name.
@@ -109,11 +110,73 @@ pub fn stop<R: Read, W: Write>(mut reader: R, mut writer: W, key: &Key) -> Resul
     }
 }
 
+/// Asks the core on the other end to install `version` (an update request, [`upgrade`]),
+/// proved with the key `key` named `key_name`: its answer and the reason it gives.
+pub fn request_update<R: Read, W: Write>(
+    mut reader: R,
+    mut writer: W,
+    (key_name, key): (&str, &Key),
+    version: &str,
+) -> Result<(upgrade::Answer, String), Error> {
+    writer.write_all(&upgrade::update_prelude())?;
+    writer.flush()?;
+    // a core older than update requests closes here
+    let mut nonce = [0; NONCE_LEN];
+    reader.read_exact(&mut nonce).map_err(|_| Error::NoUpdate)?;
+    let mut out = frame::frame(key_name.as_bytes());
+    out.extend(frame::frame(version.as_bytes()));
+    out.extend(upgrade::proof(key, &nonce, version));
+    writer.write_all(&out)?;
+    writer.flush()?;
+    // a key the core does not know or a proof that does not hold: it closes
+    let mut answer = [0];
+    reader.read_exact(&mut answer).map_err(|_| Error::UnknownKey(key_name.into()))?;
+    let answer = upgrade::Answer::of(answer[0]).ok_or(Error::NotPaxon)?;
+    let reason = read_short(&mut reader, upgrade::MAX_REASON)?;
+    Ok((answer, String::from_utf8_lossy(&reason).into_owned()))
+}
+
+/// A frame of at most `max` bytes.
+fn read_short(r: &mut impl Read, max: usize) -> Result<Vec<u8>, Error> {
+    let mut len = [0; 4];
+    r.read_exact(&mut len)?;
+    let len = u32::from_be_bytes(len) as usize;
+    if len > max {
+        return Err(Error::TooLarge(len));
+    }
+    let mut payload = vec![0; len];
+    r.read_exact(&mut payload)?;
+    Ok(payload)
+}
+
 /// What came in.
 pub enum Incoming<R, W> {
     Client(Accepted<R, W>),
     /// The emergency brake, proved: the core is to end as `Shutdown { keep_links: true }` does.
     Stop,
+    /// An update request, proved: the core answers it with [`UpdateRequest::answer`].
+    Update(UpdateRequest<W>),
+}
+
+/// An update request whose proof holds.
+pub struct UpdateRequest<W> {
+    /// The name of the key the client used.
+    pub key_name: String,
+    /// The version to install, `MAJOR.MINOR.BUILD` ([`upgrade::is_version`]).
+    pub version: String,
+    writer: W,
+}
+
+impl<W: Write> UpdateRequest<W> {
+    /// Tells the client `answer` and `reason` (empty with [`upgrade::Answer::Started`]).
+    pub fn answer(mut self, answer: upgrade::Answer, reason: &str) -> Result<(), Error> {
+        let reason = &reason.as_bytes()[..reason.len().min(upgrade::MAX_REASON)];
+        let mut out = vec![answer as u8];
+        out.extend(frame::frame(reason));
+        self.writer.write_all(&out)?;
+        self.writer.flush()?;
+        Ok(())
+    }
 }
 
 /// A client the core has accepted.
@@ -149,6 +212,23 @@ pub fn accept<R: Read, W: Write>(
         writer.write_all(&[brake::AGREED])?;
         writer.flush()?;
         return Ok(Incoming::Stop);
+    }
+    if upgrade::is_update(&theirs) {
+        let mut nonce = [0; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(|e| Error::Io(std::io::Error::other(e)))?;
+        writer.write_all(&nonce)?;
+        writer.flush()?;
+        let name = read_short(&mut reader, upgrade::MAX_KEY_NAME)?;
+        let name = String::from_utf8(name).map_err(|_| Error::NotPaxon)?;
+        let version = read_short(&mut reader, upgrade::MAX_VERSION)?;
+        let version = String::from_utf8(version).map_err(|_| Error::NotPaxon)?;
+        let mut proof = [0; PROOF_LEN];
+        reader.read_exact(&mut proof)?;
+        let key = keys(&name).ok_or_else(|| Error::UnknownKey(name.clone()))?;
+        if !upgrade::holds(&key, &nonce, &version, &proof) || !upgrade::is_version(&version) {
+            return Err(Error::Crypto);
+        }
+        return Ok(Incoming::Update(UpdateRequest { key_name: name, version, writer }));
     }
     let client = Prelude::parse(&theirs)?;
     let Some(version) = crate::session_version(VERSION, client) else {
@@ -237,7 +317,7 @@ mod tests {
             let keys = |name: &str| (name == "laptop").then(|| Key::from_bytes([1; 32]));
             accept(s.try_clone().unwrap(), s, keys, &hello("core")).map(|i| match i {
                 Incoming::Client(a) => a,
-                Incoming::Stop => panic!("no stop asked"),
+                Incoming::Stop | Incoming::Update(_) => panic!("no stop or update asked"),
             })
         });
         let s = TcpStream::connect(addr).unwrap();
@@ -313,6 +393,41 @@ mod tests {
             let asked = stop(s.try_clone().unwrap(), s, &Key::from_bytes(key));
             assert_eq!(asked.is_ok(), agreed);
             assert_eq!(core.join().unwrap(), agreed);
+        }
+    }
+
+    /// An update request with a client's key reaches the core, which answers it; with a
+    /// wrong key or a version that is none, the core closes.
+    #[test]
+    fn an_update_request_is_proved_and_answered() {
+        for (key, version, taken) in
+            [([1; 32], "4.0.4040", true), ([2; 32], "4.0.4040", false), ([1; 32], "4.0", false)]
+        {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let core = thread::spawn(move || {
+                let (s, _) = listener.accept().unwrap();
+                let keys = |name: &str| (name == "laptop").then(|| Key::from_bytes([1; 32]));
+                match accept(s.try_clone().unwrap(), s, keys, &hello("core")) {
+                    Ok(Incoming::Update(r)) => {
+                        let asked = (r.key_name.clone(), r.version.clone());
+                        r.answer(upgrade::Answer::NoWay, "a tar.gz").unwrap();
+                        Some(asked)
+                    }
+                    _ => None,
+                }
+            });
+            let s = TcpStream::connect(addr).unwrap();
+            let key = Key::from_bytes(key);
+            let answer = request_update(s.try_clone().unwrap(), s, ("laptop", &key), version);
+            let asked = core.join().unwrap();
+            if taken {
+                assert_eq!(asked, Some(("laptop".into(), version.into())));
+                assert_eq!(answer.unwrap(), (upgrade::Answer::NoWay, "a tar.gz".into()));
+            } else {
+                assert_eq!(asked, None);
+                assert!(answer.is_err());
+            }
         }
     }
 }

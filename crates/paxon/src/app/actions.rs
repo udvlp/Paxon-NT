@@ -69,7 +69,7 @@ impl Dialog for Question {
     ) {
         (self.0)(app, forms, cx, result);
         // a question of the updates waited for this one
-        if !app.questions_open() && app.ui.updates.waiting() {
+        if !app.questions_open() && (app.ui.updates.waiting() || app.ui.core_updates.waiting()) {
             (app.wake)();
         }
     }
@@ -93,6 +93,8 @@ pub(super) struct Ui {
     /// No language in the settings: the language dialog opens once the main window runs.
     ask_language: bool,
     pub(super) updates: super::updates::Updates,
+    /// The update of a core on another computer.
+    pub(super) core_updates: super::core_update::CoreUpdates,
     /// Edit › Find: what was looked for and the dialog.
     pub(super) find: super::inspect::Find,
     /// View › Link inspector while it is open.
@@ -161,6 +163,7 @@ impl Ui {
             fatal: None,
             ask_language: false,
             updates: super::updates::Updates::new(false, false),
+            core_updates: Default::default(),
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
         }
@@ -537,6 +540,7 @@ impl App {
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
             A::CoreFiles => self.open_core_files(forms, cx, None),
+            A::CoreUpdate => self.ask_core_update(forms, cx),
             // the windows close when the core has ended (`core_ended`)
             A::CoreStop => drop(self.core.send(Command::Shutdown { keep_links: true })),
             A::Find => self.open_find(forms, cx),

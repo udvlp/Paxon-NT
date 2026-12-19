@@ -108,6 +108,10 @@ impl App {
             let remote = self.link.as_ref().is_some_and(|l| !l.local);
             super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
         }
+        let older = self.core_update_link();
+        if let Some(root) = cx.get(main) {
+            super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
+        }
     }
 
     /// The pane of the core in the status bar: the address of a core on another computer,
@@ -419,6 +423,7 @@ mod tests {
             local: true,
             connected: true,
             generation: 0,
+            program: String::new(),
         };
         App::show_link(&mut root, Some(&s), &face);
         assert_eq!((pane(&root).size, pane(&root).framed), (0, false));

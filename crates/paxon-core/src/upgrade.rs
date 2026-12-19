@@ -1,0 +1,411 @@
+//! The core updated from a client: a window on another computer, newer than the core, asks it
+//! to install the release the window is of (an update request, [`proto::upgrade`]).
+//!
+//! The core installs nothing with its own rights. Where it runs as a service of the system,
+//! it only names the version to a helper with the rights to install ([`Way::Helper`]):
+//!
+//! - Linux packages (deb, rpm, Arch): `paxon-core-update.path` watches [`LINUX_REQUEST`], in
+//!   the data folder of the service; `paxon-core-update.service` (root) runs
+//!   `paxon-core --apply-update` on it.
+//! - Windows: the service [`WINDOWS_HELPER`] (LocalSystem, started on demand; the core's
+//!   account may start it) runs `paxon-core.exe --apply-update` on the file in the data folder
+//!   of the system service.
+//!
+//! The helper takes nothing from the core but the version number: it downloads the packages
+//! and the release's `SHA256SUMS.txt` from GitHub itself, into a folder only it may write to,
+//! checks them and installs (apt/dnf/zypper/pacman, or the Windows installer, `/S`), and only
+//! a newer version than its own. The packages restart the service.
+//!
+//! An AppImage or the macOS app run as the user's service replace themselves
+//! ([`Way::Itself`], [`update::replace`]); the core then ends with [`RESTART_CODE`] for
+//! systemd or launchd to start it again.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use proto::upgrade::{Answer, MAX_VERSION, is_version};
+
+use crate::log;
+
+/// The request file of the Linux packages' helper.
+pub const LINUX_REQUEST: &str = "/var/lib/paxon/update-request";
+/// The path unit of the Linux packages' helper.
+pub const LINUX_HELPER_UNIT: &str = "/usr/lib/systemd/system/paxon-core-update.path";
+/// The name of the request file in the data folder of the Windows service.
+pub const REQUEST_FILE: &str = "update-request";
+/// The Windows service of the helper.
+pub const WINDOWS_HELPER: &str = "PaxonCoreUpdate";
+/// The exit code of a core that replaced itself: its service starts it again.
+pub const RESTART_CODE: u8 = 75;
+
+static SERVICE: AtomicBool = AtomicBool::new(false);
+static RESTART: AtomicBool = AtomicBool::new(false);
+
+/// Tells whether the core runs as a service (`--service`): only then can it update itself.
+pub fn set_service(service: bool) {
+    SERVICE.store(service, Ordering::Relaxed);
+}
+
+/// Whether the core ended to be started again in a new version.
+pub fn restarting() -> bool {
+    RESTART.load(Ordering::Relaxed)
+}
+
+/// How the core can be updated where it runs.
+#[derive(Debug)]
+pub enum Way {
+    /// By the helper: the request file it reads.
+    Helper(PathBuf),
+    /// By itself: replaced, then started again by its service.
+    Itself(&'static update::Install),
+}
+
+/// How the core can be updated here, or why not.
+pub fn way() -> Result<Way, String> {
+    let service = SERVICE.load(Ordering::Relaxed);
+    if cfg!(target_os = "linux") && Path::new(LINUX_HELPER_UNIT).is_file() {
+        let request = PathBuf::from(LINUX_REQUEST);
+        if service && writable(request.parent().unwrap_or(Path::new("/"))) {
+            return Ok(Way::Helper(request));
+        }
+        return Err("the core of the packages updates itself only as the system's service \
+                    (paxon-core.service); else through the package manager"
+            .into());
+    }
+    #[cfg(windows)]
+    if service && crate::service::windows::in_service() {
+        if !crate::service::windows::helper_installed() {
+            return Err(format!(
+                "the service {WINDOWS_HELPER} is missing: set up the service again \
+                 (paxon-core --install-service --system)"
+            ));
+        }
+        return Ok(Way::Helper(crate::service::system_data().join(REQUEST_FILE)));
+    }
+    match update::install() {
+        _ if !service => {
+            Err("the core does not run as a service, which would start it again".into())
+        }
+        Some(install) if !matches!(install, update::Install::WindowsSetup) => {
+            Ok(Way::Itself(install))
+        }
+        _ => Err("this installation is updated by hand (tar.gz, zip) or by its installer on \
+                  the core's computer"
+            .into()),
+    }
+}
+
+/// Whether the core may create files in `dir`.
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(".paxon-update-probe");
+    let ok = std::fs::File::create_new(&probe).is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+/// Answers the request of `by` to install `version`; `stop` ends the core (keeping its links)
+/// once it has replaced itself.
+pub fn start(version: &str, by: &str, stop: impl FnOnce() + Send + 'static) -> (Answer, String) {
+    let current = update::current_version();
+    if update::newer(version, &current).is_none() {
+        return (Answer::NotNewer, format!("the core runs {current}"));
+    }
+    let way = match way() {
+        Ok(w) => w,
+        Err(e) => return (Answer::NoWay, e),
+    };
+    log::info(format_args!("{by} asks to update the core from {current} to {version} ({way:?})"));
+    match way {
+        Way::Helper(request) => match ask_helper(&request, version) {
+            Ok(()) => (Answer::Started, String::new()),
+            Err(e) => {
+                log::error(format_args!("update to {version}: {e}"));
+                (Answer::Failed, e)
+            }
+        },
+        Way::Itself(install) => {
+            let version = version.to_string();
+            std::thread::spawn(move || {
+                let done = update::download(install, &version, |_, _| {})
+                    .and_then(|d| update::replace(install, &d));
+                match done {
+                    Ok(()) => {
+                        log::info(format_args!("Paxon NT {version} in place: the core restarts"));
+                        RESTART.store(true, Ordering::Relaxed);
+                        stop();
+                    }
+                    Err(e) => log::error(format_args!("update to {version}: {e}")),
+                }
+            });
+            (Answer::Started, String::new())
+        }
+    }
+}
+
+/// Writes the version into the helper's request file (whole or not at all) and wakes the
+/// helper.
+fn ask_helper(request: &Path, version: &str) -> Result<(), String> {
+    let part = request.with_extension("part");
+    std::fs::write(&part, version).map_err(|e| format!("{}: {e}", part.display()))?;
+    std::fs::rename(&part, request).map_err(|e| format!("{}: {e}", request.display()))?;
+    #[cfg(windows)]
+    crate::service::windows::start_helper()?;
+    Ok(())
+}
+
+/// The helper (`paxon-core --apply-update FILE`, as root or LocalSystem): takes the version
+/// out of the request file `file` and installs that release.
+pub fn apply_request(file: &Path) -> Result<(), String> {
+    let version = take_request(file)?;
+    let current = env!("CARGO_PKG_VERSION");
+    if update::newer(&version, current).is_none() {
+        return Err(format!("{version} asked for, {current} installed: nothing to do"));
+    }
+    note(&format!("installing Paxon NT {version} (installed: {current})"));
+    let done = install_release(&version);
+    match &done {
+        Ok(()) => note(&format!("Paxon NT {version} installed")),
+        Err(e) => note(&format!("Paxon NT {version} not installed: {e}")),
+    }
+    done
+}
+
+/// The version in the request file, which is removed: a plain file of at most
+/// [`MAX_VERSION`] bytes (no link), holding `MAJOR.MINOR.BUILD`.
+fn take_request(file: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let opened = options.open(file);
+    // (before it is removed: the count of its names)
+    let meta = opened.as_ref().ok().map(std::fs::File::metadata);
+    // (the link, not what it points at)
+    let _ = std::fs::remove_file(file);
+    let f = opened.map_err(|e| format!("{}: {e}", file.display()))?;
+    let meta = meta.ok_or("no file")?.map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    let single = {
+        use std::os::unix::fs::MetadataExt;
+        meta.nlink() == 1
+    };
+    #[cfg(not(unix))]
+    let single = true;
+    if !meta.is_file() || !single || meta.len() > MAX_VERSION as u64 {
+        return Err(format!("{}: no request", file.display()));
+    }
+    let mut text = String::new();
+    f.take(MAX_VERSION as u64).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    let version = text.trim().to_string();
+    if is_version(&version) { Ok(version) } else { Err(format!("{version:?} is no version")) }
+}
+
+/// What the helper does, for the journal (stderr) and on Windows for its log beside the
+/// program (`update.log`, where only administrators write).
+fn note(line: &str) {
+    eprintln!("{line}");
+    #[cfg(windows)]
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf))
+    {
+        use std::io::Write;
+        let stamp = jiff::Timestamp::now()
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%Y-%m-%d %H:%M:%S");
+        if let Ok(mut f) =
+            std::fs::OpenOptions::new().create(true).append(true).open(dir.join("update.log"))
+        {
+            let _ = writeln!(f, "{stamp} {line}");
+        }
+    }
+}
+
+/// A folder for the downloads that only the helper may write to, emptied.
+fn download_dir() -> Result<PathBuf, String> {
+    let dir = if cfg!(windows) {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        exe.parent().ok_or("no folder of the program")?.join("update")
+    } else {
+        PathBuf::from("/var/cache/paxon-core-update")
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+#[cfg(windows)]
+fn install_release(version: &str) -> Result<(), String> {
+    let name = update::Install::WindowsSetup.asset(version);
+    let dir = download_dir()?;
+    let got = update::download_files(version, std::slice::from_ref(&name), &dir)?;
+    let setup = &got[0];
+    let held = setup.hold()?;
+    // the installer stops this helper and the core, replaces both and starts the core again
+    let started = std::process::Command::new(&setup.file).arg("/S").spawn();
+    drop(held);
+    started.map(drop).map_err(|e| format!("{}: {e}", setup.file.display()))
+}
+
+#[cfg(not(windows))]
+fn install_release(version: &str) -> Result<(), String> {
+    let manager = PackageManager::find().ok_or("paxon-core is installed by no package manager")?;
+    let mut names = vec![manager.asset("paxon-core", version)?];
+    // the window needs the core of exactly its version
+    if manager.has("paxon") {
+        names.push(manager.asset("paxon", version)?);
+    }
+    let dir = download_dir()?;
+    let got = update::download_files(version, &names, &dir)?;
+    let held = got.iter().map(update::Download::hold).collect::<Result<Vec<_>, _>>()?;
+    let files: Vec<&Path> = got.iter().map(|d| d.file.as_path()).collect();
+    let done = manager.install(&files);
+    drop(held);
+    let _ = std::fs::remove_dir_all(&dir);
+    done
+}
+
+/// The package manager that installed the core.
+#[cfg(not(windows))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PackageManager {
+    Deb,
+    Rpm,
+    Pacman,
+}
+
+#[cfg(not(windows))]
+impl PackageManager {
+    fn find() -> Option<PackageManager> {
+        [PackageManager::Deb, PackageManager::Rpm, PackageManager::Pacman]
+            .into_iter()
+            .find(|m| m.has("paxon-core"))
+    }
+
+    /// Whether the package `name` is installed.
+    fn has(self, name: &str) -> bool {
+        match self {
+            PackageManager::Deb => output("dpkg-query", &["-W", "-f=${Status}", name])
+                .is_some_and(|s| s.contains("install ok installed")),
+            PackageManager::Rpm => output("rpm", &["-q", name]).is_some(),
+            PackageManager::Pacman => output("pacman", &["-Q", name]).is_some(),
+        }
+    }
+
+    /// The file of the package `name` in the release, as `packaging/linux/build.sh` names it.
+    fn asset(self, name: &str, version: &str) -> Result<String, String> {
+        let arch = std::env::consts::ARCH;
+        Ok(match self {
+            PackageManager::Deb => {
+                let deb =
+                    output("dpkg", &["--print-architecture"]).ok_or("no dpkg architecture")?;
+                format!("{name}_{version}_{}.deb", deb.trim())
+            }
+            PackageManager::Rpm => format!("{name}-{version}-1.{arch}.rpm"),
+            PackageManager::Pacman => format!("{name}-{version}-1-{arch}.pkg.tar.zst"),
+        })
+    }
+
+    fn install(self, files: &[&Path]) -> Result<(), String> {
+        let found = |tool: &str| {
+            ["/usr/bin", "/usr/sbin", "/bin", "/sbin"]
+                .iter()
+                .map(|d| Path::new(d).join(tool))
+                .find(|p| p.is_file())
+        };
+        let (tool, args): (PathBuf, &[&str]) = match self {
+            PackageManager::Deb => match found("apt-get") {
+                Some(apt) => (apt, &["install", "-y", "--no-install-recommends"]),
+                None => (found("dpkg").ok_or("no dpkg")?, &["-i"]),
+            },
+            PackageManager::Rpm => match (found("dnf"), found("zypper")) {
+                (Some(dnf), _) => (dnf, &["install", "-y"]),
+                (None, Some(z)) => (z, &["--non-interactive", "install", "--allow-unsigned-rpm"]),
+                (None, None) => (found("rpm").ok_or("no rpm")?, &["-U"]),
+            },
+            PackageManager::Pacman => (found("pacman").ok_or("no pacman")?, &["-U", "--noconfirm"]),
+        };
+        note(&format!("{} {} {files:?}", tool.display(), args.join(" ")));
+        let status = std::process::Command::new(&tool)
+            .args(args)
+            .args(files)
+            .env("DEBIAN_FRONTEND", "noninteractive")
+            .status()
+            .map_err(|e| format!("{}: {e}", tool.display()))?;
+        if status.success() { Ok(()) } else { Err(format!("{}: {status}", tool.display())) }
+    }
+}
+
+/// What `program` prints, if it ends without error.
+#[cfg(not(windows))]
+fn output(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_holds_a_version_and_is_taken_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(REQUEST_FILE);
+        std::fs::write(&file, "4.0.4040\n").unwrap();
+        assert_eq!(take_request(&file).unwrap(), "4.0.4040");
+        assert!(!file.exists());
+        for bad in ["4.0", "4.0.4040; rm -rf /", "4.0.4040.4040.4040.4040.4040.4040.1"] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(take_request(&file).is_err(), "{bad}");
+            assert!(!file.exists());
+        }
+        assert!(take_request(&file).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_no_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("secret");
+        std::fs::write(&target, "4.0.4040").unwrap();
+        let file = dir.path().join(REQUEST_FILE);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        assert!(take_request(&file).is_err());
+        assert!(!file.exists() && target.exists());
+        std::fs::hard_link(&target, &file).unwrap();
+        assert!(take_request(&file).is_err());
+        assert!(target.exists());
+    }
+
+    #[test]
+    fn an_older_or_the_same_version_is_not_installed() {
+        let current = update::current_version();
+        let (answer, why) = start(&current, "laptop", || {});
+        assert_eq!(answer, Answer::NotNewer, "{why}");
+        let (answer, _) = start("1.0.1", "laptop", || {});
+        assert_eq!(answer, Answer::NotNewer);
+    }
+
+    #[test]
+    fn not_as_a_service_no_way() {
+        set_service(false);
+        if !(cfg!(target_os = "linux") && Path::new(LINUX_HELPER_UNIT).is_file()) {
+            assert!(way().is_err());
+        }
+        let (answer, why) = start("99.0.1", "laptop", || {});
+        assert_eq!(answer, Answer::NoWay, "{why}");
+    }
+}

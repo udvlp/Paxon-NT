@@ -163,6 +163,8 @@ fn the_packaged_files_are_the_generated_ones() {
         ("linux/paxon-core.user.service", user.systemd_unit(false)),
         ("linux/paxon-core.sysusers", sysusers(false)),
         ("linux/paxon-core.tmpfiles", tmpfiles(false)),
+        ("linux/paxon-core-update.path", update_path_unit()),
+        ("linux/paxon-core-update.service", update_service_unit()),
         ("macos/app.paxon.core.plist", user.launchd_plist(true, false)),
     ];
     let bless = std::env::var_os("PAXON_BLESS").is_some();

@@ -21,6 +21,8 @@ pub(crate) enum MainAction {
     RemoteAccess,
     /// File › Files on the core: the folders of a core on another computer (not in Paxon 3).
     CoreFiles,
+    /// File › Update core: a core on another computer, older than the window (not in Paxon 3).
+    CoreUpdate,
     /// File › Stop core: the core of its own ends, with all its windows (not in Paxon 3).
     CoreStop,
     Exit,
@@ -65,7 +67,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 41] = [
+    pub(crate) const ALL: [MainAction; 42] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -73,6 +75,7 @@ impl MainAction {
         MainAction::CoreConnection,
         MainAction::RemoteAccess,
         MainAction::CoreFiles,
+        MainAction::CoreUpdate,
         MainAction::CoreStop,
         MainAction::Exit,
         MainAction::Connect,
@@ -120,6 +123,7 @@ impl MainAction {
             MainAction::CoreConnection => main_win::CORE_CONNECTION,
             MainAction::RemoteAccess => main_win::REMOTE_ACCESS,
             MainAction::CoreFiles => main_win::CORE_FILES,
+            MainAction::CoreUpdate => main_win::CORE_UPDATE,
             MainAction::CoreStop => main_win::CORE_STOP,
             MainAction::Exit => main_win::EXIT,
             MainAction::Connect => main_win::CONNECT,

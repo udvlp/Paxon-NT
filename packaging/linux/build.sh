@@ -131,6 +131,9 @@ client="$pkgs/paxon"
 install -Dm755 "$stage/paxon-core" "$core/usr/bin/paxon-core"
 install -Dm644 "$here/paxon-core.service" "$core/usr/lib/systemd/system/paxon-core.service"
 install -Dm644 "$here/paxon-core.user.service" "$core/usr/lib/systemd/user/paxon-core.service"
+# the update helper (root), for a window on another computer that asks for a newer release
+install -Dm644 "$here/paxon-core-update.path" "$core/usr/lib/systemd/system/paxon-core-update.path"
+install -Dm644 "$here/paxon-core-update.service" "$core/usr/lib/systemd/system/paxon-core-update.service"
 install -Dm644 "$here/paxon-core.sysusers" "$core/usr/lib/sysusers.d/paxon.conf"
 install -Dm644 "$here/paxon-core.tmpfiles" "$core/usr/lib/tmpfiles.d/paxon.conf"
 # the core opens the devices

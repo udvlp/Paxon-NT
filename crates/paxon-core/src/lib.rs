@@ -23,4 +23,5 @@ pub mod session;
 pub mod setup;
 pub mod station_texts;
 pub mod transfers;
+pub mod upgrade;
 pub mod version;

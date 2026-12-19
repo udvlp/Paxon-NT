@@ -252,7 +252,12 @@ Schlüssel). Ein Core hinter NAT ist über ein Relay erreichbar, wenn sein Benut
 einschaltet (Datei › Fernzugriff oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse
 versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
 Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
-dem Rechner des Cores gewählt.
+dem Rechner des Cores gewählt. Einem Core, der älter ist als das Fenster, wird ein Update auf
+die Version des Fensters angeboten (auch Datei › Core aktualisieren): Der Core der
+Linux-Pakete und der Windows-Dienst installieren es über einen Helfer mit
+Administratorrechten (`paxon-core-update.path`, der Dienst `PaxonCoreUpdate`), der vom Core
+nur die Version nimmt und das Release selbst lädt und prüft; ein AppImage oder die macOS-App
+als Dienst des Benutzers ersetzen sich selbst.
 
 ### Relay (selbst betreiben)
 

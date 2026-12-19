@@ -476,6 +476,47 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     a.stop_core();
 }
 
+/// A window on another computer asks the core to update itself: with a client's key it gets
+/// the core's answer (a core started by a window, no service, has no way to restart), with
+/// another key nothing; the core goes on. The link tells the core's version.
+#[test]
+fn an_update_request_gets_the_cores_answer() {
+    use proto::upgrade::Answer;
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("U"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    a.link().send(Command::AddClient { request: RequestId(1), name: "laptop".into() });
+    let key = match a.wait("the key", |e| matches!(e, Event::Clients { .. })) {
+        Event::Clients { key: Some(key), .. } => key,
+        e => panic!("{e:?}"),
+    };
+    let state = a.link().link_state().unwrap();
+    assert_eq!(state.program, paxon_core::version::RELEASE);
+    let choice = paxon_core::link::CoreChoice {
+        remote: true,
+        address: state.address.clone(),
+        name: "laptop".into(),
+        key,
+        ..Default::default()
+    };
+    let (answer, why) = choice.request_update("99.0.1").unwrap();
+    assert_eq!(answer, Answer::NoWay, "{why}");
+    assert!(why.contains("service"), "{why}");
+    let (answer, _) = choice.request_update(&update::current_version()).unwrap();
+    assert_eq!(answer, Answer::NotNewer);
+    let stranger = paxon_core::link::CoreChoice {
+        key: proto::Key::from_bytes([5; 32]).to_text(),
+        ..choice.clone()
+    };
+    assert!(stranger.request_update("99.0.1").is_err());
+    // the core goes on
+    a.link().send(Command::Snapshot { request: RequestId(2) });
+    a.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.stop_core();
+}
+
 /// Files over the computer boundary with the core process: a file uploaded in pieces lands in
 /// the uploads folder, its folder is listed, it comes back in pieces; the next start of the
 /// core empties the uploads.

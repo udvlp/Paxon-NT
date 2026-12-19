@@ -1,0 +1,10 @@
+# Paxon NT: the update helper of the packages waits for a request of the core
+# (paxon-core.service, which wants this unit): a window on another computer asked it to
+# install a newer release.
+[Unit]
+Description=Paxon NT core: requests to update
+Documentation=https://www.paxon.app/
+
+[Path]
+PathExists=/var/lib/paxon/update-request
+Unit=paxon-core-update.service

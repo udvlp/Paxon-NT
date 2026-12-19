@@ -17,6 +17,8 @@ devices.workspace = true
 paxcore.workspace = true
 # the core's side (extensions, devices, settings for the core), also run as paxon-core
 paxon-core.workspace = true
+# the update request to a core on another computer (app/core_update.rs)
+proto.workspace = true
 services.workspace = true
 update.workspace = true
 stationdb.workspace = true

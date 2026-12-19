@@ -33,6 +33,7 @@ mod core_dlg;
 mod core_events;
 mod core_files;
 mod core_settings;
+mod core_update;
 mod device_status;
 mod dialogs;
 mod dragdrop;
@@ -187,8 +188,10 @@ impl App {
                 self.send_pgp_answered(cx);
                 self.connect_failed(forms, cx);
                 self.updates_wake(forms, cx);
+                self.core_updates_wake(forms, cx);
                 self.ui_report(forms, cx);
                 self.updates_ask(forms, cx);
+                self.core_updates_ask(forms, cx);
                 self.inspector_wake(cx);
                 Flow::Continue
             }

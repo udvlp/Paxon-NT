@@ -1,0 +1,13 @@
+# Paxon NT: the update helper of the packages (root), started by
+# paxon-core-update.path: takes nothing from the core but the version, downloads and
+# checks the packages of that release itself and installs them.
+[Unit]
+Description=Paxon NT core: install the release asked for
+Documentation=https://www.paxon.app/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/paxon-core --apply-update /var/lib/paxon/update-request
+TimeoutStartSec=30min

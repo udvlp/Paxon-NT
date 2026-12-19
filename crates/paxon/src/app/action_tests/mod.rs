@@ -7,6 +7,7 @@ use super::testing::*;
 mod connect_dialog;
 mod core_connection;
 mod core_files;
+mod core_update;
 mod device_status;
 mod main_window;
 mod remote_access;

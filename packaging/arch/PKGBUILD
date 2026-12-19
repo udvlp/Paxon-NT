@@ -103,6 +103,7 @@ package_paxon-core() {
   install -Dm755 target/release/paxon-core "$pkgdir/usr/bin/paxon-core"
   install -Dm644 packaging/linux/paxon-core.service "$pkgdir/usr/lib/systemd/system/paxon-core.service"
   install -Dm644 packaging/linux/paxon-core.user.service "$pkgdir/usr/lib/systemd/user/paxon-core.service"
+  install -Dm644 packaging/linux/paxon-core-update.path packaging/linux/paxon-core-update.service -t "$pkgdir/usr/lib/systemd/system"
   install -Dm644 packaging/linux/paxon-core.sysusers "$pkgdir/usr/lib/sysusers.d/paxon.conf"
   install -Dm644 packaging/linux/paxon-core.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/paxon.conf"
   # AATiS USB modems: /dev/hidraw* for the user at the seat (the core opens the devices)

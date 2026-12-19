@@ -11,7 +11,8 @@
 //! 5. [`ToCore`] and [`ToClient`] messages, each one frame: `length u32 BE | ciphertext`.
 //!
 //! Apart from that, from the first version on and never changed: the emergency brake
-//! ([`brake`]), with which a program ends its local core whatever version that speaks.
+//! ([`brake`]), with which a program ends its local core whatever version that speaks, and the
+//! request to update the core ([`upgrade`]), which a core of any version understands.
 //!
 //! The messages are CBOR (serde): an enum is a map with the variant's name under `t`, a variant
 //! not known is read as `Unknown`, fields not known are skipped, new fields need
@@ -24,6 +25,7 @@ mod message;
 pub mod noise;
 mod prelude;
 pub mod stream;
+pub mod upgrade;
 
 pub use error::Error;
 pub use message::{Hello, ToClient, ToCore, decode, encode};

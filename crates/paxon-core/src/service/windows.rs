@@ -29,6 +29,16 @@ use super::{
 
 type Run = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
+/// The service of the update helper ([`crate::upgrade`]).
+const HELPER: &str = crate::upgrade::WINDOWS_HELPER;
+const HELPER_DISPLAY: &str = "Paxon NT Core Update";
+const HELPER_DESCRIPTION: &str =
+    "Installs a newer release of Paxon NT when a window on another computer asks the core for it.";
+/// The default security descriptor of a service, and for LocalService (`LS`) to start it
+/// (`RP`) and ask how it is (`CC LC SW LO RC`).
+const HELPER_SDDL: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)\
+                           (A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CCLCSWRPLORC;;;LS)";
+
 /// The core to run as the service, and its result.
 static RUN: Mutex<Option<Run>> = Mutex::new(None);
 static RESULT: Mutex<Option<Result<(), String>>> = Mutex::new(None);
@@ -108,6 +118,119 @@ fn set_status(state: u32, exit: Option<u32>, wait_ms: u32) {
     unsafe { SetServiceStatus(handle, &status) };
 }
 
+/// Whether this process runs as a service of the service control manager.
+pub fn in_service() -> bool {
+    !STATUS.load(Ordering::SeqCst).is_null()
+}
+
+/// Whether the service of the update helper is there.
+pub fn helper_installed() -> bool {
+    manager(SC_MANAGER_CONNECT)
+        .and_then(|scm| open_named(&scm, HELPER, SERVICE_QUERY_STATUS))
+        .is_ok_and(|s| s.is_some())
+}
+
+/// Starts the update helper (the core's account may: see [`install_helper`]).
+pub fn start_helper() -> Result<(), String> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let service = open_named(&scm, HELPER, SERVICE_START)?.ok_or("no update helper")?;
+    // SAFETY: an open service, no arguments
+    if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_ALREADY_RUNNING) {
+            return Err(format!("{HELPER}: {e}"));
+        }
+    }
+    Ok(())
+}
+
+/// The update helper's service: LocalSystem, started on demand, `paxon-core.exe
+/// --apply-update` on the request file in the data folder. Its security descriptor is the
+/// default one of a service and lets LocalService (the core) start it and ask how it is.
+pub fn install_helper() -> Result<(), String> {
+    let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let request = system_data().join(crate::upgrade::REQUEST_FILE);
+    let line = wide(&format!(
+        "{} --apply-update {}",
+        super::quote_windows(&program.to_string_lossy()),
+        super::quote_windows(&request.to_string_lossy())
+    ));
+    let display = wide(HELPER_DISPLAY);
+    let name = wide(HELPER);
+    // SAFETY: an open manager and NUL-terminated strings; no account: LocalSystem
+    let created = unsafe {
+        CreateServiceW(
+            scm.0,
+            name.as_ptr(),
+            display.as_ptr(),
+            SERVICE_ALL_ACCESS,
+            SERVICE_WIN32_OWN_PROCESS,
+            SERVICE_DEMAND_START,
+            SERVICE_ERROR_NORMAL,
+            line.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    let service = if created.is_null() {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_EXISTS) {
+            return Err(denied(e));
+        }
+        let service =
+            open_named(&scm, HELPER, SERVICE_ALL_ACCESS)?.ok_or("the helper went away")?;
+        let system = wide("LocalSystem");
+        // SAFETY: an open service and NUL-terminated strings
+        let changed = unsafe {
+            ChangeServiceConfigW(
+                service.0,
+                SERVICE_WIN32_OWN_PROCESS,
+                SERVICE_DEMAND_START,
+                SERVICE_ERROR_NORMAL,
+                line.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                system.as_ptr(),
+                std::ptr::null(),
+                display.as_ptr(),
+            )
+        };
+        if changed == 0 {
+            return Err(denied(last_error()));
+        }
+        service
+    } else {
+        Handle(created)
+    };
+    let mut description = wide(HELPER_DESCRIPTION);
+    let d = SERVICE_DESCRIPTIONW { lpDescription: description.as_mut_ptr() };
+    // SAFETY: an open service and the structure of the level, alive here
+    if unsafe {
+        ChangeServiceConfig2W(service.0, SERVICE_CONFIG_DESCRIPTION, (&raw const d).cast())
+    } == 0
+    {
+        return Err(format!("{HELPER}: {}", last_error()));
+    }
+    drop(service);
+    command(&system_tool("sc.exe"), &["sdset", HELPER, HELPER_SDDL]).map(|_| ())
+}
+
+/// Removes the update helper's service, if there is one.
+fn uninstall_helper() -> Result<(), String> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let Some(service) = open_named(&scm, HELPER, DELETE)? else { return Ok(()) };
+    // SAFETY: an open service
+    if unsafe { DeleteService(service.0) } == 0 {
+        return Err(format!("{HELPER}: {}", last_error()));
+    }
+    Ok(())
+}
+
 /// The core listens: the service runs.
 pub fn ready() {
     set_status(SERVICE_RUNNING, None, 0);
@@ -169,7 +292,12 @@ fn denied(e: io::Error) -> String {
 
 /// The service, or None if there is none.
 fn open(scm: &Handle, access: u32) -> Result<Option<Handle>, String> {
-    let name = wide(WINDOWS_NAME);
+    open_named(scm, WINDOWS_NAME, access)
+}
+
+/// The service `name`, or None if there is none.
+fn open_named(scm: &Handle, name: &str, access: u32) -> Result<Option<Handle>, String> {
+    let name = wide(name);
     // SAFETY: an open manager and a NUL-terminated name
     let h = unsafe { OpenServiceW(scm.0, name.as_ptr(), access) };
     if !h.is_null() {
@@ -289,6 +417,7 @@ fn install(setup: &Setup) -> Result<String, String> {
         Handle(created)
     };
     configure(&service)?;
+    install_helper()?;
     // SAFETY: an open service, no arguments
     if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
         let e = last_error();
@@ -408,6 +537,7 @@ fn uninstall() -> Result<String, String> {
     if unsafe { DeleteService(service.0) } == 0 {
         return Err(format!("{WINDOWS_NAME}: {}", last_error()));
     }
+    uninstall_helper()?;
     Ok(if state == SERVICE_STOPPED {
         format!("service {WINDOWS_NAME} stopped and removed")
     } else {

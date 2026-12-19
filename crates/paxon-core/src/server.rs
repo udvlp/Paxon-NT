@@ -805,6 +805,21 @@ fn serve_client(
             let _ = tx.send(Msg::Stop { keep_links: true });
             return;
         }
+        Ok(Incoming::Update(request)) => {
+            if let Some(a) = address {
+                strikes.succeeded(a.ip());
+            }
+            let by = format!("{}@{peer}", request.key_name);
+            let stop = tx.clone();
+            let (answer, reason) = crate::upgrade::start(&request.version, &by, move || {
+                let _ = stop.send(Msg::Stop { keep_links: true });
+            });
+            if !reason.is_empty() {
+                log::info(format_args!("update request of {by}: {answer:?}, {reason}"));
+            }
+            let _ = request.answer(answer, &reason);
+            return;
+        }
         Err(e) => {
             log::info(format_args!("connection from {peer} refused: {e}"));
             if let Some(a) = address {

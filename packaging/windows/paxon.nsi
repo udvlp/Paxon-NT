@@ -37,7 +37,9 @@
 ;   `paxon-core --install-service --system` (service PaxonCore under LocalService, its data in
 ;   %ProgramData%\Paxon NT). An update keeps the service as it is set up (unless the option is
 ;   taken away), stops it before the files are replaced and starts it again if it ran; the
-;   uninstaller removes it.
+;   uninstaller removes it. With the service comes the update helper PaxonCoreUpdate
+;   (LocalSystem, on demand), which the core starts when a window on another computer asks
+;   for a newer release; it runs this setup with `/S`.
 ; - With the service, an inbound firewall rule "Paxon NT Core" for TCP to paxon-core.exe on
 ;   private and domain networks: Windows asks about a program that listens on the network,
 ;   but not about a service. The core listens only where its settings say (loopback unless
@@ -339,7 +341,10 @@ Section "Paxon"
 	SetShellVarContext all
 
 	SetOutPath "$INSTDIR"
-	; the files of a running service cannot be replaced; `net stop` waits for its end
+	; the files of a running service cannot be replaced; `net stop` waits for its end. The
+	; update helper (PaxonCoreUpdate) may have started this setup and be ending.
+	nsExec::Exec '"$SYSDIR\net.exe" stop PaxonCoreUpdate'
+	Pop $0
 	StrCpy $ServiceRan 0
 	${If} $ServiceWas == 1
 		nsExec::Exec '"$SYSDIR\net.exe" stop PaxonCore'
@@ -413,6 +418,9 @@ Section "Paxon"
 
 	${If} $Service == 1
 		${If} $ServiceWas == 1
+			; the update helper of the core, also where an older version set up the service
+			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-update-helper'
+			Pop $0
 			${If} $ServiceRan == 1
 				nsExec::Exec '"$SYSDIR\net.exe" start PaxonCore'
 				Pop $0
@@ -573,6 +581,9 @@ Section "Uninstall"
 	Delete "$INSTDIR\IBMPlexMono-LICENSE.txt"
 	Delete "$INSTDIR\Selawik-LICENSE.txt"
 	Delete "$INSTDIR\Uninstall.exe"
+	; the update helper's log and downloads
+	Delete "$INSTDIR\update.log"
+	RMDir /r "$INSTDIR\update"
 	RMDir "$INSTDIR"
 
 	ReadRegStr $R0 HKLM "${UninstKey}" "SetupStartMenu"

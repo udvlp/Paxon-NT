@@ -43,6 +43,10 @@ pub const DESCRIPTION: &str =
 pub const TASK_NAME: &str = "Paxon NT Core";
 /// The systemd unit, system and user.
 pub const UNIT: &str = "paxon-core.service";
+/// The path unit of the Linux packages' update helper.
+pub const UPDATE_PATH_UNIT: &str = "paxon-core-update.path";
+/// The service of the Linux packages' update helper.
+pub const UPDATE_SERVICE_UNIT: &str = "paxon-core-update.service";
 /// The launchd label.
 pub const LAUNCHD_LABEL: &str = "app.paxon.core";
 /// The bundle of the macOS app the core is part of.
@@ -215,6 +219,10 @@ impl Setup {
         u.push_str("Documentation=https://www.paxon.app/\n");
         if self.scope == Scope::System {
             u.push_str("Wants=network-online.target\nAfter=network-online.target sound.target\n");
+            // the packages' update helper watches for requests while the core runs
+            if self.program == Path::new(LINUX_PROGRAM) {
+                u.push_str(&format!("Wants={UPDATE_PATH_UNIT}\n"));
+            }
         }
         u.push_str("\n[Service]\nType=notify\nNotifyAccess=main\n");
         u.push_str(&format!("ExecStart={exec}\n"));
@@ -381,6 +389,37 @@ pub fn sysusers(written: bool) -> String {
         s.push_str(&format!("m {LINUX_ACCOUNT} {group}\n"));
     }
     s
+}
+
+/// The path unit of the Linux packages' update helper ([`crate::upgrade`]): a request of the
+/// core starts [`update_service_unit`].
+pub fn update_path_unit() -> String {
+    format!(
+        "# Paxon NT: the update helper of the packages waits for a request of the core\n\
+         # ({UNIT}, which wants this unit): a window on another computer asked it to\n\
+         # install a newer release.\n\
+         [Unit]\nDescription=Paxon NT core: requests to update\n\
+         Documentation=https://www.paxon.app/\n\n\
+         [Path]\nPathExists={}\nUnit={UPDATE_SERVICE_UNIT}\n",
+        crate::upgrade::LINUX_REQUEST
+    )
+}
+
+/// The service of the Linux packages' update helper: as root, it takes the version out of
+/// the request, downloads the packages of that release from GitHub, checks them and installs
+/// them with the package manager, which restarts the core.
+pub fn update_service_unit() -> String {
+    format!(
+        "# Paxon NT: the update helper of the packages (root), started by\n\
+         # {UPDATE_PATH_UNIT}: takes nothing from the core but the version, downloads and\n\
+         # checks the packages of that release itself and installs them.\n\
+         [Unit]\nDescription=Paxon NT core: install the release asked for\n\
+         Documentation=https://www.paxon.app/\n\
+         Wants=network-online.target\nAfter=network-online.target\n\n\
+         [Service]\nType=oneshot\n\
+         ExecStart={LINUX_PROGRAM} --apply-update {}\nTimeoutStartSec=30min\n",
+        crate::upgrade::LINUX_REQUEST
+    )
 }
 
 /// The `tmpfiles.d` file of the Linux system service: its data folder.
@@ -781,7 +820,17 @@ mod launchd {
 }
 
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
+
+/// `--install-update-helper` (Windows, for the installer on an update): sets up the service
+/// of the update helper beside the system service.
+pub fn install_update_helper() -> Result<String, String> {
+    #[cfg(windows)]
+    return windows::install_helper()
+        .map(|()| format!("service {} set up", crate::upgrade::WINDOWS_HELPER));
+    #[cfg(not(windows))]
+    Err("only on Windows".into())
+}
 
 #[cfg(test)]
 mod tests;

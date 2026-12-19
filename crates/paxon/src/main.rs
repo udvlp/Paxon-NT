@@ -125,8 +125,10 @@ fn run_program(
     // the main window runs
     let mut settings_report =
         damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
-    // the core on another computer not reached: told once the main window runs
+    // the core on another computer not reached: told once the main window runs; an older
+    // one (its version) is offered an update then
     let core_report = std::cell::Cell::new(None::<String>);
+    let core_older = std::cell::Cell::new(None::<String>);
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -227,6 +229,9 @@ fn run_program(
                             if let Some(text) = core_report.take() {
                                 a.report_at_start(text);
                             }
+                            if let Some(core) = core_older.take() {
+                                a.offer_core_update_at_start(core);
+                            }
                             a.started(cx, std::mem::take(splash), wake.clone());
                             a
                         };
@@ -237,7 +242,7 @@ fn run_program(
                                 path.as_deref(),
                                 &config,
                                 &wake,
-                                &core_report,
+                                (&core_report, &core_older),
                             ) =>
                         {
                             // the core checks its station database itself (host::needs_check)
@@ -416,7 +421,7 @@ fn separate_core(
     save: Option<&std::path::Path>,
     config: &config::Config,
     wake: &paxcore::Waker,
-    report: &std::cell::Cell<Option<String>>,
+    (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
 ) -> Option<(Box<dyn paxcore::CoreLink>, Option<String>)> {
     let settings = settings?;
     // the core's settings are the core's: the window takes them from it
@@ -431,6 +436,11 @@ fn separate_core(
     if choice.remote {
         match choice.connect(wake.clone()) {
             Ok(link) => return with_settings(link),
+            // an older core is offered an update (which says it all)
+            Err(paxon::link::ConnectError::Version { newer: false, program, .. }) => {
+                paxon::log::error(format_args!("paxon-core: an older core, {program}"));
+                older.set(Some(program));
+            }
             Err(e) => {
                 paxon::log::error(format_args!("paxon-core: {e}"));
                 report.set(Some(not_reached(&e)));

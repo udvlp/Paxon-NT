@@ -234,7 +234,12 @@ access line pasted in (or the address, the key's name and the key). A core behin
 reached through a relay when its user turns that on (File › Remote access, or
 `paxon-core --relay <wss://...>`): the address is tried first, then the relay. Files to send go
 to the core's computer first; File › Core files fetches what the core received, and the
-folders of the settings are chosen on the core's computer.
+folders of the settings are chosen on the core's computer. A core older than the window is
+offered an update to the window's version (also File › Update core): the core of the Linux
+packages and the Windows service install it through a helper with administrator rights
+(`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes only the version from
+the core and downloads and checks the release itself; an AppImage or the macOS app run as the
+user's service replace themselves.
 
 ### Relay (self-hosting)
 

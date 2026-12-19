@@ -14,6 +14,8 @@
 //! also ends a few seconds after its last client has gone, unless the setting
 //! `general.core_keep_running` keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests).
 //! As a service (`--service`, set up by `--install-service`) see [`paxon_core::service`].
+//! `--apply-update FILE` is the update helper's ([`paxon_core::upgrade`]), run as root or
+//! LocalSystem; `--install-update-helper` sets up its Windows service (for the installer).
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -59,6 +61,10 @@ struct Args {
     manage: Option<Manage>,
     /// `--system`, `--user`.
     scope: Option<Scope>,
+    /// `--apply-update FILE`: the update helper on the request file.
+    apply_update: Option<PathBuf>,
+    /// `--install-update-helper`.
+    install_helper: bool,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -82,6 +88,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--service-status" => a.manage = Some(Manage::Status),
             "--system" => a.scope = Some(Scope::System),
             "--user" => a.scope = Some(Scope::User),
+            "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
+            "--install-update-helper" => a.install_helper = true,
             _ => return Err(format!("unknown argument {arg}")),
         }
     }
@@ -99,6 +107,32 @@ fn main() -> ExitCode {
     if args.version {
         println!("{}", version::PRODUCT);
         return ExitCode::SUCCESS;
+    }
+    if let Some(file) = args.apply_update.clone() {
+        // the Windows helper is a service of its own
+        let applied = service::run_as(cfg!(windows), move || {
+            service::ready();
+            paxon_core::upgrade::apply_request(&file)
+        });
+        return match applied {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.install_helper {
+        return match service::install_update_helper() {
+            Ok(said) => {
+                println!("{said}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if let Some(what) = args.manage {
         let setup = service::Setup::here(args.scope, args.config.clone(), args.listen.clone());
@@ -126,6 +160,10 @@ fn main() -> ExitCode {
         service::run_as(args.service, move || run(&args, path))
     };
     match result {
+        // replaced by a newer version: the service starts that
+        Ok(()) if paxon_core::upgrade::restarting() => {
+            ExitCode::from(paxon_core::upgrade::RESTART_CODE)
+        }
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::error(&e);
@@ -207,6 +245,7 @@ fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) ->
 
 /// The core until a client ends it.
 fn run(args: &Args, path: PathBuf) -> Result<(), String> {
+    paxon_core::upgrade::set_service(args.service);
     let loaded = setup::load_config(Some(path.clone()), None);
     let data = loaded.data_folder().map(std::path::Path::to_path_buf);
     if let Some(d) = &data {

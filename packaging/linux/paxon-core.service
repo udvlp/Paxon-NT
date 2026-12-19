@@ -6,6 +6,7 @@ Description=Paxon NT core (packet radio)
 Documentation=https://www.paxon.app/
 Wants=network-online.target
 After=network-online.target sound.target
+Wants=paxon-core-update.path
 
 [Service]
 Type=notify

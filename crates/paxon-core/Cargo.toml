@@ -19,6 +19,8 @@ proto.workspace = true
 services.workspace = true
 stationdb.workspace = true
 transfer.workspace = true
+# the core updated from a client (upgrade.rs): the download of a release
+update.workspace = true
 jiff.workspace = true
 dirs.workspace = true
 getrandom.workspace = true

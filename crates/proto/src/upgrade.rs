@@ -1,0 +1,128 @@
+//! The request to update the core: a program of any version asks a core of any version to
+//! install the release the program is of (the window on another computer, newer than the
+//! core). Like the emergency brake ([`brake`](crate::brake)) these bytes never change:
+//!
+//! 1. The client: a [`Prelude`](crate::Prelude) with the role code [`UPDATE_ROLE`] (`PXNT`, any
+//!    version, `FF FE`).
+//! 2. The core: [`NONCE_LEN`] random bytes.
+//! 3. The client: the name of its key (a frame of at most [`MAX_KEY_NAME`] bytes), the version
+//!    to install (a frame of at most [`MAX_VERSION`] bytes, `MAJOR.MINOR.BUILD`) and the
+//!    [`proof`] of number and version with that key ([`PROOF_LEN`] bytes).
+//! 4. The core: one byte, an [`Answer`], and a frame with the reason in English (empty when
+//!    it has started the update); a key it does not know or a proof that does not hold: it
+//!    closes without a word.
+
+use blake2::Blake2sMac256;
+use blake2::digest::{KeyInit, Mac};
+
+use crate::{Key, MAGIC, PRELUDE_LEN};
+
+pub use crate::brake::{NONCE_LEN, PROOF_LEN};
+
+/// The role code of an update request.
+pub const UPDATE_ROLE: u16 = 0xFFFE;
+/// The longest key name taken.
+pub const MAX_KEY_NAME: usize = 64;
+/// The longest version taken.
+pub const MAX_VERSION: usize = 32;
+/// The longest reason taken.
+pub const MAX_REASON: usize = 1024;
+
+const CONTEXT: &[u8] = b"Paxon NT: update the core";
+
+/// The core's answer to an update request whose proof holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// The update is under way; the core ends and comes back in the new version.
+    Started = 1,
+    /// The core runs this version or a newer one.
+    NotNewer = 2,
+    /// The core cannot install it where it runs (the reason says why).
+    NoWay = 3,
+    /// Starting the update failed (the reason says why).
+    Failed = 4,
+}
+
+impl Answer {
+    pub fn of(byte: u8) -> Option<Answer> {
+        [Answer::Started, Answer::NotNewer, Answer::NoWay, Answer::Failed]
+            .into_iter()
+            .find(|a| *a as u8 == byte)
+    }
+}
+
+/// The prelude of an update request.
+pub fn update_prelude() -> [u8; PRELUDE_LEN] {
+    let mut b = [0; PRELUDE_LEN];
+    b[..4].copy_from_slice(&MAGIC);
+    b[6..].copy_from_slice(&UPDATE_ROLE.to_be_bytes());
+    b
+}
+
+/// Whether `prelude` asks to update the core.
+pub fn is_update(prelude: &[u8; PRELUDE_LEN]) -> bool {
+    prelude[..4] == MAGIC && prelude[6..] == UPDATE_ROLE.to_be_bytes()
+}
+
+/// Whether `version` is one to ask for: `MAJOR.MINOR.BUILD`, decimal numbers.
+pub fn is_version(version: &str) -> bool {
+    let parts: Vec<&str> = version.split('.').collect();
+    version.len() <= MAX_VERSION
+        && parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn mac(key: &Key, nonce: &[u8; NONCE_LEN], version: &str) -> Blake2sMac256 {
+    let mut m = <Blake2sMac256 as KeyInit>::new_from_slice(key.as_bytes()).expect("32 bytes");
+    m.update(CONTEXT);
+    m.update(nonce);
+    m.update(version.as_bytes());
+    m
+}
+
+/// The proof: keyed BLAKE2s-256 over [`CONTEXT`], the core's random number and the version.
+pub fn proof(key: &Key, nonce: &[u8; NONCE_LEN], version: &str) -> [u8; PROOF_LEN] {
+    mac(key, nonce, version).finalize().into_bytes().into()
+}
+
+/// Whether `proof` holds (compared in constant time).
+pub fn holds(key: &Key, nonce: &[u8; NONCE_LEN], version: &str, proof: &[u8; PROOF_LEN]) -> bool {
+    mac(key, nonce, version).verify_slice(proof).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bytes are fixed for good: a later program must still update this core.
+    #[test]
+    fn the_request_is_fixed() {
+        assert_eq!(update_prelude(), *b"PXNT\x00\x00\xFF\xFE");
+        assert!(is_update(b"PXNT\x00\x07\xFF\xFE"));
+        assert!(!is_update(b"PXNT\x00\x01\xFF\xFF"));
+        assert_eq!(
+            [Answer::Started, Answer::NotNewer, Answer::NoWay, Answer::Failed].map(|a| a as u8),
+            [1, 2, 3, 4]
+        );
+        assert_eq!(Answer::of(3), Some(Answer::NoWay));
+        assert_eq!(Answer::of(0), None);
+        let key = Key::from_bytes([3; 32]);
+        let p = proof(&key, &[7; NONCE_LEN], "4.0.4040");
+        let hex: String = p.iter().map(|b| format!("{b:02x}")).collect();
+        // (keyed BLAKE2s-256, as Python's hashlib.blake2s computes it)
+        assert_eq!(hex, "127fc4de21545230b22a7863eed68678cc2135e010efc1ea7fae831ba528f77c");
+        assert!(holds(&key, &[7; NONCE_LEN], "4.0.4040", &p));
+        assert!(!holds(&key, &[7; NONCE_LEN], "4.0.4041", &p));
+        assert!(!holds(&Key::from_bytes([4; 32]), &[7; NONCE_LEN], "4.0.4040", &p));
+    }
+
+    #[test]
+    fn only_a_plain_version_is_asked_for() {
+        assert!(is_version("4.0.4040"));
+        for v in ["4.0", "4.0.4040.1", "v4.0.4040", "4.0.40a0", "4..4040", "4.0.4040 ", ""] {
+            assert!(!is_version(v), "{v}");
+        }
+    }
+}

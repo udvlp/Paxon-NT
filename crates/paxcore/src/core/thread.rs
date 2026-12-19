@@ -167,6 +167,8 @@ pub struct LinkState {
     /// Counts the connections that could not resume where the last one ended: each has lost
     /// what the core sent meanwhile, the client asks for the state again.
     pub generation: u32,
+    /// The program version of the core (`4.0.4034`), as its Hello says.
+    pub program: String,
 }
 
 impl CoreLink for CoreHandle {

@@ -1953,6 +1953,7 @@ dependencies = [
  "memmap2",
  "paxcore",
  "paxon-core",
+ "proto",
  "rfd",
  "services",
  "stationdb",
@@ -1989,6 +1990,7 @@ dependencies = [
  "toml",
  "transfer",
  "tungstenite",
+ "update",
  "windows-sys 0.61.2",
 ]
 

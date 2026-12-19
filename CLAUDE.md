@@ -87,7 +87,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`general.relay`, its key pair `<stem>-relay.key`, each session bridged into the server over a
   loopback pair, `ServerHandle::adopt`) and the client's way through one; `access` the access
   line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
-  client on another computer asks for (`<stem>-uploads`, emptied at every start). `tests/processes.rs` and
+  client on another computer asks for (`<stem>-uploads`, emptied at every start); `upgrade`
+  the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
+  packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
+  `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
+  themselves (`update::replace`) and end with `RESTART_CODE`. `tests/processes.rs` and
   `tests/link.rs` run cores as processes over AXUDP with clients over TCP.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree

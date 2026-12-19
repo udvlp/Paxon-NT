@@ -277,6 +277,66 @@ pub fn download(
     Ok(Download { file, sha256: expected })
 }
 
+/// The files `names` of the release of `version`, downloaded into `dir` (which has to exist)
+/// and each checked against the release's `SHA256SUMS.txt`; for the core's update helper,
+/// which installs packages. It blocks for minutes at most.
+pub fn download_files(
+    version: &str,
+    names: &[String],
+    dir: &Path,
+) -> Result<Vec<Download>, String> {
+    let agent = agent(Some(Duration::from_secs(30 * 60)));
+    let sums = get_text(&agent, &download_url(version, "SHA256SUMS.txt"))?;
+    names
+        .iter()
+        .map(|name| {
+            let expected = checksum_of(&sums, name)
+                .ok_or_else(|| format!("the release lists no checksum for {name}"))?;
+            let file = fetch(&agent, version, name, dir, &expected, |_, _| {})?;
+            Ok(Download { file, sha256: expected })
+        })
+        .collect()
+}
+
+impl Download {
+    /// The package, opened so that (on Windows) nothing can change it while the handle is
+    /// open, after one more check of its checksum.
+    pub fn hold(&self) -> Result<fs::File, String> {
+        let mut held = open_locked(&self.file).map_err(|e| e.to_string())?;
+        if sha256_read(&mut held).map_err(|e| e.to_string())? != self.sha256 {
+            return Err("the package changed after it was downloaded".into());
+        }
+        Ok(held)
+    }
+}
+
+/// Puts the downloaded package in place of the running program without starting it again:
+/// for the core, which ends afterwards and is started again by its service manager. An
+/// AppImage takes the old one's place under the old name (the service names that file); the
+/// macOS app is replaced from the disk image right away. Not for the Windows installer.
+pub fn replace(install: &Install, download: &Download) -> Result<(), String> {
+    let held = download.hold()?;
+    let done = match install {
+        Install::WindowsSetup => Err("the Windows installer installs, it does not replace".into()),
+        Install::AppImage(old) => fs::rename(&download.file, old).map_err(|e| e.to_string()),
+        Install::MacApp(bundle) => {
+            let script = download.file.with_file_name("apply.sh");
+            fs::write(&script, MAC_SCRIPT).map_err(|e| e.to_string())?;
+            let status = std::process::Command::new("/bin/sh")
+                .arg(&script)
+                .arg("")
+                .arg(&download.file)
+                .arg(bundle)
+                .env("PAXON_NO_OPEN", "1")
+                .status()
+                .map_err(|e| e.to_string())?;
+            if status.success() { Ok(()) } else { Err(format!("the update script: {status}")) }
+        }
+    };
+    drop(held);
+    done
+}
+
 /// The package `name` in `dir`, downloaded unless it is there with the checksum `expected`.
 fn fetch(
     agent: &ureq::Agent,
@@ -474,12 +534,13 @@ fn replace_file(file: &Path, target: &Path) -> Result<(), String> {
 /// `sh -c RELAUNCH_SCRIPT sh <pid> <program>`: starts the program once the process has ended.
 const RELAUNCH_SCRIPT: &str = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2""#;
 
-/// `sh apply.sh <pid> <dmg> <bundle>`: once the process has ended, replaces the app bundle by
-/// the `Paxon.app` in the disk image and starts it. If anything fails, the old bundle stays
-/// and starts again. `PAXON_NO_OPEN` leaves out the start, for the test.
+/// `sh apply.sh <pid> <dmg> <bundle>`: once the process has ended (right away without a pid),
+/// replaces the app bundle by the `Paxon.app` in the disk image and starts it. If anything
+/// fails, the old bundle stays and starts again. `PAXON_NO_OPEN` leaves out the start (for the
+/// test, and for the core, whose service starts it).
 const MAC_SCRIPT: &str = r#"#!/bin/sh
 pid=$1 dmg=$2 app=$3
-while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
 mnt=$(/usr/bin/mktemp -d) || exit 1
 if /usr/bin/hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null
 then
