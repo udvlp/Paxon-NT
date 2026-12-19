@@ -333,22 +333,24 @@ fn change(call: &str, station: Option<Entry>, base: u64) -> Command {
 }
 
 /// Lets `f` change the station `call` in `stations`; sent to `core` if it differs afterwards.
+/// With it whether the change went (false: no connection to the core).
 fn update_station<R>(
     stations: &StationCopy,
     core: &dyn CoreLink,
     call: &str,
     f: impl FnOnce(&mut Entry) -> R,
-) -> Option<R> {
+) -> Option<(R, bool)> {
     let mut db = stations.borrow_mut();
     let before = db.revision();
     let base = Entry::revision_of(db.get(call));
     let r = db.update(call, f)?;
+    let mut sent = true;
     if db.revision() != before
         && let Some(e) = db.get(call)
     {
-        core.send(change(call, Some(e.clone()), base));
+        sent = core.send(change(call, Some(e.clone()), base));
     }
-    Some(r)
+    Some((r, sent))
 }
 
 impl App {
@@ -364,13 +366,16 @@ impl App {
 
     /// Lets `f` change the station `call` ([`update_station`]).
     fn update_station<R>(&mut self, call: &str, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
-        update_station(&self.stations, &*self.core, call, f)
+        let (r, sent) = update_station(&self.stations, &*self.core, call, f)?;
+        self.change_sent(sent);
+        Some(r)
     }
 
     /// Creates a station, in the copy and in the core; an existing one is not overwritten.
     fn add_new_station(&mut self, call: &str) -> Result<(), stationdb::AddError> {
         let e = self.stations.borrow_mut().add(call)?.clone();
-        self.core.send(change(&e.call.clone(), Some(e), 0));
+        let sent = self.core.send(change(&e.call.clone(), Some(e), 0));
+        self.change_sent(sent);
         Ok(())
     }
 
@@ -379,7 +384,8 @@ impl App {
         let base = Entry::revision_of(self.stations.borrow().get(call));
         let deleted = self.stations.borrow_mut().delete(call);
         if deleted {
-            self.core.send(change(call, None, base));
+            let sent = self.core.send(change(call, None, base));
+            self.change_sent(sent);
         }
         deleted
     }
@@ -460,10 +466,11 @@ impl App {
         };
         // the database counts as changed only if the station differs afterwards
         let config = &self.config;
-        update_station(&self.stations, &*self.core, &call, |e| {
+        let changed = update_station(&self.stations, &*self.core, &call, |e| {
             fields.apply(&loaded, e);
             s.pages.save(root, e, config);
         });
+        self.change_sent(changed.is_none_or(|(_, sent)| sent));
     }
 
     /// The header of the station shown again, in the language of the program now.

@@ -16,6 +16,8 @@ pub(super) struct FakeCore {
     pub(super) events: Arc<Mutex<VecDeque<Event>>>,
     /// Set: a core in a process of its own, connected like this.
     pub(super) link: Arc<Mutex<Option<LinkState>>>,
+    /// Set: what is sent does not go (a broken connection).
+    pub(super) refuse: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl FakeCore {
@@ -32,6 +34,9 @@ impl FakeCore {
 
 impl CoreLink for FakeCore {
     fn send(&self, c: Command) -> bool {
+        if self.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
         self.sent.lock().unwrap().push(c);
         true
     }

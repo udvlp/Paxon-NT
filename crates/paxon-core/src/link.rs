@@ -8,7 +8,7 @@
 use std::io;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -64,9 +64,19 @@ struct Inbox {
 struct Conn {
     /// To the connection's writer thread: the window never waits for the network (CC-13).
     out: mpsc::Sender<ToCore<Command>>,
+    /// The commands given to the writer and not yet written.
+    unwritten: Arc<AtomicUsize>,
     stream: TcpStream,
     /// The core's program version.
     program: String,
+}
+
+impl Conn {
+    /// Gives `command` to the writer; false: the connection has ended.
+    fn send(&self, command: Command) -> bool {
+        self.unwritten.fetch_add(1, Ordering::SeqCst);
+        self.out.send(ToCore::Command { command }).is_ok()
+    }
 }
 
 struct Shared {
@@ -90,6 +100,10 @@ struct Resume {
     last: u64,
     subscribe: Option<Command>,
     pending: std::collections::HashSet<paxcore::RequestId>,
+    /// A command may not have reached the core: sent without a connection, or not written
+    /// when it broke. The client asks for the state anew, so that it shows the core's
+    /// (CC-16).
+    lost: bool,
 }
 
 impl Shared {
@@ -99,7 +113,11 @@ impl Shared {
 
     /// The connection is new to the client: it asks for the state again.
     fn new_generation(&self) {
-        self.resume().pending.clear();
+        {
+            let mut r = self.resume();
+            r.pending.clear();
+            r.lost = false;
+        }
         let mut i = self.inbox();
         i.state.generation = i.state.generation.wrapping_add(1);
         self.notify(i);
@@ -300,8 +318,10 @@ fn open_on(
     let program = c.hello.program.clone();
     // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
     let _ = c.receiver.get_ref().set_read_timeout(Some(limits.silence));
-    let out = writer_thread(c.sender, stream.try_clone().map_err(|e| e.to_string())?);
-    Ok((address.to_string(), Conn { out, stream, program }, c.receiver))
+    let unwritten = Arc::new(AtomicUsize::new(0));
+    let writing = stream.try_clone().map_err(|e| e.to_string())?;
+    let out = writer_thread(c.sender, writing, unwritten.clone());
+    Ok((address.to_string(), Conn { out, unwritten, stream, program }, c.receiver))
 }
 
 /// The thread that writes what the client sends; a write that does not go through in time
@@ -309,6 +329,7 @@ fn open_on(
 fn writer_thread(
     mut sender: Sender<TcpStream>,
     stream: TcpStream,
+    unwritten: Arc<AtomicUsize>,
 ) -> mpsc::Sender<ToCore<Command>> {
     let (tx, rx) = mpsc::channel::<ToCore<Command>>();
     thread::spawn(move || {
@@ -316,6 +337,9 @@ fn writer_thread(
             if sender.send(&m).is_err() {
                 let _ = stream.shutdown(Shutdown::Both);
                 break;
+            }
+            if matches!(m, ToCore::Command { .. }) {
+                unwritten.fetch_sub(1, Ordering::SeqCst);
             }
         }
     });
@@ -496,7 +520,7 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
             match m {
                 Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
                     let mut r = shared.resume();
-                    let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty();
+                    let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty() && !r.lost;
                     // another run of the core counts its events anew
                     if r.run != Some(run) {
                         r.last = 0;
@@ -508,7 +532,7 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                         drop(r);
                         if let Some(c) = shared.conn().as_mut() {
                             for command in commands {
-                                let _ = c.out.send(ToCore::Command { command });
+                                let _ = c.send(command);
                             }
                         }
                     } else if again {
@@ -552,6 +576,13 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                     crate::log::info(format_args!("a message of the core passed over: {e}"));
                 }
                 Err(_) => {
+                    // (gone before the window hears of it: what it sends then is not sent)
+                    // what was not written when it broke may be lost
+                    if let Some(c) = shared.conn().take()
+                        && c.unwritten.load(Ordering::SeqCst) > 0
+                    {
+                        shared.resume().lost = true;
+                    }
                     let mut i = shared.inbox();
                     i.state.connected = false;
                     i.closed = i.ending;
@@ -560,7 +591,6 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                 }
             }
         }
-        *shared.conn() = None;
         // again, after a pause that grows
         let mut tries = 0;
         receiver = loop {
@@ -622,10 +652,11 @@ impl CoreLink for RemoteLink {
                 r.pending.insert(*request);
             }
         }
-        match self.shared.conn().as_mut() {
-            Some(c) => c.out.send(ToCore::Command { command }).is_ok(),
-            None => false,
+        let sent = self.shared.conn().as_ref().is_some_and(|c| c.send(command));
+        if !sent {
+            self.shared.resume().lost = true;
         }
+        sent
     }
 
     fn take_events(&self) -> Vec<Event> {

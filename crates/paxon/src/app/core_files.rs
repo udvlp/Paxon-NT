@@ -194,6 +194,31 @@ impl FilesDialog {
 }
 
 impl App {
+    /// The uploads, the downloads and the folder asked for get no answer (the connection to
+    /// the core was made anew without what came meanwhile): they end with `text` (CC-17).
+    pub(super) fn files_lost(&mut self, cx: &mut Context, text: &str) {
+        let uploads: Vec<Upload> = self.files.uploads.drain().map(|(_, u)| u).collect();
+        let downloads: Vec<Download> = self.files.downloads.drain().map(|(_, d)| d).collect();
+        let any = !uploads.is_empty() || !downloads.is_empty();
+        for u in uploads {
+            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, text));
+        }
+        for d in downloads {
+            drop(d.file);
+            let _ = std::fs::remove_file(&d.target);
+            self.ui.add_report(i18n::tr!(t::DOWNLOAD_FAILED, &d.name, text));
+        }
+        if any {
+            self.show_files_progress(cx, None);
+        }
+        if let Some((form, d)) = self.dialogs.find_mut::<FilesDialog>()
+            && d.asked.take().is_some()
+            && let Some(root) = cx.get(form)
+        {
+            ui::set_caption(root, id::NOTE, text);
+        }
+    }
+
     /// Whether the core runs on another computer (its files are not this computer's).
     pub(super) fn remote_core(&self) -> bool {
         self.core.link_state().is_some_and(|l| !l.local)

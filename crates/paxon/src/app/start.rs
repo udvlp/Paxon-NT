@@ -469,7 +469,13 @@ impl App {
                     match self.core_base {
                         Some(base) => {
                             self.core_base = Some(config::revision(&settings));
-                            self.core.send(Command::PutCoreSettings { settings, base: Some(base) });
+                            let put = Command::PutCoreSettings { settings, base: Some(base) };
+                            if !self.core.send(put) {
+                                // (CC-16)
+                                let text = i18n::main::CORE_CHANGE_LOST.text().to_string();
+                                self.ui.add_report(text);
+                                (self.wake)();
+                            }
                         }
                         None => {
                             paxon::log::error("core settings changed before the core told them");

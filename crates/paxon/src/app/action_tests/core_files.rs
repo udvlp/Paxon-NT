@@ -160,6 +160,53 @@ fn a_received_file_is_fetched_from_the_core() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The connection to the core made anew without what came meanwhile: a download under way
+/// gets no more pieces; it ends with a message and leaves no half file (CC-17).
+#[test]
+fn a_download_ends_when_the_core_is_connected_anew() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    remote(&mut r);
+    r.core.take_sent();
+    r.menu(main_win::CORE_FILES_ITEM);
+    let d = r.form(files::FORM);
+    let request = r
+        .core
+        .take_sent()
+        .iter()
+        .find_map(|c| match c {
+            Command::ListFolder { request, .. } => Some(*request),
+            _ => None,
+        })
+        .unwrap();
+    r.core(CoreEvent::Folder {
+        request,
+        path: "/home/pi".into(),
+        entries: vec![entry("bild.jpg", false, 300_000)],
+        error: String::new(),
+    });
+    let dir = temp_dir("download-lost");
+    let target = dir.join("bild.jpg");
+    r.calls.borrow_mut().save = Some(target.clone());
+    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    r.click(d, files::TAKE);
+    assert!(target.exists());
+    // (the message of `remote`)
+    while let Some(m) = r.h.find(msg_box::FORM) {
+        r.close(m, DialogResult::Ok);
+    }
+    // the link asks for the state anew
+    r.core.link.lock().unwrap().as_mut().unwrap().generation = 1;
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    r.event(main, AppEvent::Wake);
+    assert!(!target.exists(), "no half file");
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("bild.jpg") && text.contains("verloren"), "{text}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A folder of the settings is chosen on the core's computer: the dialog starts at the
 /// folder in the edit and puts the one chosen there.
 #[test]

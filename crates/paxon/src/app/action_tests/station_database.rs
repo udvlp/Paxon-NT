@@ -2,6 +2,26 @@
 
 use super::*;
 
+/// A station added while the connection to the core is broken: the window says that the
+/// change did not reach the core (CC-16).
+#[test]
+fn a_change_without_the_core_is_reported() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.core.refuse.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.click(s, stations_win::ADD_CALLSIGN);
+    let e = r.form(station_edit::FORM);
+    ui::set_text(r.root(e), station_edit::CALL, "db0abc");
+    r.close(e, DialogResult::Ok);
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("hat ihn nicht erreicht"), "{text}");
+}
+
 #[test]
 fn station_database_add_and_remove() {
     let fonts = crate::resources::fonts();

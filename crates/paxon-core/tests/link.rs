@@ -635,3 +635,26 @@ fn a_later_window_gets_the_stations() {
     b.close();
     a.stop_core();
 }
+
+/// A change made while the connection is broken does not reach the core: the window is told
+/// (`send` is false), and when it is back it asks for the state anew instead of resuming, so
+/// that it shows the core's (CC-16).
+#[test]
+fn a_change_without_a_connection_brings_the_state_anew() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("L"), "TEST5", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.link().break_connection();
+    until("broken", || !a.link().connected());
+    let mut e = paxcore::Station::new("DB0ABC");
+    e.name = "Lost".into();
+    let call = "DB0ABC".to_string();
+    let change = Command::ChangeStation { request: RequestId(0), call, station: Some(e), base: 0 };
+    assert!(!a.link().send(change));
+    until("back", || a.link().connected());
+    until("anew", || a.link().link_state().unwrap().generation == 1);
+    a.stop_core();
+}

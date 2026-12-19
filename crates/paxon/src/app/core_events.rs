@@ -103,6 +103,7 @@ impl App {
         };
         self.link = state;
         if again {
+            self.requests_lost(cx);
             self.request_state();
         }
         let face = cx.fonts().dialog(false);
@@ -115,6 +116,31 @@ impl App {
         let older = self.core_update_link();
         if let Some(root) = cx.get(main) {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
+        }
+    }
+
+    /// The link asks for the state anew (a new generation): what this window asked before has
+    /// no answer coming. The connect dialog takes input again, the transfers of files end with
+    /// a message (CC-17).
+    fn requests_lost(&mut self, cx: &mut Context) {
+        let text = i18n::main::CORE_REQUEST_LOST.text().to_string();
+        if let Some((dialog, d)) = self.dialogs.find_mut::<ConnectDialog>()
+            && d.pending.take().is_some()
+        {
+            d.error = Some(text.clone());
+            if let Some(root) = cx.get(dialog) {
+                lock_connect_dialog(root, false);
+            }
+        }
+        self.files_lost(cx, &text);
+    }
+
+    /// A change for the core that did not go (no connection): the window says so; once the
+    /// connection is back it shows the core's state again (CC-16).
+    pub(super) fn change_sent(&mut self, sent: bool) {
+        if !sent {
+            self.ui.add_report(i18n::main::CORE_CHANGE_LOST.text().to_string());
+            (self.wake)();
         }
     }
 
