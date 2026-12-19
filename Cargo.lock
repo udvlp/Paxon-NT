@@ -654,6 +654,7 @@ dependencies = [
 name = "devices"
 version = "4.0.4037"
 dependencies = [
+ "devices",
  "flexnet-api",
  "hidapi",
  "libc",

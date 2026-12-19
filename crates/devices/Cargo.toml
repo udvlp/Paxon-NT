@@ -12,6 +12,9 @@ publish.workspace = true
 # PAXON_FLEXNET_HELPER names the FlexNet helper in release builds too (only for the tests of
 # flexnet-helper, which run in release; debug builds always read it)
 helper-env = []
+# the TNC's side of the hostmode framing (`hostmode::frame::{HostReader, Response::encode}`)
+# for the fuzz tests
+testing = []
 
 [dependencies]
 # without libudev: port enumeration on Linux reads sysfs, no system package needed
@@ -35,6 +38,10 @@ winreg.workspace = true
 # closing a serial port (ClearCommError, PurgeComm)
 # FlexNet helper with administrator rights: ShellExecuteExW (runas), named pipes, its process
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_Devices_Communication", "Win32_Security", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+# the integration tests see the test helpers
+devices = { path = ".", features = ["testing"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # the tests create named pipes
