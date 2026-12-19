@@ -313,7 +313,12 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
     let rates = SampleRates { input: capture.sample_rate(), output: playback.sample_rate() };
     let playback = Arc::new(playback);
     let keyer = Arc::new(Mutex::new(Keyer { ptt, on: false, failure: None }));
-    let release = spawn_release(Arc::clone(&keyer), Arc::clone(&playback));
+    let release = spawn_release(Arc::clone(&keyer), Arc::clone(&playback)).map_err(|e| {
+        OpenError::Sound(soundcard::SoundError::Failed(
+            device_name(&s.output).to_string(),
+            format!("no thread for the PTT: {e}"),
+        ))
+    })?;
     let mut link = Link::new(
         Box::new(Reader { capture, pending: VecDeque::new() }),
         Box::new(Writer { playback, keyer, release, odd: None }),
@@ -367,10 +372,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 const RELEASE_POLL: Duration = Duration::from_millis(5);
 
 /// The thread that lets the PTT go once the samples are played; it ends, the PTT let go,
-/// when the writer is dropped.
-fn spawn_release(keyer: Arc<Mutex<Keyer>>, playback: Arc<Playback>) -> Sender<()> {
+/// when the writer is dropped. Without it nothing would let the PTT go after sending, so a
+/// thread that cannot be started fails the opening.
+fn spawn_release(keyer: Arc<Mutex<Keyer>>, playback: Arc<Playback>) -> io::Result<Sender<()>> {
     let (tx, rx) = mpsc::channel::<()>();
-    let _ = std::thread::Builder::new().name("soundmodem-ptt".into()).spawn(move || {
+    std::thread::Builder::new().name("soundmodem-ptt".into()).spawn(move || {
         loop {
             let keyed = lock(&keyer).on;
             let wait = if keyed { RELEASE_POLL } else { Duration::from_secs(1) };
@@ -387,8 +393,8 @@ fn spawn_release(keyer: Arc<Mutex<Keyer>>, playback: Arc<Playback>) -> Sender<()
                 return;
             }
         }
-    });
-    tx
+    })?;
+    Ok(tx)
 }
 
 struct Writer {
