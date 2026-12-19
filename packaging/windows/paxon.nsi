@@ -7,7 +7,7 @@
 ;   Build        4000          build number
 ;   FullVersion  4.0.0.4000    file version of paxon.exe
 ;   ReleaseVersion  4.0.4000   version in the uninstall entry
-;   SourceDir    the staged files: paxon.exe, paxon-core.exe, paxon-flexnet.exe, README.txt,
+;   SourceDir    the staged files: paxon.exe, paxon-core.exe, paxon_nt.dll, paxon-flexnet.exe, README.txt,
 ;                LICENSE.md, IBMPlexMono-LICENSE.txt, Selawik-LICENSE.txt
 ;   LicenseDir   License-de/en/fr/es/it/pt/nl.txt as UTF-8 with BOM (what the license page of a Unicode
 ;                installer reads correctly)
@@ -32,7 +32,8 @@
 ;   started, which may go on running without it) for writing, not by window class.
 ; - File types: only those the Rust version uses (.pxd, .pxf, .pxi, .pxs); the icon is the
 ;   document icon, resource 2 of paxon.exe.
-; - The window paxon.exe and the core paxon-core.exe are always installed both. The option
+; - The window paxon.exe and the core paxon-core.exe are always installed both, small starters
+;   of paxon_nt.dll, which holds both once and runs in their process. The option
 ;   "Set up Paxon Core as a service" (off; silent: `/SERVICE`) runs
 ;   `paxon-core --install-service --system` (service PaxonCore under LocalService, its data in
 ;   %ProgramData%\Paxon NT). An update keeps the service as it is set up (unless the option is
@@ -111,6 +112,9 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 
 !if ! /FileExists "${SourceDir}\paxon-core.exe"
 	!error "${SourceDir}\paxon-core.exe is missing: build with build.ps1"
+!endif
+!if ! /FileExists "${SourceDir}\paxon_nt.dll"
+	!error "${SourceDir}\paxon_nt.dll is missing: build with build.ps1"
 !endif
 
 
@@ -354,6 +358,7 @@ Section "Paxon"
 		${EndIf}
 	${EndIf}
 	File "${SourceDir}\paxon-core.exe"
+	File "${SourceDir}\paxon_nt.dll"
 	File "${SourceDir}\paxon.exe"
 	; 32-bit helper that loads PC/FlexNet's flxapi32.dll for the 64-bit program
 	File "${SourceDir}\paxon-flexnet.exe"
@@ -574,6 +579,7 @@ Section "Uninstall"
 	nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --uninstall-service --user'
 	Pop $0
 	Delete "$INSTDIR\paxon-core.exe"
+	Delete "$INSTDIR\paxon_nt.dll"
 	Delete "$INSTDIR\paxon.exe"
 	Delete "$INSTDIR\paxon-flexnet.exe"
 	Delete "$INSTDIR\README.txt"

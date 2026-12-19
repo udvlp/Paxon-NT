@@ -1,7 +1,7 @@
 # Builds the Windows 7 packages in out/:
 #   Paxon-<version>-windows7-x86-setup.exe   NSIS installer (paxon.nsi with X86)
 #   Paxon-<version>-windows7-x86.zip         the same files to unpack anywhere
-# with paxon.exe, paxon-core.exe and paxon-flexnet.exe for 32-bit Windows 7 SP1 (they run on
+# with paxon.exe, paxon-core.exe (starters of paxon_nt.dll) and paxon-flexnet.exe for 32-bit Windows 7 SP1 (they run on
 # 64-bit Windows 7 and later as well), README.txt, LICENSE.md and the fonts' licenses.
 #
 #   pwsh packaging/windows/win7.ps1 [-Makensis <path to makensis.exe>]
@@ -13,7 +13,7 @@
 # and checked against their SHA-256. windows-core (behind cpal and trash) imports
 # CoTaskMemAlloc, CoTaskMemFree and CoCreateFreeThreadedMarshaler from combase.dll, which
 # Windows 7 does not have; ole32.dll exports all three there, so the import is renamed in the
-# finished programs. The script fails if the programs import a DLL outside the list below.
+# finished programs and library. The script fails if they import a DLL outside the list below.
 #
 # Needs: Rust with the target i686-pc-windows-msvc, Visual Studio's C++ tools (dumpbin),
 # 7-Zip (7z in PATH or in Program Files), NSIS 3. Signing as in build.ps1 (SIGN_THUMBPRINT).
@@ -92,7 +92,7 @@ $oldTarget = $env:CARGO_TARGET_DIR
 $env:CARGO_TARGET_DIR = $target
 $env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS = "-L native=$crt -C link-arg=$thunks"
 try {
-    cargo build --profile dist --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --profile dist --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core -p paxon-shared --lib --features paxon/shared,paxon-core/shared --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE) { throw 'cargo build of paxon and paxon-core (Windows 7) failed' }
     cargo build --profile dist --locked --target i686-pc-windows-msvc -p flexnet-helper --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE) { throw 'cargo build of paxon-flexnet (Windows 7) failed' }
@@ -107,10 +107,10 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $files | Out-Null
 Copy-Item (Join-Path $release 'paxon-flexnet.exe') $files
 
-# combase.dll -> ole32.dll in the import table: the name's bytes, padded with zeros (paxon.exe
-# imports it; paxon-core.exe through cpal as well)
+# combase.dll -> ole32.dll in the import table: the name's bytes, padded with zeros
+# (paxon_nt.dll imports it, the window and the core in it; the starters may not)
 $latin1 = [Text.Encoding]::Latin1
-foreach ($exe in 'paxon.exe', 'paxon-core.exe') {
+foreach ($exe in 'paxon.exe', 'paxon-core.exe', 'paxon_nt.dll') {
     $bytes = [IO.File]::ReadAllBytes((Join-Path $release $exe))
     $text = $latin1.GetString($bytes)
     $from = "combase.dll`0"
@@ -120,14 +120,14 @@ foreach ($exe in 'paxon.exe', 'paxon-core.exe') {
         $at = $text.IndexOf($from)
         $to = $latin1.GetBytes("ole32.dll`0`0`0")
         [Array]::Copy($to, 0, $bytes, $at, $to.Length)
-    } elseif ($exe -eq 'paxon.exe') {
-        throw 'paxon.exe does not name combase.dll'
+    } elseif ($exe -eq 'paxon_nt.dll') {
+        throw 'paxon_nt.dll does not name combase.dll'
     }
     [IO.File]::WriteAllBytes((Join-Path $files $exe), $bytes)
 }
 
 # Only DLLs of Windows 7
-foreach ($exe in 'paxon.exe', 'paxon-core.exe', 'paxon-flexnet.exe') {
+foreach ($exe in 'paxon.exe', 'paxon-core.exe', 'paxon_nt.dll', 'paxon-flexnet.exe') {
     $imports = & $dumpbin /nologo /imports (Join-Path $files $exe)
     if ($LASTEXITCODE) { throw "dumpbin failed on $exe" }
     $dlls = $imports | Where-Object { $_ -match '^\s{4}(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1].ToLowerInvariant() } |
@@ -159,7 +159,7 @@ $readme = $readme.Replace("`r`n", "`n").Replace("`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $files 'README.txt'), $readme)
 
 # Sign the programs (only with SIGN_THUMBPRINT)
-& $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-core.exe') (Join-Path $files 'paxon-flexnet.exe')
+& $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-core.exe') (Join-Path $files 'paxon_nt.dll') (Join-Path $files 'paxon-flexnet.exe')
 
 # The setup: paxon.nsi with X86 (Program Files\Paxon NT, 32-bit registry view)
 $licenses = Join-Path $stage 'license'

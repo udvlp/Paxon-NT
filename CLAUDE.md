@@ -58,9 +58,10 @@ and the font-dependent tests take Selawik where there is no Segoe UI (`Fonts::wi
 
 Workspace of crates under `crates/`; dependencies point down this list roughly:
 
-- `paxon` – the binary and a library. `src/main.rs` runs the program (`--config`, `--lang`,
-  `--import-registry`, `--import-reg`, `--version`). `src/app/` is the running program (main
-  window, channels, dialogs, core events).
+- `paxon` – the binary and a library. `src/window.rs` runs the program (`--config`, `--lang`,
+  `--import-registry`, `--import-reg`, `--version`), `src/main.rs` only calls it. `src/app/`
+  is the running program (main window, channels, dialogs, core events); both are in the
+  library (`extern crate self as paxon` keeps their `paxon::` paths) for `paxon-shared`.
 - `paxon-dev` – the developer tool (`--render`, `--render-all`, `--run`, `--selftest-axudp`,
   ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the
@@ -68,9 +69,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxon-core` – the core's side without windows (no widgets/winit): the extensions (`ext`,
   `remote`, `transfers`, `pgpcheck`, `sendfile`), devices (`ports`), the core settings from
   the configuration (`setup`), `log`, `version`, `core_link` (re-exported by `paxon` under
-  the same paths), and the binary `paxon-core`: `host` (settings → core and ports, links kept
-  at the end), `server` (TCP clients over `proto`, a reader and a writer thread each; answers
-  only to the asker, console output per client subscription), `lock` (`<stem>-core.lock`
+  the same paths), and the program `paxon-core` (`cli`; its `main.rs` only calls it): `host`
+  (settings → core and ports, links kept at the end), `server` (TCP clients over `proto`, a
+  reader and a writer thread each; answers only to the asker, console output per client
+  subscription), `lock` (`<stem>-core.lock`
   next to the settings: address and local key, held with a shared file lock), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
   `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
@@ -93,6 +95,13 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
   themselves (`update::replace`) and end with `RESTART_CODE`. `tests/processes.rs` and
   `tests/link.rs` run cores as processes over AXUDP with clients over TCP.
+- `paxon-shared` – the shared library `paxon_nt` (cdylib: `paxon_nt.dll`, `libpaxon_nt.dylib`)
+  of the Windows and macOS packages: the window and the core once. There `paxon` and
+  `paxon-core` are built with the feature `shared` (`paxon/shared`, `paxon-core/shared`) as
+  small starters that load it beside them (`paxon_core::shared`, on macOS from
+  `Contents/Frameworks`) and run its entry `paxon_run_window` or `paxon_run_core` in their own
+  process, so the program's path, the service and the firewall rule stay theirs. Linux and the
+  tests use the two full programs.
 - `widgets` – own widget layer. Everything is drawn in software into a CPU framebuffer
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
   of controls with a `Kind` enum (`widget.rs`); `interact/` does focus, tab order, hit testing

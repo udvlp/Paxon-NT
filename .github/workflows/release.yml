@@ -95,7 +95,7 @@ jobs:
       # the 32-bit flxapi32.dll), where packaging/windows/build.ps1 looks for them.
       - name: Build
         run: |
-          cargo build --profile dist --locked -p paxon -p paxon-core
+          cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -309,7 +309,7 @@ jobs:
       - name: Build
         run: |
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --profile dist --locked -p paxon -p paxon-core --target "$target"
+            cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --target "$target"
           done
 
       # Into a keychain of its own, which the runner throws away with the job.

@@ -2,7 +2,8 @@
 #   Paxon-<version>-windows-x64-setup.exe   NSIS installer (paxon.nsi; German, English, French, Spanish, Italian, Portuguese, Dutch)
 #   Paxon-<version>-windows-x64.zip         the same files to unpack anywhere
 # with paxon.exe (the window, x86_64), paxon-core.exe (the core, x86_64; the setup can set it up
-# as a service), paxon-flexnet.exe (the 32-bit FlexNet helper, built for i686-pc-windows-msvc),
+# as a service), both small starters of paxon_nt.dll (the window and the core once),
+# paxon-flexnet.exe (the 32-bit FlexNet helper, built for i686-pc-windows-msvc),
 # README.txt and LICENSE.md. <version> is 4.0.0.4000 from
 # the root Cargo.toml (packaging/version.ps1).
 #
@@ -16,7 +17,7 @@
 # crates/services/src/sounds.rs).
 #
 # Signing: with SIGN_THUMBPRINT set (certificate thumbprint in CurrentUser\My; see sign.ps1)
-# paxon.exe, paxon-core.exe, paxon-flexnet.exe, the uninstaller and the setup are signed. Without it nothing
+# paxon.exe, paxon-core.exe, paxon_nt.dll, paxon-flexnet.exe, the uninstaller and the setup are signed. Without it nothing
 # is signed and the packages are built all the same.
 
 param(
@@ -34,7 +35,8 @@ $files = Join-Path $stage 'Paxon'
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
 
 if (-not $NoBuild) {
-    cargo build --profile dist --locked -p paxon -p paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
+    # paxon.exe and paxon-core.exe are small starters of paxon_nt.dll (paxon_core::shared)
+    cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
     # FlexNet helper: flxapi32.dll is 32-bit, so the helper is built for i686
     cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml')
@@ -45,6 +47,8 @@ $exe = Join-Path $target 'dist\paxon.exe'
 if (-not (Test-Path $exe)) { throw "missing $exe" }
 $core = Join-Path $target 'dist\paxon-core.exe'
 if (-not (Test-Path $core)) { throw "missing $core" }
+$shared = Join-Path $target 'dist\paxon_nt.dll'
+if (-not (Test-Path $shared)) { throw "missing $shared" }
 $helper = Join-Path $target 'i686-pc-windows-msvc\dist\paxon-flexnet.exe'
 if (-not (Test-Path $helper)) { throw "missing $helper" }
 
@@ -62,6 +66,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $files | Out-Null
 Copy-Item $exe $files
 Copy-Item $core $files
+Copy-Item $shared $files
 Copy-Item $helper $files
 Copy-Item (Join-Path $root 'LICENSE.md') $files
 # the licenses of the console font IBM Plex Mono and the dialog font Selawik built into paxon.exe
@@ -82,7 +87,7 @@ foreach ($lang in 'de', 'en', 'fr', 'es', 'it', 'pt', 'nl') {
 }
 
 # Sign the programs (only with SIGN_THUMBPRINT)
-& $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-core.exe') (Join-Path $files 'paxon-flexnet.exe')
+& $sign (Join-Path $files 'paxon.exe') (Join-Path $files 'paxon-core.exe') (Join-Path $files 'paxon_nt.dll') (Join-Path $files 'paxon-flexnet.exe')
 
 New-Item -ItemType Directory -Force $out | Out-Null
 $setup = Join-Path $out "Paxon-$($v.Release)-windows-x64-setup.exe"

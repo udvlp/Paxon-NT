@@ -1,0 +1,20 @@
+[package]
+name = "paxon-shared"
+description = "The window and the core in one shared library, for the starters paxon and paxon-core of the Windows and macOS packages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "paxon_nt"
+crate-type = ["cdylib"]
+
+[dependencies]
+paxon = { path = "../paxon" }
+paxon-core.workspace = true
+
+[lints]
+workspace = true

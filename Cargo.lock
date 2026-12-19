@@ -1974,6 +1974,7 @@ dependencies = [
  "i18n",
  "jiff",
  "libc",
+ "libloading 0.9.1",
  "paxcore",
  "paxon-relay",
  "proto",
@@ -2022,6 +2023,14 @@ dependencies = [
  "tokio-tungstenite",
  "toml",
  "tungstenite",
+]
+
+[[package]]
+name = "paxon-shared"
+version = "4.0.4035"
+dependencies = [
+ "paxon",
+ "paxon-core",
 ]
 
 [[package]]

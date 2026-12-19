@@ -1,0 +1,384 @@
+//! The program `paxon-core`: the Paxon core as a program of its own, for clients over TCP
+//! ([`main`]; in the Windows and macOS packages run from the shared library, [`crate::shared`]).
+//!
+//! ```text
+//! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
+//! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+//! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
+//! ```
+//!
+//! It reads the settings (`paxon.toml` in the program's folder unless `--config` names
+//! another), starts the devices, listens on `--listen` (port 7040 when it names none; without
+//! it `general.listen`, else `127.0.0.1` on a free port) and writes where into the lock file
+//! next to the settings with a key for the local clients. Other clients need a key of their
+//! own (`--add-client`). It ends when a client tells it to; then the links kept go into the
+//! settings. Started by the window (`--with-clients`), it also ends a few seconds after its
+//! last client has gone, unless the setting `general.core_keep_running` keeps it
+//! (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
+//! `--install-service`) see [`crate::service`]. `--apply-update FILE` is the update
+//! helper's ([`crate::upgrade`]), run as root or LocalSystem; `--install-update-helper`
+//! sets up its Windows service (for the installer).
+
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+
+use crate::clients::{self, Clients, LOCAL};
+use crate::lock::{self as core_lock, CoreLock};
+use crate::relay::{self, RelayLink, RelayParts};
+use crate::server::{Alone, Server};
+use crate::service::{self, Manage, Scope};
+use crate::{core_link, host, log, session, setup, version};
+use config::Config;
+use proto::Hello;
+
+const USAGE: &str = "\
+usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
+       paxon-core [--config FILE] --add-client NAME [--qr] | --remove-client NAME | --clients
+       paxon-core [--config FILE] --relay URL|off
+       paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
+       paxon-core --uninstall-service | --service-status [--system|--user]
+       paxon-core --version";
+
+/// What the command line asks for.
+#[derive(Debug, Default)]
+struct Args {
+    config: Option<PathBuf>,
+    listen: Option<String>,
+    foreground: bool,
+    with_clients: bool,
+    add_client: Option<String>,
+    remove_client: Option<String>,
+    list_clients: bool,
+    /// `--qr`: the access line of a new client as a QR code too.
+    qr: bool,
+    /// `--relay URL|off`: the relay set in the settings.
+    relay: Option<String>,
+    version: bool,
+    /// Run as the service (`--service`).
+    service: bool,
+    /// `--install-service`, `--uninstall-service`, `--service-status`.
+    manage: Option<Manage>,
+    /// `--system`, `--user`.
+    scope: Option<Scope>,
+    /// `--apply-update FILE`: the update helper on the request file.
+    apply_update: Option<PathBuf>,
+    /// `--install-update-helper`.
+    install_helper: bool,
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut a = Args::default();
+    while let Some(arg) = args.next() {
+        let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
+        match arg.as_str() {
+            "--config" => a.config = Some(value("--config")?.into()),
+            "--listen" => a.listen = Some(value("--listen")?),
+            "--foreground" => a.foreground = true,
+            "--with-clients" => a.with_clients = true,
+            "--add-client" => a.add_client = Some(value("--add-client")?),
+            "--remove-client" => a.remove_client = Some(value("--remove-client")?),
+            "--clients" => a.list_clients = true,
+            "--qr" => a.qr = true,
+            "--relay" => a.relay = Some(value("--relay")?),
+            "--version" => a.version = true,
+            "--service" => a.service = true,
+            "--install-service" => a.manage = Some(Manage::Install),
+            "--uninstall-service" => a.manage = Some(Manage::Uninstall),
+            "--service-status" => a.manage = Some(Manage::Status),
+            "--system" => a.scope = Some(Scope::System),
+            "--user" => a.scope = Some(Scope::User),
+            "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
+            "--install-update-helper" => a.install_helper = true,
+            _ => return Err(format!("unknown argument {arg}")),
+        }
+    }
+    Ok(a)
+}
+
+/// The program on its command line.
+pub fn main() -> std::process::ExitCode {
+    std::process::ExitCode::from(exit_code())
+}
+
+/// The program on its command line; the exit code.
+pub fn exit_code() -> u8 {
+    const SUCCESS: u8 = 0;
+    const FAILURE: u8 = 1;
+    let args = match parse(std::env::args().skip(1)) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}\n{USAGE}");
+            return 2;
+        }
+    };
+    if args.version {
+        println!("{}", version::PRODUCT);
+        return SUCCESS;
+    }
+    if let Some(file) = args.apply_update.clone() {
+        // the Windows helper is a service of its own
+        let applied = service::run_as(cfg!(windows), move || {
+            service::ready();
+            crate::upgrade::apply_request(&file)
+        });
+        return match applied {
+            Ok(()) => SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                FAILURE
+            }
+        };
+    }
+    if args.install_helper {
+        return match service::install_update_helper() {
+            Ok(said) => {
+                println!("{said}");
+                SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                FAILURE
+            }
+        };
+    }
+    if let Some(what) = args.manage {
+        let setup = service::Setup::here(args.scope, args.config.clone(), args.listen.clone());
+        return match setup.and_then(|s| service::manage(what, &s)) {
+            Ok(said) => {
+                println!("{said}");
+                SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                FAILURE
+            }
+        };
+    }
+    let Some(path) = args.config.clone().or_else(Config::default_path) else {
+        eprintln!("no folder for the settings; name a file with --config");
+        return FAILURE;
+    };
+    let path = std::path::absolute(&path).unwrap_or(path);
+    let result = if let Some(url) = &args.relay {
+        set_relay(url, &path)
+    } else if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
+        manage_clients(&args, &path)
+    } else {
+        service::run_as(args.service, move || run(&args, path))
+    };
+    match result {
+        // replaced by a newer version: the service starts that
+        Ok(()) if crate::upgrade::restarting() => crate::upgrade::RESTART_CODE,
+        Ok(()) => SUCCESS,
+        Err(e) => {
+            log::error(&e);
+            FAILURE
+        }
+    }
+}
+
+/// `--add-client`, `--remove-client`, `--clients`.
+fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String> {
+    let path = clients::clients_path(settings);
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut c = Clients::load(&path).map_err(fail)?;
+    if let Some(name) = &args.add_client {
+        let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
+        c.save(&path).map_err(fail)?;
+        println!("key of client \"{name}\":\n{}", key.to_text());
+        let line = crate::access::of(settings, name, &key).to_line();
+        println!("access line (the key in it: give it to this client only):\n{line}");
+        if args.qr {
+            match crate::access::Qr::of(&line) {
+                Some(qr) => print!("{}", qr.to_text()),
+                None => println!("(too long for a QR code)"),
+            }
+        }
+    }
+    if let Some(name) = &args.remove_client {
+        if !c.remove(name) {
+            return Err(format!("no client \"{name}\""));
+        }
+        c.save(&path).map_err(fail)?;
+        println!("key of client \"{name}\" taken back");
+    }
+    if args.list_clients {
+        for client in &c.clients {
+            println!("{}\t{}", client.name, client.created);
+        }
+    }
+    Ok(())
+}
+
+/// `--relay URL|off`: the relay in the settings (a running core follows it), the core's ID at
+/// it.
+fn set_relay(url: &str, settings: &Path) -> Result<(), String> {
+    let url = if url.eq_ignore_ascii_case("off") { "" } else { url.trim() };
+    if !url.is_empty() {
+        relay::parse_url(url)?;
+    }
+    let fail = |e: config::Error| format!("{}: {e}", settings.display());
+    let mut c =
+        if settings.exists() { Config::load(settings).map_err(fail)? } else { Config::default() };
+    c.general.relay = url.to_string();
+    c.save_core(settings).map_err(fail)?;
+    if url.is_empty() {
+        println!("no relay");
+    } else {
+        let me = relay::identity(settings).map_err(|e| e.to_string())?;
+        println!(
+            "relay {url}
+core ID {}",
+            me.core_id()
+        );
+    }
+    Ok(())
+}
+
+/// The relay as the settings file has it now; read again only when the file has changed.
+fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) -> String {
+    let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
+    let modified = std::fs::metadata(settings).and_then(|m| m.modified()).ok();
+    if modified != seen.0 || modified.is_none() {
+        seen.0 = modified;
+        if let Ok(c) = Config::load(settings) {
+            seen.1 = c.general.relay;
+        }
+    }
+    seen.1.clone()
+}
+
+/// The core until a client ends it.
+fn run(args: &Args, path: PathBuf) -> Result<(), String> {
+    crate::upgrade::set_service(args.service);
+    let loaded = setup::load_config(Some(path.clone()), None);
+    let data = loaded.data_folder().map(std::path::Path::to_path_buf);
+    if let Some(d) = &data {
+        // a service on Unix logs to stderr too: journald, launchd
+        log::init_core(d, args.foreground || (args.service && cfg!(unix)));
+    }
+    if let Some(n) = &loaded.note {
+        log::info(n);
+    }
+    if let Some(r) = loaded.report() {
+        log::error(r);
+    }
+    let save = loaded.path.clone();
+    let mut config = loaded.config;
+    // the address of the command line, else of the settings (port 7040 when it names none),
+    // else only this computer on a free port
+    let listen = match args.listen.as_deref() {
+        Some(a) => proto::with_port(a),
+        None if !config.general.listen.trim().is_empty() => {
+            proto::with_port(&config.general.listen)
+        }
+        None => "127.0.0.1:0".into(),
+    };
+    let listener = TcpListener::bind(&listen).map_err(|e| format!("{listen}: {e}"))?;
+    let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
+        .map_err(|e| e.to_string())?;
+    // what clients put here to send it is done (the core held the lock: no other uses it)
+    crate::files::clear_uploads(&path);
+    let (parts, report) = host::prepare(&config, &path)?;
+    let local = lock.info.key.clone();
+    let clients_file = clients::clients_path(&path);
+    let keys = Arc::new(move |name: &str| {
+        if name == LOCAL {
+            return Some(local.clone());
+        }
+        Clients::load(&clients_file).ok()?.key(name)
+    });
+    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
+    let hello =
+        Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] };
+    let mut server = Server::new(listener, keys, hello).with_clients(clients::clients_path(&path));
+    // the link to a relay, following the setting (general.relay)
+    let relay = {
+        let settings = path.clone();
+        let seen = Mutex::new((None, String::new()));
+        RelayLink::start(RelayParts {
+            url: Arc::new(move || relay_setting(&settings, &seen)),
+            settings: path.clone(),
+            clients: clients::clients_path(&path),
+            server: server.handle(),
+        })
+    };
+    server = server.with_relay(Box::new(move || relay.info()));
+    // told to the first window
+    if let Some(text) = report {
+        server = server.with_report(text);
+    }
+    // the windows read and change the settings there (not a file this program must not write)
+    if let Some(p) = &save {
+        server = server.with_settings(p.clone());
+    }
+    if args.with_clients {
+        let settings = path.clone();
+        let keep =
+            Arc::new(move || Config::load(&settings).is_ok_and(|c| c.general.core_keep_running));
+        let mut alone = Alone::new(keep);
+        if let Some(ms) =
+            std::env::var("PAXON_CORE_LINGER_MS").ok().and_then(|v| v.parse::<u64>().ok())
+        {
+            alone.linger = std::time::Duration::from_millis(ms);
+        }
+        server = server.ends_alone(alone);
+    }
+    let core = core_link::in_process(parts, server.waker());
+    host::add_ports(&*core, &mut config);
+    log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
+    // the end of the session and termination signals end it as a client would
+    let stop = server.handle();
+    session::watch(move || {
+        stop.stop(true);
+        true
+    });
+    service::ready();
+    let ended = server.run(core);
+    service::stopping();
+    // the links go into the core's files, with the settings as they are now in the file
+    // (the windows have changed them meanwhile); the windows' files are theirs
+    if let Some(p) = save {
+        let mut now = Config::load(&p).unwrap_or(config);
+        host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
+        host::checked(&mut now);
+        now.save_core(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    log::info("core ended");
+    drop(lock);
+    session::done();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(a: &[&str]) -> Result<Args, String> {
+        parse(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn the_command_line_is_read() {
+        let a = args(&["--config", "x.toml", "--listen", "0.0.0.0:4711", "--foreground"]).unwrap();
+        assert_eq!(a.config, Some(PathBuf::from("x.toml")));
+        assert_eq!(a.listen.as_deref(), Some("0.0.0.0:4711"));
+        assert!(a.foreground);
+        assert!(args(&["--with-clients"]).unwrap().with_clients);
+        assert!(args(&["--config"]).is_err());
+        assert!(args(&["--what"]).is_err());
+        assert_eq!(
+            args(&["--add-client", "laptop"]).unwrap().add_client.as_deref(),
+            Some("laptop")
+        );
+        let a = args(&["--install-service", "--user", "--listen", "0.0.0.0:4711"]).unwrap();
+        assert_eq!((a.manage, a.scope), (Some(Manage::Install), Some(Scope::User)));
+        let a = args(&["--uninstall-service", "--system"]).unwrap();
+        assert_eq!((a.manage, a.scope), (Some(Manage::Uninstall), Some(Scope::System)));
+        assert_eq!(args(&["--service-status"]).unwrap().manage, Some(Manage::Status));
+        assert!(args(&["--service", "--config", "x.toml"]).unwrap().service);
+    }
+}

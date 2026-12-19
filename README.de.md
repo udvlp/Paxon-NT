@@ -381,8 +381,11 @@ Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 beibehalten“ oder „Komplett deinstallieren“. Er installiert das 64-Bit-Programm nach
 `Program Files\Paxon` mit eigenem Deinstallationseintrag in der 64-Bit-Ansicht der Registry,
 sodass eine installierte Delphi-Version (`Program Files (x86)\Paxon`) erhalten bleibt. Inhalt:
-`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`, `IBMPlexMono-LICENSE.txt`,
-`Selawik-LICENSE.txt`; Formulare, Schriften, Icons und Klänge sind in `paxon.exe` eingebaut. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+`paxon.exe`, `paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`,
+`IBMPlexMono-LICENSE.txt`, `Selawik-LICENSE.txt`. `paxon.exe` und `paxon-core.exe` sind kleine
+Starter (Features `paxon/shared`, `paxon-core/shared`) von `paxon_nt.dll` (Crate `paxon-shared`),
+die Fenster und Core einmal enthält, mit den Formularen, Schriften und Klängen, und in ihrem
+Prozess läuft. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 listet sie auf. Die Option, den Core als Dienst einzurichten, und seine Firewall-Regel stehen
 unter „Fenster und Core“; solange das Fenster oder ein von ihm gestarteter Core läuft, wartet
 das Setup.
@@ -406,15 +409,16 @@ Die AppStream-Metadaten (`packaging/linux/app.paxon.Paxon.metainfo.xml`, App-ID
 `app.paxon.Paxon`) führen die Releases auf; der Release-Workflow prüft, dass ihr neuestes
 `<release>` VERSION.BUILD ist.
 
-**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; der Core ist
-`Contents/MacOS/paxon-core`, sein LaunchAgent `Contents/Library/LaunchAgents/app.paxon.core.plist`. Das dmg entsteht mit
+**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; das Fenster
+`Contents/MacOS/paxon` und der Core `Contents/MacOS/paxon-core` sind Starter von
+`Contents/Frameworks/libpaxon_nt.dylib`, wie unter Windows; der LaunchAgent des Core `Contents/Library/LaunchAgents/app.paxon.core.plist`. Das dmg entsteht mit
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, ab macOS 14;
 der Release-Workflow legt es in `packaging/macos/dmgbuild-requirements.txt` fest): ein Fenster mit
 Paxon und einer Verknüpfung zu Programme auf einem Hintergrund mit Pfeil (`dmg-settings.py`; den
 Hintergrund zeichnet `dmg-background.py`, das Pillow braucht).
 
 **Signieren** ist vorbereitet, geschieht aber nicht ohne Zugangsdaten: Windows signiert
-`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
+`paxon.exe`, `paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
 Zertifikat in `CurrentUser\My` nennt (`packaging/windows/sign.ps1`; `SIGN_TIMESTAMP`,
 `SIGNTOOL` optional). macOS signiert mit `MACOS_SIGN_IDENTITY` und notarisiert mit dem
 notarytool-Schlüsselbundprofil `MACOS_NOTARY_PROFILE` oder einem API-Schlüssel von App Store
