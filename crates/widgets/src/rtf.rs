@@ -36,6 +36,19 @@ struct CharState {
     skip: bool,
 }
 
+/// A formatted text, read once when it is set (an edit's `rich_text`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RichText {
+    pub paras: Vec<Para>,
+}
+
+impl RichText {
+    /// The text of RTF source (Windows-1252).
+    pub fn new(rtf: &[u8]) -> RichText {
+        RichText { paras: parse(rtf) }
+    }
+}
+
 /// The paragraphs of an RTF text (Windows-1252).
 pub fn parse(rtf: &[u8]) -> Vec<Para> {
     let mut out = Vec::new();

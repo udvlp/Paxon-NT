@@ -1320,15 +1320,14 @@ impl Control {
                 bg
             }
             // read-only formatted text set by the program, e.g. a help text
-            Kind::Edit(e) if e.rich_text.is_some() => {
+            Kind::Edit(e @ widget::Edit { rich_text: Some(rich), .. }) => {
                 let area = if e.borderless {
                     bmp.fill_rect(r, self.color);
                     r
                 } else {
                     theme::edit(bmp, r, s, self.color)
                 };
-                let paras = crate::rtf::parse(e.rich_text.as_deref().unwrap_or("").as_bytes());
-                crate::rtf::paint(bmp, fonts, area, &paras, &self.font.name, fg, e.state.top);
+                crate::rtf::paint(bmp, fonts, area, &rich.paras, &self.font.name, fg, e.state.top);
                 bg
             }
             Kind::Edit(e) => {

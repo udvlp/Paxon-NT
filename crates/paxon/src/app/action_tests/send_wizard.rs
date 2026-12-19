@@ -428,7 +428,9 @@ fn send_wizard_text_and_templates() {
     let t = r.form(templates::FORM);
     // the help on the placeholders, the first template selected and shown
     let rich = &r.root(t).find(templates::HELP).unwrap().kind;
-    assert!(matches!(rich, Kind::Edit(e) if e.rich_text.as_ref().unwrap().contains("%o")));
+    let Kind::Edit(e) = rich else { panic!("an edit") };
+    let mut runs = e.rich_text.as_ref().unwrap().paras.iter().flat_map(|p| &p.runs);
+    assert!(runs.any(|r| r.text.contains("%o")));
     let lv = r.root(t).find_list(templates::TEMPLATES).unwrap();
     assert_eq!(lv.rows.len(), 4);
     assert_eq!(widgets::lists::selected_row(lv), Some(0));

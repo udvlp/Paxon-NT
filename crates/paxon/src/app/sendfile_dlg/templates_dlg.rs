@@ -304,7 +304,7 @@ impl App {
         // the help on the placeholders, the first template selected
         let help = crate::resources::send_file_variables(forms.lang());
         if let Some(Kind::Edit(e)) = f.find_mut(templates::HELP).map(|c| &mut c.kind) {
-            e.rich_text = Some(String::from_utf8_lossy(help).into_owned());
+            e.rich_text = Some(widgets::rtf::RichText::new(help));
         }
         let items = self.templates(after);
         let width = template_width(&f);
