@@ -73,7 +73,10 @@ pub fn way() -> Result<Way, String> {
             .into());
     }
     #[cfg(windows)]
-    if service && crate::service::windows::in_service() {
+    if service
+        && crate::service::windows::in_service()
+        && matches!(update::install(), Some(update::Install::WindowsSetup))
+    {
         if !crate::service::windows::helper_installed() {
             return Err(format!(
                 "the service {WINDOWS_HELPER} is missing: set up the service again \

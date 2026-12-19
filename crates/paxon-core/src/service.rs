@@ -820,6 +820,8 @@ mod launchd {
 }
 
 #[cfg(windows)]
+pub(crate) mod acl;
+#[cfg(windows)]
 pub(crate) mod windows;
 
 /// `--install-update-helper` (Windows, for the installer on an update): sets up the service

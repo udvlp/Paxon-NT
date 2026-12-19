@@ -361,7 +361,23 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
 
 fn install(setup: &Setup) -> Result<String, String> {
     let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
+    // the service's accounts run the program: none but the administrators may change it or
+    // put a file beside it (CC-10)
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let folder = program.parent().ok_or("the program has no folder")?;
+    super::acl::only_admins_write(&program, &[])
+        .and_then(|()| super::acl::only_admins_write(folder, &[]))
+        .map_err(|e| {
+            format!("{e}: the system service runs only a program that only the administrators may change (installed by the setup, or copied to Program Files)")
+        })?;
     let data = system_data();
+    // a folder there before, which a user may have made and filled (CC-11): only one of the
+    // administrators, which only they and the service change
+    if data.exists() {
+        super::acl::only_admins_write(&data, &[super::acl::LOCAL_SERVICE]).map_err(|e| {
+            format!("{e}: check its files, remove the folder, and set up the service again")
+        })?;
+    }
     std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
     secure(&data)?;
     let line = wide(&setup.windows_command_line());
@@ -417,7 +433,12 @@ fn install(setup: &Setup) -> Result<String, String> {
         Handle(created)
     };
     configure(&service)?;
-    install_helper()?;
+    // the update helper installs the setup: only for a program the setup installed (CC-10)
+    if matches!(update::install(), Some(update::Install::WindowsSetup)) {
+        install_helper()?;
+    } else {
+        uninstall_helper()?;
+    }
     // SAFETY: an open service, no arguments
     if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
         let e = last_error();
