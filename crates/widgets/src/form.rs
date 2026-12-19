@@ -259,6 +259,12 @@ impl Control {
         fonts.face(&self.font.name, self.font.height, self.font.bold)
     }
 
+    /// The view of the control as a console: its own area at the origin, with the cells of its
+    /// font.
+    pub fn console_view(&self, fonts: &Fonts) -> crate::console::View {
+        crate::console::View::new(Rect::new(0, 0, self.rect.w, self.rect.h), &self.face(fonts))
+    }
+
     /// The control's font for drawing at the scale of `fonts`.
     fn scaled_face(&self, fonts: ScaledFonts<'_>) -> Face {
         fonts.face(&self.font.name, self.font.height, self.font.bold)

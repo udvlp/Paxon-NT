@@ -332,8 +332,7 @@ impl Interaction {
         }
         if let (Kind::Console(_), Some(buf)) = (&c.kind, &c.console) {
             let (ox, oy) = origin(root, &path);
-            let view =
-                crate::console::View::new(Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(fonts));
+            let view = c.console_view(fonts);
             if buf.link_at(&view, x - ox, y - oy).is_some() {
                 return Some(Cursor::Hand);
             }

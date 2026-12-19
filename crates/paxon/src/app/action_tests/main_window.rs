@@ -391,10 +391,7 @@ fn box_lists_in_the_console() {
     let focused = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().ui.focused;
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
     assert!(focused(&mut r, &console_name(1)));
-    let v = {
-        let c = r.root(main).find(&console_name(1)).unwrap();
-        widgets::console::View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(&fonts))
-    };
+    let v = r.root(main).find(&console_name(1)).unwrap().console_view(&fonts);
     assert_eq!(buf(&mut r).caret(&v), (0, z));
     // Ctrl+Up: no list before this one
     let ctrl = Mods { ctrl: true, ..Mods::default() };

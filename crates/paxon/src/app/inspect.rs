@@ -228,8 +228,7 @@ impl App {
         let root = cx.get(main)?;
         self.clear_matches(root, Some(&console));
         let c = root.find_mut(&console)?;
-        let face = c.face(fonts);
-        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         let buf = c.console.as_mut()?;
         buf.set_search(Some(self.ui.find.search.clone()));
         Some(f(buf, &view))

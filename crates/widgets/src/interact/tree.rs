@@ -225,7 +225,7 @@ pub(super) fn console_hint(
     let c = node(root, &path).filter(|c| matches!(c.kind, Kind::Console(_)))?;
     let buf = c.console.as_ref().filter(|b| b.gutter_hint.is_some() || b.text_hint.is_some())?;
     let (ox, oy) = origin(root, &path);
-    let view = crate::console::View::new(Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(fonts));
+    let view = c.console_view(fonts);
     let (lx, ly) = (x - ox, y - oy);
     let text = match buf.gutter_hint_at(&view, lx, ly) {
         Some((_, text)) => text,

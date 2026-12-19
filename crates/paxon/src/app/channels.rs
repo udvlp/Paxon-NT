@@ -95,11 +95,7 @@ impl App {
         if old == 0 && no != 0 {
             let fonts = cx.fonts();
             if let Some(c) = cx.get(id).and_then(|r| r.find_mut(&console_name(0))) {
-                let face = c.face(fonts);
-                let view = widgets::console::View::new(
-                    widgets::Rect::new(0, 0, c.rect.w, c.rect.h),
-                    &face,
-                );
+                let view = c.console_view(fonts);
                 if let Some(buf) = c.console.as_mut() {
                     buf.scroll_bottom(&view);
                 }

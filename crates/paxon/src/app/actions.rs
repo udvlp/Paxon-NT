@@ -935,8 +935,7 @@ impl App {
     pub(super) fn scroll(&self, cx: &mut Context, console: &str, s: Scroll) {
         let fonts = cx.fonts();
         let Some(c) = cx.root().find_mut(console) else { return };
-        let face = c.face(fonts);
-        let view = widgets::console::View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         let Some(buf) = c.console.as_mut() else { return };
         match s {
             Scroll::Lines(n) => buf.scroll_by(&view, n),
