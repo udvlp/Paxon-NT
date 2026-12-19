@@ -41,6 +41,28 @@ pub const RESTART_CODE: u8 = 75;
 static SERVICE: AtomicBool = AtomicBool::new(false);
 static RESTART: AtomicBool = AtomicBool::new(false);
 
+/// The version the core is replacing itself with, while it downloads (CC-35).
+static UNDER_WAY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Notes the update to `version` as under way; the answer instead if one is already: two
+/// downloads to the same file would spoil each other (CC-35).
+fn begin(version: &str) -> Option<(Answer, String)> {
+    let mut u = UNDER_WAY.lock().unwrap_or_else(|e| e.into_inner());
+    match u.as_deref() {
+        Some(v) if v == version => Some((Answer::Started, String::new())),
+        Some(v) => Some((Answer::Failed, format!("the update to {v} is under way"))),
+        None => {
+            *u = Some(version.into());
+            None
+        }
+    }
+}
+
+/// The update under way failed: another may begin.
+fn failed() {
+    *UNDER_WAY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// Tells whether the core runs as a service (`--service`): only then can it update itself.
 pub fn set_service(service: bool) {
     SERVICE.store(service, Ordering::Relaxed);
@@ -140,6 +162,9 @@ pub fn start(version: &str, by: &str, stop: impl FnOnce() + Send + 'static) -> (
             }
         },
         Way::Itself(install) => {
+            if let Some(answer) = begin(version) {
+                return answer;
+            }
             let version = version.to_string();
             std::thread::spawn(move || {
                 let done = update::download(install, &version, |_, _| {})
@@ -150,7 +175,10 @@ pub fn start(version: &str, by: &str, stop: impl FnOnce() + Send + 'static) -> (
                         RESTART.store(true, Ordering::Relaxed);
                         stop();
                     }
-                    Err(e) => log::error(format_args!("update to {version}: {e}")),
+                    Err(e) => {
+                        log::error(format_args!("update to {version}: {e}"));
+                        failed();
+                    }
                 }
             });
             (Answer::Started, String::new())
@@ -404,6 +432,18 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// A second request while the core replaces itself starts no second download (CC-35).
+    #[test]
+    fn one_update_at_a_time() {
+        use proto::upgrade::Answer;
+        assert_eq!(super::begin("4.0.5000"), None);
+        assert_eq!(super::begin("4.0.5000"), Some((Answer::Started, String::new())));
+        assert!(matches!(super::begin("4.0.5001"), Some((Answer::Failed, _))));
+        super::failed();
+        assert_eq!(super::begin("4.0.5001"), None);
+        super::failed();
+    }
+
     /// Only the packages' program is updated through the packages (CC-34).
     #[test]
     fn only_the_packages_program_goes_through_the_packages() {
