@@ -14,6 +14,7 @@ use paxcore::{
     ConnStatus, ConnectionInfo, ExtensionSettings, Extensions, IncomingConnect, LineWatcher,
     PasswordError, PasswordKind, PasswordPrompt, Protocol, RemoteCommands, StationType,
 };
+use paxtypes::TextKind;
 use services::remote::{ConnectionLine, RemoteCommandSettings};
 use services::sounds::{SoundEvent, SoundSetting, SoundSettingsSource};
 use stationdb::{PasswordMethod, Repository, StationDatabase};
@@ -37,7 +38,7 @@ pub use passwords::{
 };
 pub use sounds::SoundSource;
 pub use texts::{
-    default_text, expand_variables, global_text, settings_text, station_text, text_kind, wire_text,
+    default_text, expand_variables, global_text, settings_text, station_text, wire_text,
 };
 
 /// The folders of the program.
@@ -92,7 +93,7 @@ impl Folders {
 pub struct ExtSettings {
     pub texts: config::Texts,
     pub remote: RemoteCommandSettings,
-    pub sounds: BTreeMap<String, config::Sound>,
+    pub sounds: BTreeMap<SoundEvent, config::Sound>,
     pub hide_sent_sid: bool,
     /// Received public keys go into the key ring.
     pub pgp_collect_keys: bool,
@@ -377,7 +378,7 @@ impl Extensions for AppExtensions {
         let s = self.shared.settings();
         Some(
             self.shared
-                .with_db(|db| station_text(db, &s.texts, text_kind::GREETING, Some(&info.call))),
+                .with_db(|db| station_text(db, &s.texts, TextKind::Greeting, Some(&info.call))),
         )
     }
 

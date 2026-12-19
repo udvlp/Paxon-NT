@@ -1,23 +1,17 @@
 //! The stored texts (greeting, end, info, news) and their variables.
 
-/// Text kinds (the ids of the stored texts).
-pub mod text_kind {
-    pub const GREETING: u8 = 0;
-    pub const END: u8 = 1;
-    pub const INFO: u8 = 2;
-    pub const NEWS: u8 = 3;
-}
+use paxtypes::TextKind;
 
 /// The global text of a kind (the settings' texts), with CR line ends as sent.
-pub fn global_text(texts: &config::Texts, kind: u8) -> String {
+pub fn global_text(texts: &config::Texts, kind: TextKind) -> String {
     wire_text(&settings_text(texts, kind, i18n::language()))
 }
 
 /// The global text of a kind as the settings keep it (lines ending in LF). A greeting or
 /// end that is not set is the program's in `language`: it follows the language of the
 /// program until the user sets a text.
-pub fn settings_text(texts: &config::Texts, kind: u8, language: i18n::Language) -> String {
-    match texts.get(kind as usize) {
+pub fn settings_text(texts: &config::Texts, kind: TextKind, language: i18n::Language) -> String {
+    match texts.get(kind) {
         Some(t) => t.to_string(),
         None => default_text(kind, language).unwrap_or_default(),
     }
@@ -25,10 +19,10 @@ pub fn settings_text(texts: &config::Texts, kind: u8, language: i18n::Language) 
 
 /// The program's greeting and end (`//quit`) in `language`, lines ending in LF; None for
 /// the other kinds, which are empty until set.
-pub fn default_text(kind: u8, language: i18n::Language) -> Option<String> {
+pub fn default_text(kind: TextKind, language: i18n::Language) -> Option<String> {
     let id = match kind {
-        text_kind::GREETING => i18n::texts::DEFAULT_CONNECT_TEXT,
-        text_kind::END => i18n::texts::DEFAULT_QUIT_TEXT,
+        TextKind::Greeting => i18n::texts::DEFAULT_CONNECT_TEXT,
+        TextKind::End => i18n::texts::DEFAULT_QUIT_TEXT,
         _ => return None,
     };
     // the catalog has them as they are sent
@@ -47,7 +41,7 @@ pub fn wire_text(s: &str) -> String {
 pub fn station_text(
     db: &stationdb::Repository,
     texts: &config::Texts,
-    kind: u8,
+    kind: TextKind,
     call: Option<&str>,
 ) -> String {
     let global = global_text(texts, kind);

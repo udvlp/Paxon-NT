@@ -226,7 +226,7 @@ pub struct ExtensionSettings {
     /// Remote command name (lower case) -> allowed.
     pub remote_commands: BTreeMap<String, bool>,
     /// Event name -> sound.
-    pub sounds: BTreeMap<String, config::Sound>,
+    pub sounds: BTreeMap<SoundEvent, config::Sound>,
     pub files: config::Files,
     pub extended: config::Extended,
 }

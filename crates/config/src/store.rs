@@ -281,7 +281,7 @@ struct ClientFile<'a> {
     version: u32,
     general: GeneralClient,
     display: &'a Display,
-    sounds: &'a std::collections::BTreeMap<String, Sound>,
+    sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
 }
 
 /// The window's run state.
@@ -305,7 +305,7 @@ struct WholeFile<'a> {
     my_calls: &'a [MyCall],
     texts: &'a Texts,
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
-    sounds: &'a std::collections::BTreeMap<String, Sound>,
+    sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
     devices: &'a [Device],
     windows: &'a Windows,
     history: &'a History,

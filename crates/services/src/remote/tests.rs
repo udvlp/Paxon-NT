@@ -153,8 +153,8 @@ impl RemoteContext for Ctx {
     fn version(&self) -> String {
         "3.7".to_string()
     }
-    fn text(&mut self, item: TextItem) -> String {
-        if item == TextItem::Info { self.info.clone() } else { String::new() }
+    fn text(&mut self, kind: TextKind) -> String {
+        if kind == TextKind::Info { self.info.clone() } else { String::new() }
     }
     fn connections(&self) -> Vec<ConnectionLine> {
         vec![ConnectionLine {

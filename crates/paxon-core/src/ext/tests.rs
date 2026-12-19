@@ -22,11 +22,11 @@ fn db() -> StationDatabase {
     let mut f = Entry::new("DL1ABC");
     f.name = "Anna".into();
     f.set_text(
-        text_kind::GREETING,
+        TextKind::Greeting,
         TextSetting { default_before: false, text: "Hallo %n, schön dich zu sehen!\r".into() },
     );
     f.set_text(
-        text_kind::INFO,
+        TextKind::Info,
         TextSetting { default_before: true, text: "Extra fuer %N\r".into() },
     );
     f.set_password(
@@ -57,17 +57,17 @@ fn texts_with_variables() {
     let t = config::Texts { info: "Info von DG1FAZ.\r".into(), ..Default::default() };
     // the station's own greeting replaces the global one; %N is its name
     assert_eq!(
-        station_text(&db, &t, text_kind::GREETING, Some("DL1ABC-3")),
+        station_text(&db, &t, TextKind::Greeting, Some("DL1ABC-3")),
         "Hallo Anna, schön dich zu sehen!\r"
     );
     // the station's info follows the global one
     assert_eq!(
-        station_text(&db, &t, text_kind::INFO, Some("DL1ABC")),
+        station_text(&db, &t, TextKind::Info, Some("DL1ABC")),
         "Info von DG1FAZ.\rExtra fuer Anna\r"
     );
     // without an entry: the global text, %N the call
-    assert_eq!(station_text(&db, &t, text_kind::GREETING, Some("DK0AA")), "\rHallo DK0AA...\r");
-    assert_eq!(station_text(&db, &t, text_kind::GREETING, None), "\rHallo ?...\r");
+    assert_eq!(station_text(&db, &t, TextKind::Greeting, Some("DK0AA")), "\rHallo DK0AA...\r");
+    assert_eq!(station_text(&db, &t, TextKind::Greeting, None), "\rHallo ?...\r");
     assert_eq!(expand_variables("100%% %x%", "X"), "100% %x%");
     assert_eq!(expand_variables("a\r\nb", "X"), "a\rb");
 }
@@ -454,7 +454,7 @@ fn sounds_of_the_settings() {
     let db = db();
     let mut sounds = config::default_sounds();
     sounds.insert(
-        "ring".into(),
+        SoundEvent::Ring,
         config::Sound {
             signal: config::Signal::Wave,
             wav_file: r"C:\Program Files\Paxon\Sound\Default\Paxon Ring.wav".into(),
@@ -495,10 +495,10 @@ fn the_entry_of_the_exact_call_is_final_for_sounds() {
         announcement: Announcement::Silence,
     };
     let mut base = Entry::new("DL1ABC");
-    base.set_sound(SoundEvent::Ring.id(), wave("base-ring.wav"));
-    base.set_sound(SoundEvent::ConnectedIn.id(), wave("base-in.wav"));
+    base.set_sound(SoundEvent::Ring, wave("base-ring.wav"));
+    base.set_sound(SoundEvent::ConnectedIn, wave("base-in.wav"));
     let mut ssid = Entry::new("DL1ABC-3");
-    ssid.set_sound(SoundEvent::ConnectedIn.id(), wave("ssid-in.wav"));
+    ssid.set_sound(SoundEvent::ConnectedIn, wave("ssid-in.wav"));
     let db = StationDatabase::from_entries([base, ssid]);
     let sounds = config::default_sounds();
     let folder = PathBuf::from("snd");

@@ -1022,13 +1022,13 @@ mod tests {
         assert_eq!(selected(&f, sounds::EVENT), Some(0));
         SettingsDialog::show_signal(&mut f, Signal::Wave, "ring.wav");
         d.apply(&mut f, &mut c);
-        let s = &c.sounds[SoundEvent::ALL[0].name()];
+        let s = &c.sounds[&SoundEvent::ALL[0]];
         assert_eq!((s.signal, s.wav_file.as_str()), (Signal::Wave, "ring.wav"));
         assert_eq!(checked(&f, sounds::SOUND_WAVE), Some(true));
         assert_eq!(text(&f, sounds::WAVE_FILE).as_deref(), Some("ring.wav"));
         // a second apply changes nothing
         d.apply(&mut f, &mut c);
-        assert_eq!(c.sounds[SoundEvent::ALL[0].name()].signal, Signal::Wave);
+        assert_eq!(c.sounds[&SoundEvent::ALL[0]].signal, Signal::Wave);
     }
 
     /// The announcement, which no control shows and a scheme does not have, stays as stored
@@ -1036,8 +1036,8 @@ mod tests {
     #[test]
     fn the_announcement_stays_as_stored() {
         let mut c = Config::default();
-        let key = SoundEvent::ALL[0].name().to_string();
-        c.sounds.entry(key.clone()).or_default().announcement = Announcement::Voice;
+        let key = SoundEvent::ALL[0];
+        c.sounds.entry(key).or_default().announcement = Announcement::Voice;
         let fonts = Fonts::new(None, &[]);
         let mut f = crate::forms::sounds::build(i18n::Language::German, &fonts);
         let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));

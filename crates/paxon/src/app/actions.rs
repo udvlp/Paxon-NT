@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use paxcore::{Command, ConnStatus, Event as CoreEvent, SendFile, TransferProgress};
+use paxtypes::TextKind;
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
@@ -733,7 +734,8 @@ impl App {
     /// (the station's own text, else the general one).
     fn text_block(&self, no: usize, key: char) -> String {
         let digit = key.to_digit(10).unwrap_or(0) as u8;
-        let kind = 4 + (digit + 9) % 10;
+        let kind =
+            TextKind::ALL.into_iter().find(|k| k.key() == Some(digit)).unwrap_or(TextKind::Key0);
         let call = self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
         let db = self.stations.borrow();
         crate::ext::station_text(&db, &self.config.texts, kind, call.as_deref())

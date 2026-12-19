@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use md5::{Digest, Md5};
-use paxtypes::BinaryProtocol;
+use paxtypes::{BinaryProtocol, TextKind};
 
 use crate::locale::Locale;
 use crate::text::{strip_ssid, to_ansi};
@@ -294,13 +294,6 @@ pub fn remote_command_allowed(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Station texts the commands send.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextItem {
-    Info,
-    News,
-}
-
 /// One line of `//cstatus`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionLine {
@@ -323,8 +316,9 @@ pub trait RemoteContext {
     /// Milliseconds since some fixed point (`GetTickCount`), for `//rtt`.
     fn tick_ms(&self) -> u32;
     fn version(&self) -> String;
-    /// The station text with its ^ sequences replaced, "" if there is none.
-    fn text(&mut self, item: TextItem) -> String;
+    /// The station text of a kind (the commands send info and news) with its ^ sequences
+    /// replaced, "" if there is none.
+    fn text(&mut self, kind: TextKind) -> String;
     fn connections(&self) -> Vec<ConnectionLine>;
     /// Plays the ring sound; false if no sound is set up for it.
     fn ring(&mut self) -> bool;
@@ -546,8 +540,8 @@ impl RemoteCommands {
             Command::Disconnect => vec![Action::Disconnect],
             Command::Sid => vec![Action::SendSid],
             Command::Ring => vec![self.prompt(Say::Rang(ctx.ring()))],
-            Command::Info => vec![station_text(ctx, TextItem::Info, &(self.say)(&Say::NoInfo))],
-            Command::News => vec![station_text(ctx, TextItem::News, &(self.say)(&Say::NoNews))],
+            Command::Info => vec![station_text(ctx, TextKind::Info, &(self.say)(&Say::NoInfo))],
+            Command::News => vec![station_text(ctx, TextKind::News, &(self.say)(&Say::NoNews))],
             Command::Name => vec![self.prompt(name(params, ctx))],
             Command::CStatus => cstatus(ctx, &(self.say)(&Say::CStatusTitle)),
             Command::Rtt => vec![rtt(params, ctx.tick_ms(), self.say)],
@@ -767,7 +761,7 @@ impl RemoteCommands {
     }
 }
 
-fn station_text(ctx: &mut dyn RemoteContext, item: TextItem, none: &str) -> Action {
+fn station_text(ctx: &mut dyn RemoteContext, item: TextKind, none: &str) -> Action {
     let mut text = ctx.text(item);
     if text.is_empty() {
         text = format!("{REMOTE_PROMPT}{none}\r");

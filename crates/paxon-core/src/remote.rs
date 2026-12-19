@@ -13,16 +13,17 @@ use i18n::{remote as R, tr};
 use paxcore::{
     BinaryProtocol, ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType,
 };
+use paxtypes::TextKind;
 use services::remote::fs::DELIM;
 use services::remote::fs::{DirFs, RemoteFs};
 use services::remote::{
     Action, Command, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext, Say,
-    Stations, TextItem,
+    Stations,
 };
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
 
-use crate::ext::{Shared, SoundSource, station_text, text_kind};
+use crate::ext::{Shared, SoundSource, station_text};
 use crate::transfers::TransferProtocol;
 
 /// The short help of a remote command, in the language set.
@@ -216,11 +217,7 @@ impl<S: Database> RemoteContext for Context<'_, S> {
         crate::version::RELEASE.to_string()
     }
 
-    fn text(&mut self, item: TextItem) -> String {
-        let kind = match item {
-            TextItem::Info => text_kind::INFO,
-            TextItem::News => text_kind::NEWS,
-        };
+    fn text(&mut self, kind: TextKind) -> String {
         self.stations.read(|db| station_text(db, self.texts, kind, Some(&self.info.call)))
     }
 
@@ -337,7 +334,7 @@ impl RemoteSession {
                     let s = self.shared.settings();
                     let text = self
                         .shared
-                        .with_db(|db| station_text(db, &s.texts, text_kind::END, Some(&info.call)));
+                        .with_db(|db| station_text(db, &s.texts, TextKind::End, Some(&info.call)));
                     if !text.is_empty() {
                         send_text(io, &text, true);
                     }
@@ -441,7 +438,7 @@ mod tests {
         cx.stations_mut().set_name("DL1ABC", "Hans");
         assert_eq!(cx.stations().name("DL1ABC"), "Hans");
         assert!(cx.ring());
-        let _ = cx.text(TextItem::Info);
+        let _ = cx.text(TextKind::Info);
         assert!(shared.db_is_free());
         assert!(rang);
         assert_eq!(

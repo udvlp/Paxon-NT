@@ -125,12 +125,12 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         .map(|(call, k)| my_call(call, k.dword("SSIDs").unwrap_or(0)))
         .collect();
 
-    // texts: \Texts\"00".."13"\Text (REG_SZ, lines ending in CR) in the order of
-    // Texts::get; an existing key gives its value (also ""). A missing one leaves the text
+    // texts: \Texts\"00".."13"\Text (REG_SZ, lines ending in CR) numbered as
+    // TextKind; an existing key gives its value (also ""). A missing one leaves the text
     // unset: Paxon showed its greeting and end in the language of the program then
-    for id in 0..Texts::COUNT {
-        if let Some(k) = r.key(&format!("Texts\\{id:02}")) {
-            c.texts.set(id, Some(migrate::lines_from_cr(&k.string_or_empty("Text"))));
+    for kind in TextKind::ALL {
+        if let Some(k) = r.key(&format!("Texts\\{:02}", kind.id())) {
+            c.texts.set(kind, Some(migrate::lines_from_cr(&k.string_or_empty("Text"))));
         }
     }
 
@@ -154,7 +154,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
             let announcement =
                 Announcement::from_number(k.dword("Announcement").map_or(0, i64::from));
             c.sounds.insert(
-                event.name().to_string(),
+                event,
                 Sound { signal, wav_file: k.string_or_empty("SignalWavFile"), announcement },
             );
         }

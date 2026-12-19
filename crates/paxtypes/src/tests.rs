@@ -67,3 +67,15 @@ fn signals_and_announcements_keep_their_numbers_and_names() {
     assert_eq!(json(Announcement::Cw), r#""cw""#);
     assert!(Signal::Wave > Signal::Silence && Announcement::Voice > Announcement::Silence);
 }
+
+#[test]
+fn text_kinds_are_numbered_in_order() {
+    for (i, k) in TextKind::ALL.into_iter().enumerate() {
+        assert_eq!(usize::from(k.id()), i);
+        assert_eq!(TextKind::from_id(k.id()), Some(k));
+    }
+    assert_eq!(TextKind::from_id(14), None);
+    let keys: Vec<Option<u8>> = TextKind::ALL.into_iter().map(TextKind::key).collect();
+    assert_eq!(&keys[..5], [None, None, None, None, Some(1)]);
+    assert_eq!(&keys[12..], [Some(9), Some(0)]);
+}

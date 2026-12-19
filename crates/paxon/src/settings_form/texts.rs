@@ -3,7 +3,7 @@
 
 use super::{Page, selected, set_items, set_text, text};
 use crate::forms::texts::id as texts;
-use config::Config;
+use config::{Config, TextKind};
 use widgets::Control;
 
 /// The names of the text kinds, in the order of their ids.
@@ -31,8 +31,9 @@ pub(super) struct TextsPage {
 impl TextsPage {
     pub(super) fn new(c: &Config, language: i18n::Language) -> TextsPage {
         // a greeting or end that is not set shows the program's, in its language
-        let texts = (0..config::Texts::COUNT)
-            .map(|kind| crate::ext::settings_text(&c.texts, kind as u8, language))
+        let texts = TextKind::ALL
+            .into_iter()
+            .map(|kind| crate::ext::settings_text(&c.texts, kind, language))
             .collect();
         TextsPage { language, texts, index: None }
     }
@@ -72,8 +73,8 @@ impl Page for TextsPage {
     /// also in another language (the language is the one the texts were shown in).
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
         self.save_current(form);
-        for (kind, t) in self.texts.iter().enumerate() {
-            let own = crate::ext::default_text(kind as u8, self.language).as_ref() != Some(t);
+        for (kind, t) in TextKind::ALL.into_iter().zip(&self.texts) {
+            let own = crate::ext::default_text(kind, self.language).as_ref() != Some(t);
             c.texts.set(kind, own.then(|| t.clone()));
         }
     }

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use paxtypes::{Announcement, IncomingConnect, Signal, StationType};
+pub use paxtypes::{Announcement, IncomingConnect, Signal, SoundEvent, StationType, TextKind};
 
 /// Kind of a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -336,29 +336,29 @@ impl Entry {
     }
 
     /// Sound of an event; `None` if the station has none.
-    pub fn sound(&self, event_id: u8) -> Option<&SoundSetting> {
-        self.sounds.get(&event_id)
+    pub fn sound(&self, event: SoundEvent) -> Option<&SoundSetting> {
+        self.sounds.get(&event.id())
     }
 
-    pub fn set_sound(&mut self, event_id: u8, sound: SoundSetting) {
-        self.sounds.insert(event_id, sound);
+    pub fn set_sound(&mut self, event: SoundEvent, sound: SoundSetting) {
+        self.sounds.insert(event.id(), sound);
     }
 
-    pub fn delete_sound(&mut self, event_id: u8) {
-        self.sounds.remove(&event_id);
+    pub fn delete_sound(&mut self, event: SoundEvent) {
+        self.sounds.remove(&event.id());
     }
 
     /// Text of a kind; without a stored one the default.
-    pub fn text(&self, text_id: u8) -> TextSetting {
-        self.texts.get(&text_id).cloned().unwrap_or_default()
+    pub fn text(&self, kind: TextKind) -> TextSetting {
+        self.texts.get(&kind.id()).cloned().unwrap_or_default()
     }
 
-    pub fn set_text(&mut self, text_id: u8, text: TextSetting) {
-        self.texts.insert(text_id, text);
+    pub fn set_text(&mut self, kind: TextKind, text: TextSetting) {
+        self.texts.insert(kind.id(), text);
     }
 
-    pub fn delete_text(&mut self, text_id: u8) {
-        self.texts.remove(&text_id);
+    pub fn delete_text(&mut self, kind: TextKind) {
+        self.texts.remove(&kind.id());
     }
 
     /// Permission for a remote command; `None` if the station does not set it

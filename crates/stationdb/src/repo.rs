@@ -5,8 +5,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{
-    Entry, IncomingConnect, PasswordKind, PasswordMethod, SoundSetting, StationType, TextSetting,
-    normalize_call, strip_ssid,
+    Entry, IncomingConnect, PasswordKind, PasswordMethod, SoundEvent, SoundSetting, StationType,
+    TextKind, TextSetting, normalize_call, strip_ssid,
 };
 
 /// Errors of `add`.
@@ -336,16 +336,16 @@ impl Repository {
 
     /// Text of a kind for a connection: the entry of the exact call, else of the call without
     /// SSID; `None` without entry.
-    pub fn text(&self, call: &str, text_id: u8) -> Option<TextSetting> {
-        self.get(call).or_else(|| self.get(strip_ssid(call))).map(|e| e.text(text_id))
+    pub fn text(&self, call: &str, kind: TextKind) -> Option<TextSetting> {
+        self.get(call).or_else(|| self.get(strip_ssid(call))).map(|e| e.text(kind))
     }
 
     /// Sound of an event for a connection, looked up as [`text`](Self::text); undefined values
     /// if the entry has none.
-    pub fn sound(&self, call: &str, event_id: u8) -> Option<SoundSetting> {
+    pub fn sound(&self, call: &str, event: SoundEvent) -> Option<SoundSetting> {
         self.get(call)
             .or_else(|| self.get(strip_ssid(call)))
-            .map(|e| e.sound(event_id).cloned().unwrap_or_default())
+            .map(|e| e.sound(event).cloned().unwrap_or_default())
     }
 
     /// Permission of a remote command for `call`. Permissions apply to

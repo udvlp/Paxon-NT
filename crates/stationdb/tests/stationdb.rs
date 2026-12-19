@@ -77,7 +77,7 @@ fn import_delphi_layout() {
     assert_eq!(e.remote_command("//sys"), Some(false));
     assert_eq!(e.remote_command("//del"), None);
     assert_eq!(
-        e.sound(1),
+        e.sound(SoundEvent::ConnectedOut),
         Some(&SoundSetting {
             signal: Signal::Wave,
             wav_file: "C:\\Sounds\\connect 1.wav".into(),
@@ -85,14 +85,14 @@ fn import_delphi_layout() {
         })
     );
     // Out of range: kept raw, read as undefined
-    assert_eq!(e.sound(5), None);
+    assert_eq!(e.sound(SoundEvent::LinkFailure), None);
     assert_eq!(e.extra.get("S05").map(Vec::as_slice), Some(&b"9,x,9"[..]));
     assert_eq!(
-        e.text(0),
+        e.text(TextKind::Greeting),
         TextSetting { default_before: false, text: "Hallo %N,\r\nwillkommen".into() }
     );
-    assert_eq!(e.text(4), TextSetting { default_before: true, text: String::new() });
-    assert_eq!(e.text(7), TextSetting::default());
+    assert_eq!(e.text(TextKind::Key1), TextSetting { default_before: true, text: String::new() });
+    assert_eq!(e.text(TextKind::Key4), TextSetting::default());
     assert_eq!(e.extra.get("Q").map(Vec::as_slice), Some(&[1u8, 2, 255][..]));
 
     // Bound values of older versions count as automatic, a damaged byte as default
@@ -138,7 +138,7 @@ fn export_writes_delphi_streams() {
     e.station_type = StationType::Cluster;
     e.set_password(PasswordKey::new("DL1ABC", PasswordKind::Sysop, PasswordMethod::Md5), "pw");
     e.set_remote_command("//name", true);
-    e.set_text(2, TextSetting { default_before: true, text: "a b".into() });
+    e.set_text(TextKind::Info, TextSetting { default_before: true, text: "a b".into() });
     e.notes = "\u{4E2D}".into();
     let mut out = Cursor::new(Vec::new());
     let report = legacy::export(&[e], &mut out).unwrap();
@@ -1007,8 +1007,11 @@ fn connection_queries() {
         e.station_type = StationType::Box;
         e.incoming_connect = Some(IncomingConnect::Busy);
         e.set_password(PasswordKey::new("DL9ZZZ", PasswordKind::User, PasswordMethod::Md5), "pw");
-        e.set_text(0, TextSetting { default_before: false, text: "Hi".into() });
-        e.set_sound(4, SoundSetting { signal: Signal::Silence, ..SoundSetting::default() });
+        e.set_text(TextKind::Greeting, TextSetting { default_before: false, text: "Hi".into() });
+        e.set_sound(
+            SoundEvent::Disconnected,
+            SoundSetting { signal: Signal::Silence, ..SoundSetting::default() },
+        );
     }
     assert_eq!(db.hint("DB0XYZ-4"), Some(("DB0XYZ", "Box")));
     assert_eq!(db.name("DB0XYZ-4"), "Box");
@@ -1023,11 +1026,11 @@ fn connection_queries() {
     assert_eq!(db.incoming_connect("DL1ABC-5", IncomingConnect::Ignore), IncomingConnect::Ignore);
     assert_eq!(db.password("DB0XYZ", "DL9ZZZ-2", PasswordKind::User, PasswordMethod::Md5), "pw");
     assert_eq!(db.password("DB0XYZ", "DL9ZZZ", PasswordKind::Sysop, PasswordMethod::Md5), "");
-    assert_eq!(db.text("DB0XYZ-1", 0).unwrap().text, "Hi");
-    assert_eq!(db.text("DB0XYZ", 1), Some(TextSetting::default()));
-    assert_eq!(db.text("DL7QQQ", 0), None);
-    assert_eq!(db.sound("DB0XYZ-1", 4).unwrap().signal, Signal::Silence);
-    assert_eq!(db.sound("DB0XYZ", 3), Some(SoundSetting::default()));
+    assert_eq!(db.text("DB0XYZ-1", TextKind::Greeting).unwrap().text, "Hi");
+    assert_eq!(db.text("DB0XYZ", TextKind::End), Some(TextSetting::default()));
+    assert_eq!(db.text("DL7QQQ", TextKind::Greeting), None);
+    assert_eq!(db.sound("DB0XYZ-1", SoundEvent::Disconnected).unwrap().signal, Signal::Silence);
+    assert_eq!(db.sound("DB0XYZ", SoundEvent::Disconnecting), Some(SoundSetting::default()));
 }
 
 #[test]

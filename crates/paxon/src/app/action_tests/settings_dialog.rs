@@ -162,10 +162,10 @@ fn settings_choose_folders_sounds_and_schemes() {
 
     // OK: the settings take the scheme
     r.close(s, DialogResult::Ok);
-    let ring = &r.app.config.sounds["ring"];
+    let ring = &r.app.config.sounds[&config::SoundEvent::Ring];
     assert_eq!(ring.signal, config::Signal::Wave);
     assert_eq!(ring.wav_file, wav.to_string_lossy());
-    assert_eq!(r.app.config.sounds["connected_out"].signal, config::Signal::Wave);
+    assert_eq!(r.app.config.sounds[&config::SoundEvent::ConnectedOut].signal, config::Signal::Wave);
     // ... and so do the extensions, through the core
     let sent = r.core.take_sent();
     let ext = sent.iter().rev().find_map(|c| match c {

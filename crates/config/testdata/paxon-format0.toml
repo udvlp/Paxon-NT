@@ -119,19 +119,14 @@ sid = true
 sys = false
 version = true
 
-[sounds.channel_switch]
+[sounds.connected_out]
 signal = "wave"
-wav_file = "Paxon Channel Switch.wav"
+wav_file = "Paxon Connected (outgoing).wav"
 announcement = "undefined"
 
 [sounds.connected_in]
 signal = "wave"
 wav_file = "Paxon Connected (incoming).wav"
-announcement = "undefined"
-
-[sounds.connected_out]
-signal = "wave"
-wav_file = "Paxon Connected (outgoing).wav"
 announcement = "undefined"
 
 [sounds.disconnected]
@@ -142,11 +137,6 @@ announcement = "undefined"
 [sounds.link_failure]
 signal = "wave"
 wav_file = "Paxon Disconnected.wav"
-announcement = "undefined"
-
-[sounds.pgp_valid]
-signal = "wave"
-wav_file = "Paxon PGP Signature Valid.wav"
 announcement = "undefined"
 
 [sounds.rx_active]
@@ -162,6 +152,16 @@ announcement = "undefined"
 [sounds.transfer_success]
 signal = "wave"
 wav_file = "Paxon File Transfer Complete.wav"
+announcement = "undefined"
+
+[sounds.pgp_valid]
+signal = "wave"
+wav_file = "Paxon PGP Signature Valid.wav"
+announcement = "undefined"
+
+[sounds.channel_switch]
+signal = "wave"
+wav_file = "Paxon Channel Switch.wav"
 announcement = "undefined"
 
 [[devices]]

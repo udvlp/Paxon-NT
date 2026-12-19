@@ -28,7 +28,7 @@ pub(super) struct SoundsPage {
     /// The event shown.
     index: Option<usize>,
     /// The sounds of the settings.
-    stored: BTreeMap<String, Sound>,
+    stored: BTreeMap<SoundEvent, Sound>,
 }
 
 impl SoundsPage {
@@ -42,7 +42,7 @@ impl SoundsPage {
 
     /// The global setting of the event.
     fn stored(&self, i: usize) -> Sound {
-        self.stored.get(SoundEvent::ALL[i].name()).cloned().unwrap_or_default()
+        self.stored.get(&SoundEvent::ALL[i]).cloned().unwrap_or_default()
     }
 
     fn init(&mut self, form: &mut Control) {
@@ -184,7 +184,7 @@ impl SoundsPage {
                 e.announcement
             };
             c.sounds.insert(
-                SoundEvent::ALL[i].name().to_string(),
+                SoundEvent::ALL[i],
                 Sound { signal, wav_file: e.wav.clone(), announcement },
             );
         }

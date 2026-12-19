@@ -390,7 +390,7 @@ pub fn core_settings(c: &Config) -> Settings {
         hide_received_sid: c.extended.sid.hide_received,
         local_echo: c.general.local_echo,
         timestamp: c.general.timestamp,
-        greeting: crate::ext::global_text(&c.texts, crate::ext::text_kind::GREETING),
+        greeting: crate::ext::global_text(&c.texts, paxtypes::TextKind::Greeting),
         ui_radio: c.monitor.ui_port.clone(),
         ui_port: ui_port(c),
         ui_destination: c.monitor.ui_destination.clone(),
@@ -1074,13 +1074,14 @@ mod tests {
     /// kept in the settings.
     #[test]
     fn the_greeting_follows_the_language_until_it_is_set() {
-        use crate::ext::{settings_text, text_kind};
+        use crate::ext::settings_text;
         use i18n::Language::{English, German};
+        use paxtypes::TextKind;
         let mut c = Config::default();
-        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "\nHello %n...\n");
-        assert_eq!(settings_text(&c.texts, text_kind::GREETING, German), "\nHallo %n...\n");
-        assert_eq!(settings_text(&c.texts, text_kind::END, English), "<Paxon>: Bye...\n");
-        assert_eq!(settings_text(&c.texts, text_kind::INFO, English), "");
+        assert_eq!(settings_text(&c.texts, TextKind::Greeting, English), "\nHello %n...\n");
+        assert_eq!(settings_text(&c.texts, TextKind::Greeting, German), "\nHallo %n...\n");
+        assert_eq!(settings_text(&c.texts, TextKind::End, English), "<Paxon>: Bye...\n");
+        assert_eq!(settings_text(&c.texts, TextKind::Info, English), "");
         // as sent (the language of the tests is the default one, German)
         assert_eq!(core_settings(&c).greeting, "\rHallo %n...\r");
         // saving does not keep it
@@ -1088,10 +1089,10 @@ mod tests {
         assert!(!text.contains("Hallo") && !text.contains("greeting"), "{text}");
         // one that is set stays in every language, also an empty one
         c.texts.greeting = Some("Moin\n".into());
-        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "Moin\n");
+        assert_eq!(settings_text(&c.texts, TextKind::Greeting, English), "Moin\n");
         assert_eq!(core_settings(&c).greeting, "Moin\r");
         c.texts.greeting = Some(String::new());
-        assert_eq!(settings_text(&c.texts, text_kind::GREETING, English), "");
+        assert_eq!(settings_text(&c.texts, TextKind::Greeting, English), "");
     }
 
     #[test]

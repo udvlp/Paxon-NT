@@ -1,6 +1,8 @@
 //! The station database: its window, its pages and its check at the start.
 
 use super::*;
+use config::SoundEvent;
+use stationdb::TextKind;
 
 /// A station added while the connection to the core is broken: the window says that the
 /// change did not reach the core (CC-16).
@@ -235,16 +237,19 @@ fn station_database_texts_sounds_and_remote_commands() {
         let db = r.app.stations.borrow_mut();
         let e = db.get("DB0ABC").unwrap();
         assert_eq!(
-            e.text(0),
+            e.text(TextKind::Greeting),
             stationdb::TextSetting { default_before: false, text: "Hallo %n\r".into() }
         );
         assert_eq!(
-            e.text(6),
+            e.text(TextKind::Key3),
             stationdb::TextSetting { default_before: true, text: "Block 2".into() }
         );
         assert!(!e.texts.contains_key(&1));
-        assert_eq!(e.sound(1).map(|s| s.signal), Some(config::Signal::PcSpeaker));
-        assert!(e.sound(0).is_none());
+        assert_eq!(
+            e.sound(SoundEvent::ConnectedOut).map(|s| s.signal),
+            Some(config::Signal::PcSpeaker)
+        );
+        assert!(e.sound(SoundEvent::Connecting).is_none());
         assert_eq!(e.remote_command(&first), Some(false));
         assert_eq!(e.remote_command(&second), Some(true));
         assert_eq!(e.remote_commands.len(), 2);
@@ -365,9 +370,12 @@ fn station_database_sound_schemes() {
     {
         let db = r.app.stations.borrow_mut();
         let e = db.get("DB0ABC").unwrap();
-        assert_eq!(e.sound(1).map(|x| x.signal), Some(config::Signal::PcSpeaker));
         assert_eq!(
-            e.sound(6).map(|x| (x.signal, x.wav_file.clone())),
+            e.sound(SoundEvent::ConnectedOut).map(|x| x.signal),
+            Some(config::Signal::PcSpeaker)
+        );
+        assert_eq!(
+            e.sound(SoundEvent::Ring).map(|x| (x.signal, x.wav_file.clone())),
             Some((config::Signal::Wave, wav.to_string_lossy().into_owned()))
         );
         assert_eq!(e.sounds.len(), 2);

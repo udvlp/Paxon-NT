@@ -6,7 +6,7 @@ use crate::settings_form::{self, SettingsDialog};
 use crate::sound_scheme::{self, SchemeSound};
 use config::{Announcement, Config, Signal, Sound};
 use services::sounds::SoundEvent;
-use stationdb::{Entry, SoundSetting, TextSetting};
+use stationdb::{Entry, SoundSetting, TextKind, TextSetting};
 use std::collections::BTreeMap;
 use widgets::lists::Row;
 use widgets::{Control, Fonts};
@@ -19,7 +19,7 @@ use crate::forms::stations::id as stations_win;
 use crate::forms::texts::id as texts;
 
 /// The text kind only the settings have (the info text).
-const GLOBAL_ONLY_TEXT: u8 = 2;
+const GLOBAL_ONLY_TEXT: TextKind = TextKind::Info;
 
 /// The forms and the pages they go onto.
 const FORMS: [(&str, &str); 3] = [
@@ -31,7 +31,7 @@ const FORMS: [(&str, &str); 3] = [
 /// One text kind.
 #[derive(Clone, Debug)]
 struct TextEntry {
-    id: u8,
+    kind: TextKind,
     loaded: bool,
     text: String,
     default_before: bool,
@@ -72,7 +72,7 @@ fn global_remote(config: &Config, name: &str) -> bool {
 
 /// The global sound of an event.
 fn global_sound(config: &Config, event: SoundEvent) -> Sound {
-    config.sounds.get(event.name()).cloned().unwrap_or_default()
+    config.sounds.get(&event).cloned().unwrap_or_default()
 }
 
 /// The controls of the three forms go onto their pages, 6 pixels in and 3 down, the forms
@@ -102,11 +102,18 @@ impl StationPages {
     pub(super) fn init(form: &mut Control, fonts: &Fonts, config: &Config) -> StationPages {
         // the text kinds a station may have
         let names = settings_form::text_kind_names();
-        let texts: Vec<TextEntry> = (0..names.len() as u8)
-            .filter(|&id| id != GLOBAL_ONLY_TEXT)
-            .map(|id| TextEntry { id, loaded: false, text: String::new(), default_before: false })
+        let texts: Vec<TextEntry> = TextKind::ALL
+            .into_iter()
+            .filter(|&kind| kind != GLOBAL_ONLY_TEXT)
+            .map(|kind| TextEntry {
+                kind,
+                loaded: false,
+                text: String::new(),
+                default_before: false,
+            })
             .collect();
-        let items: Vec<&str> = texts.iter().map(|t| names[t.id as usize].as_str()).collect();
+        let items: Vec<&str> =
+            texts.iter().map(|t| names[usize::from(t.kind.id())].as_str()).collect();
         set_items(form, texts::TEXT_KIND, &items, Some(0));
         // the check box over the group box, as wide as its caption
         ui::set_caption(form, sounds::SOUND_GROUP, " ");
@@ -174,21 +181,20 @@ impl StationPages {
                 (Signal::Undefined, String::new())
             };
             let announcement = s.announcement;
-            let id = s.event.id();
             if signal == Signal::Undefined && announcement == Announcement::Undefined {
-                entry.delete_sound(id);
+                entry.delete_sound(s.event);
             } else {
-                entry.set_sound(id, SoundSetting { signal, wav_file: wav, announcement });
+                entry.set_sound(s.event, SoundSetting { signal, wav_file: wav, announcement });
             }
         }
         // a blank text after the global one is no text of its own
         self.text_kind_change(form, Some(entry), config);
         for t in self.texts.iter().filter(|t| t.loaded) {
             if t.default_before && t.text.chars().all(|c| matches!(c, ' ' | '\r' | '\n')) {
-                entry.delete_text(t.id);
+                entry.delete_text(t.kind);
             } else {
                 entry.set_text(
-                    t.id,
+                    t.kind,
                     TextSetting { default_before: t.default_before, text: t.text.clone() },
                 );
             }
@@ -226,11 +232,11 @@ impl StationPages {
             // the station's text, the global one without a station; LF dropped
             let (text, before) = match (&self.call, entry) {
                 (Some(_), Some(e)) => {
-                    let s = e.text(t.id);
+                    let s = e.text(t.kind);
                     (s.text, s.default_before)
                 }
                 (Some(_), None) => (String::new(), false),
-                (None, _) => (crate::ext::global_text(&config.texts, t.id), false),
+                (None, _) => (crate::ext::global_text(&config.texts, t.kind), false),
             };
             t.text = text.replace('\n', "");
             t.default_before = before;
@@ -299,7 +305,7 @@ impl StationPages {
             return;
         }
         let (signal, wav, announcement) = if call {
-            let s = entry.and_then(|x| x.sound(e.event.id())).cloned().unwrap_or_default();
+            let s = entry.and_then(|x| x.sound(e.event)).cloned().unwrap_or_default();
             (s.signal, s.wav_file, s.announcement)
         } else {
             let s = global_sound(config, e.event);

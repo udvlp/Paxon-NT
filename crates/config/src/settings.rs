@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub use paxtypes::{
     Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, Signal, SoundEvent, StationType,
+    TextKind,
 };
 
 use crate::color::Color;
@@ -29,8 +30,8 @@ pub struct Config {
     pub texts: Texts,
     /// Remote command name (lower case) -> allowed
     pub remote_commands: BTreeMap<String, bool>,
-    /// Event name ([`SoundEvent::name`]) -> sound
-    pub sounds: BTreeMap<String, Sound>,
+    /// The sounds of the events (in the file by [`SoundEvent::name`])
+    pub sounds: BTreeMap<SoundEvent, Sound>,
     /// The devices, in the order of their port numbers
     pub devices: Vec<Device>,
     pub templates: Templates,
@@ -451,66 +452,65 @@ pub struct Texts {
 }
 
 impl Texts {
-    /// The text kinds: greeting, end, info, news, text keys 1..9, 0.
-    pub const COUNT: usize = 14;
-
-    /// The text of a kind (0 greeting, 1 end, 2 info, 3 news, 4.. the text keys 1..9, 0) as
-    /// it is set. None: a greeting or end that is not set, so that the program's text in
-    /// its current language applies; also a kind there is not.
-    pub fn get(&self, kind: usize) -> Option<&str> {
+    /// The text of a kind as it is set. None: a greeting or end that is not set, so that the
+    /// program's text in its current language applies.
+    pub fn get(&self, kind: TextKind) -> Option<&str> {
         match kind {
-            0 => self.greeting.as_deref(),
-            1 => self.end.as_deref(),
-            _ => self.plain().get(kind.wrapping_sub(2)).map(|s| s.as_str()),
+            TextKind::Greeting => self.greeting.as_deref(),
+            TextKind::End => self.end.as_deref(),
+            _ => self.plain(kind).map(|s| s.as_str()),
         }
     }
 
     /// Sets the text of a kind; None for greeting and end: the program's text again (the
     /// other kinds are empty then).
-    pub fn set(&mut self, kind: usize, text: Option<String>) {
+    pub fn set(&mut self, kind: TextKind, text: Option<String>) {
         match kind {
-            0 => self.greeting = text,
-            1 => self.end = text,
+            TextKind::Greeting => self.greeting = text,
+            TextKind::End => self.end = text,
             _ => {
-                if let Some(slot) = self.plain_mut().into_iter().nth(kind.wrapping_sub(2)) {
+                if let Some(slot) = self.plain_mut(kind) {
                     *slot = text.unwrap_or_default();
                 }
             }
         }
     }
 
-    fn plain(&self) -> [&String; 12] {
-        [
-            &self.info,
-            &self.news,
-            &self.text_1,
-            &self.text_2,
-            &self.text_3,
-            &self.text_4,
-            &self.text_5,
-            &self.text_6,
-            &self.text_7,
-            &self.text_8,
-            &self.text_9,
-            &self.text_0,
-        ]
+    /// The text of a kind that is always set (all but greeting and end).
+    fn plain(&self, kind: TextKind) -> Option<&String> {
+        Some(match kind {
+            TextKind::Greeting | TextKind::End => return None,
+            TextKind::Info => &self.info,
+            TextKind::News => &self.news,
+            TextKind::Key1 => &self.text_1,
+            TextKind::Key2 => &self.text_2,
+            TextKind::Key3 => &self.text_3,
+            TextKind::Key4 => &self.text_4,
+            TextKind::Key5 => &self.text_5,
+            TextKind::Key6 => &self.text_6,
+            TextKind::Key7 => &self.text_7,
+            TextKind::Key8 => &self.text_8,
+            TextKind::Key9 => &self.text_9,
+            TextKind::Key0 => &self.text_0,
+        })
     }
 
-    fn plain_mut(&mut self) -> [&mut String; 12] {
-        [
-            &mut self.info,
-            &mut self.news,
-            &mut self.text_1,
-            &mut self.text_2,
-            &mut self.text_3,
-            &mut self.text_4,
-            &mut self.text_5,
-            &mut self.text_6,
-            &mut self.text_7,
-            &mut self.text_8,
-            &mut self.text_9,
-            &mut self.text_0,
-        ]
+    fn plain_mut(&mut self, kind: TextKind) -> Option<&mut String> {
+        Some(match kind {
+            TextKind::Greeting | TextKind::End => return None,
+            TextKind::Info => &mut self.info,
+            TextKind::News => &mut self.news,
+            TextKind::Key1 => &mut self.text_1,
+            TextKind::Key2 => &mut self.text_2,
+            TextKind::Key3 => &mut self.text_3,
+            TextKind::Key4 => &mut self.text_4,
+            TextKind::Key5 => &mut self.text_5,
+            TextKind::Key6 => &mut self.text_6,
+            TextKind::Key7 => &mut self.text_7,
+            TextKind::Key8 => &mut self.text_8,
+            TextKind::Key9 => &mut self.text_9,
+            TextKind::Key0 => &mut self.text_0,
+        })
     }
 }
 
@@ -556,12 +556,12 @@ pub struct Sound {
 }
 
 /// The sounds Paxon sets up when there are none ([`DEFAULT_SOUNDS`]).
-pub fn default_sounds() -> BTreeMap<String, Sound> {
+pub fn default_sounds() -> BTreeMap<SoundEvent, Sound> {
     DEFAULT_SOUNDS
         .iter()
         .map(|&(e, f)| {
             (
-                e.name().to_string(),
+                e,
                 Sound {
                     signal: Signal::Wave,
                     wav_file: f.into(),

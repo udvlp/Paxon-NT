@@ -207,10 +207,12 @@ fn imports_every_group() {
     assert!(c.remote_commands["help"]);
 
     assert_eq!(c.sounds.len(), 2);
-    assert_eq!(c.sounds["connected_out"].signal, Signal::Wave);
-    assert_eq!(c.sounds["connected_out"].announcement, Announcement::Cw);
-    assert!(c.sounds["connected_out"].wav_file.ends_with("Paxon Connected (outgoing).wav"));
-    assert_eq!(c.sounds["ring"].signal, Signal::PcSpeaker);
+    assert_eq!(c.sounds[&SoundEvent::ConnectedOut].signal, Signal::Wave);
+    assert_eq!(c.sounds[&SoundEvent::ConnectedOut].announcement, Announcement::Cw);
+    assert!(
+        c.sounds[&SoundEvent::ConnectedOut].wav_file.ends_with("Paxon Connected (outgoing).wav")
+    );
+    assert_eq!(c.sounds[&SoundEvent::Ring].signal, Signal::PcSpeaker);
 
     // 0, 1, 10, 2 as the registry lists them; the unknown class of 3 is dropped
     assert_eq!(c.devices.len(), 4);
@@ -644,7 +646,7 @@ fn german_names_before_3_0() {
     assert_eq!(c.run.history.own_callsigns, vec!["DL9XYZ"]);
     assert_eq!(c.files.receive, r"C:\Rx");
     assert_eq!(c.sounds.len(), 1);
-    assert_eq!(c.sounds["channel_switch"].signal, Signal::Silence);
+    assert_eq!(c.sounds[&SoundEvent::ChannelSwitch].signal, Signal::Silence);
 }
 
 #[test]
@@ -860,6 +862,9 @@ input_new = "#010203"
 [monitor]
 port = false
 
+[sounds.fanfare]
+signal = "wave"
+
 [sounds.ring]
 signal = "wave"
 wav_file = "r.wav"
@@ -882,7 +887,13 @@ fn one_bad_value_keeps_the_rest() {
     let sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
     assert_eq!(
         sections,
-        ["general.channels", "display.colors.output_sent", "sounds.tx", "windows.main"]
+        [
+            "general.channels",
+            "display.colors.output_sent",
+            "sounds.fanfare",
+            "sounds.tx",
+            "windows.main"
+        ]
     );
     assert!(warnings.iter().all(|w| !w.error.is_empty() && !w.error.contains('\n')));
     assert!(warnings[1].error.contains("red"), "{}", warnings[1]);
@@ -899,8 +910,9 @@ fn one_bad_value_keeps_the_rest() {
     assert_eq!(c.display.colors.output_sent, d.display.colors.output_sent);
     assert_eq!(c.display.colors.input_new, Color::Rgb(1, 2, 3));
     assert!(!c.monitor.port);
-    // a sound that cannot be read is none; the defaults do not come back for the others
-    assert_eq!(c.sounds.keys().collect::<Vec<_>>(), ["ring"]);
+    // a sound that cannot be read and one of an event there is not are none; the defaults do
+    // not come back for the others
+    assert_eq!(c.sounds.keys().collect::<Vec<_>>(), [&SoundEvent::Ring]);
     assert_eq!(c.run.windows, d.run.windows);
     assert_eq!(c.run.state.last_version, "4.0.4003");
     // sections of another kind than expected
@@ -1097,19 +1109,23 @@ fn defaults_do_not_depend_on_language() {
     assert_eq!(again, c);
     // a text that is set stays, also an empty one
     let mut c = Config::default();
-    c.texts.set(0, Some(String::new()));
-    c.texts.set(1, Some("73\n".into()));
-    c.texts.set(2, Some("Info\n".into()));
-    c.texts.set(99, Some("nowhere".into()));
+    c.texts.set(TextKind::Greeting, Some(String::new()));
+    c.texts.set(TextKind::End, Some("73\n".into()));
+    c.texts.set(TextKind::Info, Some("Info\n".into()));
+    c.texts.set(TextKind::Key0, Some("Taste 0\n".into()));
     assert_eq!(
-        (c.texts.get(0), c.texts.get(1), c.texts.get(2)),
+        (c.texts.get(TextKind::Greeting), c.texts.get(TextKind::End), c.texts.get(TextKind::Info)),
         (Some(""), Some("73\n"), Some("Info\n"))
     );
-    assert_eq!((c.texts.get(3), c.texts.get(13), c.texts.get(14)), (Some(""), Some(""), None));
+    assert_eq!(
+        (c.texts.get(TextKind::News), c.texts.get(TextKind::Key0)),
+        (Some(""), Some("Taste 0\n"))
+    );
+    assert_eq!(c.texts.text_0, "Taste 0\n");
     assert_eq!(Config::from_toml(&c.to_toml().unwrap()).unwrap(), c);
-    c.texts.set(0, None);
-    c.texts.set(2, None);
-    assert_eq!((c.texts.get(0), c.texts.get(2)), (None, Some("")));
+    c.texts.set(TextKind::Greeting, None);
+    c.texts.set(TextKind::Info, None);
+    assert_eq!((c.texts.get(TextKind::Greeting), c.texts.get(TextKind::Info)), (None, Some("")));
     // the old settings without a greeting of their own: none here either
     let old = from_registry_tree(&reg::RegKey::default());
     assert_eq!((old.texts.greeting, old.texts.end), (None, None));
