@@ -8,13 +8,16 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::brake::{self, NONCE_LEN, PROOF_LEN};
-use crate::frame::{self, read_frame, write_frame};
+use crate::frame::{self, read_frame, read_frame_up_to, write_frame};
 use crate::noise::{self, Initiator, Opener, Sealer};
 use crate::upgrade;
 use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, encode};
 
 /// The longest key name.
 pub const MAX_KEY_NAME: usize = 64;
+/// The longest message of the Noise handshake (an ephemeral key and an empty payload: 48
+/// bytes) and of a program version told before it.
+const MAX_HANDSHAKE: usize = 1024;
 
 /// The Noise prolog: both preludes and the key name, so that none of them can be changed on
 /// the way.
@@ -71,7 +74,8 @@ pub(crate) fn connect_with<R: Read, W: Write>(
     };
     if !fits {
         // the core refused: its program version follows
-        let program = read_frame(&mut reader).ok().and_then(|f| String::from_utf8(f).ok());
+        let program = read_frame_up_to(&mut reader, MAX_HANDSHAKE).ok();
+        let program = program.and_then(|f| String::from_utf8(f).ok());
         return Err(Error::Version {
             protocol: core.version,
             program: program.unwrap_or_default(),
@@ -81,7 +85,7 @@ pub(crate) fn connect_with<R: Read, W: Write>(
     let (i, first) = Initiator::start(key, &prolog(&mine, &theirs, key_name))?;
     write_frame(&mut writer, &first)?;
     // a core without the key closes: no answer
-    let answer = read_frame(&mut reader).map_err(|e| match e {
+    let answer = read_frame_up_to(&mut reader, MAX_HANDSHAKE).map_err(|e| match e {
         Error::Io(_) => Error::UnknownKey(key_name.into()),
         e => e,
     })?;
@@ -138,15 +142,7 @@ pub fn request_update<R: Read, W: Write>(
 
 /// A frame of at most `max` bytes.
 fn read_short(r: &mut impl Read, max: usize) -> Result<Vec<u8>, Error> {
-    let mut len = [0; 4];
-    r.read_exact(&mut len)?;
-    let len = u32::from_be_bytes(len) as usize;
-    if len > max {
-        return Err(Error::TooLarge(len));
-    }
-    let mut payload = vec![0; len];
-    r.read_exact(&mut payload)?;
-    Ok(payload)
+    read_frame_up_to(r, max)
 }
 
 /// What came in.
@@ -239,13 +235,11 @@ pub fn accept<R: Read, W: Write>(
     let mine = Prelude { version, role: Role::Core }.to_bytes();
     writer.write_all(&mine)?;
     writer.flush()?;
-    let name = read_frame(&mut reader)?;
-    if name.len() > MAX_KEY_NAME {
-        return Err(Error::TooLarge(name.len()));
-    }
+    // (short frames before the key is proved: no peer makes the core wait for megabytes)
+    let name = read_short(&mut reader, MAX_KEY_NAME)?;
     let key_name = String::from_utf8(name).map_err(|_| Error::NotPaxon)?;
     let key = keys(&key_name).ok_or_else(|| Error::UnknownKey(key_name.clone()))?;
-    let first = read_frame(&mut reader)?;
+    let first = read_short(&mut reader, MAX_HANDSHAKE)?;
     let (session, answer) = noise::respond(&key, &prolog(&theirs, &mine, &key_name), &first)?;
     write_frame(&mut writer, &answer)?;
     let mut sender = Sender { writer, sealer: session.sealer };

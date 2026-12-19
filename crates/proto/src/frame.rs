@@ -26,14 +26,23 @@ pub fn write_frame(w: &mut impl Write, payload: &[u8]) -> Result<(), Error> {
 }
 
 pub fn read_frame(r: &mut impl Read) -> Result<Vec<u8>, Error> {
+    read_frame_up_to(r, MAX_FRAME)
+}
+
+/// A frame of at most `max` bytes. The memory grows with the bytes as they come, not with
+/// the length the peer claims (CC-8).
+pub fn read_frame_up_to(r: &mut impl Read, max: usize) -> Result<Vec<u8>, Error> {
     let mut len = [0; 4];
     r.read_exact(&mut len)?;
     let len = u32::from_be_bytes(len) as usize;
-    if len > MAX_FRAME {
+    if len > max {
         return Err(Error::TooLarge(len));
     }
-    let mut payload = vec![0; len];
-    r.read_exact(&mut payload)?;
+    let mut payload = Vec::with_capacity(len.min(64 * 1024));
+    r.take(len as u64).read_to_end(&mut payload)?;
+    if payload.len() < len {
+        return Err(Error::Io(std::io::ErrorKind::UnexpectedEof.into()));
+    }
     Ok(payload)
 }
 

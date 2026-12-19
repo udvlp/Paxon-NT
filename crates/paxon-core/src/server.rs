@@ -44,6 +44,81 @@ pub const STRIKES: u32 = 5;
 pub const BLOCK: Duration = Duration::from_secs(60);
 /// How long a failed handshake is held before the connection closes (a guesser slowed down).
 const FAILED: Duration = Duration::from_secs(1);
+/// Handshakes under way at once, in all and from one address; more connections are closed
+/// at once (CC-8).
+const HANDSHAKES: usize = 64;
+const HANDSHAKES_PER_ADDRESS: usize = 8;
+
+/// The handshakes under way, in all and per address.
+#[derive(Default)]
+struct Handshakes {
+    under_way: Mutex<(usize, HashMap<IpAddr, usize>)>,
+}
+
+impl Handshakes {
+    /// One more from `ip`, unless there are too many: ended when the guard goes.
+    fn begin(self: &Arc<Self>, ip: IpAddr) -> Option<HandshakeGuard> {
+        let mut u = self.under_way.lock().unwrap_or_else(|e| e.into_inner());
+        let of = u.1.get(&ip).copied().unwrap_or(0);
+        if u.0 >= HANDSHAKES || of >= HANDSHAKES_PER_ADDRESS {
+            return None;
+        }
+        u.0 += 1;
+        u.1.insert(ip, of + 1);
+        Some(HandshakeGuard { all: self.clone(), ip })
+    }
+}
+
+struct HandshakeGuard {
+    all: Arc<Handshakes>,
+    ip: IpAddr,
+}
+
+impl Drop for HandshakeGuard {
+    fn drop(&mut self) {
+        let mut u = self.all.under_way.lock().unwrap_or_else(|e| e.into_inner());
+        u.0 = u.0.saturating_sub(1);
+        if let Some(n) = u.1.get_mut(&self.ip) {
+            *n -= 1;
+            if *n == 0 {
+                u.1.remove(&self.ip);
+            }
+        }
+    }
+}
+
+/// The socket read during the handshake: the whole handshake has one deadline, not each
+/// read (a peer that sends a byte now and then is cut off all the same, CC-8). Lifted once
+/// the client is in.
+struct Deadline {
+    stream: TcpStream,
+    until: std::cell::Cell<Option<Instant>>,
+}
+
+impl Deadline {
+    fn new(stream: TcpStream, limit: Duration) -> Deadline {
+        Deadline { stream, until: std::cell::Cell::new(Some(Instant::now() + limit)) }
+    }
+
+    /// No deadline from now; reads wait at most `timeout`.
+    fn lift(&self, timeout: Duration) {
+        self.until.set(None);
+        let _ = self.stream.set_read_timeout(Some(timeout));
+    }
+}
+
+impl io::Read for Deadline {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(until) = self.until.get() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.stream.set_read_timeout(Some(left))?;
+        }
+        self.stream.read(buf)
+    }
+}
 
 /// The times of a server ([`Server::with_times`]; the tests take shorter ones).
 #[derive(Clone, Copy, Debug)]
@@ -445,7 +520,17 @@ impl Server {
                     let (tx, hello) = (tx.clone(), hello.clone());
                     thread::spawn(move || {
                         let none = Strikes::default();
-                        serve_client(id, stream, Some(&origin), &tx, &keys, &hello, times, &none);
+                        serve_client(
+                            id,
+                            stream,
+                            Some(&origin),
+                            &tx,
+                            &keys,
+                            &hello,
+                            times,
+                            &none,
+                            None,
+                        );
                     });
                     continue;
                 }
@@ -792,6 +877,7 @@ fn listen(
     ids: &AtomicU64,
 ) {
     let strikes = Arc::new(Strikes::default());
+    let handshakes = Arc::new(Handshakes::default());
     for stream in listener.incoming() {
         if stopping.load(Ordering::SeqCst) {
             break;
@@ -802,10 +888,17 @@ fn listen(
             let _ = stream.shutdown(Shutdown::Both);
             continue;
         }
+        // not more handshakes at once than the core serves (a thread each)
+        let Some(guard) = stream.peer_addr().ok().and_then(|a| handshakes.begin(a.ip())) else {
+            let _ = stream.shutdown(Shutdown::Both);
+            continue;
+        };
         let id = ids.fetch_add(1, Ordering::SeqCst) + 1;
         let (tx, keys, hello) = (tx.clone(), keys.clone(), hello.clone());
         let strikes = strikes.clone();
-        thread::spawn(move || serve_client(id, stream, None, &tx, &keys, &hello, times, &strikes));
+        thread::spawn(move || {
+            serve_client(id, stream, None, &tx, &keys, &hello, times, &strikes, Some(guard));
+        });
     }
 }
 
@@ -821,6 +914,7 @@ fn serve_client(
     hello: &Hello,
     times: Times,
     strikes: &Strikes,
+    handshake: Option<HandshakeGuard>,
 ) {
     let address = if origin.is_some() { None } else { stream.peer_addr().ok() };
     let peer = match origin {
@@ -828,8 +922,9 @@ fn serve_client(
         None => address.map_or_else(|| "?".to_string(), |a| a.to_string()),
     };
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(times.handshake));
+    let _ = stream.set_write_timeout(Some(times.handshake));
     let Ok(reader) = stream.try_clone() else { return };
+    let reader = Deadline::new(reader, times.handshake);
     let Ok(writer) = stream.try_clone() else { return };
     // the local key only from this computer (it manages the clients' keys, CC-9)
     let local = local_key_allowed(address);
@@ -839,6 +934,7 @@ fn serve_client(
         |name| if name == crate::clients::LOCAL && !local { None } else { keys(name) },
         hello,
     );
+    drop(handshake);
     let Accepted { connected, key_name, .. } = match accepted {
         Ok(Incoming::Client(a)) => a,
         Ok(Incoming::Stop) => {
@@ -885,7 +981,8 @@ fn serve_client(
     let mut sender = connected.sender;
     let mut receiver = connected.receiver;
     // (on the handle read from: on Windows each handle of the socket has its own)
-    let _ = receiver.get_ref().set_read_timeout(Some(times.silence));
+    receiver.get_ref().lift(times.silence);
+    let _ = stream.set_write_timeout(None);
     let writer_stream = stream;
     thread::spawn(move || {
         loop {
@@ -994,6 +1091,71 @@ mod tests {
             }
         };
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// A peer that sends a byte now and then is cut off at the end of the handshake's time;
+    /// one that claims a key name of megabytes at once; not more than a few handshakes of one
+    /// address are served at once (CC-8).
+    #[test]
+    fn a_handshake_is_short_in_time_and_bytes() {
+        use std::io::{Read as _, Write as _};
+        let times = Times { handshake: Duration::from_millis(600), ..Times::default() };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let k = Key::from_bytes([9; 32]);
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default()).with_times(times);
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let prelude = proto::Prelude::new(proto::Role::Desktop).to_bytes();
+        let closed = |s: &mut TcpStream| {
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut buf = [0; 64];
+            loop {
+                match s.read(&mut buf) {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) => {}
+                }
+            }
+        };
+        // a trickle: closed after the handshake's time, though each byte came in time
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.write_all(&prelude).unwrap();
+        let begun = Instant::now();
+        let trickle = {
+            let mut s = s.try_clone().unwrap();
+            thread::spawn(move || {
+                for _ in 0..20 {
+                    thread::sleep(Duration::from_millis(200));
+                    if s.write_all(&[0]).is_err() {
+                        break;
+                    }
+                }
+            })
+        };
+        closed(&mut s);
+        assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
+        trickle.join().unwrap();
+        // a key name of 16 MiB: refused at its length
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.write_all(&prelude).unwrap();
+        s.write_all(&0x00FF_FFFFu32.to_be_bytes()).unwrap();
+        let begun = Instant::now();
+        closed(&mut s);
+        assert!(begun.elapsed() < Duration::from_millis(1500 + 500));
+        // a few handshakes of one address at once; the next is closed at once
+        thread::sleep(Duration::from_millis(1200));
+        let waiting: Vec<TcpStream> =
+            (0..HANDSHAKES_PER_ADDRESS).map(|_| TcpStream::connect(addr).unwrap()).collect();
+        thread::sleep(Duration::from_millis(100));
+        let mut extra = TcpStream::connect(addr).unwrap();
+        let begun = Instant::now();
+        closed(&mut extra);
+        assert!(begun.elapsed() < Duration::from_millis(400), "{:?}", begun.elapsed());
+        drop(waiting);
         handle.stop(false);
         run.join().unwrap();
     }
