@@ -274,6 +274,11 @@ enum Msg {
         stream: TcpStream,
         origin: String,
     },
+    /// The answer to a command about files, for the client `id`.
+    Answer {
+        id: u64,
+        event: Event,
+    },
 }
 
 struct Client {
@@ -438,6 +443,22 @@ impl Server {
             let (keys, hello) = (keys.clone(), hello.clone());
             thread::spawn(move || listen(listener, tx, keys, hello, times, &stopping, &ids));
         }
+        // the commands about files run in a thread of their own, one after the other: a slow
+        // disk or a network drive that is gone does not hold the events of all clients (CC-29)
+        let files = settings.clone().map(|p| {
+            let (files, todo) = mpsc::channel::<(u64, Command)>();
+            let tx = tx.clone();
+            thread::spawn(move || {
+                for (id, command) in todo {
+                    if let Some(event) = crate::files::answer(&p, id, &command)
+                        && tx.send(Msg::Answer { id, event }).is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+            files
+        });
         let mut clients: BTreeMap<u64, Client> = BTreeMap::new();
         // the server's request ids: the client and its own id
         let mut asked: HashMap<RequestId, (u64, RequestId)> = HashMap::new();
@@ -638,13 +659,13 @@ impl Server {
                         | Command::ListFolder { .. }
                         | Command::Download { .. }),
                 } => {
-                    let answer = match settings.as_deref() {
-                        Some(p) => crate::files::answer(p, id, &command),
-                        None => None,
-                    };
-                    if let Some(answer) = answer {
-                        tell_one(answer, id, &mut clients, &mut seq);
+                    if let Some(files) = &files {
+                        let _ = files.send((id, command));
                     }
+                    continue;
+                }
+                Msg::Answer { id, event } => {
+                    tell_one(event, id, &mut clients, &mut seq);
                     continue;
                 }
                 Msg::Command { command: Command::Shutdown { keep_links }, .. } => {
