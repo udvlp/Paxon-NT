@@ -5,6 +5,10 @@ which pairs them and passes their end-to-end encrypted bytes through. It never s
 keeps nothing on disk and has no accounts. It is a plain program, not part of the Paxon
 packages.
 
+What it tells: whoever knows a core's ID (it is in the access line and its QR code) can ask the
+relay for a session and so learn whether that core is online now, though not reach it without
+a client's key.
+
 ## Get it
 
 Every release has `paxon-relay-<version>-linux-x86_64.tar.gz` and
