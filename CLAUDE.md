@@ -110,8 +110,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   the `CoreLink` trait (`app/fake_core.rs` in the tests). `Command` and `Event` are
   serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
   peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
-  that the answer hands back. The window thread reads the station database from its own copy
-  (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through
+  that the answer hands back. Only `Command` and `Event` have `Unknown`: a new variant of an
+  enum inside them (`ConnStatus`, `OutputKind`, `config::DeviceKind`, ...) needs a new
+  `proto::VERSION` (domain types get no fallback variant). A message that does not decode is
+  logged and passed over on both sides, never a reason to disconnect. The window thread reads
+  the station database from its own copy (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through
   `Command::PutStation`/`DeleteStation`, and plays all sounds itself (hooks ask for theirs
   with `Event::Sound`). The text of the consoles belongs to the core: a journal of logical
   lines per channel (`paxcore::journal`, mapped files `Text Buffers\JournalNN.pxj`, taking

@@ -543,6 +543,11 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                     shared.notify(i);
                 }
                 Ok(ToClient::Heartbeat | ToClient::Unknown) => {}
+                // read and opened, but not understood (a newer core's): passed over, the
+                // stream goes on in step (CC-14)
+                Err(proto::Error::Decode(e)) => {
+                    crate::log::info(format_args!("a message of the core passed over: {e}"));
+                }
                 Err(_) => {
                     let mut i = shared.inbox();
                     i.state.connected = false;
@@ -906,6 +911,45 @@ mod tests {
         assert!(begun.elapsed() < Duration::from_secs(5));
         drop(_conn);
         drop(receiver);
+        core.join().unwrap();
+    }
+
+    /// An event the window cannot read (a newer core's) is passed over; the connection stays
+    /// (CC-14).
+    #[test]
+    fn an_event_the_window_cannot_read_is_passed_over() {
+        use std::net::TcpListener;
+        #[derive(serde::Serialize)]
+        #[serde(tag = "t")]
+        enum Newer {
+            Message { text: u32 },
+        }
+        let key = Key::from_bytes([4; 32]);
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = l.local_addr().unwrap().to_string();
+        let core = thread::spawn(move || {
+            let (s, _) = l.accept().unwrap();
+            let reader = s.try_clone().unwrap();
+            let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
+            let accepted = stream::accept(reader, s, |_| Some(Key::from_bytes([4; 32])), &hello);
+            let Ok(stream::Incoming::Client(a)) = accepted else { panic!() };
+            let (mut sender, mut receiver) = (a.connected.sender, a.connected.receiver);
+            sender.send(&ToClient::Event { seq: 1, event: Newer::Message { text: 7 } }).unwrap();
+            let text = "still here".to_string();
+            sender.send(&ToClient::Event { seq: 2, event: Event::Message { text } }).unwrap();
+            // until the window goes
+            while receiver.receive::<ToCore<Command>>().is_ok() {}
+        });
+        let link = RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).unwrap();
+        let begun = Instant::now();
+        let mut got = Vec::new();
+        while !got.iter().any(|e| matches!(e, Event::Message { .. })) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "{got:?}");
+            got.extend(link.take_events());
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(link.connected());
+        Box::new(link).shutdown(false);
         core.join().unwrap();
     }
 

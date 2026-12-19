@@ -1026,6 +1026,9 @@ fn serve_client(
                 }
             }
             Ok(ToCore::Heartbeat | ToCore::Unknown) => {}
+            // read and opened, but not understood (a newer client's): passed over, the stream
+            // goes on in step (CC-14)
+            Err(proto::Error::Decode(e)) => log::info(format_args!("a message passed over: {e}")),
             Err(_) => break,
         }
     }
@@ -1269,6 +1272,56 @@ mod tests {
             }
         };
         assert!(seq > last && text == "5");
+        handle.stop(false);
+        serving.join().unwrap();
+    }
+
+    /// A message the core cannot read (a newer window's) is passed over; the connection
+    /// stays (CC-14).
+    #[test]
+    fn a_message_the_core_cannot_read_is_passed_over() {
+        #[derive(serde::Serialize)]
+        #[serde(tag = "t")]
+        enum Newer {
+            Subscribe { channels: &'static str },
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([11; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let waker = server.waker();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let serving = {
+            let core = Box::new(Flood(events.clone()));
+            thread::spawn(move || server.run(core))
+        };
+        let s = TcpStream::connect(addr).unwrap();
+        let c = stream::connect(
+            s.try_clone().unwrap(),
+            s,
+            proto::Role::Desktop,
+            ("x", &key),
+            &Hello::default(),
+        )
+        .unwrap();
+        let (mut sender, mut receiver) = (c.sender, c.receiver);
+        sender.send(&ToCore::Command { command: Newer::Subscribe { channels: "all" } }).unwrap();
+        sender
+            .send(&ToCore::Command { command: Command::Snapshot { request: RequestId(1) } })
+            .unwrap();
+        thread::sleep(Duration::from_millis(100));
+        events.lock().unwrap().push(Event::Message { text: "still here".into() });
+        waker();
+        loop {
+            let m = receiver.receive::<ToClient<Event>>().expect("still connected");
+            if let ToClient::Event { event: Event::Message { text }, .. } = m {
+                assert_eq!(text, "still here");
+                break;
+            }
+        }
         handle.stop(false);
         serving.join().unwrap();
     }
