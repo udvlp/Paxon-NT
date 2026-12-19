@@ -11,7 +11,7 @@ use crate::brake::{self, NONCE_LEN, PROOF_LEN};
 use crate::frame::{self, read_frame, read_frame_up_to, write_frame};
 use crate::noise::{self, Initiator, Opener, Sealer};
 use crate::upgrade;
-use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, encode};
+use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, try_encode};
 
 /// The longest key name.
 pub const MAX_KEY_NAME: usize = 64;
@@ -258,7 +258,7 @@ pub struct Sender<W> {
 
 impl<W: Write> Sender<W> {
     pub fn send<T: Serialize>(&mut self, message: &T) -> Result<(), Error> {
-        let sealed = self.sealer.seal(&encode(message))?;
+        let sealed = self.sealer.seal(&try_encode(message)?)?;
         write_frame(&mut self.writer, &sealed)
     }
 }

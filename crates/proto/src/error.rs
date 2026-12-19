@@ -20,6 +20,9 @@ pub enum Error {
     TooLarge(usize),
     /// A message that is no valid CBOR of the expected type.
     Decode(String),
+    /// A message that cannot be written (a path that is no Unicode, CC-31): passed over,
+    /// the connection goes on.
+    Encode(String),
     /// The core closed on an update request: it is older than update requests.
     NoUpdate,
 }
@@ -39,6 +42,7 @@ impl fmt::Display for Error {
             Error::Crypto => f.write_str("wrong key or damaged data"),
             Error::TooLarge(n) => write!(f, "message of {n} bytes too large"),
             Error::Decode(e) => write!(f, "unreadable message: {e}"),
+            Error::Encode(e) => write!(f, "message not written: {e}"),
             Error::NoUpdate => f.write_str("the core is too old to be updated from here"),
         }
     }

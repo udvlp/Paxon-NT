@@ -28,7 +28,7 @@ pub mod stream;
 pub mod upgrade;
 
 pub use error::Error;
-pub use message::{Hello, ToClient, ToCore, decode, encode};
+pub use message::{Hello, ToClient, ToCore, decode, encode, try_encode};
 pub use noise::Key;
 pub use prelude::{MAGIC, PRELUDE_LEN, Prelude, Role, session_version};
 

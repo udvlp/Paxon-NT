@@ -678,3 +678,37 @@ fn a_change_without_a_connection_brings_the_state_anew() {
     until("anew", || a.link().link_state().unwrap().generation == 1);
     a.stop_core();
 }
+
+/// A file whose name is no Unicode (Latin-1 on Linux, a lone surrogate on Windows) cannot go
+/// over the wire: the command is passed over, the window and its connection go on (CC-31).
+#[test]
+fn a_file_name_the_wire_cannot_carry_is_passed_over() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("N"), "TEST9", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    #[cfg(unix)]
+    let name = {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(b"/tmp/K\xe4se.txt".to_vec())
+    };
+    #[cfg(windows)]
+    let name = {
+        use std::os::windows::ffi::OsStringExt;
+        std::ffi::OsString::from_wide(&[0x43, 0x3a, 0x5c, 0xd800, 0x2e, 0x74])
+    };
+    let file = paxcore::SendFile {
+        source: paxcore::SendSource::File { path: name.into(), parts: None },
+        protocol: paxcore::SendProtocol::Didadit,
+        text_before: None,
+        text_after: None,
+        part_kb: None,
+    };
+    a.link().send(Command::SendFile { channel: 1, file });
+    a.link().send(Command::Snapshot { request: RequestId(5) });
+    a.wait("the snapshot", |e| matches!(e, Event::Snapshot { request: RequestId(5), .. }));
+    assert!(a.link().connected());
+    assert_eq!(a.link().link_state().unwrap().generation, 0, "connected anew");
+    a.stop_core();
+}

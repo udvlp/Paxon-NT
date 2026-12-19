@@ -45,11 +45,17 @@ pub enum ToClient<E> {
     Unknown,
 }
 
+/// `v` as CBOR, for a value that always serializes (the tests' and the golden files'); a
+/// message to a peer goes through [`try_encode`].
 pub fn encode<T: Serialize>(v: &T) -> Vec<u8> {
+    try_encode(v).expect("serializable")
+}
+
+/// `v` as CBOR; an error for a value serde cannot write (a path that is no Unicode, CC-31).
+pub fn try_encode<T: Serialize>(v: &T) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
-    // writing into a Vec fails only for a type serde cannot serialize
-    ciborium::into_writer(v, &mut bytes).expect("serializable");
-    bytes
+    ciborium::into_writer(v, &mut bytes).map_err(|e| Error::Encode(e.to_string()))?;
+    Ok(bytes)
 }
 
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {

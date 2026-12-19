@@ -344,9 +344,14 @@ fn writer_thread(
     let (tx, rx) = mpsc::channel::<ToCore<Command>>();
     thread::spawn(move || {
         for m in rx {
-            if sender.send(&m).is_err() {
-                let _ = stream.shutdown(Shutdown::Both);
-                break;
+            match sender.send(&m) {
+                Ok(()) => {}
+                // (nothing went: the connection goes on, CC-31)
+                Err(proto::Error::Encode(_)) => {}
+                Err(_) => {
+                    let _ = stream.shutdown(Shutdown::Both);
+                    break;
+                }
             }
             if matches!(m, ToCore::Command { .. }) {
                 unwritten.fetch_sub(1, Ordering::SeqCst);

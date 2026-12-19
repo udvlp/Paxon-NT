@@ -1042,8 +1042,11 @@ fn serve_client(
                 Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
-            if sender.send(&m).is_err() {
-                break;
+            match sender.send(&m) {
+                Ok(()) => {}
+                // (nothing went: the connection goes on, CC-31)
+                Err(proto::Error::Encode(e)) => log::error(format_args!("event not sent: {e}")),
+                Err(_) => break,
             }
         }
         let _ = writer_stream.shutdown(Shutdown::Write);
