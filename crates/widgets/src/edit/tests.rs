@@ -325,6 +325,242 @@ fn char_case() {
     assert_eq!(t.text, "ABSS");
 }
 
+/// Letters whose other case is longer: the caret goes behind all of it, the change reports
+/// the chars put in, undo brings back the text before, and the maximum length holds.
+#[test]
+fn char_case_that_changes_the_length() {
+    let mut t = T::edit("");
+    t.opts.char_case = CharCase::Upper;
+    let r = t.typ("ß");
+    assert_eq!((t.text.as_str(), t.sel()), ("SS", (2, 2)));
+    assert_eq!(r.splice, Some(Splice { start: 0, removed: 0, inserted: 2 }));
+    // in the middle, over a selection, and pasted
+    t.at(1).typ("aß");
+    assert_eq!((t.text.as_str(), t.st.caret), ("SASSS", 4));
+    t.st.anchor = 0;
+    t.clip.0 = Some("straße".into());
+    t.ctrl(Key::Char('v'));
+    assert_eq!((t.text.as_str(), t.st.caret), ("STRASSES", 7));
+    t.ctrl(Key::Char('z'));
+    assert_eq!(t.text, "SASSS");
+    // the maximum length counts the upper case text
+    let mut m = T::edit("ab");
+    m.opts.char_case = CharCase::Upper;
+    m.opts.max_length = 4;
+    m.at(2).typ("ß");
+    assert_eq!(m.text, "abSS");
+    assert!(!m.typ("ß").changed);
+    for room in 0..4 {
+        let mut m = T::edit("");
+        m.opts.char_case = CharCase::Upper;
+        m.opts.max_length = room;
+        m.typ("ßß");
+        let n = m.text.chars().count();
+        assert!(room == 0 || n <= room, "{room}: {}", m.text);
+        assert!("SSSS".starts_with(&m.text) && m.st.caret == n, "{room}");
+    }
+    // lower case: İ is i and a combining dot
+    let mut l = T::edit("");
+    l.opts.char_case = CharCase::Lower;
+    l.typ("İX");
+    assert_eq!((l.text.as_str(), l.st.caret), ("i\u{307}x", 3));
+}
+
+/// Tabs: typed ones are control chars and not taken (the Tab key moves the focus), pasted
+/// ones stay; word moves and double clicks treat them as blanks, as spaces.
+#[test]
+fn tabs() {
+    let mut t = T::edit("");
+    assert!(!t.typ("\t").handled);
+    assert!(!t.k(Key::Tab).handled);
+    assert!(!t.key(Key::Tab, Mods { shift: true, ..Mods::default() }).handled);
+    assert_eq!(t.text, "");
+    t.clip.0 = Some("ab\tcd\t\tef".into());
+    t.ctrl(Key::Char('v'));
+    assert_eq!((t.text.as_str(), t.st.caret), ("ab\tcd\t\tef", 9));
+    t.at(0).ctrl(Key::Right);
+    assert_eq!(t.st.caret, 3);
+    t.ctrl(Key::Right);
+    assert_eq!(t.st.caret, 7);
+    t.ctrl(Key::Left);
+    assert_eq!(t.st.caret, 3);
+    t.ctrl(Key::Left);
+    assert_eq!(t.st.caret, 0);
+    // a double click on "cd" takes its two tabs with it
+    t.ed().mouse_down(1 + 6 * 3 + 2, 5, false, 2);
+    assert_eq!(t.sel(), (3, 7));
+    t.ed().mouse_up();
+    // a tab is one char for the keys and the deleting
+    t.at(3).k(Key::Backspace);
+    assert_eq!(t.text, "abcd\t\tef");
+    t.at(4).k(Key::Delete);
+    assert_eq!(t.text, "abcd\tef");
+    t.ctrl(Key::Delete);
+    assert_eq!(t.text, "abcdef");
+    // a memo's pasted tabs stay, line breaks too
+    let mut m = T::memo("");
+    m.clip.0 = Some("a\tb\r\n\tc".into());
+    m.ctrl(Key::Char('v'));
+    assert_eq!(m.text, "a\tb\n\tc");
+    m.k(Key::Home);
+    assert_eq!(m.st.caret, 4);
+    m.ctrl(Key::Right);
+    assert_eq!(m.st.caret, 5);
+}
+
+/// Characters beyond the Basic Multilingual Plane are one char each (positions are chars, not
+/// UTF-16 units or bytes): the caret steps over them, deleting takes them whole.
+#[test]
+fn characters_beyond_the_bmp() {
+    let mut t = T::edit("a😀b𝄞");
+    t.at(0).k(Key::Right);
+    t.k(Key::Right);
+    assert_eq!(t.st.caret, 2);
+    t.k(Key::End);
+    assert_eq!(t.st.caret, 4);
+    let r = t.k(Key::Backspace);
+    assert_eq!(t.text, "a😀b");
+    assert_eq!(r.splice, Some(Splice { start: 3, removed: 1, inserted: 0 }));
+    t.at(1).k(Key::Delete);
+    assert_eq!(t.text, "ab");
+    t.ctrl(Key::Char('z'));
+    assert_eq!(t.text, "a😀b");
+    // selected and copied whole
+    t.at(1).shift(Key::Right);
+    t.ctrl(Key::Char('c'));
+    assert_eq!(t.clip.0.as_deref(), Some("😀"));
+    // typed between them
+    t.at(2).typ("🎉x");
+    assert_eq!((t.text.as_str(), t.st.caret), ("a😀🎉xb", 4));
+    // one char for the maximum length
+    let mut m = T::edit("ab");
+    m.opts.max_length = 3;
+    m.at(2).typ("😀😀");
+    assert_eq!(m.text, "ab😀");
+    // the mouse: each is one char wide (6 px here), its position one char
+    let mut w = T::edit("😀😀 x");
+    w.ed().mouse_down(1 + 6 + 4, 5, false, 1);
+    assert_eq!(w.st.caret, 2);
+    w.ed().mouse_up();
+    assert_eq!(caret_rect(&w.text, &w.st, &w.opts, &Mono, AREA).x, 1 + 12);
+    w.at(0).ctrl(Key::Right);
+    assert_eq!(w.st.caret, 3);
+    w.ed().mouse_down(1 + 3, 5, false, 2);
+    assert_eq!(w.sel(), (0, 3));
+    w.ed().mouse_up();
+    // a memo wraps them as other chars
+    let mut m = T::memo(&"😀".repeat(15));
+    m.ctrl(Key::End);
+    let lay = Layout::new(&m.text, &m.opts, &Mono, Some(60));
+    assert_eq!(lay.lines.len(), 2);
+    assert_eq!(m.st.caret, 15);
+    m.k(Key::Up);
+    assert_eq!(m.st.caret, 5);
+}
+
+/// Combining characters are chars of their own: the caret stops between a letter and its
+/// accent, Backspace takes the accent alone, Delete the letter alone.
+#[test]
+fn combining_characters() {
+    // "é" as e and U+0301
+    let mut t = T::edit("e\u{301}x");
+    t.at(3).k(Key::Left);
+    assert_eq!(t.st.caret, 2);
+    t.k(Key::Left);
+    assert_eq!(t.st.caret, 1);
+    t.at(2).k(Key::Backspace);
+    assert_eq!(t.text, "ex");
+    t.ctrl(Key::Char('z'));
+    t.at(0).k(Key::Delete);
+    assert_eq!(t.text, "\u{301}x");
+    // an accent at the start, typed into an empty edit, after a line break
+    let mut e = T::edit("");
+    e.typ("\u{301}");
+    assert_eq!((e.text.as_str(), e.st.caret), ("\u{301}", 1));
+    let mut m = T::memo("a\n\u{308}b");
+    m.at(2).k(Key::Backspace);
+    assert_eq!(m.text, "a\u{308}b");
+    // words: the accent belongs to its word
+    let mut w = T::edit("cafe\u{301} noir");
+    w.at(0).ctrl(Key::Right);
+    assert_eq!(w.st.caret, 6);
+    w.ed().mouse_down(1 + 6 * 4 + 1, 5, false, 2);
+    assert_eq!(w.sel(), (0, 6));
+}
+
+/// An IME composition shown at the caret of a memo where the composed text crosses the end of
+/// a wrapped line and a line break follows: the caret stands at the IME's cursor, the
+/// underline goes over both lines, the text stays as it was.
+#[test]
+fn composition_across_lines() {
+    let mut m = T::memo("abcdefgh\nxy");
+    m.at(8);
+    m.st.preedit = Some(Preedit { text: "123".into(), cursor: Some(1) });
+    let p = with_preedit(&m.text, &m.st).unwrap();
+    assert_eq!(p.text, "abcdefgh123\nxy");
+    assert_eq!((p.range, p.state.caret, p.caret_shown), ((8, 11), 9, true));
+    assert_eq!(p.state.preedit, None);
+    assert_eq!(m.text, "abcdefgh\nxy");
+    // ten chars a line: "abcdefgh12", "3", "xy"
+    let lay = Layout::new(&p.text, &m.opts, &Mono, Some(60));
+    let starts: Vec<_> = lay.lines.iter().map(|l| (l.start, l.end, l.hard)).collect();
+    assert_eq!(starts, [(0, 10, false), (10, 11, true), (12, 14, true)]);
+    assert_eq!(caret_rect(&p.text, &p.state, &m.opts, &Mono, AREA), Rect::new(1 + 54, 1, 1, 13));
+    // the cursor behind the composition: on the line wrapped into, behind its "3"
+    m.st.preedit = Some(Preedit { text: "123".into(), cursor: Some(3) });
+    let p = with_preedit(&m.text, &m.st).unwrap();
+    assert_eq!(caret_rect(&p.text, &p.state, &m.opts, &Mono, AREA), Rect::new(1 + 6, 14, 1, 13));
+    // underlined on both lines: chars 8 and 9 of the first, 10 of the second
+    let clip = Rect::new(0, 1, 62, 39);
+    let c = crate::color::Rgb::hex(0xFF0000);
+    let mut b = crate::bitmap::Bitmap::new(62, 41, crate::color::Rgb::hex(0xFFFFFF));
+    super::paint::underline(&mut b, &lay, clip, 1, 1, 0, p.range, c);
+    let ink = |y: i32| (0..62).filter(|&x| b.get(x, y) == Some(c)).collect::<Vec<_>>();
+    assert_eq!(ink(1 + 12), (1 + 48..1 + 60).collect::<Vec<_>>());
+    assert_eq!(ink(1 + 13 + 12), (1..1 + 6).collect::<Vec<_>>());
+    assert!(ink(1 + 26 + 12).is_empty());
+    // at the start of the line after the break
+    m.at(9);
+    m.st.preedit = Some(Preedit { text: "の".into(), cursor: None });
+    let p = with_preedit(&m.text, &m.st).unwrap();
+    assert_eq!((p.text.as_str(), p.range, p.caret_shown), ("abcdefgh\nのxy", (9, 10), false));
+    assert_eq!(caret_rect(&p.text, &p.state, &m.opts, &Mono, AREA), Rect::new(1 + 6, 14, 1, 13));
+    // a caret behind the text (the program shortened it) and a cursor behind the composition
+    m.st.caret = 50;
+    m.st.preedit = Some(Preedit { text: "ab".into(), cursor: Some(9) });
+    let p = with_preedit(&m.text, &m.st).unwrap();
+    assert_eq!((p.range, p.state.caret), ((11, 13), 13));
+}
+
+/// A composition at the maximum length: shown whole, as it is not part of the text; committed,
+/// it is cut to the room left.
+#[test]
+fn composition_at_the_maximum_length() {
+    let mut t = T::edit("abcd");
+    t.opts.max_length = 5;
+    t.at(4);
+    t.st.preedit = Some(Preedit { text: "XYZ".into(), cursor: Some(3) });
+    let p = with_preedit(&t.text, &t.st).unwrap();
+    assert_eq!((p.text.as_str(), p.state.caret), ("abcdXYZ", 7));
+    assert_eq!(caret_rect(&p.text, &p.state, &t.opts, &Mono, AREA).x, 1 + 42);
+    assert_eq!(t.text, "abcd");
+    // committed: the IME ends the composition, then the text comes as typed
+    t.st.preedit = None;
+    let r = t.typ("XYZ");
+    assert_eq!((t.text.as_str(), t.st.caret), ("abcdX", 5));
+    assert_eq!(r.splice, Some(Splice { start: 4, removed: 0, inserted: 1 }));
+    // full: still shown, nothing taken
+    t.st.preedit = Some(Preedit { text: "Q".into(), cursor: Some(1) });
+    assert_eq!(with_preedit(&t.text, &t.st).unwrap().text, "abcdXQ");
+    t.st.preedit = None;
+    let r = t.typ("Q");
+    assert!(r.handled && !r.changed);
+    assert_eq!(t.text, "abcdX");
+    // an empty composition is none
+    t.st.preedit = Some(Preedit { text: String::new(), cursor: Some(0) });
+    assert!(with_preedit(&t.text, &t.st).is_none());
+}
+
 #[test]
 fn undo_is_single_level_and_merges_typing() {
     let mut t = T::edit("x");
