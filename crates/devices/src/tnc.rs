@@ -595,17 +595,19 @@ const CLOSE_GRACE: Duration = Duration::from_secs(1);
 
 /// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`].
 pub(crate) fn write_all(w: &mut dyn Write, data: &[u8]) -> Result<(), StreamError> {
-    write_until(w, data, || None)
+    write_until(w, data, || None, WRITE_TIMEOUT)
 }
 
-/// As [`write_all`]; once the device is closing (`stopped_at`), gives up when the TNC holds
-/// the handshake past [`CLOSE_GRACE`] after the close, so that the close does not wait for it.
-/// `data` (whole frames) goes out whole or not at all: once the TNC has taken a part of it,
-/// the rest gets the full [`WRITE_TIMEOUT`], so that no frame is cut off.
+/// As [`write_all`], with `limit` instead of [`WRITE_TIMEOUT`] (shorter in the tests); once
+/// the device is closing (`stopped_at`), gives up when the TNC holds the handshake past
+/// [`CLOSE_GRACE`] after the close, so that the close does not wait for it. `data` (whole
+/// frames) goes out whole or not at all: once the TNC has taken a part of it, the rest gets
+/// the full `limit`, so that no frame is cut off.
 fn write_until(
     w: &mut dyn Write,
     data: &[u8],
     stopped_at: impl Fn() -> Option<Instant>,
+    limit: Duration,
 ) -> Result<(), StreamError> {
     let start = Instant::now();
     let mut rest = data;
@@ -621,7 +623,7 @@ fn write_until(
             {
                 let untouched = rest.len() == data.len();
                 let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
-                if start.elapsed() >= WRITE_TIMEOUT || (untouched && grace_over) {
+                if start.elapsed() >= limit || (untouched && grace_over) {
                     return Err(StreamError::WriteTimeout);
                 }
             }
@@ -1180,7 +1182,7 @@ fn flush(
         events.status(s, t);
     }
     if !o.write.is_empty() {
-        write_until(writer, &o.write, || flags.stopped_at())?;
+        write_until(writer, &o.write, || flags.stopped_at(), WRITE_TIMEOUT)?;
     }
     Ok(())
 }
@@ -1343,7 +1345,7 @@ pub mod pipe {
 mod tests {
     use super::pipe::*;
     use super::*;
-    use crate::{DeviceMessage, kiss, sixpack};
+    use crate::{DeviceMessage, StreamFault, kiss, sixpack};
 
     /// A serial port whose flush would never return (`FlushFileBuffers` of some USB serial
     /// drivers): on Windows a write still completes, and the port's flush is not called.
@@ -1364,6 +1366,146 @@ mod tests {
             SerialWriter { port: ManuallyDrop::new(NeverFlushed(Vec::new())), name: "COM3".into() };
         write_all(&mut w, b"\x00\x01\x05JHOST0").unwrap();
         assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
+    }
+
+    /// A port that answers the writes in turn as `script` says (bytes taken at most, or the
+    /// error of the write), then as `rest` for ever.
+    struct Scripted {
+        script: std::collections::VecDeque<Result<usize, ErrorKind>>,
+        rest: Result<usize, ErrorKind>,
+        writes: usize,
+        taken: Vec<u8>,
+        flushed: bool,
+    }
+
+    impl Scripted {
+        fn new<const N: usize>(
+            script: [Result<usize, ErrorKind>; N],
+            rest: Result<usize, ErrorKind>,
+        ) -> Self {
+            let script = script.into();
+            Scripted { script, rest, writes: 0, taken: Vec::new(), flushed: false }
+        }
+    }
+
+    impl Write for Scripted {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            let n = self.script.pop_front().unwrap_or(self.rest)?.min(buf.len());
+            self.taken.extend_from_slice(&buf[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    /// A port that takes nothing (`Ok(0)`) would never take the rest: the write fails at once.
+    #[test]
+    fn write_taken_by_nobody_fails_at_once() {
+        let mut w = Scripted::new([], Ok(0));
+        let begun = Instant::now();
+        assert!(matches!(write_all(&mut w, b"abc"), Err(StreamError::WriteTimeout)));
+        assert_eq!(w.writes, 1);
+        assert!(!w.flushed);
+        assert!(begun.elapsed() < Duration::from_secs(1));
+    }
+
+    /// Timeouts, `WouldBlock` and `Interrupted` are tried again; the bytes go out whole, in
+    /// pieces, and are flushed.
+    #[test]
+    fn write_retries_while_the_port_only_times_out() {
+        for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock, ErrorKind::Interrupted] {
+            let mut w = Scripted::new([Err(kind); 3], Ok(2));
+            write_all(&mut w, b"hello").unwrap();
+            assert_eq!(w.taken, b"hello", "{kind:?}");
+            assert_eq!(w.writes, 3 + 3, "{kind:?}");
+            assert!(w.flushed);
+        }
+    }
+
+    /// A port that times out for good: the write fails once the limit has run out, not before.
+    #[test]
+    fn write_timing_out_for_good_fails_after_the_limit() {
+        let limit = Duration::from_millis(50);
+        let mut w = Scripted::new([], Err(ErrorKind::TimedOut));
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || None, limit);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
+        assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+        assert!(w.writes > 1);
+        assert!(w.taken.is_empty());
+    }
+
+    /// After the close's grace a write the TNC has not begun to take is given up at once; one
+    /// it has begun gets the full limit, so that no frame is cut off.
+    #[test]
+    fn write_begun_before_the_close_gets_the_full_limit() {
+        let closed = Instant::now().checked_sub(CLOSE_GRACE * 2).expect("uptime");
+        let mut w = Scripted::new([], Err(ErrorKind::TimedOut));
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || Some(closed), WRITE_TIMEOUT);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+        assert_eq!(w.writes, 1);
+
+        // the first byte is taken, then the port holds the handshake
+        let limit = Duration::from_millis(50);
+        let mut w = Scripted::new([Ok(1)], Err(ErrorKind::TimedOut));
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || Some(closed), limit);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
+        assert!(w.writes > 2);
+        assert_eq!(w.taken, b"a");
+    }
+
+    /// The events of a KISS device whose port fails every write in its way, until `Closed`.
+    fn failing_device(writer: Scripted) -> Vec<DeviceEvent> {
+        let (_to_host, host_r) = pipe();
+        let (tx, events) = mpsc::channel();
+        let p = TncParams::default();
+        let device = TncDevice::open_link(
+            "KISS test".into(),
+            "KISS:test:0".into(),
+            "test".into(),
+            Box::new(Kiss::new(&p)),
+            Link::new(Box::new(host_r), Box::new(writer)),
+            EventSink::new(3, tx),
+        );
+        // the init sequence fails already; a frame would too
+        let _ = device.send(vec![frame()]);
+        let mut seen = Vec::new();
+        loop {
+            let e = events.recv_timeout(Duration::from_secs(5)).expect("event").event;
+            let end = e == DeviceEvent::Closed;
+            seen.push(e);
+            if end {
+                return seen;
+            }
+        }
+    }
+
+    /// A write error ends the device: `Error` with the reason, then `Closed`.
+    #[test]
+    fn write_error_ends_the_device() {
+        let seen = failing_device(Scripted::new([], Err(ErrorKind::Other)));
+        let text = io::Error::from(ErrorKind::Other).to_string();
+        let error = DeviceEvent::Status {
+            status: DeviceStatus::Error,
+            detail: Detail::Stream(StreamFault::Write(text)),
+        };
+        assert_eq!(seen[seen.len() - 2..], [error, DeviceEvent::Closed], "{seen:?}");
+
+        // a port that takes nothing
+        let seen = failing_device(Scripted::new([], Ok(0)));
+        let error = DeviceEvent::Status {
+            status: DeviceStatus::Error,
+            detail: Detail::Stream(StreamFault::WriteTimeout),
+        };
+        assert_eq!(seen[seen.len() - 2..], [error, DeviceEvent::Closed], "{seen:?}");
     }
 
     #[test]
