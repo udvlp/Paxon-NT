@@ -55,7 +55,7 @@ $allowed = @(
     'advapi32.dll', 'bcrypt.dll', 'cfgmgr32.dll', 'comctl32.dll', 'comdlg32.dll', 'crypt32.dll',
     'dwmapi.dll', 'gdi32.dll', 'hid.dll', 'imm32.dll', 'kernel32.dll', 'msvcrt.dll', 'ntdll.dll',
     'ole32.dll', 'oleaut32.dll', 'setupapi.dll', 'shell32.dll', 'shlwapi.dll', 'user32.dll',
-    'userenv.dll', 'uxtheme.dll', 'winmm.dll', 'ws2_32.dll'
+    'userenv.dll', 'uxtheme.dll', 'winmm.dll', 'ws2_32.dll', 'wtsapi32.dll'
 )
 
 $7z = @(
