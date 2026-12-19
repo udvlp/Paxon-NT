@@ -6,11 +6,13 @@
 //! numbers the earlier Paxon (Delphi) stored are read and written by `number`/`from_number`.
 
 mod binary;
+mod call;
 mod sound;
 mod station;
 mod text;
 
 pub use binary::BinaryProtocol;
+pub use call::strip_ssid;
 pub use sound::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 pub use station::{IncomingConnect, StationType};
 pub use text::TextKind;

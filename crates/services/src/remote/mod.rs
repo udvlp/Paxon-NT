@@ -20,12 +20,13 @@ use std::path::PathBuf;
 use md5::{Digest, Md5};
 use paxtypes::{BinaryProtocol, TextKind};
 
-use crate::locale::Locale;
-use crate::text::{strip_ssid, to_ansi};
 use fs::{DELIM, RemoteFs, display, find_remote_files, resolve, wildcard_match};
+use locale::Locale;
+use paxtypes::strip_ssid;
+use pxtext::to_ansi;
 
 /// Prefix of Paxon's own answers.
-pub const REMOTE_PROMPT: &str = "<Paxon>: ";
+pub use pxtext::REMOTE_PROMPT;
 /// Received lines after the `//sys` challenge in which the answer counts.
 pub const LOGIN_ANSWER_LINES: u32 = 5;
 /// Remote commands are ignored while more blocks than this wait for sending: a short command
@@ -328,7 +329,7 @@ pub trait RemoteContext {
     fn remote_fs(&self) -> &dyn RemoteFs;
     fn remote_fs_mut(&mut self) -> &mut dyn RemoteFs;
     /// The regional settings dates are written with (`//dir`); fixed German ones unless the
-    /// context gives the user's ([`crate::locale::current`]).
+    /// context gives the user's ([`locale::current`]).
     fn locale(&self) -> Locale {
         Locale::fixed()
     }

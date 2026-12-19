@@ -28,7 +28,7 @@ fn german(s: &Say) -> String {
         Say::LoginRequired => "Erst mit //sys anmelden.".into(),
         Say::DirHeader { folder, wildcard } => format!("Inhalt von {folder}\\{wildcard}"),
         Say::DirSummary { files, bytes } => {
-            format!("{files} Dateien, {} Bytes", thousands(&crate::locale::Locale::fixed(), *bytes))
+            format!("{files} Dateien, {} Bytes", thousands(&locale::Locale::fixed(), *bytes))
         }
         Say::DirDenied(p) | Say::ReadDenied(p) => format!("Zugriff verweigert. Ordner: {p}"),
         Say::CdCurrent(p) => format!("Aktueller Ordner: {p}"),
@@ -104,7 +104,7 @@ struct Ctx {
     info: String,
     rang: bool,
     /// None: the trait's default.
-    locale: Option<crate::locale::Locale>,
+    locale: Option<locale::Locale>,
 }
 
 impl Ctx {
@@ -182,8 +182,8 @@ impl RemoteContext for Ctx {
     fn remote_fs_mut(&mut self) -> &mut dyn RemoteFs {
         &mut self.fs
     }
-    fn locale(&self) -> crate::locale::Locale {
-        self.locale.clone().unwrap_or_else(crate::locale::Locale::fixed)
+    fn locale(&self) -> locale::Locale {
+        self.locale.clone().unwrap_or_else(locale::Locale::fixed)
     }
 }
 
@@ -543,7 +543,7 @@ fn dir_dates_in_the_regional_format() {
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     ctx.fs.add("b.bin", false, 10);
-    let mut us = crate::locale::Locale::fixed();
+    let mut us = locale::Locale::fixed();
     us.short_date_format = "M/d/yyyy".into();
     us.short_time_format = "h:mm AMPM".into();
     us.date_separator = '/';

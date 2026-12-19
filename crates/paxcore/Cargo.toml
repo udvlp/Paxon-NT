@@ -18,7 +18,9 @@ jiff.workspace = true
 # the stations of the station database in events and commands
 stationdb.workspace = true
 # the regional settings for the timestamp lines
-services.workspace = true
+locale.workspace = true
+# control characters (`^A`) in sent text, the prompt of the program's messages
+pxtext.workspace = true
 # Box lists (BoxListExpression); the expression needs no Unicode classes, so the small engine
 # does (regex took about 1 MB in each program).
 regex-lite = "0.1"

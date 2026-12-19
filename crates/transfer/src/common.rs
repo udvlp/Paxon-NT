@@ -10,8 +10,9 @@ pub use crate::storage::{Work, WorkDone};
 /// Longest packet Paxon hands to the link.
 pub const PACK_LEN: usize = 256;
 
-/// Prefix of the status lines Paxon sends to a terminal.
-pub const REMOTE_PROMPT: &str = "<Paxon>: ";
+/// Prefix of the status lines Paxon sends to a terminal; control characters (`^A`) in sent
+/// text; text as Windows-1252.
+pub use pxtext::{REMOTE_PROMPT, expand_control_chars, to_ansi};
 
 /// How much a remote station may make a transfer do: what arrives is its decision, so nothing
 /// is collected, written or waited for without a limit. Every transfer starts with
@@ -569,11 +570,6 @@ pub fn ansi(b: &[u8]) -> String {
     cp1252::decode(b)
 }
 
-/// Text to Windows-1252 bytes; characters outside the code page become `?`.
-pub fn to_ansi(s: &str) -> Vec<u8> {
-    s.chars().map(|c| cp1252::encode_char(c).unwrap_or(b'?')).collect()
-}
-
 /// A text file as it goes on the air (TR-18): UTF-8 (with a BOM, or valid UTF-8 with
 /// characters beyond ASCII) becomes Windows-1252 without the BOM, characters outside the code
 /// page become `?`; `None` for any other file (ASCII, 8-bit text), which goes as it is. A file
@@ -587,49 +583,6 @@ pub fn text_file_to_ansi(data: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     std::str::from_utf8(data).ok().map(to_ansi)
-}
-
-/// Control characters in sent text: `^A`..`^Z` (and `^@`, `^[` ...) become the control
-/// code, `^^` a single `^`, `^$hh` the byte with hex code hh.
-pub fn expand_control_chars(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut n = 0;
-    while n < text.len() {
-        let c = text[n];
-        if c == b'^' {
-            let next = text.get(n + 1).copied().unwrap_or(0);
-            if next == b'^' {
-                out.push(b'^');
-                n += 1;
-            } else if next == b'$' {
-                if n + 2 < text.len() {
-                    let end = (n + 4).min(text.len());
-                    let digits = std::str::from_utf8(&text[n + 1..end]).unwrap_or("");
-                    let q = str_to_int_def(digits, -1);
-                    if q >= 0 {
-                        out.push(q as u8);
-                        n += 3;
-                    } else {
-                        out.push(c);
-                    }
-                } else {
-                    out.push(c);
-                }
-            } else {
-                let up = next.to_ascii_uppercase();
-                if (b'@'..=b'Z').contains(&up) {
-                    out.push(up - 64);
-                    n += 1;
-                } else {
-                    out.push(c);
-                }
-            }
-        } else {
-            out.push(c);
-        }
-        n += 1;
-    }
-    out
 }
 
 /// Text before and after a file, prepared: blanks at the start
@@ -833,13 +786,6 @@ mod tests {
         assert_eq!(list_value(&l, "filename"), "a.txt");
         assert_eq!(list_value(&l, "TIME"), "");
         assert_eq!(delphi::comma_text::parse("CHAT,\"A B\" X"), vec!["CHAT", "A B", "X"]);
-    }
-
-    #[test]
-    fn control_chars() {
-        // "^$" and the next two characters are read as hex ("$0D").
-        assert_eq!(expand_control_chars(b"a^Zb^^c^$0Dd^z"), b"a\x1Ab^c\rd\x1A");
-        assert_eq!(expand_control_chars(b"^1"), b"^1");
     }
 
     #[test]

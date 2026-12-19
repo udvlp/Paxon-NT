@@ -11,10 +11,10 @@ use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 
 use i18n::{pgp as P, tr};
 use paxcore::{LineWatcher, ProtocolIo};
+use pxtext::wrap_text;
 use services::pgp::{Collected, Handled, Imported, PgpCollector, PgpError, SigInfo};
 use services::remote::REMOTE_PROMPT;
 use services::sounds::SoundEvent;
-use services::text::wrap_text;
 
 use crate::ext::Shared;
 

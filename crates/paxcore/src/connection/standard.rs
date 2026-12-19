@@ -3,6 +3,7 @@
 //! DieBox logins, "connected to" through digipeaters, and the lines that start a transfer.
 
 use super::*;
+use paxtypes::strip_ssid;
 
 const MAX_DIEBOX_LOGIN_LINES: u32 = 4;
 /// Longest unfinished line kept: the other station decides when a CR comes.
@@ -65,11 +66,6 @@ const CTEXT_KEYS: [(&str, StationType); 39] = [
 /// Lines that start a transfer, for stations that are not convers.
 const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
-
-/// The call without SSID.
-pub(super) fn strip_ssid(call: &str) -> &str {
-    call.split('-').next().unwrap_or(call)
-}
 
 pub(super) fn starts_with(s: &[u8], p: &[u8]) -> bool {
     s.len() >= p.len() && &s[..p.len()] == p

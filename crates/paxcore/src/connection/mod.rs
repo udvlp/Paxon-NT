@@ -28,7 +28,7 @@ pub use standard::{own_sid, parse_password_prompt};
 /// The time `now` at the end of a status line: short date and long time of the regional
 /// settings in brackets (Paxon: `FormatDateTime('c', Now)`, there a line of its own).
 fn timestamp_suffix(now: jiff::civil::DateTime) -> String {
-    format!(" ({})", services::locale::current().format("c", now))
+    format!(" ({})", locale::current().format("c", now))
 }
 
 /// How often a busy line watcher is asked whether its work is done.

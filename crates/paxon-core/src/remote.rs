@@ -250,8 +250,8 @@ impl<S: Database> RemoteContext for Context<'_, S> {
         &mut self.fs
     }
 
-    fn locale(&self) -> services::locale::Locale {
-        services::locale::current()
+    fn locale(&self) -> locale::Locale {
+        locale::current()
     }
 }
 

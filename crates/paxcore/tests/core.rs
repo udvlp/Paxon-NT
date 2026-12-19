@@ -672,7 +672,7 @@ fn greeting_without_line_end_stays_open() {
 #[test]
 fn status_lines_with_image_and_timestamp() {
     // the timestamp follows the regional settings: fixed (German) ones here
-    services::locale::set_current(Some(services::locale::Locale::fixed()));
+    locale::set_current(Some(locale::Locale::fixed()));
     let mut sa = settings("DG1FAZ", &[1]);
     sa.timestamp = true;
     let (mut a, mut b) = pair(sa, settings("DB0TST", &[0]));

@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 
-pub use services::soundcard::SoundError;
+pub use soundcard::SoundError;
 
 use crate::{Detail, StreamFault};
 

@@ -80,7 +80,7 @@ impl App {
         // the data of the program next to the settings file
         let data = config_path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
         // on macOS an unset locale takes the formats of the program's language
-        services::locale::set_fallback(|| match i18n::language() {
+        locale::set_fallback(|| match i18n::language() {
             i18n::Language::German => "de_DE",
             i18n::Language::English => "en_US",
             i18n::Language::French => "fr_FR",

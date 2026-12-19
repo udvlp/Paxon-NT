@@ -79,3 +79,10 @@ fn text_kinds_are_numbered_in_order() {
     assert_eq!(&keys[..5], [None, None, None, None, Some(1)]);
     assert_eq!(&keys[12..], [Some(9), Some(0)]);
 }
+
+#[test]
+fn strips_ssid() {
+    assert_eq!(strip_ssid("DL1ABC-7"), "DL1ABC");
+    assert_eq!(strip_ssid("DL1ABC"), "DL1ABC");
+    assert_eq!(strip_ssid("DB0XYZ-1-2"), "DB0XYZ");
+}

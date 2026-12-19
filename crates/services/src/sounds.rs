@@ -14,7 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::text::strip_ssid;
+use paxtypes::strip_ssid;
 
 pub use paxtypes::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 

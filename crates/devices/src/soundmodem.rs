@@ -1,5 +1,5 @@
 //! The soundmodem: a sound card as the modem of a TNC that only does HDLC, as the AATiS modems
-//! are. The crate `soundmodem` modulates and demodulates, [`services::soundcard`] records and
+//! are. The crate `soundmodem` modulates and demodulates, [`soundcard`] records and
 //! plays, [`crate::ptt`] keys the transmitter; Paxon runs layer 2 as for KISS.
 //!
 //! [`open`] makes the sound card a [`Link`] for the TNC device thread: the reader returns the
@@ -15,7 +15,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use services::soundcard::{self, Capture, Playback};
+use soundcard::{Capture, Playback};
 pub use soundmodem::Fec;
 use soundmodem::{Demodulator, Mode, Modulator};
 
@@ -23,7 +23,7 @@ use crate::OpenError;
 use crate::ptt::{PttKind, PttParams};
 use crate::tnc::{Link, Output, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 
-pub use services::soundcard::{input_devices, output_devices};
+pub use soundcard::{input_devices, output_devices};
 
 /// The modes by baud rate, as the settings store them: 300, 1200 and 9600 baud.
 pub const MODES: [u32; 3] = [300, 1200, 9600];

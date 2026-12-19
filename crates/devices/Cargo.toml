@@ -21,10 +21,10 @@ testing = []
 serialport = { version = "4", default-features = false }
 # FlexNet: kernel interface, DLL binding and the protocol of the helper paxon-flexnet
 flexnet-api.workspace = true
-# The soundmodem: modulation and demodulation, the sound card (services::soundcard, sound
-# with the feature services/audio)
+# The soundmodem: modulation and demodulation, the sound card (sound with the feature
+# soundcard/audio, which services/audio switches on)
 soundmodem.workspace = true
-services.workspace = true
+soundcard.workspace = true
 # The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
 # C library with IOKit on macOS
 hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev"] }

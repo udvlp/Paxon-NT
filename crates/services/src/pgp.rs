@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::sounds::SoundEvent;
-use crate::text::decode_utf8_or_ansi;
+use pxtext::decode_utf8_or_ansi;
 
 /// Checking, listing.
 pub const TIMEOUT_BATCH: Duration = Duration::from_secs(60);
@@ -408,7 +408,7 @@ pub fn ansi_armor_headers(s: &[u8]) -> Vec<u8> {
     }
     let head = &s[start..start - 1 + j];
     let converted = match std::str::from_utf8(head) {
-        Ok(h) => crate::text::to_ansi(h),
+        Ok(h) => pxtext::to_ansi(h),
         Err(_) => head.to_vec(),
     };
     let mut out = s[..start].to_vec();

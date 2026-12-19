@@ -29,15 +29,11 @@ pub(in crate::app) fn text_hint(word: &str) -> Option<String> {
 /// The hint over the gutter: when the line under the mouse was written and how long
 /// ago (`Buffer::gutter_hint` of the consoles).
 pub(in crate::app) fn gutter_hint(time: i64) -> String {
-    gutter_hint_at(time, &jiff::ZonedDateTime::now(), &services::locale::current())
+    gutter_hint_at(time, &jiff::ZonedDateTime::now(), &locale::current())
 }
 
 /// `time` in the time zone of `now`, the date and time in the regional format of `locale`.
-fn gutter_hint_at(
-    time: i64,
-    now: &jiff::ZonedDateTime,
-    locale: &services::locale::Locale,
-) -> String {
+fn gutter_hint_at(time: i64, now: &jiff::ZonedDateTime, locale: &locale::Locale) -> String {
     let Ok(dt) = jiff::Timestamp::from_second(time) else { return String::new() };
     let dt = dt.to_zoned_datetime(now.time_zone().clone());
     let today = match now.date().since(dt.date()).map(|span| span.get_days()) {
@@ -80,7 +76,7 @@ mod tests {
         let local = |d: jiff::civil::Date, h, m, s| {
             d.at(h, m, s, 0).to_zoned_datetime(jiff::tz::TimeZone::system()).unwrap()
         };
-        let de = services::locale::Locale::fixed();
+        let de = locale::Locale::fixed();
         let now = local(date(2026, 12, 8), 14, 30, 0);
         let t = local(date(2026, 12, 8), 14, 29, 59).timestamp().as_second();
         assert_eq!(gutter_hint_at(t, &now, &de), "Heute, 08.12.2026, 14:29:59\r\n(vor 1 Sekunde)");

@@ -1,11 +1,63 @@
-//! Small text helpers shared by the services.
+//! Text as Paxon sends it: Windows-1252, the control characters of input lines (`^A`), line
+//! wrapping and the prompt of its own messages. Used by the core, the transfers and the
+//! services alike.
 
-/// The callsign without SSID: everything before the first '-'.
-pub fn strip_ssid(call: &str) -> &str {
-    match call.find('-') {
-        Some(i) => &call[..i],
-        None => call,
+/// The prompt in front of the program's own messages to the other station.
+pub const REMOTE_PROMPT: &str = "<Paxon>: ";
+
+/// Control characters in input lines: "^@" and "^A".."^Z" (also lower case letters) are the
+/// control codes 0..26, "^^" is "^", "^$hh" the byte with the hex value hh. Anything else stays
+/// as it is, "^[" .. "^_" too (as in Paxon).
+pub fn expand_control_chars(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut n = 0;
+    while n < s.len() {
+        let b = s[n];
+        if b != b'^' {
+            out.push(b);
+            n += 1;
+            continue;
+        }
+        // past the end counts as NUL
+        let c = s.get(n + 1).copied().unwrap_or(0);
+        if c == b'^' {
+            out.push(b'^');
+            n += 2;
+        } else if c == b'$' {
+            // the next three characters as a hex number ("$hh"), at least "$h"
+            let v = if n + 2 < s.len() {
+                let t = &s[n + 1..(n + 4).min(s.len())];
+                let h = &t[1..];
+                if !h.is_empty() && h.iter().all(u8::is_ascii_hexdigit) {
+                    u8::from_str_radix(std::str::from_utf8(h).unwrap_or(""), 16).ok()
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            match v {
+                Some(v) => {
+                    out.push(v);
+                    n += 4;
+                }
+                None => {
+                    out.push(b'^');
+                    n += 1;
+                }
+            }
+        } else {
+            let c = c.to_ascii_uppercase();
+            if (b'@'..=b'Z').contains(&c) {
+                out.push(c - 64);
+                n += 2;
+            } else {
+                out.push(b'^');
+                n += 1;
+            }
+        }
     }
+    out
 }
 
 /// Wraps `line` before column `max_col` at one of `break_chars` (kept at the end of the line) and
@@ -64,9 +116,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strips_ssid() {
-        assert_eq!(strip_ssid("DL1ABC-7"), "DL1ABC");
-        assert_eq!(strip_ssid("DL1ABC"), "DL1ABC");
+    fn control_chars() {
+        assert_eq!(expand_control_chars(b"a^Gb^^c^z^$41^$4^"), b"a\x07b^c\x1AA^$4^");
+        assert_eq!(expand_control_chars(b"x^$4"), b"x\x04");
+        assert_eq!(expand_control_chars(b"^1^$x"), b"^1^$x");
+        assert_eq!(expand_control_chars(b"^[^@"), b"^[\x00");
+        // "^$" and the next two characters are read as hex ("$0D").
+        assert_eq!(expand_control_chars(b"a^Zb^^c^$0Dd^z"), b"a\x1Ab^c\rd\x1A");
     }
 
     #[test]

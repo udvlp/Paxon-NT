@@ -9,12 +9,17 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-# Sound output through rodio. Off by default: on Linux it needs the ALSA development package
-# (libasound2-dev). Without it the player runs and plays nothing.
-audio = ["dep:rodio"]
+# Sound output through rodio, and the soundmodem's sound card (crate soundcard). Off by
+# default: on Linux it needs the ALSA development package (libasound2-dev). Without it the
+# player runs and plays nothing, and the sound card has no devices.
+audio = ["dep:rodio", "soundcard/audio"]
 
 [dependencies]
 paxtypes.workspace = true
+locale.workspace = true
+pxtext.workspace = true
+# only to switch its sound on with the feature audio
+soundcard = { workspace = true, optional = true }
 jiff.workspace = true
 cp1252.workspace = true
 getrandom.workspace = true
@@ -27,8 +32,6 @@ rodio = { version = "0.23", optional = true, default-features = false, features 
 [target.'cfg(windows)'.dependencies]
 # the GnuPG install folder (Software\GnuPG, read only)
 winreg.workspace = true
-# the regional settings (GetLocaleInfoEx)
-windows-sys = { workspace = true, features = ["Win32_Globalization"] }
 
 [lints]
 workspace = true

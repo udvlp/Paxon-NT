@@ -1,0 +1,19 @@
+[package]
+name = "locale"
+description = "The user's regional settings: date, time and number formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# the regional settings (GetLocaleInfoEx)
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }
+
+[lints]
+workspace = true

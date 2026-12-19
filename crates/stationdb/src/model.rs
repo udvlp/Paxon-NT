@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use paxtypes::{Announcement, IncomingConnect, Signal, SoundEvent, StationType, TextKind};
+pub use paxtypes::{
+    Announcement, IncomingConnect, Signal, SoundEvent, StationType, TextKind, strip_ssid,
+};
 
 /// Kind of a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -411,11 +413,6 @@ fn legacy_ssid(call: &str) -> Option<String> {
     };
     let new = format!("{base}-{n}");
     (!base.is_empty() && n <= 15 && !(neg && n != 0) && new != call).then_some(new)
-}
-
-/// Callsign without SSID.
-pub fn strip_ssid(call: &str) -> &str {
-    call.split_once('-').map_or(call, |(base, _)| base)
 }
 
 /// The station's own handling of incoming connects; `default`, the global setting, is none

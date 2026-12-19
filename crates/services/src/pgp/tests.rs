@@ -194,7 +194,7 @@ fn line_ends_and_armor() {
                   -----BEGIN PGP SIGNATURE-----\rComment: Grüße\r\rabc\r-----END PGP SIGNATURE-----\r";
     let out = ansi_armor_headers(signed.as_bytes());
     // the UTF-8 header becomes Windows-1252, the rest stays as it is
-    assert_eq!(out, crate::text::to_ansi(signed));
+    assert_eq!(out, pxtext::to_ansi(signed));
     assert!(out.windows(5).any(|w| w == b"Gr\xfc\xdfe"));
     // without headers: unchanged
     let plain = b"x\r-----BEGIN PGP SIGNATURE-----\r\rabc\r";

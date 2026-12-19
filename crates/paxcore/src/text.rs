@@ -4,6 +4,8 @@
 //! air are CR. Here: conversion between those bytes and Rust strings, control characters in
 //! input lines, line wrapping and the prompt of the program.
 
+pub use pxtext::{REMOTE_PROMPT, expand_control_chars};
+
 /// Characters of 0x80..0x9F in code page 1252; the five undefined ones stay C1 controls.
 const CP1252_80: [char; 32] = [
     '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
@@ -153,61 +155,6 @@ fn encode_with(text: &str, mut put: impl FnMut(char, &mut Vec<u8>)) -> Vec<u8> {
     out
 }
 
-/// Control characters in input lines: "^@" and "^A".."^Z" (also lower case letters) are the
-/// control codes 0..26, "^^" is "^", "^$hh" the byte with the hex value hh. Anything else stays
-/// as it is, "^[" .. "^_" too (as in Paxon).
-pub fn expand_control_chars(s: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(s.len());
-    let mut n = 0;
-    while n < s.len() {
-        let b = s[n];
-        if b != b'^' {
-            out.push(b);
-            n += 1;
-            continue;
-        }
-        // past the end counts as NUL
-        let c = s.get(n + 1).copied().unwrap_or(0);
-        if c == b'^' {
-            out.push(b'^');
-            n += 2;
-        } else if c == b'$' {
-            // the next three characters as a hex number ("$hh"), at least "$h"
-            let v = if n + 2 < s.len() {
-                let t = &s[n + 1..(n + 4).min(s.len())];
-                let h = &t[1..];
-                if !h.is_empty() && h.iter().all(u8::is_ascii_hexdigit) {
-                    u8::from_str_radix(std::str::from_utf8(h).unwrap_or(""), 16).ok()
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-            match v {
-                Some(v) => {
-                    out.push(v);
-                    n += 4;
-                }
-                None => {
-                    out.push(b'^');
-                    n += 1;
-                }
-            }
-        } else {
-            let c = c.to_ascii_uppercase();
-            if (b'@'..=b'Z').contains(&c) {
-                out.push(c - 64);
-                n += 2;
-            } else {
-                out.push(b'^');
-                n += 1;
-            }
-        }
-    }
-    out
-}
-
 /// Breaks lines longer than `max_col`
 /// at CR, LF or blank; the blanks at the break are dropped and a CR inserted.
 pub fn wrap(line: &[u8], max_col: usize) -> Vec<u8> {
@@ -243,9 +190,6 @@ pub fn wrap(line: &[u8], max_col: usize) -> Vec<u8> {
     }
     out
 }
-
-/// The prompt of the program in front of its own messages.
-pub const REMOTE_PROMPT: &str = "<Paxon>: ";
 
 /// A message of the program, each line behind [`REMOTE_PROMPT`] (later lines
 /// indented), wrapped at 72 columns, with an empty line before and after. Lines end in "\n".
@@ -339,14 +283,6 @@ mod tests {
         assert_eq!(pieces, [&s[..4], &s[4..8], &s[8..]]);
         assert_eq!(chunks(b"abcdef", 4), [&b"abcd"[..], b"ef"]);
         assert!(chunks(b"", 4).is_empty());
-    }
-
-    #[test]
-    fn control_chars() {
-        assert_eq!(expand_control_chars(b"a^Gb^^c^z^$41^$4^"), b"a\x07b^c\x1AA^$4^");
-        assert_eq!(expand_control_chars(b"x^$4"), b"x\x04");
-        assert_eq!(expand_control_chars(b"^1^$x"), b"^1^$x");
-        assert_eq!(expand_control_chars(b"^[^@"), b"^[\x00");
     }
 
     #[test]

@@ -1,9 +1,10 @@
-//! Services around connections: remote commands, sounds, PGP, regional settings, the sound
-//! card for the soundmodem.
+//! Services around connections: remote commands, sounds, PGP.
 
-pub mod locale;
 pub mod pgp;
 pub mod remote;
-pub mod soundcard;
 pub mod sounds;
-pub mod text;
+
+// The feature `audio` switches on the sound card of the soundmodem too (`soundcard/audio`),
+// so that one feature gives the programs all their sound.
+#[cfg(feature = "audio")]
+use soundcard as _;

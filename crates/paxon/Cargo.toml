@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 paxtypes.workspace = true
+locale.workspace = true
+pxtext.workspace = true
 delphi.workspace = true
 i18n.workspace = true
 widgets.workspace = true

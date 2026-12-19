@@ -152,15 +152,20 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
 - `transfer` – AutoBIN, DIDADIT, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
   connection through `Transfer` and the returned `Action`s.
-- `services` – remote commands, sounds and sound card recording/playing for the soundmodem
-  (`soundcard`, cpal through rodio; both need feature `services/audio`, without it a stub),
-  PGP via `gpg`, locale.
+- `services` – remote commands, sounds (rodio) and PGP via `gpg`. Its feature `services/audio`
+  switches on all sound: the player's and the sound card's; without it both are stubs.
+- `soundcard` – recording and playing for the soundmodem (cpal through rodio, feature
+  `soundcard/audio`, which `services/audio` turns on).
+- `pxtext` – text as Paxon sends it: Windows-1252 (`to_ansi`), the control characters of
+  input lines (`expand_control_chars`), `wrap_text`, `REMOTE_PROMPT`.
+- `locale` – the user's regional settings (Windows, else the POSIX locale) and Delphi's
+  `FormatDateTime`, for the timestamp lines, `//dir` and the console's hints.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
 - `delphi` – formats of the Delphi version that several crates share (`comma_text`: the
   comma lists of `TStrings.CommaText`); `cp1252` – Windows-1252.
 - `paxtypes` – the types that `config`, `stationdb`, `services` and `paxcore` share, one each
   (`StationType`, `IncomingConnect`, `BinaryProtocol`, `SoundEvent` with `DEFAULT_SOUNDS`,
-  `Signal`, `Announcement`); serialized in lower case, `number`/`from_number` for the numbers
+  `Signal`, `Announcement`, `TextKind`, `strip_ssid`); serialized in lower case, `number`/`from_number` for the numbers
   of the Delphi version. The crates re-export them under their old paths
   (`config::StationType`, `paxcore::StationType`).
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's

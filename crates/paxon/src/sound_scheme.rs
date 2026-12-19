@@ -225,7 +225,7 @@ pub fn apply(
 pub fn read(path: &Path) -> io::Result<BTreeMap<u8, SchemeSound>> {
     let bytes = std::fs::read(path)?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    let text = services::text::decode_utf8_or_ansi(bytes);
+    let text = pxtext::decode_utf8_or_ansi(bytes);
     Ok(parse(&text, &folder_of(&path.to_string_lossy())))
 }
 
@@ -280,12 +280,12 @@ pub fn render(existing: &str, lines: &[String]) -> String {
 /// (Delphi) reads only ANSI), otherwise in UTF-8.
 pub fn write(path: &Path, sounds: &[(u8, SchemeSound)], default_dir: &Path) -> io::Result<()> {
     let existing = std::fs::read(path)
-        .map(|b| services::text::decode_utf8_or_ansi(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)))
+        .map(|b| pxtext::decode_utf8_or_ansi(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)))
         .unwrap_or_default();
     let folder = folder_of(&path.to_string_lossy());
     let text = render(&existing, &lines(sounds, &folder, default_dir));
     // to_ansi gives a byte per character, '?' for one Windows-1252 does not have
-    let ansi = services::text::to_ansi(&text);
+    let ansi = pxtext::to_ansi(&text);
     let bytes = if ansi.iter().zip(text.chars()).all(|(&b, c)| b != b'?' || c == '?') {
         ansi
     } else {
@@ -431,7 +431,7 @@ mod tests {
         ];
         write(&path, &sounds, &default).unwrap();
         let bytes = std::fs::read(&path).unwrap();
-        let text = services::text::decode_utf8_or_ansi(&bytes);
+        let text = pxtext::decode_utf8_or_ansi(&bytes);
         assert!(text.contains("[Notiz]\nx=y\n"), "{text}");
         assert!(text.contains("01=1,\"Default\\Paxon Ring.wav\"\n"), "{text}");
         assert!(text.contains("02=1,\"Eigene\\a b.wav\"\n"), "{text}");

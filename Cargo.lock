@@ -667,7 +667,7 @@ dependencies = [
  "libc",
  "serde",
  "serialport",
- "services",
+ "soundcard",
  "soundmodem",
  "windows-sys 0.61.2",
  "winreg",
@@ -1519,6 +1519,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "locale"
+version = "4.0.4037"
+dependencies = [
+ "jiff",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2034,13 +2042,14 @@ dependencies = [
  "devices",
  "i18n",
  "jiff",
+ "locale",
  "memmap2",
  "paxtypes",
  "proto",
+ "pxtext",
  "regex-lite",
  "serde",
  "serde_bytes",
- "services",
  "stationdb",
  "tempfile",
 ]
@@ -2058,11 +2067,13 @@ dependencies = [
  "getrandom 0.4.4",
  "i18n",
  "jiff",
+ "locale",
  "memmap2",
  "paxcore",
  "paxon-core",
  "paxtypes",
  "proto",
+ "pxtext",
  "rfd",
  "services",
  "stationdb",
@@ -2087,6 +2098,7 @@ dependencies = [
  "jiff",
  "libc",
  "libloading 0.9.1",
+ "locale",
  "objc2",
  "objc2-foundation",
  "objc2-service-management",
@@ -2094,6 +2106,7 @@ dependencies = [
  "paxon-relay",
  "paxtypes",
  "proto",
+ "pxtext",
  "qrcode",
  "rqrr",
  "rustls",
@@ -2347,6 +2360,13 @@ name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+
+[[package]]
+name = "pxtext"
+version = "4.0.4037"
+dependencies = [
+ "cp1252",
+]
 
 [[package]]
 name = "qrcode"
@@ -2844,11 +2864,13 @@ dependencies = [
  "cp1252",
  "getrandom 0.4.4",
  "jiff",
+ "locale",
  "md-5",
  "paxtypes",
+ "pxtext",
  "rodio",
  "serde",
- "windows-sys 0.61.2",
+ "soundcard",
  "winreg",
 ]
 
@@ -3053,6 +3075,13 @@ dependencies = [
  "web-sys",
  "windows-sys 0.61.2",
  "x11rb 0.13.2",
+]
+
+[[package]]
+name = "soundcard"
+version = "4.0.4037"
+dependencies = [
+ "rodio",
 ]
 
 [[package]]
@@ -3425,6 +3454,7 @@ dependencies = [
  "fs4",
  "jiff",
  "md-5",
+ "pxtext",
  "trash",
 ]
 
