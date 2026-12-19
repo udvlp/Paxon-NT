@@ -228,7 +228,10 @@ impl App {
             && self.saved.as_ref() != Some(&self.config)
         {
             let core = self.config.settings_toml().ok();
-            if self.saved.as_ref().and_then(|s| s.settings_toml().ok()) != core
+            // before the first write there is nothing to compare with: the settings of the
+            // start are no change (a core on another computer tells its own a while later)
+            if let Some(saved) = &self.saved
+                && saved.settings_toml().ok() != core
                 && let Some(settings) = core
             {
                 // made from the settings last told by the core; never without them (the

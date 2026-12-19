@@ -14,6 +14,10 @@ fn changed_settings_are_written_at_once() {
     r.app.persist();
     assert!(client.is_file(), "the window's settings of the start");
     assert!(!path.exists(), "the core's settings are the core's");
+    // the settings of the start are no change, also before the core has told its own
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
     let put = |r: &mut Rig| {
         r.core
             .take_sent()
@@ -189,7 +193,7 @@ fn settings_that_cannot_be_written_are_reported_once() {
     assert!(text.is_some_and(|t| t.contains("Einstellungen") && t.contains("paxon.toml")));
     r.close(msg, DialogResult::Ok);
     // the next change fails as well: no second message
-    r.app.config.general.channels = 5;
+    r.app.config.general.splash_screen = !r.app.config.general.splash_screen;
     r.app.persist();
     r.event(main, AppEvent::Wake);
     assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
@@ -401,7 +405,9 @@ fn the_cores_settings_change_only_from_those_the_core_told() {
             })
             .collect::<Vec<_>>()
     };
-    // not told yet: nothing goes to the core, a message says why
+    // the start written, then a change before the core has told its settings: nothing goes
+    // to the core, a message says why
+    r.app.persist();
     r.app.config.general.channels = 7;
     r.app.persist();
     assert!(puts(&mut r).is_empty(), "sent without the core's settings");
