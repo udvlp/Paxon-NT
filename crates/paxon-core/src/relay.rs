@@ -39,6 +39,11 @@ const LOOK: Duration = Duration::from_secs(2);
 const AGAIN: [u64; 8] = [1, 2, 5, 10, 30, 60, 120, 300];
 /// How long a data connection waits for the other way before it looks again.
 const POLL: Duration = Duration::from_millis(20);
+/// The pause of a relay session's pump when nothing moved.
+const PUMP_IDLE: Duration = Duration::from_millis(5);
+/// The control connection ends when nothing came from the relay for this long (it answers
+/// every ping): a connection half open is seen (CC-23).
+const SILENT: Duration = Duration::from_secs(2 * 25 + 10);
 
 /// The file of the core's key pair for the relay, for the settings file `settings`.
 pub fn identity_path(settings: &Path) -> PathBuf {
@@ -209,7 +214,7 @@ fn control(
         s.online = true;
         s.error.clear();
     });
-    let (mut pinged, mut looked) = (Instant::now(), Instant::now());
+    let (mut pinged, mut looked, mut heard) = (Instant::now(), Instant::now(), Instant::now());
     ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(500))).map_err(io_text)?;
     loop {
         if stop.load(Ordering::SeqCst) {
@@ -233,7 +238,14 @@ fn control(
             pinged = Instant::now();
             ws.send(Message::Ping(Vec::new().into())).map_err(ws_text)?;
         }
-        match ws.read() {
+        if heard.elapsed() >= SILENT {
+            return Err(format!("nothing from the relay for {} s", SILENT.as_secs()));
+        }
+        let read = ws.read();
+        if read.is_ok() {
+            heard = Instant::now();
+        }
+        match read {
             Ok(Message::Binary(b)) => match decode::<FromRelay>(&b) {
                 Some(FromRelay::Incoming { session }) => {
                     let (url, server) = (url.to_string(), parts.server.clone());
@@ -284,11 +296,16 @@ fn bridge(ws: Ws, max: usize) -> io::Result<TcpStream> {
     Ok(theirs)
 }
 
+/// Messages of the loopback side waiting for the relay: when they are many, the server's
+/// side waits (and its own limit drops a client that does not keep up, CC-24).
+const WAITING: usize = 16;
+
 /// Passes bytes between the relay session `ws` and the loopback socket `ours` (`reader`: a
-/// clone of it) until one side goes.
+/// clone of it) until one side goes. Both directions at once: the WebSocket does not block, so
+/// a message still going out to a slow relay does not keep the other way waiting (CC-24).
 fn pump(mut ws: Ws, mut ours: TcpStream, mut reader: TcpStream, max: usize) {
     // the other side's bytes, read in a thread of their own
-    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(WAITING);
     thread::spawn(move || {
         let mut buf = vec![0; max];
         loop {
@@ -302,42 +319,58 @@ fn pump(mut ws: Ws, mut ours: TcpStream, mut reader: TcpStream, max: usize) {
             }
         }
     });
-    if ws.get_ref().tcp().set_read_timeout(Some(POLL)).is_err() {
+    if ws.get_ref().tcp().set_nonblocking(true).is_err() {
         return;
     }
+    // a message written to the WebSocket and not yet all out
+    let mut unsent = false;
     loop {
-        // what the server sent meanwhile; gone: the server's side has ended
-        let mut gone = false;
-        loop {
+        let mut moved = false;
+        // what the server sent meanwhile, one message at a time as the relay takes them;
+        // gone: the server's side has ended
+        if !unsent {
             match rx.try_recv() {
                 Ok(bytes) => {
-                    if ws.send(Message::Binary(bytes.into())).is_err() {
-                        gone = true;
-                        break;
+                    moved = true;
+                    match ws.write(Message::Binary(bytes.into())) {
+                        Ok(()) => {}
+                        Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
+                        Err(_) => break,
                     }
+                    unsent = true;
                 }
-                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
-                    gone = true;
+                    let _ = ws.close(None);
+                    let _ = ws.flush();
                     break;
                 }
             }
         }
-        if gone {
-            let _ = ws.close(None);
-            break;
+        if unsent {
+            match ws.flush() {
+                Ok(()) => unsent = false,
+                Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
+                Err(_) => break,
+            }
         }
+        // what the relay brings
         match ws.read() {
             Ok(Message::Binary(b)) => {
+                moved = true;
                 if ours.write_all(&b).is_err() {
                     let _ = ws.close(None);
+                    let _ = ws.flush();
                     break;
                 }
             }
             Ok(Message::Close(_)) => break,
-            Ok(_) => {}
+            Ok(_) => moved = true,
             Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
             Err(_) => break,
+        }
+        if !moved {
+            thread::sleep(PUMP_IDLE);
         }
     }
     let _ = ours.shutdown(Shutdown::Both);
@@ -515,7 +548,20 @@ impl Read for Conn {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
             Conn::Plain(s) => s.read(buf),
-            Conn::Tls(s) => s.read(buf),
+            Conn::Tls(s) if s.conn.is_handshaking() => s.read(buf),
+            // reads without writing first what waits to go out (rustls's stream would, and a
+            // relay slow to take it would keep the reading waiting, CC-24)
+            Conn::Tls(s) => loop {
+                match s.conn.reader().read(buf) {
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                    r => return r,
+                }
+                if s.conn.read_tls(&mut s.sock)? == 0 {
+                    // (the reader tells whether the peer said goodbye first)
+                    return s.conn.reader().read(buf);
+                }
+                s.conn.process_new_packets().map_err(io::Error::other)?;
+            },
         }
     }
 }
