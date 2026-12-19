@@ -77,9 +77,6 @@ pub struct Ui {
     pub pressed: bool,
     /// Has the keyboard focus.
     pub focused: bool,
-    /// Edit controls: caret position and selection anchor, in chars.
-    pub caret: usize,
-    pub anchor: usize,
     /// Lists, memos, consoles: index of the first visible line or item.
     pub top: usize,
     /// Horizontal scroll position in pixels (edits, lists).
