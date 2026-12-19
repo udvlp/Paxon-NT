@@ -23,6 +23,10 @@ pub struct Snapshot {
     pub ports: Vec<PortSnapshot>,
     /// The channels, the monitor (0) first.
     pub channels: Vec<ChannelSnapshot>,
+    /// All stations of the station database, as [`crate::Event::Stations`] tells them at the
+    /// start: for a client that comes later (None: a core before 4.0.4036).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stations: Option<Vec<crate::Station>>,
 }
 
 /// A port as its events last told it.

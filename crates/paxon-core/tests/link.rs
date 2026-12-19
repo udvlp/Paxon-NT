@@ -607,3 +607,31 @@ fn files_go_to_the_core_and_come_back() {
     assert!(!uploads.exists());
     drop(w);
 }
+
+/// A window that comes to a running core gets its stations with the state.
+#[test]
+fn a_later_window_gets_the_stations() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("P"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    let mut e = paxcore::Station::new("DB0ABC");
+    e.name = "Erster".into();
+    let call = "DB0ABC".to_string();
+    a.link().send(Command::ChangeStation {
+        request: RequestId(1),
+        call,
+        station: Some(e),
+        base: 0,
+    });
+    a.wait("the change", |e| matches!(e, Event::Station { .. }));
+    let mut b = Window::open(&s);
+    let told = b.wait("the state", |e| matches!(e, Event::Snapshot { .. }));
+    let Event::Snapshot { snapshot, .. } = told else { unreachable!() };
+    let stations = snapshot.stations.unwrap();
+    assert_eq!(stations.len(), 1);
+    assert_eq!(stations[0].name, "Erster");
+    b.close();
+    a.stop_core();
+}

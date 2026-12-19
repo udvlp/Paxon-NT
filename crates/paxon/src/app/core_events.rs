@@ -19,6 +19,10 @@ impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
     /// events would have made them, without the sounds of their changes.
     fn apply_snapshot(&mut self, cx: &mut Context, main: FormId, s: paxcore::Snapshot) {
+        // (a core of its own tells them with its state, also to a window that came later)
+        if let Some(stations) = s.stations {
+            self.stations_told(stations);
+        }
         if s.channels.len() != self.model.channels.len() {
             self.channels_changed(cx, s.channels.len().saturating_sub(1));
         }

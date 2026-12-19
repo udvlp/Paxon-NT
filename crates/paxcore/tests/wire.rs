@@ -551,6 +551,7 @@ fn snapshot() -> Snapshot {
                 ..ChannelSnapshot::default()
             },
         ],
+        stations: None,
     }
 }
 

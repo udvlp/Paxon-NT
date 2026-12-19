@@ -275,8 +275,9 @@ impl Core {
                     .cloned()
                     .collect();
                 let settings = self.settings.clone();
-                let snapshot =
-                    Box::new(Snapshot { settings, revision: self.revision, ports, channels });
+                let stations = Some(self.ext.stations());
+                let revision = self.revision;
+                let snapshot = Box::new(Snapshot { settings, revision, ports, channels, stations });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
             // a command of a newer client; the settings file and the files on the core's
