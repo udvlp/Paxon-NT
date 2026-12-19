@@ -50,7 +50,7 @@ use sounds::SoundsPage;
 use texts::TextsPage;
 
 /// The console font sizes of the font box, in percent.
-pub const FONT_PERCENTS: [u32; 7] = [75, 100, 125, 150, 200, 250, 300];
+pub const FONT_PERCENTS: [u32; 7] = config::CONSOLE_FONT_PERCENTS;
 
 /// The pages the logic refers to: their places in `forms::settings::PAGES`, the one table
 /// of the dialog's pages and tabs (a test there keeps these numbers in step with it).
