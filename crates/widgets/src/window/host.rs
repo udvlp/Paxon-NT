@@ -552,6 +552,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             window.focus_window();
         }
         let surface = new_surface(&window)?;
+        // a window opened behind another one has no focus: no blinking caret, and the program
+        // counts as deactivated once its focused window loses the focus
+        let focused = window.has_focus();
         self.ids.insert(window.id(), id);
         self.windows.insert(
             id,
@@ -578,7 +581,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 wheel: 0.0,
                 zoom: 0.0,
                 cursor: CursorIcon::Default,
-                focused: true,
+                focused,
                 caret_visible: true,
                 next_blink: Instant::now() + CARET_BLINK,
                 alt_alone: false,
