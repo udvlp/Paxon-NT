@@ -250,8 +250,8 @@ Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum 
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
 Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und
 Schlüssel). Ein Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
-einschaltet (Datei › Fernzugriff oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse
-versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
+einschaltet (Datei › Fernzugriff, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
+oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
 Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
 dem Rechner des Cores gewählt. Einem Core, der älter ist als das Fenster, wird ein Update auf
 die Version des Fensters angeboten (auch Datei › Core aktualisieren): Der Core der
@@ -267,7 +267,8 @@ zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts s
 Release enthält `paxon-relay-<version>-linux-x86_64.tar.gz` und
 `paxon-relay-<version>-linux-aarch64.tar.gz` mit dem Programm, seiner systemd-Unit und
 `relay.toml`; [packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation
-hinter einem Reverse-Proxy mit TLS. Das Relay gehört nicht zu den Paketen des Programms.
+hinter einem Reverse-Proxy mit TLS: Das Relay selbst spricht unverschlüsselte WebSockets auf
+Loopback, der Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Programms.
 
 ---
 
@@ -369,7 +370,9 @@ Dateiversion (4.0.0.4035).
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` mit `Paxon.app`, optional `.dmg` |
 | Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` mit `paxon-relay`, seiner systemd-Unit, `relay.toml` und `README.md` |
 
-`--no-build` (Windows `-NoBuild`) verpackt, was bereits in `target/` liegt.
+Die Skripte bauen mit dem Profil `dist` (Release mit vollem LTO und einer Codegen-Unit, je
+Programm etwa 1 MB kleiner; `target/dist`, `target/<target>/dist`); `--no-build` (Windows
+`-NoBuild`) verpackt, was dort bereits liegt.
 
 **Windows** braucht NSIS 3 (`makensis` im PATH oder in `Program Files (x86)\NSIS`) und das
 Rust-Target `i686-pc-windows-msvc` für das FlexNet-Hilfsprogramm. Der Installer bietet Deutsch,

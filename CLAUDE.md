@@ -160,8 +160,12 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   core ID and ticket and passes the end-to-end encrypted bytes through. `protocol` (login with
   an Ed25519 signature, tickets, `Incoming`, golden tests) builds without the server
   (`default-features = false`, also for wasm32); the server (feature `server`) is the one
-  async part of the workspace (tokio, `tokio-tungstenite`), all state in memory. Tests run it
-  on localhost with a synchronous fake core and clients (`tests/relay.rs`).
+  async part of the workspace (tokio, `tokio-tungstenite`), all state in memory. It speaks
+  plain WebSockets only (TLS is a reverse proxy's); requests without an upgrade get `/health`,
+  a page with the version at `/`, else 404. Tests run it on localhost with a synchronous fake
+  core and clients (`tests/relay.rs`). The public relay `wss://relay.paxon.app` (preset in
+  File › Remote access) runs on Ulf's server jack behind Apache; its setup is described in
+  `D:\HKS-Server`, `standorte/hetzner-ex52/vms/jack.md`, section „paxon-relay“.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS
@@ -238,7 +242,10 @@ version too (`crates/paxon/tests/version.rs` checks both).
    `homebrew.yml` (the cask follows) and `arch-pkgbuild.yml` (commits "Arch: PKGBUILD for
    X.Y.Z" to `main`: `pkgver` and the tag archive's checksum in `packaging/arch/PKGBUILD` and
    `.SRCINFO`; pull afterwards), and installed programs offer the update.
-9. Afterwards update the release line at the top of `docs/OFFEN.md`.
+9. Afterwards update the release line at the top of `docs/OFFEN.md`. If `crates/paxon-relay`
+   changed since `vOLD`, update the public relay on jack (`ssh jack`): the binary from the
+   release's `paxon-relay-X.Y.Z-linux-x86_64.tar.gz` to `/usr/local/bin/paxon-relay`, then
+   `systemctl restart paxon-relay`; `https://relay.paxon.app/` then names the new version.
 
 Installing locally on Windows: `pwsh -File packaging/windows/build.ps1` builds
 `out\Paxon-X.Y.Z-windows-x64-setup.exe`; run it elevated with `/S` (silent).

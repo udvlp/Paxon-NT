@@ -233,15 +233,15 @@ access sets the address the core listens at (such as `0.0.0.0`; without a port, 
 `paxon-core --add-client <name> --qr`); the key comes with an access line
 `paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
 access line pasted in (or the address, the key's name and the key). A core behind NAT is
-reached through a relay when its user turns that on (File › Remote access, or
-`paxon-core --relay <wss://...>`): the address is tried first, then the relay. Files to send go
-to the core's computer first; File › Core files fetches what the core received, and the
-folders of the settings are chosen on the core's computer. A core older than the window is
-offered an update to the window's version (also File › Update core): the core of the Linux
-packages and the Windows service install it through a helper with administrator rights
-(`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes only the version from
-the core and downloads and checks the release itself; an AppImage or the macOS app run as the
-user's service replace themselves.
+reached through a relay when its user turns that on (File › Remote access, preset to the public
+relay `wss://relay.paxon.app`, or `paxon-core --relay <wss://...>`): the address is tried first,
+then the relay. Files to send go to the core's computer first; File › Core files fetches what
+the core received, and the folders of the settings are chosen on the core's computer. A core
+older than the window is offered an update to the window's version (also File › Update core):
+the core of the Linux packages and the Windows service install it through a helper with
+administrator rights (`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes
+only the version from the core and downloads and checks the release itself; an AppImage or the
+macOS app run as the user's service replace themselves.
 
 ### Relay (self-hosting)
 
@@ -249,8 +249,9 @@ user's service replace themselves.
 passes their end-to-end encrypted bytes through and keeps nothing. Each release has
 `paxon-relay-<version>-linux-x86_64.tar.gz` and `paxon-relay-<version>-linux-aarch64.tar.gz`
 with the program, its systemd unit and `relay.toml`; [packaging/relay/README.md](packaging/relay/README.md)
-describes the installation behind a reverse proxy with TLS. The relay is not part of the
-program's packages.
+describes the installation behind a reverse proxy with TLS: the relay itself speaks plain
+WebSockets on loopback, the proxy adds TLS (`wss://`). The relay is not part of the program's
+packages.
 
 ---
 
@@ -348,7 +349,9 @@ version (4.0.0.4035).
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
 | Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` with `paxon-relay`, its systemd unit, `relay.toml` and `README.md` |
 
-`--no-build` (Windows `-NoBuild`) packages what is already in `target/`.
+The scripts build with the profile `dist` (release with fat LTO and one codegen unit, about 1 MB
+smaller per program; `target/dist`, `target/<target>/dist`); `--no-build` (Windows `-NoBuild`)
+packages what is already there.
 
 **Windows** needs NSIS 3 (`makensis` in PATH or in `Program Files (x86)\NSIS`) and the Rust
 target `i686-pc-windows-msvc` for the FlexNet helper. The installer offers German, English,
