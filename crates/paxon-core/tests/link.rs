@@ -412,6 +412,9 @@ fn a_station_changed_meanwhile_is_not_overwritten() {
             base,
         });
     };
+    // (both hear what goes to all from their first question on)
+    a.wait("the state", |e| matches!(e, Event::Snapshot { .. }));
+    b.wait("the state", |e| matches!(e, Event::Snapshot { .. }));
     change(&a, "Erster", 0);
     // taken: answered to the one that asked (its question is done with, CC-20)
     a.wait("taken", |e| matches!(e, Event::StationChanged { request: RequestId(1) }));
