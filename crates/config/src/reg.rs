@@ -15,6 +15,43 @@ pub enum RegValue {
     Other(u32, Vec<u8>),
 }
 
+impl RegValue {
+    /// A value from its type number and raw bytes, as the registry and .reg files store it.
+    /// Strings are UTF-16LE, or Windows-1252 with `ansi` (REGEDIT4 files); their closing NULs
+    /// are dropped. A DWORD or QWORD of the wrong length stays [`RegValue::Other`].
+    pub fn from_raw(vtype: u32, bytes: Vec<u8>, ansi: bool) -> RegValue {
+        let text = |bytes: &[u8]| {
+            let mut s = if ansi { cp1252::decode(bytes) } else { utf16_le(bytes) };
+            while s.ends_with('\0') {
+                s.pop();
+            }
+            s
+        };
+        match vtype {
+            1 => RegValue::Sz(text(&bytes)),
+            2 => RegValue::ExpandSz(text(&bytes)),
+            3 => RegValue::Binary(bytes),
+            4 if bytes.len() == 4 => {
+                RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            }
+            7 => {
+                let s = text(&bytes);
+                RegValue::MultiSz(if s.is_empty() {
+                    Vec::new()
+                } else {
+                    s.split('\0').map(String::from).collect()
+                })
+            }
+            0xB if bytes.len() == 8 => {
+                let mut b = [0u8; 8];
+                b.copy_from_slice(&bytes);
+                RegValue::Qword(u64::from_le_bytes(b))
+            }
+            _ => RegValue::Other(vtype, bytes),
+        }
+    }
+}
+
 /// UTF-16LE bytes as text (registry strings, .reg files); an odd last byte is dropped.
 pub fn utf16_le(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();

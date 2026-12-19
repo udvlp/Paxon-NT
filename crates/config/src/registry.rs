@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 
 use winreg::RegKey as WinKey;
 use winreg::enums::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RegType,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
 };
 
-use crate::reg::{RegKey, RegValue, utf16_le};
+use crate::reg::{RegKey, RegValue};
 use crate::reg_file::PAXON_KEY;
 
 /// Where older versions without administrator rights had their HKLM branch redirected to.
@@ -88,7 +88,8 @@ fn read_key(key: &WinKey) -> io::Result<RegKey> {
     let mut out = RegKey::default();
     for v in key.enum_values() {
         let (name, value) = v?;
-        out.values.push((name, convert(value.vtype, &value.bytes)));
+        out.values
+            .push((name, RegValue::from_raw(value.vtype as u32, value.bytes.to_vec(), false)));
     }
     for name in key.enum_keys() {
         let name = name?;
@@ -96,39 +97,6 @@ fn read_key(key: &WinKey) -> io::Result<RegKey> {
         out.subkeys.push((name, read_key(&sub)?));
     }
     Ok(out)
-}
-
-fn utf16(bytes: &[u8]) -> String {
-    let mut s = utf16_le(bytes);
-    while s.ends_with('\0') {
-        s.pop();
-    }
-    s
-}
-
-fn convert(vtype: RegType, bytes: &[u8]) -> RegValue {
-    match vtype {
-        RegType::REG_SZ => RegValue::Sz(utf16(bytes)),
-        RegType::REG_EXPAND_SZ => RegValue::ExpandSz(utf16(bytes)),
-        RegType::REG_MULTI_SZ => {
-            let s = utf16(bytes);
-            RegValue::MultiSz(if s.is_empty() {
-                Vec::new()
-            } else {
-                s.split('\0').map(String::from).collect()
-            })
-        }
-        RegType::REG_DWORD if bytes.len() == 4 => {
-            RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-        }
-        RegType::REG_QWORD if bytes.len() == 8 => {
-            let mut b = [0u8; 8];
-            b.copy_from_slice(bytes);
-            RegValue::Qword(u64::from_le_bytes(b))
-        }
-        RegType::REG_BINARY => RegValue::Binary(bytes.to_vec()),
-        other => RegValue::Other(other as u32, bytes.to_vec()),
-    }
 }
 
 #[cfg(test)]
