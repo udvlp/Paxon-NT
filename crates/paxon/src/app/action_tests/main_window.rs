@@ -76,7 +76,7 @@ fn clear_console_asks_first() {
     r.close(msg, DialogResult::Yes);
     assert!(!text(&mut r).contains("Hallo"));
     // and the core's journal of it
-    assert!(r.core.take_sent().contains(&Command::ClearJournal { channel: 1 }));
+    assert!(r.core.take_sent().contains(&Command::ClearJournal { channel: ch(1) }));
 }
 
 #[test]
@@ -186,18 +186,18 @@ fn save_logs_the_channel() {
     assert_eq!(r.action(main_win::SAVE, "Checked"), Some(true));
     assert_eq!(r.panel(1), "kanal.txt");
     r.core(CoreEvent::Output {
-        channel: 1,
+        channel: ch(1),
         kind: paxcore::OutputKind::Received,
         text: "Grüße\n".into(),
     });
     r.core(CoreEvent::Output {
-        channel: 2,
+        channel: ch(2),
         kind: paxcore::OutputKind::Received,
         text: "anderer Kanal\n".into(),
     });
     // prompts of the program are not saved
     r.core(CoreEvent::Output {
-        channel: 1,
+        channel: ch(1),
         kind: paxcore::OutputKind::Info,
         text: "<Paxon>: Hinweis\n".into(),
     });
@@ -211,7 +211,7 @@ fn save_logs_the_channel() {
     assert!(r.root(ask).find(overwrite::MESSAGE).unwrap().caption().contains("\"kanal.txt\""));
     r.close(ask, DialogResult::No);
     r.core(CoreEvent::Output {
-        channel: 1,
+        channel: ch(1),
         kind: paxcore::OutputKind::Received,
         text: "mehr\n".into(),
     });
@@ -232,11 +232,11 @@ fn progress_in_the_status_bar() {
     r.connect(1, "TEST2");
     assert_eq!(r.action(main_win::LOCAL_ECHO, "Enabled"), Some(true));
     assert_eq!(r.action(main_win::CHANGEOVER, "Enabled"), Some(false));
-    r.core(CoreEvent::CanCancel { channel: 1, can: true });
+    r.core(CoreEvent::CanCancel { channel: ch(1), can: true });
     assert_eq!(r.panel(1), "");
     // while the checksum is computed
     r.core(CoreEvent::Transfer {
-        channel: 1,
+        channel: ch(1),
         progress: Some(TransferProgress {
             file_name: "bild.jpg".into(),
             preparing: true,
@@ -245,7 +245,7 @@ fn progress_in_the_status_bar() {
     });
     assert_eq!(r.panel(1), "Warte...");
     r.core(CoreEvent::Transfer {
-        channel: 1,
+        channel: ch(1),
         progress: Some(TransferProgress {
             file_name: "bild.jpg".into(),
             percent: 42.25,
@@ -260,7 +260,7 @@ fn progress_in_the_status_bar() {
     let main = r.main;
     assert!(r.root(main).find(main_win::PROGRESS).unwrap().visible);
     assert_eq!(r.root(main).find(main_win::PROGRESS_TEXT).unwrap().caption(), "42.3%");
-    r.core(CoreEvent::CanCancel { channel: 1, can: false });
+    r.core(CoreEvent::CanCancel { channel: ch(1), can: false });
     assert!(!r.root(main).find(main_win::PROGRESS).unwrap().visible);
     assert_eq!(r.panel(2), "");
 }
@@ -377,7 +377,7 @@ fn box_lists_in_the_console() {
         r.write_console(&format!("{l}\r\n"));
         // the core reports the lines of a list after their output
         if paxcore::boxlist::box_list_line(l).is_some() {
-            r.core(CoreEvent::BoxListLine { channel: 1 });
+            r.core(CoreEvent::BoxListLine { channel: ch(1) });
         }
     }
     let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
@@ -516,7 +516,9 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
         .take_sent()
         .into_iter()
         .filter_map(|c| match c {
-            Command::JournalPage { channel, before: None, count: 1250, .. } => Some(channel),
+            Command::JournalPage { channel, before: None, count: 1250, .. } => {
+                Some(channel.index())
+            }
             _ => None,
         })
         .collect();
@@ -532,7 +534,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
         let line = paxcore::JournalLine { runs: vec![run], end: Some(0), ..Default::default() };
         r.core(CoreEvent::JournalPage {
             request: paxcore::RequestId::default(),
-            channel: no,
+            channel: Console::new(no).unwrap(),
             lines: vec![line],
         });
     }
@@ -622,16 +624,16 @@ fn the_state_of_the_core_is_taken_at_the_start() {
     let sent = r.core.take_sent();
     assert!(sent.iter().any(|c| matches!(c, Command::Snapshot { .. })));
     assert!(sent.contains(&Command::Subscribe { channels: None, monitor: true }));
-    let mut channels: Vec<paxcore::ChannelSnapshot> = (0..=4)
-        .map(|no| paxcore::ChannelSnapshot {
-            info: ChannelInfo { channel: no, ..Default::default() },
+    let mut channels: Vec<paxcore::ChannelSnapshot> = ChannelNo::up_to(5)
+        .map(|channel| paxcore::ChannelSnapshot {
+            info: ChannelInfo { channel, ..Default::default() },
             ..Default::default()
         })
         .collect();
-    channels[2].info.status = ConnStatus::Connected;
-    channels[2].info.call = "DB0XYZ".into();
-    channels[2].link = Some(paxcore::LinkStatus { tries: 3, ..Default::default() });
-    channels[2].send_queue = vec!["a.txt".into()];
+    channels[1].info.status = ConnStatus::Connected;
+    channels[1].info.call = "DB0XYZ".into();
+    channels[1].link = Some(paxcore::LinkStatus { tries: 3, ..Default::default() });
+    channels[1].send_queue = vec!["a.txt".into()];
     let snapshot = paxcore::Snapshot { channels, ..Default::default() };
     r.core(CoreEvent::Snapshot {
         request: paxcore::RequestId::default(),
@@ -641,6 +643,7 @@ fn the_state_of_the_core_is_taken_at_the_start() {
     assert_eq!(m.info(2).unwrap().call, "DB0XYZ");
     assert_eq!(m.channels[2].link.unwrap().tries, 3);
     assert_eq!(m.channels[2].ui.queue, ["a.txt"]);
+    assert_eq!(m.channel_count(), 5);
 }
 
 #[test]
@@ -816,7 +819,7 @@ fn channel_button_hint_names_the_station() {
     let mut r = Rig::new(&fonts);
     let main = r.main;
     let info = ChannelInfo {
-        channel: 1,
+        channel: ch(1),
         status: ConnStatus::Connected,
         call: "DB0TST".into(),
         ..ChannelInfo::default()
@@ -841,7 +844,7 @@ fn the_status_bar_shows_the_station_type() {
     r.app.model.active = 1;
     let info = |status, station_type| CoreEvent::Channel {
         info: ChannelInfo {
-            channel: 1,
+            channel: ch(1),
             status,
             call: "DB0TST".into(),
             my_call: "TEST1".into(),
@@ -878,7 +881,7 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
     };
     let info = |channel: usize, status: ConnStatus| CoreEvent::Channel {
         info: ChannelInfo {
-            channel,
+            channel: ChannelNo::new(channel).unwrap(),
             status,
             call: "DL1ABC".into(),
             my_call: "TEST1".into(),
@@ -1016,12 +1019,12 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     };
     r.core(CoreEvent::LinkStats {
         request: paxcore::RequestId::default(),
-        channel: 1,
+        channel: ch(1),
         stats: Some(stats),
     });
     r.core(CoreEvent::LinkStats {
         request: paxcore::RequestId::default(),
-        channel: 1,
+        channel: ch(1),
         stats: Some(LinkStats { rx_bytes: 3000, ..stats }),
     });
     assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
@@ -1043,7 +1046,7 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     // answers for another channel do not count
     r.core(CoreEvent::LinkStats {
         request: paxcore::RequestId::default(),
-        channel: 2,
+        channel: ch(2),
         stats: Some(stats),
     });
     assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
@@ -1069,9 +1072,9 @@ fn the_status_bar_names_the_computer_of_another_window_that_sent() {
     let mut r = Rig::new(&fonts);
     r.connect(1, "TEST2");
     let main = r.main;
-    r.core(CoreEvent::SentBy { channel: 2, by: "PI".into() });
+    r.core(CoreEvent::SentBy { channel: ch(2), by: "PI".into() });
     assert_eq!(r.panel(12), "", "another channel");
-    r.core(CoreEvent::SentBy { channel: 1, by: "XPS17".into() });
+    r.core(CoreEvent::SentBy { channel: ch(1), by: "XPS17".into() });
     assert_eq!(r.panel(12), "Gesendet von XPS17");
     let input = format!("{}1", main_win::INPUT_LINE_PREFIX);
     r.event(main, AppEvent::Control(Event::SendText(input.into(), "Hallo".into())));

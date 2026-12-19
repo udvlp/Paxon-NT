@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use paxcore::testing::{CH1, CON1};
 use paxcore::{
     ChannelInfo, Command, CoreHandle, DeviceKind, DeviceStatus, Event, MyCall, OutputKind, Settings,
 };
@@ -214,7 +215,7 @@ fn send_file(
         sendfile::file_to_send(&FileEntry::new(file), &opts).map_err(|e| e.to_string())?;
     let count_a = a.log.len();
     let count_b = b.log.len();
-    a.core.send(Command::SendFile { channel: 1, file: to_send });
+    a.core.send(Command::SendFile { channel: CH1, file: to_send });
     let want = std::fs::read(file).map_err(|e| e.to_string())?;
     let target = b.shared.settings().folders.reception.join(file.file_name().unwrap());
     let end = Instant::now() + TRANSFER_TIMEOUT;
@@ -240,7 +241,7 @@ fn send_file(
         }
     }
     let progress = a.log[count_a..].iter().any(|e| {
-        matches!(e, Event::Transfer { channel: 1, progress: Some(p) } if p.total == want.len() as u64)
+        matches!(e, Event::Transfer { channel: CH1, progress: Some(p) } if p.total == want.len() as u64)
     });
     if !progress {
         return Err(format!("{protocol:?}: A reported no progress"));
@@ -280,7 +281,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
 
     a.core.send(Command::Connect {
         request: paxcore::RequestId::default(),
-        channel: Some(1),
+        channel: Some(CH1),
         port: 0,
         radio: None,
         my_call: "TEST1".into(),
@@ -290,14 +291,14 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
         Event::ConnectResult { result: Ok(()), .. } => {}
         e => return Err(format!("A: connect refused: {e:?}")),
     }
-    a.wait("A connected", |e| matches!(e, Event::Connected { channel: 1, .. }))?;
-    b.wait("B connected", |e| matches!(e, Event::Connected { channel: 1, .. }))?;
+    a.wait("A connected", |e| matches!(e, Event::Connected { channel: CH1, .. }))?;
+    b.wait("B connected", |e| matches!(e, Event::Connected { channel: CH1, .. }))?;
     say("connected TEST1 -> TEST2");
 
-    a.core.send(Command::SendText { channel: 1, text: "Hallo von A, Grüße\n".into() });
+    a.core.send(Command::SendText { channel: CON1, text: "Hallo von A, Grüße\n".into() });
     b.wait_text(1, "Hallo von A, Grüße\n")?;
     say("A -> B: text arrived");
-    b.core.send(Command::SendText { channel: 1, text: "Antwort von B\n".into() });
+    b.core.send(Command::SendText { channel: CON1, text: "Antwort von B\n".into() });
     a.wait_text(1, "Antwort von B\n")?;
     say("B -> A: text arrived");
 
@@ -310,9 +311,9 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
         send_file(&mut a, &mut b, &file, protocol, &mut say)?;
     }
 
-    a.core.send(Command::Disconnect { channel: 1 });
-    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }))?;
-    b.wait("B disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }))?;
+    a.core.send(Command::Disconnect { channel: CH1 });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }))?;
+    b.wait("B disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }))?;
     say("disconnected");
 
     a.core.shutdown(false);

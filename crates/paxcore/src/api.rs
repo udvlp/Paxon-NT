@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
 use crate::device::DeviceKind;
+pub use crate::ids::{ChannelNo, Console};
 
 use crate::port::{DeviceStatus, PortInfo};
 use crate::state::Snapshot;
@@ -73,7 +74,7 @@ impl MyCall {
 /// Settings of the core.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
-    /// Connection channels (1..=40); channel 0 is the monitor.
+    /// Connection channels (1..=40); the monitor is a console besides them ([`Console`]).
     pub channels: usize,
     pub my_calls: Vec<MyCall>,
     /// [`monitor`] flags.
@@ -170,7 +171,9 @@ pub struct SavedLink {
     pub real_path: String,
     pub outgoing: bool,
     pub history: Vec<String>,
-    pub channel: usize,
+    /// The channel it had; None (0 on the wire): the next free one.
+    #[serde(with = "crate::ids::channel_or_zero")]
+    pub channel: Option<ChannelNo>,
     pub station_type: StationType,
     pub local_echo: bool,
     /// The other station's protocol for files; none: not known yet.
@@ -301,7 +304,7 @@ pub struct FolderEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subscription {
     /// None: all channels.
-    pub channels: Option<Vec<usize>>,
+    pub channels: Option<Vec<ChannelNo>>,
     pub monitor: bool,
 }
 
@@ -315,10 +318,11 @@ impl Default for Subscription {
 impl Subscription {
     /// Whether `e` goes out: console output only of the channels subscribed.
     pub fn wants(&self, e: &Event) -> bool {
-        let Some(ch) = e.console() else {
-            return true;
-        };
-        if ch == 0 { self.monitor } else { self.channels.as_ref().is_none_or(|c| c.contains(&ch)) }
+        match e.console() {
+            None => true,
+            Some(Console::Monitor) => self.monitor,
+            Some(Console::Channel(ch)) => self.channels.as_ref().is_none_or(|c| c.contains(&ch)),
+        }
     }
 }
 
@@ -365,7 +369,7 @@ impl Event {
     }
 
     /// The console of console output ([`Command::Subscribe`]).
-    pub fn console(&self) -> Option<usize> {
+    pub fn console(&self) -> Option<Console> {
         match self {
             Event::Output { channel, .. }
             | Event::LineMark { channel, .. }
@@ -428,7 +432,7 @@ pub enum Command {
     /// answered. On a frame port `radio` is ignored.
     Connect {
         request: RequestId,
-        channel: Option<usize>,
+        channel: Option<ChannelNo>,
         port: u32,
         radio: Option<i32>,
         my_call: String,
@@ -437,46 +441,45 @@ pub enum Command {
     /// First call: disconnect after all data has gone; second: at once; third: without
     /// waiting for the other station.
     Disconnect {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// Text typed into the channel: line ends become CR, code page as set for the channel,
     /// control characters ("^G"), wrapped at 78 columns for terminals and boxes, echoed.
-    /// In channel 0: UI frames to the destination of the settings.
+    /// In the monitor: UI frames to the destination of the settings.
     SendText {
-        channel: usize,
+        channel: Console,
         text: String,
     },
     /// A text block (Ctrl+0..9) on the connection of the channel: as [`Command::SendText`].
-    /// Nothing in channel 0.
     SendTextBlock {
-        channel: usize,
+        channel: ChannelNo,
         text: String,
     },
     /// A command line of the program (the box commands): line ends become
     /// CR, code page as set for the channel, echoed; no control characters, not wrapped.
     SendCommand {
-        channel: usize,
+        channel: ChannelNo,
         text: String,
     },
     /// Bytes as they are: no conversion, no echo.
     SendBytes {
-        channel: usize,
+        channel: ChannelNo,
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
     SetLocalEcho {
-        channel: usize,
+        channel: ChannelNo,
         on: bool,
     },
     /// The character set of the connection on `channel`.
     SetCharset {
-        channel: usize,
+        channel: ChannelNo,
         charset: Charset,
     },
     /// Asks for the figures of the link on `channel` ([`Event::LinkStats`]).
     LinkStats {
         request: RequestId,
-        channel: usize,
+        channel: ChannelNo,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -487,7 +490,7 @@ pub enum Command {
     /// Keeps a channel for a connect being entered in the connect dialog: incoming
     /// connects and connects without a channel take another one; `Connect` to it still works.
     Reserve {
-        channel: usize,
+        channel: ChannelNo,
         reserved: bool,
     },
     /// Puts a file into the send queue of the connection: the core has the protocols made
@@ -495,7 +498,7 @@ pub enum Command {
     /// a split file), each gets the data stream once those before it have ended. A file that
     /// cannot be sent is told with [`Event::Message`].
     SendFile {
-        channel: usize,
+        channel: ChannelNo,
         file: SendFile,
     },
     /// Puts a station into the station database, in place of the one with its callsign
@@ -519,11 +522,11 @@ pub enum Command {
     },
     /// The user stops a transfer.
     CancelTransfer {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// The user removes the files waiting in the send queue; the one being sent stays.
     RemoveWaitingFiles {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// New init commands for the TNC of a link port, sent at once (hostmode).
     SetInitCommands {
@@ -548,11 +551,11 @@ pub enum Command {
     },
     /// Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port).
     PactorBreakIn {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// Pactor: change over ("%O") on the link of the channel.
     PactorChangeOver {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// Ends the core. With `keep_links` the links in information transfer stay up and come
     /// back as [`Event::LinksSaved`]; the others are disconnected. A link device is closed
@@ -565,13 +568,13 @@ pub enum Command {
     /// (None: the newest), answered by [`Event::JournalPage`].
     JournalPage {
         request: RequestId,
-        channel: usize,
+        channel: Console,
         before: Option<u64>,
         count: usize,
     },
     /// Empties the journal of a channel's console (Edit › Clear).
     ClearJournal {
-        channel: usize,
+        channel: Console,
     },
     /// The state of the core, answered by [`Event::Snapshot`].
     Snapshot {
@@ -581,7 +584,7 @@ pub enum Command {
     /// [`Event::BoxListLine`]): the channels `channels` (None: all) and, with `monitor`, the
     /// monitor. Until then: all of them.
     Subscribe {
-        channels: Option<Vec<usize>>,
+        channels: Option<Vec<ChannelNo>>,
         monitor: bool,
     },
     /// Asks for the settings of a core in a process of its own (the text of its settings file,
@@ -780,7 +783,7 @@ pub enum Charset {
 /// What a channel shows about its connection (button caption and hint, status bar).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelInfo {
-    pub channel: usize,
+    pub channel: ChannelNo,
     pub status: ConnStatus,
     pub port: u32,
     pub my_call: String,
@@ -938,27 +941,27 @@ pub enum Event {
         version: String,
         ports: Vec<RadioPort>,
     },
-    /// Text for the console of a channel (0: monitor). Lines end in "\n".
+    /// Text for a console. Lines end in "\n".
     Output {
-        channel: usize,
+        channel: Console,
         kind: OutputKind,
         text: String,
     },
     /// The line a mailbox just sent (the one above the console's cursor line, after its
     /// `Output`) is a line of a message list.
     BoxListLine {
-        channel: usize,
+        channel: Console,
     },
     /// A digipeater connected on to another station ("*** connected to") or back to one on
     /// the way ("*** reconnected to"); the `Channel` with the new call came before.
     PathChanged {
-        channel: usize,
+        channel: ChannelNo,
         reconnect: bool,
     },
     /// The console's cursor line (after the `Output` so far) starts a status line of this kind
     /// (the console marks it in its gutter).
     LineMark {
-        channel: usize,
+        channel: Console,
         mark: LineMark,
     },
     /// The connection of a channel changed (status, call, station type).
@@ -967,52 +970,53 @@ pub enum Event {
     },
     /// Layer 2 state of the connection of a channel changed.
     LinkStatus {
-        channel: usize,
+        channel: ChannelNo,
         status: LinkStatus,
     },
     /// Answer to [`Command::LinkStats`]; None: no connection on the channel.
     LinkStats {
         request: RequestId,
-        channel: usize,
+        channel: ChannelNo,
         stats: Option<LinkStats>,
     },
-    /// Answer to [`Command::Connect`]; `channel` is the one used (0 if none).
+    /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {
         request: RequestId,
-        channel: usize,
+        #[serde(with = "crate::ids::channel_or_zero")]
+        channel: Option<ChannelNo>,
         #[serde(with = "error_or_ok")]
         result: Result<(), ConnectError>,
     },
     Connected {
-        channel: usize,
+        channel: ChannelNo,
         outgoing: bool,
     },
     Disconnected {
-        channel: usize,
+        channel: ChannelNo,
         reason: DisconnectReason,
     },
     /// Transfer progress; None when the transfer has ended.
     Transfer {
-        channel: usize,
+        channel: ChannelNo,
         progress: Option<TransferProgress>,
     },
     /// Whether a transfer can be cancelled now.
     CanCancel {
-        channel: usize,
+        channel: ChannelNo,
         can: bool,
     },
     /// The send queue of the connection of a channel changed (SendFileQueue): the names of
     /// the files, the one being sent first until it is done. `waiting` of them are not being
     /// sent yet (WaitingCount).
     SendQueue {
-        channel: usize,
+        channel: ChannelNo,
         files: Vec<String>,
         waiting: usize,
     },
     /// A disconnect asked for again (the second level): the sound of
     /// the disconnect once more; the first level shows as `ConnStatus::Disconnecting`.
     DisconnectAgain {
-        channel: usize,
+        channel: ChannelNo,
     },
     /// The number of connection channels changed.
     Channels {
@@ -1119,7 +1123,7 @@ pub enum Event {
     /// Answer to [`Command::JournalPage`]: lines of the journal, oldest first.
     JournalPage {
         request: RequestId,
-        channel: usize,
+        channel: Console,
         lines: Vec<JournalLine>,
     },
     /// Answer to [`Command::Snapshot`].
@@ -1174,7 +1178,7 @@ pub enum Event {
     /// Another window (on the computer `by`, as its Hello names it) sent text in channel
     /// `channel`: told to the other windows before the echo, which they show (K-14).
     SentBy {
-        channel: usize,
+        channel: Console,
         by: String,
     },
     /// An event of a newer core that this client does not know; ignored.

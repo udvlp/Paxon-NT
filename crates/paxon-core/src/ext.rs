@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use paxcore::{
-    ConnStatus, ConnectionInfo, ExtensionSettings, Extensions, IncomingConnect, LineWatcher,
-    PasswordError, PasswordKind, PasswordPrompt, Protocol, RemoteCommands, StationType,
+    ChannelNo, ConnStatus, ConnectionInfo, ExtensionSettings, Extensions, IncomingConnect,
+    LineWatcher, PasswordError, PasswordKind, PasswordPrompt, Protocol, RemoteCommands,
+    StationType,
 };
 use paxtypes::TextKind;
 use services::remote::{ConnectionLine, RemoteCommandSettings};
@@ -150,12 +151,12 @@ pub fn extension_settings(c: &config::Config) -> ExtensionSettings {
 /// that is being disconnected stays in it).
 #[derive(Debug, Default)]
 pub struct ConnectionList {
-    lines: Vec<(usize, ConnectionLine)>,
+    lines: Vec<(ChannelNo, ConnectionLine)>,
 }
 
 impl ConnectionList {
     /// The state of a channel changed.
-    pub fn update(&mut self, channel: usize, status: ConnStatus, line: ConnectionLine) {
+    pub fn update(&mut self, channel: ChannelNo, status: ConnStatus, line: ConnectionLine) {
         let at = self.lines.iter().position(|(c, _)| *c == channel);
         match (status, at) {
             (ConnStatus::Disconnected, Some(i)) => {

@@ -1,7 +1,7 @@
 //! One channel of the program: what the core reports of it and what the main window keeps of
 //! it besides its controls. The monitor is channel 0.
 
-use paxcore::{ChannelInfo, LinkStatus};
+use paxcore::{ChannelInfo, ChannelNo, LinkStatus};
 
 use super::{actions::ChannelUi, model::Model};
 
@@ -20,9 +20,13 @@ pub(super) struct Channel {
 }
 
 impl Channel {
+    /// Channel `no`; the monitor (0) has no connection, its `info` is never told.
     pub(super) fn new(no: usize) -> Channel {
         Channel {
-            info: ChannelInfo { channel: no, ..ChannelInfo::default() },
+            info: ChannelInfo {
+                channel: ChannelNo::new(no).unwrap_or_default(),
+                ..ChannelInfo::default()
+            },
             ..Channel::default()
         }
     }

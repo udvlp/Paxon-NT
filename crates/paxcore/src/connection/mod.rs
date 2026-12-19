@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Instant;
 
-use crate::api::{ChannelInfo, ConnStatus, DisconnectReason, Event, OutputKind, StationType};
+use crate::api::{
+    ChannelInfo, ChannelNo, ConnStatus, DisconnectReason, Event, OutputKind, StationType,
+};
 use crate::channel::Out;
 use crate::clock::Now;
 use crate::ext::{
@@ -114,7 +116,7 @@ pub(crate) struct Connection {
     pub serial: u64,
     pub port: u32,
     pub handle: LinkRef,
-    pub channel: usize,
+    pub channel: ChannelNo,
     pub my_call: String,
     pub call: String,
     pub digis: String,
@@ -174,7 +176,7 @@ impl Connection {
     pub fn new(
         port: u32,
         handle: LinkRef,
-        channel: usize,
+        channel: ChannelNo,
         my_call: &str,
         path: &str,
         outgoing: bool,
@@ -755,6 +757,7 @@ mod tests {
     use crate::api::Settings;
     use crate::channel::Channel;
     use crate::ext::NoExtensions;
+    use crate::testing::{CH1, CON1};
 
     struct T {
         c: Connection,
@@ -765,12 +768,12 @@ mod tests {
 
     impl T {
         fn new(outgoing: bool) -> T {
-            let mut c = Connection::new(0, LinkRef::Link(1), 1, "DG1FAZ", "DB0ABC", outgoing);
+            let mut c = Connection::new(0, LinkRef::Link(1), CH1, "DG1FAZ", "DB0ABC", outgoing);
             c.status = ConnStatus::Connected;
             T {
                 c,
                 events: Vec::new(),
-                chan: Channel::new(1),
+                chan: Channel::new(CON1),
                 settings: Settings { version: "3.7".into(), ..Settings::default() },
             }
         }
@@ -909,12 +912,12 @@ mod tests {
             ("OE9XVF", "OE9XVF-8"),
             ("OE9XVF", "DOR:OE9XVF"),
         ] {
-            let mut c = Connection::new(0, LinkRef::Link(1), 1, "DG1FAZ", first, true);
+            let mut c = Connection::new(0, LinkRef::Link(1), CH1, "DG1FAZ", first, true);
             c.status = ConnStatus::Connected;
             let mut t = T {
                 c,
                 events: Vec::new(),
-                chan: Channel::new(1),
+                chan: Channel::new(CON1),
                 settings: Settings { version: "3.7".into(), ..Settings::default() },
             };
             let mut cx = Ctx {

@@ -9,7 +9,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use paxcore::{Command, ConnStatus, Event, OutputKind, RequestId};
+use paxcore::testing::{CH1, CON1, ch};
+use paxcore::{Command, ConnStatus, Console, Event, OutputKind, RequestId};
 use paxon_core::clients::LOCAL;
 use paxon_core::lock;
 use proto::stream::{Sender, connect};
@@ -191,7 +192,7 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     b.send(Command::Snapshot { request: RequestId(1) });
     // a client of A for channel 1 only, without the monitor
     let mut one = Client::connect(&core_a, None).unwrap();
-    one.send(Command::Subscribe { channels: Some(vec![1]), monitor: false });
+    one.send(Command::Subscribe { channels: Some(vec![ch(1)]), monitor: false });
     one.send(Command::Snapshot { request: RequestId(1) });
     // a second client of A that wants no console: it sees the states, not the text, and not
     // the answers to the first
@@ -207,7 +208,7 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
 
     a.send(Command::Connect {
         request: RequestId(1),
-        channel: Some(1),
+        channel: Some(ch(1)),
         port: 0,
         radio: None,
         my_call: "TEST1".into(),
@@ -221,9 +222,9 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     b.wait("B connected", connected(1));
     quiet.wait("A connected (second client)", connected(1));
 
-    a.send(Command::SendText { channel: 1, text: "Hallo von A, Grüße\n".into() });
+    a.send(Command::SendText { channel: ch(1), text: "Hallo von A, Grüße\n".into() });
     b.wait_text(1, "Hallo von A, Grüße\n");
-    b.send(Command::SendText { channel: 1, text: "Antwort von B\n".into() });
+    b.send(Command::SendText { channel: ch(1), text: "Antwort von B\n".into() });
     a.wait_text(1, "Antwort von B\n");
     one.wait_text(1, "Antwort von B\n");
 
@@ -236,7 +237,7 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
         text_after: None,
         part_kb: None,
     };
-    a.send(Command::SendFile { channel: 1, file });
+    a.send(Command::SendFile { channel: ch(1), file });
     a.break_off();
     b.wait_text(1, "Zeile 200 der langen Datei\n");
     // and a window that comes again finds the connection as it was
@@ -250,14 +251,14 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
         e => panic!("{e:?}"),
     }
     one.pump();
-    assert!(!one.log.iter().any(|e| matches!(e, Event::Output { channel: 0, .. })));
+    assert!(!one.log.iter().any(|e| matches!(e, Event::Output { channel: Console::Monitor, .. })));
 
-    a.send(Command::Disconnect { channel: 1 });
-    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }));
-    b.wait("B disconnected", |e| matches!(e, Event::Disconnected { channel: 1, .. }));
+    a.send(Command::Disconnect { channel: ch(1) });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+    b.wait("B disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
     quiet.pump();
     assert!(!quiet.log.iter().any(|e| matches!(e, Event::ConnectResult { .. })));
-    assert!(!quiet.log.iter().any(|e| matches!(e, Event::Output { channel: 1, .. })));
+    assert!(!quiet.log.iter().any(|e| matches!(e, Event::Output { channel: CON1, .. })));
     assert_eq!(quiet.log.iter().filter(|e| matches!(e, Event::Snapshot { .. })).count(), 1);
 
     a.send(Command::Shutdown { keep_links: true });

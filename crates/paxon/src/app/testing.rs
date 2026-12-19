@@ -6,7 +6,10 @@ pub(super) use std::cell::RefCell;
 pub(super) use std::path::{Path, PathBuf};
 pub(super) use std::rc::Rc;
 
-pub(super) use paxcore::{ChannelInfo, Command, ConnStatus, Event as CoreEvent, TransferProgress};
+pub(super) use paxcore::testing::{CH1, ch};
+pub(super) use paxcore::{
+    ChannelInfo, ChannelNo, Command, ConnStatus, Console, Event as CoreEvent, TransferProgress,
+};
 pub(super) use widgets::input::{Event, Key, Mods};
 pub(super) use widgets::widget::{DialogResult, Kind, ScrollBars, Shortcut};
 pub(super) use widgets::window::{AppEvent, Flow, FormId, Harness};
@@ -197,7 +200,7 @@ impl<'f> Rig<'f> {
     pub(super) fn connect(&mut self, channel: usize, call: &str) {
         self.core(CoreEvent::Channel {
             info: ChannelInfo {
-                channel,
+                channel: ChannelNo::new(channel).expect("a channel"),
                 status: ConnStatus::Connected,
                 call: call.into(),
                 my_call: "TEST1".into(),

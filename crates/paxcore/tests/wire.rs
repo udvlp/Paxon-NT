@@ -3,6 +3,8 @@
 
 use std::fmt::Debug;
 
+use paxcore::testing::ch;
+
 use paxcore::{
     BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
     DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect,
@@ -313,7 +315,7 @@ fn saved_link() -> SavedLink {
         real_path: "DB0ABC".into(),
         outgoing: true,
         history: vec!["DB0XYZ".into()],
-        channel: 3,
+        channel: Some(ch(3)),
         station_type: StationType::Box,
         local_echo: false,
         bin_mode: Some(BinaryProtocol::Didadit),
@@ -357,28 +359,28 @@ fn commands() -> Vec<Command> {
         Command::SetChannels { channels: 20 },
         Command::Connect {
             request,
-            channel: Some(4),
+            channel: Some(ch(4)),
             port: 2,
             radio: Some(255),
             my_call: "DG1FAZ".into(),
             path: "DB0ABC VIA DB0XYZ".into(),
         },
-        Command::Disconnect { channel: 4 },
-        Command::SendText { channel: 0, text: "Grüße\n".into() },
-        Command::SendTextBlock { channel: 1, text: "^G".into() },
-        Command::SendCommand { channel: 1, text: "L\n".into() },
-        Command::SendBytes { channel: 1, data: vec![0, 0xC0, 0xFF] },
-        Command::SetLocalEcho { channel: 1, on: false },
-        Command::SetCharset { channel: 1, charset: Charset::Utf8 },
-        Command::LinkStats { request, channel: 1 },
+        Command::Disconnect { channel: ch(4) },
+        Command::SendText { channel: ch(0), text: "Grüße\n".into() },
+        Command::SendTextBlock { channel: ch(1), text: "^G".into() },
+        Command::SendCommand { channel: ch(1), text: "L\n".into() },
+        Command::SendBytes { channel: ch(1), data: vec![0, 0xC0, 0xFF] },
+        Command::SetLocalEcho { channel: ch(1), on: false },
+        Command::SetCharset { channel: ch(1), charset: Charset::Utf8 },
+        Command::LinkStats { request, channel: ch(1) },
         Command::DeviceNumbers { numbers: vec![Some(0), None, Some(2)] },
-        Command::Reserve { channel: 5, reserved: true },
+        Command::Reserve { channel: ch(5), reserved: true },
         Command::SendFile {
-            channel: 1,
+            channel: ch(1),
             file: file(SendSource::File { path: "C:/Daten/a.zip".into(), parts: Some(vec![true]) }),
         },
         Command::SendFile {
-            channel: 1,
+            channel: ch(1),
             file: file(SendSource::Data { name: "text.txt".into(), data: b"abc".to_vec() }),
         },
         Command::PutStation { station: station() },
@@ -404,25 +406,25 @@ fn commands() -> Vec<Command> {
         },
         Command::ListFolder { request, path: "/home/pi/Paxon/Empfang".into() },
         Command::Download { request, path: "/home/pi/Paxon/Empfang/bild.jpg".into(), offset: 0 },
-        Command::CancelTransfer { channel: 1 },
-        Command::RemoveWaitingFiles { channel: 1 },
+        Command::CancelTransfer { channel: ch(1) },
+        Command::RemoveWaitingFiles { channel: ch(1) },
         Command::SetInitCommands { port: 3, lines: vec!["M IUSC".into()] },
         Command::SetDeinitCommands { port: 3, lines: Vec::new() },
         Command::SetKeepalive { port: 2, seconds: 30 },
         Command::Calibrate { port: 2, minutes: 1 },
-        Command::PactorBreakIn { channel: 2 },
-        Command::PactorChangeOver { channel: 2 },
+        Command::PactorBreakIn { channel: ch(2) },
+        Command::PactorChangeOver { channel: ch(2) },
         Command::Shutdown { keep_links: true },
         Command::JournalPage {
             request: RequestId(3),
-            channel: 2,
+            channel: ch(2),
             before: Some(1 << 40),
             count: 50,
         },
-        Command::JournalPage { request: RequestId(4), channel: 0, before: None, count: 1250 },
-        Command::ClearJournal { channel: 2 },
+        Command::JournalPage { request: RequestId(4), channel: ch(0), before: None, count: 1250 },
+        Command::ClearJournal { channel: ch(2) },
         Command::Snapshot { request: RequestId(5) },
-        Command::Subscribe { channels: Some(vec![1, 3]), monitor: false },
+        Command::Subscribe { channels: Some(vec![ch(1), ch(3)]), monitor: false },
         Command::Subscribe { channels: None, monitor: true },
         Command::CoreSettings { request: RequestId(6) },
         Command::PutCoreSettings {
@@ -465,7 +467,7 @@ fn events() -> Vec<Event> {
         system: "linux".into(),
     };
     let info = ChannelInfo {
-        channel: 2,
+        channel: ch(2),
         status: ConnStatus::Connected,
         port: 1,
         my_call: "DG1FAZ".into(),
@@ -501,24 +503,24 @@ fn events() -> Vec<Event> {
             version: "3.2".into(),
             ports: vec![RadioPort { name: "PTC-II PACTOR".into(), handle: 255, id: "HM31".into() }],
         },
-        Event::Output { channel: 0, kind: OutputKind::MonitorRx, text: "fm DB0ABC\n".into() },
-        Event::BoxListLine { channel: 1 },
-        Event::PathChanged { channel: 1, reconnect: true },
-        Event::LineMark { channel: 1, mark: LineMark::Disconnected },
+        Event::Output { channel: ch(0), kind: OutputKind::MonitorRx, text: "fm DB0ABC\n".into() },
+        Event::BoxListLine { channel: ch(1) },
+        Event::PathChanged { channel: ch(1), reconnect: true },
+        Event::LineMark { channel: ch(1), mark: LineMark::Disconnected },
         Event::Channel { info },
-        Event::LinkStatus { channel: 2, status },
+        Event::LinkStatus { channel: ch(2), status },
         Event::LinkStats {
             request,
-            channel: 2,
+            channel: ch(2),
             stats: Some(LinkStats { status: Some(status), rx_bytes: 1, tx_bytes: 2, l2: Some(l2) }),
         },
-        Event::LinkStats { request, channel: 9, stats: None },
-        Event::ConnectResult { request, channel: 2, result: Ok(()) },
-        Event::ConnectResult { request, channel: 0, result: Err(ConnectError::NotSimultaneous) },
-        Event::Connected { channel: 2, outgoing: false },
-        Event::Disconnected { channel: 2, reason: DisconnectReason::LinkFailure },
+        Event::LinkStats { request, channel: ch(9), stats: None },
+        Event::ConnectResult { request, channel: Some(ch(2)), result: Ok(()) },
+        Event::ConnectResult { request, channel: None, result: Err(ConnectError::NotSimultaneous) },
+        Event::Connected { channel: ch(2), outgoing: false },
+        Event::Disconnected { channel: ch(2), reason: DisconnectReason::LinkFailure },
         Event::Transfer {
-            channel: 2,
+            channel: ch(2),
             progress: Some(TransferProgress {
                 file_name: "a.zip".into(),
                 percent: 12.5,
@@ -528,10 +530,14 @@ fn events() -> Vec<Event> {
                 preparing: false,
             }),
         },
-        Event::Transfer { channel: 2, progress: None },
-        Event::CanCancel { channel: 2, can: true },
-        Event::SendQueue { channel: 2, files: vec!["a.zip".into(), "b.txt".into()], waiting: 1 },
-        Event::DisconnectAgain { channel: 2 },
+        Event::Transfer { channel: ch(2), progress: None },
+        Event::CanCancel { channel: ch(2), can: true },
+        Event::SendQueue {
+            channel: ch(2),
+            files: vec!["a.zip".into(), "b.txt".into()],
+            waiting: 1,
+        },
+        Event::DisconnectAgain { channel: ch(2) },
         Event::Channels { count: 10 },
         Event::Message { text: "Keine Verbindung".into() },
         Event::Stations { stations: vec![station(), Station::new("DL1ABC")] },
@@ -541,7 +547,7 @@ fn events() -> Vec<Event> {
         Event::Station { call: "DL1ABC".into(), station: None },
         Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::StationChanged { request },
-        Event::SentBy { channel: 2, by: "XPS17".into() },
+        Event::SentBy { channel: ch(2), by: "XPS17".into() },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,
@@ -608,7 +614,7 @@ fn events() -> Vec<Event> {
         Event::Stopped { restart: true },
         Event::JournalPage {
             request,
-            channel: 1,
+            channel: ch(1),
             lines: vec![
                 JournalLine {
                     no: 7,
@@ -694,13 +700,13 @@ fn snapshot() -> Snapshot {
         channels: vec![
             ChannelSnapshot::default(),
             ChannelSnapshot {
+                info: ChannelInfo { channel: ch(2), ..ChannelInfo::default() },
                 link: Some(LinkStatus::default()),
                 transfer: Some(TransferProgress::default()),
                 can_cancel: true,
                 send_queue: vec!["a.txt".into()],
                 waiting: 1,
                 reserved: true,
-                ..ChannelSnapshot::default()
             },
         ],
         stations: None,
@@ -718,7 +724,7 @@ fn unknown_messages_are_read_as_unknown() {
     }
     let mut bytes = Vec::new();
     ciborium::into_writer(
-        &Newer { t: "SomethingNew", channel: 3, what: vec!["x".into()] },
+        &Newer { t: "SomethingNew", channel: ch(3), what: vec!["x".into()] },
         &mut bytes,
     )
     .unwrap();
@@ -734,10 +740,10 @@ fn unknown_messages_are_read_as_unknown() {
         later: bool,
     }
     let mut bytes = Vec::new();
-    ciborium::into_writer(&More { t: "ClearJournal", channel: 2, later: true }, &mut bytes)
+    ciborium::into_writer(&More { t: "ClearJournal", channel: ch(2), later: true }, &mut bytes)
         .unwrap();
     let c: Command = ciborium::from_reader(bytes.as_slice()).unwrap();
-    assert_eq!(c, Command::ClearJournal { channel: 2 });
+    assert_eq!(c, Command::ClearJournal { channel: ch(2) });
 }
 
 /// `Event::Stopped` was a unit variant: a window of before reads the core's restart as an end,

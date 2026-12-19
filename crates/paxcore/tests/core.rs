@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
-use paxcore::testing::TestNet;
+use paxcore::testing::{CH1, CON1, TestNet, ch};
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
     JournalLine, LineMark, LoopbackPort, NoExtensions, OutputKind, Port, PortError, PortInfo,
@@ -67,8 +67,8 @@ fn connect_text_disconnect() {
     sb.greeting = "Willkommen bei DB0TST\n".into();
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), sb);
 
-    let ch = a.connect("DG1FAZ", "db0tst").unwrap();
-    assert_eq!(ch, 1);
+    let no = a.connect("DG1FAZ", "db0tst").unwrap();
+    assert_eq!(no, 1);
     a.connected(1);
     b.connected(1);
     a.wait("channel info", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
@@ -83,7 +83,7 @@ fn connect_text_disconnect() {
     assert!(!a.text(1, OutputKind::Received).contains("{Paxon"));
 
     // A -> B: line ends and umlauts in code page 1252, echo in A
-    a.cmd(Command::SendText { channel: 1, text: "Hallo Grüße\r\nzweite Zeile\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "Hallo Grüße\r\nzweite Zeile\n".into() });
     b.wait_text(1, OutputKind::Received, "Hallo Grüße\nzweite Zeile\n");
     a.wait_text(1, OutputKind::Sent, "Hallo Grüße\nzweite Zeile\n");
     // the SID of A (answer to B's) is hidden in B
@@ -94,19 +94,19 @@ fn connect_text_disconnect() {
     );
 
     // B -> A
-    b.cmd(Command::SendText { channel: 1, text: "Antwort ÄÖÜäöüß\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "Antwort ÄÖÜäöüß\n".into() });
     a.wait_text(1, OutputKind::Received, "Antwort ÄÖÜäöüß\n");
 
     // a long text in several frames
     let long: String =
         (0..40).map(|i| format!("Zeile {i:02} 0123456789abcdefghijklmnopqrstuvwxyz\n")).collect();
-    a.cmd(Command::SendText { channel: 1, text: long.clone() });
+    a.cmd(Command::SendText { channel: ch(1), text: long.clone() });
     b.wait_text(1, OutputKind::Received, &long);
 
     // the figures of the link inspector: A has sent at least the long text, B received it
     let stats = |s: &mut Station| {
-        s.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: 1 });
-        match s.wait("link stats", |e| matches!(e, Event::LinkStats { channel: 1, .. })) {
+        s.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: ch(1) });
+        match s.wait("link stats", |e| matches!(e, Event::LinkStats { channel: CH1, .. })) {
             Event::LinkStats { stats, .. } => stats.expect("a connection"),
             _ => unreachable!(),
         }
@@ -115,10 +115,13 @@ fn connect_text_disconnect() {
     assert!(sa.tx_bytes >= long.len() as u64 && sb.rx_bytes >= long.len() as u64);
     let (la, lb) = (sa.l2.expect("own layer 2"), sb.l2.expect("own layer 2"));
     assert!(la.i_sent >= 8 && la.i_resent == 0 && lb.i_received >= 8, "{la:?} {lb:?}");
-    a.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: 5 });
-    a.wait("no link", |e| matches!(e, Event::LinkStats { channel: 5, stats: None, .. }));
+    a.cmd(Command::LinkStats { request: paxcore::RequestId::default(), channel: ch(5) });
+    a.wait(
+        "no link",
+        |e| matches!(e, Event::LinkStats { channel, stats: None, .. } if *channel == 5),
+    );
 
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Getrennt von DB0TST\n\n"));
@@ -143,9 +146,9 @@ fn refused_connect() {
     let mut sb = settings("DB0TST", &[0]);
     sb.incoming = IncomingConnect::Busy;
     let (mut a, _b) = pair(settings("DG1FAZ", &[0]), sb);
-    let ch = a.connect("DG1FAZ", "DB0TST").unwrap();
-    assert_eq!(a.disconnected(ch), DisconnectReason::Busy);
-    assert!(a.text(ch, OutputKind::Status).contains("DG1FAZ: Besetzt. Getrennt von DB0TST"));
+    let no = a.connect("DG1FAZ", "DB0TST").unwrap();
+    assert_eq!(a.disconnected(no), DisconnectReason::Busy);
+    assert!(a.text(no, OutputKind::Status).contains("DG1FAZ: Besetzt. Getrennt von DB0TST"));
     assert!(a.log.iter().all(|e| !matches!(e, Event::Connected { .. })));
 }
 
@@ -159,7 +162,7 @@ fn link_failure() {
     a.connected(1);
     b.connected(1);
     switch.set_down(true);
-    a.cmd(Command::SendText { channel: 1, text: "ins Leere\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "ins Leere\n".into() });
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
     assert!(a.text(1, OutputKind::Status).contains("Verbindungsfehler. Getrennt von DB0TST"));
     // the status bar saw the link polling
@@ -169,8 +172,8 @@ fn link_failure() {
 
     // nobody answers at all
     switch.set_down(false);
-    let ch = a.connect("DG1FAZ", "DB0XXX").unwrap();
-    assert_eq!(a.disconnected(ch), DisconnectReason::LinkFailure);
+    let no = a.connect("DG1FAZ", "DB0XXX").unwrap();
+    assert_eq!(a.disconnected(no), DisconnectReason::LinkFailure);
 }
 
 #[test]
@@ -179,7 +182,7 @@ fn monitor() {
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
-    a.cmd(Command::SendText { channel: 1, text: "Monitor-Test\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "Monitor-Test\n".into() });
     b.wait_text(1, OutputKind::Received, "Monitor-Test\n");
     a.wait_text(0, OutputKind::MonitorTx, "[000: DG1FAZ > DB0TST SABM+]\n");
     a.wait_text(0, OutputKind::MonitorRx, "[000: DB0TST > DG1FAZ UA-]\n");
@@ -187,7 +190,7 @@ fn monitor() {
     b.wait_text(0, OutputKind::MonitorText, "Monitor-Test\n");
 
     // without a destination: a message box, no frame
-    a.cmd(Command::SendText { channel: 0, text: "ohne Ziel\n".into() });
+    a.cmd(Command::SendText { channel: ch(0), text: "ohne Ziel\n".into() });
     match a.wait("message", |e| matches!(e, Event::Message { text: _ })) {
         Event::Message { text: m } => assert!(m.contains("UI"), "{m}"),
         _ => unreachable!(),
@@ -199,13 +202,13 @@ fn monitor() {
     s.ui_destination = "CQ".into();
     s.ui_my_call = "DG1FAZ".into();
     a.cmd(Command::Settings { settings: s });
-    a.cmd(Command::SendText { channel: 0, text: "Hallo alle\n".into() });
+    a.cmd(Command::SendText { channel: ch(0), text: "Hallo alle\n".into() });
     b.wait_text(0, OutputKind::MonitorRx, "[000: DG1FAZ > CQ UI^]\n");
     b.wait_text(0, OutputKind::MonitorText, "Hallo alle\n");
 
     // the device of port 0 now second in the list: device number 1
     b.cmd(Command::DeviceNumbers { numbers: vec![None, Some(0)] });
-    a.cmd(Command::SendText { channel: 0, text: "Nummer\n".into() });
+    a.cmd(Command::SendText { channel: ch(0), text: "Nummer\n".into() });
     b.wait_text(0, OutputKind::MonitorRx, "[100: DG1FAZ > CQ UI^]\n");
 }
 
@@ -221,19 +224,19 @@ fn several_channels() {
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::NoSsid));
     a.connected(2);
     b.connected(2);
-    a.cmd(Command::SendText { channel: 2, text: "auf Kanal 2\n".into() });
-    a.cmd(Command::SendText { channel: 1, text: "auf Kanal 1\n".into() });
+    a.cmd(Command::SendText { channel: ch(2), text: "auf Kanal 2\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "auf Kanal 1\n".into() });
     b.wait_text(2, OutputKind::Received, "auf Kanal 2\n");
     b.wait_text(1, OutputKind::Received, "auf Kanal 1\n");
     assert!(!b.text(1, OutputKind::Received).contains("Kanal 2"));
-    b.cmd(Command::SendText { channel: 2, text: "zurück\n".into() });
+    b.cmd(Command::SendText { channel: ch(2), text: "zurück\n".into() });
     a.wait_text(2, OutputKind::Received, "zurück\n");
 
     // B disconnects channel 1 at once (second level)
-    b.cmd(Command::Disconnect { channel: 1 });
-    b.cmd(Command::Disconnect { channel: 1 });
+    b.cmd(Command::Disconnect { channel: ch(1) });
+    b.cmd(Command::Disconnect { channel: ch(1) });
     // the second level: the sound of the disconnect again
-    b.wait("disconnect again", |e| matches!(e, Event::DisconnectAgain { channel: 1 }));
+    b.wait("disconnect again", |e| matches!(e, Event::DisconnectAgain { channel: CH1 }));
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     // channel 1 is free again
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(1));
@@ -244,12 +247,12 @@ fn several_channels() {
 fn reserved_channel_is_left_for_the_connect_dialog() {
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1, 2]), settings("DB0TST", &[0]));
     // the connect dialog of B is open on channel 1: the incoming connect takes channel 2
-    b.cmd(Command::Reserve { channel: 1, reserved: true });
+    b.cmd(Command::Reserve { channel: ch(1), reserved: true });
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(1));
     a.connected(1);
     b.connected(2);
     // the dialog closed: channel 1 is free for the next one
-    b.cmd(Command::Reserve { channel: 1, reserved: false });
+    b.cmd(Command::Reserve { channel: ch(1), reserved: false });
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Ok(2));
     a.connected(2);
     b.connected(1);
@@ -279,7 +282,7 @@ fn links_kept_across_restart() {
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
-    a.cmd(Command::SendText { channel: 1, text: "vorher\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "vorher\n".into() });
     b.wait_text(1, OutputKind::Received, "vorher\n");
 
     let events = a.shutdown(true);
@@ -292,9 +295,9 @@ fn links_kept_across_restart() {
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
     a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
     a2.wait("restored", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
-    a2.cmd(Command::SendText { channel: 1, text: "nachher\n".into() });
+    a2.cmd(Command::SendText { channel: ch(1), text: "nachher\n".into() });
     b.wait_text(1, OutputKind::Received, "nachher\n");
-    b.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "auch hier\n".into() });
     a2.wait_text(1, OutputKind::Received, "auch hier\n");
     assert!(b.log.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
 }
@@ -314,11 +317,11 @@ fn kept_link_without_a_channel_is_disconnected() {
 
     // the program comes back with one channel, taken by the connect dialog; the link had
     // another one
-    saved[0].channel = 2;
+    saved[0].channel = Some(ch(2));
     let mut sa = settings("DG1FAZ", &[0]);
     sa.channels = 1;
     let mut a2 = Station::new(&net, sa, Arc::new(NoExtensions));
-    a2.cmd(Command::Reserve { channel: 1, reserved: true });
+    a2.cmd(Command::Reserve { channel: ch(1), reserved: true });
     a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
     // B does not keep the link until its link failure
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
@@ -474,14 +477,14 @@ fn program_errors_end_only_the_transfer_or_command() {
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
-    a.cmd(Command::SendText { channel: 1, text: "//panic\n".into() });
-    a.cmd(Command::SendText { channel: 1, text: "//echo eins\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "//panic\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "//echo eins\n".into() });
     a.wait_text(1, OutputKind::Received, "<Paxon>: eins\n");
-    a.cmd(Command::SendText { channel: 1, text: "#BIN#FAIL\n".into() });
-    b.wait("transfer runs", |e| matches!(e, Event::CanCancel { channel: 1, can: true }));
-    a.cmd(Command::SendText { channel: 1, text: "daten\n".into() });
-    b.wait("transfer ended", |e| matches!(e, Event::CanCancel { channel: 1, can: false }));
-    a.cmd(Command::SendText { channel: 1, text: "//echo zwei\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "#BIN#FAIL\n".into() });
+    b.wait("transfer runs", |e| matches!(e, Event::CanCancel { channel: CH1, can: true }));
+    a.cmd(Command::SendText { channel: ch(1), text: "daten\n".into() });
+    b.wait("transfer ended", |e| matches!(e, Event::CanCancel { channel: CH1, can: false }));
+    a.cmd(Command::SendText { channel: ch(1), text: "//echo zwei\n".into() });
     a.wait_text(1, OutputKind::Received, "<Paxon>: zwei\n");
 }
 
@@ -495,31 +498,31 @@ fn hooks() {
     a.connected(1);
     b.connected(1);
     // a line of the user is no remote command; the line of a terminal is
-    a.cmd(Command::SendText { channel: 1, text: "//echo hallo\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "//echo hallo\n".into() });
     a.wait_text(1, OutputKind::Received, "<Paxon>: hallo\n");
 
     // the file and, in the same frame, text after it: a remote command
     let mut data = vec![0xA5u8; 600];
     data.extend_from_slice(b"danach\r//echo nachher\r");
-    a.cmd(Command::SendText { channel: 1, text: "#BIN#600\n".into() });
-    a.cmd(Command::SendBytes { channel: 1, data });
+    a.cmd(Command::SendText { channel: ch(1), text: "#BIN#600\n".into() });
+    a.cmd(Command::SendBytes { channel: ch(1), data });
     b.wait_text(1, OutputKind::Info, "600 Bytes empfangen\n");
     b.wait("transfer end", |e| matches!(e, Event::Transfer { progress: None, .. }));
     a.wait_text(1, OutputKind::Received, "#OK#\n");
     b.wait_text(1, OutputKind::Received, "danach\n//echo nachher\n");
     a.wait_text(1, OutputKind::Received, "<Paxon>: nachher\n");
     // back to text
-    a.cmd(Command::SendText { channel: 1, text: "wieder Text\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "wieder Text\n".into() });
     b.wait_text(1, OutputKind::Received, "wieder Text\n");
 
     // the answer of a remote command shows only with LocalEcho
-    a.cmd(Command::SendText { channel: 1, text: "//show eins\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "//show eins\n".into() });
     b.wait_text(1, OutputKind::Sent, "eins\n");
-    b.cmd(Command::SetLocalEcho { channel: 1, on: false });
-    a.cmd(Command::SendText { channel: 1, text: "//show zwei\n".into() });
+    b.cmd(Command::SetLocalEcho { channel: ch(1), on: false });
+    a.cmd(Command::SendText { channel: ch(1), text: "//show zwei\n".into() });
     a.wait_text(1, OutputKind::Received, "zwei\n");
-    b.cmd(Command::SetLocalEcho { channel: 1, on: true });
-    a.cmd(Command::SendText { channel: 1, text: "//show drei\n".into() });
+    b.cmd(Command::SetLocalEcho { channel: ch(1), on: true });
+    a.cmd(Command::SendText { channel: ch(1), text: "//show drei\n".into() });
     b.wait_text(1, OutputKind::Sent, "drei\n");
     assert!(!b.text(1, OutputKind::Sent).contains("zwei"));
 }
@@ -536,20 +539,20 @@ fn send_queue() {
     a.connect("DG1FAZ", "DB0TST").unwrap();
     a.connected(1);
     b.connected(1);
-    b.cmd(Command::SetLocalEcho { channel: 1, on: false });
-    a.cmd(Command::SendText { channel: 1, text: "//read f\n".into() });
+    b.cmd(Command::SetLocalEcho { channel: ch(1), on: false });
+    a.cmd(Command::SendText { channel: ch(1), text: "//read f\n".into() });
     let queue = |files: &[&str]| {
         let files: Vec<String> = files.iter().map(|s| s.to_string()).collect();
-        move |e: &Event| matches!(e, Event::SendQueue { channel: 1, files: f, .. } if *f == files)
+        move |e: &Event| matches!(e, Event::SendQueue { channel: CH1, files: f, .. } if *f == files)
     };
     b.wait("both queued", queue(&["f-0-0", "f-0-1"]));
     a.wait_text(1, OutputKind::Received, "#FILE f-0-0\n");
     b.wait_text(1, OutputKind::Sent, "#FILE f-0-0\n");
     // a header line during the send is data of the send
-    a.cmd(Command::SendText { channel: 1, text: "#BIN#5\nok\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "#BIN#5\nok\n".into() });
     b.wait("first done", queue(&["f-0-1"]));
     a.wait_text(1, OutputKind::Received, "#FILE f-0-1\n");
-    a.cmd(Command::SendText { channel: 1, text: "ok\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "ok\n".into() });
     b.wait("all done", queue(&[]));
     assert!(!b.text(1, OutputKind::Info).contains("Bytes empfangen"));
 }
@@ -599,7 +602,7 @@ fn line_watcher_reports_later() {
     let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
     let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, ext);
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::SendText { channel: 1, text: "pruefe\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "pruefe\n".into() });
     b.wait_text(1, OutputKind::Received, "pruefe\n");
     // the work takes its time: nothing is reported meanwhile
     b.advance(Duration::from_secs(3));
@@ -640,13 +643,13 @@ fn diebox_login_and_greeting_with_control_characters() {
     b.connected(1);
     // "^^" is a caret, "^M" a CR
     a.wait_text(1, OutputKind::Received, "Hallo^DG1FAZ\n");
-    b.cmd(Command::SendText { channel: 1, text: "DieBox 1.9\nLogin: 24.12.26 18:30\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "DieBox 1.9\nLogin: 24.12.26 18:30\n".into() });
     b.wait_text(1, OutputKind::Received, "PRIV 24.12.26 18:30\n");
     // the login is over: later login lines are not answered
-    b.cmd(Command::SendText { channel: 1, text: "Login: 24.12.26 18:31\nEnde\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "Login: 24.12.26 18:31\nEnde\n".into() });
     b.wait_text(1, OutputKind::Received, "PRIV 24.12.26 18:30\n");
     a.wait_text(1, OutputKind::Received, "Ende\n");
-    a.cmd(Command::SendText { channel: 1, text: "fertig\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "fertig\n".into() });
     b.wait_text(1, OutputKind::Received, "fertig\n");
     assert!(
         !b.text(1, OutputKind::Received).contains("18:31\n"),
@@ -663,7 +666,7 @@ fn greeting_without_line_end_stays_open() {
     a.connect("DG1FAZ", "db0tst").unwrap();
     a.connected(1);
     b.connected(1);
-    b.cmd(Command::SendText { channel: 1, text: "Ende\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "Ende\n".into() });
     a.wait_text(1, OutputKind::Received, "Hallo, Ende\n");
 }
 
@@ -680,7 +683,7 @@ fn status_lines_with_image_and_timestamp() {
     a.connected(1);
     b.connected(1);
     a.advance(Duration::from_secs(90));
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     a.disconnected(1);
     b.disconnected(1);
     // each image right before its status text
@@ -688,8 +691,8 @@ fn status_lines_with_image_and_timestamp() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::LineMark { channel: 1, mark } => Some(format!("[{mark:?}]")),
-            Event::Output { channel: 1, kind: OutputKind::Status, text } if text != "\n" => {
+            Event::LineMark { channel: CON1, mark } => Some(format!("[{mark:?}]")),
+            Event::Output { channel: CON1, kind: OutputKind::Status, text } if text != "\n" => {
                 Some(text.clone())
             }
             _ => None,
@@ -715,18 +718,18 @@ fn status_lines_with_image_and_timestamp() {
 fn the_journal_keeps_the_lines_of_a_console() {
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
     connect_pair(&mut a, &mut b);
-    b.cmd(Command::SendText { channel: 1, text: "Hallo\nDu".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "Hallo\nDu".into() });
     a.wait_text(1, OutputKind::Received, "Hallo\nDu");
     let page = |a: &mut Station, before, count| {
         let request = RequestId(7);
-        a.cmd(Command::JournalPage { request, channel: 1, before, count });
+        a.cmd(Command::JournalPage { request, channel: ch(1), before, count });
         a.net().settle();
         a.pump();
         a.log
             .iter()
             .rev()
             .find_map(|e| match e {
-                Event::JournalPage { request: RequestId(7), channel: 1, lines } => {
+                Event::JournalPage { request: RequestId(7), channel: CON1, lines } => {
                     Some(lines.clone())
                 }
                 _ => None,
@@ -750,7 +753,7 @@ fn the_journal_keeps_the_lines_of_a_console() {
     let before = lines.last().unwrap().no;
     let older = page(&mut a, Some(before), 1);
     assert_eq!(older.iter().map(text).collect::<Vec<_>>(), ["Hallo"]);
-    a.cmd(Command::ClearJournal { channel: 1 });
+    a.cmd(Command::ClearJournal { channel: ch(1) });
     assert!(page(&mut a, None, 100).is_empty());
 }
 
@@ -760,7 +763,7 @@ fn the_journal_keeps_the_lines_of_a_console() {
 fn snapshot_and_subscriptions() {
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::Reserve { channel: 2, reserved: true });
+    a.cmd(Command::Reserve { channel: ch(2), reserved: true });
     a.cmd(Command::Settings { settings: settings("DG1FAZ", &[1]) });
     let snapshot = |a: &mut Station| {
         a.cmd(Command::Snapshot { request: RequestId(9) });
@@ -777,30 +780,30 @@ fn snapshot_and_subscriptions() {
     };
     let s = snapshot(&mut a);
     assert_eq!(s.revision, 1);
-    assert_eq!(s.channels.len(), s.settings.channels + 1);
-    let c = &s.channels[1];
+    assert_eq!(s.channels.len(), s.settings.channels);
+    let c = &s.channels[0];
     assert_eq!(c.info.status, ConnStatus::Connected);
     assert_eq!(c.info.call, "DB0TST");
-    assert!(s.channels[2].reserved);
+    assert!(s.channels[1].reserved);
     assert_eq!(s.ports.len(), 1);
     assert_eq!(s.ports[0].status, DeviceStatus::Ready);
     // only channel 2 and no monitor: the text on channel 1 does not come
-    a.cmd(Command::Subscribe { channels: Some(vec![2]), monitor: false });
+    a.cmd(Command::Subscribe { channels: Some(vec![ch(2)]), monitor: false });
     a.net().settle();
     a.pump();
     let from = a.log.len();
-    b.cmd(Command::SendText { channel: 1, text: "geheim\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "geheim\n".into() });
     b.wait_text(1, OutputKind::Sent, "geheim");
     a.net().run_until(Duration::from_secs(10), || false);
     a.pump();
     let consoles = a.log[from..].iter().filter(|e| matches!(e, Event::Output { .. })).count();
     assert_eq!(consoles, 0, "{:?}", &a.log[from..]);
     // the journal has it all the same
-    a.cmd(Command::JournalPage { request: RequestId(1), channel: 1, before: None, count: 5 });
+    a.cmd(Command::JournalPage { request: RequestId(1), channel: ch(1), before: None, count: 5 });
     a.net().settle();
     a.pump();
     let has = a.log.iter().any(|e| match e {
-        Event::JournalPage { channel: 1, lines, .. } => {
+        Event::JournalPage { channel: CON1, lines, .. } => {
             lines.iter().any(|l| l.runs.iter().any(|r| r.text.contains("geheim")))
         }
         _ => false,
@@ -935,7 +938,7 @@ fn port_replaced_while_connected() {
     old.fail("zu spät");
     old.status(DeviceStatus::Error, "zu spät");
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::SendText { channel: 1, text: "neuer Port\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "neuer Port\n".into() });
     b.wait_text(1, OutputKind::Received, "neuer Port\n");
     assert!(!a.log.iter().any(port_status(DeviceStatus::Error)));
 
@@ -976,7 +979,7 @@ fn failed_port_ends_its_connections() {
         // the port is still there, but nothing goes through it
         assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
         // no frame told the other station: it finds out when it sends
-        b.cmd(Command::SendText { channel: 1, text: "noch da?\n".into() });
+        b.cmd(Command::SendText { channel: ch(1), text: "noch da?\n".into() });
         assert_eq!(b.disconnected(1), DisconnectReason::LinkFailure);
     }
 }
@@ -993,7 +996,7 @@ fn lost_port_comes_back() {
     let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::SendText { channel: 1, text: "vorher\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "vorher\n".into() });
     b.wait_text(1, OutputKind::Received, "vorher\n");
     let sink = state.lock().unwrap().sink.clone().unwrap();
     tapped(&tap);
@@ -1015,7 +1018,7 @@ fn lost_port_comes_back() {
     a.wait("init", port_status(DeviceStatus::Init));
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
     // what the other station sends meanwhile is not taken
-    b.cmd(Command::SendText { channel: 1, text: "noch da?\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "noch da?\n".into() });
     assert_eq!(b.disconnected(1), DisconnectReason::LinkFailure);
     assert!(tapped(&tap).is_empty());
 
@@ -1023,7 +1026,7 @@ fn lost_port_comes_back() {
     assert!(sink.status(DeviceStatus::Ready, "Bereit - A"));
     a.wait("ready", port_status(DeviceStatus::Ready));
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::SendText { channel: 1, text: "wieder da\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "wieder da\n".into() });
     b.wait_text(1, OutputKind::Received, "wieder da\n");
     assert_eq!(state.lock().unwrap().opened, 1);
 
@@ -1046,7 +1049,7 @@ fn link_reset_by_a_new_connect() {
     let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
-    b.cmd(Command::SendText { channel: 1, text: "alt\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "alt\n".into() });
     a.wait_text(1, OutputKind::Received, "alt\n");
     // A ends without a DISC and comes back without its links
     a.shutdown(true);
@@ -1059,13 +1062,13 @@ fn link_reset_by_a_new_connect() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::Connected { channel: 1, .. } => Some("connected"),
-            Event::Disconnected { channel: 1, .. } => Some("disconnected"),
+            Event::Connected { channel: CH1, .. } => Some("connected"),
+            Event::Disconnected { channel: CH1, .. } => Some("disconnected"),
             _ => None,
         })
         .collect();
     assert_eq!(order, ["connected", "disconnected", "connected"]);
-    a2.cmd(Command::SendText { channel: 1, text: "neu\n".into() });
+    a2.cmd(Command::SendText { channel: ch(1), text: "neu\n".into() });
     b.wait_text(1, OutputKind::Received, "neu\n");
 }
 
@@ -1089,8 +1092,8 @@ fn disconnect_levels() {
     quiet(&mut a, &mut b);
 
     // first level: the DISC follows the data, once they are acknowledged
-    a.cmd(Command::SendText { channel: 1, text: "noch schnell\n".into() });
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::SendText { channel: ch(1), text: "noch schnell\n".into() });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     a.pump();
     assert_eq!(kinds(&tap), [FrameKind::I], "no DISC while the data is on its way");
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
@@ -1102,17 +1105,17 @@ fn disconnect_levels() {
     // second level: the DISC goes out at once, whatever waits; the other station is gone
     quiet(&mut a, &mut b);
     switch.set_down(true);
-    a.cmd(Command::SendText { channel: 1, text: "ins Leere\n".into() });
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::SendText { channel: ch(1), text: "ins Leere\n".into() });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     a.pump();
     assert_eq!(kinds(&tap), [FrameKind::I]);
     let before = net.elapsed();
-    a.cmd(Command::Disconnect { channel: 1 });
-    a.wait("the sound again", |e| matches!(e, Event::DisconnectAgain { channel: 1 }));
+    a.cmd(Command::Disconnect { channel: ch(1) });
+    a.wait("the sound again", |e| matches!(e, Event::DisconnectAgain { channel: CH1 }));
     assert_eq!(kinds(&tap), [FrameKind::DISC]);
     assert!(a.log.iter().filter(|e| matches!(e, Event::Disconnected { .. })).count() == 1);
     // third level: the connection ends without the answer
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     assert_eq!(net.elapsed(), before, "neither level waited for anything");
     assert_eq!(kinds(&tap), []);
@@ -1140,7 +1143,9 @@ fn shutdown_without_keeping_links_sends_disc() {
     let mut ended: Vec<usize> = events
         .iter()
         .filter_map(|e| match e {
-            Event::Disconnected { channel, reason: DisconnectReason::Normal } => Some(*channel),
+            Event::Disconnected { channel, reason: DisconnectReason::Normal } => {
+                Some(channel.get())
+            }
             _ => None,
         })
         .collect();
@@ -1175,7 +1180,7 @@ fn commands_wait_for_a_port_that_opens() {
     a.wait("channels", |e| matches!(e, Event::Channels { count: 5 }));
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
-        channel: Some(1),
+        channel: Some(ch(1)),
         port: 0,
         radio: None,
         my_call: "DG1FAZ".into(),
@@ -1198,7 +1203,7 @@ fn commands_wait_for_a_port_that_opens() {
             order[..],
             [
                 Event::PortStatus { .. },
-                Event::ConnectResult { channel: 1, result: Ok(()), .. },
+                Event::ConnectResult { channel: Some(CH1), result: Ok(()), .. },
                 Event::Channels { count: 6 }
             ]
         ),
@@ -1275,18 +1280,18 @@ fn files_to_send_are_made_on_the_worker() {
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
     a.core.hold_jobs(true);
-    a.cmd(Command::SendFile { channel: 1, file: text_file("bild") });
+    a.cmd(Command::SendFile { channel: ch(1), file: text_file("bild") });
     a.advance(Duration::from_millis(100));
     assert!(!a.log.iter().any(|e| matches!(e, Event::SendQueue { .. })), "only once made");
     assert_eq!(a.core.jobs(), 1);
     a.core.run_job();
     a.wait("queue", |e| {
-        matches!(e, Event::SendQueue { channel: 1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
+        matches!(e, Event::SendQueue { channel: CH1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
     });
     // made for a connection that has ended
-    a.cmd(Command::SendFile { channel: 1, file: text_file("spaet") });
+    a.cmd(Command::SendFile { channel: ch(1), file: text_file("spaet") });
     a.advance(Duration::from_millis(100));
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     a.wait("gone", |e| {
         matches!(e, Event::Channel { info: i } if i.channel == 1 && i.status == ConnStatus::Disconnected)
     });
@@ -1308,14 +1313,14 @@ fn files_to_send_are_made_by_the_extensions() {
     let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, Arc::new(SendExt));
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
-    a.cmd(Command::SendFile { channel: 1, file: text_file("kaputt") });
+    a.cmd(Command::SendFile { channel: ch(1), file: text_file("kaputt") });
     a.wait(
         "message",
         |e| matches!(e, Event::Message { text: m } if m == "kaputt geht nicht an DB0TST"),
     );
-    a.cmd(Command::SendFile { channel: 1, file: text_file("bild") });
+    a.cmd(Command::SendFile { channel: ch(1), file: text_file("bild") });
     a.wait("queue", |e| {
-        matches!(e, Event::SendQueue { channel: 1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
+        matches!(e, Event::SendQueue { channel: CH1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
     });
 }
 
@@ -1420,7 +1425,7 @@ struct ChannelExt(std::sync::Mutex<Vec<(usize, ConnStatus)>>);
 
 impl paxcore::Extensions for ChannelExt {
     fn channel_changed(&self, info: &paxcore::ChannelInfo) {
-        self.0.lock().unwrap().push((info.channel, info.status));
+        self.0.lock().unwrap().push((info.channel.get(), info.status));
     }
 }
 
@@ -1437,7 +1442,7 @@ fn the_extensions_see_the_channel_states() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::Channel { info: i } => Some((i.channel, i.status)),
+            Event::Channel { info: i } => Some((i.channel.get(), i.status)),
             _ => None,
         })
         .collect();
@@ -1488,16 +1493,16 @@ fn commands_for_missing_channels_and_ports() {
     // the SIDs have been exchanged
     a.advance(Duration::from_secs(5));
     a.log.clear();
-    // channel 2 exists and is free, channel 99 and port 9 do not exist
-    for channel in [2, 99] {
+    // channel 2 exists and is free, channel 39 and port 9 do not exist
+    for channel in [ch(2), ch(39)] {
         let text = || "ins Nichts\n".to_string();
         for c in [
             Command::Disconnect { channel },
-            Command::SendText { channel, text: text() },
+            Command::SendText { channel: channel.into(), text: text() },
             Command::SendTextBlock { channel, text: text() },
             Command::SendCommand { channel, text: text() },
             Command::SendBytes { channel, data: vec![1, 2, 3] },
-            Command::Reserve { channel: 99, reserved: true },
+            Command::Reserve { channel: ch(39), reserved: true },
             Command::SetLocalEcho { channel, on: false },
             Command::SendFile { channel, file: text_file("x") },
             Command::CancelTransfer { channel },
@@ -1516,11 +1521,11 @@ fn commands_for_missing_channels_and_ports() {
     // commands of a link port for a frame port
     a.cmd(Command::SetInitCommands { port: 0, lines: vec!["K".into()] });
     a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["K".into()] });
-    a.cmd(Command::PactorBreakIn { channel: 1 });
-    a.cmd(Command::PactorChangeOver { channel: 1 });
+    a.cmd(Command::PactorBreakIn { channel: ch(1) });
+    a.cmd(Command::PactorChangeOver { channel: ch(1) });
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
-        channel: Some(99),
+        channel: Some(ch(39)),
         port: 9,
         radio: None,
         my_call: "DG1FAZ".into(),
@@ -1542,15 +1547,15 @@ fn commands_for_missing_channels_and_ports() {
         matches!(
             left[..],
             [
-                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice), .. },
-                Event::ConnectResult { channel: 0, result: Err(ConnectError::NoDevice), .. }
+                Event::ConnectResult { channel: None, result: Err(ConnectError::NoDevice), .. },
+                Event::ConnectResult { channel: None, result: Err(ConnectError::NoDevice), .. }
             ]
         ),
         "{left:#?}"
     );
     // the connection on channel 1 has not been touched
     assert!(!b.log.iter().any(|e| matches!(e, Event::Disconnected { .. })));
-    a.cmd(Command::SendText { channel: 1, text: "noch da\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "noch da\n".into() });
     b.wait_text(1, OutputKind::Received, "noch da\n");
     assert!(!b.text(1, OutputKind::Received).contains("Nichts"));
 }
@@ -1597,8 +1602,8 @@ fn sid_split_across_two_frames() {
     let mut b = station(&net, sb, pb);
     connect_pair(&mut a, &mut b);
     // two I frames: the SID breaks after its second dash
-    b.cmd(Command::SendBytes { channel: 1, data: b"{FBB-7.0-".to_vec() });
-    b.cmd(Command::SendBytes { channel: 1, data: b"ABDFHM$}\rHallo\r".to_vec() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: b"{FBB-7.0-".to_vec() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: b"ABDFHM$}\rHallo\r".to_vec() });
     a.wait_text(1, OutputKind::Received, "Hallo\n");
     // hidden in A, Didadit taken from its features, answered with the SID of A
     assert_eq!(a.text(1, OutputKind::Received), "Hallo\n");
@@ -1619,8 +1624,8 @@ fn overlong_line_without_cr_keeps_its_end() {
     connect_pair(&mut a, &mut b);
     // 10 000 bytes without a CR, then the end of the line
     let long: Vec<u8> = (0..10_000u32).map(|i| b'a' + (i % 26) as u8).collect();
-    b.cmd(Command::SendBytes { channel: 1, data: long.clone() });
-    b.cmd(Command::SendBytes { channel: 1, data: b"!\r".to_vec() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: long.clone() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: b"!\r".to_vec() });
     a.wait_text(1, OutputKind::Received, "!\n");
     // the console shows all of it
     let shown = a.text(1, OutputKind::Received);
@@ -1644,8 +1649,8 @@ fn peer_with_crlf_line_ends() {
     connect_pair(&mut a, &mut b);
     a.advance(Duration::from_secs(5));
     lines.lock().unwrap().clear();
-    b.cmd(Command::SendBytes { channel: 1, data: b"Zeile 1\r\nZeile 2\r\n".to_vec() });
-    b.cmd(Command::SendBytes { channel: 1, data: b"Zeile 3\r\n".to_vec() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: b"Zeile 1\r\nZeile 2\r\n".to_vec() });
+    b.cmd(Command::SendBytes { channel: ch(1), data: b"Zeile 3\r\n".to_vec() });
     a.wait_text(1, OutputKind::Received, "Zeile 3\n");
     // the console drops the LF
     assert!(a.text(1, OutputKind::Received).ends_with("Zeile 1\nZeile 2\nZeile 3\n"));
@@ -1719,9 +1724,9 @@ fn an_ssid_no_connection_uses_comes_first() {
     for e in &a.log {
         if let Event::Channel { info: i } = e
             && i.status == ConnStatus::Connecting
-            && !calls.iter().any(|(c, _)| *c == i.channel)
+            && !calls.iter().any(|(c, _)| i.channel == *c)
         {
-            calls.push((i.channel, i.my_call.clone()));
+            calls.push((i.channel.get(), i.my_call.clone()));
         }
     }
     let want = ["DG1FAZ-1", "DG1FAZ-2", "DG1FAZ-3", "DG1FAZ-1", "DG1FAZ-2", "DG1FAZ-2"];
@@ -1739,13 +1744,13 @@ fn link_busy_while_the_ui_takes_nothing() {
     let mut a = station(&net, settings("DG1FAZ", &[0]), pa.with_tap(tx));
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     connect_pair(&mut a, &mut b);
-    b.cmd(Command::SetLocalEcho { channel: 1, on: false });
+    b.cmd(Command::SetLocalEcho { channel: ch(1), on: false });
     a.pump();
     tapped(&tap);
     // 200 frames of data; A's UI stands still meanwhile
     let line = format!("{}\n", "x".repeat(MAX_INFO - 1));
     let text = line.repeat(200);
-    b.cmd(Command::SendText { channel: 1, text: text.clone() });
+    b.cmd(Command::SendText { channel: ch(1), text: text.clone() });
     net.advance(Duration::from_secs(30));
     let sent = tapped(&tap);
     assert!(sent.iter().any(|f| f.kind() == FrameKind::RNR), "A reports busy");
@@ -1753,7 +1758,9 @@ fn link_busy_while_the_ui_takes_nothing() {
     let received = |events: &[Event]| -> usize {
         events
             .iter()
-            .filter(|e| matches!(e, Event::Output { channel: 1, kind: OutputKind::Received, .. }))
+            .filter(|e| {
+                matches!(e, Event::Output { channel: CON1, kind: OutputKind::Received, .. })
+            })
             .count()
     };
     let n = received(&held);

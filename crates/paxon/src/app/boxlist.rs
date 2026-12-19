@@ -391,10 +391,11 @@ impl App {
         };
         let text = list.execute(buf);
         // one line with CR, only on a connection
-        let connected = no > 0
-            && self.model.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
-        if connected && !text.is_empty() {
-            self.core.send(Command::SendCommand { channel: no, text: format!("{text}\r") });
+        let connected = paxcore::ChannelNo::new(no).filter(|_| {
+            self.model.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected)
+        });
+        if let Some(channel) = connected.filter(|_| !text.is_empty()) {
+            self.core.send(Command::SendCommand { channel, text: format!("{text}\r") });
             self.sent_here(cx, no);
         }
         cx.set_focus(main, &input_name(no));

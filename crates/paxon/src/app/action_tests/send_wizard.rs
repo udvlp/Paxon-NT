@@ -66,7 +66,7 @@ fn send_wizard_queues_files() {
     assert!(r.h.find(send::FORM).is_none());
     // the connection's send queue as the core reports it: the running file and those waiting
     let files = vec!["a.bin.p01".to_string(), "a.bin.p02".to_string(), "a.bin.p03".to_string()];
-    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone(), waiting: 2 });
+    r.core(CoreEvent::SendQueue { channel: ch(1), files: files.clone(), waiting: 2 });
     assert_eq!(r.app.queue_names(1), files);
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -75,18 +75,18 @@ fn send_wizard_queues_files() {
     // "Alle löschen": only while a file waits behind the one being sent
     assert!(ui::enabled(r.root(w), send::QUEUE_DELETE));
     r.click(w, send::QUEUE_DELETE);
-    r.core(CoreEvent::SendQueue { channel: 1, files: files[..1].to_vec(), waiting: 0 });
+    r.core(CoreEvent::SendQueue { channel: ch(1), files: files[..1].to_vec(), waiting: 0 });
     assert_eq!(ui::list_items(r.root(w), send::QUEUE), files[..1]);
     assert!(!ui::enabled(r.root(w), send::QUEUE_DELETE));
-    r.core(CoreEvent::SendQueue { channel: 1, files: Vec::new(), waiting: 0 });
+    r.core(CoreEvent::SendQueue { channel: ch(1), files: Vec::new(), waiting: 0 });
     let stack = &r.root(w).find(send::QUEUE_PAGES).unwrap().kind;
     assert!(matches!(stack, Kind::Stack(s) if s.page_index == 1), "{stack:?}");
     assert!(!ui::enabled(r.root(w), send::QUEUE_DELETE));
-    r.core(CoreEvent::SendQueue { channel: 1, files: files.clone(), waiting: 2 });
+    r.core(CoreEvent::SendQueue { channel: ch(1), files: files.clone(), waiting: 2 });
     assert!(ui::enabled(r.root(w), send::QUEUE_DELETE));
     r.core(CoreEvent::Channel {
         info: ChannelInfo {
-            channel: 1,
+            channel: ch(1),
             status: ConnStatus::Disconnected,
             ..ChannelInfo::default()
         },
@@ -224,7 +224,7 @@ fn send_wizard_stays_open_when_the_connection_has_gone() {
     });
     r.core(CoreEvent::Channel {
         info: ChannelInfo {
-            channel: 1,
+            channel: ch(1),
             status: ConnStatus::Disconnected,
             ..ChannelInfo::default()
         },
@@ -362,7 +362,7 @@ fn send_wizard_starts_with_the_bin_mode_of_the_connection() {
     let mut r = Rig::new(&fonts);
     r.core(CoreEvent::Channel {
         info: ChannelInfo {
-            channel: 1,
+            channel: ch(1),
             status: ConnStatus::Connected,
             call: "DB0XYZ".into(),
             bin_mode: Some(paxcore::BinaryProtocol::Didadit),

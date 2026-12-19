@@ -613,6 +613,7 @@ impl Protocol for TransferProtocol {
 mod tests {
     use super::*;
     use crate::ext::{ExtSettings, Folders};
+    use paxcore::testing::ch;
     use std::collections::VecDeque;
 
     /// Program parts; received files go to `dir/received`, not to the user's documents.
@@ -650,7 +651,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let job = SendJob::new(dir.path().join("weg.txt"), transfer::Protocol::Didadit);
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
         let mut p = TransferProtocol::send(shared, job, &info);
         let heard = poll_to_end(&mut p, &info, &mut q).expect("done");
@@ -666,7 +667,7 @@ mod tests {
         let path = dir.path().join("a.txt");
         std::fs::write(&path, vec![b'x'; 4000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::Didadit);
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
         let mut p = TransferProtocol::send(shared, job, &info);
         assert_eq!(p.send_name().as_deref(), Some("a.txt"));
@@ -694,7 +695,7 @@ mod tests {
         let path = dir.path().join("b.txt");
         std::fs::write(&path, vec![b'y'; 2000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::AutoBin);
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
         let mut p = TransferProtocol::send(shared, job, &info);
         // the receiver refuses before the header is out: the refusal belongs to the send
@@ -716,7 +717,7 @@ mod tests {
         pre.size_per_part = 5;
         pre.temp_dir = dir.path().join("tmp");
         let jobs = pre.prepare().unwrap();
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
         let mut ps: Vec<TransferProtocol> =
             jobs.into_iter().map(|j| TransferProtocol::send(shared.clone(), j, &info)).collect();
@@ -775,7 +776,7 @@ mod tests {
         // to a terminal: "<Paxon>: " and the text, in code page 1252 (no longer UTF-8)
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut t = TransferProtocol::receive(shared, Kind::GoText, &info);
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
@@ -814,7 +815,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let reception = shared.settings().folders.reception.clone();
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
@@ -847,7 +848,7 @@ mod tests {
         std::fs::create_dir_all(&reception).unwrap();
         // the name is taken: the file is stored under another one, which the end tells
         std::fs::write(reception.join("x.bin"), b"old").unwrap();
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
@@ -869,7 +870,7 @@ mod tests {
     fn gotext_shows_no_progress() {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
-        let info = ConnectionInfo { channel: 1, call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::GoText, &info);
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);

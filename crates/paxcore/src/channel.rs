@@ -1,14 +1,14 @@
-//! Channels: channel 0 is the monitor, 1..n take
+//! Consoles: the monitor and the connection channels 1..n, which take
 //! one connection each. A channel keeps its display options; the console itself belongs to
 //! the UI, which gets the text as [`Event::Output`].
 
-use crate::api::{Event, LineMark, OutputKind};
+use crate::api::{Console, Event, LineMark, OutputKind};
 use crate::text;
 
 /// Connection channel without the console.
 #[derive(Debug)]
 pub(crate) struct Channel {
-    pub no: usize,
+    pub no: Console,
     /// The last text written ended a line (the console cursor is in column 0).
     pub at_line_start: bool,
     /// Taken by a connection (in the core: an index into the connection list is not kept,
@@ -23,7 +23,7 @@ pub(crate) struct Channel {
 }
 
 impl Channel {
-    pub fn new(no: usize) -> Channel {
+    pub fn new(no: Console) -> Channel {
         Channel { no, at_line_start: true, used: false, reserved: false, rx_carry: Vec::new() }
     }
 }

@@ -88,7 +88,7 @@ fn a_file_to_send_is_uploaded_first() {
     let file = sent
         .iter()
         .find_map(|c| match c {
-            Command::SendFile { channel: 1, file } => Some(file.clone()),
+            Command::SendFile { channel: CH1, file } => Some(file.clone()),
             _ => None,
         })
         .expect("sent from the core's computer");

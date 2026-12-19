@@ -93,7 +93,9 @@ impl Station {
         self.log
             .iter()
             .filter_map(|e| match e {
-                Event::Output { channel: c, kind: k, text } if *c == channel && *k == kind => {
+                Event::Output { channel: c, kind: k, text }
+                    if c.index() == channel && *k == kind =>
+                {
                     Some(text.as_str())
                 }
                 _ => None,
@@ -104,14 +106,14 @@ impl Station {
     pub fn connected(&mut self, channel: usize) {
         self.wait(
             "connected",
-            |e| matches!(e, Event::Connected { channel: c, .. } if *c == channel),
+            |e| matches!(e, Event::Connected { channel: c, .. } if c.get() == channel),
         );
     }
 
     pub fn disconnected(&mut self, channel: usize) -> DisconnectReason {
         match self.wait(
             "disconnected",
-            |e| matches!(e, Event::Disconnected { channel: c, .. } if *c == channel),
+            |e| matches!(e, Event::Disconnected { channel: c, .. } if c.get() == channel),
         ) {
             Event::Disconnected { reason, .. } => reason,
             _ => unreachable!(),
@@ -129,7 +131,9 @@ impl Station {
             path: path.into(),
         });
         match self.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-            Event::ConnectResult { channel, result, .. } => result.map(|_| channel),
+            Event::ConnectResult { channel, result, .. } => {
+                result.map(|_| channel.map_or(0, paxcore::ChannelNo::get))
+            }
             _ => unreachable!(),
         }
     }

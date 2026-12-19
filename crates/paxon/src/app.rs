@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use config::Config;
-use paxcore::{Command, ConnStatus, CoreLink};
+use paxcore::{ChannelNo, Command, ConnStatus, Console, CoreLink};
 use services::sounds::SoundEvent;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::{self, DialogResult};
@@ -308,10 +308,10 @@ impl App {
                 Flow::Continue
             }
             Event::SendText(name, text) if form == main_win::FORM => {
-                if let Some(no) =
-                    name.strip_prefix(main_win::INPUT_LINE_PREFIX).and_then(|n| n.parse().ok())
-                {
-                    self.core.send(Command::SendText { channel: no, text });
+                let no =
+                    name.strip_prefix(main_win::INPUT_LINE_PREFIX).and_then(|n| n.parse().ok());
+                if let Some((no, channel)) = no.and_then(|no| Some((no, Console::new(no)?))) {
+                    self.core.send(Command::SendText { channel, text });
                     self.sent_here(cx, no);
                     // the send sound only on a connection
                     if self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
@@ -412,8 +412,8 @@ impl App {
 
     /// Disconnects the active channel.
     fn disconnect(&self) {
-        if self.model.active > 0 {
-            self.core.send(Command::Disconnect { channel: self.model.active });
+        if let Some(channel) = ChannelNo::new(self.model.active) {
+            self.core.send(Command::Disconnect { channel });
         }
     }
 }

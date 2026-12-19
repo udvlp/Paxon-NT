@@ -9,7 +9,7 @@ use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
 use devices::kernel::KernelParams;
 use devices::tnc::{TncKind, TncParams};
-use paxcore::{LinkDevice, LinkOpener, LinkParams, MyCall, SavedLink, Settings};
+use paxcore::{ChannelNo, LinkDevice, LinkOpener, LinkParams, MyCall, SavedLink, Settings};
 
 use crate::ports::DeviceSpec;
 
@@ -733,7 +733,7 @@ pub fn saved_link(port: u32, s: &config::SavedConnection) -> SavedLink {
         real_path: s.real_path.clone(),
         outgoing: s.outgoing,
         history: s.history.clone(),
-        channel: s.channel.unwrap_or(0) as usize,
+        channel: s.channel.and_then(|c| ChannelNo::new(usize::try_from(c).ok()?)),
         station_type: s.station_type,
         local_echo: s.local_echo,
         bin_mode: s.binary_protocol,
@@ -749,7 +749,7 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
         my_call: l.my_call.clone(),
         outgoing: l.outgoing,
         history: l.history.clone(),
-        channel: (l.channel > 0).then_some(l.channel as u32),
+        channel: l.channel.map(|c| c.get() as u32),
         station_type: l.station_type,
         binary_protocol: l.bin_mode,
         local_echo: l.local_echo,
@@ -760,6 +760,7 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paxcore::testing::ch;
     use paxcore::{BinaryProtocol, StationType};
 
     /// Other stations see the release with its build in the SID: "{Paxon-4.0.4030-D}".
@@ -1171,14 +1172,14 @@ mod tests {
             real_path: "DB0XYZ".into(),
             outgoing: true,
             history: vec!["DB0XYZ".into()],
-            channel: 3,
+            channel: Some(ch(3)),
             station_type: StationType::Box,
             local_echo: false,
             bin_mode: Some(BinaryProtocol::Didadit),
         };
         assert_eq!(saved_link(2, &saved_connection(&l)), l);
         let unknown =
-            SavedLink { channel: 0, station_type: StationType::Unknown, bin_mode: None, ..l };
+            SavedLink { channel: None, station_type: StationType::Unknown, bin_mode: None, ..l };
         assert_eq!(saved_link(2, &saved_connection(&unknown)), unknown);
     }
 

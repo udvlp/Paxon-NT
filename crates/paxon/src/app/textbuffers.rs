@@ -242,7 +242,7 @@ impl App {
     /// back as `Event::JournalPage` ([`fill_console`]).
     pub(super) fn request_journals(&mut self) {
         let count = self.config.general.console_rows as usize;
-        for channel in 0..=self.model.channel_count() {
+        for channel in paxcore::Console::up_to(self.model.channel_count()) {
             let request = self.new_request();
             self.core.send(paxcore::Command::JournalPage { request, channel, before: None, count });
         }
@@ -313,6 +313,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paxcore::testing::ch;
 
     fn text(b: &Buffer) -> Vec<String> {
         (0..b.rows).map(|y| b.line(y)).collect()
@@ -360,16 +361,16 @@ mod tests {
     #[test]
     fn a_console_filled_from_its_journal_is_as_written() {
         use paxcore::{Event, LineMark, OutputKind as K};
-        let out = |kind, text: &str| Event::Output { channel: 1, kind, text: text.into() };
+        let out = |kind, text: &str| Event::Output { channel: ch(1), kind, text: text.into() };
         let long: String = (0..200).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
         let events = [
-            (Event::LineMark { channel: 1, mark: LineMark::Connected }, 100),
+            (Event::LineMark { channel: ch(1), mark: LineMark::Connected }, 100),
             (out(K::Status, "*** Verbunden mit DB0ABC\n"), 100),
             (out(K::Received, &format!("{long}\n")), 101),
             (out(K::Received, "abc"), 102),
             (out(K::Sent, "def\n\n"), 103),
             (out(K::Received, "12 DL1ABC 14.03.24 Erste\n"), 104),
-            (Event::BoxListLine { channel: 1 }, 104),
+            (Event::BoxListLine { channel: ch(1) }, 104),
             (out(K::Info, "offen"), 105),
         ];
         let mut live = Buffer::new(80, 12);

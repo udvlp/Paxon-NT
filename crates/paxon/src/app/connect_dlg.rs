@@ -2,7 +2,7 @@
 //! history, and the connect it asks the core for.
 
 use crate::setup;
-use paxcore::Command;
+use paxcore::{ChannelNo, Command};
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::lists::{self, Row};
@@ -18,8 +18,9 @@ use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, ui};
 
 /// The connect dialog.
 pub(super) struct ConnectDialog {
-    /// The channel it connects, kept reserved for it.
-    pub(super) channel: usize,
+    /// The channel it connects, kept reserved for it; None: opened on the monitor, the
+    /// connect takes the next free channel.
+    pub(super) channel: Option<ChannelNo>,
     /// Opened for the monitor: it sets the destination of the UI frames.
     monitor: bool,
     /// The ports of its list, row by row, as they were when it opened.
@@ -81,7 +82,9 @@ impl Dialog for ConnectDialog {
         _: DialogResult,
         _: &mut Control,
     ) {
-        app.core.send(Command::Reserve { channel: self.channel, reserved: false });
+        if let Some(channel) = self.channel {
+            app.core.send(Command::Reserve { channel, reserved: false });
+        }
     }
 }
 
@@ -158,11 +161,13 @@ impl App {
         check_connect_ok(&mut dialog);
         // the ports stay those of the list: a device that gets ready meanwhile does not
         // move them
-        let channel = self.model.active;
+        let channel = ChannelNo::new(self.model.active);
         let d = ConnectDialog { channel, monitor, radio, pending: None, error: None };
         self.dialogs.show_modal(cx, dialog, d);
         // the channel is reserved; an incoming connect takes another channel
-        self.core.send(Command::Reserve { channel, reserved: true });
+        if let Some(channel) = channel {
+            self.core.send(Command::Reserve { channel, reserved: true });
+        }
     }
 
     /// The connect of the dialog failed (a message box); the dialog stays open.
@@ -257,7 +262,7 @@ impl App {
         let request = self.new_request();
         self.core.send(Command::Connect {
             request,
-            channel: Some(channel),
+            channel,
             port,
             radio: info.radio,
             my_call: my_call.clone(),

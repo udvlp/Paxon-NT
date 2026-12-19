@@ -13,11 +13,11 @@ use std::time::Duration;
 use common::{Station, TIMEOUT, settings};
 use devices::hostmode::{DiscLevel, LinkStatus as DevLinkStatus, MonitorFrame, Reason, Refusal};
 use devices::{Detail, DeviceEvent, DeviceStatus as DevStatus};
-use paxcore::testing::TestNet;
+use paxcore::testing::{CH1, TestNet, ch};
 use paxcore::{
-    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
-    LinkCommand, LinkDevice, LinkEvent, LinkParams, LinkSink, MyCall, NoExtensions, OutputKind,
-    RadioPort, RestoredLink, Settings, Startup,
+    ChannelNo, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event,
+    IncomingConnect, LinkCommand, LinkDevice, LinkEvent, LinkParams, LinkSink, MyCall,
+    NoExtensions, OutputKind, RadioPort, RestoredLink, Settings, Startup,
 };
 
 /// The device side shared between the fake device and the test.
@@ -211,7 +211,7 @@ fn a_panicking_link_opener_fails_the_port() {
 
 fn connect_result(a: &mut Station) -> (usize, Result<(), ConnectError>) {
     match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-        Event::ConnectResult { channel, result, .. } => (channel, result),
+        Event::ConnectResult { channel, result, .. } => (channel.map_or(0, ChannelNo::get), result),
         _ => unreachable!(),
     }
 }
@@ -237,7 +237,7 @@ fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
     tnc.event(LinkEvent::ConnectResult { request, result: Ok((handle, "DG1FAZ-2".into())) });
     assert_eq!(connect_result(a), (1, Ok(())));
     tnc.event(LinkEvent::Connected { handle, path: "DB0ABC DB0XY".into() });
-    a.wait("connected", |e| matches!(e, Event::Connected { channel: 1, outgoing: true }));
+    a.wait("connected", |e| matches!(e, Event::Connected { channel: CH1, outgoing: true }));
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn connect_data_disconnect() {
     tnc.event(LinkEvent::Data { handle: 3, data: b"{FBB-7.0-ABFHM$}\rHallo\r".to_vec() });
     a.wait_text(1, OutputKind::Received, "Hallo\n");
     tnc.expect_data(3, b"{Paxon-3.7-?}\r");
-    a.cmd(Command::SendText { channel: 1, text: "Antwort Grüße\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "Antwort Grüße\n".into() });
     tnc.expect_data(3, b"Antwort Gr\xFC\xDFe\r");
     tnc.link_status(3, 6, 1);
     match a.wait("link status", |e| matches!(e, Event::LinkStatus { .. })) {
@@ -287,7 +287,7 @@ fn connect_data_disconnect() {
     }
 
     // first level: only when everything has been acknowledged
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     let early = tnc.during(Duration::from_secs(60));
     assert!(!early.iter().any(|c| matches!(c, LinkCommand::Disconnect { .. })), "{early:?}");
     tnc.link_status(3, 4, 0);
@@ -300,7 +300,7 @@ fn connect_data_disconnect() {
         |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Disconnecting),
     );
     // second level: at once
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     assert_eq!(
         tnc.expect("disconnect", |c| matches!(c, LinkCommand::Disconnect { .. })),
         LinkCommand::Disconnect { handle: 3, level: DiscLevel::Cancel }
@@ -317,7 +317,7 @@ fn connect_data_disconnect() {
     // through the second radio port; the TNC has no channel free
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
-        channel: Some(2),
+        channel: Some(ch(2)),
         port: 0,
         radio: Some(2),
         my_call: "DG1FAZ-1".into(),
@@ -341,7 +341,7 @@ fn connect_data_disconnect() {
     // the third disconnect ends the connection at once
     connect_out(&mut a, &tnc, 4);
     for _ in 0..3 {
-        a.cmd(Command::Disconnect { channel: 1 });
+        a.cmd(Command::Disconnect { channel: ch(1) });
     }
     tnc.expect("kill", |c| {
         matches!(c, LinkCommand::Disconnect { handle: 4, level: DiscLevel::Kill })
@@ -403,7 +403,7 @@ fn incoming_accept_and_refuse() {
         tnc.expect("accept", |c| matches!(c, LinkCommand::Accept { .. })),
         LinkCommand::Accept { handle: 5 }
     );
-    b.wait("connected", |e| matches!(e, Event::Connected { channel: 1, outgoing: false }));
+    b.wait("connected", |e| matches!(e, Event::Connected { channel: CH1, outgoing: false }));
     // SID and greeting
     let sent = tnc.expect_data(5, b"Willkommen\r");
     assert!(sent.starts_with(b"{Paxon-3.7-?}\r"), "{sent:?}");
@@ -605,7 +605,7 @@ fn monitor_and_ui() {
         tnc.expect("monitor", |c| matches!(c, LinkCommand::Monitor(_))),
         LinkCommand::Monitor(paxcore::monitor_flags::STATUS)
     );
-    a.cmd(Command::SendText { channel: 0, text: "Hallo alle\n".into() });
+    a.cmd(Command::SendText { channel: ch(0), text: "Hallo alle\n".into() });
     assert_eq!(
         tnc.expect("ui", |c| matches!(c, LinkCommand::SendUi { .. })),
         LinkCommand::SendUi {
@@ -619,7 +619,7 @@ fn monitor_and_ui() {
     s.ui_port = None;
     s.ui_radio = "HM32".into();
     a.cmd(Command::Settings { settings: s });
-    a.cmd(Command::SendText { channel: 0, text: "Port 2\n".into() });
+    a.cmd(Command::SendText { channel: ch(0), text: "Port 2\n".into() });
     assert_eq!(
         tnc.expect("ui on port 2", |c| matches!(c, LinkCommand::SendUi { .. })),
         LinkCommand::SendUi {
@@ -659,7 +659,7 @@ fn links_kept_across_restart() {
     tnc.event(LinkEvent::ConnectResult { request, result: Ok((6, "DG1FAZ-1".into())) });
     assert_eq!(connect_result(&mut a), (2, Ok(())));
     // data typed before the end still goes to the device
-    a.cmd(Command::SendText { channel: 1, text: "zuletzt\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "zuletzt\n".into() });
 
     let events = a.shutdown(true);
     tnc.expect_data(3, b"zuletzt\r");
@@ -669,10 +669,10 @@ fn links_kept_across_restart() {
     let s = &saved[0];
     assert_eq!(
         (s.port, s.handle, s.channel, s.my_call.as_str(), s.path.as_str()),
-        (0, 3, 1, "DG1FAZ-2", "DB0ABC DB0XY")
+        (0, 3, Some(CH1), "DG1FAZ-2", "DB0ABC DB0XY")
     );
     assert!(s.l2.is_none() && s.outgoing);
-    assert!(!events.iter().any(|e| matches!(e, Event::Disconnected { channel: 1, .. })));
+    assert!(!events.iter().any(|e| matches!(e, Event::Disconnected { channel: CH1, .. })));
 
     // the next start: the device gets the link, the connection is there at once
     let net = a.net();
@@ -698,7 +698,7 @@ fn links_kept_across_restart() {
     a2.wait("pactor", |e| matches!(e, Event::Channel { info: i } if i.channel == 1 && i.pactor));
     tnc2.event(LinkEvent::Data { handle: 3, data: b"weiter\r".to_vec() });
     a2.wait_text(1, OutputKind::Received, "weiter\n");
-    a2.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
+    a2.cmd(Command::SendText { channel: ch(1), text: "auch hier\n".into() });
     tnc2.expect_data(3, b"auch hier\r");
     // the TNC no longer has it
     tnc2.event(LinkEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });

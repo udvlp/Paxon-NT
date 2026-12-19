@@ -627,7 +627,7 @@ impl Connection {
             if partner == StationType::Box
                 && crate::boxlist::box_list_line(&text::decode(line)).is_some()
             {
-                cx.out.event(Event::BoxListLine { channel: self.channel });
+                cx.out.event(Event::BoxListLine { channel: self.channel.into() });
             }
             self.connected_to(line, cx);
         }

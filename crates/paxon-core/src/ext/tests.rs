@@ -1,6 +1,7 @@
 use super::*;
 use crate::remote::{Context, DbStations};
 use paxcore::BinaryProtocol;
+use paxcore::testing::ch;
 use services::remote::fs::DirFs;
 use services::remote::{Action, RemoteCommands};
 use services::sounds::{Announcement, Signal};
@@ -44,7 +45,7 @@ fn shared() -> Arc<Shared> {
 
 fn info(call: &str) -> ConnectionInfo {
     ConnectionInfo {
-        channel: 1,
+        channel: ch(1),
         my_call: "DG1FAZ-1".into(),
         call: call.into(),
         ..ConnectionInfo::default()
@@ -542,21 +543,21 @@ fn connection_list_holds_established_connections_in_order() {
     let calls = |l: &ConnectionList| l.lines().into_iter().map(|c| c.call).collect::<Vec<_>>();
     let mut l = ConnectionList::default();
     // a connect attempt is no connection yet
-    l.update(5, ConnStatus::Connecting, line("DB0ABC"));
+    l.update(ch(5), ConnStatus::Connecting, line("DB0ABC"));
     assert!(l.lines().is_empty());
-    l.update(5, ConnStatus::Connected, line("DB0ABC"));
-    l.update(2, ConnStatus::Connected, line("DL1XYZ"));
-    l.update(3, ConnStatus::Connecting, line("DB0FOO"));
+    l.update(ch(5), ConnStatus::Connected, line("DB0ABC"));
+    l.update(ch(2), ConnStatus::Connected, line("DL1XYZ"));
+    l.update(ch(3), ConnStatus::Connecting, line("DB0FOO"));
     // order of establishment, not of the channels
     assert_eq!(calls(&l), ["DB0ABC", "DL1XYZ"]);
     // being disconnected: still listed
-    l.update(5, ConnStatus::Disconnecting, line("DB0ABC"));
+    l.update(ch(5), ConnStatus::Disconnecting, line("DB0ABC"));
     assert_eq!(calls(&l), ["DB0ABC", "DL1XYZ"]);
-    l.update(5, ConnStatus::Disconnected, line("DB0ABC"));
-    l.update(3, ConnStatus::Disconnected, line("DB0FOO"));
+    l.update(ch(5), ConnStatus::Disconnected, line("DB0ABC"));
+    l.update(ch(3), ConnStatus::Disconnected, line("DB0FOO"));
     assert_eq!(calls(&l), ["DL1XYZ"]);
     // the channel is used again: at the end
-    l.update(5, ConnStatus::Connected, line("DB0NEW"));
+    l.update(ch(5), ConnStatus::Connected, line("DB0NEW"));
     assert_eq!(calls(&l), ["DL1XYZ", "DB0NEW"]);
 }
 
@@ -566,7 +567,7 @@ fn the_extensions_keep_the_connection_list() {
     let shared = shared();
     let ext = AppExtensions::new(shared.clone());
     let info = |status| paxcore::ChannelInfo {
-        channel: 2,
+        channel: ch(2),
         status,
         call: "DB0ABC".into(),
         my_call: "DG1FAZ".into(),

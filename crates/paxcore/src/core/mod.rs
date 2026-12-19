@@ -40,7 +40,8 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 
 use crate::api::Subscription;
 use crate::api::{
-    Command, Event, Hardware, MAX_CHANNELS, MIN_CHANNELS, OutputKind, SavedLink, Settings,
+    ChannelNo, Command, Console, Event, Hardware, MAX_CHANNELS, MIN_CHANNELS, OutputKind,
+    SavedLink, Settings,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -69,12 +70,12 @@ pub(crate) const RX_LIMIT: usize = 32;
 /// as much room as its channel has left below [`RX_LIMIT`]; without room it goes into own busy
 /// (RNR) until the UI has taken the data. Shared by the core and the UI's handle.
 #[derive(Default)]
-pub(crate) struct Backlog(Mutex<HashMap<usize, usize>>);
+pub(crate) struct Backlog(Mutex<HashMap<ChannelNo, usize>>);
 
 impl Backlog {
-    fn received(e: &Event) -> Option<usize> {
+    fn received(e: &Event) -> Option<ChannelNo> {
         match e {
-            Event::Output { channel, kind: OutputKind::Received, .. } => Some(*channel),
+            Event::Output { channel, kind: OutputKind::Received, .. } => channel.channel(),
             _ => None,
         }
     }
@@ -98,7 +99,7 @@ impl Backlog {
     }
 
     /// Blocks of channel `channel` waiting for the UI.
-    fn waiting(&self, channel: usize) -> usize {
+    fn waiting(&self, channel: ChannelNo) -> usize {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&channel).copied().unwrap_or(0)
     }
 }
@@ -316,7 +317,7 @@ impl Core {
             input_tx,
             ports: Vec::new(),
             device_numbers: BTreeMap::new(),
-            channels: (0..=n).map(Channel::new).collect(),
+            channels: Console::up_to(n).map(Channel::new).collect(),
             conns: Vec::new(),
             serial: 0,
             events,
@@ -344,18 +345,19 @@ impl Core {
     pub fn open_journals(&mut self, folder: JournalFolder) {
         let first = !folder.dir.exists();
         let rows = self.settings.console_rows;
-        self.journals =
-            (0..self.channels.len()).map(|ch| Journal::open(ch, rows, &folder, first)).collect();
+        self.journals = (self.channels.iter())
+            .map(|ch| Journal::open(ch.no.index(), rows, &folder, first))
+            .collect();
         journal::remove_above(&folder.dir, self.channels.len() - 1);
         self.journal_folder = Some(folder);
         self.journal_errors();
     }
 
     /// The journal of a new channel.
-    fn new_journal(&self, channel: usize) -> Journal {
+    fn new_journal(&self, console: Console) -> Journal {
         let rows = self.settings.console_rows;
         match &self.journal_folder {
-            Some(f) => Journal::open(channel, rows, f, false),
+            Some(f) => Journal::open(console.index(), rows, f, false),
             None => Journal::new(rows),
         }
     }
@@ -371,7 +373,7 @@ impl Core {
                 | Event::BoxListLine { channel } => *channel,
                 _ => continue,
             };
-            if let Some(j) = self.journals.get_mut(ch) {
+            if let Some(j) = self.journals.get_mut(ch.index()) {
                 j.take(e, time);
             }
         }
@@ -545,7 +547,7 @@ impl Core {
         self.conns.iter().position(|c| c.port == port && c.handle.link() == Some(link))
     }
 
-    fn channel_conn(&self, channel: usize) -> Option<usize> {
+    fn channel_conn(&self, channel: ChannelNo) -> Option<usize> {
         self.conns.iter().position(|c| c.channel == channel)
     }
 
@@ -554,7 +556,7 @@ impl Core {
         let Core { conns, channels, events, settings, ext, now, .. } = self;
         let c = &mut conns[ci];
         let mut cx = Ctx {
-            out: Out { events, chan: &mut channels[c.channel] },
+            out: Out { events, chan: &mut channels[c.channel.get()] },
             ext: ext.as_ref(),
             settings,
             now: *now,
@@ -562,20 +564,21 @@ impl Core {
         f(c, &mut cx)
     }
 
-    fn out(&mut self, channel: usize) -> Out<'_> {
-        Out { events: &mut self.events, chan: &mut self.channels[channel] }
+    fn out(&mut self, console: Console) -> Out<'_> {
+        Out { events: &mut self.events, chan: &mut self.channels[console.index()] }
     }
 
     /// The next free connection channel.
-    fn next_free_channel(&self) -> Option<usize> {
-        (1..self.channels.len()).find(|&n| !self.channels[n].used && !self.channels[n].reserved)
+    fn next_free_channel(&self) -> Option<ChannelNo> {
+        let free = |c: &&Channel| !c.used && !c.reserved;
+        self.channels.iter().filter(free).find_map(|c| c.no.channel())
     }
 
     /// Takes a new connection into the list and its channel.
     fn add_connection(&mut self, mut c: Connection) -> usize {
         self.serial += 1;
         c.serial = self.serial;
-        self.channels[c.channel].used = true;
+        self.channels[c.channel.get()].used = true;
         self.conns.push(c);
         self.conns.len() - 1
     }

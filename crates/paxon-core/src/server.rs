@@ -486,7 +486,7 @@ impl Server {
         // than the core reads them otherwise, CC-18)
         let mut accepted = None::<(u64, u64)>;
         // the channels each client keeps for its connect dialog: given free when it goes
-        let mut reserved: HashMap<u64, BTreeSet<usize>> = HashMap::new();
+        let mut reserved: HashMap<u64, BTreeSet<paxcore::ChannelNo>> = HashMap::new();
         // since when the core has had no client, and how long it waits then
         let mut empty = Some((Instant::now(), alone.as_ref().map(|a| a.first)));
         // whether the core comes back: its clients connect again
@@ -764,25 +764,23 @@ impl Server {
                                 kept.remove(channel);
                             }
                         }
-                        // the other windows hear who sent before the echo comes (K-14)
-                        Command::SendText { channel, .. }
-                        | Command::SendTextBlock { channel, .. }
-                        | Command::SendCommand { channel, .. }
-                            if clients.len() > 1 =>
-                        {
-                            let by = clients.get(&id).map(|c| {
-                                if c.computer.is_empty() {
-                                    c.key.clone()
-                                } else {
-                                    c.computer.clone()
-                                }
-                            });
-                            if let Some(by) = by {
-                                let e = Event::SentBy { channel: *channel, by };
-                                tell_others(e, id, &mut clients, &mut seq, &mut kept);
-                            }
-                        }
                         _ => {}
+                    }
+                    // the other windows hear who sent before the echo comes (K-14)
+                    let sent_in = match &command {
+                        Command::SendText { channel, .. } => Some(*channel),
+                        Command::SendTextBlock { channel, .. }
+                        | Command::SendCommand { channel, .. } => Some((*channel).into()),
+                        _ => None,
+                    };
+                    if let Some(channel) = sent_in.filter(|_| clients.len() > 1) {
+                        let by = clients.get(&id).map(|c| {
+                            if c.computer.is_empty() { c.key.clone() } else { c.computer.clone() }
+                        });
+                        if let Some(by) = by {
+                            let e = Event::SentBy { channel, by };
+                            tell_others(e, id, &mut clients, &mut seq, &mut kept);
+                        }
                     }
                     if let Some(r) = command.request_mut() {
                         next_request = next_request.wrapping_add(1);
@@ -1138,6 +1136,7 @@ mod tests {
     use proto::ws::WsWriter;
 
     use super::*;
+    use paxcore::testing::ch;
 
     /// A WebSocket to the server at `addr`: the socket, its reader and its writer.
     fn ws(addr: SocketAddr) -> (TcpStream, WsReader<TcpStream>, WsWriter<TcpStream>) {
@@ -1521,7 +1520,7 @@ mod tests {
             windows.push((sender, receiver));
         }
         thread::sleep(Duration::from_millis(200));
-        let text = Command::SendText { channel: 2, text: "Hallo\r".into() };
+        let text = Command::SendText { channel: ch(2), text: "Hallo\r".into() };
         windows[0].0.send(&ToCore::Command { command: text }).unwrap();
         let told = loop {
             if let ToClient::Event { event: e @ Event::SentBy { .. }, .. } =
@@ -1530,7 +1529,7 @@ mod tests {
                 break e;
             }
         };
-        assert_eq!(told, Event::SentBy { channel: 2, by: "XPS17".into() });
+        assert_eq!(told, Event::SentBy { channel: ch(2), by: "XPS17".into() });
         // the sender hears nothing of it: the next it gets is the end
         handle.stop(true);
         loop {

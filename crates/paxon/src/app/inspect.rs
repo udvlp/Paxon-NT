@@ -338,12 +338,12 @@ impl App {
             return;
         }
         i.asked = Some(now);
-        if active == 0 {
-            self.inspector_show(cx, None);
-        } else {
+        if let Some(channel) = paxcore::ChannelNo::new(active) {
             // (an answer counts for the channel shown, whoever asked)
             let request = self.new_request();
-            self.core.send(Command::LinkStats { request, channel: active });
+            self.core.send(Command::LinkStats { request, channel });
+        } else {
+            self.inspector_show(cx, None);
         }
     }
 

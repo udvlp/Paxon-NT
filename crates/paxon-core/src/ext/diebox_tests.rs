@@ -2,6 +2,7 @@
 //! strings.
 
 use super::*;
+use paxcore::testing::ch;
 use stationdb::{Entry, PasswordKey};
 
 /// 1620 letters and digits.
@@ -12,7 +13,7 @@ fn table() -> String {
 
 fn info() -> ConnectionInfo {
     ConnectionInfo {
-        channel: 1,
+        channel: ch(1),
         my_call: "DG1FAZ-2".into(),
         call: "DB0BOX-8".into(),
         outgoing: true,

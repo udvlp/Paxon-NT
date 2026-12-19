@@ -11,6 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use ax25::Params;
+use paxcore::testing::ch;
 use paxcore::{
     Command, ConnStatus, ConnectError, CoreHandle, DeviceStatus, DisconnectReason, Event,
     IncomingConnect, LinkCommand, LinkDevice, LinkParams, LoopbackPort, MyCall, NoDevices,
@@ -112,7 +113,9 @@ impl Station {
         self.log
             .iter()
             .filter_map(|e| match e {
-                Event::Output { channel: c, kind: k, text } if *c == channel && *k == kind => {
+                Event::Output { channel: c, kind: k, text }
+                    if c.index() == channel && *k == kind =>
+                {
                     Some(text.as_str())
                 }
                 _ => None,
@@ -123,14 +126,14 @@ impl Station {
     fn connected(&mut self, channel: usize) {
         self.wait(
             "connected",
-            |e| matches!(e, Event::Connected { channel: c, .. } if *c == channel),
+            |e| matches!(e, Event::Connected { channel: c, .. } if c.get() == channel),
         );
     }
 
     fn disconnected(&mut self, channel: usize) -> DisconnectReason {
         match self.wait(
             "disconnected",
-            |e| matches!(e, Event::Disconnected { channel: c, .. } if *c == channel),
+            |e| matches!(e, Event::Disconnected { channel: c, .. } if c.get() == channel),
         ) {
             Event::Disconnected { reason, .. } => reason,
             _ => unreachable!(),
@@ -147,7 +150,9 @@ impl Station {
             path: path.into(),
         });
         match self.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-            Event::ConnectResult { channel, result, .. } => result.map(|_| channel),
+            Event::ConnectResult { channel, result, .. } => {
+                result.map(|_| channel.map_or(0, paxcore::ChannelNo::get))
+            }
             _ => unreachable!(),
         }
     }
@@ -164,8 +169,8 @@ fn connect_text_disconnect() {
     sb.greeting = "Willkommen bei DB0TST\n".into();
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), sb);
 
-    let ch = a.connect("DG1FAZ", "db0tst").unwrap();
-    assert_eq!(ch, 1);
+    let no = a.connect("DG1FAZ", "db0tst").unwrap();
+    assert_eq!(no, 1);
     a.connected(1);
     b.connected(1);
     a.wait("channel info", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
@@ -180,7 +185,7 @@ fn connect_text_disconnect() {
     assert!(!a.text(1, OutputKind::Received).contains("{Paxon"));
 
     // A -> B: line ends and umlauts in code page 1252, echo in A
-    a.cmd(Command::SendText { channel: 1, text: "Hallo Grüße\r\nzweite Zeile\n".into() });
+    a.cmd(Command::SendText { channel: ch(1), text: "Hallo Grüße\r\nzweite Zeile\n".into() });
     b.wait_text(1, OutputKind::Received, "Hallo Grüße\nzweite Zeile\n");
     a.wait_text(1, OutputKind::Sent, "Hallo Grüße\nzweite Zeile\n");
     // the SID of A (answer to B's) is hidden in B
@@ -191,16 +196,16 @@ fn connect_text_disconnect() {
     );
 
     // B -> A
-    b.cmd(Command::SendText { channel: 1, text: "Antwort ÄÖÜäöüß\n".into() });
+    b.cmd(Command::SendText { channel: ch(1), text: "Antwort ÄÖÜäöüß\n".into() });
     a.wait_text(1, OutputKind::Received, "Antwort ÄÖÜäöüß\n");
 
     // a long text in several frames
     let long: String =
         (0..40).map(|i| format!("Zeile {i:02} 0123456789abcdefghijklmnopqrstuvwxyz\n")).collect();
-    a.cmd(Command::SendText { channel: 1, text: long.clone() });
+    a.cmd(Command::SendText { channel: ch(1), text: long.clone() });
     b.wait_text(1, OutputKind::Received, &long);
 
-    a.cmd(Command::Disconnect { channel: 1 });
+    a.cmd(Command::Disconnect { channel: ch(1) });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Getrennt von DB0TST\n\n"));
@@ -320,7 +325,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     // a connect on the port waits for it instead of failing
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
-        channel: Some(1),
+        channel: Some(ch(1)),
         port: 0,
         radio: None,
         my_call: "DG1FAZ".into(),
@@ -331,7 +336,9 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
         matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Ready, .. })
     });
     match a.wait("connect result", |e| matches!(e, Event::ConnectResult { .. })) {
-        Event::ConnectResult { channel, result, .. } => assert_eq!((channel, result), (1, Ok(()))),
+        Event::ConnectResult { channel, result, .. } => {
+            assert_eq!((channel, result), (Some(ch(1)), Ok(())))
+        }
         _ => unreachable!(),
     }
     a.connected(1);

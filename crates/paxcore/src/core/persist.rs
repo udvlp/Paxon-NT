@@ -3,7 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use super::{Core, FrameLayer};
-use crate::api::{ConnStatus, DisconnectReason, Event, SavedLink};
+use crate::api::{ChannelNo, ConnStatus, DisconnectReason, Event, SavedLink};
 use crate::channel::Out;
 use crate::connection::{Connection, split_path};
 use crate::link::{DiscLevel, LinkLayer, LinkRef};
@@ -19,21 +19,18 @@ impl Core {
         let mut c = Connection::new(s.port, handle, ch, &s.my_call, &s.path, s.outgoing);
         c.status = ConnStatus::Connected;
         let stamp = self.settings.timestamp.then_some(self.now.wall);
-        let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
+        let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch.get()] };
         c.disconnected(DisconnectReason::LinkFailure, stamp, &mut out, self.ext.as_ref());
     }
 
     /// The channel a restored connection had, if free, else the next free one.
-    pub(super) fn restore_channel(&self, ch: usize) -> Option<usize> {
-        if ch >= 1 && ch < self.channels.len() && !self.channels[ch].used {
-            Some(ch)
-        } else {
-            self.next_free_channel()
-        }
+    pub(super) fn restore_channel(&self, ch: Option<ChannelNo>) -> Option<ChannelNo> {
+        ch.filter(|ch| self.channels.get(ch.get()).is_some_and(|c| !c.used))
+            .or_else(|| self.next_free_channel())
     }
 
     /// The connection of a saved link on port `port`, channel `ch`, up again without texts.
-    pub(super) fn restore_connection(&mut self, port: u32, ch: usize, s: &SavedLink) {
+    pub(super) fn restore_connection(&mut self, port: u32, ch: ChannelNo, s: &SavedLink) {
         let handle = LinkRef::Link(s.handle);
         let mut c = Connection::new(port, handle, ch, &s.my_call, &s.path, s.outgoing);
         c.real_path = s.real_path.clone();
@@ -95,7 +92,7 @@ impl Core {
                 continue;
             };
             let c = self.conns.remove(ci);
-            self.channels[c.channel].used = false;
+            self.channels[c.channel.get()].used = false;
             kept.push(SavedLink {
                 port: no,
                 handle: link,
@@ -105,7 +102,7 @@ impl Core {
                 real_path: c.real_path.clone(),
                 outgoing: c.outgoing,
                 history: c.history.clone(),
-                channel: c.channel,
+                channel: Some(c.channel),
                 station_type: c.station_type,
                 local_echo: c.local_echo,
                 bin_mode: c.bin_mode,

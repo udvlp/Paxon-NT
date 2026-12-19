@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use devices::hostmode::RadioPort;
 
-use crate::api::{ChannelInfo, ConnStatus, Event, LinkStatus, Settings, TransferProgress};
+use crate::api::{
+    ChannelInfo, ChannelNo, ConnStatus, Event, LinkStatus, Settings, TransferProgress,
+};
 use crate::port::{DeviceStatus, PortInfo};
 
 /// What [`crate::Event::Snapshot`] tells: the state of the core without the journals of the
@@ -21,7 +23,7 @@ pub struct Snapshot {
     pub revision: u64,
     /// The ports, by number.
     pub ports: Vec<PortSnapshot>,
-    /// The channels, the monitor (0) first.
+    /// The connection channels, channel 1 first (the monitor has none).
     pub channels: Vec<ChannelSnapshot>,
     /// All stations of the station database, as [`crate::Event::Stations`] tells them at the
     /// start: for a client that comes later (None: a core before 4.0.4036).
@@ -79,12 +81,16 @@ impl State {
     }
 
     fn set_channels(&mut self, n: usize) {
-        self.channels.truncate(n + 1);
-        while self.channels.len() <= n {
-            let no = self.channels.len();
-            let info = ChannelInfo { channel: no, ..ChannelInfo::default() };
+        self.channels.truncate(n);
+        for channel in ChannelNo::up_to(n).skip(self.channels.len()) {
+            let info = ChannelInfo { channel, ..ChannelInfo::default() };
             self.channels.push(ChannelSnapshot { info, ..ChannelSnapshot::default() });
         }
+    }
+
+    /// The state of channel `no`.
+    fn channel(&mut self, no: ChannelNo) -> Option<&mut ChannelSnapshot> {
+        self.channels.get_mut(no.get() - 1)
     }
 
     /// Takes what an event tells of the state.
@@ -92,7 +98,7 @@ impl State {
         match e {
             Event::Channels { count: n } => self.set_channels(*n),
             Event::Channel { info } => {
-                if let Some(c) = self.channels.get_mut(info.channel) {
+                if let Some(c) = self.channel(info.channel) {
                     if info.status == ConnStatus::Disconnected {
                         c.link = None;
                         c.transfer = None;
@@ -104,17 +110,17 @@ impl State {
                 }
             }
             Event::LinkStatus { channel: no, status } => {
-                if let Some(c) = self.channels.get_mut(*no) {
+                if let Some(c) = self.channel(*no) {
                     c.link = Some(*status);
                 }
             }
             Event::Transfer { channel: no, progress } => {
-                if let Some(c) = self.channels.get_mut(*no) {
+                if let Some(c) = self.channel(*no) {
                     c.transfer = progress.clone();
                 }
             }
             Event::CanCancel { channel: no, can } => {
-                if let Some(c) = self.channels.get_mut(*no) {
+                if let Some(c) = self.channel(*no) {
                     c.can_cancel = *can;
                     if !can {
                         c.transfer = None;
@@ -122,7 +128,7 @@ impl State {
                 }
             }
             Event::SendQueue { channel: no, files, waiting } => {
-                if let Some(c) = self.channels.get_mut(*no) {
+                if let Some(c) = self.channel(*no) {
                     c.send_queue = files.clone();
                     c.waiting = *waiting;
                 }
@@ -163,33 +169,34 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::ch;
 
     #[test]
     fn the_state_follows_the_events() {
         let mut s = State::new(2);
         let info = |status| ChannelInfo {
-            channel: 1,
+            channel: ch(1),
             status,
             call: "DB0ABC".into(),
             ..ChannelInfo::default()
         };
         s.take(&Event::Channel { info: info(ConnStatus::Connected) });
-        s.take(&Event::LinkStatus { channel: 1, status: LinkStatus::default() });
-        s.take(&Event::SendQueue { channel: 1, files: vec!["a.txt".into()], waiting: 1 });
-        s.take(&Event::Transfer { channel: 1, progress: Some(TransferProgress::default()) });
-        s.take(&Event::CanCancel { channel: 1, can: true });
-        let c = &s.channels[1];
+        s.take(&Event::LinkStatus { channel: ch(1), status: LinkStatus::default() });
+        s.take(&Event::SendQueue { channel: ch(1), files: vec!["a.txt".into()], waiting: 1 });
+        s.take(&Event::Transfer { channel: ch(1), progress: Some(TransferProgress::default()) });
+        s.take(&Event::CanCancel { channel: ch(1), can: true });
+        let c = &s.channels[0];
         assert!(c.link.is_some() && c.transfer.is_some() && c.can_cancel);
         assert_eq!((c.send_queue.len(), c.waiting), (1, 1));
         // disconnected: all of it gone
         s.take(&Event::Channel { info: info(ConnStatus::Disconnected) });
-        let c = &s.channels[1];
+        let c = &s.channels[0];
         assert!(c.link.is_none() && c.transfer.is_none() && !c.can_cancel);
         assert!(c.send_queue.is_empty());
         assert_eq!(c.info.call, "DB0ABC");
         s.take(&Event::Channels { count: 4 });
-        assert_eq!(s.channels.len(), 5);
-        assert_eq!(s.channels[4].info.channel, 4);
+        assert_eq!(s.channels.len(), 4);
+        assert_eq!(s.channels[3].info.channel, 4);
         // a port keeps its info and radio ports when its status changes
         let pi = PortInfo { name: "AXUDP".into(), ..PortInfo::default() };
         s.take(&Event::PortStatus {

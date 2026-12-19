@@ -1,7 +1,7 @@
 //! What the core reports: output, channel and port states, connects and disconnects, and the
 //! sounds that go with them.
 
-use paxcore::{ConnStatus, DisconnectReason, Event as CoreEvent, OutputKind};
+use paxcore::{ChannelNo, ConnStatus, DisconnectReason, Event as CoreEvent, OutputKind};
 use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
@@ -26,8 +26,8 @@ impl App {
         if let Some(stations) = s.stations {
             self.stations_told(stations);
         }
-        if s.channels.len() != self.model.channels.len() {
-            self.channels_changed(cx, s.channels.len().saturating_sub(1));
+        if s.channels.len() != self.model.channel_count() {
+            self.channels_changed(cx, s.channels.len());
         }
         for p in s.ports {
             // the devices removed or disabled meanwhile are not shown
@@ -43,7 +43,7 @@ impl App {
             self.model.ports.states.insert(p.port, state);
         }
         for c in s.channels {
-            let no = c.info.channel;
+            let no = c.info.channel.get();
             if let Some(ch) = self.model.channels.get_mut(no) {
                 ch.link = c.link;
             }
@@ -243,6 +243,7 @@ impl App {
             self.ui_core_event(cx, &e);
             match e {
                 CoreEvent::Output { channel, kind, text } => {
+                    let channel = channel.index();
                     if let Some(root) = cx.get(main) {
                         self.write(root, channel, kind, &text);
                     }
@@ -259,7 +260,8 @@ impl App {
                     }
                 }
                 CoreEvent::Channel { info } => {
-                    let old = self.model.info(info.channel).map(|i| i.status);
+                    let no = info.channel.get();
+                    let old = self.model.info(no).map(|i| i.status);
                     if old != Some(info.status) {
                         match info.status {
                             ConnStatus::Connecting if info.outgoing => {
@@ -276,11 +278,11 @@ impl App {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
                     if info.status == ConnStatus::Disconnected
-                        && let Some(c) = self.model.channels.get_mut(info.channel)
+                        && let Some(c) = self.model.channels.get_mut(no)
                     {
                         c.link = None;
                     }
-                    if let Some(slot) = self.model.info_mut(info.channel) {
+                    if let Some(slot) = self.model.info_mut(no) {
                         *slot = info;
                     }
                 }
@@ -290,7 +292,7 @@ impl App {
                     self.model.ports.versions.insert(port, version);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
-                    if let Some(c) = self.model.channels.get_mut(channel) {
+                    if let Some(c) = self.model.channels.get_mut(channel.get()) {
                         c.link = Some(status);
                     }
                 }
@@ -327,7 +329,7 @@ impl App {
                             Ok(()) => {
                                 self.remember(&p.my_call, &p.path, &p.port_id, false);
                                 cx.close(dialog, DialogResult::Ok);
-                                activate = Some(channel);
+                                activate = channel.map(ChannelNo::get);
                             }
                             Err(err) => {
                                 // the message on the dialog, which stays open
@@ -343,7 +345,7 @@ impl App {
                 }
                 CoreEvent::Channels { count: n } => self.channels_changed(cx, n),
                 CoreEvent::DisconnectAgain { channel } => {
-                    self.play(SoundEvent::Disconnecting, channel);
+                    self.play(SoundEvent::Disconnecting, channel.get());
                 }
                 CoreEvent::Message { text } => self.ui.add_report(text),
                 CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
@@ -367,6 +369,7 @@ impl App {
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}
                 CoreEvent::SentBy { channel, by } => {
+                    let channel = channel.index();
                     self.sent_by.insert(channel, by);
                     let face = cx.fonts().dialog(false);
                     if channel == self.model.active
@@ -379,6 +382,7 @@ impl App {
                     self.station_refused(&call, station);
                 }
                 CoreEvent::Connected { channel, outgoing } => {
+                    let channel = channel.get();
                     self.model.mark_received(channel);
                     let event =
                         if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
@@ -392,6 +396,7 @@ impl App {
                     }
                 }
                 CoreEvent::Disconnected { channel, reason } => {
+                    let channel = channel.get();
                     self.model.mark_received(channel);
                     let event = if reason == DisconnectReason::Normal {
                         SoundEvent::Disconnected
@@ -403,10 +408,10 @@ impl App {
                 CoreEvent::PathChanged { channel, reconnect } => {
                     let event =
                         if reconnect { SoundEvent::Disconnected } else { SoundEvent::ConnectedOut };
-                    self.play(event, channel);
+                    self.play(event, channel.get());
                 }
                 CoreEvent::LineMark { channel, mark } => {
-                    let console = self.console_of(channel);
+                    let console = self.console_of(channel.index());
                     if let Some(buf) = cx
                         .get(main)
                         .and_then(|root| root.find_mut(&console))
@@ -440,7 +445,7 @@ impl App {
                 // connects again
                 CoreEvent::Stopped { restart } => self.core_ended |= !restart,
                 CoreEvent::JournalPage { channel, lines, .. } => {
-                    let console = self.console_of(channel);
+                    let console = self.console_of(channel.index());
                     if let Some(buf) = cx
                         .get(main)
                         .and_then(|root| root.find_mut(&console))

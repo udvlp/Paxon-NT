@@ -286,6 +286,7 @@ mod tests {
 
     use super::*;
     use crate::ext::{AppExtensions, ExtSettings, Folders};
+    use paxcore::testing::{CON1, ch};
 
     fn fake_check(
         c: &Collected,
@@ -326,7 +327,7 @@ mod tests {
         loop {
             let left = end.saturating_duration_since(Instant::now());
             let e = core.events().recv_timeout(left).expect("timeout");
-            if let Event::Output { channel: 1, kind: OutputKind::Info, text } = &e {
+            if let Event::Output { channel: CON1, kind: OutputKind::Info, text } = &e {
                 info.push_str(text);
             }
             if f(&e, info) {
@@ -449,7 +450,7 @@ mod tests {
             abc\n\
             -----END PGP SIGNATURE-----\n\
             Danach\n";
-        a.send(Command::SendText { channel: 1, text: text.into() });
+        a.send(Command::SendText { channel: ch(1), text: text.into() });
         wait(&b, &mut info, |_, i| i.contains("Signatur gut"));
         // the block from its first line to the end of the signature, CR line ends
         let block = "-----BEGIN PGP SIGNED MESSAGE-----\rHash: SHA256\r\rText\r\
@@ -460,7 +461,7 @@ mod tests {
         );
 
         a.send(Command::SendText {
-            channel: 1,
+            channel: ch(1),
             text: "-----BEGIN PGP PUBLIC KEY BLOCK-----\nxyz\n-----END PGP PUBLIC KEY BLOCK-----\n"
                 .into(),
         });

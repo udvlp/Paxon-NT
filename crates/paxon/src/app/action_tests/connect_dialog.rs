@@ -36,7 +36,7 @@ fn connect_dialog_ok_messages_and_reserve() {
     // without a port OK stays off
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
-    assert_eq!(r.app.dialogs.find_mut::<ConnectDialog>().map(|(_, d)| d.channel), Some(1));
+    assert_eq!(r.app.dialogs.find_mut::<ConnectDialog>().map(|(_, d)| d.channel), Some(Some(CH1)));
     assert!(!enabled(&mut r, d, connect::OK));
     r.close(d, DialogResult::Cancel);
     assert!(r.app.dialogs.find_mut::<ConnectDialog>().is_none());
@@ -94,15 +94,15 @@ fn connect_dialog_ok_messages_and_reserve() {
         _ => None,
     });
     let Some((request, channel, port, my_call, path)) = connect else { panic!("no connect") };
-    assert_eq!((channel, port, my_call, path), (Some(1), 99, "DG1FAZ", "DB0TST"));
+    assert_eq!((channel, port, my_call, path), (Some(CH1), 99, "DG1FAZ", "DB0TST"));
     // the answer to another connect is not the dialog's
     let no_device = Err(paxcore::ConnectError::NoDevice);
     let other = paxcore::RequestId(request.0 + 1);
-    r.core(CoreEvent::ConnectResult { request: other, channel: 1, result: no_device });
+    r.core(CoreEvent::ConnectResult { request: other, channel: Some(ch(1)), result: no_device });
     assert!(r.h.find(msg_box::FORM).is_none());
     assert!(!enabled(&mut r, d, connect::CANCEL));
     // the core knows no port 99
-    r.core(CoreEvent::ConnectResult { request, channel: 1, result: no_device });
+    r.core(CoreEvent::ConnectResult { request, channel: Some(ch(1)), result: no_device });
     assert!(r.h.find(msg_box::FORM).is_some(), "no message: {:?}", r.h.names());
     assert!(r.h.find(connect::FORM).is_some());
     assert!(enabled(&mut r, d, connect::CANCEL));

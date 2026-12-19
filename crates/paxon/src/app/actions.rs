@@ -8,7 +8,9 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use paxcore::{Command, ConnStatus, Event as CoreEvent, SendFile, TransferProgress};
+use paxcore::{
+    ChannelNo, Command, ConnStatus, Console, Event as CoreEvent, SendFile, TransferProgress,
+};
 use paxtypes::TextKind;
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
@@ -377,8 +379,10 @@ impl App {
             A::Save => self.save(forms, cx, no),
             A::Stop => {
                 // cancels the file running; the others stay queued
-                if no > 0 && self.model.channel_ui(no).is_some_and(|c| c.busy) {
-                    self.core.send(Command::CancelTransfer { channel: no });
+                if let Some(channel) = ChannelNo::new(no)
+                    && self.model.channel_ui(no).is_some_and(|c| c.busy)
+                {
+                    self.core.send(Command::CancelTransfer { channel });
                 }
             }
             A::ClearConsole => self.ask(
@@ -395,7 +399,8 @@ impl App {
             ),
             A::LocalEcho => {
                 if let Some(info) = self.model.info(no).filter(|_| self.has_connection(no)) {
-                    self.core.send(Command::SetLocalEcho { channel: no, on: !info.local_echo });
+                    let on = !info.local_echo;
+                    self.core.send(Command::SetLocalEcho { channel: info.channel, on });
                 }
             }
             A::CharsetAuto | A::CharsetLatin1 | A::CharsetUtf8 => {
@@ -404,16 +409,19 @@ impl App {
                     .find(|&(a, _)| a == action)
                     .map(|(_, c)| c)
                     .unwrap_or_default();
-                if self.has_connection(no) {
-                    self.core.send(Command::SetCharset { channel: no, charset });
+                if let Some(channel) = ChannelNo::new(no).filter(|_| self.has_connection(no)) {
+                    self.core.send(Command::SetCharset { channel, charset });
                 }
             }
             A::Changeover | A::Breakin => {
-                if self.model.info(no).is_some_and(|i| i.pactor) && self.has_connection(no) {
+                if let Some(channel) = ChannelNo::new(no)
+                    && self.model.info(no).is_some_and(|i| i.pactor)
+                    && self.has_connection(no)
+                {
                     self.core.send(if action == A::Changeover {
-                        Command::PactorChangeOver { channel: no }
+                        Command::PactorChangeOver { channel }
                     } else {
-                        Command::PactorBreakIn { channel: no }
+                        Command::PactorBreakIn { channel }
                     });
                 }
             }
@@ -596,7 +604,7 @@ impl App {
         match e {
             // the log: what the channel's console shows, but not the messages of the program
             CoreEvent::Output { channel, text, kind } if *kind != paxcore::OutputKind::Info => {
-                if let Some(c) = self.model.channel_ui_mut(*channel)
+                if let Some(c) = self.model.channel_ui_mut(channel.index())
                     && let Some((path, f)) = c.log.as_mut()
                     && let Err(e) = f.write_all(&log_bytes(text))
                 {
@@ -609,15 +617,15 @@ impl App {
                 }
             }
             CoreEvent::Transfer { channel, progress } => {
-                if let Some(c) = self.model.channel_ui_mut(*channel) {
+                if let Some(c) = self.model.channel_ui_mut(channel.get()) {
                     c.progress = progress.clone();
                 }
             }
             CoreEvent::LinkStats { channel, stats, .. } => {
-                self.inspector_stats(cx, *channel, *stats)
+                self.inspector_stats(cx, channel.get(), *stats)
             }
             CoreEvent::CanCancel { channel, can } => {
-                let channel = *channel;
+                let channel = channel.get();
                 if let Some(c) = self.model.channel_ui_mut(channel) {
                     c.busy = *can;
                     if !can {
@@ -627,14 +635,15 @@ impl App {
                 self.update_send_dialogs(cx, channel);
             }
             CoreEvent::SendQueue { channel, files, waiting } => {
-                if let Some(c) = self.model.channel_ui_mut(*channel) {
+                let channel = channel.get();
+                if let Some(c) = self.model.channel_ui_mut(channel) {
                     c.queue = files.clone();
                     c.waiting = *waiting;
                 }
-                self.update_send_dialogs(cx, *channel);
+                self.update_send_dialogs(cx, channel);
             }
             CoreEvent::Channel { info } => {
-                let channel = info.channel;
+                let channel = info.channel.get();
                 if info.status == ConnStatus::Disconnected
                     && let Some(c) = self.model.channel_ui_mut(channel)
                 {
@@ -646,7 +655,7 @@ impl App {
                 self.update_send_dialogs(cx, channel);
             }
             CoreEvent::PortStatus { .. } => self.fill_device_status(cx),
-            CoreEvent::BoxListLine { channel } => self.box_list_line(cx, *channel),
+            CoreEvent::BoxListLine { channel } => self.box_list_line(cx, channel.index()),
             _ => {}
         }
     }
@@ -671,12 +680,12 @@ impl App {
     /// nothing is queued.
     #[must_use]
     pub(super) fn send_file(&mut self, cx: &mut Context, channel: usize, file: SendFile) -> bool {
-        if !self.model.connected(channel) {
+        let Some(no) = ChannelNo::new(channel).filter(|_| self.model.connected(channel)) else {
             return false;
-        }
+        };
         // a file of this computer to a core on another: uploaded first
         if !self.upload_to_send(cx, channel, &file) {
-            self.core.send(Command::SendFile { channel, file });
+            self.core.send(Command::SendFile { channel: no, file });
         }
         true
     }
@@ -695,7 +704,7 @@ impl App {
 
     /// "Alle löschen" of the send queue: the files waiting leave it, the one being sent stays.
     pub(super) fn remove_waiting_files(&mut self, channel: usize) {
-        if self.queue_waiting(channel) > 0 {
+        if let Some(channel) = ChannelNo::new(channel).filter(|_| self.queue_waiting(channel) > 0) {
             self.core.send(Command::RemoveWaitingFiles { channel });
         }
     }
@@ -714,7 +723,9 @@ impl App {
         {
             super::textbuffers::fill_console(buf, &[]);
         }
-        self.core.send(Command::ClearJournal { channel: no });
+        if let Some(channel) = Console::new(no) {
+            self.core.send(Command::ClearJournal { channel });
+        }
     }
 
     pub(super) fn scroll(&self, cx: &mut Context, console: &str, s: Scroll) {
@@ -743,9 +754,9 @@ impl App {
 
     /// Ctrl+1..9, 0: the text block of the key, sent on the connection.
     fn send_text_block(&mut self, no: usize, key: char) {
-        if !self.has_connection(no) {
+        let Some(channel) = ChannelNo::new(no).filter(|_| self.has_connection(no)) else {
             return;
-        }
+        };
         let mut s = self.text_block(no, key);
         if s.is_empty() {
             return;
@@ -753,7 +764,7 @@ impl App {
         if !s.ends_with('\r') {
             s.push('\r');
         }
-        self.core.send(Command::SendTextBlock { channel: no, text: s });
+        self.core.send(Command::SendTextBlock { channel, text: s });
         self.play(services::sounds::SoundEvent::Tx, no);
     }
 

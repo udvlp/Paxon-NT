@@ -4,7 +4,7 @@ use devices::hostmode::LinkCommand;
 
 use super::{Core, Layer, PortEntry};
 use crate::api::Subscription;
-use crate::api::{Command, ConnStatus, Event};
+use crate::api::{ChannelNo, Command, ConnStatus, Console, Event};
 use crate::core::Input;
 use crate::device::BuiltDevice;
 use crate::port::DeviceStatus;
@@ -21,7 +21,7 @@ impl Core {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
             }
             // a UI frame goes out on one of the ports
-            Command::SendText { channel: 0, .. } => self.ports.iter().any(opening),
+            Command::SendText { channel: Console::Monitor, .. } => self.ports.iter().any(opening),
             _ => false,
         }
     }
@@ -109,17 +109,10 @@ impl Core {
                 self.connect_command(request, channel, port, radio, &my_call, &path)
             }
             Command::Disconnect { channel } => self.disconnect(channel),
-            Command::SendText { channel, text } => {
-                if channel == 0 {
-                    self.send_ui(&text);
-                } else if let Some(ci) = self.channel_conn(channel) {
-                    self.with_conn(ci, |c, cx| c.send_text(&text, cx));
-                }
-            }
-            Command::SendTextBlock { channel, text } => {
-                if channel > 0
-                    && let Some(ci) = self.channel_conn(channel)
-                {
+            Command::SendText { channel: Console::Monitor, text } => self.send_ui(&text),
+            Command::SendText { channel: Console::Channel(channel), text }
+            | Command::SendTextBlock { channel, text } => {
+                if let Some(ci) = self.channel_conn(channel) {
                     self.with_conn(ci, |c, cx| c.send_text(&text, cx));
                 }
             }
@@ -136,7 +129,7 @@ impl Core {
                 }
             }
             Command::Reserve { channel, reserved } => {
-                if let Some(c) = self.channels.get_mut(channel).filter(|_| channel > 0) {
+                if let Some(c) = self.channels.get_mut(channel.get()) {
                     c.reserved = reserved;
                 }
             }
@@ -259,15 +252,17 @@ impl Core {
             Command::JournalPage { request, channel, before, count } => {
                 // what the events so far wrote included
                 self.feed();
-                let lines =
-                    self.journals.get(channel).map_or_else(Vec::new, |j| j.page(before, count));
+                let lines = self
+                    .journals
+                    .get(channel.index())
+                    .map_or_else(Vec::new, |j| j.page(before, count));
                 self.events.push(Event::JournalPage { request, channel, lines });
             }
             Command::Snapshot { request } => {
                 // what the events so far told included
                 self.feed();
                 let mut channels = self.state.channels.clone();
-                for (c, ch) in channels.iter_mut().zip(&self.channels) {
+                for (c, ch) in channels.iter_mut().zip(&self.channels[1..]) {
                     c.reserved = ch.reserved;
                 }
                 let ports = (self.state.ports.values())
@@ -297,7 +292,7 @@ impl Core {
             }
             Command::ClearJournal { channel } => {
                 self.feed();
-                if let Some(j) = self.journals.get_mut(channel) {
+                if let Some(j) = self.journals.get_mut(channel.index()) {
                     j.clear();
                 }
             }
@@ -305,7 +300,7 @@ impl Core {
     }
 
     /// A command for the link of a channel on a link port.
-    fn device_command(&mut self, channel: usize, f: impl FnOnce(u16) -> LinkCommand) {
+    fn device_command(&mut self, channel: ChannelNo, f: impl FnOnce(u16) -> LinkCommand) {
         let Some(ci) = self.channel_conn(channel) else {
             return;
         };

@@ -4,8 +4,8 @@ use ax25::Callsign;
 
 use super::Core;
 use crate::api::{
-    ChannelInfo, ConnStatus, ConnectError, DisconnectReason, Event, IncomingConnect, MAX_CHANNELS,
-    MIN_CHANNELS, OutputKind, RequestId,
+    ChannelInfo, ChannelNo, ConnStatus, ConnectError, Console, DisconnectReason, Event,
+    IncomingConnect, MAX_CHANNELS, MIN_CHANNELS, OutputKind, RequestId,
 };
 use crate::channel::{Channel, Out};
 use crate::connection::{Connection, split_path};
@@ -32,11 +32,11 @@ impl Core {
                 count -= 1;
             }
         } else {
-            while count < n {
-                count += 1;
-                self.channels.push(Channel::new(count));
-                let j = self.new_journal(count);
+            for no in ChannelNo::up_to(n).skip(count) {
+                self.channels.push(Channel::new(no.into()));
+                let j = self.new_journal(no.into());
                 self.journals.push(j);
+                count = no.get();
             }
         }
         self.events.push(Event::Channels { count });
@@ -51,7 +51,7 @@ impl Core {
         &self,
         port: u32,
         handle: LinkRef,
-        channel: usize,
+        channel: ChannelNo,
         my_call: &str,
         path: &str,
         outgoing: bool,
@@ -96,14 +96,14 @@ impl Core {
     pub(super) fn connect_command(
         &mut self,
         request: RequestId,
-        channel: Option<usize>,
+        channel: Option<ChannelNo>,
         port: u32,
         radio: Option<i32>,
         my_call: &str,
         path: &str,
     ) {
         let (channel, result) = match self.connect(request, channel, port, radio, my_call, path) {
-            Ok(Some(ch)) => (ch, Ok(())),
+            Ok(Some(ch)) => (Some(ch), Ok(())),
             Ok(None) => return,
             Err((ch, e)) => (ch, Err(e)),
         };
@@ -115,23 +115,23 @@ impl Core {
     fn connect(
         &mut self,
         request: RequestId,
-        channel: Option<usize>,
+        channel: Option<ChannelNo>,
         port: u32,
         radio: Option<i32>,
         my_call: &str,
         path: &str,
-    ) -> Result<Option<usize>, (usize, ConnectError)> {
-        let pi = self.port_index(port).ok_or((0, ConnectError::NoDevice))?;
+    ) -> Result<Option<ChannelNo>, (Option<ChannelNo>, ConnectError)> {
+        let pi = self.port_index(port).ok_or((None, ConnectError::NoDevice))?;
         let ch = match channel {
-            Some(c) if c >= 1 && c < self.channels.len() && !self.channels[c].used => c,
-            _ => self.next_free_channel().ok_or((0, ConnectError::NoFreeChannel))?,
+            Some(c) if self.channels.get(c.get()).is_some_and(|c| !c.used) => c,
+            _ => self.next_free_channel().ok_or((None, ConnectError::NoFreeChannel))?,
         };
         if !self.ports[pi].running {
-            return Err((ch, ConnectError::DeviceError));
+            return Err((Some(ch), ConnectError::DeviceError));
         }
         let (call, digis) = split_path(path);
         if call.is_empty() {
-            return Err((ch, ConnectError::Unknown));
+            return Err((Some(ch), ConnectError::Unknown));
         }
         let path = if digis.is_empty() { call.clone() } else { format!("{call} {digis}") };
         // own calls already connected to the station are left out; layer 2 skips further ones
@@ -151,11 +151,11 @@ impl Core {
         // the first. With none free, the others as before.
         candidates.sort_by_key(|me| self.conns.iter().any(|c| c.my_call == *me));
         let Some(first) = candidates.first().cloned() else {
-            return Err((ch, ConnectError::NoSsid));
+            return Err((Some(ch), ConnectError::NoSsid));
         };
         let now = self.time();
         let started = self.ports[pi].layer().connect(radio, candidates, &path, now);
-        let (handle, me, done) = match started.map_err(|e| (ch, e))? {
+        let (handle, me, done) = match started.map_err(|e| (Some(ch), e))? {
             Connecting::Link { link, my_call } => (LinkRef::Link(link), my_call, Some(ch)),
             Connecting::Pending { request } => (LinkRef::Pending(request), first, None),
         };
@@ -193,7 +193,7 @@ impl Core {
                     c.pactor = pactor;
                     c.my_call = my_call.trim().to_ascii_uppercase();
                     c.report(&mut cx.out);
-                    (c.request, c.channel)
+                    (c.request, Some(c.channel))
                 });
                 self.events.push(Event::ConnectResult { request, channel, result: Ok(()) });
             }
@@ -206,14 +206,15 @@ impl Core {
     fn drop_pending_connection(&mut self, ci: usize, e: ConnectError) {
         let c = self.conns.remove(ci);
         let channel = c.channel;
-        self.channels[channel].used = false;
+        self.channels[channel.get()].used = false;
         self.events
             .push(Event::Channel { info: ChannelInfo { channel, ..ChannelInfo::default() } });
+        let channel = Some(channel);
         self.events.push(Event::ConnectResult { request: c.request, channel, result: Err(e) });
     }
 
     /// Disconnects a channel: the next disconnect level on its port.
-    pub(super) fn disconnect(&mut self, channel: usize) {
+    pub(super) fn disconnect(&mut self, channel: ChannelNo) {
         let Some(ci) = self.channel_conn(channel) else {
             return;
         };
@@ -247,7 +248,7 @@ impl Core {
     /// Removes a connection and frees its channel.
     pub(super) fn end_connection(&mut self, ci: usize, reason: DisconnectReason) {
         let mut c = self.conns.remove(ci);
-        let ch = c.channel;
+        let ch = c.channel.get();
         self.channels[ch].used = false;
         let stamp = self.settings.timestamp.then_some(self.now.wall);
         let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
@@ -418,7 +419,7 @@ impl Core {
             }
             LayerEvent::Local { title, text } => {
                 let t = format!("\n{title}\n{}\n", text.replace("\r\n", "\n").replace('\r', "\n"));
-                self.out(0).write(OutputKind::MonitorLocal, &t);
+                self.out(Console::Monitor).write(OutputKind::MonitorLocal, &t);
             }
         }
     }
@@ -448,9 +449,9 @@ impl Core {
         }
     }
 
-    /// A monitored frame into channel 0.
+    /// A monitored frame into the monitor.
     fn monitor_line(&mut self, m: mon::MonitorLine) {
-        let mut out = self.out(0);
+        let mut out = self.out(Console::Monitor);
         let kind = if m.sent { OutputKind::MonitorTx } else { OutputKind::MonitorRx };
         out.write(kind, &format!("{}\n", m.header));
         if !m.text.is_empty() {

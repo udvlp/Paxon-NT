@@ -163,14 +163,15 @@ impl App {
         let Some(bar) = root.bar_mut(CHANNEL_TOOLBAR) else {
             return;
         };
-        let Some(b) = bar.items.iter_mut().find(|b| b.name == button_name(info.channel)) else {
+        let Some(b) = bar.items.iter_mut().find(|b| b.name == button_name(info.channel.get()))
+        else {
             return;
         };
         if info.channel == 0 {
             return;
         }
         if info.status == ConnStatus::Disconnected {
-            b.caption = free_caption(info.channel, shown);
+            b.caption = free_caption(info.channel.get(), shown);
             b.hint.clear();
         } else {
             // the call; the number as well where no symbol shows the

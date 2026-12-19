@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use paxcore::testing::ch;
 use paxcore::{Command, ConnStatus, CoreLink, Event, RequestId};
 use paxon_core::link::{RemoteLink, connect_local};
 use paxon_core::lock;
@@ -235,7 +236,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     a.wait("snapshot", |e| matches!(e, Event::Snapshot { request: RequestId(3), .. }));
     a.link().send(Command::Connect {
         request: RequestId(4),
-        channel: Some(1),
+        channel: Some(ch(1)),
         port: 0,
         radio: None,
         my_call: "TEST1".into(),
@@ -441,7 +442,7 @@ fn a_reservation_ends_with_its_window() {
     let _cores = Cores(vec![s.clone()]);
     let mut a = Window::open(&s);
     let mut b = Window::open(&s);
-    a.link().send(Command::Reserve { channel: 1, reserved: true });
+    a.link().send(Command::Reserve { channel: ch(1), reserved: true });
     // (answered after the reservation: the core has it before the other window connects)
     a.link().send(Command::Snapshot { request: RequestId(2) });
     a.wait(
@@ -465,11 +466,11 @@ fn a_reservation_ends_with_its_window() {
         assert!(result.is_ok(), "{result:?}");
         channel
     };
-    assert_eq!(connect(&mut b, 8), 2, "channel 1 is kept by the other window");
+    assert_eq!(connect(&mut b, 8), Some(ch(2)), "channel 1 is kept by the other window");
     a.close();
     // its reservation goes with it: the next connect takes channel 1
     std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(connect(&mut b, 9), 1);
+    assert_eq!(connect(&mut b, 9), Some(ch(1)));
     b.stop_core();
 }
 
@@ -534,7 +535,7 @@ fn a_broken_connection_resumes_where_it_was() {
     // meanwhile on the core: a connect in channel 1
     b.link().send(Command::Connect {
         request: RequestId(2),
-        channel: Some(1),
+        channel: Some(ch(1)),
         port: 0,
         radio: None,
         my_call: "TEST5".into(),
@@ -788,7 +789,7 @@ fn a_file_name_the_wire_cannot_carry_is_passed_over() {
         text_after: None,
         part_kb: None,
     };
-    a.link().send(Command::SendFile { channel: 1, file });
+    a.link().send(Command::SendFile { channel: ch(1), file });
     a.link().send(Command::Snapshot { request: RequestId(5) });
     a.wait("the snapshot", |e| matches!(e, Event::Snapshot { request: RequestId(5), .. }));
     assert!(a.link().connected());

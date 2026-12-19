@@ -5,14 +5,14 @@
 use std::collections::VecDeque;
 
 use crate::api::{
-    ChannelInfo, ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station, StationType,
-    TransferProgress,
+    ChannelInfo, ChannelNo, ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station,
+    StationType, TransferProgress,
 };
 
 /// What a hook knows about a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConnectionInfo {
-    pub channel: usize,
+    pub channel: ChannelNo,
     pub port: u32,
     pub my_call: String,
     pub call: String,

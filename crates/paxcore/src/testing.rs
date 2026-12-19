@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use jiff::civil::{DateTime, date};
 
-use crate::api::{Command, Event, Settings};
+use crate::api::{ChannelNo, Command, Console, Event, Settings};
 use crate::clock::Now;
 use crate::core::{Backlog, Core, Input};
 use crate::device::TestDevices;
@@ -286,3 +286,17 @@ impl Drop for TestCore {
         }
     }
 }
+
+/// A channel or a console by its number (0: the monitor), for tests: `ch(1)`. Panics for a
+/// number that is none.
+#[track_caller]
+pub fn ch<T: TryFrom<u8>>(n: u8) -> T {
+    T::try_from(n).unwrap_or_else(|_| panic!("no channel {n}"))
+}
+
+/// Channels 1 and 2 for patterns, which take no function.
+pub const CH1: ChannelNo = ChannelNo::FIRST;
+pub const CH2: ChannelNo = ChannelNo::new(2).unwrap();
+/// The consoles of channels 1 and 2.
+pub const CON1: Console = Console::Channel(CH1);
+pub const CON2: Console = Console::Channel(CH2);

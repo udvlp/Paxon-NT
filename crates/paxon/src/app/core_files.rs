@@ -8,7 +8,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-use paxcore::{Command, FolderEntry, RequestId, SendFile, SendSource};
+use paxcore::{ChannelNo, Command, FolderEntry, RequestId, SendFile, SendSource};
 use widgets::Control;
 use widgets::input::Event;
 use widgets::lists::{Row, selected_row};
@@ -365,8 +365,9 @@ impl App {
         if let SendSource::File { path: p, .. } = &mut u.file.source {
             *p = PathBuf::from(path);
         }
-        if self.model.connected(u.channel) {
-            self.core.send(Command::SendFile { channel: u.channel, file: u.file });
+        if let Some(channel) = ChannelNo::new(u.channel).filter(|_| self.model.connected(u.channel))
+        {
+            self.core.send(Command::SendFile { channel, file: u.file });
         }
     }
 
