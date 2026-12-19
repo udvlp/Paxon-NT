@@ -211,6 +211,10 @@ fn with_title_bar(form: &mut widgets::Control, fonts: &widgets::Fonts) {
         eprintln!("{} has no title bar of its own", form.name);
         return;
     }
+    // the main window's caption, as the program sets it
+    if form.title_bar_mut().is_some_and(|b| !b.name.is_empty()) {
+        form.set_caption(&paxon::instance::window_caption());
+    }
     form.caption_to_title_bar();
     if let Some(bar) = form.title_bar_mut() {
         bar.active = true;

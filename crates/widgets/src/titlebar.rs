@@ -26,6 +26,10 @@ const ICON: i32 = 16;
 /// symbols.
 const CAPTION_X: i32 = 12;
 const GAP: i32 = 8;
+/// The program's icon left of the caption (not on macOS): its distance from the left edge
+/// and its size.
+const APP_ICON_X: i32 = 10;
+const APP_ICON: i32 = 16;
 /// How close to the window's edge the mouse resizes a window without system frame (Linux).
 pub const RESIZE_EDGE: i32 = 5;
 
@@ -127,6 +131,13 @@ pub struct TitleBar {
     pub style: FrameStyle,
     /// The window's caption (the form's, copied when the form is drawn).
     pub caption: String,
+    /// The start of the caption drawn bold, the program's name ("Paxon NT"); the rest
+    /// (the version) follows in the normal weight.
+    pub name: String,
+    /// The program's icon left of the caption, as PNGs of several sizes (8-bit RGB or RGBA);
+    /// the smallest one at least as large as the icon is drawn is scaled down. None if empty,
+    /// and none on macOS.
+    pub app_icon: Vec<&'static [u8]>,
     pub icons: Vec<StatusIcon>,
     /// The window has the focus: the caption and symbols are drawn dark, else grey.
     pub active: bool,
@@ -168,6 +179,11 @@ impl TitleBar {
         out
     }
 
+    /// Whether the bar shows the program's icon.
+    fn shows_app_icon(&self) -> bool {
+        self.style != FrameStyle::Mac && !self.app_icon.is_empty()
+    }
+
     /// Every part but the caption, with its place.
     pub fn parts(&self, w: i32) -> Vec<(Part, Rect)> {
         let mut parts: Vec<(Part, Rect)> =
@@ -199,6 +215,7 @@ impl TitleBar {
     fn caption_room(&self, w: i32) -> (i32, i32) {
         let left = match self.style {
             FrameStyle::Mac => MAC_LIGHTS,
+            _ if self.shows_app_icon() => APP_ICON_X + APP_ICON + GAP,
             _ => CAPTION_X,
         };
         let right = self.icon_rects(w).last().map_or(self.icons_right(w), |(_, r)| r.x) - GAP;
@@ -220,14 +237,32 @@ const BUSY: Rgb = Rgb::hex(0xD99B00);
 const BAD: Rgb = Rgb::hex(0xD13438);
 
 /// Draws the bar into `r` (its control's rectangle at 0, 0).
-pub fn paint(bmp: &mut Bitmap, r: Rect, bar: &TitleBar, bg: Rgb, face: &Face) {
+/// `face` draws the caption, `bold` the program's name at its start ([`TitleBar::name`]).
+pub fn paint(bmp: &mut Bitmap, r: Rect, bar: &TitleBar, bg: Rgb, face: &Face, bold: &Face) {
     bmp.fill_rect(r, bg);
     let fg = if bar.active { color::BTN_TEXT } else { color::GRAY_TEXT };
-    // the caption, cut with "..." where it does not fit
+    if bar.shows_app_icon() {
+        let at = Rect::new(APP_ICON_X, (HEIGHT - APP_ICON) / 2, APP_ICON, APP_ICON);
+        draw_app_icon(bmp, at, &bar.app_icon);
+    }
+    // the caption: the name bold, the rest normal and grey, cut with "..." where it does not
+    // fit
     let (left, right) = bar.caption_room(r.w);
-    if right > left && !bar.caption.is_empty() {
-        let caption = crate::theme::end_ellipsis(&bar.caption, right - left, face);
-        let tw = face.text_width(&caption);
+    let room = right - left;
+    if room > 0 && !bar.caption.is_empty() {
+        let (name, rest) = match bar.caption.strip_prefix(bar.name.as_str()) {
+            Some(rest) if !bar.name.is_empty() => (bar.name.as_str(), rest),
+            _ => ("", bar.caption.as_str()),
+        };
+        // the widths as drawn at the bitmap's scale, so that the rest follows the name with
+        // its space
+        let sc = bmp.scale();
+        let name = crate::theme::end_ellipsis(name, room, bold);
+        let nw = bold.scaled_text_width(&name, sc);
+        let rest = crate::theme::end_ellipsis(rest, (room - nw).max(0), face);
+        let rw = face.scaled_text_width(&rest, sc);
+        let (rest, rw) = if nw + rw <= room { (rest, rw) } else { ("".into(), 0) };
+        let tw = nw + rw;
         let x = match bar.style {
             // centred on the bar while that leaves it in its room
             FrameStyle::Mac | FrameStyle::Linux => {
@@ -235,9 +270,10 @@ pub fn paint(bmp: &mut Bitmap, r: Rect, bar: &TitleBar, bg: Rgb, face: &Face) {
             }
             FrameStyle::Windows => left,
         };
-        let y = (HEIGHT - face.height()) / 2;
-        bmp.with_clip(Rect::new(left, 0, right - left, HEIGHT), |b| {
-            face.draw(b, x - left, y, &caption, fg);
+        let rest_fg = if name.is_empty() { fg } else { color::GRAY_TEXT };
+        bmp.with_clip(Rect::new(left, 0, room, HEIGHT), |b| {
+            bold.draw(b, x - left, (HEIGHT - bold.height()) / 2, &name, fg);
+            face.draw(b, x - left + nw, (HEIGHT - face.height()) / 2, &rest, rest_fg);
         });
     }
     for (i, at) in bar.icon_rects(r.w) {
@@ -267,6 +303,102 @@ pub fn paint(bmp: &mut Bitmap, r: Rect, bar: &TitleBar, bg: Rgb, face: &Face) {
         let dark = bmp.dark() && !(hot && close);
         bmp.with_dark(dark, |b| draw_button_glyph(b, cx, cy, part, bar.maximized, glyph));
     }
+}
+
+/// An icon's pixels: width, height and RGBA, top row first.
+type Rgba = (u32, u32, Vec<[u8; 4]>);
+
+/// The pixels of an 8-bit RGB or RGBA PNG (grey ones expanded); None for another one.
+fn decode_png(data: &[u8]) -> Option<Rgba> {
+    let mut d = png::Decoder::new(std::io::Cursor::new(data));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = d.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let buf = &buf[..info.buffer_size()];
+    let px: Vec<[u8; 4]> = match info.color_type {
+        png::ColorType::Rgba => buf.as_chunks::<4>().0.to_vec(),
+        png::ColorType::Rgb => {
+            buf.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]).collect()
+        }
+        png::ColorType::GrayscaleAlpha => {
+            buf.as_chunks::<2>().0.iter().map(|&[g, a]| [g, g, g, a]).collect()
+        }
+        png::ColorType::Grayscale => buf.iter().map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return None,
+    };
+    (px.len() == info.width as usize * info.height as usize).then_some((
+        info.width,
+        info.height,
+        px,
+    ))
+}
+
+/// The icon `pngs` (see [`TitleBar::app_icon`]) `n` physical pixels square: the smallest one
+/// at least that large (else the largest), its pixels averaged down. Decoded once per PNG.
+fn app_icon_pixels(pngs: &[&'static [u8]], n: u32) -> Option<Rgba> {
+    use std::sync::Mutex;
+    static DECODED: Mutex<Vec<(usize, Option<Rgba>)>> = Mutex::new(Vec::new());
+    let mut decoded = DECODED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut sizes: Vec<&Rgba> = Vec::new();
+    for png in pngs {
+        let key = png.as_ptr() as usize;
+        if !decoded.iter().any(|(k, _)| *k == key) {
+            decoded.push((key, decode_png(png)));
+        }
+    }
+    for png in pngs {
+        let key = png.as_ptr() as usize;
+        if let Some((_, Some(icon))) = decoded.iter().find(|(k, _)| *k == key) {
+            sizes.push(icon);
+        }
+    }
+    sizes.sort_by_key(|(w, _, _)| *w);
+    let (w, h, px) = *sizes.iter().find(|(w, h, _)| *w >= n && *h >= n).or(sizes.last())?;
+    if (*w, *h) == (n, n) {
+        return Some((n, n, px.clone()));
+    }
+    // each target pixel the average of the source pixels it covers, the colours weighted by
+    // their alpha
+    let mut out = Vec::with_capacity((n * n) as usize);
+    for ty in 0..n {
+        let (y0, y1) = (ty * h / n, ((ty + 1) * h / n).max(ty * h / n + 1));
+        for tx in 0..n {
+            let (x0, x1) = (tx * w / n, ((tx + 1) * w / n).max(tx * w / n + 1));
+            let (mut sum, mut count) = ([0u32; 4], 0u32);
+            for sy in y0..y1.min(*h) {
+                for sx in x0..x1.min(*w) {
+                    let p = px[(sy * w + sx) as usize];
+                    let a = p[3] as u32;
+                    sum[0] += p[0] as u32 * a;
+                    sum[1] += p[1] as u32 * a;
+                    sum[2] += p[2] as u32 * a;
+                    sum[3] += a;
+                    count += 1;
+                }
+            }
+            let a = sum[3];
+            let c = |s: u32| (s + a / 2).checked_div(a).unwrap_or(0) as u8;
+            let alpha = (a + count / 2).checked_div(count).unwrap_or(0) as u8;
+            out.push([c(sum[0]), c(sum[1]), c(sum[2]), alpha]);
+        }
+    }
+    Some((n, n, out))
+}
+
+/// Draws the program's icon into the logical square `at`, at full resolution, in its own
+/// colours in both looks.
+fn draw_app_icon(bmp: &mut Bitmap, at: Rect, pngs: &[&'static [u8]]) {
+    let p = bmp.px_rect(at);
+    let Some((n, _, px)) = app_icon_pixels(pngs, p.w.min(p.h).max(1) as u32) else {
+        return;
+    };
+    bmp.with_dark(false, |b| {
+        for (i, c) in px.iter().enumerate() {
+            let (x, y) = ((i as u32 % n) as i32, (i as u32 / n) as i32);
+            b.blend_px(p.x + x, p.y + y, Rgb::new(c[0], c[1], c[2]), c[3]);
+        }
+    });
 }
 
 /// Fills a rectangle with round corners of radius `rad`.

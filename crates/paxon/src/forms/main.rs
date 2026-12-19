@@ -303,6 +303,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         ctl(
             id::TITLE_BAR,
             Kind::TitleBar(TitleBar {
+                name: crate::instance::WINDOW_CAPTION.into(),
+                app_icon: vec![
+                    include_bytes!("../../../../resources/icons/paxon-16.png"),
+                    include_bytes!("../../../../resources/icons/paxon-32.png"),
+                    include_bytes!("../../../../resources/icons/paxon-64.png"),
+                ],
                 icons: vec![
                     StatusIcon {
                         name: id::TITLE_CORE.into(),

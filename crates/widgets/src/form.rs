@@ -1403,7 +1403,8 @@ impl Control {
                 color::BTN_FACE
             }
             Kind::TitleBar(t) => {
-                crate::titlebar::paint(bmp, r, t, self.color, &fonts.dialog(false));
+                let (face, bold) = (fonts.dialog(false), fonts.dialog(true));
+                crate::titlebar::paint(bmp, r, t, self.color, &face, &bold);
                 self.color
             }
             Kind::Image(img) => {
