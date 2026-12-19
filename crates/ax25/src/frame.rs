@@ -180,10 +180,18 @@ impl Control {
 }
 
 /// A station: call (1 to 6 letters and digits) and SSID 0..15.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Callsign {
-    call: String,
+    /// The characters of the call, filled up with 0 (a call received ends with a character
+    /// above the blank).
+    call: [u8; 6],
     ssid: u8,
+}
+
+impl fmt::Debug for Callsign {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Callsign").field("call", &self.call()).field("ssid", &self.ssid).finish()
+    }
 }
 
 impl Callsign {
@@ -195,20 +203,26 @@ impl Callsign {
             Some(n) => (&t[..n], parse_ssid(&t[n + 1..])?),
             None => (&t[..], 0),
         };
-        let c = Callsign { call: call.to_string(), ssid };
+        if call.len() > 6 {
+            return None;
+        }
+        let mut c = Callsign { call: [0; 6], ssid };
+        c.call[..call.len()].copy_from_slice(call.as_bytes());
         c.is_valid().then_some(c)
     }
 
     /// Whether the call has 1 to 6 letters `A`-`Z` and digits. [`Frame::decode`] takes the
     /// address fields as they come; the engine ignores frames with an invalid call.
     pub fn is_valid(&self) -> bool {
-        (1..=6).contains(&self.call.len())
-            && self.call.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        let c = self.call();
+        !c.is_empty() && c.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
     }
 
     /// The call without SSID.
     pub fn call(&self) -> &str {
-        &self.call
+        let len = self.call.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+        // ASCII: letters and digits, or 7-bit characters of an address field received
+        std::str::from_utf8(&self.call[..len]).unwrap_or_default()
     }
 
     pub fn ssid(&self) -> u8 {
@@ -243,10 +257,13 @@ impl fmt::Display for Callsign {
     /// are shown as `?`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_valid() {
-            f.write_str(&self.call)?;
+            f.write_str(self.call())?;
         } else {
-            let safe: String =
-                self.call.chars().map(|c| if ('!'..='~').contains(&c) { c } else { '?' }).collect();
+            let safe: String = self
+                .call()
+                .chars()
+                .map(|c| if ('!'..='~').contains(&c) { c } else { '?' })
+                .collect();
             f.write_str(&safe)?;
         }
         if self.ssid != 0 { write!(f, "-{}", self.ssid) } else { Ok(()) }
@@ -323,7 +340,7 @@ pub fn via_to_string(via: &[Digi], marks: bool) -> String {
 
 /// The path reversed (towards the sender), H bits cleared.
 pub(crate) fn reverse_path(via: &[Digi]) -> Vec<Digi> {
-    via.iter().rev().map(|d| Digi { call: d.call.clone(), repeated: false }).collect()
+    via.iter().rev().map(|d| Digi { call: d.call, repeated: false }).collect()
 }
 
 /// Same digipeaters in the same order (H bits ignored).
@@ -389,7 +406,7 @@ fn is_numbered(ctl: u8) -> bool {
 }
 
 fn put_id(out: &mut Vec<u8>, a: &Callsign, bit7: bool, last: bool) {
-    let c = a.call.as_bytes();
+    let c = a.call().as_bytes();
     for n in 0..6 {
         out.push(c.get(n).copied().unwrap_or(b' ') << 1);
     }
@@ -404,10 +421,12 @@ fn put_id(out: &mut Vec<u8>, a: &Callsign, bit7: bool, last: bool) {
 }
 
 fn get_id(s: &[u8]) -> Callsign {
-    let mut call: String = s[..6].iter().map(|&b| char::from(b >> 1)).collect();
+    let mut call = [0; 6];
     // trailing control characters and blanks dropped
-    let len = call.trim_end_matches(|c: char| c <= ' ').len();
-    call.truncate(len);
+    let len = s[..6].iter().rposition(|&b| b >> 1 > b' ').map_or(0, |i| i + 1);
+    for (c, &b) in call.iter_mut().zip(&s[..len]) {
+        *c = b >> 1;
+    }
     Callsign { call, ssid: (s[6] >> 1) & 0x0F }
 }
 

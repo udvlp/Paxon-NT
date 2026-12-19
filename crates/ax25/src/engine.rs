@@ -510,9 +510,9 @@ impl Core {
 
     fn link_frame(l: &Link, cmd: bool, pf: bool, control: impl Into<Control>) -> Frame {
         Frame {
-            dest: l.peer.clone(),
-            src: l.my.clone(),
-            via: l.via.iter().map(|d| Digi { call: d.call.clone(), repeated: false }).collect(),
+            dest: l.peer,
+            src: l.my,
+            via: l.via.iter().map(|d| Digi { call: d.call, repeated: false }).collect(),
             control: control.into(),
             v2: true,
             cmd,
@@ -545,8 +545,8 @@ impl Core {
         match l {
             Some(l) if !self.in_rx => Core::link_frame(l, false, false, control),
             _ => Frame {
-                dest: self.rx.src.clone(),
-                src: self.rx.dest.clone(),
+                dest: self.rx.src,
+                src: self.rx.dest,
                 via: reverse_path(&self.rx.via),
                 control: control.into(),
                 v2: self.rx.v2,

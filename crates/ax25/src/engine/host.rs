@@ -314,7 +314,7 @@ impl Engine {
         c.rx_len = raw.len();
         c.in_rx = true;
         c.active_links = active;
-        let (dest, src) = (c.rx.dest.clone(), c.rx.src.clone());
+        let (dest, src) = (c.rx.dest, c.rx.src);
         if let Some(i) = self.links.iter().position(|l| l.my == dest && l.peer == src) {
             let l = &mut self.links[i];
             if !l.incoming() {

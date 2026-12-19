@@ -43,7 +43,7 @@ impl Core {
     pub(super) fn digi_answer_window(&mut self, f: &Frame) {
         let until = self.now.max(self.on_air_until) + DAMA_DIGI_ANSWER;
         if f.dama && f.cmd && f.pf {
-            self.digi_answer = Some((f.dest.clone(), f.src.clone(), until));
+            self.digi_answer = Some((f.dest, f.src, until));
         } else if self.answers_master(f)
             && let Some(w) = &mut self.digi_answer
         {
