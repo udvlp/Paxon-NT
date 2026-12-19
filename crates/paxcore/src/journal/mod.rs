@@ -20,6 +20,10 @@ use crate::api::{Event, JournalLine, JournalRun, LineMark, OutputKind};
 
 use file::JournalFile;
 
+/// The longest line in bytes: a stream without line ends is broken there, so that the
+/// journal and its file stay bounded and a line fits a page (CC-32).
+pub const MAX_LINE: usize = 4096;
+
 /// Where the journals are kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JournalFolder {
@@ -149,11 +153,24 @@ impl Journal {
         let mut parts = text.split('\n').peekable();
         while let Some(part) = parts.next() {
             let part: String = part.chars().filter(|&c| c != '\r').collect();
-            if !part.is_empty() {
+            let mut rest = part.as_str();
+            while !rest.is_empty() {
                 let line = self.open_line();
+                let room = MAX_LINE - line.runs.iter().map(|r| r.text.len()).sum::<usize>();
+                let mut cut = room.min(rest.len());
+                while !rest.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                let (now, later) = rest.split_at(cut);
                 match line.runs.last_mut() {
-                    Some(r) if r.kind == kind && r.time == time => r.text.push_str(&part),
-                    _ => line.runs.push(JournalRun { kind, time, text: part }),
+                    _ if now.is_empty() => {}
+                    Some(r) if r.kind == kind && r.time == time => r.text.push_str(now),
+                    _ => line.runs.push(JournalRun { kind, time, text: now.into() }),
+                }
+                rest = later;
+                // full: the rest goes on in a line of its own
+                if !rest.is_empty() {
+                    line.end = Some(time);
                 }
             }
             if parts.peek().is_some() {

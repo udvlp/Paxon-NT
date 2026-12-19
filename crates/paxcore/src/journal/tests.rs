@@ -31,6 +31,22 @@ fn lines_with_their_runs_ends_and_marks() {
     assert_eq!(l.iter().map(|l| l.no).collect::<Vec<_>>(), [0, 1, 2, 3]);
 }
 
+/// A stream without line ends is broken into lines of at most [`MAX_LINE`] bytes, at the
+/// border of a character (CC-32).
+#[test]
+fn a_line_without_end_is_broken() {
+    let mut j = Journal::new(10);
+    let long = "ä".repeat(MAX_LINE);
+    j.write(Received, "ab", 1);
+    j.write(Received, &long, 1);
+    j.write(Sent, "\nnext", 2);
+    let t = texts(&j);
+    assert!(j.lines.iter().all(|l| text(l).len() <= MAX_LINE), "{:?}", t.iter().map(String::len));
+    assert_eq!(t.concat(), format!("ab{long}next"));
+    assert_eq!(t.len(), 4, "ab + 2 bytes each, broken twice; next");
+    assert!(j.lines.iter().take(3).all(|l| l.end.is_some()));
+}
+
 #[test]
 fn a_list_line_is_the_one_above_the_cursor() {
     let mut j = Journal::new(10);
