@@ -541,6 +541,72 @@ mod tests {
         assert_eq!(layout(r, true, &Range::lines(5, 9, 0)).thumb, None);
     }
 
+    /// No lines at all: nothing to scroll, every position is 0, the bar is disabled.
+    #[test]
+    fn a_range_of_no_lines_has_only_position_0() {
+        for (page, pos) in [(13, 0), (13, 7), (0, 0), (1, 3)] {
+            let range = Range::lines(0, page, pos);
+            assert_eq!(range.max_pos(), 0, "{page} {pos}");
+            assert!(!range.scrollable());
+            assert_eq!((range.clamp(-5), range.clamp(0), range.clamp(9)), (0, 0, 0));
+            for s in [Scroll::LineUp, Scroll::LineDown, Scroll::PageUp, Scroll::PageDown] {
+                assert_eq!(s.apply(&range, 12), 0, "{s:?}");
+            }
+            assert_eq!(Scroll::Track(4).apply(&range, 12), 0);
+            let r = Rect::new(0, 0, SIZE, 134);
+            assert_eq!(layout(r, true, &range).thumb, None);
+            // the track does nothing, the arrows ask for no step
+            assert_eq!(hit(r, true, &range, 8, 60), None);
+            let mut bar = ScrollBar::default();
+            assert_eq!(bar.mouse_down(r, true, &range, 8, 5).scroll, None);
+            assert_eq!(bar.mouse_move(r, true, &range, 8, 130).scroll, None);
+            bar.skip_repeat_delay();
+            assert_eq!(bar.repeat(r, true, &range, 8, 5), Some(Scroll::LineUp));
+            assert_eq!(Scroll::LineUp.apply(&range, 12), 0);
+            // painted disabled
+            let mut b = bitmap(SIZE, 134, 1);
+            paint(&mut b, r, true, &range, &bar, true);
+            assert_eq!(b.get(8, 60), Some(color::BTN_FACE));
+        }
+    }
+
+    /// A thumb exactly as long as the track (the page rounds up to the track, or the track is
+    /// as short as the shortest thumb): it fills the track, which has no room for paging, and
+    /// it has no room to move.
+    #[test]
+    fn a_thumb_as_long_as_the_track() {
+        // 100 lines, 99 visible on a 40 px track: 39.6 px, rounded to 40
+        let r = Rect::new(0, 0, SIZE, 2 * ARROW + 40);
+        let range = Range::lines(100, 99, 1);
+        let l = layout(r, true, &range);
+        assert_eq!(l.track.h, 40);
+        assert_eq!(l.thumb, Some(l.track));
+        for y in [ARROW, ARROW + 20, ARROW + 39] {
+            assert_eq!(hit(r, true, &range, 8, y), Some(Part::Thumb), "{y}");
+        }
+        assert_eq!(hit(r, true, &range, 8, ARROW - 1), Some(Part::LineUp));
+        assert_eq!(hit(r, true, &range, 8, ARROW + 40), Some(Part::LineDown));
+        // dragging: the mouse gives no position but the first
+        let mut bar = ScrollBar::default();
+        assert_eq!(bar.mouse_down(r, true, &range, 8, ARROW + 10).scroll, None);
+        for y in [ARROW + 30, -100, 1000] {
+            assert_eq!(bar.mouse_move(r, true, &range, 8, y).scroll, Some(Scroll::Track(0)));
+        }
+        let at_start = Range { pos: 0, ..range };
+        assert_eq!(bar.mouse_move(r, true, &at_start, 8, 1000).scroll, None);
+        assert!(bar.mouse_up());
+
+        // the shortest thumb on a track of its length stays at the start wherever the view is
+        let r = Rect::new(0, 0, 2 * ARROW + MIN_THUMB, SIZE);
+        for pos in [0, 500, 990, 5000] {
+            let range = Range::lines(1000, 10, pos);
+            let l = layout(r, false, &range);
+            assert_eq!(l.thumb, Some(Rect::new(ARROW, 0, MIN_THUMB, SIZE)), "{pos}");
+            let mut b = bitmap(r.w, SIZE, 2);
+            paint(&mut b, r, false, &range, &ScrollBar { hot: true, ..ScrollBar::default() }, true);
+        }
+    }
+
     #[test]
     fn short_bars_shrink_the_arrows() {
         let l = layout(Rect::new(0, 0, 20, SIZE), false, &Range::lines(10, 2, 0));
