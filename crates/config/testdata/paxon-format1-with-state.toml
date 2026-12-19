@@ -197,9 +197,13 @@ station_type = "box"
 binary_protocol = "autobin"
 local_echo = false
 link_state = [
-    "1",
-    "2",
-    "3",
+    "My=DL1ABC",
+    "Path=DB0ABC",
+    "VS=1",
+    "VR=0",
+    "VA=0",
+    "Srtt=2000",
+    "S=41",
 ]
 
 [[devices]]

@@ -727,7 +727,7 @@ pub fn saved_link(port: u32, s: &config::SavedConnection) -> SavedLink {
     SavedLink {
         port,
         handle: s.handle,
-        l2: s.link_state.clone(),
+        l2: s.link.clone(),
         my_call: s.my_call.clone(),
         path: s.path.clone(),
         real_path: s.real_path.clone(),
@@ -753,7 +753,7 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
         station_type: l.station_type.into(),
         binary_protocol: l.bin_mode.into(),
         local_echo: l.local_echo,
-        link_state: l.l2.clone(),
+        link: l.l2.clone(),
     }
 }
 
@@ -1157,7 +1157,14 @@ mod tests {
         let l = SavedLink {
             port: 2,
             handle: 5,
-            l2: vec!["V=1".into(), "I=00 41,42".into()],
+            l2: Some(ax25::LinkSnapshot {
+                my: "DG1FAZ".into(),
+                path: "DB0XYZ".into(),
+                vs: 1,
+                srtt: 1200,
+                send: vec![vec![0x41, 0x42]],
+                ..ax25::LinkSnapshot::default()
+            }),
             my_call: "DG1FAZ".into(),
             path: "DB0XYZ".into(),
             real_path: "DB0XYZ".into(),

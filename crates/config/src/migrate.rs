@@ -20,7 +20,7 @@ pub const CURRENT_VERSION: u32 = 1;
 /// - a hostmode TNC with `com_port = n` and no `port` gets `port = "COMn"`
 /// - saved connections: `channel = -1` is no channel; `station_type` and `bin_mode` as
 ///   numbers become names (`bin_mode` is `binary_protocol`); `l2`, one comma separated
-///   string, is the list `link_state`
+///   string, is the list `link_state` (see [`saved_links`])
 ///
 /// Values of another type than expected stay as they are: reading the settings reports them.
 pub fn v0_to_v1(root: &mut Table) {
@@ -48,6 +48,24 @@ pub fn v0_to_v1(root: &mut Table) {
         }
         for c in tables(device, "saved_connections") {
             saved_connection(c);
+        }
+    }
+}
+
+/// Every format: the layer 2 state of a saved connection as the lines "Name=value" of the
+/// Delphi version and earlier versions of this program (`link_state`) is the table `link`
+/// ([`ax25::LinkSnapshot`]). Lines that describe no link go with it: the link could not have
+/// been restored from them either.
+pub fn saved_links(root: &mut Table) {
+    for device in tables(root, "devices") {
+        for c in tables(device, "saved_connections") {
+            let Some(Value::Array(lines)) = c.remove("link_state") else { continue };
+            let lines: Vec<&str> = lines.iter().filter_map(Value::as_str).collect();
+            if let Some(link) = ax25::LinkSnapshot::from_values(&lines)
+                && let Ok(v) = Value::try_from(link)
+            {
+                c.insert("link".into(), v);
+            }
         }
     }
 }

@@ -16,6 +16,8 @@ mod persist;
 mod rx;
 mod tables;
 
+pub use persist::LinkSnapshot;
+
 use link::{Flags, LastI, Link, NextI, Phase, Timer};
 use tables::*;
 

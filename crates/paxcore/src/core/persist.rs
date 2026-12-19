@@ -50,8 +50,9 @@ impl Core {
     pub(super) fn resume_links(&mut self, pi: usize, saved: Vec<SavedLink>) {
         let port = self.ports[pi].no;
         for s in saved {
-            let imported =
-                self.ports[pi].frame().is_some_and(|f| f.engine.import_link(s.handle, &s.l2));
+            let imported = self.ports[pi].frame().is_some_and(|f| {
+                s.l2.as_ref().is_some_and(|l2| f.engine.restore_link(s.handle, l2))
+            });
             let Some(ch) = self.restore_channel(s.channel) else {
                 // no channel for it: the other station is told with a DISC instead of holding
                 // the link until its link failure, and the user learns why it is gone

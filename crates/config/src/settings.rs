@@ -1148,9 +1148,9 @@ pub struct SavedConnection {
     pub binary_protocol: Option<BinaryProtocol>,
     /// Show sent text in the console, default true
     pub local_echo: bool,
-    /// Layer 2 state of the link as "Name=value" lines (AX.25 devices only; hostmode TNCs and
-    /// FlexNet keep it themselves)
-    pub link_state: Vec<String>,
+    /// Layer 2 state of the link (AX.25 devices only; hostmode TNCs and FlexNet keep it
+    /// themselves)
+    pub link: Option<ax25::LinkSnapshot>,
 }
 
 impl Default for SavedConnection {
@@ -1166,7 +1166,7 @@ impl Default for SavedConnection {
             station_type: StationType::Unknown,
             binary_protocol: None,
             local_echo: true,
-            link_state: Vec::new(),
+            link: None,
         }
     }
 }

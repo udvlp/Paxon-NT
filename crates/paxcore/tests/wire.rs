@@ -297,7 +297,17 @@ fn saved_link() -> SavedLink {
     SavedLink {
         port: 2,
         handle: 7,
-        l2: vec!["V2 1 0".into(), "S 3".into()],
+        l2: Some(ax25::LinkSnapshot {
+            my: "DG1FAZ-1".into(),
+            path: "DB0ABC DB0XYZ".into(),
+            vs: 3,
+            vr: 1,
+            va: 2,
+            srtt: 1800,
+            modulo_128: false,
+            send: vec![b"ab".to_vec()],
+            received: vec![Vec::new()],
+        }),
         my_call: "DG1FAZ-1".into(),
         path: "DB0ABC DB0XYZ".into(),
         real_path: "DB0ABC".into(),

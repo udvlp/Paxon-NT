@@ -2,8 +2,8 @@
 //! frames put into an engine directly. The UDP scenarios belong to the devices crate.
 
 use ax25::{
-    Callsign, Control, Digi, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params,
-    Reason, State, Supervisory, Unnumbered, Version, parse_path, via_to_string,
+    Callsign, Control, Digi, Engine, EventKind, Frame, FrameKind, LinkSnapshot, MAX_INFO, PID_TEXT,
+    Params, Reason, State, Supervisory, Unnumbered, Version, parse_path, via_to_string,
 };
 
 const CALL_A: &str = "DG1FAZ-1";
@@ -596,13 +596,13 @@ fn round_trip_after_repeated_frame() {
 #[test]
 fn restart_during_transfer() {
     // A's program ends during a transfer and starts again: the link leaves A's engine with
-    // export_link, A hears nothing for two seconds, then a new engine takes the link over with
-    // import_link. All data has to arrive in order, without a link reset.
+    // link_snapshot, A hears nothing for two seconds, then a new engine takes the link over
+    // with restore_link. All data has to arrive in order, without a link reset.
     let mut s = Sim::new(20, 20, test_params());
     s.a.send(&make_data(60_000, 6));
     s.b.send(&make_data(30_000, 7));
     s.a.connect(CALL_B);
-    let mut v: Vec<String> = Vec::new();
+    let mut v = LinkSnapshot::default();
     let (mut restarts, mut carried, mut next_restart, mut down) = (0, 0, 5000, 0);
     let (mut disc_sent, mut early, mut twice) = (false, false, false);
     while s.now < 3600 * 1000 {
@@ -610,18 +610,18 @@ fn restart_during_transfer() {
         if s.a_down && s.now >= down {
             s.a_down = false;
             s.a.restart();
-            assert!(s.a.engine.import_link(s.a.handle, &v), "link imported at {} s", s.now / 1000);
+            assert!(s.a.engine.restore_link(s.a.handle, &v), "link restored at {} s", s.now / 1000);
             if restarts == 1 {
-                twice = !s.a.engine.import_link(s.a.handle, &v);
+                twice = !s.a.engine.restore_link(s.a.handle, &v);
             }
         } else if !s.a_down
             && restarts < 4
             && s.now >= next_restart
             && !s.a.disconnected
-            && let Some(e) = s.a.engine.export_link(s.a.handle)
+            && let Some(e) = s.a.engine.link_snapshot(s.a.handle)
         {
             v = e;
-            carried += v.iter().filter(|l| l.starts_with("S=")).count();
+            carried += v.send.len();
             s.a.engine.forget(s.a.handle);
             restarts += 1;
             s.a_down = true;
@@ -641,7 +641,7 @@ fn restart_during_transfer() {
     }
     assert_eq!(restarts, 4, "four restarts");
     assert!(carried > 0, "I frames waited for an acknowledgement at a restart");
-    assert!(twice, "the same link is not imported twice");
+    assert!(twice, "the same link is not restored twice");
     assert!(!early, "no disconnect before the end");
     assert_eq!((s.a.resets, s.b.resets), (0, 0), "no link reset");
     assert!(s.b.received == s.a.to_send, "B received all bytes in order");
@@ -657,11 +657,11 @@ fn restart_of_both_forgets_link() {
     s.a.send(b"before");
     s.run_until(4000);
     assert_eq!(s.b.received, b"before");
-    let v = s.a.engine.export_link(s.a.handle).expect("link exported");
+    let v = s.a.engine.link_snapshot(s.a.handle).expect("link kept");
     s.a.restart();
     s.b.restart();
     s.b.handle = 0;
-    assert!(s.a.engine.import_link(s.a.handle, &v), "link imported");
+    assert!(s.a.engine.restore_link(s.a.handle, &v), "link restored");
     while s.now < 10_000 && !s.a.disconnected {
         s.step();
     }
@@ -777,21 +777,44 @@ fn link_reset_drops_data_of_old_connection() {
     assert_eq!((info.state, info.unack), (State::InfoTransfer, 0));
 }
 
+/// A link as the Delphi version and earlier versions wrote it ([`LinkSnapshot::from_values`]).
+fn old_lines(v: &LinkSnapshot) -> Vec<String> {
+    let hex = |d: &Vec<u8>| d.iter().map(|b| format!("{b:02X}")).collect::<String>();
+    let mut l = vec![
+        format!("My={}", v.my),
+        format!("Path={}", v.path),
+        format!("VS={}", v.vs),
+        format!("VR={}", v.vr),
+        format!("VA={}", v.va),
+        format!("Srtt={}", v.srtt),
+    ];
+    if v.modulo_128 {
+        l.push("Mod=128".into());
+    }
+    l.extend(v.send.iter().map(|d| format!("S={}", hex(d))));
+    l.extend(v.received.iter().map(|d| format!("R={}", hex(d))));
+    l
+}
+
 #[test]
-fn import_with_empty_i_frame() {
+fn restore_from_old_lines_with_empty_i_frame() {
     let mut s = Sim::new(0, 0, test_params());
     s.a.connect(CALL_B);
     s.run_until(2000);
     s.a.send(b"before");
     s.run_until(4000);
-    let mut v = s.a.engine.export_link(s.a.handle).expect("link exported");
+    let snapshot = s.a.engine.link_snapshot(s.a.handle).expect("link kept");
+    let mut v = old_lines(&snapshot);
+    assert_eq!(LinkSnapshot::from_values(&v).as_ref(), Some(&snapshot), "read back");
     s.a.restart();
     v.push("R=4".into());
-    assert!(!s.a.engine.import_link(s.a.handle, &v), "invalid hex refused");
+    assert_eq!(LinkSnapshot::from_values(&v), None, "invalid hex refused");
     v.pop();
-    // as export_link writes an empty received I frame
+    // as the old programs wrote an empty received I frame
     v.push("R=".into());
-    assert!(s.a.engine.import_link(s.a.handle, &v), "link imported");
+    let v = LinkSnapshot::from_values(&v).expect("lines read");
+    assert_eq!(v.received, [Vec::<u8>::new()]);
+    assert!(s.a.engine.restore_link(s.a.handle, &v), "link restored");
     s.a.send(b"after");
     s.run_until(8000);
     assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
@@ -2437,7 +2460,7 @@ fn connect_params() -> Params {
 }
 
 fn is_ext(side: &Side) -> bool {
-    side.engine.export_link(side.handle).unwrap().contains(&"Mod=128".to_string())
+    side.engine.link_snapshot(side.handle).unwrap().modulo_128
 }
 
 #[test]

@@ -9,7 +9,9 @@ mod engine;
 mod frame;
 mod params;
 
-pub use engine::{ConnectError, Engine, Event, EventKind, LinkInfo, Reason, State, format_frmr};
+pub use engine::{
+    ConnectError, Engine, Event, EventKind, LinkInfo, LinkSnapshot, Reason, State, format_frmr,
+};
 pub use frame::{
     Callsign, Control, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_TEXT, Supervisory,
     Unnumbered, normalize_legacy_ssid, parse_path, via_to_string,

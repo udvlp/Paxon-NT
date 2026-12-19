@@ -292,7 +292,7 @@ impl From<BinMode> for Option<config::BinaryProtocol> {
 }
 
 /// A link kept across an end of the program: the layer 2 state from
-/// [`ax25::Engine::export_link`] and the connection.
+/// [`ax25::Engine::link_snapshot`] and the connection.
 /// Storing it is the caller's business; it comes back with [`Command::AddPort`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedLink {
@@ -300,8 +300,8 @@ pub struct SavedLink {
     /// Frame port: the handle of the engine; link port: the handle of the device (TNC
     /// channel, FlexNet QSO).
     pub handle: u32,
-    /// Frame port: the layer 2 state; link port: empty (the TNC or kernel keeps it).
-    pub l2: Vec<String>,
+    /// Frame port: the layer 2 state; link port: none (the TNC or kernel keeps it).
+    pub l2: Option<ax25::LinkSnapshot>,
     pub my_call: String,
     /// Current path (after connects through digipeaters).
     pub path: String,

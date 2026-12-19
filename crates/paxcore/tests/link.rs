@@ -671,7 +671,7 @@ fn links_kept_across_restart() {
         (s.port, s.handle, s.channel, s.my_call.as_str(), s.path.as_str()),
         (0, 3, 1, "DG1FAZ-2", "DB0ABC DB0XY")
     );
-    assert!(s.l2.is_empty() && s.outgoing);
+    assert!(s.l2.is_none() && s.outgoing);
     assert!(!events.iter().any(|e| matches!(e, Event::Disconnected { channel: 1, .. })));
 
     // the next start: the device gets the link, the connection is there at once

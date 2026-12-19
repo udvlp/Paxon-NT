@@ -341,13 +341,17 @@ impl LinkLayer for DeviceLayer {
             .min()
     }
 
-    fn save(&mut self, link: u32, queue: &mut VecDeque<Vec<u8>>) -> Option<Vec<String>> {
+    fn save(
+        &mut self,
+        link: u32,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<Option<ax25::LinkSnapshot>> {
         let handle = handle(link)?;
         while let Some(data) = queue.pop_front() {
             self.command(LinkCommand::Send { handle, data });
         }
         self.counts.remove(&handle);
-        Some(Vec::new())
+        Some(None)
     }
 
     fn stop(&mut self, _send: bool, keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped {

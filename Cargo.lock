@@ -411,6 +411,7 @@ dependencies = [
 name = "config"
 version = "4.0.4037"
 dependencies = [
+ "ax25",
  "cp1252",
  "delphi",
  "dirs",

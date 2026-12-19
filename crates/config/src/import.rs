@@ -460,6 +460,6 @@ fn saved_connection(handle: u32, k: &RegKey) -> SavedConnection {
             .int("BinMode")
             .and_then(|n| migrate::binary_protocol_of_number(n.into())),
         local_echo: k.dword("LocalEcho") != Some(0),
-        link_state: comma_text::parse(&k.string_or_empty("L2")),
+        link: ax25::LinkSnapshot::from_values(&comma_text::parse(&k.string_or_empty("L2"))),
     }
 }

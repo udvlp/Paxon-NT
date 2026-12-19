@@ -1,13 +1,80 @@
-//! A link across a restart of the program, as "Name=value" lines.
+//! A link across a restart of the program.
 
 use super::*;
 
+/// A link across a restart of the program: what the link shares with the other station
+/// (calls, path, sequence numbers, I frames not yet acknowledged or not yet sent, received ones
+/// not yet passed to the host). [`Engine::link_snapshot`] takes it, [`Engine::restore_link`]
+/// sets the link up again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LinkSnapshot {
+    /// The own call of the link.
+    pub my: String,
+    /// The other station and the digipeaters towards it ("CALL DIGI DIGI").
+    pub path: String,
+    pub vs: u8,
+    pub vr: u8,
+    pub va: u8,
+    /// The smoothed round trip time in ms.
+    pub srtt: u32,
+    /// AX.25 2.2 with modulo 128.
+    #[serde(default)]
+    pub modulo_128: bool,
+    /// I frames not yet acknowledged or not yet sent (hexadecimal in the files).
+    #[serde(default, with = "hex_list")]
+    pub send: Vec<Vec<u8>>,
+    /// I frames received, not yet passed to the host.
+    #[serde(default, with = "hex_list")]
+    pub received: Vec<Vec<u8>>,
+}
+
+impl LinkSnapshot {
+    /// The link as the Delphi version and earlier versions of this program wrote it: lines
+    /// "Name=value" (`My`, `Path`, `VS`, `VR`, `VA`, `Srtt`, `Mod=128`; `S` and `R` once per
+    /// I frame, in hexadecimal). None if a value cannot be read; whether the numbers fit the
+    /// link is for [`Engine::restore_link`] to check.
+    pub fn from_values<S: AsRef<str>>(values: &[S]) -> Option<LinkSnapshot> {
+        let value = |name: &str| -> &str {
+            values
+                .iter()
+                .find_map(|s| {
+                    let (n, v) = s.as_ref().split_once('=')?;
+                    n.eq_ignore_ascii_case(name).then_some(v)
+                })
+                .unwrap_or("")
+        };
+        let seq =
+            |name: &str| crate::frame::parse_int(value(name)).and_then(|v| u8::try_from(v).ok());
+        let mut s = LinkSnapshot {
+            my: value("My").to_string(),
+            path: value("Path").to_string(),
+            vs: seq("VS")?,
+            vr: seq("VR")?,
+            va: seq("VA")?,
+            // a value that is no round trip time is passed over when the link is restored
+            srtt: crate::frame::parse_int(value("Srtt"))
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(0),
+            modulo_128: value("Mod") == "128",
+            ..LinkSnapshot::default()
+        };
+        for v in values {
+            let Some((n, v)) = v.as_ref().split_once('=') else { continue };
+            // an I frame without data is valid (and lands in the received list as well)
+            match n {
+                "S" => s.send.push(unhex(v)?),
+                "R" => s.received.push(unhex(v)?),
+                _ => {}
+            }
+        }
+        Some(s)
+    }
+}
+
 impl Engine {
-    /// A link across a restart of the program: what the link shares with the other station as
-    /// "Name=value" lines (calls, path, sequence numbers, I frames not yet acknowledged or not
-    /// yet sent, received ones not yet passed to the host). Only a link in information
-    /// transfer that is not being cleared.
-    pub fn export_link(&self, handle: u32) -> Option<Vec<String>> {
+    /// The link to keep across a restart of the program; only a link in information transfer
+    /// that is not being cleared.
+    pub fn link_snapshot(&self, handle: u32) -> Option<LinkSnapshot> {
         let l = &self.links[self.link_index(handle)?];
         if l.incoming() || l.state < State::InfoTransfer || l.flags.disc_after_data {
             return None;
@@ -18,73 +85,46 @@ impl Engine {
         if (vs.wrapping_sub(l.va) & l.m()) as usize > l.send_list.len() {
             vs = (l.va + l.send_list.len() as u8) & l.m();
         }
-        let mut v = vec![
-            format!("My={}", l.my),
-            format!("Path={}", l.path()),
-            format!("VS={vs}"),
-            format!("VR={}", l.vr),
-            format!("VA={}", l.va),
-            format!("Srtt={}", l.srtt),
-        ];
-        if l.ext {
-            v.push("Mod=128".to_string());
-        }
-        v.extend(l.send_list.iter().map(|d| format!("S={}", hex(d))));
-        v.extend(l.rcvd_list.iter().map(|d| format!("R={}", hex(d))));
-        Some(v)
+        Some(LinkSnapshot {
+            my: l.my.to_string(),
+            path: l.path(),
+            vs,
+            vr: l.vr,
+            va: l.va,
+            srtt: l.srtt,
+            modulo_128: l.ext,
+            send: l.send_list.iter().cloned().collect(),
+            received: l.rcvd_list.iter().cloned().collect(),
+        })
     }
 
-    /// Sets up an exported link again under `handle` and asks the other station for its state
-    /// at once (RR command with poll, as after T1). False: invalid values or the link exists.
-    pub fn import_link<S: AsRef<str>>(&mut self, handle: u32, values: &[S]) -> bool {
+    /// Sets up a link kept across a restart again under `handle` and asks the other station
+    /// for its state at once (RR command with poll, as after T1). False: invalid values or the
+    /// link exists.
+    pub fn restore_link(&mut self, handle: u32, s: &LinkSnapshot) -> bool {
         if handle == 0 || self.link_index(handle).is_some() {
             return false;
         }
-        let value = |name: &str| -> &str {
-            values
-                .iter()
-                .find_map(|s| {
-                    let s = s.as_ref();
-                    let (n, v) = s.split_once('=')?;
-                    n.eq_ignore_ascii_case(name).then_some(v)
-                })
-                .unwrap_or("")
-        };
-        let Some(my) = Callsign::parse(value("My")) else { return false };
-        let Some((peer, via)) = parse_path(value("Path")) else { return false };
+        let Some(my) = Callsign::parse(&s.my) else { return false };
+        let Some((peer, via)) = parse_path(&s.path) else { return false };
         if my == peer || self.find_link(&my, &peer).is_some() {
             return false;
         }
-        let ext = value("Mod") == "128";
+        let ext = s.modulo_128;
         let m: u8 = if ext { 0x7F } else { 0x07 };
-        let seq = |name: &str| {
-            crate::frame::parse_int(value(name))
-                .filter(|v| (0..=m as i64).contains(v))
-                .map(|v| v as u8)
-        };
-        let (Some(vs), Some(vr), Some(va)) = (seq("VS"), seq("VR"), seq("VA")) else {
+        let (vs, vr, va) = (s.vs, s.vr, s.va);
+        if vs > m || vr > m || va > m || (vs.wrapping_sub(va) & m) as usize > s.send.len() {
             return false;
-        };
-        let srtt = crate::frame::parse_int(value("Srtt")).unwrap_or(0);
+        }
         let mut l = Link::new(my, peer, via);
-        for s in values {
-            let s = s.as_ref();
-            let Some((n, v)) = s.split_once('=') else { continue };
-            if n == "S" || n == "R" {
-                // an I frame without data is valid (and lands in the received list as well)
-                let Some(d) = unhex(v) else { return false };
-                if n == "S" { l.send_list.push_back(d) } else { l.rcvd_list.push_back(d) }
-            }
-        }
-        if (vs.wrapping_sub(va) & m) as usize > l.send_list.len() {
-            return false;
-        }
+        l.send_list.extend(s.send.iter().cloned());
+        l.rcvd_list.extend(s.received.iter().cloned());
         let c = &mut self.core;
         l.ext = ext;
         c.init_link(&mut l);
         c.set_isrtt(&mut l);
-        if (RTT_MIN as i64..=RTT_MAX as i64).contains(&srtt) {
-            l.srtt = srtt as u32;
+        if (RTT_MIN..=RTT_MAX).contains(&s.srtt) {
+            l.srtt = s.srtt;
             l.it1 = A3 * l.srtt;
         }
         l.vs = vs;
@@ -115,4 +155,22 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
         return None;
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+/// I frames as a list of hexadecimal strings.
+mod hex_list {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub(super) fn serialize<S: Serializer>(v: &[Vec<u8>], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(v.iter().map(|d| super::hex(d)))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<u8>>, D::Error> {
+        Vec::<String>::deserialize(d)?
+            .iter()
+            .map(|h| {
+                super::unhex(h).ok_or_else(|| D::Error::custom(format!("not hexadecimal: {h}")))
+            })
+            .collect()
+    }
 }

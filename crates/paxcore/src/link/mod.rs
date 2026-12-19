@@ -239,8 +239,13 @@ pub(crate) trait LinkLayer {
     fn next_timer(&self, now: Time) -> Option<Duration>;
 
     /// Hands the rest of `queue` to the link and lets the layer forget it: the link continues
-    /// at the next start of the program. Returns its layer 2 state; None if it cannot be kept.
-    fn save(&mut self, link: u32, queue: &mut VecDeque<Vec<u8>>) -> Option<Vec<String>>;
+    /// at the next start of the program. Returns its layer 2 state (`Some(None)`: the device
+    /// keeps it); None if it cannot be kept.
+    fn save(
+        &mut self,
+        link: u32,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<Option<ax25::LinkSnapshot>>;
 
     /// Ends all links. `send`: the last frames still go out (frame port); `keep_links`: the
     /// device keeps its links (link port).

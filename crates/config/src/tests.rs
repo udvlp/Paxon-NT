@@ -1,4 +1,5 @@
 use super::*;
+use ax25::LinkSnapshot;
 
 /// A .reg export as regedit writes it (CRLF, UTF-16LE with BOM); <CR> and <LF> stand for line
 /// breaks inside values.
@@ -100,7 +101,7 @@ const SAMPLE: &str = r##"Windows Registry Editor Version 5.00
 "S"=dword:00000001
 "BinMode"=dword:00000002
 "LocalEcho"=dword:00000000
-"L2"="1,2,3"
+"L2"="My=DL1ABC,\"Path=DB0ABC DB0XYZ\",VS=1,VR=2,VA=0,Srtt=3000,S=4142"
 
 [HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon\Devices\1]
 @="TAxudpDevice"
@@ -232,7 +233,19 @@ fn imports_every_group() {
         (s[0].channel, s[0].station_type, s[0].binary_protocol),
         (Some(2), StationType::Box, Some(BinaryProtocol::AutoBin))
     );
-    assert_eq!(s[0].link_state, vec!["1", "2", "3"]);
+    assert_eq!(
+        s[0].link,
+        Some(LinkSnapshot {
+            my: "DL1ABC".into(),
+            path: "DB0ABC DB0XYZ".into(),
+            vs: 1,
+            vr: 2,
+            va: 0,
+            srtt: 3000,
+            send: vec![b"AB".to_vec()],
+            ..LinkSnapshot::default()
+        })
+    );
 
     let DeviceKind::Axudp(a) = &c.devices[1].kind else { panic!() };
     assert_eq!(a.host, "db0abc.example.org");
@@ -355,7 +368,7 @@ channel = 2
 station_type = 3
 bin_mode = 5
 local_echo = false
-l2 = "My=DL1ABC,\"Path=DB0ABC DB0XYZ\",VS=1"
+l2 = "My=DL1ABC,\"Path=DB0ABC DB0XYZ\",VS=1,VR=0,VA=0,Srtt=2000,S=41,R="
 
 [[devices.saved_connections]]
 handle = 6
@@ -398,7 +411,15 @@ fn earlier_format_loads() {
             station_type: StationType::Box,
             binary_protocol: Some(BinaryProtocol::Didadit),
             local_echo: false,
-            link_state: vec!["My=DL1ABC".into(), "Path=DB0ABC DB0XYZ".into(), "VS=1".into()],
+            link: Some(LinkSnapshot {
+                my: "DL1ABC".into(),
+                path: "DB0ABC DB0XYZ".into(),
+                vs: 1,
+                srtt: 2000,
+                send: vec![b"A".to_vec()],
+                received: vec![Vec::new()],
+                ..LinkSnapshot::default()
+            }),
             ..SavedConnection::default()
         }
     );
@@ -437,6 +458,46 @@ fn earlier_format_loads() {
     assert_eq!(Config::from_toml(&text).unwrap(), c);
 }
 
+/// The layer 2 state of a saved connection as the lines of 4.0.4036 and before is read as
+/// the table of now; lines that describe no link are dropped.
+#[test]
+fn link_state_lines_are_read() {
+    let text = r#"version = 1
+
+[[devices]]
+type = "kiss"
+
+[[devices.saved_connections]]
+handle = 1
+link_state = ["My=DL1ABC", "Path=DB0ABC", "VS=2", "VR=0", "VA=1", "Srtt=900", "S=41", "S=42"]
+
+[[devices.saved_connections]]
+handle = 2
+link_state = ["My=DL1ABC", "VS=x"]
+"#;
+    let c = Config::from_toml(text).unwrap();
+    let s = &c.devices[0].saved_connections;
+    assert_eq!(
+        s[0].link,
+        Some(LinkSnapshot {
+            my: "DL1ABC".into(),
+            path: "DB0ABC".into(),
+            vs: 2,
+            vr: 0,
+            va: 1,
+            srtt: 900,
+            send: vec![b"A".to_vec(), b"B".to_vec()],
+            ..LinkSnapshot::default()
+        })
+    );
+    assert_eq!((s[1].handle, &s[1].link), (2, &None));
+    let again = c.to_toml().unwrap();
+    assert!(
+        !again.contains("link_state") && again.contains("[devices.saved_connections.link]"),
+        "{again}"
+    );
+}
+
 #[test]
 fn current_format_round_trip() {
     let mut c = Config::default();
@@ -451,7 +512,17 @@ fn current_format_round_trip() {
         channel: Some(3),
         station_type: StationType::Convers,
         binary_protocol: Some(BinaryProtocol::Text),
-        link_state: vec!["My=DL1ABC".into(), "S=00 41,42".into()],
+        link: Some(LinkSnapshot {
+            my: "DL1ABC".into(),
+            path: "DB0ABC".into(),
+            vs: 100,
+            vr: 1,
+            va: 98,
+            srtt: 2500,
+            modulo_128: true,
+            send: vec![vec![0, 0x41], Vec::new()],
+            received: vec![b"x".to_vec()],
+        }),
         ..SavedConnection::default()
     });
     d.saved_connections.push(SavedConnection { handle: 2, ..SavedConnection::default() });
@@ -647,6 +718,13 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
             "splash_screen = false\n",
             "splash_screen = false\ncore_keep_running = false\nmore_windows = false\n",
             1,
+        )
+        .replacen(
+            "link_state = [\n    \"My=DL1ABC\",\n    \"Path=DB0ABC\",\n    \"VS=1\",\n    \"VR=0\",\n    \
+             \"VA=0\",\n    \"Srtt=2000\",\n    \"S=41\",\n]\n",
+            "\n[devices.saved_connections.link]\nmy = \"DL1ABC\"\npath = \"DB0ABC\"\nvs = 1\n\
+             vr = 0\nva = 0\nsrtt = 2000\nmodulo_128 = false\nsend = [\"41\"]\nreceived = []\n",
+            1,
         );
     assert_ne!(expected, FORMAT_0_FILE);
     assert_eq!(c.to_toml().unwrap(), expected);
@@ -686,7 +764,6 @@ fn the_current_format_has_no_earlier_forms() {
         "[display.colors]\noutput_background = \"$80000005\"\n",
         "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nstation_type = 3\n",
         "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nchannel = -1\n",
-        "[[devices]]\ntype = \"kiss\"\n[[devices.saved_connections]]\nlink_state = \"a,b\"\n",
     ] {
         assert!(Config::from_toml(old).is_ok(), "{old}");
         let current = format!("version = 1\n{old}");
@@ -924,7 +1001,7 @@ station_type = "box"
 handle = 2
 path = "DB0BBB"
 station_type = "repeater"
-link_state = ["V=1", 2, "N=3"]
+history = ["V=1", 2, "N=3"]
 channel = 4
 
 [[devices]]
@@ -949,7 +1026,7 @@ fn one_bad_value_of_a_list_entry_keeps_the_entry() {
         sections,
         [
             "devices[1].baudrate",
-            "devices[1].saved_connections[2].link_state[2]",
+            "devices[1].saved_connections[2].history[2]",
             "devices[1].saved_connections[2].station_type",
             "devices[2].saved_connections[2]",
             "devices[2].saved_connections[3].handle",
@@ -989,7 +1066,7 @@ fn one_bad_value_of_a_list_entry_keeps_the_entry() {
     assert_eq!((saved[0].handle, saved[0].station_type), (1, StationType::Box));
     assert_eq!((saved[1].handle, saved[1].path.as_str()), (2, "DB0BBB"));
     assert_eq!(saved[1].station_type, StationType::Unknown);
-    assert_eq!(saved[1].link_state, ["V=1", "N=3"]);
+    assert_eq!(saved[1].history, ["V=1", "N=3"]);
     assert_eq!(saved[1].channel, Some(4));
     let DeviceKind::Axudp(a) = &axudp.kind else { panic!("{axudp:?}") };
     assert_eq!(a.host, "example.org");

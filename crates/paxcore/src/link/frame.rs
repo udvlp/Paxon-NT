@@ -347,7 +347,11 @@ impl LinkLayer for FrameLayer {
         }
     }
 
-    fn save(&mut self, link: u32, queue: &mut VecDeque<Vec<u8>>) -> Option<Vec<String>> {
+    fn save(
+        &mut self,
+        link: u32,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<Option<ax25::LinkSnapshot>> {
         let e = &mut self.engine;
         while let Some(d) = queue.front() {
             if !e.send_data(link, d) {
@@ -355,9 +359,9 @@ impl LinkLayer for FrameLayer {
             }
             queue.pop_front();
         }
-        let l2 = e.export_link(link)?;
+        let l2 = e.link_snapshot(link)?;
         e.forget(link);
-        Some(l2)
+        Some(Some(l2))
     }
 
     fn stop(&mut self, send: bool, _keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped {

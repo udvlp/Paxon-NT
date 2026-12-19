@@ -77,6 +77,7 @@ fn current_table(text: &str) -> Result<(Table, u32), Error> {
         migrate::v0_to_v1(&mut table);
     }
     migrate::line_ends(&mut table);
+    migrate::saved_links(&mut table);
     Ok((table, version))
 }
 
