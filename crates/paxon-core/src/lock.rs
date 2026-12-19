@@ -1,6 +1,6 @@
 //! The lock file of a running core (`<stem>-core.lock` next to the settings, `paxon-core.lock`
 //! for `paxon.toml`): where it listens and the key of the local clients, readable by the user
-//! only. The core holds a shared lock on it while it runs, so that a second core for the same
+//! only (that of the system service also by its group, K-11). The core holds a shared lock on it while it runs, so that a second core for the same
 //! settings finds it taken; clients read it to find the core.
 
 use std::fs::{File, OpenOptions, TryLockError};
@@ -132,6 +132,13 @@ impl CoreLock {
     ) -> Result<CoreLock, LockError> {
         let path = lock_path(settings);
         let file = open_private(&path, false).map_err(LockError::Io)?;
+        // the system service's: its group may read it too, whose members' windows take this
+        // core (K-11; the folder lets only the group in, Windows grants the user by its ACL)
+        #[cfg(unix)]
+        if settings.parent() == Some(crate::service::system_data().as_path()) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o640));
+        }
         match retried(|| file.try_lock()) {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Err(LockError::Running(running(settings))),

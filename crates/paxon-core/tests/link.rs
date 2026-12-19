@@ -58,7 +58,12 @@ struct Window {
 
 impl Window {
     fn open(settings: &Path) -> Window {
-        let link = connect_local(program(), settings, Arc::new(|| {})).unwrap();
+        Window::open_with(settings, None)
+    }
+
+    /// A window that takes the core of the service with the settings `service` if it runs.
+    fn open_with(settings: &Path, service: Option<&Path>) -> Window {
+        let link = connect_local(program(), settings, service, Arc::new(|| {})).unwrap();
         // as a window starts: from its first question on it hears all
         link.send(Command::Snapshot { request: RequestId(1) });
         Window { link: Some(link), log: Vec::new() }
@@ -131,6 +136,35 @@ impl Drop for Cores {
 
 fn connected(e: &Event) -> bool {
     matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Connected)
+}
+
+/// K-11: a window takes the running core of the system service and starts none of its own;
+/// without the service it starts its own.
+#[test]
+fn a_window_takes_the_core_of_the_service() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let (pa, pb) = (free_port(), free_port());
+    let service = settings(&dir.path().join("service"), "TEST1", pa, pb);
+    let own = settings(&dir.path().join("own"), "TEST2", pb, pa);
+    let _cores = Cores(vec![service.clone(), own.clone()]);
+    // the service's core (here started by a window of its own)
+    let mut s = Window::open(&service);
+    let pid = lock::running(&service).unwrap().pid;
+    let mut w = Window::open_with(&own, Some(&service));
+    // the service core's settings (its call)
+    w.wait("the state", |e| {
+        matches!(e, Event::Snapshot { snapshot, .. } if snapshot.settings.my_calls[0].call == "TEST1")
+    });
+    assert!(lock::running(&own).is_none(), "no core of its own");
+    assert_eq!(lock::running(&service).unwrap().pid, pid);
+    w.close();
+    s.close();
+    until("the service core ended", || lock::running(&service).is_none());
+    // no service: its own
+    let mut w = Window::open_with(&own, Some(&service));
+    assert!(lock::running(&own).is_some());
+    w.close();
 }
 
 #[test]

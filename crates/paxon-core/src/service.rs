@@ -561,6 +561,26 @@ fn remove_written(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// The user who set up the system service with sudo (not root itself).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn installing_user() -> Option<String> {
+    std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty() && u != "root")
+}
+
+/// What the members of the system service's group get, and how others join it (K-11).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn group_note() -> String {
+    let add = if cfg!(target_os = "macos") {
+        format!("sudo dseditgroup -o edit -a NAME -t user {MAC_ACCOUNT}")
+    } else {
+        format!("sudo usermod -aG {LINUX_ACCOUNT} NAME")
+    };
+    format!(
+        "the windows of the group's members take the service's core after their next login; \
+         others join with: {add}"
+    )
+}
+
 #[cfg(target_os = "linux")]
 mod notify {
     //! systemd's notification (`sd_notify`) over the datagram socket `NOTIFY_SOCKET`, without
@@ -712,6 +732,13 @@ mod systemd {
             }
             command("systemd-sysusers", &[])?;
             command("systemd-tmpfiles", &["--create", "paxon.conf"])?;
+            // the windows of the group's members take the service's core (K-11)
+            said += &match installing_user() {
+                Some(u) if command("usermod", &["-aG", LINUX_ACCOUNT, &u]).is_ok() => {
+                    format!("{u} is in the group {LINUX_ACCOUNT}: {}\n", group_note())
+                }
+                _ => format!("{}\n", group_note()),
+            };
         }
         systemctl(scope, &["daemon-reload"])?;
         systemctl(scope, &["enable", "--now", UNIT])?;
@@ -768,6 +795,15 @@ mod launchd {
                     command("chown", &[&format!("{MAC_ACCOUNT}:{MAC_ACCOUNT}"), MAC_DATA])?;
                     command("chmod", &["750", MAC_DATA])?;
                     said += "note: a LaunchDaemon gets no microphone, so no soundmodem\n";
+                    // the windows of the group's members take the service's core (K-11)
+                    let added = installing_user().filter(|u| {
+                        let edit = ["-o", "edit", "-a", u.as_str(), "-t", "user", MAC_ACCOUNT];
+                        command("dseditgroup", &edit).is_ok()
+                    });
+                    said += &match added {
+                        Some(u) => format!("{u} is in the group {MAC_ACCOUNT}: {}\n", group_note()),
+                        None => format!("{}\n", group_note()),
+                    };
                 }
                 write_file(&plist, &setup.launchd_plist(false, true))?;
                 let _ = command("launchctl", &["bootout", &service]);

@@ -37,7 +37,8 @@ pub(super) fn connect(choice: &CoreChoice, settings: &Path, wake: paxcore::Waker
             let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
             format!("{name}: missing")
         })?;
-        paxon::link::connect_local(&program, settings, wake)
+        let service = paxon::link::service_settings(settings);
+        paxon::link::connect_local(&program, settings, service.as_deref(), wake)
     };
     link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>).map_err(|e| reason(&e))
 }

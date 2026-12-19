@@ -459,7 +459,8 @@ fn separate_core(
     {
         paxon::log::error(format_args!("{}: {e}", p.display()));
     }
-    match paxon::link::connect_local(&program, settings, wake.clone()) {
+    let service = paxon::link::service_settings(settings);
+    match paxon::link::connect_local(&program, settings, service.as_deref(), wake.clone()) {
         Ok(link) => with_settings(link),
         // a newer core of this computer: this program is to be updated, the core stays
         // (CC-15)

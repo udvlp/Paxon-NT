@@ -46,8 +46,14 @@ const REFUSED: Duration = Duration::from_secs(120);
 #[derive(Clone)]
 enum Target {
     /// The core of a settings file on this computer, started from `program` if it is not
-    /// running.
-    Local { program: PathBuf, settings: PathBuf },
+    /// running and the core of the system service (its settings `service`) is not either;
+    /// `on_service`: the link is on the service's core.
+    Local {
+        program: PathBuf,
+        settings: PathBuf,
+        service: Option<PathBuf>,
+        on_service: Arc<AtomicBool>,
+    },
     /// A core on another computer: at `address` directly (empty: none), else through `relay`.
     Remote { address: String, relay: Option<(String, CoreId)>, name: String, key: Key },
 }
@@ -220,7 +226,7 @@ impl From<String> for ConnectError {
 /// Connects to `target`: its address, the connection and the stream it reads from.
 fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
     match target {
-        Target::Local { program, settings } => match lock::running(settings) {
+        Target::Local { program, settings, service, on_service } => match lock::running(settings) {
             Some(info) => {
                 let begun = Instant::now();
                 // a newer core is not stopped by an older window: this program is the one to
@@ -239,10 +245,22 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectE
                 let info = start_local(program, settings)?;
                 open_at(&info.address.to_string(), LOCAL, &info.key)
             }
-            None => {
-                let info = start_local(program, settings)?;
-                open_at(&info.address.to_string(), LOCAL, &info.key)
-            }
+            // the core of the system service, if it runs and this user may read its lock
+            // file (K-11), before one of its own is started; once the window is on it, it waits
+            // for it (its service manager starts it again) and starts no second core
+            None => match service.as_deref().map(|s| (s, lock::running(s))) {
+                Some((_, Some(info))) => {
+                    on_service.store(true, Ordering::SeqCst);
+                    open_at(&info.address.to_string(), LOCAL, &info.key)
+                }
+                Some((s, None)) if on_service.load(Ordering::SeqCst) => Err(ConnectError::Other(
+                    format!("the service core of {} is not running", s.display()),
+                )),
+                _ => {
+                    let info = start_local(program, settings)?;
+                    open_at(&info.address.to_string(), LOCAL, &info.key)
+                }
+            },
         },
         Target::Remote { address, relay, name, key } => {
             // directly first (the same network), then through the relay
@@ -728,15 +746,31 @@ pub fn core_program() -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// The core of the settings file `settings`: the one running, or one started now from
-/// `program`; connected with the local key.
+/// The core of the settings file `settings`: the one running, else that of the system service
+/// with the settings `service` if it runs and its lock file may be read, else one started now
+/// from `program`; connected with the local key.
 pub fn connect_local(
     program: &Path,
     settings: &Path,
+    service: Option<&Path>,
     wake: Waker,
 ) -> Result<RemoteLink, ConnectError> {
-    let target = Target::Local { program: program.to_path_buf(), settings: settings.to_path_buf() };
+    let target = Target::Local {
+        program: program.to_path_buf(),
+        settings: settings.to_path_buf(),
+        service: service.map(Path::to_path_buf),
+        on_service: Arc::default(),
+    };
     RemoteLink::start(target, wake)
+}
+
+/// The settings of the system service's core that a window with the settings file `settings`
+/// takes before it starts a core of its own (K-11): only a window with the user's default
+/// settings does.
+pub fn service_settings(settings: &Path) -> Option<PathBuf> {
+    let service = crate::service::system_config();
+    let default = config::Config::default_path()?;
+    (settings == default && settings != service).then_some(service)
 }
 
 /// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file.
@@ -1061,7 +1095,12 @@ mod tests {
                 let _ = s.read(&mut [0; 1]);
                 false
             });
-            let target = Target::Local { program: dir.path().join("none"), settings };
+            let target = Target::Local {
+                program: dir.path().join("none"),
+                settings,
+                service: None,
+                on_service: Arc::default(),
+            };
             let e = open(&target).err().unwrap();
             assert_eq!(core.join().unwrap(), stopped, "{program}");
             if !stopped {
