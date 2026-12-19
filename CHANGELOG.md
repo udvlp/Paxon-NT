@@ -5,6 +5,47 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4035 (Build 4035, 2026-12-19)
+
+- Window and core are two programs: every package carries the core `paxon-core` (ports,
+  connections, transfers) beside the window `paxon`. The window starts the core and talks to it
+  over TCP on this computer; on Linux the .deb, .rpm and Arch packages come as `paxon` and
+  `paxon-core`, which installs without a desktop (e.g. on a Raspberry Pi).
+- The core can run as a service, so that connections go on without a window:
+  `paxon-core --install-service` sets up a Windows service or logon task, systemd units or a
+  launchd agent; the Windows setup offers it ("Set up Paxon Core as a service", `/SERVICE`).
+- A core started by the window ends after its last window unless the settings keep it running;
+  File › Stop core ends it with all its windows.
+- File › Remote access: the address at which other computers reach the core, and a key for each
+  client with its access line `paxon://connect?...` and QR code (without a window:
+  `paxon-core --add-client <name> --qr`).
+- File › Core connection: the window runs on a core on another computer, given by the access
+  line (pasted in or read from a picture of its QR code) or by address, key name and key.
+- A core behind NAT is reached through a relay when its user turns that on (File › Remote
+  access): the address is tried first, then the relay. The relay `paxon-relay` is for running
+  yourself; each release has it as a Linux archive with its systemd unit.
+- A broken connection to the core resumes where it was; a core that has gone is started again.
+  The status bar shows a core being connected again or on another computer.
+- Several windows on one core: settings changed in one window are taken over by the others, and
+  a change made from settings another window has changed since is refused with the name of that
+  window; the same holds for changes of stations. Settings › Advanced › "Starting Paxon again
+  opens another window on the same core".
+- Each window can have a language of its own beside the core's (Tools › Language, also for the
+  texts sent to stations).
+- Files across computers: a file sent through a core on another computer is uploaded there
+  first; File › Core files fetches what that core received; the folders of the settings are
+  chosen on the core's computer.
+- A core on another computer older than the window is offered an update to the window's
+  version (also File › Update core); the core of the Linux packages and the Windows service
+  install it through a helper with administrator rights, an AppImage or the macOS app replace
+  themselves. A core of another protocol version says whether to update Paxon here or there.
+- The settings are split into the core's (`paxon.toml`, `state.toml`) and the window's
+  (`client.toml`, `client.state.toml`); the first save moves the values and keeps the old file
+  as `paxon.toml.bak`.
+- The core blocks an address for a minute after five failed handshakes.
+- "connected to" changes the path only after "***" or a node's prompt, not in a help text
+  ("users connected to this node").
+
 ## Paxon NT 4.0.4034 (Build 4034, 2026-12-18)
 
 - Back from a node on the way ("*** reconnected to"), a password prompt of that node is answered
