@@ -10,7 +10,8 @@ use paxon::setup::Import;
 
 /// The usage shown for a command line that cannot be understood.
 pub const USAGE: &str = "\
-usage: paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]
+usage: paxon [--config <paxon.toml>] [--lang DE|EN|FR|ES|IT|PT|NL]
+             [--import-registry | --import-reg <file.reg>]
        paxon --version";
 
 /// What to do.

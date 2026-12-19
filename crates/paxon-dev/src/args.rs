@@ -5,10 +5,11 @@ use i18n::Language;
 
 /// The usage shown for a command line that cannot be understood.
 pub const USAGE: &str = "\
-usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
-       paxon-dev --run <form> [--page <n>] [--lang EN|FR]
-       paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
-       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark];
+usage: paxon-dev --render <form> [--page <n>] [--lang <l>] [--scale <f>] [--out <file.png>] [--show]
+       paxon-dev --run <form> [--page <n>] [--lang <l>]
+       paxon-dev --render-all <dir> [--lang <l>] [--scale <f>]
+       (<l>: DE|EN|FR|ES|IT|PT|NL;
+        every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark];
         --render and --run: [--title-bar])
        paxon-dev --selftest-axudp
        paxon-dev --advances <text> [--scale <f>] [--out <file.png>]

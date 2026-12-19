@@ -2,10 +2,11 @@
 //! runs single forms in a window, tests the AXUDP path.
 //!
 //! ```text
-//! paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
-//! paxon-dev --run <form> [--page <n>] [--lang EN|FR]
+//! paxon-dev --render <form> [--page <n>] [--lang <l>] [--scale <f>] [--out <file.png>] [--show]
+//! paxon-dev --run <form> [--page <n>] [--lang <l>]
 //!   (both: [--title-bar], the form's own title bar, the main window's)
-//! paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
+//! paxon-dev --render-all <dir> [--lang <l>] [--scale <f>]
+//!   (<l>: DE|EN|FR|ES|IT|PT|NL)
 //! paxon-dev --selftest-axudp
 //! paxon-dev --dump-proto <file | ->
 //! paxon-dev --advances <text> [--out <file.png>] | --pixels <file.png> <x,y,w,h> | --zoom <file.png> <x,y,w,h> <factor> <out.png>
