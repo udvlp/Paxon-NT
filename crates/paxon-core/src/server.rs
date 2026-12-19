@@ -279,6 +279,10 @@ struct Client {
     /// To end its reader as well.
     stream: TcpStream,
     subscription: Subscription,
+    /// Whether it gets the events as they come: from its first command, or once a client
+    /// that comes back has had what it missed ([`Command::Resume`]); before, they would
+    /// come twice and out of order (CC-6).
+    live: bool,
 }
 
 /// Stops a running server from another thread (a termination signal).
@@ -475,6 +479,13 @@ impl Server {
             let Ok(msg) = msg else {
                 break core.shutdown(true);
             };
+            // a command makes its client live; one that comes back is so after its resume
+            if let Msg::Command { id, command } = &msg
+                && !matches!(command, Command::Subscribe { .. } | Command::Resume { .. })
+                && let Some(c) = clients.get_mut(id)
+            {
+                c.live = true;
+            }
             match msg {
                 Msg::Wake => {}
                 Msg::Joined { id, client } => {
@@ -536,7 +547,8 @@ impl Server {
                 }
                 // a client come back: what it has missed, if it is all still there
                 Msg::Command { id, command: Command::Resume { run: theirs, after } } => {
-                    let Some(c) = clients.get(&id) else { continue };
+                    let Some(c) = clients.get_mut(&id) else { continue };
+                    c.live = true;
                     let since = kept.since(after).filter(|_| theirs == run);
                     let complete = since.is_some();
                     let mut full = false;
@@ -811,7 +823,7 @@ fn tell_others(
     *seq += 1;
     kept.push(*seq, &e);
     let mut slow = Vec::new();
-    for (&other, c) in clients.iter().filter(|(other, _)| **other != id) {
+    for (&other, c) in clients.iter().filter(|(other, c)| **other != id && c.live) {
         if c.out.try_send(ToClient::Event { seq: *seq, event: e.clone() }).is_err() {
             slow.push(other);
         }
@@ -850,7 +862,10 @@ fn pass_on(
     }
     let mut slow = Vec::new();
     for (id, c) in clients.iter() {
-        if only.is_some_and(|o| o != *id) || !c.subscription.wants(&e) {
+        // (the end goes to all)
+        let waits = !c.live && !matches!(e, Event::Stopped { .. });
+        if only.is_some_and(|o| o != *id) || (only.is_none() && waits) || !c.subscription.wants(&e)
+        {
             continue;
         }
         match c.out.try_send(ToClient::Event { seq: *seq, event: e.clone() }) {
@@ -973,8 +988,14 @@ fn serve_client(
     let (out, queue) = mpsc::sync_channel(times.queue);
     let name = format!("{key_name}@{peer}");
     let Ok(own) = stream.try_clone() else { return };
-    let client =
-        Client { name, key: key_name, out, stream: own, subscription: Subscription::default() };
+    let client = Client {
+        name,
+        key: key_name,
+        out,
+        stream: own,
+        subscription: Subscription::default(),
+        live: false,
+    };
     if tx.send(Msg::Joined { id, client }).is_err() {
         return;
     }
@@ -1160,6 +1181,98 @@ mod tests {
         run.join().unwrap();
     }
 
+    /// A client that comes back gets what it missed once, in order, and only then the
+    /// events as they come (CC-6).
+    #[test]
+    fn a_resumed_client_gets_each_event_once_in_order() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([10; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let waker = server.waker();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let serving = {
+            let core = Box::new(Flood(events.clone()));
+            thread::spawn(move || server.run(core))
+        };
+        let join = || {
+            let s = TcpStream::connect(addr).unwrap();
+            let c = stream::connect(
+                s.try_clone().unwrap(),
+                s,
+                proto::Role::Desktop,
+                ("x", &key),
+                &Hello::default(),
+            )
+            .unwrap();
+            let (sender, mut receiver) = (c.sender, c.receiver);
+            let Ok(ToClient::Event { event: Event::Session { run }, .. }) = receiver.receive()
+            else {
+                panic!("no session")
+            };
+            (sender, receiver, run)
+        };
+        let say = |n: usize| {
+            events.lock().unwrap().push(Event::Message { text: n.to_string() });
+            waker();
+        };
+        let message = |m: ToClient<Event>| match m {
+            ToClient::Event { seq, event: Event::Message { text } } => Some((seq, text)),
+            _ => None,
+        };
+        let (mut first, mut got, run_id) = join();
+        first
+            .send(&ToCore::Command { command: Command::Snapshot { request: RequestId(1) } })
+            .unwrap();
+        thread::sleep(Duration::from_millis(100));
+        for n in 1..=3 {
+            say(n);
+        }
+        let seqs: Vec<u64> = (0..3).map(|_| message(got.receive().unwrap()).unwrap().0).collect();
+        // the one coming back: what comes before its resume waits for it
+        let (mut back, mut receiver, run) = join();
+        assert_eq!(run, run_id);
+        say(4);
+        thread::sleep(Duration::from_millis(200));
+        let after = seqs[0];
+        back.send(&ToCore::Command {
+            command: Command::Subscribe { channels: None, monitor: false },
+        })
+        .unwrap();
+        back.send(&ToCore::Command { command: Command::Resume { run, after } }).unwrap();
+        let mut texts = Vec::new();
+        let mut last = after;
+        loop {
+            match receiver.receive::<ToClient<Event>>().unwrap() {
+                ToClient::Event { event: Event::Resumed { complete }, .. } => {
+                    assert!(complete);
+                    break;
+                }
+                m => {
+                    if let Some((seq, text)) = message(m) {
+                        assert!(seq > last, "{seq} after {last}");
+                        last = seq;
+                        texts.push(text);
+                    }
+                }
+            }
+        }
+        assert_eq!(texts, ["2", "3", "4"]);
+        // then live
+        say(5);
+        let (seq, text) = loop {
+            if let Some(m) = message(receiver.receive().unwrap()) {
+                break m;
+            }
+        };
+        assert!(seq > last && text == "5");
+        handle.stop(false);
+        serving.join().unwrap();
+    }
+
     #[test]
     fn the_local_key_is_only_for_this_computer() {
         let at = |a: &str| local_key_allowed(Some(a.parse().unwrap()));
@@ -1255,7 +1368,11 @@ mod tests {
                 &Hello::default(),
             )
             .unwrap();
-            (s, c.sender, c.receiver)
+            let mut sender = c.sender;
+            // a command: the events come (CC-6)
+            let live = Command::Snapshot { request: RequestId(1) };
+            sender.send(&ToCore::Command { command: live }).unwrap();
+            (s, sender, c.receiver)
         };
         // the slow one reads nothing
         let (slow, _slow_sender, _slow_receiver) = join("slow");

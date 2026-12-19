@@ -376,9 +376,10 @@ pub struct Subscription {
     pub monitor: bool,
 }
 
+/// All channels, not the monitor: that only on request (plan §3).
 impl Default for Subscription {
     fn default() -> Self {
-        Subscription { channels: None, monitor: true }
+        Subscription { channels: None, monitor: false }
     }
 }
 

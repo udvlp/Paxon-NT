@@ -324,7 +324,8 @@ impl Core {
             journal_folder: None,
             state: State::new(n),
             revision: 0,
-            subscription: Subscription::default(),
+            // all, the monitor too, until its window tells otherwise
+            subscription: Subscription { channels: None, monitor: true },
         }
     }
 

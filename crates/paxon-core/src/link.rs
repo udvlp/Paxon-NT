@@ -453,6 +453,10 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                 Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
                     let mut r = shared.resume();
                     let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty();
+                    // another run of the core counts its events anew
+                    if r.run != Some(run) {
+                        r.last = 0;
+                    }
                     r.run = Some(run);
                     if again && same {
                         let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
@@ -482,6 +486,10 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                     }
                     {
                         let mut r = shared.resume();
+                        // had already (CC-6)
+                        if seq != 0 && seq <= r.last {
+                            continue;
+                        }
                         r.last = r.last.max(seq);
                         if let Some(request) = event.request_mut() {
                             r.pending.remove(request);
