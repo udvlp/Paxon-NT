@@ -117,10 +117,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   einen Packet-Socket rohe Rahmen mit dem Interface aus; Layer 2 läuft in Paxon NT wie bei
   KISS. Der Monitor zeigt auch, was andere Programme auf dem Interface senden; I-Felder werden
   auf die MTU des Interfaces gekürzt. Braucht das Kernel-Modul `ax25`, ein eingerichtetes
-  Interface und das Recht `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep /usr/bin/paxon`; die
-  Pakete setzen es nicht, und das eingehängte AppImage kann es nicht haben). Paxons Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der
-  Programme unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv
-  ist, sucht Paxon NT alle 5 Sekunden danach.
+  Interface und für den Core, der das Interface öffnet, das Recht `CAP_NET_RAW`: Der
+  Systemdienst `paxon-core` hat es; ein Core, der als Benutzer läuft, braucht
+  `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (die Pakete setzen es nicht, und das
+  eingehängte AppImage kann es nicht haben). Paxons Rufzeichen müssen sich vom Rufzeichen des
+  Interfaces und von denen der Programme unterscheiden, die darauf lauschen. Solange das
+  Interface fehlt oder nicht aktiv ist, sucht Paxon NT alle 5 Sekunden danach.
 * **Soundmodem** (neu): die Soundkarte als Modem,
   ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens

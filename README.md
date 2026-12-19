@@ -109,10 +109,12 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   `ax25d`) share the radio. Paxon NT exchanges raw frames with the interface through a packet
   socket; layer 2 runs in Paxon NT as with KISS. The monitor also shows what other programs
   send on the interface; I fields are cut to the interface's MTU. Needs the kernel module
-  `ax25`, an interface that is set up and the right `CAP_NET_RAW` (`sudo setcap cap_net_raw+ep
-  /usr/bin/paxon`; the packages do not set it, and the mounted AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
-  from those of programs listening on it. While the interface is missing or down, Paxon NT
-  looks for it every 5 seconds.
+  `ax25`, an interface that is set up and the right `CAP_NET_RAW` for the core, which opens
+  the interface: the system service `paxon-core` has it; a core running as a user needs
+  `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (the packages do not set it, and the
+  mounted AppImage cannot have it). Paxon NT's calls must differ from the call of the
+  interface and from those of programs listening on it. While the interface is missing or
+  down, Paxon NT looks for it every 5 seconds.
 * **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
