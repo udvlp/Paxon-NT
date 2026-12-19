@@ -47,7 +47,7 @@ pub fn looks_binary(pid: u8, info: &[u8]) -> bool {
 
 /// The monitor line of a frame of port `device` with the [`m`] flags; None if the flags hide it.
 pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<MonitorLine> {
-    let kind = match frame.kind {
+    let kind = match frame.kind() {
         FrameKind::I => Some(FrameType::I),
         FrameKind::RR => Some(FrameType::Rr),
         FrameKind::RNR => Some(FrameType::Rnr),
@@ -71,8 +71,8 @@ pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<Moni
         digis: via_to_string(&frame.via, true),
         pid: frame.pid,
         kind: kind.unwrap_or(FrameType::Ui),
-        rx_seq: frame.nr,
-        tx_seq: frame.ns,
+        rx_seq: frame.nr().unwrap_or(0),
+        tx_seq: frame.ns().unwrap_or(0),
         command: frame.cmd,
         poll_final: frame.pf,
         dama: frame.dama,
@@ -164,18 +164,20 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ax25::{Callsign, Digi};
+    use ax25::{Callsign, Control, Digi, Supervisory, Unnumbered};
 
-    fn frame(kind: FrameKind) -> Frame {
+    const I: Control = Control::I { ns: 1, nr: 2 };
+    const RR: Control = Control::S { kind: Supervisory::Rr, nr: 2 };
+    const UI: Control = Control::U(Unnumbered::Ui);
+
+    fn frame(control: Control) -> Frame {
         Frame {
             dest: Callsign::parse("DB0ABC").unwrap(),
             src: Callsign::parse("DG1FAZ-1").unwrap(),
             via: vec![Digi { call: Callsign::parse("DB0XY").unwrap(), repeated: true }],
-            kind,
+            control,
             cmd: true,
             v2: true,
-            nr: 2,
-            ns: 1,
             pid: PID_TEXT,
             info: b"Hallo\r".to_vec(),
             ..Frame::default()
@@ -184,10 +186,10 @@ mod tests {
 
     #[test]
     fn headers() {
-        let l = format(&frame(FrameKind::I), true, 0, m::DEFAULT).unwrap();
+        let l = format(&frame(I), true, 0, m::DEFAULT).unwrap();
         assert_eq!(l.header, "[000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
         assert_eq!(l.text, b"Hallo\r");
-        let mut f = frame(FrameKind::RR);
+        let mut f = frame(RR);
         f.pf = true;
         f.cmd = false;
         f.via.clear();
@@ -195,7 +197,7 @@ mod tests {
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC RR2-]");
         assert!(l.text.is_empty());
         assert!(format(&f, false, 1, m::INFORMATION).is_none());
-        let mut f = frame(FrameKind::I);
+        let mut f = frame(I);
         f.info = vec![0, 1, 2, 3];
         let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN4]");
@@ -211,7 +213,7 @@ mod tests {
     fn aprs_frames_are_read() {
         i18n::isolate_thread();
         i18n::set_language(i18n::Language::German);
-        let mut f = frame(FrameKind::UI);
+        let mut f = frame(UI);
         f.dest = Callsign::parse("APDR15").unwrap();
         f.info = b"=5006.12N/00840.50E-Paxon".to_vec();
         let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
@@ -222,24 +224,25 @@ mod tests {
         );
         f.info = b"Bake DB0ABC".to_vec();
         assert_eq!(format(&f, false, 0, m::DEFAULT).unwrap().text, b"Bake DB0ABC");
-        let mut i = frame(FrameKind::I);
+        let mut i = frame(I);
         i.info = b"=5006.12N/00840.50E-Paxon".to_vec();
         assert_eq!(format(&i, false, 0, m::DEFAULT).unwrap().text, i.info);
     }
 
     #[test]
     fn frames_of_ax25_2_2() {
-        let name = |kind: FrameKind| {
-            let mut f = frame(kind);
+        let name = |control: Control| {
+            let mut f = frame(control);
             f.via.clear();
-            f.nr = 100;
+            f.ext = true;
             format(&f, false, 0, m::STATUS | m::INFORMATION).unwrap().header
         };
-        assert_eq!(name(FrameKind::SABME), "[DG1FAZ-1 > DB0ABC SABME^]");
-        assert_eq!(name(FrameKind::SREJ), "[DG1FAZ-1 > DB0ABC SREJ100^]");
-        assert_eq!(name(FrameKind::XID), "[DG1FAZ-1 > DB0ABC XID^]");
-        assert_eq!(name(FrameKind::TEST), "[DG1FAZ-1 > DB0ABC TEST^]");
-        assert_eq!(name(FrameKind::I), "[DG1FAZ-1 > DB0ABC I1001^]");
+        assert_eq!(name(Control::U(Unnumbered::Sabme)), "[DG1FAZ-1 > DB0ABC SABME^]");
+        let srej = Control::S { kind: Supervisory::Srej, nr: 100 };
+        assert_eq!(name(srej), "[DG1FAZ-1 > DB0ABC SREJ100^]");
+        assert_eq!(name(Control::U(Unnumbered::Xid)), "[DG1FAZ-1 > DB0ABC XID^]");
+        assert_eq!(name(Control::U(Unnumbered::Test)), "[DG1FAZ-1 > DB0ABC TEST^]");
+        assert_eq!(name(Control::I { ns: 1, nr: 100 }), "[DG1FAZ-1 > DB0ABC I1001^]");
     }
 
     #[test]
@@ -278,11 +281,11 @@ mod tests {
     #[test]
     fn the_time_goes_in_front_of_the_header() {
         let at = jiff::civil::date(2026, 12, 13).at(9, 5, 3, 7_000_000);
-        let mut l = format(&frame(FrameKind::I), true, 0, m::DEFAULT).unwrap();
+        let mut l = format(&frame(I), true, 0, m::DEFAULT).unwrap();
         stamp(&mut l, at);
         assert_eq!(l.header, "[09:05:03.007 000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
         assert_eq!(l.text, b"Hallo\r");
-        let mut l = format(&frame(FrameKind::RR), false, 0, m::STATUS).unwrap();
+        let mut l = format(&frame(RR), false, 0, m::STATUS).unwrap();
         stamp(&mut l, at.checked_add(jiff::SignedDuration::from_millis(14_993)).unwrap());
         assert_eq!(l.header, "[09:05:18.000 DG1FAZ-1 > DB0ABC v DB0XY* RR2^]");
     }

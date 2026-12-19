@@ -11,7 +11,7 @@ mod params;
 
 pub use engine::{ConnectError, Engine, Event, EventKind, LinkInfo, Reason, State, format_frmr};
 pub use frame::{
-    Callsign, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_TEXT, normalize_legacy_ssid,
-    parse_path, via_to_string,
+    Callsign, Control, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_TEXT, Supervisory,
+    Unnumbered, normalize_legacy_ssid, parse_path, via_to_string,
 };
 pub use params::{AirTime, DEFAULT_PARAMS_TEXT, MAX_FRAME_EXT, Params, Version, Window};

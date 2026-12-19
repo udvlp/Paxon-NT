@@ -2,8 +2,8 @@
 //! frames put into an engine directly. The UDP scenarios belong to the devices crate.
 
 use ax25::{
-    Callsign, Digi, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, State,
-    Version, parse_path, via_to_string,
+    Callsign, Control, Digi, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params,
+    Reason, State, Supervisory, Unnumbered, Version, parse_path, via_to_string,
 };
 
 const CALL_A: &str = "DG1FAZ-1";
@@ -196,10 +196,10 @@ impl Sim {
                     f[13] &= !0x20;
                     let g = Frame::decode(&f).unwrap();
                     if matches!(
-                        g.kind,
+                        g.kind(),
                         FrameKind::I | FrameKind::RR | FrameKind::RNR | FrameKind::REJ
                     ) {
-                        self.a_nr = g.nr;
+                        self.a_nr = g.nr().unwrap();
                     }
                 } else if self.b_dama {
                     let g = Frame::decode(&f).unwrap();
@@ -267,7 +267,7 @@ impl Sim {
         let connected = self.a.info().is_some_and(|i| i.state >= State::InfoTransfer);
         if self.dama_poll != 0 && connected && self.now.is_multiple_of(self.dama_poll) {
             let poll = Frame {
-                ctl: (self.a_nr << 5) | 0x11,
+                control: Control::S { kind: Supervisory::Rr, nr: self.a_nr },
                 pf: true,
                 dama: true,
                 ..frame_a_to_b(0, true)
@@ -373,8 +373,7 @@ fn frames_and_paths() {
         src: Callsign::parse("DG1FAZ-1").unwrap(),
         dest: Callsign::parse("CQ").unwrap(),
         via,
-        kind: FrameKind::UI,
-        ctl: 0x03,
+        control: Control::U(Unnumbered::Ui),
         cmd: true,
         v2: true,
         pid: PID_TEXT,
@@ -384,7 +383,7 @@ fn frames_and_paths() {
     let s = f.encode();
     assert_eq!(s.len(), 7 * 4 + 2 + 4, "UI frame length");
     let g = Frame::decode(&s).unwrap();
-    assert_eq!(g.kind, FrameKind::UI);
+    assert_eq!(g.kind(), FrameKind::UI);
     assert!(g.cmd);
     assert_eq!(g.info, b"Test");
     assert_eq!(g.via.len(), 2);
@@ -806,7 +805,8 @@ fn frame_a_to_b(ctl: u8, cmd: bool) -> Frame {
     Frame {
         src: Callsign::parse(CALL_A).unwrap(),
         dest: Callsign::parse(CALL_B).unwrap(),
-        ctl,
+        control: Control::from_byte(ctl),
+        pf: ctl & 0x10 != 0,
         cmd,
         v2: true,
         ..Frame::default()
@@ -814,7 +814,7 @@ fn frame_a_to_b(ctl: u8, cmd: bool) -> Frame {
 }
 
 fn input_i(s: &mut Sim, ns: u8, pid: u8, info: &[u8]) {
-    let f = Frame { kind: FrameKind::I, pid, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) };
+    let f = Frame { pid, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) };
     s.b.engine.input(&f.encode());
     s.b.engine.set_host_room(s.b.handle, 1000);
     s.b.engine.process();
@@ -885,7 +885,7 @@ fn old_frames_that_look_new_are_not_collected() {
     }
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RR && f.nr == 6, "RR 6");
+    assert!(f.kind() == FrameKind::RR && f.nr() == Some(6), "RR 6");
     input_i(&mut s, 0, 0xF0, b"a");
     input_i(&mut s, 6, 0xF0, b"g");
     input_i(&mut s, 7, 0xF0, b"h");
@@ -895,12 +895,7 @@ fn old_frames_that_look_new_are_not_collected() {
 
 /// An I frame with poll from A to B.
 fn input_i_poll(s: &mut Sim, ns: u8, info: &[u8]) {
-    let f = Frame {
-        kind: FrameKind::I,
-        pid: 0xF0,
-        info: info.to_vec(),
-        ..frame_a_to_b((ns << 1) | 0x10, true)
-    };
+    let f = Frame { pid: 0xF0, info: info.to_vec(), ..frame_a_to_b((ns << 1) | 0x10, true) };
     s.b.engine.input(&f.encode());
     s.b.engine.set_host_room(s.b.handle, 1000);
     s.b.engine.process();
@@ -916,7 +911,7 @@ fn b_has_taken_three() -> Sim {
     }
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RR && f.nr == 3, "RR 3");
+    assert!(f.kind() == FrameKind::RR && f.nr() == Some(3), "RR 3");
     s
 }
 
@@ -927,7 +922,7 @@ fn an_old_frame_repeated_with_poll_gets_an_rr() {
     let mut s = b_has_taken_three();
     input_i_poll(&mut s, 2, b"c");
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.nr, f.pf, f.cmd), (FrameKind::RR, 3, true, false));
+    assert_eq!((f.kind(), f.nr(), f.pf, f.cmd), (FrameKind::RR, Some(3), true, false));
     // nothing after T2, and the next frame in sequence is taken as usual
     s.b.engine.advance(1000);
     assert!(s.b.engine.take_outbox().is_empty());
@@ -936,7 +931,7 @@ fn an_old_frame_repeated_with_poll_gets_an_rr() {
     // a gap with poll still gets the REJ
     input_i_poll(&mut s, 5, b"f");
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.nr, f.pf), (FrameKind::REJ, 4, true));
+    assert_eq!((f.kind(), f.nr(), f.pf), (FrameKind::REJ, Some(4), true));
 }
 
 #[test]
@@ -945,13 +940,13 @@ fn an_old_frame_repeated_without_poll_gets_an_rr_after_t2() {
     input_i(&mut s, 1, 0xF0, b"b");
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.nr), (FrameKind::RR, 3));
+    assert_eq!((f.kind(), f.nr()), (FrameKind::RR, Some(3)));
     // a REJ waiting for T2 is not replaced by the RR of an old frame
     input_i(&mut s, 4, 0xF0, b"e");
     input_i(&mut s, 2, 0xF0, b"c");
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.nr), (FrameKind::REJ, 3));
+    assert_eq!((f.kind(), f.nr()), (FrameKind::REJ, Some(3)));
     input_i(&mut s, 3, 0xF0, b"d");
     assert_eq!(s.b.received, b"abcde", "the collected frame follows");
 }
@@ -1028,27 +1023,27 @@ fn answers_to_single_frames() {
     // regression 0647ddd: DISC in the disconnected state is always answered with DM
     input_ctl(&mut s, 0x43, true);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::DM && !f.pf, "DISC without link and poll: DM");
+    assert!(f.kind() == FrameKind::DM && !f.pf, "DISC without link and poll: DM");
     input_ctl(&mut s, 0x53, true);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::DM && f.pf, "DISC without link with poll: DM with final");
+    assert!(f.kind() == FrameKind::DM && f.pf, "DISC without link with poll: DM with final");
 
     input_ctl(&mut s, 0x3F, true);
     assert_eq!(s.b.connected, 1);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::UA);
     input_ctl(&mut s, 0x3F, true);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::UA);
     assert_eq!(s.b.resets, 0, "repeated SABM: UA, no link reset");
     // regression 0647ddd: an RR response from A: A has the UA, its next SABM is a link reset
     input_ctl(&mut s, 0x01, false);
     input_ctl(&mut s, 0x3F, true);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::UA);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::UA);
     assert_eq!(s.b.resets, 1, "SABM after an RR from A: link reset");
 
     // regression 0647ddd: I field too long gets FRMR with Y
     input_i(&mut s, 0, 0xF0, &vec![b'x'; MAX_INFO + 1]);
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!(f.kind, FrameKind::FRMR);
+    assert_eq!(f.kind(), FrameKind::FRMR);
     assert_eq!(f.info.len(), 3);
     assert_eq!(f.info[2], 0x04);
     assert_eq!(s.b.rejects_to, 1);
@@ -1059,7 +1054,7 @@ fn sabme_gets_frmr_with_version_2_0() {
     let mut s = Sim::new(0, 0, v20_params());
     input_ctl(&mut s, 0x7F, true);
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!(f.kind, FrameKind::FRMR);
+    assert_eq!(f.kind(), FrameKind::FRMR);
     assert_eq!(f.info, [0x7F, 0x00, 0x01]);
     assert_eq!(s.b.incoming, 0);
 }
@@ -1075,7 +1070,8 @@ fn sabm_to_link_call_that_is_not_own() {
         &Frame {
             src: Callsign::parse("DL9ABC").unwrap(),
             dest: Callsign::parse(CALL_B).unwrap(),
-            ctl: 0x3F,
+            control: Control::U(Unnumbered::Sabm),
+            pf: true,
             cmd: true,
             v2: true,
             ..Frame::default()
@@ -1084,7 +1080,7 @@ fn sabm_to_link_call_that_is_not_own() {
     );
     s.b.handle_events();
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::DM && f.pf);
+    assert!(f.kind() == FrameKind::DM && f.pf);
     assert_eq!(f.dest.to_string(), "DL9ABC");
     assert_eq!(s.b.requests, 1);
 }
@@ -1102,7 +1098,7 @@ fn timers_and_next_timeout() {
     assert!(e.take_outbox().is_empty());
     e.tick(6_000);
     let out = e.take_outbox();
-    assert_eq!(Frame::decode(&out[0]).unwrap().kind, FrameKind::SABM, "SABM again after T1");
+    assert_eq!(Frame::decode(&out[0]).unwrap().kind(), FrameKind::SABM, "SABM again after T1");
     assert_eq!(e.link_info(h).unwrap().tries, 1);
     assert_eq!(e.connect(CALL_A, CALL_B), Err(ax25::ConnectError::Exists));
     assert_eq!(e.connect(CALL_A, "DG1FAZ-1"), Err(ax25::ConnectError::BadCall));
@@ -1185,35 +1181,29 @@ fn out_of_sequence_gets_rej_and_own_busy_rnr() {
     assert!(s.b.engine.take_outbox().is_empty(), "no answer before T2");
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::REJ && !f.cmd && f.nr == 1, "REJ 1 after T2");
+    assert!(f.kind() == FrameKind::REJ && !f.cmd && f.nr() == Some(1), "REJ 1 after T2");
     assert_eq!(s.b.info().unwrap().state, State::RejSent);
     // 1 comes again: V(R) moves past the collected 2
     input_i(&mut s, 1, 0xF0, b"b");
     assert_eq!(s.b.received, b"abc");
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RR && f.nr == 3, "RR 3 after T2");
+    assert!(f.kind() == FrameKind::RR && f.nr() == Some(3), "RR 3 after T2");
     // the host takes nothing: own busy, the acknowledgement is RNR
     s.b.engine.set_host_room(s.b.handle, 0);
     s.b.engine.input(
-        &Frame {
-            kind: FrameKind::I,
-            pid: PID_TEXT,
-            info: b"d".to_vec(),
-            ..frame_a_to_b(3 << 1, true)
-        }
-        .encode(),
+        &Frame { pid: PID_TEXT, info: b"d".to_vec(), ..frame_a_to_b(3 << 1, true) }.encode(),
     );
     s.b.engine.process();
     assert_eq!(s.b.info().unwrap().state, State::DeviceBusy);
     s.b.engine.advance(100);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RNR && f.nr == 4, "RNR 4 in own busy");
+    assert!(f.kind() == FrameKind::RNR && f.nr() == Some(4), "RNR 4 in own busy");
     // the host takes the data: busy ends with an RR command with poll
     s.b.engine.set_host_room(s.b.handle, 10);
     s.b.engine.process();
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RR && f.cmd && f.pf, "RR command with poll after busy");
+    assert!(f.kind() == FrameKind::RR && f.cmd && f.pf, "RR command with poll after busy");
     assert_eq!(s.b.info().unwrap().state, State::WaitAck, "waits for the final");
     s.b.handle_events();
     assert_eq!(s.b.received, b"abcd");
@@ -1230,22 +1220,17 @@ fn own_busy_bounds_the_received_frames() {
     let mut ns = 0;
     let mut acknowledged = 0usize;
     for n in 0..200u32 {
-        let f = Frame {
-            kind: FrameKind::I,
-            pid: PID_TEXT,
-            info: vec![n as u8],
-            ..frame_a_to_b(ns << 1, true)
-        };
+        let f = Frame { pid: PID_TEXT, info: vec![n as u8], ..frame_a_to_b(ns << 1, true) };
         s.b.engine.input(&f.encode());
         s.b.engine.process();
         s.b.engine.advance(100);
         let f = last_of_b(&mut s).unwrap();
-        assert!(f.kind == FrameKind::RNR && !f.cmd, "RNR response after T2");
+        assert!(f.kind() == FrameKind::RNR && !f.cmd, "RNR response after T2");
         // A goes on with what B expects next
-        if f.nr != ns {
+        if f.nr() != Some(ns) {
             acknowledged += 1;
         }
-        ns = f.nr;
+        ns = f.nr().unwrap();
     }
     s.b.handle_events();
     assert_eq!(s.b.rejects_to, 0, "no FRMR");
@@ -1257,7 +1242,10 @@ fn own_busy_bounds_the_received_frames() {
     s.b.handle_events();
     assert_eq!(s.b.received, (0..64).collect::<Vec<u8>>());
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::RR && f.cmd && f.pf && f.nr == ns, "RR command after busy");
+    assert!(
+        f.kind() == FrameKind::RR && f.cmd && f.pf && f.nr() == Some(ns),
+        "RR command after busy"
+    );
     assert_eq!(s.b.info().unwrap().state, State::WaitAck, "waits for the final");
     input_i(&mut s, ns, PID_TEXT, b"z");
     assert_eq!(s.b.received.len(), 65);
@@ -1270,7 +1258,7 @@ fn send_after_disc_is_refused() {
     let mut s = Sim::new(0, 0, test_params());
     input_ctl(&mut s, 0x3F, true);
     s.b.engine.disconnect(s.b.handle, true);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::DISC);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::DISC);
     assert_eq!(s.b.info().unwrap().state, State::DisconnectRequest);
     assert!(!s.b.engine.send_data(s.b.handle, b"b"), "no data while disconnecting");
     assert_eq!(s.b.info().unwrap().unack, 0);
@@ -1278,7 +1266,7 @@ fn send_after_disc_is_refused() {
 
 /// B's frames sent since the last call.
 fn kinds_of_b(s: &mut Sim) -> Vec<FrameKind> {
-    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect()
+    s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind()).collect()
 }
 
 #[test]
@@ -1295,7 +1283,12 @@ fn disconnect_request_survives_link_reset() {
     s.b.engine.disconnect(s.b.handle, false);
     s.b.engine.process();
     let sent: Vec<FrameKind> =
-        s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).map(|f| f.kind).collect();
+        s.b.engine
+            .take_outbox()
+            .iter()
+            .filter_map(|f| Frame::decode(f))
+            .map(|f| f.kind())
+            .collect();
     assert!(!sent.contains(&FrameKind::DISC), "no DISC while data waits: {sent:?}");
     assert_eq!(s.b.info().unwrap().unack, 1);
     // A resets the link
@@ -1330,8 +1323,11 @@ fn link_reset_keeps_unsent_data_when_all_is_acknowledged() {
     let out: Vec<Frame> =
         s.b.engine.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect();
     assert_eq!(out.len(), 2);
-    assert_eq!(out[0].kind, FrameKind::UA);
-    assert_eq!((out[1].kind, out[1].ns, out[1].info.as_slice()), (FrameKind::I, 0, &b"waits"[..]));
+    assert_eq!(out[0].kind(), FrameKind::UA);
+    assert_eq!(
+        (out[1].kind(), out[1].ns(), out[1].info.as_slice()),
+        (FrameKind::I, Some(0), &b"waits"[..])
+    );
 }
 
 #[test]
@@ -1341,10 +1337,10 @@ fn sabm_while_disconnecting_gets_dm() {
     let mut s = Sim::new(0, 0, test_params());
     input_ctl(&mut s, 0x3F, true);
     s.b.engine.disconnect(s.b.handle, true);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::DISC);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::DISC);
     input_ctl(&mut s, 0x3F, true);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::DM && f.pf && !f.cmd, "DM with final: {f:?}");
+    assert!(f.kind() == FrameKind::DM && f.pf && !f.cmd, "DM with final: {f:?}");
     assert!(s.b.disconnected);
     assert_eq!(s.b.reason, Some(Reason::Normal));
     assert!(s.b.info().is_none(), "link gone");
@@ -1364,7 +1360,7 @@ fn dm_without_final_does_not_refuse_the_connect() {
     let mut s = Sim::new(0, 0, test_params());
     s.b.connect(CALL_A);
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::SABM && f.pf);
+    assert!(f.kind() == FrameKind::SABM && f.pf);
     input_ctl(&mut s, 0x0F, false);
     assert!(!s.b.disconnected, "unsolicited DM ignored");
     assert_eq!(s.b.info().unwrap().state, State::LinkSetup);
@@ -1387,7 +1383,7 @@ fn test_frames_are_answered() {
         |ctl: u8, cmd: bool, info: &[u8]| Frame { info: info.to_vec(), ..frame_a_to_b(ctl, cmd) };
     s.b.engine.input(&test(0xF3, true, b"ping").encode());
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::TEST, false, true), "without link");
+    assert_eq!((f.kind(), f.cmd, f.pf), (FrameKind::TEST, false, true), "without link");
     assert_eq!((f.dest.to_string().as_str(), f.info.as_slice()), (CALL_A, &b"ping"[..]));
     assert_eq!(s.b.incoming, 0);
     input_ctl(&mut s, 0x3F, true);
@@ -1395,11 +1391,11 @@ fn test_frames_are_answered() {
     s.b.engine.input(&test(0xE3, true, b"on link").encode());
     s.b.handle_events();
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.pf, f.info.as_slice()), (FrameKind::TEST, false, &b"on link"[..]));
+    assert_eq!((f.kind(), f.pf, f.info.as_slice()), (FrameKind::TEST, false, &b"on link"[..]));
     // too long to return: a response without information field
     s.b.engine.input(&test(0xE3, true, &[b'x'; MAX_INFO + 1]).encode());
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::TEST && f.info.is_empty());
+    assert!(f.kind() == FrameKind::TEST && f.info.is_empty());
     // a response gets no answer
     s.b.engine.input(&test(0xF3, false, b"pong").encode());
     assert!(s.b.engine.take_outbox().is_empty());
@@ -1417,7 +1413,7 @@ fn xid_gets_frmr_and_the_link_stays_with_version_2_0() {
     // without link: DM to a poll, nothing otherwise
     s.b.engine.input(&xid(0xBF).encode());
     let f = last_of_b(&mut s).unwrap();
-    assert!(f.kind == FrameKind::DM && f.pf);
+    assert!(f.kind() == FrameKind::DM && f.pf);
     s.b.engine.input(&xid(0xAF).encode());
     assert!(s.b.engine.take_outbox().is_empty());
     input_ctl(&mut s, 0x3F, true);
@@ -1425,7 +1421,7 @@ fn xid_gets_frmr_and_the_link_stays_with_version_2_0() {
     s.b.engine.input(&xid(0xBF).encode());
     s.b.handle_events();
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::FRMR, false, true));
+    assert_eq!((f.kind(), f.cmd, f.pf), (FrameKind::FRMR, false, true));
     assert_eq!(f.info, [0xBF, 0x00, 0x01]);
     assert_eq!(s.b.rejects_to, 0, "no FRAME REJECT reported");
     assert_eq!(s.b.info().unwrap().state, State::InfoTransfer);
@@ -1481,15 +1477,7 @@ fn frames_with_invalid_calls_are_only_monitored() {
 
 /// A frame of the master A to B.
 fn dama_to_b(s: &mut Sim, ctl: u8, cmd: bool, info: &[u8]) {
-    let kind = FrameKind::from_ctl(ctl);
-    let f = Frame {
-        kind,
-        pid: 0xF0,
-        info: info.to_vec(),
-        pf: ctl & 0x10 != 0,
-        dama: true,
-        ..frame_a_to_b(ctl, cmd)
-    };
+    let f = Frame { pid: 0xF0, info: info.to_vec(), dama: true, ..frame_a_to_b(ctl, cmd) };
     s.b.engine.input(&f.encode());
     s.b.engine.process();
     s.b.handle_events();
@@ -1532,9 +1520,12 @@ fn dama_slave_sends_only_when_polled() {
     dama_to_b(&mut s, 0x11, true, b"");
     let out = out_of_b(&mut s);
     assert_eq!(out.len(), 4);
-    assert!(out[0].kind == FrameKind::RR && !out[0].cmd && out[0].pf, "RR F first");
+    assert!(out[0].kind() == FrameKind::RR && !out[0].cmd && out[0].pf, "RR F first");
     for (n, f) in out[1..].iter().enumerate() {
-        assert!(f.kind == FrameKind::I && f.cmd && !f.pf && f.ns == n as u8, "I {n} without P");
+        assert!(
+            f.kind() == FrameKind::I && f.cmd && !f.pf && f.ns() == Some(n as u8),
+            "I {n} without P"
+        );
         assert!(!f.dama, "a slave does not mark its frames");
     }
     // nothing more until the next poll, even without an acknowledgement
@@ -1551,7 +1542,7 @@ fn dama_slave_acknowledges_in_the_answer_to_the_poll() {
     dama_to_b(&mut s, 0x11, true, b"");
     let out = out_of_b(&mut s);
     assert_eq!(out.len(), 1);
-    assert!(out[0].kind == FrameKind::RR && out[0].pf && out[0].nr == 2, "RR F 2");
+    assert!(out[0].kind() == FrameKind::RR && out[0].pf && out[0].nr() == Some(2), "RR F 2");
 }
 
 #[test]
@@ -1565,8 +1556,8 @@ fn dama_master_poll_repeats_what_it_has_not_got() {
     // the master got only "one": its next poll acknowledges 1, B sends 1 and 2 again
     dama_to_b(&mut s, 0x31, true, b"");
     let out = out_of_b(&mut s);
-    assert!(out[0].kind == FrameKind::RR && out[0].pf);
-    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns).collect();
+    assert!(out[0].kind() == FrameKind::RR && out[0].pf);
+    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns().unwrap()).collect();
     assert_eq!(ns, [1, 2]);
     assert_eq!(s.b.info().unwrap().unack, 2);
 }
@@ -1583,8 +1574,8 @@ fn dama_master_poll_with_an_i_frame_repeats_what_it_has_not_got() {
     dama_to_b(&mut s, 0x30, true, b"x");
     assert_eq!(s.b.received, b"x");
     let out = out_of_b(&mut s);
-    assert!(out[0].kind == FrameKind::RR && !out[0].cmd && out[0].pf && out[0].nr == 1);
-    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns).collect();
+    assert!(out[0].kind() == FrameKind::RR && !out[0].cmd && out[0].pf && out[0].nr() == Some(1));
+    let ns: Vec<u8> = out[1..].iter().map(|f| f.ns().unwrap()).collect();
     assert_eq!(ns, [1, 2], "{out:?}");
     assert_eq!(s.b.info().unwrap().unack, 2);
 }
@@ -1624,7 +1615,7 @@ fn a_frame_without_the_dama_bit_ends_dama() {
         s.b.engine.process();
         out.extend(out_of_b(&mut s));
     }
-    assert!(out.iter().any(|f| f.kind == FrameKind::I), "sent without a poll");
+    assert!(out.iter().any(|f| f.kind() == FrameKind::I), "sent without a poll");
     assert!(!s.b.engine.dama());
 }
 
@@ -1635,7 +1626,7 @@ fn dama_slave_connects_and_disconnects() {
     s.b.connect(CALL_A);
     s.b.engine.process();
     let out = out_of_b(&mut s);
-    assert!(out[0].kind == FrameKind::SABM && out[0].pf);
+    assert!(out[0].kind() == FrameKind::SABM && out[0].pf);
     dama_to_b(&mut s, 0x73, false, b"");
     assert_eq!(s.b.connected, 1);
     assert!(s.b.info().unwrap().dama, "UA of the master makes B a slave");
@@ -1645,7 +1636,7 @@ fn dama_slave_connects_and_disconnects() {
     assert!(out_of_b(&mut s).is_empty(), "DISC waits for the poll");
     dama_to_b(&mut s, 0x11, true, b"");
     let out = out_of_b(&mut s);
-    let disc = out.iter().find(|f| f.kind == FrameKind::DISC).expect("DISC");
+    let disc = out.iter().find(|f| f.kind() == FrameKind::DISC).expect("DISC");
     assert!(!disc.pf, "DISC without poll");
     dama_to_b(&mut s, 0x63, false, b"");
     assert!(s.b.disconnected);
@@ -1694,12 +1685,7 @@ fn sent_by_b(s: &mut Sim) -> Vec<Frame> {
 
 /// An I frame from A that the host of B does not take (no room).
 fn input_i_no_room(s: &mut Sim, ns: u8, info: &[u8]) {
-    let f = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: info.to_vec(),
-        ..frame_a_to_b(ns << 1, true)
-    };
+    let f = Frame { pid: PID_TEXT, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) };
     s.b.engine.input(&f.encode());
     s.b.engine.set_host_room(s.b.handle, 0);
 }
@@ -1713,8 +1699,11 @@ fn a_waiting_rej_goes_out_before_i_frames() {
     s.b.engine.process();
     let f = sent_by_b(&mut s);
     assert_eq!(f.len(), 2, "REJ and I frame: {f:?}");
-    assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
-    assert!(f[1].kind == FrameKind::I && f[1].ns == 0);
+    assert!(
+        f[0].kind() == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr() == Some(0),
+        "REJ 0 first"
+    );
+    assert!(f[1].kind() == FrameKind::I && f[1].ns() == Some(0));
 }
 
 #[test]
@@ -1725,23 +1714,24 @@ fn own_busy_is_announced_with_rnr() {
     assert!(s.b.engine.send_data(s.b.handle, b"data"));
     s.b.engine.process();
     let f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::I && f[0].nr == 1, "I frame acknowledges");
+    assert!(
+        f.len() == 1 && f[0].kind() == FrameKind::I && f[0].nr() == Some(1),
+        "I frame acknowledges"
+    );
     assert_eq!(s.b.info().unwrap().state, State::DeviceBusy);
     s.b.engine.advance(100);
     let f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::RNR && !f[0].cmd && f[0].nr == 1, "{f:?}");
+    assert!(
+        f.len() == 1 && f[0].kind() == FrameKind::RNR && !f[0].cmd && f[0].nr() == Some(1),
+        "{f:?}"
+    );
 }
 
 #[test]
 fn data_before_a_dm_reaches_the_host() {
     // I frame and DM in one batch, before the host has been given anything
     let mut s = connected_b(ax25::AirTime::Off);
-    let i = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"last".to_vec(),
-        ..frame_a_to_b(0, true)
-    };
+    let i = Frame { pid: PID_TEXT, info: b"last".to_vec(), ..frame_a_to_b(0, true) };
     s.b.engine.input(&i.encode());
     s.b.engine.input(&frame_a_to_b(0x0F, false).encode());
     s.b.handle_events();
@@ -1779,7 +1769,7 @@ fn own_busy_ending_with_a_poll_waits_for_its_final() {
     s.b.engine.set_host_room(s.b.handle, 10);
     s.b.engine.process();
     let mut f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && f[0].cmd && f[0].pf, "{f:?}");
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::RR && f[0].cmd && f[0].pf, "{f:?}");
     // data before the final, which does not acknowledge it
     assert!(s.b.engine.send_data(s.b.handle, b"data"));
     s.b.engine.process();
@@ -1787,7 +1777,8 @@ fn own_busy_ending_with_a_poll_waits_for_its_final() {
     input_ctl(&mut s, 0x11, false);
     s.b.engine.process();
     f.extend(sent_by_b(&mut s));
-    let i: Vec<u8> = f.iter().filter(|f| f.kind == FrameKind::I).map(|f| f.ns).collect();
+    let i: Vec<u8> =
+        f.iter().filter(|f| f.kind() == FrameKind::I).map(|f| f.ns().unwrap()).collect();
     assert_eq!(i, [0], "{f:?}");
 }
 
@@ -1797,13 +1788,16 @@ fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
     let mut s = connected_b(ax25::AirTime::Off);
     s.b.engine.advance(180_000);
     let f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && f[0].pf, "{f:?}");
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::RR && f[0].pf, "{f:?}");
     assert!(s.b.engine.send_data(s.b.handle, b"hi"));
     s.b.engine.process();
     assert!(sent_by_b(&mut s).is_empty(), "nothing while the poll waits");
     s.b.engine.advance(1000);
     let f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::I && f[0].pf && f[0].ns == 0, "{f:?}");
+    assert!(
+        f.len() == 1 && f[0].kind() == FrameKind::I && f[0].pf && f[0].ns() == Some(0),
+        "{f:?}"
+    );
     input_ctl(&mut s, 0x31, false);
     s.b.engine.process();
     assert!(sent_by_b(&mut s).is_empty(), "not sent again");
@@ -1815,11 +1809,11 @@ fn a_ui_poll_in_frame_reject_gets_the_frmr() {
     let mut s = connected_b(ax25::AirTime::Off);
     // an unknown U frame (not XID, which leaves the link as it is)
     input_ctl(&mut s, 0x27, true);
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::FRMR);
-    let ui = Frame { kind: FrameKind::UI, pid: PID_TEXT, ..frame_a_to_b(0x13, true) };
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::FRMR);
+    let ui = Frame { pid: PID_TEXT, ..frame_a_to_b(0x13, true) };
     s.b.engine.input(&ui.encode());
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!(f.kind, FrameKind::FRMR, "{f:?}");
+    assert_eq!(f.kind(), FrameKind::FRMR, "{f:?}");
     assert_eq!(s.b.info().unwrap().state, State::FrameReject);
 }
 
@@ -1830,7 +1824,7 @@ fn no_acknowledgement_after_an_frmr() {
     input_i(&mut s, 0, PID_TEXT, b"a");
     let bad = Frame { info: b"x".to_vec(), ..frame_a_to_b(0x01, true) };
     s.b.engine.input(&bad.encode());
-    assert_eq!(last_of_b(&mut s).unwrap().kind, FrameKind::FRMR);
+    assert_eq!(last_of_b(&mut s).unwrap().kind(), FrameKind::FRMR);
     s.b.engine.advance(500);
     let f = sent_by_b(&mut s);
     assert!(f.is_empty(), "{f:?}");
@@ -1866,7 +1860,7 @@ fn a_disc_without_answer_ends_the_link_after_n2_tries() {
     for _ in 0..3000 {
         s.b.engine.advance(10);
         s.b.engine.process();
-        discs += sent_by_b(&mut s).iter().filter(|f| f.kind == FrameKind::DISC).count();
+        discs += sent_by_b(&mut s).iter().filter(|f| f.kind() == FrameKind::DISC).count();
     }
     s.b.handle_events();
     assert_eq!(discs, 3, "N2 DISCs");
@@ -1880,7 +1874,7 @@ fn a_disc_before_the_host_answers_the_connect() {
     e.input(&frame_a_to_b(0x3F, true).encode());
     e.input(&frame_a_to_b(0x53, true).encode());
     let f = decoded(&mut e);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::DM && f[0].pf, "{f:?}");
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::DM && f[0].pf, "{f:?}");
     let ev: Vec<EventKind> = e.take_events().into_iter().map(|ev| ev.kind).collect();
     assert_eq!(ev, [EventKind::Incoming, EventKind::Disconnected(Reason::Normal)]);
     // the host answers late: no UA to a station that has gone
@@ -1928,13 +1922,13 @@ fn own_busy_ending_during_a_poll_does_not_poll_again() {
     s.b.engine.advance(20_000);
     let f = sent_by_b(&mut s);
     let poll = f.last().unwrap();
-    assert!(poll.kind == FrameKind::RNR && poll.cmd && poll.pf, "{f:?}");
+    assert!(poll.kind() == FrameKind::RNR && poll.cmd && poll.pf, "{f:?}");
     assert_eq!(s.b.info().unwrap().state, State::WaitAckDeviceBusy);
     // busy ends while the poll is outstanding: RR response, no second poll
     s.b.engine.set_host_room(s.b.handle, 10);
     s.b.engine.process();
     let f = sent_by_b(&mut s);
-    assert!(f.len() == 1 && f[0].kind == FrameKind::RR && !f[0].cmd && !f[0].pf, "{f:?}");
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::RR && !f[0].cmd && !f[0].pf, "{f:?}");
     assert_eq!(s.b.info().unwrap().state, State::WaitAck);
 }
 
@@ -1954,7 +1948,10 @@ fn a_waiting_rej_is_the_poll() {
     s.b.engine.advance(1000);
     let f = sent_by_b(&mut s);
     assert_eq!(f.len(), 1, "one frame: {f:?}");
-    assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "REJ 0 with P");
+    assert!(
+        f[0].kind() == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr() == Some(0),
+        "REJ 0 with P"
+    );
 }
 
 /// B has a normal link to A and a slave link to a DAMA master; the frame 0 from A is lost and
@@ -1968,18 +1965,15 @@ fn rej_on_a_port_held_by_dama(expiries: u32, missing_arrives: bool) -> Vec<Frame
     let from = |src: &str, ctl: u8, dama: bool| Frame {
         src: Callsign::parse(src).unwrap(),
         dest: Callsign::parse(CALL_B).unwrap(),
-        ctl,
+        control: Control::from_byte(ctl),
+        pf: ctl & 0x10 != 0,
         cmd: true,
         v2: true,
         dama,
         ..Frame::default()
     };
-    let i_frame = |ns: u8| Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: vec![b'a' + ns],
-        ..from(CALL_A, ns << 1, false)
-    };
+    let i_frame =
+        |ns: u8| Frame { pid: PID_TEXT, info: vec![b'a' + ns], ..from(CALL_A, ns << 1, false) };
     let accept = |e: &mut Engine, f: Frame| {
         e.input(&f.encode());
         let ev = e.take_events();
@@ -2021,7 +2015,10 @@ fn a_waiting_rej_survives_a_port_held_by_dama() {
     for expiries in [1, 5] {
         let f = rej_on_a_port_held_by_dama(expiries, false);
         assert_eq!(f.len(), 1, "{expiries} x T1: {f:?}");
-        assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "{f:?}");
+        assert!(
+            f[0].kind() == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr() == Some(0),
+            "{f:?}"
+        );
     }
 }
 
@@ -2030,7 +2027,7 @@ fn a_held_rej_is_dropped_when_the_frame_has_come() {
     // 0 came while the port was held: V(R) is past 1 (collected), the poll is RR
     let f = rej_on_a_port_held_by_dama(1, true);
     assert_eq!(f.len(), 1, "{f:?}");
-    assert!(f[0].kind == FrameKind::RR && f[0].cmd && f[0].pf && f[0].nr == 2, "{f:?}");
+    assert!(f[0].kind() == FrameKind::RR && f[0].cmd && f[0].pf && f[0].nr() == Some(2), "{f:?}");
 }
 
 #[test]
@@ -2047,8 +2044,14 @@ fn a_waiting_rej_goes_out_before_a_poll_with_an_i_frame() {
     s.b.engine.advance(1000);
     let f = sent_by_b(&mut s);
     assert_eq!(f.len(), 2, "REJ and poll: {f:?}");
-    assert!(f[0].kind == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr == 0, "REJ 0 first");
-    assert!(f[1].kind == FrameKind::I && f[1].cmd && f[1].pf && f[1].ns == 0, "then the I poll");
+    assert!(
+        f[0].kind() == FrameKind::REJ && !f[0].cmd && !f[0].pf && f[0].nr() == Some(0),
+        "REJ 0 first"
+    );
+    assert!(
+        f[1].kind() == FrameKind::I && f[1].cmd && f[1].pf && f[1].ns() == Some(0),
+        "then the I poll"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2059,7 +2062,8 @@ fn to_b_from(src: &str, ctl: u8, dama: bool) -> Frame {
     Frame {
         src: Callsign::parse(src).unwrap(),
         dest: Callsign::parse(CALL_B).unwrap(),
-        ctl,
+        control: Control::from_byte(ctl),
+        pf: ctl & 0x10 != 0,
         cmd: true,
         v2: true,
         dama,
@@ -2094,12 +2098,7 @@ fn a_long_advance_keeps_the_port_held_for_the_other_links() {
     e.input(&to_b_from(MASTER, 0x11, true).encode());
     e.process();
     assert!(!e.take_outbox().is_empty(), "the answer to the poll");
-    let i0 = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"a".to_vec(),
-        ..to_b_from(CALL_A, 0, false)
-    };
+    let i0 = Frame { pid: PID_TEXT, info: b"a".to_vec(), ..to_b_from(CALL_A, 0, false) };
     e.input(&i0.encode());
     e.process();
     assert!(e.take_outbox().is_empty(), "held");
@@ -2135,12 +2134,7 @@ fn a_held_rej_response_survives_a_poll_after_t1() {
     assert!(e.send_data(a, &[b'x'; 100]));
     e.process();
     e.take_outbox();
-    let i1 = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"b".to_vec(),
-        ..to_b_from(CALL_A, 1 << 1, false)
-    };
+    let i1 = Frame { pid: PID_TEXT, info: b"b".to_vec(), ..to_b_from(CALL_A, 1 << 1, false) };
     e.input(&i1.encode());
     e.process();
     assert!(e.take_outbox().is_empty());
@@ -2155,7 +2149,7 @@ fn a_held_rej_response_survives_a_poll_after_t1() {
     let a_call = Callsign::parse(CALL_A).unwrap();
     let f: Vec<Frame> = decoded(&mut e).into_iter().filter(|f| f.dest == a_call).collect();
     assert_eq!(f.len(), 1, "{f:?}");
-    assert!(f[0].kind == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr == 0, "{f:?}");
+    assert!(f[0].kind() == FrameKind::REJ && f[0].cmd && f[0].pf && f[0].nr() == Some(0), "{f:?}");
 }
 
 #[test]
@@ -2166,14 +2160,14 @@ fn a_dama_slave_repeats_a_lost_disc() {
     // the master's poll: the DISC answers it, no DM before it
     dama_to_b(&mut s, 0x11, true, b"");
     let out = out_of_b(&mut s);
-    assert_eq!(out.iter().map(|f| f.kind).collect::<Vec<_>>(), [FrameKind::DISC]);
+    assert_eq!(out.iter().map(|f| f.kind()).collect::<Vec<_>>(), [FrameKind::DISC]);
     // the UA is lost and the master polls no more: T1 repeats the DISC until N2
     let mut discs = 0;
     for _ in 0..60_000 / 10 {
         s.b.engine.advance(10);
         s.b.engine.process();
         let out = out_of_b(&mut s);
-        assert!(out.iter().all(|f| f.kind == FrameKind::DISC), "{out:?}");
+        assert!(out.iter().all(|f| f.kind() == FrameKind::DISC), "{out:?}");
         discs += out.len();
     }
     assert!(discs > 0, "the DISC again");
@@ -2221,12 +2215,7 @@ fn frames_handed_over_together_are_no_air_time_sample() {
     let next = |gap: u32| {
         let mut s = connected_b(ax25::AirTime::Learn);
         for ns in 0..4u8 {
-            let f = Frame {
-                kind: FrameKind::I,
-                pid: PID_TEXT,
-                info: vec![b'x'; 200],
-                ..frame_a_to_b(ns << 1, true)
-            };
+            let f = Frame { pid: PID_TEXT, info: vec![b'x'; 200], ..frame_a_to_b(ns << 1, true) };
             s.b.engine.input(&f.encode());
             s.b.engine.advance(gap);
         }
@@ -2266,7 +2255,7 @@ fn answers_of_links_that_end_while_the_port_is_held_go_out_when_released() {
     e.process();
     let a_call = Callsign::parse(CALL_A).unwrap();
     let f: Vec<FrameKind> =
-        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind).collect();
+        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind()).collect();
     assert_eq!(f, [FrameKind::UA, FrameKind::DM]);
     // a link killed while the port is held: its DISC goes out with the next release
     let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
@@ -2279,7 +2268,7 @@ fn answers_of_links_that_end_while_the_port_is_held_go_out_when_released() {
     e.input(&to_b_from(MASTER, 0x11, true).encode());
     e.process();
     let f: Vec<FrameKind> =
-        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind).collect();
+        decoded(&mut e).into_iter().filter(|f| f.dest == a_call).map(|f| f.kind()).collect();
     assert_eq!(f, [FrameKind::DISC]);
 }
 
@@ -2326,7 +2315,8 @@ fn via_b(src: &str, dest: &str, ctl: u8, cmd: bool, dama: bool) -> Frame {
         src: Callsign::parse(src).unwrap(),
         dest: Callsign::parse(dest).unwrap(),
         via: vec![Digi { call: Callsign::parse(CALL_B).unwrap(), repeated: false }],
-        ctl,
+        control: Control::from_byte(ctl),
+        pf: ctl & 0x10 != 0,
         cmd,
         v2: true,
         dama,
@@ -2375,12 +2365,8 @@ fn dama_digipeater_repeats_the_master_and_the_answer_to_its_poll_at_once() {
     e.advance(500);
     assert_eq!(digi_input(&mut e, via_b(USER, MASTER, 0x11, false, false)).len(), 1, "RR F");
     e.advance(2500);
-    let i = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"hello".to_vec(),
-        ..via_b(USER, MASTER, 0x00, true, false)
-    };
+    let i =
+        Frame { pid: PID_TEXT, info: b"hello".to_vec(), ..via_b(USER, MASTER, 0x00, true, false) };
     assert_eq!(digi_input(&mut e, i).len(), 1, "the answer goes on: the I frame at once");
     // a frame of another station to the master is no answer
     assert!(digi_input(&mut e, via_b("DL2ZZZ", MASTER, 0x3F, true, false)).is_empty());
@@ -2399,12 +2385,8 @@ fn dama_digipeater_repeats_the_master_and_the_answer_to_its_poll_at_once() {
 fn dama_digipeater_lets_no_station_answer_without_a_poll_of_the_master() {
     let mut e = dama_digipeater();
     // an I frame of the master without poll opens no window for the user
-    let i = Frame {
-        kind: FrameKind::I,
-        pid: PID_TEXT,
-        info: b"data".to_vec(),
-        ..via_b(MASTER, USER, 0x00, true, true)
-    };
+    let i =
+        Frame { pid: PID_TEXT, info: b"data".to_vec(), ..via_b(MASTER, USER, 0x00, true, true) };
     assert_eq!(digi_input(&mut e, i).len(), 1, "the master's I frame at once");
     assert!(digi_input(&mut e, via_b(USER, MASTER, 0x21, false, false)).is_empty(), "held");
     // a poll of the master to another station opens none either
@@ -2417,14 +2399,13 @@ fn dama_digipeater_lets_no_station_answer_without_a_poll_of_the_master() {
 
 /// A frame from A to B on a modulo 128 link.
 fn ext_a_to_b(kind: FrameKind, format: u8, ns: u8, nr: u8, pf: bool, cmd: bool) -> Frame {
-    Frame {
-        kind,
-        ext: true,
-        ns,
-        nr,
-        ctl: format | if pf { 0x10 } else { 0 },
-        ..frame_a_to_b(0, cmd)
-    }
+    let control = match Control::from_byte(format) {
+        Control::I { .. } => Control::I { ns, nr },
+        Control::S { kind, .. } => Control::S { kind, nr },
+        u => u,
+    };
+    assert_eq!(control.kind(), kind);
+    Frame { control, ext: true, pf, ..frame_a_to_b(0, cmd) }
 }
 
 fn input_ext(s: &mut Sim, f: Frame) {
@@ -2463,7 +2444,7 @@ fn is_ext(side: &Side) -> bool {
 fn sabme_sets_up_a_modulo_128_link() {
     let mut s = ext_connected_b();
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.pf), (FrameKind::UA, true));
+    assert_eq!((f.kind(), f.pf), (FrameKind::UA, true));
     assert_eq!((s.b.incoming, s.b.connected), (1, 1));
     assert!(is_ext(&s.b));
     // N(S) beyond 7, two-byte control fields both ways
@@ -2473,15 +2454,18 @@ fn sabme_sets_up_a_modulo_128_link() {
     assert_eq!(s.b.received, b"abcdefghij");
     s.b.engine.advance(1000);
     let f = ext_out_of_b(&mut s).pop().unwrap();
-    assert_eq!((f.kind, f.nr, f.cmd), (FrameKind::RR, 10, false));
+    assert_eq!((f.kind(), f.nr(), f.cmd), (FrameKind::RR, Some(10), false));
     // 10 frames in one burst (@K 32), acknowledged by N(R) 10
     for n in 0..10u8 {
         s.b.engine.send_data(s.b.handle, &[n]);
     }
     s.b.engine.process();
     let out = ext_out_of_b(&mut s);
-    assert_eq!(out.iter().map(|f| f.ns).collect::<Vec<_>>(), (0..10).collect::<Vec<_>>());
-    assert!(out.iter().all(|f| f.kind == FrameKind::I && f.nr == 10));
+    assert_eq!(
+        out.iter().map(|f| f.ns().unwrap()).collect::<Vec<_>>(),
+        (0..10).collect::<Vec<_>>()
+    );
+    assert!(out.iter().all(|f| f.kind() == FrameKind::I && f.nr() == Some(10)));
     input_ext(&mut s, ext_a_to_b(FrameKind::RR, 0x01, 0, 10, false, false));
     assert_eq!(s.b.info().unwrap().unack, 0);
     // a SABM sets the link up again with modulo 8
@@ -2534,7 +2518,7 @@ fn sabme_falls_back_to_sabm() {
     a.connect(CALL_A, CALL_B).unwrap();
     let mut kinds = Vec::new();
     for _ in 0..4 {
-        kinds.extend(a.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind));
+        kinds.extend(a.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind()));
         a.advance(1100);
     }
     use FrameKind::{SABM, SABME};
@@ -2552,7 +2536,7 @@ fn xid_is_answered_and_its_parameters_apply() {
     // without a link: the own parameters
     s.b.engine.input(&xid.encode());
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::XID, false, true));
+    assert_eq!((f.kind(), f.cmd, f.pf), (FrameKind::XID, false, true));
     assert_eq!(&f.info[..2], &[0x82, 0x80]);
     assert_eq!(u16::from_be_bytes([f.info[2], f.info[3]]) as usize, f.info.len() - 4);
     assert!(f.info.windows(5).any(|w| w == [0x03, 0x03, 0x82, 0xA4, 0x02]), "REJ, modulo 8");
@@ -2570,7 +2554,7 @@ fn xid_is_answered_and_its_parameters_apply() {
     s.b.engine.process();
     let out = ext_out_of_b(&mut s);
     assert_eq!(out.len(), 2);
-    assert!(out.iter().all(|f| f.kind == FrameKind::I && f.info.len() == 128));
+    assert!(out.iter().all(|f| f.kind() == FrameKind::I && f.info.len() == 128));
     assert_eq!(s.b.info().unwrap().unack, 5);
 }
 
@@ -2588,8 +2572,11 @@ fn xid_response_of_a_2_0_station_is_ignored() {
     };
     a.input(&ua.encode());
     let out: Vec<Frame> = a.take_outbox().iter().filter_map(|f| Frame::decode(f)).collect();
-    assert!(out.iter().any(|f| f.kind == FrameKind::XID && f.cmd && f.pf), "XID after the UA");
-    let frmr = Frame { info: vec![0xBF, 0x00, 0x01], ..Frame { ctl: 0x97, ..ua } };
+    assert!(out.iter().any(|f| f.kind() == FrameKind::XID && f.cmd && f.pf), "XID after the UA");
+    let frmr = Frame {
+        info: vec![0xBF, 0x00, 0x01],
+        ..Frame { control: Control::U(Unnumbered::Frmr), pf: true, ..ua }
+    };
     a.input(&frmr.encode());
     a.take_events();
     assert!(a.take_outbox().is_empty());
@@ -2610,8 +2597,8 @@ fn srej_sends_one_frame_again() {
     s.b.engine.process();
     let out = ext_out_of_b(&mut s);
     assert_eq!(
-        out.iter().map(|f| (f.kind, f.ns, f.info.clone())).collect::<Vec<_>>(),
-        [(FrameKind::I, 1, b"b".to_vec())]
+        out.iter().map(|f| (f.kind(), f.ns(), f.info.clone())).collect::<Vec<_>>(),
+        [(FrameKind::I, Some(1), b"b".to_vec())]
     );
     assert_eq!(s.b.info().unwrap().unack, 4);
     // a frame not outstanding (a SREJ repeated late): nothing
@@ -2633,7 +2620,7 @@ fn srej_with_final_acknowledges_up_to_its_n_r() {
     assert_eq!(s.b.info().unwrap().unack, 2, "0 and 1 acknowledged");
     s.b.engine.process();
     let out = ext_out_of_b(&mut s);
-    assert_eq!(out.iter().map(|f| f.ns).collect::<Vec<_>>(), [2, 3]);
+    assert_eq!(out.iter().map(|f| f.ns().unwrap()).collect::<Vec<_>>(), [2, 3]);
 }
 
 #[test]
@@ -2660,7 +2647,7 @@ fn an_error_resets_a_modulo_128_link_instead_of_an_frmr() {
     s.b.engine.take_outbox();
     input_ext_i(&mut s, 0, PID_TEXT, &[b'x'; MAX_INFO + 1]);
     let f = last_of_b(&mut s).unwrap();
-    assert_eq!((f.kind, f.cmd, f.pf), (FrameKind::SABME, true, true));
+    assert_eq!((f.kind(), f.cmd, f.pf), (FrameKind::SABME, true, true));
     assert_eq!((s.b.resets, s.b.rejects_to), (1, 0));
     assert_eq!(s.b.info().unwrap().state, State::LinkSetup);
     input_ctl(&mut s, 0x73, false);

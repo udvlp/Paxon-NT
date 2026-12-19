@@ -14,6 +14,7 @@ impl Engine {
                 outbox: Vec::new(),
                 events: Vec::new(),
                 rx: Frame::default(),
+                rx_ctl: 0,
                 in_rx: false,
                 active_links: 0,
                 rx_len: 0,
@@ -110,7 +111,7 @@ impl Engine {
         c.set_isrtt(&mut l);
         l.handle = c.next_handle;
         c.next_handle += 1;
-        let sabm = if l.ext { CTL_SABME } else { CTL_SABM };
+        let sabm = if l.ext { Unnumbered::Sabme } else { Unnumbered::Sabm };
         c.send_command_u(&mut l, sabm);
         l.state = State::LinkSetup;
         let h = l.handle;
@@ -136,7 +137,7 @@ impl Engine {
             match l.state {
                 State::Disconnected => {}
                 State::LinkSetup => {
-                    c.send_command_u(l, CTL_DISC);
+                    c.send_command_u(l, Unnumbered::Disc);
                     c.end_keeping_disc(l, Reason::Normal);
                 }
                 State::DisconnectRequest => c.end_keeping_disc(l, Reason::Normal),
@@ -164,7 +165,7 @@ impl Engine {
             l.phase = Phase::Host;
         } else if l.state != State::Disconnected {
             if l.state != State::DisconnectRequest {
-                c.send_command_u(l, CTL_DISC);
+                c.send_command_u(l, Unnumbered::Disc);
             }
             c.end_keeping_disc(l, Reason::Normal);
         }
@@ -186,7 +187,7 @@ impl Engine {
         l.phase = Phase::Host;
         c.res_lnk(l);
         l.it1 = A3 * l.irtt;
-        c.emit(Core::link_frame(l, false, poll, CTL_UA));
+        c.emit(Core::link_frame(l, false, poll, Unnumbered::Ua));
         l.state = State::InfoTransfer;
     }
 
@@ -196,7 +197,7 @@ impl Engine {
         let (l, c) = (&mut self.links[i], &mut self.core);
         let Phase::Incoming { poll } = l.phase else { return };
         if send_dm {
-            c.emit(Core::link_frame(l, false, poll, CTL_DM));
+            c.emit(Core::link_frame(l, false, poll, Unnumbered::Dm));
         }
         l.phase = Phase::Host;
         l.state = State::Disconnected;
@@ -240,11 +241,10 @@ impl Engine {
             dest,
             src,
             via,
+            control: Control::U(Unnumbered::Ui),
             v2: true,
             cmd: true,
             pf,
-            ctl: if pf { CTL_UI | CTL_PF } else { CTL_UI },
-            kind: FrameKind::UI,
             pid: PID_TEXT,
             ..Frame::default()
         };
@@ -286,7 +286,7 @@ impl Engine {
     pub fn input(&mut self, raw: &[u8]) {
         let Some(mut f) = Frame::decode(raw) else { return };
         // I and S frames of a modulo 128 link have a control field of two bytes
-        if is_numbered(f.ctl)
+        if matches!(f.control, Control::I { .. } | Control::S { .. })
             && f.via.iter().all(|d| d.repeated)
             && self
                 .links
@@ -309,6 +309,7 @@ impl Engine {
         }
         let active = self.links.len();
         let c = &mut self.core;
+        c.rx_ctl = raw[14 + 7 * f.via.len()];
         c.rx = f;
         c.rx_len = raw.len();
         c.in_rx = true;
@@ -318,11 +319,11 @@ impl Engine {
             let l = &mut self.links[i];
             if !l.incoming() {
                 c.receive(l);
-            } else if c.rx.kind == FrameKind::DISC {
+            } else if c.rx.kind() == FrameKind::DISC {
                 // the other station gives up before the host has answered the connect: it gets
                 // the DM (no UA has gone out), the host the end of the link
                 l.phase = Phase::Host;
-                c.send_reply_u(Some(l), CTL_DM);
+                c.send_reply_u(Some(l), Unnumbered::Dm);
                 c.event_reason(l, Reason::Normal);
             }
             // anything else for a pending link waits for accept or refuse
@@ -339,8 +340,8 @@ impl Engine {
                 c.held.push((f.encode(), f));
             }
         } else if self.links.iter().any(|l| l.my == dest) && c.rx.pf && c.rx.cmd {
-            c.send_reply_u(None, CTL_DM);
-            if c.rx.kind == FrameKind::SABM {
+            c.send_reply_u(None, Unnumbered::Dm);
+            if c.rx.kind() == FrameKind::SABM {
                 c.connect_request();
             }
         }
@@ -409,7 +410,7 @@ impl Engine {
                     l.tries = 0;
                     // what has been received (and acknowledged) still goes to the host
                     c.deliver(l, true);
-                    c.send_command_u(l, CTL_DISC);
+                    c.send_command_u(l, Unnumbered::Disc);
                     c.end_keeping_disc(l, Reason::LinkFailure);
                     continue;
                 }
@@ -446,28 +447,23 @@ impl Engine {
         if !c.gated() {
             for l in self.links.iter_mut() {
                 if let Some(mut f) = l.pending_ctl.take() {
-                    if is_s(f.kind) {
+                    if let Control::S { kind, nr } = &mut f.control {
                         // a REJ whose frame has come in sequence since is out of date
-                        if f.kind == FrameKind::REJ && f.nr != l.vr {
-                            f.ctl = (f.ctl & 0xF0) | CTL_RR;
+                        if *kind == Supervisory::Rej && *nr != l.vr {
+                            *kind = Supervisory::Rr;
                         }
                         // acknowledges what has come since
-                        if f.ext {
-                            f.nr = l.vr;
-                        } else {
-                            f.ctl = (l.vr << 5) | (f.ctl & 0x1f);
-                        }
-                        f = finish(f);
+                        *nr = l.vr;
                         l.ltxd_nr = l.vr;
                     }
                     // a poll, SABM, DISC or FRMR held: T1 starts now that it goes out
                     let timed = f.cmd
                         && (f.pf
                             || matches!(
-                                f.kind,
+                                f.kind(),
                                 FrameKind::SABM | FrameKind::SABME | FrameKind::DISC
                             ))
-                        || f.kind == FrameKind::FRMR;
+                        || f.kind() == FrameKind::FRMR;
                     c.put(f);
                     if timed {
                         c.set_t1(l);

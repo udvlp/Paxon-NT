@@ -12,37 +12,169 @@ pub const PID_TEXT: u8 = 0xF0;
 /// PID of a segment of a longer data unit (AX.25 2.2, 6.6).
 pub const PID_SEGMENT: u8 = 0x08;
 
-pub(crate) const CTL_RR: u8 = 0x01;
-pub(crate) const CTL_RNR: u8 = 0x05;
-pub(crate) const CTL_REJ: u8 = 0x09;
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const CTL_SREJ: u8 = 0x0D;
-pub(crate) const CTL_SABM: u8 = 0x2F;
-pub(crate) const CTL_SABME: u8 = 0x6F;
-pub(crate) const CTL_DISC: u8 = 0x43;
-pub(crate) const CTL_DM: u8 = 0x0F;
-pub(crate) const CTL_UA: u8 = 0x63;
-pub(crate) const CTL_FRMR: u8 = 0x87;
-pub(crate) const CTL_UI: u8 = 0x03;
 pub(crate) const CTL_XID: u8 = 0xAF;
-pub(crate) const CTL_TEST: u8 = 0xE3;
 pub(crate) const CTL_PF: u8 = 0x10;
 
 /// The kind of an S frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Supervisory {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Supervisory {
     Rr,
     Rnr,
     Rej,
+    /// Selective reject (AX.25 2.2).
+    Srej,
 }
 
 impl Supervisory {
     /// The format bits of the control field.
-    pub(crate) fn ctl(self) -> u8 {
+    fn bits(self) -> u8 {
         match self {
-            Supervisory::Rr => CTL_RR,
-            Supervisory::Rnr => CTL_RNR,
-            Supervisory::Rej => CTL_REJ,
+            Supervisory::Rr => 0x01,
+            Supervisory::Rnr => 0x05,
+            Supervisory::Rej => 0x09,
+            Supervisory::Srej => 0x0D,
+        }
+    }
+
+    fn from_bits(ctl: u8) -> Supervisory {
+        match (ctl >> 2) & 0x03 {
+            0 => Supervisory::Rr,
+            1 => Supervisory::Rnr,
+            2 => Supervisory::Rej,
+            _ => Supervisory::Srej,
+        }
+    }
+}
+
+/// The kind of a U frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Unnumbered {
+    Sabm,
+    /// SABM extended: modulo 128 (AX.25 2.2).
+    Sabme,
+    Disc,
+    Dm,
+    Ua,
+    Frmr,
+    Ui,
+    /// Exchange identification (AX.25 2.2).
+    Xid,
+    /// Test (AX.25 2.2).
+    Test,
+    /// No kind AX.25 knows: the control field without P/F.
+    Other(u8),
+}
+
+impl Unnumbered {
+    /// The control field without P/F.
+    fn code(self) -> u8 {
+        match self {
+            Unnumbered::Sabm => 0x2F,
+            Unnumbered::Sabme => 0x6F,
+            Unnumbered::Disc => 0x43,
+            Unnumbered::Dm => 0x0F,
+            Unnumbered::Ua => 0x63,
+            Unnumbered::Frmr => 0x87,
+            Unnumbered::Ui => 0x03,
+            Unnumbered::Xid => CTL_XID,
+            Unnumbered::Test => 0xE3,
+            Unnumbered::Other(c) => c,
+        }
+    }
+
+    fn from_code(c: u8) -> Unnumbered {
+        [
+            Unnumbered::Sabm,
+            Unnumbered::Sabme,
+            Unnumbered::Disc,
+            Unnumbered::Dm,
+            Unnumbered::Ua,
+            Unnumbered::Frmr,
+            Unnumbered::Ui,
+            Unnumbered::Xid,
+            Unnumbered::Test,
+        ]
+        .into_iter()
+        .find(|u| u.code() == c)
+        .unwrap_or(Unnumbered::Other(c))
+    }
+}
+
+/// The control field of a frame without its P/F bit ([`Frame::pf`]): the frame's kind and
+/// sequence numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Control {
+    I { ns: u8, nr: u8 },
+    S { kind: Supervisory, nr: u8 },
+    U(Unnumbered),
+}
+
+impl From<Unnumbered> for Control {
+    fn from(u: Unnumbered) -> Control {
+        Control::U(u)
+    }
+}
+
+impl Default for Control {
+    fn default() -> Control {
+        Control::U(Unnumbered::Other(0))
+    }
+}
+
+impl Control {
+    /// The control field of a modulo 8 frame, its P/F bit ignored.
+    pub fn from_byte(ctl: u8) -> Control {
+        if ctl & 0x01 == 0 {
+            Control::I { ns: (ctl >> 1) & 0x07, nr: ctl >> 5 }
+        } else if ctl & 0x03 == 0x01 {
+            Control::S { kind: Supervisory::from_bits(ctl), nr: ctl >> 5 }
+        } else {
+            Control::U(Unnumbered::from_code(ctl & !CTL_PF))
+        }
+    }
+
+    /// The control field of a modulo 8 frame without P/F.
+    fn byte(self) -> u8 {
+        match self {
+            Control::I { ns, nr } => (nr << 5) | (ns << 1),
+            Control::S { kind, nr } => (nr << 5) | kind.bits(),
+            Control::U(u) => u.code(),
+        }
+    }
+
+    pub fn kind(self) -> FrameKind {
+        match self {
+            Control::I { .. } => FrameKind::I,
+            Control::S { kind: Supervisory::Rr, .. } => FrameKind::RR,
+            Control::S { kind: Supervisory::Rnr, .. } => FrameKind::RNR,
+            Control::S { kind: Supervisory::Rej, .. } => FrameKind::REJ,
+            Control::S { kind: Supervisory::Srej, .. } => FrameKind::SREJ,
+            Control::U(Unnumbered::Sabm) => FrameKind::SABM,
+            Control::U(Unnumbered::Sabme) => FrameKind::SABME,
+            Control::U(Unnumbered::Disc) => FrameKind::DISC,
+            Control::U(Unnumbered::Dm) => FrameKind::DM,
+            Control::U(Unnumbered::Ua) => FrameKind::UA,
+            Control::U(Unnumbered::Frmr) => FrameKind::FRMR,
+            Control::U(Unnumbered::Ui) => FrameKind::UI,
+            Control::U(Unnumbered::Xid) => FrameKind::XID,
+            Control::U(Unnumbered::Test) => FrameKind::TEST,
+            Control::U(Unnumbered::Other(_)) => FrameKind::Other,
+        }
+    }
+
+    /// N(R) of an I or S frame.
+    pub fn nr(self) -> Option<u8> {
+        match self {
+            Control::I { nr, .. } | Control::S { nr, .. } => Some(nr),
+            Control::U(_) => None,
+        }
+    }
+
+    /// N(S) of an I frame.
+    pub fn ns(self) -> Option<u8> {
+        match self {
+            Control::I { ns, .. } => Some(ns),
+            _ => None,
         }
     }
 }
@@ -223,31 +355,9 @@ pub enum FrameKind {
 }
 
 impl FrameKind {
-    /// The kind a control field means.
+    /// The kind a control field of a modulo 8 frame means.
     pub fn from_ctl(ctl: u8) -> FrameKind {
-        if ctl & 0x01 == 0 {
-            FrameKind::I
-        } else if ctl & 0x03 == 0x01 {
-            match (ctl >> 2) & 0x03 {
-                0 => FrameKind::RR,
-                1 => FrameKind::RNR,
-                2 => FrameKind::REJ,
-                _ => FrameKind::SREJ,
-            }
-        } else {
-            match ctl & !CTL_PF {
-                CTL_SABM => FrameKind::SABM,
-                CTL_SABME => FrameKind::SABME,
-                CTL_DISC => FrameKind::DISC,
-                CTL_DM => FrameKind::DM,
-                CTL_UA => FrameKind::UA,
-                CTL_FRMR => FrameKind::FRMR,
-                CTL_UI => FrameKind::UI,
-                CTL_XID => FrameKind::XID,
-                CTL_TEST => FrameKind::TEST,
-                _ => FrameKind::Other,
-            }
-        }
+        Control::from_byte(ctl).kind()
     }
 }
 
@@ -257,11 +367,8 @@ pub struct Frame {
     pub dest: Callsign,
     pub src: Callsign,
     pub via: Vec<Digi>,
-    /// Decides whether a PID is encoded (I and UI); `decode` sets it from the control field.
-    pub kind: FrameKind,
-    /// Control field including the P/F bit. With `ext` the I and S frames keep only their
-    /// format bits and P/F here (N(S) and N(R) are in `ns` and `nr`).
-    pub ctl: u8,
+    /// Kind and sequence numbers; I and UI frames carry a PID.
+    pub control: Control,
     /// Modulo 128 (AX.25 2.2): the control field of I and S frames has two bytes.
     pub ext: bool,
     /// Command (V2 only; V1 frames count as responses).
@@ -271,15 +378,13 @@ pub struct Frame {
     pub v2: bool,
     /// DAMA master marker: bit 0x20 of the source's SSID byte is clear.
     pub dama: bool,
-    pub nr: u8,
-    pub ns: u8,
     /// I and UI only.
     pub pid: u8,
     pub info: Vec<u8>,
 }
 
-/// An I or S frame (with sequence numbers).
-pub(crate) fn is_numbered(ctl: u8) -> bool {
+/// The first byte of the control field is that of an I or S frame (with sequence numbers).
+fn is_numbered(ctl: u8) -> bool {
     ctl & 0x01 == 0 || ctl & 0x03 == 0x01
 }
 
@@ -307,6 +412,20 @@ fn get_id(s: &[u8]) -> Callsign {
 }
 
 impl Frame {
+    pub fn kind(&self) -> FrameKind {
+        self.control.kind()
+    }
+
+    /// N(R) of an I or S frame.
+    pub fn nr(&self) -> Option<u8> {
+        self.control.nr()
+    }
+
+    /// N(S) of an I frame.
+    pub fn ns(&self) -> Option<u8> {
+        self.control.ns()
+    }
+
     /// The frame as sent on the air (without flags and FCS).
     pub fn encode(&self) -> Vec<u8> {
         let mut s = Vec::with_capacity(16 + 7 * self.via.len() + self.info.len());
@@ -318,14 +437,13 @@ impl Frame {
         for (n, d) in self.via.iter().enumerate() {
             put_id(&mut s, &d.call, d.repeated, n == self.via.len() - 1);
         }
-        if self.ext && is_numbered(self.ctl) {
-            let pf = u8::from(self.ctl & CTL_PF != 0);
-            s.push(if self.ctl & 0x01 == 0 { self.ns << 1 } else { self.ctl & 0x0F });
-            s.push((self.nr << 1) | pf);
-        } else {
-            s.push(self.ctl);
+        let pf = u8::from(self.pf);
+        match self.control {
+            Control::I { ns, nr } if self.ext => s.extend([ns << 1, (nr << 1) | pf]),
+            Control::S { kind, nr } if self.ext => s.extend([kind.bits(), (nr << 1) | pf]),
+            c => s.push(c.byte() | (pf << 4)),
         }
-        if matches!(self.kind, FrameKind::I | FrameKind::UI) {
+        if matches!(self.kind(), FrameKind::I | FrameKind::UI) {
             s.push(self.pid);
         }
         s.extend_from_slice(&self.info);
@@ -363,25 +481,26 @@ impl Frame {
         if p >= s.len() {
             return None;
         }
-        f.ctl = s[p];
+        let ctl = s[p];
         p += 1;
         f.v2 = cd != cs;
         f.cmd = f.v2 && cd;
-        if ext && is_numbered(f.ctl) {
+        let pf_bit = if ext && is_numbered(ctl) {
             let b = *s.get(p)?;
             p += 1;
             f.ext = true;
-            f.ns = (f.ctl >> 1) & 0x7F;
-            f.nr = b >> 1;
-            let format = if f.ctl & 0x01 == 0 { 0 } else { f.ctl & 0x0F };
-            f.ctl = format | if b & 0x01 != 0 { CTL_PF } else { 0 };
+            f.control = if ctl & 0x01 == 0 {
+                Control::I { ns: (ctl >> 1) & 0x7F, nr: b >> 1 }
+            } else {
+                Control::S { kind: Supervisory::from_bits(ctl), nr: b >> 1 }
+            };
+            b & 0x01 != 0
         } else {
-            f.nr = f.ctl >> 5;
-            f.ns = (f.ctl >> 1) & 0x07;
-        }
-        f.pf = f.v2 && f.ctl & CTL_PF != 0;
-        f.kind = FrameKind::from_ctl(f.ctl);
-        if matches!(f.kind, FrameKind::I | FrameKind::UI) {
+            f.control = Control::from_byte(ctl);
+            ctl & CTL_PF != 0
+        };
+        f.pf = f.v2 && pf_bit;
+        if matches!(f.kind(), FrameKind::I | FrameKind::UI) {
             if p >= s.len() {
                 return None;
             }
@@ -436,7 +555,7 @@ mod tests {
 
     #[test]
     fn decode_keeps_odd_calls_and_display_masks_them() {
-        let mut f = Frame { kind: FrameKind::UI, ctl: CTL_UI, ..Frame::default() };
+        let mut f = Frame { control: Control::U(Unnumbered::Ui), ..Frame::default() };
         f.dest = Callsign::parse("A").unwrap();
         f.src = Callsign::parse("B").unwrap();
         let mut s = f.encode();
@@ -459,10 +578,8 @@ mod tests {
         };
         // I frame N(S) 100, N(R) 77, poll
         let i = Frame {
-            kind: FrameKind::I,
-            ctl: CTL_PF,
-            ns: 100,
-            nr: 77,
+            control: Control::I { ns: 100, nr: 77 },
+            pf: true,
             pid: PID_TEXT,
             info: b"x".to_vec(),
             ..base.clone()
@@ -471,22 +588,26 @@ mod tests {
         assert_eq!(&s[14..17], &[200, 155, PID_TEXT]);
         let d = Frame::decode_mod(&s, true).unwrap();
         assert_eq!(
-            (d.kind, d.ns, d.nr, d.pf, d.info.as_slice()),
-            (FrameKind::I, 100, 77, true, &b"x"[..])
+            (d.kind(), d.ns(), d.nr(), d.pf, d.info.as_slice()),
+            (FrameKind::I, Some(100), Some(77), true, &b"x"[..])
         );
-        assert_eq!(d, Frame { pf: true, ..i });
+        assert_eq!(d, i);
         // SREJ response N(R) 127 without final
-        let srej =
-            Frame { kind: FrameKind::SREJ, ctl: CTL_SREJ, nr: 127, cmd: false, ..base.clone() };
+        let srej = Frame {
+            control: Control::S { kind: Supervisory::Srej, nr: 127 },
+            cmd: false,
+            ..base.clone()
+        };
         let s = srej.encode();
         assert_eq!(&s[14..], &[0x0D, 0xFE]);
         let d = Frame::decode_mod(&s, true).unwrap();
-        assert_eq!((d.kind, d.nr, d.pf, d.cmd), (FrameKind::SREJ, 127, false, false));
+        assert_eq!((d.kind(), d.nr(), d.pf, d.cmd), (FrameKind::SREJ, Some(127), false, false));
         // U frames keep one byte
-        let ua = Frame { kind: FrameKind::UA, ctl: CTL_UA | CTL_PF, cmd: false, ..base };
+        let ua = Frame { control: Control::U(Unnumbered::Ua), pf: true, cmd: false, ..base };
         let s = ua.encode();
         assert_eq!(s.len(), 15);
-        assert_eq!(Frame::decode_mod(&s, true).unwrap().kind, FrameKind::UA);
+        assert_eq!(s[14], 0x73);
+        assert_eq!(Frame::decode_mod(&s, true).unwrap().kind(), FrameKind::UA);
         // a two-byte control field cut short
         assert!(Frame::decode_mod(&srej.encode()[..15], true).is_none());
     }
@@ -494,7 +615,7 @@ mod tests {
     #[test]
     fn decode_rejects_short_and_unterminated() {
         assert!(Frame::decode(&[0x40; 14]).is_none());
-        let mut f = Frame { kind: FrameKind::UI, ctl: CTL_UI, ..Frame::default() };
+        let mut f = Frame { control: Control::U(Unnumbered::Ui), ..Frame::default() };
         f.dest = Callsign::parse("A").unwrap();
         f.src = Callsign::parse("B").unwrap();
         let s = f.encode();

@@ -57,7 +57,7 @@ impl Core {
             self.set_t3(l);
         }
         let st = l.state;
-        let kind = self.rx.kind;
+        let kind = self.rx.kind();
         if st >= State::InfoTransfer
             && matches!(
                 kind,
@@ -112,7 +112,7 @@ impl Core {
                     return;
                 }
                 if next == NextI::Collect {
-                    l.coll[self.rx.ns as usize] = Some((self.rx.info.clone(), self.rx.pid));
+                    l.coll[self.rx_ns() as usize] = Some((self.rx.info.clone(), self.rx.pid));
                     return;
                 }
                 let keep = st >= State::InfoTransfer && !l.flags.disc_after_data;
@@ -123,7 +123,7 @@ impl Core {
                     take_data(l, self.rx.info.clone(), self.rx.pid);
                 }
                 if st >= State::InfoTransfer {
-                    let ns = self.rx.ns as usize;
+                    let ns = self.rx_ns() as usize;
                     l.took[ns] = fingerprint(&self.rx.info, self.rx.pid);
                     l.coll[ns] = None;
                     // V(R) moves past the collected frames that follow without a gap, whatever
@@ -210,7 +210,7 @@ impl Core {
                 // answered in any state, with the information field if it fits (AX.25 2.2,
                 // 4.3.3.8); a response tells nothing (the engine sends no TEST)
                 if self.rx.cmd {
-                    let mut f = self.reply_frame(Some(l), CTL_TEST);
+                    let mut f = self.reply_frame(Some(l), Unnumbered::Test);
                     if self.rx.info.len() <= MAX_INFO {
                         f.info = self.rx.info.clone();
                     }
@@ -253,14 +253,14 @@ impl Core {
                 Some(ext) if st == State::Disconnected => ext,
                 _ => l.ext,
             };
-            let mut f = self.reply_frame(Some(l), CTL_XID);
+            let mut f = self.reply_frame(Some(l), Unnumbered::Xid);
             f.info = self.xid_info(l, ext);
             self.emit(f);
             return;
         }
         if st >= State::InfoTransfer {
-            let mut f = self.reply_frame(Some(l), CTL_FRMR);
-            f.info = vec![self.rx.ctl, (l.vr << 5) | (l.vs << 1), 0x01];
+            let mut f = self.reply_frame(Some(l), Unnumbered::Frmr);
+            f.info = vec![self.rx_ctl, (l.vr << 5) | (l.vs << 1), 0x01];
             self.emit(f);
         } else if self.rx.pf {
             self.do_action(l, POLL_ACTS[st as usize]);
@@ -328,7 +328,7 @@ impl Core {
     /// after a repeated SREJ, goes not again). The other station is not busy, as after an RR.
     pub(super) fn receive_srej(&mut self, l: &mut Link, st: State) {
         l.rejects = l.rejects.wrapping_add(1);
-        let nr = self.rx.nr;
+        let nr = self.rx_nr();
         if self.rx.pf && !self.srxd_nr(l) {
             return;
         }
@@ -356,8 +356,7 @@ impl Core {
         let Some(d) = l.send_list.get(i).cloned() else { return };
         self.flush_t2_before_i(l);
         l.ltxd_nr = l.vr;
-        let mut f = Core::numbered(l, true, false, 0, ns);
-        f.pid = PID_TEXT;
+        let mut f = Core::i_frame(l, false, ns);
         f.info = d;
         l.count_sent(i);
         self.emit(f);
@@ -375,7 +374,7 @@ impl Core {
     pub(super) fn fall_back(&mut self, l: &mut Link) {
         self.set_modulo(l, false);
         self.res_lnk(l);
-        self.send_command_u(l, CTL_SABM);
+        self.send_command_u(l, Unnumbered::Sabm);
     }
 
     /// The other station has answered our SABM(E) or sent its own at the same time: the link
@@ -399,15 +398,15 @@ impl Core {
         self.reset_data(l);
         self.new_event(EventKind::LinkReset { remote: false }, Some(l));
         l.resetting = true;
-        self.send_command_u(l, CTL_SABME);
+        self.send_command_u(l, Unnumbered::Sabme);
         l.state = State::LinkSetup;
     }
 
     pub(super) fn receive_u(&mut self, l: &mut Link, st: State) {
         let v20 = self.params.ax25_version() == Version::V20;
-        match self.rx.kind {
-            FrameKind::SABM | FrameKind::SABME if self.rx.kind == FrameKind::SABM || !v20 => {
-                let ext = self.rx.kind == FrameKind::SABME;
+        match self.rx.kind() {
+            FrameKind::SABM | FrameKind::SABME if self.rx.kind() == FrameKind::SABM || !v20 => {
+                let ext = self.rx.kind() == FrameKind::SABME;
                 match st {
                     State::Disconnected => {
                         if self.rx.v2
@@ -422,7 +421,7 @@ impl Core {
                             self.new_event(EventKind::Incoming, Some(l));
                         } else {
                             self.connect_request();
-                            self.send_reply_u(Some(l), CTL_DM);
+                            self.send_reply_u(Some(l), Unnumbered::Dm);
                         }
                         return;
                     }
@@ -431,7 +430,7 @@ impl Core {
                         if !same_path(&reverse_path(&self.rx.via), &l.via) || !self.rx.v2 {
                             self.event_reason(l, Reason::Busy);
                             self.clr_lnk(l);
-                            self.send_reply_u(Some(l), CTL_DM);
+                            self.send_reply_u(Some(l), Unnumbered::Dm);
                             l.state = State::Disconnected;
                             return;
                         }
@@ -444,7 +443,7 @@ impl Core {
                         // with DM (AX.25 2.2, 6.3.6.2; TheFirmware answers with UA, after which
                         // the other station thinks it is connected)
                         self.mclrlk(l);
-                        self.send_reply_u(Some(l), CTL_DM);
+                        self.send_reply_u(Some(l), Unnumbered::Dm);
                         l.state = State::Disconnected;
                         return;
                     }
@@ -464,7 +463,7 @@ impl Core {
 
             FrameKind::DISC => {
                 if st == State::Disconnected {
-                    self.send_reply_u(Some(l), CTL_DM);
+                    self.send_reply_u(Some(l), Unnumbered::Dm);
                     return;
                 }
                 if st == State::LinkSetup {
@@ -485,7 +484,7 @@ impl Core {
                         // the station that connects with SABME offers its parameters (AX.25
                         // 2.2, C4.3)
                         if initial && l.ext {
-                            let mut f = Core::link_frame(l, true, true, CTL_XID);
+                            let mut f = Core::link_frame(l, true, true, Unnumbered::Xid);
                             f.info = self.xid_info(l, true);
                             l.xid_sent = true;
                             self.emit(f);
@@ -530,7 +529,7 @@ impl Core {
                 if st == State::Disconnected {
                     // AX.25 2.2 stations fall back to SABM after an FRMR
                     if self.rx.cmd && self.is_own(&self.rx.dest) {
-                        l.frmr = [self.rx.ctl, 0, 0x01];
+                        l.frmr = [self.rx_ctl, 0, 0x01];
                         self.send_frmr(l);
                     }
                 } else {

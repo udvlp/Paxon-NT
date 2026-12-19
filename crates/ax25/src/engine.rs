@@ -5,9 +5,8 @@ use std::fmt;
 use std::num::NonZeroU32;
 
 use crate::frame::{
-    CTL_DISC, CTL_DM, CTL_FRMR, CTL_PF, CTL_REJ, CTL_RR, CTL_SABM, CTL_SABME, CTL_TEST, CTL_UA,
-    CTL_UI, CTL_XID, Callsign, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
-    Supervisory, is_numbered, parse_path, reverse_path, same_path, via_to_string,
+    CTL_PF, CTL_XID, Callsign, Control, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
+    Supervisory, Unnumbered, parse_path, reverse_path, same_path, via_to_string,
 };
 use crate::params::{AirTime, Params, Version, Window};
 
@@ -216,6 +215,8 @@ struct Core {
     events: Vec<Event>,
     /// The frame being processed, valid while `in_rx`.
     rx: Frame,
+    /// The first byte of its control field as received (FRMR repeats it).
+    rx_ctl: u8,
     in_rx: bool,
     /// Links in the table when the frame came in.
     active_links: usize,
@@ -433,10 +434,8 @@ impl Core {
         }
     }
 
-    /// Sends a frame built by `link_frame` or `reply_frame`; kind and sequence numbers follow
-    /// from the control field.
-    fn emit(&mut self, f: Frame) {
-        let g = finish(f);
+    /// Sends a frame built by `link_frame` or `reply_frame`.
+    fn emit(&mut self, g: Frame) {
         if self.gated() {
             self.held.push((g.encode(), g));
         } else {
@@ -446,21 +445,24 @@ impl Core {
 
     /// Sends a frame of the link; while the port is held it waits as the link's pending frame
     /// (a newer one replaces it). False: it waits.
-    fn emit_link(&mut self, l: &mut Link, f: Frame) -> bool {
-        let mut g = finish(f);
+    fn emit_link(&mut self, l: &mut Link, mut g: Frame) -> bool {
         // a newer RR (a poll after T1, say) still asks for the frame a REJ waiting asks for,
         // as long as nothing has come in sequence since: it replaces it as a REJ
-        if g.kind == FrameKind::RR
-            && l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::REJ && p.nr == l.vr)
+        let rej_waits = l
+            .pending_ctl
+            .as_ref()
+            .is_some_and(|p| p.control == Control::S { kind: Supervisory::Rej, nr: l.vr });
+        if let Control::S { kind: kind @ Supervisory::Rr, .. } = &mut g.control
+            && rej_waits
         {
-            g = finish(Frame { ctl: (g.ctl & 0xF0) | CTL_REJ, ..g });
+            *kind = Supervisory::Rej;
         }
         if self.gated() {
             l.pending_ctl = Some(g);
             return false;
         }
         // an S frame waiting is out of date: this one carries the newer N(R)
-        if l.pending_ctl.as_ref().is_some_and(|p| is_s(p.kind)) {
+        if l.pending_ctl.as_ref().is_some_and(|p| matches!(p.control, Control::S { .. })) {
             l.pending_ctl = None;
         }
         self.put(g);
@@ -506,49 +508,63 @@ impl Core {
         }
     }
 
-    fn link_frame(l: &Link, cmd: bool, pf: bool, ctl: u8) -> Frame {
+    fn link_frame(l: &Link, cmd: bool, pf: bool, control: impl Into<Control>) -> Frame {
         Frame {
             dest: l.peer.clone(),
             src: l.my.clone(),
             via: l.via.iter().map(|d| Digi { call: d.call.clone(), repeated: false }).collect(),
+            control: control.into(),
             v2: true,
             cmd,
             pf,
-            ctl: if pf { ctl | CTL_PF } else { ctl },
             ..Frame::default()
         }
     }
 
-    /// An I frame (`format` 0, N(S) `ns`) or S frame (`format` RR, RNR, REJ, SREJ) of the link
-    /// with N(R) = V(R); on a modulo 128 link the numbers stand beside the control field.
-    fn numbered(l: &Link, cmd: bool, pf: bool, format: u8, ns: u8) -> Frame {
-        let ctl = if l.ext { format } else { (l.vr << 5) | (ns << 1) | format };
-        Frame { ext: l.ext, nr: l.vr, ns, ..Core::link_frame(l, cmd, pf, ctl) }
+    /// The I frame N(S) `ns` of the link with N(R) = V(R).
+    fn i_frame(l: &Link, pf: bool, ns: u8) -> Frame {
+        let control = Control::I { ns, nr: l.vr };
+        Frame { ext: l.ext, pid: PID_TEXT, ..Core::link_frame(l, true, pf, control) }
     }
 
-    /// An S frame of the link as the response to the frame being processed (see
-    /// `reply_frame`).
-    fn s_reply(&self, l: &Link, s_type: u8) -> Frame {
-        let ctl = if l.ext { s_type } else { (l.vr << 5) | s_type };
-        Frame { ext: l.ext, nr: l.vr, ..self.reply_frame(Some(l), ctl) }
+    /// An S command with poll of the link with N(R) = V(R).
+    fn s_command(l: &Link, kind: Supervisory) -> Frame {
+        let control = Control::S { kind, nr: l.vr };
+        Frame { ext: l.ext, ..Core::link_frame(l, true, true, control) }
+    }
+
+    /// An S frame of the link with N(R) = V(R) as the response to the frame being processed
+    /// (see `reply_frame`).
+    fn s_reply(&self, l: &Link, kind: Supervisory) -> Frame {
+        Frame { ext: l.ext, ..self.reply_frame(Some(l), Control::S { kind, nr: l.vr }) }
     }
 
     /// A response to the frame being processed: back on its path, final = its poll. Without a
     /// received frame: to the station of the link, without final.
-    fn reply_frame(&self, l: Option<&Link>, ctl: u8) -> Frame {
+    fn reply_frame(&self, l: Option<&Link>, control: impl Into<Control>) -> Frame {
         match l {
-            Some(l) if !self.in_rx => Core::link_frame(l, false, false, ctl),
+            Some(l) if !self.in_rx => Core::link_frame(l, false, false, control),
             _ => Frame {
                 dest: self.rx.src.clone(),
                 src: self.rx.dest.clone(),
                 via: reverse_path(&self.rx.via),
+                control: control.into(),
                 v2: self.rx.v2,
                 cmd: false,
                 pf: self.rx.pf,
-                ctl: if self.rx.pf { ctl | CTL_PF } else { ctl },
                 ..Frame::default()
             },
         }
+    }
+
+    /// N(R) of the I or S frame being processed.
+    fn rx_nr(&self) -> u8 {
+        self.rx.nr().unwrap_or(0)
+    }
+
+    /// N(S) of the I frame being processed.
+    fn rx_ns(&self) -> u8 {
+        self.rx.ns().unwrap_or(0)
     }
 
     /// Also called when a frame is sent: T1 starts then, on a radio channel once what has
@@ -654,7 +670,7 @@ impl Core {
     fn measure_air(&mut self, l: &mut Link) {
         let bytes = self.rx_len;
         if let Some(p) = l.last_i
-            && self.rx.ns == (p.ns + 1) & l.m()
+            && self.rx_ns() == (p.ns + 1) & l.m()
             && self.sent == p.sent
         {
             let gap = self.now - p.at;
@@ -664,7 +680,7 @@ impl Core {
                 self.air_n += 1;
             }
         }
-        l.last_i = Some(LastI { at: self.now, ns: self.rx.ns, sent: self.sent });
+        l.last_i = Some(LastI { at: self.now, ns: self.rx_ns(), sent: self.sent });
         l.prev_bytes = l.rx_bytes;
         l.rx_bytes = bytes;
     }
@@ -679,7 +695,7 @@ impl Core {
         let t = if l.flags.busy { Some(Supervisory::Rnr) } else { l.rs_type };
         let Some(t) = t else { return };
         l.ltxd_nr = l.vr;
-        let f = Core::numbered(l, false, false, t.ctl(), 0);
+        let f = Frame { cmd: false, pf: false, ..Core::s_command(l, t) };
         self.emit_link(l, f);
         self.clr_t2(l);
     }
@@ -771,7 +787,7 @@ impl Core {
     /// Ends the link; a DISC held while the port is held stays and goes out when the port is
     /// released, after the link has gone (see [`Engine::purge`]).
     fn end_keeping_disc(&mut self, l: &mut Link, reason: Reason) {
-        let disc = l.pending_ctl.take().filter(|f| f.kind == FrameKind::DISC);
+        let disc = l.pending_ctl.take().filter(|f| f.kind() == FrameKind::DISC);
         self.event_reason(l, reason);
         self.clr_lnk(l);
         l.pending_ctl = disc;
@@ -780,7 +796,7 @@ impl Core {
 
     fn disc(&mut self, l: &mut Link) {
         self.res_lnk(l);
-        self.send_command_u(l, CTL_DISC);
+        self.send_command_u(l, Unnumbered::Disc);
         l.state = State::DisconnectRequest;
     }
 
@@ -802,11 +818,11 @@ impl Core {
         self.clr_t2(l);
         l.ltxd_nr = l.vr;
         if command {
-            let f = Core::numbered(l, true, true, s_type.ctl(), 0);
+            let f = Core::s_command(l, s_type);
             let sent = self.emit_link(l, f);
             self.t1_for(l, sent);
         } else {
-            let f = self.s_reply(l, s_type.ctl());
+            let f = self.s_reply(l, s_type);
             self.emit_link(l, f);
         }
     }
@@ -823,8 +839,8 @@ impl Core {
         }
     }
 
-    fn send_reply_u(&mut self, l: Option<&mut Link>, ctl: u8) {
-        let f = self.reply_frame(l.as_deref(), ctl);
+    fn send_reply_u(&mut self, l: Option<&mut Link>, u: Unnumbered) {
+        let f = self.reply_frame(l.as_deref(), u);
         match l {
             Some(l) => {
                 self.emit_link(l, f);
@@ -834,16 +850,16 @@ impl Core {
     }
 
     /// SABM or DISC; without poll on a DAMA slave link or while the port is held (FlexNet).
-    fn send_command_u(&mut self, l: &mut Link, ctl: u8) {
+    fn send_command_u(&mut self, l: &mut Link, u: Unnumbered) {
         let poll = !(l.dama || self.now < self.dama_until);
         l.u_poll = poll;
-        let f = Core::link_frame(l, true, poll, ctl);
+        let f = Core::link_frame(l, true, poll, u);
         let sent = self.emit_link(l, f);
         self.t1_for(l, sent);
     }
 
     fn send_frmr(&mut self, l: &mut Link) {
-        let mut f = self.reply_frame(Some(l), CTL_FRMR);
+        let mut f = self.reply_frame(Some(l), Unnumbered::Frmr);
         f.info = l.frmr.to_vec();
         let sent = self.emit_link(l, f);
         self.t1_for(l, sent);
@@ -855,7 +871,7 @@ impl Core {
         if l.state >= State::InfoTransfer && l.ext {
             self.reset_link(l);
         } else if l.state >= State::InfoTransfer {
-            l.frmr[0] = self.rx.ctl;
+            l.frmr[0] = self.rx_ctl;
             l.frmr[1] = (l.vr << 5) | (l.vs << 1);
             if !self.rx.cmd {
                 l.frmr[1] |= 0x10;
@@ -888,8 +904,7 @@ impl Core {
             if last && l.rtt == 0 {
                 l.rtt_nr = l.vs;
             }
-            let mut f = Core::numbered(l, true, false, 0, ns);
-            f.pid = PID_TEXT;
+            let mut f = Core::i_frame(l, false, ns);
             f.info = l.send_list[n].clone();
             l.count_sent(n);
             if n == 0 {
@@ -933,8 +948,7 @@ impl Core {
         if short && l.tries < 3 {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
-            let mut f = Core::numbered(l, true, true, 0, l.va);
-            f.pid = PID_TEXT;
+            let mut f = Core::i_frame(l, true, l.va);
             f.info = l.send_list[0].clone();
             l.count_sent(0);
             self.emit(f);
@@ -957,7 +971,7 @@ impl Core {
             return true;
         }
         let outstd = l.vs.wrapping_sub(l.va) & l.m();
-        let mut new_ok = self.rx.nr.wrapping_sub(l.va) & l.m();
+        let mut new_ok = self.rx_nr().wrapping_sub(l.va) & l.m();
         if outstd != 0 && new_ok != 0 {
             if new_ok <= outstd {
                 // The round trip measurement ends when the frame it was started with is
@@ -969,7 +983,7 @@ impl Core {
                 if new_ok >= (l.rtt_nr.wrapping_sub(l.va) & l.m()) {
                     self.clr_rtt(l);
                 }
-                l.va = self.rx.nr;
+                l.va = self.rx_nr();
                 self.clr_t1(l);
                 let max = self.k_max(l);
                 l.k = match self.params.window {
@@ -980,7 +994,7 @@ impl Core {
                 };
                 if new_ok != outstd {
                     if l.flags.one_by_one {
-                        l.vs = self.rx.nr;
+                        l.vs = self.rx_nr();
                     } else {
                         self.set_t1(l);
                     }
@@ -1015,7 +1029,7 @@ impl Core {
         if l.state < State::InfoTransfer {
             return NextI::Take;
         }
-        let ns = self.rx.ns;
+        let ns = self.rx_ns();
         if ns == l.vr {
             if l.ltxd_nr.wrapping_sub(1) & l.m() != ns {
                 l.vr = (ns + 1) & l.m();
@@ -1069,9 +1083,9 @@ impl Core {
             Action::Null => {}
             // a DISC held for the master's poll answers the poll itself: a DM before it would
             // tell the master that the link has gone already
-            Action::Dm if l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::DISC) => {}
-            Action::Dm => self.send_reply_u(Some(l), CTL_DM),
-            Action::Ua => self.send_reply_u(Some(l), CTL_UA),
+            Action::Dm if l.pending_ctl.as_ref().is_some_and(|p| p.kind() == FrameKind::DISC) => {}
+            Action::Dm => self.send_reply_u(Some(l), Unnumbered::Dm),
+            Action::Ua => self.send_reply_u(Some(l), Unnumbered::Ua),
             Action::Frmr => self.send_frmr(l),
             Action::RrRes => self.send_s(l, Supervisory::Rr, false),
             Action::RnrRes => self.send_s(l, Supervisory::Rnr, false),
@@ -1087,22 +1101,12 @@ impl Core {
                 if l.ext && l.state == State::LinkSetup && l.tries >= 2 && !l.resetting {
                     self.set_modulo(l, false);
                 }
-                self.send_command_u(l, if l.ext { CTL_SABME } else { CTL_SABM })
+                self.send_command_u(l, if l.ext { Unnumbered::Sabme } else { Unnumbered::Sabm })
             }
-            Action::Disc => self.send_command_u(l, CTL_DISC),
+            Action::Disc => self.send_command_u(l, Unnumbered::Disc),
             Action::IPoll => self.sdi_poll(l),
         }
     }
-}
-
-/// Kind and sequence numbers of a frame to send, from its control field.
-fn finish(mut g: Frame) -> Frame {
-    g.kind = FrameKind::from_ctl(g.ctl);
-    if !g.ext {
-        g.nr = g.ctl >> 5;
-        g.ns = (g.ctl >> 1) & 0x07;
-    }
-    g
 }
 
 /// The data of an I frame taken in sequence: text goes to the host, and so does a longer data
@@ -1142,10 +1146,6 @@ fn take_data(l: &mut Link, info: Vec<u8>, pid: u8) {
     }
 }
 
-fn is_s(kind: FrameKind) -> bool {
-    matches!(kind, FrameKind::RR | FrameKind::RNR | FrameKind::REJ | FrameKind::SREJ)
-}
-
 /// A burst of I frames handed to the device: when, and how many bytes on the air.
 #[derive(Clone, Copy, Debug)]
 struct Burst {
@@ -1175,7 +1175,8 @@ mod tests {
         let sabm = Frame {
             src: Callsign::parse("DG1FAZ").unwrap(),
             dest: Callsign::parse("DB0TST").unwrap(),
-            ctl: CTL_SABM | CTL_PF,
+            control: Control::U(Unnumbered::Sabm),
+            pf: true,
             cmd: true,
             v2: true,
             ..Frame::default()

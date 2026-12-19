@@ -10,7 +10,7 @@
 //! channel) or `rx` (a frame of the test put into the engine), the frame in hex.
 
 use ax25::{
-    Callsign, Engine, EventKind, Frame, FrameKind, MAX_INFO, PID_TEXT, Params, Reason, Version,
+    Callsign, Control, Engine, EventKind, Frame, MAX_INFO, PID_TEXT, Params, Reason, Version,
 };
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -276,7 +276,8 @@ fn frame_a_to_b(ctl: u8, cmd: bool) -> Frame {
     Frame {
         src: Callsign::parse(CALL_A).unwrap(),
         dest: Callsign::parse(CALL_B).unwrap(),
-        ctl,
+        control: Control::from_byte(ctl),
+        pf: ctl & 0x10 != 0,
         cmd,
         v2: true,
         ..Frame::default()
@@ -284,7 +285,7 @@ fn frame_a_to_b(ctl: u8, cmd: bool) -> Frame {
 }
 
 fn i_frame(ns: u8, info: &[u8]) -> Frame {
-    Frame { kind: FrameKind::I, pid: PID_TEXT, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) }
+    Frame { pid: PID_TEXT, info: info.to_vec(), ..frame_a_to_b(ns << 1, true) }
 }
 
 // ---------------------------------------------------------------------------------------------

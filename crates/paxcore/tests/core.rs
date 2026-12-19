@@ -882,8 +882,7 @@ fn a_dama_master_changes_the_channel_access() {
     let sabm = Frame {
         src: ax25::Callsign::parse("DB0TST").unwrap(),
         dest: ax25::Callsign::parse("DG1FAZ").unwrap(),
-        kind: FrameKind::SABM,
-        ctl: 0x3F,
+        control: ax25::Control::U(ax25::Unnumbered::Sabm),
         cmd: true,
         pf: true,
         v2: true,
@@ -1079,7 +1078,7 @@ fn disconnect_levels() {
     let mut a = station(&net, settings("DG1FAZ", &[0]), pa.with_tap(tap_tx));
     let mut b = station(&net, settings("DB0TST", &[0]), pb);
     let kinds = |tap: &mpsc::Receiver<Vec<u8>>| -> Vec<FrameKind> {
-        tapped(tap).iter().map(|f| f.kind).collect()
+        tapped(tap).iter().map(|f| f.kind()).collect()
     };
     // connected, and the SIDs have been exchanged
     let quiet = |a: &mut Station, b: &mut Station| {
@@ -1149,7 +1148,7 @@ fn shutdown_without_keeping_links_sends_disc() {
     assert_eq!(ended, [1, 2]);
     let mut discs: Vec<String> = tapped(&tap)
         .iter()
-        .filter(|f| f.kind == FrameKind::DISC)
+        .filter(|f| f.kind() == FrameKind::DISC)
         .map(|f| format!("{}>{}", f.src, f.dest))
         .collect();
     discs.sort();
@@ -1749,7 +1748,7 @@ fn link_busy_while_the_ui_takes_nothing() {
     b.cmd(Command::SendText { channel: 1, text: text.clone() });
     net.advance(Duration::from_secs(30));
     let sent = tapped(&tap);
-    assert!(sent.iter().any(|f| f.kind == FrameKind::RNR), "A reports busy");
+    assert!(sent.iter().any(|f| f.kind() == FrameKind::RNR), "A reports busy");
     let held = a.core.take_events();
     let received = |events: &[Event]| -> usize {
         events
@@ -1763,12 +1762,12 @@ fn link_busy_while_the_ui_takes_nothing() {
     // the UI takes the data again: the link goes on and all arrives
     a.wait_text(1, OutputKind::Received, &text);
     let sent = tapped(&tap);
-    let last_rnr = sent.iter().rposition(|f| f.kind == FrameKind::RNR);
-    let last_rr = sent.iter().rposition(|f| f.kind == FrameKind::RR);
+    let last_rnr = sent.iter().rposition(|f| f.kind() == FrameKind::RNR);
+    let last_rr = sent.iter().rposition(|f| f.kind() == FrameKind::RR);
     assert!(
         last_rr > last_rnr,
         "A ends with RR: {:?}",
-        sent.iter().map(|f| f.kind).collect::<Vec<_>>()
+        sent.iter().map(|f| f.kind()).collect::<Vec<_>>()
     );
 }
 
