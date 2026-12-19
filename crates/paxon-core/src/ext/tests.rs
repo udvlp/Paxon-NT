@@ -308,7 +308,7 @@ fn the_extensions_save_the_station_database() {
     assert_eq!(ext.save(true), Ok(()));
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
     assert!(std::fs::read_to_string(&native).unwrap().contains("DL1ABC"));
-    assert!(!ext.shared.db().is_dirty());
+    assert!(!ext.shared.with_db(|db| db.is_dirty()));
     // a write that fails is told by a save after it, the database stays changed; the end
     // writes it once it can
     std::fs::remove_file(&native).unwrap();
@@ -320,7 +320,7 @@ fn the_extensions_save_the_station_database() {
         ext.save(false).err()
     });
     assert!(told.is_some(), "the failed write is told");
-    assert!(ext.shared.db().is_dirty());
+    assert!(ext.shared.with_db(|db| db.is_dirty()));
     std::fs::remove_dir(&native).unwrap();
     assert_eq!(ext.save(true), Ok(()));
     assert!(std::fs::read_to_string(&native).unwrap().contains("DL2XYZ"));

@@ -138,33 +138,33 @@ pub struct SharedStations<'a>(pub &'a Shared);
 
 impl Stations for SharedStations<'_> {
     fn exists(&self, call: &str) -> bool {
-        DbStations(&mut self.0.db()).exists(call)
+        self.0.with_db(|db| DbStations(db).exists(call))
     }
 
     fn remote_command(&self, call: &str, command: &str) -> Option<bool> {
-        DbStations(&mut self.0.db()).remote_command(call, command)
+        self.0.with_db(|db| DbStations(db).remote_command(call, command))
     }
 
     fn name(&self, call: &str) -> String {
-        DbStations(&mut self.0.db()).name(call)
+        self.0.with_db(|db| DbStations(db).name(call))
     }
 
     fn set_name(&mut self, call: &str, name: &str) {
-        DbStations(&mut self.0.db()).set_name(call, name);
+        self.0.with_db(|db| DbStations(db).set_name(call, name));
     }
 
     fn add(&mut self, call: &str) -> bool {
-        DbStations(&mut self.0.db()).add(call)
+        self.0.with_db(|db| DbStations(db).add(call))
     }
 
     fn sysop_password(&self, call: &str, my_call: &str) -> String {
-        DbStations(&mut self.0.db()).sysop_password(call, my_call)
+        self.0.with_db(|db| DbStations(db).sysop_password(call, my_call))
     }
 }
 
 impl Database for SharedStations<'_> {
     fn read<R>(&self, f: impl FnOnce(&StationDatabase) -> R) -> R {
-        f(&self.0.db())
+        self.0.with_db(|db| f(db))
     }
 }
 
@@ -341,18 +341,17 @@ impl RemoteSession {
             match a {
                 Action::Send { text, control_chars } => send_text(io, &text, control_chars),
                 Action::SendEndText => {
-                    let text = {
-                        let db = self.shared.db();
-                        let s = self.shared.settings();
-                        station_text(&db, &s.texts, text_kind::END, Some(&info.call))
-                    };
+                    let s = self.shared.settings();
+                    let text = self
+                        .shared
+                        .with_db(|db| station_text(db, &s.texts, text_kind::END, Some(&info.call)));
                     if !text.is_empty() {
                         send_text(io, &text, true);
                     }
                 }
                 Action::Disconnect => io.disconnect(),
                 Action::SendSid => {
-                    let known = self.shared.db().lookup(&info.call, true).is_some();
+                    let known = self.shared.with_db(|db| db.lookup(&info.call, true).is_some());
                     let sid = paxcore::own_sid(crate::version::RELEASE, "D", known) + "\r";
                     let b = paxcore::text::encode(&sid);
                     io.send(&b);
@@ -456,6 +455,9 @@ mod tests {
         let _ = cx.text(TextItem::Info);
         assert!(shared.db_is_free());
         assert!(rang);
-        assert_eq!(shared.db().get("DL1ABC").map(|e| e.name.clone()), Some("Hans".to_string()));
+        assert_eq!(
+            shared.with_db(|db| db.get("DL1ABC").map(|e| e.name.clone())),
+            Some("Hans".to_string())
+        );
     }
 }

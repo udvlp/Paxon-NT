@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use paxcore::{
@@ -209,8 +209,10 @@ impl Shared {
         self.pgp.get_or_init(crate::pgpcheck::Worker::start)
     }
 
-    pub fn db(&self) -> MutexGuard<'_, StationDatabase> {
-        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    /// Runs `f` on the station database. The lock is held only for `f`; a panic while another
+    /// thread held it does not stop the core.
+    pub fn with_db<R>(&self, f: impl FnOnce(&mut StationDatabase) -> R) -> R {
+        f(&mut self.db.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// No one holds the station database (tests).
@@ -290,13 +292,12 @@ impl Extensions for AppExtensions {
             saver.finish();
         }
         let earlier = saver.take_error();
-        let snapshot = {
-            let db = self.shared.db();
+        let snapshot = self.shared.with_db(|db| {
             if end && db.is_dirty() && db.path().is_none() {
-                return Err("no file".into());
+                return Err(String::from("no file"));
             }
-            db.snapshot()
-        };
+            Ok(db.snapshot())
+        })?;
         match snapshot {
             Some(s) if end => write_snapshot(&self.shared, &s),
             Some(s) => {
@@ -326,22 +327,23 @@ impl Extensions for AppExtensions {
     }
 
     fn stations(&self) -> Vec<paxcore::Station> {
-        let mut db = self.shared.db();
-        // what has changed until now is in the stations told here
-        db.take_changes();
-        db.sorted().into_iter().cloned().collect()
+        self.shared.with_db(|db| {
+            // what has changed until now is in the stations told here
+            db.take_changes();
+            db.sorted().into_iter().cloned().collect()
+        })
     }
 
     fn station_changes(&self) -> Vec<(String, Option<paxcore::Station>)> {
-        self.shared.db().take_changes()
+        self.shared.with_db(|db| db.take_changes())
     }
 
     fn put_station(&self, station: paxcore::Station) {
-        self.shared.db().put(station);
+        self.shared.with_db(|db| db.put(station));
     }
 
     fn delete_station(&self, call: &str) {
-        self.shared.db().delete(call);
+        self.shared.with_db(|db| db.delete(call));
     }
 
     fn change_station(
@@ -350,25 +352,25 @@ impl Extensions for AppExtensions {
         station: Option<paxcore::Station>,
         base: u64,
     ) -> Result<(), Box<Option<paxcore::Station>>> {
-        let mut db = self.shared.db();
-        let now = db.get(call).cloned();
-        if paxcore::Station::revision_of(now.as_ref()) != base {
-            return Err(Box::new(now));
-        }
-        match station {
-            Some(s) => {
-                db.put(s);
+        self.shared.with_db(|db| {
+            let now = db.get(call).cloned();
+            if paxcore::Station::revision_of(now.as_ref()) != base {
+                return Err(Box::new(now));
             }
-            None => {
-                db.delete(call);
+            match station {
+                Some(s) => {
+                    db.put(s);
+                }
+                None => {
+                    db.delete(call);
+                }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     fn incoming(&self, call: &str) -> Option<IncomingConnect> {
-        let db = self.shared.db();
-        match db.lookup(call, true)?.incoming_connect {
+        match self.shared.with_db(|db| db.lookup(call, true).map(|e| e.incoming_connect))? {
             stationdb::IncomingConnect::Default => None,
             stationdb::IncomingConnect::Accept => Some(IncomingConnect::Accept),
             stationdb::IncomingConnect::Ignore => Some(IncomingConnect::Ignore),
@@ -377,11 +379,11 @@ impl Extensions for AppExtensions {
     }
 
     fn station_type(&self, call: &str) -> Option<StationType> {
-        self.shared.db().station_type(call).map(core_station_type)
+        self.shared.with_db(|db| db.station_type(call)).map(core_station_type)
     }
 
     fn known_station(&self, call: &str) -> bool {
-        self.shared.db().lookup(call, true).is_some()
+        self.shared.with_db(|db| db.lookup(call, true).is_some())
     }
 
     /// The SID offers Didadit.
@@ -390,9 +392,11 @@ impl Extensions for AppExtensions {
     }
 
     fn greeting(&self, info: &ConnectionInfo) -> Option<String> {
-        let db = self.shared.db();
         let s = self.shared.settings();
-        Some(station_text(&db, &s.texts, text_kind::GREETING, Some(&info.call)))
+        Some(
+            self.shared
+                .with_db(|db| station_text(db, &s.texts, text_kind::GREETING, Some(&info.call))),
+        )
     }
 
     fn start_protocol(&self, line: &[u8], info: &ConnectionInfo) -> Option<Box<dyn Protocol>> {
@@ -421,11 +425,11 @@ impl Extensions for AppExtensions {
         kind: PasswordKind,
         info: &ConnectionInfo,
     ) -> Result<Option<String>, PasswordError> {
-        password_answer(&self.shared.db(), prompt, kind, info, &mut os_random)
+        self.shared.with_db(|db| password_answer(db, prompt, kind, info, &mut os_random))
     }
 
     fn diebox_login(&self, line: &[u8], info: &ConnectionInfo) -> paxcore::DieboxLogin {
-        diebox_login_answer(&self.shared.db(), line, info, &mut os_random)
+        self.shared.with_db(|db| diebox_login_answer(db, line, info, &mut os_random))
     }
 
     fn device_detail(&self, detail: &devices::Detail) -> String {

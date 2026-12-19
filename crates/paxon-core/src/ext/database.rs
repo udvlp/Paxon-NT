@@ -18,11 +18,11 @@ pub(super) struct Saver {
 pub(super) fn write_snapshot(shared: &Shared, s: &stationdb::Snapshot) -> Result<(), String> {
     match s.write() {
         Ok(()) => {
-            shared.db().saved(s);
+            shared.with_db(|db| db.saved(s));
             Ok(())
         }
         Err(e) => {
-            shared.db().original_kept(s);
+            shared.with_db(|db| db.original_kept(s));
             Err(e.to_string())
         }
     }
