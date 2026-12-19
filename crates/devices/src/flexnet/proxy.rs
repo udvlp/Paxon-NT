@@ -65,6 +65,9 @@ enum Helper {
     Child(Child),
     #[cfg(windows)]
     Elevated(super::elevated::Process),
+    /// Played by a thread of the tests; it counts as ended.
+    #[cfg(test)]
+    Fake,
 }
 
 impl Helper {
@@ -73,6 +76,8 @@ impl Helper {
             Helper::Child(c) => c.try_wait(),
             #[cfg(windows)]
             Helper::Elevated(p) => p.try_wait(),
+            #[cfg(test)]
+            Helper::Fake => Ok(Some(ExitStatus::default())),
         }
     }
 
@@ -84,6 +89,8 @@ impl Helper {
             }
             #[cfg(windows)]
             Helper::Elevated(p) => p.kill(),
+            #[cfg(test)]
+            Helper::Fake => {}
         }
     }
 }
@@ -539,6 +546,110 @@ mod tests {
         let beside = helper_path_from(None);
         assert_eq!(helper_path_from(Some("".into())), beside);
         assert_eq!(beside.parent(), std::env::current_exe().unwrap().parent());
+    }
+
+    /// A helper played by a thread: it answers the handshake with protocol `version`, every
+    /// later request as `answer` says (the body of the answer; None: no answer).
+    fn fake(
+        version: u32,
+        answer: impl Fn(Request) -> Option<Vec<u8>> + Send + 'static,
+    ) -> Result<ProxyKernel, HelperError> {
+        let (mut requests, to_helper) = io::pipe().unwrap();
+        let (from_helper, mut responses) = io::pipe().unwrap();
+        thread::spawn(move || {
+            // ends when the kernel closes the pipe
+            while let Ok(Some(body)) = read_message(&mut requests) {
+                let reply = match Request::decode(&body) {
+                    Ok(Request::Hello { .. }) => {
+                        Some(Response::Hello { version, kernel: Ok(false) }.encode())
+                    }
+                    Ok(r) => answer(r),
+                    Err(_) => break,
+                };
+                if let Some(b) = reply
+                    && write_message(&mut responses, &b).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        ProxyKernel::connect(Helper::Fake, Box::new(to_helper), Box::new(from_helper))
+    }
+
+    /// The failure of a lost kernel as the device shows it.
+    fn fault(k: &ProxyKernel) -> FlexFault {
+        let e = k.failure().expect("lost");
+        e.downcast_ref::<HelperError>().expect("a helper error").fault()
+    }
+
+    /// Answers of the right kind are taken; one of another kind loses the kernel, which asks
+    /// the helper nothing more.
+    #[test]
+    fn answer_of_the_wrong_kind_loses_the_kernel() {
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut k = fake(PROTOCOL_VERSION, {
+            let asked = std::sync::Arc::clone(&asked);
+            move |r| {
+                let a = match r {
+                    Request::Stat { .. } => Response::U16(5),
+                    _ => Response::Unit,
+                };
+                asked.lock().unwrap().push(r);
+                Some(a.encode())
+            }
+        })
+        .unwrap();
+        assert!(!k.digi());
+        assert_eq!(k.stat(1, 3), 5);
+        assert!(k.failure().is_none());
+        // the version is a text, not `Unit`
+        assert_eq!(k.version(), "");
+        assert_eq!(fault(&k), FlexFault::HelperUnexpected("Unit".into()));
+        assert_eq!(k.stat(1, 3), 0);
+        assert_eq!(*asked.lock().unwrap(), [Request::Stat { func: 1, qso: 3 }, Request::Version]);
+    }
+
+    /// The helper could not read a request (`Response::Error`): the kernel is lost with its
+    /// message.
+    #[test]
+    fn error_answer_loses_the_kernel() {
+        let mut k =
+            fake(PROTOCOL_VERSION, |_| Some(Response::Error("kaputt".into()).encode())).unwrap();
+        assert_eq!(k.get_sabm("DL1XYZ"), 0);
+        assert_eq!(fault(&k), FlexFault::Helper("kaputt".into()));
+    }
+
+    /// An answer that does not decode loses the kernel.
+    #[test]
+    fn garbage_loses_the_kernel() {
+        let mut k = fake(PROTOCOL_VERSION, |_| Some(vec![0xFF, 0x00, 0x13])).unwrap();
+        assert!(!k.monitor_active());
+        assert!(matches!(fault(&k), FlexFault::HelperInvalid(_)), "{}", fault(&k));
+    }
+
+    /// No answer within the call's time loses the kernel.
+    #[test]
+    fn no_answer_loses_the_kernel() {
+        let mut k = fake(PROTOCOL_VERSION, |_| None).unwrap();
+        assert_eq!(k.timeout, CALL_TIMEOUT);
+        k.timeout = Duration::from_millis(50);
+        let begun = Instant::now();
+        assert_eq!(k.frame_path(3), None);
+        assert!(begun.elapsed() >= k.timeout, "{:?}", begun.elapsed());
+        assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+        assert_eq!(fault(&k), FlexFault::HelperNoAnswer);
+        // nothing is waited for any more
+        let begun = Instant::now();
+        assert_eq!(k.stat(1, 3), 0);
+        assert!(begun.elapsed() < k.timeout, "{:?}", begun.elapsed());
+    }
+
+    /// A helper of another protocol version gives no kernel.
+    #[test]
+    fn other_protocol_version_is_refused() {
+        let e = fake(PROTOCOL_VERSION + 1, |_| None).err().expect("refused");
+        assert!(matches!(e, HelperError::Version(v) if v == PROTOCOL_VERSION + 1), "{e:?}");
+        assert_eq!(e.fault(), FlexFault::HelperVersion(PROTOCOL_VERSION + 1));
     }
 
     fn crashed(status: ExitStatus) -> FlexFault {

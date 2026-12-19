@@ -931,10 +931,13 @@ mod tests {
         next_qso: u16,
         monitor: VecDeque<KernelMonitor>,
         exited: bool,
+        /// The kernel is lost (the helper died) after this many calls of `stat`.
+        stats_left: Option<usize>,
     }
 
+    /// The kernel, and the reason once it is lost.
     #[derive(Clone, Default)]
-    struct FakeKernel(Rc<RefCell<State>>);
+    struct FakeKernel(Rc<RefCell<State>>, Rc<std::cell::OnceCell<HelperError>>);
 
     impl Kernel for FakeKernel {
         type Frame = FramePath;
@@ -958,7 +961,13 @@ mod tests {
             }
         }
         fn stat(&mut self, func: u8, qso: u16) -> u16 {
-            let s = self.0.borrow();
+            let mut s = self.0.borrow_mut();
+            if let Some(n) = s.stats_left.as_mut() {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    let _ = self.1.set(HelperError::NoAnswer);
+                }
+            }
             match func {
                 stat::STATE => {
                     let st = s.states.get(&qso).copied().unwrap_or(0);
@@ -1018,6 +1027,9 @@ mod tests {
         }
         fn exit(&mut self) {
             self.0.borrow_mut().exited = true;
+        }
+        fn failure(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1.get().map(|e| e as _)
         }
     }
 
@@ -1292,6 +1304,81 @@ mod tests {
         });
         assert_eq!(events.iter().filter(|e| **e == gone).count(), 1);
         assert!(k.0.borrow().cmds.is_empty());
+    }
+
+    /// An accept for a handle never offered, which the kernel does not know: the connection
+    /// Paxon made for it ends. An accept for a link Paxon has already changes nothing. Neither
+    /// goes to the kernel.
+    #[test]
+    fn accept_of_an_unknown_handle() {
+        let k = FakeKernel::default();
+        {
+            let mut s = k.0.borrow_mut();
+            s.states.insert(3, 5);
+            s.paths.insert(
+                3,
+                FramePath { src: "DL1XYZ".into(), dest: "DB0ABC".into(), digis: String::new() },
+            );
+        }
+        let mut st = startup();
+        st.restored =
+            vec![RestoredLink { handle: 3, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+        let script =
+            vec![Some(LinkCommand::Accept { handle: 9 }), Some(LinkCommand::Accept { handle: 3 })];
+        let events = run(k.clone(), st, script, |_, _| {});
+        let gone: Vec<_> =
+            events.iter().filter(|e| matches!(e, LinkEvent::Disconnected { .. })).collect();
+        assert_eq!(
+            gone,
+            [&LinkEvent::Disconnected { handle: 9, reason: Reason::LinkFailure, path: None }]
+        );
+        assert!(k.0.borrow().cmds.is_empty());
+    }
+
+    /// The kernel is lost while links are polled (the helper died): the device goes into the
+    /// error state with the reason, every link fails, and the loop ends.
+    #[test]
+    fn lost_kernel_fails_the_links() {
+        let k = FakeKernel::default();
+        let mut st = startup();
+        {
+            let mut s = k.0.borrow_mut();
+            for (qso, dest) in [(3, "DB0ABC"), (4, "DB0XYZ")] {
+                s.states.insert(qso, 5);
+                let path = FramePath { src: "DL1XYZ".into(), dest: dest.into(), digis: "".into() };
+                s.paths.insert(qso, path);
+                st.restored.push(RestoredLink {
+                    handle: qso,
+                    path: dest.into(),
+                    my_call: "DL1XYZ".into(),
+                });
+            }
+            // the check of the links and two rounds of polling
+            s.stats_left = Some(2 + 2 * 12);
+        }
+        let (_commands, crx) = mpsc::channel();
+        let (etx, erx) = mpsc::channel();
+        let host = FlexHost::new(
+            k.clone(),
+            st,
+            LinkSink::new(move |e| etx.send(e).is_ok()),
+            crx,
+            Arc::new(StopFlags::default()),
+            Timing { poll: Duration::ZERO },
+        );
+        drop(host.run());
+        let events: Vec<LinkEvent> = erx.try_iter().collect();
+        let error = LinkEvent::Device(DeviceEvent::Status {
+            status: DeviceStatus::Error,
+            detail: Detail::Flex(FlexFault::HelperNoAnswer),
+        });
+        let i = events.iter().position(|e| *e == error).expect("error");
+        // the links were polled until then
+        assert!(events[..i].iter().any(|e| matches!(e, LinkEvent::LinkStatus { handle: 4, .. })));
+        assert!(!events[..i].iter().any(|e| matches!(e, LinkEvent::Disconnected { .. })));
+        let failed =
+            |handle| LinkEvent::Disconnected { handle, reason: Reason::LinkFailure, path: None };
+        assert_eq!(events[i + 1..], [failed(3), failed(4)]);
     }
 
     #[test]
