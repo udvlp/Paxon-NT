@@ -93,10 +93,6 @@ pub struct Ui {
     pub edit: crate::edit::EditState,
     /// The caret is shown (focused text control, window active, in the blink phase).
     pub caret_on: bool,
-    /// Toolbar docks: the look of each bar (hot, pressed, open item) by bar name.
-    pub bar_looks: Vec<(String, crate::toolbar::BarLook)>,
-    /// Images: the picture the program loaded (drawn centred and transparent).
-    pub picture: Option<std::sync::Arc<crate::images::Picture>>,
 }
 
 /// The identity of a control: it stays with the control while the tree around it changes
@@ -257,6 +253,21 @@ impl Control {
     pub fn set_console(&mut self, buffer: Option<crate::console::Buffer>) {
         if let Kind::Console(con) = &mut self.kind {
             con.buffer = buffer.map(Box::new);
+        }
+    }
+
+    /// The picture an image shows.
+    pub fn picture(&self) -> Option<&std::sync::Arc<crate::images::Picture>> {
+        match &self.kind {
+            Kind::Image(img) => img.picture.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Gives an image its picture; nothing on another control.
+    pub fn set_picture(&mut self, picture: Option<std::sync::Arc<crate::images::Picture>>) {
+        if let Kind::Image(img) = &mut self.kind {
+            img.picture = picture;
         }
     }
 
@@ -849,7 +860,7 @@ impl Control {
     }
 
     /// Renders the form with the open popup menus of `menus` and the hints of `hint` above
-    /// them (a live form; the bars' looks come from `ui.bar_looks`, written by `Interaction`).
+    /// them (a live form; the bars' looks come from `Toolbar::look`, written by `Interaction`).
     pub fn render_with<'f>(
         &self,
         fonts: impl Into<ScaledFonts<'f>>,
@@ -1448,8 +1459,8 @@ impl Control {
                 let bar_face = fonts.dialog(false);
                 for (br, bar, items, open) in self.dock_bars(&bar_face, &fonts.logical().assets()) {
                     let shrink = bar.shrink;
-                    let look = match self.ui.bar_looks.iter().find(|(n, _)| *n == bar.name) {
-                        Some((_, look)) => crate::toolbar::BarLook { shrink, ..look.clone() },
+                    let look = match &bar.look {
+                        Some(look) => crate::toolbar::BarLook { shrink, ..look.clone() },
                         None => crate::toolbar::BarLook { open, shrink, ..Default::default() },
                     };
                     crate::toolbar::paint_bar_look(bmp, br, &items, &bar_face, bar.menu_bar, &look);
@@ -1466,7 +1477,7 @@ impl Control {
                 self.color
             }
             Kind::Image(img) => {
-                if let Some(p) = &self.ui.picture {
+                if let Some(p) = &img.picture {
                     crate::images::draw_picture(bmp, r, p, img);
                 }
                 bg

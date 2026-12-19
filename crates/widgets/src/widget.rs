@@ -656,6 +656,8 @@ pub struct Image {
     pub center: bool,
     pub stretch: bool,
     pub clickable: bool,
+    /// The picture the program loaded (drawn centred and transparent).
+    pub picture: Option<std::sync::Arc<crate::images::Picture>>,
 }
 
 /// The shape of a [`Kind::Line`].
@@ -827,6 +829,9 @@ pub struct Toolbar {
     pub items: Vec<MenuItem>,
     /// The submenu whose list is open (by item name).
     pub open_menu: Option<String>,
+    /// How its items look while the user handles them (hot, pressed, open item), written by
+    /// [`Interaction`](crate::interact::Interaction); `None`: as the properties say.
+    pub look: Option<crate::toolbar::BarLook>,
 }
 
 impl Default for Toolbar {
@@ -846,6 +851,7 @@ impl Default for Toolbar {
             show_hint: None,
             items: Vec::new(),
             open_menu: None,
+            look: None,
         }
     }
 }

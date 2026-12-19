@@ -81,7 +81,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
     assert!(ui::enabled(r.root(d), remote::QR));
     r.click(d, remote::QR);
     let q = r.form(crate::forms::qr_code::id::FORM);
-    assert!(r.root(q).find(crate::forms::qr_code::id::IMAGE).unwrap().ui.picture.is_some());
+    assert!(r.root(q).find(crate::forms::qr_code::id::IMAGE).unwrap().picture().is_some());
     let line = ui::text(r.root(q), crate::forms::qr_code::id::LINE);
     let a = paxon_core::access::Access::parse(&line).unwrap();
     assert_eq!(a.name, "phone");

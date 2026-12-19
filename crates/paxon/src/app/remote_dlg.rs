@@ -176,7 +176,7 @@ impl App {
         if let Some(code) = paxon_core::access::Qr::of(line)
             && let Some(c) = d.find_mut(qr::IMAGE)
         {
-            c.ui.picture = Some(std::sync::Arc::new(qr_picture(&code).into()));
+            c.set_picture(Some(std::sync::Arc::new(qr_picture(&code).into())));
         }
         ui::set_text(&mut d, qr::LINE, line);
         self.dialogs.show_modal(cx, d, QrDialog);

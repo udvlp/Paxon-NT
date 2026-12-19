@@ -572,7 +572,9 @@ fn main_window_menus() {
     // Alt+U opens the menu "Verbindung"; the bar shows it open and the popup is painted
     ia.key_down(&mut form, &fonts, Key::Char('u'), ALT);
     assert!(ia.menus.is_active());
-    assert!(form.find(main_win::TOP_DOCK).is_none_or(|d| !d.ui.bar_looks.is_empty()));
+    assert!(form.find(main_win::TOP_DOCK).is_none_or(
+        |d| matches!(&d.kind, Kind::Dock(bars) if bars.iter().any(|b| b.look.is_some()))
+    ));
     assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() != closed.pixels());
     // Escape closes the popup, then leaves menu mode
     ia.key_down(&mut form, &fonts, Key::Escape, NONE);

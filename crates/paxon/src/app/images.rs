@@ -77,7 +77,7 @@ pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) 
         })
         .map(Arc::new);
     if let Some(c) = form.find_mut(image) {
-        c.ui.picture = picture;
+        c.set_picture(picture);
     }
 }
 
@@ -100,7 +100,7 @@ impl State {
         }
         self.devices_not_ready = not_ready;
         if let Some(c) = root.find_mut(main_win::DEVICE_IMAGE) {
-            c.ui.picture = device_picture(not_ready);
+            c.set_picture(device_picture(not_ready));
         }
     }
 }

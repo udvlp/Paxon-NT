@@ -1313,9 +1313,14 @@ impl Interaction {
                 changed |= il.state.preedit.take().is_some();
             }
         }
-        if let Kind::Dock(bars) = &c.kind {
-            ui.bar_looks =
-                bars.iter().map(|b| (b.name.clone(), self.menus.bar_look(&b.name))).collect();
+        if let Kind::Dock(bars) = &mut c.kind {
+            for b in bars {
+                let look = Some(self.menus.bar_look(&b.name));
+                if b.look != look {
+                    b.look = look;
+                    changed = true;
+                }
+            }
         }
         if !has_model(&c.kind) {
             ui.pressed = c.enabled && ((captured && hot) || (space && focused));
