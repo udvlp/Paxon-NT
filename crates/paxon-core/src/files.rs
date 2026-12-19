@@ -34,12 +34,15 @@ pub fn clear_uploads(settings: &Path) {
     }
 }
 
-/// The answer to a command about files (None: not one), for the core of the settings file
-/// `settings`.
-pub fn answer(settings: &Path, command: &Command) -> Option<Event> {
+/// The answer to a command about files (None: not one) of the client `client` (the server's
+/// number of its connection), for the core of the settings file `settings`.
+pub fn answer(settings: &Path, client: u64, command: &Command) -> Option<Event> {
     Some(match command {
         Command::Upload { request, upload, name, offset, data, last } => {
-            match upload_piece(&uploads_dir(settings), *upload, name, *offset, data, *last) {
+            // the folder of this connection's upload: the numbers of the clients' uploads
+            // are each their own (CC-7)
+            let id = format!("{client}-{upload}");
+            match upload_piece(&uploads_dir(settings), &id, name, *offset, data, *last) {
                 Ok(path) => Event::Uploaded {
                     request: *request,
                     path: path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -66,13 +69,13 @@ fn plain_name(name: &str) -> String {
 /// Writes a piece of an upload; the file's path once the last piece is written.
 fn upload_piece(
     dir: &Path,
-    upload: u64,
+    upload: &str,
     name: &str,
     offset: u64,
     data: &[u8],
     last: bool,
 ) -> io::Result<Option<PathBuf>> {
-    let folder = dir.join(upload.to_string());
+    let folder = dir.join(upload);
     let path = folder.join(plain_name(name));
     let mut file = if offset == 0 {
         fs::create_dir_all(&folder)?;
@@ -220,7 +223,7 @@ mod tests {
             data: data.to_vec(),
             last,
         };
-        answer(settings, &command).unwrap()
+        answer(settings, 3, &command).unwrap()
     }
 
     #[test]
@@ -237,7 +240,21 @@ mod tests {
         let Event::Uploaded { path, error, .. } = up(&settings, 3, b"def", true) else { panic!() };
         assert_eq!(error, "");
         let path = PathBuf::from(path);
-        assert_eq!(path, uploads_dir(&settings).join("7").join("Bild 1.jpg"));
+        assert_eq!(path, uploads_dir(&settings).join("3-7").join("Bild 1.jpg"));
+        assert_eq!(fs::read(&path).unwrap(), b"abcdef");
+        // another client's upload of the same number and name goes elsewhere
+        let other = Command::Upload {
+            request: RequestId(2),
+            upload: 7,
+            name: "Bild 1.jpg".into(),
+            offset: 0,
+            data: b"xyz".to_vec(),
+            last: true,
+        };
+        let Some(Event::Uploaded { path: theirs, .. }) = answer(&settings, 4, &other) else {
+            panic!()
+        };
+        assert_ne!(PathBuf::from(theirs), path);
         assert_eq!(fs::read(&path).unwrap(), b"abcdef");
         clear_uploads(&settings);
         assert!(!uploads_dir(&settings).exists());
@@ -250,9 +267,11 @@ mod tests {
         fs::create_dir(dir.path().join("zeta")).unwrap();
         fs::write(dir.path().join("Alpha.txt"), vec![7u8; PIECE + 10]).unwrap();
         let path = dir.path().to_string_lossy().into_owned();
-        let Some(Event::Folder { entries, error, path: shown, .. }) =
-            answer(&settings, &Command::ListFolder { request: RequestId(2), path: path.clone() })
-        else {
+        let Some(Event::Folder { entries, error, path: shown, .. }) = answer(
+            &settings,
+            1,
+            &Command::ListFolder { request: RequestId(2), path: path.clone() },
+        ) else {
             panic!()
         };
         assert_eq!(error, "");
@@ -265,7 +284,7 @@ mod tests {
         let file = dir.path().join("Alpha.txt").to_string_lossy().into_owned();
         let piece = |offset| {
             let c = Command::Download { request: RequestId(3), path: file.clone(), offset };
-            match answer(&settings, &c) {
+            match answer(&settings, 1, &c) {
                 Some(Event::Downloaded { size, data, error, .. }) => (size, data.len(), error),
                 e => panic!("{e:?}"),
             }
@@ -275,12 +294,12 @@ mod tests {
         assert_eq!(piece(PIECE as u64 + 10), (PIECE as u64 + 10, 0, String::new()));
         let c = Command::Download { request: RequestId(3), path: "/nowhere/x".into(), offset: 0 };
         assert!(
-            matches!(answer(&settings, &c), Some(Event::Downloaded { error, .. }) if !error.is_empty())
+            matches!(answer(&settings, 1, &c), Some(Event::Downloaded { error, .. }) if !error.is_empty())
         );
 
         // the places: the received files first
         let Some(Event::Folder { entries, path, .. }) =
-            answer(&settings, &Command::ListFolder { request: RequestId(4), path: " ".into() })
+            answer(&settings, 1, &Command::ListFolder { request: RequestId(4), path: " ".into() })
         else {
             panic!()
         };
@@ -300,7 +319,7 @@ mod tests {
             fs::write(&file, b"secret").unwrap();
             let path = file.to_string_lossy().into_owned();
             let c = Command::Download { request: RequestId(1), path, offset: 0 };
-            let Some(Event::Downloaded { data, error, .. }) = answer(&settings, &c) else {
+            let Some(Event::Downloaded { data, error, .. }) = answer(&settings, 1, &c) else {
                 panic!()
             };
             assert!(data.is_empty() && !error.is_empty(), "{name}");

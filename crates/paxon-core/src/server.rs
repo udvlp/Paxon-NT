@@ -630,7 +630,7 @@ impl Server {
                         | Command::Download { .. }),
                 } => {
                     let answer = match settings.as_deref() {
-                        Some(p) => crate::files::answer(p, &command),
+                        Some(p) => crate::files::answer(p, id, &command),
                         None => None,
                     };
                     if let Some(answer) = answer {
