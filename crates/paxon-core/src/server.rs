@@ -676,6 +676,12 @@ impl Server {
     }
 }
 
+/// Whether a connection from `address` may use the local key (and pull the emergency
+/// brake): only from this computer.
+fn local_key_allowed(address: Option<SocketAddr>) -> bool {
+    address.is_some_and(|a| a.ip().to_canonical().is_loopback())
+}
+
 /// The core's settings in the settings file `path` (as far as they can be read).
 fn read_settings(path: &Path) -> Result<String, String> {
     let c = Config::load_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -825,7 +831,14 @@ fn serve_client(
     let _ = stream.set_read_timeout(Some(times.handshake));
     let Ok(reader) = stream.try_clone() else { return };
     let Ok(writer) = stream.try_clone() else { return };
-    let accepted = stream::accept(reader, writer, |name| keys(name), hello);
+    // the local key only from this computer (it manages the clients' keys, CC-9)
+    let local = local_key_allowed(address);
+    let accepted = stream::accept(
+        reader,
+        writer,
+        |name| if name == crate::clients::LOCAL && !local { None } else { keys(name) },
+        hello,
+    );
     let Accepted { connected, key_name, .. } = match accepted {
         Ok(Incoming::Client(a)) => a,
         Ok(Incoming::Stop) => {
@@ -983,6 +996,14 @@ mod tests {
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
         handle.stop(false);
         run.join().unwrap();
+    }
+
+    #[test]
+    fn the_local_key_is_only_for_this_computer() {
+        let at = |a: &str| local_key_allowed(Some(a.parse().unwrap()));
+        assert!(at("127.0.0.1:5") && at("[::1]:5") && at("[::ffff:127.0.0.1]:5"));
+        assert!(!at("192.168.1.2:5") && !at("[2001:db8::1]:5"));
+        assert!(!local_key_allowed(None));
     }
 
     /// A core that ends to come back tells its clients so; one ended for good does not (CC-2).

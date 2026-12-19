@@ -5,7 +5,8 @@
 //! fetches ([`Command::Download`]). Answered by the core process's server to the asker alone.
 //!
 //! A client with a key controls the station and may send any file of the core's computer
-//! over the air anyway; reading the files of the core's user adds nothing to that.
+//! over the air anyway; reading the files of the core's user adds nothing to that. The files
+//! of keys are the exception: with the local key a client could manage the others' keys.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -174,8 +175,19 @@ fn plain_path(p: PathBuf) -> PathBuf {
     }
 }
 
+/// Whether `path` is a file of keys (the lock file with the local key, the clients' keys,
+/// the relay's key, and copies of them): never given to a client (CC-9).
+fn secret(path: &Path) -> bool {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let name = real.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    ["core.lock", "clients.toml", "relay.key"].iter().any(|s| name.contains(s))
+}
+
 fn download(request: RequestId, path: &str, offset: u64) -> Event {
     let read = || -> io::Result<(u64, Vec<u8>)> {
+        if secret(Path::new(path)) {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "a file of keys"));
+        }
         let mut f = File::open(path)?;
         let size = f.metadata()?.len();
         f.seek(SeekFrom::Start(offset.min(size)))?;
@@ -269,5 +281,24 @@ mod tests {
         };
         assert_eq!(path, "");
         assert!(!entries.is_empty() && entries.iter().all(|e| e.folder));
+    }
+
+    /// The files of keys next to the settings are not given out, however named (CC-9).
+    #[test]
+    fn no_file_of_keys_is_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        for name in
+            ["paxon-core.lock", "test-clients.toml", "paxon-relay.key", "Paxon-Clients.TOML.bak"]
+        {
+            let file = dir.path().join(name);
+            fs::write(&file, b"secret").unwrap();
+            let path = file.to_string_lossy().into_owned();
+            let c = Command::Download { request: RequestId(1), path, offset: 0 };
+            let Some(Event::Downloaded { data, error, .. }) = answer(&settings, &c) else {
+                panic!()
+            };
+            assert!(data.is_empty() && !error.is_empty(), "{name}");
+        }
     }
 }
