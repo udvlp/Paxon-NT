@@ -63,7 +63,7 @@ fn run_program(
     if file.is_none()
         && let Ok(exe) = std::env::current_exe()
     {
-        let _ = config::Config::register_app_path(&exe);
+        let _ = paxon::os::register_app_path(&exe);
     }
     let mut loaded = paxon::setup::load_config(file, import);
     // the defaults in place of settings that could not be read do not tell how many channels

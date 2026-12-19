@@ -36,6 +36,10 @@ rfd = "0.18"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 services = { workspace = true, features = ["audio"] }
 
+[target.'cfg(windows)'.dependencies]
+# the App Paths entry (os::register_app_path)
+winreg.workspace = true
+
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # the X11 bell (os::beep); libX11 is loaded at run time
 x11-dl.workspace = true

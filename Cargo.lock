@@ -2058,6 +2058,7 @@ dependencies = [
  "transfer",
  "update",
  "widgets",
+ "winreg",
  "x11-dl",
 ]
 

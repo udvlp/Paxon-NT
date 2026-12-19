@@ -254,20 +254,6 @@ impl Config {
         Ok(())
     }
 
-    /// The program's App Paths entry under HKEY_CURRENT_USER, written
-    /// when it names another file (Windows only; elsewhere nothing to do). True when written.
-    pub fn register_app_path(exe: &std::path::Path) -> Result<bool, Error> {
-        #[cfg(windows)]
-        {
-            Ok(registry::register_app_path(exe)?)
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = exe;
-            Ok(false)
-        }
-    }
-
     /// Imports the old settings from HKCU\Software\Ulf Haueisen\Paxon.
     pub fn import_registry() -> Result<Config, Error> {
         #[cfg(windows)]

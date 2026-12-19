@@ -21,12 +21,6 @@ pub fn utf16_le(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// Whether the App Paths entry `current` must be written for the program file `exe` (case
-/// does not matter).
-pub fn app_path_differs(current: Option<&str>, exe: &str) -> bool {
-    current.is_none_or(|c| c.to_lowercase() != exe.to_lowercase())
-}
-
 /// A key with its values and subkeys. Names compare case-insensitively, as in the registry.
 /// The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -183,20 +177,5 @@ impl RegKey {
         if delete_old {
             self.remove_value(old);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn app_path_written_only_for_another_file() {
-        let exe = r"C:\Program Files\Paxon NT\paxon.exe";
-        assert!(app_path_differs(None, exe));
-        assert!(app_path_differs(Some(""), exe));
-        assert!(app_path_differs(Some(r"D:\Alt\paxon.exe"), exe));
-        assert!(!app_path_differs(Some(exe), exe));
-        assert!(!app_path_differs(Some(r"c:\program files\paxon nt\PAXON.EXE"), exe));
     }
 }
