@@ -115,6 +115,9 @@ pub struct App {
     sounds: services::sounds::Sounds,
     /// The copy of the station database (stations.rs).
     stations: stations::StationCopy,
+    /// The changes of stations this window has sent and not yet heard back, by call: the
+    /// revisions of the stations sent, oldest first (CC-20).
+    own_station_changes: std::collections::HashMap<String, Vec<u64>>,
     /// Sounds waiting for the call of their channel.
     sounds_later: Vec<(SoundEvent, usize)>,
     /// Settings told by a core of its own, taken over with the next wake (core_settings.rs).

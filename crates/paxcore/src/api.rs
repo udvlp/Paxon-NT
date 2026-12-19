@@ -422,6 +422,7 @@ impl Event {
             Event::LinkStats { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
+            | Event::StationChanged { request }
             | Event::Clients { request, .. }
             | Event::Uploaded { request, .. }
             | Event::Folder { request, .. }
@@ -568,8 +569,9 @@ pub enum Command {
     /// ([`Event::Station`] follows if it has changed).
     PutStation(Station),
     /// Puts `station` in place of the station `call` (None: deletes it) if that is still as
-    /// the window had it: at the revision `base` ([`Station::revision_of`], 0: none). Else
-    /// nothing changes and [`Event::StationRefused`] answers.
+    /// the window had it: at the revision `base` ([`Station::revision_of`], 0: none); then
+    /// [`Event::StationChanged`] answers (and [`Event::Station`] goes to all). Else nothing
+    /// changes and [`Event::StationRefused`] answers.
     ChangeStation {
         request: RequestId,
         call: String,
@@ -1179,6 +1181,11 @@ pub enum Event {
         request: RequestId,
         call: String,
         station: Option<Station>,
+    },
+    /// The answer to a [`Command::ChangeStation`] that was taken (from 4.0.4036; an older core
+    /// answers only a refusal).
+    StationChanged {
+        request: RequestId,
     },
     /// A hook asks for the sound of `event` with the station `call` (a transfer, `//ring`, a
     /// PGP check); the program plays it by its own sound settings. The sounds that go with

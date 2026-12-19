@@ -506,6 +506,33 @@ fn console_text_hint_uses_the_database_of_its_program() {
     drop(first);
 }
 
+/// Two changes of this window, the echo of the first comes after the second: the copy keeps
+/// the second; the change of another window is taken (CC-20).
+#[test]
+fn the_echo_of_an_earlier_change_does_not_take_back_a_later_one() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.click(s, stations_win::ADD_CALLSIGN);
+    let e = r.form(station_edit::FORM);
+    ui::set_text(r.root(e), station_edit::CALL, "db0abc");
+    r.close(e, DialogResult::Ok);
+    let first = r.app.station("DB0ABC").unwrap();
+    ui::set_text(r.root(s), stations_win::NAME, "Testdigi");
+    r.click(s, stations_win::CLOSE);
+    assert_eq!(r.app.station("DB0ABC").unwrap().name, "Testdigi");
+    let second = r.app.station("DB0ABC").unwrap();
+    r.core(CoreEvent::Station { call: "DB0ABC".into(), station: Some(first) });
+    assert_eq!(r.app.station("DB0ABC").unwrap().name, "Testdigi");
+    r.core(CoreEvent::Station { call: "DB0ABC".into(), station: Some(second) });
+    assert_eq!(r.app.station("DB0ABC").unwrap().name, "Testdigi");
+    let mut other = r.app.station("DB0ABC").unwrap();
+    other.name = "Anders".into();
+    r.core(CoreEvent::Station { call: "DB0ABC".into(), station: Some(other) });
+    assert_eq!(r.app.station("DB0ABC").unwrap().name, "Anders");
+}
+
 /// A change of this window came too late: the station as the core has it, and a message.
 #[test]
 fn a_refused_station_change_is_told() {

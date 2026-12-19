@@ -207,8 +207,11 @@ impl Core {
             Command::PutStation(station) => self.ext.put_station(station),
             Command::DeleteStation { call } => self.ext.delete_station(&call),
             Command::ChangeStation { request, call, station, base } => {
-                if let Err(station) = self.ext.change_station(&call, station, base) {
-                    self.events.push(Event::StationRefused { request, call, station: *station });
+                match self.ext.change_station(&call, station, base) {
+                    Ok(()) => self.events.push(Event::StationChanged { request }),
+                    Err(station) => {
+                        self.events.push(Event::StationRefused { request, call, station: *station })
+                    }
                 }
             }
             Command::CancelTransfer { channel } => {

@@ -352,6 +352,7 @@ impl App {
             wake,
             sounds,
             stations,
+            own_station_changes: Default::default(),
             config,
             config_path,
             saved: None,

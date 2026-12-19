@@ -328,6 +328,8 @@ impl App {
                     self.ui.add_report(text);
                 }
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
+                // (the echo of the change, Event::Station, tells it)
+                CoreEvent::StationChanged { .. } => {}
                 CoreEvent::StationRefused { call, station, .. } => {
                     self.station_refused(&call, station);
                 }

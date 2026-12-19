@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use paxcore::{Command, CoreLink};
+use paxcore::Command;
 use paxon::settings_form::Reply;
 use stationdb::{
     Entry, GeneralFields, IncomingConnect, PasswordKey, PasswordKind, PasswordMethod, Repository,
@@ -332,25 +332,21 @@ fn change(call: &str, station: Option<Entry>, base: u64) -> Command {
     Command::ChangeStation { request, call: call.to_string(), station, base }
 }
 
-/// Lets `f` change the station `call` in `stations`; sent to `core` if it differs afterwards.
-/// With it whether the change went (false: no connection to the core).
+/// Lets `f` change the station `call` in `stations`; with the change for the core if it
+/// differs afterwards ([`App::send_station_change`]).
 fn update_station<R>(
     stations: &StationCopy,
-    core: &dyn CoreLink,
     call: &str,
     f: impl FnOnce(&mut Entry) -> R,
-) -> Option<(R, bool)> {
+) -> Option<(R, Option<Command>)> {
     let mut db = stations.borrow_mut();
     let before = db.revision();
     let base = Entry::revision_of(db.get(call));
     let r = db.update(call, f)?;
-    let mut sent = true;
-    if db.revision() != before
-        && let Some(e) = db.get(call)
-    {
-        sent = core.send(change(call, Some(e.clone()), base));
-    }
-    Some((r, sent))
+    let changed = (db.revision() != before)
+        .then(|| db.get(call).map(|e| change(call, Some(e.clone()), base)))
+        .flatten();
+    Some((r, changed))
 }
 
 impl App {
@@ -366,16 +362,33 @@ impl App {
 
     /// Lets `f` change the station `call` ([`update_station`]).
     fn update_station<R>(&mut self, call: &str, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
-        let (r, sent) = update_station(&self.stations, &*self.core, call, f)?;
-        self.change_sent(sent);
+        let (r, changed) = update_station(&self.stations, call, f)?;
+        if let Some(c) = changed {
+            self.send_station_change(c);
+        }
         Some(r)
+    }
+
+    /// Sends a change of a station to the core; its echo ([`App::station_told`]) is known
+    /// by the revision of the station sent.
+    fn send_station_change(&mut self, command: Command) {
+        let mine = match &command {
+            Command::ChangeStation { call, station, .. } => {
+                Some((call.clone(), Entry::revision_of(station.as_ref())))
+            }
+            _ => None,
+        };
+        let sent = self.core.send(command);
+        if sent && let Some((call, revision)) = mine {
+            self.own_station_changes.entry(call).or_default().push(revision);
+        }
+        self.change_sent(sent);
     }
 
     /// Creates a station, in the copy and in the core; an existing one is not overwritten.
     fn add_new_station(&mut self, call: &str) -> Result<(), stationdb::AddError> {
         let e = self.stations.borrow_mut().add(call)?.clone();
-        let sent = self.core.send(change(&e.call.clone(), Some(e), 0));
-        self.change_sent(sent);
+        self.send_station_change(change(&e.call.clone(), Some(e), 0));
         Ok(())
     }
 
@@ -384,8 +397,7 @@ impl App {
         let base = Entry::revision_of(self.stations.borrow().get(call));
         let deleted = self.stations.borrow_mut().delete(call);
         if deleted {
-            let sent = self.core.send(change(call, None, base));
-            self.change_sent(sent);
+            self.send_station_change(change(call, None, base));
         }
         deleted
     }
@@ -393,17 +405,32 @@ impl App {
     /// A change of this window came after another one (another window, a remote command):
     /// the station as it is now, and a message.
     pub(super) fn station_refused(&mut self, call: &str, station: Option<Entry>) {
+        // the changes sent after the one refused are refused as well: the station as it is
+        self.own_station_changes.remove(call);
         self.station_told(call, station);
         self.ui.add_report(i18n::tr!(i18n::main::STATION_REFUSED, call));
     }
 
     /// The core tells all stations.
     pub(super) fn stations_told(&mut self, all: Vec<Entry>) {
+        self.own_station_changes.clear();
         *self.stations.borrow_mut() = Repository::from_entries(all);
     }
 
     /// The core tells a station as it is now (None: deleted).
+    /// The echo of a change of this window leaves the copy alone: it has that change, or one
+    /// made after it, which the echo would take back (CC-20).
     pub(super) fn station_told(&mut self, call: &str, station: Option<Entry>) {
+        let revision = Entry::revision_of(station.as_ref());
+        if let Some(own) = self.own_station_changes.get_mut(call)
+            && let Some(i) = own.iter().position(|r| *r == revision)
+        {
+            own.drain(..=i);
+            if own.is_empty() {
+                self.own_station_changes.remove(call);
+            }
+            return;
+        }
         let mut db = self.stations.borrow_mut();
         match station {
             Some(e) => {
@@ -466,11 +493,13 @@ impl App {
         };
         // the database counts as changed only if the station differs afterwards
         let config = &self.config;
-        let changed = update_station(&self.stations, &*self.core, &call, |e| {
+        let changed = update_station(&self.stations, &call, |e| {
             fields.apply(&loaded, e);
             s.pages.save(root, e, config);
         });
-        self.change_sent(changed.is_none_or(|(_, sent)| sent));
+        if let Some((_, Some(c))) = changed {
+            self.send_station_change(c);
+        }
     }
 
     /// The header of the station shown again, in the language of the program now.

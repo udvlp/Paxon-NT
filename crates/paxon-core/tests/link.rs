@@ -413,6 +413,8 @@ fn a_station_changed_meanwhile_is_not_overwritten() {
         });
     };
     change(&a, "Erster", 0);
+    // taken: answered to the one that asked (its question is done with, CC-20)
+    a.wait("taken", |e| matches!(e, Event::StationChanged { request: RequestId(1) }));
     let told = b.wait("the new station", |e| matches!(e, Event::Station { station: Some(_), .. }));
     let Event::Station { station: Some(first), .. } = told else { unreachable!() };
     assert_eq!(first.name, "Erster");
