@@ -96,23 +96,6 @@ impl AxudpParams {
     }
 }
 
-/// A port as typed in the settings dialog; [`DEFAULT_PORT`] when it is not one.
-pub fn parse_port(text: &str) -> u16 {
-    match text.trim().parse::<i64>() {
-        Ok(n) if (1..=65535).contains(&n) => n as u16,
-        _ => DEFAULT_PORT,
-    }
-}
-
-/// The keepalive as typed in the settings dialog, limited to 0..=[`MAX_KEEPALIVE`]; `old` when
-/// it is no number.
-pub fn parse_keepalive(text: &str, old: u32) -> u32 {
-    match text.trim().parse::<i64>() {
-        Ok(n) => n.clamp(0, MAX_KEEPALIVE as i64) as u32,
-        Err(_) => old,
-    }
-}
-
 /// The datagram for a frame (AX.25 without FCS): the frame and its FCS.
 pub fn encode(frame: &[u8]) -> Vec<u8> {
     let mut d = Vec::with_capacity(frame.len() + 2);
@@ -735,14 +718,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_parse() {
-        assert_eq!(parse_port(" 8093 "), 8093);
-        assert_eq!(parse_port("0"), DEFAULT_PORT);
-        assert_eq!(parse_port("70000"), DEFAULT_PORT);
-        assert_eq!(parse_port("x"), DEFAULT_PORT);
-        assert_eq!(parse_keepalive("-5", 25), 0);
-        assert_eq!(parse_keepalive("99999", 25), MAX_KEEPALIVE);
-        assert_eq!(parse_keepalive("", 25), 25);
+    fn names_of_the_port() {
         let p = AxudpParams { host: "db0xyz.example".into(), ..Default::default() };
         assert_eq!(p.radio_name(), "AXUDP db0xyz.example:10093");
         assert_eq!(p.radio_id(), "AXUDP10093");
