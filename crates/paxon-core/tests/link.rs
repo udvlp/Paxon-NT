@@ -260,15 +260,19 @@ fn the_emergency_brake_stops_the_local_core() {
     let dir = tempfile::tempdir().unwrap();
     let s = settings(&dir.path().join("E"), "TEST5", free_port(), free_port());
     let _cores = Cores(vec![s.clone()]);
-    let w = Window::open(&s);
+    let mut w = Window::open(&s);
     let info = lock::running(&s).unwrap();
     let wrong = lock::CoreInfo { key: proto::Key::from_bytes([1; 32]), ..info.clone() };
     assert!(paxon_core::link::pull_brake(&wrong).is_err());
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lock::running(&s).map(|i| i.pid), Some(info.pid));
     paxon_core::link::pull_brake(&info).unwrap();
-    until("the core ended", || lock::running(&s).is_none());
-    until("the window told", || w.link().closed());
+    until("the core ended", || {
+        lock::running(&s).is_none() || lock::running(&s).unwrap().pid != info.pid
+    });
+    // replaced by the core of the window that braked: the other windows connect again (CC-2)
+    w.wait("the window told", |e| matches!(e, Event::Stopped { restart: true }));
+    assert!(!w.link().closed());
     let log = std::fs::read_to_string(dir.path().join("E").join("paxon-core.log")).unwrap();
     assert!(log.contains("emergency brake"), "{log}");
 }
