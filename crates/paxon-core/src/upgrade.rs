@@ -63,7 +63,10 @@ pub enum Way {
 /// How the core can be updated here, or why not.
 pub fn way() -> Result<Way, String> {
     let service = SERVICE.load(Ordering::Relaxed);
-    if cfg!(target_os = "linux") && Path::new(LINUX_HELPER_UNIT).is_file() {
+    // the packages' helper for the packages' program only: an AppImage or a tar.gz on a
+    // computer that has the packages too updates itself (CC-34)
+    let packaged = std::env::current_exe().is_ok_and(|e| is_packaged(&e));
+    if cfg!(target_os = "linux") && packaged && Path::new(LINUX_HELPER_UNIT).is_file() {
         let request = PathBuf::from(LINUX_REQUEST);
         if service && writable(request.parent().unwrap_or(Path::new("/"))) {
             return Ok(Way::Helper(request));
@@ -97,6 +100,16 @@ pub fn way() -> Result<Way, String> {
             .into()),
     }
 }
+
+/// Whether `exe` is the program the Linux packages install (`/usr/bin/paxon-core`, also
+/// through a link to it).
+fn is_packaged(exe: &Path) -> bool {
+    let packaged = Path::new(PACKAGED_PROGRAM);
+    exe == packaged || std::fs::canonicalize(packaged).is_ok_and(|p| p == exe)
+}
+
+/// The program of the Linux packages.
+const PACKAGED_PROGRAM: &str = "/usr/bin/paxon-core";
 
 /// Whether the core may create files in `dir`.
 fn writable(dir: &Path) -> bool {
@@ -391,6 +404,15 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// Only the packages' program is updated through the packages (CC-34).
+    #[test]
+    fn only_the_packages_program_goes_through_the_packages() {
+        use std::path::Path;
+        assert!(super::is_packaged(Path::new("/usr/bin/paxon-core")));
+        assert!(!super::is_packaged(Path::new("/opt/paxon/paxon-core")));
+        assert!(!super::is_packaged(Path::new("/tmp/.mount_PaxonX/usr/bin/paxon-core")));
+    }
+
     /// The helper waits for the setup and tells how it ended; stopped by the setup, it ends
     /// without waiting (CC-26).
     #[cfg(windows)]
