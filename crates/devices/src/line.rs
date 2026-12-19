@@ -113,7 +113,8 @@ pub fn open(
                 thread::Builder::new()
                     .name(format!("line-{port}"))
                     .spawn(move || read_loop(&line, reader))
-                    .expect("spawn line reader")
+                    // the port closes again with the line; the device shows the error
+                    .map_err(|source| OpenError::File { port: port.to_string(), source })?
             };
             *lock(&line.reader) = Some(handle);
             lines.push(Arc::clone(&line));

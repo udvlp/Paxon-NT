@@ -450,16 +450,27 @@ impl Running<'_> {
         let mut link = AxudpLink::new(remote, remote_is_name, self.keepalive, now);
         link.resolve_interval = self.interval;
         let link = Arc::new(Mutex::new(link));
-        self.reader = Some({
+        // the socket comes back when the thread cannot be started: the next try takes it
+        let socket = Arc::new(reader_socket);
+        let spawned = {
+            let socket = Arc::clone(&socket);
             let link = Arc::clone(&link);
             let stop = Arc::clone(&self.stop);
             let events = self.events.clone();
             let tx = self.tx.clone();
             thread::Builder::new()
                 .name(format!("axudp-rx-{}", self.params.local_port))
-                .spawn(move || read_loop(&reader_socket, &link, &stop, &events, &tx))
-                .expect("spawn AXUDP reader")
-        });
+                .spawn(move || read_loop(&socket, &link, &stop, &events, &tx))
+        };
+        match spawned {
+            Ok(reader) => self.reader = Some(reader),
+            Err(e) => {
+                self.reader_socket = Arc::into_inner(socket);
+                self.events.status(DeviceStatus::Init, Detail::Text(e.to_string()));
+                self.retry_at = Some(now + self.interval);
+                return;
+            }
+        }
         self.link = Some(link);
         self.retry_at = None;
         self.events.status(DeviceStatus::Ready, Detail::Text(self.params.ready_text()));

@@ -1145,10 +1145,14 @@ fn run(
     let stop = Arc::new(AtomicBool::new(false));
     let reader = {
         let stop = Arc::clone(&stop);
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name(format!("tnc-rx-{}", names.radio_id))
-            .spawn(move || read_loop(reader, &stop, &reader_tx))
-            .expect("spawn TNC reader")
+            .spawn(move || read_loop(reader, &stop, &reader_tx));
+        // nothing would read the port: it fails as a port that cannot be read
+        match spawned {
+            Ok(reader) => reader,
+            Err(e) => return Some(StreamError::Read(e)),
+        }
     };
 
     let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, rx, flags);
