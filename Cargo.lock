@@ -139,7 +139,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "ax25"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "serde",
 ]
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "config"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "cp1252",
  "dirs",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "cp1252"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "encoding_rs",
 ]
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "devices"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "flexnet-api",
  "hidapi",
@@ -997,14 +997,14 @@ dependencies = [
 
 [[package]]
 name = "flexnet-api"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "libloading 0.9.1",
 ]
 
 [[package]]
 name = "flexnet-helper"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "devices",
  "flexnet-api",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "4.0.4035"
+version = "4.0.4036"
 
 [[package]]
 name = "image"
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "paxcore"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "ax25",
  "ciborium",
@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "paxon"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "ax25",
  "config",
@@ -2046,7 +2046,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-core"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "ax25",
  "config",
@@ -2077,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-dev"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "i18n",
  "paxcore",
@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-relay"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "ciborium",
  "data-encoding",
@@ -2109,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "paxon-shared"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "paxon",
  "paxon-core",
@@ -2289,7 +2289,7 @@ dependencies = [
 
 [[package]]
 name = "proto"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "blake2",
  "ciborium",
@@ -2795,7 +2795,7 @@ dependencies = [
 
 [[package]]
 name = "services"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "cp1252",
  "getrandom 0.4.4",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "soundmodem"
-version = "4.0.4035"
+version = "4.0.4036"
 
 [[package]]
 name = "spki"
@@ -3032,7 +3032,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stationdb"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "cfb",
  "cp1252",
@@ -3371,7 +3371,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "transfer"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "cp1252",
  "fs4",
@@ -3462,7 +3462,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "rustls",
  "serde_json",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "widgets"
-version = "4.0.4035"
+version = "4.0.4036"
 dependencies = [
  "arboard",
  "cp1252",
