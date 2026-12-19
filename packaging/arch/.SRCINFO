@@ -6,6 +6,7 @@ pkgbase = paxon
 	arch = x86_64
 	arch = aarch64
 	license = MIT
+	makedepends = alsa-lib
 	makedepends = cargo
 	makedepends = pkgconf
 	options = !lto

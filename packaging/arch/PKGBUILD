@@ -19,7 +19,9 @@ pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the R
 arch=('x86_64' 'aarch64')
 url='https://www.paxon.app/'
 license=('MIT')
+# alsa-lib also to build: in a split package, makepkg --syncdeps installs only these
 makedepends=(
+  'alsa-lib'
   'cargo'
   'pkgconf'
 )
