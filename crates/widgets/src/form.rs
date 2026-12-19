@@ -159,6 +159,9 @@ pub struct Control {
     centre_rest: (i32, i32),
 }
 
+/// The shown bars of a dock with their items.
+type DockBars<'a> = Vec<(&'a widget::Toolbar, Vec<crate::toolbar::Item>)>;
+
 impl Control {
     /// A control of this kind at `rect` with the default font and colour.
     pub fn new(name: &str, kind: Kind, rect: Rect) -> Control {
@@ -975,15 +978,7 @@ impl Control {
         face: &crate::font::Face,
         assets: &Assets,
     ) -> Vec<(Rect, &widget::Toolbar, Vec<crate::toolbar::Item>, Option<usize>)> {
-        let bars: Vec<(&widget::Toolbar, Vec<crate::toolbar::Item>)> = self
-            .bars()
-            .iter()
-            .filter(|b| b.visible)
-            .map(|bar| (bar, crate::toolbar::items(bar, assets)))
-            .collect();
-        let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
-            bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
-        let (rects, _) = crate::toolbar::dock_layout(self.rect.w, &refs, face);
+        let (bars, rects, _) = self.dock_layout(face, assets);
         bars.into_iter()
             .zip(rects)
             .map(|((bar, items), r)| {
@@ -1002,7 +997,17 @@ impl Control {
         if !matches!(self.kind, Kind::Dock(_)) {
             return None;
         }
-        let bars: Vec<(&widget::Toolbar, Vec<crate::toolbar::Item>)> = self
+        Some(self.dock_layout(face, assets).2)
+    }
+
+    /// The shown bars of a dock with their items, their rects in dock coordinates and the
+    /// dock's height.
+    fn dock_layout(
+        &self,
+        face: &crate::font::Face,
+        assets: &Assets,
+    ) -> (DockBars<'_>, Vec<Rect>, i32) {
+        let bars: DockBars<'_> = self
             .bars()
             .iter()
             .filter(|b| b.visible)
@@ -1010,7 +1015,8 @@ impl Control {
             .collect();
         let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
             bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
-        Some(crate::toolbar::dock_layout(self.rect.w, &refs, face).1)
+        let (rects, height) = crate::toolbar::dock_layout(self.rect.w, &refs, face);
+        (bars, rects, height)
     }
 
     /// The drop-down list of a combo box at `combo` (its rect in form coordinates).
