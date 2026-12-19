@@ -95,9 +95,9 @@ jobs:
       # the 32-bit flxapi32.dll), where packaging/windows/build.ps1 looks for them.
       - name: Build
         run: |
-          cargo build --release --locked -p paxon -p paxon-core
+          cargo build --profile dist --locked -p paxon -p paxon-core
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc
+          cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Install NSIS
@@ -309,7 +309,7 @@ jobs:
       - name: Build
         run: |
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p paxon -p paxon-core --target "$target"
+            cargo build --profile dist --locked -p paxon -p paxon-core --target "$target"
           done
 
       # Into a keychain of its own, which the runner throws away with the job.
@@ -459,7 +459,7 @@ jobs:
           toolchain: stable
 
       - name: Build
-        run: cargo build --release --locked -p paxon -p paxon-core -p paxon-relay --features services/audio
+        run: cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-relay --features services/audio
 
       - name: Package for Linux
         run: |
@@ -593,7 +593,7 @@ jobs:
           targets: i686-unknown-linux-gnu
 
       - name: Build
-        run: cargo build --release --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
+        run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
 
       - name: Package for Linux
         run: packaging/linux/build.sh --no-build --target "$TARGET"

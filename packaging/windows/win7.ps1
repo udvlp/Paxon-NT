@@ -92,15 +92,15 @@ $oldTarget = $env:CARGO_TARGET_DIR
 $env:CARGO_TARGET_DIR = $target
 $env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS = "-L native=$crt -C link-arg=$thunks"
 try {
-    cargo build --release --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --profile dist --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE) { throw 'cargo build of paxon and paxon-core (Windows 7) failed' }
-    cargo build --release --locked --target i686-pc-windows-msvc -p flexnet-helper --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --profile dist --locked --target i686-pc-windows-msvc -p flexnet-helper --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE) { throw 'cargo build of paxon-flexnet (Windows 7) failed' }
 } finally {
     Remove-Item Env:\CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS
     $env:CARGO_TARGET_DIR = $oldTarget
 }
-$release = Join-Path $target 'i686-pc-windows-msvc\release'
+$release = Join-Path $target 'i686-pc-windows-msvc\dist'
 
 # Stage the files
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }

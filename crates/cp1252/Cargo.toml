@@ -1,0 +1,17 @@
+[package]
+name = "cp1252"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# the reference the table is checked against (not in the programs)
+encoding_rs.workspace = true
+
+[lints]
+workspace = true

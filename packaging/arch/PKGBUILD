@@ -42,7 +42,7 @@ build() {
   cd "Paxon-NT-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
-  cargo build --frozen --release -p paxon -p paxon-core --features services/audio
+  cargo build --frozen --profile dist -p paxon -p paxon-core --features services/audio
 }
 
 # No check(): the workspace tests run in CI on Linux, Windows and macOS.
@@ -75,7 +75,7 @@ package_paxon() {
   )
 
   cd "Paxon-NT-$pkgver"
-  install -Dm755 target/release/paxon "$pkgdir/usr/bin/paxon"
+  install -Dm755 target/dist/paxon "$pkgdir/usr/bin/paxon"
   install -Dm644 packaging/linux/paxon.desktop -t "$pkgdir/usr/share/applications"
   local s
   for s in 16 32 64 128 256 512; do
@@ -100,7 +100,7 @@ package_paxon-core() {
   install=paxon-core.install
 
   cd "Paxon-NT-$pkgver"
-  install -Dm755 target/release/paxon-core "$pkgdir/usr/bin/paxon-core"
+  install -Dm755 target/dist/paxon-core "$pkgdir/usr/bin/paxon-core"
   install -Dm644 packaging/linux/paxon-core.service "$pkgdir/usr/lib/systemd/system/paxon-core.service"
   install -Dm644 packaging/linux/paxon-core.user.service "$pkgdir/usr/lib/systemd/user/paxon-core.service"
   install -Dm644 packaging/linux/paxon-core-update.path packaging/linux/paxon-core-update.service -t "$pkgdir/usr/lib/systemd/system"

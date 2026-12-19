@@ -56,20 +56,20 @@ if [ $universal = 1 ]; then
     arch=universal
     if [ $build = 1 ]; then
         for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p paxon -p paxon-core --target "$t" --manifest-path "$root/Cargo.toml"
+            cargo build --profile dist --locked -p paxon -p paxon-core --target "$t" --manifest-path "$root/Cargo.toml"
         done
     fi
     exe="$out/stage/paxon-universal"
     core="$out/stage/paxon-core-universal"
-    lipo -create -output "$exe" "$target/aarch64-apple-darwin/release/paxon" "$target/x86_64-apple-darwin/release/paxon"
-    lipo -create -output "$core" "$target/aarch64-apple-darwin/release/paxon-core" "$target/x86_64-apple-darwin/release/paxon-core"
+    lipo -create -output "$exe" "$target/aarch64-apple-darwin/dist/paxon" "$target/x86_64-apple-darwin/dist/paxon"
+    lipo -create -output "$core" "$target/aarch64-apple-darwin/dist/paxon-core" "$target/x86_64-apple-darwin/dist/paxon-core"
 else
     arch=$(uname -m)
     if [ $build = 1 ]; then
-        cargo build --release --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml"
+        cargo build --profile dist --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml"
     fi
-    exe="$target/release/paxon"
-    core="$target/release/paxon-core"
+    exe="$target/dist/paxon"
+    core="$target/dist/paxon-core"
 fi
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 [ -x "$core" ] || { echo "missing $core" >&2; exit 1; }

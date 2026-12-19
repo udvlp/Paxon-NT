@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
@@ -21,6 +21,13 @@ publish = false
 [profile.release]
 overflow-checks = true
 
+# The shipped programs (packaging/, release.yml): release with whole-program optimisation, which
+# makes them about 1 MB smaller each; the tests stay on release, which builds much faster.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
@@ -33,6 +40,7 @@ todo = "warn"
 # The crates of the workspace.
 ax25 = { path = "crates/ax25" }
 config = { path = "crates/config" }
+cp1252 = { path = "crates/cp1252" }
 devices = { path = "crates/devices" }
 flexnet-api = { path = "crates/flexnet-api" }
 i18n = { path = "crates/i18n" }
@@ -48,6 +56,7 @@ widgets = { path = "crates/widgets" }
 
 # External crates used by more than one crate; features are named where they are used.
 dirs = "7"
+# only the reference for the tests of cp1252
 encoding_rs = "0.8"
 getrandom = "0.4"
 libc = "0.2"

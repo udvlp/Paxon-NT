@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use regex::Regex;
+use regex_lite::Regex;
 
 /// The expression for a line of a list. Groups: 1 the number in the list, 5 the board (CHECK,
 /// DIR NEWS), 8 the number after the board (CHECK).

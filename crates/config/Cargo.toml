@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 dirs.workspace = true
-encoding_rs.workspace = true
+cp1252.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"
 

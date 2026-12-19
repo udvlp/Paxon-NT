@@ -26,7 +26,7 @@
 #                                          with --rpm (nfpm from PATH)
 # <arch> is that of the machine (uname -m): x86_64, aarch64 or i686 (Debian i386, 32-bit PC),
 # or that of the --target: i686-unknown-linux-gnu cross-builds the i686 tar.gz and .debs on an
-# x86_64 machine (the programs from target/i686-unknown-linux-gnu/release). i686 has the tar.gz
+# x86_64 machine (the programs from target/i686-unknown-linux-gnu/dist). i686 has the tar.gz
 # and the .debs only, no AppImage, Arch package or rpm.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
@@ -93,12 +93,12 @@ stages="$out/stage/linux"
 stage="$stages/$name"
 
 if [ $build = 1 ]; then
-    cargo_args=(build --release --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml")
+    cargo_args=(build --profile dist --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml")
     [ $audio = 1 ] && cargo_args+=(--features services/audio)
     [ -n "$target" ] && cargo_args+=(--target "$target")
     cargo "${cargo_args[@]}"
 fi
-bin="${CARGO_TARGET_DIR:-$root/target}${target:+/$target}/release"
+bin="${CARGO_TARGET_DIR:-$root/target}${target:+/$target}/dist"
 for program in paxon paxon-core; do
     [ -x "$bin/$program" ] || { echo "missing $bin/$program" >&2; exit 1; }
 done

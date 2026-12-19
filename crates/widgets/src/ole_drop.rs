@@ -357,7 +357,7 @@ fn global_text(h: *mut c_void, wide: bool) -> String {
         } else {
             let bytes = std::slice::from_raw_parts(p.cast::<u8>(), size);
             let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            encoding_rs::WINDOWS_1252.decode_without_bom_handling(&bytes[..end]).0.into_owned()
+            cp1252::decode(&bytes[..end])
         };
         GlobalUnlock(h);
         text
@@ -606,9 +606,7 @@ impl DragData {
 
 /// A character in code page 1252, '?' where it has none.
 fn ansi_byte(c: char) -> u8 {
-    let mut buf = [0; 4];
-    let (bytes, _, unmappable) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut buf));
-    if unmappable || bytes.len() != 1 { b'?' } else { bytes[0] }
+    cp1252::encode_char(c).unwrap_or(b'?')
 }
 
 /// The formats offered, Unicode first.

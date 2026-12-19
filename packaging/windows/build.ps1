@@ -34,18 +34,18 @@ $files = Join-Path $stage 'Paxon'
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
 
 if (-not $NoBuild) {
-    cargo build --release --locked -p paxon -p paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --profile dist --locked -p paxon -p paxon-core --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
     # FlexNet helper: flxapi32.dll is 32-bit, so the helper is built for i686
-    cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml')
+    cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build of paxon-flexnet (i686) failed (rustup target add i686-pc-windows-msvc?)' }
 }
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
-$exe = Join-Path $target 'release\paxon.exe'
+$exe = Join-Path $target 'dist\paxon.exe'
 if (-not (Test-Path $exe)) { throw "missing $exe" }
-$core = Join-Path $target 'release\paxon-core.exe'
+$core = Join-Path $target 'dist\paxon-core.exe'
 if (-not (Test-Path $core)) { throw "missing $core" }
-$helper = Join-Path $target 'i686-pc-windows-msvc\release\paxon-flexnet.exe'
+$helper = Join-Path $target 'i686-pc-windows-msvc\dist\paxon-flexnet.exe'
 if (-not (Test-Path $helper)) { throw "missing $helper" }
 
 if (-not $Makensis) {

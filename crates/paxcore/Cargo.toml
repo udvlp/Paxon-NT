@@ -18,8 +18,9 @@ jiff.workspace = true
 stationdb.workspace = true
 # the regional settings for the timestamp lines
 services.workspace = true
-# Box lists (BoxListExpression); the expression needs no Unicode classes.
-regex = { version = "1.13", default-features = false, features = ["std", "perf"] }
+# Box lists (BoxListExpression); the expression needs no Unicode classes, so the small engine
+# does (regex took about 1 MB in each program).
+regex-lite = "0.1"
 # commands and events go between processes (the client and the core)
 serde = { workspace = true, features = ["derive"] }
 # byte fields as CBOR byte strings
