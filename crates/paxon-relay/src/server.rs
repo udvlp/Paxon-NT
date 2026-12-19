@@ -381,6 +381,10 @@ pub async fn serve(
         stats: Stats::default(),
     });
     let permits = Arc::new(Semaphore::new(settings.limits.connections));
+    // connections before their handshake per address (not behind a proxy: there all come
+    // from it, CC-37)
+    let opening = Arc::new(Mutex::new(HashMap::<IpKey, usize>::new()));
+    let per_ip = if settings.trust_proxy { usize::MAX } else { settings.limits.opening_per_ip };
     let tidy = tokio::spawn(housekeeping(shared.clone()));
     info!("relay listening on {}", listener.local_addr()?);
     tokio::pin!(shutdown);
@@ -393,9 +397,13 @@ pub async fn serve(
                         debug!("connection refused: too many connections");
                         continue;
                     };
+                    let Some(open) = Opening::begin(&opening, IpKey::of(peer.ip()), per_ip) else {
+                        debug!("connection refused: too many from {peer}");
+                        continue;
+                    };
                     let shared = shared.clone();
                     tokio::spawn(async move {
-                        handle(shared, stream, peer).await;
+                        handle(shared, stream, peer, open).await;
                         drop(permit);
                     });
                 }
@@ -532,7 +540,37 @@ fn ws_config(limits: &Limits) -> WebSocketConfig {
         .max_frame_size(Some(limits.max_frame))
 }
 
-async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
+/// A connection of an address before its handshake has ended; counted until it goes.
+struct Opening {
+    all: Arc<Mutex<HashMap<IpKey, usize>>>,
+    ip: IpKey,
+}
+
+impl Opening {
+    fn begin(all: &Arc<Mutex<HashMap<IpKey, usize>>>, ip: IpKey, max: usize) -> Option<Opening> {
+        let mut m = all.lock().unwrap_or_else(PoisonError::into_inner);
+        let n = m.entry(ip).or_insert(0);
+        if *n >= max {
+            return None;
+        }
+        *n += 1;
+        Some(Opening { all: all.clone(), ip })
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        let mut m = self.all.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(n) = m.get_mut(&self.ip) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.ip);
+            }
+        }
+    }
+}
+
+async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: Opening) {
     let _ = stream.set_nodelay(true);
     let handshake = ms(shared.limits.handshake_ms);
     if is_health(&stream, handshake).await {
@@ -545,9 +583,13 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
     let callback = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
         route = Route::of(req.uri().path());
         if trust_proxy {
+            // the last entry of the last header: the one the proxy added (a proxy may add a
+            // header line of its own after the client's, CC-25)
             forwarded = req
                 .headers()
-                .get("x-forwarded-for")
+                .get_all("x-forwarded-for")
+                .iter()
+                .next_back()
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.rsplit(',').next())
                 .and_then(|v| v.trim().parse().ok());
@@ -566,6 +608,7 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
         Some(ws_config(&shared.limits)),
     );
     let Ok(Ok(ws)) = timeout(handshake, accept).await else { return };
+    drop(open);
     let ip = IpKey::of(forwarded.unwrap_or(peer.ip()));
     match route {
         Some(Route::Core) => core(&shared, ws, ip).await,

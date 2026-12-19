@@ -30,8 +30,9 @@ pub struct Limits {
     pub pairing_ms: u64,
     /// The window of the counts per address.
     pub window_ms: u64,
-    /// Failed attempts per address and window (unknown core ID, unknown ticket, wrong
-    /// signature, unknown session); then the address is refused until the window ends.
+    /// Failed attempts per address and window, of cores (wrong signature, unknown session)
+    /// and apart of clients (unknown ticket; a core offline is none); then the cores or the
+    /// clients of the address are refused until the window ends.
     pub failures_per_ip: u32,
     /// Logins of cores per address and window.
     pub logins_per_ip: u32,
@@ -41,6 +42,9 @@ pub struct Limits {
     pub tickets_per_core: usize,
     /// Connections at a time, all kinds.
     pub connections: usize,
+    /// Connections of one address at a time before their handshake has ended (not behind a
+    /// proxy, `trust_proxy`).
+    pub opening_per_ip: usize,
 }
 
 impl Default for Limits {
@@ -60,6 +64,7 @@ impl Default for Limits {
             cores_per_ip: 16,
             tickets_per_core: 256,
             connections: 10_000,
+            opening_per_ip: 32,
         }
     }
 }

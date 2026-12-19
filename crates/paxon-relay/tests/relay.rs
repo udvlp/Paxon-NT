@@ -431,3 +431,53 @@ fn a_stopped_relay_drops_everything() {
     r.stop();
     assert!(client.read().is_err() || client.read().is_err());
 }
+
+/// Behind a proxy that adds a header line of its own, the address is that of its last line,
+/// not one a client wrote in a line before (CC-25).
+#[test]
+fn behind_a_proxy_the_last_forwarded_line_counts() {
+    use tungstenite::client::IntoClientRequest;
+    let limits = Limits { failures_per_ip: 1, ..quick() };
+    let settings = Settings { listen: "127.0.0.1:0".into(), trust_proxy: true, limits };
+    let r = spawn(settings).expect("relay starts");
+    let core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let addr = r.addr();
+    let ask = |client_says: &str| {
+        let mut req =
+            format!("ws://{addr}{}", connect_path(&core.id())).into_client_request().unwrap();
+        let h = req.headers_mut();
+        h.append("x-forwarded-for", client_says.parse().unwrap());
+        h.append("x-forwarded-for", "203.0.113.9".parse().unwrap());
+        let s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let (mut ws, _) = tungstenite::client(req, s).unwrap();
+        send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(&OTHER_KEY) });
+        match recv(&mut ws) {
+            FromRelay::Refused { reason } => reason,
+            m => panic!("unexpected {m:?}"),
+        }
+    };
+    assert_eq!(ask("198.51.100.1"), Reason::Ticket);
+    // another address made up by the client: still the proxy's, blocked
+    assert_eq!(ask("198.51.100.2"), Reason::Limit);
+}
+
+/// One address holds only a few connections that have not finished their handshake; more are
+/// closed at once (CC-37).
+#[test]
+fn silent_connections_of_one_address_are_limited() {
+    let r = relay(Limits { opening_per_ip: 2, ..quick() });
+    let silent: Vec<TcpStream> = (0..2).map(|_| TcpStream::connect(r.addr()).unwrap()).collect();
+    thread::sleep(Duration::from_millis(100));
+    let mut extra = TcpStream::connect(r.addr()).unwrap();
+    extra.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let begun = Instant::now();
+    let mut buf = [0; 16];
+    assert!(matches!(extra.read(&mut buf), Ok(0) | Err(_)));
+    assert!(begun.elapsed() < Duration::from_secs(2));
+    // once they go, others come in
+    drop(silent);
+    thread::sleep(Duration::from_millis(200));
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let _ = pair(r.addr(), &mut core, KEY);
+}
