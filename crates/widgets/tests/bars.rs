@@ -205,6 +205,37 @@ fn the_chevron_runs_the_items_that_do_not_fit() {
     assert!(!st.is_active());
 }
 
+/// A bar's menu taller than the window opens neither below nor above its button but from
+/// the window's top, over the bar; the entries below the window are reached by the keyboard.
+#[test]
+fn a_bar_menu_taller_than_the_window_starts_at_its_top() {
+    let fonts = fonts();
+    let mut form = form(2000, &fonts);
+    let tall: Vec<MenuItem> = (0..40).map(|i| button(&format!("Eintrag{i}"), false)).collect();
+    for (dock, item) in [("top", "Datei"), ("channels", "Kanal3")] {
+        let Kind::Dock(bars) = &mut form.find_mut(dock).unwrap().kind else { panic!("{dock}") };
+        let it = bars[0].items.iter_mut().find(|i| i.name == item).unwrap();
+        it.submenu = Some(tall.clone());
+    }
+    let m = Menus::new(&form, &fonts);
+    for (bar, item) in [("menu", "Datei"), ("chan", "Kanal3")] {
+        let b = m.bar(bar).unwrap();
+        let i = (0..b.items().len()).find(|&i| b.item_obj(i).unwrap().name == item).unwrap();
+        let button = b.item_rects()[i];
+        let mut st = MenuState::new();
+        assert!(st.open_menu(&m, item));
+        let r = st.popup_rects()[0];
+        assert_eq!((r.x, r.y), (button.x, 0), "{item}");
+        assert!(r.h > 300, "{item}: {r:?}");
+        let mut bmp = form.render(&fonts);
+        st.paint_popups(&m, &mut bmp);
+        st.key_down(&m, widgets::input::Key::End, widgets::input::Mods::default());
+        assert_eq!(st.popup_selection(), [Some(39)]);
+        let out = st.key_down(&m, widgets::input::Key::Enter, widgets::input::Mods::default());
+        assert_eq!(out.events, vec![Event::Click("Eintrag39".into())]);
+    }
+}
+
 /// A window with a menu bar that puts the items that do not fit behind a chevron.
 fn chevron_menu_form(w: i32, fonts: &Fonts) -> Control {
     let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, w, 300));

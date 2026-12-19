@@ -158,6 +158,99 @@ fn popup_flips_at_the_form_bounds() {
     assert!(r.x >= 0 && r.y >= 0);
 }
 
+/// A context menu taller and wider than the form starts at the form's top left corner (it
+/// cannot flip anywhere it would fit); its entries work with the keyboard and the mouse, a
+/// submenu as large opens there as well, and painting it over the form's edges is fine.
+#[test]
+fn a_popup_larger_than_the_form_starts_at_its_top_left_corner() {
+    use widgets::widget::{MenuItem, PopupMenu};
+    let (mut form, fonts, mut ia) = setup();
+    let items = |prefix: &str| -> Vec<MenuItem> {
+        (0..40)
+            .map(|i| MenuItem {
+                name: format!("{prefix}{i}"),
+                caption: format!("{prefix} {i} {}", "with a long caption ".repeat(4)),
+                ..MenuItem::default()
+            })
+            .collect()
+    };
+    let mut entries = items("Item");
+    entries[0].submenu = Some(items("Sub"));
+    let menu = PopupMenu { name: "big".into(), images: None, items: entries };
+    assert!(ia.popup_menu(&mut form, &fonts, menu, 300, 200));
+    let r = ia.menus.popup_rects()[0];
+    assert_eq!((r.x, r.y), (0, 0));
+    assert!(r.w > 400 && r.h > 300, "{r:?}");
+    form.render_with(&fonts, &ia.menus, &ia.hint);
+    // the last entry, below the form, by the keyboard
+    ia.key_down(&mut form, &fonts, Key::End, NONE);
+    assert_eq!(ia.menus.popup_selection(), [Some(39)]);
+    // the submenu of the first one: as large, at the corner too
+    ia.key_down(&mut form, &fonts, Key::Home, NONE);
+    ia.key_down(&mut form, &fonts, Key::Right, NONE);
+    let rects = ia.menus.popup_rects();
+    assert_eq!(rects.len(), 2);
+    assert_eq!((rects[1].x, rects[1].y), (0, 0));
+    assert!(rects[1].w > 400 && rects[1].h > 300, "{:?}", rects[1]);
+    form.render_with(&fonts, &ia.menus, &ia.hint);
+    // the mouse picks an entry of the submenu that is inside the form
+    let e = ia.menus.entry_rect(&widgets::menu::Menus::new(&form, &fonts), 1, 5).unwrap();
+    assert!(e.bottom() <= 300, "{e:?}");
+    let (x, y) = (e.x + 20, e.y + e.h / 2);
+    ia.mouse_move(&mut form, &fonts, x, y);
+    assert_eq!(ia.menus.popup_selection(), [Some(0), Some(5)]);
+    let mut events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    events.extend(ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE));
+    assert_eq!(events, vec![Event::Click("Sub5".into())]);
+    assert!(!ia.menus.is_active());
+}
+
+/// The submenu timer runs on the time `tick` is given, not on the clock: before the deadline
+/// nothing happens, at it the submenu under the mouse opens, and with the mouse on another
+/// entry the next deadline closes it again.
+#[test]
+fn submenus_open_and_close_at_the_time_tick_is_given() {
+    use std::time::Duration;
+    use widgets::menu::{Menus, SUBMENU_DELAY};
+    let (mut form, fonts, mut ia) = setup();
+    assert_eq!(ia.menus.deadline(), None);
+    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), std::time::Instant::now()));
+    let opened = std::time::Instant::now();
+    right_click(&mut ia, &mut form, &fonts, (300, 100));
+    // the mouse on "Zwei" (entry 2), which has a submenu
+    let entry = |ia: &Interaction, form: &Control, i| {
+        let r = ia.menus.entry_rect(&Menus::new(form, &fonts), 0, i).unwrap();
+        (r.x + 20, r.y + r.h / 2)
+    };
+    let (x, y) = entry(&ia, &form, 2);
+    ia.mouse_move(&mut form, &fonts, x, y);
+    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
+    let due = ia.menus.deadline().unwrap();
+    assert!(due >= opened + SUBMENU_DELAY && due <= std::time::Instant::now() + SUBMENU_DELAY);
+    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
+    assert_eq!(ia.menus.popup_rects().len(), 1);
+    assert_eq!(ia.menus.deadline(), Some(due));
+    assert!(ia.menus.tick(&Menus::new(&form, &fonts), due));
+    assert_eq!(ia.menus.popup_selection(), [Some(2), None]);
+    assert_eq!(ia.menus.deadline(), None);
+    // nothing more is due
+    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due + Duration::from_secs(60)));
+    // the mouse on "Eins": the submenu closes when the next deadline is given
+    let (x, y) = entry(&ia, &form, 0);
+    ia.mouse_move(&mut form, &fonts, x, y);
+    let due = ia.menus.deadline().unwrap();
+    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
+    assert_eq!(ia.menus.popup_rects().len(), 2);
+    assert!(ia.tick(&mut form, &fonts, due));
+    assert_eq!(ia.menus.popup_selection(), [Some(0)]);
+    // a time long past runs a timer as well
+    let (x, y) = entry(&ia, &form, 2);
+    ia.mouse_move(&mut form, &fonts, x, y);
+    let due = ia.menus.deadline().unwrap();
+    assert!(ia.menus.tick(&Menus::new(&form, &fonts), due + Duration::from_secs(3600)));
+    assert_eq!(ia.menus.popup_rects().len(), 2);
+}
+
 #[test]
 fn shift_f10_and_the_menu_key_open_at_the_control() {
     let (mut form, fonts, mut ia) = setup();
