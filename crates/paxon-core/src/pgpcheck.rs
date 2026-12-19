@@ -286,6 +286,7 @@ mod tests {
 
     use super::*;
     use crate::ext::{AppExtensions, ExtSettings, Folders};
+    use paxcore::PortId;
     use paxcore::testing::{CON1, ch};
 
     fn fake_check(
@@ -316,7 +317,7 @@ mod tests {
             None,
         );
         let params = ax25::Params { irtt: 100, t2: 10, t3: 0, ..ax25::Params::default() };
-        core.send(devices.add_port(0, Box::new(port), params, Vec::new()));
+        core.send(devices.add_port(PortId(0), Box::new(port), params, Vec::new()));
         core
     }
 
@@ -434,7 +435,7 @@ mod tests {
         a.send(Command::Connect {
             request: paxcore::RequestId::default(),
             channel: None,
-            port: 0,
+            port: PortId(0),
             radio: None,
             my_call: "DG1FAZ".into(),
             path: "DB0TST".into(),

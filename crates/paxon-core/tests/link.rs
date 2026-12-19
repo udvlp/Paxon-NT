@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use paxcore::PortId;
 use paxcore::testing::ch;
 use paxcore::{Command, ConnStatus, CoreLink, Event, RequestId};
 use paxon_core::link::{RemoteLink, connect_local};
@@ -237,7 +238,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     a.link().send(Command::Connect {
         request: RequestId(4),
         channel: Some(ch(1)),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "TEST1".into(),
         path: "TEST2".into(),
@@ -382,7 +383,7 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     // (answered once the core has it: it is there before the change comes)
     other.link().send(Command::Snapshot { request: RequestId(1) });
     other.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
-    w.link().send(Command::DeviceNumbers { numbers: vec![Some(4)] });
+    w.link().send(Command::DeviceNumbers { numbers: vec![Some(PortId(4))] });
     let base = Some(config::revision(&text));
     // (with a field this core does not know: it reads the text otherwise)
     let first = format!("{}\n[later]\nfield = 1\n", c.settings_toml().unwrap());
@@ -391,7 +392,7 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     let told = other.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
     let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
     assert!(settings.contains("channels = 6"), "{settings}");
-    assert_eq!(device_numbers, Some(vec![Some(4)]));
+    assert_eq!(device_numbers, Some(vec![Some(PortId(4))]));
     std::thread::sleep(Duration::from_millis(200));
     w.log.extend(w.link().take_events());
     assert!(!w.log.iter().any(|e| matches!(e, Event::CoreSettingsChanged { .. })), "{:?}", w.log);
@@ -399,7 +400,7 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     other.link().send(Command::CoreSettings { request: paxcore::RequestId(7) });
     let answer = other.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
     let Event::CoreSettings { device_numbers, .. } = answer else { unreachable!() };
-    assert_eq!(device_numbers, Some(vec![Some(4)]));
+    assert_eq!(device_numbers, Some(vec![Some(PortId(4))]));
     // a change made from the settings before is refused: the other window learns by whom
     let mut late = c.clone();
     late.general.channels = 9;
@@ -453,7 +454,7 @@ fn a_reservation_ends_with_its_window() {
         w.link().send(Command::Connect {
             request: RequestId(request),
             channel: None,
-            port: 0,
+            port: PortId(0),
             radio: None,
             my_call: "TEST7".into(),
             path: format!("TEST{request}"),
@@ -536,7 +537,7 @@ fn a_broken_connection_resumes_where_it_was() {
     b.link().send(Command::Connect {
         request: RequestId(2),
         channel: Some(ch(1)),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "TEST5".into(),
         path: "TEST6".into(),

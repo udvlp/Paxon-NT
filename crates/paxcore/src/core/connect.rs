@@ -5,10 +5,11 @@ use ax25::Callsign;
 use super::Core;
 use crate::api::{
     ChannelInfo, ChannelNo, ConnStatus, ConnectError, Console, DisconnectReason, Event,
-    IncomingConnect, MAX_CHANNELS, MIN_CHANNELS, OutputKind, RequestId,
+    IncomingConnect, LinkHandle, MAX_CHANNELS, MIN_CHANNELS, OutputKind, RequestId,
 };
 use crate::channel::{Channel, Out};
 use crate::connection::{Connection, split_path};
+use crate::ids::PortId;
 use crate::link::all_busy_text;
 use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitored, Refusal};
 use crate::monitor as mon;
@@ -49,7 +50,7 @@ impl Core {
     /// A new connection with the defaults of the settings and its remote commands.
     pub(super) fn new_connection(
         &self,
-        port: u32,
+        port: PortId,
         handle: LinkRef,
         channel: ChannelNo,
         my_call: &str,
@@ -71,7 +72,7 @@ impl Core {
     }
 
     /// Whether `handle` is the Pactor channel of the link port `port`.
-    pub(super) fn is_pactor(&self, port: u32, handle: LinkRef) -> bool {
+    pub(super) fn is_pactor(&self, port: PortId, handle: LinkRef) -> bool {
         let (Some(i), Some(link)) = (self.port_index(port), handle.link()) else {
             return false;
         };
@@ -97,7 +98,7 @@ impl Core {
         &mut self,
         request: RequestId,
         channel: Option<ChannelNo>,
-        port: u32,
+        port: PortId,
         radio: Option<i32>,
         my_call: &str,
         path: &str,
@@ -116,7 +117,7 @@ impl Core {
         &mut self,
         request: RequestId,
         channel: Option<ChannelNo>,
-        port: u32,
+        port: PortId,
         radio: Option<i32>,
         my_call: &str,
         path: &str,
@@ -173,7 +174,7 @@ impl Core {
         &mut self,
         pi: usize,
         request: u32,
-        result: Result<(u32, String), ConnectError>,
+        result: Result<(LinkHandle, String), ConnectError>,
     ) {
         let no = self.ports[pi].no;
         let ci =
@@ -309,7 +310,7 @@ impl Core {
     fn incoming(
         &mut self,
         pi: usize,
-        link: u32,
+        link: LinkHandle,
         my_call: &str,
         path: &str,
         connect_text: bool,

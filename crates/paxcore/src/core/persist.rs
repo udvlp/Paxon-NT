@@ -6,6 +6,7 @@ use super::{Core, FrameLayer};
 use crate::api::{ChannelNo, ConnStatus, DisconnectReason, Event, SavedLink};
 use crate::channel::Out;
 use crate::connection::{Connection, split_path};
+use crate::ids::PortId;
 use crate::link::{DiscLevel, LinkLayer, LinkRef};
 use crate::say::Say;
 
@@ -30,7 +31,7 @@ impl Core {
     }
 
     /// The connection of a saved link on port `port`, channel `ch`, up again without texts.
-    pub(super) fn restore_connection(&mut self, port: u32, ch: ChannelNo, s: &SavedLink) {
+    pub(super) fn restore_connection(&mut self, port: PortId, ch: ChannelNo, s: &SavedLink) {
         let handle = LinkRef::Link(s.handle);
         let mut c = Connection::new(port, handle, ch, &s.my_call, &s.path, s.outgoing);
         c.real_path = s.real_path.clone();
@@ -49,7 +50,7 @@ impl Core {
         let port = self.ports[pi].no;
         for s in saved {
             let imported = self.ports[pi].frame().is_some_and(|f| {
-                s.l2.as_ref().is_some_and(|l2| f.engine.restore_link(s.handle, l2))
+                s.l2.as_ref().is_some_and(|l2| f.engine.restore_link(s.handle.0, l2))
             });
             let Some(ch) = self.restore_channel(s.channel) else {
                 // no channel for it: the other station is told with a DISC instead of holding

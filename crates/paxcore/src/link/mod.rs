@@ -16,7 +16,7 @@ pub(crate) use frame::FrameLayer;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::api::{ConnectError, DisconnectReason, LinkStatus, MyCall, Settings};
+use crate::api::{ConnectError, DisconnectReason, LinkHandle, LinkStatus, MyCall, Settings};
 use crate::port::PortInfo;
 use crate::say::{Say, Words};
 use crate::text;
@@ -39,12 +39,12 @@ pub(crate) enum LinkRef {
     /// A connect the device has not answered yet: its request number.
     Pending(u32),
     /// The link with this number.
-    Link(u32),
+    Link(LinkHandle),
 }
 
 impl LinkRef {
     /// The number of the link, if there is one yet.
-    pub fn link(self) -> Option<u32> {
+    pub fn link(self) -> Option<LinkHandle> {
         match self {
             LinkRef::Link(l) => Some(l),
             LinkRef::Pending(_) => None,
@@ -55,7 +55,7 @@ impl LinkRef {
 /// The answer of a layer to a connect.
 pub(crate) enum Connecting {
     /// The link is being set up.
-    Link { link: u32, my_call: String },
+    Link { link: LinkHandle, my_call: String },
     /// The device has the request; [`LayerEvent::ConnectResult`] follows.
     Pending { request: u32 },
 }
@@ -96,7 +96,7 @@ pub(crate) enum LayerEvent {
     /// that existed; a link found in the device). Answer with [`LinkLayer::accept`] or
     /// [`LinkLayer::refuse`]. `connect_text`: SID and greeting go out once accepted.
     Incoming {
-        link: u32,
+        link: LinkHandle,
         my_call: String,
         path: String,
         connect_text: bool,
@@ -105,33 +105,33 @@ pub(crate) enum LayerEvent {
     /// The answer to [`Connecting::Pending`]: the link and the own call used.
     ConnectResult {
         request: u32,
-        result: Result<(u32, String), ConnectError>,
+        result: Result<(LinkHandle, String), ConnectError>,
     },
     /// An outgoing link is up.
     Connected {
-        link: u32,
+        link: LinkHandle,
     },
     /// A link has ended; `path`: the station as the device names it.
     Disconnected {
-        link: u32,
+        link: LinkHandle,
         reason: DisconnectReason,
         path: Option<String>,
     },
     Data {
-        link: u32,
+        link: LinkHandle,
         data: Vec<u8>,
     },
     /// All data received so far has been delivered: remote commands may run.
     ReceiveIdle {
-        link: u32,
+        link: LinkHandle,
     },
     Status {
-        link: u32,
+        link: LinkHandle,
         state: LinkState,
     },
     /// A frame reject, as text.
     FrameReject {
-        link: u32,
+        link: LinkHandle,
         text: String,
     },
     Monitor(Monitored),
@@ -176,20 +176,20 @@ pub(crate) trait LinkLayer {
     }
 
     /// The link runs on the Pactor port of a PTC.
-    fn is_pactor(&self, _link: u32) -> bool {
+    fn is_pactor(&self, _link: LinkHandle) -> bool {
         false
     }
 
     /// Takes an incoming link ([`LayerEvent::Incoming`]).
-    fn accept(&mut self, link: u32, reset: bool);
+    fn accept(&mut self, link: LinkHandle, reset: bool);
 
     /// Turns an incoming link away.
     /// `busy`: what a station refused for lack of a channel gets ([`all_busy_text`]).
-    fn refuse(&mut self, link: u32, how: Refusal, reset: bool, busy: &[u8]);
+    fn refuse(&mut self, link: LinkHandle, how: Refusal, reset: bool, busy: &[u8]);
 
     /// Ends a link. Returns whether the layer reports the end ([`LayerEvent::Disconnected`]);
     /// false: the connection ends at once.
-    fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool;
+    fn disconnect(&mut self, link: LinkHandle, level: DiscLevel) -> bool;
 
     /// A UI frame from `my_call` to `dest`.
     fn send_ui(&mut self, radio: Option<i32>, my_call: &str, dest: &str, data: &[u8]);
@@ -205,12 +205,17 @@ pub(crate) trait LinkLayer {
 
     /// The blocks of received data the connection takes now: without room the link goes into
     /// own busy (RNR) until there is room again. The device of a link port has its own.
-    fn set_room(&mut self, _link: u32, _room: usize) {}
+    fn set_room(&mut self, _link: LinkHandle, _room: usize) {}
 
     /// Hands data of `queue` to the link as far as it takes it. `connected`: the connection is
     /// up (a device takes data only then). Returns the frames now not yet acknowledged when
     /// the layer counts them itself and has taken something.
-    fn send(&mut self, link: u32, connected: bool, queue: &mut VecDeque<Vec<u8>>) -> Option<usize>;
+    fn send(
+        &mut self,
+        link: LinkHandle,
+        connected: bool,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<usize>;
 
     /// Layer 2 works on what it has been given.
     fn process(&mut self, _out: &mut Vec<LayerEvent>) {}
@@ -222,13 +227,13 @@ pub(crate) trait LinkLayer {
 
     /// The state of a link as layer 2 has it now; None if it reports it by itself
     /// ([`LayerEvent::Status`]).
-    fn link_state(&self, _link: u32) -> Option<LinkState> {
+    fn link_state(&self, _link: LinkHandle) -> Option<LinkState> {
         None
     }
 
     /// What the layer knows of a link for the link inspector; None if layer 2 is in the
     /// device.
-    fn link_stats(&self, _link: u32) -> Option<crate::api::L2Stats> {
+    fn link_stats(&self, _link: LinkHandle) -> Option<crate::api::L2Stats> {
         None
     }
 
@@ -245,7 +250,7 @@ pub(crate) trait LinkLayer {
     /// keeps it); None if it cannot be kept.
     fn save(
         &mut self,
-        link: u32,
+        link: LinkHandle,
         queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<Option<ax25::LinkSnapshot>>;
 

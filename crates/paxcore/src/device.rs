@@ -5,6 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
 use crate::api::{Command, Hardware, LinkOpener, LinkParams, SavedLink};
+use crate::ids::PortId;
 use crate::port::Port;
 
 /// What the settings say about a device: its kind and the settings of that kind.
@@ -25,7 +26,7 @@ pub enum BuiltDevice {
 pub trait DeviceFactory: Send + Sync {
     /// The device for `port` as `device` describes it. None: no such device here; the port
     /// shows an error.
-    fn build(&self, port: u32, device: &DeviceKind) -> Option<BuiltDevice>;
+    fn build(&self, port: PortId, device: &DeviceKind) -> Option<BuiltDevice>;
 
     /// The devices of the computer the settings can choose from; runs beside the core thread.
     fn hardware(&self) -> Hardware {
@@ -37,7 +38,7 @@ pub trait DeviceFactory: Send + Sync {
 pub struct NoDevices;
 
 impl DeviceFactory for NoDevices {
-    fn build(&self, _port: u32, _device: &DeviceKind) -> Option<BuiltDevice> {
+    fn build(&self, _port: PortId, _device: &DeviceKind) -> Option<BuiltDevice> {
         None
     }
 }
@@ -46,7 +47,7 @@ impl DeviceFactory for NoDevices {
 /// whatever the description says. Built in the order handed in, per port.
 #[derive(Default)]
 pub struct TestDevices {
-    waiting: Mutex<HashMap<u32, VecDeque<BuiltDevice>>>,
+    waiting: Mutex<HashMap<PortId, VecDeque<BuiltDevice>>>,
     /// What [`DeviceFactory::hardware`] finds.
     hardware: Mutex<Hardware>,
 }
@@ -61,7 +62,7 @@ impl TestDevices {
         *self.hardware.lock().unwrap_or_else(PoisonError::into_inner) = hardware;
     }
 
-    fn put(&self, port: u32, device: BuiltDevice) {
+    fn put(&self, port: PortId, device: BuiltDevice) {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.entry(port).or_default().push_back(device);
     }
@@ -69,7 +70,7 @@ impl TestDevices {
     /// The command that adds `transport` as the frame port `port`.
     pub fn add_port(
         &self,
-        port: u32,
+        port: PortId,
         transport: Box<dyn Port>,
         params: ax25::Params,
         saved: Vec<SavedLink>,
@@ -82,7 +83,7 @@ impl TestDevices {
     /// The command that adds the link device `open` opens as the link port `port`.
     pub fn add_link_port(
         &self,
-        port: u32,
+        port: PortId,
         open: LinkOpener,
         params: LinkParams,
         saved: Vec<SavedLink>,
@@ -93,7 +94,7 @@ impl TestDevices {
 }
 
 impl DeviceFactory for TestDevices {
-    fn build(&self, port: u32, _device: &DeviceKind) -> Option<BuiltDevice> {
+    fn build(&self, port: PortId, _device: &DeviceKind) -> Option<BuiltDevice> {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.get_mut(&port).and_then(VecDeque::pop_front)
     }

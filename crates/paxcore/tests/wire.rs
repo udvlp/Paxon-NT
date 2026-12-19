@@ -13,6 +13,7 @@ use paxcore::{
     SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent, Station, StationType,
     TransferProgress,
 };
+use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::fmt::Write as _;
@@ -297,8 +298,8 @@ fn station() -> Station {
 
 fn saved_link() -> SavedLink {
     SavedLink {
-        port: 2,
-        handle: 7,
+        port: PortId(2),
+        handle: LinkHandle(7),
         l2: Some(ax25::LinkSnapshot {
             my: "DG1FAZ-1".into(),
             path: "DB0ABC DB0XYZ".into(),
@@ -330,7 +331,7 @@ fn commands() -> Vec<Command> {
         my_calls: vec![MyCall::new("dg1faz", &[0, 1, 15])],
         incoming: IncomingConnect::Busy,
         greeting: "Hallo %N\r".into(),
-        ui_port: Some(3),
+        ui_port: Some(PortId(3)),
         ..Settings::default()
     };
     let extensions = ExtensionSettings {
@@ -352,15 +353,19 @@ fn commands() -> Vec<Command> {
         Command::ListHardware { request },
         Command::Settings { settings },
         Command::ExtensionSettings { settings: Box::new(extensions) },
-        Command::AddPort { port: 2, device, saved: vec![saved_link()] },
-        Command::AddPort { port: 3, device: config::DeviceKind::Flexnet, saved: Vec::new() },
-        Command::RemovePort { port: 2 },
-        Command::SetParams { port: 2, params: ax25::Params::default() },
+        Command::AddPort { port: PortId(2), device, saved: vec![saved_link()] },
+        Command::AddPort {
+            port: PortId(3),
+            device: config::DeviceKind::Flexnet,
+            saved: Vec::new(),
+        },
+        Command::RemovePort { port: PortId(2) },
+        Command::SetParams { port: PortId(2), params: ax25::Params::default() },
         Command::SetChannels { channels: 20 },
         Command::Connect {
             request,
             channel: Some(ch(4)),
-            port: 2,
+            port: PortId(2),
             radio: Some(255),
             my_call: "DG1FAZ".into(),
             path: "DB0ABC VIA DB0XYZ".into(),
@@ -373,7 +378,7 @@ fn commands() -> Vec<Command> {
         Command::SetLocalEcho { channel: ch(1), on: false },
         Command::SetCharset { channel: ch(1), charset: Charset::Utf8 },
         Command::LinkStats { request, channel: ch(1) },
-        Command::DeviceNumbers { numbers: vec![Some(0), None, Some(2)] },
+        Command::DeviceNumbers { numbers: vec![Some(PortId(0)), None, Some(PortId(2))] },
         Command::Reserve { channel: ch(5), reserved: true },
         Command::SendFile {
             channel: ch(1),
@@ -408,10 +413,10 @@ fn commands() -> Vec<Command> {
         Command::Download { request, path: "/home/pi/Paxon/Empfang/bild.jpg".into(), offset: 0 },
         Command::CancelTransfer { channel: ch(1) },
         Command::RemoveWaitingFiles { channel: ch(1) },
-        Command::SetInitCommands { port: 3, lines: vec!["M IUSC".into()] },
-        Command::SetDeinitCommands { port: 3, lines: Vec::new() },
-        Command::SetKeepalive { port: 2, seconds: 30 },
-        Command::Calibrate { port: 2, minutes: 1 },
+        Command::SetInitCommands { port: PortId(3), lines: vec!["M IUSC".into()] },
+        Command::SetDeinitCommands { port: PortId(3), lines: Vec::new() },
+        Command::SetKeepalive { port: PortId(2), seconds: 30 },
+        Command::Calibrate { port: PortId(2), minutes: 1 },
         Command::PactorBreakIn { channel: ch(2) },
         Command::PactorChangeOver { channel: ch(2) },
         Command::Shutdown { keep_links: true },
@@ -469,7 +474,7 @@ fn events() -> Vec<Event> {
     let info = ChannelInfo {
         channel: ch(2),
         status: ConnStatus::Connected,
-        port: 1,
+        port: PortId(1),
         my_call: "DG1FAZ".into(),
         call: "DB0ABC".into(),
         digis: "DB0XYZ".into(),
@@ -482,7 +487,7 @@ fn events() -> Vec<Event> {
     };
     vec![
         Event::PortStatus {
-            port: 1,
+            port: PortId(1),
             status: DeviceStatus::Ready,
             detail: "host:10093".into(),
             info: Some(PortInfo {
@@ -492,13 +497,13 @@ fn events() -> Vec<Event> {
             }),
         },
         Event::PortStatus {
-            port: 2,
+            port: PortId(2),
             status: DeviceStatus::Error,
             detail: String::new(),
             info: None,
         },
         Event::RadioPorts {
-            port: 3,
+            port: PortId(3),
             device_name: "PTC-II".into(),
             version: "3.2".into(),
             ports: vec![RadioPort { name: "PTC-II PACTOR".into(), handle: 255, id: "HM31".into() }],
@@ -642,7 +647,7 @@ fn events() -> Vec<Event> {
         Event::CoreSettings {
             request,
             settings: "# Paxon settings\n\nversion = 1\n".into(),
-            device_numbers: Some(vec![Some(0), None, Some(3)]),
+            device_numbers: Some(vec![Some(PortId(0)), None, Some(PortId(3))]),
         },
         Event::CoreSettingsChanged {
             settings: "# Paxon settings\n\nversion = 1\n".into(),
@@ -651,7 +656,7 @@ fn events() -> Vec<Event> {
         Event::CoreSettingsRefused {
             by: "laptop".into(),
             settings: "# Paxon settings\n\nversion = 1\n".into(),
-            device_numbers: Some(vec![Some(1)]),
+            device_numbers: Some(vec![Some(PortId(1))]),
         },
         Event::Report { text: "Die Stationsdatenbank wurde nicht vollständig geprüft.".into() },
         Event::Unknown,
@@ -691,7 +696,7 @@ fn snapshot() -> Snapshot {
         settings: Settings::default(),
         revision: 3,
         ports: vec![PortSnapshot {
-            port: 1,
+            port: PortId(1),
             status: DeviceStatus::Ready,
             detail: "host:10093".into(),
             info: Some(info),

@@ -9,7 +9,7 @@ use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
 use devices::kernel::KernelParams;
 use devices::tnc::{TncKind, TncParams};
-use paxcore::{ChannelNo, LinkDevice, LinkOpener, LinkParams, MyCall, SavedLink, Settings};
+use paxcore::{ChannelNo, LinkDevice, LinkOpener, LinkParams, MyCall, PortId, SavedLink, Settings};
 
 use crate::ports::DeviceSpec;
 
@@ -418,15 +418,16 @@ pub fn monitor_flags(m: &config::Monitor) -> u32 {
 }
 
 /// The port of the UI frames: the device whose radio ID is stored as the UI port.
-pub fn ui_port(c: &Config) -> Option<u32> {
-    ports(c).into_iter().find(|(_, s)| s.info().id == c.monitor.ui_port).map(|(no, _)| no)
+pub fn ui_port(c: &Config) -> Option<PortId> {
+    let mut ports = ports(c).into_iter();
+    ports.find(|(_, s)| s.info().id == c.monitor.ui_port).map(|(no, _)| PortId(no))
 }
 
 /// [`core_settings`] for devices that run as the ports `numbers` (one per device of the
 /// settings, in their order) rather than as their place in the list.
-pub fn core_settings_for_ports(c: &Config, numbers: &[u32]) -> Settings {
+pub fn core_settings_for_ports(c: &Config, numbers: &[PortId]) -> Settings {
     let mut s = core_settings(c);
-    s.ui_port = ui_port(c).map(|no| numbers.get(no as usize).copied().unwrap_or(no));
+    s.ui_port = ui_port(c).map(|no| numbers.get(no.0 as usize).copied().unwrap_or(no));
     s
 }
 
@@ -723,10 +724,10 @@ fn link_ports(c: &Config) -> Vec<(u32, LinkSpec)> {
 }
 
 /// A link kept at the last end of the program, as stored with its device.
-pub fn saved_link(port: u32, s: &config::SavedConnection) -> SavedLink {
+pub fn saved_link(port: PortId, s: &config::SavedConnection) -> SavedLink {
     SavedLink {
         port,
-        handle: s.handle,
+        handle: paxcore::LinkHandle(s.handle),
         l2: s.link.clone(),
         my_call: s.my_call.clone(),
         path: s.path.clone(),
@@ -743,7 +744,7 @@ pub fn saved_link(port: u32, s: &config::SavedConnection) -> SavedLink {
 /// A link kept by the core at the end, to be stored with its device.
 pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
     config::SavedConnection {
-        handle: l.handle,
+        handle: l.handle.0,
         path: l.path.clone(),
         real_path: l.real_path.clone(),
         my_call: l.my_call.clone(),
@@ -1110,7 +1111,7 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].0, 1);
         assert_eq!(p[0].1.info().id, "AXUDP10094");
-        assert_eq!(core_settings(&c).ui_port, Some(1));
+        assert_eq!(core_settings(&c).ui_port, Some(PortId(1)));
         let l = link_ports(&c);
         assert_eq!(l.len(), 1);
         assert_eq!(l[0], (0, LinkSpec::Flexnet));
@@ -1157,8 +1158,8 @@ mod tests {
     #[test]
     fn saved_links_round_trip() {
         let l = SavedLink {
-            port: 2,
-            handle: 5,
+            port: PortId(2),
+            handle: paxcore::LinkHandle(5),
             l2: Some(ax25::LinkSnapshot {
                 my: "DG1FAZ".into(),
                 path: "DB0XYZ".into(),
@@ -1177,10 +1178,10 @@ mod tests {
             local_echo: false,
             bin_mode: Some(BinaryProtocol::Didadit),
         };
-        assert_eq!(saved_link(2, &saved_connection(&l)), l);
+        assert_eq!(saved_link(PortId(2), &saved_connection(&l)), l);
         let unknown =
             SavedLink { channel: None, station_type: StationType::Unknown, bin_mode: None, ..l };
-        assert_eq!(saved_link(2, &saved_connection(&unknown)), unknown);
+        assert_eq!(saved_link(PortId(2), &saved_connection(&unknown)), unknown);
     }
 
     #[test]

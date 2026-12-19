@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use devices::hostmode::{LinkDevice, LinkSink, RadioPort, Startup};
 
 use crate::device::DeviceKind;
-pub use crate::ids::{ChannelNo, Console};
+pub use crate::ids::{ChannelNo, Console, LinkHandle, PortId};
 
 use crate::port::{DeviceStatus, PortInfo};
 use crate::state::Snapshot;
@@ -100,7 +100,7 @@ pub struct Settings {
     /// "HM31", "FLEX03"), looked up when sending among the open frame ports and the radio
     /// ports of the link ports; failing that `ui_port`. Then destination path and own call.
     pub ui_radio: String,
-    pub ui_port: Option<u32>,
+    pub ui_port: Option<PortId>,
     pub ui_destination: String,
     pub ui_my_call: String,
     /// Lines the journal of each console keeps.
@@ -158,10 +158,9 @@ pub const MAX_CHANNELS: usize = 40;
 /// Storing it is the caller's business; it comes back with [`Command::AddPort`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedLink {
-    pub port: u32,
-    /// Frame port: the handle of the engine; link port: the handle of the device (TNC
-    /// channel, FlexNet QSO).
-    pub handle: u32,
+    pub port: PortId,
+    /// The link on the port.
+    pub handle: LinkHandle,
     /// Frame port: the layer 2 state; link port: none (the TNC or kernel keeps it).
     pub l2: Option<ax25::LinkSnapshot>,
     pub my_call: String,
@@ -406,18 +405,18 @@ pub enum Command {
     /// commands that need a frame port (a connect) wait until then, and the commands after
     /// them too.
     AddPort {
-        port: u32,
+        port: PortId,
         device: DeviceKind,
         saved: Vec<SavedLink>,
     },
     /// Ends the links of the port and closes it. The port is gone at once; its device is
     /// closed in the background, before the next port is opened.
     RemovePort {
-        port: u32,
+        port: PortId,
     },
     /// New links of the port use these parameters; existing ones keep theirs.
     SetParams {
-        port: u32,
+        port: PortId,
         params: Params,
     },
     /// Sets the number of connection channels; channels in use at the end stay.
@@ -433,7 +432,7 @@ pub enum Command {
     Connect {
         request: RequestId,
         channel: Option<ChannelNo>,
-        port: u32,
+        port: PortId,
         radio: Option<i32>,
         my_call: String,
         path: String,
@@ -485,7 +484,7 @@ pub enum Command {
     /// port): the monitor shows a port by its place there (renumbered when devices
     /// are added, removed or moved); a port not listed by its own number.
     DeviceNumbers {
-        numbers: Vec<Option<u32>>,
+        numbers: Vec<Option<PortId>>,
     },
     /// Keeps a channel for a connect being entered in the connect dialog: incoming
     /// connects and connects without a channel take another one; `Connect` to it still works.
@@ -530,23 +529,23 @@ pub enum Command {
     },
     /// New init commands for the TNC of a link port, sent at once (hostmode).
     SetInitCommands {
-        port: u32,
+        port: PortId,
         lines: Vec<String>,
     },
     /// New deinit commands for the TNC of a link port, sent when it ends (hostmode).
     SetDeinitCommands {
-        port: u32,
+        port: PortId,
         lines: Vec<String>,
     },
     /// A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP).
     SetKeepalive {
-        port: u32,
+        port: PortId,
         seconds: u32,
     },
     /// Calibrates the TNC of a frame port for `minutes` (6PACK); 0 starts no more
     /// calibrations.
     Calibrate {
-        port: u32,
+        port: PortId,
         minutes: u32,
     },
     /// Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port).
@@ -785,7 +784,7 @@ pub enum Charset {
 pub struct ChannelInfo {
     pub channel: ChannelNo,
     pub status: ConnStatus,
-    pub port: u32,
+    pub port: PortId,
     pub my_call: String,
     /// The other station (changes with connects through digipeaters).
     pub call: String,
@@ -926,7 +925,7 @@ pub enum Event {
     /// The status of a port. The client words the status in its own language; `detail` is what
     /// the device says beyond it ("host:10093", an error), in the core's, empty when nothing.
     PortStatus {
-        port: u32,
+        port: PortId,
         status: DeviceStatus,
         detail: String,
         info: Option<PortInfo>,
@@ -934,7 +933,7 @@ pub enum Event {
     /// The radio ports of a link port, for the connect dialog (replacing earlier ones); sent
     /// when the device has started.
     RadioPorts {
-        port: u32,
+        port: PortId,
         /// "TNC2", "TNC3", "PTC-II", "Hostmode", "PC/FlexNet"
         device_name: String,
         /// What the TNC or kernel says about itself.
@@ -1158,7 +1157,7 @@ pub enum Event {
         request: RequestId,
         settings: String,
         #[serde(default)]
-        device_numbers: Option<Vec<Option<u32>>>,
+        device_numbers: Option<Vec<Option<PortId>>>,
     },
     /// A change of the core's settings ([`Command::PutCoreSettings`]) made from settings that
     /// `by` (a client, or the settings file) has changed since: not written. The settings
@@ -1167,13 +1166,13 @@ pub enum Event {
     CoreSettingsRefused {
         by: String,
         settings: String,
-        device_numbers: Option<Vec<Option<u32>>>,
+        device_numbers: Option<Vec<Option<PortId>>>,
     },
     /// Another window has changed the core's settings ([`Command::PutCoreSettings`]): the
     /// settings now, the ports of the devices as with [`Event::CoreSettings`].
     CoreSettingsChanged {
         settings: String,
-        device_numbers: Option<Vec<Option<u32>>>,
+        device_numbers: Option<Vec<Option<PortId>>>,
     },
     /// Another window (on the computer `by`, as its Hello names it) sent text in channel
     /// `channel`: told to the other windows before the echo, which they show (K-14).

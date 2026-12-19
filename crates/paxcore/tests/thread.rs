@@ -11,6 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use ax25::Params;
+use paxcore::PortId;
 use paxcore::testing::ch;
 use paxcore::{
     Command, ConnStatus, ConnectError, CoreHandle, DeviceStatus, DisconnectReason, Event,
@@ -59,7 +60,7 @@ impl Station {
             None,
         );
         let st = Station { core, devices, log: Vec::new(), pending: Vec::new(), wakes };
-        st.cmd(st.devices.add_port(0, Box::new(port), params(), Vec::new()));
+        st.cmd(st.devices.add_port(PortId(0), Box::new(port), params(), Vec::new()));
         st
     }
 
@@ -144,7 +145,7 @@ impl Station {
         self.cmd(Command::Connect {
             request: paxcore::RequestId::default(),
             channel: None,
-            port: 0,
+            port: PortId(0),
             radio: None,
             my_call: my_call.into(),
             path: path.into(),
@@ -230,7 +231,7 @@ fn program_error_in_the_core_thread_reports_the_end() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
@@ -317,7 +318,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     // after the stations: a failing test lets the port go before the cores end
     let (slow, gates) = SlowPort::new(pa);
 
-    a.cmd(a.devices.add_port(0, Box::new(slow), params(), Vec::new()));
+    a.cmd(a.devices.add_port(PortId(0), Box::new(slow), params(), Vec::new()));
     assert_eq!(gates.at(), "open");
     a.wait("init", |e| matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Init, .. }));
     // the open hangs; the core still answers
@@ -326,7 +327,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(ch(1)),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
@@ -345,7 +346,7 @@ fn opening_and_closing_a_port_does_not_hold_up_the_core() {
     b.connected(1);
 
     // the close hangs; the port is gone for the core at once, the other side got the DISC
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(Command::RemovePort { port: PortId(0) });
     assert_eq!(gates.at(), "close");
     a.wait("inactive", |e| {
         matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Inactive, .. })
@@ -382,9 +383,9 @@ fn port_removed_while_it_opens() {
     let (pa, _pb, _) = LoopbackPort::pair("A", "B");
     let mut a = bare_station(settings("DG1FAZ", &[0]));
     let (slow, gates) = SlowPort::new(pa);
-    a.cmd(a.devices.add_port(0, Box::new(slow), params(), Vec::new()));
+    a.cmd(a.devices.add_port(PortId(0), Box::new(slow), params(), Vec::new()));
     assert_eq!(gates.at(), "open");
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(Command::RemovePort { port: PortId(0) });
     a.wait("inactive", |e| {
         matches!(e, Event::PortStatus { status: paxcore::DeviceStatus::Inactive, .. })
     });
@@ -429,8 +430,8 @@ fn closing_a_link_device_does_not_hold_up_the_core() {
     let (release, gate) = mpsc::channel();
     let open: paxcore::LinkOpener =
         Box::new(move |_, _| Box::new(SlowDevice { at: at_tx, gate }) as Box<dyn LinkDevice>);
-    a.cmd(a.devices.add_link_port(0, open, LinkParams::default(), Vec::new()));
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(a.devices.add_link_port(PortId(0), open, LinkParams::default(), Vec::new()));
+    a.cmd(Command::RemovePort { port: PortId(0) });
     assert_eq!(at.recv_timeout(TIMEOUT), Ok("close"));
     a.wait("inactive", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Inactive, .. }));
     channels(&mut a, 5);

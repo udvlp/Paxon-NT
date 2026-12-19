@@ -305,7 +305,7 @@ impl Core {
             return;
         };
         let port = self.conns[ci].port;
-        let Some(h) = self.conns[ci].handle.link().and_then(|l| u16::try_from(l).ok()) else {
+        let Some(h) = self.conns[ci].handle.link().and_then(|l| u16::try_from(l.0).ok()) else {
             return;
         };
         if let Some(d) = self.port_index(port).and_then(|i| self.ports[i].device()) {

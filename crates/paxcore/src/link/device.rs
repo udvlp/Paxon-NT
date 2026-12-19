@@ -12,7 +12,9 @@ use super::{
     Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
     Time, link_calls,
 };
-use crate::api::{ConnectError, DisconnectReason, LinkFlags, LinkParams, LinkStatus, Settings};
+use crate::api::{
+    ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkParams, LinkStatus, Settings,
+};
 use crate::port::PortInfo;
 
 /// A connect on a link port that the device has not begun by then fails with a timeout.
@@ -64,8 +66,8 @@ fn connect_error(e: hm::ConnectError) -> ConnectError {
 }
 
 /// A link number of the core as the handle of the device.
-fn handle(link: u32) -> Option<u16> {
-    u16::try_from(link).ok()
+fn handle(link: LinkHandle) -> Option<u16> {
+    u16::try_from(link.0).ok()
 }
 
 impl DeviceLayer {
@@ -158,16 +160,16 @@ impl DeviceLayer {
                 if let Ok((h, _)) = &result {
                     self.counts.remove(h);
                 }
-                let result = result.map(|(h, me)| (u32::from(h), me)).map_err(connect_error);
+                let result = result.map(|(h, me)| (LinkHandle::from(h), me)).map_err(connect_error);
                 LayerEvent::ConnectResult { request, result }
             }
             LinkEvent::Connected { handle, path: _ } => {
-                LayerEvent::Connected { link: u32::from(handle) }
+                LayerEvent::Connected { link: LinkHandle::from(handle) }
             }
             LinkEvent::Incoming { handle, path, my_call, connect_text } => {
                 self.counts.remove(&handle);
                 LayerEvent::Incoming {
-                    link: u32::from(handle),
+                    link: LinkHandle::from(handle),
                     my_call,
                     path,
                     connect_text,
@@ -176,19 +178,22 @@ impl DeviceLayer {
             }
             LinkEvent::Disconnected { handle, reason, path } => {
                 self.counts.remove(&handle);
-                LayerEvent::Disconnected { link: u32::from(handle), reason, path }
+                LayerEvent::Disconnected { link: LinkHandle::from(handle), reason, path }
             }
-            LinkEvent::FrameReject { handle, text } => {
-                LayerEvent::FrameReject { link: u32::from(handle), text: text.trim().to_string() }
+            LinkEvent::FrameReject { handle, text } => LayerEvent::FrameReject {
+                link: LinkHandle::from(handle),
+                text: text.trim().to_string(),
+            },
+            LinkEvent::Data { handle, data } => {
+                LayerEvent::Data { link: LinkHandle::from(handle), data }
             }
-            LinkEvent::Data { handle, data } => LayerEvent::Data { link: u32::from(handle), data },
             LinkEvent::ReceiveIdle { handle } => {
-                LayerEvent::ReceiveIdle { link: u32::from(handle) }
+                LayerEvent::ReceiveIdle { link: LinkHandle::from(handle) }
             }
             LinkEvent::LinkStatus { handle, status } => {
                 self.counts.insert(handle, Counts { unack: status.unack, sent: 0 });
                 LayerEvent::Status {
-                    link: u32::from(handle),
+                    link: LinkHandle::from(handle),
                     state: LinkState {
                         status: LinkStatus {
                             flags: LinkFlags::from_bits(status.ax25_state),
@@ -259,17 +264,17 @@ impl LinkLayer for DeviceLayer {
         !self.params.remote_after_idle
     }
 
-    fn is_pactor(&self, link: u32) -> bool {
-        self.pactor.is_some_and(|p| u32::from(p) == link)
+    fn is_pactor(&self, link: LinkHandle) -> bool {
+        self.pactor.is_some_and(|p| LinkHandle::from(p) == link)
     }
 
-    fn accept(&mut self, link: u32, _reset: bool) {
+    fn accept(&mut self, link: LinkHandle, _reset: bool) {
         if let Some(handle) = handle(link) {
             self.command(LinkCommand::Accept { handle });
         }
     }
 
-    fn refuse(&mut self, link: u32, how: Refusal, _reset: bool, busy: &[u8]) {
+    fn refuse(&mut self, link: LinkHandle, how: Refusal, _reset: bool, busy: &[u8]) {
         let how = match how {
             Refusal::Ignore => HmRefusal::Ignore,
             Refusal::Busy | Refusal::NoChannel => HmRefusal::Busy { text: busy.to_vec() },
@@ -279,7 +284,7 @@ impl LinkLayer for DeviceLayer {
         }
     }
 
-    fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool {
+    fn disconnect(&mut self, link: LinkHandle, level: DiscLevel) -> bool {
         let sent = handle(link)
             .is_some_and(|handle| self.command(LinkCommand::Disconnect { handle, level }));
         // killed: the connection ends at once, whatever the device reports later
@@ -313,7 +318,12 @@ impl LinkLayer for DeviceLayer {
         }
     }
 
-    fn send(&mut self, link: u32, connected: bool, queue: &mut VecDeque<Vec<u8>>) -> Option<usize> {
+    fn send(
+        &mut self,
+        link: LinkHandle,
+        connected: bool,
+        queue: &mut VecDeque<Vec<u8>>,
+    ) -> Option<usize> {
         let h = handle(link)?;
         let mut c = self.counts.get(&h).copied().unwrap_or_default();
         let mut sent = false;
@@ -343,7 +353,7 @@ impl LinkLayer for DeviceLayer {
 
     fn save(
         &mut self,
-        link: u32,
+        link: LinkHandle,
         queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<Option<ax25::LinkSnapshot>> {
         let handle = handle(link)?;

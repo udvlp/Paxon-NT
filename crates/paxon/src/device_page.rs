@@ -13,7 +13,7 @@ use config::{
     Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware};
+use paxcore::{DeviceStatus, Hardware, PortId};
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
@@ -178,10 +178,10 @@ pub struct PortView {
 #[derive(Clone, Debug, Default)]
 pub struct DeviceContext {
     /// The core's port of each device of the settings, in their order.
-    pub ports: Vec<u32>,
+    pub ports: Vec<PortId>,
     /// The next unused port number.
-    pub next_port: u32,
-    pub views: BTreeMap<u32, PortView>,
+    pub next_port: PortId,
+    pub views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, as last told ([`paxcore::Event::Hardware`]).
     pub hardware: Hardware,
 }
@@ -212,8 +212,8 @@ impl DeviceContext {
     /// The devices numbered as they are in the settings.
     pub fn numbered(count: usize) -> DeviceContext {
         DeviceContext {
-            ports: (0..count as u32).collect(),
-            next_port: count as u32,
+            ports: (0..count as u32).map(PortId).collect(),
+            next_port: PortId(count as u32),
             views: BTreeMap::new(),
             hardware: Hardware::default(),
         }
@@ -224,17 +224,17 @@ impl DeviceContext {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceOp {
     /// End the port (removed device, or before it starts again).
-    Remove { port: u32 },
+    Remove { port: PortId },
     /// Start the device `index` of the applied settings as `port`.
-    Start { port: u32, index: usize },
+    Start { port: PortId, index: usize },
     /// New links of the port use these layer 2 parameters.
-    SetParams { port: u32, params: ax25::Params },
+    SetParams { port: PortId, params: ax25::Params },
     /// New init commands for the hostmode TNC of the port.
-    SetInit { port: u32, lines: Vec<String> },
+    SetInit { port: PortId, lines: Vec<String> },
     /// New deinit commands for the hostmode TNC of the port.
-    SetDeinit { port: u32, lines: Vec<String> },
+    SetDeinit { port: PortId, lines: Vec<String> },
     /// A new keepalive time of the running AXUDP port.
-    SetKeepalive { port: u32, seconds: u32 },
+    SetKeepalive { port: PortId, seconds: u32 },
 }
 
 #[derive(Clone, Debug)]
@@ -243,7 +243,7 @@ struct Entry {
     device: Device,
     /// As last applied; None for a device added and not applied.
     applied: Option<DeviceKind>,
-    port: Option<u32>,
+    port: Option<PortId>,
     /// Runs in the core as `port`: applied and not disabled.
     started: bool,
     /// Changed in its settings dialog since the last apply.
@@ -270,8 +270,8 @@ pub struct DevicePage {
     entries: Vec<Entry>,
     /// Removed and not applied, still running.
     deleted: Vec<Entry>,
-    next_port: u32,
-    views: BTreeMap<u32, PortView>,
+    next_port: PortId,
+    views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, for the lists of the device dialogs.
     hardware: Hardware,
 }
@@ -567,11 +567,11 @@ impl DevicePage {
     }
 
     /// The core's port of each device (after applying all have one).
-    pub fn ports(&self) -> Vec<Option<u32>> {
+    pub fn ports(&self) -> Vec<Option<PortId>> {
         self.entries.iter().map(|e| e.port).collect()
     }
 
-    pub fn next_port(&self) -> u32 {
+    pub fn next_port(&self) -> PortId {
         self.next_port
     }
 
@@ -766,7 +766,7 @@ impl DevicePage {
     }
 
     /// A port's state changed.
-    pub fn port_status(&mut self, page: &mut Control, port: u32, view: PortView) {
+    pub fn port_status(&mut self, page: &mut Control, port: PortId, view: PortView) {
         self.views.insert(port, view);
         for i in 0..self.entries.len() {
             if self.entries[i].port == Some(port) {
@@ -803,7 +803,7 @@ impl DevicePage {
                 Some(p) => p,
                 None => {
                     let p = self.next_port;
-                    self.next_port += 1;
+                    self.next_port.0 += 1;
                     e.port = Some(p);
                     p
                 }

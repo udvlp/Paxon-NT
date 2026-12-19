@@ -346,15 +346,15 @@ fn settings_changed_by_another_window_are_taken_over() {
     r.core.take_sent();
     r.core(CoreEvent::CoreSettingsChanged {
         settings: other.settings_toml().unwrap(),
-        device_numbers: Some(vec![Some(1), Some(0)]),
+        device_numbers: Some(vec![Some(PortId(1)), Some(PortId(0))]),
     });
     assert_eq!(r.app.model.channel_count(), 6);
     let main = r.main;
     assert!(r.root(main).find(&crate::app::console_name(6)).is_some());
     assert_eq!(r.app.config.general.local_echo, other.general.local_echo);
     assert_eq!(r.app.config.devices.len(), 2);
-    assert_eq!(r.app.model.ports.devices, [1, 0]);
-    assert_eq!(r.app.model.ports.next, 2);
+    assert_eq!(r.app.model.ports.devices, [PortId(1), PortId(0)]);
+    assert_eq!(r.app.model.ports.next, PortId(2));
     // the window's own settings stay
     assert_eq!(r.app.config.display, other.display);
     r.app.persist();

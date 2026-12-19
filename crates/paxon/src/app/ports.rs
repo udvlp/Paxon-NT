@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::device_page::{DeviceContext, PortView};
-use paxcore::{DeviceStatus, PortInfo, RadioPort};
+use paxcore::{DeviceStatus, PortId, PortInfo, RadioPort};
 
 use super::RadioChannel;
 
@@ -27,37 +27,37 @@ impl PortState {
 #[derive(Debug)]
 pub(super) struct Ports {
     /// The state of each port the core has reported.
-    pub(super) states: BTreeMap<u32, PortState>,
+    pub(super) states: BTreeMap<PortId, PortState>,
     /// Ports of link devices (hostmode, FlexNet).
-    pub(super) link: BTreeSet<u32>,
+    pub(super) link: BTreeSet<PortId>,
     /// The radio ports of the link devices that have started (Event::RadioPorts).
-    pub(super) radio: BTreeMap<u32, Vec<RadioPort>>,
+    pub(super) radio: BTreeMap<PortId, Vec<RadioPort>>,
     /// What those devices say about themselves (Event::RadioPorts).
-    pub(super) versions: BTreeMap<u32, String>,
+    pub(super) versions: BTreeMap<PortId, String>,
     /// The core's port of each device of the settings, in their order.
-    pub(super) devices: Vec<u32>,
+    pub(super) devices: Vec<PortId>,
     /// The next port number not used yet (a removed device's number is not used again).
-    pub(super) next: u32,
+    pub(super) next: PortId,
     /// The devices of the computer of the core, as last told (Event::Hardware).
     pub(super) hardware: paxcore::Hardware,
 }
 
 impl Ports {
     /// The ports of `count` devices numbered by their place; `link` the link devices.
-    pub(super) fn new(link: BTreeSet<u32>, count: u32) -> Ports {
+    pub(super) fn new(link: BTreeSet<PortId>, count: u32) -> Ports {
         Ports {
             states: BTreeMap::new(),
             link,
             radio: BTreeMap::new(),
             versions: BTreeMap::new(),
-            devices: (0..count).collect(),
-            next: count,
+            devices: (0..count).map(PortId).collect(),
+            next: PortId(count),
             hardware: paxcore::Hardware::default(),
         }
     }
 
     /// The place in the settings of the device with `port`.
-    pub(super) fn device_index(&self, port: u32) -> Option<usize> {
+    pub(super) fn device_index(&self, port: PortId) -> Option<usize> {
         self.devices.iter().position(|&p| p == port)
     }
 
@@ -72,7 +72,7 @@ impl Ports {
     }
 
     /// What the device pages show of `port`.
-    pub(super) fn view(&self, port: u32) -> PortView {
+    pub(super) fn view(&self, port: PortId) -> PortView {
         let s = self.states.get(&port);
         PortView {
             status: s.map(|s| s.status),
@@ -88,9 +88,13 @@ impl Ports {
 
     /// The ports to connect on: each radio port of a link device, each other port that has
     /// reported itself; `name` gives a port a name of its own (`None`: the one it reported).
-    pub(super) fn radio_channels(&self, name: impl Fn(u32) -> Option<String>) -> Vec<RadioChannel> {
+    pub(super) fn radio_channels(
+        &self,
+        name: impl Fn(PortId) -> Option<String>,
+    ) -> Vec<RadioChannel> {
         let mut out = Vec::new();
-        let numbers: BTreeSet<u32> = self.states.keys().chain(self.radio.keys()).copied().collect();
+        let numbers: BTreeSet<PortId> =
+            self.states.keys().chain(self.radio.keys()).copied().collect();
         for no in numbers {
             if self.link.contains(&no) {
                 for r in self.radio.get(&no).into_iter().flatten() {
@@ -114,7 +118,7 @@ impl Ports {
     }
 
     /// Forgets a removed device's port.
-    pub(super) fn remove(&mut self, port: u32) {
+    pub(super) fn remove(&mut self, port: PortId) {
         self.link.remove(&port);
         self.radio.remove(&port);
         self.versions.remove(&port);

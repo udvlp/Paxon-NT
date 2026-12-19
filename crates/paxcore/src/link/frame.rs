@@ -11,7 +11,7 @@ use super::{
     Time, own_calls,
 };
 use crate::api::{
-    ConnectError, DisconnectReason, LinkFlags, LinkPhase, LinkStatus, Settings, monitor,
+    ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings, monitor,
 };
 use crate::port::{Port, PortInfo};
 
@@ -136,7 +136,7 @@ impl FrameLayer {
     /// The events of the engine as events of the layer.
     fn take_events(&mut self, out: &mut Vec<LayerEvent>) {
         for e in self.engine.take_events() {
-            let link = e.handle;
+            let link = LinkHandle(e.handle);
             out.push(match e.kind {
                 EventKind::Monitor { frame, sent } => {
                     LayerEvent::Monitor(Monitored::Frame { frame, sent })
@@ -205,7 +205,7 @@ impl LinkLayer for FrameLayer {
     ) -> Result<Connecting, ConnectError> {
         for me in my_calls {
             match self.engine.connect(&me, path) {
-                Ok(link) => return Ok(Connecting::Link { link, my_call: me }),
+                Ok(link) => return Ok(Connecting::Link { link: LinkHandle(link), my_call: me }),
                 Err(ax25::ConnectError::Exists) => continue,
                 Err(ax25::ConnectError::BadCall) => return Err(ConnectError::Unknown),
             }
@@ -213,33 +213,33 @@ impl LinkLayer for FrameLayer {
         Err(ConnectError::NoSsid)
     }
 
-    fn accept(&mut self, link: u32, reset: bool) {
+    fn accept(&mut self, link: LinkHandle, reset: bool) {
         if !reset {
-            self.engine.accept(link);
+            self.engine.accept(link.0);
         }
     }
 
-    fn refuse(&mut self, link: u32, how: Refusal, reset: bool, busy: &[u8]) {
+    fn refuse(&mut self, link: LinkHandle, how: Refusal, reset: bool, busy: &[u8]) {
         let e = &mut self.engine;
         match how {
             Refusal::NoChannel => {
                 if !reset {
-                    e.accept(link);
+                    e.accept(link.0);
                 }
-                e.send_data(link, busy);
-                e.disconnect(link, false);
+                e.send_data(link.0, busy);
+                e.disconnect(link.0, false);
             }
-            Refusal::Ignore | Refusal::Busy if reset => e.disconnect(link, true),
-            Refusal::Ignore => e.refuse(link, false),
-            Refusal::Busy => e.refuse(link, true),
+            Refusal::Ignore | Refusal::Busy if reset => e.disconnect(link.0, true),
+            Refusal::Ignore => e.refuse(link.0, false),
+            Refusal::Busy => e.refuse(link.0, true),
         }
     }
 
-    fn disconnect(&mut self, link: u32, level: DiscLevel) -> bool {
+    fn disconnect(&mut self, link: LinkHandle, level: DiscLevel) -> bool {
         match level {
-            DiscLevel::End => self.engine.disconnect(link, false),
-            DiscLevel::Cancel => self.engine.disconnect(link, true),
-            DiscLevel::Kill => self.engine.kill(link),
+            DiscLevel::End => self.engine.disconnect(link.0, false),
+            DiscLevel::Cancel => self.engine.disconnect(link.0, true),
+            DiscLevel::Kill => self.engine.kill(link.0),
         }
         true
     }
@@ -258,23 +258,23 @@ impl LinkLayer for FrameLayer {
         self.sync_dama();
     }
 
-    fn set_room(&mut self, link: u32, room: usize) {
-        self.engine.set_host_room(link, room as i64);
+    fn set_room(&mut self, link: LinkHandle, room: usize) {
+        self.engine.set_host_room(link.0, room as i64);
     }
 
     fn send(
         &mut self,
-        link: u32,
+        link: LinkHandle,
         _connected: bool,
         queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<usize> {
-        let info = self.engine.link_info(link)?;
+        let info = self.engine.link_info(link.0)?;
         let mut unack = info.unack;
         while unack < TX_LIMIT {
             let Some(d) = queue.front() else {
                 break;
             };
-            if !self.engine.send_data(link, d) {
+            if !self.engine.send_data(link.0, d) {
                 break;
             }
             queue.pop_front();
@@ -295,8 +295,8 @@ impl LinkLayer for FrameLayer {
         self.engine.has_output()
     }
 
-    fn link_state(&self, link: u32) -> Option<LinkState> {
-        let info = self.engine.link_info(link)?;
+    fn link_state(&self, link: LinkHandle) -> Option<LinkState> {
+        let info = self.engine.link_info(link.0)?;
         Some(LinkState {
             status: LinkStatus {
                 flags: map_state(info.state),
@@ -309,8 +309,8 @@ impl LinkLayer for FrameLayer {
         })
     }
 
-    fn link_stats(&self, link: u32) -> Option<crate::api::L2Stats> {
-        let info = self.engine.link_info(link)?;
+    fn link_stats(&self, link: LinkHandle) -> Option<crate::api::L2Stats> {
+        let info = self.engine.link_info(link.0)?;
         Some(crate::api::L2Stats {
             srtt: info.srtt,
             t1: info.t1,
@@ -349,18 +349,18 @@ impl LinkLayer for FrameLayer {
 
     fn save(
         &mut self,
-        link: u32,
+        link: LinkHandle,
         queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<Option<ax25::LinkSnapshot>> {
         let e = &mut self.engine;
         while let Some(d) = queue.front() {
-            if !e.send_data(link, d) {
+            if !e.send_data(link.0, d) {
                 break;
             }
             queue.pop_front();
         }
-        let l2 = e.link_snapshot(link)?;
-        e.forget(link);
+        let l2 = e.link_snapshot(link.0)?;
+        e.forget(link.0);
         Some(Some(l2))
     }
 

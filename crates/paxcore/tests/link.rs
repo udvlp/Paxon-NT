@@ -19,6 +19,7 @@ use paxcore::{
     IncomingConnect, LinkCommand, LinkDevice, LinkEvent, LinkParams, LinkSink, MyCall,
     NoExtensions, OutputKind, RadioPort, RestoredLink, Settings, Startup,
 };
+use paxcore::{LinkHandle, PortId};
 
 /// The device side shared between the fake device and the test.
 #[derive(Default)]
@@ -192,7 +193,7 @@ fn with_tnc_ext(
     let net = TestNet::new();
     let mut st = Station::new(&net, s, ext);
     let (open, tnc) = Tnc::new(&net);
-    st.cmd(st.core.devices().add_link_port(0, open, params, Vec::new()));
+    st.cmd(st.core.devices().add_link_port(PortId(0), open, params, Vec::new()));
     st.wait("init", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Init, .. }));
     tnc.start();
     st.wait("ready", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Ready, .. }));
@@ -205,7 +206,7 @@ fn a_panicking_link_opener_fails_the_port() {
     let net = TestNet::new();
     let mut st = Station::new(&net, settings("DG1FAZ", &[1, 2]), Arc::new(NoExtensions));
     let open: paxcore::LinkOpener = Box::new(|_, _| panic!("device start"));
-    st.cmd(st.core.devices().add_link_port(0, open, LinkParams::default(), Vec::new()));
+    st.cmd(st.core.devices().add_link_port(PortId(0), open, LinkParams::default(), Vec::new()));
     st.wait("error", |e| matches!(e, Event::PortStatus { status: DeviceStatus::Error, .. }));
 }
 
@@ -221,7 +222,7 @@ fn connect_out(a: &mut Station, tnc: &Tnc, handle: u16) {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "db0abc via db0xy".into(),
@@ -245,7 +246,7 @@ fn connect_data_disconnect() {
     let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
     match a.wait("radio ports", |e| matches!(e, Event::RadioPorts { .. })) {
         Event::RadioPorts { port, device_name, ports, .. } => {
-            assert_eq!((port, device_name.as_str()), (0, "TNC3"));
+            assert_eq!((port, device_name.as_str()), (PortId(0), "TNC3"));
             assert_eq!(ports.len(), 2);
             assert_eq!(ports[1].id, "HM32");
         }
@@ -318,7 +319,7 @@ fn connect_data_disconnect() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(ch(2)),
-        port: 0,
+        port: PortId(0),
         radio: Some(2),
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
@@ -362,7 +363,7 @@ fn every_ssid_connected() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
@@ -378,7 +379,7 @@ fn every_ssid_connected() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
@@ -538,7 +539,7 @@ fn link_failure_and_device_end() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
@@ -558,7 +559,7 @@ fn link_failure_and_device_end() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),
@@ -590,7 +591,7 @@ fn monitor_and_ui() {
     // monitor and own calls go to the device when they change
     s.monitor = paxcore::monitor_flags::STATUS;
     s.my_calls.push(MyCall::new("DB0TST", &[0, 3]));
-    s.ui_port = Some(0);
+    s.ui_port = Some(PortId(0));
     s.ui_destination = "CQ DB0XY".into();
     s.ui_my_call = "DG1FAZ".into();
     a.cmd(Command::Settings { settings: s.clone() });
@@ -629,9 +630,9 @@ fn monitor_and_ui() {
             text: b"Port 2\r".to_vec(),
         }
     );
-    a.cmd(Command::SetInitCommands { port: 0, lines: vec!["K".into()] });
+    a.cmd(Command::SetInitCommands { port: PortId(0), lines: vec!["K".into()] });
     tnc.expect("init", |c| matches!(c, LinkCommand::InitCommands(_)));
-    a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["Y 0".into()] });
+    a.cmd(Command::SetDeinitCommands { port: PortId(0), lines: vec!["Y 0".into()] });
     assert_eq!(
         tnc.expect("deinit", |c| matches!(c, LinkCommand::DeinitCommands(_))),
         LinkCommand::DeinitCommands(vec!["Y 0".into()])
@@ -646,7 +647,7 @@ fn links_kept_across_restart() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ-1".into(),
         path: "DB0XYZ".into(),
@@ -669,7 +670,7 @@ fn links_kept_across_restart() {
     let s = &saved[0];
     assert_eq!(
         (s.port, s.handle, s.channel, s.my_call.as_str(), s.path.as_str()),
-        (0, 3, Some(CH1), "DG1FAZ-2", "DB0ABC DB0XY")
+        (PortId(0), LinkHandle(3), Some(CH1), "DG1FAZ-2", "DB0ABC DB0XY")
     );
     assert!(s.l2.is_none() && s.outgoing);
     assert!(!events.iter().any(|e| matches!(e, Event::Disconnected { channel: CH1, .. })));
@@ -678,7 +679,7 @@ fn links_kept_across_restart() {
     let net = a.net();
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[1, 2]), Arc::new(NoExtensions));
     let (open, tnc2) = Tnc::new(&net);
-    a2.cmd(a2.core.devices().add_link_port(0, open, LinkParams::default(), saved.clone()));
+    a2.cmd(a2.core.devices().add_link_port(PortId(0), open, LinkParams::default(), saved.clone()));
     a2.wait("restored", |e| {
         matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0ABC" && i.channel == 1)
     });
@@ -713,9 +714,9 @@ fn commands_for_a_starting_link_device_wait_for_it() {
     let (open, tnc) = Tnc::new(&net);
     // the device takes its time to start
     a.core.hold_jobs(true);
-    a.cmd(a.core.devices().add_link_port(0, open, LinkParams::default(), Vec::new()));
-    a.cmd(Command::SetInitCommands { port: 0, lines: vec!["T 30".into()] });
-    a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["T 20".into()] });
+    a.cmd(a.core.devices().add_link_port(PortId(0), open, LinkParams::default(), Vec::new()));
+    a.cmd(Command::SetInitCommands { port: PortId(0), lines: vec!["T 30".into()] });
+    a.cmd(Command::SetDeinitCommands { port: PortId(0), lines: vec!["T 20".into()] });
     net.advance(Duration::from_secs(5));
     assert!(!tnc.is_open() && tnc.commands.try_recv().is_err());
     assert!(a.core.run_job());
@@ -735,7 +736,7 @@ fn connect_the_device_does_not_answer() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0ABC".into(),

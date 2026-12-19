@@ -94,7 +94,7 @@ impl App {
 
     /// The core's port of the device selected in the device status if it can calibrate (6PACK,
     /// PR430) and is not disabled.
-    fn selected_calibrating(&self, root: &Control) -> Option<u32> {
+    fn selected_calibrating(&self, root: &Control) -> Option<paxcore::PortId> {
         let lv = root.find(dev_status::DEVICE_LIST)?;
         let i = widgets::lists::selected_row(&lv.list)?;
         let d = self.config.devices.get(i)?;

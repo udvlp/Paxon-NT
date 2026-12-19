@@ -8,12 +8,13 @@ use crate::api::{
     ChannelInfo, ChannelNo, ExtensionSettings, IncomingConnect, OutputKind, SendFile, Station,
     StationType, TransferProgress,
 };
+use crate::ids::PortId;
 
 /// What a hook knows about a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConnectionInfo {
     pub channel: ChannelNo,
-    pub port: u32,
+    pub port: PortId,
     pub my_call: String,
     pub call: String,
     pub digis: String,

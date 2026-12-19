@@ -339,7 +339,7 @@ pub struct Ended {
     pub events: Vec<Event>,
     /// The ports of the devices in the order of the device list as a client last told them
     /// ([`Command::DeviceNumbers`]); None: as the core started them.
-    pub device_numbers: Option<Vec<Option<u32>>>,
+    pub device_numbers: Option<Vec<Option<paxcore::PortId>>>,
 }
 
 /// A server listening, its core not started yet.

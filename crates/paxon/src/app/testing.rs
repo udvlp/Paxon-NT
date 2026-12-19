@@ -8,7 +8,8 @@ pub(super) use std::rc::Rc;
 
 pub(super) use paxcore::testing::{CH1, ch};
 pub(super) use paxcore::{
-    ChannelInfo, ChannelNo, Command, ConnStatus, Console, Event as CoreEvent, TransferProgress,
+    ChannelInfo, ChannelNo, Command, ConnStatus, Console, Event as CoreEvent, PortId,
+    TransferProgress,
 };
 pub(super) use widgets::input::{Event, Key, Mods};
 pub(super) use widgets::widget::{DialogResult, Kind, ScrollBars, Shortcut};

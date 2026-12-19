@@ -97,7 +97,7 @@ impl App {
 
     /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
     /// new name does not restart the device); `None` for another device.
-    fn axudp_name(&self, port: u32) -> Option<String> {
+    fn axudp_name(&self, port: paxcore::PortId) -> Option<String> {
         let i = self.model.ports.device_index(port)?;
         let config::DeviceKind::Axudp(a) = &self.config.devices.get(i)?.kind else { return None };
         let params = devices::axudp::AxudpParams {

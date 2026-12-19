@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use paxcore::PortId;
 use paxcore::testing::{TestCore, TestNet};
 use paxcore::{Command, ConnectError, DisconnectReason, Event, MyCall, OutputKind, Settings};
 
@@ -125,7 +126,7 @@ impl Station {
         self.cmd(Command::Connect {
             request: paxcore::RequestId::default(),
             channel: None,
-            port: 0,
+            port: PortId(0),
             radio: None,
             my_call: my_call.into(),
             path: path.into(),

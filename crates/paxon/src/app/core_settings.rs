@@ -4,6 +4,7 @@
 
 use crate::form_set::Forms;
 use crate::setup;
+use paxcore::PortId;
 use widgets::window::Context;
 
 use super::App;
@@ -13,7 +14,7 @@ use super::App;
 pub(super) struct Told {
     pub(super) settings: String,
     /// The core's port of each device of the settings; None: numbered by their place.
-    pub(super) device_numbers: Option<Vec<Option<u32>>>,
+    pub(super) device_numbers: Option<Vec<Option<PortId>>>,
 }
 
 impl App {
@@ -49,15 +50,17 @@ impl App {
         self.saved = Some(saved.with_core_settings(&settings).map(|l| l.value).unwrap_or(saved));
         // the devices' ports
         let count = self.config.devices.len() as u32;
-        let numbers = device_numbers.unwrap_or_else(|| (0..count).map(Some).collect());
+        let numbers =
+            device_numbers.unwrap_or_else(|| (0..count).map(|p| Some(PortId(p))).collect());
         let ports = &mut self.model.ports;
-        let devices: Vec<u32> = numbers.iter().copied().flatten().collect();
+        let devices: Vec<PortId> = numbers.iter().copied().flatten().collect();
         for gone in
             ports.devices.iter().copied().filter(|p| !devices.contains(p)).collect::<Vec<_>>()
         {
             ports.remove(gone);
         }
-        ports.next = devices.iter().map(|p| p + 1).max().unwrap_or(0).max(ports.next);
+        let after = devices.iter().map(|p| PortId(p.0 + 1)).max().unwrap_or_default();
+        ports.next = after.max(ports.next);
         ports.link = numbers
             .iter()
             .zip(&self.config.devices)

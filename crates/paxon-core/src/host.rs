@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use config::Config;
 use i18n::Language;
 use paxcore::journal::JournalFolder;
-use paxcore::{Command, CoreLink, Event};
+use paxcore::{Command, CoreLink, Event, PortId};
 
 use crate::core_link::CoreParts;
 use crate::{ext, log, setup};
@@ -94,7 +94,7 @@ pub fn add_ports(core: &dyn CoreLink, config: &mut Config) {
         if d.disabled {
             continue;
         }
-        let port = no as u32;
+        let port = PortId(no as u32);
         let saved = std::mem::take(&mut d.saved_connections);
         let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
         core.send(Command::AddPort { port, device: d.kind.clone(), saved });
@@ -104,13 +104,13 @@ pub fn add_ports(core: &dyn CoreLink, config: &mut Config) {
 /// The links the core kept at its end ([`Event::LinksSaved`] among `events`) into the
 /// settings, for the next start. `numbers`: the port of each device of the settings (None:
 /// the device's place, as [`add_ports`] numbered them).
-pub fn keep_links(config: &mut Config, events: &[Event], numbers: Option<&[Option<u32>]>) {
+pub fn keep_links(config: &mut Config, events: &[Event], numbers: Option<&[Option<PortId>]>) {
     for d in config.devices.iter_mut().filter(|d| !d.disabled) {
         d.saved_connections.clear();
     }
-    let index = |port: u32| match numbers {
+    let index = |port: PortId| match numbers {
         Some(n) => n.iter().position(|p| *p == Some(port)),
-        None => Some(port as usize),
+        None => Some(port.0 as usize),
     };
     for e in events {
         match e {

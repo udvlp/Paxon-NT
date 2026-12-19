@@ -564,7 +564,7 @@ impl SettingsDialog {
     }
 
     /// A port's state changed while the dialog is open (the device page shows it).
-    pub fn port_status(&mut self, form: &mut Control, port: u32, view: PortView) {
+    pub fn port_status(&mut self, form: &mut Control, port: paxcore::PortId, view: PortView) {
         self.devices.port_status(form, port, view);
     }
 

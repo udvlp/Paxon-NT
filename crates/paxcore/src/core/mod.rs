@@ -40,14 +40,15 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 
 use crate::api::Subscription;
 use crate::api::{
-    ChannelNo, Command, Console, Event, Hardware, MAX_CHANNELS, MIN_CHANNELS, OutputKind,
-    SavedLink, Settings,
+    ChannelNo, Command, Console, Event, Hardware, LinkHandle, MAX_CHANNELS, MIN_CHANNELS,
+    OutputKind, SavedLink, Settings,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
 use crate::connection::{Connection, Ctx};
 use crate::device::DeviceFactory;
 use crate::ext::Extensions;
+use crate::ids::PortId;
 use crate::journal::{self, Journal, JournalFolder};
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
@@ -110,7 +111,7 @@ pub(crate) enum Input {
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
     Wake,
     Frame {
-        port: u32,
+        port: PortId,
         generation: u64,
         frame: Vec<u8>,
         /// Sent by another program on the channel ([`PortSink::sent_by_other`]).
@@ -118,43 +119,43 @@ pub(crate) enum Input {
     },
     /// [`PortSink::max_info`].
     MaxInfo {
-        port: u32,
+        port: PortId,
         generation: u64,
         n: usize,
     },
     PortStatus {
-        port: u32,
+        port: PortId,
         generation: u64,
         status: DeviceStatus,
         detail: String,
     },
     PortFailed {
-        port: u32,
+        port: PortId,
         generation: u64,
         text: String,
     },
     /// The transport has gone and opens itself again ([`PortSink::lost`]).
     PortLost {
-        port: u32,
+        port: PortId,
         generation: u64,
         text: String,
     },
     /// An event of a link device.
     Link {
-        port: u32,
+        port: PortId,
         generation: u64,
         event: LinkEvent,
     },
     /// From the worker: the transport of a frame port, opened or not.
     PortOpened {
-        port: u32,
+        port: PortId,
         generation: u64,
         transport: Box<dyn Port>,
         result: Result<PortInfo, PortError>,
     },
     /// From the worker: the started device of a link port.
     LinkOpened {
-        port: u32,
+        port: PortId,
         generation: u64,
         device: Box<dyn LinkDevice>,
     },
@@ -170,7 +171,7 @@ pub(crate) enum Input {
 
 impl Input {
     /// The port and generation of what a frame port reports.
-    fn of_frame_port(&self) -> Option<(u32, u64)> {
+    fn of_frame_port(&self) -> Option<(PortId, u64)> {
         match self {
             Input::Frame { port, generation, .. }
             | Input::MaxInfo { port, generation, .. }
@@ -216,7 +217,7 @@ impl Layer {
 }
 
 struct PortEntry {
-    no: u32,
+    no: PortId,
     generation: u64,
     running: bool,
     /// A frame port whose transport has gone and opens itself again: not running, its
@@ -258,7 +259,7 @@ pub(crate) struct Core {
     input_tx: Sender<Input>,
     ports: Vec<PortEntry>,
     /// The number the monitor shows for a port (`Command::DeviceNumbers`).
-    device_numbers: BTreeMap<u32, u32>,
+    device_numbers: BTreeMap<PortId, u32>,
     channels: Vec<Channel>,
     conns: Vec<Connection>,
     /// The serial number of the last connection taken in ([`Connection::serial`]).
@@ -529,21 +530,21 @@ impl Core {
     }
 
     /// The number of the device of port `no` as the monitor shows it.
-    fn device_number(&self, no: u32) -> u32 {
-        self.device_numbers.get(&no).copied().unwrap_or(no)
+    fn device_number(&self, no: PortId) -> u32 {
+        self.device_numbers.get(&no).copied().unwrap_or(no.0)
     }
 
-    fn port_index(&self, no: u32) -> Option<usize> {
+    fn port_index(&self, no: PortId) -> Option<usize> {
         self.ports.iter().position(|p| p.no == no)
     }
 
     /// The port `no` of the generation `generation`.
-    fn port_of(&self, no: u32, generation: u64) -> Option<usize> {
+    fn port_of(&self, no: PortId, generation: u64) -> Option<usize> {
         self.ports.iter().position(|p| p.no == no && p.generation == generation)
     }
 
     /// The connection of the link `link` of port `port`.
-    fn conn_index(&self, port: u32, link: u32) -> Option<usize> {
+    fn conn_index(&self, port: PortId, link: LinkHandle) -> Option<usize> {
         self.conns.iter().position(|c| c.port == port && c.handle.link() == Some(link))
     }
 

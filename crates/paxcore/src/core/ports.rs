@@ -11,6 +11,7 @@ use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
 use crate::api::{
     ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
 };
+use crate::ids::PortId;
 use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
@@ -33,7 +34,7 @@ impl Core {
     /// A port status event with the info of the port.
     pub(super) fn port_status(
         &mut self,
-        no: u32,
+        no: PortId,
         status: DeviceStatus,
         detail: String,
         info: Option<PortInfo>,
@@ -42,7 +43,7 @@ impl Core {
     }
 
     /// A new generation for a port added as `no`; an old port of that number goes.
-    fn new_generation(&mut self, no: u32) -> u64 {
+    fn new_generation(&mut self, no: PortId) -> u64 {
         if let Some(i) = self.port_index(no) {
             self.remove_port(i);
         }
@@ -54,7 +55,7 @@ impl Core {
     /// Adds a frame port. The worker opens it; [`Self::port_opened`] goes on.
     pub(super) fn add_port(
         &mut self,
-        no: u32,
+        no: PortId,
         transport: Box<dyn Port>,
         params: ax25::Params,
         saved: Vec<SavedLink>,
@@ -87,7 +88,7 @@ impl Core {
     /// The worker has opened the transport of a frame port, or failed to.
     pub(super) fn port_opened(
         &mut self,
-        no: u32,
+        no: PortId,
         generation: u64,
         transport: Box<dyn Port>,
         result: Result<PortInfo, PortError>,
@@ -132,7 +133,7 @@ impl Core {
     /// has as disconnected.
     pub(super) fn add_link_port(
         &mut self,
-        no: u32,
+        no: PortId,
         open: LinkOpener,
         params: LinkParams,
         saved: Vec<SavedLink>,
@@ -143,7 +144,7 @@ impl Core {
         let mut restored = Vec::new();
         for s in saved {
             let ch = self.restore_channel(s.channel);
-            let (Some(ch), Ok(handle)) = (ch, u16::try_from(s.handle)) else {
+            let (Some(ch), Ok(handle)) = (ch, u16::try_from(s.handle.0)) else {
                 self.drop_saved(&s);
                 continue;
             };
@@ -196,7 +197,7 @@ impl Core {
     }
 
     /// The worker has started the device of a link port.
-    pub(super) fn link_opened(&mut self, no: u32, generation: u64, device: Box<dyn LinkDevice>) {
+    pub(super) fn link_opened(&mut self, no: PortId, generation: u64, device: Box<dyn LinkDevice>) {
         let layer = self.port_of(no, generation).and_then(|pi| self.ports[pi].device());
         let close = match layer {
             Some(d) => d.opened(device),

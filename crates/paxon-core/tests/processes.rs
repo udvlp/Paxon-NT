@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use paxcore::PortId;
 use paxcore::testing::{CH1, CON1, ch};
 use paxcore::{Command, ConnStatus, Console, Event, OutputKind, RequestId};
 use paxon_core::clients::LOCAL;
@@ -209,7 +210,7 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     a.send(Command::Connect {
         request: RequestId(1),
         channel: Some(ch(1)),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "TEST1".into(),
         path: "TEST2".into(),

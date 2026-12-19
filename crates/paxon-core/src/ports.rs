@@ -76,7 +76,7 @@ impl DeviceSpec {
 pub struct Devices;
 
 impl DeviceFactory for Devices {
-    fn build(&self, _port: u32, device: &DeviceKind) -> Option<BuiltDevice> {
+    fn build(&self, _port: paxcore::PortId, device: &DeviceKind) -> Option<BuiltDevice> {
         if let Some(spec) = setup::device_spec(device) {
             let params =
                 setup::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
@@ -370,6 +370,7 @@ mod tests {
     use super::*;
     use devices::flexnet::HelperError;
     use devices::flexnet::proto::{DecodeError, Response, fault};
+    use paxcore::PortId;
 
     fn text(f: FlexFault) -> String {
         detail_text(&Detail::Flex(f))
@@ -383,22 +384,24 @@ mod tests {
             parameters: format!("{}\nO 3", config::DEFAULT_AX25_PARAMETERS),
             ..Default::default()
         };
-        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(0, &DeviceKind::Kiss(kiss))
+        let Some(BuiltDevice::Frame { params, .. }) =
+            Devices.build(PortId(0), &DeviceKind::Kiss(kiss))
         else {
             panic!("frame port expected");
         };
         assert_eq!((params.max_frame, params.air), (3, ax25::AirTime::Learn));
         let axudp = DeviceKind::Axudp(config::AxudpSettings::default());
-        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(1, &axudp) else {
+        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(PortId(1), &axudp) else {
             panic!("frame port expected");
         };
         assert_eq!(params.ax25_version(), ax25::Version::Connect);
         let hostmode = DeviceKind::HostmodeSerial(config::HostmodeSerialSettings::default());
-        let Some(BuiltDevice::Link { params, .. }) = Devices.build(2, &hostmode) else {
+        let Some(BuiltDevice::Link { params, .. }) = Devices.build(PortId(2), &hostmode) else {
             panic!("link port expected");
         };
         assert!(params.remote_after_idle);
-        let Some(BuiltDevice::Link { params, .. }) = Devices.build(3, &DeviceKind::Flexnet) else {
+        let Some(BuiltDevice::Link { params, .. }) = Devices.build(PortId(3), &DeviceKind::Flexnet)
+        else {
             panic!("link port expected");
         };
         assert!(!params.remote_after_idle);

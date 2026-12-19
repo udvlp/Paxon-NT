@@ -164,6 +164,42 @@ impl fmt::Display for Console {
     }
 }
 
+/// A port of the core: the number the program gives a device of its settings when it adds it
+/// ([`Command::AddPort`](crate::Command::AddPort)). Not the number the monitor shows for it
+/// ([`Command::DeviceNumbers`](crate::Command::DeviceNumbers)).
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct PortId(pub u32);
+
+impl fmt::Display for PortId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A link on a port: on a frame port the handle of its AX.25 engine, on a link port the
+/// device's (TNC channel, FlexNet QSO). Unique on its port only.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct LinkHandle(pub u32);
+
+/// The handle of a device's link (hostmode channel, FlexNet QSO).
+impl From<u16> for LinkHandle {
+    fn from(handle: u16) -> LinkHandle {
+        LinkHandle(u32::from(handle))
+    }
+}
+
+impl fmt::Display for LinkHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// A channel or none, as 0 on the wire ([`Event::ConnectResult`](crate::Event::ConnectResult)).
 pub(crate) mod channel_or_zero {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};

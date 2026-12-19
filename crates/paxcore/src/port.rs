@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::core::Input;
+use crate::ids::PortId;
 
 /// Device status: the devices' states.
 pub use devices::DeviceStatus;
@@ -104,7 +105,7 @@ pub trait Port: Send {
 #[derive(Clone)]
 pub struct PortSink {
     pub(crate) tx: Sender<Input>,
-    pub(crate) port: u32,
+    pub(crate) port: PortId,
     pub(crate) generation: u64,
 }
 

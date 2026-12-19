@@ -126,9 +126,9 @@ impl App {
         // the core has started its devices with their links, and keeps them; those with links
         // in the device are known by their kind (a disabled one keeps its number and does not
         // start)
-        let link_ports: BTreeSet<u32> = (config.devices.iter().enumerate())
+        let link_ports: BTreeSet<paxcore::PortId> = (config.devices.iter().enumerate())
             .filter(|(_, d)| !d.disabled && setup::link_spec(&d.kind).is_some())
-            .map(|(no, _)| no as u32)
+            .map(|(no, _)| paxcore::PortId(no as u32))
             .collect();
         let splash = splash::Splash::Off;
         let count = config.devices.len() as u32;
@@ -305,7 +305,7 @@ pub(super) fn start_device(
     core: &dyn CoreLink,
     config: &Config,
     index: usize,
-    port: u32,
+    port: paxcore::PortId,
     saved: &[config::SavedConnection],
 ) -> bool {
     let Some(d) = config.devices.get(index) else {

@@ -19,6 +19,7 @@ use crate::ext::{
     ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
     Protocol, ProtocolIo, RemoteCommands,
 };
+use crate::ids::PortId;
 use crate::link::{DiscLevel, LinkRef};
 use crate::say::Say;
 use crate::text;
@@ -114,7 +115,7 @@ pub(crate) struct Connection {
     /// Counts the connections of the core (0 until it is taken in): what the worker answers
     /// for a connection finds it, and not one that came after it on its channel.
     pub serial: u64,
-    pub port: u32,
+    pub port: PortId,
     pub handle: LinkRef,
     pub channel: ChannelNo,
     pub my_call: String,
@@ -174,7 +175,7 @@ pub(crate) struct Connection {
 
 impl Connection {
     pub fn new(
-        port: u32,
+        port: PortId,
         handle: LinkRef,
         channel: ChannelNo,
         my_call: &str,
@@ -757,6 +758,7 @@ mod tests {
     use crate::api::Settings;
     use crate::channel::Channel;
     use crate::ext::NoExtensions;
+    use crate::ids::LinkHandle;
     use crate::testing::{CH1, CON1};
 
     struct T {
@@ -768,7 +770,14 @@ mod tests {
 
     impl T {
         fn new(outgoing: bool) -> T {
-            let mut c = Connection::new(0, LinkRef::Link(1), CH1, "DG1FAZ", "DB0ABC", outgoing);
+            let mut c = Connection::new(
+                PortId(0),
+                LinkRef::Link(LinkHandle(1)),
+                CH1,
+                "DG1FAZ",
+                "DB0ABC",
+                outgoing,
+            );
             c.status = ConnStatus::Connected;
             T {
                 c,
@@ -912,7 +921,14 @@ mod tests {
             ("OE9XVF", "OE9XVF-8"),
             ("OE9XVF", "DOR:OE9XVF"),
         ] {
-            let mut c = Connection::new(0, LinkRef::Link(1), CH1, "DG1FAZ", first, true);
+            let mut c = Connection::new(
+                PortId(0),
+                LinkRef::Link(LinkHandle(1)),
+                CH1,
+                "DG1FAZ",
+                first,
+                true,
+            );
             c.status = ConnStatus::Connected;
             let mut t = T {
                 c,

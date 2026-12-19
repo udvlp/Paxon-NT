@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
+use paxcore::PortId;
 use paxcore::testing::{CH1, CON1, TestNet, ch};
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
@@ -40,7 +41,7 @@ fn station_ext(
 }
 
 fn add_port(st: &Station, port: impl Port + 'static) {
-    st.cmd(st.core.devices().add_port(0, Box::new(port), params(), Vec::new()));
+    st.cmd(st.core.devices().add_port(PortId(0), Box::new(port), params(), Vec::new()));
 }
 
 fn pair(sa: Settings, sb: Settings) -> (Station, Station) {
@@ -134,9 +135,13 @@ fn connect_text_disconnect() {
 fn a_device_that_cannot_be_built_is_an_error() {
     let net = TestNet::new();
     let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
-    a.cmd(Command::AddPort { port: 0, device: paxcore::DeviceKind::Flexnet, saved: Vec::new() });
+    a.cmd(Command::AddPort {
+        port: PortId(0),
+        device: paxcore::DeviceKind::Flexnet,
+        saved: Vec::new(),
+    });
     a.wait("error", |e| {
-        matches!(e, Event::PortStatus { port: 0, status: DeviceStatus::Error, .. })
+        matches!(e, Event::PortStatus { port: PortId(0), status: DeviceStatus::Error, .. })
     });
     assert!(a.connect("DG1FAZ", "DB0TST").is_err());
 }
@@ -198,7 +203,7 @@ fn monitor() {
 
     // UI frames from the monitor channel
     let mut s = settings("DG1FAZ", &[0]);
-    s.ui_port = Some(0);
+    s.ui_port = Some(PortId(0));
     s.ui_destination = "CQ".into();
     s.ui_my_call = "DG1FAZ".into();
     a.cmd(Command::Settings { settings: s });
@@ -207,7 +212,7 @@ fn monitor() {
     b.wait_text(0, OutputKind::MonitorText, "Hallo alle\n");
 
     // the device of port 0 now second in the list: device number 1
-    b.cmd(Command::DeviceNumbers { numbers: vec![None, Some(0)] });
+    b.cmd(Command::DeviceNumbers { numbers: vec![None, Some(PortId(0))] });
     a.cmd(Command::SendText { channel: ch(0), text: "Nummer\n".into() });
     b.wait_text(0, OutputKind::MonitorRx, "[100: DG1FAZ > CQ UI^]\n");
 }
@@ -293,7 +298,7 @@ fn links_kept_across_restart() {
     assert!(events.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
 
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
-    a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
+    a2.cmd(a2.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
     a2.wait("restored", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     a2.cmd(Command::SendText { channel: ch(1), text: "nachher\n".into() });
     b.wait_text(1, OutputKind::Received, "nachher\n");
@@ -322,7 +327,7 @@ fn kept_link_without_a_channel_is_disconnected() {
     sa.channels = 1;
     let mut a2 = Station::new(&net, sa, Arc::new(NoExtensions));
     a2.cmd(Command::Reserve { channel: ch(1), reserved: true });
-    a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
+    a2.cmd(a2.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
     // B does not keep the link until its link failure
     assert_eq!(b.disconnected(1), DisconnectReason::Normal);
     // and the user is told why the connection is gone
@@ -921,7 +926,7 @@ fn port_replaced_while_connected() {
     a.wait("ready", port_status(DeviceStatus::Ready));
     connect_pair(&mut a, &mut b);
 
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(Command::RemovePort { port: PortId(0) });
     add_port(&a, pa2);
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
     a.wait("inactive", port_status(DeviceStatus::Inactive));
@@ -1033,7 +1038,7 @@ fn lost_port_comes_back() {
     // removed while lost: the transport is closed
     assert!(sink.lost("weg"));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(Command::RemovePort { port: PortId(0) });
     a.wait("inactive", port_status(DeviceStatus::Inactive));
     net.settle();
     assert_eq!(state.lock().unwrap().closed, 1);
@@ -1181,7 +1186,7 @@ fn commands_wait_for_a_port_that_opens() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(ch(1)),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
@@ -1222,7 +1227,7 @@ fn port_removed_before_it_opens() {
     let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
     a.core.hold_jobs(true);
     add_port(&a, pa);
-    a.cmd(Command::RemovePort { port: 0 });
+    a.cmd(Command::RemovePort { port: PortId(0) });
     a.wait("inactive", port_status(DeviceStatus::Inactive));
     // nothing is there to connect on
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::NoDevice));
@@ -1513,20 +1518,20 @@ fn commands_for_missing_channels_and_ports() {
             a.cmd(c);
         }
     }
-    a.cmd(Command::RemovePort { port: 9 });
-    a.cmd(Command::SetParams { port: 9, params: params() });
-    a.cmd(Command::SetInitCommands { port: 9, lines: vec!["K".into()] });
-    a.cmd(Command::SetDeinitCommands { port: 9, lines: vec!["K".into()] });
-    a.cmd(Command::SetKeepalive { port: 9, seconds: 30 });
+    a.cmd(Command::RemovePort { port: PortId(9) });
+    a.cmd(Command::SetParams { port: PortId(9), params: params() });
+    a.cmd(Command::SetInitCommands { port: PortId(9), lines: vec!["K".into()] });
+    a.cmd(Command::SetDeinitCommands { port: PortId(9), lines: vec!["K".into()] });
+    a.cmd(Command::SetKeepalive { port: PortId(9), seconds: 30 });
     // commands of a link port for a frame port
-    a.cmd(Command::SetInitCommands { port: 0, lines: vec!["K".into()] });
-    a.cmd(Command::SetDeinitCommands { port: 0, lines: vec!["K".into()] });
+    a.cmd(Command::SetInitCommands { port: PortId(0), lines: vec!["K".into()] });
+    a.cmd(Command::SetDeinitCommands { port: PortId(0), lines: vec!["K".into()] });
     a.cmd(Command::PactorBreakIn { channel: ch(1) });
     a.cmd(Command::PactorChangeOver { channel: ch(1) });
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(ch(39)),
-        port: 9,
+        port: PortId(9),
         radio: None,
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
@@ -1534,7 +1539,7 @@ fn commands_for_missing_channels_and_ports() {
     a.cmd(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: None,
-        port: 9,
+        port: PortId(9),
         radio: Some(1),
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),

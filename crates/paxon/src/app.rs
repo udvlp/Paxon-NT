@@ -87,7 +87,7 @@ fn button_name(no: usize) -> String {
 /// A port of the connect dialog: a frame port, or one radio port of a link device.
 #[derive(Clone, Debug)]
 struct RadioChannel {
-    port: u32,
+    port: paxcore::PortId,
     /// The radio port of a link device ([`RadioPort::handle`]).
     radio: Option<i32>,
     name: String,

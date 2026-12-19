@@ -12,6 +12,7 @@ use devices::hostmode::RadioPort;
 use crate::api::{
     ChannelInfo, ChannelNo, ConnStatus, Event, LinkStatus, Settings, TransferProgress,
 };
+use crate::ids::PortId;
 use crate::port::{DeviceStatus, PortInfo};
 
 /// What [`crate::Event::Snapshot`] tells: the state of the core without the journals of the
@@ -34,7 +35,7 @@ pub struct Snapshot {
 /// A port as its events last told it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PortSnapshot {
-    pub port: u32,
+    pub port: PortId,
     pub status: DeviceStatus,
     /// What the device says beyond its status ([`crate::Event::PortStatus`]).
     pub detail: String,
@@ -69,7 +70,7 @@ pub struct ChannelSnapshot {
 /// The state of the ports and channels as the events have told it.
 #[derive(Default)]
 pub(crate) struct State {
-    pub ports: BTreeMap<u32, PortSnapshot>,
+    pub ports: BTreeMap<PortId, PortSnapshot>,
     pub channels: Vec<ChannelSnapshot>,
 }
 
@@ -200,24 +201,24 @@ mod tests {
         // a port keeps its info and radio ports when its status changes
         let pi = PortInfo { name: "AXUDP".into(), ..PortInfo::default() };
         s.take(&Event::PortStatus {
-            port: 3,
+            port: PortId(3),
             status: DeviceStatus::Init,
             detail: "".into(),
             info: Some(pi),
         });
         s.take(&Event::RadioPorts {
-            port: 3,
+            port: PortId(3),
             device_name: "TNC2".into(),
             version: "2.7".into(),
             ports: vec![],
         });
         s.take(&Event::PortStatus {
-            port: 3,
+            port: PortId(3),
             status: DeviceStatus::Ready,
             detail: "ok".into(),
             info: None,
         });
-        let p = &s.ports[&3];
+        let p = &s.ports[&PortId(3)];
         assert_eq!(p.info.as_ref().unwrap().name, "AXUDP");
         assert_eq!(p.radio.as_ref().unwrap().device_name, "TNC2");
         assert_eq!(p.status, DeviceStatus::Ready);

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use paxcore::PortId;
 use paxcore::testing::{CH1, CON1};
 use paxcore::{
     ChannelInfo, Command, CoreHandle, DeviceKind, DeviceStatus, Event, MyCall, OutputKind, Settings,
@@ -67,7 +68,7 @@ impl Station {
             parameters,
             ..Default::default()
         });
-        core.send(Command::AddPort { port: 0, device, saved: Vec::new() });
+        core.send(Command::AddPort { port: PortId(0), device, saved: Vec::new() });
         Station { name, core, log: Vec::new(), shared }
     }
 
@@ -282,7 +283,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
     a.core.send(Command::Connect {
         request: paxcore::RequestId::default(),
         channel: Some(CH1),
-        port: 0,
+        port: PortId(0),
         radio: None,
         my_call: "TEST1".into(),
         path: "TEST2".into(),

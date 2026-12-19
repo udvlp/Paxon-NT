@@ -20,6 +20,7 @@ use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use crate::status_text::StatusText;
 use config::Config;
 use paxcore::DeviceStatus;
+use paxcore::PortId;
 use std::path::PathBuf;
 use widgets::form::Align;
 use widgets::lists;
@@ -283,17 +284,17 @@ fn adding_a_device_starts_it() {
     // nothing applied yet
     assert_eq!(config.devices.len(), 1);
     let ops = d.apply(&mut dialog, &mut config);
-    assert_eq!(ops, [DeviceOp::Start { port: 1, index: 1 }]);
+    assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
     assert_eq!(config.devices.len(), 2);
     assert!(matches!(config.devices[1].kind, config::DeviceKind::Axudp(_)));
-    assert_eq!(d.devices().ports(), [Some(0), Some(1)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1))]);
     // the core reports it ready; applied again: nothing more to do
     let view = PortView {
         status: Some(DeviceStatus::Ready),
         text: "Bereit".into(),
         ..PortView::default()
     };
-    d.port_status(&mut dialog, 1, view);
+    d.port_status(&mut dialog, PortId(1), view);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
 }
 
@@ -403,10 +404,10 @@ fn removing_a_device_ends_its_port() {
     close(&mut d, &mut dialog, &ask, DialogResult::Yes);
     assert_eq!(device_rows(&dialog), 1);
     let ops = d.apply(&mut dialog, &mut config);
-    assert_eq!(ops, [DeviceOp::Remove { port: 0 }]);
+    assert_eq!(ops, [DeviceOp::Remove { port: PortId(0) }]);
     assert_eq!(config.devices.len(), 1);
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.2");
-    assert_eq!(d.devices().ports(), [Some(1)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(1))]);
 }
 
 /// Nach oben / Nach unten reorder the devices without restarting them.
@@ -424,7 +425,7 @@ fn moving_a_device_keeps_it_running() {
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.2");
     assert_eq!(axudp_of(&config, 1).host, "10.0.0.1");
-    assert_eq!(d.devices().ports(), [Some(1), Some(0)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(1)), Some(PortId(0))]);
     click(&mut d, &mut dialog, dev::DOWN, &fonts);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.1");
@@ -479,9 +480,12 @@ fn disabling_a_device_frees_its_port() {
     assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
     assert!(config.devices[0].disabled);
     let ops = d.apply(&mut dialog, &mut config);
-    assert_eq!(ops, [DeviceOp::Remove { port: 1 }, DeviceOp::Start { port: 0, index: 0 }]);
+    assert_eq!(
+        ops,
+        [DeviceOp::Remove { port: PortId(1) }, DeviceOp::Start { port: PortId(0), index: 0 }]
+    );
     assert_eq!((config.devices[0].disabled, config.devices[1].disabled), (false, true));
-    assert_eq!(d.devices().ports(), [Some(0), Some(1)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1))]);
     assert_eq!(device_cells(&dialog, 2), ["Init", "Deaktiviert"]);
     assert_eq!(device_checks(&dialog), [1, 0]);
     // the core's last word about the ended port changes nothing
@@ -490,14 +494,14 @@ fn disabling_a_device_frees_its_port() {
         text: "Inaktiv".into(),
         ..PortView::default()
     };
-    d.port_status(&mut dialog, 1, view);
+    d.port_status(&mut dialog, PortId(1), view);
     assert_eq!(device_cells(&dialog, 2)[1], "Deaktiviert");
     let ready = PortView {
         status: Some(DeviceStatus::Ready),
         text: "Bereit".into(),
         ..PortView::default()
     };
-    d.port_status(&mut dialog, 0, ready);
+    d.port_status(&mut dialog, PortId(0), ready);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
 
     // a device added and disabled before it is applied does not start; removed, it has
@@ -507,16 +511,16 @@ fn disabling_a_device_frees_its_port() {
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     tick(&mut d, &mut dialog, 2, false);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
-    assert_eq!(d.devices().ports(), [Some(0), Some(1), Some(2)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1)), Some(PortId(2))]);
     assert!(config.devices[2].disabled);
     select_device(&mut dialog, 1);
     let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
     close(&mut d, &mut dialog, &ask, DialogResult::Yes);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
-    assert_eq!(d.devices().ports(), [Some(0), Some(2)]);
+    assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(2))]);
     // enabled: it starts
     tick(&mut d, &mut dialog, 1, true);
-    assert_eq!(d.apply(&mut dialog, &mut config), [DeviceOp::Start { port: 2, index: 1 }]);
+    assert_eq!(d.apply(&mut dialog, &mut config), [DeviceOp::Start { port: PortId(2), index: 1 }]);
 }
 
 /// Eigenschaften of an AXUDP device: a new address restarts it, a new keepalive goes to the
@@ -535,7 +539,7 @@ fn axudp_properties() {
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
-        [DeviceOp::SetKeepalive { port: 0, seconds: devices::axudp::MAX_KEEPALIVE }]
+        [DeviceOp::SetKeepalive { port: PortId(0), seconds: devices::axudp::MAX_KEEPALIVE }]
     );
     assert_eq!(axudp_of(&config, 0).keepalive, devices::axudp::MAX_KEEPALIVE);
 
@@ -545,7 +549,7 @@ fn axudp_properties() {
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
-        [DeviceOp::Remove { port: 0 }, DeviceOp::Start { port: 0, index: 0 }]
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }]
     );
     let a = axudp_of(&config, 0);
     assert_eq!((a.host.as_str(), a.local_port), ("10.0.0.9", 65535));
@@ -699,14 +703,14 @@ fn hostmode_init_commands() {
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
-        [DeviceOp::SetInit { port: 0, lines: vec!["T 30".into(), "O 4".into()] }]
+        [DeviceOp::SetInit { port: PortId(0), lines: vec!["T 30".into(), "O 4".into()] }]
     );
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     crate::controls::set_memo_lines(&mut props, hostmode::DEINIT, &["Y 0".into()]);
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
-        [DeviceOp::SetDeinit { port: 0, lines: vec!["Y 0".into()] }]
+        [DeviceOp::SetDeinit { port: PortId(0), lines: vec!["Y 0".into()] }]
     );
     let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { panic!() };
     assert_eq!((h.port.as_str(), h.baudrate), ("COM3", 9600));
@@ -754,7 +758,7 @@ fn a_failed_device_restarts_on_apply() {
     assert!(d.change(&mut dialog, settings::PAGES));
     assert_eq!(
         d.apply(&mut dialog, &mut config),
-        [DeviceOp::Remove { port: 0 }, DeviceOp::Start { port: 0, index: 0 }]
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }]
     );
 }
 
