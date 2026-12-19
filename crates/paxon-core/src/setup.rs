@@ -78,6 +78,21 @@ impl Loaded {
     /// text. Without this the default number would be saved, and the buffer files of the
     /// channels above it removed at the next start as those of channels no longer there.
     pub fn keep_channels(&mut self, highest_buffer: Option<usize>) {
+        self.keep_channels_of(highest_buffer);
+    }
+
+    /// [`Loaded::keep_channels`] with the text buffers in the data folder: the window and the
+    /// core in a process of its own (which would remove the journals of the channels above
+    /// the default, CC-4).
+    pub fn keep_buffered_channels(&mut self) {
+        if self.channels_unknown() {
+            let dir = self.data_folder().map(crate::host::text_buffers);
+            let highest = dir.as_deref().and_then(paxcore::journal::highest_channel);
+            self.keep_channels_of(highest);
+        }
+    }
+
+    fn keep_channels_of(&mut self, highest_buffer: Option<usize>) {
         if let Some(highest) = highest_buffer.filter(|_| self.channels_unknown()) {
             let highest = u32::try_from(highest).unwrap_or(config::MAX_CHANNELS);
             let channels = &mut self.config.general.channels;

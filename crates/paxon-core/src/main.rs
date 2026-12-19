@@ -246,7 +246,9 @@ fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) ->
 /// The core until a client ends it.
 fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     paxon_core::upgrade::set_service(args.service);
-    let loaded = setup::load_config(Some(path.clone()), None);
+    let mut loaded = setup::load_config(Some(path.clone()), None);
+    // settings that do not tell the channels: those with a journal stay (CC-4)
+    loaded.keep_buffered_channels();
     let data = loaded.data_folder().map(std::path::Path::to_path_buf);
     if let Some(d) = &data {
         // a service on Unix logs to stderr too: journald, launchd
@@ -259,7 +261,16 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         log::error(r);
     }
     let save = loaded.path.clone();
+    let damaged = loaded.damaged.is_some();
     let mut config = loaded.config;
+    // a damaged file set aside: what the core runs with is in the file at once, for the
+    // windows that ask for it (not the defaults of a missing file)
+    if damaged
+        && let Some(p) = &save
+        && let Err(e) = config.save_core(p)
+    {
+        log::error(format_args!("{}: {e}", p.display()));
+    }
     // the address of the command line, else of the settings, else only this computer
     let listen = match args.listen.as_deref() {
         Some(a) => a.to_string(),
@@ -338,7 +349,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     // the links go into the core's files, with the settings as they are now in the file
     // (the windows have changed them meanwhile); the windows' files are theirs
     if let Some(p) = save {
-        let mut now = Config::load(&p).unwrap_or(config);
+        // (a damaged file was set aside at the start: not the defaults of a missing one)
+        let mut now = if p.is_file() { Config::load(&p).unwrap_or(config) } else { config };
         host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
         host::checked(&mut now);
         now.save_core(&p).map_err(|e| format!("{}: {e}", p.display()))?;

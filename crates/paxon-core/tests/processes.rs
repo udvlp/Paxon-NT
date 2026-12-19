@@ -269,3 +269,29 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     // the journal of the console is the core's
     assert!(da.join("Text Buffers").join("Journal01.pxj").exists());
 }
+
+/// Settings that do not tell the number of channels: the core in a process of its own keeps
+/// the channels that have a journal, and their journals (CC-4).
+#[test]
+fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    std::fs::write(&settings, b"= 1\n").unwrap();
+    let buffers = paxon_core::host::text_buffers(dir.path());
+    std::fs::create_dir_all(&buffers).unwrap();
+    let twelve = buffers.join("Journal0C.pxj");
+    std::fs::write(&twelve, b"").unwrap();
+    let mut core = Core::start(settings.clone());
+    let mut c = Client::connect(&core, None).unwrap();
+    // the windows are told those channels
+    c.send(Command::CoreSettings { request: RequestId(1) });
+    let told = c.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
+    let Event::CoreSettings { settings: text, .. } = told else { unreachable!() };
+    assert!(text.contains("channels = 12"), "{text}");
+    c.send(Command::Shutdown { keep_links: true });
+    c.wait("the end", |e| matches!(e, Event::Stopped { .. }));
+    assert!(core.ended());
+    assert!(twelve.exists(), "the journal of channel 12 is gone");
+    let kept = config::Config::load(&settings).unwrap();
+    assert_eq!(kept.general.channels, 12, "{}", std::fs::read_to_string(&settings).unwrap());
+}

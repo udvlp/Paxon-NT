@@ -191,7 +191,8 @@ fn write_input(path: &Path, il: &InputLine) {
 impl App {
     /// The highest channel that has a journal in the data folder `data` (the monitor, 0,
     /// does not count): for a start that does not know the number of channels, see
-    /// `paxon::setup::Loaded::keep_channels`.
+    /// `paxon::setup::Loaded::keep_buffered_channels`.
+    #[cfg(test)]
     pub fn highest_text_buffer(data: &Path) -> Option<usize> {
         paxcore::journal::highest_channel(&folder(data))
     }
@@ -451,10 +452,7 @@ mod tests {
         for start in 0..2 {
             let mut loaded = paxon::setup::load_config(Some(settings.clone()), None);
             assert_eq!(loaded.channels_unknown(), start == 0);
-            if loaded.channels_unknown() {
-                let highest = loaded.data_folder().and_then(App::highest_text_buffer);
-                loaded.keep_channels(highest);
-            }
+            loaded.keep_buffered_channels();
             let channels = loaded.config.general.channels;
             assert_eq!(channels, 14, "start {start}");
             loaded.config.save(loaded.path.as_deref().unwrap()).unwrap();

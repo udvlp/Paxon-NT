@@ -87,10 +87,7 @@ fn run_program(
     let mut loaded = paxon::setup::load_config(file, import);
     // the defaults in place of settings that could not be read do not tell how many channels
     // there were: those that have a text buffer are there again
-    if loaded.channels_unknown() {
-        let highest = loaded.data_folder().and_then(app::App::highest_text_buffer);
-        loaded.keep_channels(highest);
-    }
+    loaded.keep_buffered_channels();
     // `file`: the settings file, in whose folder the data of the program is; `path`: where
     // the settings are saved, none for a file that must stay as it is
     let paxon::setup::Loaded { mut config, file, path, note, damaged, incomplete } = loaded;
