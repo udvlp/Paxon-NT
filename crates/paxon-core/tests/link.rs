@@ -506,6 +506,8 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
         e => panic!("{e:?}"),
     };
     until("the lost laptop let go", || !b.link().connected());
+    // its link tries again and says that the key is refused (K-18)
+    until("the refusal", || b.link().link_state().is_some_and(|s| s.refused && !s.connected));
     assert!(RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).is_err());
     b.close();
     let laptop = RemoteLink::connect(&address, ("laptop", &new), Arc::new(|| {})).unwrap();

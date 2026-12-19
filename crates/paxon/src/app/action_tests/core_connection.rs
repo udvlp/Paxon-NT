@@ -16,6 +16,7 @@ fn fake_core(local: bool, address: &str) -> FakeCore {
         connected: true,
         generation: 0,
         program: String::new(),
+        refused: false,
     });
     core
 }

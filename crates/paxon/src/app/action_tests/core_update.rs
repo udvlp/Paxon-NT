@@ -11,6 +11,7 @@ fn remote(r: &mut Rig, program: &str) {
         connected: true,
         generation: 0,
         program: program.into(),
+        refused: false,
     });
     let main = r.main;
     r.event(main, AppEvent::Wake);

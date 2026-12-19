@@ -28,6 +28,7 @@ pub(super) fn show_core(root: &mut Control, link: Option<&LinkState>) {
     icon.visible = true;
     icon.symbol = if l.local { Symbol::Computer } else { Symbol::Globe };
     (icon.tone, icon.hint) = match l {
+        l if l.refused => (Tone::Bad, i18n::tr!(t::CORE_PANE_REFUSED_HINT, &l.address)),
         l if !l.connected => (Tone::Bad, i18n::tr!(t::CORE_PANE_LOST_HINT, &l.address)),
         l if l.local => (Tone::Good, t::CORE_LOCAL_HINT.text().to_string()),
         l => (Tone::Good, i18n::tr!(t::CORE_PANE_HINT, &l.address)),
@@ -92,6 +93,7 @@ mod tests {
             connected: true,
             generation: 0,
             program: String::new(),
+            refused: false,
         };
         show_core(&mut root, Some(&s));
         let c = core(&root);
@@ -106,6 +108,11 @@ mod tests {
         s.connected = false;
         show_core(&mut root, Some(&s));
         assert_eq!(core(&root).tone, Tone::Bad);
+        s.refused = true;
+        show_core(&mut root, Some(&s));
+        let c = core(&root);
+        assert_eq!(c.tone, Tone::Bad);
+        assert!(c.hint.contains("Schlüssel") && c.hint.contains("pi:9453"), "{}", c.hint);
         show_core_switching(&mut root);
         assert_eq!(core(&root).tone, Tone::Busy);
         show_core(&mut root, None);

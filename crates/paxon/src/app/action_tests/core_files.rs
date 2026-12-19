@@ -13,6 +13,7 @@ fn remote(r: &mut Rig) {
         connected: true,
         generation: 0,
         program: String::new(),
+        refused: false,
     });
     r.core(CoreEvent::Message { text: String::new() });
 }

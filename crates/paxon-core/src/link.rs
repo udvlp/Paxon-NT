@@ -452,7 +452,8 @@ impl RemoteLink {
         let (address, conn, receiver) = open(&target)?;
         let local = matches!(target, Target::Local { .. });
         let program = conn.program.clone();
-        let state = LinkState { address, local, connected: true, generation: 0, program };
+        let state =
+            LinkState { address, local, connected: true, generation: 0, program, refused: false };
         let shared = Arc::new(Shared {
             inbox: Mutex::new(Inbox { events: Vec::new(), state, ending: false, closed: false }),
             changed: Condvar::new(),
@@ -625,6 +626,14 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
             tries += 1;
             let opened = open(&shared.target);
             refused = matches!(opened, Err(ConnectError::UnknownKey { .. }));
+            {
+                // the window says why it does not get through (K-18)
+                let mut i = shared.inbox();
+                if i.state.refused != refused {
+                    i.state.refused = refused;
+                    shared.notify(i);
+                }
+            }
             if let Ok((address, conn, receiver)) = opened {
                 let program = conn.program.clone();
                 *shared.conn() = Some(conn);
@@ -632,6 +641,7 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                 i.state.address = address;
                 i.state.program = program;
                 i.state.connected = true;
+                i.state.refused = false;
                 shared.notify(i);
                 // resumed or new: told by the first event (Event::Session)
                 again = true;

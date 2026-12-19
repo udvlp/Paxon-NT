@@ -154,6 +154,10 @@ impl App {
     ) {
         use i18n::main as t;
         let (caption, hint) = match link {
+            Some(l) if l.refused => (
+                t::CORE_PANE_REFUSED.text().to_string(),
+                i18n::tr!(t::CORE_PANE_REFUSED_HINT, &l.address),
+            ),
             Some(l) if !l.connected => (
                 t::CORE_PANE_LOST.text().to_string(),
                 i18n::tr!(t::CORE_PANE_LOST_HINT, &l.address),
@@ -459,6 +463,7 @@ mod tests {
             connected: true,
             generation: 0,
             program: String::new(),
+            refused: false,
         };
         App::show_link(&mut root, Some(&s), &face);
         assert_eq!((pane(&root).size, pane(&root).framed), (0, false));
@@ -468,6 +473,13 @@ mod tests {
         assert_eq!(p.caption, "Core getrennt");
         assert!(p.framed && p.size > widgets::theme::caption_width(&p.caption, &face));
         assert!(p.hint.contains("127.0.0.1:9453"), "{}", p.hint);
+        // the core refused the key: said so, with where to enter another (K-18)
+        s.refused = true;
+        App::show_link(&mut root, Some(&s), &face);
+        let p = pane(&root);
+        assert_eq!(p.caption, "Schlüssel abgewiesen");
+        assert!(p.hint.contains("Core-Verbindung"), "{}", p.hint);
+        s.refused = false;
         s = paxcore::LinkState { address: "pi:9453".into(), local: false, connected: true, ..s };
         App::show_link(&mut root, Some(&s), &face);
         assert_eq!(pane(&root).caption, "pi:9453");

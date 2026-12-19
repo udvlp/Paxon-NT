@@ -77,6 +77,7 @@ pub(super) fn deps() -> Deps {
         connected: true,
         generation: 0,
         program: String::new(),
+        refused: false,
     });
     LAST.with(|l| *l.borrow_mut() = Some(core.clone()));
     Deps {

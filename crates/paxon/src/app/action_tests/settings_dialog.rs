@@ -393,6 +393,7 @@ fn the_cores_settings_change_only_from_those_the_core_told() {
         connected: true,
         generation: 0,
         program: paxon::version::RELEASE.into(),
+        refused: false,
     });
     r.core.take_sent();
     let puts = |r: &mut Rig| {

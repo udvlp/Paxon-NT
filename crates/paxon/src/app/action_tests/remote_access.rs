@@ -31,6 +31,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
         connected: true,
         generation: 0,
         program: String::new(),
+        refused: false,
     });
     r.core.take_sent();
     r.menu(main_win::REMOTE_ACCESS_ITEM);
@@ -120,6 +121,7 @@ fn the_relay_is_turned_on_with_its_address() {
         connected: true,
         generation: 0,
         program: String::new(),
+        refused: false,
     });
     r.menu(main_win::REMOTE_ACCESS_ITEM);
     let d = r.form(remote::FORM);

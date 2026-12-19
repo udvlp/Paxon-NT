@@ -169,6 +169,9 @@ pub struct LinkState {
     pub generation: u32,
     /// The program version of the core (`4.0.4034`), as its Hello says.
     pub program: String,
+    /// The core refused the key (unknown or taken back): the link tries again only after a
+    /// while.
+    pub refused: bool,
 }
 
 impl CoreLink for CoreHandle {
