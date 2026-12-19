@@ -2,10 +2,10 @@
 //! (TR-18). The remote station ends it with `#ABORT#`, `//ABORT` or `//CUT` on a line of its own.
 
 use std::io::Read;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use crate::common::*;
-use crate::send::{ReadSeek, SendJob, Source, TempFile};
+use crate::send::{Protocol, ReadSeek, SendJob, Source, TempFile};
 use crate::session::{Core, Finish, Machine, Session};
 
 /// Sending a file as text.
@@ -20,10 +20,15 @@ pub struct TextSend {
 impl TextSend {
     pub fn start(mut job: SendJob, ctx: Context) -> std::io::Result<(Session<Self>, Output)> {
         let mut out = Output::default();
-        let (mut stream, mut size, _) = job.open_source()?;
-        // A UTF-8 file goes as Windows-1252 (TR-18); text in memory (typed, signed) is that
-        // already. A file larger than a received text file may be (16 MiB) goes as it is.
-        if matches!(job.source, Source::File(_)) && size <= Limits::default().text_file {
+        let (mut stream, mut size, modified) = job.open_source()?;
+        // 7Plus and GoText are made here. A UTF-8 file goes as Windows-1252 (TR-18); text in
+        // memory (typed, signed) is that already. A file larger than a received text file may
+        // be (16 MiB) goes as it is.
+        if matches!(job.protocol, Protocol::SevenPlus | Protocol::GoText) {
+            let data = Self::encoded(&job, &mut stream, size, modified)?;
+            size = data.len() as u64;
+            stream = Box::new(std::io::Cursor::new(data));
+        } else if matches!(job.source, Source::File(_)) && size <= Limits::default().text_file {
             let mut data = Vec::with_capacity(size as usize);
             stream.read_to_end(&mut data)?;
             let data = text_file_to_ansi(&data).unwrap_or(data);
@@ -45,6 +50,49 @@ impl TextSend {
             c.progress.set(0, o);
         });
         Ok((s, out))
+    }
+
+    /// The text that sends the file of `job` with 7Plus or GoText: its parts, or the file
+    /// (as Windows-1252) between ` go_text. NAME` and ` stop_text.`.
+    fn encoded(
+        job: &SendJob,
+        stream: &mut Box<dyn ReadSeek>,
+        size: u64,
+        modified: Option<std::time::SystemTime>,
+    ) -> std::io::Result<Vec<u8>> {
+        let limit = Limits::default().text_file;
+        let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "too large");
+        if size > limit {
+            return Err(too_large());
+        }
+        let mut data = Vec::with_capacity(size as usize);
+        stream.take(limit + 1).read_to_end(&mut data)?;
+        let mut name = job.target_name();
+        if name.is_empty() {
+            name = b"text.txt".to_vec();
+        }
+        Ok(if job.protocol == Protocol::SevenPlus {
+            let time = crate::send::dos_date_time(modified.unwrap_or_else(SystemTime::now));
+            crate::sevenplus::encode_file(&data, &name, time).ok_or_else(too_large)?.concat()
+        } else {
+            // the name is one word at the other station
+            let name: Vec<u8> =
+                name.iter().map(|&b| if b.is_ascii_whitespace() { b'_' } else { b }).collect();
+            let mut text = b" go_text. ".to_vec();
+            text.extend(name);
+            text.extend_from_slice(b"\r\n");
+            let body = match job.source {
+                Source::File(_) => text_file_to_ansi(&data).unwrap_or(data),
+                Source::Memory(_) => data,
+            };
+            let ends = body.last().is_none_or(|&b| b == b'\r' || b == b'\n');
+            text.extend(body);
+            if !ends {
+                text.extend_from_slice(b"\r\n");
+            }
+            text.extend_from_slice(b" stop_text.\r\n");
+            text
+        })
     }
 }
 

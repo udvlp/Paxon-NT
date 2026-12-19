@@ -350,6 +350,10 @@ impl SendDialog {
             SendProtocol::Text
         } else if ui::checked(root, send::PROTOCOL_DIDADIT) {
             SendProtocol::Didadit
+        } else if ui::checked(root, send::PROTOCOL_7PLUS) {
+            SendProtocol::SevenPlus
+        } else if ui::checked(root, send::PROTOCOL_GOTEXT) {
+            SendProtocol::GoText
         } else {
             SendProtocol::AutoBin
         }
@@ -389,7 +393,9 @@ impl SendDialog {
         let (heading, desc) = match self.protocol {
             SendProtocol::Text => ("Text", tr!(S::DESC_TEXT)),
             SendProtocol::Didadit => ("Didadit", tr!(S::DESC_DIDADIT)),
-            _ => ("AutoBin", tr!(S::DESC_AUTO_BIN)),
+            SendProtocol::SevenPlus => ("7Plus", tr!(S::DESC_7PLUS)),
+            SendProtocol::GoText => ("GoText", tr!(S::DESC_GOTEXT)),
+            SendProtocol::AutoBin => ("AutoBin", tr!(S::DESC_AUTO_BIN)),
         };
         ui::set_caption(root, send::PROTOCOL_HEADING, heading);
         ui::set_caption(root, send::PROTOCOL_INFO, desc);
@@ -435,14 +441,23 @@ impl SendDialog {
 
     /// Files or text chosen.
     fn send_kind(&mut self, root: &mut Control, text: bool) {
+        // typed text goes as text only
+        let others = [
+            send::PROTOCOL_AUTOBIN,
+            send::PROTOCOL_DIDADIT,
+            send::PROTOCOL_7PLUS,
+            send::PROTOCOL_GOTEXT,
+        ];
         if text {
             ui::set_checked(root, send::PROTOCOL_TEXT, true);
-            ui::set_checked(root, send::PROTOCOL_AUTOBIN, false);
-            ui::set_checked(root, send::PROTOCOL_DIDADIT, false);
+            for p in others {
+                ui::set_checked(root, p, false);
+            }
             self.protocol_click(root);
         }
-        ui::set_enabled(root, send::PROTOCOL_AUTOBIN, !text);
-        ui::set_enabled(root, send::PROTOCOL_DIDADIT, !text);
+        for p in others {
+            ui::set_enabled(root, p, !text);
+        }
         self.done = if text {
             !ui::text(root, send::TEXT).is_empty()
         } else {
@@ -890,7 +905,13 @@ impl App {
             paxcore::BinMode::Didadit => send::PROTOCOL_DIDADIT,
             _ => send::PROTOCOL_AUTOBIN,
         };
-        for r in [send::PROTOCOL_TEXT, send::PROTOCOL_AUTOBIN, send::PROTOCOL_DIDADIT] {
+        for r in [
+            send::PROTOCOL_TEXT,
+            send::PROTOCOL_AUTOBIN,
+            send::PROTOCOL_DIDADIT,
+            send::PROTOCOL_7PLUS,
+            send::PROTOCOL_GOTEXT,
+        ] {
             ui::set_checked(&mut f, r, r == button);
         }
         d.protocol_click(&mut f);
@@ -1104,9 +1125,11 @@ impl App {
             Event::Click(n) => match n.as_str() {
                 send::NEXT => d.go(cx, true),
                 send::BACK => d.go(cx, false),
-                send::PROTOCOL_TEXT | send::PROTOCOL_AUTOBIN | send::PROTOCOL_DIDADIT => {
-                    d.protocol_click(cx.root())
-                }
+                send::PROTOCOL_TEXT
+                | send::PROTOCOL_AUTOBIN
+                | send::PROTOCOL_DIDADIT
+                | send::PROTOCOL_7PLUS
+                | send::PROTOCOL_GOTEXT => d.protocol_click(cx.root()),
                 send::QUEUE_DELETE => self.remove_waiting_files(d.channel),
                 send::SEND_FILES => d.send_kind(cx.root(), false),
                 send::SEND_TEXT => d.send_kind(cx.root(), true),

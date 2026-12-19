@@ -73,6 +73,8 @@ impl Options {
                 SendProtocol::Text => paxcore::SendProtocol::Text,
                 SendProtocol::AutoBin => paxcore::SendProtocol::AutoBin,
                 SendProtocol::Didadit => paxcore::SendProtocol::Didadit,
+                SendProtocol::SevenPlus => paxcore::SendProtocol::SevenPlus,
+                SendProtocol::GoText => paxcore::SendProtocol::GoText,
             },
             text_before: self.text_before.clone(),
             text_after: self.text_after.clone(),
@@ -240,6 +242,8 @@ pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> 
         paxcore::SendProtocol::Text => SendProtocol::Text,
         paxcore::SendProtocol::AutoBin => SendProtocol::AutoBin,
         paxcore::SendProtocol::Didadit => SendProtocol::Didadit,
+        paxcore::SendProtocol::SevenPlus => SendProtocol::SevenPlus,
+        paxcore::SendProtocol::GoText => SendProtocol::GoText,
     };
     let before = Options::memo(&file.text_before);
     let after = Options::memo(&file.text_after);

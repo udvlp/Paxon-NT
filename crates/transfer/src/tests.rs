@@ -773,6 +773,46 @@ fn text_send_converts_utf8() {
     assert_eq!(b.text, b"Gr\xFC\xDFe\r");
 }
 
+/// K-17: a file sent with 7Plus arrives as its parts, which decode to the file.
+#[test]
+fn seven_plus_send() {
+    let dir = TempDir::new("7ps");
+    let src = dir.path().join("bild.jpg");
+    let data: Vec<u8> = (0..40_000u32).map(|i| (i * 13 + i / 251) as u8).collect();
+    std::fs::write(&src, &data).unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::SevenPlus));
+    pump(&mut a, &mut b, |_, _| false, 100_000);
+    assert_eq!(a.ends[0].reason, EndReason::Finished);
+    assert!(b.text.starts_with(b" go_7+. 001 of 002 bild.jpg "));
+    // the receiver stored both parts
+    assert_eq!(b.saved.len(), 2, "{:?}", b.saved);
+    let outcome = decode_7plus(&b.saved[1], true);
+    let Some(SevenPlusOutcome::Decoded { file, .. }) = outcome else {
+        panic!("not decoded: {outcome:?}");
+    };
+    assert_eq!(std::fs::read(file).unwrap(), data);
+}
+
+/// K-17: a file sent with GoText goes between its header and end line, as Windows-1252.
+#[test]
+fn gotext_send() {
+    let dir = TempDir::new("gts");
+    let src = dir.path().join("mein text.txt");
+    std::fs::write(&src, "Grüße\nletzte Zeile".as_bytes()).unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::GoText));
+    pump(&mut a, &mut b, |_, _| false, 10_000);
+    assert_eq!(a.ends[0].reason, EndReason::Finished);
+    assert_eq!(b.saved.len(), 1);
+    assert!(b.saved[0].ends_with("mein_text.txt"), "{:?}", b.saved);
+    let le = crate::common::LINE_END.as_bytes();
+    let expected = [&b"Gr\xFC\xDFe"[..], le, b"letzte Zeile", le].concat();
+    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), expected);
+}
+
 #[test]
 fn text_send_abort_by_remote() {
     let dir = TempDir::new("txa");

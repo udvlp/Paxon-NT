@@ -25,6 +25,11 @@ pub enum Protocol {
     Text,
     AutoBin,
     Didadit,
+    /// Encoded with 7Plus, its parts one after the other as text.
+    SevenPlus,
+    /// As text between ` go_text. NAME` and ` stop_text.`: stored under its name at the
+    /// other station.
+    GoText,
 }
 
 /// Where the data of a file to send comes from.
@@ -208,7 +213,7 @@ pub fn start_send_until(
             let (t, o) = crate::autobin::AutoBinSend::start_until(job, ctx, stop)?;
             (Box::new(t), o)
         }
-        Protocol::Text => {
+        Protocol::Text | Protocol::SevenPlus | Protocol::GoText => {
             let (t, o) = crate::text_send::TextSend::start(job, ctx)?;
             (Box::new(t), o)
         }

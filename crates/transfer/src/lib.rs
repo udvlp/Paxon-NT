@@ -54,7 +54,9 @@ pub use send::{
     dos_to_system_time, insert_values, open_deny_write, start_send, start_send_until,
 };
 pub use session::{Core, Finish, Machine, Session};
-pub use sevenplus::{SevenPlusOutcome, decode_received as decode_7plus};
+pub use sevenplus::{
+    SevenPlusOutcome, decode_received as decode_7plus, encode_file as encode_7plus,
+};
 pub use storage::{
     Commit, DiskPartial, DiskStorage, INCOMPLETE_MAX, INCOMPLETE_MAX_AGE, Md5Check, MemPartial,
     MemStorage, OpenError, PartialFile, PartialKey, Storage, Work, WorkDone, incomplete_quota,

@@ -37,4 +37,4 @@ pub use prelude::{MAGIC, PRELUDE_LEN, Prelude, Role, session_version};
 /// The protocol version: raised by a change an older peer cannot read (a field removed,
 /// renamed or changed, a message removed, a required field added, framing, Noise or encoding
 /// changed). Client and core connect only with the same version; the app also one apart.
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;

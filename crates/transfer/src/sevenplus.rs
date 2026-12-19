@@ -7,7 +7,7 @@
 //! many) is repaired; lines that are missing or cannot be repaired are listed in an error
 //! report `name.err`, which goes to the sender. His 7PLUS answers it with a correction file
 //! (` go_text. NAME.COR`); once that is received too, the file is decoded with the lines from
-//! it.
+//! it. [`encode_file`] encodes a file to send as 7PLUS's `encode_file` does.
 //!
 //! The format:
 //! - Header ` go_7+. 001 of 003 name.ext     0012345 0A80 02A (7PLUS v2.2) °±²*` and a check
@@ -697,107 +697,220 @@ fn write_error_report(
     std::fs::write(&path, text).ok().map(|_| path)
 }
 
+/// Code lines of a part at most (the line number has 9 bits).
+const MAX_BLOCK: usize = 512;
+/// Parts of a file at most.
+const MAX_PARTS: usize = 255;
+/// Length of the full name in the line after the header of part 1 at most.
+const MAX_FULL_NAME: usize = 60;
+
+/// A code line as 7PLUS's `encode_file` writes it: `data` (62 bytes at most, zeros after
+/// them) as line `n` of its part.
+fn encode_line(data: &[u8], n: usize) -> Vec<u8> {
+    let mut bytes = [0u8; LINE_BYTES];
+    bytes[..data.len()].copy_from_slice(data);
+    let mut l = Vec::with_capacity(69);
+    for half in 0..2 {
+        let bit = |i: usize| (bytes[half * 31 + i / 8] >> (7 - i % 8)) & 1;
+        for g in 0..8 {
+            let mut v: u64 = (0..31).fold(0, |v, i| (v << 1) | u64::from(bit(g * 31 + i)));
+            for _ in 0..4 {
+                l.push(CODE[(v % 216) as usize]);
+                v /= 216;
+            }
+        }
+    }
+    let mut v = ((n as u64 & 0x1FF) << 14) | u64::from(crc14(&l));
+    for _ in 0..3 {
+        l.push(CODE[(v % 216) as usize]);
+        v /= 216;
+    }
+    add_crc2(&mut l);
+    l
+}
+
+/// `add_crc2`: the second CRC after the first 67 characters.
+fn add_crc2(l: &mut Vec<u8>) {
+    let c = crc2(l);
+    l.truncate(67);
+    l.push(CODE[(c % 216) as usize]);
+    l.push(CODE[(c / 216) as usize]);
+}
+
+/// `mcrc (line, 1)`: the check character after `°±²x`.
+fn set_mcrc(l: &mut Vec<u8>) {
+    let Some(p) = l.windows(2).position(|w| w == b"\xB0\xB1") else { return };
+    let j = p + 4;
+    let c = crc_over(l[..j].iter().copied()) % 216;
+    l.truncate(j);
+    l.push(CODE[usize::from(c)]);
+}
+
+/// The name in the header for `name` (Windows-1252): itself if it is a DOS name (8.3, no
+/// blanks), else one made of its letters and digits in lower case, with the full name (60
+/// characters at most) for the line after the header of part 1.
+fn short_name(name: &[u8]) -> (Vec<u8>, Option<Vec<u8>>) {
+    let (stem, ext) = match name.iter().rposition(|&b| b == b'.') {
+        Some(p) => (&name[..p], Some(&name[p + 1..])),
+        None => (name, None),
+    };
+    let plain = |s: &[u8]| s.iter().all(|&b| b.is_ascii_alphanumeric() || b"_-~!#$%&".contains(&b));
+    let fits = !stem.is_empty()
+        && stem.len() <= 8
+        && plain(stem)
+        && ext.is_none_or(|e| !e.is_empty() && e.len() <= 3 && plain(e));
+    if fits {
+        return (name.to_vec(), None);
+    }
+    let letters = |s: &[u8], n: usize| -> Vec<u8> {
+        s.iter().filter(|b| b.is_ascii_alphanumeric()).take(n).map(u8::to_ascii_lowercase).collect()
+    };
+    let mut short = letters(stem, 8);
+    if short.is_empty() {
+        short = b"7plus".to_vec();
+    }
+    let ext = ext.map(|e| letters(e, 3)).unwrap_or_default();
+    if !ext.is_empty() {
+        short.push(b'.');
+        short.extend(ext);
+    }
+    (short, Some(name[..name.len().min(MAX_FULL_NAME)].to_vec()))
+}
+
+/// `data` encoded as 7PLUS v2.2 does it for the file `name` (Windows-1252) of the DOS date
+/// `timestamp`: the text of each part, lines ending in CR LF; up to 512 code lines (31 KB) in
+/// one part. None: nothing to encode, or more than 255 parts (8 MB).
+pub fn encode_file(data: &[u8], name: &[u8], timestamp: u32) -> Option<Vec<Vec<u8>>> {
+    let lines = data.len().div_ceil(LINE_BYTES);
+    if lines == 0 || lines.div_ceil(MAX_BLOCK) > MAX_PARTS {
+        return None;
+    }
+    let (short, full) = short_name(name);
+    Some(encode_parts(data, &short, lines.min(MAX_BLOCK), full.as_deref(), timestamp))
+}
+
+/// The parts of `data` as `encode_file` writes them, `block` code lines each; `full` adds
+/// the line with the long name.
+fn encode_parts(
+    data: &[u8],
+    name: &[u8],
+    block: usize,
+    full: Option<&[u8]>,
+    timestamp: u32,
+) -> Vec<Vec<u8>> {
+    let chunks: Vec<&[u8]> = data.chunks(LINE_BYTES).collect();
+    let parts: Vec<&[&[u8]]> = chunks.chunks(block).collect();
+    let count = parts.len();
+    let ext = if full.is_some() { b'*' } else { 0xDB };
+    let upper = name.to_ascii_uppercase();
+    let stem = match upper.iter().rposition(|&b| b == b'.') {
+        Some(p) => &upper[..p],
+        None => &upper[..],
+    };
+    let line_end = |f: &mut Vec<u8>, l: Vec<u8>| {
+        f.extend(l);
+        f.extend_from_slice(b"\r\n");
+    };
+    parts
+        .iter()
+        .enumerate()
+        .map(|(p, part)| {
+            let mut f = Vec::new();
+            let mut h = format!(" go_7+. {:03} of {:03} ", p + 1, count).into_bytes();
+            h.extend_from_slice(name);
+            h.resize(h.len() + 12usize.saturating_sub(name.len()), b' ');
+            let numbers =
+                format!(" {:07} {:04X} {:03X} (7PLUS v2.2) ", data.len(), part.len() * 64, block);
+            h.extend_from_slice(numbers.as_bytes());
+            h.extend_from_slice(&[0xB0, 0xB1, 0xB2, ext]);
+            set_mcrc(&mut h);
+            add_crc2(&mut h);
+            line_end(&mut f, h);
+            if let (0, Some(full)) = (p, full) {
+                let mut l = vec![b'/'; 62];
+                l[1..1 + full.len()].copy_from_slice(full);
+                l.extend_from_slice(&[0xB0, 0xB1, 0xB2, b'*']);
+                set_mcrc(&mut l);
+                add_crc2(&mut l);
+                line_end(&mut f, l);
+            }
+            for (i, c) in part.iter().enumerate() {
+                line_end(&mut f, encode_line(c, i));
+            }
+            let mut s = b" stop_7+. (".to_vec();
+            s.extend_from_slice(stem);
+            if count > 1 {
+                s.extend(format!(".P{:02X}/{count:02X})", p + 1).bytes());
+            } else {
+                s.extend_from_slice(b".7PL)");
+            }
+            s.extend(format!(" [{timestamp:X}]").bytes());
+            s.resize(s.len().max(62), b' ');
+            s.extend_from_slice(&[0xB0, 0xB1, 0xB2, 0xDB]);
+            set_mcrc(&mut s);
+            add_crc2(&mut s);
+            line_end(&mut f, s);
+            f
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A code line as 7PLUS's `encode_file` writes it.
-    fn encode_line(data: &[u8], n: usize) -> Vec<u8> {
-        let mut bytes = [0u8; LINE_BYTES];
-        bytes[..data.len()].copy_from_slice(data);
-        let mut l = Vec::with_capacity(69);
-        for half in 0..2 {
-            let bit = |i: usize| (bytes[half * 31 + i / 8] >> (7 - i % 8)) & 1;
-            for g in 0..8 {
-                let mut v: u64 = (0..31).fold(0, |v, i| (v << 1) | u64::from(bit(g * 31 + i)));
-                for _ in 0..4 {
-                    l.push(CODE[(v % 216) as usize]);
-                    v /= 216;
-                }
-            }
-        }
-        let mut v = ((n as u64 & 0x1FF) << 14) | u64::from(crc14(&l));
-        for _ in 0..3 {
-            l.push(CODE[(v % 216) as usize]);
-            v /= 216;
-        }
-        add_crc2(&mut l);
-        l
-    }
-
-    /// `add_crc2`
-    fn add_crc2(l: &mut Vec<u8>) {
-        let c = crc2(l);
-        l.truncate(67);
-        l.push(CODE[(c % 216) as usize]);
-        l.push(CODE[(c / 216) as usize]);
-    }
-
-    /// `mcrc (line, 1)`: the check character after `°±²x`.
-    fn set_mcrc(l: &mut Vec<u8>) {
-        let j = l.windows(2).position(|w| w == b"\xB0\xB1").unwrap() + 4;
-        let c = crc_over(l[..j].iter().copied()) % 216;
-        l.truncate(j);
-        l.push(CODE[usize::from(c)]);
-    }
-
     /// The parts of `data` as `encode_file` writes them, `block` code lines each; `full` adds
     /// the line with the long name.
     fn encode(data: &[u8], name: &str, block: usize, full: Option<&str>) -> Vec<Vec<u8>> {
-        let chunks: Vec<&[u8]> = data.chunks(LINE_BYTES).collect();
-        let parts: Vec<&[&[u8]]> = chunks.chunks(block).collect();
-        let count = parts.len();
-        let ext = if full.is_some() { b'*' } else { 0xDB };
-        let upper = name.to_ascii_uppercase();
-        let stem = upper.rsplit_once('.').map_or(upper.as_str(), |(s, _)| s);
-        parts
-            .iter()
-            .enumerate()
-            .map(|(p, part)| {
-                let mut f = Vec::new();
-                let mut h = format!(
-                    " go_7+. {:03} of {:03} {:<12} {:07} {:04X} {:03X} (7PLUS v2.2) ",
-                    p + 1,
-                    count,
-                    name,
-                    data.len(),
-                    part.len() * 64,
-                    block
-                )
-                .into_bytes();
-                h.extend_from_slice(&[0xB0, 0xB1, 0xB2, ext]);
-                set_mcrc(&mut h);
-                add_crc2(&mut h);
-                f.extend(h);
-                f.extend_from_slice(b"\r\n");
-                if let (0, Some(full)) = (p, full) {
-                    let mut l = vec![b'/'; 62];
-                    l[1..1 + full.len()].copy_from_slice(full.as_bytes());
-                    l.extend_from_slice(&[0xB0, 0xB1, 0xB2, b'*']);
-                    set_mcrc(&mut l);
-                    add_crc2(&mut l);
-                    f.extend(l);
-                    f.extend_from_slice(b"\r\n");
-                }
-                for (i, c) in part.iter().enumerate() {
-                    f.extend(encode_line(c, i));
-                    f.extend_from_slice(b"\r\n");
-                }
-                let mut s = vec![b' '; 62];
-                let t = if count > 1 {
-                    format!(" stop_7+. ({stem}.P{:02X}/{count:02X}) [2D7A63C1]", p + 1)
-                } else {
-                    format!(" stop_7+. ({stem}.7PL) [2D7A63C1]")
-                };
-                s[..t.len()].copy_from_slice(t.as_bytes());
-                s.extend_from_slice(&[0xB0, 0xB1, 0xB2, 0xDB]);
-                set_mcrc(&mut s);
-                add_crc2(&mut s);
-                f.extend(s);
-                f.extend_from_slice(b"\r\n");
-                f
-            })
-            .collect()
+        encode_parts(data, name.as_bytes(), block, full.map(str::as_bytes), 0x2D7A63C1)
+    }
+
+    #[test]
+    fn a_file_is_encoded_to_be_decoded() {
+        let dir = crate::tests::TempDir::new("sp5");
+        // one part, a name 7PLUS takes as it is
+        let data = sample(1000);
+        let parts = encode_file(&data, b"bild.jpg", 0x2D7A63C1).unwrap();
+        assert_eq!(parts.len(), 1);
+        let p = dir.path().join("bild.7pl");
+        std::fs::write(&p, &parts[0]).unwrap();
+        let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
+            panic!("not decoded");
+        };
+        assert_eq!(file, dir.path().join("bild.jpg"));
+        assert_eq!(std::fs::read(file).unwrap(), data);
+        // more than 512 lines in parts of 512, a long name in the line after the header
+        let data = sample(62 * 1100);
+        let parts = encode_file(&data, b"Ein langer Name.tar.gz", 0x2D7A63C1).unwrap();
+        assert_eq!(parts.len(), 3);
+        let h = parse_header(&text_lines(&parts[0])[0]).unwrap();
+        assert_eq!((h.parts, h.block_lines, h.extended), (3, 512, true));
+        assert_eq!(h.name, b"einlange.gz");
+        for (i, part) in parts.iter().enumerate() {
+            std::fs::write(dir.path().join(format!("EINLANGE.p{:02X}", i + 1)), part).unwrap();
+        }
+        let Some(SevenPlusOutcome::Decoded { file, .. }) =
+            decode_received(&dir.path().join("EINLANGE.p03"), true)
+        else {
+            panic!("not decoded");
+        };
+        assert_eq!(file, dir.path().join("Ein langer Name.tar.gz"));
+        assert_eq!(std::fs::read(file).unwrap(), data);
+        // nothing to encode, or more than 255 parts
+        assert!(encode_file(b"", b"leer.txt", 0).is_none());
+        assert!(encode_file(&vec![0; 62 * 512 * 255 + 1], b"gross.bin", 0).is_none());
+    }
+
+    #[test]
+    fn short_names() {
+        assert_eq!(short_name(b"BILD.JPG"), (b"BILD.JPG".to_vec(), None));
+        assert_eq!(short_name(b"readme"), (b"readme".to_vec(), None));
+        assert_eq!(
+            short_name(b"Mein Bild.jpeg"),
+            (b"meinbild.jpe".to_vec(), Some(b"Mein Bild.jpeg".to_vec()))
+        );
+        assert_eq!(short_name(b".profile").0, b"7plus.pro");
+        assert_eq!(short_name(&[b'x'; 70]).1.unwrap().len(), 60);
     }
 
     /// A correction file as `encode_file` writes it for an error report, CRC included.

@@ -19,7 +19,8 @@ pub mod id {
     pub const PROTOCOL_LINE: &str = "protocol_line";
     pub const PROTOCOL_HEADING: &str = "protocol_heading";
     pub const PROTOCOL_AUTOBIN: &str = "protocol_autobin";
-    pub const PROTOCOL_BINARY: &str = "protocol_binary";
+    pub const PROTOCOL_7PLUS: &str = "protocol_7plus";
+    pub const PROTOCOL_GOTEXT: &str = "protocol_gotext";
     pub const PROTOCOL_TEXT: &str = "protocol_text";
     pub const PROTOCOL_DIDADIT: &str = "protocol_didadit";
     pub const SEND_GROUP: &str = "send_group";
@@ -158,10 +159,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         radio(id::PROTOCOL_AUTOBIN, tr(t::PROTOCOL_AUTOBIN))
                             .at(9, 39, 70, 16)
                             .tab(1),
-                        radio(id::PROTOCOL_BINARY, tr(t::PROTOCOL_BINARY))
-                            .at(9, 81, 70, 16)
-                            .disabled()
-                            .tab(3),
+                        radio(id::PROTOCOL_7PLUS, tr(t::PROTOCOL_7PLUS)).at(9, 81, 70, 16).tab(3),
+                        radio(id::PROTOCOL_GOTEXT, tr(t::PROTOCOL_GOTEXT))
+                            .at(9, 102, 70, 16)
+                            .tab(4),
                         radio(id::PROTOCOL_TEXT, tr(t::PROTOCOL_TEXT))
                             .checked()
                             .at(9, 18, 70, 16)

@@ -264,6 +264,10 @@ pub enum SendProtocol {
     Text,
     AutoBin,
     Didadit,
+    /// Encoded with 7Plus, its parts as text (since `proto::VERSION` 2).
+    SevenPlus,
+    /// As text between ` go_text. NAME` and ` stop_text.` (since `proto::VERSION` 2).
+    GoText,
 }
 
 /// Where the data of a file to send comes from.

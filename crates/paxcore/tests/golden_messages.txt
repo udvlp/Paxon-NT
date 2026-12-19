@@ -2,7 +2,7 @@
 # core. Every line must still be read by the current code; one that is not is a change an
 # older peer cannot follow (raise proto::VERSION). Rewritten by:
 # PAXON_BLESS=1 cargo test -p paxcore --test wire
-protocol 1
+protocol 2
 
 [commands]
 a261746c4c697374486172647761726567726571756573741829

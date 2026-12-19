@@ -302,17 +302,21 @@ fn radio_buttons() {
     ia.key_down(&mut form, &fonts, Key::Tab, NONE);
     assert_eq!(focused(&ia, &form), send::NEXT, "the queue list box is on a hidden stack page");
 
-    // arrows move within the group in tab order and check; the disabled one is skipped
+    // arrows move within the group in tab order and check; a disabled one is skipped
+    form.find_mut(send::PROTOCOL_GOTEXT).unwrap().enabled = false;
     ia.set_focus(&mut form, send::PROTOCOL_TEXT);
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_AUTOBIN));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_DIDADIT));
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_7PLUS));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_TEXT));
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), clicked(send::PROTOCOL_7PLUS));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), clicked(send::PROTOCOL_DIDADIT));
     let group = [
         send::PROTOCOL_TEXT,
         send::PROTOCOL_AUTOBIN,
         send::PROTOCOL_DIDADIT,
-        send::PROTOCOL_BINARY,
+        send::PROTOCOL_7PLUS,
+        send::PROTOCOL_GOTEXT,
     ];
     assert_eq!(group.iter().filter(|n| checked(&form, n)).count(), 1);
     assert!(checked(&form, send::PROTOCOL_DIDADIT));
@@ -327,7 +331,7 @@ fn radio_buttons() {
         clicked(send::PROTOCOL_AUTOBIN)
     );
     assert_eq!(focused(&ia, &form), send::PROTOCOL_AUTOBIN);
-    assert_eq!(ia.key_down(&mut form, &fonts, Key::Char('b'), ALT), Vec::new(), "disabled");
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Char('g'), ALT), Vec::new(), "disabled");
     let at = center(&form, send::SEND_TEXT);
     assert_eq!(click(&mut ia, &mut form, &fonts, at), clicked(send::SEND_TEXT));
     assert_eq!(focused(&ia, &form), send::SEND_TEXT);
