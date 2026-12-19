@@ -182,6 +182,7 @@ fn run_program(
                     let Some((mut config, file, path)) = start.take() else {
                         return Flow::Continue;
                     };
+                    let begun = std::time::Instant::now();
                     let (core, core_settings) = match separate_core(
                         file.as_deref(),
                         path.as_deref(),
@@ -219,6 +220,7 @@ fn run_program(
                             Err(e) => paxon::log::error(format_args!("core settings: {e}")),
                         }
                     }
+                    let reached = begun.elapsed();
                     let mut a = app::App::start_with(
                         config,
                         path,
@@ -235,7 +237,14 @@ fn run_program(
                     if let Some(core) = core_older.take() {
                         a.offer_core_update_at_start(core);
                     }
+                    let made = begun.elapsed();
                     a.started(cx, std::mem::take(&mut splash), wake.clone());
+                    paxon::log::info(format_args!(
+                        "start: {} ms with the core, {} ms the window's start, {} ms in all",
+                        reached.as_millis(),
+                        (made - reached).as_millis(),
+                        begun.elapsed().as_millis()
+                    ));
                     *slot = Some(a);
                     Flow::Continue
                 }
@@ -407,12 +416,22 @@ fn separate_core(
     (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
 ) -> Result<(Box<dyn paxcore::CoreLink>, Option<String>), NoCore> {
     let settings = settings.ok_or("no folder for the settings")?;
+    let begun = std::time::Instant::now();
     // the core's settings are the core's: the window takes them from it
     let with_settings = |link: paxon::link::RemoteLink| {
+        let reached = begun.elapsed();
         let text = link.core_settings();
         if text.is_none() {
             paxon::log::error("paxon-core: no settings from the core");
         }
+        let (address, program) = paxcore::CoreLink::link_state(&link)
+            .map(|s| (s.address, s.program))
+            .unwrap_or_default();
+        paxon::log::info(format_args!(
+            "start: core {address} ({program}) reached after {} ms, its settings after {} ms",
+            reached.as_millis(),
+            begun.elapsed().as_millis()
+        ));
         Ok((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
     };
     let choice = paxon::link::CoreChoice::load(settings);
