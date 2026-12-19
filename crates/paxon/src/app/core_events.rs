@@ -328,10 +328,7 @@ impl App {
                     self.clients_told(cx, request, clients, key, error, relay)
                 }
                 CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
-                CoreEvent::Report { text } => {
-                    paxon::log::error(text.replace("\r\r", " "));
-                    self.ui.add_report(text);
-                }
+                CoreEvent::Report { text } => self.ui.report_of_core(text),
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}

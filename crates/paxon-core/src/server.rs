@@ -342,7 +342,7 @@ pub struct Server {
     alone: Option<Alone>,
     /// The settings file the clients read and change the core's settings in.
     settings: Option<PathBuf>,
-    /// A message for the user, told to the first client ([`Event::Report`]).
+    /// A message for the user, told to every client that connects ([`Event::Report`]).
     report: Option<String>,
     /// The file of the clients' keys ([`Command::AddClient`] etc.).
     clients: Option<PathBuf>,
@@ -395,7 +395,7 @@ impl Server {
         Server { relay: Some(info), ..self }
     }
 
-    /// `text` is told to the first client that comes ([`Event::Report`]).
+    /// `text` is told to every client that connects ([`Event::Report`]).
     pub fn with_report(self, text: String) -> Server {
         Server { report: Some(text), ..self }
     }
@@ -431,7 +431,7 @@ impl Server {
             times,
             alone,
             settings,
-            mut report,
+            report,
             clients: keys_file,
             relay,
         } = self;
@@ -520,7 +520,8 @@ impl Server {
                     let _ = client
                         .out
                         .try_send(ToClient::Event { seq: 0, event: Event::Session { run } });
-                    if let Some(text) = report.take() {
+                    // every window hears it, not only the first (K-19)
+                    if let Some(text) = report.clone() {
                         let event = ToClient::Event { seq: 0, event: Event::Report { text } };
                         let _ = client.out.try_send(event);
                     }
@@ -1408,6 +1409,46 @@ mod tests {
             assert_eq!(got, restart);
             run.join().unwrap();
         }
+    }
+
+    /// The message of the core's start (its station database not checked) goes to every client
+    /// that connects, not only to the first (K-19).
+    #[test]
+    fn every_client_hears_the_report_of_the_start() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([8; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server =
+            Server::new(listener, keys, Hello::default()).with_report("nicht geprüft".into());
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let mut clients = Vec::new();
+        for name in ["a", "b"] {
+            let s = TcpStream::connect(addr).unwrap();
+            let c = stream::connect(
+                s.try_clone().unwrap(),
+                s,
+                proto::Role::Desktop,
+                (name, &key),
+                &Hello::default(),
+            )
+            .unwrap();
+            let mut receiver = c.receiver;
+            let first = receiver.receive::<ToClient<Event>>().unwrap();
+            assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
+            let report = receiver.receive::<ToClient<Event>>().unwrap();
+            assert!(
+                matches!(&report, ToClient::Event { event: Event::Report { text }, .. } if text == "nicht geprüft"),
+                "{name}: {report:?}"
+            );
+            // kept open while the next one connects
+            clients.push((receiver, c.sender));
+        }
+        handle.stop(true);
+        run.join().unwrap();
     }
 
     /// A core that sends `Event::Message`s when the test says so.

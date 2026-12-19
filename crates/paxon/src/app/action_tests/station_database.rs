@@ -310,6 +310,10 @@ fn a_report_of_the_core_is_shown() {
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("Platte voll"), "{text}");
+    // told again after the connection broke (each window hears it, K-19): not shown twice
+    r.close(msg, DialogResult::Ok);
+    r.core(CoreEvent::Report { text: "nicht vollständig geprüft\r\rPlatte voll".into() });
+    assert!(r.h.find(msg_box::FORM).is_none(), "{:?}", r.h.names());
 }
 
 #[test]

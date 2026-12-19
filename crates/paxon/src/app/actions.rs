@@ -87,6 +87,8 @@ pub(super) struct Ui {
     report: Option<String>,
     /// The warnings shown already ([`Ui::warn_once`]).
     warned: BTreeSet<&'static str>,
+    /// The messages of the core shown already ([`Ui::report_of_core`]).
+    core_reports: BTreeSet<String>,
     /// No language in the settings: the language dialog opens once the main window runs.
     ask_language: bool,
     pub(super) updates: super::updates::Updates,
@@ -117,6 +119,16 @@ impl Ui {
             self.add_report(text);
         }
         new
+    }
+
+    /// A message of the core ([`paxcore::Event::Report`]): the core tells it to each window
+    /// that connects, also again after a broken connection; shown (and written to the log)
+    /// once while the program runs.
+    pub(super) fn report_of_core(&mut self, text: String) {
+        if self.core_reports.insert(text.clone()) {
+            paxon::log::error(text.replace("\r\r", " "));
+            self.add_report(text);
+        }
     }
 
     pub(super) fn with_ask_language(mut self, ask: bool) -> Ui {
@@ -153,6 +165,7 @@ impl Ui {
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
             report: None,
             warned: BTreeSet::new(),
+            core_reports: BTreeSet::new(),
             ask_language: false,
             updates: super::updates::Updates::new(false, false),
             core_updates: Default::default(),
