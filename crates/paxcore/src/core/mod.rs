@@ -159,6 +159,12 @@ pub(crate) enum Input {
     },
     /// From the worker: the devices of the computer ([`Command::ListHardware`]).
     Hardware(crate::api::RequestId, Hardware),
+    /// From the worker: the protocols that send a file ([`Command::SendFile`]) on the
+    /// connection `serial`.
+    FilesReady {
+        serial: u64,
+        result: Result<Vec<Box<dyn crate::Protocol>>, String>,
+    },
 }
 
 impl Input {
@@ -254,6 +260,8 @@ pub(crate) struct Core {
     device_numbers: BTreeMap<u32, u32>,
     channels: Vec<Channel>,
     conns: Vec<Connection>,
+    /// The serial number of the last connection taken in ([`Connection::serial`]).
+    serial: u64,
     events: Vec<Event>,
     /// The time of the first call: the engines count their ms from here.
     start: Instant,
@@ -310,6 +318,7 @@ impl Core {
             device_numbers: BTreeMap::new(),
             channels: (0..=n).map(Channel::new).collect(),
             conns: Vec::new(),
+            serial: 0,
             events,
             start: now.at,
             now,
@@ -563,7 +572,9 @@ impl Core {
     }
 
     /// Takes a new connection into the list and its channel.
-    fn add_connection(&mut self, c: Connection) -> usize {
+    fn add_connection(&mut self, mut c: Connection) -> usize {
+        self.serial += 1;
+        c.serial = self.serial;
         self.channels[c.channel].used = true;
         self.conns.push(c);
         self.conns.len() - 1
@@ -596,6 +607,22 @@ impl Core {
             Input::Hardware(request, hardware) => {
                 self.events.push(Event::Hardware { request, hardware })
             }
+            // the connection may have ended meanwhile: then the protocols go (and their
+            // part files with them)
+            Input::FilesReady { serial, result } => match result {
+                Ok(protocols) => {
+                    if let Some(ci) = self.conns.iter().position(|c| c.serial == serial)
+                        && self.conns[ci].status == crate::ConnStatus::Connected
+                    {
+                        self.with_conn(ci, |c, cx| {
+                            for p in protocols {
+                                c.start_protocol(p, cx);
+                            }
+                        });
+                    }
+                }
+                Err(text) => self.events.push(Event::Message { text }),
+            },
             Input::Frame { port, generation, frame, by_other } => {
                 let now = self.time();
                 if let Some(f) = self

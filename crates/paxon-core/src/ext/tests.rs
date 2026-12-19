@@ -304,9 +304,26 @@ fn the_extensions_save_the_station_database() {
     let ext = with(db);
     ext.put_station(Entry::new("DL1ABC"));
     assert_eq!(ext.save(false), Ok(()));
+    // written by a thread of its own (K-16): the end waits for it
+    assert_eq!(ext.save(true), Ok(()));
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
     assert!(std::fs::read_to_string(&native).unwrap().contains("DL1ABC"));
     assert!(!ext.shared.db().is_dirty());
+    // a write that fails is told by a save after it, the database stays changed; the end
+    // writes it once it can
+    std::fs::remove_file(&native).unwrap();
+    std::fs::create_dir(&native).unwrap();
+    ext.put_station(Entry::new("DL2XYZ"));
+    assert_eq!(ext.save(false), Ok(()));
+    let told = (0..200).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        ext.save(false).err()
+    });
+    assert!(told.is_some(), "the failed write is told");
+    assert!(ext.shared.db().is_dirty());
+    std::fs::remove_dir(&native).unwrap();
+    assert_eq!(ext.save(true), Ok(()));
+    assert!(std::fs::read_to_string(&native).unwrap().contains("DL2XYZ"));
     // only in memory: left alone, at the end an error
     let ext = with(StationDatabase::new());
     ext.put_station(Entry::new("DL1ABC"));

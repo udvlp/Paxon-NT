@@ -108,6 +108,9 @@ pub(crate) struct Ctx<'a, 'b> {
 }
 
 pub(crate) struct Connection {
+    /// Counts the connections of the core (0 until it is taken in): what the worker answers
+    /// for a connection finds it, and not one that came after it on its channel.
+    pub serial: u64,
     pub port: u32,
     pub handle: LinkRef,
     pub channel: usize,
@@ -178,6 +181,7 @@ impl Connection {
         let (call, digis) = split_path(path);
         let real_path = if digis.is_empty() { call.clone() } else { format!("{call} {digis}") };
         Connection {
+            serial: 0,
             port,
             handle,
             channel,

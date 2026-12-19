@@ -75,6 +75,9 @@ pub struct DieboxLogin {
 
 /// Program-wide hooks; every method has a default that does nothing. Called in the core
 /// thread: they must not block.
+/// What [`Extensions::send_file`] gives the worker to do.
+pub type SendWork = Box<dyn FnOnce() -> Result<Vec<Box<dyn Protocol>>, String> + Send>;
+
 pub trait Extensions: Send + Sync {
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
@@ -109,15 +112,12 @@ pub trait Extensions: Send + Sync {
         None
     }
 
-    /// The protocols that send `file` on the connection ([`crate::Command::SendFile`]): one,
-    /// or one per part of a file split into BinSplit parts. Err: why it cannot be sent, for the
-    /// user.
-    fn send_file(
-        &self,
-        _file: SendFile,
-        _info: &ConnectionInfo,
-    ) -> Result<Vec<Box<dyn Protocol>>, String> {
-        Ok(Vec::new())
+    /// The work that makes the protocols to send `file` on the connection
+    /// ([`crate::Command::SendFile`]): one, or one per part of a file split into BinSplit
+    /// parts. It runs on the core's worker, not in the core thread (splitting a large file
+    /// takes a while). Err: why it cannot be sent, for the user.
+    fn send_file(&self, _file: SendFile, _info: &ConnectionInfo) -> SendWork {
+        Box::new(|| Ok(Vec::new()))
     }
 
     /// Writes what has changed (the station database) to its file, at once, so that a crash

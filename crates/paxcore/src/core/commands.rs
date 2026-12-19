@@ -185,14 +185,13 @@ impl Core {
                 if let Some(ci) = self.channel_conn(channel)
                     && self.conns[ci].status == ConnStatus::Connected
                 {
-                    match self.ext.send_file(file, &self.conns[ci].info()) {
-                        Ok(protocols) => self.with_conn(ci, |c, cx| {
-                            for p in protocols {
-                                c.start_protocol(p, cx);
-                            }
-                        }),
-                        Err(text) => self.events.push(Event::Message { text }),
-                    }
+                    // splitting a large file into parts takes a while: on the worker, in
+                    // order with the files before it
+                    let work = self.ext.send_file(file, &self.conns[ci].info());
+                    let (tx, serial) = (self.input_tx.clone(), self.conns[ci].serial);
+                    self.worker.run(Box::new(move || {
+                        let _ = tx.send(Input::FilesReady { serial, result: work() });
+                    }));
                 }
             }
             // looking for sound cards and USB devices can take a while: on the worker

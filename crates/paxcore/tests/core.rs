@@ -1252,13 +1252,50 @@ impl paxcore::Extensions for SendExt {
         &self,
         file: paxcore::SendFile,
         info: &paxcore::ConnectionInfo,
-    ) -> Result<Vec<Box<dyn paxcore::Protocol>>, String> {
-        let paxcore::SendSource::Data { name, .. } = file.source else { unreachable!() };
-        if name == "kaputt" {
-            return Err(format!("{name} geht nicht an {}", info.call));
-        }
-        Ok(vec![Box::new(Part(format!("{name}.1"))), Box::new(Part(format!("{name}.2")))])
+    ) -> paxcore::SendWork {
+        let call = info.call.clone();
+        Box::new(move || {
+            let paxcore::SendSource::Data { name, .. } = file.source else { unreachable!() };
+            if name == "kaputt" {
+                return Err(format!("{name} geht nicht an {call}"));
+            }
+            Ok(vec![Box::new(Part(format!("{name}.1"))), Box::new(Part(format!("{name}.2")))])
+        })
     }
+}
+
+/// K-16: the parts of a file are made on the worker, not in the core thread; once they are
+/// there, a connection that has ended meanwhile does not get them.
+#[test]
+fn files_to_send_are_made_on_the_worker() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, Arc::new(SendExt));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    a.core.hold_jobs(true);
+    a.cmd(Command::SendFile { channel: 1, file: text_file("bild") });
+    a.advance(Duration::from_millis(100));
+    assert!(!a.log.iter().any(|e| matches!(e, Event::SendQueue { .. })), "only once made");
+    assert_eq!(a.core.jobs(), 1);
+    a.core.run_job();
+    a.wait("queue", |e| {
+        matches!(e, Event::SendQueue { channel: 1, files, waiting: 1 } if files == &["bild.1", "bild.2"])
+    });
+    // made for a connection that has ended
+    a.cmd(Command::SendFile { channel: 1, file: text_file("spaet") });
+    a.advance(Duration::from_millis(100));
+    a.cmd(Command::Disconnect { channel: 1 });
+    a.wait("gone", |e| {
+        matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Disconnected)
+    });
+    a.log.clear();
+    while a.core.jobs() > 0 {
+        a.core.run_job();
+    }
+    a.advance(Duration::from_millis(100));
+    let late = |e: &Event| matches!(e, Event::SendQueue { files, .. } if files.iter().any(|f| f.starts_with("spaet")));
+    assert!(!a.log.iter().any(late), "{:#?}", a.log);
 }
 
 /// A file to send goes to the extensions with the connection; what they make is queued, what

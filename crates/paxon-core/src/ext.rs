@@ -624,20 +624,105 @@ pub struct AppExtensions {
     pub shared: Arc<Shared>,
     /// How received PGP blocks are checked (gpg; tests put in their own).
     pub pgp_check: crate::pgpcheck::Check,
+    saver: Mutex<Saver>,
 }
 
 impl AppExtensions {
     pub fn new(shared: Arc<Shared>) -> AppExtensions {
-        AppExtensions { shared, pgp_check: crate::pgpcheck::gpg_check }
+        AppExtensions {
+            shared,
+            pgp_check: crate::pgpcheck::gpg_check,
+            saver: Mutex::new(Saver::default()),
+        }
+    }
+}
+
+/// Writes the snapshots of the station database on a thread of its own, so that a large
+/// database does not hold up the core thread (K-16); of several waiting snapshots only the
+/// newest is written.
+#[derive(Default)]
+struct Saver {
+    tx: Option<std::sync::mpsc::Sender<stationdb::Snapshot>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    /// Why the last snapshot could not be written: told with the next save.
+    error: Arc<Mutex<Option<String>>>,
+}
+
+/// Writes `s`; the database counts as saved if it has not changed since.
+fn write_snapshot(shared: &Shared, s: &stationdb::Snapshot) -> Result<(), String> {
+    match s.write() {
+        Ok(()) => {
+            shared.db().saved(s);
+            Ok(())
+        }
+        Err(e) => {
+            shared.db().original_kept(s);
+            Err(e.to_string())
+        }
+    }
+}
+
+impl Saver {
+    /// Writes `s` on the thread (started now if there is none); without a thread here.
+    fn write(&mut self, shared: &Arc<Shared>, s: stationdb::Snapshot) {
+        if self.tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel::<stationdb::Snapshot>();
+            let (db, error) = (shared.clone(), self.error.clone());
+            let spawned =
+                std::thread::Builder::new().name("paxon-stations".into()).spawn(move || {
+                    while let Ok(mut s) = rx.recv() {
+                        // only the newest of those waiting
+                        while let Ok(newer) = rx.try_recv() {
+                            s = newer;
+                        }
+                        let result = write_snapshot(&db, &s);
+                        *error.lock().unwrap_or_else(|e| e.into_inner()) = result.err();
+                    }
+                });
+            match spawned {
+                Ok(t) => (self.tx, self.thread) = (Some(tx), Some(t)),
+                Err(_) => {
+                    let result = write_snapshot(shared, &s);
+                    *self.error.lock().unwrap_or_else(|e| e.into_inner()) = result.err();
+                    return;
+                }
+            }
+        }
+        if let Some(tx) = &self.tx
+            && let Err(e) = tx.send(s)
+        {
+            self.tx = None;
+            let result = write_snapshot(shared, &e.0);
+            *self.error.lock().unwrap_or_else(|e| e.into_inner()) = result.err();
+        }
+    }
+
+    /// Waits until what was given is written and ends the thread.
+    fn finish(&mut self) {
+        self.tx = None;
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+
+    /// Why the last write failed, once.
+    fn take_error(&self) -> Option<String> {
+        self.error.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 }
 
 impl Extensions for AppExtensions {
-    /// Writes the station database if it has changed and has a file. The database is locked
-    /// only while its contents are taken, not while the file is written. At the end a
-    /// changed database only in memory (its file could not be read) is an error; before, it
-    /// is left alone.
+    /// Writes the station database if it has changed and has a file: its contents are taken
+    /// with the database locked, the file is written by a thread of its own; a write that
+    /// failed is told by the next save (the database stays changed, so that one tries again).
+    /// The end waits for what is being written and writes the rest here; a changed database
+    /// only in memory (its file could not be read) is an error then; before, it is left alone.
     fn save(&self, end: bool) -> Result<(), String> {
+        let mut saver = self.saver.lock().unwrap_or_else(|e| e.into_inner());
+        if end {
+            saver.finish();
+        }
+        let earlier = saver.take_error();
         let snapshot = {
             let db = self.shared.db();
             if end && db.is_dirty() && db.path().is_none() {
@@ -645,16 +730,15 @@ impl Extensions for AppExtensions {
             }
             db.snapshot()
         };
-        let Some(s) = snapshot else { return Ok(()) };
-        match s.write() {
-            Ok(()) => {
-                self.shared.db().saved(&s);
-                Ok(())
+        match snapshot {
+            Some(s) if end => write_snapshot(&self.shared, &s),
+            Some(s) => {
+                saver.write(&self.shared, s);
+                earlier.map_or(Ok(()), Err)
             }
-            Err(e) => {
-                self.shared.db().original_kept(&s);
-                Err(e.to_string())
-            }
+            // written since, or not changed again
+            None if end => Ok(()),
+            None => earlier.map_or(Ok(()), Err),
         }
     }
 
@@ -752,13 +836,12 @@ impl Extensions for AppExtensions {
         Some(Box::new(TransferProtocol::receive(self.shared.clone(), kind, info)))
     }
 
-    fn send_file(
-        &self,
-        file: paxcore::SendFile,
-        info: &ConnectionInfo,
-    ) -> Result<Vec<Box<dyn Protocol>>, String> {
-        crate::sendfile::protocols(&self.shared, file, info, &std::env::temp_dir())
-            .map_err(|e| e.to_string())
+    fn send_file(&self, file: paxcore::SendFile, info: &ConnectionInfo) -> paxcore::SendWork {
+        let (shared, info) = (self.shared.clone(), info.clone());
+        Box::new(move || {
+            crate::sendfile::protocols(&shared, file, &info, &std::env::temp_dir())
+                .map_err(|e| e.to_string())
+        })
     }
 
     fn remote_commands(&self, _info: &ConnectionInfo) -> Option<Box<dyn RemoteCommands>> {
