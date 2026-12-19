@@ -898,6 +898,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 },
                 Pane { size: 67, framed: false, ..Default::default() },
+                // the computer of another window that sent the last text in the channel (not
+                // in Delphi); no room while there is none
+                Pane { size: 0, framed: false, centered: true, ..Default::default() },
                 // the core in another process (not in Delphi): its address, or that it is
                 // being connected again; no room while there is nothing to show
                 Pane { size: 0, framed: false, centered: true, ..Default::default() },

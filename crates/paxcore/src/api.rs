@@ -1254,6 +1254,12 @@ pub enum Event {
         settings: String,
         device_numbers: Option<Vec<Option<u32>>>,
     },
+    /// Another window (on the computer `by`, as its Hello names it) sent text in channel
+    /// `channel`: told to the other windows before the echo, which they show (K-14).
+    SentBy {
+        channel: usize,
+        by: String,
+    },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]
     Unknown,

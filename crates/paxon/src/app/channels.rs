@@ -122,6 +122,7 @@ impl App {
         self.model.mark_read(no);
         show(root, &view(no), true);
         show(root, &input_name(no), true);
+        self.show_sent_by(root, &fonts.dialog(false));
         root.layout(fonts);
         self.status_update(root);
         self.update_images(root);

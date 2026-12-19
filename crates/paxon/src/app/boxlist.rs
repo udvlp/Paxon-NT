@@ -396,6 +396,7 @@ impl App {
             && self.model.info(no).is_some_and(|i| i.status != paxcore::ConnStatus::Disconnected);
         if connected && !text.is_empty() {
             self.core.send(Command::SendCommand { channel: no, text: format!("{text}\r") });
+            self.sent_here(cx, no);
         }
         cx.set_focus(main, &input_name(no));
         // the console to its end

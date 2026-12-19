@@ -286,6 +286,8 @@ struct Client {
     name: String,
     /// The name of its key.
     key: String,
+    /// The computer it runs on, as its Hello names it (may be empty).
+    computer: String,
     out: SyncSender<ToClient<Event>>,
     /// To end its reader as well.
     stream: TcpStream,
@@ -760,6 +762,24 @@ impl Server {
                                 kept.remove(channel);
                             }
                         }
+                        // the other windows hear who sent before the echo comes (K-14)
+                        Command::SendText { channel, .. }
+                        | Command::SendTextBlock { channel, .. }
+                        | Command::SendCommand { channel, .. }
+                            if clients.len() > 1 =>
+                        {
+                            let by = clients.get(&id).map(|c| {
+                                if c.computer.is_empty() {
+                                    c.key.clone()
+                                } else {
+                                    c.computer.clone()
+                                }
+                            });
+                            if let Some(by) = by {
+                                let e = Event::SentBy { channel: *channel, by };
+                                tell_others(e, id, &mut clients, &mut seq, &mut kept);
+                            }
+                        }
                         _ => {}
                     }
                     if let Some(r) = command.request_mut() {
@@ -1022,6 +1042,7 @@ fn serve_client(
     let client = Client {
         name,
         key: key_name,
+        computer: connected.hello.name.clone(),
         out,
         stream: own,
         subscription: Subscription::default(),
@@ -1448,6 +1469,63 @@ mod tests {
             clients.push((receiver, c.sender));
         }
         handle.stop(true);
+        run.join().unwrap();
+    }
+
+    /// Text a window sends: the other windows hear the computer it came from, the window
+    /// itself does not (K-14).
+    #[test]
+    fn the_other_windows_hear_who_sent() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([8; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let mut windows = Vec::new();
+        for computer in ["XPS17", "PI"] {
+            let s = TcpStream::connect(addr).unwrap();
+            let hello = Hello { name: computer.into(), ..Hello::default() };
+            let c = stream::connect(
+                s.try_clone().unwrap(),
+                s,
+                proto::Role::Desktop,
+                ("k", &key),
+                &hello,
+            )
+            .unwrap();
+            let (mut sender, mut receiver) = (c.sender, c.receiver);
+            let first = receiver.receive::<ToClient<Event>>().unwrap();
+            assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
+            // live from its first command
+            sender
+                .send(&ToCore::Command { command: Command::Snapshot { request: RequestId(1) } })
+                .unwrap();
+            windows.push((sender, receiver));
+        }
+        thread::sleep(Duration::from_millis(200));
+        let text = Command::SendText { channel: 2, text: "Hallo\r".into() };
+        windows[0].0.send(&ToCore::Command { command: text }).unwrap();
+        let told = loop {
+            if let ToClient::Event { event: e @ Event::SentBy { .. }, .. } =
+                windows[1].1.receive::<ToClient<Event>>().unwrap()
+            {
+                break e;
+            }
+        };
+        assert_eq!(told, Event::SentBy { channel: 2, by: "XPS17".into() });
+        // the sender hears nothing of it: the next it gets is the end
+        handle.stop(true);
+        loop {
+            match windows[0].1.receive::<ToClient<Event>>() {
+                Ok(ToClient::Event { event: Event::SentBy { .. }, .. }) => panic!("told itself"),
+                Ok(ToClient::Event { event: Event::Stopped { .. }, .. }) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
         run.join().unwrap();
     }
 

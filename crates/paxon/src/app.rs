@@ -161,6 +161,9 @@ pub struct App {
     dialogs: dialogs::Dialogs,
     /// Files on their way to and from a core on another computer (core_files.rs).
     files: core_files::Transfers,
+    /// The computer of another window that sent the last text in a channel
+    /// ([`paxcore::Event::SentBy`]), shown in the status bar (K-14).
+    sent_by: std::collections::BTreeMap<usize, String>,
 }
 
 pub use images::image_list_init;
@@ -307,6 +310,7 @@ impl App {
                     name.strip_prefix(main_win::INPUT_LINE_PREFIX).and_then(|n| n.parse().ok())
                 {
                     self.core.send(Command::SendText { channel: no, text });
+                    self.sent_here(cx, no);
                     // the send sound only on a connection
                     if self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
                         self.play(SoundEvent::Tx, no);

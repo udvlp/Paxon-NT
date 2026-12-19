@@ -150,9 +150,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Folder { .. } => 38,
         Event::Downloaded { .. } => 39,
         Event::StationChanged { .. } => 40,
+        Event::SentBy { .. } => 41,
     }
 }
-const EVENTS: usize = 41;
+const EVENTS: usize = 42;
 
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
@@ -393,6 +394,7 @@ fn events() -> Vec<Event> {
         Event::Station { call: "DL1ABC".into(), station: None },
         Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::StationChanged { request },
+        Event::SentBy { channel: 2, by: "XPS17".into() },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,
