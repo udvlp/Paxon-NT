@@ -531,13 +531,17 @@ fn source(name: &str) -> Source {
 /// Selawik where the system has no Segoe UI.
 pub const DIALOG_FONT: (&str, i32) = ("Segoe UI", -12);
 
+/// The faces of one font name by bold, height and drawing scale.
+type Sizes = HashMap<(bool, i32, Scale), Face>;
+
 /// Loads and caches fonts.
 pub struct Fonts {
     search: Vec<PathBuf>,
     bitmap: Vec<Rc<BitmapFont>>,
     files: RefCell<HashMap<String, Option<Rc<Vec<u8>>>>>,
-    /// By name (lower case), bold, height and drawing scale.
-    sized: RefCell<HashMap<(String, bool, i32, Scale), Face>>,
+    /// By name (as asked for: found without a new string), then bold, height and drawing
+    /// scale.
+    sized: RefCell<HashMap<String, Sizes>>,
     /// The image lists and button pictures of the program: what laying out and painting the
     /// forms needs besides the fonts, so it goes where they go.
     assets: RefCell<Rc<Assets>>,
@@ -684,8 +688,8 @@ impl Fonts {
 
     /// As `face`, with the instance for drawing at `scale`.
     fn face_at(&self, name: &str, height: i32, bold: bool, scale: Scale) -> Face {
-        let key = (name.to_ascii_lowercase(), bold, height, scale);
-        if let Some(f) = self.sized.borrow().get(&key) {
+        let key = (bold, height, scale);
+        if let Some(f) = self.sized.borrow().get(name).and_then(|m| m.get(&key)) {
             return f.clone();
         }
         let mut face = self.load(name, height, bold, scale);
@@ -700,7 +704,7 @@ impl Fonts {
                 (_, face) => face,
             };
         }
-        self.sized.borrow_mut().insert(key, face.clone());
+        self.sized.borrow_mut().entry(name.to_string()).or_default().insert(key, face.clone());
         face
     }
 
@@ -869,7 +873,9 @@ fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
     let mut subdirs = Vec::new();
     for e in entries.flatten() {
         let path = e.path();
-        if path.is_dir() {
+        // the type comes with the entry; only a link needs a look at what it points to
+        let dir = e.file_type().is_ok_and(|t| t.is_dir() || (t.is_symlink() && path.is_dir()));
+        if dir {
             subdirs.push(path);
         } else if e.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
             return Some(path);
