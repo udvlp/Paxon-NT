@@ -173,6 +173,40 @@ fn settings_pages() {
 }
 
 #[test]
+fn settings_pages_around_a_nested_tab_control() {
+    use paxon::forms::display::id as display;
+    let fonts = fonts();
+    let mut form = settings(&fonts);
+    let sub = load(display::FORM, &fonts);
+    assert!(form.embed(settings::DISPLAY_PAGE, sub, &fonts));
+    form.find_mut(settings::PAGES).unwrap().set_active_page(settings::DISPLAY_PAGE);
+    let mut ia = Interaction::new(&mut form);
+    let active =
+        |form: &Control, name: &str| form.find(name).unwrap().active_page_name().to_string();
+    let inner = active(&form, display::COLOR_PAGES);
+
+    // Ctrl+Tab on the display page's own tab control changes the dialog's pages
+    ia.set_focus(&mut form, display::COLOR_PAGES);
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Tab, CTRL), change(settings::PAGES));
+    assert_eq!(active(&form, settings::PAGES), settings::MONITOR_PAGE);
+    assert_eq!(active(&form, display::COLOR_PAGES), inner);
+    ia.key_down(&mut form, &fonts, Key::Tab, CTRL_SHIFT);
+    assert_eq!(active(&form, settings::PAGES), settings::DISPLAY_PAGE);
+
+    // so does a focus on a page of the inner tab control
+    ia.set_focus(&mut form, display::OUTPUT_DEFAULTS);
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Tab, CTRL), change(settings::PAGES));
+    assert_eq!(active(&form, settings::PAGES), settings::MONITOR_PAGE);
+
+    // the arrows on the inner tabs still change its pages
+    form.find_mut(settings::PAGES).unwrap().set_active_page(settings::DISPLAY_PAGE);
+    ia.set_focus(&mut form, display::COLOR_PAGES);
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Right, NONE), change(display::COLOR_PAGES));
+    assert_eq!(active(&form, settings::PAGES), settings::DISPLAY_PAGE);
+    assert_ne!(active(&form, display::COLOR_PAGES), inner);
+}
+
+#[test]
 fn settings_default_and_cancel() {
     let fonts = fonts();
     let mut form = settings(&fonts);

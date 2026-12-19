@@ -1194,15 +1194,14 @@ impl Interaction {
         }
     }
 
-    /// Ctrl+Tab and Ctrl+Shift+Tab: the next page of the tab control that holds the focus
-    /// (else of the first tab control with tabs), wrapping around.
+    /// Ctrl+Tab and Ctrl+Shift+Tab: the next page of the outermost tab control that holds the
+    /// focus (else of the first tab control with tabs), wrapping around. Outermost, as in
+    /// Windows: a page with a tab control of its own must not catch the keys; its pages
+    /// change with the arrow keys on its tabs.
     fn next_page(&mut self, root: &mut Control, forward: bool) -> Vec<Event> {
         let has_tabs = |c: &Control| matches!(&c.kind, Kind::Tabs(t) if !t.hidden);
         let around_focus = path_of(root, self.focus).and_then(|f| {
-            (0..=f.len())
-                .rev()
-                .map(|n| f[..n].to_vec())
-                .find(|p| node(root, p).is_some_and(has_tabs))
+            (0..=f.len()).map(|n| f[..n].to_vec()).find(|p| node(root, p).is_some_and(has_tabs))
         });
         let Some(pc) = around_focus.or_else(|| find_shown(root, &has_tabs)) else {
             return Vec::new();
