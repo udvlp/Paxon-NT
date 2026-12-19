@@ -908,6 +908,54 @@ mod tests {
         assert_eq!(change_ext("x", ".p01"), "x.p01");
     }
 
+    /// A name that is a plain file name on Windows, macOS and Linux: no separators or other
+    /// characters Windows refuses, no trailing dot or blank, no device name, a bounded length.
+    fn assert_safe_name(name: &str) {
+        assert!(!name.is_empty() && name != "." && name != "..", "{name:?}");
+        assert!(
+            !name.chars().any(|c| c < ' ' || c == '\x7f' || "/\\:<>\"|?*".contains(c)),
+            "{name:?}"
+        );
+        assert!(!name.ends_with(['.', ' ']), "{name:?}");
+        let stem = name.split('.').next().unwrap().trim_end_matches(' ').to_uppercase();
+        let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+            || ["COM", "LPT"].iter().any(|p| {
+                stem.strip_prefix(p).is_some_and(|d| {
+                    let mut c = d.chars();
+                    matches!((c.next(), c.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+                })
+            });
+        assert!(!device, "{name:?}");
+        // 200 characters and the `_` of a device name; bytes where the system counts bytes
+        assert!(name.chars().count() <= 201, "{name:?}");
+        assert!(cfg!(windows) || name.len() <= 255, "{name:?}");
+    }
+
+    /// Names a remote station may announce, each with the result the rules give: the part
+    /// after the last `\`, `/` or `:`; invalid characters as `_`; trailing dots and blanks
+    /// removed; a device name (also `COM¹`, also with a blank before the dot) prefixed with `_`;
+    /// at most 200 characters, and 240 UTF-8 bytes outside Windows.
+    #[test]
+    fn received_names_are_plain_on_every_system() {
+        let d = Path::new("/x");
+        let umlauts = if cfg!(windows) { "ä".repeat(200) } else { "ä".repeat(120) };
+        let table: [(&[u8], &str); 7] = [
+            (b"C:\\a\\..\\b.txt", "b.txt"),
+            (b"a/b:c", "c"),
+            // ¹ is the byte B9 in Windows-1252
+            (b"COM\xB9.txt", "_COM¹.txt"),
+            (b"nul .txt", "_nul .txt"),
+            (b"x. ", "x"),
+            (b"\0x\0", "_x_"),
+            (&[0xE4; 300], &umlauts),
+        ];
+        for (name, expected) in table {
+            let got = receive_file_name(name, "e.bin", d);
+            assert_eq!(got, expected, "{:?}", ansi(name));
+            assert_safe_name(&got);
+        }
+    }
+
     /// TR-11: where file names are limited in bytes, a name of characters outside ASCII is
     /// shortened to fit.
     #[test]
