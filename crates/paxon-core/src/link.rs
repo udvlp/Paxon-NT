@@ -1,12 +1,13 @@
 //! The client's side of a core in a process of its own: [`RemoteLink`], a
-//! [`CoreLink`] over TCP ([`proto`]), and [`connect_local`], which finds the core of a settings
+//! [`CoreLink`] over a WebSocket ([`proto`], [`crate::transport`]), and [`connect_local`], which
+//! finds the core of a settings
 //! file by its lock file or starts it (`paxon-core` next to the program) and connects with the
 //! local key. A connection lost without the core's end is made again: the link tries every few
 //! seconds (a local core that is gone is started again) and counts the connections
 //! ([`LinkState::generation`]); the client then asks for the state again.
 
 use std::io;
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::net::Shutdown;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
@@ -15,13 +16,19 @@ use std::time::{Duration, Instant};
 
 use paxcore::{Command, CoreLink, Event, LinkState, RequestId, Waker};
 use proto::stream::{self, Receiver, Sender};
+use proto::wire::WriteMessage;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
 use crate::clients::{LOCAL, sibling};
 use crate::lock::{self, CoreInfo};
 use crate::relay;
 use crate::server::{HANDSHAKE, HEARTBEAT, SILENCE};
+use crate::transport::{self, Closer, Reader, Transport};
 use crate::version;
+
+/// The halves of a connection.
+type In = Box<dyn Reader>;
+type Out = Box<dyn WriteMessage + Send>;
 use paxon_relay::protocol::CoreId;
 
 /// How long a core started here has to write its lock file, and how long the end of a core
@@ -69,14 +76,13 @@ struct Inbox {
     closed: bool,
 }
 
-/// The connection being used: what goes to its writer and the socket (shut down to end the
-/// reader).
+/// The connection being used: what goes to its writer and its end (to end the reader).
 struct Conn {
     /// To the connection's writer thread: the window never waits for the network (CC-13).
     out: mpsc::Sender<ToCore<Command>>,
     /// The commands given to the writer and not yet written.
     unwritten: Arc<AtomicUsize>,
-    stream: TcpStream,
+    closer: Closer,
     /// The core's program version.
     program: String,
     /// The commands beyond the protocol version that the core reads (K-1).
@@ -227,8 +233,8 @@ impl From<String> for ConnectError {
     }
 }
 
-/// Connects to `target`: its address, the connection and the stream it reads from.
-fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
+/// Connects to `target`: its address, the connection and what it reads from.
+fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
     match target {
         Target::Local { program, settings, service, on_service } => match lock::running(settings) {
             Some(info) => {
@@ -280,9 +286,9 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectE
                 (Some(Ok(done)), _) => Ok(done),
                 (direct, Some((url, core))) => {
                     let through = format!("relay {}", short_url(url));
-                    let stream = relay::client_stream(url, core, key)
+                    let session = relay::client(url, core, key, LIMITS.handshake)
                         .map_err(|e| format!("{through}: {e}"))?;
-                    open_on(stream, &through, name, key, LIMITS).map_err(|e| match (direct, e) {
+                    open_on(session, &through, name, key, LIMITS).map_err(|e| match (direct, e) {
                         // the version tells what to do, wherever it came from
                         (Some(Err(d @ ConnectError::Version { .. })), _)
                         | (_, d @ ConnectError::Version { .. }) => d,
@@ -303,14 +309,15 @@ fn short_url(url: &str) -> &str {
     rest.split('/').next().unwrap_or(rest)
 }
 
-/// Connects to the core at `address` with the key `name`.
+/// Connects to the core at `address` ([`transport::address`]) with the key `name`.
 fn open_at(
     address: &str,
     name: &str,
     key: &Key,
-) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
-    let stream = tcp(address).map_err(|e| format!("{address}: {e}"))?;
-    open_on(stream, address, name, key, LIMITS)
+) -> Result<(String, Conn, Receiver<In>), ConnectError> {
+    let shown = transport::shown(address);
+    let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
+    open_on(t, &shown, name, key, LIMITS)
 }
 
 /// How long the window waits for its core (CC-13).
@@ -325,22 +332,16 @@ struct Limits {
 
 const LIMITS: Limits = Limits { handshake: HANDSHAKE, silence: SILENCE };
 
-/// The handshake with the core on `stream` (reached at `address`) with the key `name`.
+/// The handshake with the core on `transport` (reached at `address`) with the key `name`; a
+/// core that hangs does not hold the window (its reads wait at most `limits.handshake`).
 fn open_on(
-    stream: TcpStream,
+    transport: Transport,
     address: &str,
     name: &str,
     key: &Key,
     limits: Limits,
-) -> Result<(String, Conn, Receiver<TcpStream>), ConnectError> {
-    let _ = stream.set_nodelay(true);
-    let reader = stream.try_clone().map_err(|e| e.to_string())?;
-    let writer = stream.try_clone().map_err(|e| e.to_string())?;
-    // a core that hangs does not hold the window (each handle its own times on Windows)
-    let _ = reader.set_read_timeout(Some(limits.handshake));
-    // (a write that does not go through in this time ends the connection; set on the handle
-    // that writes: on Windows each handle has its own times)
-    let _ = writer.set_write_timeout(Some(limits.silence));
+) -> Result<(String, Conn, Receiver<In>), ConnectError> {
+    let Transport { reader, writer, closer } = transport;
     let c =
         stream::connect(reader, writer, Role::Desktop, (name, key), &hello()).map_err(
             |e| match e {
@@ -357,18 +358,17 @@ fn open_on(
     let program = c.hello.program.clone();
     let knows = c.hello.knows.iter().cloned().collect();
     // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
-    let _ = c.receiver.get_ref().set_read_timeout(Some(limits.silence));
+    c.receiver.get_ref().lift(limits.silence);
     let unwritten = Arc::new(AtomicUsize::new(0));
-    let writing = stream.try_clone().map_err(|e| e.to_string())?;
-    let out = writer_thread(c.sender, writing, unwritten.clone());
-    Ok((address.to_string(), Conn { out, unwritten, stream, program, knows }, c.receiver))
+    let out = writer_thread(c.sender, closer.clone(), unwritten.clone());
+    Ok((address.to_string(), Conn { out, unwritten, closer, program, knows }, c.receiver))
 }
 
 /// The thread that writes what the client sends; a write that does not go through in time
 /// ([`Limits::silence`]) ends the connection (the reader then sees it lost).
 fn writer_thread(
-    mut sender: Sender<TcpStream>,
-    stream: TcpStream,
+    mut sender: Sender<Out>,
+    closer: Closer,
     unwritten: Arc<AtomicUsize>,
 ) -> mpsc::Sender<ToCore<Command>> {
     let (tx, rx) = mpsc::channel::<ToCore<Command>>();
@@ -379,7 +379,7 @@ fn writer_thread(
                 // (nothing went: the connection goes on, CC-31)
                 Err(proto::Error::Encode(_)) => {}
                 Err(_) => {
-                    let _ = stream.shutdown(Shutdown::Both);
+                    closer.shutdown(Shutdown::Both);
                     break;
                 }
             }
@@ -397,10 +397,10 @@ const SETTINGS_WAIT: Duration = Duration::from_secs(10);
 /// Asks the local core of `info` to stop, whatever version it is (the emergency brake); its
 /// links are kept.
 pub fn pull_brake(info: &CoreInfo) -> Result<(), String> {
-    let stream = tcp(&info.address.to_string()).map_err(|e| e.to_string())?;
-    let _ = stream.set_read_timeout(Some(CONNECT));
-    let reader = stream.try_clone().map_err(|e| e.to_string())?;
-    stream::stop(reader, stream, &info.key).map_err(|e| e.to_string())
+    let t = transport::dial(&info.address.to_string(), CONNECT, CONNECT, CONNECT)?;
+    let stopped = stream::stop(t.reader, t.writer, &info.key).map_err(|e| e.to_string());
+    t.closer.shutdown(Shutdown::Both);
+    stopped
 }
 
 /// Ends the core of `settings` if it runs (its links kept) and waits until it has ended: the
@@ -422,19 +422,6 @@ fn wait_ended(settings: &Path, begun: Instant) {
     while lock::running(settings).is_some() && begun.elapsed() < END {
         thread::sleep(Duration::from_millis(50));
     }
-}
-
-/// A TCP connection to `address` ("host:port", or "host" for [`proto::DEFAULT_PORT`]), each of
-/// its addresses tried for [`CONNECT`].
-fn tcp(address: &str) -> io::Result<TcpStream> {
-    let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
-    for a in proto::with_port(address).to_socket_addrs()? {
-        match TcpStream::connect_timeout(&a, CONNECT) {
-            Ok(s) => return Ok(s),
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
 }
 
 impl RemoteLink {
@@ -553,7 +540,7 @@ impl RemoteLink {
     #[doc(hidden)]
     pub fn break_connection(&self) {
         if let Some(c) = self.shared.conn().as_ref() {
-            let _ = c.stream.shutdown(std::net::Shutdown::Both);
+            c.closer.shutdown(Shutdown::Both);
         }
     }
 
@@ -571,7 +558,7 @@ impl RemoteLink {
 /// Reads the events of the connection; when it breaks without the core's end, connects again
 /// and resumes where it was if the core still has what was missed ([`Command::Resume`]), else
 /// the client asks for the state anew ([`LinkState::generation`]).
-fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
+fn read(shared: &Shared, mut receiver: Receiver<In>) {
     // a connection made again, not yet resumed or new
     let mut again = false;
     loop {
@@ -769,7 +756,7 @@ impl Drop for RemoteLink {
     fn drop(&mut self) {
         self.shared.done.store(true, Ordering::SeqCst);
         if let Some(c) = self.shared.conn().as_ref() {
-            let _ = c.stream.shutdown(Shutdown::Both);
+            c.closer.shutdown(Shutdown::Both);
         }
     }
 }
@@ -851,7 +838,7 @@ pub struct CoreChoice {
     /// The core on another computer.
     #[serde(default)]
     pub remote: bool,
-    /// "host:port".
+    /// `computer:port`, or a WebSocket address (`ws://...`, `wss://...`).
     #[serde(default)]
     pub address: String,
     /// The name of the key.
@@ -893,7 +880,7 @@ impl CoreChoice {
     pub fn place(&self) -> String {
         match self.relay() {
             Some((_, core)) => core.to_string(),
-            None => proto::with_port(self.address.trim()),
+            None => transport::shown(&self.address),
         }
     }
 
@@ -933,11 +920,12 @@ impl CoreChoice {
     ) -> Result<(proto::upgrade::Answer, String), UpdateRequestError> {
         use UpdateRequestError::{Failed, TooOld};
         let key = self.key().ok_or_else(|| Failed(format!("{}: no key", self.address)))?;
-        let ask = |stream: TcpStream, at: &str| {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
-            let reader = stream.try_clone().map_err(|e| Failed(e.to_string()))?;
-            stream::request_update(reader, stream, (&self.name, &key), version).map_err(|e| match e
-            {
+        // (the core answers once it has looked for the release)
+        const ANSWER: Duration = Duration::from_secs(30);
+        let ask = |t: Transport, at: &str| {
+            let asked = stream::request_update(t.reader, t.writer, (&self.name, &key), version);
+            t.closer.shutdown(Shutdown::Both);
+            asked.map_err(|e| match e {
                 proto::Error::NoUpdate => TooOld,
                 e => Failed(format!("{at}: {e}")),
             })
@@ -946,10 +934,11 @@ impl CoreChoice {
         let direct = if address.is_empty() {
             None
         } else {
+            let shown = transport::shown(address);
             Some(
-                tcp(address)
-                    .map_err(|e| Failed(format!("{address}: {e}")))
-                    .and_then(|s| ask(s, address)),
+                transport::dial(address, CONNECT, ANSWER, ANSWER)
+                    .map_err(Failed)
+                    .and_then(|t| ask(t, &shown)),
             )
         };
         match (direct, self.relay()) {
@@ -957,9 +946,9 @@ impl CoreChoice {
             (Some(Err(TooOld)), _) => Err(TooOld),
             (direct, Some((url, core))) => {
                 let through = format!("relay {}", short_url(&url));
-                let stream = relay::client_stream(&url, &core, &key)
+                let session = relay::client(&url, &core, &key, ANSWER)
                     .map_err(|e| Failed(format!("{through}: {e}")))?;
-                ask(stream, &through).map_err(|e| match (direct, e) {
+                ask(session, &through).map_err(|e| match (direct, e) {
                     (Some(Err(Failed(d))), Failed(e)) => Failed(format!("{d}; {e}")),
                     (_, e) => e,
                 })
@@ -984,26 +973,44 @@ impl CoreChoice {
 
 #[cfg(test)]
 mod tests {
+    use std::net::{TcpListener, TcpStream};
+
+    use proto::wire::ReadMessage;
+    use proto::ws::{WsReader, WsWriter};
+
     use super::*;
+
+    /// The core's side of a WebSocket from the listener `l`.
+    fn accept_ws(l: &TcpListener) -> (WsReader<TcpStream>, WsWriter<TcpStream>) {
+        let (s, _) = l.accept().unwrap();
+        let (r, w, _) = proto::ws::server(s.try_clone().unwrap(), s, |_| Ok(())).unwrap();
+        (r, w)
+    }
+
+    /// [`open_on`] to the core at `address` with the key "laptop".
+    fn open_with(
+        address: &str,
+        key: &Key,
+        limits: Limits,
+    ) -> Result<(String, Conn, Receiver<In>), ConnectError> {
+        let t = transport::dial(address, CONNECT, limits.handshake, limits.silence)?;
+        open_on(t, address, "laptop", key, limits)
+    }
 
     /// A core of another protocol version: the error says which, and that it is newer or older.
     #[test]
     fn a_core_of_another_version_says_which_side_to_update() {
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
         for (version, newer) in [(proto::VERSION + 1, true), (proto::VERSION - 1, false)] {
             let l = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = l.local_addr().unwrap().to_string();
             let core = thread::spawn(move || {
-                let (mut s, _) = l.accept().unwrap();
-                let mut theirs = [0; proto::PRELUDE_LEN];
-                s.read_exact(&mut theirs).unwrap();
+                let (mut r, mut w) = accept_ws(&l);
+                assert_eq!(r.read_message(proto::PRELUDE_LEN).unwrap().len(), proto::PRELUDE_LEN);
                 let mine = proto::Prelude { version, role: Role::Core };
-                s.write_all(&mine.to_bytes()).unwrap();
-                proto::frame::write_frame(&mut s, b"4.0.9999").unwrap();
-                s.flush().unwrap();
+                w.write_message(&mine.to_bytes()).unwrap();
+                w.write_message(b"4.0.9999").unwrap();
                 // until the client has read it
-                let _ = s.read(&mut [0; 1]);
+                let _ = r.read_message(16);
             });
             let key = Key::from_bytes([1; 32]);
             let e = RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).err().unwrap();
@@ -1025,7 +1032,6 @@ mod tests {
     #[test]
     fn a_silent_core_is_left() {
         use std::io::Read;
-        use std::net::TcpListener;
         let key = Key::from_bytes([3; 32]);
         let limits =
             Limits { handshake: Duration::from_millis(300), silence: Duration::from_millis(300) };
@@ -1040,22 +1046,19 @@ mod tests {
             }
         });
         let begun = Instant::now();
-        let stream = tcp(&address).unwrap();
-        assert!(open_on(stream, &address, "laptop", &key, limits).is_err());
+        assert!(open_with(&address, &key, limits).is_err());
         assert!(begun.elapsed() < Duration::from_secs(5));
         silent.join().unwrap();
         // after it: a core that answers the handshake, then sends nothing
         let core = thread::spawn(move || {
-            let (s, _) = l.accept().unwrap();
-            let reader = s.try_clone().unwrap();
+            let (r, w) = accept_ws(&l);
             let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
-            let accepted = stream::accept(reader, s, |_| Some(Key::from_bytes([3; 32])), &hello);
+            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([3; 32])), &hello);
             let Ok(stream::Incoming::Client(mut a)) = accepted else { panic!() };
             // until the client goes
             let _ = a.connected.receiver.receive::<ToCore<Command>>();
         });
-        let stream = tcp(&address).unwrap();
-        let (_, _conn, mut receiver) = open_on(stream, &address, "laptop", &key, limits).unwrap();
+        let (_, _conn, mut receiver) = open_with(&address, &key, limits).unwrap();
         let begun = Instant::now();
         assert!(receiver.receive::<ToClient<Event>>().is_err());
         assert!(begun.elapsed() < Duration::from_secs(5));
@@ -1068,7 +1071,6 @@ mod tests {
     /// (CC-14).
     #[test]
     fn an_event_the_window_cannot_read_is_passed_over() {
-        use std::net::TcpListener;
         #[derive(serde::Serialize)]
         #[serde(tag = "t")]
         enum Newer {
@@ -1078,10 +1080,9 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = l.local_addr().unwrap().to_string();
         let core = thread::spawn(move || {
-            let (s, _) = l.accept().unwrap();
-            let reader = s.try_clone().unwrap();
+            let (r, w) = accept_ws(&l);
             let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
-            let accepted = stream::accept(reader, s, |_| Some(Key::from_bytes([4; 32])), &hello);
+            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([4; 32])), &hello);
             let Ok(stream::Incoming::Client(a)) = accepted else { panic!() };
             let (mut sender, mut receiver) = (a.connected.sender, a.connected.receiver);
             sender.send(&ToClient::Event { seq: 1, event: Newer::Message { text: 7 } }).unwrap();
@@ -1107,8 +1108,6 @@ mod tests {
     /// it running; an older one is stopped (CC-15).
     #[test]
     fn only_an_older_local_core_is_stopped() {
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
         for (program, stopped) in ["4.1.9999", "4.0.1"].into_iter().zip([false, true]) {
             let dir = tempfile::tempdir().unwrap();
             let settings = dir.path().join("paxon.toml");
@@ -1118,17 +1117,16 @@ mod tests {
             // a core of the next protocol: tells its version, or is asked to stop (and ends)
             let core = thread::spawn(move || {
                 let _lock = lock;
-                let (mut s, _) = l.accept().unwrap();
-                let mut theirs = [0; proto::PRELUDE_LEN];
-                s.read_exact(&mut theirs).unwrap();
+                let (mut r, mut w) = accept_ws(&l);
+                let theirs: [u8; proto::PRELUDE_LEN] =
+                    r.read_message(proto::PRELUDE_LEN).unwrap().try_into().unwrap();
                 if proto::brake::is_stop(&theirs) {
                     return true;
                 }
                 let mine = proto::Prelude { version: proto::VERSION + 1, role: Role::Core };
-                s.write_all(&mine.to_bytes()).unwrap();
-                proto::frame::write_frame(&mut s, program.as_bytes()).unwrap();
-                s.flush().unwrap();
-                let _ = s.read(&mut [0; 1]);
+                w.write_message(&mine.to_bytes()).unwrap();
+                w.write_message(program.as_bytes()).unwrap();
+                let _ = r.read_message(16);
                 false
             });
             let target = Target::Local {

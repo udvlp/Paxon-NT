@@ -29,5 +29,6 @@ pub mod shared;
 pub mod station_texts;
 pub mod takeover;
 pub mod transfers;
+pub mod transport;
 pub mod upgrade;
 pub mod version;

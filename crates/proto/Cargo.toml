@@ -1,6 +1,6 @@
 [package]
 name = "proto"
-description = "The protocol between the Paxon core and its clients: prelude, framing, Noise, messages"
+description = "The protocol between the Paxon core and its clients: prelude, WebSocket, Noise, messages"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,6 +17,9 @@ snow = { version = "0.10.3", default-features = false, features = ["std", "use-c
 # the emergency brake (brake.rs): keyed BLAKE2s, as Noise uses
 blake2 = "0.11"
 getrandom.workspace = true
+# the WebSocket's opening handshake (ws.rs)
+sha1 = "0.11"
+data-encoding = "2"
 
 # Noise's random numbers in a web view come from the browser (crypto.getRandomValues).
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]

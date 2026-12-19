@@ -2,19 +2,21 @@
 //! port forwarding. A control connection (`<relay>/core`) logs in with the core's own key pair
 //! (`<stem>-relay.key`, apart from the clients' keys) and tells the relay the hashes of the
 //! clients' tickets, so that only clients with a key of this core get through. For every client
-//! the relay announces, a data connection (`<relay>/session/<id>`) is bridged into the server
-//! over a pair of loopback sockets ([`ServerHandle::adopt`]): prelude, Noise and messages run
-//! end to end as over TCP, the relay sees only ciphertext.
+//! the relay announces, a data connection (`<relay>/session/<id>`) is served as a client of the
+//! server ([`ServerHandle::adopt`]): each message of the protocol is one WebSocket message the
+//! relay passes on as it is, end to end as over a direct WebSocket; the relay sees only
+//! ciphertext.
 //!
 //! Off until the user turns it on (`general.relay`, the relay's address); the link follows the
 //! setting while the core runs. Synchronous like the rest of the core (`tungstenite`, TLS with
 //! rustls and the platform's certificates).
 
+use std::cell::Cell;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,11 +25,13 @@ use paxon_relay::protocol::{
     CORE_PATH, CoreId, FromRelay, Identity, SessionId, Ticket, TicketHash, ToRelay, VERSION,
     connect_path, decode, encode, session_path,
 };
+use proto::wire::{ReadMessage, WriteMessage};
 use tungstenite::protocol::Message;
 
 use crate::clients::{Clients, sibling};
 use crate::log;
-use crate::server::ServerHandle;
+use crate::server::{HANDSHAKE, ServerHandle};
+use crate::transport::{Close, Reader, Transport};
 
 /// A ping on the control connection at least this often (NAT tables forget quiet links).
 const PING: Duration = Duration::from_secs(25);
@@ -37,8 +41,6 @@ const ANSWER: Duration = Duration::from_secs(15);
 const LOOK: Duration = Duration::from_secs(2);
 /// The pauses before connecting again, growing up to 5 minutes.
 const AGAIN: [u64; 8] = [1, 2, 5, 10, 30, 60, 120, 300];
-/// How long a data connection waits for the other way before it looks again.
-const POLL: Duration = Duration::from_millis(20);
 /// The pause of a relay session's pump when nothing moved.
 const PUMP_IDLE: Duration = Duration::from_millis(5);
 /// The control connection ends when nothing came from the relay for this long (it answers
@@ -271,7 +273,7 @@ fn control(
     }
 }
 
-/// A data connection for `session`, bridged into the server until one side goes.
+/// A data connection for `session`, served by the server as a client of its own.
 fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> Result<(), String> {
     let mut ws = open(url, &session_path(&session))?;
     let nonce = match answer(&mut ws)? {
@@ -279,216 +281,217 @@ fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> 
         m => return Err(unexpected(&m)),
     };
     send(&mut ws, &me.accept(&session, &nonce))?;
-    let max = match answer(&mut ws)? {
-        FromRelay::Ready { max_frame } => (max_frame as usize).clamp(1024, 1 << 20),
+    match answer(&mut ws)? {
+        FromRelay::Ready { max_frame } => fits(max_frame)?,
         m => return Err(unexpected(&m)),
-    };
-    server.adopt(bridge(ws, max).map_err(io_text)?, format!("relay {}", session.short()));
+    }
+    server.adopt(pumped(ws, HANDSHAKE), format!("relay {}", session.short()));
     Ok(())
 }
 
-/// A socket on loopback whose bytes are those of the relay session `ws` (messages of at most
-/// `max` bytes); a thread passes them both ways until one side goes.
-fn bridge(ws: Ws, max: usize) -> io::Result<TcpStream> {
-    let (ours, theirs) = pair()?;
-    let reader = ours.try_clone()?;
-    thread::spawn(move || pump(ws, ours, reader, max));
-    Ok(theirs)
+/// Whether a Noise message passes the relay (`max_frame`: its largest message).
+fn fits(max_frame: u32) -> Result<(), String> {
+    if (max_frame as usize) < proto::noise::NOISE_MAX {
+        return Err(format!("the relay passes messages of at most {max_frame} bytes"));
+    }
+    Ok(())
 }
 
-/// Messages of the loopback side waiting for the relay: when they are many, the server's
-/// side waits (and its own limit drops a client that does not keep up, CC-24).
+/// Messages for the relay waiting to go: when they are many, the writer waits (and the
+/// server's own limit drops a client that does not keep up, CC-24).
 const WAITING: usize = 16;
 
-/// Passes bytes between the relay session `ws` and the loopback socket `ours` (`reader`: a
-/// clone of it) until one side goes. Both directions at once: the WebSocket does not block, so
-/// a message still going out to a slow relay does not keep the other way waiting (CC-24).
-fn pump(mut ws: Ws, mut ours: TcpStream, mut reader: TcpStream, max: usize) {
-    // the other side's bytes, read in a thread of their own
-    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(WAITING);
-    thread::spawn(move || {
-        let mut buf = vec![0; max];
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if tx.send(buf[..n].to_vec()).is_err() {
-                        break;
-                    }
-                }
-            }
+/// What the writer gives the pump.
+enum Out {
+    Message(Vec<u8>),
+    Close,
+}
+
+/// How a pumped WebSocket is to end ([`Close`]).
+#[derive(Default)]
+struct Ends {
+    reading: AtomicBool,
+    both: AtomicBool,
+}
+
+impl Close for Ends {
+    fn shutdown(&self, how: Shutdown) {
+        match how {
+            Shutdown::Read => self.reading.store(true, Ordering::SeqCst),
+            Shutdown::Both => self.both.store(true, Ordering::SeqCst),
+            // (the writer closes with its close)
+            Shutdown::Write => {}
         }
-    });
+    }
+}
+
+/// The WebSocket `ws` (a relay session, or a core behind TLS) as a [`Transport`]: a thread
+/// owns it and passes the messages both ways at once, so that a message still going out to a
+/// slow relay does not keep the other way waiting (CC-24). Reads wait until `deadline` from
+/// now, then as [`Reader::lift`] says.
+fn pumped(ws: Ws, deadline: Duration) -> Transport {
+    let (out, todo) = mpsc::sync_channel(WAITING);
+    let (came, inbox) = mpsc::sync_channel(WAITING);
+    let ends = Arc::new(Ends::default());
+    {
+        let ends = ends.clone();
+        thread::spawn(move || pump(ws, &todo, came, &ends));
+    }
+    let reader = Pumped {
+        inbox,
+        until: Cell::new(Some(Instant::now() + deadline)),
+        timeout: Cell::new(deadline),
+    };
+    Transport { reader: Box::new(reader), writer: Box::new(PumpWriter { out }), closer: ends }
+}
+
+/// Passes the messages of the writer to `ws` and those of `ws` to the reader until one side
+/// goes.
+fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends) {
+    let mut came = Some(came);
     if ws.get_ref().tcp().set_nonblocking(true).is_err() {
         return;
     }
     // a message written to the WebSocket and not yet all out
     let mut unsent = false;
-    loop {
+    // a message of the WebSocket the reader has not taken yet
+    let mut held: Option<Vec<u8>> = None;
+    let closing = loop {
+        if ends.both.load(Ordering::SeqCst) {
+            break true;
+        }
+        if ends.reading.load(Ordering::SeqCst) {
+            came = None;
+        }
         let mut moved = false;
-        // what the server sent meanwhile, one message at a time as the relay takes them;
-        // gone: the server's side has ended
         if !unsent {
-            match rx.try_recv() {
-                Ok(bytes) => {
+            match todo.try_recv() {
+                Ok(Out::Message(bytes)) => {
                     moved = true;
                     match ws.write(Message::Binary(bytes.into())) {
                         Ok(()) => {}
                         Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
-                        Err(_) => break,
+                        Err(_) => break false,
                     }
                     unsent = true;
                 }
+                Ok(Out::Close) | Err(TryRecvError::Disconnected) => break true,
                 Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => {
-                    let _ = ws.close(None);
-                    let _ = ws.flush();
-                    break;
-                }
             }
         }
         if unsent {
             match ws.flush() {
                 Ok(()) => unsent = false,
                 Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
-                Err(_) => break,
+                Err(_) => break false,
             }
         }
-        // what the relay brings
-        match ws.read() {
-            Ok(Message::Binary(b)) => {
-                moved = true;
-                if ours.write_all(&b).is_err() {
-                    let _ = ws.close(None);
-                    let _ = ws.flush();
-                    break;
-                }
+        if let Some(m) = held.take() {
+            match came.as_ref().map(|c| c.try_send(m)) {
+                Some(Ok(())) => moved = true,
+                Some(Err(TrySendError::Full(m))) => held = Some(m),
+                // the reader has gone: what comes is passed over
+                Some(Err(TrySendError::Disconnected(_))) | None => came = None,
             }
-            Ok(Message::Close(_)) => break,
-            Ok(_) => moved = true,
-            Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
-            Err(_) => break,
+        }
+        if held.is_none() {
+            match ws.read() {
+                Ok(Message::Binary(b)) => {
+                    moved = true;
+                    held = Some(b.to_vec());
+                }
+                Ok(Message::Close(_)) => break true,
+                Ok(_) => moved = true,
+                Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
+                Err(_) => break false,
+            }
         }
         if !moved {
             thread::sleep(PUMP_IDLE);
         }
+    };
+    if closing {
+        // what is written still goes, and the goodbye (or the answer to the peer's)
+        let tcp = ws.get_ref().tcp();
+        let _ = tcp.set_nonblocking(false);
+        let _ = tcp.set_write_timeout(Some(Duration::from_secs(2)));
+        let _ = ws.close(None);
+        let _ = ws.flush();
     }
-    let _ = ours.shutdown(Shutdown::Both);
+    let _ = ws.get_ref().tcp().shutdown(Shutdown::Both);
 }
 
-/// A client's way to the core `core` through the relay `url` with the client key `key`: the
-/// two halves of the session's byte stream (prelude, Noise and messages then as over TCP).
+/// The reading half of a pumped WebSocket.
+struct Pumped {
+    inbox: Receiver<Vec<u8>>,
+    /// The deadline of the handshake, then none.
+    until: Cell<Option<Instant>>,
+    /// How long a read waits after the handshake.
+    timeout: Cell<Duration>,
+}
+
+impl ReadMessage for Pumped {
+    fn read_message(&mut self, max: usize) -> Result<Vec<u8>, proto::Error> {
+        let wait = match self.until.get() {
+            Some(until) => until.saturating_duration_since(Instant::now()),
+            None => self.timeout.get(),
+        };
+        match self.inbox.recv_timeout(wait) {
+            Ok(m) if m.len() > max => Err(proto::Error::TooLarge(m.len())),
+            Ok(m) => Ok(m),
+            Err(RecvTimeoutError::Timeout) => Err(proto::Error::Io(io::ErrorKind::TimedOut.into())),
+            Err(RecvTimeoutError::Disconnected) => {
+                Err(proto::Error::Io(io::ErrorKind::ConnectionAborted.into()))
+            }
+        }
+    }
+}
+
+impl Reader for Pumped {
+    fn lift(&self, timeout: Duration) {
+        self.until.set(None);
+        self.timeout.set(timeout);
+    }
+}
+
+/// The writing half of a pumped WebSocket.
+struct PumpWriter {
+    out: SyncSender<Out>,
+}
+
+impl WriteMessage for PumpWriter {
+    fn write_message(&mut self, message: &[u8]) -> Result<(), proto::Error> {
+        self.out
+            .send(Out::Message(message.to_vec()))
+            .map_err(|_| proto::Error::Io(io::ErrorKind::ConnectionAborted.into()))
+    }
+
+    fn close(&mut self) {
+        let _ = self.out.send(Out::Close);
+    }
+}
+
+/// A client's way to the core `core` through the relay `url` with the client key `key`; its
+/// reads wait at most `deadline` until lifted.
 pub fn client(
     url: &str,
     core: &CoreId,
     key: &proto::Key,
-) -> Result<(RelayReader, RelayWriter), String> {
-    let (ws, _) = client_session(url, core, key)?;
-    ws.get_ref().tcp().set_read_timeout(Some(POLL)).map_err(io_text)?;
-    let ws = Arc::new(Mutex::new(ws));
-    Ok((RelayReader { ws: ws.clone(), buf: Vec::new(), at: 0 }, RelayWriter { ws }))
-}
-
-/// The relay session of a client: the WebSocket ready for the session's bytes and the
-/// largest message.
-fn client_session(url: &str, core: &CoreId, key: &proto::Key) -> Result<(Ws, usize), String> {
+    deadline: Duration,
+) -> Result<Transport, String> {
     let mut ws = open(url, &connect_path(core))?;
     send(&mut ws, &ToRelay::Connect { version: VERSION, ticket: Ticket::of(key.as_bytes()) })?;
     match answer(&mut ws)? {
-        FromRelay::Ready { max_frame } => Ok((ws, (max_frame as usize).clamp(1024, 1 << 20))),
-        m => Err(unexpected(&m)),
+        FromRelay::Ready { max_frame } => fits(max_frame)?,
+        m => return Err(unexpected(&m)),
     }
+    Ok(pumped(ws, deadline))
 }
 
-/// [`client`] as a socket on loopback (bridged by a thread of its own), for code that runs on
-/// TCP streams (`link::RemoteLink`).
-pub fn client_stream(url: &str, core: &CoreId, key: &proto::Key) -> Result<TcpStream, String> {
-    let (ws, max) = client_session(url, core, key)?;
-    bridge(ws, max).map_err(io_text)
-}
-
-/// The reading half of a client's relay session.
-pub struct RelayReader {
-    ws: Arc<Mutex<Ws>>,
-    /// The message being read, and how far.
-    buf: Vec<u8>,
-    at: usize,
-}
-
-/// The writing half of a client's relay session: a message for every write.
-pub struct RelayWriter {
-    ws: Arc<Mutex<Ws>>,
-}
-
-fn lock(ws: &Mutex<Ws>) -> std::sync::MutexGuard<'_, Ws> {
-    ws.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-impl RelayWriter {
-    /// Ends the session (both halves).
-    pub fn close(&self) {
-        let mut ws = lock(&self.ws);
-        let _ = ws.close(None);
-        let _ = ws.flush();
-        let _ = ws.get_ref().tcp().shutdown(Shutdown::Both);
-    }
-}
-
-impl Read for RelayReader {
-    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        loop {
-            if self.at < self.buf.len() {
-                let n = out.len().min(self.buf.len() - self.at);
-                out[..n].copy_from_slice(&self.buf[self.at..self.at + n]);
-                self.at += n;
-                return Ok(n);
-            }
-            // (the lock only while a message is awaited for a moment: the writer gets its turn)
-            let m = lock(&self.ws).read();
-            match m {
-                Ok(Message::Binary(b)) => {
-                    self.buf = b.to_vec();
-                    self.at = 0;
-                }
-                Ok(Message::Close(_))
-                | Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => {
-                    return Ok(0);
-                }
-                Ok(_) => {}
-                Err(tungstenite::Error::Io(e)) if waiting(&e) => thread::sleep(POLL / 10),
-                Err(tungstenite::Error::Io(e)) => return Err(e),
-                Err(e) => return Err(io::Error::other(e.to_string())),
-            }
-        }
-    }
-}
-
-impl Write for RelayWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let mut ws = lock(&self.ws);
-        match ws.send(Message::Binary(buf.to_vec().into())) {
-            Ok(()) => Ok(buf.len()),
-            Err(tungstenite::Error::Io(e)) => Err(e),
-            Err(e) => Err(io::Error::other(e.to_string())),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        lock(&self.ws).flush().map_err(|e| io::Error::other(e.to_string()))
-    }
-}
-
-/// Two connected sockets on loopback: the bridge's end and the server's.
-fn pair() -> io::Result<(TcpStream, TcpStream)> {
-    let l = TcpListener::bind("127.0.0.1:0")?;
-    let ours = TcpStream::connect(l.local_addr()?)?;
-    let (theirs, from) = l.accept()?;
-    // nobody else may have come in between
-    if from != ours.local_addr()? {
-        return Err(io::Error::other("loopback pair taken over"));
-    }
-    let _ = ours.set_nodelay(true);
-    Ok((ours, theirs))
+/// A core at the WebSocket address `url` (`wss://`: behind a reverse proxy with TLS); its reads
+/// wait at most `deadline` until lifted.
+pub fn direct(url: &str, deadline: Duration) -> Result<Transport, String> {
+    Ok(pumped(open(url, "")?, deadline))
 }
 
 /// A read that only timed out (nothing came meanwhile).

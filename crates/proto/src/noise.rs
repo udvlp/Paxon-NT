@@ -1,5 +1,6 @@
 //! Noise `NNpsk0` (X25519, ChaCha20-Poly1305, BLAKE2s) with a key both sides know beforehand.
-//! A message longer than a Noise message is sealed in pieces of [`PIECE`] bytes.
+//! A Noise message holds at most [`PIECE`] bytes; [`crate::stream`] seals a longer message in
+//! pieces.
 
 use std::fmt;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use crate::Error;
 pub const PATTERN: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
 
 /// The longest Noise message, and the tag each one carries.
-const NOISE_MAX: usize = 65535;
+pub const NOISE_MAX: usize = 65535;
 const TAG: usize = 16;
 /// The longest plain piece of a message.
 pub const PIECE: usize = NOISE_MAX - TAG;
@@ -185,23 +186,16 @@ pub struct Sealer {
 }
 
 impl Sealer {
+    /// One Noise message of `plain` (at most [`PIECE`] bytes).
     pub fn seal(&mut self, plain: &[u8]) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::with_capacity(plain.len() + TAG * (1 + plain.len() / PIECE));
-        let mut buf = vec![0; NOISE_MAX];
-        let mut pieces = plain.chunks(PIECE).peekable();
-        if pieces.peek().is_none() {
-            // an empty message is one empty piece
-            let n =
-                self.state.write_message(self.nonce, &[], &mut buf).map_err(|_| Error::Crypto)?;
-            self.nonce += 1;
-            out.extend_from_slice(&buf[..n]);
+        if plain.len() > PIECE {
+            return Err(Error::TooLarge(plain.len()));
         }
-        for p in pieces {
-            let n = self.state.write_message(self.nonce, p, &mut buf).map_err(|_| Error::Crypto)?;
-            self.nonce += 1;
-            out.extend_from_slice(&buf[..n]);
-        }
-        Ok(out)
+        let mut buf = vec![0; plain.len() + TAG];
+        let n = self.state.write_message(self.nonce, plain, &mut buf).map_err(|_| Error::Crypto)?;
+        self.nonce += 1;
+        buf.truncate(n);
+        Ok(buf)
     }
 }
 
@@ -212,18 +206,16 @@ pub struct Opener {
 }
 
 impl Opener {
+    /// The plain text of one Noise message.
     pub fn open(&mut self, sealed: &[u8]) -> Result<Vec<u8>, Error> {
-        if sealed.is_empty() {
+        if sealed.len() < TAG || sealed.len() > NOISE_MAX {
             return Err(Error::Crypto);
         }
-        let mut out = Vec::with_capacity(sealed.len());
-        let mut buf = vec![0; NOISE_MAX];
-        for p in sealed.chunks(NOISE_MAX) {
-            let n = self.state.read_message(self.nonce, p, &mut buf).map_err(|_| Error::Crypto)?;
-            self.nonce += 1;
-            out.extend_from_slice(&buf[..n]);
-        }
-        Ok(out)
+        let mut buf = vec![0; sealed.len()];
+        let n = self.state.read_message(self.nonce, sealed, &mut buf).map_err(|_| Error::Crypto)?;
+        self.nonce += 1;
+        buf.truncate(n);
+        Ok(buf)
     }
 }
 
@@ -286,13 +278,13 @@ mod tests {
     fn both_sides_read_what_the_other_sealed() {
         let key = Key::from_bytes([7; 32]);
         let (mut client, mut core) = pair(&key, &key, b"prolog").unwrap();
-        let long: Vec<u8> = (0..200_000u32).map(|i| i as u8).collect();
-        for m in [b"hello".to_vec(), vec![], long, vec![1; PIECE], vec![2; PIECE + 1]] {
+        for m in [b"hello".to_vec(), vec![], vec![1; PIECE]] {
             let sealed = client.sealer.seal(&m).unwrap();
             assert_eq!(core.opener.open(&sealed).unwrap(), m);
             let sealed = core.sealer.seal(&m).unwrap();
             assert_eq!(client.opener.open(&sealed).unwrap(), m);
         }
+        assert!(matches!(client.sealer.seal(&[2; PIECE + 1]), Err(Error::TooLarge(_))));
     }
 
     #[test]

@@ -13,6 +13,7 @@ use paxcore::{Command, ConnStatus, Event, OutputKind, RequestId};
 use paxon_core::clients::LOCAL;
 use paxon_core::lock;
 use proto::stream::{Sender, connect};
+use proto::ws::WsWriter;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -84,7 +85,7 @@ impl Drop for Core {
 
 /// A client of a core.
 struct Client {
-    sender: Sender<TcpStream>,
+    sender: Sender<WsWriter<TcpStream>>,
     /// To break the connection.
     stream: TcpStream,
     events: Receiver<Event>,
@@ -94,16 +95,12 @@ struct Client {
 impl Client {
     fn connect(core: &Core, key: Option<Key>) -> Result<Client, proto::Error> {
         let info = lock::running(&core.settings).expect("running");
-        let stream = TcpStream::connect(info.address).unwrap();
+        let (stream, reader, writer) =
+            proto::ws::dial(&info.address.to_string(), Duration::from_secs(5)).unwrap();
+        let _ = reader.get_ref().set_read_timeout(None);
         let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
         let key = key.unwrap_or(info.key);
-        let c = connect(
-            stream.try_clone().unwrap(),
-            stream.try_clone().unwrap(),
-            Role::Desktop,
-            (LOCAL, &key),
-            &hello,
-        )?;
+        let c = connect(reader, writer, Role::Desktop, (LOCAL, &key), &hello)?;
         let mut receiver = c.receiver;
         let (tx, events) = mpsc::channel();
         thread::spawn(move || {

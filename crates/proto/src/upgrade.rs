@@ -1,16 +1,17 @@
 //! The request to update the core: a program of any version asks a core of any version to
 //! install the release the program is of (the window on another computer, newer than the
-//! core). Like the emergency brake ([`brake`](crate::brake)) these bytes never change:
+//! core). Like the emergency brake ([`brake`](crate::brake)) these messages never change (each
+//! item one message of the transport):
 //!
 //! 1. The client: a [`Prelude`](crate::Prelude) with the role code [`UPDATE_ROLE`] (`PXNT`, any
 //!    version, `FF FE`).
 //! 2. The core: [`NONCE_LEN`] random bytes.
-//! 3. The client: the name of its key (a frame of at most [`MAX_KEY_NAME`] bytes), the version
-//!    to install (a frame of at most [`MAX_VERSION`] bytes, `MAJOR.MINOR.BUILD`) and the
-//!    [`proof`] of number and version with that key ([`PROOF_LEN`] bytes).
-//! 4. The core: one byte, an [`Answer`], and a frame with the reason in English (empty when
-//!    it has started the update); a key it does not know or a proof that does not hold: it
-//!    closes without a word.
+//! 3. The client: the name of its key (at most [`MAX_KEY_NAME`] bytes), the version to install
+//!    (at most [`MAX_VERSION`] bytes, `MAJOR.MINOR.BUILD`) and the [`proof`] of number and
+//!    version with that key ([`PROOF_LEN`] bytes), three messages.
+//! 4. The core: one byte, an [`Answer`], followed by the reason in English (empty when it has
+//!    started the update); a key it does not know or a proof that does not hold: it closes
+//!    without a word.
 
 use blake2::Blake2sMac256;
 use blake2::digest::{KeyInit, Mac};

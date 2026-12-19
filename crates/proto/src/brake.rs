@@ -1,6 +1,6 @@
 //! The emergency brake: a program of any version ends the core it started on this computer,
 //! whatever protocol version that core speaks (an old core still running after an update).
-//! These bytes never change:
+//! These messages never change (each item one message of the transport):
 //!
 //! 1. The client: a [`Prelude`](crate::Prelude) with the role code [`STOP_ROLE`] (`PXNT`, any
 //!    version, `FF FF`).

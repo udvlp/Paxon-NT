@@ -16,7 +16,8 @@ pub enum Error {
     UnknownKey(String),
     /// The handshake or a message did not decrypt: another key, or the data was changed.
     Crypto,
-    /// A frame longer than [`crate::frame::MAX_FRAME`].
+    /// A message longer than allowed ([`crate::stream::MAX_MESSAGE`], or less in the
+    /// handshake).
     TooLarge(usize),
     /// A message that is no valid CBOR of the expected type.
     Decode(String),
@@ -25,6 +26,8 @@ pub enum Error {
     Encode(String),
     /// The core closed on an update request: it is older than update requests.
     NoUpdate,
+    /// The WebSocket's opening handshake was refused (the HTTP status: "403 Forbidden").
+    Http(String),
 }
 
 impl fmt::Display for Error {
@@ -44,6 +47,7 @@ impl fmt::Display for Error {
             Error::Decode(e) => write!(f, "unreadable message: {e}"),
             Error::Encode(e) => write!(f, "message not written: {e}"),
             Error::NoUpdate => f.write_str("the core is too old to be updated from here"),
+            Error::Http(status) => write!(f, "refused: {status}"),
         }
     }
 }

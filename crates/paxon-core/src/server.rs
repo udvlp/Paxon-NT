@@ -1,4 +1,5 @@
-//! The core's server: clients connect over TCP ([`proto`]), each with a thread that reads its
+//! The core's server: clients connect with a WebSocket ([`proto`], directly or through a relay,
+//! [`crate::transport`]), each with a thread that reads its
 //! commands and one that writes its events; the core runs in its own thread as in the window.
 //! One loop in the calling thread passes commands to the core and events to the clients:
 //!
@@ -28,9 +29,11 @@ use std::time::{Duration, Instant};
 use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted, Incoming};
+use proto::ws::{self, WsReader};
 use proto::{Hello, Key, ToClient, ToCore};
 
 use crate::log;
+use crate::transport::{Closer, Reader, Transport};
 
 /// A client sends a heartbeat when it had nothing to send for this long; the core as well.
 pub const HEARTBEAT: Duration = Duration::from_secs(10);
@@ -105,6 +108,12 @@ impl Deadline {
     fn lift(&self, timeout: Duration) {
         self.until.set(None);
         let _ = self.stream.set_read_timeout(Some(timeout));
+    }
+}
+
+impl Reader for WsReader<Deadline> {
+    fn lift(&self, timeout: Duration) {
+        self.get_ref().lift(timeout);
     }
 }
 
@@ -271,7 +280,7 @@ enum Msg {
     },
     /// A connection that came another way (a relay session, [`ServerHandle::adopt`]).
     Adopt {
-        stream: TcpStream,
+        transport: Transport,
         origin: String,
     },
     /// The answer to a command about files, for the client `id`.
@@ -290,7 +299,7 @@ struct Client {
     computer: String,
     out: SyncSender<ToClient<Event>>,
     /// To end its reader as well.
-    stream: TcpStream,
+    closer: Closer,
     subscription: Subscription,
     /// Whether it gets the events as they come: from its first command, or once a client
     /// that comes back has had what it missed ([`Command::Resume`]); before, they would
@@ -316,11 +325,11 @@ impl ServerHandle {
         let _ = self.tx.send(Msg::Stop { keep_links: true, restart: true });
     }
 
-    /// Serves a connection that came another way as one of the listener: the handshake with
-    /// the clients' keys, then the client. `origin` names it in the log ("relay"); a key
-    /// guessed wrong does not block an address.
-    pub fn adopt(&self, stream: TcpStream, origin: String) {
-        let _ = self.tx.send(Msg::Adopt { stream, origin });
+    /// Serves a connection that came another way (a relay session) as one of the listener:
+    /// the handshake with the clients' keys, then the client. `origin` names it in the log
+    /// ("relay"); a key guessed wrong does not block an address.
+    pub fn adopt(&self, transport: Transport, origin: String) {
+        let _ = self.tx.send(Msg::Adopt { transport, origin });
     }
 }
 
@@ -534,7 +543,7 @@ impl Server {
                 Msg::Left { id } => {
                     if let Some(c) = clients.remove(&id) {
                         log::info(format_args!("client \"{}\" disconnected", c.name));
-                        let _ = c.stream.shutdown(Shutdown::Both);
+                        c.closer.shutdown(Shutdown::Both);
                     }
                     asked.retain(|_, (client, _)| *client != id);
                     for channel in reserved.remove(&id).unwrap_or_default() {
@@ -548,30 +557,23 @@ impl Server {
                     restart = again;
                     break core.shutdown(keep_links);
                 }
-                Msg::Adopt { stream, origin } => {
+                Msg::Adopt { transport, origin } => {
                     let id = ids.fetch_add(1, Ordering::SeqCst) + 1;
-                    // not with the local key (nor the emergency brake): only clients' keys
-                    let all = keys.clone();
-                    let keys: Keys =
-                        Arc::new(
-                            move |name: &str| {
-                                if name == proto::brake::STOP_KEY { None } else { all(name) }
-                            },
-                        );
-                    let (tx, hello) = (tx.clone(), hello.clone());
+                    let (tx, keys, hello) = (tx.clone(), keys.clone(), hello.clone());
                     thread::spawn(move || {
                         let none = Strikes::default();
-                        serve_client(
-                            id,
-                            stream,
-                            Some(&origin),
-                            &tx,
-                            &keys,
-                            &hello,
-                            times,
-                            &none,
-                            None,
-                        );
+                        // not with the local key (nor the emergency brake): only clients' keys
+                        let way = Way {
+                            address: None,
+                            peer: origin.clone(),
+                            local: false,
+                            strikes: &none,
+                            handshake: None,
+                        };
+                        if let Err(e) = serve_client(id, transport, way, &tx, &keys, &hello, times)
+                        {
+                            log::notice(format_args!("connection from {origin} refused: {e}"));
+                        }
                     });
                     continue;
                 }
@@ -600,7 +602,7 @@ impl Server {
                             "client \"{}\" dropped: it does not keep up",
                             c.name
                         ));
-                        let _ = c.stream.shutdown(Shutdown::Both);
+                        c.closer.shutdown(Shutdown::Both);
                     }
                     continue;
                 }
@@ -642,7 +644,7 @@ impl Server {
                             .map(|(k, _)| *k)
                             .collect();
                         for g in gone.iter().filter_map(|k| clients.remove(k)) {
-                            let _ = g.stream.shutdown(Shutdown::Both);
+                            g.closer.shutdown(Shutdown::Both);
                         }
                     }
                     tell_one(answer, id, &mut clients, &mut seq);
@@ -813,7 +815,7 @@ impl Server {
         // the writers send what is queued, then end with their senders
         for (_, c) in std::mem::take(&mut clients) {
             drop(c.out);
-            let _ = c.stream.shutdown(Shutdown::Read);
+            c.closer.shutdown(Shutdown::Read);
         }
         stopping.store(true, Ordering::SeqCst);
         if let Some(a) = addr {
@@ -859,7 +861,7 @@ fn tell_one(e: Event, id: u64, clients: &mut BTreeMap<u64, Client>, seq: &mut u6
         .is_some_and(|c| c.out.try_send(ToClient::Event { seq: *seq, event: e }).is_err());
     if full && let Some(c) = clients.remove(&id) {
         log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
-        let _ = c.stream.shutdown(Shutdown::Both);
+        c.closer.shutdown(Shutdown::Both);
     }
 }
 
@@ -882,7 +884,7 @@ fn tell_others(
     for other in slow {
         if let Some(c) = clients.remove(&other) {
             log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
-            let _ = c.stream.shutdown(Shutdown::Both);
+            c.closer.shutdown(Shutdown::Both);
         }
     }
 }
@@ -927,7 +929,7 @@ fn pass_on(
     for id in slow {
         if let Some(c) = clients.remove(&id) {
             log::info(format_args!("client \"{}\" dropped: it does not keep up", c.name));
-            let _ = c.stream.shutdown(Shutdown::Both);
+            c.closer.shutdown(Shutdown::Both);
         }
     }
 }
@@ -963,37 +965,81 @@ fn listen(
         let (tx, keys, hello) = (tx.clone(), keys.clone(), hello.clone());
         let strikes = strikes.clone();
         thread::spawn(move || {
-            serve_client(id, stream, None, &tx, &keys, &hello, times, &strikes, Some(guard));
+            serve_tcp(id, stream, &tx, &keys, &hello, times, &strikes, guard);
         });
     }
 }
 
-/// The handshake with one client, then its reader (in this thread) and its writer. `origin`:
-/// how a connection that did not come through the listener came (no address of its own).
+/// The opening handshake of a WebSocket from the listener, then [`serve_client`].
 #[allow(clippy::too_many_arguments)]
-fn serve_client(
+fn serve_tcp(
     id: u64,
     stream: TcpStream,
-    origin: Option<&str>,
     tx: &Sender<Msg>,
     keys: &Keys,
     hello: &Hello,
     times: Times,
     strikes: &Strikes,
-    handshake: Option<HandshakeGuard>,
+    handshake: HandshakeGuard,
 ) {
-    let address = if origin.is_some() { None } else { stream.peer_addr().ok() };
-    let peer = match origin {
-        Some(o) => o.to_string(),
-        None => address.map_or_else(|| "?".to_string(), |a| a.to_string()),
+    let address = stream.peer_addr().ok();
+    let peer = address.map_or_else(|| "?".to_string(), |a| a.to_string());
+    let refused = |e: &dyn std::fmt::Display| {
+        log::notice(format_args!("connection from {peer} refused: {e}"));
+        if let Some(a) = address {
+            strikes.failed(a.ip(), times.block);
+        }
+        thread::sleep(FAILED);
     };
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_write_timeout(Some(times.handshake));
-    let Ok(reader) = stream.try_clone() else { return };
+    // (the writer waits as long as it must: a client that does not keep up is dropped by the
+    // loop, which shuts its connection down)
+    let (Ok(reader), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else { return };
     let reader = Deadline::new(reader, times.handshake);
-    let Ok(writer) = stream.try_clone() else { return };
-    // the local key only from this computer (it manages the clients' keys, CC-9)
-    let local = local_key_allowed(address);
+    // a page in a browser of this computer does not reach the core: only programs (no origin),
+    // apps and paxon.app's own pages
+    let check = |r: &ws::Request| match &r.origin {
+        Some(o) if !ws::origin_allowed(o) => Err(ws::Refusal::Forbidden),
+        _ => Ok(()),
+    };
+    let (reader, writer, request) = match ws::server(reader, writer, check) {
+        Ok(done) => done,
+        Err(e) => return refused(&e),
+    };
+    // the local key only from this computer (it manages the clients' keys, CC-9), not through
+    // a proxy on it
+    let local = local_key_allowed(address) && !request.forwarded;
+    let transport =
+        Transport { reader: Box::new(reader), writer: Box::new(writer), closer: Arc::new(stream) };
+    let way = Way { address, peer: peer.clone(), local, strikes, handshake: Some(handshake) };
+    if let Err(e) = serve_client(id, transport, way, tx, keys, hello, times) {
+        refused(&e);
+    }
+}
+
+/// How a connection came: its address (none through a relay), its name in the log, whether it
+/// may use the local key; the failures of its address, its place among the handshakes.
+struct Way<'a> {
+    address: Option<SocketAddr>,
+    peer: String,
+    local: bool,
+    strikes: &'a Strikes,
+    handshake: Option<HandshakeGuard>,
+}
+
+/// The handshake with one client, then its reader (in this thread) and its writer. Err: the
+/// handshake failed.
+fn serve_client(
+    id: u64,
+    transport: Transport,
+    way: Way<'_>,
+    tx: &Sender<Msg>,
+    keys: &Keys,
+    hello: &Hello,
+    times: Times,
+) -> Result<(), proto::Error> {
+    let Way { address, peer, local, strikes, handshake } = way;
+    let Transport { reader, writer, closer } = transport;
     let accepted = stream::accept(
         reader,
         writer,
@@ -1007,7 +1053,7 @@ fn serve_client(
             log::notice(format_args!("{peer} pulled the emergency brake: the core ends"));
             // replaced by the core of the window that braked
             let _ = tx.send(Msg::Stop { keep_links: true, restart: true });
-            return;
+            return Ok(());
         }
         Ok(Incoming::Update(request)) => {
             if let Some(a) = address {
@@ -1022,41 +1068,30 @@ fn serve_client(
                 log::notice(format_args!("update request of {by}: {answer:?}, {reason}"));
             }
             let _ = request.answer(answer, &reason);
-            return;
+            return Ok(());
         }
-        Err(e) => {
-            log::notice(format_args!("connection from {peer} refused: {e}"));
-            if let Some(a) = address {
-                strikes.failed(a.ip(), times.block);
-            }
-            thread::sleep(FAILED);
-            return;
-        }
+        Err(e) => return Err(e),
     };
     if let Some(a) = address {
         strikes.succeeded(a.ip());
     }
     let (out, queue) = mpsc::sync_channel(times.queue);
     let name = format!("{key_name}@{peer}");
-    let Ok(own) = stream.try_clone() else { return };
     let client = Client {
         name,
         key: key_name,
         computer: connected.hello.name.clone(),
         out,
-        stream: own,
+        closer: closer.clone(),
         subscription: Subscription::default(),
         live: false,
     };
     if tx.send(Msg::Joined { id, client }).is_err() {
-        return;
+        return Ok(());
     }
     let mut sender = connected.sender;
     let mut receiver = connected.receiver;
-    // (on the handle read from: on Windows each handle of the socket has its own)
     receiver.get_ref().lift(times.silence);
-    let _ = stream.set_write_timeout(None);
-    let writer_stream = stream;
     // the events beyond the protocol version that the client knows (K-1)
     let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
     thread::spawn(move || {
@@ -1074,7 +1109,8 @@ fn serve_client(
                 Err(_) => break,
             }
         }
-        let _ = writer_stream.shutdown(Shutdown::Write);
+        sender.close();
+        closer.shutdown(Shutdown::Write);
     });
     loop {
         match receiver.receive::<ToCore<Command>>() {
@@ -1091,6 +1127,7 @@ fn serve_client(
         }
     }
     let _ = tx.send(Msg::Left { id });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1098,8 +1135,16 @@ mod tests {
     use std::time::Instant;
 
     use paxcore::{CoreHandle, Settings};
+    use proto::ws::WsWriter;
 
     use super::*;
+
+    /// A WebSocket to the server at `addr`: the socket, its reader and its writer.
+    fn ws(addr: SocketAddr) -> (TcpStream, WsReader<TcpStream>, WsWriter<TcpStream>) {
+        let (s, r, w) = proto::ws::dial(&addr.to_string(), Duration::from_secs(5)).unwrap();
+        let _ = r.get_ref().set_read_timeout(None);
+        (s, r, w)
+    }
 
     /// The events kept for clients that come back: those after a `seq`, as long as none of
     /// them has gone.
@@ -1143,15 +1188,9 @@ mod tests {
         let core =
             Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
         let run = thread::spawn(move || server.run(core));
-        let s = TcpStream::connect(addr).unwrap();
-        let c = stream::connect(
-            s.try_clone().unwrap(),
-            s,
-            proto::Role::Desktop,
-            ("x", &key),
-            &Hello::default(),
-        )
-        .unwrap();
+        let (_s, r, w) = ws(addr);
+        let c =
+            stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default()).unwrap();
         let (mut sender, mut receiver) = (c.sender, c.receiver);
         thread::sleep(Duration::from_millis(1200));
         sender
@@ -1222,9 +1261,12 @@ mod tests {
         assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
         trickle.join().unwrap();
         // a key name of 16 MiB: refused at its length
-        let mut s = TcpStream::connect(addr).unwrap();
-        s.write_all(&prelude).unwrap();
-        s.write_all(&0x00FF_FFFFu32.to_be_bytes()).unwrap();
+        let (mut s, _r, mut w) = ws(addr);
+        proto::wire::WriteMessage::write_message(&mut w, &prelude).unwrap();
+        let mut big = vec![0x82, 0x80 | 127];
+        big.extend_from_slice(&0x00FF_FFFFu64.to_be_bytes());
+        big.extend_from_slice(&[1, 2, 3, 4]);
+        s.write_all(&big).unwrap();
         let begun = Instant::now();
         closed(&mut s);
         assert!(begun.elapsed() < Duration::from_millis(1500 + 500));
@@ -1260,15 +1302,9 @@ mod tests {
             thread::spawn(move || server.run(core))
         };
         let join = || {
-            let s = TcpStream::connect(addr).unwrap();
-            let c = stream::connect(
-                s.try_clone().unwrap(),
-                s,
-                proto::Role::Desktop,
-                ("x", &key),
-                &Hello::default(),
-            )
-            .unwrap();
+            let (_s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default())
+                .unwrap();
             let (sender, mut receiver) = (c.sender, c.receiver);
             let Ok(ToClient::Event { event: Event::Session { run }, .. }) = receiver.receive()
             else {
@@ -1356,15 +1392,9 @@ mod tests {
             let core = Box::new(Flood(events.clone()));
             thread::spawn(move || server.run(core))
         };
-        let s = TcpStream::connect(addr).unwrap();
-        let c = stream::connect(
-            s.try_clone().unwrap(),
-            s,
-            proto::Role::Desktop,
-            ("x", &key),
-            &Hello::default(),
-        )
-        .unwrap();
+        let (_s, r, w) = ws(addr);
+        let c =
+            stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default()).unwrap();
         let (mut sender, mut receiver) = (c.sender, c.receiver);
         sender.send(&ToCore::Command { command: Newer::Subscribe { channels: "all" } }).unwrap();
         sender
@@ -1405,15 +1435,9 @@ mod tests {
             let handle = server.handle();
             let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
             let run = thread::spawn(move || server.run(core));
-            let s = TcpStream::connect(addr).unwrap();
-            let c = stream::connect(
-                s.try_clone().unwrap(),
-                s,
-                proto::Role::Desktop,
-                ("x", &key),
-                &Hello::default(),
-            )
-            .unwrap();
+            let (_s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default())
+                .unwrap();
             let mut receiver = c.receiver;
             // joined: its session told
             let first = receiver.receive::<ToClient<Event>>().unwrap();
@@ -1451,15 +1475,9 @@ mod tests {
         let run = thread::spawn(move || server.run(core));
         let mut clients = Vec::new();
         for name in ["a", "b"] {
-            let s = TcpStream::connect(addr).unwrap();
-            let c = stream::connect(
-                s.try_clone().unwrap(),
-                s,
-                proto::Role::Desktop,
-                (name, &key),
-                &Hello::default(),
-            )
-            .unwrap();
+            let (_s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, (name, &key), &Hello::default())
+                .unwrap();
             let mut receiver = c.receiver;
             let first = receiver.receive::<ToClient<Event>>().unwrap();
             assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
@@ -1490,16 +1508,9 @@ mod tests {
         let run = thread::spawn(move || server.run(core));
         let mut windows = Vec::new();
         for computer in ["XPS17", "PI"] {
-            let s = TcpStream::connect(addr).unwrap();
+            let (_s, r, w) = ws(addr);
             let hello = Hello { name: computer.into(), ..Hello::default() };
-            let c = stream::connect(
-                s.try_clone().unwrap(),
-                s,
-                proto::Role::Desktop,
-                ("k", &key),
-                &hello,
-            )
-            .unwrap();
+            let c = stream::connect(r, w, proto::Role::Desktop, ("k", &key), &hello).unwrap();
             let (mut sender, mut receiver) = (c.sender, c.receiver);
             let first = receiver.receive::<ToClient<Event>>().unwrap();
             assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
@@ -1567,15 +1578,9 @@ mod tests {
         let core = Box::new(Flood(events.clone()));
         let run = thread::spawn(move || server.run(core));
         let join = |name: &str| {
-            let s = TcpStream::connect(addr).unwrap();
-            let c = stream::connect(
-                s.try_clone().unwrap(),
-                s.try_clone().unwrap(),
-                proto::Role::Desktop,
-                (name, &key),
-                &Hello::default(),
-            )
-            .unwrap();
+            let (s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, (name, &key), &Hello::default())
+                .unwrap();
             let mut sender = c.sender;
             // a command: the events come (CC-6)
             let live = Command::Snapshot { request: RequestId(1) };
@@ -1679,16 +1684,9 @@ mod tests {
             Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
         let run = thread::spawn(move || server.run(core));
         let attempt = move |key: Key| {
-            let s = TcpStream::connect(addr).unwrap();
-            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-            stream::connect(
-                s.try_clone().unwrap(),
-                s,
-                proto::Role::Desktop,
-                ("x", &key),
-                &Hello::default(),
-            )
-            .is_ok()
+            let (_s, r, w) = ws(addr);
+            let _ = r.get_ref().set_read_timeout(Some(Duration::from_secs(5)));
+            stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default()).is_ok()
         };
         let wrong: Vec<_> = (0..STRIKES)
             .map(|_| thread::spawn(move || attempt(Key::from_bytes([6; 32]))))

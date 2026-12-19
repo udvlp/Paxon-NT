@@ -2319,8 +2319,10 @@ version = "4.0.4036"
 dependencies = [
  "blake2",
  "ciborium",
+ "data-encoding",
  "getrandom 0.4.4",
  "serde",
+ "sha1",
  "snow",
 ]
 

@@ -72,8 +72,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `remote`, `transfers`, `pgpcheck`, `sendfile`), devices (`ports`), the core settings from
   the configuration (`setup`), `log`, `version`, `core_link` (re-exported by `paxon` under
   the same paths), and the program `paxon-core` (`cli`; its `main.rs` only calls it): `host`
-  (settings → core and ports, links kept at the end), `server` (TCP clients over `proto`, a
-  reader and a writer thread each; answers only to the asker, console output per client
+  (settings → core and ports, links kept at the end), `server` (WebSocket clients over `proto`,
+  a reader and a writer thread each; answers only to the asker, console output per client
   subscription), `lock` (`<stem>-core.lock` next to the settings: address and local key, held
   with a shared file lock), `folder` (`paxon-folder.lock`: one core per data folder), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
@@ -85,18 +85,19 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   every package ships `paxon-core` beside `paxon`, on Linux .deb/.rpm/Arch as a package
   `paxon-core` of its own that `paxon` needs in the same version, `packaging/linux/build.sh`);
   `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
-  side: `RemoteLink` (a `CoreLink` over TCP, or through a relay) and `connect_local` (finds or
+  side: `RemoteLink` (a `CoreLink` over a WebSocket, or through a relay) and `connect_local` (finds or
   starts the local core); the window always runs on it (`main.rs` `separate_core`) and does not
   start without `paxon-core` next to it. `relay` is the core's link to a relay
-  (`general.relay`, its key pair `<stem>-relay.key`, each session bridged into the server over a
-  loopback pair, `ServerHandle::adopt`) and the client's way through one; `access` the access
+  (`general.relay`, its key pair `<stem>-relay.key`, each session handed to the server as a
+  `transport::Transport`, `ServerHandle::adopt`) and the client's way through one; `transport`
+  the connections of both sides (a WebSocket over TCP, or a pumped one: relay, `wss://`); `access` the access
   line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
   client on another computer asks for (`<stem>-uploads`, emptied at every start); `upgrade`
   the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
   packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
   `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
   themselves (`update::replace`) and end with `RESTART_CODE`. `tests/processes.rs` and
-  `tests/link.rs` run cores as processes over AXUDP with clients over TCP.
+  `tests/link.rs` run cores as processes over AXUDP with clients over WebSockets.
 - `paxon-shared` – the shared library `paxon_nt` (cdylib: `paxon_nt.dll`, `libpaxon_nt.dylib`)
   of the Windows and macOS packages: the window and the core once. There `paxon` and
   `paxon-core` are built with the feature `shared` (`paxon/shared`, `paxon-core/shared`) as
@@ -165,9 +166,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   core's settings from it (`Command::CoreSettings`) and gives changes back
   (`PutCoreSettings`). Also the import of the Delphi registry settings / `.reg` files.
 - `i18n` – text catalogs.
-- `proto` – the protocol between core and clients: prelude, frames, Noise `NNpsk0` (`snow`),
-  `Hello`, the envelopes `ToCore`/`ToClient`, generic over the messages so that it builds for
-  `wasm32-unknown-unknown` (CI checks it); `stream` runs it blocking over TCP.
+- `proto` – the protocol between core and clients: prelude, Noise `NNpsk0` (`snow`), `Hello`,
+  the envelopes `ToCore`/`ToClient`, each unit one binary WebSocket message (`wire`, `ws`: own
+  RFC 6455 layer with the Origin check; a message in Noise pieces whose last one is marked),
+  generic over the messages so that it builds for `wasm32-unknown-unknown` (CI checks it);
+  `stream` runs it blocking over any message transport.
 - `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages; each
   release has its Linux archive with the systemd unit, `packaging/relay/build.sh`): a
   core behind NAT and its clients connect outward over WebSockets, the relay pairs them by

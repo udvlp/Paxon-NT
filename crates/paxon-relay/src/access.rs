@@ -1,13 +1,15 @@
 //! The access line: everything a new client needs to reach its core, as one line to paste or a
 //! QR code to scan (made by the core when it gives a client a key):
 //!
-//! `paxon://connect?name=laptop&key=<key>&relay=wss%3A%2F%2Frelay.example.org&core=<core ID>&address=192.0.2.1%3A9453`
+//! `paxon://connect?name=laptop&key=<key>&relay=wss%3A%2F%2Frelay.example.org&core=<core ID>&address=ws%3A%2F%2F192.0.2.1%3A7040%2F`
 //!
 //! The key is its 25 characters a–z0–9 without l and o (or the 64 hex digits of a key made
 //! before), without the dashes of its groups.
 //!
 //! `name` and `key` are always there; `relay` and `core` when the core is reached through a
-//! relay, `address` when it is reached directly. Values are percent-encoded; parameters a
+//! relay, `address` (its WebSocket, `ws://computer:port/` or `wss://...`; a plain
+//! `computer:port` is read as `ws://computer:port/`) when it is reached directly. Values are
+//! percent-encoded; parameters a
 //! reader does not know are skipped, so later versions may add some.
 
 use std::fmt;
@@ -27,7 +29,7 @@ pub struct Access {
     pub key: String,
     /// The relay and the core's ID there.
     pub relay: Option<(String, CoreId)>,
-    /// The core's address for a direct connection (`host:port`).
+    /// The core's WebSocket for a direct connection (`ws://computer:port/`).
     pub address: Option<String>,
 }
 
@@ -176,7 +178,7 @@ mod tests {
             name: "Ulf's Laptop & Co".into(),
             key: "ab".repeat(32),
             relay: Some(("wss://relay.example.org/paxon".into(), core)),
-            address: Some("[2001:db8::1]:9453".into()),
+            address: Some("ws://[2001:db8::1]:9453/".into()),
         };
         let line = a.to_line();
         assert!(line.starts_with("paxon://connect?name=Ulf%27s%20Laptop%20%26%20Co&key=abab"));

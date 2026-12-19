@@ -1,5 +1,6 @@
 //! A `paxon-core` reached through a relay on loopback: the core logs in as the setting says,
-//! a client with a key of the core gets through (prelude, Noise and messages over the relay),
+//! a client with a key of the core gets through (prelude, Noise and messages, each a message
+//! the relay passes on),
 //! a key taken back is refused at the relay, and the core leaves when the setting is cleared;
 //! a relay that goes away and comes back finds the core logged in again.
 
@@ -57,10 +58,11 @@ fn relay_at(listen: &str) -> paxon_relay::server::Running {
 
 /// A connection through the relay that has the core's snapshot.
 fn snapshot_through(url: &str, id: &paxon_relay::protocol::CoreId, key: &Key) {
-    let (reader, writer) = until("through the relay", || relay::client(url, id, key).ok());
+    let t = until("through the relay", || relay::client(url, id, key, WAIT).ok());
     let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
-    let c = connect(reader, writer, Role::Desktop, ("laptop", key), &hello).unwrap();
+    let c = connect(t.reader, t.writer, Role::Desktop, ("laptop", key), &hello).unwrap();
     let (mut sender, mut receiver) = (c.sender, c.receiver);
+    receiver.get_ref().lift(WAIT);
     sender.send(&ToCore::Command { command: Command::Snapshot { request: RequestId(1) } }).unwrap();
     let begun = Instant::now();
     loop {
@@ -92,7 +94,7 @@ fn the_core_logs_in_again_when_the_relay_comes_back() {
     snapshot_through(&url, &id, &key);
     // a key the core never gave is refused at the relay
     let stranger = Key::from_bytes([9; 32]);
-    let refused = relay::client(&url, &id, &stranger).err().unwrap();
+    let refused = relay::client(&url, &id, &stranger, WAIT).err().unwrap();
     assert!(refused.contains("ticket"), "{refused}");
 
     // the relay goes away (and with it everything it knew) and comes back at its address
@@ -173,7 +175,7 @@ fn a_client_reaches_the_core_through_the_relay() {
     let mut clients = Clients::load(&clients_path(&s)).unwrap();
     clients.remove("laptop");
     clients.save(&clients_path(&s)).unwrap();
-    let refused = until("refused", || relay::client(&url, &id, &key).err());
+    let refused = until("refused", || relay::client(&url, &id, &key, WAIT).err());
     assert!(refused.contains("ticket"), "{refused}");
 
     // the relay set off: the core leaves it
@@ -185,6 +187,6 @@ fn a_client_reaches_the_core_through_the_relay() {
     until("gone from the relay", || {
         std::fs::read_to_string(&log).ok().filter(|l| l.contains("left (setting changed)"))
     });
-    let gone = relay::client(&url, &id, &key).err().unwrap();
+    let gone = relay::client(&url, &id, &key, WAIT).err().unwrap();
     assert!(gone.contains("not reachable"), "{gone}");
 }

@@ -1,11 +1,10 @@
-//! The bytes of the protocol's own parts (preludes, frames, [`Hello`], the envelopes) are the
+//! The bytes of the protocol's own parts (preludes, [`Hello`], the envelopes) are the
 //! recorded ones (`tests/golden.txt`); every recorded line must still be read. The commands
 //! and events inside are recorded by `crates/paxcore/tests/wire.rs`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use proto::frame::frame;
 use proto::{Hello, Prelude, Role, ToClient, ToCore, decode, encode};
 
 fn golden_file() -> PathBuf {
@@ -36,7 +35,6 @@ fn samples() -> Vec<(&'static str, Vec<u8>)> {
         ("prelude-core", Prelude::new(Role::Core).to_bytes().to_vec()),
         ("prelude-desktop", Prelude::new(Role::Desktop).to_bytes().to_vec()),
         ("prelude-app", Prelude::new(Role::App).to_bytes().to_vec()),
-        ("frame", frame(b"laptop")),
         ("hello", encode(&hello())),
         ("to-core-command", encode(&ToCore::Command { command: 7u32 })),
         ("to-core-heartbeat", encode(&ToCore::<u32>::Heartbeat)),
@@ -52,7 +50,6 @@ fn read(name: &str, bytes: &[u8]) -> Result<(), String> {
             let b: [u8; 8] = bytes.try_into().map_err(|_| "length".to_string())?;
             Prelude::parse(&b).map(|_| true).map_err(|e| e.to_string())?
         }
-        "frame" => proto::frame::read_frame(&mut &bytes[..]).is_ok(),
         "hello" => decode::<Hello>(bytes).is_ok(),
         n if n.starts_with("to-core-") => {
             decode::<ToCore<u32>>(bytes).map_err(|e| e.to_string())? != ToCore::Unknown
