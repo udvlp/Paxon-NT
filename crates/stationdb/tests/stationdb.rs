@@ -9,7 +9,13 @@ type Streams<'a> = &'a [(&'a str, &'a [u8])];
 
 /// A legacy compound file: raw streams per station storage.
 fn delphi_file(stations: &[(&str, Streams)]) -> Vec<u8> {
-    let mut cf = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    write_stations(cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap(), stations)
+}
+
+fn write_stations(
+    mut cf: cfb::CompoundFile<Cursor<Vec<u8>>>,
+    stations: &[(&str, Streams)],
+) -> Vec<u8> {
     for (call, streams) in stations {
         let dir = Path::new("/").join(call);
         cf.create_storage(&dir).unwrap();
@@ -430,6 +436,470 @@ fn a_damaged_delphi_file_is_set_aside() {
         let (_, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
         assert_eq!(outcome, OpenOutcome::Loaded);
     }
+}
+
+/// The stations of [`delphi_v3_file`].
+const V3_CALLS: [&str; 4] = ["DB0XYZ", "DL1ABC-7", "DL2XX", "DK0WCY"];
+
+/// A legacy file as the Delphi program wrote it: version 3, sectors of 512 bytes. Its streams
+/// lie in the mini stream (some over several mini sectors), the notes of DB0XYZ, written last,
+/// in a chain of regular sectors at the end of the file.
+fn delphi_v3_file() -> Vec<u8> {
+    let notes: Vec<u8> = (0..500).flat_map(|i| format!("Zeile {i}\r\n").into_bytes()).collect();
+    assert!(notes.len() > 4096);
+    let text = [b'x'; 300];
+    let cf =
+        cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(Vec::new())).unwrap();
+    write_stations(
+        cf,
+        &[
+            ("DL1ABC-7", &[("N", b"Ulf"), ("T", &[7])]),
+            ("DL2XX", &[("T", &[0, 9]), ("C", &[b'y'; 700])]),
+            ("DK0WCY", &[("N", b"Bake"), ("S01", b"3,x.wav,2")]),
+            ("[ alle ]", &[]),
+            (
+                "DB0XYZ",
+                &[("N", b"Mailbox"), ("R", b"//name=1,//sys=0"), ("X00", &text), ("C", &notes)],
+            ),
+        ],
+    )
+}
+
+// The structures of a version 3 compound file, found in a file not yet damaged.
+const SECTOR: usize = 512;
+const END_OF_CHAIN: u32 = 0xffff_fffe;
+const DIR_ENTRY: usize = 128;
+
+fn u32_at(f: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(f[at..at + 4].try_into().unwrap())
+}
+
+fn put_u32(f: &mut [u8], at: usize, value: u32) {
+    if let Some(bytes) = f.get_mut(at..at + 4) {
+        bytes.copy_from_slice(&value.to_le_bytes());
+    }
+}
+
+fn sector_at(id: u32) -> usize {
+    (id as usize + 1) * SECTOR
+}
+
+fn sector_count(f: &[u8]) -> usize {
+    f.len() / SECTOR - 1
+}
+
+/// Byte offsets of the FAT entries (the FAT sectors listed in the header).
+fn fat_entries(f: &[u8]) -> Vec<usize> {
+    let count = u32_at(f, 0x2c) as usize;
+    (0..count.min(109))
+        .flat_map(|k| {
+            let start = sector_at(u32_at(f, 0x4c + 4 * k));
+            (0..SECTOR / 4).map(move |i| start + 4 * i)
+        })
+        .collect()
+}
+
+fn chain(f: &[u8], start: u32) -> Vec<u32> {
+    let fat = fat_entries(f);
+    let mut ids = Vec::new();
+    let mut id = start;
+    while id != END_OF_CHAIN {
+        ids.push(id);
+        id = u32_at(f, fat[id as usize]);
+    }
+    ids
+}
+
+/// Byte offsets of the entries of the MiniFAT.
+fn minifat_entries(f: &[u8]) -> Vec<usize> {
+    chain(f, u32_at(f, 0x3c))
+        .into_iter()
+        .flat_map(|s| (0..SECTOR / 4).map(move |i| sector_at(s) + 4 * i))
+        .collect()
+}
+
+/// Byte offsets of the directory entries.
+fn dir_entries(f: &[u8]) -> Vec<usize> {
+    chain(f, u32_at(f, 0x30))
+        .into_iter()
+        .flat_map(|s| (0..SECTOR / DIR_ENTRY).map(move |i| sector_at(s) + DIR_ENTRY * i))
+        .collect()
+}
+
+/// What the import of a damaged file gave: the callsigns read and the number of stations
+/// reported damaged, or the kind of the error.
+type Imported = Result<(Vec<String>, usize), std::io::ErrorKind>;
+
+/// Imports each file in a worker thread. A case that panics, or takes longer than a few
+/// seconds (a chain running in circles), fails the test with its name.
+fn import_guarded(cases: impl IntoIterator<Item = (String, Vec<u8>)>) -> Vec<(String, Imported)> {
+    use std::sync::mpsc;
+    let (to_worker, files) = mpsc::channel::<Vec<u8>>();
+    let (results, from_worker) = mpsc::channel();
+    std::thread::spawn(move || {
+        for data in files {
+            let imported = std::panic::catch_unwind(move || {
+                legacy::import(Cursor::new(data), &mut |_, _| {})
+                    .map(|(entries, report)| {
+                        (entries.into_iter().map(|e| e.call).collect(), report.damaged.len())
+                    })
+                    .map_err(|e| e.kind())
+            });
+            if results.send(imported.ok()).is_err() {
+                break;
+            }
+        }
+    });
+    let mut outcomes = Vec::new();
+    for (name, data) in cases {
+        to_worker.send(data).unwrap();
+        match from_worker.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(Some(imported)) => outcomes.push((name, imported)),
+            Ok(None) => panic!("{name}: the import panics"),
+            Err(_) => panic!("{name}: the import does not end"),
+        }
+    }
+    outcomes
+}
+
+/// The number of stations read and of those reported damaged.
+fn summary(imported: &Imported) -> Result<(usize, usize), std::io::ErrorKind> {
+    imported.as_ref().map(|(calls, damaged)| (calls.len(), *damaged)).map_err(|kind| *kind)
+}
+
+/// The outcome of the case `name`.
+fn outcome(
+    outcomes: &[(String, Imported)],
+    name: &str,
+) -> Result<(usize, usize), std::io::ErrorKind> {
+    summary(&outcomes.iter().find(|(n, _)| n == name).unwrap().1)
+}
+
+/// Start sector (or mini sector) and length of the first stream whose length `len` accepts.
+fn stream(f: &[u8], len: impl Fn(usize) -> bool) -> (u32, usize) {
+    dir_entries(f)
+        .into_iter()
+        .map(|at| (u32_at(f, at + 0x74), u32_at(f, at + 0x78) as usize))
+        .find(|&(_, l)| len(l))
+        .unwrap()
+}
+
+/// A failed import is one of a damaged file: the program sets the file aside.
+fn assert_damaged_error(name: &str, imported: &Imported) {
+    if let Err(kind) = imported {
+        assert!(
+            matches!(kind, std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof),
+            "{name}: {kind:?}"
+        );
+    }
+}
+
+/// An import either fails as one of a damaged file or reads stations of the file.
+fn assert_error_or_part(name: &str, imported: &Imported) {
+    assert_damaged_error(name, imported);
+    if let Ok((calls, _)) = imported {
+        assert!(calls.iter().all(|c| V3_CALLS.contains(&c.as_str())), "{name}: {calls:?}");
+    }
+}
+
+#[test]
+fn a_truncated_delphi_file_gives_an_error_or_part_of_its_stations() {
+    let file = delphi_v3_file();
+    let (entries, report) = legacy::import(Cursor::new(file.clone()), &mut |_, _| {}).unwrap();
+    assert_eq!(entries.len(), V3_CALLS.len());
+    assert!(report.damaged.is_empty());
+    let cuts = (0..file.len()).map(|len| (format!("cut at {len}"), file[..len].to_vec()));
+    let outcomes = import_guarded(cuts);
+    for (name, imported) in &outcomes {
+        assert_error_or_part(name, imported);
+    }
+    // cut in the header or in the first directory sector: an error
+    let first_dir = sector_at(u32_at(&file, 0x30));
+    for len in [0, 8, SECTOR - 1, SECTOR, first_dir + 1, first_dir + SECTOR - 1] {
+        assert!(outcomes[len].1.is_err(), "cut at {len}: {:?}", outcomes[len].1);
+    }
+    // cut anywhere in the notes of DB0XYZ (the last sectors, one after the other): all
+    // stations, that one damaged; cut behind them, in the rest of the last sector: nothing lost
+    let (start, len) = stream(&file, |len| len > 4096);
+    let notes = sector_at(start);
+    assert_eq!(notes + len, file.len() - SECTOR + len % SECTOR);
+    for (name, imported) in &outcomes[notes..notes + len] {
+        assert_eq!(summary(imported), Ok((V3_CALLS.len(), 1)), "{name}");
+    }
+    for (name, imported) in &outcomes[notes + len..] {
+        assert_eq!(summary(imported), Ok((V3_CALLS.len(), 0)), "{name}");
+    }
+}
+
+/// The program sets a truncated file aside or imports what it can read, and never fails to
+/// open the database because of it.
+#[test]
+fn a_truncated_delphi_file_is_set_aside_or_imported_in_part() {
+    let file = delphi_v3_file();
+    let mut cuts: Vec<usize> = (0..file.len()).step_by(SECTOR / 2).collect();
+    cuts.extend([1, 7, SECTOR - 1, SECTOR + 1, file.len() - 1]);
+    let (mut damaged, mut imported) = (0, 0);
+    for len in cuts {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy_path = dir.path().join(LEGACY_FILE);
+        let cut = &file[..len];
+        std::fs::write(&legacy_path, cut).unwrap();
+        let (db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {})
+            .unwrap_or_else(|e| panic!("cut at {len}: {e}"));
+        match outcome {
+            OpenOutcome::Damaged { file, backup, .. } => {
+                damaged += 1;
+                assert!(db.is_empty());
+                assert_eq!(file, legacy_path);
+                assert!(!legacy_path.exists());
+                assert_eq!(std::fs::read(backup).unwrap(), cut);
+            }
+            OpenOutcome::Imported(_) => {
+                imported += 1;
+                assert!(db.calls().iter().all(|c| V3_CALLS.contains(&c.as_str())), "cut at {len}");
+                assert_eq!(std::fs::read(&legacy_path).unwrap(), cut);
+            }
+            o => panic!("cut at {len}: {o:?}"),
+        }
+        let (_, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+        assert_eq!(outcome, OpenOutcome::Loaded, "cut at {len}");
+    }
+    assert!(damaged > 0 && imported > 0, "{damaged} {imported}");
+}
+
+/// Every FAT entry of a chain (its end included) pointed at every sector: chains that run back
+/// to their start, into themselves or into another chain.
+#[test]
+fn fat_chains_in_circles_are_refused_or_cut() {
+    let file = delphi_v3_file();
+    let fat = fat_entries(&file);
+    let sectors = sector_count(&file) as u32;
+    let mut cases = Vec::new();
+    for (from, &at) in fat.iter().enumerate().take(sectors as usize) {
+        let next = u32_at(&file, at);
+        if next != END_OF_CHAIN && next >= sectors {
+            continue;
+        }
+        for to in 0..sectors {
+            let mut data = file.clone();
+            put_u32(&mut data, at, to);
+            cases.push((format!("FAT {from} -> {to}"), data));
+        }
+    }
+    assert!(cases.len() > 200, "{}", cases.len());
+    let outcomes = import_guarded(cases);
+    for (name, imported) in &outcomes {
+        assert_error_or_part(name, imported);
+    }
+    // cfb takes a sector that two FAT entries point to from the first of them only and ends
+    // the chain of the second there; a chain back to its start is an error of that stream
+    let notes = chain(&file, stream(&file, |len| len > 4096).0);
+    let mini_stream = chain(&file, u32_at(&file, dir_entries(&file)[0] + 0x74));
+    let dir = chain(&file, u32_at(&file, 0x30));
+    let (first, middle, last) = (notes[0], notes[4], notes[notes.len() - 1]);
+    let all = V3_CALLS.len();
+    for (from, to, expected) in [
+        // the end of the notes back to their start: the notes are lost
+        (last, first, Ok((all, 1))),
+        // the end of the notes to itself or into their middle: ended again, nothing lost
+        (last, last, Ok((all, 0))),
+        (last, middle, Ok((all, 0))),
+        // the middle to itself, back or into another chain: the notes end there, cut short
+        (middle, middle, Ok((all, 1))),
+        (middle, first, Ok((all, 1))),
+        (middle, mini_stream[0], Ok((all, 1))),
+        (middle, dir[0], Ok((all, 1))),
+        // the mini stream back to its start: every station has a stream in it
+        (mini_stream[mini_stream.len() - 1], mini_stream[0], Ok((all, all))),
+        // the directory back to its start: the file is damaged
+        (dir[dir.len() - 1], dir[0], Err(std::io::ErrorKind::InvalidData)),
+        (dir[0], dir[0], Err(std::io::ErrorKind::InvalidData)),
+    ] {
+        let name = format!("FAT {from} -> {to}");
+        assert_eq!(outcome(&outcomes, &name), expected, "{name}");
+    }
+}
+
+#[test]
+fn minifat_chains_in_circles_are_refused_or_cut() {
+    let file = delphi_v3_file();
+    let minifat = minifat_entries(&file);
+    let used = minifat.iter().filter(|&&at| u32_at(&file, at) != 0xffff_ffff).count() as u32;
+    let mut cases = Vec::new();
+    for (from, &at) in minifat.iter().enumerate().take(used as usize) {
+        // one more than the used mini sectors: a free one
+        for to in 0..=used {
+            let mut data = file.clone();
+            put_u32(&mut data, at, to);
+            cases.push((format!("MiniFAT {from} -> {to}"), data));
+        }
+    }
+    assert!(cases.len() > 200, "{}", cases.len());
+    let outcomes = import_guarded(cases);
+    for (name, imported) in &outcomes {
+        assert_error_or_part(name, imported);
+    }
+    // as in the FAT (the text X00 of DB0XYZ: five mini sectors one after the other)
+    let (start, len) = stream(&file, |len| len == 300);
+    let last = start + len.div_ceil(64) as u32 - 1;
+    let all = V3_CALLS.len();
+    for (from, to, expected) in [
+        (last, start, (all, 1)),
+        (last, last, (all, 0)),
+        (last, start + 1, (all, 0)),
+        (start + 1, start + 1, (all, 1)),
+        (start + 2, start, (all, 1)),
+    ] {
+        let name = format!("MiniFAT {from} -> {to}");
+        assert_eq!(outcome(&outcomes, &name), Ok(expected), "{name}");
+    }
+}
+
+/// Every sibling and child of every directory entry pointed at every entry: trees with loops,
+/// entries reached twice, streams in the place of storages.
+#[test]
+fn directory_trees_in_circles_are_refused_or_read() {
+    let file = delphi_v3_file();
+    let entries = dir_entries(&file);
+    let mut cases = Vec::new();
+    for (id, &at) in entries.iter().enumerate() {
+        for (field, offset) in [("left", 0x44), ("right", 0x48), ("child", 0x4c)] {
+            for to in 0..entries.len() as u32 {
+                let mut data = file.clone();
+                put_u32(&mut data, at + offset, to);
+                cases.push((format!("entry {id} {field} -> {to}"), data));
+            }
+        }
+    }
+    let outcomes = import_guarded(cases);
+    for (name, imported) in &outcomes {
+        assert_error_or_part(name, imported);
+    }
+    // an entry its own sibling or child, or the root reached again: a loop, the file is damaged
+    // (the child of a stream is not read)
+    for (id, &at) in entries.iter().enumerate() {
+        let stream = file[at + 0x42] == 2;
+        for field in ["left", "right", "child"].into_iter().filter(|&f| !stream || f != "child") {
+            for to in [id, 0] {
+                let name = format!("entry {id} {field} -> {to}");
+                assert_eq!(
+                    outcome(&outcomes, &name),
+                    Err(std::io::ErrorKind::InvalidData),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
+/// A small seeded pseudo-random generator (SplitMix64).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len())]
+    }
+}
+
+/// Damages a copy of `file` in one to four ways: flipped bits (in the structures or anywhere),
+/// pointers set to sectors or special values, chains in the FAT and the MiniFAT run in circles,
+/// sectors repeated over others or inserted twice, the file cut.
+fn damage(file: &[u8], rng: &mut Rng) -> Vec<u8> {
+    let fat = fat_entries(file);
+    let minifat = minifat_entries(file);
+    let dirs = dir_entries(file);
+    let sectors = sector_count(file);
+    let mut pointers: Vec<usize> = fat.iter().chain(&minifat).copied().collect();
+    pointers.extend(dirs.iter().flat_map(|&at| [0x44, 0x48, 0x4c, 0x74, 0x78].map(|o| at + o)));
+    pointers.extend([0x2c, 0x30, 0x3c, 0x40, 0x44, 0x48, 0x4c]);
+    let mut data = file.to_vec();
+    for _ in 0..1 + rng.below(4) {
+        match rng.below(9) {
+            0 => {
+                let at = rng.pick(&pointers) + rng.below(4);
+                if let Some(b) = data.get_mut(at) {
+                    *b ^= 1 << rng.below(8);
+                }
+            }
+            1 => {
+                let at = rng.below(data.len());
+                if let Some(b) = data.get_mut(at) {
+                    *b ^= 1 << rng.below(8);
+                }
+            }
+            2 => {
+                let value = match rng.below(3) {
+                    0 => rng.below(sectors + 2) as u32,
+                    1 => rng.pick(&[
+                        0xffff_fffa,
+                        0xffff_fffb,
+                        0xffff_fffc,
+                        0xffff_fffd,
+                        END_OF_CHAIN,
+                    ]),
+                    _ => rng.next() as u32,
+                };
+                put_u32(&mut data, rng.pick(&pointers), value);
+            }
+            3 | 4 => {
+                // a circle of one to four sectors, or mini sectors
+                let entries = if rng.below(2) == 0 { &fat[..sectors] } else { &minifat[..] };
+                let circle: Vec<usize> =
+                    (0..1 + rng.below(4)).map(|_| rng.below(entries.len())).collect();
+                for (i, &from) in circle.iter().enumerate() {
+                    put_u32(&mut data, entries[from], circle[(i + 1) % circle.len()] as u32);
+                }
+            }
+            5 => data.truncate(rng.below(data.len() + 1)),
+            6 if data.len() >= 2 * SECTOR => {
+                let n = data.len() / SECTOR;
+                let (from, to) = (rng.below(n) * SECTOR, rng.below(n) * SECTOR);
+                let sector = data[from..from + SECTOR].to_vec();
+                data[to..to + SECTOR].copy_from_slice(&sector);
+            }
+            7 if data.len() >= SECTOR => {
+                let from = rng.below(data.len() / SECTOR) * SECTOR;
+                let sector = data[from..from + SECTOR].to_vec();
+                data.splice(from..from, sector);
+            }
+            _ => {
+                // a directory entry made the child or sibling of itself
+                let at = rng.pick(&dirs);
+                let id = dirs.iter().position(|&a| a == at).unwrap() as u32;
+                put_u32(&mut data, at + rng.pick(&[0x44, 0x48, 0x4c]), id);
+            }
+        }
+    }
+    data
+}
+
+#[test]
+fn randomly_damaged_delphi_files_never_panic_or_hang() {
+    let file = delphi_v3_file();
+    let cases = (0..5000u64).map(|seed| {
+        let mut rng = Rng(seed);
+        (format!("seed {seed}"), damage(&file, &mut rng))
+    });
+    let outcomes = import_guarded(cases);
+    for (name, imported) in &outcomes {
+        assert_damaged_error(name, imported);
+    }
+    // the damage is not all of one kind: some files are refused, some read in part
+    let read = outcomes.iter().filter(|(_, imported)| imported.is_ok()).count();
+    let partly = outcomes.iter().filter(|(_, imported)| matches!(imported, Ok((_, 1..)))).count();
+    assert!(read > 500 && read < 4500 && partly > 100, "{read} {partly}");
 }
 
 #[test]
