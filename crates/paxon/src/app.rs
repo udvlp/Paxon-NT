@@ -58,6 +58,7 @@ mod stations;
 #[cfg(test)]
 mod tests;
 mod textbuffers;
+mod title_bar;
 mod ui;
 mod updates;
 

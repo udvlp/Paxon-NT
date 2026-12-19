@@ -998,6 +998,8 @@ pub enum Kind {
     /// Toolbars and menu bars in rows.
     Dock(Vec<Toolbar>),
     StatusBar(Vec<Pane>),
+    /// The window's own title bar (first child of a form; `crate::titlebar`).
+    TitleBar(crate::titlebar::TitleBar),
 }
 
 impl Kind {
@@ -1044,6 +1046,7 @@ impl Kind {
             Kind::InputLine => "InputLine",
             Kind::Dock(_) => "Dock",
             Kind::StatusBar(_) => "StatusBar",
+            Kind::TitleBar(_) => "TitleBar",
         }
     }
 

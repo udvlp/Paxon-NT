@@ -551,6 +551,14 @@ pub fn target_at(root: &Control, menus: &Menus, x: i32, y: i32) -> Option<Target
         target.text = hint;
         target.rect = r.offset(hx, hy);
     }
+    if let Kind::TitleBar(bar) = &hc.kind {
+        // a title bar's symbol: its whole hint; elsewhere on the bar none
+        let icon = bar.icon_at(hc.rect.w, x - hx, y - hy);
+        target.text = icon.map(|(i, _)| i.hint.clone()).unwrap_or_default();
+        if let Some((_, r)) = icon {
+            target.rect = r.offset(hx, hy);
+        }
+    }
     Some(target)
 }
 

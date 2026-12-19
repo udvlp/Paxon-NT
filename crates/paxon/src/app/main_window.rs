@@ -38,6 +38,7 @@ pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
     }
     apply_colors(form, config);
     actions::prepare(form, config);
+    form.show_title_bar(config.display.own_title_bar, fonts);
     // only with a core of its own (on another computer for its files): enabled once it is
     for a in [main_win::CORE_STOP, main_win::CORE_FILES, main_win::CORE_UPDATE] {
         super::ui::set_action_enabled(form, a, false);

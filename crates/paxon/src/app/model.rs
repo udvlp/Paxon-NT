@@ -76,6 +76,7 @@ impl Model {
             })
             .collect();
         App::set_pane(root, 11, |p| p.hint = detail.join("\r"));
+        super::title_bar::show_ports(root, self.ports.states.values());
     }
 
     /// The transfer of the active channel (or its log file) and the Stop button.

@@ -98,6 +98,7 @@ impl App {
             if let Some(root) = cx.get(main) {
                 let text = i18n::main::CORE_PANE_SWITCHING.text().to_string();
                 Self::show_core_pane(root, text, &face);
+                super::title_bar::show_core_switching(root);
             }
         }
     }

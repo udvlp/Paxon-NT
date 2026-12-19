@@ -129,13 +129,21 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             WindowEvent::ScaleFactorChanged { scale_factor, mut surface_size_writer } => {
                 let scale = display_scale(&*f.window, scale_factor);
+                let was = f.scale.factor() as f64;
                 f.scale = scale;
                 let (w, h) = (
                     (root.rect.w.max(1) + 2 * f.border) as u32,
                     (root.rect.h.max(1) + 2 * f.border) as u32,
                 );
-                let _ =
-                    surface_size_writer.request_surface_size(PhysicalSize::from(scale.size(w, h)));
+                // what the client area gains from the caption (own title bar, Windows), at the
+                // new scale
+                let extra = super::frame::extra_height(&*f.window) as f64 * scale_factor / was;
+                let size = PhysicalSize::<u32>::from(scale.size(w, h));
+                let size = PhysicalSize::new(
+                    size.width,
+                    size.height.saturating_sub(extra.round() as u32).max(1),
+                );
+                let _ = surface_size_writer.request_surface_size(size);
                 f.window.request_redraw();
             }
             WindowEvent::Focused(focused) => {
@@ -185,7 +193,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 if f.mouse != Some((x, y)) {
                     f.mouse = Some((x, y));
                     f.last_mouse = (x, y);
-                    let repaint = ia.mouse_move(root, fonts, x, y);
+                    let bar = f.frame_hover(root, x, y);
+                    let repaint = ia.mouse_move(root, fonts, x, y) | bar;
                     f.update_cursor(root, ia, fonts);
                     ia.hint.set_cursor(f.cursor);
                     if repaint {
@@ -200,7 +209,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             WindowEvent::PointerLeft { kind: PointerKind::Mouse, .. } => {
                 f.mouse = None;
-                if ia.mouse_leave(root) {
+                if ia.mouse_leave(root) | f.frame_leave(root) {
                     f.window.request_redraw();
                 }
             }
@@ -214,6 +223,19 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 let pressed = state == ElementState::Pressed;
                 // a release outside the window still ends the capture
                 let Some((x, y)) = f.mouse.or((!pressed).then_some(f.last_mouse)) else { return };
+                // the own title bar's parts (not while a menu is open: the click closes it)
+                if !ia.menus.is_active()
+                    && let Some(events) = f.frame_button(root, x, y, button, pressed)
+                {
+                    if pressed {
+                        ia.hint.cancel();
+                        f.alt_alone = false;
+                    }
+                    f.update_cursor(root, ia, fonts);
+                    f.window.request_redraw();
+                    self.after_input(el, id, events);
+                    return;
+                }
                 let mods = f.mods;
                 let events = if pressed {
                     f.restart_caret();

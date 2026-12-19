@@ -394,6 +394,57 @@ impl Control {
         }
     }
 
+    /// A form's own title bar, if it shows one (its first child, visible): the window then
+    /// has no title bar of the system's.
+    pub fn title_bar(&self) -> Option<&crate::titlebar::TitleBar> {
+        match self.children.first() {
+            Some(Control { kind: Kind::TitleBar(t), visible: true, .. }) if self.is_window() => {
+                Some(t)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn title_bar_mut(&mut self) -> Option<&mut crate::titlebar::TitleBar> {
+        if !self.is_window() {
+            return None;
+        }
+        match self.children.first_mut() {
+            Some(Control { kind: Kind::TitleBar(t), visible: true, .. }) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// Shows or hides a form's own title bar (its first child, a `Kind::TitleBar`), before
+    /// its window opens or through the window host (`Context::set_own_title_bar`). The form
+    /// grows or shrinks by the bar and its border (`Window::border_width`), which lies inside
+    /// the form while it shows the bar and around it otherwise. False if the form has no bar.
+    pub fn show_title_bar(&mut self, on: bool, fonts: &Fonts) -> bool {
+        let b = self.window().map_or(0, |w| w.border_width.max(0));
+        let Some(bar) = self.children.first_mut().filter(|c| matches!(c.kind, Kind::TitleBar(_)))
+        else {
+            return false;
+        };
+        if bar.visible != on {
+            bar.visible = on;
+            let d = if on { 1 } else { -1 };
+            self.rect.w += d * 2 * b;
+            self.rect.h += d * (2 * b + crate::titlebar::HEIGHT);
+            self.layout(fonts);
+        }
+        true
+    }
+
+    /// Copies the form's caption into its own title bar.
+    pub fn caption_to_title_bar(&mut self) {
+        let caption = self.window().map(|w| w.caption.clone()).unwrap_or_default();
+        if let Some(t) = self.title_bar_mut()
+            && t.caption != caption
+        {
+            t.caption = caption;
+        }
+    }
+
     fn state(&self) -> State {
         let (default, left_text, multiline) = match &self.kind {
             Kind::Button(b) => (b.default, false, false),
@@ -533,6 +584,17 @@ impl Control {
                 }
             }
             _ => {
+                // a form with its own title bar: the bar over the whole width, the border
+                // below it
+                let client = if self.title_bar().is_some() {
+                    let b = self.window().map_or(0, |w| w.border_width.max(0));
+                    let (w, h) = (self.rect.w, self.rect.h);
+                    let th = crate::titlebar::HEIGHT;
+                    self.children[0].rect = Rect::new(0, 0, w, th);
+                    Rect::new(b, th + b, (w - 2 * b).max(0), (h - th - 2 * b).max(0))
+                } else {
+                    client
+                };
                 self.align_children(client);
                 self.place_pane_controls();
                 // docks are as high as their rows at the width they got, panels with
@@ -1339,6 +1401,10 @@ impl Control {
             Kind::StatusBar(panes) => {
                 crate::toolbar::paint_statusbar(bmp, r, panes, &face);
                 color::BTN_FACE
+            }
+            Kind::TitleBar(t) => {
+                crate::titlebar::paint(bmp, r, t, self.color, &fonts.dialog(false));
+                self.color
             }
             Kind::Image(img) => {
                 if let Some(p) = &self.ui.picture {

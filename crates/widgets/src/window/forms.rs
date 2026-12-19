@@ -65,6 +65,9 @@ pub(super) struct Forms {
     pub(super) prepare_again: bool,
     /// The appearance asked for and not yet applied (`Context::set_appearance`).
     pub(super) appearance: Option<Appearance>,
+    /// Open windows to show their form's own title bar or the system's
+    /// (`Context::set_own_title_bar`).
+    pub(super) own_frame: Vec<(FormId, bool)>,
 }
 
 impl Forms {
@@ -271,6 +274,19 @@ impl<'a> Context<'a> {
     /// painted again, the frames follow. Until it is called the colours stay as they are.
     pub fn set_appearance(&mut self, a: Appearance) {
         self.forms.appearance = Some(a);
+    }
+
+    /// Shows the own title bar of form `id` (its first child, a `Kind::TitleBar`) instead of
+    /// the system's, or the system's again. An open window changes when the callback returns,
+    /// where the system allows that (Windows from 10 on, Linux; not macOS, whose windows have
+    /// it as they are made); a form without a window yet gets it with its window, where the
+    /// system has it.
+    pub fn set_own_title_bar(&mut self, id: FormId, on: bool) {
+        if self.windows.as_ref().is_some_and(|w| w.contains_key(&id)) {
+            self.forms.own_frame.push((id, on));
+        } else if let Some(s) = self.forms.get_mut(id) {
+            s.root.show_title_bar(on, self.fonts);
+        }
     }
 
     /// Brings the window of form `id` to the front and activates it.

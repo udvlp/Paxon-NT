@@ -4,6 +4,7 @@
 //! ```text
 //! paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
 //! paxon-dev --run <form> [--page <n>] [--lang EN|FR]
+//!   (both: [--title-bar], the form's own title bar, the main window's)
 //! paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
 //! paxon-dev --selftest-axudp
 //! paxon-dev --dump-proto <file | ->
@@ -102,7 +103,7 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Args { mode, lang, scale, smoothing, dark } = match args::parse(&args) {
+    let Args { mode, lang, scale, smoothing, dark, title_bar } = match args::parse(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("paxon-dev: {e}\n{}", args::USAGE);
@@ -176,13 +177,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // A form live in a window; the events of its controls are printed, some menu items
         // open dialogs.
         Mode::RunForm { form, page } => {
-            let form = forms.live_form(&form, Some(page), &fonts)?;
+            let mut form = forms.live_form(&form, Some(page), &fonts)?;
+            if title_bar {
+                with_title_bar(&mut form, &fonts);
+            }
             let (result, _) =
                 widgets::window::run_app(form, &fonts, |cx, event| on_event(&forms, cx, event))?;
             println!("DialogResult {result:?}");
         }
         Mode::Render { form: name, page, out, show } => {
-            let form = forms.form(&name, Some(page), &fonts)?;
+            let mut form = forms.form(&name, Some(page), &fonts)?;
+            if title_bar {
+                with_title_bar(&mut form, &fonts);
+            }
             let bmp = form.render(drawn);
             if let Some(out) = out {
                 bmp.save_png(&out)?;
@@ -195,6 +202,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// `--title-bar`: the form's own title bar shown, every symbol with its name as hint, all
+/// well.
+fn with_title_bar(form: &mut widgets::Control, fonts: &widgets::Fonts) {
+    if !form.show_title_bar(true, fonts) {
+        eprintln!("{} has no title bar of its own", form.name);
+        return;
+    }
+    form.caption_to_title_bar();
+    if let Some(bar) = form.title_bar_mut() {
+        bar.active = true;
+        for icon in &mut bar.icons {
+            icon.visible = true;
+            icon.tone = widgets::titlebar::Tone::Good;
+            icon.hint.clone_from(&icon.name);
+        }
+    }
 }
 
 /// The hex dump of a region of a PNG.

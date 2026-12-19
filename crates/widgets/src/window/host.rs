@@ -18,6 +18,7 @@ use winit::keyboard::{Key as WKey, NamedKey};
 use winit::window::{UserAttentionType, Window, WindowAttributes, WindowId};
 
 use super::forms::{Context, Forms};
+use super::frame;
 use super::input::{
     cursor_icon, mods_of, named_key, printable, shortcut_char, text_allowed, text_cursor_at,
 };
@@ -96,6 +97,12 @@ pub(super) struct FormWindow {
     /// The title the window has: the form's caption, set again when that changes (another
     /// language).
     pub(super) title: String,
+    /// The window shows the form's own title bar instead of the system's (`frame`).
+    pub(super) own_frame: bool,
+    /// The window's edge under the mouse that resizes it (Linux with its own title bar).
+    pub(super) edge: Option<winit::window::ResizeDirection>,
+    /// When and where the caption of the own title bar was last clicked (for a double click).
+    pub(super) caption_click: Option<(Instant, i32, i32)>,
 }
 
 /// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
@@ -182,13 +189,15 @@ impl FormWindow {
     }
 
     pub(super) fn update_cursor(&mut self, root: &Control, ia: &Interaction, fonts: &Fonts) {
-        let icon = match self.mouse {
-            Some((x, y)) => match ia.cursor_at(root, fonts, x, y).map(cursor_icon) {
+        let icon = match (self.mouse, self.frame_cursor()) {
+            // the edge of a window without the system's frame
+            (Some(_), Some(edge)) => edge,
+            (Some((x, y)), None) => match ia.cursor_at(root, fonts, x, y).map(cursor_icon) {
                 Some(icon) => icon,
                 None if text_cursor_at(root, fonts, x, y) => CursorIcon::Text,
                 None => CursorIcon::Default,
             },
-            None => CursorIcon::Default,
+            (None, _) => CursorIcon::Default,
         };
         if icon != self.cursor {
             self.cursor = icon;
@@ -223,8 +232,15 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// Creates the window of form `id`, placed as its `placement` says, owned by the owner's
     /// window.
     fn open_window(&mut self, el: &dyn ActiveEventLoop, id: FormId) -> Result<(), Error> {
+        // the form's own title bar where the system allows it, else the system's
+        if !frame::supported()
+            && let Some(s) = self.forms.get_mut(id)
+        {
+            s.root.show_title_bar(false, self.fonts);
+        }
         let slot = self.forms.get(id).expect("open form");
         let root = &slot.root;
+        let own = root.title_bar().is_some();
         let fw = root.window().cloned().unwrap_or_default();
         let border = form_border(root);
         let (w, h) =
@@ -255,6 +271,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             .with_decorations(fw.border != Border::None)
             .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
             .with_visible(false);
+        if own {
+            attrs = frame::attributes(attrs);
+        }
         // Windows keeps an owned window above its owner, also above one that stays on top.
         // Elsewhere the window level decides: a dialog of a window that stays on top would
         // open behind it, out of sight, while its owner is blocked.
@@ -374,10 +393,17 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Some(o) = owner {
             crate::desktop::set_owner(&*window, &*o.window);
         }
+        // the own title bar: a size asked of winit is smaller by what the client area gained
+        // from the caption (Windows)
+        if own {
+            frame::set_own(&*window, true, true);
+        }
+        let extra = frame::extra_height(&*window);
+        let ask = |s: PhysicalSize<u32>| PhysicalSize::new(s.width, s.height.saturating_sub(extra));
         let scale = display_scale(&*window, window.scale_factor());
         let wanted = PhysicalSize::from(scale.size(w, h));
         if window.surface_size() != wanted {
-            let _ = window.request_surface_size(wanted.into());
+            let _ = window.request_surface_size(ask(wanted).into());
         }
         // a form given by its outer size: that size with the real frame, not the assumed one
         // (the form follows the window)
@@ -390,7 +416,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             let iw = (scale.px(ow) as i64 - fw).max(1) as u32;
             let ih = (scale.px(oh) as i64 - fh).max(1) as u32;
             if (iw, ih) != (inner.width, inner.height) {
-                let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
+                let _ = window.request_surface_size(ask(PhysicalSize::new(iw, ih)).into());
             }
         }
         // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
@@ -473,7 +499,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 let k = |v: u32| (v as u64 * scale.dpi() as u64 / guess.dpi() as u64) as u32;
                 (k(iw), k(ih))
             };
-            let _ = window.request_surface_size(PhysicalSize::new(iw, ih).into());
+            let _ = window.request_surface_size(ask(PhysicalSize::new(iw, ih)).into());
             window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
         }
         let outer = (outer.width as i32, outer.height as i32);
@@ -508,7 +534,11 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let dialog = slot.owner.is_some();
         let state = fw.state;
         let settle = wanted_outer.filter(|_| {
-            !cfg!(windows) && unframed && fw.border != Border::None && state == WindowState::Normal
+            !cfg!(windows)
+                && unframed
+                && !own
+                && fw.border != Border::None
+                && state == WindowState::Normal
         });
         enable_ime(&*window);
         window.set_visible(true);
@@ -559,6 +589,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 placed,
                 settle,
                 title,
+                own_frame: own,
+                edge: None,
+                caption_click: None,
             },
         );
         Ok(())
@@ -611,6 +644,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     pub(super) fn settle(&mut self, el: &dyn ActiveEventLoop) {
         if let Some(a) = self.forms.appearance.take() {
             self.set_appearance(el, a);
+        }
+        for (id, on) in std::mem::take(&mut self.forms.own_frame) {
+            self.set_own_frame(id, on);
         }
         'settle: loop {
             let mut new: Vec<FormId> = self
@@ -791,6 +827,29 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             return;
         };
         paint_form(self.fonts, s, f);
+    }
+
+    /// The window of form `id` shows the form's own title bar or the system's
+    /// (`Context::set_own_title_bar`), where the system can change that while it is open.
+    fn set_own_frame(&mut self, id: FormId, on: bool) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let has_bar = (s.root.children.first())
+            .is_some_and(|c| matches!(c.kind, crate::widget::Kind::TitleBar(_)));
+        if on == f.own_frame
+            || !has_bar
+            || !frame::supported()
+            || !frame::set_own(&*f.window, on, false)
+        {
+            return;
+        }
+        s.root.show_title_bar(on, self.fonts);
+        f.own_frame = on;
+        f.edge = None;
+        f.border = form_border(&s.root);
+        let size = f.window.surface_size();
+        self.resize(id, size);
     }
 
     /// The window's client area changed: the form takes the new logical size.

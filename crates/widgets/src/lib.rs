@@ -26,6 +26,7 @@ pub mod scale;
 mod scrollbar;
 pub mod smoothing;
 pub mod theme;
+pub mod titlebar;
 pub mod toolbar;
 pub mod widget;
 pub mod window;

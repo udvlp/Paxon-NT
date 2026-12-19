@@ -162,6 +162,7 @@ impl App {
             _ => (String::new(), String::new()),
         };
         Self::core_pane(root, caption, hint, face);
+        super::title_bar::show_core(root, link);
     }
 
     /// The pane of the core shows `text` (how far a file to or from the core is).

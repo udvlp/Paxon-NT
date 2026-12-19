@@ -131,6 +131,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * German, English, French, Spanish, Italian, Portuguese and Dutch
 * Configurable sounds, colors and fonts; terminal font included
+* Own title bar (View › Own title bar, on by default) with status symbols for the core
+  connection (on this computer or another, lost) and the devices (all ready or not); a click
+  opens File › Core connection or the device status. Windows 10 and 11 keep snap layouts and
+  the system's window buttons' behaviour, macOS its traffic lights (the switch takes effect at
+  the next start); on Linux Paxon NT draws the whole frame
 * Printing of the console (Windows: default printer; macOS and Linux: PostScript to `lp`)
 * New versions: offered when they appear, and installed with one click (see below)
 

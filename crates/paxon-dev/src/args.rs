@@ -8,7 +8,8 @@ pub const USAGE: &str = "\
 usage: paxon-dev --render <form> [--page <n>] [--lang EN|FR] [--scale <f>] [--out <file.png>] [--show]
        paxon-dev --run <form> [--page <n>] [--lang EN|FR]
        paxon-dev --render-all <dir> [--lang EN|FR] [--scale <f>]
-       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark])
+       (every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark];
+        --render and --run: [--title-bar])
        paxon-dev --selftest-axudp
        paxon-dev --advances <text> [--scale <f>] [--out <file.png>]
        paxon-dev --pixels <file.png> <x,y,w,h>
@@ -73,6 +74,8 @@ pub struct Args {
     pub smoothing: Option<widgets::smoothing::Smoothing>,
     /// `--dark`: the forms drawn in the dark colours.
     pub dark: bool,
+    /// `--title-bar`: the form's own title bar shown (the main window's), its symbols too.
+    pub title_bar: bool,
 }
 
 /// The flags that take a value.
@@ -173,7 +176,7 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     } else {
         return Err("no mode given".into());
     };
-    Ok(Args { mode, lang, scale, smoothing, dark: has("--dark") })
+    Ok(Args { mode, lang, scale, smoothing, dark: has("--dark"), title_bar: has("--title-bar") })
 }
 
 #[cfg(test)]
@@ -224,6 +227,8 @@ mod tests {
             Mode::Render { form: "main".into(), page: 0, out: None, show: false }
         );
         assert_eq!(mode("--run connect"), Mode::RunForm { form: "connect".into(), page: 0 });
+        assert!(parse_line("--run main --title-bar").unwrap().title_bar);
+        assert!(!parse_line("--run main").unwrap().title_bar);
         let a = parse_line("--render-all out/all --scale 2").unwrap();
         assert_eq!(a.scale, Some(widgets::Scale::whole(2)));
         let dpi = |line: &str| parse_line(line).unwrap().scale.map(|s| s.dpi());
