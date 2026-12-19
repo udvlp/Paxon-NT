@@ -117,8 +117,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
-  thread; its state is in `Shared`, which the window thread never touches). `paxon-core`
-  starts the core through `core_link` (`CoreParts`, `in_process`); the window talks to it only
+  thread; its state is in `Shared`, which the window thread never touches). `paxcore` has no
+  `i18n`: the texts it writes itself (`paxcore::Say`: connect lines, APRS, messages) are worded
+  by `Extensions::say` in the core's language (`paxon-core/src/ext/words.rs`; German without
+  it); states and errors go to the window as types, which words them (`paxon::status_text`).
+  `paxon-core` starts the core through `core_link` (`CoreParts`, `in_process`); the window talks to it only
   through the `CoreLink` trait (`RemoteLink`; `app/fake_core.rs` in the tests). `Command` and
   `Event` are serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
   peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`

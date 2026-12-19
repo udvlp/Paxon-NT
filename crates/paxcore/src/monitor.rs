@@ -4,6 +4,7 @@ use ax25::{Frame, FrameKind, PID_TEXT, via_to_string};
 use devices::hostmode::{FrameType, MonitorFrame};
 
 use crate::api::monitor as m;
+use crate::say::Words;
 
 /// A frame for the monitor channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +47,13 @@ pub fn looks_binary(pid: u8, info: &[u8]) -> bool {
 }
 
 /// The monitor line of a frame of port `device` with the [`m`] flags; None if the flags hide it.
-pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<MonitorLine> {
+pub fn format(
+    frame: &Frame,
+    sent: bool,
+    device: u32,
+    flags: u32,
+    say: Words,
+) -> Option<MonitorLine> {
     let kind = match frame.kind() {
         FrameKind::I => Some(FrameType::I),
         FrameKind::RR => Some(FrameType::Rr),
@@ -79,7 +86,7 @@ pub fn format(frame: &Frame, sent: bool, device: u32, flags: u32) -> Option<Moni
         sent,
         text: frame.info.clone(),
     };
-    render(&m, kind, device, flags)
+    render(&m, kind, device, flags, say)
 }
 
 /// The header of `line` with the time of day `at` in front, to the millisecond:
@@ -94,8 +101,13 @@ pub fn stamp(line: &mut MonitorLine, at: jiff::civil::DateTime) {
 }
 
 /// The monitor line of a frame a link port (hostmode TNC, FlexNet) reports.
-pub fn format_link(frame: &MonitorFrame, device: u32, flags: u32) -> Option<MonitorLine> {
-    render(frame, Some(frame.kind), device, flags)
+pub fn format_link(
+    frame: &MonitorFrame,
+    device: u32,
+    flags: u32,
+    say: Words,
+) -> Option<MonitorLine> {
+    render(frame, Some(frame.kind), device, flags, say)
 }
 
 /// The text of a monitor line; `kind` None: a frame type without a name ("???").
@@ -104,6 +116,7 @@ fn render(
     kind: Option<FrameType>,
     device: u32,
     flags: u32,
+    say: Words,
 ) -> Option<MonitorLine> {
     let (show, content) = match kind {
         Some(FrameType::I) => (flags & m::INFORMATION != 0, flags & m::INFORMATION_CONTENT != 0),
@@ -146,7 +159,7 @@ fn render(
     // an APRS frame: one readable line in place of its text
     if kind == Some(FrameType::Ui)
         && frame.pid == PID_TEXT
-        && let Some(line) = crate::aprs::decode(&frame.dest, &text)
+        && let Some(line) = crate::aprs::decode(say, &frame.dest, &text)
     {
         text = line;
     }
@@ -164,6 +177,7 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::say::german;
     use ax25::{Callsign, Control, Digi, Supervisory, Unnumbered};
 
     const I: Control = Control::I { ns: 1, nr: 2 };
@@ -186,24 +200,24 @@ mod tests {
 
     #[test]
     fn headers() {
-        let l = format(&frame(I), true, 0, m::DEFAULT).unwrap();
+        let l = format(&frame(I), true, 0, m::DEFAULT, &german).unwrap();
         assert_eq!(l.header, "[000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
         assert_eq!(l.text, b"Hallo\r");
         let mut f = frame(RR);
         f.pf = true;
         f.cmd = false;
         f.via.clear();
-        let l = format(&f, false, 1, m::STATUS).unwrap();
+        let l = format(&f, false, 1, m::STATUS, &german).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC RR2-]");
         assert!(l.text.is_empty());
-        assert!(format(&f, false, 1, m::INFORMATION).is_none());
+        assert!(format(&f, false, 1, m::INFORMATION, &german).is_none());
         let mut f = frame(I);
         f.info = vec![0, 1, 2, 3];
-        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT, &german).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN4]");
         f.pid = 0xCF;
         f.info = b"x".to_vec();
-        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT, &german).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 $CF]");
     }
 
@@ -211,22 +225,20 @@ mod tests {
     /// same text in an I frame show as they came.
     #[test]
     fn aprs_frames_are_read() {
-        i18n::isolate_thread();
-        i18n::set_language(i18n::Language::German);
         let mut f = frame(UI);
         f.dest = Callsign::parse("APDR15").unwrap();
         f.info = b"=5006.12N/00840.50E-Paxon".to_vec();
-        let l = format(&f, false, 0, m::DEFAULT & !m::PORT).unwrap();
+        let l = format(&f, false, 0, m::DEFAULT & !m::PORT, &german).unwrap();
         assert_eq!(l.header, "[DG1FAZ-1 > APDR15 v DB0XY* UI^]");
         assert_eq!(
             String::from_utf8(l.text).unwrap(),
             "Position 50°06.12'N 8°40.50'E (JO40IC), Haus \u{2013} Paxon"
         );
         f.info = b"Bake DB0ABC".to_vec();
-        assert_eq!(format(&f, false, 0, m::DEFAULT).unwrap().text, b"Bake DB0ABC");
+        assert_eq!(format(&f, false, 0, m::DEFAULT, &german).unwrap().text, b"Bake DB0ABC");
         let mut i = frame(I);
         i.info = b"=5006.12N/00840.50E-Paxon".to_vec();
-        assert_eq!(format(&i, false, 0, m::DEFAULT).unwrap().text, i.info);
+        assert_eq!(format(&i, false, 0, m::DEFAULT, &german).unwrap().text, i.info);
     }
 
     #[test]
@@ -235,7 +247,7 @@ mod tests {
             let mut f = frame(control);
             f.via.clear();
             f.ext = true;
-            format(&f, false, 0, m::STATUS | m::INFORMATION).unwrap().header
+            format(&f, false, 0, m::STATUS | m::INFORMATION, &german).unwrap().header
         };
         assert_eq!(name(Control::U(Unnumbered::Sabme)), "[DG1FAZ-1 > DB0ABC SABME^]");
         let srej = Control::S { kind: Supervisory::Srej, nr: 100 };
@@ -258,9 +270,9 @@ mod tests {
             dama: true,
             ..MonitorFrame::default()
         };
-        let l = format_link(&f, 1, m::DEFAULT).unwrap();
+        let l = format_link(&f, 1, m::DEFAULT, &german).unwrap();
         assert_eq!(l.header, "[102: DG1FAZ > DB0ABC v DB0XY* SABM+ DAMA]");
-        assert!(format_link(&f, 1, m::INFORMATION).is_none());
+        assert!(format_link(&f, 1, m::INFORMATION, &german).is_none());
         let f = MonitorFrame {
             kind: FrameType::I,
             pid: PID_TEXT,
@@ -272,7 +284,7 @@ mod tests {
             dama: false,
             ..f
         };
-        let l = format_link(&f, 1, m::DEFAULT & !m::PORT).unwrap();
+        let l = format_link(&f, 1, m::DEFAULT & !m::PORT, &german).unwrap();
         assert_eq!(l.header, "[DG1FAZ > DB0ABC I34+]");
         assert_eq!(l.text, b"Hallo\r");
         assert!(l.sent);
@@ -281,11 +293,11 @@ mod tests {
     #[test]
     fn the_time_goes_in_front_of_the_header() {
         let at = jiff::civil::date(2026, 12, 13).at(9, 5, 3, 7_000_000);
-        let mut l = format(&frame(I), true, 0, m::DEFAULT).unwrap();
+        let mut l = format(&frame(I), true, 0, m::DEFAULT, &german).unwrap();
         stamp(&mut l, at);
         assert_eq!(l.header, "[09:05:03.007 000: DG1FAZ-1 > DB0ABC v DB0XY* I21^]");
         assert_eq!(l.text, b"Hallo\r");
-        let mut l = format(&frame(RR), false, 0, m::STATUS).unwrap();
+        let mut l = format(&frame(RR), false, 0, m::STATUS, &german).unwrap();
         stamp(&mut l, at.checked_add(jiff::SignedDuration::from_millis(14_993)).unwrap());
         assert_eq!(l.header, "[09:05:18.000 DG1FAZ-1 > DB0ABC v DB0XY* RR2^]");
     }

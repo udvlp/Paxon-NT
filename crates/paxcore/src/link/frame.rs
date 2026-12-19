@@ -8,7 +8,7 @@ use ax25::{Engine, EventKind, Reason, State, format_frmr};
 
 use super::{
     Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
-    Time, all_busy_text, own_calls,
+    Time, own_calls,
 };
 use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkPhase, LinkStatus, Settings, monitor,
@@ -219,14 +219,14 @@ impl LinkLayer for FrameLayer {
         }
     }
 
-    fn refuse(&mut self, link: u32, how: Refusal, reset: bool) {
+    fn refuse(&mut self, link: u32, how: Refusal, reset: bool, busy: &[u8]) {
         let e = &mut self.engine;
         match how {
             Refusal::NoChannel => {
                 if !reset {
                     e.accept(link);
                 }
-                e.send_data(link, &all_busy_text());
+                e.send_data(link, busy);
                 e.disconnect(link, false);
             }
             Refusal::Ignore | Refusal::Busy if reset => e.disconnect(link, true),

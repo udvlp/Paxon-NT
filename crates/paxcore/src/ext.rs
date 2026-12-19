@@ -41,13 +41,10 @@ pub enum PasswordError {
     TooShort,
 }
 
+/// In German; the console gets it worded by the program ([`Extensions::say`]).
 impl std::fmt::Display for PasswordError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use i18n::connection as C;
-        f.write_str(match self {
-            PasswordError::TooManyPositions => i18n::tr!(C::TOO_MANY_VALUES),
-            PasswordError::TooShort => i18n::tr!(C::TOO_SHORT),
-        })
+        crate::Say::Password(*self).fmt(f)
     }
 }
 
@@ -79,6 +76,11 @@ pub struct DieboxLogin {
 pub type SendWork = Box<dyn FnOnce() -> Result<Vec<Box<dyn Protocol>>, String> + Send>;
 
 pub trait Extensions: Send + Sync {
+    /// A text of the core in the core's language ([`crate::say`]); without the program German.
+    fn say(&self, s: &crate::Say) -> String {
+        s.to_string()
+    }
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

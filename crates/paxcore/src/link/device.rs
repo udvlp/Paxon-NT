@@ -10,7 +10,7 @@ use devices::hostmode::{
 
 use super::{
     Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
-    Time, all_busy_text, link_calls,
+    Time, link_calls,
 };
 use crate::api::{ConnectError, DisconnectReason, LinkFlags, LinkParams, LinkStatus, Settings};
 use crate::port::PortInfo;
@@ -269,10 +269,10 @@ impl LinkLayer for DeviceLayer {
         }
     }
 
-    fn refuse(&mut self, link: u32, how: Refusal, _reset: bool) {
+    fn refuse(&mut self, link: u32, how: Refusal, _reset: bool, busy: &[u8]) {
         let how = match how {
             Refusal::Ignore => HmRefusal::Ignore,
-            Refusal::Busy | Refusal::NoChannel => HmRefusal::Busy { text: all_busy_text() },
+            Refusal::Busy | Refusal::NoChannel => HmRefusal::Busy { text: busy.to_vec() },
         };
         if let Some(handle) = handle(link) {
             self.command(LinkCommand::Refuse { handle, how });

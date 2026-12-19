@@ -26,6 +26,7 @@ mod database;
 mod passwords;
 mod sounds;
 mod texts;
+mod words;
 
 pub use database::{
     DatabaseError, delphi_database_path, import_damaged_report, open_station_database,
@@ -413,6 +414,10 @@ impl Extensions for AppExtensions {
 
     fn diebox_login(&self, line: &[u8], info: &ConnectionInfo) -> paxcore::DieboxLogin {
         self.shared.with_db(|db| diebox_login_answer(db, line, info, &mut os_random))
+    }
+
+    fn say(&self, s: &paxcore::Say) -> String {
+        words::say(s)
     }
 
     fn device_detail(&self, detail: &devices::Detail) -> String {

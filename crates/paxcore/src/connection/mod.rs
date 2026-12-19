@@ -18,6 +18,7 @@ use crate::ext::{
     Protocol, ProtocolIo, RemoteCommands,
 };
 use crate::link::{DiscLevel, LinkRef};
+use crate::say::Say;
 use crate::text;
 
 mod standard;
@@ -297,9 +298,10 @@ impl Connection {
     pub fn established(&mut self, restored: bool, cx: &mut Ctx) {
         self.status = ConnStatus::Connected;
         if !restored {
-            let mut s = i18n::tr!(i18n::channel::CONNECTED_TO, &self.my_call, &self.call);
+            let (my_call, call) = (self.my_call.clone(), self.call.clone());
+            let mut s = cx.ext.say(&Say::Connected { my_call, call });
             if !self.digis.is_empty() {
-                s.push_str(&i18n::tr!(i18n::channel::CONNECTED_VIA, &self.digis));
+                s.push_str(&cx.ext.say(&Say::ConnectedVia(self.digis.clone())));
             }
             if cx.settings.timestamp {
                 s += &timestamp_suffix(cx.now.wall);
@@ -327,12 +329,13 @@ impl Connection {
     }
 
     /// The link has ended. `timestamp`: the time for date and time at the end of the line, if
-    /// the settings ask for them.
+    /// the settings ask for them; `ext` words the line.
     pub fn disconnected(
         &mut self,
         reason: DisconnectReason,
         timestamp: Option<jiff::civil::DateTime>,
         out: &mut Out,
+        ext: &dyn Extensions,
     ) {
         if let Some(mut p) = self.protocol.take() {
             let info = self.info();
@@ -350,18 +353,11 @@ impl Connection {
         self.report_queue(out);
         self.status = ConnStatus::Disconnected;
         out.flush_received();
-        let mut s = self.call.clone();
+        let mut call = self.call.clone();
         if !self.digis.is_empty() {
-            s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
+            call.push_str(&ext.say(&Say::DisconnectedVia(self.digis.clone())));
         }
-        let my = &self.my_call;
-        let t = match reason {
-            DisconnectReason::Normal => i18n::tr!(i18n::channel::DISCONNECTED_FROM, my, s),
-            DisconnectReason::LinkFailure => {
-                i18n::tr!(i18n::channel::DISCONNECTED_FROM_FAILURE, my, s)
-            }
-            DisconnectReason::Busy => i18n::tr!(i18n::channel::DISCONNECTED_FROM_BUSY, my, s),
-        };
+        let t = ext.say(&Say::Disconnected { my_call: self.my_call.clone(), call, reason });
         let stamp = timestamp.map(timestamp_suffix).unwrap_or_default();
         out.status_line(&format!("{t}{stamp}\n\n"), crate::api::LineMark::Disconnected);
         out.event(Event::Disconnected { channel: self.channel, reason });
@@ -1197,7 +1193,7 @@ mod tests {
         t.c.protocol = Some(Box::new(FailingEnd));
         t.c.waiting.push_back(Box::new(FailingEnd));
         let mut out = Out { events: &mut t.events, chan: &mut t.chan };
-        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out, &crate::NoExtensions);
         assert_eq!(t.c.status, ConnStatus::Disconnected);
         assert!(t.c.protocol.is_none() && t.c.waiting.is_empty());
         assert!(t.events.iter().any(|e| matches!(e, Event::Disconnected { .. })));
@@ -1243,7 +1239,7 @@ mod tests {
         t.events.clear();
         t.c.protocol = Some(Box::new(Failing));
         let mut out = Out { events: &mut t.events, chan: &mut t.chan };
-        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out, &crate::NoExtensions);
         assert_eq!(sounds(&t.events), [(SoundEvent::TransferError, call)]);
     }
 
@@ -1268,7 +1264,7 @@ mod tests {
         t.c.protocol = Some(Box::new(Storing("stored\n")));
         t.c.waiting.push_back(Box::new(Storing("waiting\n")));
         let mut out = Out { events: &mut t.events, chan: &mut t.chan };
-        t.c.disconnected(DisconnectReason::Normal, None, &mut out);
+        t.c.disconnected(DisconnectReason::Normal, None, &mut out, &crate::NoExtensions);
         assert_eq!(t.shown(), "stored\n");
         assert!(t.c.device_queue.is_empty());
         let shown_at = t.events.iter().position(

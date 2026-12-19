@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 paxtypes.workspace = true
-i18n.workspace = true
 ax25.workspace = true
 # the description of a device in Command::AddPort
 config.workspace = true

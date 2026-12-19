@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use crate::api::{ConnectError, DisconnectReason, LinkStatus, MyCall, Settings};
 use crate::port::PortInfo;
+use crate::say::{Say, Words};
 use crate::text;
 use crate::worker::Job;
 
@@ -183,7 +184,8 @@ pub(crate) trait LinkLayer {
     fn accept(&mut self, link: u32, reset: bool);
 
     /// Turns an incoming link away.
-    fn refuse(&mut self, link: u32, how: Refusal, reset: bool);
+    /// `busy`: what a station refused for lack of a channel gets ([`all_busy_text`]).
+    fn refuse(&mut self, link: u32, how: Refusal, reset: bool, busy: &[u8]);
 
     /// Ends a link. Returns whether the layer reports the end ([`LayerEvent::Disconnected`]);
     /// false: the connection ends at once.
@@ -253,8 +255,8 @@ pub(crate) trait LinkLayer {
 }
 
 /// What a station refused for lack of a free channel gets (remote prompt and "all busy").
-pub(crate) fn all_busy_text() -> Vec<u8> {
-    text::encode(&format!("{}{}\r", text::REMOTE_PROMPT, i18n::tr!(i18n::hostmode::ALL_PORTS_BUSY)))
+pub(crate) fn all_busy_text(say: Words) -> Vec<u8> {
+    text::encode(&format!("{}{}\r", text::REMOTE_PROMPT, say(&Say::AllPortsBusy)))
 }
 
 /// The own calls with all their SSIDs.

@@ -7,6 +7,7 @@ use crate::api::{ConnStatus, DisconnectReason, Event, SavedLink};
 use crate::channel::Out;
 use crate::connection::{Connection, split_path};
 use crate::link::{DiscLevel, LinkLayer, LinkRef};
+use crate::say::Say;
 
 impl Core {
     /// A saved link that cannot continue: its connection ends with a link failure.
@@ -19,7 +20,7 @@ impl Core {
         c.status = ConnStatus::Connected;
         let stamp = self.settings.timestamp.then_some(self.now.wall);
         let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
-        c.disconnected(DisconnectReason::LinkFailure, stamp, &mut out);
+        c.disconnected(DisconnectReason::LinkFailure, stamp, &mut out, self.ext.as_ref());
     }
 
     /// The channel a restored connection had, if free, else the next free one.
@@ -60,7 +61,7 @@ impl Core {
                     f.disconnect(s.handle, DiscLevel::Cancel);
                     let (call, _) = split_path(&s.path);
                     self.events.push(Event::Message {
-                        text: i18n::tr!(i18n::channel::LINK_NOT_RESUMED, call),
+                        text: self.ext.say(&Say::LinkNotResumed(call.to_string())),
                     });
                 }
                 continue;

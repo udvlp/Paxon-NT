@@ -6,27 +6,32 @@
 //! anything that does not parse, is left to the monitor as it came ([`decode`] gives `None`).
 //! Comments and message texts keep their bytes: the monitor shows them as received text.
 
-use i18n::aprs as t;
+use crate::say::{Aprs, Say, Symbol, Words};
+
+/// An APRS text, worded.
+fn word(say: Words, a: Aprs) -> String {
+    say(&Say::Aprs(a))
+}
 
 /// Separates the description from a text of the station (comment, message, status).
 const SEP: &[u8] = " \u{2013} ".as_bytes();
 
 /// The readable line of an APRS frame to `dest` ("APRS", "APDR15-1", a Mic-E destination) with
 /// the information field `info`; `None` if it is nothing Paxon reads.
-pub fn decode(dest: &str, info: &[u8]) -> Option<Vec<u8>> {
+pub fn decode(say: Words, dest: &str, info: &[u8]) -> Option<Vec<u8>> {
     let (&dti, rest) = info.split_first()?;
     match dti {
-        b'!' | b'=' => position_line(None, rest),
+        b'!' | b'=' => position_line(say, None, rest),
         b'/' | b'@' => {
             let (time, rest) = timestamp(rest)?;
-            position_line(Some(time), rest)
+            position_line(say, Some(time), rest)
         }
-        b'`' | b'\'' => mic_e(dest, rest),
-        b':' => message(rest),
-        b';' => object(rest),
-        b')' => item(rest),
+        b'`' | b'\'' => mic_e(say, dest, rest),
+        b':' => message(say, rest),
+        b';' => object(say, rest),
+        b')' => item(say, rest),
         b'>' => {
-            let mut out = t::STATUS.text().as_bytes().to_vec();
+            let mut out = word(say, Aprs::Status).into_bytes();
             let text = timestamp(rest).map_or(rest, |(_, r)| r);
             if !text.is_empty() {
                 out.extend_from_slice(SEP);
@@ -34,20 +39,20 @@ pub fn decode(dest: &str, info: &[u8]) -> Option<Vec<u8>> {
             }
             Some(out)
         }
-        b'_' => positionless_weather(rest),
-        b'}' => third_party(rest),
+        b'_' => positionless_weather(say, rest),
+        b'}' => third_party(say, rest),
         _ => None,
     }
 }
 
 /// A position report after its type (and time): the position, then the comment.
-fn position_line(time: Option<String>, data: &[u8]) -> Option<Vec<u8>> {
+fn position_line(say: Words, time: Option<String>, data: &[u8]) -> Option<Vec<u8>> {
     let (pos, comment) = position(data)?;
-    let mut head = t::POSITION.text().to_string();
+    let mut head = word(say, Aprs::Position);
     if let Some(time) = time {
         head.push_str(&format!(" ({time})"));
     }
-    Some(describe(head, &pos, comment))
+    Some(describe(say, head, &pos, comment))
 }
 
 /// What a position report tells, with the rest of the field.
@@ -189,7 +194,7 @@ fn timestamp(d: &[u8]) -> Option<(String, &[u8])> {
 
 /// Mic-E: the latitude in the destination's six characters, the longitude, speed and course in
 /// the information field.
-fn mic_e(dest: &str, d: &[u8]) -> Option<Vec<u8>> {
+fn mic_e(say: Words, dest: &str, d: &[u8]) -> Option<Vec<u8>> {
     let call = dest.split('-').next().unwrap_or(dest).as_bytes();
     if call.len() != 6 || d.len() < 8 {
         return None;
@@ -274,11 +279,11 @@ fn mic_e(dest: &str, d: &[u8]) -> Option<Vec<u8>> {
             .then(|| (course as u32, knots_to_kmh(speed as f64))),
         altitude,
     };
-    Some(describe(t::POSITION.text().to_string(), &pos, comment))
+    Some(describe(say, word(say, Aprs::Position), &pos, comment))
 }
 
 /// ":ADDRESSEE:text{12": a message, its acknowledgement or rejection, a bulletin.
-fn message(d: &[u8]) -> Option<Vec<u8>> {
+fn message(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     if d.len() < 10 || d[9] != b':' {
         return None;
     }
@@ -289,21 +294,21 @@ fn message(d: &[u8]) -> Option<Vec<u8>> {
     let body = &d[10..];
     let id = |s: &[u8]| String::from_utf8_lossy(s).trim().to_string();
     if let Some(n) = body.strip_prefix(b"ack") {
-        return Some(i18n::tr!(t::ACK, &to, id(n)).into_bytes());
+        return Some(word(say, Aprs::Ack { to, id: id(n) }).into_bytes());
     }
     if let Some(n) = body.strip_prefix(b"rej") {
-        return Some(i18n::tr!(t::REJECT, &to, id(n)).into_bytes());
+        return Some(word(say, Aprs::Reject { to, id: id(n) }).into_bytes());
     }
     let (text, number) = match body.iter().rposition(|&b| b == b'{') {
         Some(i) => (&body[..i], Some(id(&body[i + 1..]))),
         None => (body, None),
     };
     let mut head = match to.strip_prefix("BLN") {
-        Some(n) => i18n::tr!(t::BULLETIN, n),
-        None => i18n::tr!(t::MESSAGE, &to),
+        Some(n) => word(say, Aprs::Bulletin(n.to_string())),
+        None => word(say, Aprs::Message(to.clone())),
     };
     if let Some(n) = number.filter(|n| !n.is_empty()) {
-        head.push_str(&format!(" ({})", i18n::tr!(t::MESSAGE_NUMBER, n)));
+        head.push_str(&format!(" ({})", word(say, Aprs::MessageNumber(n))));
     }
     let mut out = head.into_bytes();
     out.extend_from_slice(SEP);
@@ -312,7 +317,7 @@ fn message(d: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// ";NAME_____*DDHHMMzPOSITION": an object, alive (`*`) or killed (`_`).
-fn object(d: &[u8]) -> Option<Vec<u8>> {
+fn object(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     if d.len() < 17 {
         return None;
     }
@@ -323,36 +328,37 @@ fn object(d: &[u8]) -> Option<Vec<u8>> {
         _ => return None,
     };
     let (_, rest) = timestamp(&d[10..])?;
-    named(&name, killed, rest)
+    named(say, &name, killed, rest)
 }
 
 /// ")NAME!POSITION": an item (3 to 9 characters), alive (`!`) or killed (`_`).
-fn item(d: &[u8]) -> Option<Vec<u8>> {
+fn item(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     let end = d.iter().take(10).position(|&b| b == b'!' || b == b'_')?;
     if !(3..=9).contains(&end) {
         return None;
     }
     let name = String::from_utf8_lossy(&d[..end]).to_string();
-    named(&name, d[end] == b'_', &d[end + 1..])
+    named(say, &name, d[end] == b'_', &d[end + 1..])
 }
 
 /// An object or item with its position.
-fn named(name: &str, killed: bool, d: &[u8]) -> Option<Vec<u8>> {
+fn named(say: Words, name: &str, killed: bool, d: &[u8]) -> Option<Vec<u8>> {
     let (pos, comment) = position(d)?;
-    let head = if killed { i18n::tr!(t::OBJECT_KILLED, name) } else { i18n::tr!(t::OBJECT, name) };
-    Some(describe(head, &pos, comment))
+    let name = name.to_string();
+    let head = word(say, if killed { Aprs::ObjectKilled(name) } else { Aprs::Object(name) });
+    Some(describe(say, head, &pos, comment))
 }
 
 /// "_10090556c220s004g005t077...": weather without a position (time MMDDHHMM first).
-fn positionless_weather(d: &[u8]) -> Option<Vec<u8>> {
+fn positionless_weather(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     if d.len() < 8 || !d[..8].iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let w = weather(&d[8..], None);
+    let w = weather(say, &d[8..], None);
     if w.parts.is_empty() {
         return None;
     }
-    let mut out = format!("{}, {}", t::WEATHER.text(), w.parts.join(", ")).into_bytes();
+    let mut out = format!("{}, {}", word(say, Aprs::Weather), w.parts.join(", ")).into_bytes();
     if !w.rest.is_empty() {
         out.extend_from_slice(SEP);
         out.extend_from_slice(w.rest);
@@ -361,15 +367,15 @@ fn positionless_weather(d: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// "}DB0ABC>APRS,TCPIP*:!4903.50N/...": a frame from another network, read in turn.
-fn third_party(d: &[u8]) -> Option<Vec<u8>> {
+fn third_party(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     let colon = d.iter().position(|&b| b == b':')?;
     let header = std::str::from_utf8(&d[..colon]).ok()?;
     let (src, path) = header.split_once('>')?;
     let dest = path.split(',').next().unwrap_or(path);
     let inner = &d[colon + 1..];
-    let mut out = i18n::tr!(t::THIRD_PARTY, src).into_bytes();
+    let mut out = word(say, Aprs::ThirdParty(src.to_string())).into_bytes();
     out.extend_from_slice(SEP);
-    match decode(dest, inner) {
+    match decode(say, dest, inner) {
         Some(line) => out.extend_from_slice(&line),
         None => out.extend_from_slice(inner),
     }
@@ -384,7 +390,11 @@ struct Weather<'a> {
 
 /// Reads "ddd/sss" (wind direction/speed, if `wind` is not given otherwise) and the fields g, t,
 /// r, p, P, h, b (and c, s of the positionless report) of the APRS weather report.
-fn weather<'a>(d: &'a [u8], mut wind: Option<(Option<i64>, Option<i64>)>) -> Weather<'a> {
+fn weather<'a>(
+    say: Words,
+    d: &'a [u8],
+    mut wind: Option<(Option<i64>, Option<i64>)>,
+) -> Weather<'a> {
     let mut parts = Vec::new();
     let mut d = d;
     let field = |s: &[u8]| -> Option<i64> {
@@ -422,37 +432,39 @@ fn weather<'a>(d: &'a [u8], mut wind: Option<(Option<i64>, Option<i64>)>) -> Wea
     if let Some(s) = speed {
         let kmh = knots_to_kmh(s as f64 / 1.150779);
         parts.push(match dir {
-            Some(dir) => i18n::tr!(t::WIND, dir, kmh),
-            None => i18n::tr!(t::WIND_SPEED, kmh),
+            Some(direction) => word(say, Aprs::Wind { direction, kmh }),
+            None => word(say, Aprs::WindSpeed(kmh)),
         });
     }
     if let Some(g) = gust {
-        parts.push(i18n::tr!(t::GUST, knots_to_kmh(g as f64 / 1.150779)));
+        parts.push(word(say, Aprs::Gust(knots_to_kmh(g as f64 / 1.150779))));
     }
     if let Some(f) = temp {
-        parts.push(i18n::tr!(t::TEMPERATURE, ((f as f64 - 32.0) * 5.0 / 9.0).round() as i64));
+        let c = ((f as f64 - 32.0) * 5.0 / 9.0).round() as i64;
+        parts.push(word(say, Aprs::Temperature(c)));
     }
     if let Some(r) = rain {
-        parts.push(i18n::tr!(t::RAIN, r as f64 * 0.254));
+        parts.push(word(say, Aprs::Rain(r as f64 * 0.254)));
     }
     if let Some(h) = hum {
-        parts.push(i18n::tr!(t::HUMIDITY, format!("{} %", if h == 0 { 100 } else { h })));
+        let h = format!("{} %", if h == 0 { 100 } else { h });
+        parts.push(word(say, Aprs::Humidity(h)));
     }
     if let Some(b) = press {
-        parts.push(i18n::tr!(t::PRESSURE, b as f64 / 10.0));
+        parts.push(word(say, Aprs::Pressure(b as f64 / 10.0)));
     }
     Weather { parts, rest: d }
 }
 
 /// "Position 50°06.12'N 8°40.50'E (JO40HC), car, course 90°, 45 km/h, altitude 120 m – comment".
-fn describe(head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
+fn describe(say: Words, head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
     let mut parts = vec![format!(
         "{head} {} {} ({})",
         degrees(pos.lat, 'N', 'S'),
         degrees(pos.lon, 'E', 'W'),
         locator(pos.lat, pos.lon)
     )];
-    parts.push(symbol_name(pos.table, pos.symbol));
+    parts.push(symbol_name(say, pos.table, pos.symbol));
     let mut comment = comment;
     if pos.symbol == b'_' {
         // a weather station: wind "ddd/sss" (mph) then the fields
@@ -462,12 +474,12 @@ fn describe(head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
             wind = Some((n(&comment[0..3]), n(&comment[4..7])));
             comment = &comment[7..];
         }
-        let w = weather(comment, wind);
+        let w = weather(say, comment, wind);
         parts.extend(w.parts);
         comment = w.rest;
     } else if let Some((course, speed)) = pos.course_speed {
-        parts.push(i18n::tr!(t::COURSE, course));
-        parts.push(i18n::tr!(t::SPEED, speed));
+        parts.push(word(say, Aprs::Course(course)));
+        parts.push(word(say, Aprs::Speed(speed)));
     }
     // "/A=001234" anywhere in the comment: the altitude in feet
     let mut altitude = pos.altitude;
@@ -481,7 +493,7 @@ fn describe(head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
         rest.drain(i..i + 9);
     }
     if let Some(m) = altitude {
-        parts.push(i18n::tr!(t::ALTITUDE, m));
+        parts.push(word(say, Aprs::Altitude(m)));
     }
     let mut out = parts.join(", ").into_bytes();
     let rest = rest.trim_ascii();
@@ -515,30 +527,30 @@ pub fn locator(lat: f64, lon: f64) -> String {
 }
 
 /// The name of a common symbol, else "symbol /x".
-fn symbol_name(table: u8, symbol: u8) -> String {
+fn symbol_name(say: Words, table: u8, symbol: u8) -> String {
     let named = match (table == b'/', symbol) {
-        (_, b'>') => Some(t::SYMBOL_CAR),
-        (_, b'-') => Some(t::SYMBOL_HOUSE),
-        (_, b'#') => Some(t::SYMBOL_DIGI),
-        (_, b'&') => Some(t::SYMBOL_GATEWAY),
-        (_, b'_') => Some(t::SYMBOL_WEATHER),
-        (true, b'[') => Some(t::SYMBOL_PERSON),
-        (true, b'b') => Some(t::SYMBOL_BICYCLE),
-        (true, b'<') => Some(t::SYMBOL_MOTORCYCLE),
-        (true, b'k' | b'u') => Some(t::SYMBOL_TRUCK),
-        (true, b'v') => Some(t::SYMBOL_VAN),
-        (true, b'R') => Some(t::SYMBOL_CAMPER),
-        (true, b'U') => Some(t::SYMBOL_BUS),
-        (true, b's') => Some(t::SYMBOL_SHIP),
-        (true, b'\'') => Some(t::SYMBOL_AIRCRAFT),
-        (true, b'X') => Some(t::SYMBOL_HELICOPTER),
-        (true, b'O') => Some(t::SYMBOL_BALLOON),
-        (true, b'r') => Some(t::SYMBOL_REPEATER),
+        (_, b'>') => Some(Symbol::Car),
+        (_, b'-') => Some(Symbol::House),
+        (_, b'#') => Some(Symbol::Digi),
+        (_, b'&') => Some(Symbol::Gateway),
+        (_, b'_') => Some(Symbol::WeatherStation),
+        (true, b'[') => Some(Symbol::Person),
+        (true, b'b') => Some(Symbol::Bicycle),
+        (true, b'<') => Some(Symbol::Motorcycle),
+        (true, b'k' | b'u') => Some(Symbol::Truck),
+        (true, b'v') => Some(Symbol::Van),
+        (true, b'R') => Some(Symbol::Camper),
+        (true, b'U') => Some(Symbol::Bus),
+        (true, b's') => Some(Symbol::Ship),
+        (true, b'\'') => Some(Symbol::Aircraft),
+        (true, b'X') => Some(Symbol::Helicopter),
+        (true, b'O') => Some(Symbol::Balloon),
+        (true, b'r') => Some(Symbol::Repeater),
         _ => None,
     };
     match named {
-        Some(id) => id.text().to_string(),
-        None => i18n::tr!(t::SYMBOL, format!("{}{}", table as char, symbol as char)),
+        Some(s) => word(say, Aprs::Named(s)),
+        None => word(say, Aprs::Symbol(format!("{}{}", table as char, symbol as char))),
     }
 }
 
@@ -560,9 +572,7 @@ mod tests {
     use super::*;
 
     fn line(dest: &str, info: &str) -> Option<String> {
-        i18n::isolate_thread();
-        i18n::set_language(i18n::Language::German);
-        decode(dest, info.as_bytes()).map(|b| String::from_utf8(b).unwrap())
+        decode(&crate::say::german, dest, info.as_bytes()).map(|b| String::from_utf8(b).unwrap())
     }
 
     #[test]

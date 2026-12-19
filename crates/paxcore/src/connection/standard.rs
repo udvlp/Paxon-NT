@@ -543,7 +543,10 @@ impl Connection {
                 }
                 Ok(None) => {}
                 // a status line of the program
-                Err(e) => cx.out.prompt(&e.to_string()),
+                Err(e) => {
+                    let t = cx.ext.say(&Say::Password(e));
+                    cx.out.prompt(&t);
+                }
             }
             if self.text.in_ctext() {
                 if self.station_type == StationType::Unknown {
@@ -594,7 +597,8 @@ impl Connection {
             if self.remote_possible {
                 self.with_remote(cx, |r, io| r.command(line, io));
             } else {
-                cx.out.prompt(i18n::tr!(i18n::connection::NO_REMOTE));
+                let t = cx.ext.say(&Say::NoRemote);
+                cx.out.prompt(&t);
             }
         } else if not_convers && PROTOCOL_TRIGGERS.iter().any(|p| starts_with(line, p)) {
             // a protocol that runs (or prepares its file) is never replaced by a header line

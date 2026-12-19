@@ -26,6 +26,7 @@ pub mod knows;
 mod link;
 pub mod monitor;
 mod port;
+pub mod say;
 mod state;
 pub mod testing;
 pub mod text;
@@ -51,4 +52,5 @@ pub use ext::{
     PasswordKind, PasswordPrompt, Protocol, ProtocolIo, RemoteCommands, SendWork,
 };
 pub use port::{DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink};
+pub use say::Say;
 pub use state::{ChannelSnapshot, PortSnapshot, RadioPorts, Snapshot};

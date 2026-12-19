@@ -9,8 +9,10 @@ use crate::api::{
 };
 use crate::channel::{Channel, Out};
 use crate::connection::{Connection, split_path};
+use crate::link::all_busy_text;
 use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitored, Refusal};
 use crate::monitor as mon;
+use crate::say::Say;
 use crate::text;
 
 impl Core {
@@ -249,21 +251,21 @@ impl Core {
         self.channels[ch].used = false;
         let stamp = self.settings.timestamp.then_some(self.now.wall);
         let mut out = Out { events: &mut self.events, chan: &mut self.channels[ch] };
-        c.disconnected(reason, stamp, &mut out);
+        c.disconnected(reason, stamp, &mut out, self.ext.as_ref());
     }
 
     /// Text in the monitor channel: UI frames.
     pub(super) fn send_ui(&mut self, text: &str) {
         let s = &self.settings;
         let msg = if s.ui_destination.is_empty() {
-            Some(i18n::tr!(i18n::channel::NO_UI_DESTINATION))
+            Some(Say::NoUiDestination)
         } else if s.ui_my_call.is_empty() {
-            Some(i18n::tr!(i18n::channel::NO_UI_MYCALL))
+            Some(Say::NoUiMyCall)
         } else {
             None
         };
         if let Some(m) = msg {
-            self.events.push(Event::Message { text: m.to_string() });
+            self.events.push(Event::Message { text: self.ext.say(&m) });
             return;
         }
         // the radio channel whose ID is the UI port
@@ -283,8 +285,7 @@ impl Core {
                 .map(|i| (i, None))
         });
         let Some((pi, radio)) = target else {
-            self.events
-                .push(Event::Message { text: i18n::tr!(i18n::channel::NO_UI_PORT).to_string() });
+            self.events.push(Event::Message { text: self.ext.say(&Say::NoUiPort) });
             return;
         };
         let data = text::encode(text);
@@ -337,7 +338,8 @@ impl Core {
             (IncomingConnect::Ignore, _) => Refusal::Ignore,
             (IncomingConnect::Busy, _) => Refusal::Busy,
         };
-        self.ports[pi].layer().refuse(link, how, reset);
+        let busy = all_busy_text(&|s| self.ext.say(s));
+        self.ports[pi].layer().refuse(link, how, reset, &busy);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -356,9 +358,13 @@ impl Core {
             LayerEvent::Monitor(m) => {
                 let device = self.device_number(port);
                 let flags = self.settings.monitor;
+                let ext = self.ext.as_ref();
+                let say = |s: &Say| ext.say(s);
                 let line = match m {
-                    Monitored::Frame { frame, sent } => mon::format(&frame, sent, device, flags),
-                    Monitored::Device(m) => mon::format_link(&m, device, flags),
+                    Monitored::Frame { frame, sent } => {
+                        mon::format(&frame, sent, device, flags, &say)
+                    }
+                    Monitored::Device(m) => mon::format_link(&m, device, flags, &say),
                 };
                 if let Some(mut m) = line {
                     if self.settings.timestamp {
@@ -396,7 +402,7 @@ impl Core {
             }
             LayerEvent::FrameReject { link, text } => {
                 if let Some(ci) = self.conn_index(port, link) {
-                    let t = i18n::tr!(i18n::hostmode::FRAME_REJECT, text);
+                    let t = self.ext.say(&Say::FrameReject(text));
                     self.with_conn(ci, |_, cx| cx.out.prompt(&t));
                 }
             }

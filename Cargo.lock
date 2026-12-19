@@ -2040,7 +2040,6 @@ dependencies = [
  "ciborium",
  "config",
  "devices",
- "i18n",
  "jiff",
  "locale",
  "memmap2",
