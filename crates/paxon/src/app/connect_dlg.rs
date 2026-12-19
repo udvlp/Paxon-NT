@@ -1,8 +1,8 @@
 //! The connect dialog: its ports (frame ports and the radio ports of link devices), its
 //! history, and the connect it asks the core for.
 
+use crate::setup;
 use paxcore::Command;
-use paxon::setup;
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::lists::{self, Row};
@@ -10,8 +10,8 @@ use widgets::widget::{DialogResult, Kind};
 use widgets::window::{Context, Flow};
 
 use crate::Forms;
-use paxon::forms::connect::id as connect;
-use paxon::forms::main::id as main_win;
+use crate::forms::connect::id as connect;
+use crate::forms::main::id as main_win;
 
 use super::dialogs::Dialog;
 use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, ui};
@@ -111,7 +111,7 @@ impl App {
         let mut dialog = match forms.live_form(connect::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
             Err(e) => {
-                paxon::log::error(format_args!("connect: {e}"));
+                crate::log::error(format_args!("connect: {e}"));
                 return;
             }
         };

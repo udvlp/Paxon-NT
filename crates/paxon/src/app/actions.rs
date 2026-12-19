@@ -21,8 +21,8 @@ use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
-use paxon::forms::main::id as main_win;
-use paxon::forms::overwrite_append::id as overwrite;
+use crate::forms::main::id as main_win;
+use crate::forms::overwrite_append::id as overwrite;
 
 mod hints;
 mod log;
@@ -136,7 +136,7 @@ impl Ui {
     /// once while the program runs.
     pub(super) fn report_of_core(&mut self, text: String) {
         if self.core_reports.insert(text.clone()) {
-            paxon::log::error(text.replace("\r\r", " "));
+            crate::log::error(text.replace("\r\r", " "));
             self.add_report(text);
         }
     }
@@ -154,7 +154,7 @@ impl Ui {
     }
 
     /// The core on another computer that File › Core connection names now (CC-39).
-    pub(super) fn with_core_choice(mut self, choice: Option<paxon::link::CoreChoice>) -> Ui {
+    pub(super) fn with_core_choice(mut self, choice: Option<crate::link::CoreChoice>) -> Ui {
         self.core_updates.choice = choice.filter(|c| c.remote);
         self
     }
@@ -348,7 +348,7 @@ impl App {
         // a web address clicked in a console opens in the browser
         if let Event::OpenLink(_, url) = event {
             if let Err(e) = self.ui.host.open_url(url) {
-                paxon::log::error(format_args!("{url}: {e}"));
+                crate::log::error(format_args!("{url}: {e}"));
             }
             return Some(Flow::Continue);
         }
@@ -444,7 +444,7 @@ impl App {
             A::Stations => self.open_stations(forms, cx),
             A::Website => {
                 if let Err(e) = self.ui.host.open_url(WEBSITE_URL) {
-                    paxon::log::error(format_args!("{WEBSITE_URL}: {e}"));
+                    crate::log::error(format_args!("{WEBSITE_URL}: {e}"));
                 }
             }
             A::CheckUpdates => self.check_updates(),
@@ -601,7 +601,7 @@ impl App {
                 {
                     // (a full disk:) the file is closed and the user told, once
                     let file = path.display().to_string();
-                    paxon::log::error(format_args!("{file}: {e}"));
+                    crate::log::error(format_args!("{file}: {e}"));
                     let text = tr!(i18n::channel::SAVE_WRITE_ERROR, file, e.to_string());
                     c.log = None;
                     self.ui.add_report(text);
@@ -736,7 +736,7 @@ impl App {
         let kind = 4 + (digit + 9) % 10;
         let call = self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
         let db = self.stations.borrow();
-        paxon::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
+        crate::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
     }
 
     /// Ctrl+1..9, 0: the text block of the key, sent on the connection.

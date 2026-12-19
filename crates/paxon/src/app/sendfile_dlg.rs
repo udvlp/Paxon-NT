@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
+use crate::sendfile::{self, FileEntry, Options, PgpSign, SendError, SendProtocol};
 use paxcore::SendFile;
-use paxon::sendfile::{self, FileEntry, Options, PgpSign, SendError, SendProtocol};
 use widgets::input::Event;
 use widgets::lists::{self, Row};
 use widgets::widget::{self, DialogResult, Kind, ScrollBars};
@@ -20,10 +20,10 @@ use super::actions::no_answer;
 use super::dialogs::Dialog;
 use super::ui::{self, Button};
 use crate::Forms;
-use paxon::forms::main::id as main_win;
-use paxon::forms::send_file::id as send;
-use paxon::forms::send_file_parts::id as parts;
-use paxon::forms::send_file_templates::id as templates;
+use crate::forms::main::id as main_win;
+use crate::forms::send_file::id as send;
+use crate::forms::send_file_parts::id as parts;
+use crate::forms::send_file_templates::id as templates;
 
 mod parts_dlg;
 mod sending;
@@ -79,7 +79,7 @@ impl PgpKeys {
                 keys: Some(keys.into_iter().map(|k| (k.display, k.fingerprint)).collect()),
             },
             Err(e) => {
-                let e = paxon::pgpcheck::error_text(&e);
+                let e = crate::pgpcheck::error_text(&e);
                 PgpKeys { info: Some(format!("{version}\r{e}")), keys: None }
             }
         }
@@ -436,7 +436,7 @@ impl SendDialog {
         let more = (i + 1..PAGES.len()).any(|k| Self::page_enabled(root, PAGES[k]));
         ui::set_enabled(root, send::NEXT, more);
         ui::set_enabled(root, send::BACK, i >= 1);
-        if let Some(first) = paxon::dialogs::first_tab_stop(root, PAGES[i]) {
+        if let Some(first) = crate::dialogs::first_tab_stop(root, PAGES[i]) {
             focus(cx, &first);
         }
         // (Delphi did this only for Weiter)
@@ -534,7 +534,7 @@ impl App {
         let mut f = match forms.load(send::FORM, cx.fonts()) {
             Ok(f) => f,
             Err(e) => {
-                paxon::log::error(format_args!("send_file: {e}"));
+                crate::log::error(format_args!("send_file: {e}"));
                 return;
             }
         };

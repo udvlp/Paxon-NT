@@ -7,7 +7,7 @@
 //!
 //! While a bar is held it is drawn in the highlight colour. The heights stay within limits.
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 use widgets::{Control, Fonts, Rgb, color};
 
 /// The least heights.

@@ -7,8 +7,8 @@ use widgets::window::{AppEvent, Context, Flow};
 use super::dialogs::Dialog;
 use super::{App, images, ui};
 use crate::Forms;
-use paxon::forms::command::id as command;
-use paxon::forms::info::id as info;
+use crate::forms::command::id as command;
+use crate::forms::info::id as info;
 
 /// Height of the strip at the top of the info window that moves it (the caption height less
 /// 2 pixels).
@@ -121,9 +121,9 @@ impl App {
     pub(super) fn open_info(&mut self, forms: &Forms, cx: &mut Context) {
         let mut d = match forms.live_form(info::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return paxon::log::error(format_args!("{}: {e}", info::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", info::FORM)),
         };
-        use paxon::version::{ARCH, RELEASE};
+        use crate::version::{ARCH, RELEASE};
         ui::set_caption(&mut d, info::VERSION, &format!("Version {RELEASE} ({ARCH})"));
         if let Some(c) = d.find_mut(info::VERSION) {
             c.font.bold = true;
@@ -138,7 +138,7 @@ impl App {
             Ok(d) => {
                 self.dialogs.show_modal(cx, d, CommandDialog);
             }
-            Err(e) => paxon::log::error(format_args!("{}: {e}", command::FORM)),
+            Err(e) => crate::log::error(format_args!("{}: {e}", command::FORM)),
         }
     }
 }

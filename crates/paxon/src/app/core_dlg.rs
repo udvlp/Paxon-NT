@@ -1,6 +1,6 @@
 //! File › Core connection: the core the window runs on, this computer's or one on another
 //! computer, taken at once with OK (`core_switch.rs`) and from then on at every start
-//! ([`paxon::link::CoreChoice`], next to the settings), reached at its address or through its
+//! ([`crate::link::CoreChoice`], next to the settings), reached at its address or through its
 //! relay; an access line pasted in fills in the fields.
 
 use widgets::Control;
@@ -8,9 +8,9 @@ use widgets::input::Event;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
 
+use crate::forms::core_connection::id;
+use crate::link::CoreChoice;
 use i18n::form::core_connection as t;
-use paxon::forms::core_connection::id;
-use paxon::link::CoreChoice;
 use paxon_core::access::Access;
 
 use super::App;
@@ -181,7 +181,7 @@ impl App {
         let Some(settings) = self.config_path.as_deref() else { return };
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return paxon::log::error(format_args!("{}: {e}", id::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", id::FORM)),
         };
         let choice = CoreChoice::load(settings);
         ui::set_checked(&mut d, if choice.remote { id::REMOTE } else { id::LOCAL }, true);

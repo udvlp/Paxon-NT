@@ -20,9 +20,9 @@ use super::App;
 use super::dialogs::Dialog;
 use super::ui;
 use crate::Forms;
-use paxon::forms::find::id as find;
-use paxon::forms::link_inspector::{self as li_form, id as li};
-use paxon::forms::main::id as main_win;
+use crate::forms::find::id as find;
+use crate::forms::link_inspector::{self as li_form, id as li};
+use crate::forms::main::id as main_win;
 
 /// The search: what was looked for last (also once the dialog is closed, for Find next) and
 /// the dialog while it is open.

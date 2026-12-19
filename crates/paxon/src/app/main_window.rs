@@ -1,13 +1,13 @@
 //! The main window's controls: the consoles, input lines and channel buttons of the channels,
 //! the place of its window and panels, and its colours.
 
+use crate::settings_form::{self, rgb};
 use config::Config;
-use paxon::settings_form::{self, rgb};
 use widgets::form::Align;
 use widgets::widget::{self, Kind};
 use widgets::{Control, Fonts, Rect};
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 use super::{MONITOR_VIEW, actions, button_name, console_name, images, input_name};
 
@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn the_first_start_takes_two_thirds_of_the_work_area() {
         let fonts = Fonts::new(None, &[]);
-        let mut form = paxon::forms::main::build(i18n::Language::German, &fonts);
+        let mut form = crate::forms::main::build(i18n::Language::German, &fonts);
         let designed = form.rect;
         restore_placement(&mut form, &config::MainWindow::default(), &fonts);
         let placement = form.window().map(|w| w.placement);

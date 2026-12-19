@@ -13,7 +13,7 @@ use widgets::input::{Key, Mods};
 use widgets::window::{Context, Flow};
 
 use super::{App, input_name};
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 /// The line type of a line of a list.
 const LIST_LINE: u8 = 1;

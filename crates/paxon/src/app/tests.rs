@@ -3,22 +3,22 @@
 
 use super::*;
 use crate::Forms;
+use crate::device_page::{DeviceContext, DeviceOp, PortView};
+use crate::forms::add_device::id as add_dev;
+use crate::forms::axudp_device::id as axudp;
+use crate::forms::callsign::id as callsign;
+use crate::forms::devices::id as dev;
+use crate::forms::display::id as display;
+use crate::forms::flexnet_device::id as flexnet;
+use crate::forms::general::id as general;
+use crate::forms::hostmode_device::id as hostmode;
+use crate::forms::main::id as main_win;
+use crate::forms::message_box::id as msg_box;
+use crate::forms::settings::id as settings;
+use crate::forms::texts::id as texts;
+use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use config::Config;
 use paxcore::{DeviceStatus, StatusText};
-use paxon::device_page::{DeviceContext, DeviceOp, PortView};
-use paxon::forms::add_device::id as add_dev;
-use paxon::forms::axudp_device::id as axudp;
-use paxon::forms::callsign::id as callsign;
-use paxon::forms::devices::id as dev;
-use paxon::forms::display::id as display;
-use paxon::forms::flexnet_device::id as flexnet;
-use paxon::forms::general::id as general;
-use paxon::forms::hostmode_device::id as hostmode;
-use paxon::forms::main::id as main_win;
-use paxon::forms::message_box::id as msg_box;
-use paxon::forms::settings::id as settings;
-use paxon::forms::texts::id as texts;
-use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
 use std::path::PathBuf;
 use widgets::form::Align;
 use widgets::lists;
@@ -212,16 +212,16 @@ fn shown(reply: Reply) -> Control {
 }
 
 fn select_device(dialog: &mut Control, i: usize) {
-    let lv = dialog.find_mut(paxon::device_page::LIST).unwrap();
+    let lv = dialog.find_mut(crate::device_page::LIST).unwrap();
     lists::select_row(&mut lv.list, Some(i));
 }
 
 fn device_rows(dialog: &Control) -> usize {
-    dialog.find(paxon::device_page::LIST).unwrap().list.rows.len()
+    dialog.find(crate::device_page::LIST).unwrap().list.rows.len()
 }
 
 fn classes(form: &Control) -> Vec<String> {
-    paxon::controls::items(form, add_dev::KINDS)
+    crate::controls::items(form, add_dev::KINDS)
 }
 
 fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
@@ -276,7 +276,7 @@ fn adding_a_device_starts_it() {
     assert_eq!(add.name, add_dev::FORM);
     // (a core that has not told its system: that of the window)
     assert_eq!(classes(&add), kinds_on(std::env::consts::OS));
-    paxon::device_page::select_class(&mut add, 2);
+    crate::device_page::select_class(&mut add, 2);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 2);
     // nothing applied yet
@@ -315,7 +315,7 @@ fn a_cancelled_device_is_not_added() {
 fn add_flexnet(d: &mut SettingsDialog, dialog: &mut Control, fonts: &Fonts) -> Option<String> {
     let mut add = shown(click(d, dialog, dev::ADD, fonts));
     let i = classes(&add).iter().position(|c| c == "PC/FlexNet").expect("FlexNet offered");
-    paxon::device_page::select_class(&mut add, i);
+    crate::device_page::select_class(&mut add, i);
     match close_reply(d, dialog, &add, DialogResult::Ok) {
         Reply::Show(msg) => {
             assert_eq!(msg.name, msg_box::FORM);
@@ -376,10 +376,10 @@ fn flexnet_properties_name_the_kernel() {
     select_device(&mut dialog, 0);
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(
-        paxon::controls::caption(&props, flexnet::HEADING).as_deref(),
+        crate::controls::caption(&props, flexnet::HEADING).as_deref(),
         Some("PC/FlexNet Kernel Version 3.3h mit Digipeater-Modul")
     );
-    assert_eq!(paxon::controls::items(&props, flexnet::CHANNELS), ["16 FlexNet Digi"]);
+    assert_eq!(crate::controls::items(&props, flexnet::CHANNELS), ["16 FlexNet Digi"]);
 }
 
 /// Entfernen asks first; the core ends the port when applied.
@@ -439,18 +439,18 @@ fn kiss(port: &str, baudrate: u32) -> config::Device {
 
 /// The check box of device `i` ticked or cleared, as a click does, reported to the dialog.
 fn tick(d: &mut SettingsDialog, dialog: &mut Control, i: usize, on: bool) {
-    let lv = dialog.find_mut(paxon::device_page::LIST).unwrap();
+    let lv = dialog.find_mut(crate::device_page::LIST).unwrap();
     lv.list.rows[i].state = u8::from(on);
-    assert!(d.change(dialog, paxon::device_page::LIST));
+    assert!(d.change(dialog, crate::device_page::LIST));
 }
 
 fn device_cells(dialog: &Control, column: usize) -> Vec<String> {
-    let lv = dialog.find(paxon::device_page::LIST).unwrap();
+    let lv = dialog.find(crate::device_page::LIST).unwrap();
     lv.list.rows.iter().map(|r| r.cells[column].clone()).collect()
 }
 
 fn device_checks(dialog: &Control) -> Vec<u8> {
-    let lv = dialog.find(paxon::device_page::LIST).unwrap();
+    let lv = dialog.find(crate::device_page::LIST).unwrap();
     lv.list.rows.iter().map(|r| r.state).collect()
 }
 
@@ -469,7 +469,7 @@ fn disabling_a_device_frees_its_port() {
     assert_eq!(device_cells(&dialog, 1), ["COM3, 9600", "COM3, 1200"]);
     assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
     // the status window says the same
-    let rows = paxon::device_page::status_rows(&config.devices, ctx);
+    let rows = crate::device_page::status_rows(&config.devices, ctx);
     assert_eq!(rows[0].cells[2], "Deaktiviert");
 
     tick(&mut d, &mut dialog, 0, true);
@@ -502,7 +502,7 @@ fn disabling_a_device_frees_its_port() {
     // a device added and disabled before it is applied does not start; removed, it has
     // nothing to end
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
-    paxon::device_page::select_class(&mut add, 2);
+    crate::device_page::select_class(&mut add, 2);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     tick(&mut d, &mut dialog, 2, false);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
@@ -529,8 +529,8 @@ fn axudp_properties() {
     select_device(&mut dialog, 0);
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(props.name, axudp::FORM);
-    assert_eq!(paxon::controls::text(&props, axudp::HOST).as_deref(), Some("10.0.0.1"));
-    paxon::controls::set_text(&mut props, axudp::KEEPALIVE, "100000");
+    assert_eq!(crate::controls::text(&props, axudp::HOST).as_deref(), Some("10.0.0.1"));
+    crate::controls::set_text(&mut props, axudp::KEEPALIVE, "100000");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
@@ -539,8 +539,8 @@ fn axudp_properties() {
     assert_eq!(axudp_of(&config, 0).keepalive, devices::axudp::MAX_KEEPALIVE);
 
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "70000");
-    paxon::controls::set_text(&mut props, axudp::HOST, " 10.0.0.9 ");
+    crate::controls::set_text(&mut props, axudp::LOCAL_PORT, "70000");
+    crate::controls::set_text(&mut props, axudp::HOST, " 10.0.0.9 ");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
@@ -551,7 +551,7 @@ fn axudp_properties() {
 
     // Abbrechen in the device dialog changes nothing
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    paxon::controls::set_text(&mut props, axudp::HOST, "10.0.0.3");
+    crate::controls::set_text(&mut props, axudp::HOST, "10.0.0.3");
     close(&mut d, &mut dialog, &props, DialogResult::Cancel);
     d.apply(&mut dialog, &mut config);
     assert_eq!(axudp_of(&config, 0).host, "10.0.0.9");
@@ -577,25 +577,25 @@ fn axudp_name_after_the_status() {
 
     select_device(&mut dialog, 0);
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    assert_eq!(paxon::controls::text(&props, axudp::NAME).as_deref(), Some(""));
-    paxon::controls::set_text(&mut props, axudp::NAME, " DB0XYZ Digi ");
+    assert_eq!(crate::controls::text(&props, axudp::NAME).as_deref(), Some(""));
+    crate::controls::set_text(&mut props, axudp::NAME, " DB0XYZ Digi ");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0).name, "DB0XYZ Digi");
     assert_eq!(device_cells(&dialog, 2), ["Bereit - DB0XYZ Digi", "Bereit"]);
-    let rows = paxon::device_page::status_rows(&config.devices, ctx.clone());
+    let rows = crate::device_page::status_rows(&config.devices, ctx.clone());
     assert_eq!(rows[0].cells[2], "Bereit - DB0XYZ Digi");
     // disabled: the name stays after the status
     let mut off = config.clone();
     off.devices[0].disabled = true;
-    let rows = paxon::device_page::status_rows(&off.devices, ctx);
+    let rows = crate::device_page::status_rows(&off.devices, ctx);
     assert_eq!(rows[0].cells[2], "Deaktiviert - DB0XYZ Digi");
     let (page, _) =
         settings_dialog(&FORMS, &fonts, &off, running(&off, DeviceStatus::Ready)).unwrap();
     assert_eq!(device_cells(&page, 2), ["Deaktiviert - DB0XYZ Digi", "Bereit"]);
     // the dialog shows it again
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    assert_eq!(paxon::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
+    assert_eq!(crate::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
     close(&mut d, &mut dialog, &props, DialogResult::Cancel);
 }
 
@@ -618,24 +618,24 @@ fn device_numbers_keep_the_old_value_or_are_limited() {
     }
     let Kind::Edit(e) = &props.find(axudp::HOST).unwrap().kind else { panic!("host") };
     assert!(!e.numbers_only);
-    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "");
-    paxon::controls::set_text(&mut props, axudp::REMOTE_PORT, "x");
-    paxon::controls::set_text(&mut props, axudp::KEEPALIVE, "");
+    crate::controls::set_text(&mut props, axudp::LOCAL_PORT, "");
+    crate::controls::set_text(&mut props, axudp::REMOTE_PORT, "x");
+    crate::controls::set_text(&mut props, axudp::KEEPALIVE, "");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0), old);
 
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    paxon::controls::set_text(&mut props, axudp::LOCAL_PORT, "0");
-    paxon::controls::set_text(&mut props, axudp::REMOTE_PORT, "70000");
+    crate::controls::set_text(&mut props, axudp::LOCAL_PORT, "0");
+    crate::controls::set_text(&mut props, axudp::REMOTE_PORT, "70000");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     d.apply(&mut dialog, &mut config);
     let a = axudp_of(&config, 0);
     assert_eq!((a.local_port, a.remote_port), (1, 65535));
 
     // the fields of a TNC
-    let tnc = FORMS.load(paxon::forms::tnc_device::id::FORM, &fonts).unwrap();
-    use paxon::forms::tnc_device::id as tnc_id;
+    let tnc = FORMS.load(crate::forms::tnc_device::id::FORM, &fonts).unwrap();
+    use crate::forms::tnc_device::id as tnc_id;
     for name in [tnc_id::TX_DELAY, tnc_id::TX_TAIL, tnc_id::KISS_PORT, tnc_id::MAX_LINKS] {
         let Kind::Edit(e) = &tnc.find(name).unwrap().kind else { panic!("{name}") };
         assert!(e.numbers_only, "{name}");
@@ -645,7 +645,7 @@ fn device_numbers_keep_the_old_value_or_are_limited() {
 /// A 6PACK device has the number of its TNC in the ring where KISS has its port, 0..6.
 #[test]
 fn sixpack_tnc_number() {
-    use paxon::forms::tnc_device::id as tnc_id;
+    use crate::forms::tnc_device::id as tnc_id;
     let fonts = crate::resources::fonts();
     let mut config = Config::default();
     let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
@@ -661,7 +661,7 @@ fn sixpack_tnc_number() {
     assert!(!visible(&props, tnc_id::SEND_PARAMS));
     let label = props.find(tnc_id::KISS_PORT_LABEL).unwrap().caption();
     assert_eq!(label, i18n::tr!(i18n::form::tnc_device::TNC_NUMBER_LABEL));
-    paxon::controls::set_text(&mut props, tnc_id::KISS_PORT, "9");
+    crate::controls::set_text(&mut props, tnc_id::KISS_PORT, "9");
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     d.apply(&mut dialog, &mut config);
     let config::DeviceKind::Sixpack(t) = &config.devices[0].kind else { panic!("6PACK") };
@@ -685,23 +685,23 @@ fn hostmode_init_commands() {
     let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     select_device(&mut dialog, 0);
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    assert_eq!(paxon::controls::memo_lines(&props, hostmode::INIT), ["T 25"]);
+    assert_eq!(crate::controls::memo_lines(&props, hostmode::INIT), ["T 25"]);
     // Windows lists COM1…COM255, other systems the port names with the current one
-    let ports = paxon::controls::items(&props, hostmode::PORT);
-    let port = paxon::controls::selected(&props, hostmode::PORT).map(|i| ports[i].clone());
+    let ports = crate::controls::items(&props, hostmode::PORT);
+    let port = crate::controls::selected(&props, hostmode::PORT).map(|i| ports[i].clone());
     let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { unreachable!() };
-    assert_eq!(port, Some(paxon::setup::hostmode_port(h)));
+    assert_eq!(port, Some(crate::setup::hostmode_port(h)));
     if cfg!(windows) {
         assert_eq!(port.as_deref(), Some("COM3"));
     }
-    paxon::controls::set_memo_lines(&mut props, hostmode::INIT, &["T 30".into(), "O 4".into()]);
+    crate::controls::set_memo_lines(&mut props, hostmode::INIT, &["T 30".into(), "O 4".into()]);
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
         [DeviceOp::SetInit { port: 0, lines: vec!["T 30".into(), "O 4".into()] }]
     );
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    paxon::controls::set_memo_lines(&mut props, hostmode::DEINIT, &["Y 0".into()]);
+    crate::controls::set_memo_lines(&mut props, hostmode::DEINIT, &["Y 0".into()]);
     close(&mut d, &mut dialog, &props, DialogResult::Ok);
     assert_eq!(
         d.apply(&mut dialog, &mut config),
@@ -720,13 +720,13 @@ fn callsign_and_colour_dialogs() {
     let (mut dialog, mut d) =
         settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(0)).unwrap();
     let mut call = shown(click(&mut d, &mut dialog, general::ADD_CALLSIGN, &fonts));
-    paxon::controls::set_text(&mut call, callsign::CALL, "dg1faz");
-    paxon::controls::set_checked(&mut call, callsign::SSID_07, true);
+    crate::controls::set_text(&mut call, callsign::CALL, "dg1faz");
+    crate::controls::set_checked(&mut call, callsign::SSID_07, true);
     close(&mut d, &mut dialog, &call, DialogResult::Ok);
 
     let mut colour = shown(click(&mut d, &mut dialog, display::OUTPUT_RECEIVED, &fonts));
-    assert_eq!(colour.name, paxon::dialogs::COLOR_DIALOG);
-    paxon::dialogs::color_dialog_show(&mut colour, widgets::color::Rgb::new(10, 20, 30));
+    assert_eq!(colour.name, crate::dialogs::COLOR_DIALOG);
+    crate::dialogs::color_dialog_show(&mut colour, widgets::color::Rgb::new(10, 20, 30));
     close(&mut d, &mut dialog, &colour, DialogResult::Ok);
 
     d.apply(&mut dialog, &mut config);

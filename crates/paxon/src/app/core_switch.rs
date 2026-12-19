@@ -7,9 +7,9 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::forms::main::id as main_win;
+use crate::link::{ConnectError, CoreChoice};
 use paxcore::CoreLink;
-use paxon::forms::main::id as main_win;
-use paxon::link::{ConnectError, CoreChoice};
 use widgets::widget::DialogResult;
 use widgets::window::Context;
 
@@ -33,12 +33,12 @@ pub(super) fn connect(choice: &CoreChoice, settings: &Path, wake: paxcore::Waker
     let link = if choice.remote {
         choice.connect(wake)
     } else {
-        let program = paxon::link::core_program().ok_or_else(|| {
+        let program = crate::link::core_program().ok_or_else(|| {
             let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
             format!("{name}: missing")
         })?;
-        let service = paxon::link::service_settings(settings);
-        paxon::link::connect_local(&program, settings, service.as_deref(), wake)
+        let service = crate::link::service_settings(settings);
+        crate::link::connect_local(&program, settings, service.as_deref(), wake)
     };
     link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>).map_err(|e| reason(&e))
 }
@@ -52,7 +52,7 @@ fn reason(e: &ConnectError) -> String {
             } else {
                 format!("Paxon NT {program}")
             };
-            let mine = format!("Paxon NT {}", paxon::version::RELEASE);
+            let mine = format!("Paxon NT {}", crate::version::RELEASE);
             i18n::tr!(i18n::main::CORE_SWITCH_VERSION, &theirs, &mine)
         }
         e => e.to_string(),
@@ -89,7 +89,7 @@ impl App {
             wake();
         });
         if let Err(e) = spawned {
-            paxon::log::error(format_args!("core switch: {e}"));
+            crate::log::error(format_args!("core switch: {e}"));
             return;
         }
         // a choice made meanwhile takes the place of the one under way
@@ -108,7 +108,7 @@ impl App {
     fn keep_choice(&self, choice: &CoreChoice) {
         let Some(settings) = self.config_path.as_deref() else { return };
         if let Err(e) = choice.save(settings) {
-            paxon::log::error(format_args!("{}: {e}", CoreChoice::path(settings).display()));
+            crate::log::error(format_args!("{}: {e}", CoreChoice::path(settings).display()));
         }
     }
 
@@ -126,7 +126,7 @@ impl App {
                 self.take_core(cx, link, &choice);
             }
             Err(why) => {
-                paxon::log::error(format_args!("core switch: {why}"));
+                crate::log::error(format_args!("core switch: {why}"));
                 // what was typed for another computer is kept while the local core runs
                 if choice.remote && self.core_now().is_none() {
                     self.keep_choice(&CoreChoice { remote: false, ..choice });

@@ -7,7 +7,7 @@ use widgets::Control;
 use widgets::widget::{self, Kind};
 use widgets::window::Context;
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 use super::main_action::{self, FocusTarget};
 use super::main_window::{CHANNEL_TOOLBAR, free_caption};
@@ -235,7 +235,7 @@ pub(super) fn link_fields(l: &LinkStatus) -> [String; 5] {
 }
 
 pub(super) fn station_type_text(t: StationType) -> &'static str {
-    paxon::station_texts::station_type(t.into())
+    crate::station_texts::station_type(t.into())
 }
 
 #[cfg(test)]

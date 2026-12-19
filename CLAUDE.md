@@ -63,7 +63,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxon` – the binary and a library. `src/window.rs` runs the program (`--config`, `--lang`,
   `--import-registry`, `--import-reg`, `--version`), `src/main.rs` only calls it. `src/app/`
   is the running program (main window, channels, dialogs, core events); both are in the
-  library (`extern crate self as paxon` keeps their `paxon::` paths) for `paxon-shared`.
+  library for `paxon-shared`.
 - `paxon-dev` – the developer tool (`--render`, `--render-all`, `--run`, `--selftest-axudp`,
   ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the

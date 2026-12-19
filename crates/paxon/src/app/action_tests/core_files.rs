@@ -2,8 +2,8 @@
 //! Files on the core fetches a received file, a folder of the settings is chosen there.
 
 use super::*;
+use crate::forms::core_files::id as files;
 use paxcore::{FolderEntry, SendSource};
-use paxon::forms::core_files::id as files;
 
 /// The window on a core on another computer.
 fn remote(r: &mut Rig) {
@@ -235,7 +235,7 @@ fn a_download_ends_when_the_core_is_connected_anew() {
 /// folder in the edit and puts the one chosen there.
 #[test]
 fn a_folder_of_the_settings_is_chosen_on_the_core() {
-    use paxon::forms::files::id as page;
+    use crate::forms::files::id as page;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     remote(&mut r);

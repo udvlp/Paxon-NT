@@ -30,7 +30,7 @@ impl Forms {
         crate::forms::ALL.iter().map(|(n, _)| *n)
     }
 
-    /// The form `name` (a module of `paxon::forms`), laid out.
+    /// The form `name` (a module of `crate::forms`), laid out.
     pub fn load(&self, name: &str, fonts: &Fonts) -> Result<Control, Box<dyn std::error::Error>> {
         let build = crate::forms::by_name(name).ok_or_else(|| format!("no form {name}"))?;
         Ok(build(self.lang(), fonts))

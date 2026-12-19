@@ -1,8 +1,8 @@
 //! What the main window shows, apart from the settings: the channels, which one is active, the
 //! ports of the devices.
 
+use crate::forms::main::id as main_win;
 use paxcore::{ConnStatus, DeviceStatus, StationType, StatusText};
-use paxon::forms::main::id as main_win;
 use widgets::Control;
 use widgets::widget::Kind;
 

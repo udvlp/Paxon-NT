@@ -91,7 +91,7 @@ fn ctrl_up_and_down_move_the_device() {
     };
     // the device page shown
     let pc = r.root(s).find_mut(settings::PAGES).unwrap();
-    let page = pc.children[paxon::settings_form::PAGE_DEVICES].name.clone();
+    let page = pc.children[crate::settings_form::PAGE_DEVICES].name.clone();
     pc.set_active_page(&page);
     r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
     r.root(s).layout(&fonts);

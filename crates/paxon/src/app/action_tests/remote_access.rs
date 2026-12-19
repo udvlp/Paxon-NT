@@ -1,7 +1,7 @@
 //! File › Remote access: the core's address for other computers and the clients' keys.
 
 use super::*;
-use paxon::forms::remote_access::id as remote;
+use crate::forms::remote_access::id as remote;
 
 /// The address for other computers is kept in the settings; the core is asked for its keys.
 #[test]
@@ -80,14 +80,14 @@ fn keys_are_made_and_taken_back_through_the_core() {
     // its access line as a QR code
     assert!(ui::enabled(r.root(d), remote::QR));
     r.click(d, remote::QR);
-    let q = r.form(paxon::forms::qr_code::id::FORM);
-    assert!(r.root(q).find(paxon::forms::qr_code::id::IMAGE).unwrap().ui.picture.is_some());
-    let line = ui::text(r.root(q), paxon::forms::qr_code::id::LINE);
+    let q = r.form(crate::forms::qr_code::id::FORM);
+    assert!(r.root(q).find(crate::forms::qr_code::id::IMAGE).unwrap().ui.picture.is_some());
+    let line = ui::text(r.root(q), crate::forms::qr_code::id::LINE);
     let a = paxon_core::access::Access::parse(&line).unwrap();
     assert_eq!(a.name, "phone");
     let (url, core) = a.relay.unwrap();
     assert_eq!((url.as_str(), core.to_string().as_str()), ("wss://relay.example.org", CORE));
-    r.press(q, paxon::forms::qr_code::id::OK);
+    r.press(q, crate::forms::qr_code::id::OK);
     assert_eq!(rows(&mut r).len(), 2);
     // the first taken back
     widgets::lists::select_row(&mut r.root(d).find_mut(remote::CLIENTS).unwrap().list, Some(0));

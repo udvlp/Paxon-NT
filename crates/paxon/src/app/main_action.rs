@@ -2,7 +2,7 @@
 //! which of them are enabled and checked as functions of the state they depend on, apart from
 //! the form that shows it.
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 use widgets::Control;
 
 use super::ui;

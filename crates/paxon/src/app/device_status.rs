@@ -10,8 +10,8 @@ use widgets::window::{Context, Flow};
 use super::dialogs::Dialog;
 use super::{App, ui};
 use crate::Forms;
-use paxon::forms::device_status::id as dev_status;
-use paxon::forms::main::id as main_win;
+use crate::forms::device_status::id as dev_status;
+use crate::forms::main::id as main_win;
 
 /// The device status window.
 struct DeviceStatusDialog;
@@ -80,7 +80,7 @@ impl App {
     /// The device status: a line per device with its parameters and state.
     pub(super) fn fill_device_status(&self, cx: &mut Context) {
         let Some(id) = self.ui.device_status else { return };
-        let rows = paxon::device_page::status_rows(
+        let rows = crate::device_page::status_rows(
             &self.config.devices,
             self.model.ports.device_context(),
         );

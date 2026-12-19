@@ -4,22 +4,22 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::device_page::{DeviceContext, DeviceOp};
+use crate::ext;
+use crate::settings_form::{self, Loader, Reply, SettingsDialog};
+use crate::setup;
 use config::Config;
 use paxcore::Command;
-use paxon::device_page::{DeviceContext, DeviceOp};
-use paxon::ext;
-use paxon::settings_form::{self, Loader, Reply, SettingsDialog};
-use paxon::setup;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::{DialogResult, Kind};
 use widgets::window::{Context, Flow};
 use widgets::{Control, Fonts};
 
 use crate::Forms;
-use paxon::forms::devices::id as devices;
-use paxon::forms::main::id as main_win;
-use paxon::forms::settings::id as settings;
-use paxon::forms::sounds::id as sounds;
+use crate::forms::devices::id as devices;
+use crate::forms::main::id as main_win;
+use crate::forms::settings::id as settings;
+use crate::forms::sounds::id as sounds;
 
 use super::dialogs::Dialog;
 use super::main_window::{
@@ -86,7 +86,7 @@ impl Dialog for SettingsWindow {
                             | devices::DOWN
                     ) {
                         let id = cx.form();
-                        cx.set_focus(id, paxon::device_page::LIST);
+                        cx.set_focus(id, crate::device_page::LIST);
                     }
                     let reply = d.click(cx.root(), n, &loader);
                     // a core on another computer: its folders
@@ -119,7 +119,7 @@ impl Dialog for SettingsWindow {
             && mods.ctrl
             && !mods.alt
             && !mods.shift
-            && cx.focused().as_deref() == Some(paxon::device_page::LIST))
+            && cx.focused().as_deref() == Some(crate::device_page::LIST))
         {
             return None;
         }
@@ -237,15 +237,15 @@ impl App {
             }
             Reply::PickFolder { edit, title } => {
                 let dir = PathBuf::from(
-                    paxon::controls::text(cx.root(), edit).unwrap_or_default().trim(),
+                    crate::controls::text(cx.root(), edit).unwrap_or_default().trim(),
                 );
                 if let Some(f) = self.ui.host.pick_folder(&title, &dir) {
-                    paxon::controls::set_text(cx.root(), edit, &f.to_string_lossy());
+                    crate::controls::set_text(cx.root(), edit, &f.to_string_lossy());
                 }
             }
             Reply::PickWav => {
                 if let Some(f) = self.pick_wav() {
-                    paxon::controls::set_text(cx.root(), sounds::WAVE_FILE, &f);
+                    crate::controls::set_text(cx.root(), sounds::WAVE_FILE, &f);
                 }
             }
             Reply::LoadScheme => {
@@ -286,7 +286,7 @@ impl App {
     /// The scheme chosen, read.
     pub(super) fn pick_scheme_to_load(
         &mut self,
-    ) -> Option<BTreeMap<u8, paxon::sound_scheme::SchemeSound>> {
+    ) -> Option<BTreeMap<u8, crate::sound_scheme::SchemeSound>> {
         use i18n::{sounds as S, tr};
         let dir = self.sound_folder();
         let path = self.ui.host.pick_file(
@@ -294,11 +294,11 @@ impl App {
             &dir,
             tr!(S::LOAD_SAVE_DIALOG_FILTER),
         )?;
-        match paxon::sound_scheme::read(&path) {
+        match crate::sound_scheme::read(&path) {
             Ok(s) => Some(s),
             // a file that cannot be opened reads as an empty scheme
             Err(e) => {
-                paxon::log::error(format_args!("{}: {e}", path.display()));
+                crate::log::error(format_args!("{}: {e}", path.display()));
                 Some(BTreeMap::new())
             }
         }
@@ -326,11 +326,11 @@ impl App {
     pub(super) fn write_scheme(
         &self,
         path: &Path,
-        sounds: &[(u8, paxon::sound_scheme::SchemeSound)],
+        sounds: &[(u8, crate::sound_scheme::SchemeSound)],
     ) {
         let default = self.folders().sounds;
-        if let Err(e) = paxon::sound_scheme::write(path, sounds, &default) {
-            paxon::log::error(format_args!("{}: {e}", path.display()));
+        if let Err(e) = crate::sound_scheme::write(path, sounds, &default) {
+            crate::log::error(format_args!("{}: {e}", path.display()));
         }
     }
 
@@ -565,7 +565,7 @@ pub(super) fn settings_dialog(
     let mut dialog = match forms.live_form(settings::FORM, Some(0), fonts) {
         Ok(d) => d,
         Err(e) => {
-            paxon::log::error(format_args!("settings: {e}"));
+            crate::log::error(format_args!("settings: {e}"));
             return None;
         }
     };

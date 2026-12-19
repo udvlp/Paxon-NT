@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::app::fake_core::FakeCore;
-use paxon::forms::core_connection::id as conn;
-use paxon::link::CoreChoice;
+use crate::forms::core_connection::id as conn;
+use crate::link::CoreChoice;
 
 const CORE: &str = "6m3jrlmhm7cphmsmkvyib7j4se";
 

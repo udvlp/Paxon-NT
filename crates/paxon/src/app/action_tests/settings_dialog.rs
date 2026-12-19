@@ -94,14 +94,14 @@ fn settings_choose_folders_sounds_and_schemes() {
         tr!(i18n::files::FOLDER_FOR_REMOTE_FILES)
     );
     // (it shows the default folder)
-    let remote = paxon::ext::Folders::new(&config::Files::default(), None).remote;
+    let remote = crate::ext::Folders::new(&config::Files::default(), None).remote;
     assert_eq!(ui::text(r.root(s), files::REMOTE_FOLDER), remote.to_string_lossy());
 
     // Klänge: one wave file, filtered, from the folder of the sounds
     let change = |r: &mut Rig, n: &str| {
         r.event(s, AppEvent::Control(Event::Change(n.into())));
     };
-    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
+    crate::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
     change(&mut r, sounds::EVENT);
     let wav = sound.join("Default").join("Paxon Ring.wav");
     r.calls.borrow_mut().file = Some(wav.clone());
@@ -128,7 +128,7 @@ fn settings_choose_folders_sounds_and_schemes() {
         ))
     );
     assert!(ui::checked(r.root(s), sounds::SOUND_PC_SPEAKER));
-    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(3));
+    crate::controls::set_selected(r.root(s), sounds::EVENT, Some(3));
     change(&mut r, sounds::EVENT);
     assert!(ui::checked(r.root(s), sounds::SOUND_NONE));
 
@@ -136,7 +136,7 @@ fn settings_choose_folders_sounds_and_schemes() {
     r.calls.borrow_mut().file = Some(sound.join("Default Wave.pxs"));
     r.click(s, sounds::SCHEME_LOAD);
     assert!(ui::checked(r.root(s), sounds::SOUND_NONE));
-    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(6));
+    crate::controls::set_selected(r.root(s), sounds::EVENT, Some(6));
     change(&mut r, sounds::EVENT);
     assert!(ui::checked(r.root(s), sounds::SOUND_WAVE));
     assert_eq!(ui::text(r.root(s), sounds::WAVE_FILE), wav.to_string_lossy());
@@ -217,14 +217,14 @@ fn settings_pages_and_device_buttons_focus() {
         r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(page);
         r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
     };
-    let devices = page_name(&mut r, paxon::settings_form::PAGE_DEVICES);
+    let devices = page_name(&mut r, crate::settings_form::PAGE_DEVICES);
     show(&mut r, &devices);
-    let first = paxon::dialogs::first_tab_stop(r.root(s), &devices).unwrap();
+    let first = crate::dialogs::first_tab_stop(r.root(s), &devices).unwrap();
     assert!(r.root(s).find(&first).unwrap().ui.focused, "{first}");
     // the general page was shown at the start: the focus stays where it is
     let general = page_name(&mut r, 0);
     show(&mut r, &general);
-    let first_general = paxon::dialogs::first_tab_stop(r.root(s), &general).unwrap();
+    let first_general = crate::dialogs::first_tab_stop(r.root(s), &general).unwrap();
     assert!(!r.root(s).find(&first_general).unwrap().ui.focused);
     show(&mut r, &devices);
     let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
@@ -254,8 +254,8 @@ fn device_dialogs_list_the_hardware_of_the_core() {
     let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
     widgets::lists::select_row(&mut lv.list, Some(0));
     r.click(s, dev::PROPERTIES);
-    let d = r.form(paxon::forms::tnc_device::id::FORM);
-    let items = ui::list_items(r.root(d), paxon::forms::tnc_device::id::PORT);
+    let d = r.form(crate::forms::tnc_device::id::FORM);
+    let items = ui::list_items(r.root(d), crate::forms::tnc_device::id::PORT);
     assert_eq!(items, ports);
 }
 
@@ -303,7 +303,7 @@ fn another_language_at_once() {
         let incoming = ui::list_items(r.root(s), general::INCOMING);
         assert_eq!(incoming[2], i18n::my_calls::INCOMING_CONNECT_BUSY.text_in(lang));
         let kinds = ui::list_items(r.root(s), texts::TEXT_KIND);
-        assert_eq!(kinds, paxon::settings_form::text_kind_names());
+        assert_eq!(kinds, crate::settings_form::text_kind_names());
         // what the user did
         let root = r.root(s);
         assert_eq!(root.find(settings::PAGES).unwrap().active_page_name(), settings::TEXTS_PAGE);
@@ -392,7 +392,7 @@ fn the_cores_settings_change_only_from_those_the_core_told() {
         local: false,
         connected: true,
         generation: 0,
-        program: paxon::version::RELEASE.into(),
+        program: crate::version::RELEASE.into(),
         refused: false,
     });
     r.core.take_sent();

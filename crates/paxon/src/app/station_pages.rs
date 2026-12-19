@@ -1,10 +1,10 @@
 //! The pages Texte, Fernsteuerung and Klänge of the station database dialog: the texts,
 //! remote commands and sounds forms put onto them, for the station shown.
 
+use crate::controls::{selected, set_items};
+use crate::settings_form::{self, SettingsDialog};
+use crate::sound_scheme::{self, SchemeSound};
 use config::{Announcement, Config, Signal, Sound};
-use paxon::controls::{selected, set_items};
-use paxon::settings_form::{self, SettingsDialog};
-use paxon::sound_scheme::{self, SchemeSound};
 use services::sounds::SoundEvent;
 use stationdb::{Entry, SoundSetting, TextSetting};
 use std::collections::BTreeMap;
@@ -13,10 +13,10 @@ use widgets::{Control, Fonts};
 
 use super::ui;
 use crate::Forms;
-use paxon::forms::remote_commands::id as remote_cmds;
-use paxon::forms::sounds::id as sounds;
-use paxon::forms::stations::id as stations_win;
-use paxon::forms::texts::id as texts;
+use crate::forms::remote_commands::id as remote_cmds;
+use crate::forms::sounds::id as sounds;
+use crate::forms::stations::id as stations_win;
+use crate::forms::texts::id as texts;
 
 /// The text kind only the settings have (the info text).
 const GLOBAL_ONLY_TEXT: u8 = 2;
@@ -118,7 +118,7 @@ pub(super) fn insert_forms(forms: &Forms, form: &mut Control, fonts: &Fonts) {
         let mut sub = match forms.load(unit, fonts) {
             Ok(f) => f,
             Err(e) => {
-                paxon::log::error(format_args!("{unit}: {e}"));
+                crate::log::error(format_args!("{unit}: {e}"));
                 continue;
             }
         };
@@ -165,7 +165,7 @@ impl StationPages {
             })
             .collect();
         let items: Vec<&str> =
-            sounds.iter().map(|s| paxon::sound_scheme::event_name(s.event)).collect();
+            sounds.iter().map(|s| crate::sound_scheme::event_name(s.event)).collect();
         set_items(form, sounds::EVENT, &items, Some(0));
         // the remote commands: a fourth state, "as set globally"
         if let Some(widgets::widget::Kind::ListView(v)) =
@@ -273,7 +273,7 @@ impl StationPages {
                     (s.text, s.default_before)
                 }
                 (Some(_), None) => (String::new(), false),
-                (None, _) => (paxon::ext::global_text(&config.texts, t.id), false),
+                (None, _) => (crate::ext::global_text(&config.texts, t.id), false),
             };
             t.text = text.replace('\n', "");
             t.default_before = before;
@@ -296,7 +296,7 @@ impl StationPages {
             .into_iter()
             .map(|name| {
                 let help = services::remote::find(&name)
-                    .map(paxon::remote::help)
+                    .map(crate::remote::help)
                     .unwrap_or("")
                     .to_string();
                 let global = global_remote(config, &name);

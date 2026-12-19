@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::device_page::{DeviceContext, PortView};
 use paxcore::{DeviceStatus, PortInfo, RadioPort};
-use paxon::device_page::{DeviceContext, PortView};
 
 use super::RadioChannel;
 

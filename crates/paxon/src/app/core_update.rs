@@ -6,9 +6,9 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use crate::link::{CoreChoice, UpdateRequestError};
 use i18n::tr;
 use i18n::update as t;
-use paxon::link::{CoreChoice, UpdateRequestError};
 use proto::upgrade::Answer;
 use widgets::widget::DialogResult;
 use widgets::window::Context;
