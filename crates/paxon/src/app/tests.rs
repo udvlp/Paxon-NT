@@ -206,7 +206,7 @@ fn close_reply(
 
 fn shown(reply: Reply) -> Control {
     match reply {
-        Reply::Show(c) => c,
+        Reply::Show(c) => *c,
         _ => panic!("no dialog shown"),
     }
 }
