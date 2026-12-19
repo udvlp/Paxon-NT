@@ -57,6 +57,11 @@ pub fn end() {
     }
 }
 
+/// Whether the program was asked to end, without a watcher too (a helper that only waits).
+pub fn ending() -> bool {
+    PENDING.load(Ordering::SeqCst) || STATE.get().is_some_and(|s| s.asked.load(Ordering::SeqCst))
+}
+
 /// Whether the program is to end now (once).
 pub fn take_asked() -> bool {
     STATE.get().is_some_and(|s| s.asked.swap(false, Ordering::SeqCst))

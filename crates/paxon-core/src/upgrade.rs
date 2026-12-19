@@ -165,12 +165,17 @@ pub fn apply_request(file: &Path) -> Result<(), String> {
         return Err(format!("{version} asked for, {current} installed: nothing to do"));
     }
     note(&format!("installing Paxon NT {version} (installed: {current})"));
-    let done = install_release(&version);
-    match &done {
-        Ok(()) => note(&format!("Paxon NT {version} installed")),
-        Err(e) => note(&format!("Paxon NT {version} not installed: {e}")),
+    match install_release(&version) {
+        Ok(said) => {
+            note(&said);
+            Ok(())
+        }
+        Err(e) => {
+            let e = format!("Paxon NT {version} not installed: {e}");
+            note(&e);
+            Err(e)
+        }
     }
-    done
 }
 
 /// The version in the request file, which is removed: a plain file of at most
@@ -246,8 +251,9 @@ fn download_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Installs the release `version`; what is to be noted then.
 #[cfg(windows)]
-fn install_release(version: &str) -> Result<(), String> {
+fn install_release(version: &str) -> Result<String, String> {
     let name = update::Install::WindowsSetup.asset(version);
     let dir = download_dir()?;
     let got = update::download_files(version, std::slice::from_ref(&name), &dir)?;
@@ -256,11 +262,35 @@ fn install_release(version: &str) -> Result<(), String> {
     // the installer stops this helper and the core, replaces both and starts the core again
     let started = std::process::Command::new(&setup.file).arg("/S").spawn();
     drop(held);
-    started.map(drop).map_err(|e| format!("{}: {e}", setup.file.display()))
+    let mut child = started.map_err(|e| format!("{}: {e}", setup.file.display()))?;
+    // waited for: a setup that gives up (Paxon still open) says so (CC-26)
+    match wait_for_setup(&mut child, crate::session::ending)? {
+        true => Ok(format!("Paxon NT {version} installed")),
+        false => Ok(format!("the setup of Paxon NT {version} installs it and stops this helper")),
+    }
+}
+
+/// Waits until the setup `child` has ended (true) or this helper is to end (false: the setup
+/// stops it before it installs); a setup ending with an error is one.
+#[cfg(windows)]
+fn wait_for_setup(
+    child: &mut std::process::Child,
+    ending: impl Fn() -> bool,
+) -> Result<bool, String> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(true),
+            // 2: the setup waited in vain for the end of a running Paxon
+            Ok(Some(status)) => return Err(format!("the setup ended with {status}")),
+            Ok(None) if ending() => return Ok(false),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(250)),
+            Err(e) => return Err(format!("the setup: {e}")),
+        }
+    }
 }
 
 #[cfg(not(windows))]
-fn install_release(version: &str) -> Result<(), String> {
+fn install_release(version: &str) -> Result<String, String> {
     let manager = PackageManager::find().ok_or("paxon-core is installed by no package manager")?;
     let mut names = vec![manager.asset("paxon-core", version)?];
     // the window needs the core of exactly its version
@@ -274,7 +304,7 @@ fn install_release(version: &str) -> Result<(), String> {
     let done = manager.install(&files);
     drop(held);
     let _ = std::fs::remove_dir_all(&dir);
-    done
+    done.map(|()| format!("Paxon NT {version} installed"))
 }
 
 /// The package manager that installed the core.
@@ -361,6 +391,27 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// The helper waits for the setup and tells how it ended; stopped by the setup, it ends
+    /// without waiting (CC-26).
+    #[cfg(windows)]
+    #[test]
+    fn the_helper_waits_for_the_setup() {
+        let cmd = |code: &str| {
+            std::process::Command::new("cmd.exe").args(["/c", "exit", code]).spawn().unwrap()
+        };
+        assert_eq!(super::wait_for_setup(&mut cmd("0"), || false), Ok(true));
+        let failed = super::wait_for_setup(&mut cmd("2"), || false).unwrap_err();
+        assert!(failed.contains('2'), "{failed}");
+        let mut long = std::process::Command::new("cmd.exe")
+            .args(["/c", "ping", "-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert_eq!(super::wait_for_setup(&mut long, || true), Ok(false));
+        let _ = long.kill();
+        let _ = long.wait();
+    }
+
     use super::*;
 
     #[test]
