@@ -4,7 +4,6 @@
 //! Paxon (Delphi) from the registry on Windows or a .reg export anywhere.
 
 mod color;
-mod comma_text;
 mod import;
 mod load;
 mod merge;

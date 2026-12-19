@@ -20,11 +20,12 @@ use std::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
-use crate::codec::{comma_text, decode_ansi, encode_ansi, parse_comma_text};
+use crate::codec::{decode_ansi, encode_ansi};
 use crate::model::{
     Entry, IncomingConnect, Password, PasswordKey, SoundSetting, StationType, TextSetting,
     normalize_call,
 };
+use delphi::comma_text;
 
 /// Storage of older versions, obsolete.
 const OBSOLETE_STORAGE: &str = "[ alle ]";
@@ -143,7 +144,7 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
                 IncomingConnect::from_byte(data.get(1).copied().unwrap_or(0)).unwrap_or_default();
         }
         "R" => {
-            for item in parse_comma_text(&decode_ansi(data)) {
+            for item in comma_text::parse(&decode_ansi(data)) {
                 // an empty value means "not set", the first name wins
                 if let Some((command, value)) = item.split_once('=')
                     && !value.is_empty()
@@ -155,7 +156,7 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
         }
         _ => {
             if let Some(id) = numbered(name, 'S') {
-                let items = parse_comma_text(&decode_ansi(data));
+                let items = comma_text::parse(&decode_ansi(data));
                 let sound = match items.as_slice() {
                     [signal, wav, announcement] => match (signal.parse(), announcement.parse()) {
                         (Ok(signal), Ok(announcement)) => {
@@ -170,7 +171,7 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
                 }
                 entry.sounds.insert(id, sound);
             } else if let Some(id) = numbered(name, 'X') {
-                let mut items = parse_comma_text(&decode_ansi(data));
+                let mut items = comma_text::parse(&decode_ansi(data));
                 if items.len() > 2 {
                     return false;
                 }
@@ -229,15 +230,15 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
             .iter()
             .map(|(c, allowed)| format!("{c}={}", if *allowed { 1 } else { 0 }))
             .collect();
-        streams.push(("R".to_string(), ansi(&comma_text(&items))));
+        streams.push(("R".to_string(), ansi(&comma_text::write(&items))));
     }
     for (id, s) in &entry.sounds {
         let items = [s.signal.to_string(), s.wav_file.clone(), s.announcement.to_string()];
-        streams.push((format!("S{id:02}"), ansi(&comma_text(&items))));
+        streams.push((format!("S{id:02}"), ansi(&comma_text::write(&items))));
     }
     for (id, t) in &entry.texts {
         let items = [if t.default_before { "1" } else { "0" }.to_string(), t.text.clone()];
-        streams.push((format!("X{id:02}"), ansi(&comma_text(&items))));
+        streams.push((format!("X{id:02}"), ansi(&comma_text::write(&items))));
     }
     for p in &entry.passwords {
         streams.push((p.key.stream_name(), ansi(&p.value)));

@@ -156,6 +156,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`soundcard`, cpal through rodio; both need feature `services/audio`, without it a stub),
   PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
+- `delphi` – formats of the Delphi version that several crates share (`comma_text`: the
+  comma lists of `TStrings.CommaText`); `cp1252` – Windows-1252.
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's
   `paxon.toml` and `state.toml` (its run state: saved connections, database check) and the
   window's `client.toml` (look, sounds, splash, update check: `CLIENT_SETTINGS`) and

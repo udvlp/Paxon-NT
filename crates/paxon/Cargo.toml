@@ -9,6 +9,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+delphi.workspace = true
 i18n.workspace = true
 widgets.workspace = true
 ax25.workspace = true

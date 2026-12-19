@@ -564,51 +564,6 @@ pub(crate) fn list_value_raw<'a>(lines: &'a [Vec<u8>], name: &str) -> &'a [u8] {
         .unwrap_or_default()
 }
 
-/// Items separated by commas or blanks, `"` quotes an item.
-pub(crate) fn comma_text(s: &str) -> Vec<String> {
-    let mut items = Vec::new();
-    let b = s.as_bytes();
-    let mut i = 0;
-    loop {
-        while i < b.len() && b[i] <= b' ' {
-            i += 1;
-        }
-        if i >= b.len() {
-            break;
-        }
-        let mut item = Vec::new();
-        if b[i] == b'"' {
-            i += 1;
-            while i < b.len() {
-                if b[i] == b'"' {
-                    if b.get(i + 1) == Some(&b'"') {
-                        item.push(b'"');
-                        i += 2;
-                        continue;
-                    }
-                    i += 1;
-                    break;
-                }
-                item.push(b[i]);
-                i += 1;
-            }
-        } else {
-            while i < b.len() && b[i] > b' ' && b[i] != b',' {
-                item.push(b[i]);
-                i += 1;
-            }
-        }
-        items.push(String::from_utf8_lossy(&item).into_owned());
-        while i < b.len() && b[i] <= b' ' {
-            i += 1;
-        }
-        if i < b.len() && b[i] == b',' {
-            i += 1;
-        }
-    }
-    items
-}
-
 /// Windows-1252 bytes to text.
 pub fn ansi(b: &[u8]) -> String {
     cp1252::decode(b)
@@ -877,7 +832,7 @@ mod tests {
         assert_eq!(list_value(&l, "SIZE"), "12");
         assert_eq!(list_value(&l, "filename"), "a.txt");
         assert_eq!(list_value(&l, "TIME"), "");
-        assert_eq!(comma_text("CHAT,\"A B\" X"), vec!["CHAT", "A B", "X"]);
+        assert_eq!(delphi::comma_text::parse("CHAT,\"A B\" X"), vec!["CHAT", "A B", "X"]);
     }
 
     #[test]

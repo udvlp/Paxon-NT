@@ -412,6 +412,7 @@ name = "config"
 version = "4.0.4037"
 dependencies = [
  "cp1252",
+ "delphi",
  "dirs",
  "serde",
  "tempfile",
@@ -639,6 +640,10 @@ name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
+
+[[package]]
+name = "delphi"
+version = "4.0.4037"
 
 [[package]]
 name = "der"
@@ -2042,6 +2047,7 @@ version = "4.0.4037"
 dependencies = [
  "ax25",
  "config",
+ "delphi",
  "devices",
  "dirs",
  "embed-resource",
@@ -3060,6 +3066,7 @@ version = "4.0.4037"
 dependencies = [
  "cfb",
  "cp1252",
+ "delphi",
  "serde",
  "serde_json",
  "tempfile",
@@ -3398,6 +3405,7 @@ name = "transfer"
 version = "4.0.4037"
 dependencies = [
  "cp1252",
+ "delphi",
  "fs4",
  "jiff",
  "md-5",

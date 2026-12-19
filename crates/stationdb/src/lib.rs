@@ -18,7 +18,7 @@ mod model;
 mod repo;
 mod store;
 
-pub use codec::{comma_text, decode_ansi, encode_ansi, parse_comma_text};
+pub use codec::{decode_ansi, encode_ansi};
 pub use edit::{GeneralFields, password_dialog_ok, truncate_notes, validate_new_call};
 pub use model::{
     Entry, IncomingConnect, MAX_NOTES_CHARS, Password, PasswordKey, PasswordKind, PasswordMethod,

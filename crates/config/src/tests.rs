@@ -1118,7 +1118,7 @@ fn comma_text_parser_survives_arbitrary_text() {
             let bytes: Vec<u8> = (0..rng.below(60)).map(|_| rng.next() as u8).collect();
             String::from_utf8_lossy(&bytes).into_owned()
         };
-        let items = comma_text::parse(&text);
+        let items = delphi::comma_text::parse(&text);
         assert!(items.len() <= text.chars().count() + 1, "{text:?}");
         // every item is made of the text's characters
         assert!(items.iter().all(|i| i.chars().all(|c| text.contains(c))), "{text:?}");

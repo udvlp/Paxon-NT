@@ -1,6 +1,6 @@
 //! Sound schemes (`*.pxs`) of the sounds page: an INI file with the section "Paxon Sound
 //! Scheme", one key per event (its ID with two digits), the value `signal,"file"` as
-//! [`comma_text`] writes it (signal 1 = wave, 2 = PC speaker, otherwise silence). The files are
+//! [`comma_text::write`] writes it (signal 1 = wave, 2 = PC speaker, otherwise silence). The files are
 //! stored relative to the scheme where possible, so that a scheme moves with its sounds; an
 //! older scheme holds only the file name of a wave. The announcements are not part of a scheme.
 //!
@@ -12,6 +12,7 @@ use std::io;
 use std::path::Path;
 
 use config::Signal;
+use delphi::comma_text;
 
 /// The section of a scheme.
 pub const SECTION: &str = "Paxon Sound Scheme";
@@ -129,72 +130,6 @@ pub fn relative_path(folder: &str, dest: &str) -> String {
     s
 }
 
-/// Items separated by commas: an item with a blank, a control character, a quote or a comma
-/// in quotes, the quotes doubled.
-pub fn comma_text(items: &[&str]) -> String {
-    items
-        .iter()
-        .map(|s| {
-            if s.chars().any(|c| c <= ' ' || c == '"' || c == ',') {
-                format!("\"{}\"", s.replace('"', "\"\""))
-            } else {
-                s.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-/// The items of [`comma_text`]; blanks outside quotes separate items as well.
-pub fn delimited_text(s: &str) -> Vec<String> {
-    let c: Vec<char> = s.chars().collect();
-    let blank = |ch: char| ('\u{1}'..=' ').contains(&ch);
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < c.len() && blank(c[i]) {
-        i += 1;
-    }
-    while i < c.len() {
-        let mut item = String::new();
-        if c[i] == '"' {
-            // a quoted item, "" inside for a quote
-            i += 1;
-            while i < c.len() {
-                if c[i] == '"' {
-                    if i + 1 < c.len() && c[i + 1] == '"' {
-                        item.push('"');
-                        i += 2;
-                        continue;
-                    }
-                    i += 1;
-                    break;
-                }
-                item.push(c[i]);
-                i += 1;
-            }
-        } else {
-            while i < c.len() && c[i] > ' ' && c[i] != ',' {
-                item.push(c[i]);
-                i += 1;
-            }
-        }
-        out.push(item);
-        while i < c.len() && blank(c[i]) {
-            i += 1;
-        }
-        if i < c.len() && c[i] == ',' {
-            if i + 1 == c.len() {
-                out.push(String::new());
-            }
-            i += 1;
-            while i < c.len() && blank(c[i]) {
-                i += 1;
-            }
-        }
-    }
-    out
-}
-
 /// The section's name if `line` is a section header.
 fn section_name(line: &str) -> Option<&str> {
     let t = line.trim();
@@ -244,7 +179,7 @@ pub fn parse(text: &str, folder: &str) -> BTreeMap<u8, SchemeSound> {
         }
         let b = s.as_bytes();
         let sound = if b[0].is_ascii_digit() && b.get(1) == Some(&b',') {
-            let mut l = delimited_text(s);
+            let mut l = comma_text::parse(s);
             while l.len() < 2 {
                 l.push(String::new());
             }
@@ -312,7 +247,7 @@ pub fn lines(sounds: &[(u8, SchemeSound)], folder: &str, default_dir: &Path) -> 
             if !wav.is_empty() {
                 wav = relative_path(folder, &wav);
             }
-            format!("{id:02}={}", comma_text(&[signal, &wav]))
+            format!("{id:02}={}", comma_text::write(&[signal, &wav]))
         })
         .collect()
 }
@@ -393,18 +328,21 @@ mod tests {
 
     #[test]
     fn delphi_string_lists() {
-        assert_eq!(comma_text(&["1", r"Default\Paxon Ring.wav"]), r#"1,"Default\Paxon Ring.wav""#);
-        assert_eq!(comma_text(&["0", ""]), "0,");
-        assert_eq!(comma_text(&["1", r#"a"b.wav"#]), r#"1,"a""b.wav""#);
-        assert_eq!(delimited_text("0,"), ["0", ""]);
         assert_eq!(
-            delimited_text(r#"1,"Default\Paxon Ring.wav""#),
+            comma_text::write(&["1", r"Default\Paxon Ring.wav"]),
+            r#"1,"Default\Paxon Ring.wav""#
+        );
+        assert_eq!(comma_text::write(&["0", ""]), "0,");
+        assert_eq!(comma_text::write(&["1", r#"a"b.wav"#]), r#"1,"a""b.wav""#);
+        assert_eq!(comma_text::parse("0,"), ["0", ""]);
+        assert_eq!(
+            comma_text::parse(r#"1,"Default\Paxon Ring.wav""#),
             ["1", r"Default\Paxon Ring.wav"]
         );
-        assert_eq!(delimited_text(r#"1,"a""b.wav""#), ["1", r#"a"b.wav"#]);
+        assert_eq!(comma_text::parse(r#"1,"a""b.wav""#), ["1", r#"a"b.wav"#]);
         // unquoted blanks separate
-        assert_eq!(delimited_text("1,a b.wav"), ["1", "a", "b.wav"]);
-        assert_eq!(delimited_text("2"), ["2"]);
+        assert_eq!(comma_text::parse("1,a b.wav"), ["1", "a", "b.wav"]);
+        assert_eq!(comma_text::parse("2"), ["2"]);
     }
 
     #[test]
