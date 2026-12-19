@@ -43,7 +43,7 @@ impl CoreLink for FakeCore {
     fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
         self.send(Command::Shutdown { keep_links });
         let mut v = self.take_events();
-        v.push(Event::Stopped);
+        v.push(Event::Stopped { restart: false });
         v
     }
 

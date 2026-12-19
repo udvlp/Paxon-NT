@@ -320,10 +320,16 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let core = core_link::in_process(parts, server.waker());
     host::add_ports(&*core, &mut config);
     log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
-    // the end of the session and termination signals end it as a client would
+    // the end of the session and termination signals end it as a client would; the windows
+    // of a core they did not start connect again (a service comes back, CC-2)
     let stop = server.handle();
+    let started_by_window = args.with_clients;
     session::watch(move || {
-        stop.stop(true);
+        if started_by_window {
+            stop.stop(true);
+        } else {
+            stop.restart();
+        }
         true
     });
     service::ready();

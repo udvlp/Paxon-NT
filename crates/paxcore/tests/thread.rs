@@ -230,7 +230,7 @@ fn program_error_in_the_core_thread_reports_the_end() {
         my_call: "DG1FAZ".into(),
         path: "DB0TST".into(),
     });
-    b.wait("the end of the core", |e| matches!(e, Event::Stopped));
+    b.wait("the end of the core", |e| matches!(e, Event::Stopped { .. }));
     assert!(b.wakes.load(Ordering::SeqCst) > 0);
 }
 

@@ -283,7 +283,7 @@ fn links_kept_across_restart() {
     b.wait_text(1, OutputKind::Received, "vorher\n");
 
     let events = a.shutdown(true);
-    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(matches!(events.last(), Some(Event::Stopped { .. })));
     let saved = Station::saved(&events);
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].path, "DB0TST");
@@ -1134,7 +1134,7 @@ fn shutdown_without_keeping_links_sends_disc() {
     tapped(&tap);
 
     let events = a.shutdown(false);
-    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(matches!(events.last(), Some(Event::Stopped { .. })));
     assert!(!events.iter().any(|e| matches!(e, Event::LinksSaved { links: _ })));
     let mut ended: Vec<usize> = events
         .iter()

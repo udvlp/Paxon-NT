@@ -82,7 +82,10 @@ mod tests {
     fn a_recording_is_shown_readable() {
         let command = hex(&proto::encode(&Command::Snapshot { request: RequestId(5) }));
         let event = hex(&proto::encode(&Event::Report { text: "voll".into() }));
-        let envelope = hex(&proto::encode(&ToClient::Event { seq: 3, event: Event::Stopped }));
+        let envelope = hex(&proto::encode(&ToClient::Event {
+            seq: 3,
+            event: Event::Stopped { restart: false },
+        }));
         let input = format!(
             "# a recording\nprotocol 1\n\n[commands]\n{command}\n[events]\n{event}\n{envelope}\nzz\n"
         );

@@ -182,9 +182,11 @@ enum Msg {
     Left {
         id: u64,
     },
-    /// End the core (from [`ServerHandle::stop`]).
+    /// End the core (from [`ServerHandle::stop`]); `restart`: it comes back, its clients
+    /// connect again ([`Event::Stopped`]).
     Stop {
         keep_links: bool,
+        restart: bool,
     },
     /// A connection that came another way (a relay session, [`ServerHandle::adopt`]).
     Adopt {
@@ -211,9 +213,15 @@ pub struct ServerHandle {
 }
 
 impl ServerHandle {
-    /// Ends the core as `Command::Shutdown` does.
+    /// Ends the core as `Command::Shutdown` does: its clients close.
     pub fn stop(&self, keep_links: bool) {
-        let _ = self.tx.send(Msg::Stop { keep_links });
+        let _ = self.tx.send(Msg::Stop { keep_links, restart: false });
+    }
+
+    /// Ends the core, keeping its links, to come back (its service manager starts it
+    /// again): its clients connect again.
+    pub fn restart(&self) {
+        let _ = self.tx.send(Msg::Stop { keep_links: true, restart: true });
     }
 
     /// Serves a connection that came another way as one of the listener: the handshake with
@@ -360,6 +368,8 @@ impl Server {
         let mut reserved: HashMap<u64, BTreeSet<usize>> = HashMap::new();
         // since when the core has had no client, and how long it waits then
         let mut empty = Some((Instant::now(), alone.as_ref().map(|a| a.first)));
+        // whether the core comes back: its clients connect again
+        let mut restart = false;
         let last = loop {
             // the last client gone (left or dropped)
             if clients.is_empty() && empty.is_none() {
@@ -414,7 +424,10 @@ impl Server {
                     }
                     continue;
                 }
-                Msg::Stop { keep_links } => break core.shutdown(keep_links),
+                Msg::Stop { keep_links, restart: again } => {
+                    restart = again;
+                    break core.shutdown(keep_links);
+                }
                 Msg::Adopt { stream, origin } => {
                     let id = ids.fetch_add(1, Ordering::SeqCst) + 1;
                     // not with the local key (nor the emergency brake): only clients' keys
@@ -622,7 +635,7 @@ impl Server {
             }
             let mut ended = false;
             for e in core.take_events() {
-                ended |= matches!(e, Event::Stopped);
+                ended |= matches!(e, Event::Stopped { .. });
                 pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
             }
             if ended {
@@ -630,7 +643,10 @@ impl Server {
             }
         };
         let mut rest = Vec::new();
-        for e in last {
+        for mut e in last {
+            if let Event::Stopped { restart: r } = &mut e {
+                *r = restart;
+            }
             rest.push(e.clone());
             pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
         }
@@ -802,7 +818,8 @@ fn serve_client(
         Ok(Incoming::Client(a)) => a,
         Ok(Incoming::Stop) => {
             log::info(format_args!("{peer} pulled the emergency brake: the core ends"));
-            let _ = tx.send(Msg::Stop { keep_links: true });
+            // replaced by the core of the window that braked
+            let _ = tx.send(Msg::Stop { keep_links: true, restart: true });
             return;
         }
         Ok(Incoming::Update(request)) => {
@@ -812,7 +829,7 @@ fn serve_client(
             let by = format!("{}@{peer}", request.key_name);
             let stop = tx.clone();
             let (answer, reason) = crate::upgrade::start(&request.version, &by, move || {
-                let _ = stop.send(Msg::Stop { keep_links: true });
+                let _ = stop.send(Msg::Stop { keep_links: true, restart: true });
             });
             if !reason.is_empty() {
                 log::info(format_args!("update request of {by}: {answer:?}, {reason}"));
@@ -886,14 +903,14 @@ mod tests {
     fn kept_events_resume_only_while_none_is_gone() {
         let mut k = Kept::default();
         for s in 1..=KEPT as u64 {
-            k.push(s, &Event::Stopped);
+            k.push(s, &Event::Stopped { restart: false });
         }
         assert_eq!(k.since(0).unwrap().count(), KEPT);
         assert_eq!(
             k.since(KEPT as u64 - 2).unwrap().map(|(s, _)| *s).collect::<Vec<_>>(),
             [KEPT as u64 - 1, KEPT as u64]
         );
-        k.push(KEPT as u64 + 1, &Event::Stopped);
+        k.push(KEPT as u64 + 1, &Event::Stopped { restart: false });
         assert!(k.since(0).is_none(), "the first is gone");
         assert_eq!(k.since(1).unwrap().count(), KEPT);
     }
@@ -956,6 +973,49 @@ mod tests {
         run.join().unwrap();
     }
 
+    /// A core that ends to come back tells its clients so; one ended for good does not (CC-2).
+    #[test]
+    fn the_clients_hear_whether_the_core_comes_back() {
+        for restart in [true, false] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let key = Key::from_bytes([8; 32]);
+            let k = key.clone();
+            let keys: Keys = Arc::new(move |_| Some(k.clone()));
+            let server = Server::new(listener, keys, Hello::default());
+            let handle = server.handle();
+            let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+            let run = thread::spawn(move || server.run(core));
+            let s = TcpStream::connect(addr).unwrap();
+            let c = stream::connect(
+                s.try_clone().unwrap(),
+                s,
+                proto::Role::Desktop,
+                ("x", &key),
+                &Hello::default(),
+            )
+            .unwrap();
+            let mut receiver = c.receiver;
+            // joined: its session told
+            let first = receiver.receive::<ToClient<Event>>().unwrap();
+            assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
+            if restart {
+                handle.restart()
+            } else {
+                handle.stop(true)
+            }
+            let got = loop {
+                if let ToClient::Event { event: Event::Stopped { restart }, .. } =
+                    receiver.receive::<ToClient<Event>>().unwrap()
+                {
+                    break restart;
+                }
+            };
+            assert_eq!(got, restart);
+            run.join().unwrap();
+        }
+    }
+
     /// A core that sends `Event::Message`s when the test says so.
     struct Flood(Arc<Mutex<Vec<Event>>>);
 
@@ -969,7 +1029,7 @@ mod tests {
         }
 
         fn shutdown(self: Box<Self>, _: bool) -> Vec<Event> {
-            vec![Event::Stopped]
+            vec![Event::Stopped { restart: false }]
         }
     }
 

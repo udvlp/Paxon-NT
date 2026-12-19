@@ -166,7 +166,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     c.general.channels = 5;
     c.save(&sa).unwrap();
     let events = a.stop_core();
-    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(matches!(events.last(), Some(Event::Stopped { .. })));
     assert!(events.iter().any(|e| matches!(e, Event::LinksSaved { links } if links.len() == 1)));
     // (stop_core has waited for the core to write its settings)
     assert!(lock::running(&sa).is_none());
@@ -174,7 +174,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     assert_eq!(c.general.channels, 5);
     assert_eq!(c.devices[0].saved_connections.len(), 1);
     // the other window of A is told that the core ends, not that it is lost
-    again.wait("A stopped (second window)", |e| matches!(e, Event::Stopped));
+    again.wait("A stopped (second window)", |e| matches!(e, Event::Stopped { .. }));
     until("A closed (second window)", || again.link().closed());
     assert_eq!(again.link().link_state().unwrap().generation, 0);
     // B's core gone without a word: the window sees the connection lost, the core started
@@ -189,7 +189,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     b.wait("snapshot again", |e| matches!(e, Event::Snapshot { request: RequestId(5), .. }));
     // the last window closed: the core ends soon
     let events = b.close();
-    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(matches!(events.last(), Some(Event::Stopped { .. })));
     until("B's core ended", || lock::running(&sb).is_none());
 }
 
@@ -221,7 +221,7 @@ fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
     let mut fourth = Window::open(&s);
     third.close();
     let events = fourth.stop_core();
-    assert!(matches!(events.last(), Some(Event::Stopped)));
+    assert!(matches!(events.last(), Some(Event::Stopped { .. })));
     assert!(lock::running(&s).is_none());
     // not kept: the last window gone, the core ends
     let mut c = config::Config::load(&s).unwrap();

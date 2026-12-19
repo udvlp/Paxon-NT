@@ -1205,8 +1205,13 @@ pub enum Event {
     LinksSaved {
         links: Vec<SavedLink>,
     },
-    /// The core has ended; no more events follow.
-    Stopped,
+    /// The core has ended; no more events follow. `restart`: it comes back (updated, or
+    /// stopped by its service manager or a signal): its windows connect again instead of
+    /// closing. Not sent when false (a core of before reads the same bytes).
+    Stopped {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restart: bool,
+    },
     /// A message of a core in a process of its own for the user (its station database could
     /// not be checked at its start): the window shows it.
     Report {

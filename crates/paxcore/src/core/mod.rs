@@ -475,7 +475,7 @@ impl Core {
         for j in &mut self.journals {
             j.flush();
         }
-        self.events.push(Event::Stopped);
+        self.events.push(Event::Stopped { restart: false });
     }
 
     /// Writes the station database ([`Extensions::save`]); a failure is told.

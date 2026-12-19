@@ -133,7 +133,7 @@ fn event_kind(e: &Event) -> usize {
         Event::Station { .. } => 21,
         Event::Sound { .. } => 22,
         Event::LinksSaved { links: _ } => 23,
-        Event::Stopped => 24,
+        Event::Stopped { .. } => 24,
         Event::JournalPage { .. } => 25,
         Event::LogError { text: _ } => 26,
         Event::Snapshot { .. } => 27,
@@ -452,7 +452,8 @@ fn events() -> Vec<Event> {
         Event::Sound { event: SoundEvent::Ring, call: Some("DL1ABC".into()) },
         Event::Sound { event: SoundEvent::ProgramStart, call: None },
         Event::LinksSaved { links: vec![saved_link()] },
-        Event::Stopped,
+        Event::Stopped { restart: false },
+        Event::Stopped { restart: true },
         Event::JournalPage {
             request,
             channel: 1,
@@ -584,6 +585,28 @@ fn unknown_messages_are_read_as_unknown() {
         .unwrap();
     let c: Command = ciborium::from_reader(bytes.as_slice()).unwrap();
     assert_eq!(c, Command::ClearJournal { channel: 2 });
+}
+
+/// `Event::Stopped` was a unit variant: a window of before reads the core's restart as an end,
+/// a window of now reads the bytes of a core of before (and the same bytes are sent when the
+/// core does not come back).
+#[test]
+fn stopped_reads_both_ways() {
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    #[serde(tag = "t")]
+    enum Before {
+        Stopped,
+    }
+    let restart = proto::encode(&Event::Stopped { restart: true });
+    assert_eq!(proto::decode::<Before>(&restart).unwrap(), Before::Stopped);
+    #[derive(Serialize)]
+    #[serde(tag = "t")]
+    enum Old {
+        Stopped,
+    }
+    let old = proto::encode(&Old::Stopped);
+    assert_eq!(proto::decode::<Event>(&old).unwrap(), Event::Stopped { restart: false });
+    assert_eq!(proto::encode(&Event::Stopped { restart: false }), old);
 }
 
 fn golden_file() -> PathBuf {

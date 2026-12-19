@@ -99,7 +99,7 @@ impl CoreHandle {
                 // A program error outside the guarded hooks (reported by the panic hook) ends
                 // the core: the UI still gets the last event instead of waiting for ever.
                 if catch_unwind(AssertUnwindSafe(|| run(core, &rx, &out))).is_err() {
-                    let _ = out.events.send(Event::Stopped);
+                    let _ = out.events.send(Event::Stopped { restart: false });
                     if let Some(w) = &out.waker {
                         w();
                     }

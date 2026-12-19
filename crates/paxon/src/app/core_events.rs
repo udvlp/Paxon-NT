@@ -359,7 +359,11 @@ impl App {
                         Some(super::core_settings::Told { settings, device_numbers });
                     self.ui.add_report(i18n::tr!(i18n::main::CORE_SETTINGS_REFUSED, by));
                 }
-                CoreEvent::Stopped => self.core_ended |= self.core.separate(),
+                // a core that comes back (updated, its service restarted): the link
+                // connects again
+                CoreEvent::Stopped { restart } => {
+                    self.core_ended |= self.core.separate() && !restart;
+                }
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx

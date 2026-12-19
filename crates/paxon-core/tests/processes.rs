@@ -261,7 +261,7 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
 
     a.send(Command::Shutdown { keep_links: true });
     b.send(Command::Shutdown { keep_links: true });
-    a.wait("A stopped", |e| matches!(e, Event::Stopped));
+    a.wait("A stopped", |e| matches!(e, Event::Stopped { .. }));
     assert!(core_a.ended(), "A ended");
     assert!(core_b.ended(), "B ended");
     assert!(lock::running(&core_a.settings).is_none());

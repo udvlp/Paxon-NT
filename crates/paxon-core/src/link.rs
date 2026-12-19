@@ -399,7 +399,7 @@ impl RemoteLink {
         {
             let mut i = self.shared.inbox();
             loop {
-                let stopped = i.events.iter().any(|e| matches!(e, Event::Stopped));
+                let stopped = i.events.iter().any(|e| matches!(e, Event::Stopped { .. }));
                 events.append(&mut i.events);
                 if stopped || !i.state.connected || begun.elapsed() > END {
                     break;
@@ -415,8 +415,8 @@ impl RemoteLink {
         if let Target::Local { settings, .. } = &self.shared.target {
             wait_ended(settings, begun);
         }
-        if !events.iter().any(|e| matches!(e, Event::Stopped)) {
-            events.push(Event::Stopped);
+        if !events.iter().any(|e| matches!(e, Event::Stopped { .. })) {
+            events.push(Event::Stopped { restart: false });
         }
         events
     }
@@ -488,7 +488,8 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                         }
                     }
                     let mut i = shared.inbox();
-                    i.ending |= matches!(event, Event::Stopped);
+                    // a core that comes back: connect again (CC-2)
+                    i.ending |= matches!(event, Event::Stopped { restart: false });
                     i.events.push(event);
                     shared.notify(i);
                 }
@@ -580,7 +581,7 @@ impl CoreLink for RemoteLink {
     fn shutdown(self: Box<Self>, _keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
         let mut events = self.take_events();
-        events.push(Event::Stopped);
+        events.push(Event::Stopped { restart: false });
         events
     }
 
