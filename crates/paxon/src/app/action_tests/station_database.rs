@@ -351,6 +351,25 @@ fn unreadable_database_ends_the_start() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Another core in the folder of the settings: the window's own core does not start, and
+/// the message says why (CC-5).
+#[test]
+fn a_folder_of_another_core_ends_the_start() {
+    let fonts = crate::resources::fonts();
+    let dir = temp_dir("folder-taken");
+    let _other = paxon::folder::FolderLock::take(&dir.join("test.toml")).unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.join("paxon.toml")));
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("anderer Core"), "{text}");
+    r.close(msg, DialogResult::Ok);
+    assert!(r.h.find(main_win::FORM).is_none(), "the program ends");
+    std::mem::drop(r);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn station_database_sound_schemes() {
     use widgets::lists;

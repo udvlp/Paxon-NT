@@ -61,6 +61,8 @@ pub struct OpenedDatabase {
     report: Option<String>,
     fatal: Option<String>,
     check: bool,
+    /// The lock of the folder for the core in the window's process (CC-5).
+    folder: Option<paxon::folder::FolderLock>,
 }
 
 impl OpenedDatabase {
@@ -182,7 +184,15 @@ impl App {
     pub fn without_database(config_path: Option<&Path>) -> OpenedDatabase {
         let data = config_path.and_then(|p| p.parent()).map(Path::to_path_buf);
         let db = stationdb::StationDatabase::new();
-        OpenedDatabase { data, db, note: None, report: None, fatal: None, check: false }
+        OpenedDatabase {
+            data,
+            db,
+            note: None,
+            report: None,
+            fatal: None,
+            check: false,
+            folder: None,
+        }
     }
 
     /// The first part of the start (`TStationDatabase.create`): opens the station database
@@ -207,6 +217,26 @@ impl App {
             .then(ext::delphi_database_path)
             .flatten();
         let check = std::mem::take(&mut config.run.state.force_database_check);
+        // the journals and the station database of the folder belong to one core: another
+        // that runs there ends this start (CC-5)
+        let folder = match config_path.map(paxon::folder::FolderLock::take) {
+            Some(Err(e)) => {
+                paxon::log::error(format_args!("{e}"));
+                let db = stationdb::StationDatabase::new();
+                let fatal = Some(e.message());
+                return OpenedDatabase {
+                    data,
+                    db,
+                    note: None,
+                    report: None,
+                    fatal,
+                    check: false,
+                    folder: None,
+                };
+            }
+            Some(Ok(lock)) => Some(lock),
+            None => None,
+        };
         let (db, note, report, fatal) =
             match ext::open_station_database(data.as_deref(), delphi.as_deref()) {
                 Ok((db, note, report)) => (db, note, report, None),
@@ -216,7 +246,7 @@ impl App {
         // checked only a file read as it was: an imported or a damaged one (both with a note)
         // has just been written anew
         let check = check && fatal.is_none() && note.is_none() && db.has_file();
-        OpenedDatabase { data, db, note, report, fatal, check }
+        OpenedDatabase { data, db, note, report, fatal, check, folder }
     }
 
     /// The rest of the start, after the station database: the core with the settings and the
@@ -230,7 +260,7 @@ impl App {
         step: &mut dyn FnMut(&str),
     ) -> App {
         let Deps { core: start_core, sounds, questions, outside } = deps;
-        let OpenedDatabase { data, db, note, report, fatal, check: _ } = database;
+        let OpenedDatabase { data, db, note, report, fatal, check: _, folder } = database;
         let mut config = config;
         let startup_error = fatal.is_some();
         edit_menu_captions();
@@ -328,6 +358,7 @@ impl App {
             sounds_later: Vec::new(),
             core_settings_told: None,
             core_base: None,
+            _folder: folder,
             data,
             popup_console: None,
             splitter: None,

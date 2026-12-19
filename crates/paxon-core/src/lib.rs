@@ -8,6 +8,7 @@ pub mod clients;
 pub mod core_link;
 pub mod ext;
 pub mod files;
+pub mod folder;
 pub mod host;
 pub mod link;
 pub mod lock;

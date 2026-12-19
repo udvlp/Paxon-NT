@@ -25,6 +25,7 @@ use std::time::SystemTime;
 
 use config::Config;
 use paxon_core::clients::{self, Clients, LOCAL};
+use paxon_core::folder::FolderLock;
 use paxon_core::lock::{self as core_lock, CoreLock};
 use paxon_core::relay::{self, RelayLink, RelayParts};
 use paxon_core::server::{Alone, Server};
@@ -281,6 +282,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
         .map_err(|e| e.to_string())?;
+    // the journals and the station database of the folder are this core's alone (CC-5)
+    let _folder = FolderLock::take(&path).map_err(|e| e.to_string())?;
     // what clients put here to send it is done (the core held the lock: no other uses it)
     paxon_core::files::clear_uploads(&path);
     let (parts, report) = host::prepare(&config, &path)?;

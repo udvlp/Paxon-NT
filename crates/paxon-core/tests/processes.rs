@@ -299,3 +299,34 @@ fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
     let kept = config::Config::load(&settings).unwrap();
     assert_eq!(kept.general.channels, 12, "{}", std::fs::read_to_string(&settings).unwrap());
 }
+
+/// A core for another settings file in the folder of a running core does not start: the
+/// journals and the station database there are the first's (CC-5).
+#[test]
+fn a_second_core_in_the_same_folder_does_not_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = settings(dir.path(), "TEST1", free_port(), free_port());
+    let _core = Core::start(first.clone());
+    let second = dir.path().join("test.toml");
+    std::fs::copy(&first, &second).unwrap();
+    let mut child = Process::new(env!("CARGO_BIN_EXE_paxon-core"))
+        .arg("--config")
+        .arg(&second)
+        .spawn()
+        .unwrap();
+    let begun = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break Some(s);
+        }
+        if begun.elapsed() > WAIT {
+            let _ = child.kill();
+            break None;
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.is_some_and(|s| !s.success()), "the second core runs");
+    let text = std::fs::read_to_string(dir.path().join("paxon-core.log")).unwrap();
+    assert!(text.contains("another core uses the folder") && text.contains("paxon.toml"), "{text}");
+    assert!(lock::running(&second).is_none());
+}

@@ -129,8 +129,9 @@ impl JournalFile {
         let f =
             OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
         f.set_len((HEADER + slots * SLOT) as u64)?;
-        // SAFETY: the file is this program's own (one program per settings folder,
-        // paxon.lock); nothing else changes it while it is mapped
+        // SAFETY: the file is this core's own (one core per data folder, the lock
+        // `paxon-folder.lock` of `paxon_core::folder`); nothing else changes it while it is
+        // mapped
         let mut map = unsafe { MmapMut::map_mut(&f)? };
         map[..8].copy_from_slice(MAGIC);
         map[8..12].copy_from_slice(&(slots as u32).to_le_bytes());

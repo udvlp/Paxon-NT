@@ -123,6 +123,8 @@ pub struct App {
     /// the window's reading of it), the base of a change given back; None: not told yet,
     /// nothing goes to the core (CC-3).
     core_base: Option<u64>,
+    /// The lock of the data folder while the core runs in the window's process (CC-5).
+    _folder: Option<paxon::folder::FolderLock>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
     /// The console whose context menu was opened last (its Copy copies the console's text).

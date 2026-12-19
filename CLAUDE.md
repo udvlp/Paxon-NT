@@ -71,7 +71,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   the same paths), and the binary `paxon-core`: `host` (settings → core and ports, links kept
   at the end), `server` (TCP clients over `proto`, a reader and a writer thread each; answers
   only to the asker, console output per client subscription), `lock` (`<stem>-core.lock`
-  next to the settings: address and local key, held with a shared file lock), `clients`
+  next to the settings: address and local key, held with a shared file lock), `folder`
+  (`paxon-folder.lock`: one core per data folder, the window's own core included), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
   `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
   its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
