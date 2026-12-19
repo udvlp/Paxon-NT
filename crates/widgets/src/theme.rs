@@ -242,6 +242,18 @@ pub(crate) fn rounded_coverage(
 ) -> f32 {
     const N: i32 = 8;
     let rad = rad.max(0.0);
+    // A pixel inside the box and within the straight band between the corners, across or
+    // down, is covered whole: each sample keeps its x (or y) in the clamp, and its other
+    // distance stays short of `rad` by a sixteenth. Only the corners need the samples.
+    let (fx, fy) = (px as f32, py as f32);
+    if fx >= x0
+        && fx + 1.0 <= x1
+        && fy >= y0
+        && fy + 1.0 <= y1
+        && ((fx >= x0 + rad && fx + 1.0 <= x1 - rad) || (fy >= y0 + rad && fy + 1.0 <= y1 - rad))
+    {
+        return 1.0;
+    }
     let mut inside = 0;
     for j in 0..N {
         for i in 0..N {
