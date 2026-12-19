@@ -48,6 +48,12 @@ shared = ["dep:libloading"]
 # termination signals (session.rs), the user's ID (service.rs)
 libc.workspace = true
 
+# the user's service in Login Items: SMAppService (service.rs, macOS 13 and later)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString"] }
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+
 # the Windows service (service/windows.rs)
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_EventLog", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging"] }
