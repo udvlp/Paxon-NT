@@ -5,6 +5,31 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4037 (Build 4037, 2026-12-19)
+
+- Window and core speak over WebSockets, directly and through the relay; a core behind a
+  reverse proxy is reached with `wss://`. Windows and cores of 4.0.4036 and older cannot talk
+  to this version (protocol 2): update the core once by hand.
+- File › Core as a service sets up the core of this computer as a system or user service, or
+  removes it, asking for the administrator's rights; a system service takes over the settings,
+  the station database, the journals and the texts and gets folders of its own.
+- A window with the default settings uses the running core of the system service before it
+  starts its own.
+- macOS 13 and later: the core's user service is the app's LaunchAgent, shown in System
+  Settings › General › Login Items.
+- A core running as a service logs its start, end, errors and refused connections to the
+  Windows event log and the macOS unified log.
+- The Windows update installs a setup only if its Authenticode signature is trusted and is by
+  the publisher of the installed program.
+- A window whose key the core refuses says so in the status bar and the title bar.
+- Text sent from another window: the status bar names the computer it came from.
+- Every window hears that the core could not check its station database, not only the first.
+- The send wizard sends files with 7Plus and GoText too.
+- Large files are split into parts and the station database is written without holding up the
+  core.
+- The relay has a version and releases of its own (tags `relay-v…`); the program's releases no
+  longer carry its archives.
+
 ## Paxon NT 4.0.4036 (Build 4036, 2026-12-19)
 
 - Own title bar with the program icon, "Paxon NT" and the version, and status symbols for the
