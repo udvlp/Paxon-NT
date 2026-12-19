@@ -406,3 +406,21 @@ fn the_cores_settings_change_only_from_those_the_core_told() {
     assert_eq!(next.len(), 1);
     assert_eq!(next[0].1, Some(config::revision(&sent[0].0)));
 }
+
+/// The settings dialog is open while another window changes the core's settings: OK takes
+/// over what the user changed in the dialog, and keeps the other change (CC-21).
+#[test]
+fn the_settings_dialog_keeps_a_change_made_meanwhile() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    let folder = temp_dir("meanwhile").to_string_lossy().into_owned();
+    ui::set_text(r.root(s), files::RECEIVE_FOLDER, &folder);
+    // meanwhile, from another window
+    r.app.config.general.channels = 5;
+    r.press(s, settings::OK);
+    assert_eq!(r.app.config.files.receive, folder);
+    assert_eq!(r.app.config.general.channels, 5);
+}

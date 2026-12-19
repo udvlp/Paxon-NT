@@ -248,6 +248,9 @@ pub struct SettingsDialog {
     /// The pages shown so far, by their place: the first look at one focuses its first
     /// control, and a device page never shown applies nothing.
     visited: BTreeSet<usize>,
+    /// The settings as the dialog shows them (as it opened, then as last applied): what the
+    /// user changed is what differs from them (CC-21).
+    shown: Config,
 }
 
 impl SettingsDialog {
@@ -276,6 +279,7 @@ impl SettingsDialog {
             color_slot: None,
             color_next: 0,
             visited: Default::default(),
+            shown: c.clone(),
         }
     }
 
@@ -319,6 +323,7 @@ impl SettingsDialog {
 
     /// Puts the settings into the pages the dialog has.
     pub fn fill(&mut self, form: &mut Control, c: &Config) {
+        self.shown = c.clone();
         if has(form, crate::device_page::LIST) {
             self.devices.fill(form);
         }
@@ -331,9 +336,20 @@ impl SettingsDialog {
         }
     }
 
-    /// Takes the settings as the dialog shows them. Returns what the device page asks of the
-    /// core; `devices().ports()` then gives each device's port.
+    /// Takes the settings as the dialog shows them: what the user changed in it goes over
+    /// `c`, which another window may have changed since the dialog showed them (CC-21).
+    /// Returns what the device page asks of the core; `devices().ports()` then gives each
+    /// device's port.
     pub fn apply(&mut self, form: &mut Control, c: &mut Config) -> Vec<DeviceOp> {
+        let mut mine = self.shown.clone();
+        let ops = self.apply_all(form, &mut mine);
+        *c = config::merge_changes(&self.shown, &mine, c);
+        self.shown = mine;
+        ops
+    }
+
+    /// Every value of the pages into `c`.
+    fn apply_all(&mut self, form: &mut Control, c: &mut Config) -> Vec<DeviceOp> {
         // (a device page never shown applies nothing: no device is started anew)
         let ops = if self.visited.contains(&PAGE_DEVICES) && has(form, crate::device_page::LIST) {
             let ops = self.devices.apply(form);
