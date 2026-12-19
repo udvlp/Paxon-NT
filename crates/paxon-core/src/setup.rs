@@ -244,7 +244,13 @@ fn damaged(p: &std::path::Path, error: config::Error, note: Option<String>) -> L
 ///
 /// A file that is no settings file at all is set aside ([`damaged`]).
 fn read(p: &std::path::Path, note: Option<String>) -> Loaded {
-    let config::Loaded { value, warnings, newer } = match Config::load_tolerant(p) {
+    read_of(p, note, false)
+}
+
+/// [`read`]; `core`: the core's files alone ([`Config::load_core_tolerant`]).
+fn read_of(p: &std::path::Path, note: Option<String>, core: bool) -> Loaded {
+    let loaded = if core { Config::load_core_tolerant(p) } else { Config::load_tolerant(p) };
+    let config::Loaded { value, warnings, newer } = match loaded {
         Ok(l) => l,
         Err(e) => return damaged(p, e, note),
     };
@@ -362,6 +368,17 @@ pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
         // no old key (or no registry): the defaults
         Err(_) => Loaded::new(Config::default(), path, None),
     }
+}
+
+/// [`load_config`] for the core in a process of its own: of an existing settings file only
+/// the core's files count, the settings and the state file; the window's files next to them
+/// (written perhaps by a newer window) neither make the core take its settings for newer
+/// nor change them (CC-19).
+pub fn load_core_config(file: PathBuf) -> Loaded {
+    if file.is_file() {
+        return read_of(&file, None, true);
+    }
+    load_config(Some(file), None)
 }
 
 /// The core's settings from the program's.

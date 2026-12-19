@@ -214,8 +214,11 @@ fn set_relay(url: &str, settings: &Path) -> Result<(), String> {
         relay::parse_url(url)?;
     }
     let fail = |e: config::Error| format!("{}: {e}", settings.display());
-    let mut c =
-        if settings.exists() { Config::load(settings).map_err(fail)? } else { Config::default() };
+    let mut c = if settings.exists() {
+        Config::load_core(settings).map_err(fail)?
+    } else {
+        Config::default()
+    };
     c.general.relay = url.to_string();
     c.save_core(settings).map_err(fail)?;
     if url.is_empty() {
@@ -237,7 +240,7 @@ fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) ->
     let modified = std::fs::metadata(settings).and_then(|m| m.modified()).ok();
     if modified != seen.0 || modified.is_none() {
         seen.0 = modified;
-        if let Ok(c) = Config::load(settings) {
+        if let Ok(c) = Config::load_core(settings) {
             seen.1 = c.general.relay;
         }
     }
@@ -247,7 +250,7 @@ fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) ->
 /// The core until a client ends it.
 fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     paxon_core::upgrade::set_service(args.service);
-    let mut loaded = setup::load_config(Some(path.clone()), None);
+    let mut loaded = setup::load_core_config(path.clone());
     // settings that do not tell the channels: those with a journal stay (CC-4)
     loaded.keep_buffered_channels();
     let data = loaded.data_folder().map(std::path::Path::to_path_buf);
@@ -321,8 +324,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     if args.with_clients {
         let settings = path.clone();
-        let keep =
-            Arc::new(move || Config::load(&settings).is_ok_and(|c| c.general.core_keep_running));
+        let keep = Arc::new(move || {
+            Config::load_core(&settings).is_ok_and(|c| c.general.core_keep_running)
+        });
         let mut alone = Alone::new(keep);
         if let Some(ms) =
             std::env::var("PAXON_CORE_LINGER_MS").ok().and_then(|v| v.parse::<u64>().ok())
@@ -352,11 +356,18 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     // the links go into the core's files, with the settings as they are now in the file
     // (the windows have changed them meanwhile); the windows' files are theirs
     if let Some(p) = save {
-        // (a damaged file was set aside at the start: not the defaults of a missing one)
-        let mut now = if p.is_file() { Config::load(&p).unwrap_or(config) } else { config };
-        host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
-        host::checked(&mut now);
-        now.save_core(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        // (a damaged file was set aside at the start: not the defaults of a missing one); a
+        // file that cannot be read now is not written over with the settings of the start
+        // (CC-19)
+        let now = if p.is_file() { Config::load_core(&p) } else { Ok(config) };
+        match now {
+            Ok(mut now) => {
+                host::keep_links(&mut now, &ended.events, ended.device_numbers.as_deref());
+                host::checked(&mut now);
+                now.save_core(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            }
+            Err(e) => log::error(format_args!("{}: {e}; the links are not kept", p.display())),
+        }
     }
     log::info("core ended");
     drop(lock);

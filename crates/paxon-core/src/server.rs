@@ -703,7 +703,7 @@ impl Server {
                                     tell_others(e, id, &mut clients, &mut seq, &mut kept);
                                 }
                                 // the texts to stations in the language now set
-                                if let Ok(c) = Config::load_tolerant(p)
+                                if let Ok(c) = Config::load_core_tolerant(p)
                                     && let Some(l) =
                                         i18n::Language::from_code(&c.value.general.language)
                                 {
@@ -781,7 +781,7 @@ fn local_key_allowed(address: Option<SocketAddr>) -> bool {
 
 /// The core's settings in the settings file `path` (as far as they can be read).
 fn read_settings(path: &Path) -> Result<String, String> {
-    let c = Config::load_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let c = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
     c.value.settings_toml().map_err(|e| e.to_string())
 }
 
@@ -789,7 +789,7 @@ fn read_settings(path: &Path) -> Result<String, String> {
 /// True: they have changed.
 fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
     let fail = |e: config::Error| format!("{}: {e}", path.display());
-    let now = Config::load_tolerant(path).map_err(fail)?;
+    let now = Config::load_core_tolerant(path).map_err(fail)?;
     if now.newer.is_some() {
         return Err(format!("{}: written by a newer Paxon", path.display()));
     }

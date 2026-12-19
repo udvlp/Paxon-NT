@@ -11,7 +11,7 @@ use crate::relay;
 /// The access of the client `name` with `key` to the core of the settings file `settings`: its
 /// relay and core ID there when the settings have a relay.
 pub fn of(settings: &Path, name: &str, key: &proto::Key) -> Access {
-    let url = config::Config::load(settings).map(|c| c.general.relay).unwrap_or_default();
+    let url = config::Config::load_core(settings).map(|c| c.general.relay).unwrap_or_default();
     let relay = if url.trim().is_empty() {
         None
     } else {

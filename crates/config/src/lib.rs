@@ -100,8 +100,20 @@ impl Config {
     /// defaults, a missing file gives the defaults altogether. Any value that cannot be read
     /// fails the whole file: the program itself reads with [`Config::load_tolerant`].
     pub fn load(path: &Path) -> Result<Config, Error> {
+        Self::load_strict(path, 3)
+    }
+
+    /// [`Config::load`] of the core's files alone, the settings and the state file: the
+    /// window's files next to them (written perhaps by a newer window) neither fail nor change
+    /// what the core reads (CC-19).
+    pub fn load_core(path: &Path) -> Result<Config, Error> {
+        Self::load_strict(path, 1)
+    }
+
+    /// The settings file `path` with the first `sides` of its side files.
+    fn load_strict(path: &Path, sides: usize) -> Result<Config, Error> {
         let mut texts = Vec::new();
-        for (name, side) in store::side_files(path) {
+        for (name, side) in store::side_files(path).into_iter().take(sides) {
             texts.push((name, read_if_there(&side)?));
         }
         let text = read_if_there(path)?;
@@ -124,9 +136,20 @@ impl Config {
     /// make this an error. Its format counts as that of the settings: a newer one is
     /// [`Loaded::newer`].
     pub fn load_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
+        Self::load_tolerant_of(path, 3)
+    }
+
+    /// [`Config::load_tolerant`] of the core's files alone, the settings and the state file
+    /// ([`Config::load_core`]).
+    pub fn load_core_tolerant(path: &Path) -> Result<Loaded<Config>, Error> {
+        Self::load_tolerant_of(path, 1)
+    }
+
+    /// The settings file `path` with the first `sides` of its side files.
+    fn load_tolerant_of(path: &Path, sides: usize) -> Result<Loaded<Config>, Error> {
         let mut texts = Vec::new();
         let mut unread = Vec::new();
-        for (name, side) in store::side_files(path) {
+        for (name, side) in store::side_files(path).into_iter().take(sides) {
             match read_if_there(&side) {
                 Ok(text) => texts.push((name, text)),
                 Err(e) => unread.push(Warning { section: name, error: e.to_string() }),

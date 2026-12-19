@@ -938,6 +938,24 @@ mod tests {
         assert!(matches!(Config::load(&path), Err(Error::Newer(v)) if v == newer));
     }
 
+    /// A newer window's file next to the settings: the window reads it as a newer format, the
+    /// core reads its own files alone and is not held by it (CC-19).
+    #[test]
+    fn a_newer_window_file_does_not_hold_the_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let mut c = Config::default();
+        c.general.channels = 7;
+        c.save(&path).unwrap();
+        let newer = CURRENT_VERSION + 1;
+        fs::write(client_path(&path), format!("version = {newer}\n")).unwrap();
+        assert!(matches!(Config::load(&path), Err(Error::Newer(v)) if v == newer));
+        assert_eq!(Config::load_core(&path).unwrap().general.channels, 7);
+        let l = Config::load_core_tolerant(&path).unwrap();
+        assert_eq!(l.newer, None);
+        assert_eq!(l.value.general.channels, 7);
+    }
+
     #[test]
     fn an_unchanged_file_is_not_written() {
         let dir = tempfile::tempdir().unwrap();

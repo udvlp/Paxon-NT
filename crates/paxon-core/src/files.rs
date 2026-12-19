@@ -104,7 +104,7 @@ fn when(t: SystemTime) -> String {
 
 /// The places to start from: the received files, the home folder, the drives (or `/`).
 fn places(settings: &Path) -> Vec<FolderEntry> {
-    let config = config::Config::load(settings).unwrap_or_default();
+    let config = config::Config::load_core(settings).unwrap_or_default();
     let folders = Folders::new(&config.files, settings.parent());
     let mut places = vec![folders.reception];
     places.extend(dirs::home_dir());
