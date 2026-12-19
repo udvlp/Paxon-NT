@@ -188,10 +188,14 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     assert!(Client::connect(&core_a, Some(Key::from_bytes([9; 32]))).is_err());
 
     let mut a = Client::connect(&core_a, None).unwrap();
+    // (a client hears what goes to all from its first question on, as a window asks for the
+    // state when it starts)
     let mut b = Client::connect(&core_b, None).unwrap();
+    b.send(Command::Snapshot { request: RequestId(1) });
     // a client of A for channel 1 only, without the monitor
     let mut one = Client::connect(&core_a, None).unwrap();
     one.send(Command::Subscribe { channels: Some(vec![1]), monitor: false });
+    one.send(Command::Snapshot { request: RequestId(1) });
     // a second client of A that wants no console: it sees the states, not the text, and not
     // the answers to the first
     let mut quiet = Client::connect(&core_a, None).unwrap();

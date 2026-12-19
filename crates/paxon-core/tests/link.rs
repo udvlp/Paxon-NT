@@ -59,6 +59,8 @@ struct Window {
 impl Window {
     fn open(settings: &Path) -> Window {
         let link = connect_local(program(), settings, Arc::new(|| {})).unwrap();
+        // as a window starts: from its first question on it hears all
+        link.send(Command::Snapshot { request: RequestId(1) });
         Window { link: Some(link), log: Vec::new() }
     }
 
@@ -360,8 +362,11 @@ fn a_reservation_ends_with_its_window() {
     let mut b = Window::open(&s);
     a.link().send(Command::Reserve { channel: 1, reserved: true });
     // (answered after the reservation: the core has it before the other window connects)
-    a.link().send(Command::Snapshot { request: RequestId(1) });
-    a.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.link().send(Command::Snapshot { request: RequestId(2) });
+    a.wait(
+        "the snapshot",
+        |e| matches!(e, Event::Snapshot { request, .. } if *request == RequestId(2)),
+    );
     let connect = |w: &mut Window, request: u32| {
         w.link().send(Command::Connect {
             request: RequestId(request),
@@ -437,7 +442,6 @@ fn a_broken_connection_resumes_where_it_was() {
     let _cores = Cores(vec![s.clone()]);
     let mut a = Window::open(&s);
     let mut b = Window::open(&s);
-    a.link().send(Command::Snapshot { request: RequestId(1) });
     a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. }));
     a.link().break_connection();
     until("broken", || !a.link().connected());
