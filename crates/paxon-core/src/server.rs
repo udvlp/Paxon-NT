@@ -10,7 +10,7 @@
 //!
 //! A client that does not keep up (its queue full) or is silent for [`SILENCE`] is dropped.
 //! An address that failed the handshake [`STRIKES`] times is not let in for a while
-//! ([`Times::block`]).
+//! ([`Times::block`]); this computer's never.
 //!
 //! A core started by a client for itself ([`Server::ends_alone`]) ends when its last client
 //! has gone (or none came), unless it is to go on running.
@@ -40,7 +40,8 @@ pub const SILENCE: Duration = Duration::from_secs(30);
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
 /// Failed handshakes of an address after which it is blocked for [`Times::block`].
 pub const STRIKES: u32 = 5;
-/// How long an address is blocked; failures older than this are forgotten.
+/// How long an address is blocked after its last failure; failures longer ago than this
+/// are forgotten.
 pub const BLOCK: Duration = Duration::from_secs(60);
 /// How long a failed handshake is held before the connection closes (a guesser slowed down).
 const FAILED: Duration = Duration::from_secs(1);
@@ -143,7 +144,9 @@ impl Default for Times {
     }
 }
 
-/// The failed handshakes per address: how many, since when.
+/// The failed handshakes per address: how many, the last when. This computer is never
+/// blocked: its windows, tunnels and clients share the address, and one of them must not
+/// lock the others out (CC-22).
 #[derive(Default)]
 struct Strikes {
     strikes: Mutex<HashMap<IpAddr, (u32, Instant)>>,
@@ -157,17 +160,20 @@ impl Strikes {
     /// Whether `ip` is blocked now.
     fn blocked(&self, ip: IpAddr, block: Duration) -> bool {
         let mut s = self.strikes();
-        s.retain(|_, (_, first)| first.elapsed() < block);
+        s.retain(|_, (_, last)| last.elapsed() < block);
         s.get(&ip).is_some_and(|(n, _)| *n >= STRIKES)
     }
 
     fn failed(&self, ip: IpAddr, block: Duration) {
+        if ip.is_loopback() {
+            return;
+        }
         let mut s = self.strikes();
         let e = s.entry(ip).or_insert((0, Instant::now()));
         if e.1.elapsed() >= block {
-            *e = (0, Instant::now());
+            e.0 = 0;
         }
-        e.0 += 1;
+        *e = (e.0 + 1, Instant::now());
         if e.0 == STRIKES {
             log::info(format_args!("{ip} blocked: {STRIKES} failed attempts"));
         }
@@ -1483,10 +1489,32 @@ mod tests {
     }
 
     /// An address with too many failed handshakes is not let in, with the right key neither,
-    /// until its block has passed.
+    /// until its block has passed, counted from its last failure (CC-22).
     #[test]
     fn guessing_keys_blocks_the_address_for_a_while() {
-        let block = Duration::from_millis(2500);
+        let block = Duration::from_millis(400);
+        let strikes = Strikes::default();
+        let ip: IpAddr = "192.0.2.7".parse().unwrap();
+        for _ in 1..STRIKES {
+            strikes.failed(ip, block);
+        }
+        thread::sleep(Duration::from_millis(250));
+        assert!(!strikes.blocked(ip, block));
+        strikes.failed(ip, block);
+        assert!(strikes.blocked(ip, block));
+        assert!(!strikes.blocked("192.0.2.8".parse().unwrap(), block), "another address");
+        // (the first failure longer ago than the block)
+        thread::sleep(Duration::from_millis(250));
+        assert!(strikes.blocked(ip, block), "the block counts from the last failure");
+        thread::sleep(Duration::from_millis(250));
+        assert!(!strikes.blocked(ip, block), "the block has passed");
+    }
+
+    /// Failed handshakes from this computer block nothing: its windows share the address
+    /// with the one that failed (CC-22).
+    #[test]
+    fn this_computer_is_not_blocked() {
+        let block = Duration::from_secs(60);
         let times = Times { block, ..Times::default() };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1516,13 +1544,10 @@ mod tests {
         let wrong: Vec<_> = (0..STRIKES)
             .map(|_| thread::spawn(move || attempt(Key::from_bytes([6; 32]))))
             .collect();
-        let begun = Instant::now();
         for w in wrong {
             assert!(!w.join().unwrap());
         }
-        assert!(!attempt(key.clone()), "blocked");
-        thread::sleep(block.saturating_sub(begun.elapsed()) + Duration::from_millis(300));
-        assert!(attempt(key), "the block has passed");
+        assert!(attempt(key), "blocked");
         handle.stop(false);
         run.join().unwrap();
     }

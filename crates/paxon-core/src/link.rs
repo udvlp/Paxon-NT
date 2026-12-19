@@ -37,6 +37,10 @@ const AGAIN: [Duration; 4] = [
     Duration::from_secs(5),
     Duration::from_secs(10),
 ];
+/// The wait after a core refused the key: longer than a core blocks an address after
+/// failures ([`crate::server::BLOCK`]), so that a window whose key was taken away does not
+/// lock out the others behind its address (CC-22).
+const REFUSED: Duration = Duration::from_secs(120);
 
 /// The core connected to.
 #[derive(Clone)]
@@ -185,6 +189,10 @@ pub enum ConnectError {
         protocol: u16,
         program: String,
     },
+    /// The core at `at` does not know the key.
+    UnknownKey {
+        at: String,
+    },
     Other(String),
 }
 
@@ -197,6 +205,7 @@ impl std::fmt::Display for ConnectError {
             ConnectError::Version { at, protocol, program, .. } => {
                 write!(f, "{at}: protocol version {protocol} (Paxon NT {program})")
             }
+            ConnectError::UnknownKey { at } => write!(f, "{at}: unknown key"),
             ConnectError::Other(e) => f.write_str(e),
         }
     }
@@ -312,6 +321,7 @@ fn open_on(
                     protocol,
                     program,
                 },
+                proto::Error::UnknownKey(_) => ConnectError::UnknownKey { at: address.into() },
                 e => ConnectError::Other(format!("{address}: {e}")),
             },
         )?;
@@ -593,8 +603,9 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
         }
         // again, after a pause that grows
         let mut tries = 0;
+        let mut refused = false;
         receiver = loop {
-            let pause = AGAIN[tries.min(AGAIN.len() - 1)];
+            let pause = if refused { REFUSED } else { AGAIN[tries.min(AGAIN.len() - 1)] };
             let begun = Instant::now();
             while begun.elapsed() < pause {
                 if shared.quit() {
@@ -606,7 +617,9 @@ fn read(shared: &Shared, mut receiver: Receiver<TcpStream>) {
                 thread::sleep(Duration::from_millis(50));
             }
             tries += 1;
-            if let Ok((address, conn, receiver)) = open(&shared.target) {
+            let opened = open(&shared.target);
+            refused = matches!(opened, Err(ConnectError::UnknownKey { .. }));
+            if let Ok((address, conn, receiver)) = opened {
                 let program = conn.program.clone();
                 *shared.conn() = Some(conn);
                 let mut i = shared.inbox();
@@ -645,7 +658,7 @@ impl CoreLink for RemoteLink {
             if matches!(command, Command::Subscribe { .. }) {
                 r.subscribe = Some(command.clone());
             }
-            // (a station change is answered only if it is refused)
+            // (a station change is answered only if it is refused by a core before 4.0.4036)
             if !matches!(command, Command::ChangeStation { .. })
                 && let Some(request) = command.request_mut()
             {
