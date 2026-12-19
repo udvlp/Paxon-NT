@@ -440,6 +440,103 @@ fn dir_listing() {
     );
 }
 
+/// A folder of more than `MAX_FILE_COUNT` files lists the first 1000 by name, and the summary
+/// counts those.
+#[test]
+fn dir_lists_at_most_a_thousand_files() {
+    assert_eq!(fs::MAX_FILE_COUNT, 1000);
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.allow_all();
+    for i in 0..=1000 {
+        ctx.fs.add(&format!("f{i:04}.txt"), false, 1);
+    }
+    let a = rc.call("//dir", &mut ctx);
+    let lines: Vec<&str> = a
+        .iter()
+        .filter_map(|a| match a {
+            Action::Send { text, .. } if text.ends_with(".txt\r") => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.len(), 1000);
+    assert!(lines[0].ends_with(" f0000.txt\r"), "{}", lines[0]);
+    assert!(lines[999].ends_with(" f0999.txt\r"), "{}", lines[999]);
+    // header, the lines, an empty line and the summary
+    assert_eq!(a.len(), 1003);
+    assert_eq!(texts(&a[1002..]), "         1000 Dateien, 1.000 Bytes\r");
+}
+
+/// xorshift64*.
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Rng {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 16
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len())]
+    }
+}
+
+/// Random command lines (known and unknown words, paths with "..", separators, wildcards,
+/// characters of several bytes, control characters) never panic, and the working folder
+/// stays inside the remote folder.
+#[test]
+fn random_command_lines_never_panic() {
+    const WORDS: [&str; 30] = [
+        "bin", "binmode", "cd", "cs", "cstatus", "del", "delete", "dir", "disc", "e", "echo", "h",
+        "help", "i", "n", "name", "ne", "q", "r", "read", "ri", "rt", "rtt", "sid", "sys", "v",
+        "DIR", "Cd", "xyz", "",
+    ];
+    const PIECES: [&str; 28] = [
+        "..", ".", "\\", "/", "*", "?", "*.*", "sub", "deeper", "b.bin", "jump", "*.txt", " ",
+        "  ", "ä", "€", "😀", "\r", "\0", "\x07", "C:", ":", "^Z", "-1", "97600", "1e9", "d", "a",
+    ];
+    let mut rng = Rng::new(7);
+    let mut rc = with_random(fixed(&[1]));
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.allow_all();
+    ctx.db.entry("DL1ABC-0").sysop.insert("DL0PAX".into(), "pw".into());
+    for n in 0..10_000 {
+        if n % 100 == 0 {
+            // a fresh folder, and logged in, so that //del has something to do
+            ctx.fs = MemFs::default();
+            mem_fs(&mut ctx);
+            run(&mut rc, &mut ctx, "//sys");
+            run(&mut rc, &mut ctx, &md5_hex("1111111111pw"));
+        }
+        let mut line = rng.pick(&["//", "", "///", "// ", "/"]).to_string();
+        line.push_str(rng.pick(&WORDS));
+        for _ in 0..rng.below(8) {
+            line.push_str(rng.pick(&PIECES));
+        }
+        if rng.below(2) == 0 {
+            line.push('\r');
+        }
+        let actions = if rng.below(4) == 0 {
+            rc.handle_line(&line, &mut ctx)
+        } else {
+            rc.call(&line, &mut ctx)
+        };
+        assert!(actions.len() <= 1003, "{line:?}");
+        let wd = rc.working_dir();
+        assert!(wd.split('\\').all(|p| p != ".." && p != "."), "{line:?}: {wd:?}");
+    }
+}
+
 #[test]
 fn dir_dates_in_the_regional_format() {
     let mut rc = RemoteCommands::new(german);
