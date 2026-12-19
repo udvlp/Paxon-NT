@@ -125,7 +125,7 @@ pub(crate) enum Input {
         port: u32,
         generation: u64,
         status: DeviceStatus,
-        text: String,
+        detail: String,
     },
     PortFailed {
         port: u32,
@@ -644,13 +644,13 @@ impl Core {
                     f.set_max_info(n);
                 }
             }
-            Input::PortStatus { port, generation, status, text } => {
+            Input::PortStatus { port, generation, status, detail } => {
                 if let Some(pi) = self.port_of(port, generation) {
                     if status == DeviceStatus::Ready && self.ports[pi].lost {
                         self.port_back(pi);
                     }
                     let info = self.ports[pi].info.clone();
-                    self.port_status(port, status, text, info);
+                    self.port_status(port, status, detail, info);
                 }
             }
             Input::PortFailed { port, generation, text } => {

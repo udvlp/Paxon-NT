@@ -293,7 +293,10 @@ fn another_language_at_once() {
         let item = |r: &mut Rig, name: &str| r.root(main).find_item(name).unwrap().caption.clone();
         assert_eq!(item(&mut r, main_win::FILE_MENU), i18n::form::main::FILE_MENU.text_in(lang));
         assert_eq!(item(&mut r, main_win::LANGUAGE_ITEM), i18n::form::main::LANGUAGE.text_in(lang));
-        assert_eq!(r.panel(0), paxcore::ConnStatus::Disconnected.text());
+        assert_eq!(
+            r.panel(0),
+            crate::status_text::StatusText::text(paxcore::ConnStatus::Disconnected)
+        );
         // a window beside it
         assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(lang));
         // the dialog: the form's texts and those the program filled in

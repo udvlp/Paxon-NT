@@ -12,8 +12,16 @@ use super::RadioChannel;
 #[derive(Clone, Debug)]
 pub(super) struct PortState {
     pub(super) status: DeviceStatus,
-    pub(super) text: String,
+    /// What the device says beyond its status, in the core's language.
+    pub(super) detail: String,
     pub(super) info: Option<PortInfo>,
+}
+
+impl PortState {
+    /// The state as the window shows it, in its language.
+    pub(super) fn text(&self) -> String {
+        crate::status_text::port_text(self.status, &self.detail)
+    }
 }
 
 #[derive(Debug)]
@@ -68,7 +76,7 @@ impl Ports {
         let s = self.states.get(&port);
         PortView {
             status: s.map(|s| s.status),
-            text: s.map(|s| s.text.clone()).unwrap_or_default(),
+            text: s.map(PortState::text).unwrap_or_default(),
             radio: self
                 .radio
                 .get(&port)

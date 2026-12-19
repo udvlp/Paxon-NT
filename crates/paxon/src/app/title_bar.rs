@@ -59,8 +59,8 @@ pub(super) fn show_ports<'a>(root: &mut Control, states: impl Iterator<Item = &'
     for s in &states {
         hint.push('\r');
         match &s.info {
-            Some(i) => hint.push_str(&format!("{}: {}", i.name, s.text)),
-            None => hint.push_str(&s.text),
+            Some(i) => hint.push_str(&format!("{}: {}", i.name, s.text())),
+            None => hint.push_str(&s.text()),
         }
     }
     icon.hint = hint;

@@ -7,7 +7,7 @@ use crate::api::Subscription;
 use crate::api::{Command, ConnStatus, Event};
 use crate::core::Input;
 use crate::device::BuiltDevice;
-use crate::port::{DeviceStatus, StatusText};
+use crate::port::DeviceStatus;
 use crate::state::Snapshot;
 
 impl Core {
@@ -90,15 +90,13 @@ impl Core {
                     for s in &saved {
                         self.drop_saved(s);
                     }
-                    let text = DeviceStatus::Error.text().to_string();
-                    self.port_status(port, DeviceStatus::Error, text, None);
+                    self.port_status(port, DeviceStatus::Error, String::new(), None);
                 }
             },
             Command::RemovePort { port } => {
                 if let Some(i) = self.port_index(port) {
                     self.remove_port(i);
-                    let off = DeviceStatus::Inactive;
-                    self.port_status(port, off, off.text().into(), None);
+                    self.port_status(port, DeviceStatus::Inactive, String::new(), None);
                 }
             }
             Command::SetParams { port, params } => {

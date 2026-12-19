@@ -667,18 +667,6 @@ pub enum ConnStatus {
     Connected,
 }
 
-impl ConnStatus {
-    /// Text of the status line.
-    pub fn text(self) -> &'static str {
-        i18n::tr!(match self {
-            ConnStatus::Disconnected => i18n::channel::STATE_DISCONNECTED,
-            ConnStatus::Disconnecting => i18n::channel::STATE_DISCONNECT,
-            ConnStatus::Connecting => i18n::channel::STATE_CONNECT,
-            ConnStatus::Connected => i18n::channel::STATE_CONNECTED,
-        })
-    }
-}
-
 /// Why a connection ended (the reasons the devices report; the AX.25 engine's are mapped onto
 /// them).
 pub use devices::link::Reason as DisconnectReason;
@@ -702,26 +690,19 @@ pub enum ConnectError {
     NotSimultaneous,
 }
 
-impl ConnectError {
-    /// The message of the connect dialog.
-    pub fn text(self) -> &'static str {
-        use i18n::connect as C;
-        i18n::tr!(match self {
-            ConnectError::DeviceTimeout => C::DEVICE_TIMEOUT,
-            ConnectError::NotSimultaneous => C::NOT_SIMULTANEOUS,
-            ConnectError::Unknown => C::UNKNOWN_ERROR,
-            ConnectError::NoDevice => C::NO_DEVICE,
-            ConnectError::ChannelAlreadyConnected => C::CHANNEL_ALREADY_CONNECTED,
-            ConnectError::NoSsid => C::NO_SSID,
-            ConnectError::DeviceError => C::DEVICE_ERROR,
-            ConnectError::NoFreeChannel => C::NO_FREE_CHANNEL,
-        })
-    }
-}
-
+/// For logs; the program words the error in its language.
 impl fmt::Display for ConnectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.text())
+        f.write_str(match self {
+            ConnectError::DeviceTimeout => "the device did not answer in time",
+            ConnectError::NotSimultaneous => "Pactor and packet are not possible at once",
+            ConnectError::Unknown => "invalid call or path",
+            ConnectError::NoDevice => "no such port",
+            ConnectError::ChannelAlreadyConnected => "the channel is connected already",
+            ConnectError::NoSsid => "links exist with every SSID of the own call",
+            ConnectError::DeviceError => "the port is not open",
+            ConnectError::NoFreeChannel => "no free channel",
+        })
     }
 }
 
@@ -939,10 +920,12 @@ pub struct TransferProgress {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t")]
 pub enum Event {
+    /// The status of a port. The client words the status in its own language; `detail` is what
+    /// the device says beyond it ("host:10093", an error), in the core's, empty when nothing.
     PortStatus {
         port: u32,
         status: DeviceStatus,
-        text: String,
+        detail: String,
         info: Option<PortInfo>,
     },
     /// The radio ports of a link port, for the connect dialog (replacing earlier ones); sent

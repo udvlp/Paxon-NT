@@ -269,9 +269,11 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
             "port status",
             |e| matches!(e, Event::PortStatus { status, .. } if *status != DeviceStatus::Init),
         )? {
-            Event::PortStatus { status: DeviceStatus::Ready, text, .. } => {
-                say(&format!("{}: {text}", s.name))
-            }
+            Event::PortStatus { status: DeviceStatus::Ready, detail, .. } => say(&format!(
+                "{}: {}",
+                s.name,
+                crate::status_text::port_text(DeviceStatus::Ready, &detail)
+            )),
             e => return Err(format!("{}: port not ready: {e:?}", s.name)),
         }
     }

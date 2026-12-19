@@ -13,23 +13,6 @@ use crate::core::Input;
 /// Device status: the devices' states.
 pub use devices::DeviceStatus;
 
-/// The text of a device status in the program's language.
-pub trait StatusText {
-    /// The text of the status as Paxon shows it.
-    fn text(self) -> &'static str;
-}
-
-impl StatusText for DeviceStatus {
-    fn text(self) -> &'static str {
-        i18n::tr!(match self {
-            DeviceStatus::Ready => i18n::device::STATUS_READY,
-            DeviceStatus::Init => i18n::device::STATUS_INIT,
-            DeviceStatus::Error => i18n::device::STATUS_ERROR,
-            DeviceStatus::Inactive => i18n::device::STATUS_INACTIVE,
-        })
-    }
-}
-
 /// What an opened port tells about itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PortInfo {
@@ -53,12 +36,23 @@ pub enum PortError {
     Lost,
 }
 
+impl PortError {
+    /// What the port shows beside its error status: the device's text, nothing else.
+    pub fn detail(&self) -> &str {
+        match self {
+            PortError::Device(text) => text,
+            PortError::Closed | PortError::Lost => "",
+        }
+    }
+}
+
+/// For logs.
 impl std::fmt::Display for PortError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             PortError::Device(text) => text,
-            PortError::Closed => DeviceStatus::Inactive.text(),
-            PortError::Lost => DeviceStatus::Error.text(),
+            PortError::Closed => "the device ended before it was open",
+            PortError::Lost => "the device is gone",
         })
     }
 }
@@ -142,13 +136,14 @@ impl PortSink {
         self.put(Input::MaxInfo { port: self.port, generation: self.generation, n })
     }
 
-    /// A change of the status the port wants to show (e.g. "Init" while a TNC starts).
-    pub fn status(&self, status: DeviceStatus, text: &str) -> bool {
+    /// A change of the status the port wants to show (e.g. "Init" while a TNC starts), with
+    /// what the device says beyond it ([`crate::Event::PortStatus`]).
+    pub fn status(&self, status: DeviceStatus, detail: &str) -> bool {
         self.put(Input::PortStatus {
             port: self.port,
             generation: self.generation,
             status,
-            text: text.to_string(),
+            detail: detail.to_string(),
         })
     }
 

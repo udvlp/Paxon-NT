@@ -50,7 +50,5 @@ pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,
     PasswordKind, PasswordPrompt, Protocol, ProtocolIo, RemoteCommands, SendWork,
 };
-pub use port::{
-    DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink, StatusText,
-};
+pub use port::{DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink};
 pub use state::{ChannelSnapshot, PortSnapshot, RadioPorts, Snapshot};

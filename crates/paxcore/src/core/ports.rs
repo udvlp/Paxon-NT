@@ -12,7 +12,7 @@ use crate::api::{
     ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
 };
 use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
-use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink, StatusText};
+use crate::port::{DeviceStatus, Port, PortError, PortInfo, PortSink};
 
 /// Rounds of a port in one go at most, while layer 2 has more to do.
 const MAX_ROUNDS: usize = 8;
@@ -35,10 +35,10 @@ impl Core {
         &mut self,
         no: u32,
         status: DeviceStatus,
-        text: String,
+        detail: String,
         info: Option<PortInfo>,
     ) {
-        self.events.push(Event::PortStatus { port: no, status, text, info });
+        self.events.push(Event::PortStatus { port: no, status, detail, info });
     }
 
     /// A new generation for a port added as `no`; an old port of that number goes.
@@ -47,7 +47,7 @@ impl Core {
             self.remove_port(i);
         }
         self.generation += 1;
-        self.port_status(no, DeviceStatus::Init, DeviceStatus::Init.text().into(), None);
+        self.port_status(no, DeviceStatus::Init, String::new(), None);
         self.generation
     }
 
@@ -101,11 +101,7 @@ impl Core {
         };
         match result {
             Ok(info) => {
-                let text = if info.ready_text.is_empty() {
-                    DeviceStatus::Ready.text().to_string()
-                } else {
-                    format!("{} - {}", DeviceStatus::Ready.text(), info.ready_text)
-                };
+                let text = info.ready_text.clone();
                 let p = &mut self.ports[pi];
                 p.running = true;
                 p.info = Some(info.clone());
@@ -116,8 +112,7 @@ impl Core {
                 self.resume_links(pi, o.saved);
             }
             Err(e) => {
-                let text = format!("{} - {e}", DeviceStatus::Error.text());
-                self.port_status(no, DeviceStatus::Error, text, None);
+                self.port_status(no, DeviceStatus::Error, e.detail().to_string(), None);
                 self.worker.run(FrameLayer::close_job(transport));
                 // the saved links are lost
                 for s in o.saved {
@@ -241,8 +236,7 @@ impl Core {
             if let Some(transport) = p.frame().and_then(|f| f.transport.take()) {
                 self.worker.run(FrameLayer::close_job(transport));
             }
-            let text = format!("{} - {t}", DeviceStatus::Error.text());
-            self.port_status(no, DeviceStatus::Error, text, None);
+            self.port_status(no, DeviceStatus::Error, t, None);
         }
     }
 
@@ -268,7 +262,6 @@ impl Core {
             p.running = false;
             p.lost = true;
         }
-        let text = format!("{} - {text}", DeviceStatus::Error.text());
         let info = self.ports[i].info.clone();
         self.port_status(no, DeviceStatus::Error, text, info);
     }
@@ -421,11 +414,6 @@ impl Core {
             LinkEvent::Device(DeviceEvent::Status { status, detail }) => {
                 let status = device_status(status);
                 let text = self.ext.device_detail(&detail);
-                let text = if text.is_empty() {
-                    status.text().to_string()
-                } else {
-                    format!("{} - {text}", status.text())
-                };
                 let info = self.ports[pi].info.clone();
                 self.port_status(port, status, text, info);
             }

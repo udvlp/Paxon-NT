@@ -7,12 +7,13 @@
 
 use std::collections::BTreeMap;
 
+use crate::status_text::StatusText;
 use config::{
     AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings, KernelSettings,
     Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware, StatusText};
+use paxcore::{DeviceStatus, Hardware};
 use widgets::lists::{self, Row};
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};

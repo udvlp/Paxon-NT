@@ -24,6 +24,7 @@ pub mod resources;
 pub mod selftest;
 pub mod settings_form;
 pub mod sound_scheme;
+pub mod status_text;
 
 // The core's side lives in paxon-core; its modules keep their paths here.
 pub use paxon_core::{

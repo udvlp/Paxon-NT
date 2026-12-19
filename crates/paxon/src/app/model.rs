@@ -2,7 +2,8 @@
 //! ports of the devices.
 
 use crate::forms::main::id as main_win;
-use paxcore::{ConnStatus, DeviceStatus, StationType, StatusText};
+use crate::status_text::StatusText;
+use paxcore::{ConnStatus, DeviceStatus, StationType};
 use widgets::Control;
 use widgets::widget::Kind;
 
@@ -71,8 +72,8 @@ impl Model {
             .states
             .values()
             .map(|s| match &s.info {
-                Some(i) => format!("{}: {}", i.name, s.text),
-                None => s.text.clone(),
+                Some(i) => format!("{}: {}", i.name, s.text()),
+                None => s.text(),
             })
             .collect();
         App::set_pane(root, 11, |p| p.hint = detail.join("\r"));

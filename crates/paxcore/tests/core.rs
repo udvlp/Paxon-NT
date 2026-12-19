@@ -966,8 +966,8 @@ fn failed_port_ends_its_connections() {
             assert!(sink.fail("Kabel ab"));
         }
         match a.wait("error", port_status(DeviceStatus::Error)) {
-            Event::PortStatus { text, info, .. } => {
-                assert_eq!((text.as_str(), info), ("Fehler - Kabel ab", None));
+            Event::PortStatus { detail, info, .. } => {
+                assert_eq!((detail.as_str(), info), ("Kabel ab", None));
             }
             _ => unreachable!(),
         }
@@ -1001,8 +1001,8 @@ fn lost_port_comes_back() {
     assert!(sink.lost("COM9 weg - Schnittstelle wird neu geöffnet"));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
     match a.wait("error", port_status(DeviceStatus::Error)) {
-        Event::PortStatus { text, .. } => {
-            assert_eq!(text, "Fehler - COM9 weg - Schnittstelle wird neu geöffnet");
+        Event::PortStatus { detail, .. } => {
+            assert_eq!(detail, "COM9 weg - Schnittstelle wird neu geöffnet");
         }
         _ => unreachable!(),
     }

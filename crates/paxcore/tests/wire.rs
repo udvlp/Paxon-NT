@@ -482,14 +482,19 @@ fn events() -> Vec<Event> {
         Event::PortStatus {
             port: 1,
             status: DeviceStatus::Ready,
-            text: "Bereit - host:10093".into(),
+            detail: "host:10093".into(),
             info: Some(PortInfo {
                 name: "AXUDP host:10093".into(),
                 id: "AXUDP10093".into(),
                 ready_text: "host:10093".into(),
             }),
         },
-        Event::PortStatus { port: 2, status: DeviceStatus::Error, text: String::new(), info: None },
+        Event::PortStatus {
+            port: 2,
+            status: DeviceStatus::Error,
+            detail: String::new(),
+            info: None,
+        },
         Event::RadioPorts {
             port: 3,
             device_name: "PTC-II".into(),
@@ -682,7 +687,7 @@ fn snapshot() -> Snapshot {
         ports: vec![PortSnapshot {
             port: 1,
             status: DeviceStatus::Ready,
-            text: "Ready".into(),
+            detail: "host:10093".into(),
             info: Some(info),
             radio: Some(radio),
         }],

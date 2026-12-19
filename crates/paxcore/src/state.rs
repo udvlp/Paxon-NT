@@ -34,7 +34,8 @@ pub struct Snapshot {
 pub struct PortSnapshot {
     pub port: u32,
     pub status: DeviceStatus,
-    pub text: String,
+    /// What the device says beyond its status ([`crate::Event::PortStatus`]).
+    pub detail: String,
     pub info: Option<PortInfo>,
     /// The radio ports of a link port ([`crate::Event::RadioPorts`]).
     pub radio: Option<RadioPorts>,
@@ -126,7 +127,7 @@ impl State {
                     c.waiting = *waiting;
                 }
             }
-            Event::PortStatus { port, status, text, info } => {
+            Event::PortStatus { port, status, detail, info } => {
                 let old = self.ports.remove(port);
                 let (old_info, radio) = old.map_or((None, None), |p| (p.info, p.radio));
                 self.ports.insert(
@@ -134,7 +135,7 @@ impl State {
                     PortSnapshot {
                         port: *port,
                         status: *status,
-                        text: text.clone(),
+                        detail: detail.clone(),
                         info: info.clone().or(old_info),
                         radio,
                     },
@@ -144,7 +145,7 @@ impl State {
                 let p = self.ports.entry(*port).or_insert_with(|| PortSnapshot {
                     port: *port,
                     status: DeviceStatus::Init,
-                    text: String::new(),
+                    detail: String::new(),
                     info: None,
                     radio: None,
                 });
@@ -194,7 +195,7 @@ mod tests {
         s.take(&Event::PortStatus {
             port: 3,
             status: DeviceStatus::Init,
-            text: "".into(),
+            detail: "".into(),
             info: Some(pi),
         });
         s.take(&Event::RadioPorts {
@@ -206,7 +207,7 @@ mod tests {
         s.take(&Event::PortStatus {
             port: 3,
             status: DeviceStatus::Ready,
-            text: "ok".into(),
+            detail: "ok".into(),
             info: None,
         });
         let p = &s.ports[&3];

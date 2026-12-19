@@ -252,15 +252,15 @@ fn connect_data_disconnect() {
         _ => unreachable!(),
     }
     match a.wait("ready", |e| matches!(e, Event::PortStatus { .. })) {
-        Event::PortStatus { text, info, .. } => {
-            assert_eq!(text, "Init - opening the port");
+        Event::PortStatus { detail, info, .. } => {
+            assert_eq!(detail, "opening the port");
             assert!(info.is_none());
         }
         _ => unreachable!(),
     }
     assert!(a.log.iter().any(|e| matches!(e,
-        Event::PortStatus { status: DeviceStatus::Ready, text, info: Some(i), .. }
-            if text == "Bereit" && i.id == "HM3")));
+        Event::PortStatus { status: DeviceStatus::Ready, detail, info: Some(i), .. }
+            if detail.is_empty() && i.id == "HM3")));
     assert_eq!(tnc.startup().own_calls, [vec!["DG1FAZ-1", "DG1FAZ-2"]]);
 
     connect_out(&mut a, &tnc, 3);
@@ -550,8 +550,8 @@ fn link_failure_and_device_end() {
     }));
     tnc.event(LinkEvent::Device(DeviceEvent::Closed));
     a.wait("error", |e| {
-        matches!(e, Event::PortStatus { status: DeviceStatus::Error, text, .. }
-            if text == "Fehler - Schnittstelle weg")
+        matches!(e, Event::PortStatus { status: DeviceStatus::Error, detail, .. }
+            if detail == "Schnittstelle weg")
     });
     assert_eq!(connect_result(&mut a), (2, Err(ConnectError::DeviceError)));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);

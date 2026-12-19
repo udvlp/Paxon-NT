@@ -19,7 +19,6 @@ use devices::{
 };
 use paxcore::{
     BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
-    StatusText,
 };
 
 use crate::setup;
@@ -214,10 +213,6 @@ pub fn detail_text(detail: &Detail) -> String {
 }
 
 /// "Bereit - host:port" as the device list shows it.
-fn status_text(s: DeviceStatus, detail: &str) -> String {
-    if detail.is_empty() { s.text().to_string() } else { format!("{} - {detail}", s.text()) }
-}
-
 /// Hands one event to the core; false when no more follow (or nobody listens).
 fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
@@ -234,7 +229,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
                 sink.fail(&detail_text(&detail));
                 true
             }
-            s => sink.status(s, &status_text(s, &detail_text(&detail))),
+            s => sink.status(s, &detail_text(&detail)),
         },
         DeviceEvent::Opened { .. } => true,
         // diagnostics go to stderr and the error log

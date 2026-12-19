@@ -8,6 +8,7 @@ use widgets::window::{Context, FormId};
 
 use crate::ext;
 use crate::forms::main::id as main_win;
+use crate::status_text::StatusText;
 
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
@@ -38,7 +39,7 @@ impl App {
                 self.model.ports.radio.insert(p.port, r.ports);
                 self.model.ports.versions.insert(p.port, r.version);
             }
-            let state = PortState { status: p.status, text: p.text, info: p.info };
+            let state = PortState { status: p.status, detail: p.detail, info: p.info };
             self.model.ports.states.insert(p.port, state);
         }
         for c in s.channels {
@@ -295,7 +296,7 @@ impl App {
                 }
                 // the link inspector's (`ui_core_event`)
                 CoreEvent::LinkStats { .. } => {}
-                CoreEvent::PortStatus { port, status, text, info } => {
+                CoreEvent::PortStatus { port, status, detail, info } => {
                     // a removed or disabled device's last word
                     let index = self.model.ports.device_index(port);
                     if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
@@ -306,7 +307,7 @@ impl App {
                     self.model
                         .ports
                         .states
-                        .insert(port, PortState { status, text, info: info.or(old) });
+                        .insert(port, PortState { status, detail, info: info.or(old) });
                     // the device page shows the new state
                     let view = self.model.ports.view(port);
                     if let Some((id, s)) =
@@ -334,7 +335,7 @@ impl App {
                                     lock_connect_dialog(d, false);
                                 }
                                 if let Some((_, d)) = self.dialogs.find_mut::<ConnectDialog>() {
-                                    d.error = Some(err.to_string());
+                                    d.error = Some(StatusText::text(err).to_string());
                                 }
                             }
                         }

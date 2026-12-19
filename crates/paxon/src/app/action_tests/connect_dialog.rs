@@ -46,7 +46,7 @@ fn connect_dialog_ok_messages_and_reserve() {
         99,
         crate::app::PortState {
             status: paxcore::DeviceStatus::Ready,
-            text: String::new(),
+            detail: String::new(),
             info: Some(paxcore::PortInfo {
                 name: "Testport".into(),
                 id: "TEST99".into(),
@@ -119,7 +119,7 @@ fn connect_dialog_function_keys_and_history() {
         99,
         crate::app::PortState {
             status: paxcore::DeviceStatus::Ready,
-            text: String::new(),
+            detail: String::new(),
             info: Some(paxcore::PortInfo {
                 name: "Testport".into(),
                 id: "TEST99".into(),
@@ -154,7 +154,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
     let mut r = Rig::new(&fonts);
     let port = |name: &str, id: &str| crate::app::PortState {
         status: paxcore::DeviceStatus::Ready,
-        text: String::new(),
+        detail: String::new(),
         info: Some(paxcore::PortInfo {
             name: name.into(),
             id: id.into(),
@@ -202,7 +202,7 @@ fn connect_dialog_names_axudp_channels() {
         };
         let state = crate::app::PortState {
             status: paxcore::DeviceStatus::Ready,
-            text: String::new(),
+            detail: String::new(),
             info: Some(info),
         };
         r.app.model.ports.states.insert(no, state);

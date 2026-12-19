@@ -18,7 +18,6 @@
 //! values in it.
 
 use i18n::Language;
-use paxcore::StatusText;
 use widgets::Control;
 use widgets::input::Event;
 use widgets::widget::DialogResult;
@@ -116,9 +115,6 @@ impl App {
         // lists the program fills with texts with values (the names of the texts 1 to 10)
         let mut extra: Vec<(String, String)> = Vec::new();
         let old_names = crate::settings_form::text_kind_names();
-        // the devices' states as the core worded them, "Bereit - host:port"
-        let old_states: Vec<(u32, &'static str)> =
-            self.model.ports.states.iter().map(|(&no, s)| (no, s.status.text())).collect();
         i18n::set_language(to);
         extra.extend(old_names.into_iter().zip(crate::settings_form::text_kind_names()));
         let text = |s: &str| {
@@ -128,9 +124,11 @@ impl App {
                 .map(|(_, n)| n.clone())
                 .or_else(|| i18n::translate(s, from, to).map(str::to_string))
         };
-        for (no, old) in old_states {
-            if let Some(s) = self.model.ports.states.get_mut(&no) {
-                s.text = state_again(&s.text, old, s.status.text(), &text);
+        // the window words the devices' states itself; what a device said beyond its state
+        // ("Abriendo el puerto") is the core's and follows if it is a text of the program
+        for s in self.model.ports.states.values_mut() {
+            if let Some(d) = text(&s.detail) {
+                s.detail = d;
             }
         }
         for (id, old) in olds {
@@ -149,25 +147,6 @@ impl App {
         self.texts_with_values(cx);
         super::start::edit_menu_captions();
         crate::crash::set_texts_of(forms, fonts);
-    }
-}
-
-/// A device's state `text` worded with the status `old` ("Listo - host:port") in the new
-/// language, with the status `new` ("Pronto - host:port"); the detail after " - ", or a text
-/// without the status (an error), as `translate` has it, else as it is.
-fn state_again(
-    text: &str,
-    old: &str,
-    new: &str,
-    translate: &dyn Fn(&str) -> Option<String>,
-) -> String {
-    let detail = |d: &str| translate(d).unwrap_or_else(|| d.to_string());
-    if text == old {
-        new.to_string()
-    } else if let Some(d) = text.strip_prefix(old).and_then(|d| d.strip_prefix(" - ")) {
-        format!("{new} - {}", detail(d))
-    } else {
-        detail(text)
     }
 }
 
@@ -200,27 +179,5 @@ impl App {
         self.update_all_send_dialogs(cx);
         self.fill_device_status(cx);
         self.station_header_again(cx);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::state_again;
-
-    #[test]
-    fn a_device_state_follows_the_language() {
-        let tr = |s: &str| (s == "Abriendo el puerto").then(|| "A abrir a porta".to_string());
-        assert_eq!(state_again("Listo", "Listo", "Pronto", &tr), "Pronto");
-        assert_eq!(
-            state_again("Listo - host:10093", "Listo", "Pronto", &tr),
-            "Pronto - host:10093"
-        );
-        assert_eq!(
-            state_again("Init - Abriendo el puerto", "Init", "Init", &tr),
-            "Init - A abrir a porta"
-        );
-        assert_eq!(state_again("Abriendo el puerto", "Error", "Erro", &tr), "A abrir a porta");
-        assert_eq!(state_again("COM3: Access denied", "Error", "Erro", &tr), "COM3: Access denied");
-        assert_eq!(state_again("Listos", "Listo", "Pronto", &tr), "Listos");
     }
 }
