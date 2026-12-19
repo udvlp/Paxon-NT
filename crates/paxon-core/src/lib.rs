@@ -7,6 +7,7 @@ pub mod access;
 pub mod cli;
 pub mod clients;
 pub mod core_link;
+pub mod elevate;
 pub mod ext;
 pub mod files;
 pub mod folder;
@@ -26,6 +27,7 @@ pub mod setup;
 #[cfg(feature = "shared")]
 pub mod shared;
 pub mod station_texts;
+pub mod takeover;
 pub mod transfers;
 pub mod upgrade;
 pub mod version;

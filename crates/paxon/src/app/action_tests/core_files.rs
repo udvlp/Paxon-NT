@@ -18,6 +18,29 @@ fn remote(r: &mut Rig) {
     r.core(CoreEvent::Message { text: String::new() });
 }
 
+/// File › Core as a service: only for the core of this computer (K-8).
+#[test]
+fn only_the_local_core_becomes_a_service() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(false));
+    let local = |r: &mut Rig, local: bool| {
+        *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+            address: "127.0.0.1:9453".into(),
+            local,
+            connected: true,
+            generation: 0,
+            program: String::new(),
+            refused: false,
+        });
+        r.core(CoreEvent::Message { text: String::new() });
+    };
+    local(&mut r, true);
+    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(true));
+    local(&mut r, false);
+    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(false));
+}
+
 fn entry(name: &str, folder: bool, size: u64) -> FolderEntry {
     FolderEntry { name: name.into(), folder, size, modified: "2026-12-19 10:04".into() }
 }

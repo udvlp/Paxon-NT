@@ -32,6 +32,7 @@ mod connect_dlg;
 mod core_dlg;
 mod core_events;
 mod core_files;
+mod core_service;
 mod core_settings;
 mod core_switch;
 mod core_update;
@@ -203,6 +204,7 @@ impl App {
                 self.connect_failed(forms, cx);
                 self.updates_wake(forms, cx);
                 self.core_updates_wake(forms, cx);
+                self.core_service_wake(forms, cx);
                 self.ui_report(forms, cx);
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);

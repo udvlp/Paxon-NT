@@ -167,6 +167,34 @@ fn a_window_takes_the_core_of_the_service() {
     w.close();
 }
 
+/// K-8: the window's own core gives way to a service being set up: it ends, the link starts
+/// no other meanwhile and goes over to the service's core once that runs.
+#[test]
+fn the_own_core_gives_way_to_the_service() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let (pa, pb) = (free_port(), free_port());
+    let service = settings(&dir.path().join("service"), "TEST1", pa, pb);
+    let own = settings(&dir.path().join("own"), "TEST2", pb, pa);
+    let _cores = Cores(vec![service.clone(), own.clone()]);
+    let mut w = Window::open_with(&own, Some(&service));
+    assert!(lock::running(&own).is_some());
+    w.link().wait_for_service(true);
+    paxon_core::link::end_core(&own).unwrap();
+    assert!(lock::running(&own).is_none());
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(lock::running(&own).is_none(), "no core of its own meanwhile");
+    // the service's core (here started by a window of its own)
+    let mut s = Window::open(&service);
+    let address = lock::running(&service).unwrap().address.to_string();
+    until("the link on the service's core", || {
+        w.link().link_state().is_some_and(|l| l.connected && l.address == address)
+    });
+    assert!(lock::running(&own).is_none());
+    w.close();
+    s.close();
+}
+
 /// K-4: the core of a service set up on this computer (its settings named by
 /// `PAXON_TEST_SERVICE`) answers a window over loopback; run by CI after
 /// `paxon-core --install-service`.

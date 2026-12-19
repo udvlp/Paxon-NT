@@ -114,6 +114,8 @@ impl App {
             super::ui::set_action_enabled(root, main_win::CORE_STOP, self.link.is_some());
             let remote = self.link.as_ref().is_some_and(|l| !l.local);
             super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
+            let local = self.link.as_ref().is_some_and(|l| l.local);
+            super::ui::set_action_enabled(root, main_win::CORE_SERVICE, local);
         }
         let older = self.core_update_link();
         if let Some(root) = cx.get(main) {

@@ -1,7 +1,8 @@
 //! The lock file of a running core (`<stem>-core.lock` next to the settings, `paxon-core.lock`
 //! for `paxon.toml`): where it listens and the key of the local clients, readable by the user
-//! only (that of the system service also by its group, K-11). The core holds a shared lock on it while it runs, so that a second core for the same
-//! settings finds it taken; clients read it to find the core.
+//! only (that of the system service also by its group, K-11). The core holds a shared lock on
+//! it while it runs, so that a second core for the same settings finds it taken; clients read
+//! it to find the core.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};
@@ -75,6 +76,17 @@ pub fn running(settings: &Path) -> Option<CoreInfo> {
     }
     // nobody holds it: left behind by a core that ended without removing it
     None
+}
+
+/// Whether these settings' core runs where this user may not look: its lock file is there
+/// but cannot be read (the system service's, for a user not yet in its group, K-11).
+pub fn hidden(settings: &Path) -> bool {
+    let path = lock_path(settings);
+    let denied = |e: std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
+    match std::fs::metadata(&path) {
+        Ok(_) => std::fs::read(&path).is_err_and(denied),
+        Err(e) => denied(e),
+    }
 }
 
 /// How long a lock is tried again that someone held only for a look ([`running`], CC-30).

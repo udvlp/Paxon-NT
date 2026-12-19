@@ -523,6 +523,22 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
     done
 }
 
+/// Whether the service of `scope` is set up on this computer (for the window, K-8).
+pub fn installed(scope: Scope) -> bool {
+    #[cfg(windows)]
+    let set_up = windows::installed(scope);
+    #[cfg(target_os = "linux")]
+    let set_up = systemd::installed(scope);
+    #[cfg(target_os = "macos")]
+    let set_up = launchd::installed(scope);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let set_up = {
+        let _ = scope;
+        false
+    };
+    set_up
+}
+
 /// Runs a program of the system and fails with its output unless it succeeds.
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 fn command(program: &str, args: &[&str]) -> Result<String, String> {
@@ -561,10 +577,39 @@ fn remove_written(path: &Path) -> Result<bool, String> {
     }
 }
 
-/// The user who set up the system service with sudo (not root itself).
+/// The settings whose data the system service takes over when it is set up (K-9).
+static TAKE_DATA: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// `--take-data FILE`: the system service set up next takes over the data of these settings.
+pub fn take_data_from(settings: PathBuf) {
+    *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
+}
+
+/// Takes the data over into the system service's folder (made before, the service not yet
+/// started), if asked; on Linux and macOS made the service account's (`account`).
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn take_data(account: Option<&str>) -> Result<String, String> {
+    let Some(from) = TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return Ok(String::new());
+    };
+    let said = crate::takeover::take_data(&from, &system_config())?;
+    if let Some(a) = account {
+        let data = system_data();
+        command("chown", &["-R", &format!("{a}:{a}"), &data.to_string_lossy()])?;
+    }
+    Ok(said + "\n")
+}
+
+/// The user who set up the system service with sudo or pkexec (not root itself).
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn installing_user() -> Option<String> {
-    std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty() && u != "root")
+    let sudo = std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty() && u != "root");
+    sudo.or_else(|| {
+        // pkexec tells the user's ID
+        let uid = std::env::var("PKEXEC_UID").ok()?;
+        let name = command("id", &["-nu", &uid]).ok()?.trim().to_string();
+        (!name.is_empty() && name != "root").then_some(name)
+    })
 }
 
 /// What the members of the system service's group get, and how others join it (K-11).
@@ -661,6 +706,10 @@ mod systemd {
         }
     }
 
+    pub fn installed(scope: Scope) -> bool {
+        systemctl(scope, &["is-enabled", "--quiet", UNIT]).is_ok()
+    }
+
     fn systemctl(scope: Scope, args: &[&str]) -> Result<String, String> {
         let mut all = Vec::new();
         if scope == Scope::User {
@@ -732,6 +781,7 @@ mod systemd {
             }
             command("systemd-sysusers", &[])?;
             command("systemd-tmpfiles", &["--create", "paxon.conf"])?;
+            said += &take_data(Some(LINUX_ACCOUNT))?;
             // the windows of the group's members take the service's core (K-11)
             said += &match installing_user() {
                 Some(u) if command("usermod", &["-aG", LINUX_ACCOUNT, &u]).is_ok() => {
@@ -803,6 +853,7 @@ mod launchd {
                     std::fs::create_dir_all(data).map_err(|e| format!("{MAC_DATA}: {e}"))?;
                     command("chown", &[&format!("{MAC_ACCOUNT}:{MAC_ACCOUNT}"), MAC_DATA])?;
                     command("chmod", &["750", MAC_DATA])?;
+                    said += &take_data(Some(MAC_ACCOUNT))?;
                     said += "note: a LaunchDaemon gets no microphone, so no soundmodem\n";
                     // the windows of the group's members take the service's core (K-11)
                     let added = installing_user().filter(|u| {
@@ -838,6 +889,13 @@ mod launchd {
                         .unwrap_or_else(|_| format!("no {} service {LAUNCHD_LABEL}", scope.word())))
             }
         }
+    }
+
+    pub fn installed(scope: Scope) -> bool {
+        let item = scope == Scope::User
+            && login_items::available()
+            && matches!(login_items::status(), "enabled" | "waiting to be allowed");
+        item || plist_path(scope).is_ok_and(|p| p.is_file())
     }
 
     /// Whether the user's service is the LaunchAgent of the app (`Paxon.app/Contents/Library/

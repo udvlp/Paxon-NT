@@ -440,6 +440,8 @@ fn install(setup: &Setup) -> Result<String, String> {
     } else {
         uninstall_helper()?;
     }
+    // (the files take the folder's rights)
+    let taken = super::take_data(None)?;
     // SAFETY: an open service, no arguments
     if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
         let e = last_error();
@@ -451,7 +453,7 @@ fn install(setup: &Setup) -> Result<String, String> {
     let log = data.join(crate::log::CORE_FILE);
     if state == SERVICE_RUNNING {
         Ok(format!(
-            "service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") runs; its settings: {}",
+            "{taken}service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") runs; its settings: {}",
             setup.settings().unwrap_or_default().display()
         ))
     } else {
@@ -658,6 +660,16 @@ fn status() -> Result<String, String> {
     };
     let s = query(&service)?;
     Ok(format!("service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") is {}", state_word(s.dwCurrentState)))
+}
+
+/// Whether the service (system) or the logon task (user) is there.
+pub fn installed(scope: Scope) -> bool {
+    match scope {
+        Scope::System => manager(SC_MANAGER_CONNECT)
+            .and_then(|scm| open(&scm, SERVICE_QUERY_STATUS))
+            .is_ok_and(|s| s.is_some()),
+        Scope::User => schtasks(&["/Query", "/TN", TASK_NAME]).is_ok(),
+    }
 }
 
 fn schtasks(args: &[&str]) -> Result<String, String> {

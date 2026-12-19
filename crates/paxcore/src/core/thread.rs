@@ -154,6 +154,10 @@ pub trait CoreLink {
     fn link_state(&self) -> Option<LinkState> {
         None
     }
+    /// `wait`: the link to the core of this computer starts none of its own while it has
+    /// none, it waits for the core of a service being set up (K-8); false again: it starts
+    /// one.
+    fn wait_for_service(&self, _wait: bool) {}
 }
 
 /// The connection of a client to a core in another process ([`CoreLink::link_state`]).

@@ -257,9 +257,16 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectE
                     on_service.store(true, Ordering::SeqCst);
                     open_at(&info.address.to_string(), LOCAL, &info.key)
                 }
-                Some((s, None)) if on_service.load(Ordering::SeqCst) => Err(ConnectError::Other(
-                    format!("the service core of {} is not running", s.display()),
-                )),
+                // (no second core beside it: devices and ports are the service's)
+                Some((s, None)) if lock::hidden(s) => Err(ConnectError::Other(format!(
+                    "the service core of {} runs, but this user may not read its key \
+                     (a member of its group after logging in again)",
+                    s.display()
+                ))),
+                _ if on_service.load(Ordering::SeqCst) => Err(ConnectError::Other(format!(
+                    "the service core of {} is not running",
+                    service.as_deref().unwrap_or(settings).display()
+                ))),
                 _ => {
                     let info = start_local(program, settings)?;
                     open_at(&info.address.to_string(), LOCAL, &info.key)
@@ -394,6 +401,19 @@ pub fn pull_brake(info: &CoreInfo) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(CONNECT));
     let reader = stream.try_clone().map_err(|e| e.to_string())?;
     stream::stop(reader, stream, &info.key).map_err(|e| e.to_string())
+}
+
+/// Ends the core of `settings` if it runs (its links kept) and waits until it has ended: the
+/// window's own core gives way to a service being set up (K-8).
+pub fn end_core(settings: &Path) -> Result<(), String> {
+    let Some(info) = lock::running(settings) else { return Ok(()) };
+    let begun = Instant::now();
+    pull_brake(&info)?;
+    wait_ended(settings, begun);
+    match lock::running(settings) {
+        Some(_) => Err(format!("the core of {} does not end", settings.display())),
+        None => Ok(()),
+    }
 }
 
 /// Waits until the core of `settings` has ended (its lock file is gone), at most [`END`] from
@@ -732,6 +752,12 @@ impl CoreLink for RemoteLink {
 
     fn separate(&self) -> bool {
         true
+    }
+
+    fn wait_for_service(&self, wait: bool) {
+        if let Target::Local { on_service, .. } = &self.shared.target {
+            on_service.store(wait, Ordering::SeqCst);
+        }
     }
 
     fn link_state(&self) -> Option<LinkState> {

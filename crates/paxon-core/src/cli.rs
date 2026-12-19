@@ -39,6 +39,7 @@ usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clie
        paxon-core [--config FILE] --add-client NAME [--qr] | --remove-client NAME | --clients
        paxon-core [--config FILE] --relay URL|off
        paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
+                  [--take-data FILE]
        paxon-core --uninstall-service | --service-status [--system|--user]
        paxon-core --version";
 
@@ -67,6 +68,10 @@ struct Args {
     apply_update: Option<PathBuf>,
     /// `--install-update-helper`.
     install_helper: bool,
+    /// `--take-data FILE`: the system service takes over the data of these settings (K-9).
+    take_data: Option<PathBuf>,
+    /// `--report FILE`: what setting up or removing the service said, also into this file.
+    report: Option<PathBuf>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -92,6 +97,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--user" => a.scope = Some(Scope::User),
             "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
             "--install-update-helper" => a.install_helper = true,
+            "--take-data" => a.take_data = Some(value("--take-data")?.into()),
+            "--report" => a.report = Some(value("--report")?.into()),
             _ => return Err(format!("unknown argument {arg}")),
         }
     }
@@ -145,8 +152,20 @@ pub fn exit_code() -> u8 {
         };
     }
     if let Some(what) = args.manage {
+        if let Some(from) = &args.take_data {
+            service::take_data_from(std::path::absolute(from).unwrap_or_else(|_| from.clone()));
+        }
         let setup = service::Setup::here(args.scope, args.config.clone(), args.listen.clone());
-        return match setup.and_then(|s| service::manage(what, &s)) {
+        let done = setup.and_then(|s| service::manage(what, &s));
+        // (for the window that started this with administrator rights, K-8)
+        if let Some(file) = &args.report {
+            let text = match &done {
+                Ok(said) => format!("ok\n{said}"),
+                Err(e) => format!("error\n{e}"),
+            };
+            let _ = std::fs::write(file, text);
+        }
+        return match done {
             Ok(said) => {
                 println!("{said}");
                 SUCCESS
@@ -419,6 +438,8 @@ mod tests {
         assert_eq!((a.manage, a.scope), (Some(Manage::Install), Some(Scope::User)));
         let a = args(&["--uninstall-service", "--system"]).unwrap();
         assert_eq!((a.manage, a.scope), (Some(Manage::Uninstall), Some(Scope::System)));
+        let a = args(&["--install-service", "--system", "--take-data", "u.toml"]).unwrap();
+        assert_eq!(a.take_data, Some(PathBuf::from("u.toml")));
         assert_eq!(args(&["--service-status"]).unwrap().manage, Some(Manage::Status));
         assert!(args(&["--service", "--config", "x.toml"]).unwrap().service);
     }
