@@ -145,8 +145,6 @@ pub struct Control {
     /// The mouse pointer over it; `None`: the default.
     pub cursor: Option<widget::Cursor>,
     pub children: Vec<Control>,
-    /// The text of a console (filled at run time; empty if `None`).
-    pub console: Option<crate::console::Buffer>,
     pub ui: Ui,
     /// List boxes, list views, combo boxes: rows, selection and scroll bars (kept apart from
     /// `ui` so both can be borrowed at once).
@@ -197,7 +195,6 @@ impl Control {
             mouse_events: false,
             cursor: None,
             children: Vec::new(),
-            console: None,
             ui: Ui::default(),
             list: Default::default(),
             centre_rest: (0, 0),
@@ -237,6 +234,36 @@ impl Control {
     pub fn input_line_mut(&mut self) -> Option<&mut crate::inputline::InputLine> {
         match &mut self.kind {
             Kind::InputLine(il) => Some(il),
+            _ => None,
+        }
+    }
+
+    /// The text of a console, if it is one and has text.
+    pub fn console(&self) -> Option<&crate::console::Buffer> {
+        match &self.kind {
+            Kind::Console(con) => con.buffer.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn console_mut(&mut self) -> Option<&mut crate::console::Buffer> {
+        match &mut self.kind {
+            Kind::Console(con) => con.buffer.as_deref_mut(),
+            _ => None,
+        }
+    }
+
+    /// Gives a console its text (`None`: empty); nothing on another control.
+    pub fn set_console(&mut self, buffer: Option<crate::console::Buffer>) {
+        if let Kind::Console(con) = &mut self.kind {
+            con.buffer = buffer.map(Box::new);
+        }
+    }
+
+    /// The text of a console, taken out of it.
+    pub fn take_console(&mut self) -> Option<crate::console::Buffer> {
+        match &mut self.kind {
+            Kind::Console(con) => con.buffer.take().map(|b| *b),
             _ => None,
         }
     }
@@ -1390,7 +1417,7 @@ impl Control {
             }
             Kind::Console(con) => {
                 let empty;
-                let buf = match &self.console {
+                let buf = match con.buffer.as_deref() {
                     Some(b) => b,
                     None => {
                         empty = crate::console::Buffer::new(con.cols.max(1), con.rows.max(1));

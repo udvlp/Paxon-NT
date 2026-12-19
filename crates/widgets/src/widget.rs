@@ -725,17 +725,26 @@ pub struct Series {
     pub filled: bool,
 }
 
-/// A terminal console: a grid of characters in the console font (the size of an empty one;
-/// the text is `Control::console`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A terminal console: a grid of characters in the console font.
+#[derive(Debug, Clone)]
 pub struct Console {
+    /// The size of an empty one.
     pub cols: usize,
     pub rows: usize,
+    /// The text, filled at run time; empty if `None`.
+    pub buffer: Option<Box<crate::console::Buffer>>,
+}
+
+impl Console {
+    /// An empty console of `cols` × `rows` without text.
+    pub fn new(cols: usize, rows: usize) -> Console {
+        Console { cols, rows, buffer: None }
+    }
 }
 
 impl Default for Console {
     fn default() -> Self {
-        Console { cols: 80, rows: 25 }
+        Console::new(80, 25)
     }
 }
 
@@ -964,7 +973,7 @@ pub fn pane_bounds(panes: &[Pane], width: i32) -> Vec<Option<(i32, i32)>> {
 }
 
 /// What a control is, with its own properties and state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Kind {
     Window(Window),
     Label(Label),

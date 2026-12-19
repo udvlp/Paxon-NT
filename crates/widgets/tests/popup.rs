@@ -451,7 +451,7 @@ fn consoles_report_context_popup_and_copy_their_selection() {
     let y = rows.last().expect("a line with the text");
     buf.select(0, y, 5, y);
     let selected = buf.selected_text();
-    form.find_mut("C").unwrap().console = Some(buf);
+    form.find_mut("C").unwrap().set_console(Some(buf));
     let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(MemoryClipboard(None));
     // the right button over the console: the program builds the menu
@@ -460,7 +460,7 @@ fn consoles_report_context_popup_and_copy_their_selection() {
     assert_eq!(right_click(&mut ia, &mut form, &fonts, at), vec![Event::ContextPopup("C".into())]);
     assert_eq!(ia.context_point(), at);
     // (a right click outside the selection unselects)
-    let b = form.find_mut("C").unwrap().console.as_mut().unwrap();
+    let b = form.find_mut("C").unwrap().console_mut().unwrap();
     b.select(0, y, 5, y);
     // its Copy puts the selection on the clipboard; the other commands do nothing there
     ia.input_command(&mut form, &fonts, "C", MenuCommand::Paste);

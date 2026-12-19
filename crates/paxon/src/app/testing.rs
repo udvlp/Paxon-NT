@@ -232,7 +232,7 @@ impl<'f> Rig<'f> {
     pub(super) fn write_console(&mut self, text: &str) {
         let main = self.main;
         let c = self.root(main).find_mut(&console_name(1)).unwrap();
-        c.console.as_mut().unwrap().write(text);
+        c.console_mut().unwrap().write(text);
     }
 }
 

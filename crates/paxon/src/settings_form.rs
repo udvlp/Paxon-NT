@@ -192,7 +192,7 @@ fn fill_console(
     c.font.name = font.into();
     c.font.height = height as i32;
     c.color = bg;
-    c.console = Some(buf);
+    c.set_console(Some(buf));
 }
 
 /// A page of the dialog (all but the device page, which has a dialog of its own:

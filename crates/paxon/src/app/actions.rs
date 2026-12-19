@@ -719,7 +719,7 @@ impl App {
             .find(main_win::FORM)
             .and_then(|id| cx.get(id))
             .and_then(|r| r.find_mut(&name))
-            .and_then(|c| c.console.as_mut())
+            .and_then(|c| c.console_mut())
         {
             super::textbuffers::fill_console(buf, &[]);
         }
@@ -732,7 +732,7 @@ impl App {
         let fonts = cx.fonts();
         let Some(c) = cx.root().find_mut(console) else { return };
         let view = c.console_view(fonts);
-        let Some(buf) = c.console.as_mut() else { return };
+        let Some(buf) = c.console_mut() else { return };
         match s {
             Scroll::Lines(n) => buf.scroll_by(&view, n),
             Scroll::Page(down) => buf.scroll_page(&view, down),

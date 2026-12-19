@@ -113,7 +113,7 @@ fn fill_main_window(form: &mut Control, fonts: &Fonts) {
     };
     for (no, panel) in [(0, main_win::MONITOR), (1, main_win::OUTPUT)] {
         let Some(parent) = form.find_mut(panel) else { continue };
-        let kind = Kind::Console(widget::Console { cols: 80, rows: 100 });
+        let kind = Kind::Console(widget::Console::new(80, 100));
         let mut console =
             parent.new_child(&main_win::console(no), kind, widgets::Rect::new(0, 0, 10, 10));
         paxon_font(&mut console);
@@ -122,7 +122,7 @@ fn fill_main_window(form: &mut Control, fonts: &Fonts) {
             buf.text_color = (i % 16) as u8;
             buf.write(&format!("{line}\r\n"));
         }
-        console.console = Some(buf);
+        console.set_console(Some(buf));
         parent.children.push(console);
     }
     // The input line (white, no border); for now an empty white area.

@@ -37,7 +37,7 @@ fn main_window(fonts: &Fonts) -> Control {
     let mut form = load(main_win::FORM, fonts);
     for (no, panel) in [(0, main_win::MONITOR), (1, main_win::OUTPUT)] {
         let Some(parent) = form.find_mut(panel) else { continue };
-        let kind = Kind::Console(widgets::widget::Console { cols: 80, rows: 100 });
+        let kind = Kind::Console(widgets::widget::Console::new(80, 100));
         let mut console = Control::new(&main_win::console(no), kind, Rect::new(0, 0, 10, 10));
         console.align = widgets::form::Align::Fill;
         console.color = widgets::Rgb::hex(0xFFFFFF);
@@ -48,7 +48,7 @@ fn main_window(fonts: &Fonts) -> Control {
         for i in 0..120 {
             buf.write(&format!("Zeile {i}: Paxon 3.7\r\n"));
         }
-        console.console = Some(buf);
+        console.set_console(Some(buf));
         parent.children.push(console);
     }
     form.layout(fonts);
@@ -360,10 +360,10 @@ impl<'a> Run<'a> {
         let read_only = matches!(&c.kind, Kind::Edit(e) if e.read_only);
         // typing: "a" (the filled lists have items "Axudp …"), "z" for the rows "Zelle …"
         let list_view = matches!(c.kind, Kind::ListView(_));
-        let before = (c.kind.clone(), c.list.focus);
+        let before = (format!("{:?}", c.kind), c.list.focus);
         self.text(if list_view { "z" } else { "a" });
         let changed =
-            node(&self.form, path).map(|c| (c.kind.clone(), c.list.focus)) != Some(before);
+            node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.focus)) != Some(before);
         let input_text = c.input_line().map(|il| il.text());
         let input_changed =
             node(&self.form, path).and_then(|c| c.input_line()).map(|il| il.text()) != input_text;
@@ -388,9 +388,9 @@ impl<'a> Run<'a> {
         }
         // Down moves the selection of a list
         self.ia.set_focus(&mut self.form, &c.name);
-        let before = node(&self.form, path).map(|c| (c.kind.clone(), c.list.clone()));
+        let before = node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.clone()));
         self.key(Key::Down, NONE);
-        let after = node(&self.form, path).map(|c| (c.kind.clone(), c.list.clone()));
+        let after = node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.clone()));
         let filled = !list_items(&c.kind).is_empty() || !c.list.rows.is_empty();
         if matches!(c.kind, Kind::ListBox(_) | Kind::ListView(_) | Kind::ComboBox(_))
             && filled
@@ -402,10 +402,7 @@ impl<'a> Run<'a> {
         if matches!(c.kind, Kind::Console(_)) {
             self.ia.set_focus(&mut self.form, &c.name);
             self.key(Key::PageUp, NONE);
-            if node(&self.form, path)
-                .and_then(|c| c.console.as_ref())
-                .is_some_and(|b| b.at_bottom())
-            {
+            if node(&self.form, path).and_then(|c| c.console()).is_some_and(|b| b.at_bottom()) {
                 self.finding(format!("Page Up does not scroll {name}"));
             }
         }
@@ -414,11 +411,13 @@ impl<'a> Run<'a> {
             || matches!(&c.kind, Kind::ListView(lv) if lv.checkboxes || lv.four_state)
         {
             self.ia.set_focus(&mut self.form, &c.name);
-            let before = node(&self.form, path)
-                .map(|c| (c.kind.clone(), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>()));
+            let before = node(&self.form, path).map(|c| {
+                (format!("{:?}", c.kind), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>())
+            });
             self.key(Key::Space, NONE);
-            let after = node(&self.form, path)
-                .map(|c| (c.kind.clone(), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>()));
+            let after = node(&self.form, path).map(|c| {
+                (format!("{:?}", c.kind), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>())
+            });
             if before == after {
                 self.finding(format!("Space does not toggle {name}"));
             }

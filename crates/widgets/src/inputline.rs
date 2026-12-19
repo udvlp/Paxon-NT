@@ -104,39 +104,6 @@ impl Default for InputLine {
     }
 }
 
-/// Equal in all but the layouts kept of the text (they follow from it).
-impl PartialEq for InputLine {
-    fn eq(&self, other: &Self) -> bool {
-        let InputLine {
-            text,
-            colors,
-            state,
-            bar,
-            background,
-            new_color,
-            sent_color,
-            always_bar,
-            overwrite,
-            opts,
-            mouse,
-            drop_caret,
-            cache: _,
-        } = self;
-        *text == other.text
-            && *colors == other.colors
-            && *state == other.state
-            && *bar == other.bar
-            && *background == other.background
-            && *new_color == other.new_color
-            && *sent_color == other.sent_color
-            && *always_bar == other.always_bar
-            && *overwrite == other.overwrite
-            && *opts == other.opts
-            && *mouse == other.mouse
-            && *drop_caret == other.drop_caret
-    }
-}
-
 /// A `Measure` with extra line height.
 /// A line as high as the font's line (`Measure::leading`: Paxon.ttf at 12 px has a 14 px line,
 /// the bitmap glyphs are 12 px high).

@@ -635,7 +635,7 @@ fn console_links_show_the_hand_and_report_a_click() {
     let mut form = forms.form(main_win::FORM, None, &fonts).unwrap();
     form.layout(&fonts);
     let name = main_win::console(1);
-    let buf = form.find_mut(&name).unwrap().console.as_mut().unwrap();
+    let buf = form.find_mut(&name).unwrap().console_mut().unwrap();
     buf.write("Info: https://www.paxon.app\r\n");
     let mut ia = Interaction::new(&mut form);
     let p = find_path(&form, &name).unwrap();

@@ -415,7 +415,7 @@ impl App {
                     if let Some(buf) = cx
                         .get(main)
                         .and_then(|root| root.find_mut(&console))
-                        .and_then(|c| c.console.as_mut())
+                        .and_then(|c| c.console_mut())
                     {
                         buf.set_gutter_image(buf.cursor_y(), crate::resources::gutter_image(mark));
                     }
@@ -449,7 +449,7 @@ impl App {
                     if let Some(buf) = cx
                         .get(main)
                         .and_then(|root| root.find_mut(&console))
-                        .and_then(|c| c.console.as_mut())
+                        .and_then(|c| c.console_mut())
                     {
                         super::textbuffers::fill_console(buf, &lines);
                     }

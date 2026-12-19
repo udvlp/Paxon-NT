@@ -86,9 +86,9 @@ impl App {
             } else {
                 (MONITOR_VIEW.to_string(), console_name(0))
             };
-            let buf = root.find_mut(&from).and_then(|c| c.console.take());
+            let buf = root.find_mut(&from).and_then(|c| c.take_console());
             if let Some(c) = root.find_mut(&to) {
-                c.console = buf;
+                c.set_console(buf);
             }
         }
         // the monitor left: back in its panel at the end
@@ -96,7 +96,7 @@ impl App {
             let fonts = cx.fonts();
             if let Some(c) = cx.get(id).and_then(|r| r.find_mut(&console_name(0))) {
                 let view = c.console_view(fonts);
-                if let Some(buf) = c.console.as_mut() {
+                if let Some(buf) = c.console_mut() {
                     buf.scroll_bottom(&view);
                 }
             }
@@ -197,8 +197,7 @@ impl App {
     }
 
     pub(super) fn write(&self, root: &mut Control, channel: usize, kind: OutputKind, text: &str) {
-        if let Some(buf) = root.find_mut(&self.console_of(channel)).and_then(|c| c.console.as_mut())
-        {
+        if let Some(buf) = root.find_mut(&self.console_of(channel)).and_then(|c| c.console_mut()) {
             buf.text_color = palette_index(kind);
             buf.write(&text.replace('\n', "\r\n"));
         }

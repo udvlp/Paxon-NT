@@ -109,7 +109,7 @@ pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
 /// The mouse left the window: lists and consoles drop their hot scroll bar parts.
 pub(super) fn leave_all(c: &mut Control) -> bool {
     let mut changed = lists::mouse_leave(&mut c.list).repaint;
-    if let Some(b) = c.console.as_mut() {
+    if let Some(b) = c.console_mut() {
         changed |= b.mouse_leave();
     }
     if let Some(i) = c.input_line_mut() {
@@ -228,7 +228,7 @@ pub(super) fn control_key(
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
-            return c.console.as_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
+            return c.console_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
         }
         _ => return None,
     };
@@ -343,7 +343,7 @@ fn control_mouse(
         }
         (Kind::Console(_), _) => {
             let view = crate::console::View::new(r, &face);
-            let b = c.console.as_mut()?;
+            let b = c.console_mut()?;
             let repaint = match action {
                 MouseAction::Down(btn) => b.mouse_down(&view, x, y, btn, clicks),
                 MouseAction::Move => b.mouse_move(&view, x, y),
@@ -399,9 +399,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
-            c.console
-                .as_mut()
-                .is_some_and(|b| b.wheel_delta(&view, lines * 120 / lists::WHEEL_LINES))
+            c.console_mut().is_some_and(|b| b.wheel_delta(&view, lines * 120 / lists::WHEEL_LINES))
         }
         _ => false,
     }

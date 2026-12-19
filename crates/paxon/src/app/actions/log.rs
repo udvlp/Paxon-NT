@@ -91,19 +91,16 @@ impl App {
         };
         let console = self.console_of(no);
         let Some(main) = cx.find(main_win::FORM) else { return };
-        let (text, continued) = match cx
-            .get(main)
-            .and_then(|r| r.find_mut(&console))
-            .and_then(|c| c.console.as_mut())
-        {
-            Some(buf) => {
-                let s = buf.selection();
-                let text = buf.selected_text();
-                buf.unselect();
-                (text, s.is_some_and(|s| s.bottom >= buf.rows as i32))
-            }
-            None => (String::new(), false),
-        };
+        let (text, continued) =
+            match cx.get(main).and_then(|r| r.find_mut(&console)).and_then(|c| c.console_mut()) {
+                Some(buf) => {
+                    let s = buf.selection();
+                    let text = buf.selected_text();
+                    buf.unselect();
+                    (text, s.is_some_and(|s| s.bottom >= buf.rows as i32))
+                }
+                None => (String::new(), false),
+            };
         let _ = file.write_all(&transfer::to_ansi(&text));
         if (text.is_empty() || continued)
             && let Some(c) = self.model.channel_ui_mut(no)

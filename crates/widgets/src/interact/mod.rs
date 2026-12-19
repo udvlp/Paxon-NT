@@ -330,7 +330,7 @@ impl Interaction {
                 return Some(Cursor::Arrow);
             }
         }
-        if let (Kind::Console(_), Some(buf)) = (&c.kind, &c.console) {
+        if let Some(buf) = c.console() {
             let (ox, oy) = origin(root, &path);
             let view = c.console_view(fonts);
             if buf.link_at(&view, x - ox, y - oy).is_some() {
@@ -695,7 +695,7 @@ impl Interaction {
             }
             Kind::Console(_) => {
                 let view = crate::console::View::new(r, &face);
-                c.console.as_mut().is_some_and(|b| b.repeat(&view, lx, ly))
+                c.console_mut().is_some_and(|b| b.repeat(&view, lx, ly))
             }
             Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(&face, r)),
             Kind::Edit(_) if c.ui.edit.bars_captured() => {
@@ -878,7 +878,7 @@ impl Interaction {
         let Some(c) = find_path(root, name).and_then(|p| node_mut(root, &p)) else {
             return Vec::new();
         };
-        if let Some(buf) = c.console.as_ref() {
+        if let Some(buf) = c.console() {
             if cmd == M::Copy {
                 buf.copy(&mut **clip.0.borrow_mut());
             }
@@ -952,7 +952,7 @@ impl Interaction {
                 return Vec::new();
             }
             // a console: its program builds the menu
-            if p == path && c.console.is_some() {
+            if p == path && c.console().is_some() {
                 self.context_point = at.unwrap_or((ox, oy));
                 return vec![Event::ContextPopup(Source::of(c))];
             }

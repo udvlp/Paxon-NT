@@ -338,7 +338,7 @@ impl<'a> Context<'a> {
         let fonts = self.fonts;
         let Some(s) = self.forms.get_mut(self.form) else { return false };
         !s.interaction.input_command(&mut s.root, fonts, name, cmd).is_empty()
-            || s.root.find(name).is_some_and(|c| c.input_line().is_some() || c.console.is_some())
+            || s.root.find(name).is_some_and(|c| c.input_line().is_some() || c.console().is_some())
     }
 
     /// Puts the caret of the input line `name` of the event's form at the end of its text.

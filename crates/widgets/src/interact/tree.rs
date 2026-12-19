@@ -223,7 +223,7 @@ pub(super) fn console_hint(
 ) -> Option<crate::hint::Target> {
     let path = hit_test(root, x, y)?;
     let c = node(root, &path).filter(|c| matches!(c.kind, Kind::Console(_)))?;
-    let buf = c.console.as_ref().filter(|b| b.gutter_hint.is_some() || b.text_hint.is_some())?;
+    let buf = c.console().filter(|b| b.gutter_hint.is_some() || b.text_hint.is_some())?;
     let (ox, oy) = origin(root, &path);
     let view = c.console_view(fonts);
     let (lx, ly) = (x - ox, y - oy);

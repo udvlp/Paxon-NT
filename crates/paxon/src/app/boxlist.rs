@@ -335,7 +335,7 @@ impl App {
         let main = cx.find(main_win::FORM)?;
         let c = cx.get(main)?.find_mut(&name)?;
         let view = c.console_view(fonts);
-        let buf = c.console.as_mut()?;
+        let buf = c.console_mut()?;
         let list = self.model.channel_ui_mut(no)?.box_list.get_or_insert_with(BoxList::default);
         Some(f(list, buf, &view))
     }
@@ -384,8 +384,7 @@ impl App {
         };
         let name = self.console_of(no);
         let Some(main) = cx.find(main_win::FORM) else { return };
-        let Some(buf) =
-            cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console.as_mut())
+        let Some(buf) = cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console_mut())
         else {
             return;
         };
@@ -422,8 +421,7 @@ impl App {
     pub(super) fn box_list_line(&self, cx: &mut Context, channel: usize) {
         let name = self.console_of(channel);
         let Some(main) = cx.find(main_win::FORM) else { return };
-        let Some(buf) =
-            cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console.as_mut())
+        let Some(buf) = cx.get(main).and_then(|r| r.find_mut(&name)).and_then(|c| c.console_mut())
         else {
             return;
         };
@@ -440,7 +438,7 @@ impl App {
         let fonts = cx.fonts();
         let Some(c) = cx.root().find(console) else { return false };
         let view = c.console_view(fonts);
-        c.console.as_ref().is_some_and(|buf| {
+        c.console().is_some_and(|buf| {
             buf.header(buf.caret(&view).1).is_some_and(|h| h.line_type == LIST_LINE)
         })
     }

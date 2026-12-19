@@ -479,8 +479,8 @@ impl App {
                 if let Kind::Console(k) = &mut c.kind {
                     k.rows = self.config.general.console_rows as usize;
                 }
-                if c.console.is_some() {
-                    c.console = Some(console_buffer(&self.config));
+                if c.console().is_some() {
+                    c.set_console(Some(console_buffer(&self.config)));
                 }
             }
         }

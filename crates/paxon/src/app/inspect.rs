@@ -153,7 +153,7 @@ impl App {
         let selected = cx
             .root()
             .find(&console)
-            .and_then(|c| c.console.as_ref())
+            .and_then(|c| c.console())
             .map(|b| b.selected_text())
             .filter(|t| !t.is_empty() && !t.contains(['\r', '\n']));
         if let Some(text) = selected {
@@ -229,7 +229,7 @@ impl App {
         self.clear_matches(root, Some(&console));
         let c = root.find_mut(&console)?;
         let view = c.console_view(fonts);
-        let buf = c.console.as_mut()?;
+        let buf = c.console_mut()?;
         buf.set_search(Some(self.ui.find.search.clone()));
         Some(f(buf, &view))
     }
@@ -268,7 +268,7 @@ impl App {
         let names = (0..=self.model.channel_count()).map(super::console_name);
         for name in names.chain([super::MONITOR_VIEW.to_string()]) {
             if keep != Some(name.as_str())
-                && let Some(buf) = root.find_mut(&name).and_then(|c| c.console.as_mut())
+                && let Some(buf) = root.find_mut(&name).and_then(|c| c.console_mut())
             {
                 buf.set_search(None);
             }

@@ -20,7 +20,7 @@ pub fn build_main_window(form: &mut Control, fonts: &Fonts, config: &Config) {
     if let Some(parent) = form.find_mut(main_win::MONITOR) {
         let mut c = console(parent, config, &console_name(0));
         c.color = rgb(colors.monitor_background);
-        c.console = Some(console_buffer(config));
+        c.set_console(Some(console_buffer(config)));
         parent.children.push(c);
     }
     if let Some(parent) = form.find_mut(main_win::OUTPUT) {
@@ -53,7 +53,7 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     let d = &config.display;
     let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let rows = config.general.console_rows as usize;
-    let kind = Kind::Console(widget::Console { cols: 80, rows });
+    let kind = Kind::Console(widget::Console::new(80, rows));
     let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
     c.align = Align::Fill;
     c.font.name = font.to_string();
@@ -115,7 +115,7 @@ pub(super) fn add_channel_controls(
 ) {
     if let Some(parent) = form.find_mut(main_win::OUTPUT) {
         let mut c = console(parent, config, &console_name(no));
-        c.console = Some(console_buffer(config));
+        c.set_console(Some(console_buffer(config)));
         c.visible = no == active;
         parent.children.push(c);
     }
@@ -250,7 +250,7 @@ pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
 
 /// The console that has the keyboard focus, if one has.
 pub(super) fn focused_console(c: &Control) -> Option<String> {
-    if c.console.is_some() && c.ui.focused {
+    if c.console().is_some() && c.ui.focused {
         return Some(c.name.clone());
     }
     c.children.iter().find_map(focused_console)
@@ -263,7 +263,7 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
     let channels = config.general.channels as usize;
     let monitor = |c: &mut Control| {
         c.color = rgb(colors.monitor_background);
-        if let Some(buf) = c.console.as_mut() {
+        if let Some(buf) = c.console_mut() {
             buf.palette[1] = rgb(colors.monitor_header_sent);
             buf.palette[5] = rgb(colors.monitor_data);
             buf.palette[6] = rgb(colors.monitor_local);
@@ -278,7 +278,7 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
     for no in 1..=channels {
         if let Some(c) = form.find_mut(&console_name(no)) {
             c.color = rgb(colors.output_background);
-            if let Some(buf) = c.console.as_mut() {
+            if let Some(buf) = c.console_mut() {
                 buf.palette[1] = rgb(colors.output_sent);
                 buf.palette[8] = rgb(colors.output_local);
                 buf.palette[10] = rgb(colors.output_received);

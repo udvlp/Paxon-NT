@@ -171,7 +171,7 @@ impl DisplayPage {
         fill_console(c, &lines, (percent, modern), &palette, bg);
         // the connect and disconnect images before the status lines
         if tab == 0
-            && let Some(buf) = c.console.as_mut()
+            && let Some(buf) = c.console_mut()
         {
             for y in 0..buf.rows {
                 let line = buf.line(y);

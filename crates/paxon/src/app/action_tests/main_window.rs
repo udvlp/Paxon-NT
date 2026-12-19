@@ -64,10 +64,10 @@ fn clear_console_asks_first() {
     assert_eq!(r.root(msg).find(msg_box::MESSAGE).unwrap().caption(), "Ausgabefenster löschen?");
     r.close(msg, DialogResult::No);
     let main = r.main;
-    let rows = r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().rows;
+    let rows = r.root(main).find(&console_name(1)).unwrap().console().unwrap().rows;
     let text = |r: &mut Rig| {
         (0..rows)
-            .map(|y| r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().line(y))
+            .map(|y| r.root(main).find(&console_name(1)).unwrap().console().unwrap().line(y))
             .collect::<String>()
     };
     assert!(text(&mut r).contains("Hallo"));
@@ -334,9 +334,9 @@ fn keys_of_the_channel() {
         r.write_console(&format!("Zeile {i}\r\n"));
     }
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Home, ctrl)), Flow::UsedUp);
-    assert!(!r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
+    assert!(!r.root(main).find(&console_name(1)).unwrap().console().unwrap().at_bottom());
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::End, ctrl)), Flow::UsedUp);
-    assert!(r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().at_bottom());
+    assert!(r.root(main).find(&console_name(1)).unwrap().console().unwrap().at_bottom());
     // Ctrl+1 without a connection sends nothing
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('1'), ctrl)), Flow::UsedUp);
     // Ctrl+Shift+digit puts the text block into the input line, also without a connection
@@ -379,7 +379,8 @@ fn box_lists_in_the_console() {
             r.core(CoreEvent::BoxListLine { channel: ch(1) });
         }
     }
-    let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
+    let buf =
+        |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console().cloned().unwrap();
     let b = buf(&mut r);
     let row = |t: &str| (0..b.rows).find(|&y| b.line(y).starts_with(t)).unwrap() as i32;
     let (a, z) = (row("12 "), row("13 "));
@@ -406,8 +407,7 @@ fn box_lists_in_the_console() {
         r.root(main)
             .find_mut(&console_name(1))
             .unwrap()
-            .console
-            .as_mut()
+            .console_mut()
             .unwrap()
             .move_caret(&v, 0, y);
     };
@@ -523,7 +523,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
         .collect();
     assert_eq!(asked, [0, 1, 2, 3, 4]);
     for no in [0, 2] {
-        let buf = r.root(main).find_mut(&console_name(no)).unwrap().console.as_mut().unwrap();
+        let buf = r.root(main).find_mut(&console_name(no)).unwrap().console_mut().unwrap();
         buf.write("alt\r\n");
         let run = paxcore::JournalRun {
             kind: paxcore::OutputKind::Received,
@@ -538,7 +538,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
         });
     }
     let text = |r: &mut Rig, no: usize| {
-        let buf = r.root(main).find(&console_name(no)).unwrap().console.clone().unwrap();
+        let buf = r.root(main).find(&console_name(no)).unwrap().console().cloned().unwrap();
         (0..buf.rows).map(|y| buf.line(y)).collect::<Vec<_>>().join("\n")
     };
     for no in [0, 2] {
@@ -692,7 +692,7 @@ fn channel_count_changes_without_restart() {
     changed(&mut r, 6);
     assert_eq!(r.app.model.channel_count(), 6);
     assert_eq!(r.app.config.general.channels, 6);
-    assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console.is_some()));
+    assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console().is_some()));
     assert!(r.root(main).find(&input_name(6)).is_some());
     let after = buttons(&mut r);
     assert_eq!(after.len(), 7);
@@ -718,7 +718,7 @@ fn console_rows_and_font_without_restart() {
     let main = r.main;
     let rows = r.app.config.general.console_rows;
     let buffer_rows =
-        |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.as_ref().unwrap().rows;
+        |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console().unwrap().rows;
     assert_eq!(buffer_rows(&mut r), rows as usize);
     // other rows: asked first; "Nein" keeps them and OK goes on
     r.click(main, main_win::SETTINGS);
@@ -956,7 +956,8 @@ fn find_marks_counts_and_selects_in_the_console() {
     let f = r.form(find::FORM);
     assert!(!r.h.is_modal(f));
     let main = r.main;
-    let buf = |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console.clone().unwrap();
+    let buf =
+        |r: &mut Rig| r.root(main).find(&console_name(1)).unwrap().console().cloned().unwrap();
     ui::set_text(r.root(f), find::TEXT, "db0xyz");
     r.event(f, AppEvent::Control(Event::Change(find::TEXT.into())));
     assert_eq!(caption(r.root(f), find::COUNT), "Treffer: 2");
