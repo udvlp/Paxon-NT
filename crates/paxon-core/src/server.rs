@@ -581,7 +581,7 @@ impl Server {
                     continue;
                 }
                 // the keys of the clients: answered to the asker only; a client whose key is
-                // taken back goes at once
+                // taken back or made anew goes at once (CC-28)
                 Msg::Command {
                     id,
                     command:
@@ -604,14 +604,17 @@ impl Server {
                     if let Event::Clients { relay: r, .. } = &mut answer {
                         *r = relay.as_ref().map(|f| f());
                     }
-                    if let (Command::RemoveClient { name, .. }, Event::Clients { error, .. }) =
-                        (&command, &answer)
+                    if let (
+                        Command::RemoveClient { name, .. } | Command::AddClient { name, .. },
+                        Event::Clients { error, .. },
+                    ) = (&command, &answer)
                         && error.is_empty()
                     {
                         log::info(format_args!("key of client \"{name}\" taken back"));
+                        // (the asker gets its answer)
                         let gone: Vec<u64> = clients
                             .iter()
-                            .filter(|(_, g)| g.key == *name)
+                            .filter(|(k, g)| g.key == *name && **k != id)
                             .map(|(k, _)| *k)
                             .collect();
                         for g in gone.iter().filter_map(|k| clients.remove(k)) {
