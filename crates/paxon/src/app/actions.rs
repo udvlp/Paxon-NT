@@ -131,13 +131,13 @@ impl Ui {
         self
     }
 
-    /// The PGP keys of the machine's gpg; without, none (the tests).
     /// The core on another computer that File › Core connection names now (CC-39).
     pub(super) fn with_core_choice(mut self, choice: Option<paxon::link::CoreChoice>) -> Ui {
         self.core_updates.choice = choice.filter(|c| c.remote);
         self
     }
 
+    /// The PGP keys of the machine's gpg; without, none (the tests).
     pub(super) fn with_gpg(mut self, gpg: bool) -> Ui {
         if gpg {
             self.ask_gpg = super::sendfile_dlg::PgpKeys::ask;

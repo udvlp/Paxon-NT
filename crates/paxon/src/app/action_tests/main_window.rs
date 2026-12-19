@@ -634,7 +634,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     config.general.channels = 4;
     let mut form = forms.load(main_win::FORM, &fonts).unwrap();
     build_main_window(&mut form, &fonts, &config);
-    crate::app::load_input_lines(&mut form, Some(dir.path()), 4);
+    crate::app::textbuffers::load_input_lines(&mut form, Some(&buffers), 4);
     assert!(!input_file(9).exists());
     // the input lines with the text written ahead only, without what was sent before and
     // after it, the caret in the empty line after it

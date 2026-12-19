@@ -14,7 +14,7 @@ use widgets::Control;
 use widgets::window::Context;
 
 use super::main_window::store_placement;
-use super::{App, Splash, actions, channel, images, model, ports, splash, stations};
+use super::{App, Splash, actions, channel, images, model, ports, splash, stations, textbuffers};
 
 /// What the program runs on besides its settings: the core and the sound output, whether the
 /// questions of a first start (language, looking for new versions) are asked and whether it
@@ -38,6 +38,8 @@ impl App {
     /// The start is done: the splash screen shown during it closes later.
     pub fn started(&mut self, cx: &mut Context, mut splash: Splash, wake: paxcore::Waker) {
         self.images.shown = images::shown(cx.fonts());
+        // (the consoles get their text from the core)
+        self.load_inputs(cx, true);
         splash.ready(cx, true, wake);
         self.splash = splash;
     }
@@ -131,6 +133,10 @@ impl App {
         let splash = splash::Splash::Off;
         let count = config.devices.len() as u32;
         let core_choice = config_path.as_deref().map(paxon::link::CoreChoice::load);
+        // the input lines of a core on another computer are its own
+        let remote = core.link_state().is_some_and(|l| !l.local);
+        let place = core_choice.as_ref().filter(|_| remote).map(paxon::link::CoreChoice::place);
+        let inputs = data.as_deref().map(|d| textbuffers::input_folder(d, place.as_deref()));
         let mut app = App {
             core,
             wake,
@@ -149,6 +155,8 @@ impl App {
             core_settings_told: None,
             core_base: None,
             data,
+            inputs,
+            switching: None,
             popup_console: None,
             splitter: None,
             ui: actions::Ui::new()

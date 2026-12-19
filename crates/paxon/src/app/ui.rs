@@ -26,6 +26,14 @@ pub trait Host {
     fn print(&mut self, title: &str, lines: &[paxon::print::Line]) -> std::io::Result<()>;
     /// The simple system beep.
     fn beep(&mut self);
+    /// What makes the link to the core `choice` names for the settings file `settings`, run
+    /// on a thread of its own (File › Core connection).
+    fn core_connector(
+        &mut self,
+        choice: &paxon::link::CoreChoice,
+        settings: &Path,
+        wake: paxcore::Waker,
+    ) -> super::core_switch::Connector;
 }
 
 /// The real system (`paxon::os`).
@@ -58,6 +66,16 @@ impl Host for System {
 
     fn beep(&mut self) {
         paxon::os::beep();
+    }
+
+    fn core_connector(
+        &mut self,
+        choice: &paxon::link::CoreChoice,
+        settings: &Path,
+        wake: paxcore::Waker,
+    ) -> super::core_switch::Connector {
+        let (choice, settings) = (choice.clone(), settings.to_path_buf());
+        Box::new(move || super::core_switch::connect(&choice, &settings, wake))
     }
 }
 

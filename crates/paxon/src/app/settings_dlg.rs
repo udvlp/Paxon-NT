@@ -532,6 +532,10 @@ impl App {
         let Some(root) = cx.get(id) else { return };
         for no in old + 1..=n {
             add_channel_controls(root, &self.config, no, self.model.active, self.images.shown);
+            // (the input lines of another core with more channels)
+            if let Some(dir) = &self.inputs {
+                super::textbuffers::load_input(root, dir, no);
+            }
         }
         for no in (n + 1..=old).rev() {
             remove_channel_controls(root, no);
@@ -541,6 +545,9 @@ impl App {
         apply_colors(root, &self.config);
         self.update_channel_images(root);
         root.layout(fonts);
+        if n > old {
+            super::textbuffers::input_lines_to_caret(root, fonts, n);
+        }
     }
 }
 

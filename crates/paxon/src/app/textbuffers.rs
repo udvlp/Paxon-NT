@@ -56,6 +56,20 @@ pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
     *buf = fresh;
 }
 
+/// The folder of the input lines of the core the window runs on, in the program's data folder
+/// `data`: those of this computer's core next to its journals, those of a core on another
+/// computer (`remote`: its [`paxon::link::CoreChoice::place`]) in a folder of their own, so
+/// that what is written ahead stays with the core it was written for.
+pub fn input_folder(data: &Path, remote: Option<&str>) -> PathBuf {
+    let dir = folder(data);
+    let Some(place) = remote else { return dir };
+    let name: String = place
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+        .collect();
+    dir.join("Remote").join(name)
+}
+
 /// The file of the input line of channel `no`.
 fn input_file(dir: &Path, no: usize) -> PathBuf {
     dir.join(format!("Input{no:02X}.txt"))
@@ -98,21 +112,29 @@ fn decode_input(file: &str) -> Option<(&str, Vec<bool>)> {
     Some((text, sent))
 }
 
-/// At the start: the input lines of the main window `form` get the text written ahead in them
-/// before; the files of channels no longer there are removed. `data`: the program's data
-/// folder (none: nothing is kept).
-pub fn load_input_lines(form: &mut Control, data: Option<&Path>, channels: usize) {
-    let Some(dir) = data.map(folder) else { return };
+/// The input lines of the main window `form` get the text written ahead in them before, in
+/// the folder `dir` of the core ([`input_folder`]; none: nothing is kept), in place of what
+/// they have; the files of channels no longer there are removed.
+pub fn load_input_lines(form: &mut Control, dir: Option<&Path>, channels: usize) {
+    let Some(dir) = dir else { return };
     for no in 0..=channels {
-        if let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input.as_mut())
-            && let Ok(f) = std::fs::read_to_string(input_file(&dir, no))
-            && let Some((text, sent)) = decode_input(&f)
-        {
-            il.restore(text, &sent);
-        }
+        load_input(form, dir, no);
     }
     for no in channels + 1..=255 {
-        let _ = std::fs::remove_file(input_file(&dir, no));
+        let _ = std::fs::remove_file(input_file(dir, no));
+    }
+}
+
+/// The input line of channel `no` of the main window `form` gets the text written ahead in it
+/// in the folder `dir`, in place of what it has.
+pub(super) fn load_input(form: &mut Control, dir: &Path, no: usize) {
+    let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input.as_mut()) else {
+        return;
+    };
+    let file = std::fs::read_to_string(input_file(dir, no)).unwrap_or_default();
+    match decode_input(&file) {
+        Some((text, sent)) => il.restore(text, &sent),
+        None => il.restore("", &[]),
     }
 }
 
@@ -200,8 +222,8 @@ impl App {
         if let Some(c) = self.model.channels.get_mut(no) {
             c.input_written = None;
         }
-        if let Some(dir) = self.data.as_deref().map(folder) {
-            let _ = std::fs::remove_file(input_file(&dir, no));
+        if let Some(dir) = &self.inputs {
+            let _ = std::fs::remove_file(input_file(dir, no));
         }
     }
 
@@ -229,7 +251,7 @@ impl App {
     /// Writes the input lines of the main window `root` whose text or colours have changed
     /// since they were last written (the first time: all of them).
     fn save_inputs(&mut self, root: &Control) {
-        let Some(dir) = self.data.as_deref().map(folder) else { return };
+        let Some(dir) = self.inputs.clone() else { return };
         for (no, channel) in self.model.channels.iter_mut().enumerate() {
             let Some(il) = root.find(&input_name(no)).and_then(|c| c.input.as_ref()) else {
                 continue;
@@ -246,7 +268,7 @@ impl App {
 
     /// Writes the input lines whose text has changed, after an event.
     pub fn save_input_lines(&mut self, cx: &mut Context) {
-        if self.data.is_none() {
+        if self.inputs.is_none() {
             return;
         }
         let Some(id) = cx.find(main_win::FORM) else { return };
@@ -258,8 +280,32 @@ impl App {
 
     /// At the end of the program: the input lines of the main window as it closed.
     pub(super) fn save_input_lines_of(&mut self, root: &Control) {
-        if self.data.is_some() {
+        if self.inputs.is_some() {
             self.save_inputs(root);
+        }
+    }
+
+    /// The input lines of the main window get the text written ahead for the core the window
+    /// runs on, with the caret at its end in view: at the start (`start`: the files of
+    /// channels the core does not have go), and after another core.
+    pub(super) fn load_inputs(&mut self, cx: &mut Context, start: bool) {
+        let Some(main) = cx.find(main_win::FORM) else { return };
+        let fonts = cx.fonts();
+        let channels = self.model.channel_count();
+        if let Some(root) = cx.get(main) {
+            match self.inputs.as_deref() {
+                Some(dir) if !start => (0..=channels).for_each(|no| load_input(root, dir, no)),
+                dir => load_input_lines(root, dir, channels),
+            }
+            input_lines_to_caret(root, fonts, channels);
+            let root: &Control = root;
+            // what they show now is what the files have
+            for (no, channel) in self.model.channels.iter_mut().enumerate() {
+                channel.input_written = root
+                    .find(&input_name(no))
+                    .and_then(|c| c.input.as_ref())
+                    .map(|il| (il.text().to_string(), il.colors().to_vec()));
+            }
         }
     }
 }
@@ -371,7 +417,7 @@ mod tests {
         let caret_in_view = |scrolled: bool| {
             let mut form = forms.load(main_win::FORM, &fonts).unwrap();
             super::super::build_main_window(&mut form, &fonts, &config);
-            load_input_lines(&mut form, Some(data.path()), 2);
+            load_input_lines(&mut form, Some(&folder(data.path())), 2);
             if scrolled {
                 input_lines_to_caret(&mut form, &fonts, 2);
             }
@@ -411,7 +457,7 @@ mod tests {
         let other = (1..=2).find(|&no| !form.find(&input_name(no)).unwrap().visible).unwrap();
         let active = 3 - other;
         std::fs::write(input_file(&folder(data.path()), other), file).unwrap();
-        load_input_lines(&mut form, Some(data.path()), 2);
+        load_input_lines(&mut form, Some(&folder(data.path())), 2);
         input_lines_to_caret(&mut form, &fonts, 2);
         // switched to it
         form.find_mut(&input_name(active)).unwrap().visible = false;

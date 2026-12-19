@@ -1,6 +1,7 @@
-//! File › Core connection: the core the window runs on from the next start, this computer's
-//! or one on another computer ([`paxon::link::CoreChoice`], next to the settings), reached at
-//! its address or through its relay; an access line pasted in fills in the fields.
+//! File › Core connection: the core the window runs on, this computer's or one on another
+//! computer, taken at once with OK (`core_switch.rs`) and from then on at every start
+//! ([`paxon::link::CoreChoice`], next to the settings), reached at its address or through its
+//! relay; an access line pasted in fills in the fields.
 
 use widgets::Control;
 use widgets::input::Event;
@@ -155,7 +156,7 @@ impl Dialog for CoreDialog {
         self: Box<Self>,
         app: &mut App,
         _: &Forms,
-        _: &mut Context,
+        cx: &mut Context,
         result: DialogResult,
         root: &mut Control,
     ) {
@@ -170,9 +171,7 @@ impl Dialog for CoreDialog {
         } else {
             CoreChoice { remote: false, ..CoreChoice::load(settings) }
         };
-        if let Err(e) = choice.save(settings) {
-            paxon::log::error(format_args!("{}: {e}", CoreChoice::path(settings).display()));
-        }
+        app.choose_core(cx, choice);
     }
 }
 

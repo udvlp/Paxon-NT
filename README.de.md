@@ -249,7 +249,9 @@ Port gilt auf beiden Seiten 7040), und erzeugt einen
 Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
 Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und
-Schlüssel). Ein Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
+Schlüssel); mit OK wechselt das Fenster sofort zu diesem Core, und ebenso zurück zum lokalen.
+Was in den Eingabezeilen vorgeschrieben ist, bleibt beim Core, für den es geschrieben wurde. Ein
+Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
 einschaltet (Datei › Fernzugriff, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
 oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
 Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf

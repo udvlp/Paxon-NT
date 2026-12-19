@@ -33,6 +33,7 @@ mod core_dlg;
 mod core_events;
 mod core_files;
 mod core_settings;
+mod core_switch;
 mod core_update;
 mod device_status;
 mod dialogs;
@@ -62,8 +63,6 @@ mod updates;
 
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::Deps;
-
-pub use textbuffers::{input_lines_to_caret, load_input_lines};
 
 /// Entries kept in the history lists of the connect dialog.
 const HISTORY_LENGTH: usize = 50;
@@ -125,6 +124,12 @@ pub struct App {
     core_base: Option<u64>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
+    /// The folder of the input lines of the core the window runs on
+    /// ([`textbuffers::input_folder`]);
+    /// none: they are not kept.
+    inputs: Option<PathBuf>,
+    /// The change to another core under way (File › Core connection).
+    switching: Option<core_switch::Switch>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
     popup_console: Option<String>,
     /// A bar between the panels of the main window held with the mouse.
@@ -181,6 +186,7 @@ impl App {
             AppEvent::Starting | AppEvent::Preparing => Flow::Continue,
             AppEvent::Wake => {
                 self.splash.wake(cx);
+                self.core_switch_wake(cx);
                 let before = self.active_connection();
                 self.core_events(cx);
                 if self.core_ended {

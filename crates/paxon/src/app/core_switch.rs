@@ -1,0 +1,179 @@
+//! Another core for the running window (File › Core connection): connected on a thread of its
+//! own while the window goes on with the core it has, then taken in its place. The window
+//! leaves the old core (a local core it started ends after its last client and keeps its
+//! links) and shows the new one as at a start: its settings, channels, ports, consoles,
+//! station database and the input lines written ahead for it.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use paxcore::CoreLink;
+use paxon::forms::main::id as main_win;
+use paxon::link::{ConnectError, CoreChoice};
+use widgets::widget::DialogResult;
+use widgets::window::Context;
+
+use super::App;
+
+/// A link to a core made on another thread, or why there is none (as the user is told).
+pub type Connected = Result<Box<dyn CoreLink + Send>, String>;
+
+/// Makes the link to a core; run on a thread of its own ([`super::ui::Host::core_connector`]).
+pub type Connector = Box<dyn FnOnce() -> Connected + Send>;
+
+/// A change of core under way: the choice and where its link comes to.
+pub(super) struct Switch {
+    choice: CoreChoice,
+    result: Arc<Mutex<Option<Connected>>>,
+}
+
+/// Connects to the core `choice` names for the settings file `settings`: the core on the other
+/// computer, or the local one, running or started now.
+pub(super) fn connect(choice: &CoreChoice, settings: &Path, wake: paxcore::Waker) -> Connected {
+    let link = if choice.remote {
+        choice.connect(wake)
+    } else {
+        let program = paxon::link::core_program().ok_or_else(|| {
+            let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
+            format!("{name}: missing")
+        })?;
+        paxon::link::connect_local(&program, settings, wake)
+    };
+    link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>).map_err(|e| reason(&e))
+}
+
+/// Why a core was not taken, as the user is told: for another protocol version, the versions.
+fn reason(e: &ConnectError) -> String {
+    match e {
+        ConnectError::Version { protocol, program, .. } => {
+            let theirs = if program.is_empty() {
+                i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
+            } else {
+                format!("Paxon NT {program}")
+            };
+            let mine = format!("Paxon NT {}", paxon::version::RELEASE);
+            i18n::tr!(i18n::main::CORE_SWITCH_VERSION, &theirs, &mine)
+        }
+        e => e.to_string(),
+    }
+}
+
+impl App {
+    /// The core the window runs on: on another computer, and which.
+    fn core_now(&self) -> Option<CoreChoice> {
+        let remote = self.core.link_state().is_some_and(|l| !l.local);
+        let settings = self.config_path.as_deref()?;
+        Some(CoreChoice::load(settings)).filter(|c| remote && c.remote)
+    }
+
+    /// OK in File › Core connection with `choice`: the window goes over to that core unless
+    /// it runs on it already (then the choice is only kept).
+    pub(super) fn choose_core(&mut self, cx: &mut Context, choice: CoreChoice) {
+        let Some(settings) = self.config_path.clone() else { return };
+        let remote_now = self.core.link_state().is_some_and(|l| !l.local);
+        let same = match self.core_now() {
+            Some(now) => choice.remote && choice == now,
+            None => !choice.remote && !remote_now,
+        };
+        if same {
+            self.keep_choice(&choice);
+            return;
+        }
+        let connector = self.ui.host.core_connector(&choice, &settings, self.wake.clone());
+        let result = Arc::new(Mutex::new(None));
+        let (slot, wake) = (result.clone(), self.wake.clone());
+        let spawned = std::thread::Builder::new().name("core switch".into()).spawn(move || {
+            let connected = connector();
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(connected);
+            wake();
+        });
+        if let Err(e) = spawned {
+            paxon::log::error(format_args!("core switch: {e}"));
+            return;
+        }
+        // a choice made meanwhile takes the place of the one under way
+        self.switching = Some(Switch { choice, result });
+        if let Some(main) = cx.find(main_win::FORM) {
+            let face = cx.fonts().dialog(false);
+            if let Some(root) = cx.get(main) {
+                let text = i18n::main::CORE_PANE_SWITCHING.text().to_string();
+                Self::show_core_pane(root, text, &face);
+            }
+        }
+    }
+
+    /// Writes `choice` for the next start; a failure is logged.
+    fn keep_choice(&self, choice: &CoreChoice) {
+        let Some(settings) = self.config_path.as_deref() else { return };
+        if let Err(e) = choice.save(settings) {
+            paxon::log::error(format_args!("{}: {e}", CoreChoice::path(settings).display()));
+        }
+    }
+
+    /// With a wake: the core of a change under way, once it is connected, takes the old one's
+    /// place; if it could not be reached the window stays with the core it has and says so.
+    pub(super) fn core_switch_wake(&mut self, cx: &mut Context) {
+        let Some(s) = &self.switching else { return };
+        let Some(connected) = s.result.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+            return;
+        };
+        let Some(Switch { choice, .. }) = self.switching.take() else { return };
+        match connected {
+            Ok(link) => {
+                self.keep_choice(&choice);
+                self.take_core(cx, link, &choice);
+            }
+            Err(why) => {
+                paxon::log::error(format_args!("core switch: {why}"));
+                // what was typed for another computer is kept while the local core runs
+                if choice.remote && self.core_now().is_none() {
+                    self.keep_choice(&CoreChoice { remote: false, ..choice });
+                }
+                // the status bar shows the core it has again
+                self.link = None;
+                self.ui.add_report(i18n::tr!(i18n::main::CORE_SWITCH_FAILED, &why));
+                (self.wake)();
+            }
+        }
+    }
+
+    /// `link` in place of the core the window has: what the window knew of the old one goes,
+    /// it asks the new one for its state as at a start.
+    pub(super) fn take_core(
+        &mut self,
+        cx: &mut Context,
+        link: Box<dyn CoreLink>,
+        choice: &CoreChoice,
+    ) {
+        // what is written ahead stays with the core it was written for
+        self.save_input_lines(cx);
+        let old = std::mem::replace(&mut self.core, link);
+        // (its events are the old core's)
+        drop(old.shutdown(false));
+        self.core_ended = false;
+        // the dialogs show the old core's state: they close
+        for id in self.dialogs.open.keys().copied().collect::<Vec<_>>() {
+            cx.close(id, DialogResult::Cancel);
+        }
+        self.requests_lost(cx);
+        self.own_station_changes.clear();
+        self.core_base = None;
+        self.core_settings_told = None;
+        self.sounds_later.clear();
+        let ports = &mut self.model.ports;
+        ports.states.clear();
+        ports.radio.clear();
+        ports.versions.clear();
+        ports.hardware = paxcore::Hardware::default();
+        let remote = self.core.link_state().is_some_and(|l| !l.local);
+        let place = remote.then(|| choice.place());
+        self.inputs =
+            self.data.as_deref().map(|d| super::textbuffers::input_folder(d, place.as_deref()));
+        self.load_inputs(cx, false);
+        self.ui.core_updates.choice = Some(choice.clone()).filter(|c| c.remote);
+        // the status bar shows the new core with the next wake
+        self.link = None;
+        self.request_state();
+        (self.wake)();
+    }
+}

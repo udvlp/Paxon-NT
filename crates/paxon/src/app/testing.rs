@@ -58,6 +58,8 @@ pub(super) struct Calls {
     pub(super) folder: Option<PathBuf>,
     /// The single-file, folder and save dialogs shown: title, start folder, filter.
     pub(super) dialogs: Vec<(String, PathBuf, String)>,
+    /// The core File › Core connection connects to; none: it is not reached.
+    pub(super) next_core: Option<super::fake_core::FakeCore>,
 }
 
 pub(super) struct Fake(Rc<RefCell<Calls>>);
@@ -103,6 +105,19 @@ impl Host for Fake {
 
     fn beep(&mut self) {
         self.0.borrow_mut().beeps += 1;
+    }
+
+    fn core_connector(
+        &mut self,
+        _choice: &paxon::link::CoreChoice,
+        _settings: &Path,
+        _wake: paxcore::Waker,
+    ) -> super::core_switch::Connector {
+        let next = self.0.borrow().next_core.clone();
+        Box::new(move || match next {
+            Some(core) => Ok(Box::new(core) as Box<dyn paxcore::CoreLink + Send>),
+            None => Err("pi:7040: refused".into()),
+        })
     }
 }
 

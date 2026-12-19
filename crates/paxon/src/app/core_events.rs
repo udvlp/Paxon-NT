@@ -122,7 +122,7 @@ impl App {
     /// The link asks for the state anew (a new generation): what this window asked before has
     /// no answer coming. The connect dialog takes input again, the transfers of files end with
     /// a message (CC-17).
-    fn requests_lost(&mut self, cx: &mut Context) {
+    pub(super) fn requests_lost(&mut self, cx: &mut Context) {
         let text = i18n::main::CORE_REQUEST_LOST.text().to_string();
         if let Some((dialog, d)) = self.dialogs.find_mut::<ConnectDialog>()
             && d.pending.take().is_some()

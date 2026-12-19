@@ -232,7 +232,9 @@ access sets the address the core listens at (such as `0.0.0.0`; without a port, 
 7040) and makes a key per client (or, without a window,
 `paxon-core --add-client <name> --qr`); the key comes with an access line
 `paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
-access line pasted in (or the address, the key's name and the key). A core behind NAT is
+access line pasted in (or the address, the key's name and the key); with OK the window goes over
+to that core at once, and back to the local one the same way. What is written ahead in the input
+lines stays with the core it was written for. A core behind NAT is
 reached through a relay when its user turns that on (File › Remote access, preset to the public
 relay `wss://relay.paxon.app`, or `paxon-core --relay <wss://...>`): the address is tried first,
 then the relay. Files to send go to the core's computer first; File › Core files fetches what
