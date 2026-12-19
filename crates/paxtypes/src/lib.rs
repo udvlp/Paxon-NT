@@ -10,7 +10,7 @@ mod sound;
 mod station;
 
 pub use binary::BinaryProtocol;
-pub use sound::{DEFAULT_SOUNDS, SoundEvent, SoundEventInfo};
+pub use sound::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 pub use station::{IncomingConnect, StationType};
 
 #[cfg(test)]

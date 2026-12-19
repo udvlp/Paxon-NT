@@ -16,64 +16,20 @@ use std::time::{Duration, Instant};
 
 use crate::text::strip_ssid;
 
-pub use paxtypes::{DEFAULT_SOUNDS, SoundEvent, SoundEventInfo};
-
-/// What sounds for an event. The order is that of the stored numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PartialOrd, Ord)]
-pub enum SignalType {
-    /// Not set: the global setting applies.
-    #[default]
-    Undefined,
-    Silence,
-    PcSpeaker,
-    Wave,
-}
-
-impl SignalType {
-    /// Stored number; out of range means `Undefined`.
-    pub fn from_i32(n: i32) -> Self {
-        match n {
-            1 => Self::Silence,
-            2 => Self::PcSpeaker,
-            3 => Self::Wave,
-            _ => Self::Undefined,
-        }
-    }
-}
-
-/// Spoken announcement or CW (stored, but not played by Paxon).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PartialOrd, Ord)]
-pub enum AnnouncementType {
-    #[default]
-    Undefined,
-    Silence,
-    Voice,
-    Cw,
-}
-
-impl AnnouncementType {
-    pub fn from_i32(n: i32) -> Self {
-        match n {
-            1 => Self::Silence,
-            2 => Self::Voice,
-            3 => Self::Cw,
-            _ => Self::Undefined,
-        }
-    }
-}
+pub use paxtypes::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 
 /// The setting of one event.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct SoundSetting {
-    pub signal: SignalType,
+    pub signal: Signal,
     pub wav_file: PathBuf,
-    pub announcement: AnnouncementType,
+    pub announcement: Announcement,
 }
 
 impl SoundSetting {
     /// Something is to be heard: a signal or an announcement.
     pub fn audible(&self) -> bool {
-        self.signal > SignalType::Silence || self.announcement > AnnouncementType::Silence
+        self.signal > Signal::Silence || self.announcement > Announcement::Silence
     }
 }
 
@@ -100,13 +56,13 @@ pub fn resolve(
         _ => None,
     };
     let mut s = station.unwrap_or_default();
-    if s.signal == SignalType::Undefined || s.announcement == AnnouncementType::Undefined {
+    if s.signal == Signal::Undefined || s.announcement == Announcement::Undefined {
         let g = src.global(event);
-        if s.signal == SignalType::Undefined {
+        if s.signal == Signal::Undefined {
             s.signal = g.signal;
             s.wav_file = g.wav_file;
         }
-        if s.announcement == AnnouncementType::Undefined {
+        if s.announcement == Announcement::Undefined {
             s.announcement = g.announcement;
         }
     }
@@ -184,7 +140,7 @@ pub fn default_settings(folder: &Path) -> Vec<(SoundEvent, SoundSetting)> {
             (
                 e,
                 SoundSetting {
-                    signal: SignalType::Wave,
+                    signal: Signal::Wave,
                     wav_file: folder.join(f),
                     ..Default::default()
                 },
@@ -702,13 +658,13 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
         match job {
             Job::Now(path) => backend.play_wav_until(&path, stop),
             Job::Queued(e) => match e.setting.signal {
-                SignalType::Wave
+                Signal::Wave
                     if !e.setting.wav_file.as_os_str().is_empty()
                         && e.setting.wav_file.exists() =>
                 {
                     backend.play_wav_until(&e.setting.wav_file, stop)
                 }
-                SignalType::PcSpeaker => backend.play_samples_until(
+                Signal::PcSpeaker => backend.play_samples_until(
                     &synthesize(&pc_speaker_steps(e.event), TONE_RATE),
                     TONE_RATE,
                     stop,
@@ -737,9 +693,9 @@ mod tests {
         assert!(SoundEvent::Ring.info().parallel);
         assert!(!SoundEvent::Ring.info().low_priority);
         assert!(SoundEvent::PgpValid.info().only_global);
-        assert_eq!(SignalType::from_i32(3), SignalType::Wave);
-        assert_eq!(SignalType::from_i32(7), SignalType::Undefined);
-        assert_eq!(AnnouncementType::from_i32(-1), AnnouncementType::Undefined);
+        assert_eq!(Signal::from_number(3), Signal::Wave);
+        assert_eq!(Signal::from_number(7), Signal::Undefined);
+        assert_eq!(Announcement::from_number(-1), Announcement::Undefined);
     }
 
     #[test]
@@ -784,9 +740,9 @@ mod tests {
 
     fn wave(f: &str) -> SoundSetting {
         SoundSetting {
-            signal: SignalType::Wave,
+            signal: Signal::Wave,
             wav_file: f.into(),
-            announcement: AnnouncementType::Silence,
+            announcement: Announcement::Silence,
         }
     }
 
@@ -805,15 +761,15 @@ mod tests {
         src.stations.insert(
             "DL1ABC-3".into(),
             SoundSetting {
-                signal: SignalType::Undefined,
+                signal: Signal::Undefined,
                 wav_file: "x".into(),
-                announcement: AnnouncementType::Cw,
+                announcement: Announcement::Cw,
             },
         );
         let s = resolve(SoundEvent::ConnectedIn, Some("DL1ABC-3"), &src);
         assert_eq!(
             (s.signal, s.wav_file.to_str(), s.announcement),
-            (SignalType::Wave, Some("global.wav"), AnnouncementType::Cw)
+            (Signal::Wave, Some("global.wav"), Announcement::Cw)
         );
     }
 
@@ -847,7 +803,7 @@ mod tests {
             go: Arc::new(Mutex::new(go_rx)),
         }));
         let w = |p: &Path| SoundSetting {
-            signal: SignalType::Wave,
+            signal: Signal::Wave,
             wav_file: p.into(),
             ..Default::default()
         };
@@ -866,7 +822,7 @@ mod tests {
         assert!(!sounds.play(SoundEvent::Ring, w(&ring)));
         assert!(sounds.play(
             SoundEvent::ConnectedIn,
-            SoundSetting { signal: SignalType::PcSpeaker, ..Default::default() }
+            SoundSetting { signal: Signal::PcSpeaker, ..Default::default() }
         ));
         go.send(()).unwrap();
         assert_eq!(
@@ -929,7 +885,7 @@ mod tests {
     }
 
     fn tone() -> SoundSetting {
-        SoundSetting { signal: SignalType::PcSpeaker, ..Default::default() }
+        SoundSetting { signal: Signal::PcSpeaker, ..Default::default() }
     }
 
     #[test]

@@ -79,9 +79,9 @@ fn import_delphi_layout() {
     assert_eq!(
         e.sound(1),
         Some(&SoundSetting {
-            signal: 3,
+            signal: Signal::Wave,
             wav_file: "C:\\Sounds\\connect 1.wav".into(),
-            announcement: 2
+            announcement: Announcement::Voice
         })
     );
     // Out of range: kept raw, read as undefined
@@ -1008,7 +1008,7 @@ fn connection_queries() {
         e.incoming_connect = Some(IncomingConnect::Busy);
         e.set_password(PasswordKey::new("DL9ZZZ", PasswordKind::User, PasswordMethod::Md5), "pw");
         e.set_text(0, TextSetting { default_before: false, text: "Hi".into() });
-        e.set_sound(4, SoundSetting { signal: 1, wav_file: String::new(), announcement: 0 });
+        e.set_sound(4, SoundSetting { signal: Signal::Silence, ..SoundSetting::default() });
     }
     assert_eq!(db.hint("DB0XYZ-4"), Some(("DB0XYZ", "Box")));
     assert_eq!(db.name("DB0XYZ-4"), "Box");
@@ -1026,7 +1026,7 @@ fn connection_queries() {
     assert_eq!(db.text("DB0XYZ-1", 0).unwrap().text, "Hi");
     assert_eq!(db.text("DB0XYZ", 1), Some(TextSetting::default()));
     assert_eq!(db.text("DL7QQQ", 0), None);
-    assert_eq!(db.sound("DB0XYZ-1", 4).unwrap().signal, 1);
+    assert_eq!(db.sound("DB0XYZ-1", 4).unwrap().signal, Signal::Silence);
     assert_eq!(db.sound("DB0XYZ", 3), Some(SoundSetting::default()));
 }
 

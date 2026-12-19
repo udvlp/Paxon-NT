@@ -140,3 +140,65 @@ pub const DEFAULT_SOUNDS: [(SoundEvent, &str); 10] = [
     (SoundEvent::PgpValid, "Paxon PGP Signature Valid.wav"),
     (SoundEvent::ChannelSwitch, "Paxon Channel Switch.wav"),
 ];
+
+/// What sounds for an event; undefined: the default of the event (for a station: the global
+/// setting). The order is that of the stored numbers.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Signal {
+    #[default]
+    Undefined,
+    Silence,
+    PcSpeaker,
+    Wave,
+}
+
+impl Signal {
+    /// The number the earlier Paxon stored (and the station database stores): 0 to 3.
+    pub fn number(self) -> u8 {
+        self as u8
+    }
+
+    /// The signal of a stored number; out of range means `Undefined`.
+    pub fn from_number(n: i64) -> Signal {
+        match n {
+            1 => Signal::Silence,
+            2 => Signal::PcSpeaker,
+            3 => Signal::Wave,
+            _ => Signal::Undefined,
+        }
+    }
+}
+
+/// The announcement of an event: voice or Morse code of the call (stored, but not played by
+/// Paxon); undefined: the default. The order is that of the stored numbers.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Announcement {
+    #[default]
+    Undefined,
+    Silence,
+    Voice,
+    Cw,
+}
+
+impl Announcement {
+    /// The number the earlier Paxon stored (and the station database stores): 0 to 3.
+    pub fn number(self) -> u8 {
+        self as u8
+    }
+
+    /// The announcement of a stored number; out of range means `Undefined`.
+    pub fn from_number(n: i64) -> Announcement {
+        match n {
+            1 => Announcement::Silence,
+            2 => Announcement::Voice,
+            3 => Announcement::Cw,
+            _ => Announcement::Undefined,
+        }
+    }
+}

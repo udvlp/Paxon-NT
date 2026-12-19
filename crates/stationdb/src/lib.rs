@@ -21,8 +21,8 @@ mod store;
 pub use codec::{decode_ansi, encode_ansi};
 pub use edit::{GeneralFields, password_dialog_ok, truncate_notes, validate_new_call};
 pub use model::{
-    Entry, IncomingConnect, MAX_NOTES_CHARS, Password, PasswordKey, PasswordKind, PasswordMethod,
-    SoundSetting, StationType, TextSetting, normalize_call, strip_ssid,
+    Announcement, Entry, IncomingConnect, MAX_NOTES_CHARS, Password, PasswordKey, PasswordKind,
+    PasswordMethod, Signal, SoundSetting, StationType, TextSetting, normalize_call, strip_ssid,
 };
 pub use repo::{
     AddError, MAX_REMOTE_NAME, MergedStation, NameReply, Repository, compare_calls, find_prefix,

@@ -60,42 +60,6 @@ pub(super) struct StationPages {
     sound_index: Option<usize>,
 }
 
-fn signal_of(n: u8) -> Signal {
-    match n {
-        1 => Signal::Silence,
-        2 => Signal::PcSpeaker,
-        3 => Signal::Wave,
-        _ => Signal::Undefined,
-    }
-}
-
-fn signal_byte(s: Signal) -> u8 {
-    match s {
-        Signal::Undefined => 0,
-        Signal::Silence => 1,
-        Signal::PcSpeaker => 2,
-        Signal::Wave => 3,
-    }
-}
-
-fn announcement_of(n: u8) -> Announcement {
-    match n {
-        1 => Announcement::Silence,
-        2 => Announcement::Voice,
-        3 => Announcement::Cw,
-        _ => Announcement::Undefined,
-    }
-}
-
-fn announcement_byte(a: Announcement) -> u8 {
-    match a {
-        Announcement::Undefined => 0,
-        Announcement::Silence => 1,
-        Announcement::Voice => 2,
-        Announcement::Cw => 3,
-    }
-}
-
 /// The global setting of a remote command.
 fn global_remote(config: &Config, name: &str) -> bool {
     config
@@ -214,14 +178,7 @@ impl StationPages {
             if signal == Signal::Undefined && announcement == Announcement::Undefined {
                 entry.delete_sound(id);
             } else {
-                entry.set_sound(
-                    id,
-                    SoundSetting {
-                        signal: signal_byte(signal),
-                        wav_file: wav,
-                        announcement: announcement_byte(announcement),
-                    },
-                );
+                entry.set_sound(id, SoundSetting { signal, wav_file: wav, announcement });
             }
         }
         // a blank text after the global one is no text of its own
@@ -343,7 +300,7 @@ impl StationPages {
         }
         let (signal, wav, announcement) = if call {
             let s = entry.and_then(|x| x.sound(e.event.id())).cloned().unwrap_or_default();
-            (signal_of(s.signal), s.wav_file, announcement_of(s.announcement))
+            (s.signal, s.wav_file, s.announcement)
         } else {
             let s = global_sound(config, e.event);
             (s.signal, s.wav_file, s.announcement)

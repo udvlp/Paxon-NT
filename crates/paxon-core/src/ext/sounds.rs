@@ -34,9 +34,9 @@ impl SoundSettingsSource for SoundSource<'_> {
             return Some(SoundSetting::default());
         };
         Some(SoundSetting {
-            signal: SignalType::from_i32(s.signal as i32),
+            signal: s.signal,
             wav_file: self.wav(&s.wav_file),
-            announcement: AnnouncementType::from_i32(s.announcement as i32),
+            announcement: s.announcement,
         })
     }
 
@@ -45,19 +45,9 @@ impl SoundSettingsSource for SoundSource<'_> {
             return SoundSetting::default();
         };
         SoundSetting {
-            signal: match s.signal {
-                config::Signal::Undefined => SignalType::Undefined,
-                config::Signal::Silence => SignalType::Silence,
-                config::Signal::PcSpeaker => SignalType::PcSpeaker,
-                config::Signal::Wave => SignalType::Wave,
-            },
+            signal: s.signal,
             wav_file: self.wav(&s.wav_file),
-            announcement: match s.announcement {
-                config::Announcement::Undefined => AnnouncementType::Undefined,
-                config::Announcement::Silence => AnnouncementType::Silence,
-                config::Announcement::Voice => AnnouncementType::Voice,
-                config::Announcement::Cw => AnnouncementType::Cw,
-            },
+            announcement: s.announcement,
         }
     }
 }

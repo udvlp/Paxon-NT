@@ -54,3 +54,16 @@ fn sound_events_are_numbered_in_order_and_named_as_serialized() {
     assert_eq!(SoundEvent::from_id(20), None);
     assert_eq!(SoundEvent::from_name("Ring"), None);
 }
+
+#[test]
+fn signals_and_announcements_keep_their_numbers_and_names() {
+    for n in 0..4 {
+        assert_eq!(i64::from(Signal::from_number(n).number()), n);
+        assert_eq!(i64::from(Announcement::from_number(n).number()), n);
+    }
+    assert_eq!(Signal::from_number(7), Signal::Undefined);
+    assert_eq!(Announcement::from_number(-1), Announcement::Undefined);
+    assert_eq!(json(Signal::PcSpeaker), r#""pc_speaker""#);
+    assert_eq!(json(Announcement::Cw), r#""cw""#);
+    assert!(Signal::Wave > Signal::Silence && Announcement::Voice > Announcement::Silence);
+}

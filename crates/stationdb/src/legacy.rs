@@ -22,8 +22,8 @@ use std::path::{Path, PathBuf};
 
 use crate::codec::{decode_ansi, encode_ansi};
 use crate::model::{
-    Entry, IncomingConnect, Password, PasswordKey, SoundSetting, StationType, TextSetting,
-    normalize_call,
+    Announcement, Entry, IncomingConnect, Password, PasswordKey, Signal, SoundSetting, StationType,
+    TextSetting, normalize_call,
 };
 use delphi::comma_text;
 
@@ -158,18 +158,19 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
         _ => {
             if let Some(id) = numbered(name, 'S') {
                 let items = comma_text::parse(&decode_ansi(data));
+                // a stream with numbers out of range stays as it is (unknown stream)
+                let number = |s: &str| s.parse::<u8>().ok().filter(|&n| n <= 3).map(i64::from);
                 let sound = match items.as_slice() {
-                    [signal, wav, announcement] => match (signal.parse(), announcement.parse()) {
-                        (Ok(signal), Ok(announcement)) => {
-                            SoundSetting { signal, wav_file: wav.clone(), announcement }
-                        }
+                    [signal, wav, announcement] => match (number(signal), number(announcement)) {
+                        (Some(signal), Some(announcement)) => SoundSetting {
+                            signal: Signal::from_number(signal),
+                            wav_file: wav.clone(),
+                            announcement: Announcement::from_number(announcement),
+                        },
                         _ => return false,
                     },
                     _ => return false,
                 };
-                if !sound.is_valid() {
-                    return false;
-                }
                 entry.sounds.insert(id, sound);
             } else if let Some(id) = numbered(name, 'X') {
                 let mut items = comma_text::parse(&decode_ansi(data));
@@ -232,7 +233,11 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
         streams.push(("R".to_string(), ansi(&comma_text::write(&items))));
     }
     for (id, s) in &entry.sounds {
-        let items = [s.signal.to_string(), s.wav_file.clone(), s.announcement.to_string()];
+        let items = [
+            s.signal.number().to_string(),
+            s.wav_file.clone(),
+            s.announcement.number().to_string(),
+        ];
         streams.push((format!("S{id:02}"), ansi(&comma_text::write(&items))));
     }
     for (id, t) in &entry.texts {

@@ -159,9 +159,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `delphi` – formats of the Delphi version that several crates share (`comma_text`: the
   comma lists of `TStrings.CommaText`); `cp1252` – Windows-1252.
 - `paxtypes` – the types that `config`, `stationdb`, `services` and `paxcore` share, one each
-  (`StationType`, `IncomingConnect`, `BinaryProtocol`, `SoundEvent` with `DEFAULT_SOUNDS`);
-  serialized in lower case, `number`/`from_number` for the numbers of the Delphi version. The
-  crates re-export them under their old paths (`config::StationType`, `paxcore::StationType`).
+  (`StationType`, `IncomingConnect`, `BinaryProtocol`, `SoundEvent` with `DEFAULT_SOUNDS`,
+  `Signal`, `Announcement`); serialized in lower case, `number`/`from_number` for the numbers
+  of the Delphi version. The crates re-export them under their old paths
+  (`config::StationType`, `paxcore::StationType`).
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's
   `paxon.toml` and `state.toml` (its run state: saved connections, database check) and the
   window's `client.toml` (look, sounds, splash, update check: `CLIENT_SETTINGS`) and

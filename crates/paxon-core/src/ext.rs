@@ -15,9 +15,7 @@ use paxcore::{
     PasswordError, PasswordKind, PasswordPrompt, Protocol, RemoteCommands, StationType,
 };
 use services::remote::{ConnectionLine, RemoteCommandSettings};
-use services::sounds::{
-    AnnouncementType, SignalType, SoundEvent, SoundSetting, SoundSettingsSource,
-};
+use services::sounds::{SoundEvent, SoundSetting, SoundSettingsSource};
 use stationdb::{PasswordMethod, Repository, StationDatabase};
 
 use crate::remote::RemoteSession;

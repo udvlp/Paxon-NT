@@ -150,18 +150,9 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
             let Some(k) = sounds.key(&format!("{:02}", event.id())) else {
                 continue;
             };
-            let signal = match k.dword("Signal") {
-                Some(1) => Signal::Silence,
-                Some(2) => Signal::PcSpeaker,
-                Some(3) => Signal::Wave,
-                _ => Signal::Undefined,
-            };
-            let announcement = match k.dword("Announcement") {
-                Some(1) => Announcement::Silence,
-                Some(2) => Announcement::Voice,
-                Some(3) => Announcement::Cw,
-                _ => Announcement::Undefined,
-            };
+            let signal = Signal::from_number(k.dword("Signal").map_or(0, i64::from));
+            let announcement =
+                Announcement::from_number(k.dword("Announcement").map_or(0, i64::from));
             c.sounds.insert(
                 event.name().to_string(),
                 Sound { signal, wav_file: k.string_or_empty("SignalWavFile"), announcement },

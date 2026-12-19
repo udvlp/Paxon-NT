@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use paxtypes::{IncomingConnect, StationType};
+pub use paxtypes::{Announcement, IncomingConnect, Signal, StationType};
 
 /// Kind of a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -119,23 +119,54 @@ pub struct Password {
     pub value: String,
 }
 
-/// Sound of one event for the station (stream `S` + two-digit event ID). Signal: 0 undefined,
-/// 1 silence, 2 PC speaker, 3 wave; announcement: 0 undefined, 1 silence, 2 voice, 3 CW;
-/// undefined means "global".
+/// Sound of one event for the station (stream `S` + two-digit event ID); undefined means
+/// "global". Signal and announcement are stored as their numbers (0 to 3), as in the legacy
+/// file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SoundSetting {
-    pub signal: u8,
+    #[serde(with = "as_number")]
+    pub signal: Signal,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub wav_file: String,
-    pub announcement: u8,
+    #[serde(with = "as_number")]
+    pub announcement: Announcement,
 }
 
-impl SoundSetting {
-    /// Highest ordinal of signal and announcement.
-    pub const MAX_VALUE: u8 = 3;
+/// Signal and announcement as the numbers they are stored as; a number out of range is
+/// undefined.
+mod as_number {
+    use paxtypes::{Announcement, Signal};
+    use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn is_valid(&self) -> bool {
-        self.signal <= Self::MAX_VALUE && self.announcement <= Self::MAX_VALUE
+    pub trait Numbered: Sized {
+        fn number(&self) -> u8;
+        fn from_number(n: i64) -> Self;
+    }
+
+    impl Numbered for Signal {
+        fn number(&self) -> u8 {
+            Signal::number(*self)
+        }
+        fn from_number(n: i64) -> Self {
+            Signal::from_number(n)
+        }
+    }
+
+    impl Numbered for Announcement {
+        fn number(&self) -> u8 {
+            Announcement::number(*self)
+        }
+        fn from_number(n: i64) -> Self {
+            Announcement::from_number(n)
+        }
+    }
+
+    pub fn serialize<T: Numbered, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u8(v.number())
+    }
+
+    pub fn deserialize<'de, T: Numbered, D: Deserializer<'de>>(d: D) -> Result<T, D::Error> {
+        Ok(T::from_number(i64::deserialize(d)?))
     }
 }
 
@@ -304,9 +335,9 @@ impl Entry {
         list
     }
 
-    /// Sound of an event; `None` if the station has none or it was invalid.
+    /// Sound of an event; `None` if the station has none.
     pub fn sound(&self, event_id: u8) -> Option<&SoundSetting> {
-        self.sounds.get(&event_id).filter(|s| s.is_valid())
+        self.sounds.get(&event_id)
     }
 
     pub fn set_sound(&mut self, event_id: u8, sound: SoundSetting) {

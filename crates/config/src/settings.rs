@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use paxtypes::{BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, SoundEvent, StationType};
+pub use paxtypes::{
+    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, Signal, SoundEvent, StationType,
+};
 
 use crate::color::Color;
 use crate::migrate::CURRENT_VERSION;
@@ -543,28 +545,6 @@ pub fn default_remote_commands() -> BTreeMap<String, bool> {
 
 // ------------------------------------------------------------------------------------------------
 // Sounds
-
-/// The signal of a sound event; undefined: the default of the event.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Signal {
-    #[default]
-    Undefined,
-    Silence,
-    PcSpeaker,
-    Wave,
-}
-
-/// The announcement of a sound event (voice or Morse code of the call); undefined: the default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Announcement {
-    #[default]
-    Undefined,
-    Silence,
-    Voice,
-    Cw,
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

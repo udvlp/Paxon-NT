@@ -3,6 +3,7 @@ use crate::remote::{Context, DbStations};
 use paxcore::BinaryProtocol;
 use services::remote::fs::DirFs;
 use services::remote::{Action, RemoteCommands};
+use services::sounds::{Announcement, Signal};
 use stationdb::{Entry, PasswordKey, TextSetting};
 
 fn db() -> StationDatabase {
@@ -463,11 +464,11 @@ fn sounds_of_the_settings() {
     let folder = PathBuf::from("snd");
     let src = SoundSource { db: &db, sounds: &sounds, folder: &folder };
     let g = src.global(SoundEvent::ConnectedOut);
-    assert_eq!(g.signal, SignalType::Wave);
+    assert_eq!(g.signal, Signal::Wave);
     assert_eq!(g.wav_file, folder.join("Paxon Connected (outgoing).wav"));
     // a default sound of an old program folder: the one of our folder
     assert_eq!(src.global(SoundEvent::Ring).wav_file, folder.join("Paxon Ring.wav"));
-    assert_eq!(src.global(SoundEvent::Tx).signal, SignalType::Undefined);
+    assert_eq!(src.global(SoundEvent::Tx).signal, Signal::Undefined);
 }
 
 #[test]
@@ -488,7 +489,11 @@ fn stations_an_import_read_in_part_are_reported() {
 
 #[test]
 fn the_entry_of_the_exact_call_is_final_for_sounds() {
-    let wave = |f: &str| stationdb::SoundSetting { signal: 3, wav_file: f.into(), announcement: 1 };
+    let wave = |f: &str| stationdb::SoundSetting {
+        signal: Signal::Wave,
+        wav_file: f.into(),
+        announcement: Announcement::Silence,
+    };
     let mut base = Entry::new("DL1ABC");
     base.set_sound(SoundEvent::Ring.id(), wave("base-ring.wav"));
     base.set_sound(SoundEvent::ConnectedIn.id(), wave("base-in.wav"));
