@@ -1,0 +1,156 @@
+//! What each side of the protocol knows (K-1): every message's tag (its `t`), and those
+//! added after the protocol version (`proto::VERSION`) was set, which go only to a peer that
+//! names them in its `Hello.knows`. A message added without a new protocol version is listed
+//! in `BEYOND` (`paxcore/tests/wire.rs` checks it against the messages of the version).
+
+use std::collections::HashSet;
+
+use crate::{Command, Event};
+
+/// The tags of a peer's `Hello.knows`.
+pub type Knows = HashSet<String>;
+
+impl Command {
+    /// The commands added after the protocol version: a core names them in its `Hello`.
+    pub const BEYOND: &'static [&'static str] = &[];
+
+    /// The command's tag, as it goes over the wire (`t`).
+    pub fn tag(&self) -> &'static str {
+        match self {
+            Command::ListHardware { .. } => "ListHardware",
+            Command::Settings(_) => "Settings",
+            Command::ExtensionSettings(_) => "ExtensionSettings",
+            Command::AddPort { .. } => "AddPort",
+            Command::RemovePort { .. } => "RemovePort",
+            Command::SetParams { .. } => "SetParams",
+            Command::SetChannels { .. } => "SetChannels",
+            Command::Connect { .. } => "Connect",
+            Command::Disconnect { .. } => "Disconnect",
+            Command::SendText { .. } => "SendText",
+            Command::SendTextBlock { .. } => "SendTextBlock",
+            Command::SendCommand { .. } => "SendCommand",
+            Command::SendBytes { .. } => "SendBytes",
+            Command::SetLocalEcho { .. } => "SetLocalEcho",
+            Command::SetCharset { .. } => "SetCharset",
+            Command::LinkStats { .. } => "LinkStats",
+            Command::DeviceNumbers { .. } => "DeviceNumbers",
+            Command::Reserve { .. } => "Reserve",
+            Command::SendFile { .. } => "SendFile",
+            Command::PutStation(_) => "PutStation",
+            Command::DeleteStation { .. } => "DeleteStation",
+            Command::CancelTransfer { .. } => "CancelTransfer",
+            Command::RemoveWaitingFiles { .. } => "RemoveWaitingFiles",
+            Command::SetInitCommands { .. } => "SetInitCommands",
+            Command::SetDeinitCommands { .. } => "SetDeinitCommands",
+            Command::SetKeepalive { .. } => "SetKeepalive",
+            Command::Calibrate { .. } => "Calibrate",
+            Command::PactorBreakIn { .. } => "PactorBreakIn",
+            Command::PactorChangeOver { .. } => "PactorChangeOver",
+            Command::Shutdown { .. } => "Shutdown",
+            Command::JournalPage { .. } => "JournalPage",
+            Command::ClearJournal { .. } => "ClearJournal",
+            Command::Snapshot { .. } => "Snapshot",
+            Command::Subscribe { .. } => "Subscribe",
+            Command::Unknown => "Unknown",
+            Command::CoreSettings { .. } => "CoreSettings",
+            Command::PutCoreSettings { .. } => "PutCoreSettings",
+            Command::ChangeStation { .. } => "ChangeStation",
+            Command::Resume { .. } => "Resume",
+            Command::ListClients { .. } => "ListClients",
+            Command::AddClient { .. } => "AddClient",
+            Command::RemoveClient { .. } => "RemoveClient",
+            Command::Upload { .. } => "Upload",
+            Command::ListFolder { .. } => "ListFolder",
+            Command::Download { .. } => "Download",
+        }
+    }
+
+    /// Whether a core that knows `knows` beyond the protocol version reads the command.
+    pub fn known_by(&self, knows: &Knows) -> bool {
+        known(self.tag(), Self::BEYOND, knows)
+    }
+}
+
+impl Event {
+    /// The events added after the protocol version: a client names them in its `Hello`.
+    pub const BEYOND: &'static [&'static str] = &[];
+
+    /// The event's tag, as it goes over the wire (`t`).
+    pub fn tag(&self) -> &'static str {
+        match self {
+            Event::PortStatus { .. } => "PortStatus",
+            Event::RadioPorts { .. } => "RadioPorts",
+            Event::Output { .. } => "Output",
+            Event::BoxListLine { .. } => "BoxListLine",
+            Event::PathChanged { .. } => "PathChanged",
+            Event::LineMark { .. } => "LineMark",
+            Event::Channel(_) => "Channel",
+            Event::LinkStatus { .. } => "LinkStatus",
+            Event::LinkStats { .. } => "LinkStats",
+            Event::ConnectResult { .. } => "ConnectResult",
+            Event::Connected { .. } => "Connected",
+            Event::Disconnected { .. } => "Disconnected",
+            Event::Transfer { .. } => "Transfer",
+            Event::CanCancel { .. } => "CanCancel",
+            Event::SendQueue { .. } => "SendQueue",
+            Event::DisconnectAgain { .. } => "DisconnectAgain",
+            Event::Channels { .. } => "Channels",
+            Event::Message { .. } => "Message",
+            Event::Stations { .. } => "Stations",
+            Event::Hardware { .. } => "Hardware",
+            Event::StationsNotSaved { .. } => "StationsNotSaved",
+            Event::Station { .. } => "Station",
+            Event::Sound { .. } => "Sound",
+            Event::LinksSaved { .. } => "LinksSaved",
+            Event::Stopped { .. } => "Stopped",
+            Event::JournalPage { .. } => "JournalPage",
+            Event::LogError { .. } => "LogError",
+            Event::Snapshot { .. } => "Snapshot",
+            Event::Unknown => "Unknown",
+            Event::CoreSettings { .. } => "CoreSettings",
+            Event::Report { .. } => "Report",
+            Event::CoreSettingsChanged { .. } => "CoreSettingsChanged",
+            Event::CoreSettingsRefused { .. } => "CoreSettingsRefused",
+            Event::StationRefused { .. } => "StationRefused",
+            Event::Session { .. } => "Session",
+            Event::Resumed { .. } => "Resumed",
+            Event::Clients { .. } => "Clients",
+            Event::Uploaded { .. } => "Uploaded",
+            Event::Folder { .. } => "Folder",
+            Event::Downloaded { .. } => "Downloaded",
+            Event::StationChanged { .. } => "StationChanged",
+            Event::SentBy { .. } => "SentBy",
+        }
+    }
+
+    /// Whether a client that knows `knows` beyond the protocol version reads the event.
+    pub fn known_by(&self, knows: &Knows) -> bool {
+        known(self.tag(), Self::BEYOND, knows)
+    }
+}
+
+/// A message of the protocol version, or one beyond it that the peer knows.
+fn known(tag: &str, beyond: &[&str], knows: &Knows) -> bool {
+    !beyond.contains(&tag) || knows.contains(tag)
+}
+
+/// The tags `beyond` for a `Hello.knows`.
+pub fn knows(beyond: &[&str]) -> Vec<String> {
+    beyond.iter().map(|t| t.to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_beyond_the_version_goes_only_to_who_knows_it() {
+        let beyond = ["New"];
+        let none = Knows::new();
+        let some: Knows = ["New".to_string()].into();
+        assert!(known("Message", &beyond, &none));
+        assert!(!known("New", &beyond, &none));
+        assert!(known("New", &beyond, &some));
+        assert_eq!(knows(&beyond), vec!["New".to_string()]);
+    }
+}

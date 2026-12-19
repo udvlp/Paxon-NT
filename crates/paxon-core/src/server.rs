@@ -1057,9 +1057,12 @@ fn serve_client(
     receiver.get_ref().lift(times.silence);
     let _ = stream.set_write_timeout(None);
     let writer_stream = stream;
+    // the events beyond the protocol version that the client knows (K-1)
+    let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
     thread::spawn(move || {
         loop {
             let m = match queue.recv_timeout(times.heartbeat) {
+                Ok(ToClient::Event { event, .. }) if !event.known_by(&knows) => continue,
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
                 Err(RecvTimeoutError::Disconnected) => break,

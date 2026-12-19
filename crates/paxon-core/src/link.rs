@@ -79,6 +79,8 @@ struct Conn {
     stream: TcpStream,
     /// The core's program version.
     program: String,
+    /// The commands beyond the protocol version that the core reads (K-1).
+    knows: paxcore::knows::Knows,
 }
 
 impl Conn {
@@ -161,7 +163,9 @@ pub struct RemoteLink {
 /// This client's [`Hello`].
 fn hello() -> Hello {
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
-    Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows: vec![] }
+    // the events beyond the protocol version that this client reads (K-1)
+    let knows = paxcore::knows::knows(Event::BEYOND);
+    Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows }
 }
 
 /// Why an update request got no answer.
@@ -344,12 +348,13 @@ fn open_on(
             },
         )?;
     let program = c.hello.program.clone();
+    let knows = c.hello.knows.iter().cloned().collect();
     // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
     let _ = c.receiver.get_ref().set_read_timeout(Some(limits.silence));
     let unwritten = Arc::new(AtomicUsize::new(0));
     let writing = stream.try_clone().map_err(|e| e.to_string())?;
     let out = writer_thread(c.sender, writing, unwritten.clone());
-    Ok((address.to_string(), Conn { out, unwritten, stream, program }, c.receiver))
+    Ok((address.to_string(), Conn { out, unwritten, stream, program, knows }, c.receiver))
 }
 
 /// The thread that writes what the client sends; a write that does not go through in time
@@ -687,6 +692,11 @@ fn heartbeat(shared: &Shared) {
 
 impl CoreLink for RemoteLink {
     fn send(&self, mut command: Command) -> bool {
+        // a command the core does not read is not sent: it would only be passed over (K-1)
+        if self.shared.conn().as_ref().is_some_and(|c| !command.known_by(&c.knows)) {
+            crate::log::error(format_args!("the core does not know the command {}", command.tag()));
+            return true;
+        }
         {
             let mut r = self.shared.resume();
             if matches!(command, Command::Subscribe { .. }) {

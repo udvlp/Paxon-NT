@@ -22,6 +22,7 @@ mod core;
 mod device;
 mod ext;
 pub mod journal;
+pub mod knows;
 mod link;
 pub mod monitor;
 mod port;

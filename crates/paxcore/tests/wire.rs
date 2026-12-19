@@ -155,6 +155,138 @@ fn event_kind(e: &Event) -> usize {
 }
 const EVENTS: usize = 42;
 
+/// The commands and events of protocol version 2: a message added later without a new
+/// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
+/// names it (K-1). A new protocol version takes them here and empties those lists.
+const VERSION_COMMANDS: &[&str] = &[
+    "ListHardware",
+    "Settings",
+    "ExtensionSettings",
+    "AddPort",
+    "RemovePort",
+    "SetParams",
+    "SetChannels",
+    "Connect",
+    "Disconnect",
+    "SendText",
+    "SendTextBlock",
+    "SendCommand",
+    "SendBytes",
+    "SetLocalEcho",
+    "SetCharset",
+    "LinkStats",
+    "DeviceNumbers",
+    "Reserve",
+    "SendFile",
+    "PutStation",
+    "DeleteStation",
+    "CancelTransfer",
+    "RemoveWaitingFiles",
+    "SetInitCommands",
+    "SetDeinitCommands",
+    "SetKeepalive",
+    "Calibrate",
+    "PactorBreakIn",
+    "PactorChangeOver",
+    "Shutdown",
+    "JournalPage",
+    "ClearJournal",
+    "Snapshot",
+    "Subscribe",
+    "Unknown",
+    "CoreSettings",
+    "PutCoreSettings",
+    "ChangeStation",
+    "Resume",
+    "ListClients",
+    "AddClient",
+    "RemoveClient",
+    "Upload",
+    "ListFolder",
+    "Download",
+];
+const VERSION_EVENTS: &[&str] = &[
+    "PortStatus",
+    "RadioPorts",
+    "Output",
+    "BoxListLine",
+    "PathChanged",
+    "LineMark",
+    "Channel",
+    "LinkStatus",
+    "LinkStats",
+    "ConnectResult",
+    "Connected",
+    "Disconnected",
+    "Transfer",
+    "CanCancel",
+    "SendQueue",
+    "DisconnectAgain",
+    "Channels",
+    "Message",
+    "Stations",
+    "Hardware",
+    "StationsNotSaved",
+    "Station",
+    "Sound",
+    "LinksSaved",
+    "Stopped",
+    "JournalPage",
+    "LogError",
+    "Snapshot",
+    "Unknown",
+    "CoreSettings",
+    "Report",
+    "CoreSettingsChanged",
+    "CoreSettingsRefused",
+    "StationRefused",
+    "Session",
+    "Resumed",
+    "Clients",
+    "Uploaded",
+    "Folder",
+    "Downloaded",
+    "StationChanged",
+    "SentBy",
+];
+
+/// Every message's tag is the `t` it goes with; one that the protocol version does not have
+/// is listed as beyond it (K-1).
+#[test]
+fn messages_beyond_the_version_are_named() {
+    assert_eq!(proto::VERSION, 2, "a new version: update VERSION_COMMANDS/VERSION_EVENTS");
+    let t = |bytes: Vec<u8>| -> String {
+        let v: ciborium::Value = proto::decode(&bytes).unwrap();
+        let m = v.into_map().unwrap();
+        let (_, t) = m.into_iter().find(|(k, _)| k.as_text() == Some("t")).unwrap();
+        t.into_text().unwrap()
+    };
+    for c in commands() {
+        if matches!(c, Command::Unknown) {
+            continue;
+        }
+        assert_eq!(t(proto::encode(&c)), c.tag(), "{c:?}");
+        assert_eq!(
+            VERSION_COMMANDS.contains(&c.tag()),
+            !Command::BEYOND.contains(&c.tag()),
+            "{}: in the version or beyond it",
+            c.tag()
+        );
+    }
+    for e in events() {
+        if matches!(e, Event::Unknown) {
+            continue;
+        }
+        assert_eq!(t(proto::encode(&e)), e.tag(), "{e:?}");
+        assert_eq!(
+            VERSION_EVENTS.contains(&e.tag()),
+            !Event::BEYOND.contains(&e.tag()),
+            "{}: in the version or beyond it",
+            e.tag()
+        );
+    }
+}
+
 fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
     s.name = "Box".into();
