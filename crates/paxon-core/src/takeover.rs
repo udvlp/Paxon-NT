@@ -98,7 +98,11 @@ mod tests {
         let taken = config::Config::load(&to).unwrap();
         assert_eq!(taken.general.channels, 12);
         let received = service.join("Received Files");
-        assert_eq!(taken.files.receive, received.to_string_lossy(), "the user's is not the service's");
+        assert_eq!(
+            taken.files.receive,
+            received.to_string_lossy(),
+            "the user's is not the service's"
+        );
         assert!(received.is_dir());
         assert_eq!(taken.files.remote, config.files.remote, "one in the service's folder stays");
         assert!(clients_path(&to).is_file());
