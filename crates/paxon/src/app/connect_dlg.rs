@@ -14,7 +14,7 @@ use paxon::forms::connect::id as connect;
 use paxon::forms::main::id as main_win;
 
 use super::dialogs::Dialog;
-use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, images, ui};
+use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, ui};
 
 /// The connect dialog.
 pub(super) struct ConnectDialog {
@@ -115,8 +115,6 @@ impl App {
                 return;
             }
         };
-        // the picture on the left
-        images::load_picture(cx.fonts(), &mut dialog, connect::IMAGE, "Connect.svg");
         let monitor = self.model.active == 0;
         if monitor {
             dialog.set_caption(i18n::connect::UI_DESTINATION_TITLE.text());

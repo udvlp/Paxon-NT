@@ -75,14 +75,13 @@ pub mod id {
     pub const PGP_OPTIONS_GROUP: &str = "pgp_options_group";
     pub const PGP_COMMENT_LABEL: &str = "pgp_comment_label";
     pub const PGP_COMMENT: &str = "pgp_comment";
+    pub const TOP_SPACE: &str = "top_space";
     pub const BUTTON_PANEL: &str = "button_panel";
     pub const BUTTON_LINE: &str = "button_line";
     pub const DONE: &str = "done";
     pub const NEXT: &str = "next";
     pub const BACK: &str = "back";
     pub const CANCEL: &str = "cancel";
-    pub const HEADER_PANEL: &str = "header_panel";
-    pub const HEADER_IMAGE: &str = "header_image";
 
     // Added at run time.
     /// The menu of the template buttons. Its items: the prefix of the menu (before or after
@@ -100,7 +99,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         480,
-        396,
+        353,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {
@@ -111,7 +110,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             },
             placement: Placement::CenterOnOwner,
             min_width: 375,
-            min_height: 388,
+            min_height: 345,
             key_preview: true,
             ..Default::default()
         },
@@ -127,7 +126,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(0, 49, 480, 313)
+        .at(0, 6, 480, 313)
         .align(Align::Fill)
         .tab(0)
         .no_tab_stop()
@@ -582,8 +581,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ]),
             ]),
         ]),
+        // the space above the pages, which the picture of the head took in Paxon 3
+        panel(id::TOP_SPACE, Edge::None).at(0, 0, 480, 6).align(Align::Top).tab(2),
         panel(id::BUTTON_PANEL, Edge::None)
-            .at(0, 362, 480, 34)
+            .at(0, 319, 480, 34)
             .align(Align::Bottom)
             .tab(1)
             .children([
@@ -610,17 +611,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .anchors(anchor::TOP_RIGHT)
                     .tab(2),
             ]),
-        panel(id::HEADER_PANEL, Edge::None)
-            .at(0, 0, 480, 49)
-            .align(Align::Top)
-            .color(Rgb::new(171, 171, 171))
-            .tab(2)
-            .children([ctl(
-                id::HEADER_IMAGE,
-                Kind::Image(Image { stretch: true, ..Default::default() }),
-            )
-            .at(0, 0, 480, 49)
-            .align(Align::Fill)]),
     ])
     .finish(fonts)
 }

@@ -99,7 +99,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(228, 73, 19, 19)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(4),
-                    check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 14).tab(6),
+                    check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 16).tab(6),
                 ]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
                 .at(194, 151, 91, 73)

@@ -9,7 +9,7 @@ mod embedded {
     include!(concat!(env!("OUT_DIR"), "/resources.rs"));
 }
 
-/// The built-in image `name` (its path in `resources/images`, e.g. `Connect.svg`).
+/// The built-in image `name` (its path in `resources/images`, e.g. `DeviceReady.svg`).
 pub fn image(name: &str) -> Option<&'static [u8]> {
     embedded::IMAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, data)| *data)
 }

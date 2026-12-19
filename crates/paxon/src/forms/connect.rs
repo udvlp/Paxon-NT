@@ -3,9 +3,8 @@
 use super::dsl::{cancel, ctl, label, panel, window};
 use i18n::Language;
 use i18n::form::connect as t;
-use widgets::form::Align;
 use widgets::widget::*;
-use widgets::{Control, Fonts, Rgb};
+use widgets::{Control, Fonts};
 
 /// Names of the controls of this form.
 pub mod id {
@@ -20,8 +19,6 @@ pub mod id {
     pub const BUTTON_PANEL: &str = "button_panel";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
-    pub const IMAGE_PANEL: &str = "image_panel";
-    pub const IMAGE: &str = "image";
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -29,7 +26,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        348,
+        300,
         201,
         Window {
             caption: tr(t::TITLE),
@@ -43,7 +40,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     .children([
         panel(id::FIELDS_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(54, 6, 289, 157)
+            .at(6, 6, 288, 157)
             .tab(0)
             .children([
                 label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 12, 130, 13),
@@ -85,7 +82,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .font("Fixedsys", -12)
                 .tab(1),
             ]),
-        panel(id::BUTTON_PANEL, Edge::None).at(48, 165, 298, 35).tab(1).children([
+        panel(id::BUTTON_PANEL, Edge::None).at(0, 165, 300, 35).tab(1).children([
             ctl(
                 id::OK,
                 Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
@@ -94,14 +91,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .tab(0),
             cancel(id::CANCEL, tr(t::CANCEL)).at(152, 6, 79, 23).tab(1),
         ]),
-        panel(id::IMAGE_PANEL, Edge::None)
-            .at(0, 0, 48, 201)
-            .align(Align::Left)
-            .color(Rgb::new(171, 171, 171))
-            .tab(2)
-            .children([ctl(id::IMAGE, Kind::Image(Image { stretch: true, ..Default::default() }))
-                .at(0, 0, 48, 201)
-                .align(Align::Left)]),
     ])
     .finish(fonts)
 }

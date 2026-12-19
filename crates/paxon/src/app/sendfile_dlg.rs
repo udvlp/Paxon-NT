@@ -848,9 +848,6 @@ impl App {
                 return;
             }
         };
-        // the picture of the head (Delphi left it out only on screens with 256 colours or
-        // fewer, as the connect dialog's)
-        super::images::load_picture(cx.fonts(), &mut f, send::HEADER_IMAGE, "SendFileWizard.svg");
         let mut d = SendDialog {
             channel: no,
             ask_close: true,

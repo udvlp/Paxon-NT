@@ -62,7 +62,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         tabs(id::PAGES, id::GENERAL_PAGE)
-            .at(114, 30, 373, 292)
+            .at(114, 34, 373, 288)
             .anchors(Anchors::ALL)
             .tab(1)
             .no_tab_stop()
@@ -116,7 +116,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 .transparent()
                                 .at(6, 18, 160, 13),
                             combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 160, 21).tab(1),
-                            check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 14).tab(0),
+                            check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 16).tab(0),
                         ]),
                 ]),
                 tab_page(id::PASSWORDS_PAGE, tr(t::PASSWORDS_PAGE)).children([group(
@@ -220,11 +220,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .tab(0),
         panel(id::HEADER_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(114, 6, 373, 20)
+            .at(114, 6, 373, 24)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(5)
             .children([label(id::HEADER, "·".into())
-                .at(6, 3, 358, 13)
+                .at(6, 4, 358, 15)
                 .anchors(anchor::LEFT_TOP_RIGHT)]),
     ])
     .finish(fonts)

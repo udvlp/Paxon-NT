@@ -30,15 +30,16 @@ apply here too).
 > | `glyph-play.svg` | 8×9 | two triangles (normal, disabled) | one dark triangle; a disabled button greys it |
 > | `glyph-templates.svg` | 7×4 | small black triangle | the triangle of a drop-down |
 > | `Logo.svg` (draft) | 320×148 | "paxon" in burning letters (JPEG) | "paxon" in heavy rounded letters with a fire gradient (yellow, orange, red, blue at the foot), outlined dark blue, flames rising behind them; transparent |
-> | `Connect.svg` | 48×200 | sky with clouds, "Connect" upright (JPEG) | blue sky gradient with soft clouds, "Connect" in white reading upward |
-> | `SendFileWizard.svg` | 482×48 | sky, "Paxon", folder with arrow (JPEG) | blue sky with clouds, "Paxon" in white on the left, the command bar's Send image at the right |
 
 The logo of the splash screen and the Info dialog stays the pixel picture `Logo.jpg` for now;
 the SVG drawn for it is kept as a draft in `resources/drafts/Logo.svg` (not built in).
 
-The letters of the pictures are paths: the outlines of Selawik Bold (`resources/fonts`, SIL
-OFL), so no font is needed to draw them. Flames and clouds are paths and ellipses with
-gradients, no filters.
+The pictures of the Connect dialog (on the left) and the Send file wizard (its head) were
+redrawn too and then removed with the space they took: the dialogs show none.
+
+The letters of the logo's draft are paths: the outlines of Selawik Bold (`resources/fonts`,
+SIL OFL), so no font is needed to draw them. The flames are paths with gradients, no
+filters.
 
 ## Rendering
 
