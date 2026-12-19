@@ -161,14 +161,24 @@ fn the_copyright_runs_to_the_year_of_the_newest_release() {
     assert_eq!(COPYRIGHT_YEAR, year, "copyright_year! in version.rs is not the newest release's");
     assert!(COPYRIGHT.starts_with(&format!("1996-{year} ")), "{COPYRIGHT}");
     // the copies outside the program; each span from 1996 ends in that year
-    for file in [
+    let installer = ["de", "en", "es", "fr", "it", "nl", "pt"]
+        .map(|l| format!("packaging/windows/License-{l}.txt"))
+        .into_iter()
+        .chain(
+            ["dutch", "english", "french", "german", "italian", "portuguese", "spanish"]
+                .map(|l| format!("packaging/windows/lang-{l}.nsh")),
+        );
+    let files = [
         "LICENSE.md",
         "README.md",
         "README.de.md",
+        "packaging/README.txt",
         "packaging/linux/build.sh",
         "packaging/macos/Info.plist",
         "packaging/windows/paxon.nsi",
-    ] {
+    ];
+    for file in files.map(String::from).into_iter().chain(installer) {
+        let file = file.as_str();
         let text = read(file);
         let spans: Vec<&str> = ["1996-", "1996–"]
             .iter()
