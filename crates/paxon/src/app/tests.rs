@@ -231,6 +231,38 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
     }
 }
 
+/// The kinds of device the add dialog offers for a core on `system`: Linux kernel AX.25 on
+/// Linux only, FlexNet on Windows only.
+fn kinds_on(system: &str) -> Vec<String> {
+    let kernel: &[&str] = if system == "linux" { &["Kernel-AX.25"] } else { &[] };
+    let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
+    [
+        &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        kernel,
+        flexnet,
+        &["PR430", "Soundmodem"],
+    ]
+    .concat()
+    .into_iter()
+    .map(String::from)
+    .collect()
+}
+
+/// The add dialog offers the kinds of device of the core's system, not of the window's: a
+/// window on Windows sets up a core on a Raspberry Pi.
+#[test]
+fn the_kinds_of_device_are_those_of_the_core_system() {
+    let fonts = crate::resources::fonts();
+    let config = Config::default();
+    for system in ["linux", "windows", "macos"] {
+        let mut ctx = running(&config, DeviceStatus::Ready);
+        ctx.hardware.system = system.into();
+        let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+        let add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+        assert_eq!(classes(&add), kinds_on(system), "{system}");
+    }
+}
+
 /// Einstellungen, Geräte, Hinzufügen, AXUDP, OK: the settings get the device, the core
 /// its port.
 #[test]
@@ -242,15 +274,8 @@ fn adding_a_device_starts_it() {
     assert_eq!(device_rows(&dialog), 1);
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
     assert_eq!(add.name, add_dev::FORM);
-    // Linux kernel AX.25 is offered on Linux only
-    let kernel: &[&str] = if cfg!(target_os = "linux") { &["Kernel-AX.25"] } else { &[] };
-    let all = [
-        &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
-        kernel,
-        &["PC/FlexNet", "PR430", "Soundmodem"],
-    ]
-    .concat();
-    assert_eq!(classes(&add), all);
+    // (a core that has not told its system: that of the window)
+    assert_eq!(classes(&add), kinds_on(std::env::consts::OS));
     paxon::device_page::select_class(&mut add, 2);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 2);

@@ -84,10 +84,15 @@ impl DeviceClass {
         DeviceClass::Soundmodem,
     ];
 
-    /// Whether the add dialog offers the kind on this system: Linux kernel AX.25 only on
-    /// Linux.
-    pub fn offered(self) -> bool {
-        self != DeviceClass::Kernel || cfg!(target_os = "linux")
+    /// Whether the add dialog offers the kind for a core on `system` (as
+    /// [`Hardware::system`] names it): Linux kernel AX.25 only on Linux, FlexNet only on
+    /// Windows.
+    pub fn offered(self, system: &str) -> bool {
+        match self {
+            DeviceClass::Kernel => system == "linux",
+            DeviceClass::Flexnet => system == "windows",
+            _ => true,
+        }
     }
 
     /// The kind of a device of the settings.
@@ -188,7 +193,19 @@ static NO_HARDWARE: Hardware = Hardware {
     sound_inputs: Vec::new(),
     sound_outputs: Vec::new(),
     interfaces: Vec::new(),
+    system: String::new(),
 };
+
+/// The operating system of the core's computer; that of the window for a core of before,
+/// which does not tell it.
+fn core_system(hardware: &Hardware) -> &str {
+    if hardware.system.is_empty() { std::env::consts::OS } else { &hardware.system }
+}
+
+/// The core runs on Windows: serial ports are COM1..COM255.
+fn core_on_windows(hardware: &Hardware) -> bool {
+    core_system(hardware) == "windows"
+}
 
 impl DeviceContext {
     /// The devices numbered as they are in the settings.
@@ -352,17 +369,17 @@ fn hostmode_text(h: &HostmodeSerialSettings) -> String {
     format!("{}, {}", h.port, h.baudrate)
 }
 
-/// The ports the hostmode dialog offers: COM1..COM255 on Windows, the serial ports of the
-/// computer elsewhere (USB adapters included), the port of the settings always.
-fn hostmode_ports(h: &HostmodeSerialSettings, found: &[String]) -> (Vec<String>, Option<usize>) {
-    if cfg!(windows)
-        && let Some(n) = crate::setup::com_number(&h.port)
-    {
+/// The ports the hostmode dialog offers: COM1..COM255 for a core on Windows, the serial
+/// ports of the core's computer elsewhere (USB adapters included), the port of the settings
+/// always.
+fn hostmode_ports(h: &HostmodeSerialSettings, hardware: &Hardware) -> (Vec<String>, Option<usize>) {
+    let windows = core_on_windows(hardware);
+    if windows && let Some(n) = crate::setup::com_number(&h.port) {
         let ports = (1..=255).map(|n| format!("COM{n}")).collect();
         return (ports, (1..=255).contains(&n).then(|| n as usize - 1));
     }
-    let mut ports = found.to_vec();
-    let current = crate::setup::hostmode_port(h);
+    let mut ports = hardware.serial_ports.clone();
+    let current = crate::setup::hostmode_port_on(h, windows);
     if !ports.contains(&current) {
         ports.insert(0, current.clone());
     }
@@ -371,14 +388,15 @@ fn hostmode_ports(h: &HostmodeSerialSettings, found: &[String]) -> (Vec<String>,
 }
 
 /// The port chosen in the hostmode dialog into the settings: "COMn" with the number as
-/// written by Windows, other names as they are.
-fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str) {
+/// written by Windows (a core on Windows), other names as they are.
+fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str, hardware: &Hardware) {
+    let windows = core_on_windows(hardware);
     // the unchanged port stays as it is stored (a COM number shown by its name elsewhere)
-    if name == crate::setup::hostmode_port(h) {
+    if name == crate::setup::hostmode_port_on(h, windows) {
         return;
     }
     match crate::setup::com_number(name) {
-        Some(n) if cfg!(windows) => h.port = format!("COM{n}"),
+        Some(n) if windows => h.port = format!("COM{n}"),
         _ if name.is_empty() => {}
         _ => h.port = name.to_string(),
     }
@@ -569,8 +587,9 @@ impl DevicePage {
             let form = message_box(form, "Paxon", &text, &[MsgButton::Ok], fonts);
             return Some((DeviceModal::Message, form));
         }
+        let system = core_system(&self.hardware);
         let classes: Vec<DeviceClass> =
-            DeviceClass::ALL.into_iter().filter(|c| c.offered()).collect();
+            DeviceClass::ALL.into_iter().filter(|c| c.offered(system)).collect();
         let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
@@ -733,7 +752,7 @@ impl DevicePage {
         };
         let class = DeviceClass::of(&e.device.kind);
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
-            d.read(dialog, class);
+            d.read(dialog, class, &self.hardware);
             e.changed = true;
         }
         // a hostmode device shows its parameters anew after the dialog
@@ -868,7 +887,7 @@ trait DeviceDialog {
     /// Puts the settings into the dialog.
     fn show(&self, form: &mut Control, shown: &Shown);
     /// Takes the values of the dialog of a device of `class`, checked and limited.
-    fn read(&mut self, _dialog: &Control, _class: DeviceClass) {}
+    fn read(&mut self, _dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {}
 }
 
 /// The FlexNet kernel: its version and radio ports, nothing to set.
@@ -914,7 +933,7 @@ impl DeviceDialog for AxudpSettings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(true));
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
         self.name = text(dialog, axudp::NAME).unwrap_or_default().trim().to_string();
         // every number as `read_number`: the old value for none, else limited
@@ -955,7 +974,7 @@ impl DeviceDialog for KernelSettings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.interface = combo_text(dialog, kernel::INTERFACE).trim().to_string();
         self.parameters =
             read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
@@ -1023,7 +1042,7 @@ impl DeviceDialog for TncSettings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
-    fn read(&mut self, dialog: &Control, class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, class: DeviceClass, _hardware: &Hardware) {
         if class == DeviceClass::Aatis {
             self.port = combo_text(dialog, tnc::PORT).trim().to_string();
             let mode = devices::aatis::mode_of_name(&combo_text(dialog, tnc::BAUD_RATE));
@@ -1078,7 +1097,7 @@ impl DeviceDialog for Pr430Settings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.port = devices::tnc::normalize_port_name(&combo_text(dialog, pr430_form::PORT));
         if let Some(hz) = parse_mhz(&text(dialog, pr430_form::FREQUENCY).unwrap_or_default()) {
             self.frequency = hz;
@@ -1137,7 +1156,7 @@ impl DeviceDialog for DirewolfSettings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.host = combo_text(dialog, tnc::PORT).trim().to_string();
         self.start = checked(dialog, tnc::START_PROGRAM).unwrap_or(self.start);
         if let Some(program) = text(dialog, tnc::PROGRAM) {
@@ -1290,7 +1309,7 @@ impl DeviceDialog for SoundmodemSettings {
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.input = read_sound_device(dialog, soundmodem::INPUT, &self.input);
         self.output = read_sound_device(dialog, soundmodem::OUTPUT, &self.output);
         let mode =
@@ -1319,7 +1338,7 @@ impl DeviceDialog for SoundmodemSettings {
 impl DeviceDialog for HostmodeSerialSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         // Windows numbers COM ports up to COM255
-        let (ports, port) = hostmode_ports(self, &shown.hardware.serial_ports);
+        let (ports, port) = hostmode_ports(self, shown.hardware);
         set_items(form, hostmode::PORT, &ports, port);
         // a baud rate not in the list is added, so that OK keeps it
         let mut bauds: Vec<String> = HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
@@ -1333,11 +1352,11 @@ impl DeviceDialog for HostmodeSerialSettings {
         set_memo_lines(form, hostmode::DEINIT, &self.deinit);
     }
 
-    fn read(&mut self, dialog: &Control, _class: DeviceClass) {
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, hardware: &Hardware) {
         // nothing selected: the value stays
         let ports = items(dialog, hostmode::PORT);
         if let Some(p) = selected(dialog, hostmode::PORT).and_then(|i| ports.get(i)) {
-            set_hostmode_port(self, p);
+            set_hostmode_port(self, p, hardware);
         }
         let bauds = items(dialog, hostmode::BAUD_RATE);
         if let Some(b) = selected(dialog, hostmode::BAUD_RATE).and_then(|i| bauds.get(i)) {
@@ -1474,27 +1493,54 @@ pub fn select_class(dialog: &mut Control, i: usize) {
 mod hostmode_port_tests {
     use super::*;
 
+    fn core_on(system: &str, serial_ports: &[&str]) -> Hardware {
+        let serial_ports = serial_ports.iter().map(|p| p.to_string()).collect();
+        Hardware { serial_ports, system: system.into(), ..Hardware::default() }
+    }
+
     #[test]
     fn hostmode_port_by_number_or_name() {
+        let linux = core_on("linux", &[]);
         let mut h = HostmodeSerialSettings::default();
         // a USB adapter by its name
-        set_hostmode_port(&mut h, "/dev/ttyUSB0");
+        set_hostmode_port(&mut h, "/dev/ttyUSB0", &linux);
         assert_eq!(h.port, "/dev/ttyUSB0");
         assert_eq!(crate::setup::hostmode_port(&h), "/dev/ttyUSB0");
         assert_eq!(hostmode_text(&h), "/dev/ttyUSB0, 38400");
-        let (ports, index) = hostmode_ports(&h, &[]);
+        let (ports, index) = hostmode_ports(&h, &linux);
         assert_eq!(index.map(|i| ports[i].as_str()), Some("/dev/ttyUSB0"));
         // nothing chosen: the port stays
-        set_hostmode_port(&mut h, "");
+        set_hostmode_port(&mut h, "", &linux);
         assert_eq!(h.port, "/dev/ttyUSB0");
-        if cfg!(windows) {
-            // a COM port is stored as "COMn"
-            set_hostmode_port(&mut h, "COM4");
-            assert_eq!(h.port, "COM4");
-            assert_eq!(hostmode_text(&h), "COM4, 38400");
-            let (ports, index) = hostmode_ports(&h, &[]);
-            assert_eq!((ports.len(), index), (255, Some(3)));
-        }
+        // a COM port is stored as "COMn" for a core on Windows
+        let windows = core_on("windows", &["COM3"]);
+        set_hostmode_port(&mut h, "com4", &windows);
+        assert_eq!(h.port, "COM4");
+        assert_eq!(hostmode_text(&h), "COM4, 38400");
+        let (ports, index) = hostmode_ports(&h, &windows);
+        assert_eq!((ports.len(), index), (255, Some(3)));
+    }
+
+    /// The hostmode dialog lists the ports as the core's system names them, whatever the
+    /// window's system is.
+    #[test]
+    fn hostmode_ports_of_the_core_system() {
+        // "COM2" of the Delphi settings is the second serial port of a core on Linux
+        let h = HostmodeSerialSettings { port: "COM2".into(), ..Default::default() };
+        let linux = core_on("linux", &["/dev/ttyUSB0"]);
+        let (ports, index) = hostmode_ports(&h, &linux);
+        assert_eq!(ports, ["/dev/ttyS1", "/dev/ttyUSB0"]);
+        assert_eq!(index, Some(0));
+        // the port unchanged: it stays as stored
+        let mut kept = h.clone();
+        set_hostmode_port(&mut kept, "/dev/ttyS1", &linux);
+        assert_eq!(kept.port, "COM2");
+        // another port of the core's list: by its name
+        set_hostmode_port(&mut kept, "/dev/ttyUSB0", &linux);
+        assert_eq!(kept.port, "/dev/ttyUSB0");
+        // a core on Windows: COM1..COM255
+        let (ports, index) = hostmode_ports(&h, &core_on("windows", &[]));
+        assert_eq!((ports.len(), index), (255, Some(1)));
     }
 }
 
@@ -1518,11 +1564,15 @@ mod device_class_tests {
             "Soundmodem",
         ];
         assert_eq!(names, all);
-        // the kernel's AX.25 interfaces exist on Linux only
-        assert_eq!(DeviceClass::Kernel.offered(), cfg!(target_os = "linux"));
-        assert!(
-            DeviceClass::ALL.iter().filter(|&&c| c != DeviceClass::Kernel).all(|c| c.offered())
-        );
+        // the kernel's AX.25 interfaces exist on Linux only, FlexNet on Windows only
+        for system in ["linux", "windows", "macos"] {
+            assert_eq!(DeviceClass::Kernel.offered(system), system == "linux");
+            assert_eq!(DeviceClass::Flexnet.offered(system), system == "windows");
+            let others = DeviceClass::ALL
+                .iter()
+                .filter(|&&c| c != DeviceClass::Kernel && c != DeviceClass::Flexnet);
+            assert!(others.clone().all(|c| c.offered(system)));
+        }
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());
         for c in DeviceClass::ALL {
@@ -1587,7 +1637,7 @@ mod pr430_tests {
         assert!(!form.find(tnc::RTS_CTS).expect("RTS/CTS").visible);
         assert!(form.caption().starts_with("AATiS"));
         t.baudrate = 0;
-        t.read(&form, DeviceClass::Aatis);
+        t.read(&form, DeviceClass::Aatis, &NO_HARDWARE);
         assert_eq!(t.baudrate, 9612);
         assert_eq!(aatis_text(&t), "AATiS, 9600/1200");
     }
@@ -1628,7 +1678,7 @@ mod pr430_tests {
         set_text(&mut form, tnc::PORT, " pi.local ");
         set_text(&mut form, tnc::BAUD_RATE, "70000");
         set_text(&mut form, tnc::KISS_PORT, "1");
-        d.read(&form, DeviceClass::Direwolf);
+        d.read(&form, DeviceClass::Direwolf, &NO_HARDWARE);
         assert_eq!((d.host.as_str(), d.port, d.kiss_port), ("pi.local", 65535, 1));
         let kind = DeviceKind::Direwolf(d.clone());
         let Some(crate::ports::DeviceSpec::Tnc(k, p)) = crate::setup::device_spec(&kind) else {
@@ -1683,7 +1733,7 @@ mod pr430_tests {
         set_text(&mut form, soundmodem::GPIO, "4");
         set_text(&mut form, soundmodem::TX_DELAY, "20");
         set_checked(&mut form, soundmodem::FULL_DUPLEX, true);
-        s.read(&form, DeviceClass::Soundmodem);
+        s.read(&form, DeviceClass::Soundmodem, &NO_HARDWARE);
         assert_eq!(s.input, "");
         assert_eq!(s.output, "Lautsprecher (USB)");
         assert_eq!((s.baudrate, s.level, s.gpio, s.tx_delay), (9600, 100, 4, 20));
@@ -1733,7 +1783,7 @@ mod pr430_tests {
         assert_eq!(combo_text(&form, kernel::INTERFACE), "ax0");
         set_text(&mut form, kernel::INTERFACE, " bpq0 ");
         set_text(&mut form, ax25_page::MAX_FRAME, "3");
-        k.read(&form, DeviceClass::Kernel);
+        k.read(&form, DeviceClass::Kernel, &NO_HARDWARE);
         assert_eq!(k.interface, "bpq0");
         assert_eq!(ax25::Params::parse(&k.parameters).max_frame, 3);
         let kind = DeviceKind::Kernel(k.clone());
@@ -1801,7 +1851,7 @@ mod pr430_tests {
         set_checked(&mut form, tnc::START_PROGRAM, true);
         set_text(&mut form, tnc::PROGRAM, " C:\\Direwolf\\direwolf.exe ");
         set_text(&mut form, tnc::CONFIG_FILE, "C:\\Direwolf\\direwolf.conf");
-        d.read(&form, DeviceClass::Direwolf);
+        d.read(&form, DeviceClass::Direwolf, &NO_HARDWARE);
         assert!(d.start);
         let launch = devices::launch::Launch {
             program: "C:\\Direwolf\\direwolf.exe".into(),

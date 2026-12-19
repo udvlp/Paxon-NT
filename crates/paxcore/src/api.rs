@@ -320,6 +320,11 @@ pub struct Hardware {
     pub sound_outputs: Vec<String>,
     /// AX.25 interfaces of the Linux kernel.
     pub interfaces: Vec<devices::kernel::Interface>,
+    /// The operating system of the core's computer as Rust names it
+    /// (`std::env::consts::OS`: "windows", "linux", "macos"): which kinds of device it can
+    /// run and how it names serial ports. Empty: a core of before that did not tell it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub system: String,
 }
 
 /// Names a command the asker waits for an answer to ([`Command::Connect`],

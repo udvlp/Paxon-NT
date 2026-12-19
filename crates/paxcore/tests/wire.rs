@@ -319,6 +319,7 @@ fn events() -> Vec<Event> {
             mtu: Some(256),
             up: true,
         }],
+        system: "linux".into(),
     };
     let info = ChannelInfo {
         channel: 2,

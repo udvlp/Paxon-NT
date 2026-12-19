@@ -98,6 +98,7 @@ impl DeviceFactory for Devices {
             interfaces: devices::kernel::interfaces(std::path::Path::new(
                 devices::kernel::SYS_CLASS_NET,
             )),
+            system: std::env::consts::OS.into(),
         }
     }
 }

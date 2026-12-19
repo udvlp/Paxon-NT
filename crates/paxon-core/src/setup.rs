@@ -678,7 +678,12 @@ fn system_locale() -> String {
 
 /// The serial port with the COM number `n` on this system.
 pub fn com_port_name(n: u32) -> String {
-    if cfg!(windows) {
+    com_port_name_on(n, cfg!(windows))
+}
+
+/// The serial port with the COM number `n` on Windows (`windows`) or another system.
+pub fn com_port_name_on(n: u32, windows: bool) -> String {
+    if windows {
         format!("COM{n}")
     } else {
         // no COM numbers elsewhere: COM1 is the first serial port
@@ -692,7 +697,12 @@ pub use devices::tnc::com_number;
 /// The serial port of a hostmode device on this system ("COMn" outside Windows is the n-th
 /// serial port).
 pub fn hostmode_port(h: &config::HostmodeSerialSettings) -> String {
-    com_number(&h.port).map_or_else(|| h.port.clone(), com_port_name)
+    hostmode_port_on(h, cfg!(windows))
+}
+
+/// [`hostmode_port`] on Windows (`windows`) or another system: that of the core.
+pub fn hostmode_port_on(h: &config::HostmodeSerialSettings, windows: bool) -> String {
+    com_number(&h.port).map_or_else(|| h.port.clone(), |n| com_port_name_on(n, windows))
 }
 
 /// A link device of the settings; None for frame devices.
