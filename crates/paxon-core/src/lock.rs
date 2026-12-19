@@ -7,6 +7,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use proto::Key;
 
@@ -61,11 +62,34 @@ pub fn running(settings: &Path) -> Option<CoreInfo> {
     let path = lock_path(settings);
     let text = std::fs::read_to_string(&path).ok()?;
     let f = File::open(&path).ok()?;
-    match f.try_lock() {
-        // nobody holds it: left behind by a core that ended without removing it
-        Ok(()) => None,
-        Err(_) => CoreInfo::parse(&text),
+    // (a core taking its lock lets it go for a moment between writing and holding it shared:
+    // looked again, CC-30)
+    for _ in 0..2 {
+        match f.try_lock() {
+            Ok(()) => {
+                let _ = f.unlock();
+                std::thread::sleep(GAP);
+            }
+            Err(_) => return CoreInfo::parse(&text),
+        }
     }
+    // nobody holds it: left behind by a core that ended without removing it
+    None
+}
+
+/// How long a lock is tried again that someone held only for a look ([`running`], CC-30).
+const GAP: Duration = Duration::from_millis(5);
+
+/// `lock`, tried again for a while if someone else holds the lock: a window that looks for
+/// the core holds it a moment (CC-30).
+fn retried(lock: impl Fn() -> Result<(), TryLockError>) -> Result<(), TryLockError> {
+    for _ in 0..40 {
+        match lock() {
+            Err(TryLockError::WouldBlock) => std::thread::sleep(GAP),
+            r => return r,
+        }
+    }
+    lock()
 }
 
 /// The lock of this core: removed when dropped.
@@ -108,7 +132,7 @@ impl CoreLock {
     ) -> Result<CoreLock, LockError> {
         let path = lock_path(settings);
         let file = open_private(&path, false).map_err(LockError::Io)?;
-        match file.try_lock() {
+        match retried(|| file.try_lock()) {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Err(LockError::Running(running(settings))),
             Err(TryLockError::Error(e)) => return Err(LockError::Io(e)),
@@ -123,7 +147,7 @@ impl CoreLock {
         write(&file).map_err(LockError::Io)?;
         // shared from now on: the clients read it (an exclusive lock keeps them out on Windows)
         file.unlock().map_err(LockError::Io)?;
-        match file.try_lock_shared() {
+        match retried(|| file.try_lock_shared()) {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Err(LockError::Running(running(settings))),
             Err(TryLockError::Error(e)) => return Err(LockError::Io(e)),
@@ -188,6 +212,30 @@ mod tests {
     }
 
     use super::*;
+
+    /// A window that looks for the core all the time does not make the core's start fail
+    /// (CC-30).
+    #[test]
+    fn looking_for_the_core_does_not_stop_its_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let looker = {
+            let (settings, done) = (settings.clone(), done.clone());
+            std::thread::spawn(move || {
+                while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                    let _ = running(&settings);
+                }
+            })
+        };
+        let address = "127.0.0.1:9453".parse().unwrap();
+        for i in 0..300 {
+            let taken = CoreLock::take(&settings, address, "4.0.1");
+            assert!(taken.is_ok(), "try {i}: {}", taken.err().unwrap());
+        }
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
+        looker.join().unwrap();
+    }
 
     #[test]
     fn one_core_per_settings_file() {
