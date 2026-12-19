@@ -226,6 +226,10 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     let mut again = Window::open(&sa);
     assert_eq!(lock::running(&sa).unwrap().pid, pid);
     let mut b = Window::open(&sb);
+    // each window hears the events from its first question on: the link comes after that
+    let first = |e: &Event| matches!(e, Event::Snapshot { request: RequestId(1), .. });
+    again.wait("snapshot (second window)", first);
+    b.wait("snapshot of B", first);
 
     a.link().send(Command::Snapshot { request: RequestId(3) });
     a.wait("snapshot", |e| matches!(e, Event::Snapshot { request: RequestId(3), .. }));
