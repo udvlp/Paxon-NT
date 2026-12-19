@@ -196,14 +196,17 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<TcpStream>), ConnectE
         Target::Local { program, settings } => match lock::running(settings) {
             Some(info) => {
                 let begun = Instant::now();
-                if info.program == version::RELEASE {
+                // a newer core is not stopped by an older window: this program is the one to
+                // be updated (CC-15); with its protocol it serves the window
+                let newer = update::newer(&info.program, version::RELEASE).is_some();
+                if info.program == version::RELEASE || newer {
                     let tried = open_at(&info.address.to_string(), LOCAL, &info.key);
-                    if tried.is_ok() {
+                    if tried.is_ok() || newer {
                         return tried;
                     }
                 }
-                // a core of another version (still running after an update) is stopped, one
-                // that is ending (no longer listening) waited for; then one started
+                // an older core (still running after an update) is stopped, one that is
+                // ending (no longer listening) waited for; then one started
                 let _ = pull_brake(&info);
                 wait_ended(settings, begun);
                 let info = start_local(program, settings)?;
@@ -667,9 +670,13 @@ pub fn core_program() -> Option<PathBuf> {
 
 /// The core of the settings file `settings`: the one running, or one started now from
 /// `program`; connected with the local key.
-pub fn connect_local(program: &Path, settings: &Path, wake: Waker) -> Result<RemoteLink, String> {
+pub fn connect_local(
+    program: &Path,
+    settings: &Path,
+    wake: Waker,
+) -> Result<RemoteLink, ConnectError> {
     let target = Target::Local { program: program.to_path_buf(), settings: settings.to_path_buf() };
-    RemoteLink::start(target, wake).map_err(|e| e.to_string())
+    RemoteLink::start(target, wake)
 }
 
 /// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file.
@@ -951,6 +958,43 @@ mod tests {
         assert!(link.connected());
         Box::new(link).shutdown(false);
         core.join().unwrap();
+    }
+
+    /// A local core newer than the window, of another protocol: the window says so and leaves
+    /// it running; an older one is stopped (CC-15).
+    #[test]
+    fn only_an_older_local_core_is_stopped() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        for (program, stopped) in ["4.1.9999", "4.0.1"].into_iter().zip([false, true]) {
+            let dir = tempfile::tempdir().unwrap();
+            let settings = dir.path().join("paxon.toml");
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = l.local_addr().unwrap();
+            let lock = lock::CoreLock::take(&settings, addr, program).unwrap();
+            // a core of the next protocol: tells its version, or is asked to stop (and ends)
+            let core = thread::spawn(move || {
+                let _lock = lock;
+                let (mut s, _) = l.accept().unwrap();
+                let mut theirs = [0; proto::PRELUDE_LEN];
+                s.read_exact(&mut theirs).unwrap();
+                if proto::brake::is_stop(&theirs) {
+                    return true;
+                }
+                let mine = proto::Prelude { version: proto::VERSION + 1, role: Role::Core };
+                s.write_all(&mine.to_bytes()).unwrap();
+                proto::frame::write_frame(&mut s, program.as_bytes()).unwrap();
+                s.flush().unwrap();
+                let _ = s.read(&mut [0; 1]);
+                false
+            });
+            let target = Target::Local { program: dir.path().join("none"), settings };
+            let e = open(&target).err().unwrap();
+            assert_eq!(core.join().unwrap(), stopped, "{program}");
+            if !stopped {
+                assert!(matches!(e, ConnectError::Version { newer: true, .. }), "{e:?}");
+            }
+        }
     }
 
     #[test]

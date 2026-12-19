@@ -204,6 +204,7 @@ database-not-saved = "No se ha podido guardar la base de datos de estaciones.\r\
 core-not-reached = "No se puede conectar con el core del otro ordenador ({}). Paxon trabaja con el core de este ordenador."
 core-protocol = "protocolo {}"
 core-newer = "El core del otro ordenador es más reciente ({0}) que este programa ({1}). Actualice Paxon en este ordenador. Mientras tanto, Paxon trabaja con el core de este ordenador."
+core-local-newer = "El core de este ordenador es más reciente ({0}) que este programa ({1}). Actualice Paxon en este ordenador; Paxon termina."
 core-older = "El core del otro ordenador es más antiguo ({0}) que este programa ({1}). Actualice Paxon NT en el otro ordenador. Mientras tanto, Paxon trabaja con el core de este ordenador."
 core-settings-refused = "\"{}\" ha cambiado entretanto la configuración del core. El último cambio en esta ventana no se ha guardado; se aplica la configuración del core."
 core-settings-unknown = "Esta ventana aún no conoce la configuración del core. El último cambio no se ha pasado al core; se aplica la configuración del core en cuanto la envíe."

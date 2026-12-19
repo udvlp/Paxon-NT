@@ -126,6 +126,8 @@ fn run_program(
     // one (its version) is offered an update then
     let core_report = std::cell::Cell::new(None::<String>);
     let core_older = std::cell::Cell::new(None::<String>);
+    // why the start ends (a newer core of this computer)
+    let core_fatal = std::cell::Cell::new(None::<String>);
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -239,7 +241,7 @@ fn run_program(
                                 path.as_deref(),
                                 &config,
                                 &wake,
-                                (&core_report, &core_older),
+                                (&core_report, &core_older, &core_fatal),
                             ) =>
                         {
                             // the core checks its station database itself (host::needs_check)
@@ -269,7 +271,10 @@ fn run_program(
                         Start::Settings(mut config, file, path) => {
                             splash.status(cx, i18n::tr!(i18n::main::INIT_STATIONS));
                             // (the database is next to the settings file, saved or not)
-                            let db = app::App::open_database(&mut config, file.as_deref());
+                            let db = match core_fatal.take() {
+                                Some(text) => app::App::failed_start(file.as_deref(), text),
+                                None => app::App::open_database(&mut config, file.as_deref()),
+                            };
                             if db.needs_check() {
                                 let window = app::CheckWindow::open(forms, cx);
                                 Start::Checking((config, path, db), window)
@@ -413,12 +418,31 @@ fn not_reached(e: &paxon::link::ConnectError) -> String {
     }
 }
 
+/// A text for the user the start leaves for later.
+type Said = std::cell::Cell<Option<String>>;
+
+/// What the user is told when the core of this computer is newer than the window and speaks
+/// another protocol.
+fn local_newer(e: &paxon::link::ConnectError) -> String {
+    let theirs = match e {
+        paxon::link::ConnectError::Version { program, .. } if !program.is_empty() => {
+            format!("Paxon NT {program}")
+        }
+        paxon::link::ConnectError::Version { protocol, .. } => {
+            i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
+        }
+        e => e.to_string(),
+    };
+    let mine = format!("Paxon NT {}", paxon::version::RELEASE);
+    i18n::tr!(i18n::main::CORE_LOCAL_NEWER, &theirs, &mine)
+}
+
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,
     config: &config::Config,
     wake: &paxcore::Waker,
-    (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
+    (report, older, fatal): (&Said, &Said, &Said),
 ) -> Option<(Box<dyn paxcore::CoreLink>, Option<String>)> {
     let settings = settings?;
     // the core's settings are the core's: the window takes them from it
@@ -452,6 +476,13 @@ fn separate_core(
     }
     match paxon::link::connect_local(&program, settings, wake.clone()) {
         Ok(link) => with_settings(link),
+        // a newer core of this computer: this program is to be updated, the core stays
+        // (CC-15)
+        Err(e @ paxon::link::ConnectError::Version { newer: true, .. }) => {
+            paxon::log::error(format_args!("paxon-core: {e}"));
+            fatal.set(Some(local_newer(&e)));
+            None
+        }
         Err(e) => {
             paxon::log::error(format_args!("paxon-core: {e}"));
             None

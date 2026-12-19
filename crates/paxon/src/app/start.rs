@@ -195,6 +195,11 @@ impl App {
         }
     }
 
+    /// A start that ends with the message `text` before it opens anything.
+    pub fn failed_start(config_path: Option<&Path>, text: String) -> OpenedDatabase {
+        OpenedDatabase { fatal: Some(text), ..Self::without_database(config_path) }
+    }
+
     /// The first part of the start (`TStationDatabase.create`): opens the station database
     /// next to the settings file. A check asked for once ("Stationsdatenbank reparieren") is
     /// left to [`OpenedDatabase::check`]; the flag is cleared.
