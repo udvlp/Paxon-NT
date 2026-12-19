@@ -251,17 +251,6 @@ pub fn receives_from(setting: config::AutoReceive, t: StationType) -> bool {
     }
 }
 
-pub fn core_station_type(t: stationdb::StationType) -> StationType {
-    match t {
-        stationdb::StationType::Unknown => StationType::Unknown,
-        stationdb::StationType::Digi => StationType::Digi,
-        stationdb::StationType::Box => StationType::Box,
-        stationdb::StationType::Convers => StationType::Convers,
-        stationdb::StationType::Terminal => StationType::Terminal,
-        stationdb::StationType::Cluster => StationType::Cluster,
-    }
-}
-
 /// The program's hooks of the core.
 pub struct AppExtensions {
     pub shared: Arc<Shared>,
@@ -379,7 +368,7 @@ impl Extensions for AppExtensions {
     }
 
     fn station_type(&self, call: &str) -> Option<StationType> {
-        self.shared.with_db(|db| db.station_type(call)).map(core_station_type)
+        self.shared.with_db(|db| db.station_type(call)).map(StationType::from)
     }
 
     fn known_station(&self, call: &str) -> bool {

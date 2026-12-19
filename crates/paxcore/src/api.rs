@@ -119,6 +119,41 @@ impl StationType {
     }
 }
 
+/// The same six kinds under the names of the settings, the station database and the core.
+macro_rules! station_type_from {
+    ($from:ty => $to:ty) => {
+        impl From<$from> for $to {
+            fn from(t: $from) -> $to {
+                type F = $from;
+                type T = $to;
+                match t {
+                    F::Unknown => T::Unknown,
+                    F::Digi => T::Digi,
+                    F::Box => T::Box,
+                    F::Convers => T::Convers,
+                    F::Terminal => T::Terminal,
+                    F::Cluster => T::Cluster,
+                }
+            }
+        }
+    };
+}
+
+station_type_from!(stationdb::StationType => StationType);
+station_type_from!(StationType => stationdb::StationType);
+station_type_from!(config::StationType => StationType);
+station_type_from!(StationType => config::StationType);
+
+impl From<config::IncomingConnect> for IncomingConnect {
+    fn from(c: config::IncomingConnect) -> IncomingConnect {
+        match c {
+            config::IncomingConnect::Accept => IncomingConnect::Accept,
+            config::IncomingConnect::Ignore => IncomingConnect::Ignore,
+            config::IncomingConnect::Busy => IncomingConnect::Busy,
+        }
+    }
+}
+
 /// Settings of the core.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -229,6 +264,29 @@ impl BinMode {
             2 => BinMode::AutoBin,
             5 => BinMode::Didadit,
             _ => BinMode::Unknown,
+        }
+    }
+}
+
+/// The protocol a saved connection keeps; none for one not known.
+impl From<Option<config::BinaryProtocol>> for BinMode {
+    fn from(p: Option<config::BinaryProtocol>) -> BinMode {
+        match p {
+            None => BinMode::Unknown,
+            Some(config::BinaryProtocol::Text) => BinMode::Text,
+            Some(config::BinaryProtocol::AutoBin) => BinMode::AutoBin,
+            Some(config::BinaryProtocol::Didadit) => BinMode::Didadit,
+        }
+    }
+}
+
+impl From<BinMode> for Option<config::BinaryProtocol> {
+    fn from(m: BinMode) -> Option<config::BinaryProtocol> {
+        match m {
+            BinMode::Unknown => None,
+            BinMode::Text => Some(config::BinaryProtocol::Text),
+            BinMode::AutoBin => Some(config::BinaryProtocol::AutoBin),
+            BinMode::Didadit => Some(config::BinaryProtocol::Didadit),
         }
     }
 }

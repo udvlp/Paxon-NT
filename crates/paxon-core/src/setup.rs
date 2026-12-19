@@ -9,10 +9,7 @@ use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
 use devices::kernel::KernelParams;
 use devices::tnc::{TncKind, TncParams};
-use paxcore::{
-    BinMode, IncomingConnect, LinkDevice, LinkOpener, LinkParams, MyCall, SavedLink, Settings,
-    StationType,
-};
+use paxcore::{LinkDevice, LinkOpener, LinkParams, MyCall, SavedLink, Settings};
 
 use crate::ports::DeviceSpec;
 
@@ -387,11 +384,7 @@ pub fn core_settings(c: &Config) -> Settings {
         channels: c.general.channels as usize,
         my_calls: c.my_calls.iter().map(|m| MyCall::new(&m.call, &m.ssids)).collect(),
         monitor: monitor_flags(&c.monitor),
-        incoming: match c.general.incoming_connects {
-            config::IncomingConnect::Accept => IncomingConnect::Accept,
-            config::IncomingConnect::Ignore => IncomingConnect::Ignore,
-            config::IncomingConnect::Busy => IncomingConnect::Busy,
-        },
+        incoming: c.general.incoming_connects.into(),
         send_sid: c.extended.sid.send,
         hide_sent_sid: c.extended.sid.hide_sent,
         hide_received_sid: c.extended.sid.hide_received,
@@ -741,21 +734,9 @@ pub fn saved_link(port: u32, s: &config::SavedConnection) -> SavedLink {
         outgoing: s.outgoing,
         history: s.history.clone(),
         channel: s.channel.unwrap_or(0) as usize,
-        station_type: match s.station_type {
-            config::StationType::Unknown => StationType::Unknown,
-            config::StationType::Digi => StationType::Digi,
-            config::StationType::Box => StationType::Box,
-            config::StationType::Convers => StationType::Convers,
-            config::StationType::Terminal => StationType::Terminal,
-            config::StationType::Cluster => StationType::Cluster,
-        },
+        station_type: s.station_type.into(),
         local_echo: s.local_echo,
-        bin_mode: match s.binary_protocol {
-            None => BinMode::Unknown,
-            Some(config::BinaryProtocol::Text) => BinMode::Text,
-            Some(config::BinaryProtocol::AutoBin) => BinMode::AutoBin,
-            Some(config::BinaryProtocol::Didadit) => BinMode::Didadit,
-        },
+        bin_mode: s.binary_protocol.into(),
     }
 }
 
@@ -769,20 +750,8 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
         outgoing: l.outgoing,
         history: l.history.clone(),
         channel: (l.channel > 0).then_some(l.channel as u32),
-        station_type: match l.station_type {
-            StationType::Unknown => config::StationType::Unknown,
-            StationType::Digi => config::StationType::Digi,
-            StationType::Box => config::StationType::Box,
-            StationType::Convers => config::StationType::Convers,
-            StationType::Terminal => config::StationType::Terminal,
-            StationType::Cluster => config::StationType::Cluster,
-        },
-        binary_protocol: match l.bin_mode {
-            BinMode::Unknown => None,
-            BinMode::Text => Some(config::BinaryProtocol::Text),
-            BinMode::AutoBin => Some(config::BinaryProtocol::AutoBin),
-            BinMode::Didadit => Some(config::BinaryProtocol::Didadit),
-        },
+        station_type: l.station_type.into(),
+        binary_protocol: l.bin_mode.into(),
         local_echo: l.local_echo,
         link_state: l.l2.clone(),
     }
@@ -791,6 +760,7 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paxcore::{BinMode, StationType};
 
     /// Other stations see the release with its build in the SID: "{Paxon-4.0.4030-D}".
     #[test]

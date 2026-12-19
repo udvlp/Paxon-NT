@@ -235,16 +235,7 @@ pub(super) fn link_fields(l: &LinkStatus) -> [String; 5] {
 }
 
 pub(super) fn station_type_text(t: StationType) -> &'static str {
-    use i18n::interfaces as I;
-    match t {
-        StationType::Unknown => I::STATION_TYPE_AUTOMATIC,
-        StationType::Digi => I::STATION_TYPE_NODE,
-        StationType::Box => I::STATION_TYPE_MAILBOX,
-        StationType::Convers => I::STATION_TYPE_CONVERS,
-        StationType::Terminal => I::STATION_TYPE_TERMINAL,
-        StationType::Cluster => I::STATION_TYPE_CLUSTER,
-    }
-    .text()
+    paxon::station_texts::station_type(t.into())
 }
 
 #[cfg(test)]
