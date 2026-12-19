@@ -1,3 +1,4 @@
+use super::paint::gauge_percent;
 use super::*;
 
 #[test]
