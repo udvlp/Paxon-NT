@@ -396,6 +396,8 @@ pub struct Edit {
     pub hide_scroll_bars: bool,
     /// Losing the focus is reported.
     pub exit_events: bool,
+    /// Caret, selection, scrolling and undo.
+    pub state: crate::edit::EditState,
 }
 
 impl Default for Edit {
@@ -418,6 +420,7 @@ impl Default for Edit {
             rich_text: None,
             hide_scroll_bars: false,
             exit_events: false,
+            state: crate::edit::EditState::default(),
         }
     }
 }
@@ -448,6 +451,8 @@ pub struct ComboBox {
     pub max_length: usize,
     /// Typing completes the text from the items.
     pub auto_complete: bool,
+    /// The state of its edit: caret, selection, scrolling and undo.
+    pub edit: crate::edit::EditState,
 }
 
 impl Default for ComboBox {
@@ -462,6 +467,7 @@ impl Default for ComboBox {
             char_case: CharCase::Normal,
             max_length: 0,
             auto_complete: true,
+            edit: crate::edit::EditState::default(),
         }
     }
 }

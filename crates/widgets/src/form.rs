@@ -89,8 +89,6 @@ pub struct Ui {
     /// Buttons: whether the button looks like the default one, set by focus changes (the
     /// focused button takes the default look); `None` = as its `default` property says.
     pub default: Option<bool>,
-    /// Edits and memos: caret, selection, scrolling and undo.
-    pub edit: crate::edit::EditState,
     /// The caret is shown (focused text control, window active, in the blink phase).
     pub caret_on: bool,
 }
@@ -234,6 +232,23 @@ impl Control {
         }
     }
 
+    /// The editing state of an edit or memo, or of a combo box's edit.
+    pub fn edit_state(&self) -> Option<&crate::edit::EditState> {
+        match &self.kind {
+            Kind::Edit(e) => Some(&e.state),
+            Kind::ComboBox(cb) => Some(&cb.edit),
+            _ => None,
+        }
+    }
+
+    pub fn edit_state_mut(&mut self) -> Option<&mut crate::edit::EditState> {
+        match &mut self.kind {
+            Kind::Edit(e) => Some(&mut e.state),
+            Kind::ComboBox(cb) => Some(&mut cb.edit),
+            _ => None,
+        }
+    }
+
     /// The text of a console, if it is one and has text.
     pub fn console(&self) -> Option<&crate::console::Buffer> {
         match &self.kind {
@@ -371,12 +386,12 @@ impl Control {
                 let old = std::mem::take(&mut e.text);
                 crate::edit::set_text(e, text);
                 if e.text != old {
-                    self.ui.edit.reset();
+                    e.state.reset();
                 }
             }
             Kind::ComboBox(cb) if cb.text != text => {
                 cb.text = text.to_string();
-                self.ui.edit.reset();
+                cb.edit.reset();
             }
             _ => {}
         }
@@ -1293,7 +1308,7 @@ impl Control {
                     theme::edit(bmp, r, s, self.color)
                 };
                 let paras = crate::rtf::parse(e.rich_text.as_deref().unwrap_or("").as_bytes());
-                crate::rtf::paint(bmp, fonts, area, &paras, &self.font.name, fg, self.ui.edit.top);
+                crate::rtf::paint(bmp, fonts, area, &paras, &self.font.name, fg, e.state.top);
                 bg
             }
             Kind::Edit(e) => {
@@ -1305,7 +1320,7 @@ impl Control {
                     focused: self.ui.focused,
                     caret_visible: self.ui.caret_on,
                 };
-                let st = &self.ui.edit;
+                let st = &e.state;
                 crate::edit::paint(bmp, &face, areas.area, &e.text, st, &opts, look);
                 crate::edit::paint_bars(bmp, &areas, &e.text, st, &opts, &face, self.enabled);
                 bg

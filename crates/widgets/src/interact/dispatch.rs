@@ -33,10 +33,13 @@ pub(super) fn forward_mouse(
 /// An edit that gets the focus other than by the mouse selects all (`auto_select`).
 pub(super) fn auto_select(root: &mut Control, path: &[usize]) {
     let Some(c) = node_mut(root, path) else { return };
-    match &c.kind {
-        Kind::Edit(e) => c.ui.edit.focus_by_keyboard(&e.text, &edit::Options::of(e)),
+    match &mut c.kind {
+        Kind::Edit(e) => {
+            let opts = edit::Options::of(e);
+            e.state.focus_by_keyboard(&e.text, &opts);
+        }
         // Windows selects a combo box's edit text when it gets the focus.
-        Kind::ComboBox(cb) if lists::is_editable(cb) => c.ui.edit.select_all(&cb.text),
+        Kind::ComboBox(cb) if lists::is_editable(cb) => cb.edit.select_all(&cb.text),
         _ => {}
     }
 }
@@ -61,7 +64,7 @@ pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<E
         return Vec::new();
     }
     edit::set_text(e, &new_text);
-    b.ui.edit.select_all(&new_text);
+    e.state.select_all(&new_text);
     let name = Source::of(b);
     if let Some(Kind::UpDown(ud)) = node_mut(root, path).map(|c| &mut c.kind) {
         ud.position = new;
@@ -115,8 +118,8 @@ pub(super) fn leave_all(c: &mut Control) -> bool {
     if let Some(i) = c.input_line_mut() {
         changed |= i.mouse_leave();
     }
-    if matches!(c.kind, Kind::Edit(_)) {
-        changed |= c.ui.edit.bars_mouse_leave();
+    if let Kind::Edit(e) = &mut c.kind {
+        changed |= e.state.bars_mouse_leave();
     }
     for child in &mut c.children {
         changed |= leave_all(child);
@@ -148,7 +151,7 @@ pub(super) fn edit_input_with(
     let r = f(
         &mut edit::Editor {
             text: &mut text,
-            state: &mut c.ui.edit,
+            state: &mut e.state,
             opts: &opts,
             measure: &face,
             area: areas.area,
@@ -337,10 +340,8 @@ fn control_mouse(
         (Kind::ComboBox(cb), MouseAction::Down(b)) => {
             lists::combo_press(cb, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
         }
-        (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, &mut c.ui, r, &face, x, y),
-        (Kind::ComboBox(cb), MouseAction::Up(b)) => {
-            lists::combo_release(cb, &mut c.ui, r, &face, b)
-        }
+        (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, r, &face, x, y),
+        (Kind::ComboBox(cb), MouseAction::Up(b)) => lists::combo_release(cb, r, &face, b),
         (Kind::Console(_), _) => {
             let view = crate::console::View::new(r, &face);
             let b = c.console_mut()?;
@@ -382,7 +383,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
             let area = edit::Areas::of(r, e, &face).area;
             edit::Editor {
                 text: &mut text,
-                state: &mut c.ui.edit,
+                state: &mut e.state,
                 opts: &opts,
                 measure: &face,
                 area,

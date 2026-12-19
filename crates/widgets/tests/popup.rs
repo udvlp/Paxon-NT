@@ -318,7 +318,7 @@ fn edits_without_popup_menu_show_the_windows_edit_menu() {
     // "Alles markieren"
     assert!(ia.text(&mut form, &fonts, "m").is_empty());
     assert!(!ia.menus.is_active());
-    assert_eq!(form.find("E").unwrap().ui.edit.selection(), (0, 5));
+    assert_eq!(form.find("E").unwrap().edit_state().unwrap().selection(), (0, 5));
     // "Ausschneiden" by the mouse
     right_click(&mut ia, &mut form, &fonts, (e.x + 5, e.y + 5));
     ia.key_down(&mut form, &fonts, Key::Down, NONE);
@@ -415,7 +415,7 @@ fn ime_composition_is_shown_at_the_caret_but_not_committed() {
     // a composition belongs to the focused control: moving the focus drops it
     ia.set_preedit(&mut form, "x", None);
     assert!(ia.set_focus(&mut form, "IL"));
-    assert!(form.find("E").unwrap().ui.edit.preedit.is_none());
+    assert!(form.find("E").unwrap().edit_state().unwrap().preedit.is_none());
     // the input line shows it as well
     let plain = form.render(&fonts);
     assert!(ia.caret_rect(&form, &fonts).is_some());

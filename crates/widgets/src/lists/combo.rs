@@ -97,11 +97,10 @@ pub fn drop_open(cb: &ComboBox, ui: &mut Ui, st: &mut ListState) -> Response {
 }
 
 /// The edit of a combo box shows a new item: all its text selected (`CBN_SELCHANGE`).
-fn select_edit_text(cb: &ComboBox, ui: &mut Ui) {
+fn select_edit_text(cb: &mut ComboBox) {
     if is_editable(cb) {
-        let text = cb.text.as_str();
-        ui.edit.select_all(text);
-        ui.edit.scroll_x = 0;
+        cb.edit.select_all(&cb.text);
+        cb.edit.scroll_x = 0;
     }
 }
 
@@ -114,7 +113,7 @@ pub fn drop_close(cb: &mut ComboBox, ui: &mut Ui, st: &mut ListState, accept: bo
     st.vbar = ScrollBar::default();
     let changed = accept && st.drop_hot.is_some() && set_combo_index(cb, st.drop_hot);
     if changed {
-        select_edit_text(cb, ui);
+        select_edit_text(cb);
     }
     Response { repaint: true, changed, ..Response::default() }
 }
@@ -279,7 +278,7 @@ pub fn combo_wheel_lines(
     let i = (cur - notches).clamp(0, count as i32 - 1) as usize;
     let changed = set_combo_index(cb, Some(i));
     if changed {
-        select_edit_text(cb, ui);
+        select_edit_text(cb);
     }
     Response::changed(changed)
 }
@@ -327,7 +326,7 @@ pub fn combo_key_down(
     };
     let changed = set_combo_index(cb, Some(i));
     if changed {
-        select_edit_text(cb, ui);
+        select_edit_text(cb);
     }
     Response::changed(changed)
 }
@@ -349,7 +348,6 @@ fn combo_options(cb: &ComboBox) -> edit::Options {
 /// Runs `f` on the edit of a combo box; returns its result and whether the text changed.
 fn with_combo_edit<T>(
     cb: &mut ComboBox,
-    ui: &mut Ui,
     face: &Face,
     r: Rect,
     f: impl FnOnce(&mut edit::Editor) -> T,
@@ -359,7 +357,7 @@ fn with_combo_edit<T>(
     let old = text.clone();
     let out = f(&mut edit::Editor {
         text: &mut text,
-        state: &mut ui.edit,
+        state: &mut cb.edit,
         opts: &opts,
         measure: face,
         area: combo_edit_area(r),
@@ -404,7 +402,7 @@ pub fn combo_text_key(
     {
         return out;
     }
-    let (resp, changed) = with_combo_edit(cb, ui, face, r, |ed| ed.key(key, mods, clip));
+    let (resp, changed) = with_combo_edit(cb, face, r, |ed| ed.key(key, mods, clip));
     if changed {
         index_from_text(cb);
     }
@@ -461,7 +459,7 @@ pub fn combo_text_input(
     }
     if auto {
         let current = cb.text.clone();
-        let (a, b) = ui.edit.selection();
+        let (a, b) = cb.edit.selection();
         let n = current.chars().count();
         let filter: String = if a != b {
             current.chars().take(a.min(n)).collect::<String>() + &typed
@@ -474,7 +472,7 @@ pub fn combo_text_input(
             let item = items(cb)[i].to_string();
             let len = filter.chars().count();
             let completed: String = filter.clone() + &item.chars().skip(len).collect::<String>();
-            let (_, changed) = with_combo_edit(cb, ui, face, r, |ed| {
+            let (_, changed) = with_combo_edit(cb, face, r, |ed| {
                 ed.state.anchor = 0;
                 ed.state.caret = ed.text.chars().count();
                 ed.input(&completed);
@@ -489,7 +487,7 @@ pub fn combo_text_input(
             return Response::changed(changed || index_changed);
         }
     }
-    let (resp, changed) = with_combo_edit(cb, ui, face, r, |ed| ed.input(&typed));
+    let (resp, changed) = with_combo_edit(cb, face, r, |ed| ed.input(&typed));
     if changed {
         index_from_text(cb);
     }
@@ -515,8 +513,7 @@ pub fn combo_press(
         if button != MouseButton::Left {
             return Response::default();
         }
-        let (resp, _) =
-            with_combo_edit(cb, ui, face, r, |ed| ed.mouse_down(x, y, mods.shift, clicks));
+        let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.mouse_down(x, y, mods.shift, clicks));
         return edit_response(resp, false);
     }
     combo_mouse_down(cb, ui, st, button)
@@ -524,43 +521,30 @@ pub fn combo_press(
 
 /// The mouse moved over a combo box or while it has the mouse: selects in the edit while the
 /// left button is down there.
-pub fn combo_drag(
-    cb: &mut ComboBox,
-    ui: &mut Ui,
-    r: Rect,
-    face: &Face,
-    x: i32,
-    y: i32,
-) -> Response {
-    if !ui.edit.dragging() {
+pub fn combo_drag(cb: &mut ComboBox, r: Rect, face: &Face, x: i32, y: i32) -> Response {
+    if !cb.edit.dragging() {
         return Response::default();
     }
-    let (resp, _) = with_combo_edit(cb, ui, face, r, |ed| ed.mouse_move(x, y));
+    let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.mouse_move(x, y));
     edit_response(resp, false)
 }
 
 /// Timer while selecting in the edit with the mouse outside it: scrolls on.
-pub fn combo_drag_tick(cb: &mut ComboBox, ui: &mut Ui, r: Rect, face: &Face) -> Response {
-    if !ui.edit.dragging() {
+pub fn combo_drag_tick(cb: &mut ComboBox, r: Rect, face: &Face) -> Response {
+    if !cb.edit.dragging() {
         return Response::default();
     }
-    let (resp, _) = with_combo_edit(cb, ui, face, r, |ed| ed.drag_tick());
+    let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.drag_tick());
     // a repaint only when the selection scrolled on
     Response { repaint: resp.repaint, ..Response::default() }
 }
 
 /// A mouse button up on a combo box: ends selecting in the edit.
-pub fn combo_release(
-    cb: &mut ComboBox,
-    ui: &mut Ui,
-    r: Rect,
-    face: &Face,
-    button: MouseButton,
-) -> Response {
-    if button != MouseButton::Left || !ui.edit.dragging() {
+pub fn combo_release(cb: &mut ComboBox, r: Rect, face: &Face, button: MouseButton) -> Response {
+    if button != MouseButton::Left || !cb.edit.dragging() {
         return Response::default();
     }
-    let (resp, _) = with_combo_edit(cb, ui, face, r, |ed| ed.mouse_up());
+    let (resp, _) = with_combo_edit(cb, face, r, |ed| ed.mouse_up());
     edit_response(resp, false)
 }
 
@@ -571,5 +555,5 @@ pub fn paint_combo_text(bmp: &mut Bitmap, r: Rect, cb: &ComboBox, ui: &Ui, face:
     let opts = combo_options(cb);
     let text = cb.text.as_str();
     let look = edit::Look { fg, focused: ui.focused, caret_visible: ui.caret_on };
-    edit::paint(bmp, face, combo_edit_area(r), text, &ui.edit, &opts, look);
+    edit::paint(bmp, face, combo_edit_area(r), text, &cb.edit, &opts, look);
 }

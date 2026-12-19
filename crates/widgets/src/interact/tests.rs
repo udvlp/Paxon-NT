@@ -221,15 +221,15 @@ fn a_text_set_by_the_program_starts_the_editing_anew() {
     let Some((mut form, fonts, mut ia)) = setup() else { return };
     assert!(ia.set_focus(&mut form, "E"));
     ia.text(&mut form, &fonts, "ein Text, der nicht in das Feld passt");
-    assert!(form.find("E").unwrap().ui.edit.scroll_x > 0);
-    assert!(form.find("E").unwrap().ui.edit.can_undo());
+    assert!(form.find("E").unwrap().edit_state().unwrap().scroll_x > 0);
+    assert!(form.find("E").unwrap().edit_state().unwrap().can_undo());
     // the same text changes nothing
     let typed = form.find("E").unwrap().ui.clone();
     form.find_mut("E").unwrap().set_text("ein Text, der nicht in das Feld passt");
     assert!(form.find("E").unwrap().ui == typed);
     // another one: caret and scroll position at the start, nothing to undo
     form.find_mut("E").unwrap().set_text("kurz");
-    assert!(form.find("E").unwrap().ui.edit == EditState::default());
+    assert!(form.find("E").unwrap().edit_state().unwrap() == &EditState::default());
     ia.set_caret_visible(&mut form, true);
     // it looks like the form made with this text
     let (mut fresh, _, mut ia2) = setup().unwrap();
@@ -243,10 +243,10 @@ fn a_text_set_by_the_program_starts_the_editing_anew() {
     assert_eq!(form.find("E").unwrap().text(), "kurz");
     // a combo box's edit as well
     let c = form.find_mut("C").unwrap();
-    c.ui.edit.scroll_x = 40;
-    c.ui.edit.caret = 30;
+    c.edit_state_mut().unwrap().scroll_x = 40;
+    c.edit_state_mut().unwrap().caret = 30;
     c.set_text("Port 3");
-    assert!(c.ui.edit == EditState::default());
+    assert!(c.edit_state().unwrap() == &EditState::default());
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn a_stale_scroll_position_of_an_edit_is_not_painted() {
     assert!(ia.set_focus(&mut form, "E"));
     let fresh = form.render(&fonts);
     // a position left over from a longer text
-    form.find_mut("E").unwrap().ui.edit.scroll_x = 500;
+    form.find_mut("E").unwrap().edit_state_mut().unwrap().scroll_x = 500;
     assert!(form.render(&fonts).pixels() == fresh.pixels());
     let caret = ia.caret_rect(&form, &fonts).unwrap();
     assert!(rect_of(&form, "E").x <= caret.x, "{caret:?}");
@@ -318,7 +318,7 @@ fn memo_setup(bars: crate::widget::ScrollBars) -> Option<(Control, Fonts, Intera
 }
 
 fn memo(form: &Control) -> &EditState {
-    &form.find("M").unwrap().ui.edit
+    form.find("M").unwrap().edit_state().unwrap()
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn a_held_arrow_of_a_memo_scroll_bar_repeats() {
     let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(memo(&form).top, 1);
-    form.find_mut("M").unwrap().ui.edit.vbar.skip_repeat_delay();
+    form.find_mut("M").unwrap().edit_state_mut().unwrap().vbar.skip_repeat_delay();
     let t0 = Instant::now();
     run(&mut ia, &mut form, &fonts, t0, t0 + 3 * DRAG_TICK);
     assert_eq!(memo(&form).top, 4);

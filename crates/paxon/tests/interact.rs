@@ -248,7 +248,7 @@ fn settings_default_and_cancel() {
     assert_eq!(edit_text(&form, general::CHANNELS), "l");
     ia.key_down(&mut form, &fonts, Key::Home, NONE);
     ia.key_down(&mut form, &fonts, Key::Right, Mods { shift: true, ..NONE });
-    assert_eq!(form.find(general::CHANNELS).unwrap().ui.edit.selection(), (0, 1));
+    assert_eq!(form.find(general::CHANNELS).unwrap().edit_state().unwrap().selection(), (0, 1));
     // Enter in an edit still clicks the default button
     assert_eq!(
         ia.key_down(&mut form, &fonts, Key::Enter, NONE),

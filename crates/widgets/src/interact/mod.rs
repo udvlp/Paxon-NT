@@ -112,7 +112,11 @@ pub struct Interaction {
 /// Whether text is being selected with the mouse in an edit, memo or combo box's edit (held
 /// outside, the selection scrolls on at every `DRAG_TICK`).
 fn selecting_text(c: &Control) -> bool {
-    matches!(c.kind, Kind::Edit(_) | Kind::ComboBox(_)) && c.ui.edit.dragging()
+    match &c.kind {
+        Kind::Edit(e) => e.state.dragging(),
+        Kind::ComboBox(cb) => cb.edit.dragging(),
+        _ => false,
+    }
 }
 
 /// The event `make` (`Event::MouseDown` / `MouseMove` / `MouseUp`) for a control that reports
@@ -632,7 +636,7 @@ impl Interaction {
                     let face = c.face(fonts);
                     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
                     if let Kind::ComboBox(cb) = &mut c.kind {
-                        repaint |= lists::combo_drag_tick(cb, &mut c.ui, r, &face).repaint;
+                        repaint |= lists::combo_drag_tick(cb, r, &face).repaint;
                     }
                 }
             }
@@ -698,7 +702,7 @@ impl Interaction {
                 c.console_mut().is_some_and(|b| b.repeat(&view, lx, ly))
             }
             Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(&face, r)),
-            Kind::Edit(_) if c.ui.edit.bars_captured() => {
+            Kind::Edit(e) if e.state.bars_captured() => {
                 let mut moved = false;
                 edit_input_with(c, fonts, |ed, a| {
                     moved = ed.bars_repeat(a, lx, ly);
@@ -977,7 +981,7 @@ impl Interaction {
                 }
                 let opts = edit::Options::of(e);
                 let can_paste = self.clipboard.0.borrow_mut().get().is_some_and(|s| !s.is_empty());
-                let menu = edit::context_menu(&e.text, &c.ui.edit, &opts, can_paste);
+                let menu = edit::context_menu(&e.text, &e.state, &opts, can_paste);
                 let m = Menus::new(root, fonts);
                 if self.menus.popup_object(&m, menu, x, y, keyboard) {
                     self.edit_menu = id_at(root, &path);
@@ -1039,7 +1043,7 @@ impl Interaction {
         let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)) else { return false };
         let state = match &mut c.kind {
             Kind::InputLine(il) => &mut il.state,
-            k if is_edit(k) => &mut c.ui.edit,
+            Kind::Edit(e) => &mut e.state,
             _ => return false,
         };
         std::mem::replace(&mut state.preedit, pre.clone()) != pre
@@ -1057,7 +1061,7 @@ impl Interaction {
         } else if let Kind::Edit(e) = &c.kind {
             let opts = edit::Options::of(e);
             let area = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face).area;
-            edit::caret_rect(&e.text, &c.ui.edit, &opts, &face, area)
+            edit::caret_rect(&e.text, &e.state, &opts, &face, area)
         } else {
             return None;
         };
@@ -1308,9 +1312,14 @@ impl Interaction {
         // an IME composition belongs to the focused control
         let mut changed = false;
         if !focused {
-            ui.edit.preedit = None;
-            if let Some(il) = c.input_line_mut() {
-                changed |= il.state.preedit.take().is_some();
+            let state = match &mut c.kind {
+                Kind::InputLine(il) => Some(&mut il.state),
+                Kind::Edit(e) => Some(&mut e.state),
+                Kind::ComboBox(cb) => Some(&mut cb.edit),
+                _ => None,
+            };
+            if let Some(state) = state {
+                changed |= state.preedit.take().is_some();
             }
         }
         if let Kind::Dock(bars) = &mut c.kind {

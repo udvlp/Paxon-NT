@@ -1203,7 +1203,7 @@ fn combo_keyboard() {
     // closed: Down selects and takes the text
     assert!(combo_key_down(&mut obj, &mut ui, &mut st, Key::Down, m).changed);
     assert_eq!((selected(&obj), Some(obj.text.as_str())), (Some(0), Some("Port 0")));
-    assert_eq!(ui.edit.selection(), (0, 6));
+    assert_eq!(obj.edit.selection(), (0, 6));
     // Home and End belong to the edit of `DropDown`
     assert_eq!(combo_key_down(&mut obj, &mut ui, &mut st, Key::End, m), Response::default());
     // open, move, Escape: no change
@@ -1238,7 +1238,7 @@ fn combo_edit_and_autocomplete() {
     // typing completes to the first item, the completed part selected
     assert!(combo_text_input(&mut obj, &mut ui, &mut st, r, &face, "c").changed);
     assert_eq!((Some(obj.text.as_str()), selected(&obj)), (Some("cOM1"), Some(0)));
-    assert_eq!(ui.edit.selection(), (1, 4));
+    assert_eq!(obj.edit.selection(), (1, 4));
     combo_text_input(&mut obj, &mut ui, &mut st, r, &face, "O");
     combo_text_input(&mut obj, &mut ui, &mut st, r, &face, "M");
     combo_text_input(&mut obj, &mut ui, &mut st, r, &face, "1");
@@ -1264,8 +1264,8 @@ fn combo_edit_and_autocomplete() {
     // the mouse: the edit places the caret, the arrow opens the list
     let area = combo_edit_area(r);
     combo_press(&mut obj, &mut ui, &mut st, r, &face, area.x + 3, 10, MouseButton::Left, NONE, 1);
-    combo_release(&mut obj, &mut ui, r, &face, MouseButton::Left);
-    assert!(!ui.dropped && !ui.edit.has_selection());
+    combo_release(&mut obj, r, &face, MouseButton::Left);
+    assert!(!ui.dropped && !obj.edit.has_selection());
     combo_press(&mut obj, &mut ui, &mut st, r, &face, 140, 10, MouseButton::Left, NONE, 1);
     assert!(ui.dropped);
     // `DropDownList`: letters select
