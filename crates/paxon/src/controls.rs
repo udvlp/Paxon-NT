@@ -41,7 +41,7 @@ pub fn text(form: &Control, name: &str) -> Option<String> {
 
 /// The text of a combo box (the edit of one that has one).
 pub fn combo_text(form: &Control, name: &str) -> String {
-    required(form, name).map(|c| c.text().to_string()).unwrap_or_default()
+    text(form, name).unwrap_or_default()
 }
 
 pub fn set_caption(form: &mut Control, name: &str, caption: &str) {
