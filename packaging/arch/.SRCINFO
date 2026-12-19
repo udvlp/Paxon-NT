@@ -32,7 +32,6 @@ pkgname = paxon
 	optdepends = zenity: file dialogs without xdg-desktop-portal
 	optdepends = xdg-utils: opening web pages and folders
 	optdepends = gnupg: PGP signatures and encryption
-	optdepends = cups: printing
 
 pkgname = paxon-core
 	pkgdesc = Packet-radio terminal, the core of Paxon without windows (ports, AX.25 connections; also as a service)

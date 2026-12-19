@@ -1,6 +1,6 @@
 //! Helpers of the main window's actions and dialogs: the controls' properties, the message box
-//! and what goes to the operating system (file dialogs, browser,
-//! printer) behind a trait, so that tests can drive the actions without windows.
+//! and what goes to the operating system (file dialogs, browser) behind a trait, so that tests
+//! can drive the actions without windows.
 
 use std::path::{Path, PathBuf};
 
@@ -22,8 +22,6 @@ pub trait Host {
     fn pick_save(&mut self, title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf>;
     /// Opens a web page in the browser.
     fn open_url(&mut self, url: &str) -> std::io::Result<()>;
-    /// Prints lines of a console on the default printer (`paxon::print`).
-    fn print(&mut self, title: &str, lines: &[paxon::print::Line]) -> std::io::Result<()>;
     /// The simple system beep.
     fn beep(&mut self);
     /// What makes the link to the core `choice` names for the settings file `settings`, run
@@ -58,10 +56,6 @@ impl Host for System {
 
     fn open_url(&mut self, url: &str) -> std::io::Result<()> {
         paxon::os::open_url(url)
-    }
-
-    fn print(&mut self, title: &str, lines: &[paxon::print::Line]) -> std::io::Result<()> {
-        paxon::print::print_lines(title, lines)
     }
 
     fn beep(&mut self) {

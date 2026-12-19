@@ -746,18 +746,6 @@ impl Buffer {
         self.lines.get(y).map(|l| l.iter().map(|&(c, _)| c).collect()).unwrap_or_default()
     }
 
-    /// The text of line `y` in runs of one colour: colour index and text.
-    pub fn runs(&self, y: usize) -> Vec<(u8, String)> {
-        let mut out: Vec<(u8, String)> = Vec::new();
-        for &(c, color) in self.lines.get(y).into_iter().flatten() {
-            match out.last_mut() {
-                Some((last, s)) if *last == color => s.push(c),
-                _ => out.push((color, c.to_string())),
-            }
-        }
-        out
-    }
-
     /// The header of line `y`; `None` outside the buffer.
     pub fn header(&self, y: i32) -> Option<LineHeader> {
         usize::try_from(y).ok().and_then(|y| self.heads.get(y)).copied()

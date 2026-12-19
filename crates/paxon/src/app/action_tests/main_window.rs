@@ -226,37 +226,6 @@ fn save_logs_the_channel() {
 }
 
 #[test]
-fn print_sends_the_text() {
-    let fonts = crate::resources::fonts();
-    let mut r = Rig::new(&fonts);
-    r.write_console("Zeile 1\r\nZeile 2\r\n");
-    r.menu(main_win::PRINT_ITEM);
-    assert_eq!(r.calls.borrow().printed, vec!["Zeile 1\r\nZeile 2\r\n\r\n".to_string()]);
-    // from the last "Connected to" line (gutter image 5) on
-    for (text, image) in [("Verbunden 1\r\n", 5), ("a\r\n", 0), ("Verbunden 2\r\n", 5), ("b", 0)] {
-        let main = r.main;
-        let buf = r.root(main).find_mut(&console_name(1)).unwrap().console.as_mut().unwrap();
-        if image > 0 {
-            buf.set_gutter_image(buf.cursor_y(), image);
-        }
-        buf.write(text);
-    }
-    r.menu(main_win::PRINT_ITEM);
-    assert_eq!(r.calls.borrow().printed[1], "Verbunden 2\r\nb\r\n");
-    // the colours of the console go to the printer, trailing blanks not
-    let main = r.main;
-    let buf = r.root(main).find_mut(&console_name(1)).unwrap().console.as_mut().unwrap();
-    buf.text_color = 10;
-    buf.write("\r\nan ");
-    buf.text_color = 1;
-    buf.write("ab   ");
-    buf.select(0, buf.cursor_y(), 79, buf.cursor_y());
-    r.menu(main_win::PRINT_ITEM);
-    let lines = r.calls.borrow().printed_lines[2].clone();
-    assert_eq!(lines, vec![vec![(10, "an ".to_string()), (1, "ab".to_string())]]);
-}
-
-#[test]
 fn progress_in_the_status_bar() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);

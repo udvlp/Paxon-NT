@@ -48,8 +48,6 @@ pub(super) struct Calls {
     /// The file the save dialog returns.
     pub(super) save: Option<PathBuf>,
     pub(super) urls: Vec<String>,
-    pub(super) printed: Vec<String>,
-    pub(super) printed_lines: Vec<Vec<paxon::print::Line>>,
     pub(super) save_names: Vec<String>,
     pub(super) beeps: usize,
     /// The file the dialog for one file returns.
@@ -90,16 +88,6 @@ impl Host for Fake {
 
     fn open_url(&mut self, url: &str) -> std::io::Result<()> {
         self.0.borrow_mut().urls.push(url.to_string());
-        Ok(())
-    }
-
-    fn print(&mut self, _title: &str, lines: &[paxon::print::Line]) -> std::io::Result<()> {
-        let text: String = lines
-            .iter()
-            .map(|l| l.iter().map(|(_, t)| t.as_str()).collect::<String>() + "\r\n")
-            .collect();
-        self.0.borrow_mut().printed.push(text);
-        self.0.borrow_mut().printed_lines.push(lines.to_vec());
         Ok(())
     }
 

@@ -1,5 +1,5 @@
 //! What the program asks of the operating system: open a web page or a folder in the
-//! programs the user has chosen for them, print a text, and the file dialogs.
+//! programs the user has chosen for them, and the file dialogs.
 
 use std::io;
 use std::path::{Path, PathBuf};

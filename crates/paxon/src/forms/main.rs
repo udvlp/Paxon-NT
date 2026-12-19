@@ -56,7 +56,6 @@ pub mod id {
     pub const TOOLBAR_NO_TEXT: &str = "toolbar_no_text";
     pub const TOOLBAR_TEXT_RIGHT: &str = "toolbar_text_right";
     pub const TOOLBAR_TEXT_BOTTOM: &str = "toolbar_text_bottom";
-    pub const PRINT: &str = "print";
     /// The own title bar (where the system allows it) and its status symbols.
     pub const TITLE_BAR: &str = "title_bar";
     pub const TITLE_CORE: &str = "title_core";
@@ -82,7 +81,6 @@ pub mod id {
     pub const SAVE_ITEM: &str = "save_item";
     pub const STOP_ITEM: &str = "stop_item";
     pub const FILE_SEPARATOR_1: &str = "file_separator_1";
-    pub const PRINT_ITEM: &str = "print_item";
     pub const FILE_SEPARATOR_2: &str = "file_separator_2";
     pub const EXIT_ITEM: &str = "exit_item";
     pub const CORE_CONNECTION_ITEM: &str = "core_connection_item";
@@ -295,7 +293,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     group: 22,
                     ..action(id::TOOLBAR_TEXT_BOTTOM, tr(t::TOOLBAR_TEXT_BOTTOM))
                 },
-                Action { shortcut: ctrl(b'P'), ..action(id::PRINT, tr(t::PRINT)) },
             ],
             ..Default::default()
         },
@@ -539,11 +536,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::STOP_ITEM, tr(t::STOP))
                                 },
                                 separator(id::FILE_SEPARATOR_1),
-                                MenuItem {
-                                    shortcut: ctrl(b'P'),
-                                    action: Some(id::PRINT.into()),
-                                    ..item(id::PRINT_ITEM, tr(t::PRINT))
-                                },
                                 MenuItem {
                                     action: Some(id::CORE_CONNECTION.into()),
                                     ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))

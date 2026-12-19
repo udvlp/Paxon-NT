@@ -13,7 +13,6 @@ pub(crate) enum MainAction {
     Send,
     Save,
     Stop,
-    Print,
     /// File › Core connection (not in Paxon 3).
     CoreConnection,
     /// File › Remote access: the core's address for other computers, the clients' keys (not
@@ -70,11 +69,10 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 43] = [
+    pub(crate) const ALL: [MainAction; 42] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
-        MainAction::Print,
         MainAction::CoreConnection,
         MainAction::RemoteAccess,
         MainAction::CoreFiles,
@@ -123,7 +121,6 @@ impl MainAction {
             MainAction::Send => main_win::SEND,
             MainAction::Save => main_win::SAVE,
             MainAction::Stop => main_win::STOP,
-            MainAction::Print => main_win::PRINT,
             MainAction::CoreConnection => main_win::CORE_CONNECTION,
             MainAction::RemoteAccess => main_win::REMOTE_ACCESS,
             MainAction::CoreFiles => main_win::CORE_FILES,

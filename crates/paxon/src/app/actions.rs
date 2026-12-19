@@ -1,5 +1,5 @@
 //! The actions of the main window and its channels beyond connecting: send, save, cancel,
-//! print, clear the console, local echo, Pactor, the device status, the toolbar's text, the
+//! clear the console, local echo, Pactor, the device status, the toolbar's text, the
 //! language, help; the progress of a transfer in the status bar; the keys of a channel (text
 //! blocks, scrolling, Ctrl+H).
 
@@ -8,8 +8,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use paxcore::{Command, ConnStatus, Event as CoreEvent, LineMark, SendFile, TransferProgress};
-use paxon::resources::gutter_image;
+use paxcore::{Command, ConnStatus, Event as CoreEvent, SendFile, TransferProgress};
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
@@ -495,7 +494,6 @@ impl App {
                     self.core.send(Command::CancelTransfer { channel: no });
                 }
             }
-            A::Print => self.print(forms, cx, no),
             A::ClearConsole => self.ask(
                 forms,
                 cx,
@@ -932,47 +930,6 @@ impl App {
             super::textbuffers::fill_console(buf, &[]);
         }
         self.core.send(Command::ClearJournal { channel: no });
-    }
-
-    /// Prints the selected lines, else the text written, to the printer.
-    fn print(&mut self, forms: &Forms, cx: &mut Context, no: usize) {
-        let name = self.console_of(no);
-        let Some(buf) = cx.root().find(&name).and_then(|c| c.console.as_ref()) else { return };
-        let last = buf.rows.saturating_sub(1);
-        let (from, to) = match buf.selection() {
-            Some(s) => (s.top.max(0) as usize, (s.bottom.max(0) as usize).min(last)),
-            // from the last "Connected to" line, without one from the first written line
-            None => match (0..=last)
-                .rev()
-                .find(|&y| {
-                    buf.header(y as i32)
-                        .is_some_and(|h| h.image == gutter_image(LineMark::Connected))
-                })
-                .or_else(|| (0..=last).find(|&y| !buf.line(y).trim().is_empty()))
-            {
-                Some(first) => (first, last),
-                None => return,
-            },
-        };
-        // the runs of one colour, without the blanks at the end of the line
-        let lines: Vec<paxon::print::Line> = (from..=to)
-            .map(|y| {
-                let mut runs = buf.runs(y);
-                while let Some((_, t)) = runs.last_mut() {
-                    let n = t.trim_end().len();
-                    if n > 0 {
-                        t.truncate(n);
-                        break;
-                    }
-                    runs.pop();
-                }
-                runs
-            })
-            .collect();
-        if let Err(e) = self.ui.host.print("Paxon", &lines) {
-            let title = tr!(i18n::main::PRINT_TITLE);
-            self.ask(forms, cx, title, &e.to_string(), &[Button::Ok], no_answer);
-        }
     }
 
     pub(super) fn scroll(&self, cx: &mut Context, console: &str, s: Scroll) {

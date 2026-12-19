@@ -49,8 +49,8 @@ overrides:
       - libxkbcommon-x11
       - libxrandr
       - wayland
-    # The PKGBUILD's optional dependencies (xdg-desktop-portal or zenity, xdg-utils, gnupg,
-    # cups) are named in the release notes instead.
+    # The PKGBUILD's optional dependencies (xdg-desktop-portal or zenity, xdg-utils, gnupg) are
+    # named in the release notes instead.
   # The program links libc, libgcc_s and libasound and loads the windowing libraries and libdbus
   # when needed (see build.sh); like the .deb it needs xkbcommon and X11 or Wayland.
   # (rpm compares only the version when the requirement names no release.)

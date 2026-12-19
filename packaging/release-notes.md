@@ -69,8 +69,7 @@ The app and the disk image are signed and notarized by Apple; the app opens with
   needs ALSA (`libasound2`, `alsa-lib`), the file dialogs xdg-desktop-portal or zenity. For a
   serial TNC your user has to be in the group `dialout` (Debian, Ubuntu, Fedora, openSUSE) or
   `uucp` (Arch, Manjaro); log in again after `sudo usermod -aG <group> $USER`. On Arch the
-  optional packages are `xdg-desktop-portal` or `zenity`, `xdg-utils`, `gnupg` (PGP) and `cups`
-  (printing).
+  optional packages are `xdg-desktop-portal` or `zenity`, `xdg-utils` and `gnupg` (PGP).
 - Without a desktop (a Raspberry Pi at the radio, a server) the package `paxon-core` alone is
   enough: it needs only glibc, libgcc and ALSA. `sudo paxon-core --install-service` makes it a
   system service (account `paxon`, data in `/var/lib/paxon`), `paxon-core --install-service

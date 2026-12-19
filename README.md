@@ -135,7 +135,6 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   lost) and the devices (all ready or not); a click opens File › Core connection or the device
   status. Windows 10 and 11 keep snap layouts and the system's window buttons' behaviour (Windows
   7 keeps its own title bar), macOS its traffic lights; on Linux Paxon NT draws the whole frame
-* Printing of the console (Windows: default printer; macOS and Linux: PostScript to `lp`)
 * New versions: offered when they appear, and installed with one click (see below)
 
 ## New versions and privacy

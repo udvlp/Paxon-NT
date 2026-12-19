@@ -146,7 +146,6 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Core-Verbindung bzw. den Gerätestatus. Windows 10 und 11 behalten die Andocklayouts und das
   Verhalten der Fensterknöpfe (Windows 7 behält seine Titelzeile), macOS seine Ampel; unter
   Linux zeichnet Paxon NT den ganzen Rahmen
-* Drucken der Konsole (Windows: Standarddrucker; macOS und Linux: PostScript an `lp`)
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
 
 ## Neue Versionen und Datenschutz

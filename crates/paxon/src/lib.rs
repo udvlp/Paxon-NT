@@ -23,7 +23,6 @@ pub mod form_set;
 pub mod forms;
 pub mod instance;
 pub mod os;
-pub mod print;
 pub mod resources;
 pub mod selftest;
 pub mod settings_form;
