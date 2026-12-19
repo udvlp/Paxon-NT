@@ -265,6 +265,10 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         // a service on Unix logs to stderr too: journald, launchd
         log::init_core(d, args.foreground || (args.service && cfg!(unix)));
     }
+    // a service: its start, end and errors in the system's log too (K-10)
+    if args.service {
+        log::to_system_log();
+    }
     if let Some(n) = &loaded.note {
         log::info(n);
     }
@@ -348,7 +352,11 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     let core = core_link::in_process(parts, server.waker());
     host::add_ports(&*core, &mut config);
-    log::info(format_args!("Paxon NT {} listens on {addr} ({})", version::RELEASE, path.display()));
+    log::notice(format_args!(
+        "Paxon NT {} listens on {addr} ({})",
+        version::RELEASE,
+        path.display()
+    ));
     // the end of the session and termination signals end it as a client would; the windows
     // of a core they did not start connect again (a service comes back, CC-2)
     let stop = server.handle();
@@ -380,7 +388,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
             Err(e) => log::error(format_args!("{}: {e}; the links are not kept", p.display())),
         }
     }
-    log::info("core ended");
+    log::notice("core ended");
     drop(lock);
     session::done();
     Ok(())

@@ -433,6 +433,7 @@ fn install(setup: &Setup) -> Result<String, String> {
         Handle(created)
     };
     configure(&service)?;
+    register_event_source()?;
     // the update helper installs the setup: only for a program the setup installed (CC-10)
     if matches!(update::install(), Some(update::Install::WindowsSetup)) {
         install_helper()?;
@@ -498,6 +499,33 @@ fn configure(service: &Handle) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The service's source in the application log (K-10, `crate::log::system`).
+const EVENT_SOURCE_KEY: &str =
+    r"HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\PaxonCore";
+
+/// Registers the event source, whose texts come from `EventCreate.exe` (its messages are only
+/// the text of the entry): the event viewer shows the service's entries as written.
+fn register_event_source() -> Result<(), String> {
+    let reg = system_tool("reg.exe");
+    let file = r"%SystemRoot%\System32\EventCreate.exe";
+    let message = [
+        "add",
+        EVENT_SOURCE_KEY,
+        "/v",
+        "EventMessageFile",
+        "/t",
+        "REG_EXPAND_SZ",
+        "/d",
+        file,
+        "/f",
+    ];
+    command(&reg, &message)?;
+    // error, warning, information
+    let types =
+        ["add", EVENT_SOURCE_KEY, "/v", "TypesSupported", "/t", "REG_DWORD", "/d", "7", "/f"];
+    command(&reg, &types).map(|_| ())
 }
 
 /// The data folder of the system service: the system and the administrators may do
@@ -615,6 +643,7 @@ fn uninstall() -> Result<String, String> {
         return Err(format!("{WINDOWS_NAME}: {}", last_error()));
     }
     uninstall_helper()?;
+    let _ = command(&system_tool("reg.exe"), &["delete", EVENT_SOURCE_KEY, "/f"]);
     Ok(if state == SERVICE_STOPPED {
         format!("service {WINDOWS_NAME} stopped and removed")
     } else {

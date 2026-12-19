@@ -232,6 +232,13 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` sets it up as the
   user's LaunchAgent `app.paxon.core`.
 
+A window with the default settings takes the running core of the system service instead of
+starting one of its own, where it may read the service's key: on Windows the user who set up
+the service, on Linux and macOS the members of the group `paxon` (`_paxon` on macOS; the user
+who set it up with sudo is added). A service logs its start, its end, errors and refused
+connections to the system's log as well: the Windows application log (source `PaxonCore`), the
+macOS unified log, on Linux the journal.
+
 A window on another computer needs a key of the core. On the core's computer, File › Remote
 access sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
 7040) and makes a key per client (or, without a window,

@@ -50,7 +50,7 @@ libc.workspace = true
 
 # the Windows service (service/windows.rs)
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_EventLog", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging"] }
 
 # Sound (the soundmodem's sound card) on the desktop systems; on Linux it needs the ALSA
 # development package, so there it is switched on by hand (feature services/audio).

@@ -249,6 +249,14 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
+Ein Fenster mit den Standardeinstellungen nimmt den laufenden Core des Systemdienstes, statt
+einen eigenen zu starten, wo es den Schlüssel des Dienstes lesen darf: unter Windows der
+Benutzer, der den Dienst eingerichtet hat, unter Linux und macOS die Mitglieder der Gruppe
+`paxon` (`_paxon` unter macOS; wer ihn mit sudo einrichtet, wird aufgenommen). Ein Dienst
+schreibt Start, Ende, Fehler und abgewiesene Verbindungen auch ins Protokoll des Systems: das
+Windows-Anwendungsprotokoll (Quelle `PaxonCore`), das vereinheitlichte Protokoll von macOS,
+unter Linux das Journal.
+
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
 Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
 Port gilt auf beiden Seiten 7040), und erzeugt einen

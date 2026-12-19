@@ -175,7 +175,7 @@ impl Strikes {
         }
         *e = (e.0 + 1, Instant::now());
         if e.0 == STRIKES {
-            log::info(format_args!("{ip} blocked: {STRIKES} failed attempts"));
+            log::notice(format_args!("{ip} blocked: {STRIKES} failed attempts"));
         }
     }
 
@@ -1004,7 +1004,7 @@ fn serve_client(
     let Accepted { connected, key_name, .. } = match accepted {
         Ok(Incoming::Client(a)) => a,
         Ok(Incoming::Stop) => {
-            log::info(format_args!("{peer} pulled the emergency brake: the core ends"));
+            log::notice(format_args!("{peer} pulled the emergency brake: the core ends"));
             // replaced by the core of the window that braked
             let _ = tx.send(Msg::Stop { keep_links: true, restart: true });
             return;
@@ -1019,13 +1019,13 @@ fn serve_client(
                 let _ = stop.send(Msg::Stop { keep_links: true, restart: true });
             });
             if !reason.is_empty() {
-                log::info(format_args!("update request of {by}: {answer:?}, {reason}"));
+                log::notice(format_args!("update request of {by}: {answer:?}, {reason}"));
             }
             let _ = request.answer(answer, &reason);
             return;
         }
         Err(e) => {
-            log::info(format_args!("connection from {peer} refused: {e}"));
+            log::notice(format_args!("connection from {peer} refused: {e}"));
             if let Some(a) = address {
                 strikes.failed(a.ip(), times.block);
             }
