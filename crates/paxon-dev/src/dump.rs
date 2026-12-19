@@ -115,8 +115,10 @@ mod tests {
     /// commands reads as the event, not as a command this program does not know.
     #[test]
     fn an_unknown_value_inside_is_no_unknown_message() {
-        let mut info = paxcore::ChannelInfo::default();
-        info.station_type = paxcore::StationType::Unknown;
+        let info = paxcore::ChannelInfo {
+            station_type: paxcore::StationType::Unknown,
+            ..Default::default()
+        };
         let event = hex(&proto::encode(&Event::Channel(info)));
         let out = dump(&format!("[commands]\n{event}\n"));
         assert!(out.contains("event Channel("), "{out}");
