@@ -75,15 +75,15 @@ fn add_input_line(form: &mut Control, config: &Config, no: usize, active: usize)
     let d = &config.display;
     let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let Some(parent) = form.find_mut(main_win::INPUT) else { return };
-    let mut edit = parent.new_child(&input_name(no), Kind::InputLine, Rect::new(0, 0, 10, 10));
+    let mut il = widgets::inputline::InputLine::new();
+    // the vertical scroll bar always shows
+    il.always_bar = true;
+    let kind = Kind::InputLine(Box::new(il));
+    let mut edit = parent.new_child(&input_name(no), kind, Rect::new(0, 0, 10, 10));
     edit.align = Align::Fill;
     edit.font.name = font.to_string();
     edit.font.height = height as i32;
     edit.tab_order = Some(0);
-    let mut il = widgets::inputline::InputLine::new();
-    // the vertical scroll bar always shows
-    il.always_bar = true;
-    edit.input = Some(il);
     edit.visible = no == active;
     parent.children.push(edit);
 }
@@ -289,7 +289,7 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
     for no in 0..=channels {
         if let Some(c) = form.find_mut(&input_name(no)) {
             c.color = rgb(colors.input_background);
-            if let Some(il) = c.input.as_mut() {
+            if let Some(il) = c.input_line_mut() {
                 il.background = rgb(colors.input_background);
                 il.set_colors(rgb(colors.input_new), rgb(colors.input_sent));
             }

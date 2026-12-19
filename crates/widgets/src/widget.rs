@@ -991,8 +991,8 @@ pub enum Kind {
     Gauge(Gauge),
     Chart(Chart),
     Console(Console),
-    /// The input line of a channel (the model is `Control::input`).
-    InputLine,
+    /// The input line of a channel, with its text and state.
+    InputLine(Box<crate::inputline::InputLine>),
     /// Toolbars and menu bars in rows.
     Dock(Vec<Toolbar>),
     StatusBar(Vec<Pane>),
@@ -1041,7 +1041,7 @@ impl Kind {
             Kind::Gauge(_) => "Gauge",
             Kind::Chart(_) => "Chart",
             Kind::Console(_) => "Console",
-            Kind::InputLine => "InputLine",
+            Kind::InputLine(_) => "InputLine",
             Kind::Dock(_) => "Dock",
             Kind::StatusBar(_) => "StatusBar",
             Kind::TitleBar(_) => "TitleBar",

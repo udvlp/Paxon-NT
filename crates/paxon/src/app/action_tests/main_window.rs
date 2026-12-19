@@ -347,8 +347,7 @@ fn keys_of_the_channel() {
         r.root(main)
             .find(&crate::app::input_name(1))
             .unwrap()
-            .input
-            .as_ref()
+            .input_line()
             .unwrap()
             .text()
             .to_string()
@@ -559,7 +558,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     let ahead = "vorgeschrieben";
     let sent = marks(all, &["gesendet", "auch gesendet"]);
     let set_input = |r: &mut Rig, no: usize, text: &str, sent: &[bool]| {
-        let il = r.root(main).find_mut(&input_name(no)).unwrap().input.as_mut().unwrap();
+        let il = r.root(main).find_mut(&input_name(no)).unwrap().input_line_mut().unwrap();
         il.restore(text, sent);
     };
     set_input(&mut r, 2, all, &sent);
@@ -606,7 +605,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     assert!(!input_file(9).exists());
     // the input lines with the text written ahead only, without what was sent before and
     // after it, the caret in the empty line after it
-    let input = |no: usize| form.find(&input_name(no)).unwrap().input.as_ref().unwrap();
+    let input = |no: usize| form.find(&input_name(no)).unwrap().input_line().unwrap();
     let shown = format!("{ahead}\n");
     assert_eq!(input(2).text(), shown);
     assert_eq!(input(2).sent(), marks(&shown, &[]));

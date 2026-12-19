@@ -133,7 +133,7 @@ fn mouse_event(
 fn clear_drop_carets(c: &mut Control, keep: Option<&[usize]>, at: &mut Vec<usize>) -> bool {
     let mut cleared = false;
     if keep != Some(at.as_slice())
-        && let Some(il) = c.input.as_mut()
+        && let Some(il) = c.input_line_mut()
     {
         cleared |= il.drag_leave();
     }
@@ -262,7 +262,7 @@ impl Interaction {
             if let Some(c) = node_mut(root, path) {
                 let face = c.face(fonts);
                 let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-                if let Some(il) = c.input.as_mut() {
+                if let Some(il) = c.input_line_mut() {
                     repaint |= il.drag_over(&face, r, x - ox, y - oy);
                 }
             }
@@ -470,7 +470,7 @@ impl Interaction {
             // WM_RBUTTONUP → WM_CONTEXTMENU at the mouse; the input line reported it itself
             self.context_point = (x, y);
             if let Some(p) =
-                hit.clone().filter(|p| node(root, p).is_some_and(|c| c.input.is_none()))
+                hit.clone().filter(|p| node(root, p).is_some_and(|c| c.input_line().is_none()))
             {
                 events.extend(self.context_menu(root, fonts, p, Some((x, y))));
             }
@@ -591,7 +591,7 @@ impl Interaction {
             || self
                 .capture
                 .and_then(|id| root.by_id(id))
-                .and_then(|c| c.input.as_ref())
+                .and_then(|c| c.input_line())
                 .is_some_and(|i| i.captured());
         let repeat = if drag || self.repeating {
             Some(*self.repeat_due.get_or_insert(now + DRAG_TICK))
@@ -697,7 +697,7 @@ impl Interaction {
                 let view = crate::console::View::new(r, &face);
                 c.console.as_mut().is_some_and(|b| b.repeat(&view, lx, ly))
             }
-            Kind::InputLine => c.input.as_mut().is_some_and(|il| il.tick(&face, r)),
+            Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(&face, r)),
             Kind::Edit(_) if c.ui.edit.bars_captured() => {
                 let mut moved = false;
                 edit_input_with(c, fonts, |ed, a| {
@@ -944,7 +944,7 @@ impl Interaction {
         loop {
             let Some(c) = node(root, &p) else { return Vec::new() };
             let (ox, oy) = origin(root, &p);
-            if p == path && c.input.is_some() {
+            if p == path && c.input_line().is_some() {
                 if keyboard {
                     self.context_point = (ox, oy);
                     return vec![Event::ContextPopup(Source::of(c))];
@@ -1037,10 +1037,10 @@ impl Interaction {
     pub fn set_preedit(&mut self, root: &mut Control, text: &str, cursor: Option<usize>) -> bool {
         let pre = (!text.is_empty()).then(|| edit::Preedit { text: text.to_string(), cursor });
         let Some(c) = self.focus.and_then(|id| root.by_id_mut(id)) else { return false };
-        let state = match c.input.as_mut() {
-            Some(il) => &mut il.state,
-            None if is_edit(&c.kind) => &mut c.ui.edit,
-            None => return false,
+        let state = match &mut c.kind {
+            Kind::InputLine(il) => &mut il.state,
+            k if is_edit(k) => &mut c.ui.edit,
+            _ => return false,
         };
         std::mem::replace(&mut state.preedit, pre.clone()) != pre
     }
@@ -1052,7 +1052,7 @@ impl Interaction {
         let c = node(root, &path)?;
         let (ox, oy) = origin(root, &path);
         let face = c.face(fonts);
-        let r = if let Some(il) = c.input.as_ref() {
+        let r = if let Some(il) = c.input_line() {
             il.caret_rect(&face, Rect::new(0, 0, c.rect.w, c.rect.h))
         } else if let Kind::Edit(e) = &c.kind {
             let opts = edit::Options::of(e);
@@ -1309,7 +1309,7 @@ impl Interaction {
         let mut changed = false;
         if !focused {
             ui.edit.preedit = None;
-            if let Some(il) = c.input.as_mut() {
+            if let Some(il) = c.input_line_mut() {
                 changed |= il.state.preedit.take().is_some();
             }
         }

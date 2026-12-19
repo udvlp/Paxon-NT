@@ -64,7 +64,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let (x, y) = f.logical(PhysicalPosition::new(x as f64, y as f64));
         let path = crate::hint::drop_path_at(&s.root, x, y)?;
         let c = path.iter().try_fold(&s.root, |c, &i| c.children.get(i))?;
-        (c.input.is_some() && c.enabled).then_some((path, x, y))
+        (c.input_line().is_some() && c.enabled).then_some((path, x, y))
     }
 
     /// Whether form `id` takes a drop at (`x`, `y`) (physical pixels of the client area): an

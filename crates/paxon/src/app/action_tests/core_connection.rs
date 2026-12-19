@@ -61,13 +61,13 @@ fn choose_local(r: &mut Rig) {
 /// The text of the input line of channel `no`.
 fn input_text(r: &mut Rig, no: usize) -> String {
     let main = r.main;
-    r.root(main).find(&input_name(no)).unwrap().input.as_ref().unwrap().text().to_string()
+    r.root(main).find(&input_name(no)).unwrap().input_line().unwrap().text().to_string()
 }
 
 /// Writes `text` ahead in the input line of channel `no`, into its file as after any event.
 fn write_ahead(r: &mut Rig, no: usize, text: &str) {
     let main = r.main;
-    let il = r.root(main).find_mut(&input_name(no)).unwrap().input.as_mut().unwrap();
+    let il = r.root(main).find_mut(&input_name(no)).unwrap().input_line_mut().unwrap();
     il.restore(text, &[]);
     let app = &mut r.app;
     r.h.event(main, AppEvent::Wake, &mut |cx, _| {

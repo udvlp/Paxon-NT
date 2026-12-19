@@ -111,7 +111,7 @@ fn takes_focus(k: &Kind) -> bool {
                 | Kind::CheckBox(_)
                 | Kind::RadioButton(_)
                 | Kind::Edit(_)
-                | Kind::InputLine
+                | Kind::InputLine(_)
                 | Kind::ComboBox(_)
                 | Kind::ListBox(_)
                 | Kind::ListView(_)
@@ -364,14 +364,14 @@ impl<'a> Run<'a> {
         self.text(if list_view { "z" } else { "a" });
         let changed =
             node(&self.form, path).map(|c| (c.kind.clone(), c.list.focus)) != Some(before);
-        let input_text = c.input.as_ref().map(|il| il.text());
+        let input_text = c.input_line().map(|il| il.text());
         let input_changed =
-            node(&self.form, path).and_then(|c| c.input.as_ref()).map(|il| il.text()) != input_text;
+            node(&self.form, path).and_then(|c| c.input_line()).map(|il| il.text()) != input_text;
         match &c.kind {
             Kind::Edit(_) if !read_only && !changed => {
                 self.finding(format!("typing into {name} does not change its text"))
             }
-            Kind::InputLine if !input_changed => {
+            Kind::InputLine(_) if !input_changed => {
                 self.finding(format!("typing into {name} does not change its text"))
             }
             Kind::ComboBox(cb) if cb.style != ComboStyle::DropDownList && !changed => {

@@ -71,7 +71,7 @@ pub(super) fn updown_step(root: &mut Control, path: &[usize], up: bool) -> Vec<E
 
 /// Controls where a held left button repeats (scroll bar arrows, selecting beyond the edge).
 pub(super) fn repeats(k: &Kind) -> bool {
-    matches!(k, Kind::ListBox(_) | Kind::ListView(_) | Kind::Console(_) | Kind::InputLine)
+    matches!(k, Kind::ListBox(_) | Kind::ListView(_) | Kind::Console(_) | Kind::InputLine(_))
         || matches!(k, Kind::Edit(e) if e.multiline && e.scroll_bars != ScrollBars::None)
 }
 
@@ -112,7 +112,7 @@ pub(super) fn leave_all(c: &mut Control) -> bool {
     if let Some(b) = c.console.as_mut() {
         changed |= b.mouse_leave();
     }
-    if let Some(i) = c.input.as_mut() {
+    if let Some(i) = c.input_line_mut() {
         changed |= i.mouse_leave();
     }
     if matches!(c.kind, Kind::Edit(_)) {
@@ -177,7 +177,7 @@ pub(super) fn input_line(
 ) -> Option<Vec<Event>> {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    let il = c.input.as_mut()?;
+    let il = c.input_line_mut()?;
     let resp = f(il, &face, r);
     if resp.focus_previous || (!resp.handled && !resp.repaint) {
         return None;
@@ -207,7 +207,7 @@ pub(super) fn control_key(
 ) -> Option<Vec<Event>> {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    if c.input.is_some() {
+    if c.input_line().is_some() {
         return input_line(c, fonts, |il, m, r| il.key(m, r, key, mods, clip));
     }
     let resp = match &mut c.kind {
@@ -240,7 +240,7 @@ pub(super) fn control_key(
 pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option<Vec<Event>> {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    if c.input.is_some() {
+    if c.input_line().is_some() {
         return input_line(c, fonts, |il, m, r| il.input(m, r, text));
     }
     let resp = match &mut c.kind {
@@ -270,7 +270,7 @@ fn control_mouse(
 ) -> Option<Vec<Event>> {
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    if c.input.is_some() {
+    if c.input_line().is_some() {
         return input_line(c, fonts, |il, m, r| match action {
             MouseAction::Down(b) => il.mouse_down(m, r, x, y, b, mods.shift, clicks),
             MouseAction::Move => il.mouse_move(m, r, x, y),
@@ -368,10 +368,10 @@ fn control_mouse(
 
 /// DISPATCH: mouse wheel over a control with a model; returns whether to repaint.
 pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool {
-    if c.input.is_some() {
+    if c.input_line().is_some() {
         let face = c.face(fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-        return c.input.as_mut().is_some_and(|il| il.wheel(&face, r, lines));
+        return c.input_line_mut().is_some_and(|il| il.wheel(&face, r, lines));
     }
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);

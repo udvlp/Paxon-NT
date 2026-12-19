@@ -47,7 +47,7 @@ pub(super) fn takes_text(k: &Kind) -> bool {
     matches!(
         k,
         Kind::Edit(_)
-            | Kind::InputLine
+            | Kind::InputLine(_)
             | Kind::ComboBox(_)
             | Kind::ListBox(_)
             | Kind::ListView(_)

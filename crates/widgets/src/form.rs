@@ -151,8 +151,6 @@ pub struct Control {
     /// List boxes, list views, combo boxes: rows, selection and scroll bars (kept apart from
     /// `ui` so both can be borrowed at once).
     pub list: crate::lists::ListState,
-    /// The model of an input line, set by the program.
-    pub input: Option<crate::inputline::InputLine>,
     /// A control anchored to neither side of a pair moves by half of what its parent grows:
     /// the half pixel (0 or 1, horizontal and vertical) that was not moved yet, so that many
     /// small changes of the size move it as far as one large change.
@@ -172,7 +170,7 @@ impl Control {
                 | Kind::ListView(_)
                 | Kind::ListBox(_)
                 | Kind::ComboBox(_)
-                | Kind::InputLine
+                | Kind::InputLine(_)
         );
         let align = match kind {
             Kind::Dock(_) => Align::Top,
@@ -202,7 +200,6 @@ impl Control {
             console: None,
             ui: Ui::default(),
             list: Default::default(),
-            input: None,
             centre_rest: (0, 0),
         }
     }
@@ -227,6 +224,21 @@ impl Control {
 
     pub fn id(&self) -> ControlId {
         self.id
+    }
+
+    /// The input line's model, if it is one.
+    pub fn input_line(&self) -> Option<&crate::inputline::InputLine> {
+        match &self.kind {
+            Kind::InputLine(il) => Some(il),
+            _ => None,
+        }
+    }
+
+    pub fn input_line_mut(&mut self) -> Option<&mut crate::inputline::InputLine> {
+        match &mut self.kind {
+            Kind::InputLine(il) => Some(il),
+            _ => None,
+        }
     }
 
     /// The control `id` in this tree.
@@ -1225,15 +1237,13 @@ impl Control {
                 self.paint_label(bmp, r, l, &face, bg);
                 bg
             }
-            Kind::InputLine => {
-                if let Some(input) = &self.input {
-                    let look = crate::inputline::Look {
-                        focused: self.ui.focused,
-                        caret_visible: self.ui.caret_on,
-                    };
-                    let dark = content_dark(bmp, input.background);
-                    bmp.with_dark(dark, |b| crate::inputline::paint(b, &face, r, input, look));
-                }
+            Kind::InputLine(input) => {
+                let look = crate::inputline::Look {
+                    focused: self.ui.focused,
+                    caret_visible: self.ui.caret_on,
+                };
+                let dark = content_dark(bmp, input.background);
+                bmp.with_dark(dark, |b| crate::inputline::paint(b, &face, r, input, look));
                 bg
             }
             // read-only formatted text set by the program, e.g. a help text

@@ -103,7 +103,7 @@ fn combo_has_edit(c: &Control) -> bool {
 /// Controls with a text caret.
 pub(super) fn has_caret(c: &Control) -> bool {
     match &c.kind {
-        Kind::Edit(_) | Kind::InputLine => true,
+        Kind::Edit(_) | Kind::InputLine(_) => true,
         Kind::ComboBox(_) => combo_has_edit(c),
         _ => false,
     }
@@ -167,11 +167,9 @@ pub(super) fn text_cursor_at(root: &Control, fonts: &Fonts, x: i32, y: i32) -> b
         Kind::ComboBox(_) => combo_has_edit(c) && cx < c.rect.w - COMBO_BUTTON,
         // the arrow over a memo's or the input line's scroll bars
         Kind::Edit(e) => !Areas::of(r, e, &c.face(fonts)).on_bars(cx, cy),
-        Kind::InputLine => !c
-            .input
-            .as_ref()
-            .and_then(|il| il.scroll_bar(&c.face(fonts), r))
-            .is_some_and(|(b, _)| b.contains(cx, cy)),
+        Kind::InputLine(il) => {
+            !il.scroll_bar(&c.face(fonts), r).is_some_and(|(b, _)| b.contains(cx, cy))
+        }
         _ => has_caret(c),
     }
 }

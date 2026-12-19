@@ -3,7 +3,6 @@
 
 use widgets::edit::MemoryClipboard;
 use widgets::input::{Event, Key, Mods, MouseButton};
-use widgets::inputline::InputLine;
 use widgets::interact::{Interaction, find_path, origin};
 use widgets::{Control, Fonts, Rect};
 
@@ -63,7 +62,7 @@ fn form(fonts: &widgets::Fonts) -> widgets::Control {
                 c.popup_menu = Some("panel_menu".into());
             },
         );
-        c.child("IL", Kind::InputLine, Rect::new(10, 40, 200, 60), |c| {
+        c.child("IL", Kind::InputLine(Box::default()), Rect::new(10, 40, 200, 60), |c| {
             c.tab_order = Some(1);
         });
     });
@@ -74,7 +73,6 @@ fn form(fonts: &widgets::Fonts) -> widgets::Control {
 fn setup() -> (Control, Fonts, Interaction) {
     let fonts = Fonts::new(None, &[]);
     let mut form = form(&fonts);
-    form.find_mut("IL").unwrap().input = Some(InputLine::new());
     let mut ia = Interaction::new(&mut form);
     ia.set_clipboard(MemoryClipboard(Some("xy".into())));
     (form, fonts, ia)
@@ -423,7 +421,7 @@ fn ime_composition_is_shown_at_the_caret_but_not_committed() {
     assert!(ia.caret_rect(&form, &fonts).is_some());
     assert!(ia.set_preedit(&mut form, "ab", Some(1)));
     assert!(form.render(&fonts).pixels() != plain.pixels());
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "");
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), "");
 }
 
 #[test]
@@ -438,12 +436,11 @@ fn consoles_report_context_popup_and_copy_their_selection() {
         form.child("C", Kind::Console(Console::default()), Rect::new(10, 10, 300, 150), |c| {
             c.tab_stop = Some(true);
         });
-        form.child("IL", Kind::InputLine, Rect::new(10, 200, 200, 30), |_| {});
+        form.child("IL", Kind::InputLine(Box::default()), Rect::new(10, 200, 200, 30), |_| {});
         form.layout(fonts);
         form
     }
     let mut form = console_form(&fonts);
-    form.find_mut("IL").unwrap().input = Some(InputLine::new());
     let mut buf = widgets::console::Buffer::new(40, 10);
     buf.write("Hallo Welt");
     // the text is on the line of the caret
@@ -469,7 +466,7 @@ fn consoles_report_context_popup_and_copy_their_selection() {
     ia.input_command(&mut form, &fonts, "C", MenuCommand::Paste);
     ia.input_command(&mut form, &fonts, "C", MenuCommand::Copy);
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), selected);
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), selected);
 }
 
 #[test]
@@ -478,13 +475,13 @@ fn edit_commands_on_an_input_line() {
     let (mut form, fonts, mut ia) = setup();
     // paste "xy" from the clipboard, select all, cut: the clipboard gets it back
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "xy");
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), "xy");
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::SelectAll);
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::Cut);
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "");
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), "");
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
     ia.input_command(&mut form, &fonts, "IL", MenuCommand::Paste);
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "xyxy");
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), "xyxy");
     // not an input line: nothing happens
     assert!(ia.input_command(&mut form, &fonts, "E", MenuCommand::Paste).is_empty());
     assert_eq!(text(&form, "E"), "hallo");
@@ -497,7 +494,7 @@ fn text_dropped_on_an_input_line_goes_in() {
     let path = find_path(&form, "IL").unwrap();
     let events = ia.drop_text(&mut form, &fonts, &path, r.x + 2, r.y + 2, "73 de\r\nDL1");
     assert!(events.contains(&Event::Change("IL".into())));
-    assert_eq!(form.find("IL").unwrap().input.as_ref().unwrap().text(), "73 de\nDL1");
+    assert_eq!(form.find("IL").unwrap().input_line().unwrap().text(), "73 de\nDL1");
     // not an input line: nothing happens
     let edit = find_path(&form, "E").unwrap();
     assert!(ia.drop_text(&mut form, &fonts, &edit, 0, 0, "x").is_empty());
@@ -509,7 +506,7 @@ fn text_dragged_over_an_input_line_shows_its_drop_caret() {
     let (mut form, fonts, mut ia) = setup();
     let r = rect_of(&form, "IL");
     let path = find_path(&form, "IL").unwrap();
-    let caret = |form: &Control| form.find("IL").unwrap().input.as_ref().unwrap().drop_caret();
+    let caret = |form: &Control| form.find("IL").unwrap().input_line().unwrap().drop_caret();
     assert!(ia.drag_over_input(&mut form, &fonts, Some(&path), r.x + 2, r.y + 2));
     assert_eq!(caret(&form), Some(0));
     assert!(!ia.drag_over_input(&mut form, &fonts, Some(&path), r.x + 2, r.y + 2));

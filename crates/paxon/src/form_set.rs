@@ -129,15 +129,16 @@ fn fill_main_window(form: &mut Control, fonts: &Fonts) {
     if let Some(parent) = form.find_mut(main_win::INPUT) {
         let mut edit = parent.new_child(
             &main_win::input_line(1),
-            Kind::InputLine,
+            Kind::InputLine(Box::default()),
             widgets::Rect::new(0, 0, 10, 10),
         );
         paxon_font(&mut edit);
         edit.font.color = widgets::Rgb::new(0, 0, 0);
         edit.tab_order = Some(0);
-        let mut il = widgets::inputline::InputLine::new();
-        il.background = edit.color;
-        edit.input = Some(il);
+        let color = edit.color;
+        if let Some(il) = edit.input_line_mut() {
+            il.background = color;
+        }
         parent.children.push(edit);
     }
     if let Some(bar) = form.bar_mut(main_win::CHANNEL_BAR) {

@@ -128,7 +128,7 @@ pub fn load_input_lines(form: &mut Control, dir: Option<&Path>, channels: usize)
 /// The input line of channel `no` of the main window `form` gets the text written ahead in it
 /// in the folder `dir`, in place of what it has.
 pub(super) fn load_input(form: &mut Control, dir: &Path, no: usize) {
-    let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input.as_mut()) else {
+    let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input_line_mut()) else {
         return;
     };
     let file = std::fs::read_to_string(input_file(dir, no)).unwrap_or_default();
@@ -152,7 +152,7 @@ pub fn input_lines_to_caret(form: &mut Control, fonts: &Fonts, channels: usize) 
         let own = Rect::new(0, 0, c.rect.w, c.rect.h);
         let r = if c.visible { own } else { shown.unwrap_or(own) };
         let face = c.face(fonts);
-        if let Some(il) = c.input.as_mut() {
+        if let Some(il) = c.input_line_mut() {
             il.scroll_to_caret(&face, r);
         }
     }
@@ -253,7 +253,7 @@ impl App {
     fn save_inputs(&mut self, root: &Control) {
         let Some(dir) = self.inputs.clone() else { return };
         for (no, channel) in self.model.channels.iter_mut().enumerate() {
-            let Some(il) = root.find(&input_name(no)).and_then(|c| c.input.as_ref()) else {
+            let Some(il) = root.find(&input_name(no)).and_then(|c| c.input_line()) else {
                 continue;
             };
             let written = &mut channel.input_written;
@@ -303,7 +303,7 @@ impl App {
             for (no, channel) in self.model.channels.iter_mut().enumerate() {
                 channel.input_written = root
                     .find(&input_name(no))
-                    .and_then(|c| c.input.as_ref())
+                    .and_then(|c| c.input_line())
                     .map(|il| (il.text().to_string(), il.colors().to_vec()));
             }
         }
@@ -423,7 +423,7 @@ mod tests {
                 input_lines_to_caret(&mut form, &fonts, 2);
             }
             let c = form.find(&input_name(1)).unwrap();
-            let il = c.input.as_ref().unwrap();
+            let il = c.input_line().unwrap();
             // the caret in the empty line after the text
             assert_eq!(il.text(), format!("{text}\n"));
             let r = Rect::new(0, 0, c.rect.w, c.rect.h);
@@ -467,7 +467,7 @@ mod tests {
         let c = form.find(&input_name(other)).unwrap();
         let face = c.face(&fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-        let caret = c.input.as_ref().unwrap().caret_rect(&face, r);
+        let caret = c.input_line().unwrap().caret_rect(&face, r);
         assert!(r.h >= 4 * face.height(), "{r:?}");
         // the caret in the last line of the view, the lines above it shown
         assert!(caret.y + caret.h <= r.h && caret.y + 2 * caret.h > r.h, "{caret:?} in {r:?}");
