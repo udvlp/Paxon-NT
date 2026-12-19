@@ -35,6 +35,8 @@ impl App {
         if settings.is_empty() {
             return;
         }
+        // the base of the next change: the core's own text (CC-18)
+        self.core_base = Some(config::revision(&settings));
         let config = match self.config.with_core_settings(&settings) {
             Ok(l) => l.value,
             Err(e) => {

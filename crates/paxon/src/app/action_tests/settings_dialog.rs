@@ -350,3 +350,59 @@ fn a_refused_change_is_told_and_the_cores_settings_apply() {
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("\"laptop\""), "{text}");
 }
+
+/// A window on a core of its own gives a change of the core's settings to the core only once
+/// the core has told them, made from the core's text (CC-3, CC-18); before, it says so.
+#[test]
+fn the_cores_settings_change_only_from_those_the_core_told() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
+    *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+        address: "pi:9453".into(),
+        local: false,
+        connected: true,
+        generation: 0,
+        program: paxon::version::RELEASE.into(),
+    });
+    r.core.take_sent();
+    let puts = |r: &mut Rig| {
+        r.core
+            .take_sent()
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::PutCoreSettings { settings, base } => Some((settings, base)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // not told yet: nothing goes to the core, a message says why
+    r.app.config.general.channels = 7;
+    r.app.persist();
+    assert!(puts(&mut r).is_empty(), "sent without the core's settings");
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    r.close(msg, DialogResult::Ok);
+    // told (with a field this window does not know): made from the core's own text
+    let mut theirs = config::Config::default();
+    theirs.general.channels = 5;
+    let told = format!("{}\n[later]\nfield = 1\n", theirs.settings_toml().unwrap());
+    r.core(CoreEvent::CoreSettings {
+        request: paxcore::RequestId(1),
+        settings: told.clone(),
+        device_numbers: None,
+    });
+    assert_eq!(r.app.config.general.channels, 5);
+    r.app.config.general.channels = 6;
+    r.app.persist();
+    let sent = puts(&mut r);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1, Some(config::revision(&told)));
+    // the next one from what this window sent
+    r.app.config.general.channels = 8;
+    r.app.persist();
+    let next = puts(&mut r);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].1, Some(config::revision(&sent[0].0)));
+}

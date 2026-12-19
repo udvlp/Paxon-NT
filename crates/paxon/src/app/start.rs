@@ -327,6 +327,7 @@ impl App {
             },
             sounds_later: Vec::new(),
             core_settings_told: None,
+            core_base: None,
             data,
             popup_console: None,
             splitter: None,
@@ -427,10 +428,21 @@ impl App {
                 if self.saved.as_ref().and_then(|s| s.settings_toml().ok()) != core
                     && let Some(settings) = core
                 {
-                    // made from the settings last had from the core (or saved)
-                    let base = self.saved.as_ref().and_then(|s| s.settings_toml().ok());
-                    let base = base.as_deref().map(config::revision);
-                    self.core.send(Command::PutCoreSettings { settings, base });
+                    // made from the settings last told by the core; never without them (the
+                    // window's own file would replace the core's)
+                    match self.core_base {
+                        Some(base) => {
+                            self.core_base = Some(config::revision(&settings));
+                            self.core.send(Command::PutCoreSettings { settings, base: Some(base) });
+                        }
+                        None => {
+                            paxon::log::error("core settings changed before the core told them");
+                            let text = i18n::tr!(i18n::main::CORE_SETTINGS_UNKNOWN).to_string();
+                            if self.ui.warn_once("core settings", text) {
+                                (self.wake)();
+                            }
+                        }
+                    }
                 }
                 self.config.save_client(p)
             } else {

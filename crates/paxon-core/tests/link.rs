@@ -296,7 +296,9 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     other.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
     w.link().send(Command::DeviceNumbers { numbers: vec![Some(4)] });
     let base = Some(config::revision(&text));
-    w.link().send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
+    // (with a field this core does not know: it reads the text otherwise)
+    let first = format!("{}\n[later]\nfield = 1\n", c.settings_toml().unwrap());
+    w.link().send(Command::PutCoreSettings { settings: first.clone(), base });
     until("written", || config::Config::load(&s).unwrap().general.channels == 6);
     let told = other.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
     let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
@@ -320,13 +322,27 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     assert!(by.starts_with("local") && settings.contains("channels = 6"), "{by}: {settings}");
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
+    // a change made from no settings of the core is refused as well (CC-3)
+    let mut blind = late.clone();
+    blind.general.channels = 3;
+    let blind = blind.settings_toml().unwrap();
+    other.link().send(Command::PutCoreSettings { settings: blind, base: None });
+    other.wait("the refusal", |e| matches!(e, Event::CoreSettingsRefused { .. }));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
+    // the window that wrote them last makes its next change from its own text (CC-18)
+    let mut next = c.clone();
+    next.general.channels = 7;
+    let base = Some(config::revision(&first));
+    w.link().send(Command::PutCoreSettings { settings: next.settings_toml().unwrap(), base });
+    until("written again", || config::Config::load(&s).unwrap().general.channels == 7);
     other.close();
     let window = config::client_path(&s);
     let before = std::fs::read_to_string(&window).unwrap();
     assert!(!before.contains("175"));
     w.stop_core();
     assert_eq!(std::fs::read_to_string(&window).unwrap(), before);
-    assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
+    assert_eq!(config::Config::load(&s).unwrap().general.channels, 7);
 }
 
 /// A channel a window keeps for its connect dialog is given free when the window goes.

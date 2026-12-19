@@ -119,6 +119,10 @@ pub struct App {
     sounds_later: Vec<(SoundEvent, usize)>,
     /// Settings told by a core of its own, taken over with the next wake (core_settings.rs).
     core_settings_told: Option<core_settings::Told>,
+    /// The revision of the core's settings as the core last told them (of its text, not of
+    /// the window's reading of it), the base of a change given back; None: not told yet,
+    /// nothing goes to the core (CC-3).
+    core_base: Option<u64>,
     /// The folder of the program's data (next to the settings file).
     data: Option<PathBuf>,
     /// The console whose context menu was opened last (its Copy copies the console's text).

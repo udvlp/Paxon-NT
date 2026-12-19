@@ -364,6 +364,10 @@ impl Server {
         let mut kept = Kept::default();
         // who changed the core's settings last (told when a change is refused)
         let mut changed_by = None::<String>;
+        // the revision of the settings last written as a window sent them, and of the file
+        // then: its next change may be made from either (a window that knows other fields
+        // than the core reads them otherwise, CC-18)
+        let mut accepted = None::<(u64, u64)>;
         // the channels each client keeps for its connect dialog: given free when it goes
         let mut reserved: HashMap<u64, BTreeSet<usize>> = HashMap::new();
         // since when the core has had no client, and how long it waits then
@@ -562,10 +566,15 @@ impl Server {
                 Msg::Command { id, command: Command::PutCoreSettings { settings: text, base } } => {
                     if let Some(p) = settings.as_deref() {
                         let who = clients.get(&id).map(|c| c.name.clone()).unwrap_or_default();
-                        // made from settings that have changed since: refused
+                        // made from settings that have changed since, or from none though the
+                        // file has some (a window that did not get them, CC-3): refused
                         let now = read_settings(p).ok();
-                        if let (Some(base), Some(now)) = (base, &now)
-                            && config::revision(now) != base
+                        let current = |base: u64, now: &str| {
+                            let r = config::revision(now);
+                            r == base || accepted == Some((base, r))
+                        };
+                        if let Some(now) = &now
+                            && !base.is_some_and(|b| current(b, now))
                         {
                             let by = changed_by.clone().unwrap_or_else(|| {
                                 p.file_name().unwrap_or_default().to_string_lossy().into_owned()
@@ -585,6 +594,9 @@ impl Server {
                             Ok(true) => {
                                 log::info(format_args!("settings changed by \"{who}\""));
                                 changed_by = Some(who);
+                                accepted = read_settings(p)
+                                    .ok()
+                                    .map(|n| (config::revision(&text), config::revision(&n)));
                                 // the other windows take them over
                                 if let Ok(settings) = read_settings(p) {
                                     let e = Event::CoreSettingsChanged {
