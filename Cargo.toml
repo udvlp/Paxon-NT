@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/paxon-shared"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
@@ -52,6 +52,7 @@ paxtypes = { path = "crates/paxtypes" }
 proto = { path = "crates/proto" }
 pxtext = { path = "crates/pxtext" }
 soundcard = { path = "crates/soundcard" }
+tempname = { path = "crates/tempname" }
 services = { path = "crates/services" }
 soundmodem = { path = "crates/soundmodem" }
 stationdb = { path = "crates/stationdb" }

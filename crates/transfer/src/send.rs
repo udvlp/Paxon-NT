@@ -58,20 +58,7 @@ impl Source {
 
 /// A temporary file of Paxon's own (a BinSplit part): deleted when dropped, on every path, sent
 /// or not.
-#[derive(Debug)]
-pub struct TempFile(PathBuf);
-
-impl TempFile {
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
+pub use tempname::TempFile;
 
 /// Opens a file to send for reading. Others may read it but not write it while it is open
 /// (on Windows; elsewhere a plain open).
@@ -145,7 +132,7 @@ impl SendJob {
     /// A temporary part file that is deleted with the job.
     fn temporary(path: PathBuf, protocol: Protocol) -> Self {
         let mut job = Self::new(path.clone(), protocol);
-        job.temp = Some(TempFile(path));
+        job.temp = Some(TempFile::new(path));
         job
     }
 
@@ -535,21 +522,7 @@ impl std::error::Error for ShortRead {}
 
 /// GetTempFileName with prefix "pbs": a new empty file in `dir`.
 fn temp_part_file(dir: &Path) -> std::io::Result<(PathBuf, File)> {
-    std::fs::create_dir_all(dir)?;
-    let seed = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
-    for i in 0..0x10000u32 {
-        let n = (seed.wrapping_add(i).wrapping_mul(2654435761) ^ std::process::id()) & 0xFFFF;
-        let p = dir.join(format!("pbs{n:x}.tmp"));
-        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p) {
-            Ok(f) => return Ok((p, f)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        }
-    }
-    Err(std::io::Error::other("no free temporary file name"))
+    tempname::create_new(dir, |r| format!("pbs{:x}.tmp", r & 0xFFFF))
 }
 
 /// Placeholders in a text before or after a file; LF removed, CR at the end.

@@ -161,6 +161,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `soundcard/audio`, which `services/audio` turns on).
 - `pxtext` – text as Paxon sends it: Windows-1252 (`to_ansi`), the control characters of
   input lines (`expand_control_chars`), `wrap_text`, `REMOTE_PROMPT`.
+- `tempname` – new files with unique names (`create_new`) and `TempFile`, deleted on drop
+  (BinSplit parts, incomplete received files, gpg's files).
 - `locale` – the user's regional settings (Windows, else the POSIX locale) and Delphi's
   `FormatDateTime`, for the timestamp lines, `//dir` and the console's hints.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).

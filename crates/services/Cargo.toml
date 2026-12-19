@@ -18,6 +18,7 @@ audio = ["dep:rodio", "soundcard/audio"]
 paxtypes.workspace = true
 locale.workspace = true
 pxtext.workspace = true
+tempname.workspace = true
 # only to switch its sound on with the feature audio
 soundcard = { workspace = true, optional = true }
 jiff.workspace = true

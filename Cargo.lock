@@ -2870,6 +2870,7 @@ dependencies = [
  "rodio",
  "serde",
  "soundcard",
+ "tempname",
  "winreg",
 ]
 
@@ -3259,6 +3260,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tempname"
+version = "4.0.4037"
+dependencies = [
+ "getrandom 0.4.4",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3454,6 +3462,7 @@ dependencies = [
  "jiff",
  "md-5",
  "pxtext",
+ "tempname",
  "trash",
 ]
 

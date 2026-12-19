@@ -13,11 +13,11 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::sounds::SoundEvent;
 use pxtext::decode_utf8_or_ansi;
+use tempname::TempFile;
 
 /// Checking, listing.
 pub const TIMEOUT_BATCH: Duration = Duration::from_secs(60);
@@ -485,45 +485,19 @@ pub struct GpgOutput {
     pub stderr: String,
 }
 
-/// A temporary file that is deleted on drop.
-struct TempFile(PathBuf);
-
-static TEMP_COUNTER: AtomicU32 = AtomicU32::new(0);
-
-impl TempFile {
-    fn new() -> Result<Self, PgpError> {
-        let dir = std::env::temp_dir();
-        for _ in 0..100 {
-            let mut r = [0u8; 4];
-            let _ = getrandom::fill(&mut r);
-            let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-            let p = dir.join(format!(
-                "pxg{}-{n}-{:08x}.tmp",
-                std::process::id(),
-                u32::from_le_bytes(r)
-            ));
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
-                Ok(_) => return Ok(TempFile(p)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(PgpError::NotStarted(e.to_string())),
-            }
-        }
-        Err(PgpError::NotStarted("temp file".into()))
-    }
-
-    fn read(&self) -> Vec<u8> {
-        std::fs::read(&self.0).unwrap_or_default()
-    }
-
-    fn read_text(&self) -> String {
-        decode_utf8_or_ansi(&self.read())
-    }
+/// A file for gpg to read or write in the system's temporary folder, deleted on drop.
+fn temp_file() -> Result<TempFile, PgpError> {
+    let name = |r: u128| format!("pxg{}-{:08x}.tmp", std::process::id(), r as u32);
+    TempFile::create(&std::env::temp_dir(), name).map_err(|e| PgpError::NotStarted(e.to_string()))
 }
 
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
+/// What gpg wrote into `t` (nothing if it wrote nothing).
+fn read(t: &TempFile) -> Vec<u8> {
+    std::fs::read(t.path()).unwrap_or_default()
+}
+
+fn read_text(t: &TempFile) -> String {
+    decode_utf8_or_ansi(&read(t))
 }
 
 /// Arguments of the operations (without the gpg path).
@@ -730,35 +704,36 @@ impl Gpg {
 
     /// Clear-signs `source` (any line ends) with `key` (fingerprint). The result has CR line ends.
     pub fn sign(&self, key: &str, comment: &str, source: &[u8]) -> Result<Vec<u8>, PgpError> {
-        let input = TempFile::new()?;
-        let output = TempFile::new()?;
-        let status = TempFile::new()?;
-        std::fs::write(&input.0, to_crlf(source))
+        let input = temp_file()?;
+        let output = temp_file()?;
+        let status = temp_file()?;
+        std::fs::write(input.path(), to_crlf(source))
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
-        let o = self.run(&args::sign(&status.0, &output.0, key, comment, &input.0), true)?;
-        if o.code != 0 || !status.read_text().contains("[GNUPG:] SIG_CREATED") {
+        let o =
+            self.run(&args::sign(status.path(), output.path(), key, comment, input.path()), true)?;
+        if o.code != 0 || !read_text(&status).contains("[GNUPG:] SIG_CREATED") {
             return Err(gpg_error(&o.stderr, o.code));
         }
-        Ok(ansi_armor_headers(&to_cr(&output.read())))
+        Ok(ansi_armor_headers(&to_cr(&read(&output))))
     }
 
     /// Checks a clear-signed message (bytes as received, trailing NULs ignored).
     pub fn check_signature(&self, data: &[u8]) -> Result<CheckResult, PgpError> {
-        let input = TempFile::new()?;
-        let status = TempFile::new()?;
+        let input = temp_file()?;
+        let status = temp_file()?;
         let end = data.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
-        std::fs::write(&input.0, to_crlf(&data[..end]))
+        std::fs::write(input.path(), to_crlf(&data[..end]))
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
-        let o = self.run(&args::verify(&status.0, &input.0), false)?;
+        let o = self.run(&args::verify(status.path(), input.path()), false)?;
         let mut info =
-            parse_verify_status(&status.read_text()).ok_or_else(|| gpg_error(&o.stderr, o.code))?;
+            parse_verify_status(&read_text(&status)).ok_or_else(|| gpg_error(&o.stderr, o.code))?;
         // a key the user's key ring lacks may be one collected from another station
         if !info.checked
             && let Some(g) = self.stations().filter(|g| g.home.as_deref().is_some_and(has_keys))
         {
-            let status = TempFile::new()?;
-            g.run(&args::verify(&status.0, &input.0), false)?;
-            if let Some(i) = parse_verify_status(&status.read_text()).filter(|i| i.checked) {
+            let status = temp_file()?;
+            g.run(&args::verify(status.path(), input.path()), false)?;
+            if let Some(i) = parse_verify_status(&read_text(&status)).filter(|i| i.checked) {
                 info = i;
             }
         }
@@ -768,12 +743,12 @@ impl Gpg {
     /// Adds the keys of a public key block to the key ring. A block with secret key packets
     /// (possible under a PUBLIC KEY BLOCK header) is refused without importing anything.
     pub fn import_keys(&self, data: &[u8]) -> Result<Imported, PgpError> {
-        let input = TempFile::new()?;
-        let status = TempFile::new()?;
+        let input = temp_file()?;
+        let status = temp_file()?;
         let end = data.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
-        std::fs::write(&input.0, to_crlf(&data[..end]))
+        std::fs::write(input.path(), to_crlf(&data[..end]))
             .map_err(|e| PgpError::NotStarted(e.to_string()))?;
-        let o = self.run(&args::import_show_only(&input.0), false)?;
+        let o = self.run(&args::import_show_only(input.path()), false)?;
         if o.code != 0 {
             return Err(gpg_error(&o.stderr, o.code));
         }
@@ -788,8 +763,8 @@ impl Gpg {
             }
             None => self.clone(),
         };
-        let o = target.run(&args::import(&status.0, &input.0), false)?;
-        let (names, processed) = parse_import_status(&status.read_text());
+        let o = target.run(&args::import(status.path(), input.path()), false)?;
+        let (names, processed) = parse_import_status(&read_text(&status));
         import_result(&names, processed, o.code, &o.stderr)
     }
 }

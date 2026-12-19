@@ -12,31 +12,7 @@ use crate::common::*;
 
 /// A new empty file with a random name in `dir`.
 pub fn create_incomplete_file(dir: &Path) -> std::io::Result<(PathBuf, File)> {
-    std::fs::create_dir_all(dir)?;
-    let mut last = None;
-    for _ in 0..10 {
-        let name = random_name();
-        let p = dir.join(format!("{name}.pxf"));
-        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&p) {
-            Ok(f) => return Ok((p, f)),
-            Err(e) => last = Some(e),
-        }
-    }
-    Err(last.unwrap_or_else(|| std::io::Error::other("no file name")))
-}
-
-/// 32 hex digits from time, process and a counter.
-fn random_name() -> String {
-    use md5::{Digest, Md5};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut h = Md5::new();
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    h.update(t.as_nanos().to_le_bytes());
-    h.update(std::process::id().to_le_bytes());
-    h.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    let d: [u8; 16] = h.finalize().into();
-    d.iter().map(|b| format!("{b:02X}")).collect()
+    tempname::create_new(dir, |r| format!("{r:032X}.pxf"))
 }
 
 /// Execute: stores the received file `path` (closed) whose sender named it `target_name` and
