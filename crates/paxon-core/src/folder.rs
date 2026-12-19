@@ -1,8 +1,7 @@
 //! One core per data folder (CC-5): the journals of the consoles (mapped files) and the
 //! station database next to the settings belong to the core that runs there. A core holds an
-//! exclusive lock on `paxon-folder.lock` in that folder while it runs, the core of
-//! `paxon-core` and the core in the window's process alike; a second core for another
-//! settings file in the same folder does not start. (Two cores for the same settings file
+//! exclusive lock on `paxon-folder.lock` in that folder while it runs; a second core for
+//! another settings file in the same folder does not start. (Two cores for the same settings file
 //! are kept apart before, by [`crate::lock`].)
 
 use std::fs::{File, OpenOptions, TryLockError};

@@ -433,7 +433,7 @@ fn nul_lines(data: Option<&[u8]>) -> Vec<String> {
     let mut rest = data;
     while let Some(n) = rest.iter().position(|&b| b == 0) {
         let line = &rest[..n.min(256)];
-        lines.push(encoding_rs::WINDOWS_1252.decode_without_bom_handling(line).0.into_owned());
+        lines.push(cp1252::decode(line));
         rest = &rest[n + 1..];
     }
     lines

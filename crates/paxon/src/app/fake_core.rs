@@ -68,10 +68,19 @@ thread_local! {
 
 /// A fake core, no sound, no questions; [`last`] gives the test the core.
 pub(super) fn deps() -> Deps {
+    // the core of this computer's settings, as the window always has one in a process of its
+    // own (a test makes it one on another computer)
     let core = FakeCore::default();
+    *core.link.lock().unwrap() = Some(LinkState {
+        address: "127.0.0.1:7040".into(),
+        local: true,
+        connected: true,
+        generation: 0,
+        program: String::new(),
+    });
     LAST.with(|l| *l.borrow_mut() = Some(core.clone()));
     Deps {
-        core: Box::new(move |_, _| Box::new(core)),
+        core: Box::new(core),
         sounds: Sounds::with_backend(Box::new(NullBackend)),
         questions: false,
         outside: false,

@@ -1,45 +1,23 @@
 //! Byte-level encodings of the station database file of the earlier Paxon (Delphi):
 //! Windows-1252 strings and comma lists.
 
-use std::sync::OnceLock;
-
-/// The 128 upper characters of Windows-1252 as WHATWG defines them: the five undefined bytes map
-/// to the C1 control characters, so every byte decodes and encodes back unchanged.
-fn high_table() -> &'static [char; 128] {
-    static TABLE: OnceLock<[char; 128]> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let bytes: Vec<u8> = (0x80..=0xFF).collect();
-        let (text, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&bytes);
-        let mut table = ['\0'; 128];
-        for (slot, c) in table.iter_mut().zip(text.chars()) {
-            *slot = c;
-        }
-        table
-    })
-}
-
-/// Decodes Windows-1252 bytes. Lossless: [`encode_ansi`] gives the bytes back.
+/// Decodes Windows-1252 bytes (the five undefined bytes are the C1 control characters).
+/// Lossless: [`encode_ansi`] gives the bytes back.
 pub fn decode_ansi(bytes: &[u8]) -> String {
-    let table = high_table();
-    bytes.iter().map(|&b| if b < 0x80 { b as char } else { table[(b - 0x80) as usize] }).collect()
+    cp1252::decode(bytes)
 }
 
 /// Encodes as Windows-1252. Characters outside it become `?`; the flag tells
 /// whether that happened.
 pub fn encode_ansi(text: &str) -> (Vec<u8>, bool) {
-    let table = high_table();
     let mut lossy = false;
     let bytes = text
         .chars()
         .map(|c| {
-            if (c as u32) < 0x80 {
-                c as u8
-            } else if let Some(i) = table.iter().position(|&t| t == c) {
-                0x80 + i as u8
-            } else {
+            cp1252::encode_char(c).unwrap_or_else(|| {
                 lossy = true;
                 b'?'
-            }
+            })
         })
         .collect();
     (bytes, lossy)

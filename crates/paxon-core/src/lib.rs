@@ -4,6 +4,7 @@
 //! No windows: it runs headless.
 
 pub mod access;
+pub mod cli;
 pub mod clients;
 pub mod core_link;
 pub mod ext;
@@ -22,6 +23,8 @@ pub mod server;
 pub mod service;
 pub mod session;
 pub mod setup;
+#[cfg(feature = "shared")]
+pub mod shared;
 pub mod station_texts;
 pub mod transfers;
 pub mod upgrade;

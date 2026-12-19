@@ -411,15 +411,47 @@ fn sessions_are_throttled() {
     let _client = writer.join().unwrap();
 }
 
+/// The reply to a plain HTTP request, sent in two pieces as a slow client might.
+fn plain(r: &Running, request: &str) -> String {
+    let mut s = TcpStream::connect(r.addr()).unwrap();
+    let (a, b) = request.split_at(7);
+    s.write_all(a.as_bytes()).unwrap();
+    thread::sleep(Duration::from_millis(30));
+    s.write_all(b.as_bytes()).unwrap();
+    let mut reply = String::new();
+    s.read_to_string(&mut reply).unwrap();
+    reply
+}
+
 #[test]
 fn health() {
     let r = relay(quick());
-    let mut s = TcpStream::connect(r.addr()).unwrap();
-    s.write_all(b"GET /health HTTP/1.1\r\nHost: relay\r\n\r\n").unwrap();
-    let mut reply = String::new();
-    s.read_to_string(&mut reply).unwrap();
+    let reply = plain(&r, "GET /health HTTP/1.1\r\nHost: relay\r\n\r\n");
     assert!(reply.starts_with("HTTP/1.1 200 OK"), "{reply}");
     assert!(reply.ends_with("\r\n\r\nok\n"), "{reply}");
+}
+
+/// A browser gets a page with the version at `/`, 404 elsewhere; neither is a WebSocket.
+#[test]
+fn a_browser_gets_a_page() {
+    let r = relay(quick());
+    let get = |path: &str| {
+        plain(&r, &format!("GET {path} HTTP/1.1\r\nHost: relay\r\nAccept: text/html\r\n\r\n"))
+    };
+    let home = get("/");
+    assert!(home.starts_with("HTTP/1.1 200 OK"), "{home}");
+    assert!(home.contains("text/html"), "{home}");
+    let name = format!("Paxon NT Relay {}", env!("CARGO_PKG_VERSION"));
+    assert!(home.contains(&format!("<p>{name}</p>")), "{home}");
+    let head = plain(&r, "HEAD / HTTP/1.1\r\nHost: relay\r\n\r\n");
+    assert!(head.starts_with("HTTP/1.1 200 OK") && head.ends_with("\r\n\r\n"), "{head}");
+    for path in ["/favicon.ico", "/connect/x", CORE_PATH] {
+        let other = get(path);
+        assert!(other.starts_with("HTTP/1.1 404 Not Found"), "{path}: {other}");
+    }
+    // a WebSocket still gets through at the same path
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let (_client, _data) = pair(r.addr(), &mut core, KEY);
 }
 
 #[test]

@@ -218,9 +218,9 @@ liegt.
 
 Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Anschlüsse,
 Verbindungen, Übertragungen; ohne Fenster). Das Fenster startet den Core daneben und spricht mit
-ihm über TCP auf diesem Rechner. Der Core kann auch allein als Dienst laufen, sodass die
-Verbindungen ohne Fenster weiterlaufen und sich Fenster auf anderen Rechnern mit ihm verbinden
-(Datei › Fernzugriff):
+ihm über TCP auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch allein
+als Dienst laufen, sodass die Verbindungen ohne Fenster weiterlaufen und sich Fenster auf
+anderen Rechnern mit ihm verbinden (Datei › Fernzugriff):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
@@ -244,13 +244,14 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
-Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht, und erzeugt einen
+Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
+Port gilt auf beiden Seiten 7040), und erzeugt einen
 Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
 Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und
 Schlüssel). Ein Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
-einschaltet (Datei › Fernzugriff oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse
-versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
+einschaltet (Datei › Fernzugriff, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
+oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
 Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
 dem Rechner des Cores gewählt. Einem Core, der älter ist als das Fenster, wird ein Update auf
 die Version des Fensters angeboten (auch Datei › Core aktualisieren): Der Core der
@@ -266,7 +267,8 @@ zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts s
 Release enthält `paxon-relay-<version>-linux-x86_64.tar.gz` und
 `paxon-relay-<version>-linux-aarch64.tar.gz` mit dem Programm, seiner systemd-Unit und
 `relay.toml`; [packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation
-hinter einem Reverse-Proxy mit TLS. Das Relay gehört nicht zu den Paketen des Programms.
+hinter einem Reverse-Proxy mit TLS: Das Relay selbst spricht unverschlüsselte WebSockets auf
+Loopback, der Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Programms.
 
 ---
 
@@ -368,7 +370,9 @@ Dateiversion (4.0.0.4035).
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` mit `Paxon.app`, optional `.dmg` |
 | Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` mit `paxon-relay`, seiner systemd-Unit, `relay.toml` und `README.md` |
 
-`--no-build` (Windows `-NoBuild`) verpackt, was bereits in `target/` liegt.
+Die Skripte bauen mit dem Profil `dist` (Release mit vollem LTO und einer Codegen-Unit, je
+Programm etwa 1 MB kleiner; `target/dist`, `target/<target>/dist`); `--no-build` (Windows
+`-NoBuild`) verpackt, was dort bereits liegt.
 
 **Windows** braucht NSIS 3 (`makensis` im PATH oder in `Program Files (x86)\NSIS`) und das
 Rust-Target `i686-pc-windows-msvc` für das FlexNet-Hilfsprogramm. Der Installer bietet Deutsch,
@@ -377,8 +381,11 @@ Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 beibehalten“ oder „Komplett deinstallieren“. Er installiert das 64-Bit-Programm nach
 `Program Files\Paxon` mit eigenem Deinstallationseintrag in der 64-Bit-Ansicht der Registry,
 sodass eine installierte Delphi-Version (`Program Files (x86)\Paxon`) erhalten bleibt. Inhalt:
-`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`, `IBMPlexMono-LICENSE.txt`,
-`Selawik-LICENSE.txt`; Formulare, Schriften, Icons und Klänge sind in `paxon.exe` eingebaut. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+`paxon.exe`, `paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`,
+`IBMPlexMono-LICENSE.txt`, `Selawik-LICENSE.txt`. `paxon.exe` und `paxon-core.exe` sind kleine
+Starter (Features `paxon/shared`, `paxon-core/shared`) von `paxon_nt.dll` (Crate `paxon-shared`),
+die Fenster und Core einmal enthält, mit den Formularen, Schriften und Klängen, und in ihrem
+Prozess läuft. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 listet sie auf. Die Option, den Core als Dienst einzurichten, und seine Firewall-Regel stehen
 unter „Fenster und Core“; solange das Fenster oder ein von ihm gestarteter Core läuft, wartet
 das Setup.
@@ -402,15 +409,16 @@ Die AppStream-Metadaten (`packaging/linux/app.paxon.Paxon.metainfo.xml`, App-ID
 `app.paxon.Paxon`) führen die Releases auf; der Release-Workflow prüft, dass ihr neuestes
 `<release>` VERSION.BUILD ist.
 
-**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; der Core ist
-`Contents/MacOS/paxon-core`, sein LaunchAgent `Contents/Library/LaunchAgents/app.paxon.core.plist`. Das dmg entsteht mit
+**macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; das Fenster
+`Contents/MacOS/paxon` und der Core `Contents/MacOS/paxon-core` sind Starter von
+`Contents/Frameworks/libpaxon_nt.dylib`, wie unter Windows; der LaunchAgent des Core `Contents/Library/LaunchAgents/app.paxon.core.plist`. Das dmg entsteht mit
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, ab macOS 14;
 der Release-Workflow legt es in `packaging/macos/dmgbuild-requirements.txt` fest): ein Fenster mit
 Paxon und einer Verknüpfung zu Programme auf einem Hintergrund mit Pfeil (`dmg-settings.py`; den
 Hintergrund zeichnet `dmg-background.py`, das Pillow braucht).
 
 **Signieren** ist vorbereitet, geschieht aber nicht ohne Zugangsdaten: Windows signiert
-`paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
+`paxon.exe`, `paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, den Deinstaller und das Setup, wenn `SIGN_THUMBPRINT` ein
 Zertifikat in `CurrentUser\My` nennt (`packaging/windows/sign.ps1`; `SIGN_TIMESTAMP`,
 `SIGNTOOL` optional). macOS signiert mit `MACOS_SIGN_IDENTITY` und notarisiert mit dem
 notarytool-Schlüsselbundprofil `MACOS_NOTARY_PROFILE` oder einem API-Schlüssel von App Store

@@ -25,8 +25,6 @@ fn folder(data: &Path) -> PathBuf {
     paxon::host::text_buffers(data)
 }
 
-pub(super) use paxon::host::{journal_folder, legacy_text_buffers};
-
 /// The console `buf` with `lines` of a journal (oldest first) in place of its text, wrapped
 /// to its width as they were when they were written: each piece with the colour of its kind
 /// and its time, the marks in the gutter.

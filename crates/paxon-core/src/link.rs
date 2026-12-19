@@ -381,10 +381,11 @@ fn wait_ended(settings: &Path, begun: Instant) {
     }
 }
 
-/// A TCP connection to `address` ("host:port"), each of its addresses tried for [`CONNECT`].
+/// A TCP connection to `address` ("host:port", or "host" for [`proto::DEFAULT_PORT`]), each of
+/// its addresses tried for [`CONNECT`].
 fn tcp(address: &str) -> io::Result<TcpStream> {
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
-    for a in address.to_socket_addrs()? {
+    for a in proto::with_port(address).to_socket_addrs()? {
         match TcpStream::connect_timeout(&a, CONNECT) {
             Ok(s) => return Ok(s),
             Err(e) => last = e,

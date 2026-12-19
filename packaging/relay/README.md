@@ -54,10 +54,25 @@ relay.example.org {
 }
 ```
 
-and set `trust_proxy = true` in `relay.toml`, so that the limits count the clients' addresses
-and not the proxy's.
+or Apache (modules `proxy`, `proxy_http`, `ssl`):
+
+```
+<VirtualHost *:443>
+    ServerName relay.example.org
+    SSLEngine on
+    SSLCertificateFile /path/to/fullchain.pem
+    SSLCertificateKeyFile /path/to/privkey.pem
+    ProxyPass / http://127.0.0.1:8080/ upgrade=websocket timeout=660
+</VirtualHost>
+```
+
+`timeout=660` matters: without it Apache's `Timeout` (often 60 s) ends a quiet session; the relay
+ends idle sessions itself after `session_idle_ms` (600 s). Either way, set `trust_proxy = true`
+in `relay.toml`, so that the limits count the clients' addresses and not the proxy's.
 
 ## Monitoring
 
-`GET /health` answers `ok`. The log (stderr, the journal) has connection events and, every hour,
-the counters; never contents and never addresses. `PAXON_RELAY_LOG=debug` adds the refusals.
+`GET /health` answers `ok`; `GET /` shows a plain page with the relay's version, other
+requests without a WebSocket upgrade get 404. The log (stderr, the journal) has connection
+events and, every hour, the counters; never contents and never addresses.
+`PAXON_RELAY_LOG=debug` adds the refusals.

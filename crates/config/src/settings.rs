@@ -89,7 +89,8 @@ pub struct General {
     /// connections stay), default false: it ends with the last window
     pub core_keep_running: bool,
     /// Where the core started by the window listens for clients ("0.0.0.0:9453": on every
-    /// network of the computer); empty: only on this computer. From its next start.
+    /// network of the computer; without a port 7040, `proto::DEFAULT_PORT`); empty: only on
+    /// this computer. From its next start.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub listen: String,
     /// The relay the core is reached through from outside ("wss://relay.example.org"); empty:

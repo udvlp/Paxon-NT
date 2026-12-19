@@ -131,17 +131,13 @@ fn decode(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     match std::str::from_utf8(bytes) {
         Ok(s) => s.to_string(),
-        Err(_) => encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
+        Err(_) => cp1252::decode(bytes),
     }
 }
 
 /// UTF-16LE (version 5) or ANSI (REGEDIT4) bytes of a hex(1), hex(2) or hex(7) value.
 fn bytes_to_string(bytes: &[u8], ansi: bool) -> String {
-    if ansi {
-        encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned()
-    } else {
-        utf16_le(bytes)
-    }
+    if ansi { cp1252::decode(bytes) } else { utf16_le(bytes) }
 }
 
 fn strip_nuls(mut s: String) -> String {

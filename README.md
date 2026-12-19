@@ -202,8 +202,9 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 
 Every package carries two programs: the window `paxon` and the core `paxon-core` (ports,
 connections, transfers; no windows). The window starts the core beside it and talks to it over
-TCP on this computer. The core can also run on its own as a service, so that the connections go
-on without a window and windows on other computers connect to it (File › Remote access):
+TCP on this computer; it does not run without `paxon-core`. The core can also run on its own as
+a service, so that the connections go on without a window and windows on other computers
+connect to it (File › Remote access):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <address>]
@@ -227,19 +228,20 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   user's LaunchAgent `app.paxon.core`.
 
 A window on another computer needs a key of the core. On the core's computer, File › Remote
-access sets the address the core listens at and makes a key per client (or, without a window,
+access sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
+7040) and makes a key per client (or, without a window,
 `paxon-core --add-client <name> --qr`); the key comes with an access line
 `paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
 access line pasted in (or the address, the key's name and the key). A core behind NAT is
-reached through a relay when its user turns that on (File › Remote access, or
-`paxon-core --relay <wss://...>`): the address is tried first, then the relay. Files to send go
-to the core's computer first; File › Core files fetches what the core received, and the
-folders of the settings are chosen on the core's computer. A core older than the window is
-offered an update to the window's version (also File › Update core): the core of the Linux
-packages and the Windows service install it through a helper with administrator rights
-(`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes only the version from
-the core and downloads and checks the release itself; an AppImage or the macOS app run as the
-user's service replace themselves.
+reached through a relay when its user turns that on (File › Remote access, preset to the public
+relay `wss://relay.paxon.app`, or `paxon-core --relay <wss://...>`): the address is tried first,
+then the relay. Files to send go to the core's computer first; File › Core files fetches what
+the core received, and the folders of the settings are chosen on the core's computer. A core
+older than the window is offered an update to the window's version (also File › Update core):
+the core of the Linux packages and the Windows service install it through a helper with
+administrator rights (`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes
+only the version from the core and downloads and checks the release itself; an AppImage or the
+macOS app run as the user's service replace themselves.
 
 ### Relay (self-hosting)
 
@@ -247,8 +249,9 @@ user's service replace themselves.
 passes their end-to-end encrypted bytes through and keeps nothing. Each release has
 `paxon-relay-<version>-linux-x86_64.tar.gz` and `paxon-relay-<version>-linux-aarch64.tar.gz`
 with the program, its systemd unit and `relay.toml`; [packaging/relay/README.md](packaging/relay/README.md)
-describes the installation behind a reverse proxy with TLS. The relay is not part of the
-program's packages.
+describes the installation behind a reverse proxy with TLS: the relay itself speaks plain
+WebSockets on loopback, the proxy adds TLS (`wss://`). The relay is not part of the program's
+packages.
 
 ---
 
@@ -346,7 +349,9 @@ version (4.0.0.4035).
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
 | Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` with `paxon-relay`, its systemd unit, `relay.toml` and `README.md` |
 
-`--no-build` (Windows `-NoBuild`) packages what is already in `target/`.
+The scripts build with the profile `dist` (release with fat LTO and one codegen unit, about 1 MB
+smaller per program; `target/dist`, `target/<target>/dist`); `--no-build` (Windows `-NoBuild`)
+packages what is already there.
 
 **Windows** needs NSIS 3 (`makensis` in PATH or in `Program Files (x86)\NSIS`) and the Rust
 target `i686-pc-windows-msvc` for the FlexNet helper. The installer offers German, English,
@@ -354,9 +359,11 @@ French, Spanish, Italian, Portuguese and Dutch, the MIT license per language, st
 `.pxf`, `.pxi`, `.pxs` with the document icon), uninstaller with "keep settings" or "uninstall
 completely". It installs the 64-bit program to `Program Files\Paxon` with its own uninstall
 entry in the 64-bit registry view, so an installed Delphi version (`Program Files (x86)\Paxon`)
-stays. Contents: `paxon.exe`, `paxon-core.exe`, `paxon-flexnet.exe`, `README.txt`, `LICENSE.md`,
-`IBMPlexMono-LICENSE.txt`, `Selawik-LICENSE.txt`; forms, fonts, icons and sounds are built into
-`paxon.exe`. `7z l out\Paxon-<version>-windows-x64-setup.exe`
+stays. Contents: `paxon.exe`, `paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, `README.txt`,
+`LICENSE.md`, `IBMPlexMono-LICENSE.txt`, `Selawik-LICENSE.txt`. `paxon.exe` and `paxon-core.exe`
+are small starters (features `paxon/shared`, `paxon-core/shared`) of `paxon_nt.dll` (crate
+`paxon-shared`), which holds the window and the core once, with the forms, fonts and sounds,
+and runs in their process. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 lists them. The option to set up the core as a service and its firewall rule are described
 under "Window and core"; while the window or a core it started runs, the setup waits.
 
@@ -378,15 +385,16 @@ The AppStream metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`, app ID
 `app.paxon.Paxon`) lists the releases; the release workflow checks that its newest `<release>`
 is VERSION.BUILD.
 
-**macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`; the core is
-`Contents/MacOS/paxon-core`, its LaunchAgent `Contents/Library/LaunchAgents/app.paxon.core.plist`. The dmg is made with
+**macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`; the window
+`Contents/MacOS/paxon` and the core `Contents/MacOS/paxon-core` are starters of
+`Contents/Frameworks/libpaxon_nt.dylib`, as on Windows; the core's LaunchAgent `Contents/Library/LaunchAgents/app.paxon.core.plist`. The dmg is made with
 [dmgbuild](https://github.com/dmgbuild/dmgbuild) (`python3 -m pip install dmgbuild`, macOS 14 or
 later; the release workflow pins it in `packaging/macos/dmgbuild-requirements.txt`): a window with
 Paxon and a link to Applications on a background with an arrow (`dmg-settings.py`; the background
 is drawn by `dmg-background.py`, which needs Pillow).
 
 **Signing** is prepared, not done without credentials: Windows signs `paxon.exe`,
-`paxon-core.exe`, `paxon-flexnet.exe`, the uninstaller and the setup when `SIGN_THUMBPRINT` names a certificate in
+`paxon-core.exe`, `paxon_nt.dll`, `paxon-flexnet.exe`, the uninstaller and the setup when `SIGN_THUMBPRINT` names a certificate in
 `CurrentUser\My` (`packaging/windows/sign.ps1`; `SIGN_TIMESTAMP`, `SIGNTOOL` optional). macOS
 signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain profile
 `MACOS_NOTARY_PROFILE` or an App Store Connect API key (`APPLE_API_KEY_FILE`,

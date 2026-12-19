@@ -1,6 +1,17 @@
-//! The parts of the program that work without windows: the devices as ports of the core,
-//! the settings for the core, the forms and their resources, the AXUDP self test; also what
-//! the developer tool `paxon-dev` needs (`form_set`).
+//! The program `paxon` ([`window`], with the running program in `app`), and the parts that work
+//! without windows: the devices as ports of the core, the settings for the core, the forms and
+//! their resources, the AXUDP self test; also what the developer tool `paxon-dev` needs
+//! (`form_set`). In a library so that the shared library of the Windows and macOS packages
+//! (crate `paxon-shared`) holds it.
+
+// the program's modules name the library's parts `paxon::...`, as they did in the binary
+extern crate self as paxon;
+
+mod app;
+mod args;
+pub mod window;
+// `crate::Forms` and `crate::action_of` for the modules of `app`
+use form_set::{Forms, action_of};
 
 pub mod controls;
 pub mod crash;

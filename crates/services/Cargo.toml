@@ -15,7 +15,7 @@ audio = ["dep:rodio"]
 
 [dependencies]
 jiff.workspace = true
-encoding_rs.workspace = true
+cp1252.workspace = true
 getrandom.workspace = true
 md-5.workspace = true
 # the values of the commands and events of the core (paxcore), which go between processes

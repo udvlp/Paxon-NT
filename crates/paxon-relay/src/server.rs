@@ -1,9 +1,10 @@
 //! The relay server: WebSockets on tokio, all state in memory.
 //!
 //! Paths: [`CORE_PATH`] (a core's control connection), `/connect/<core-id>` (a client),
-//! `/session/<session>` (a core's data connection) and `GET /health` (plain `ok`, for
-//! monitoring). TLS is the business of a reverse proxy in front (`trust_proxy` takes the
-//! client's address from its `X-Forwarded-For`).
+//! `/session/<session>` (a core's data connection). Requests without a WebSocket upgrade get
+//! plain answers: `GET /health` (`ok`, for monitoring), `GET /` (a page naming the relay and its
+//! version, for a browser), anything else 404. TLS is the business of a reverse proxy in front
+//! (`trust_proxy` takes the client's address from its `X-Forwarded-For`).
 //!
 //! The log has connection events and counters only, never contents and never addresses; core
 //! and session IDs appear shortened. Addresses live only in the counts of the limits, in
@@ -503,34 +504,106 @@ pub fn spawn(settings: Settings) -> io::Result<Running> {
     Ok(Running { addr, stop: Some(stop), thread: Some(thread) })
 }
 
-const HEALTH: &[u8] = b"GET /health ";
+/// The longest request head looked at; a longer one is left to the WebSocket handshake.
+const HEAD_LIMIT: usize = 4096;
 
-/// Whether the request is `GET /health`; looks without taking.
-async fn is_health(stream: &TcpStream, within: Duration) -> bool {
-    let deadline = tokio::time::Instant::now() + within;
-    let mut buf = [0; HEALTH.len()];
-    loop {
-        match timeout_at(deadline, stream.peek(&mut buf)).await {
-            Ok(Ok(n)) if n >= HEALTH.len() => return buf == HEALTH,
-            Ok(Ok(n)) if n > 0 && HEALTH.starts_with(&buf[..n]) => sleep(ms(10)).await,
-            _ => return false,
+/// The page at `/` for a browser.
+const HOME: &str = concat!(
+    "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n",
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
+    "<title>Paxon NT Relay ",
+    env!("CARGO_PKG_VERSION"),
+    "</title>\n</head>\n<body style=\"font-family: system-ui, sans-serif; margin: 3em\">\n",
+    "<p>Paxon NT Relay ",
+    env!("CARGO_PKG_VERSION"),
+    "</p>\n</body>\n</html>\n"
+);
+
+/// What a connection's first request asks for.
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// A WebSocket upgrade (or a head too long to look at): the handshake decides.
+    WebSocket,
+    /// `GET /health` (`head`: `HEAD`, without the body).
+    Health { head: bool },
+    /// `GET /`, the page.
+    Home { head: bool },
+    /// Any other plain request: 404.
+    Other,
+    /// Nothing complete in time.
+    Nothing,
+}
+
+impl Asked {
+    /// Reads a complete request head (up to the empty line).
+    fn of(head: &[u8]) -> Asked {
+        let text = String::from_utf8_lossy(head);
+        let mut lines = text.split("\r\n");
+        let upgrade = lines.clone().skip(1).any(|l| {
+            l.split_once(':').is_some_and(|(k, v)| {
+                k.trim().eq_ignore_ascii_case("upgrade")
+                    && v.to_ascii_lowercase().contains("websocket")
+            })
+        });
+        if upgrade {
+            return Asked::WebSocket;
+        }
+        let mut first = lines.next().unwrap_or("").split(' ');
+        let (method, target) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
+        let head = method == "HEAD";
+        if method != "GET" && !head {
+            return Asked::Other;
+        }
+        match target.split('?').next().unwrap_or("") {
+            "/health" => Asked::Health { head },
+            "/" => Asked::Home { head },
+            _ => Asked::Other,
         }
     }
 }
 
-async fn answer_health(mut stream: TcpStream) {
+/// What the request asks for; looks at its head without taking it.
+async fn asked(stream: &TcpStream, within: Duration) -> Asked {
+    let deadline = tokio::time::Instant::now() + within;
+    let mut buf = vec![0; HEAD_LIMIT];
+    loop {
+        let n = match timeout_at(deadline, stream.peek(&mut buf)).await {
+            Ok(Ok(n)) if n > 0 => n,
+            _ => return Asked::Nothing,
+        };
+        if let Some(end) = buf[..n].windows(4).position(|w| w == b"\r\n\r\n") {
+            return Asked::of(&buf[..end]);
+        }
+        if n == buf.len() {
+            return Asked::WebSocket;
+        }
+        sleep(ms(10)).await;
+    }
+}
+
+/// Answers a plain HTTP request and closes.
+async fn answer_plain(mut stream: TcpStream, asked: Asked) {
     // read the request's head, so that closing does not reset the connection
     let mut head = Vec::new();
     let mut buf = [0; 512];
-    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 4096 {
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < HEAD_LIMIT {
         match timeout(Duration::from_secs(2), stream.read(&mut buf)).await {
             Ok(Ok(n)) if n > 0 => head.extend_from_slice(&buf[..n]),
             _ => return,
         }
     }
-    let reply = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 3\r\n\
-                  Connection: close\r\n\r\nok\n";
-    let _ = stream.write_all(reply).await;
+    let (status, kind, body, head) = match asked {
+        Asked::Health { head } => ("200 OK", "text/plain", "ok\n", head),
+        Asked::Home { head } => ("200 OK", "text/html; charset=utf-8", HOME, head),
+        _ => ("404 Not Found", "text/plain", "not found\n", false),
+    };
+    let reply = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+         Cache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        if head { "" } else { body }
+    );
+    let _ = stream.write_all(reply.as_bytes()).await;
     let _ = stream.shutdown().await;
 }
 
@@ -573,9 +646,13 @@ impl Drop for Opening {
 async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: Opening) {
     let _ = stream.set_nodelay(true);
     let handshake = ms(shared.limits.handshake_ms);
-    if is_health(&stream, handshake).await {
-        answer_health(stream).await;
-        return;
+    match asked(&stream, handshake).await {
+        Asked::WebSocket => {}
+        Asked::Nothing => return,
+        plain => {
+            answer_plain(stream, plain).await;
+            return;
+        }
     }
     let mut route = None;
     let mut forwarded: Option<IpAddr> = None;

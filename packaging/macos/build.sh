@@ -8,8 +8,12 @@
 #                                      dmgbuild from PyPI, or $DMGBUILD)
 # The bundle:
 #   Paxon.app/Contents/Info.plist           (bundle ID app.paxon.Paxon, version from Cargo.toml)
-#   Paxon.app/Contents/MacOS/paxon          the window (forms, fonts and sounds built in)
-#   Paxon.app/Contents/MacOS/paxon-core     the core, which the window starts, or a LaunchAgent
+#   Paxon.app/Contents/MacOS/paxon          the window, a small starter of libpaxon_nt.dylib
+#   Paxon.app/Contents/MacOS/paxon-core     the core, which the window starts, or a LaunchAgent;
+#                                           a small starter of libpaxon_nt.dylib too
+#   Paxon.app/Contents/Frameworks/libpaxon_nt.dylib
+#                                           the window and the core (forms, fonts and sounds
+#                                           built in), once for both (crate paxon-shared)
 #   Paxon.app/Contents/Library/LaunchAgents/app.paxon.core.plist
 #                                           the core as the user's LaunchAgent
 #   Paxon.app/Contents/Resources/paxon.icns (made from resources/icons with iconutil)
@@ -51,28 +55,34 @@ done
 
 out="$root/out"
 target="${CARGO_TARGET_DIR:-$root/target}"
+# the two programs as starters of the shared library (paxon_core::shared)
+shared=(-p paxon-shared --features paxon/shared,paxon-core/shared)
 mkdir -p "$out/stage"
 if [ $universal = 1 ]; then
     arch=universal
     if [ $build = 1 ]; then
         for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --locked -p paxon -p paxon-core --target "$t" --manifest-path "$root/Cargo.toml"
+            cargo build --profile dist --locked -p paxon -p paxon-core "${shared[@]}" --target "$t" --manifest-path "$root/Cargo.toml"
         done
     fi
     exe="$out/stage/paxon-universal"
     core="$out/stage/paxon-core-universal"
-    lipo -create -output "$exe" "$target/aarch64-apple-darwin/release/paxon" "$target/x86_64-apple-darwin/release/paxon"
-    lipo -create -output "$core" "$target/aarch64-apple-darwin/release/paxon-core" "$target/x86_64-apple-darwin/release/paxon-core"
+    lib="$out/stage/libpaxon_nt-universal.dylib"
+    lipo -create -output "$exe" "$target/aarch64-apple-darwin/dist/paxon" "$target/x86_64-apple-darwin/dist/paxon"
+    lipo -create -output "$core" "$target/aarch64-apple-darwin/dist/paxon-core" "$target/x86_64-apple-darwin/dist/paxon-core"
+    lipo -create -output "$lib" "$target/aarch64-apple-darwin/dist/libpaxon_nt.dylib" "$target/x86_64-apple-darwin/dist/libpaxon_nt.dylib"
 else
     arch=$(uname -m)
     if [ $build = 1 ]; then
-        cargo build --release --locked -p paxon -p paxon-core --manifest-path "$root/Cargo.toml"
+        cargo build --profile dist --locked -p paxon -p paxon-core "${shared[@]}" --manifest-path "$root/Cargo.toml"
     fi
-    exe="$target/release/paxon"
-    core="$target/release/paxon-core"
+    exe="$target/dist/paxon"
+    core="$target/dist/paxon-core"
+    lib="$target/dist/libpaxon_nt.dylib"
 fi
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 [ -x "$core" ] || { echo "missing $core" >&2; exit 1; }
+[ -f "$lib" ] || { echo "missing $lib" >&2; exit 1; }
 
 name="Paxon-$PAXON_RELEASE-macos-$arch"
 stage="$out/stage/macos/$name"
@@ -81,6 +91,8 @@ rm -rf "$out/stage/macos"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$exe" "$app/Contents/MacOS/paxon"
 install -m 755 "$core" "$app/Contents/MacOS/paxon-core"
+mkdir -p "$app/Contents/Frameworks"
+install -m 755 "$lib" "$app/Contents/Frameworks/libpaxon_nt.dylib"
 mkdir -p "$app/Contents/Library/LaunchAgents"
 install -m 644 "$here/app.paxon.core.plist" "$app/Contents/Library/LaunchAgents/"
 plutil -lint "$app/Contents/Library/LaunchAgents/app.paxon.core.plist" >/dev/null
@@ -112,15 +124,17 @@ install -m 644 "$stage/LICENSE.md" "$stage/IBMPlexMono-LICENSE.txt" "$stage/Sela
     "$stage/README.txt" "$app/Contents/Resources/"
 
 # Signing with the identity; without one ad hoc, which seals the bundle, so that Gatekeeper
-# offers "Open Anyway" rather than calling a downloaded app damaged. paxon-core is signed on its
-# own first (nested code is signed before the bundle), with the same entitlements: the
-# soundmodem in the core records from the sound card.
+# offers "Open Anyway" rather than calling a downloaded app damaged. The library and paxon-core
+# are signed on their own first (nested code is signed before the bundle), paxon-core with the
+# same entitlements: the soundmodem in the core records from the sound card. Both starters load
+# the library signed by the same identity, as the hardened runtime requires.
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
     sign=(--force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY")
 else
     sign=(--force --sign -)
     echo "MACOS_SIGN_IDENTITY not set: Paxon.app is signed ad hoc only"
 fi
+codesign "${sign[@]}" "$app/Contents/Frameworks/libpaxon_nt.dylib"
 codesign "${sign[@]}" --entitlements "$here/Paxon.entitlements" --identifier app.paxon.core \
     "$app/Contents/MacOS/paxon-core"
 codesign "${sign[@]}" --entitlements "$here/Paxon.entitlements" "$app"

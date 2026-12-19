@@ -83,13 +83,10 @@ pub(super) struct Ui {
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
     /// Asks gpg for its version and the secret keys (another thread of a send wizard runs it).
     pub(super) ask_gpg: fn() -> super::sendfile_dlg::PgpKeys,
-    /// A message of the start for the user (from the station database), shown once the main
-    /// window runs.
+    /// A message for the user, shown once the main window runs ([`Ui::add_report`]).
     report: Option<String>,
     /// The warnings shown already ([`Ui::warn_once`]).
     warned: BTreeSet<&'static str>,
-    /// The message of a failed start.
-    fatal: Option<String>,
     /// No language in the settings: the language dialog opens once the main window runs.
     ask_language: bool,
     pub(super) updates: super::updates::Updates,
@@ -102,11 +99,6 @@ pub(super) struct Ui {
 }
 
 impl Ui {
-    pub(super) fn with_report(mut self, report: Option<String>) -> Ui {
-        self.report = report;
-        self
-    }
-
     /// A message for the user, shown in a message box after the events, before the one that
     /// waits already (none is lost when several come in one batch).
     pub(super) fn add_report(&mut self, text: String) {
@@ -153,11 +145,6 @@ impl Ui {
         self
     }
 
-    pub(super) fn with_fatal(mut self, fatal: Option<String>) -> Ui {
-        self.fatal = fatal;
-        self
-    }
-
     pub(super) fn new() -> Ui {
         Ui {
             host: Box::new(ui::System),
@@ -166,7 +153,6 @@ impl Ui {
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
             report: None,
             warned: BTreeSet::new(),
-            fatal: None,
             ask_language: false,
             updates: super::updates::Updates::new(false, false),
             core_updates: Default::default(),
@@ -441,17 +427,6 @@ impl App {
 
     /// The message of the start, if any: once, over the main window.
     pub(super) fn ui_report(&mut self, forms: &Forms, cx: &mut Context) {
-        if let Some(text) = self.ui.fatal.take() {
-            // (no splash screen after a failed start)
-            // the program ends
-            let end = |_: &mut App, _: &Forms, cx: &mut Context, _| {
-                if let Some(main) = cx.find(main_win::FORM) {
-                    cx.close(main, DialogResult::Cancel);
-                }
-            };
-            self.ask(forms, cx, "Paxon", &text, &[Button::Ok], end);
-            return;
-        }
         if let Some(text) = self.ui.report.take() {
             self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
         }

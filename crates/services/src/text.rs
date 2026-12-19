@@ -48,20 +48,14 @@ pub fn wrap_text(line: &str, break_str: &str, break_chars: &[char], max_col: usi
 
 /// Text in Windows-1252 as Paxon sends it (unmappable characters become '?').
 pub fn to_ansi(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| {
-            let mut buf = [0u8; 4];
-            let (bytes, _, bad) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut buf));
-            if bad || bytes.len() != 1 { b'?' } else { bytes[0] }
-        })
-        .collect()
+    s.chars().map(|c| cp1252::encode_char(c).unwrap_or(b'?')).collect()
 }
 
 /// UTF-8 if the bytes are valid UTF-8, otherwise Windows-1252 (old keys with Latin-1 user IDs).
 pub fn decode_utf8_or_ansi(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(s) => s.to_string(),
-        Err(_) => encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
+        Err(_) => cp1252::decode(bytes),
     }
 }
 

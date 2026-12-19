@@ -47,5 +47,10 @@ tempfile.workspace = true
 # Windows version resource and icon (build.rs); does nothing for other targets.
 embed-resource = "3"
 
+[features]
+# `paxon` as the small starter of the shared library paxon_nt (crate paxon-shared), as the
+# Windows and macOS packages have it
+shared = ["paxon-core/shared"]
+
 [lints]
 workspace = true

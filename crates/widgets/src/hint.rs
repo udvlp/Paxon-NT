@@ -7,7 +7,6 @@
 //! shows or hides a hint when its timer (`deadline`, `tick`) runs out. The application's hint
 //! and a console's own hint window are separate, each with its own timers, so both can show.
 
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use winit::cursor::CursorIcon;
@@ -42,8 +41,9 @@ const GLYPH_DY: i32 = -1;
 /// The themed `BDR_RAISEDOUTER` edge of the hint window on Windows 11 (measured).
 const EDGE_LIGHT: Rgb = Rgb::hex(0xB4B4B4);
 const EDGE_DARK: Rgb = Rgb::hex(0x646464);
-/// Text colour of hints.
+/// Text and background colour of hints.
 const TEXT: Rgb = Rgb::hex(0x000000);
+const BACKGROUND: Rgb = Rgb::hex(0xDCEBFF);
 
 /// The hint font: `lfStatusFont` (Segoe UI 9 on Windows 11).
 ///
@@ -483,74 +483,14 @@ fn clamp(r: Rect, bounds: Rect) -> Rect {
     Rect::new(x, y, r.w, r.h)
 }
 
-/// HintBackground.bmp, stretched over the hint's client area.
-struct Background {
-    width: i32,
-    height: i32,
-    pixels: Vec<Rgb>,
-}
-
-fn background() -> &'static Background {
-    static BG: OnceLock<Background> = OnceLock::new();
-    BG.get_or_init(|| {
-        read_bmp8(include_bytes!("../assets/HintBackground.bmp"))
-            .expect("HintBackground.bmp is an 8-bit BMP")
-    })
-}
-
-/// Reads an uncompressed 8-bit BMP.
-fn read_bmp8(d: &[u8]) -> Option<Background> {
-    let u32_at = |i: usize| d.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    let u16_at = |i: usize| d.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
-    if d.get(0..2)? != b"BM" || u16_at(28)? != 8 || u32_at(30)? != 0 {
-        return None;
-    }
-    let bits = u32_at(10)? as usize;
-    let header = u32_at(14)? as usize;
-    let width = u32_at(18)? as i32;
-    let raw_h = u32_at(22)? as i32;
-    let colors = match u32_at(46)? {
-        0 => 256,
-        n => n as usize,
-    };
-    let palette: Vec<Rgb> = (0..colors)
-        .map(|i| 14 + header + 4 * i)
-        .map(|o| Rgb::new(d[o + 2], d[o + 1], d[o]))
-        .collect();
-    let height = raw_h.abs();
-    let stride = (width as usize + 3) & !3;
-    let mut pixels = Vec::with_capacity((width * height) as usize);
-    for y in 0..height {
-        // bottom-up unless the height is negative
-        let row = if raw_h > 0 { height - 1 - y } else { y } as usize;
-        let start = bits + row * stride;
-        for &i in d.get(start..start + width as usize)? {
-            pixels.push(*palette.get(i as usize)?);
-        }
-    }
-    Some(Background { width, height, pixels })
-}
-
-/// Paints a hint: the background picture stretched over
-/// the client area (`StretchBlt`, `COLORONCOLOR`, sampling pixel centres; at a scale above 1
-/// in physical pixels), the text, the raised outer edge. The drop shadow (`CS_DROPSHADOW`) is
-/// a separate window and is not drawn.
+/// Paints a hint: the light blue client area, the text, the raised outer edge. The drop shadow
+/// (`CS_DROPSHADOW`) is a separate window and is not drawn.
 pub fn paint(bmp: &mut Bitmap, hint: &Hint, face: &Face) {
     let r = hint.rect;
     if r.w < 2 || r.h < 2 {
         return;
     }
-    let bg = background();
-    let client = bmp.px_rect(r.inflate(-1, -1));
-    let (cw, ch) = (client.w, client.h);
-    let (ox, oy) = (client.x, client.y);
-    for py in 0..ch {
-        let sy = ((2 * py + 1) * bg.height / (2 * ch)) as usize;
-        for px in 0..cw {
-            let sx = ((2 * px + 1) * bg.width / (2 * cw)) as usize;
-            bmp.set_px(ox + px, oy + py, bg.pixels[sy * bg.width as usize + sx]);
-        }
-    }
+    bmp.fill_rect(r.inflate(-1, -1), BACKGROUND);
     let width = r.w - EXTRA_W;
     bmp.with_clip(Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2), |b| {
         for (i, line) in hint_lines(&hint.text, face, width.max(1)).iter().enumerate() {
@@ -1069,15 +1009,6 @@ mod tests {
     }
 
     #[test]
-    fn background_reads() {
-        let bg = background();
-        assert_eq!((bg.width, bg.height), (200, 50));
-        // first pixel of the top row (bottom-up file), measured from the bitmap
-        assert_eq!(bg.pixels[0], Rgb::new(223, 237, 255));
-        assert_eq!(bg.pixels[199], Rgb::new(207, 225, 255));
-    }
-
-    #[test]
     fn paints_like_hintu() {
         let (fonts, f) = face();
         let _ = fonts;
@@ -1091,13 +1022,9 @@ mod tests {
         assert_eq!(bmp.get(r.right() - 1, r.y), Some(EDGE_DARK));
         assert_eq!(bmp.get(r.x, r.bottom() - 1), Some(EDGE_DARK));
         assert_eq!(bmp.get(r.right(), r.y), Some(Rgb::hex(0xFF00FF)));
-        // the client area of a 28 × 21 window, as captured from Paxon (StretchBlt of 200 × 50
-        // onto 26 × 19): row 0 samples source row 1, column 0 source column 3
-        if (w, h) == (28, 21) {
-            assert_eq!(bmp.get(r.x + 1, r.y + 1), Some(Rgb::hex(0xD7E7FF)));
-            assert_eq!(bmp.get(r.x + 1, r.y + 3), Some(Rgb::hex(0xCFE1FF)));
-            assert_eq!(bmp.get(r.x + 26, r.y + 19), Some(Rgb::hex(0xDFEDFF)));
-        }
+        // the client area: plain light blue
+        assert_eq!(bmp.get(r.x + 1, r.y + 1), Some(BACKGROUND));
+        assert_eq!(bmp.get(r.right() - 2, r.bottom() - 2), Some(BACKGROUND));
         // dark text inside
         let dark = (r.y + 2..r.bottom() - 1)
             .flat_map(|y| (r.x + 5..r.right() - 1).map(move |x| (x, y)))
@@ -1114,8 +1041,8 @@ mod tests {
         let hint = Hint { text: "Wg".into(), rect: Rect::new(0, 0, 28, 21) };
         paint(&mut bmp, &hint, &f);
         assert_eq!(bmp.get_px(1, 1), Some(EDGE_LIGHT));
-        // sampled in physical pixels: 52 × 38 from 200 × 50, the first one is source (1, 0)
-        assert_eq!(bmp.get_px(2, 2), Some(Rgb::hex(0xDFEDFF)));
+        assert_eq!(bmp.get_px(2, 2), Some(BACKGROUND));
+        assert_eq!(bmp.get_px(53, 39), Some(BACKGROUND));
         assert_eq!(bmp.get_px(55, 41), Some(EDGE_DARK));
     }
 

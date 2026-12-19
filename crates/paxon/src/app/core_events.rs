@@ -393,9 +393,7 @@ impl App {
                 }
                 // a core that comes back (updated, its service restarted): the link
                 // connects again
-                CoreEvent::Stopped { restart } => {
-                    self.core_ended |= self.core.separate() && !restart;
-                }
+                CoreEvent::Stopped { restart } => self.core_ended |= !restart,
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx

@@ -148,7 +148,7 @@ pub fn read_fnt(data: &[u8]) -> Result<BitmapFont, FontFileError> {
     let face_at = r.u32_at(105)? as usize;
     let name = data.get(face_at..).ok_or_else(bad)?;
     let name = &name[..name.iter().position(|&b| b == 0).ok_or_else(bad)?];
-    let face = encoding_rs::WINDOWS_1252.decode_without_bom_handling(name).0.into_owned();
+    let face = cp1252::decode(name);
     let (table, entry) = match version {
         0x200 => (118, 4),
         0x300 => (148, 6),
@@ -271,14 +271,12 @@ impl BitmapFont {
     }
 
     pub fn glyph(&self, c: char) -> &Glyph {
-        let mut buf = [0; 4];
-        let (bytes, _, unmappable) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut buf));
-        let byte = if unmappable || bytes.len() != 1 {
-            // Control codes and bytes undefined in Windows-1252 map to U+00xx.
-            if (c as u32) < 256 { c as u32 as u8 } else { self.default_char }
+        // Control codes and bytes undefined in Windows-1252 map to U+00xx.
+        let byte = cp1252::encode_char(c).unwrap_or(if (c as u32) < 256 {
+            c as u32 as u8
         } else {
-            bytes[0]
-        };
+            self.default_char
+        });
         let i = byte.wrapping_sub(self.first) as usize;
         self.glyphs.get(i).unwrap_or_else(|| {
             &self.glyphs[self.default_char.wrapping_sub(self.first) as usize % self.glyphs.len()]

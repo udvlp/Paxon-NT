@@ -27,9 +27,9 @@ case $(uname -m) in
 esac
 
 if [ $build = 1 ]; then
-    cargo build --release --locked -p paxon-relay --manifest-path "$root/Cargo.toml"
+    cargo build --profile dist --locked -p paxon-relay --manifest-path "$root/Cargo.toml"
 fi
-exe="${CARGO_TARGET_DIR:-$root/target}/release/paxon-relay"
+exe="${CARGO_TARGET_DIR:-$root/target}/dist/paxon-relay"
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 
 out="$root/out"

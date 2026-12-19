@@ -36,6 +36,13 @@ rustls-platform-verifier = "0.7"
 qrcode = { version = "0.14", default-features = false }
 # and read back from a picture (File › Core connection › QR picture)
 rqrr = "0.11"
+# the starter of the shared library (feature shared, shared.rs)
+libloading = { version = "0.9", optional = true }
+
+[features]
+# `paxon-core` as the small starter of the shared library paxon_nt (crate paxon-shared), as the
+# Windows and macOS packages have it
+shared = ["dep:libloading"]
 
 [target.'cfg(unix)'.dependencies]
 # termination signals (session.rs), the user's ID (service.rs)
@@ -43,7 +50,7 @@ libc.workspace = true
 
 # the Windows service (service/windows.rs)
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_Security", "Win32_Security_Authorization"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_WindowsAndMessaging"] }
 
 # Sound (the soundmodem's sound card) on the desktop systems; on Linux it needs the ALSA
 # development package, so there it is switched on by hand (feature services/audio).

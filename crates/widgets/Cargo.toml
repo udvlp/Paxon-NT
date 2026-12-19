@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 arboard = { version = "3.7", default-features = false }
-encoding_rs.workspace = true
+cp1252.workspace = true
 png.workspace = true
 skrifa.workspace = true
 tiny-skia.workspace = true

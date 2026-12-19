@@ -611,22 +611,12 @@ pub(crate) fn comma_text(s: &str) -> Vec<String> {
 
 /// Windows-1252 bytes to text.
 pub fn ansi(b: &[u8]) -> String {
-    encoding_rs::WINDOWS_1252.decode_without_bom_handling(b).0.into_owned()
+    cp1252::decode(b)
 }
 
 /// Text to Windows-1252 bytes; characters outside the code page become `?`.
 pub fn to_ansi(s: &str) -> Vec<u8> {
-    let (b, _, bad) = encoding_rs::WINDOWS_1252.encode(s);
-    if !bad {
-        return b.into_owned();
-    }
-    s.chars()
-        .flat_map(|c| {
-            let mut buf = [0u8; 4];
-            let (e, _, bad) = encoding_rs::WINDOWS_1252.encode(c.encode_utf8(&mut buf));
-            if bad { vec![b'?'] } else { e.into_owned() }
-        })
-        .collect()
+    s.chars().map(|c| cp1252::encode_char(c).unwrap_or(b'?')).collect()
 }
 
 /// A text file as it goes on the air (TR-18): UTF-8 (with a BOM, or valid UTF-8 with
