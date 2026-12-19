@@ -113,7 +113,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   /usr/bin/paxon`; the packages do not set it, and the mounted AppImage cannot have it). Paxon NT's calls must differ from the call of the interface and
   from those of programs listening on it. While the interface is missing or down, Paxon NT
   looks for it every 5 seconds.
-* **Soundmodem** (new, not yet tried on the air): the sound card as the modem, with no other
+* **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
   baud port). Recording and playing device (default: the system's), transmit level, and the

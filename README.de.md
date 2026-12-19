@@ -121,7 +121,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Pakete setzen es nicht, und das eingehängte AppImage kann es nicht haben). Paxons Rufzeichen müssen sich vom Rufzeichen des Interfaces und von denen der
   Programme unterscheiden, die darauf lauschen. Solange das Interface fehlt oder nicht aktiv
   ist, sucht Paxon NT alle 5 Sekunden danach.
-* **Soundmodem** (neu, noch nicht auf der Funkstrecke ausprobiert): die Soundkarte als Modem,
+* **Soundmodem** (neu): die Soundkarte als Modem,
   ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
   38400 Hz und ein Funkgerät mit 9600-Baud-Anschluss). Aufnahme- und Wiedergabegerät
