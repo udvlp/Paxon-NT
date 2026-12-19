@@ -739,6 +739,49 @@ mod tests {
         assert!(!s.in_sync());
     }
 
+    /// The longest frame taken: [`MAX_RX`] bytes with the leading byte (the checksum behind
+    /// them); one byte more puts the ring out of step.
+    #[test]
+    fn longest_frame_is_taken() {
+        let now = Instant::now();
+        let longest: Vec<u8> = (0..MAX_RX - 1).map(|i| i as u8).collect();
+        let (mut s, mut out) = ready(&params(), now);
+        s.input(&as_received(0, 25, &longest), now, &mut out);
+        assert_eq!(out.frames, vec![longest.clone()]);
+        assert!(out.debug.is_empty(), "{:?}", out.debug);
+        assert!(s.in_sync());
+
+        let mut too_long = longest;
+        too_long.push(0xA5);
+        let (mut s, mut out) = ready(&params(), now);
+        s.input(&as_received(0, 25, &too_long), now, &mut out);
+        assert!(out.frames.is_empty());
+        assert_eq!(out.debug, ["6PACK: Frame zu lang"]);
+        assert!(!s.in_sync());
+        // the next answer brings the ring back, and frames come again
+        let mut out = Output::default();
+        s.input(&[RESYNC + 1], now, &mut out);
+        assert!(s.in_sync());
+        s.input(&as_received(0, 25, &frame()), now, &mut out);
+        assert_eq!(out.frames, vec![frame()]);
+    }
+
+    /// RX overrun (0x50 + n) and RX buffer full (0x58 + n) of the device's TNC are logged; they
+    /// leave the frame being received and the ring in step. Those of other TNCs are not this
+    /// device's.
+    #[test]
+    fn rx_overrun_and_buffer_full_are_logged() {
+        let now = Instant::now();
+        let (mut s, mut out) = ready_in(&on_tnc(2), 3, now);
+        let wire = as_received(2, 25, &frame());
+        s.input(&wire[..6], now, &mut out);
+        s.input(&[0x50, 0x52, 0x59, 0x5A, 0x57, 0x5F], now, &mut out);
+        s.input(&wire[6..], now, &mut out);
+        assert_eq!(out.frames, vec![frame()]);
+        assert_eq!(out.debug, ["6PACK: RX-Überlauf", "6PACK: RX-Puffer voll"]);
+        assert!(s.in_sync());
+    }
+
     #[test]
     fn ring_of_tncs() {
         // this device serves TNC 2 of three
