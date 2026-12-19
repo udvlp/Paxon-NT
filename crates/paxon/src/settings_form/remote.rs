@@ -16,8 +16,8 @@ impl Page for RemotePage {
 
     /// Every command with its help, checked if allowed (by the settings or by default).
     fn fill(&mut self, form: &mut Control, c: &Config) {
-        let Some(lv) = form.find_mut(remote_cmds::COMMANDS) else { return };
-        lv.list.rows = services::remote::command_list()
+        let Some(lv) = form.find_list_mut(remote_cmds::COMMANDS) else { return };
+        lv.rows = services::remote::command_list()
             .into_iter()
             .map(|name| {
                 let cmd = services::remote::find(&name);
@@ -36,8 +36,8 @@ impl Page for RemotePage {
     }
 
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
-        let Some(lv) = form.find(remote_cmds::COMMANDS) else { return };
-        for r in &lv.list.rows {
+        let Some(lv) = form.find_list(remote_cmds::COMMANDS) else { return };
+        for r in &lv.rows {
             if let Some(name) = r.cells.first()
                 && r.state < 2
             {

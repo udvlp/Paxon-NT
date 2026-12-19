@@ -200,8 +200,8 @@ impl StationPages {
             }
         }
         // grey is "as set globally"
-        if let Some(lv) = form.find(remote_cmds::COMMANDS) {
-            for r in &lv.list.rows {
+        if let Some(lv) = form.find_list(remote_cmds::COMMANDS) {
+            for r in &lv.rows {
                 let Some(name) = r.cells.first() else { continue };
                 if r.state >= 2 {
                     entry.delete_remote_command(name);
@@ -254,8 +254,8 @@ impl StationPages {
     /// global state in grey.
     fn update_remote_list(&mut self, form: &mut Control, entry: Option<&Entry>, config: &Config) {
         let call = self.call.clone();
-        let Some(lv) = form.find_mut(remote_cmds::COMMANDS) else { return };
-        lv.list.rows = services::remote::command_list()
+        let Some(lv) = form.find_list_mut(remote_cmds::COMMANDS) else { return };
+        lv.rows = services::remote::command_list()
             .into_iter()
             .map(|name| {
                 let help = services::remote::find(&name)

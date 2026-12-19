@@ -516,8 +516,8 @@ impl DevicePage {
     /// The check boxes of the list into the devices: a device whose box is cleared is
     /// disabled (it stops when the page is applied), one whose box is ticked is enabled.
     pub fn checks_changed(&mut self, page: &Control) {
-        let Some(lv) = page.find(LIST) else { return };
-        for (e, row) in self.entries.iter_mut().zip(&lv.list.rows) {
+        let Some(lv) = page.find_list(LIST) else { return };
+        for (e, row) in self.entries.iter_mut().zip(&lv.rows) {
             e.device.disabled = row.state == 0;
         }
     }
@@ -525,31 +525,31 @@ impl DevicePage {
     /// The devices listed, the first selected.
     pub fn fill(&self, page: &mut Control) {
         let rows: Vec<Row> = self.entries.iter().map(|e| self.row(e)).collect();
-        if let Some(lv) = page.find_mut(LIST) {
-            lv.list.rows = rows;
-            let first = (!lv.list.rows.is_empty()).then_some(0);
-            lists::select_row(&mut lv.list, first);
-            lv.list.focus = first;
+        if let Some(lv) = page.find_list_mut(LIST) {
+            lv.rows = rows;
+            let first = (!lv.rows.is_empty()).then_some(0);
+            lists::select_row(lv, first);
+            lv.focus = first;
         }
     }
 
     fn refresh(&self, page: &mut Control, i: usize) {
         let row = self.entries.get(i).map(|e| self.row(e));
-        if let (Some(row), Some(lv)) = (row, page.find_mut(LIST))
-            && let Some(r) = lv.list.rows.get_mut(i)
+        if let (Some(row), Some(lv)) = (row, page.find_list_mut(LIST))
+            && let Some(r) = lv.rows.get_mut(i)
         {
             r.cells = row.cells;
         }
     }
 
     fn selected(page: &Control) -> Option<usize> {
-        page.find(LIST).and_then(|lv| lists::selected_row(&lv.list))
+        page.find_list(LIST).and_then(lists::selected_row)
     }
 
     fn select(page: &mut Control, i: Option<usize>) {
-        if let Some(lv) = page.find_mut(LIST) {
-            lists::select_row(&mut lv.list, i);
-            lv.list.focus = i;
+        if let Some(lv) = page.find_list_mut(LIST) {
+            lists::select_row(lv, i);
+            lv.focus = i;
         }
     }
 
@@ -640,8 +640,8 @@ impl DevicePage {
         };
         let row = self.row(&e);
         self.entries.push(e);
-        if let Some(lv) = page.find_mut(LIST) {
-            lv.list.rows.push(row);
+        if let Some(lv) = page.find_list_mut(LIST) {
+            lv.rows.push(row);
         }
         Self::select(page, Some(self.entries.len() - 1));
         None
@@ -677,10 +677,10 @@ impl DevicePage {
             self.deleted.push(e);
         }
         let n = self.entries.len();
-        if let Some(lv) = page.find_mut(LIST)
-            && i < lv.list.rows.len()
+        if let Some(lv) = page.find_list_mut(LIST)
+            && i < lv.rows.len()
         {
-            lv.list.rows.remove(i);
+            lv.rows.remove(i);
         }
         let sel = if i < n {
             Some(i)
@@ -709,11 +709,11 @@ impl DevicePage {
             i + 1
         };
         self.entries.swap(i, j);
-        if let Some(lv) = page.find_mut(LIST)
-            && j < lv.list.rows.len()
-            && i < lv.list.rows.len()
+        if let Some(lv) = page.find_list_mut(LIST)
+            && j < lv.rows.len()
+            && i < lv.rows.len()
         {
-            lv.list.rows.swap(i, j);
+            lv.rows.swap(i, j);
         }
         Self::select(page, Some(j));
     }

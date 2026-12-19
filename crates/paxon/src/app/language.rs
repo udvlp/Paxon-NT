@@ -36,7 +36,7 @@ struct LanguagesDialog;
 
 impl LanguagesDialog {
     fn selected(root: &Control) -> Option<usize> {
-        root.find(languages::LANGUAGE_LIST).and_then(|lv| widgets::lists::selected_row(&lv.list))
+        root.find_list(languages::LANGUAGE_LIST).and_then(widgets::lists::selected_row)
     }
 }
 
@@ -89,10 +89,10 @@ impl App {
     pub(super) fn open_languages(&mut self, forms: &Forms, cx: &mut Context) {
         let Ok(mut f) = forms.load(languages::FORM, cx.fonts()) else { return };
         let current = self.config.window_language().to_ascii_uppercase();
-        if let Some(lv) = f.find_mut(languages::LANGUAGE_LIST) {
-            lv.list.rows = LANGUAGES.iter().map(|(_, n)| widgets::lists::Row::new([*n])).collect();
+        if let Some(lv) = f.find_list_mut(languages::LANGUAGE_LIST) {
+            lv.rows = LANGUAGES.iter().map(|(_, n)| widgets::lists::Row::new([*n])).collect();
             let i = LANGUAGES.iter().position(|(c, _)| *c == current).unwrap_or(0);
-            widgets::lists::select_row(&mut lv.list, Some(i));
+            widgets::lists::select_row(lv, Some(i));
         }
         // a language is selected: OK takes it (also the current one) without a change first
         ui::set_enabled(&mut f, languages::OK, true);

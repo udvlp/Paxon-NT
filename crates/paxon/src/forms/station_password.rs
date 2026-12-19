@@ -57,7 +57,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(6, 57, 121, 13),
         ctl(
             id::MY_CALL,
-            Kind::ComboBox(ComboBox { char_case: CharCase::Upper, ..Default::default() }),
+            Kind::ComboBox(Box::new(ComboBox { char_case: CharCase::Upper, ..Default::default() })),
         )
         .at(6, 24, 121, 21)
         .tab(0),

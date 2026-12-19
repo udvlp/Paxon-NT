@@ -256,7 +256,7 @@ pub(super) fn list_cell_hint(
     let (text, cell) = crate::lists::listview_clipped_cell_at(
         lv,
         &c.ui,
-        &c.list,
+        &lv.list,
         r,
         &face,
         &fonts.assets(),

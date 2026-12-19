@@ -217,7 +217,7 @@ fn control(cur: &mut Control, old: Option<&Control>, new: Option<&Control>, text
         menu_items(&mut m.items, oi, ni, text);
     }
     // the rows of list views are the program's
-    for row in &mut cur.list.rows {
+    for row in cur.list_mut().map(|st| st.rows.iter_mut()).into_iter().flatten() {
         for cell in &mut row.cells {
             string(cell, None, None, text);
         }
@@ -270,7 +270,7 @@ mod tests {
         if let Kind::Edit(e) = &mut edit.kind {
             e.text = "DL1ABC".into();
         }
-        cur.find_mut("List").unwrap().list.rows =
+        cur.find_list_mut("List").unwrap().rows =
             vec![crate::lists::Row::new(["Neu", "DB0XYZ"]), crate::lists::Row::new(["Neu?"])];
         cur.set_caption("Einstellungen - DL1ABC");
         cur.retranslate(&old, &new, &translate);
@@ -286,7 +286,7 @@ mod tests {
             Kind::ListBox(l) => assert_eq!(l.items, ["one", "two"]),
             _ => unreachable!(),
         }
-        let rows = &cur.find("List").unwrap().list.rows;
+        let rows = &cur.find_list("List").unwrap().rows;
         assert_eq!(rows[0].cells, ["New", "DB0XYZ"]);
         assert_eq!(rows[1].cells, ["Neu?"]);
         // set by the program, unknown to the catalogs: stays for the program to set again

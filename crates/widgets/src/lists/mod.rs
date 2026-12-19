@@ -91,6 +91,44 @@ pub struct ListState {
     pub wheel_rest: i32,
 }
 
+/// The kinds with a [`ListState`] (in their field `list`).
+pub trait HasList {
+    fn list_state(&mut self) -> &mut ListState;
+}
+
+impl HasList for crate::widget::ListBox {
+    fn list_state(&mut self) -> &mut ListState {
+        &mut self.list
+    }
+}
+
+impl HasList for crate::widget::ListView {
+    fn list_state(&mut self) -> &mut ListState {
+        &mut self.list
+    }
+}
+
+impl HasList for ComboBox {
+    fn list_state(&mut self) -> &mut ListState {
+        &mut self.list
+    }
+}
+
+impl<T: HasList> HasList for Box<T> {
+    fn list_state(&mut self) -> &mut ListState {
+        T::list_state(self)
+    }
+}
+
+/// Runs `f` with the list state of `p` lent out of it: the functions of this module take a
+/// list's properties and its state apart.
+pub(crate) fn lend<P: HasList, R>(p: &mut P, f: impl FnOnce(&mut P, &mut ListState) -> R) -> R {
+    let mut st = std::mem::take(p.list_state());
+    let out = f(p, &mut st);
+    *p.list_state() = st;
+    out
+}
+
 /// The mouse on a list view's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderDrag {

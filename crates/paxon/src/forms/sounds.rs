@@ -58,11 +58,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ),
             ctl(
                 id::EVENT,
-                Kind::ComboBox(ComboBox {
+                Kind::ComboBox(Box::new(ComboBox {
                     style: ComboStyle::DropDownList,
                     drop_count: 40,
                     ..Default::default()
-                }),
+                })),
             )
             .at(
                 lang.pick(60, 60, 76, 76, 76, 76, 86),

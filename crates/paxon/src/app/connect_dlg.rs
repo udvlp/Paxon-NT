@@ -60,9 +60,9 @@ impl Dialog for ConnectDialog {
             return None;
         }
         let i = n as usize - 1;
-        let picked = match cx.root().find_mut(connect::PORTS) {
-            Some(lv) if i < lv.list.rows.len() => {
-                lists::select_row(&mut lv.list, Some(i));
+        let picked = match cx.root().find_list_mut(connect::PORTS) {
+            Some(lv) if i < lv.rows.len() => {
+                lists::select_row(lv, Some(i));
                 true
             }
             _ => false,
@@ -144,13 +144,10 @@ impl App {
             c.set_items(&calls, (!calls.is_empty()).then_some(0));
         }
         let radio = self.radio_channels();
-        if let Some(lv) = dialog.find_mut(connect::PORTS) {
-            lv.list.rows = radio.iter().map(|r| Row::new([r.name.clone()])).collect();
+        if let Some(lv) = dialog.find_list_mut(connect::PORTS) {
+            lv.rows = radio.iter().map(|r| Row::new([r.name.clone()])).collect();
             let first = stations.first().and_then(|s| radio.iter().position(|r| r.id == s.port));
-            lists::select_row(
-                &mut lv.list,
-                if radio.is_empty() { None } else { Some(first.unwrap_or(0)) },
-            );
+            lists::select_row(lv, if radio.is_empty() { None } else { Some(first.unwrap_or(0)) });
         }
         // a path or call goes to the device in one command
         for name in [connect::CALL, connect::MY_CALL] {
@@ -198,9 +195,9 @@ impl App {
             return;
         };
         if let Some(i) = d.radio.iter().position(|r| r.id == s.port)
-            && let Some(lv) = dialog.find_mut(connect::PORTS)
+            && let Some(lv) = dialog.find_list_mut(connect::PORTS)
         {
-            lists::select_row(&mut lv.list, Some(i));
+            lists::select_row(lv, Some(i));
         }
     }
 
@@ -231,8 +228,8 @@ impl App {
             return Flow::Continue;
         }
         let Some(info) = dialog
-            .find(connect::PORTS)
-            .and_then(|lv| lists::selected_row(&lv.list))
+            .find_list(connect::PORTS)
+            .and_then(lists::selected_row)
             .and_then(|i| d.radio.get(i))
             .cloned()
         else {
@@ -308,7 +305,7 @@ pub(super) fn parse_call(s: &str, own: bool) -> Option<String> {
 /// OK of the connect dialog needs a port, a station and an own call.
 pub(super) fn check_connect_ok(dialog: &mut Control) {
     let filled = |d: &Control, n: &str| d.find(n).is_some_and(|c| !c.text().is_empty());
-    let ports = dialog.find(connect::PORTS).is_some_and(|lv| !lv.list.rows.is_empty());
+    let ports = dialog.find_list(connect::PORTS).is_some_and(|lv| !lv.rows.is_empty());
     let ok = ports && filled(dialog, connect::CALL) && filled(dialog, connect::MY_CALL);
     ui::set_enabled(dialog, connect::OK, ok);
 }

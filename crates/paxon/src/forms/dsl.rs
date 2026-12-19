@@ -110,7 +110,7 @@ pub fn panel(id: &str, edge: Edge) -> B {
 }
 
 pub fn combo(id: &str, style: ComboStyle) -> B {
-    ctl(id, Kind::ComboBox(ComboBox { style, ..Default::default() }))
+    ctl(id, Kind::ComboBox(Box::new(ComboBox { style, ..Default::default() })))
 }
 
 pub fn line(id: &str, shape: LineShape) -> B {

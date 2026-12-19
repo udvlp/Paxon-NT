@@ -659,8 +659,9 @@ impl Interaction {
             let rect = dropdown_at(root, fonts, &path);
             let Some(c) = node_mut(root, &path) else { return false };
             let face = c.face(fonts);
-            let Kind::ComboBox(cb) = &c.kind else { return false };
-            return lists::dropdown_repeat(cb, &mut c.list, rect, &face, x, y).repaint;
+            let Kind::ComboBox(cb) = &mut c.kind else { return false };
+            return lists::lend(cb, |cb, st| lists::dropdown_repeat(cb, st, rect, &face, x, y))
+                .repaint;
         }
         let Some(path) = path_of(root, self.capture) else { return false };
         if let Some((up, since, steps)) = self.updown {
@@ -680,21 +681,16 @@ impl Interaction {
         let (lx, ly) = (x - ox, y - oy);
         let face = c.face(fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-        match &c.kind {
+        match &mut c.kind {
             Kind::ListBox(lb) => {
-                lists::listbox_repeat(lb, &mut c.ui, &mut c.list, r, &face, lx, ly).repaint
+                lists::lend(lb, |lb, st| lists::listbox_repeat(lb, &mut c.ui, st, r, &face, lx, ly))
+                    .repaint
             }
             Kind::ListView(lv) => {
-                lists::listview_repeat(
-                    lv,
-                    &mut c.ui,
-                    &mut c.list,
-                    r,
-                    &face,
-                    &fonts.assets(),
-                    lx,
-                    ly,
-                )
+                let assets = fonts.assets();
+                lists::lend(lv, |lv, st| {
+                    lists::listview_repeat(lv, &mut c.ui, st, r, &face, &assets, lx, ly)
+                })
                 .repaint
             }
             Kind::Console(_) => {
@@ -732,16 +728,18 @@ impl Interaction {
         let on_combo = Rect::new(ox, oy, c.rect.w, c.rect.h).contains(x, y);
         let Kind::ComboBox(cb) = &mut c.kind else { return None };
         let r = match action {
-            MouseAction::Move => lists::dropdown_mouse_move(cb, &mut c.list, rect, &face, x, y),
+            MouseAction::Move => {
+                lists::lend(cb, |cb, st| lists::dropdown_mouse_move(cb, st, rect, &face, x, y))
+            }
             MouseAction::Down(b) if on_combo => {
-                lists::combo_mouse_down(cb, &mut c.ui, &mut c.list, b)
+                lists::lend(cb, |cb, st| lists::combo_mouse_down(cb, &mut c.ui, st, b))
             }
-            MouseAction::Down(_) => {
-                lists::dropdown_mouse_down(cb, &mut c.ui, &mut c.list, rect, &face, x, y)
-            }
-            MouseAction::Up(b) => {
-                lists::dropdown_mouse_up(cb, &mut c.ui, &mut c.list, rect, &face, x, y, b)
-            }
+            MouseAction::Down(_) => lists::lend(cb, |cb, st| {
+                lists::dropdown_mouse_down(cb, &mut c.ui, st, rect, &face, x, y)
+            }),
+            MouseAction::Up(b) => lists::lend(cb, |cb, st| {
+                lists::dropdown_mouse_up(cb, &mut c.ui, st, rect, &face, x, y, b)
+            }),
         };
         let events = list_events(c, r);
         self.sync(root);
@@ -1307,7 +1305,7 @@ impl Interaction {
             && ui.dropped
             && let Kind::ComboBox(cb) = &mut c.kind
         {
-            lists::drop_close(cb, &mut ui, &mut c.list, false);
+            lists::lend(cb, |cb, st| lists::drop_close(cb, &mut ui, st, false));
         }
         // an IME composition belongs to the focused control
         let mut changed = false;

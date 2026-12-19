@@ -92,7 +92,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(140, 140, 85, 13),
                 label_for(id::POWER_LABEL, t::POWER_LABEL, id::POWER).at(229, 140, 85, 13),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 196, 355, 49),
-                ctl(id::PORT, Kind::ComboBox(ComboBox::default())).at(12, 62, 169, 21).tab(0),
+                ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 62, 169, 21).tab(0),
                 edit(id::FREQUENCY).at(198, 62, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 108, 50, 21).tab(2),
                 edit(id::PERSIST).numbers().at(112, 108, 50, 21).tab(3),

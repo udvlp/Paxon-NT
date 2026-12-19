@@ -42,10 +42,13 @@ fn form(fonts: &crate::Fonts) -> crate::Control {
             c.anchors = Anchors { left: true, top: true, right: true, bottom: false };
         },
     );
-    form.child("combo", Kind::ComboBox(ComboBox::default()), Rect::new(10, 40, 100, 21), |_| {});
+    form.child("combo", Kind::ComboBox(Box::default()), Rect::new(10, 40, 100, 21), |_| {});
     form.child(
         "drop_down_list",
-        Kind::ComboBox(ComboBox { style: ComboStyle::DropDownList, ..Default::default() }),
+        Kind::ComboBox(Box::new(ComboBox {
+            style: ComboStyle::DropDownList,
+            ..Default::default()
+        })),
         Rect::new(10, 70, 100, 21),
         |_| {},
     );

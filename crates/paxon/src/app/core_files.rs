@@ -111,7 +111,7 @@ fn percent(done: u64, size: u64) -> String {
 
 impl FilesDialog {
     fn selected(&self, root: &Control) -> Option<&FolderEntry> {
-        let i = root.find(id::LIST).and_then(|lv| selected_row(&lv.list))?;
+        let i = root.find_list(id::LIST).and_then(selected_row)?;
         self.entries.get(i)
     }
 
@@ -268,15 +268,15 @@ impl App {
             ui::set_caption(root, id::NOTE, &error);
             return;
         }
-        if let Some(lv) = root.find_mut(id::LIST) {
-            lv.list.rows = entries
+        if let Some(lv) = root.find_list_mut(id::LIST) {
+            lv.rows = entries
                 .iter()
                 .map(|e| {
                     let size = if e.folder { String::new() } else { size_text(e.size) };
                     Row::new([e.name.as_str(), size.as_str(), e.modified.as_str()])
                 })
                 .collect();
-            widgets::lists::select_row(&mut lv.list, None);
+            widgets::lists::select_row(lv, None);
         }
         let shown = if path.is_empty() { t::PLACES_TITLE.text().to_string() } else { path.clone() };
         ui::set_caption(root, id::PATH, &shown);

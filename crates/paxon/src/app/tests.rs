@@ -214,12 +214,12 @@ fn shown(reply: Reply) -> Control {
 }
 
 fn select_device(dialog: &mut Control, i: usize) {
-    let lv = dialog.find_mut(crate::device_page::LIST).unwrap();
-    lists::select_row(&mut lv.list, Some(i));
+    let lv = dialog.find_list_mut(crate::device_page::LIST).unwrap();
+    lists::select_row(lv, Some(i));
 }
 
 fn device_rows(dialog: &Control) -> usize {
-    dialog.find(crate::device_page::LIST).unwrap().list.rows.len()
+    dialog.find_list(crate::device_page::LIST).unwrap().rows.len()
 }
 
 fn classes(form: &Control) -> Vec<String> {
@@ -441,19 +441,19 @@ fn kiss(port: &str, baudrate: u32) -> config::Device {
 
 /// The check box of device `i` ticked or cleared, as a click does, reported to the dialog.
 fn tick(d: &mut SettingsDialog, dialog: &mut Control, i: usize, on: bool) {
-    let lv = dialog.find_mut(crate::device_page::LIST).unwrap();
-    lv.list.rows[i].state = u8::from(on);
+    let lv = dialog.find_list_mut(crate::device_page::LIST).unwrap();
+    lv.rows[i].state = u8::from(on);
     assert!(d.change(dialog, crate::device_page::LIST));
 }
 
 fn device_cells(dialog: &Control, column: usize) -> Vec<String> {
-    let lv = dialog.find(crate::device_page::LIST).unwrap();
-    lv.list.rows.iter().map(|r| r.cells[column].clone()).collect()
+    let lv = dialog.find_list(crate::device_page::LIST).unwrap();
+    lv.rows.iter().map(|r| r.cells[column].clone()).collect()
 }
 
 fn device_checks(dialog: &Control) -> Vec<u8> {
-    let lv = dialog.find(crate::device_page::LIST).unwrap();
-    lv.list.rows.iter().map(|r| r.state).collect()
+    let lv = dialog.find_list(crate::device_page::LIST).unwrap();
+    lv.rows.iter().map(|r| r.state).collect()
 }
 
 /// Two devices on the same serial port, one of them disabled: its check box is cleared and it
@@ -782,7 +782,7 @@ fn settings_dialog_of_the_sources() {
     let memo = group.find(texts::TEXT).unwrap();
     assert!(memo.rect.bottom() < group.rect.h, "{:?} in {:?}", memo.rect, group.rect);
     assert!(!page.find(texts::DEFAULT_TEXT_FIRST).unwrap().visible);
-    assert_eq!(dialog.find(general::CALLSIGNS).unwrap().list.rows.len(), config.my_calls.len());
+    assert_eq!(dialog.find_list(general::CALLSIGNS).unwrap().rows.len(), config.my_calls.len());
     if let Some(out) = std::env::var_os("PAXON_SETTINGS_PNG") {
         let out = PathBuf::from(out);
         for (i, t) in [(5, texts::FORM), (0, general::FORM), (3, display::FORM)] {

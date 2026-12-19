@@ -88,16 +88,16 @@ impl Dialog for StationsDialog {
                 app.store_station(s, cx.root());
                 let call = cx
                     .root()
-                    .find(stations_win::CALLSIGNS)
-                    .and_then(|lv| lists::selected_row(&lv.list))
+                    .find_list(stations_win::CALLSIGNS)
+                    .and_then(lists::selected_row)
                     .and_then(|i| s.calls.get(i).cloned());
                 app.show_station(cx, s, call);
             }
             Event::Change(n) if n == stations_win::PASSWORDS => {
                 let sel = cx
                     .root()
-                    .find(stations_win::PASSWORDS)
-                    .and_then(|lv| lists::selected_row(&lv.list))
+                    .find_list(stations_win::PASSWORDS)
+                    .and_then(lists::selected_row)
                     .is_some();
                 ui::set_enabled(cx.root(), stations_win::REMOVE_PASSWORD, sel);
                 ui::set_enabled(cx.root(), stations_win::EDIT_PASSWORD, sel);
@@ -172,10 +172,8 @@ impl Dialog for StationsDialog {
                     app.edit_password(forms, cx, s);
                 }
                 stations_win::REMOVE_PASSWORD => {
-                    let i = cx
-                        .root()
-                        .find(stations_win::PASSWORDS)
-                        .and_then(|lv| lists::selected_row(&lv.list));
+                    let i =
+                        cx.root().find_list(stations_win::PASSWORDS).and_then(lists::selected_row);
                     if let (Some(k), Some((call, _))) =
                         (i.and_then(|i| app.password_keys(s).get(i).cloned()), s.current.clone())
                     {
@@ -210,8 +208,8 @@ impl Dialog for StationsDialog {
             Key::F(2) => {
                 let selected = cx
                     .root()
-                    .find(stations_win::CALLSIGNS)
-                    .is_some_and(|lv| lists::selected_row(&lv.list).is_some());
+                    .find_list(stations_win::CALLSIGNS)
+                    .is_some_and(|lv| lists::selected_row(lv).is_some());
                 if selected {
                     app.ui.host.beep();
                 }
@@ -447,8 +445,8 @@ impl App {
         let incoming: Vec<&str> = INCOMING.iter().map(|(_, t)| t.text()).collect();
         set_combo(&mut f, stations_win::INCOMING, &incoming, Some(0));
         let calls = self.stations.borrow().calls();
-        if let Some(lv) = f.find_mut(stations_win::CALLSIGNS) {
-            lv.list.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
+        if let Some(lv) = f.find_list_mut(stations_win::CALLSIGNS) {
+            lv.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
         }
         let form = match cx.find(main_win::FORM) {
             Some(main) => cx.show_owned(main, f),
@@ -530,8 +528,8 @@ impl App {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(lv) = root.find_mut(stations_win::PASSWORDS) {
-            lv.list.rows = rows;
+        if let Some(lv) = root.find_list_mut(stations_win::PASSWORDS) {
+            lv.rows = rows;
         }
         for n in [
             stations_win::NAME,
@@ -599,8 +597,7 @@ impl App {
 
     /// Edits the password selected in the dialog; false without a selection.
     fn edit_password(&mut self, forms: &Forms, cx: &mut Context, s: &StationsDialog) -> bool {
-        let i =
-            cx.root().find(stations_win::PASSWORDS).and_then(|lv| lists::selected_row(&lv.list));
+        let i = cx.root().find_list(stations_win::PASSWORDS).and_then(lists::selected_row);
         let Some(k) = i.and_then(|i| self.password_keys(s).get(i).cloned()) else { return false };
         self.open_password(forms, cx, s, Some(k));
         true
@@ -705,9 +702,9 @@ impl App {
         }
         let calls = self.stations.borrow().calls();
         let index = select.as_ref().and_then(|c| calls.iter().position(|x| x == c));
-        if let Some(lv) = cx.get(s.form).and_then(|r| r.find_mut(stations_win::CALLSIGNS)) {
-            lv.list.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
-            lists::select_row(&mut lv.list, index);
+        if let Some(lv) = cx.get(s.form).and_then(|r| r.find_list_mut(stations_win::CALLSIGNS)) {
+            lv.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
+            lists::select_row(lv, index);
         }
         s.calls = calls;
         self.show_station(cx, s, select);

@@ -18,8 +18,7 @@ impl Dialog for TemplatesDialog {
         let root = cx.root();
         match event {
             Event::Change(n) if n == templates::TEMPLATES => {
-                let sel =
-                    root.find(templates::TEMPLATES).and_then(|lv| lists::selected_row(&lv.list));
+                let sel = root.find_list(templates::TEMPLATES).and_then(lists::selected_row);
                 t.selected = sel;
                 let text = sel.and_then(|i| t.items.get(i)).cloned().unwrap_or_default();
                 ui::set_text(root, templates::TEXT, &text);
@@ -33,7 +32,7 @@ impl Dialog for TemplatesDialog {
                     *item = ui::text(root, templates::TEXT).replace('\n', "\r\n");
                     let short = short_text(item, template_width(root), fonts);
                     if let Some(row) =
-                        root.find_mut(templates::TEMPLATES).and_then(|lv| lv.list.rows.get_mut(i))
+                        root.find_list_mut(templates::TEMPLATES).and_then(|lv| lv.rows.get_mut(i))
                     {
                         row.cells = vec![short];
                     }
@@ -43,9 +42,9 @@ impl Dialog for TemplatesDialog {
                 t.items.push(String::new());
                 let i = t.items.len() - 1;
                 t.selected = Some(i);
-                if let Some(lv) = root.find_mut(templates::TEMPLATES) {
-                    lv.list.rows.push(Row::new([""]));
-                    lists::select_row(&mut lv.list, Some(i));
+                if let Some(lv) = root.find_list_mut(templates::TEMPLATES) {
+                    lv.rows.push(Row::new([""]));
+                    lists::select_row(lv, Some(i));
                 }
                 ui::set_text(root, templates::TEXT, "");
                 ui::set_enabled(root, templates::TEXT, true);
@@ -59,9 +58,9 @@ impl Dialog for TemplatesDialog {
                     t.items.remove(i);
                     let next = (!t.items.is_empty()).then(|| i.min(t.items.len() - 1));
                     t.selected = next;
-                    if let Some(lv) = root.find_mut(templates::TEMPLATES) {
-                        lv.list.rows.remove(i);
-                        lists::select_row(&mut lv.list, next);
+                    if let Some(lv) = root.find_list_mut(templates::TEMPLATES) {
+                        lv.rows.remove(i);
+                        lists::select_row(lv, next);
                     }
                     let text = next.map_or("", |n| t.items[n].as_str());
                     ui::set_text(root, templates::TEXT, text);
@@ -309,10 +308,9 @@ impl App {
         }
         let items = self.templates(after);
         let width = template_width(&f);
-        if let Some(lv) = f.find_mut(templates::TEMPLATES) {
-            lv.list.rows =
-                items.iter().map(|t| Row::new([short_text(t, width, cx.fonts())])).collect();
-            lists::select_row(&mut lv.list, (!items.is_empty()).then_some(0));
+        if let Some(lv) = f.find_list_mut(templates::TEMPLATES) {
+            lv.rows = items.iter().map(|t| Row::new([short_text(t, width, cx.fonts())])).collect();
+            lists::select_row(lv, (!items.is_empty()).then_some(0));
         }
         let selected = (!items.is_empty()).then_some(0);
         ui::set_text(&mut f, templates::TEXT, selected.map_or("", |i| items[i].as_str()));

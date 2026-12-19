@@ -128,19 +128,16 @@ fn website_language_and_toolbar_text() {
 
     r.menu(main_win::LANGUAGE_ITEM);
     let lang = r.form(languages::FORM);
-    assert_eq!(r.root(lang).find(languages::LANGUAGE_LIST).unwrap().list.rows.len(), 7);
+    assert_eq!(r.root(lang).find_list(languages::LANGUAGE_LIST).unwrap().rows.len(), 7);
     // the current language is selected and OK takes it at once
     assert!(r.root(lang).find(languages::OK).unwrap().enabled);
     // not closed without a language
-    widgets::lists::select_row(
-        &mut r.root(lang).find_mut(languages::LANGUAGE_LIST).unwrap().list,
-        None,
-    );
+    widgets::lists::select_row(r.root(lang).find_list_mut(languages::LANGUAGE_LIST).unwrap(), None);
     r.close(lang, DialogResult::Cancel);
     r.event(lang, AppEvent::Control(Event::DoubleClick(languages::LANGUAGE_LIST.into())));
     assert_eq!(r.form(languages::FORM), lang);
     widgets::lists::select_row(
-        &mut r.root(lang).find_mut(languages::LANGUAGE_LIST).unwrap().list,
+        r.root(lang).find_list_mut(languages::LANGUAGE_LIST).unwrap(),
         Some(1),
     );
     r.close(lang, DialogResult::Ok);

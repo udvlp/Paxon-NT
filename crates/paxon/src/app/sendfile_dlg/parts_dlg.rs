@@ -23,7 +23,7 @@ impl Dialog for PartsDialog {
                 Kind::ListView(lv) => lists::listview_label_at(
                     lv,
                     &c.ui,
-                    &c.list,
+                    &lv.list,
                     r,
                     &c.face(fonts),
                     &fonts.assets(),
@@ -67,9 +67,9 @@ impl Dialog for PartsDialog {
         let Some(d) = app.dialogs.get_mut::<SendDialog>(self.owner) else { return };
         if result == DialogResult::Ok
             && let Some(e) = d.files.get_mut(self.file)
-            && let Some(lv) = root.find(parts::PARTS)
+            && let Some(lv) = root.find_list(parts::PARTS)
         {
-            let parts: Vec<bool> = lv.list.rows.iter().map(|r| r.state & 1 == 1).collect();
+            let parts: Vec<bool> = lv.rows.iter().map(|r| r.state & 1 == 1).collect();
             e.parts = if parts.iter().all(|&p| p) { None } else { Some(parts) };
         }
         if let Some(r) = cx.get(self.owner) {
@@ -80,9 +80,9 @@ impl Dialog for PartsDialog {
 
 /// The selected parts all checked if one of them is not, else all unchecked.
 fn toggle_parts(root: &mut Control) {
-    let Some(lv) = root.find_mut(parts::PARTS) else { return };
-    let on = lv.list.rows.iter().any(|r| r.selected && r.state & 1 == 0);
-    for r in lv.list.rows.iter_mut().filter(|r| r.selected) {
+    let Some(lv) = root.find_list_mut(parts::PARTS) else { return };
+    let on = lv.rows.iter().any(|r| r.selected && r.state & 1 == 0);
+    for r in lv.rows.iter_mut().filter(|r| r.selected) {
         r.state = on as u8;
     }
 }
@@ -93,8 +93,7 @@ impl App {
         if !ui::enabled(cx.root(), send::PARTS_PROPERTIES) {
             return;
         }
-        let Some(i) = cx.root().find(send::PARTS).and_then(|lv| lists::selected_row(&lv.list))
-        else {
+        let Some(i) = cx.root().find_list(send::PARTS).and_then(lists::selected_row) else {
             return;
         };
         let Some(kb) = SendDialog::part_kb(cx.root()) else { return };
@@ -114,8 +113,8 @@ impl App {
             w.key_preview = true;
         }
         ui::set_caption(&mut f, parts::FILE_NAME, &e.name());
-        if let Some(lv) = f.find_mut(parts::PARTS) {
-            lv.list.rows = parts
+        if let Some(lv) = f.find_list_mut(parts::PARTS) {
+            lv.rows = parts
                 .iter()
                 .enumerate()
                 .map(|(n, &on)| {

@@ -84,8 +84,8 @@ impl App {
             &self.config.devices,
             self.model.ports.device_context(),
         );
-        if let Some(lv) = cx.get(id).and_then(|r| r.find_mut(dev_status::DEVICE_LIST)) {
-            lv.list.rows = rows;
+        if let Some(lv) = cx.get(id).and_then(|r| r.find_list_mut(dev_status::DEVICE_LIST)) {
+            lv.rows = rows;
         }
         if let Some(root) = cx.get(id) {
             self.update_device_menu(root);
@@ -95,8 +95,8 @@ impl App {
     /// The core's port of the device selected in the device status if it can calibrate (6PACK,
     /// PR430) and is not disabled.
     fn selected_calibrating(&self, root: &Control) -> Option<paxcore::PortId> {
-        let lv = root.find(dev_status::DEVICE_LIST)?;
-        let i = widgets::lists::selected_row(&lv.list)?;
+        let lv = root.find_list(dev_status::DEVICE_LIST)?;
+        let i = widgets::lists::selected_row(lv)?;
         let d = self.config.devices.get(i)?;
         let calibrates = !d.disabled
             && matches!(d.kind, config::DeviceKind::Sixpack(_) | config::DeviceKind::Pr430(_));

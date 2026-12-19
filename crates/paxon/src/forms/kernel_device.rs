@@ -69,7 +69,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::INTERFACE)
                     .at(12, 46, 355, 13),
-                ctl(id::INTERFACE, Kind::ComboBox(ComboBox::default())).at(12, 62, 169, 21).tab(0),
+                ctl(id::INTERFACE, Kind::ComboBox(Box::default())).at(12, 62, 169, 21).tab(0),
                 label(id::INTERFACE_INFO, String::new()).transparent().at(198, 66, 169, 13),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 100, 355, 120),
             ]),

@@ -453,6 +453,8 @@ pub struct ComboBox {
     pub auto_complete: bool,
     /// The state of its edit: caret, selection, scrolling and undo.
     pub edit: crate::edit::EditState,
+    /// The open list: highlighted item, scrolling.
+    pub list: crate::lists::ListState,
 }
 
 impl Default for ComboBox {
@@ -468,6 +470,7 @@ impl Default for ComboBox {
             max_length: 0,
             auto_complete: true,
             edit: crate::edit::EditState::default(),
+            list: crate::lists::ListState::default(),
         }
     }
 }
@@ -486,6 +489,8 @@ pub struct ListBox {
     /// The program paints the items.
     pub owner_draw: bool,
     pub double_click_events: bool,
+    /// Selection, scroll bars and what the mouse and keyboard are doing.
+    pub list: crate::lists::ListState,
 }
 
 impl Default for ListBox {
@@ -499,6 +504,7 @@ impl Default for ListBox {
             item_height: 0,
             owner_draw: false,
             double_click_events: false,
+            list: crate::lists::ListState::default(),
         }
     }
 }
@@ -580,6 +586,8 @@ pub struct ListView {
     /// Report style; off: a list of captions.
     pub report: bool,
     pub double_click_events: bool,
+    /// Rows, selection, scroll bars and what the mouse and keyboard are doing.
+    pub list: crate::lists::ListState,
 }
 
 impl Default for ListView {
@@ -598,6 +606,7 @@ impl Default for ListView {
             small_images: None,
             report: true,
             double_click_events: false,
+            list: crate::lists::ListState::default(),
         }
     }
 }
@@ -997,7 +1006,7 @@ pub enum Kind {
     GroupBox(GroupBox),
     Panel(Panel),
     Edit(Edit),
-    ComboBox(ComboBox),
+    ComboBox(Box<ComboBox>),
     ListBox(ListBox),
     ListView(ListView),
     Tabs(Tabs),

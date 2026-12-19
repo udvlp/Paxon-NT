@@ -111,7 +111,7 @@ pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
 
 /// The mouse left the window: lists and consoles drop their hot scroll bar parts.
 pub(super) fn leave_all(c: &mut Control) -> bool {
-    let mut changed = lists::mouse_leave(&mut c.list).repaint;
+    let mut changed = c.list_mut().is_some_and(|st| lists::mouse_leave(st).repaint);
     if let Some(b) = c.console_mut() {
         changed |= b.mouse_leave();
     }
@@ -215,20 +215,15 @@ pub(super) fn control_key(
     }
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.key(key, mods, clip)),
-        Kind::ListBox(lb) => lists::listbox_key(lb, &mut c.ui, &mut c.list, r, &face, key, mods),
-        Kind::ListView(lv) => lists::listview_key_down(
-            lv,
-            &mut c.ui,
-            &mut c.list,
-            r,
-            &face,
-            &fonts.assets(),
-            key,
-            mods,
-        ),
-        Kind::ComboBox(cb) => {
-            lists::combo_text_key(cb, &mut c.ui, &mut c.list, r, &face, key, mods, clip)
+        Kind::ListBox(lb) => {
+            lists::lend(lb, |lb, st| lists::listbox_key(lb, &mut c.ui, st, r, &face, key, mods))
         }
+        Kind::ListView(lv) => lists::lend(lv, |lv, st| {
+            lists::listview_key_down(lv, &mut c.ui, st, r, &face, &fonts.assets(), key, mods)
+        }),
+        Kind::ComboBox(cb) => lists::lend(cb, |cb, st| {
+            lists::combo_text_key(cb, &mut c.ui, st, r, &face, key, mods, clip)
+        }),
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
             return c.console_mut()?.key(&view, key, mods, clip).map(|_| Vec::new());
@@ -248,11 +243,15 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
     }
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.input(text)),
-        Kind::ListBox(lb) => lists::listbox_text(lb, &mut c.ui, &mut c.list, r, &face, text),
-        Kind::ListView(lv) => {
-            lists::listview_text(lv, &mut c.ui, &mut c.list, r, &face, &fonts.assets(), text)
+        Kind::ListBox(lb) => {
+            lists::lend(lb, |lb, st| lists::listbox_text(lb, &mut c.ui, st, r, &face, text))
         }
-        Kind::ComboBox(cb) => lists::combo_text_input(cb, &mut c.ui, &mut c.list, r, &face, text),
+        Kind::ListView(lv) => lists::lend(lv, |lv, st| {
+            lists::listview_text(lv, &mut c.ui, st, r, &face, &fonts.assets(), text)
+        }),
+        Kind::ComboBox(cb) => {
+            lists::lend(cb, |cb, st| lists::combo_text_input(cb, &mut c.ui, st, r, &face, text))
+        }
         _ => return None,
     };
     Some(list_events(c, resp))
@@ -311,35 +310,26 @@ fn control_mouse(
                 _ => None,
             };
         }
-        (Kind::ListBox(lb), MouseAction::Down(b)) => {
-            lists::listbox_press(lb, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
-        }
+        (Kind::ListBox(lb), MouseAction::Down(b)) => lists::lend(lb, |lb, st| {
+            lists::listbox_press(lb, &mut c.ui, st, r, &face, x, y, b, mods, clicks)
+        }),
         (Kind::ListBox(lb), MouseAction::Move) => {
-            lists::listbox_mouse_move(lb, &mut c.ui, &mut c.list, r, &face, x, y)
+            lists::lend(lb, |lb, st| lists::listbox_mouse_move(lb, &mut c.ui, st, r, &face, x, y))
         }
-        (Kind::ListBox(_), MouseAction::Up(b)) => {
-            lists::listbox_mouse_up(&mut c.ui, &mut c.list, b)
+        (Kind::ListBox(lb), MouseAction::Up(b)) => {
+            lists::listbox_mouse_up(&mut c.ui, &mut lb.list, b)
         }
-        (Kind::ListView(lv), MouseAction::Down(b)) => lists::listview_press(
-            lv,
-            &mut c.ui,
-            &mut c.list,
-            r,
-            &face,
-            &fonts.assets(),
-            x,
-            y,
-            b,
-            mods,
-            clicks,
-        ),
-        (Kind::ListView(lv), MouseAction::Move) => {
-            lists::listview_mouse_move(lv, &mut c.ui, &mut c.list, r, &face, &fonts.assets(), x, y)
-        }
-        (Kind::ListView(_), MouseAction::Up(b)) => lists::listview_mouse_up(&mut c.list, b),
-        (Kind::ComboBox(cb), MouseAction::Down(b)) => {
-            lists::combo_press(cb, &mut c.ui, &mut c.list, r, &face, x, y, b, mods, clicks)
-        }
+        (Kind::ListView(lv), MouseAction::Down(b)) => lists::lend(lv, |lv, st| {
+            let assets = fonts.assets();
+            lists::listview_press(lv, &mut c.ui, st, r, &face, &assets, x, y, b, mods, clicks)
+        }),
+        (Kind::ListView(lv), MouseAction::Move) => lists::lend(lv, |lv, st| {
+            lists::listview_mouse_move(lv, &mut c.ui, st, r, &face, &fonts.assets(), x, y)
+        }),
+        (Kind::ListView(lv), MouseAction::Up(b)) => lists::listview_mouse_up(&mut lv.list, b),
+        (Kind::ComboBox(cb), MouseAction::Down(b)) => lists::lend(cb, |cb, st| {
+            lists::combo_press(cb, &mut c.ui, st, r, &face, x, y, b, mods, clicks)
+        }),
         (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, r, &face, x, y),
         (Kind::ComboBox(cb), MouseAction::Up(b)) => lists::combo_release(cb, r, &face, b),
         (Kind::Console(_), _) => {
@@ -393,10 +383,11 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         }
         Kind::ListBox(lb) => lists::listbox_wheel(lb, &mut c.ui, r, &face, lines).repaint,
         Kind::ListView(lv) => {
-            lists::listview_wheel(lv, &mut c.ui, &c.list, r, &face, &fonts.assets(), lines).repaint
+            lists::listview_wheel(lv, &mut c.ui, &lv.list, r, &face, &fonts.assets(), lines).repaint
         }
         Kind::ComboBox(cb) => {
-            lists::combo_wheel_lines(cb, &mut c.ui, &mut c.list, &face, lines).repaint
+            lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, &mut c.ui, st, &face, lines))
+                .repaint
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);

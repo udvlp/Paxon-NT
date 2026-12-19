@@ -140,9 +140,6 @@ pub struct Control {
     pub cursor: Option<widget::Cursor>,
     pub children: Vec<Control>,
     pub ui: Ui,
-    /// List boxes, list views, combo boxes: rows, selection and scroll bars (kept apart from
-    /// `ui` so both can be borrowed at once).
-    pub list: crate::lists::ListState,
     /// A control anchored to neither side of a pair moves by half of what its parent grows:
     /// the half pixel (0 or 1, horizontal and vertical) that was not moved yet, so that many
     /// small changes of the size move it as far as one large change.
@@ -190,7 +187,6 @@ impl Control {
             cursor: None,
             children: Vec::new(),
             ui: Ui::default(),
-            list: Default::default(),
             centre_rest: (0, 0),
         }
     }
@@ -230,6 +226,34 @@ impl Control {
             Kind::InputLine(il) => Some(il),
             _ => None,
         }
+    }
+
+    /// The state of a list box, list view or combo box: rows, selection, scroll bars.
+    pub fn list(&self) -> Option<&crate::lists::ListState> {
+        match &self.kind {
+            Kind::ListBox(lb) => Some(&lb.list),
+            Kind::ListView(lv) => Some(&lv.list),
+            Kind::ComboBox(cb) => Some(&cb.list),
+            _ => None,
+        }
+    }
+
+    pub fn list_mut(&mut self) -> Option<&mut crate::lists::ListState> {
+        match &mut self.kind {
+            Kind::ListBox(lb) => Some(&mut lb.list),
+            Kind::ListView(lv) => Some(&mut lv.list),
+            Kind::ComboBox(cb) => Some(&mut cb.list),
+            _ => None,
+        }
+    }
+
+    /// The list state of the control `name` (see [`Control::list`]).
+    pub fn find_list(&self, name: &str) -> Option<&crate::lists::ListState> {
+        self.find(name).and_then(Control::list)
+    }
+
+    pub fn find_list_mut(&mut self, name: &str) -> Option<&mut crate::lists::ListState> {
+        self.find_mut(name).and_then(Control::list_mut)
     }
 
     /// The editing state of an edit or memo, or of a combo box's edit.
@@ -416,7 +440,7 @@ impl Control {
                 crate::lists::set_selected(lb, index);
             }
             Kind::ComboBox(cb) => {
-                crate::lists::set_items(cb, items);
+                crate::lists::set_items(cb.as_mut(), items);
                 crate::lists::set_combo_index(cb, index);
             }
             _ => {}
@@ -1128,7 +1152,7 @@ impl Control {
             let (w, h) = (s.logical(bmp.width() as i32), s.logical(bmp.height() as i32));
             let bounds = Rect::new(0, 0, w, h);
             let rect = self.dropdown_rect(&face, Rect::new(x, y, self.rect.w, self.rect.h), bounds);
-            crate::lists::paint_dropdown(bmp, rect, cb, &self.list, &face);
+            crate::lists::paint_dropdown(bmp, rect, cb, &cb.list, &face);
         }
         for c in self.children.iter().filter(|c| c.visible) {
             c.paint_popups(bmp, fonts, x, y);
@@ -1331,7 +1355,7 @@ impl Control {
                     r,
                     lb,
                     &self.ui,
-                    &self.list,
+                    &lb.list,
                     self.enabled,
                     &face,
                     fg,
@@ -1345,7 +1369,7 @@ impl Control {
                     r,
                     lv,
                     &self.ui,
-                    &self.list,
+                    &lv.list,
                     self.enabled,
                     &face,
                     &fonts.logical().assets(),

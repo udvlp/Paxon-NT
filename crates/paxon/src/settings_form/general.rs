@@ -75,11 +75,11 @@ impl GeneralPage {
 
     /// "Entfernen": the selected call goes.
     pub(super) fn remove(&mut self, form: &mut Control) {
-        let Some(lv) = form.find_mut(general::CALLSIGNS) else { return };
-        if let Some(i) = lists::selected_row(&lv.list) {
-            lv.list.rows.remove(i);
+        let Some(lv) = form.find_list_mut(general::CALLSIGNS) else { return };
+        if let Some(i) = lists::selected_row(lv) {
+            lv.rows.remove(i);
             self.my_calls.remove(i);
-            lists::select_row(&mut lv.list, None);
+            lists::select_row(lv, None);
         }
     }
 
@@ -89,7 +89,7 @@ impl GeneralPage {
         if add {
             return Ok(None);
         }
-        match form.find(general::CALLSIGNS).and_then(|lv| lists::selected_row(&lv.list)) {
+        match form.find_list(general::CALLSIGNS).and_then(lists::selected_row) {
             Some(i) if i < self.my_calls.len() => Ok(Some(i)),
             _ => Err(()),
         }
@@ -110,19 +110,19 @@ impl GeneralPage {
     pub(super) fn closed(&mut self, form: &mut Control, row: Option<usize>, dialog: &Control) {
         let call = dialogs::callsign_read(dialog);
         let cells = [call.call.clone(), ssids_text(&call.ssids)];
-        let Some(lv) = form.find_mut(general::CALLSIGNS) else { return };
+        let Some(lv) = form.find_list_mut(general::CALLSIGNS) else { return };
         match row {
             Some(i) if i < self.my_calls.len() => {
                 self.my_calls[i] = call;
-                if let Some(r) = lv.list.rows.get_mut(i) {
+                if let Some(r) = lv.rows.get_mut(i) {
                     r.cells = cells.to_vec();
                 }
             }
             _ => {
                 self.my_calls.push(call);
-                lv.list.rows.push(Row::new(cells));
-                let n = lv.list.rows.len();
-                lists::select_row(&mut lv.list, Some(n - 1));
+                lv.rows.push(Row::new(cells));
+                let n = lv.rows.len();
+                lists::select_row(lv, Some(n - 1));
             }
         }
     }
@@ -155,8 +155,8 @@ impl Page for GeneralPage {
                 e.numbers_only = true;
             }
         }
-        if let Some(lv) = form.find_mut(general::CALLSIGNS) {
-            lv.list.rows = self
+        if let Some(lv) = form.find_list_mut(general::CALLSIGNS) {
+            lv.rows = self
                 .my_calls
                 .iter()
                 .map(|m| Row::new([m.call.clone(), ssids_text(&m.ssids)]))

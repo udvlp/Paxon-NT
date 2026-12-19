@@ -72,8 +72,8 @@ fn connect_dialog_ok_messages_and_reserve() {
     ui::set_text(r.root(d), connect::CALL, "DB0TST");
     r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
     // no port selected: "Kein Kanal ausgewählt."
-    let lv = r.root(d).find_mut(connect::PORTS).unwrap();
-    widgets::lists::select_row(&mut lv.list, None);
+    let lv = r.root(d).find_list_mut(connect::PORTS).unwrap();
+    widgets::lists::select_row(lv, None);
     r.click(d, connect::OK);
     let msg = r.form(msg_box::FORM);
     assert!(
@@ -82,8 +82,8 @@ fn connect_dialog_ok_messages_and_reserve() {
         r.h.names()
     );
     r.close(msg, DialogResult::Ok);
-    let lv = r.root(d).find_mut(connect::PORTS).unwrap();
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(d).find_list_mut(connect::PORTS).unwrap();
+    widgets::lists::select_row(lv, Some(0));
     r.click(d, connect::OK);
     assert!(!enabled(&mut r, d, connect::CANCEL));
     let sent = r.core.take_sent();
@@ -129,12 +129,12 @@ fn connect_dialog_function_keys_and_history() {
     );
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
-    let lv = r.root(d).find_mut(connect::PORTS).unwrap();
-    widgets::lists::select_row(&mut lv.list, None);
+    let lv = r.root(d).find_list_mut(connect::PORTS).unwrap();
+    widgets::lists::select_row(lv, None);
     // F1 picks the only port, F2 has none: a beep
     assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(1), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 0);
-    let lv = &r.root(d).find(connect::PORTS).unwrap().list;
+    let lv = r.root(d).find_list(connect::PORTS).unwrap();
     assert_eq!(widgets::lists::selected_row(lv), Some(0));
     assert_eq!(r.event(d, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 1);
@@ -210,7 +210,7 @@ fn connect_dialog_names_axudp_channels() {
     let main = r.main;
     r.click(main, main_win::CONNECT);
     let d = r.form(connect::FORM);
-    let rows = &r.root(d).find(connect::PORTS).unwrap().list.rows;
+    let rows = &r.root(d).find_list(connect::PORTS).unwrap().rows;
     let names: Vec<&str> = rows.iter().map(|row| row.cells[0].as_str()).collect();
     assert_eq!(names, ["AXUDP OE2XAL", "AXUDP stwo.biz:10090"]);
 }

@@ -61,22 +61,22 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .tab(2),
                 ctl(
                     id::CALL,
-                    Kind::ComboBox(ComboBox {
+                    Kind::ComboBox(Box::new(ComboBox {
                         drop_count: 10,
                         char_case: CharCase::Upper,
                         ..Default::default()
-                    }),
+                    })),
                 )
                 .at(6, 27, 277, 23)
                 .font("Fixedsys", -12)
                 .tab(0),
                 ctl(
                     id::MY_CALL,
-                    Kind::ComboBox(ComboBox {
+                    Kind::ComboBox(Box::new(ComboBox {
                         drop_count: 10,
                         char_case: CharCase::Upper,
                         ..Default::default()
-                    }),
+                    })),
                 )
                 .at(6, 75, 103, 23)
                 .font("Fixedsys", -12)

@@ -111,8 +111,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::KISS_PORT)
                     .at(198, 166, 90, 13),
-                ctl(id::PORT, Kind::ComboBox(ComboBox::default())).at(12, 62, 169, 21).tab(0),
-                ctl(id::BAUD_RATE, Kind::ComboBox(ComboBox::default())).at(198, 62, 100, 21).tab(1),
+                ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 62, 169, 21).tab(0),
+                ctl(id::BAUD_RATE, Kind::ComboBox(Box::default())).at(198, 62, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 108, 50, 21).tab(2),
                 edit(id::PERSIST).numbers().at(112, 108, 50, 21).tab(3),
                 edit(id::SLOT_TIME).numbers().at(204, 108, 50, 21).tab(4),

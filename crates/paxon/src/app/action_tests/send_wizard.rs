@@ -48,12 +48,12 @@ fn send_wizard_queues_files() {
         r.event(w, AppEvent::Control(Event::Change(send::PART_SIZE.into())));
         r.event(w, AppEvent::Control(Event::Exit(send::PART_SIZE.into())));
         assert_eq!(ui::text(r.root(w), send::PART_SIZE), kept);
-        let rows = r.root(w).find(send::PARTS).unwrap().list.rows.clone();
+        let rows = r.root(w).find_list(send::PARTS).unwrap().rows.clone();
         assert_eq!(rows[0].cells[2], parts, "{typed}");
     }
     ui::set_text(r.root(w), send::PART_SIZE, "16");
     r.event(w, AppEvent::Control(Event::Change(send::PART_SIZE.into())));
-    let rows = r.root(w).find(send::PARTS).unwrap().list.rows.clone();
+    let rows = r.root(w).find_list(send::PARTS).unwrap().rows.clone();
     assert_eq!(rows[0].cells, vec!["a.bin", "40 kB", "3", ""]);
     r.click(w, send::BACK);
     assert_eq!(r.root(w).find(send::PAGES).unwrap().active_page_name(), send::FILES_PAGE);
@@ -429,7 +429,7 @@ fn send_wizard_text_and_templates() {
     // the help on the placeholders, the first template selected and shown
     let rich = &r.root(t).find(templates::HELP).unwrap().kind;
     assert!(matches!(rich, Kind::Edit(e) if e.rich_text.as_ref().unwrap().contains("%o")));
-    let lv = &r.root(t).find(templates::TEMPLATES).unwrap().list;
+    let lv = r.root(t).find_list(templates::TEMPLATES).unwrap();
     assert_eq!(lv.rows.len(), 4);
     assert_eq!(widgets::lists::selected_row(lv), Some(0));
     assert_eq!(lv.rows[1].cells[0], "NNNN ");
@@ -446,16 +446,16 @@ fn send_wizard_text_and_templates() {
     // when the last one goes
     let items = r.app.config.templates.send_text_after.items.clone();
     for (select, selected, shown) in [(1, 1, 2), (2, 1, 2)] {
-        let lv = &mut r.root(t).find_mut(templates::TEMPLATES).unwrap().list;
+        let lv = r.root(t).find_list_mut(templates::TEMPLATES).unwrap();
         widgets::lists::select_row(lv, Some(select));
         r.event(t, AppEvent::Control(Event::Change(templates::TEMPLATES.into())));
         r.click(t, templates::REMOVE);
-        let lv = &r.root(t).find(templates::TEMPLATES).unwrap().list;
+        let lv = r.root(t).find_list(templates::TEMPLATES).unwrap();
         assert_eq!(widgets::lists::selected_row(lv), Some(selected));
         assert_eq!(ui::text(r.root(t), templates::TEXT), items[shown].replace("\r\n", "\n"));
         assert!(ui::enabled(r.root(t), templates::TEXT));
     }
-    assert_eq!(r.root(t).find(templates::TEMPLATES).unwrap().list.rows.len(), 2);
+    assert_eq!(r.root(t).find_list(templates::TEMPLATES).unwrap().rows.len(), 2);
     // an empty template is not kept
     r.click(t, templates::ADD);
     r.click(t, templates::ADD);
@@ -482,8 +482,8 @@ fn parts_selection_toggles_the_selected_parts() {
     let mut r = Rig::new(&fonts);
     let mut f = r.forms.load(parts::FORM, &fonts).unwrap();
     f.window_mut().unwrap().key_preview = true;
-    if let Some(lv) = f.find_mut(parts::PARTS) {
-        lv.list.rows = (1..=4)
+    if let Some(lv) = f.find_list_mut(parts::PARTS) {
+        lv.rows = (1..=4)
             .map(|n| {
                 let mut row = widgets::lists::Row::new([format!("Teil {n:03}")]);
                 row.state = 1;
@@ -497,13 +497,13 @@ fn parts_selection_toggles_the_selected_parts() {
     r.root(p).layout(&fonts);
     assert!(r.h.set_focus(p, parts::PARTS));
     let states = |r: &mut Rig| -> Vec<u8> {
-        r.root(p).find(parts::PARTS).unwrap().list.rows.iter().map(|x| x.state).collect()
+        r.root(p).find_list(parts::PARTS).unwrap().rows.iter().map(|x| x.state).collect()
     };
     let none = Mods::default();
     assert_eq!(r.event(p, AppEvent::KeyDown(Key::Space, none)), Flow::UsedUp);
     assert_eq!(states(&mut r), [1, 0, 0, 1]);
     // one of them unchecked: both checked
-    r.root(p).find_mut(parts::PARTS).unwrap().list.rows[1].state = 1;
+    r.root(p).find_list_mut(parts::PARTS).unwrap().rows[1].state = 1;
     r.event(p, AppEvent::KeyDown(Key::Space, none));
     assert_eq!(states(&mut r), [1, 1, 1, 1]);
 
@@ -515,7 +515,7 @@ fn parts_selection_toggles_the_selected_parts() {
         widgets::lists::listview_label_at(
             view,
             &lv.ui,
-            &lv.list,
+            &view.list,
             rect,
             &lv.face(&fonts),
             &fonts.assets(),

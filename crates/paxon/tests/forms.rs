@@ -84,12 +84,12 @@ fn fill_lists(c: &mut Control) {
         }
         Kind::ComboBox(cb) if cb.items.is_empty() => {
             for i in 0..30 {
-                widgets::lists::add_item(cb, &item(i));
+                widgets::lists::add_item(cb.as_mut(), &item(i));
             }
         }
         Kind::ListView(lv) => {
             let cols = widgets::lists::columns(lv).len().max(1);
-            c.list.rows = (0..30)
+            lv.list.rows = (0..30)
                 .map(|i| widgets::lists::Row::new((0..cols).map(|k| format!("Zelle {i}.{k}"))))
                 .collect();
         }
@@ -121,6 +121,23 @@ fn takes_focus(k: &Kind) -> bool {
 }
 
 /// The items of a list box or combo box.
+/// A control's properties as text, without its list state, which `keys` looks at apart.
+fn props(kind: &Kind) -> String {
+    let mut k = kind.clone();
+    match &mut k {
+        Kind::ListBox(lb) => lb.list = Default::default(),
+        Kind::ListView(lv) => lv.list = Default::default(),
+        Kind::ComboBox(cb) => cb.list = Default::default(),
+        _ => {}
+    }
+    format!("{k:?}")
+}
+
+/// The rows of a list view (none for other controls).
+fn rows(c: &Control) -> &[widgets::lists::Row] {
+    c.list().map_or(&[], |l| l.rows.as_slice())
+}
+
 fn list_items(k: &Kind) -> &[String] {
     match k {
         Kind::ListBox(lb) => &lb.items,
@@ -360,10 +377,11 @@ impl<'a> Run<'a> {
         let read_only = matches!(&c.kind, Kind::Edit(e) if e.read_only);
         // typing: "a" (the filled lists have items "Axudp …"), "z" for the rows "Zelle …"
         let list_view = matches!(c.kind, Kind::ListView(_));
-        let before = (format!("{:?}", c.kind), c.list.focus);
+        let before = (props(&c.kind), c.list().and_then(|l| l.focus));
         self.text(if list_view { "z" } else { "a" });
-        let changed =
-            node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.focus)) != Some(before);
+        let changed = node(&self.form, path)
+            .map(|c| (props(&c.kind), c.list().and_then(|l| l.focus)))
+            != Some(before);
         let input_text = c.input_line().map(|il| il.text());
         let input_changed =
             node(&self.form, path).and_then(|c| c.input_line()).map(|il| il.text()) != input_text;
@@ -382,16 +400,16 @@ impl<'a> Run<'a> {
                     "typing the first letter of an item in {name} does not select it"
                 ))
             }
-            _ if list_view && !c.list.rows.is_empty() && !changed => self
+            _ if list_view && !rows(&c).is_empty() && !changed => self
                 .finding(format!("typing the first letter of a row in {name} does not select it")),
             _ => {}
         }
         // Down moves the selection of a list
         self.ia.set_focus(&mut self.form, &c.name);
-        let before = node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.clone()));
+        let before = node(&self.form, path).map(|c| (props(&c.kind), c.list().cloned()));
         self.key(Key::Down, NONE);
-        let after = node(&self.form, path).map(|c| (format!("{:?}", c.kind), c.list.clone()));
-        let filled = !list_items(&c.kind).is_empty() || !c.list.rows.is_empty();
+        let after = node(&self.form, path).map(|c| (props(&c.kind), c.list().cloned()));
+        let filled = !list_items(&c.kind).is_empty() || !rows(&c).is_empty();
         if matches!(c.kind, Kind::ListBox(_) | Kind::ListView(_) | Kind::ComboBox(_))
             && filled
             && before == after
@@ -411,13 +429,11 @@ impl<'a> Run<'a> {
             || matches!(&c.kind, Kind::ListView(lv) if lv.checkboxes || lv.four_state)
         {
             self.ia.set_focus(&mut self.form, &c.name);
-            let before = node(&self.form, path).map(|c| {
-                (format!("{:?}", c.kind), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>())
-            });
+            let before = node(&self.form, path)
+                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.state).collect::<Vec<_>>()));
             self.key(Key::Space, NONE);
-            let after = node(&self.form, path).map(|c| {
-                (format!("{:?}", c.kind), c.list.rows.iter().map(|r| r.state).collect::<Vec<_>>())
-            });
+            let after = node(&self.form, path)
+                .map(|c| (props(&c.kind), rows(c).iter().map(|r| r.state).collect::<Vec<_>>()));
             if before == after {
                 self.finding(format!("Space does not toggle {name}"));
             }

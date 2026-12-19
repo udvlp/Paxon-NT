@@ -737,7 +737,7 @@ fn updown_steps_its_buddy() {
 fn right_mouse_down_on_a_list_view() {
     let fonts = fonts();
     let mut form = load(parts::FORM, &fonts);
-    form.find_mut(parts::PARTS).unwrap().list.rows =
+    form.find_list_mut(parts::PARTS).unwrap().rows =
         vec![widgets::lists::Row::new(["Teil 001"]), widgets::lists::Row::new(["Teil 002"])];
     form.layout(&fonts);
     let mut ia = Interaction::new(&mut form);
@@ -745,7 +745,7 @@ fn right_mouse_down_on_a_list_view() {
     let (x, y) = origin(&form, &p);
     let events = ia.mouse_down(&mut form, &fonts, x + 40, y + 8, MouseButton::Right, NONE);
     assert!(events.contains(&Event::RightMouseDown(parts::PARTS.into(), x + 40, y + 8)));
-    assert!(form.find(parts::PARTS).unwrap().list.rows[0].selected);
+    assert!(form.find_list(parts::PARTS).unwrap().rows[0].selected);
     // the left button gives no `RightMouseDown`
     let events = ia.mouse_down(&mut form, &fonts, x + 40, y + 8, MouseButton::Left, NONE);
     assert!(!events.iter().any(|e| matches!(e, Event::RightMouseDown(..))));

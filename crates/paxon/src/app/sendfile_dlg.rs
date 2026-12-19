@@ -371,10 +371,10 @@ impl SendDialog {
                 ])
             })
             .collect();
-        if let Some(lv) = root.find_mut(send::PARTS) {
-            let sel = lists::selected_row(&lv.list);
-            lv.list.rows = rows;
-            lists::select_row(&mut lv.list, sel);
+        if let Some(lv) = root.find_list_mut(send::PARTS) {
+            let sel = lists::selected_row(lv);
+            lv.rows = rows;
+            lists::select_row(lv, sel);
         }
     }
 
@@ -390,13 +390,13 @@ impl SendDialog {
             ui::set_enabled(root, n, on);
         }
         // off: nothing selected
-        if !on && let Some(lv) = root.find_mut(send::PARTS) {
-            lists::select_row(&mut lv.list, None);
+        if !on && let Some(lv) = root.find_list_mut(send::PARTS) {
+            lists::select_row(lv, None);
         }
         state_color(root, send::PARTS, on);
         state_color(root, send::PART_SIZE, on);
         let selected =
-            root.find(send::PARTS).is_some_and(|lv| lists::selected_row(&lv.list).is_some());
+            root.find_list(send::PARTS).is_some_and(|lv| lists::selected_row(lv).is_some());
         ui::set_enabled(root, send::PARTS_PROPERTIES, on && selected);
     }
 
@@ -819,7 +819,7 @@ impl App {
                     let selected = root
                         .find(send::FILES)
                         .and_then(|c| match &c.kind {
-                            Kind::ListBox(lb) => Some(lists::listbox_selected(lb, &c.list)),
+                            Kind::ListBox(lb) => Some(lists::listbox_selected(lb, &lb.list)),
                             _ => None,
                         })
                         .unwrap_or_default();

@@ -42,11 +42,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .children([
             ctl(
                 id::TEXT_KIND,
-                Kind::ComboBox(ComboBox {
+                Kind::ComboBox(Box::new(ComboBox {
                     style: ComboStyle::DropDownList,
                     drop_count: 10,
                     ..Default::default()
-                }),
+                })),
             )
             .at(6, 18, 182, 21)
             .anchors(anchor::LEFT_TOP_RIGHT)

@@ -81,7 +81,7 @@ fn relay_text(r: &RelayInfo) -> String {
 impl RemoteDialog {
     /// The client selected in the list.
     fn selected(&self, root: &Control) -> Option<&RemoteClient> {
-        let i = root.find(id::CLIENTS).and_then(|lv| selected_row(&lv.list))?;
+        let i = root.find_list(id::CLIENTS).and_then(selected_row)?;
         self.clients.get(i)
     }
 
@@ -223,8 +223,8 @@ impl App {
     ) {
         let Some((form, d)) = self.dialogs.find_mut::<RemoteDialog>() else { return };
         let Some(root) = cx.get(form) else { return };
-        if let Some(lv) = root.find_mut(id::CLIENTS) {
-            lv.list.rows =
+        if let Some(lv) = root.find_list_mut(id::CLIENTS) {
+            lv.rows =
                 clients.iter().map(|c| Row::new([c.name.as_str(), c.created.as_str()])).collect();
         }
         d.clients = clients;

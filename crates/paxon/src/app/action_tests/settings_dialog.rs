@@ -227,8 +227,8 @@ fn settings_pages_and_device_buttons_focus() {
     let first_general = crate::dialogs::first_tab_stop(r.root(s), &general).unwrap();
     assert!(!r.root(s).find(&first_general).unwrap().ui.focused);
     show(&mut r, &devices);
-    let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
     assert!(r.h.set_focus(s, dev::ADD));
     r.click(s, dev::DOWN);
     assert!(r.root(s).find(dev::DEVICE_LIST).unwrap().ui.focused);
@@ -251,8 +251,8 @@ fn device_dialogs_list_the_hardware_of_the_core() {
     let ports = vec!["COM3".to_string(), "COM7".to_string()];
     let hardware = paxcore::Hardware { serial_ports: ports.clone(), ..Default::default() };
     r.core(CoreEvent::Hardware { request: paxcore::RequestId::default(), hardware });
-    let lv = r.root(s).find_mut(dev::DEVICE_LIST).unwrap();
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
     r.click(s, dev::PROPERTIES);
     let d = r.form(crate::forms::tnc_device::id::FORM);
     let items = ui::list_items(r.root(d), crate::forms::tnc_device::id::PORT);
@@ -283,7 +283,7 @@ fn another_language_at_once() {
     for (row, lang) in [(1, English), (2, French), (0, German), (1, English)] {
         r.menu(main_win::LANGUAGE_ITEM);
         let l = r.form(languages::FORM);
-        let list = &mut r.root(l).find_mut(languages::LANGUAGE_LIST).unwrap().list;
+        let list = r.root(l).find_list_mut(languages::LANGUAGE_LIST).unwrap();
         widgets::lists::select_row(list, Some(row));
         r.close(l, DialogResult::Ok);
         let open = [main_win::FORM, dev_status::FORM, settings::FORM];

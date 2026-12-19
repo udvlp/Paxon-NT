@@ -867,9 +867,9 @@ mod tests {
         let mut f = form();
         let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
         d.fill(&mut f, &c);
-        let lv = f.find(general::CALLSIGNS).unwrap();
-        assert_eq!(lv.list.rows.len(), 2);
-        assert_eq!(lv.list.rows[0].cells, ["DG1FAZ", "0..3, 7"]);
+        let lv = f.find_list(general::CALLSIGNS).unwrap();
+        assert_eq!(lv.rows.len(), 2);
+        assert_eq!(lv.rows[0].cells, ["DG1FAZ", "0..3, 7"]);
         // no "own sound" over the group box's caption: that is the station database's
         assert!(!f.find(sound_ids::OWN_SOUND).unwrap().visible);
         assert_eq!(selected(&f, general::INCOMING), Some(2));
@@ -890,8 +890,8 @@ mod tests {
         assert!(!f.find(monitor::INFORMATION_CONTENT).unwrap().enabled);
         assert_eq!(text(&f, text_ids::TEXT).as_deref(), Some("\nHallo %n...\n"));
         // every remote command, with its help
-        let lv = f.find(remote_cmds::COMMANDS).unwrap();
-        assert_eq!(lv.list.rows.len(), services::remote::COMMANDS.len());
+        let lv = f.find_list(remote_cmds::COMMANDS).unwrap();
+        assert_eq!(lv.rows.len(), services::remote::COMMANDS.len());
     }
 
     #[test]
@@ -903,8 +903,8 @@ mod tests {
         let loader = Loader { fonts: &fonts, load: &no_forms };
         d.fill(&mut f, &c);
         // the second call goes
-        let lv = f.find_mut(general::CALLSIGNS).unwrap();
-        lists::select_row(&mut lv.list, Some(1));
+        let lv = f.find_list_mut(general::CALLSIGNS).unwrap();
+        lists::select_row(lv, Some(1));
         assert!(matches!(d.click(&mut f, general::REMOVE_CALLSIGN, &loader), Reply::Done));
         // other values typed in
         set_text(&mut f, general::CHANNELS, "99");

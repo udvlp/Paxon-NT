@@ -124,9 +124,9 @@ fn a_received_file_is_fetched_from_the_core() {
         entries: vec![entry("/home/pi/Empfang", true, 0), entry("/", true, 0)],
         error: String::new(),
     });
-    assert_eq!(r.root(d).find(files::LIST).unwrap().list.rows.len(), 2);
+    assert_eq!(r.root(d).find_list(files::LIST).unwrap().rows.len(), 2);
     assert!(!ui::enabled(r.root(d), files::UP));
-    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(0));
     r.event(d, AppEvent::Control(Event::DoubleClick(files::LIST.into())));
     let (request, path) = asked(&mut r).unwrap();
     assert_eq!(path, "/home/pi/Empfang");
@@ -137,13 +137,13 @@ fn a_received_file_is_fetched_from_the_core() {
         error: String::new(),
     });
     assert_eq!(r.root(d).find(files::PATH).unwrap().caption(), "/home/pi/Empfang");
-    let rows = r.root(d).find(files::LIST).unwrap().list.rows.clone();
+    let rows = r.root(d).find_list(files::LIST).unwrap().rows.clone();
     assert_eq!(rows[1].cells, vec!["bild.jpg", "293 KB", "2026-12-19 10:04"]);
 
     let dir = temp_dir("download");
     let target = dir.join("bild.jpg");
     r.calls.borrow_mut().save = Some(target.clone());
-    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(1));
+    widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(1));
     r.click(d, files::TAKE);
     assert_eq!(r.calls.borrow().save_names, ["bild.jpg"]);
     let mut offset = 0u64;
@@ -212,7 +212,7 @@ fn a_download_ends_when_the_core_is_connected_anew() {
     let dir = temp_dir("download-lost");
     let target = dir.join("bild.jpg");
     r.calls.borrow_mut().save = Some(target.clone());
-    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(0));
     r.click(d, files::TAKE);
     assert!(target.exists());
     // (the message of `remote`)
@@ -269,7 +269,7 @@ fn a_folder_of_the_settings_is_chosen_on_the_core() {
         error: String::new(),
     });
     // the folder selected is chosen
-    widgets::lists::select_row(&mut r.root(d).find_mut(files::LIST).unwrap().list, Some(0));
+    widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(0));
     r.click(d, files::TAKE);
     assert!(r.h.find(files::FORM).is_none());
     assert_eq!(ui::text(r.root(s), page::RECEIVE_FOLDER), "/home/pi/Empfang/neu");

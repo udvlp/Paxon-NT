@@ -26,12 +26,12 @@ fn form(fonts: &Fonts) -> Control {
     );
     form.child(
         "C",
-        Kind::ComboBox(ComboBox {
+        Kind::ComboBox(Box::new(ComboBox {
             items: (0..12).map(|i| format!("Port {i}")).collect(),
             selected: Some(3),
             style: ComboStyle::DropDownList,
             ..ComboBox::default()
-        }),
+        })),
         Rect::new(150, 50, 100, 21),
         |_| {},
     );
@@ -83,7 +83,7 @@ fn a_held_scroll_bar_arrow_repeats_when_its_time_has_come() {
     let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(top(&form), 1);
-    form.find_mut("L").unwrap().list.vbar.skip_repeat_delay();
+    form.find_list_mut("L").unwrap().vbar.skip_repeat_delay();
     let t0 = Instant::now();
     // the time of the next repeat is fixed when first asked for and does not move with the
     // clock (it would never come)

@@ -49,8 +49,8 @@ fn keys_are_made_and_taken_back_through_the_core() {
         relay: None,
     });
     let rows = |r: &mut Rig| {
-        let lv = r.root(d).find(remote::CLIENTS).unwrap();
-        lv.list.rows.iter().map(|row| row.cells.join(" ")).collect::<Vec<_>>()
+        let lv = r.root(d).find_list(remote::CLIENTS).unwrap();
+        lv.rows.iter().map(|row| row.cells.join(" ")).collect::<Vec<_>>()
     };
     assert_eq!(rows(&mut r), ["laptop 2026-12-18"]);
     assert!(!ui::enabled(r.root(d), remote::ADD), "no name yet");
@@ -90,7 +90,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
     r.press(q, crate::forms::qr_code::id::OK);
     assert_eq!(rows(&mut r).len(), 2);
     // the first taken back
-    widgets::lists::select_row(&mut r.root(d).find_mut(remote::CLIENTS).unwrap().list, Some(0));
+    widgets::lists::select_row(r.root(d).find_list_mut(remote::CLIENTS).unwrap(), Some(0));
     r.event(d, AppEvent::Control(Event::Change(remote::CLIENTS.into())));
     r.click(d, remote::REMOVE);
     assert!(matches!(

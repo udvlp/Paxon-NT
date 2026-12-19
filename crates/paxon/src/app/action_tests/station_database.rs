@@ -45,7 +45,7 @@ fn station_database_add_and_remove() {
     let sent = r.core.take_sent();
     assert!(sent.iter().any(|c| matches!(c,
         Command::ChangeStation { station: Some(e), base: 0, .. } if e.call == "DB0ABC")));
-    let rows = r.root(s).find(stations_win::CALLSIGNS).unwrap().list.rows.clone();
+    let rows = r.root(s).find_list(stations_win::CALLSIGNS).unwrap().rows.clone();
     assert!(rows.iter().any(|row| row.cells[0] == "DB0ABC"));
     // a station: they can, the sound only once the station has a sound of its own
     assert!(all(&mut r, true));
@@ -103,7 +103,7 @@ fn station_database_keys_and_new_stations() {
     ui::set_text(r.root(e), station_edit::CALL, "db0old");
     r.close(e, DialogResult::Ok);
     assert!(r.h.find(msg_box::FORM).is_none());
-    let lv = &r.root(s).find(stations_win::CALLSIGNS).unwrap().list;
+    let lv = r.root(s).find_list(stations_win::CALLSIGNS).unwrap();
     let sel = widgets::lists::selected_row(lv).unwrap();
     assert_eq!(lv.rows[sel].cells[0], "DB0OLD");
     // Del asks before the station is removed; other keys and other controls are left alone
@@ -138,9 +138,9 @@ fn station_database_password_list_double_click() {
         r.app.stations.borrow_mut().get("DB0PW").unwrap().passwords_sorted()[0].key.clone();
     assert_eq!(stored.my_call, "DL1TEST ");
     // with one it edits that password
-    let lv = r.root(s).find_mut(stations_win::PASSWORDS).unwrap();
-    assert_eq!(lv.list.rows.len(), 1);
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(s).find_list_mut(stations_win::PASSWORDS).unwrap();
+    assert_eq!(lv.rows.len(), 1);
+    widgets::lists::select_row(lv, Some(0));
     r.event(s, AppEvent::Control(Event::DoubleClick(stations_win::PASSWORDS.into())));
     let p = r.form(station_pw::FORM);
     assert_eq!(ui::text(r.root(p), station_pw::PASSWORD), "geheim");
@@ -161,8 +161,8 @@ fn station_database_edit_password_button_keeps_the_window() {
     ui::set_text(r.root(p), station_pw::MY_CALL, "DL1TEST");
     ui::set_text(r.root(p), station_pw::PASSWORD, "geheim");
     r.close(p, DialogResult::Ok);
-    let lv = r.root(s).find_mut(stations_win::PASSWORDS).unwrap();
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(s).find_list_mut(stations_win::PASSWORDS).unwrap();
+    widgets::lists::select_row(lv, Some(0));
     r.event(s, AppEvent::Control(Event::Change(stations_win::PASSWORDS.into())));
     assert!(ui::enabled(r.root(s), stations_win::EDIT_PASSWORD));
     r.press(s, stations_win::EDIT_PASSWORD);
@@ -197,7 +197,7 @@ fn station_database_texts_sounds_and_remote_commands() {
     assert_eq!(ui::text(r.root(s), texts::TEXT), "");
     assert!(!ui::checked(r.root(s), sounds::OWN_SOUND));
     assert!(!ui::enabled(r.root(s), sounds::SOUND_NONE));
-    let rows = r.root(s).find(remote_cmds::COMMANDS).unwrap().list.rows.clone();
+    let rows = r.root(s).find_list(remote_cmds::COMMANDS).unwrap().rows.clone();
     assert!(rows.iter().all(|row| row.state >= 2));
 
     // a greeting of its own, the second text block after the global one
@@ -221,16 +221,16 @@ fn station_database_texts_sounds_and_remote_commands() {
     r.click(s, sounds::SOUND_PC_SPEAKER);
     // remote commands: the first one denied, the second one granted
     {
-        let lv = r.root(s).find_mut(remote_cmds::COMMANDS).unwrap();
-        lv.list.rows[0].state = 0;
-        lv.list.rows[1].state = 1;
+        let lv = r.root(s).find_list_mut(remote_cmds::COMMANDS).unwrap();
+        lv.rows[0].state = 0;
+        lv.rows[1].state = 1;
     }
     let (first, second) = (rows[0].cells[0].clone(), rows[1].cells[0].clone());
 
     // the next station: the first one is stored
     {
-        let lv = r.root(s).find_mut(stations_win::CALLSIGNS).unwrap();
-        lists::select_row(&mut lv.list, Some(1));
+        let lv = r.root(s).find_list_mut(stations_win::CALLSIGNS).unwrap();
+        lists::select_row(lv, Some(1));
     }
     change(&mut r, stations_win::CALLSIGNS);
     {
@@ -260,8 +260,8 @@ fn station_database_texts_sounds_and_remote_commands() {
     assert!(!ui::checked(r.root(s), sounds::OWN_SOUND));
     // back to the first: its settings
     {
-        let lv = r.root(s).find_mut(stations_win::CALLSIGNS).unwrap();
-        lists::select_row(&mut lv.list, Some(0));
+        let lv = r.root(s).find_list_mut(stations_win::CALLSIGNS).unwrap();
+        lists::select_row(lv, Some(0));
     }
     change(&mut r, stations_win::CALLSIGNS);
     assert_eq!(ui::text(r.root(s), texts::TEXT), "Block 2");
@@ -332,8 +332,8 @@ fn station_database_sound_schemes() {
     r.menu(main_win::STATIONS_ITEM);
     let s = r.form(stations_win::FORM);
     {
-        let lv = r.root(s).find_mut(stations_win::CALLSIGNS).unwrap();
-        lists::select_row(&mut lv.list, Some(0));
+        let lv = r.root(s).find_list_mut(stations_win::CALLSIGNS).unwrap();
+        lists::select_row(lv, Some(0));
     }
     r.event(s, AppEvent::Control(Event::Change(stations_win::CALLSIGNS.into())));
     // the wave button: one file, filtered
@@ -410,8 +410,8 @@ fn station_database_firewall_and_beeps() {
     assert_eq!(combo(&mut r), Some(1));
     // F2 in the list: no renaming, a beep
     assert!(r.h.set_focus(s, stations_win::CALLSIGNS));
-    let lv = r.root(s).find_mut(stations_win::CALLSIGNS).unwrap();
-    widgets::lists::select_row(&mut lv.list, Some(0));
+    let lv = r.root(s).find_list_mut(stations_win::CALLSIGNS).unwrap();
+    widgets::lists::select_row(lv, Some(0));
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::F(2), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 1);
     // removed meanwhile elsewhere: the removal fails with a beep
