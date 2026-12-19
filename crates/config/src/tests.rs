@@ -578,7 +578,8 @@ fn german_names_before_3_0() {
 
 #[test]
 fn save_and_load() {
-    let dir = std::env::temp_dir().join(format!("paxon-config-test-{}", std::process::id()));
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = dir.join("sub").join(FILE_NAME);
     let mut c = Config::default();
     c.general.channels = 12;
@@ -598,7 +599,6 @@ fn save_and_load() {
     let files = [CLIENT_STATE_FILE_NAME, CLIENT_FILE_NAME, FILE_NAME, STATE_FILE_NAME];
     assert_eq!(names, files.map(std::ffi::OsString::from));
     assert_eq!(Config::load(&dir.join("missing.toml")).unwrap(), Config::default());
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

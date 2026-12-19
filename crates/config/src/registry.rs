@@ -105,7 +105,8 @@ mod tests {
 
     #[test]
     fn sound_files_from_the_virtual_store() {
-        let local = std::env::temp_dir().join(format!("paxon-vs-{}", std::process::id()));
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().to_path_buf();
         let redirected = local.join(r"VirtualStore\Program Files\Paxon\Sound\Mein.wav");
         std::fs::create_dir_all(redirected.parent().unwrap()).unwrap();
         std::fs::write(&redirected, b"RIFF").unwrap();
@@ -116,6 +117,5 @@ mod tests {
         assert_eq!(virtual_store_file(&local, Path::new("Mein.wav")), None);
         // a file that exists stays
         assert_eq!(virtual_store_file(&local, &redirected), None);
-        std::fs::remove_dir_all(&local).unwrap();
     }
 }
