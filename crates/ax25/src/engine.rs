@@ -1968,10 +1968,6 @@ impl Engine {
         self.core.monitoring = on;
     }
 
-    pub fn monitoring(&self) -> bool {
-        self.core.monitoring
-    }
-
     /// The longest information field the transport carries (a Linux interface with a small
     /// MTU): I and UI frames carry at most that many bytes, 1 to [`MAX_INFO`].
     pub fn set_max_info(&mut self, n: usize) {
