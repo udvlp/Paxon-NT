@@ -360,7 +360,11 @@ fn not_reached(e: &paxon::link::ConnectError) -> String {
                 format!("Paxon NT {program}")
             };
             let mine = format!("Paxon NT {}", paxon::version::RELEASE);
-            i18n::tr!(if *newer { t::CORE_NEWER } else { t::CORE_OLDER }, &theirs, &mine)
+            if *newer {
+                i18n::tr!(t::CORE_NEWER, &theirs, &mine)
+            } else {
+                i18n::tr!(t::CORE_OLDER, &theirs, &mine)
+            }
         }
         e => i18n::tr!(t::CORE_NOT_REACHED, &e.to_string()),
     }

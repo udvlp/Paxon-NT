@@ -308,3 +308,16 @@ fn a_thread_of_its_own_switches_alone() {
     .unwrap();
     assert_eq!(language(), before);
 }
+
+#[test]
+fn arguments_counted_from_the_placeholders() {
+    use crate::catalog::arg_count;
+    assert_eq!(arg_count("Fehler"), 0);
+    assert_eq!(arg_count("{} Fehler"), 1);
+    assert_eq!(arg_count("{} von {:5}"), 2);
+    assert_eq!(arg_count("{1} vor {0}"), 2);
+    assert_eq!(arg_count("{0} und {0}"), 1);
+    assert_eq!(arg_count("{{}} ist keiner"), 0);
+    assert_eq!(arg_count("{:03}:{:02}"), 2);
+    assert_eq!(crate::hostmode::ERROR_COUNT.args(), 1);
+}

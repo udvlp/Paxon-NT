@@ -196,6 +196,11 @@ impl Id {
         (0..COUNT).map(|i| Id(i as u16))
     }
 
+    /// How many arguments the text takes; [`tr!`] checks it when the program is built.
+    pub const fn args(self) -> usize {
+        ARGS[self.0 as usize] as usize
+    }
+
     /// `section.key`.
     pub fn name(self) -> &'static str {
         NAMES[usize::from(self.0)]
@@ -244,13 +249,27 @@ impl std::fmt::Display for Id {
 /// A text in the language set, as `&'static str`; with arguments formatted by [`format`] into
 /// a `String`.
 ///
-/// `tr!(main::CLEAR_CONSOLE)`, `tr!(hostmode::ERROR_COUNT, n)`.
+/// `tr!(main::CLEAR_CONSOLE)`, `tr!(hostmode::ERROR_COUNT, n)`. With arguments the text must
+/// be a constant, and their number must be the one its placeholders take: the build fails
+/// otherwise.
+///
+/// ```
+/// let s = i18n::tr!(i18n::hostmode::ERROR_COUNT, 3); // "{} Fehler"
+/// ```
+///
+/// ```compile_fail
+/// let s = i18n::tr!(i18n::hostmode::ERROR_COUNT, 3, 4); // one argument too many
+/// ```
 #[macro_export]
 macro_rules! tr {
     ($id:expr) => {
         $id.text()
     };
-    ($id:expr, $($arg:expr),+ $(,)?) => {
+    ($id:expr, $($arg:expr),+ $(,)?) => {{
+        const _: () = ::core::assert!(
+            $id.args() == 0 $(+ { let _ = ::core::stringify!($arg); 1 })+,
+            "tr!: the text takes another number of arguments"
+        );
         $crate::format($id.text(), &[$($crate::Arg::from($arg)),+])
-    };
+    }};
 }

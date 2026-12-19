@@ -80,6 +80,15 @@ fn main() {
         writeln!(code, "    {text:?},").unwrap();
     }
     code.push_str("];\n\n");
+    code.push_str(
+        "/// The number of arguments of each text, from its German placeholders (the translations\n\
+         /// have the same).\npub(crate) const ARGS: [u8; COUNT] = [\n",
+    );
+    for (_, text) in &deu {
+        let n = u8::try_from(catalog::arg_count(text)).expect("at most 255 arguments");
+        writeln!(code, "    {n},").unwrap();
+    }
+    code.push_str("];\n\n");
     for (lang, table) in
         [("ENU", &enu), ("FRA", &fra), ("ESP", &esp), ("ITA", &ita), ("PTG", &ptg), ("NLD", &nld)]
     {
