@@ -108,8 +108,12 @@ pub fn set_memo_lines(form: &mut Control, name: &str, lines: &[String]) {
 
 /// The number in the edit `name` (trimmed), `old` if it is none, limited to `min..=max`.
 pub fn read_number(form: &Control, name: &str, old: i64, min: i64, max: i64) -> i64 {
-    let t = text(form, name).unwrap_or_default();
-    devices::tnc::parse_clamped(&t, old, min, max)
+    parse_clamped(&text(form, name).unwrap_or_default(), old, min, max)
+}
+
+/// A number typed in the settings dialog, limited to `min..=max`; `old` when it is no number.
+pub fn parse_clamped(text: &str, old: i64, min: i64, max: i64) -> i64 {
+    text.trim().parse::<i64>().unwrap_or(old).clamp(min, max)
 }
 
 /// Lines of `text` broken at blanks to fit `width` pixels (`DT_WORDBREAK`).
@@ -132,4 +136,17 @@ pub fn wrap(text: &str, width: i32, fonts: &Fonts, font: &widgets::form::FontSpe
         out.push(line);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_clamped;
+
+    #[test]
+    fn numbers_are_clamped() {
+        assert_eq!(parse_clamped("300", 25, 0, 255), 255);
+        assert_eq!(parse_clamped(" 7 ", 25, 0, 255), 7);
+        assert_eq!(parse_clamped("x", 25, 0, 255), 25);
+        assert_eq!(parse_clamped("16", 0, 0, 15), 15);
+    }
 }

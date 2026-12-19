@@ -34,7 +34,7 @@ mod serial;
 use serial::{SerialWriter, tidy_ports};
 
 pub use serial::{
-    Rts, com_number, list_serial_ports, normalize_port_name, open_serial, parse_clamped, sort_ports,
+    Rts, com_number, list_serial_ports, normalize_port_name, open_serial, sort_ports,
 };
 
 pub const DEFAULT_BAUDRATE: u32 = 9600;
@@ -1045,7 +1045,8 @@ fn read_loop(mut reader: Box<dyn Read + Send>, stop: &AtomicBool, tx: &Sender<Co
 }
 
 /// An in-memory byte stream for tests: what one side writes, the other reads.
-pub mod pipe {
+#[cfg(test)]
+pub(crate) mod pipe {
     use super::*;
 
     /// The reading end; returns `TimedOut` after a while without bytes.

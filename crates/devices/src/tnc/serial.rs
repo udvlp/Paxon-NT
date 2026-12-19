@@ -21,11 +21,6 @@ pub fn com_number(port: &str) -> Option<u32> {
     com_suffix(port)?.parse().ok()
 }
 
-/// A number typed in the settings dialog, limited to `min..=max`; `old` when it is no number.
-pub fn parse_clamped(text: &str, old: i64, min: i64, max: i64) -> i64 {
-    text.trim().parse::<i64>().unwrap_or(old).clamp(min, max)
-}
-
 /// The serial ports of this computer, COM ports sorted by number. On Windows the ports the
 /// drivers have entered under `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`.
 pub fn list_serial_ports() -> Vec<String> {

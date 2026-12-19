@@ -201,9 +201,6 @@ fn dialog_values() {
     assert_eq!(com_number("com12"), Some(12));
     assert_eq!(com_number("COM"), None);
     assert_eq!(com_number("äöü"), None);
-    assert_eq!(parse_clamped("300", 25, 0, 255), 255);
-    assert_eq!(parse_clamped("x", 25, 0, 255), 25);
-    assert_eq!(parse_clamped("16", 0, 0, 15), 15);
 }
 
 #[test]
