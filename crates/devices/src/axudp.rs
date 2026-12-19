@@ -956,6 +956,88 @@ mod tests {
         assert_eq!(erx.try_recv().unwrap().event, DeviceEvent::Frame(frame()));
     }
 
+    /// The remote station's name has a new address: its datagrams come from elsewhere and are
+    /// dropped, the name is looked up again, and from then on its frames come in and frames go
+    /// out to the new address.
+    #[test]
+    fn foreign_datagram_looks_the_remote_up_again() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let (tx, rx) = mpsc::channel();
+        // the first lookup gives an address nobody sends from (TEST-NET-1), later ones the
+        // peer's
+        let calls = Arc::new(Mutex::new(0));
+        let resolver: Resolver = {
+            let calls = Arc::clone(&calls);
+            Arc::new(move |_, port| {
+                let mut c = calls.lock().unwrap();
+                *c += 1;
+                let ip = if *c == 1 { Ipv4Addr::new(192, 0, 2, 1) } else { Ipv4Addr::LOCALHOST };
+                Ok(SocketAddrV4::new(ip, port))
+            })
+        };
+        let params = named(peer.local_addr().unwrap().port());
+        let local_port = params.local_port;
+        let mut d = AxudpDevice::open_with(
+            params,
+            EventSink::new(1, tx),
+            resolver,
+            Duration::from_millis(10),
+        );
+        wait_ready(&rx, 1);
+        assert_eq!(*calls.lock().unwrap(), 1);
+        let datagram = encode(&frame());
+        // the first datagram comes from elsewhere: dropped
+        peer.send_to(&datagram, ("127.0.0.1", local_port)).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        // once the lookup has answered, the station's frames come through
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            peer.send_to(&datagram, ("127.0.0.1", local_port)).unwrap();
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(m) => {
+                    assert_eq!(m.event, DeviceEvent::Frame(frame()));
+                    break;
+                }
+                Err(_) => assert!(Instant::now() < deadline, "no frame after the lookup"),
+            }
+        }
+        assert!(*calls.lock().unwrap() >= 2);
+        // and frames go to the new address
+        assert!(d.send(vec![frame()]));
+        let mut buf = [0u8; 64];
+        let n = receive(&peer, &mut buf).unwrap();
+        assert_eq!(buf[..n], datagram[..]);
+        d.close();
+    }
+
+    /// A datagram longer than [`MAX_DATAGRAM`] is no frame of ours; one of that length is.
+    #[test]
+    fn longest_datagram_is_taken() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let params = AxudpParams {
+            host: "127.0.0.1".into(),
+            remote_port: peer.local_addr().unwrap().port(),
+            local_port: free_port(),
+            keepalive: 0,
+            ..Default::default()
+        };
+        let local_port = params.local_port;
+        let mut d = AxudpDevice::open(params, EventSink::new(1, tx));
+        wait_ready(&rx, 1);
+        let mut longest = frame();
+        longest.resize(MAX_DATAGRAM - 2, b'x');
+        let mut too_long = longest.clone();
+        too_long.push(b'y');
+        assert_eq!(encode(&too_long).len(), MAX_DATAGRAM + 1);
+        peer.send_to(&encode(&too_long), ("127.0.0.1", local_port)).unwrap();
+        peer.send_to(&encode(&longest), ("127.0.0.1", local_port)).unwrap();
+        assert_eq!(next_event(&rx).event, DeviceEvent::Frame(longest));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        d.close();
+    }
+
     fn s(n: u64) -> Duration {
         Duration::from_secs(n)
     }
