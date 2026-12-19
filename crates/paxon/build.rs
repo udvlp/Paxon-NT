@@ -1,6 +1,6 @@
 //! Embeds the resources the program needs at run time (the console font
-//! `resources/fonts/Paxon.fon`, the bitmaps in `resources/images` and the SVG images of the
-//! command bar in `resources/toolbar`) and, for Windows, the
+//! `resources/fonts/Paxon.fon`, the images in `resources/images` (SVG, the logo JPEG) and
+//! those of the command bar in `resources/toolbar`) and, for Windows, the
 //! version resource, the program icon and the document icon. Nothing is downloaded here.
 
 use std::fmt::Write as _;
@@ -29,11 +29,18 @@ fn main() {
     let images = resources.join("images");
     println!("cargo:rerun-if-changed={}", images.display());
     code.push_str(
-        "\n/// The bitmaps of the image lists and pictures: file name, .bmp or .jpg file.\n",
+        "\n/// The images of the image lists, pictures and button glyphs: the path in \
+         `resources/images` (folders with `/`), SVG file (the logo: JPEG).\n",
     );
     code.push_str("pub static IMAGES: &[(&str, &[u8])] = &[\n");
-    for path in files(&images, "bmp").into_iter().chain(files(&images, "jpg")) {
-        let name = path.file_name().unwrap().to_string_lossy().to_string();
+    let mut embedded = files(&images, "svg");
+    embedded.extend(files(&images, "jpg"));
+    for dir in dirs(&images) {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        embedded.extend(files(&dir, "svg"));
+    }
+    for path in embedded {
+        let name = path.strip_prefix(&images).unwrap().to_string_lossy().replace('\\', "/");
         writeln!(code, "    ({name:?}, include_bytes!({:?})),", path.to_string_lossy()).unwrap();
     }
     code.push_str("];\n");
@@ -70,6 +77,17 @@ fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
         .collect();
     files.sort();
     files
+}
+
+/// The folders in `dir`, sorted by name.
+fn dirs(dir: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    dirs
 }
 
 /// The icon (resource 1, which the windows load), the document icon (resource 2, the icon of

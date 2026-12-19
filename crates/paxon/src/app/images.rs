@@ -6,21 +6,20 @@ use std::sync::Arc;
 
 use config::ToolbarText;
 use paxcore::{ConnStatus, DeviceStatus};
-use widgets::glyph::Glyph;
-use widgets::images::{ImageList, MASK_COLOR};
+use widgets::images::{ImageList, Picture};
 use widgets::{Control, Fonts};
 
 use super::ui;
 use paxon::forms::main::id as main_win;
 use paxon::forms::stations::id as stations_win;
 
-/// The image lists of the main window from bitmaps: name, bitmap (the true-colour ones of
-/// Paxon 3), the width of an image. The command bar's images are SVG (`TOOLBAR_SIZE`).
-const LISTS: [(&str, &str, i32); 3] = [
-    (main_win::GUTTER_IMAGES, "Console-high.bmp", 8),
-    (main_win::CHANNEL_IMAGES, "ChannelState-high.bmp", 10),
+/// The image lists from SVG images: name, folder of `resources/images`, the logical width
+/// and height of an image. The command bar's are in `resources/toolbar` (`TOOLBAR_SIZE`).
+const LISTS: [(&str, &str, i32, i32); 3] = [
+    (main_win::GUTTER_IMAGES, "Console", 8, 9),
+    (main_win::CHANNEL_IMAGES, "ChannelState", 10, 13),
     // the symbols of the station database's callsign list
-    (stations_win::STATION_TYPE_IMAGES, "StationDatabase.bmp", 12),
+    (stations_win::STATION_TYPE_IMAGES, "StationDatabase", 12, 13),
 ];
 
 /// The symbols of the channel buttons.
@@ -32,13 +31,12 @@ const IMAGE_RECEIVED: i64 = 2;
 const IMAGE_STOP: i64 = 9;
 const IMAGE_STOP_DISABLED: i64 = 10;
 
-/// The image lists from the built-in bitmaps, registered with `fonts`. Without this the forms
+/// The image lists from the built-in images, registered with `fonts`. Without this the forms
 /// show no images, as in `--render`.
 pub fn image_list_init(fonts: &Fonts) {
     fonts.update_assets(|assets| {
-        for (name, file, width) in LISTS {
-            let list = crate::resources::image(file)
-                .and_then(|b| ImageList::from_bmp(b, width, MASK_COLOR));
+        for (name, dir, width, height) in LISTS {
+            let list = ImageList::from_svg(width, height, &crate::resources::image_list(dir));
             assets.set_list(name, list);
         }
         let svg = crate::resources::toolbar_svg();
@@ -56,20 +54,28 @@ pub fn shown(fonts: &Fonts) -> bool {
     fonts.assets().list(main_win::CHANNEL_IMAGES).is_some()
 }
 
-/// The picture of the device state: `DeviceStatus2` if a device is not ready, else
-/// `DeviceStatus1`.
-fn device_picture(not_ready: bool) -> Option<Arc<Glyph>> {
-    let name = if not_ready { "DeviceStatus2.bmp" } else { "DeviceStatus1.bmp" };
-    crate::resources::image(name).and_then(Glyph::from_bmp).map(Arc::new)
+/// The picture of the device state: `DeviceNotReady` if a device is not ready, else
+/// `DeviceReady`.
+fn device_picture(not_ready: bool) -> Option<Arc<Picture>> {
+    let name = if not_ready { "DeviceNotReady.svg" } else { "DeviceReady.svg" };
+    crate::resources::image(name).and_then(Picture::from_svg).map(Arc::new)
 }
 
-/// A JPEG picture of the resources put into the picture control `image` of a form; only where
-/// the program shows images (not in `--render`).
+/// A picture of the resources (SVG, or JPEG: the logo) put into the picture control `image`
+/// of a form; only where the program shows images (not in `--render`).
 pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) {
     if !shown(fonts) {
         return;
     }
-    let picture = crate::resources::image(file).and_then(Glyph::from_jpeg).map(Arc::new);
+    let picture = crate::resources::image(file)
+        .and_then(|data| {
+            if file.ends_with(".svg") {
+                Picture::from_svg(data)
+            } else {
+                widgets::glyph::Glyph::from_jpeg(data).map(Picture::from)
+            }
+        })
+        .map(Arc::new);
     if let Some(c) = form.find_mut(image) {
         c.ui.picture = picture;
     }
@@ -179,10 +185,12 @@ mod tests {
         assert_eq!((channels.width, channels.height, channels.count()), (10, 13, 3));
         let gutter = assets.list(main_win::GUTTER_IMAGES).unwrap();
         assert_eq!((gutter.width, gutter.height), (8, 9));
+        let stations = assets.list(stations_win::STATION_TYPE_IMAGES).unwrap();
+        assert_eq!((stations.width, stations.height, stations.count()), (12, 13, 1));
         assert!(shown(&fonts));
         for d in [false, true] {
             let p = device_picture(d).unwrap();
-            assert_eq!((p.width, p.height), (13, 13));
+            assert_eq!((p.width(), p.height()), (13, 13));
         }
         fonts.update_assets(|a| {
             for (name, ..) in LISTS {

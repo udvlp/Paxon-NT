@@ -16,6 +16,52 @@ use crate::vector::VectorImages;
 /// `ImageList_LoadImage` with `RGB (255, 0, 255)`).
 pub const MASK_COLOR: Rgb = Rgb::hex(0xFF00FF);
 
+/// A picture: a bitmap's pixels (the QR code), or an SVG image drawn for the physical pixels
+/// it covers, sharp at every display scale (the program's pictures and button glyphs).
+#[derive(Debug, PartialEq)]
+pub enum Picture {
+    Bitmap(Glyph),
+    Vector(VectorImages),
+}
+
+impl From<Glyph> for Picture {
+    fn from(g: Glyph) -> Picture {
+        Picture::Bitmap(g)
+    }
+}
+
+impl Picture {
+    /// An SVG file as a picture of the logical size it gives; `None` if it is not SVG.
+    pub fn from_svg(source: &[u8]) -> Option<Picture> {
+        VectorImages::single(source).map(Picture::Vector)
+    }
+
+    /// The logical width.
+    pub fn width(&self) -> i32 {
+        match self {
+            Picture::Bitmap(g) => g.width,
+            Picture::Vector(v) => v.width,
+        }
+    }
+
+    /// The logical height.
+    pub fn height(&self) -> i32 {
+        match self {
+            Picture::Bitmap(g) => g.height,
+            Picture::Vector(v) => v.height,
+        }
+    }
+
+    /// Draws the picture with its top left corner at the logical point (`x`, `y`);
+    /// `disabled`: all of it in that one colour.
+    pub fn draw(&self, bmp: &mut Bitmap, x: i32, y: i32, disabled: Option<Rgb>) {
+        match self {
+            Picture::Bitmap(g) => g.draw(bmp, x, y, disabled),
+            Picture::Vector(v) => v.draw(bmp, x, y, 0, |c, _| disabled.unwrap_or(c)),
+        }
+    }
+}
+
 /// An image list: images of the same size, the strip of a bitmap cut from left to right, or
 /// SVG files.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -80,7 +126,7 @@ impl ImageList {
 #[derive(Debug, Clone, Default)]
 pub struct Assets {
     lists: Vec<(String, Arc<ImageList>)>,
-    glyphs: Vec<(String, Arc<Glyph>)>,
+    glyphs: Vec<(String, Arc<Picture>)>,
 }
 
 /// Puts `value` under `name` into `entries`, or removes the entry (`None`).
@@ -113,24 +159,37 @@ impl Assets {
     }
 
     /// Registers the picture `name` of buttons (`None`: removes it).
-    pub fn set_glyph(&mut self, name: &str, glyph: Option<Glyph>) {
+    pub fn set_glyph(&mut self, name: &str, glyph: Option<Picture>) {
         put(&mut self.glyphs, name, glyph);
     }
 
     /// The registered button picture `name`.
-    pub fn glyph(&self, name: &str) -> Option<Arc<Glyph>> {
+    pub fn glyph(&self, name: &str) -> Option<Arc<Picture>> {
         get(&self.glyphs, name)
     }
 }
 
-/// An image control: `stretch` fills `r` (nearest pixel), `center` centres the picture, else
-/// it sits at the top left.
-pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Glyph, img: &crate::widget::Image) {
-    let (pw, ph) = (picture.width, picture.height);
+/// An image control: `stretch` fills `r` (a bitmap's nearest pixel, an SVG rendered for the
+/// physical pixels), `center` centres the picture, else it sits at the top left.
+pub fn draw_picture(bmp: &mut Bitmap, r: Rect, picture: &Picture, img: &crate::widget::Image) {
+    let (pw, ph) = (picture.width(), picture.height());
     if pw <= 0 || ph <= 0 {
         return;
     }
-    if img.stretch && (pw, ph) != (r.w, r.h) && r.w > 0 && r.h > 0 {
+    if let Picture::Vector(v) = picture
+        && img.stretch
+        && r.w > 0
+        && r.h > 0
+    {
+        v.draw_in(bmp, r, 0, |c, _| c);
+        return;
+    }
+    if let Picture::Bitmap(picture) = picture
+        && img.stretch
+        && (pw, ph) != (r.w, r.h)
+        && r.w > 0
+        && r.h > 0
+    {
         // in physical pixels, so a scaled window samples the picture finer
         let p = bmp.px_rect(r);
         let (w, h) = (p.w, p.h);
@@ -200,8 +259,8 @@ pub(crate) mod tests {
         assert!(assets.images_of(None).is_none());
         assets.set_list("TEST_IMAGES", None);
         assert!(assets.images_of(Some("test_images")).is_none());
-        assets.set_glyph("Ok", Glyph::from_bmp(&data));
-        assert_eq!(assets.glyph("OK").unwrap().width, 4);
+        assets.set_glyph("Ok", Glyph::from_bmp(&data).map(Picture::from));
+        assert_eq!(assets.glyph("OK").unwrap().width(), 4);
         assets.set_glyph("ok", None);
         assert!(assets.glyph("Ok").is_none());
     }

@@ -99,7 +99,7 @@ pub struct Ui {
     /// Toolbar docks: the look of each bar (hot, pressed, open item) by bar name.
     pub bar_looks: Vec<(String, crate::toolbar::BarLook)>,
     /// Images: the picture the program loaded (drawn centred and transparent).
-    pub picture: Option<std::sync::Arc<crate::glyph::Glyph>>,
+    pub picture: Option<std::sync::Arc<crate::images::Picture>>,
 }
 
 /// The identity of a control: it stays with the control while the tree around it changes

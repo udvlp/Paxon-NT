@@ -116,7 +116,7 @@ impl App {
             }
         };
         // the picture on the left
-        images::load_picture(cx.fonts(), &mut dialog, connect::IMAGE, "Connect.jpg");
+        images::load_picture(cx.fonts(), &mut dialog, connect::IMAGE, "Connect.svg");
         let monitor = self.model.active == 0;
         if monitor {
             dialog.set_caption(i18n::connect::UI_DESTINATION_TITLE.text());

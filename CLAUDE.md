@@ -203,7 +203,9 @@ Placeholders `{}`, `{0}`, `{:02}` etc. are formatted by `crates/i18n/src/format.
 Resources (console font `Paxon.fon` with the sizes 8x12 and 8x9, images, icons) are in
 `resources/` and embedded by `crates/paxon/build.rs`; the images of the command bar and menus
 are SVG files `resources/toolbar/NN-name.svg` (NN: index in the image list; their brief in
-`PROMPT.md` there), rendered for the display scale by `widgets::vector` (resvg); the modern
+`PROMPT.md` there), and so are the other images in `resources/images` (image lists as
+folders of `NN-name.svg`, pictures, button glyphs `glyph-<name>.svg`; brief in `PROMPT.md`
+there; only the logo stays the JPEG `Logo.jpg`, its SVG draft in `resources/drafts`), rendered for the display scale by `widgets::vector` (resvg); the modern
 console font "Paxon Modern" (`resources/fonts/PaxonModern.ttf`: IBM Plex Mono Medium with the
 alternates of its stylistic sets ss02/05/06/08 in the character map, made by
 `Tools/MakeModernTtf.py` of the Delphi tree; SIL OFL, its license shipped in every package) is

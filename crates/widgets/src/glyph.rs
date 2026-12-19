@@ -181,18 +181,27 @@ impl Glyph {
 
 /// A themed button with a glyph left of the caption, 4 px apart, centred together in the
 /// content rectangle of the theme (3 px inside).
-pub fn button(bmp: &mut Bitmap, r: Rect, s: State, g: &Glyph, caption: &str, face: &Face, fg: Rgb) {
+pub fn button(
+    bmp: &mut Bitmap,
+    r: Rect,
+    s: State,
+    g: &crate::images::Picture,
+    caption: &str,
+    face: &Face,
+    fg: Rgb,
+) {
+    let (gw, gh) = (g.width(), g.height());
     theme::button(bmp, r, s, "", face, fg);
     let (tw, spacing) =
         if caption.is_empty() { (0, 0) } else { (theme::caption_width(caption, face), 4) };
-    let gx = r.x + 3 + (r.w - 6 - (g.width + spacing + tw) + 1) / 2;
-    let gy = r.y + 3 + (r.h - 6 - g.height + 1) / 2;
+    let gx = r.x + 3 + (r.w - 6 - (gw + spacing + tw) + 1) / 2;
+    let gy = r.y + 3 + (r.h - 6 - gh + 1) / 2;
     let off = i32::from(s.pressed);
     g.draw(bmp, gx + off, gy + off, s.disabled.then_some(DISABLED));
     if !caption.is_empty() {
         let ty = r.y + (r.h - face.scaled_height(bmp.scale())) / 2;
         let c = if s.disabled { DISABLED } else { fg };
-        theme::draw_caption(bmp, gx + g.width + spacing + off, ty + off, caption, face, c);
+        theme::draw_caption(bmp, gx + gw + spacing + off, ty + off, caption, face, c);
     }
 }
 

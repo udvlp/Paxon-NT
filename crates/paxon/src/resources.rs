@@ -1,5 +1,5 @@
-//! The resources the program needs at run time: the console font Paxon.fon, the bitmaps of
-//! the image lists and the SVG images of the command bar, built into the program (build.rs,
+//! The resources the program needs at run time: the console font Paxon.fon, the SVG images of
+//! the image lists, pictures and button glyphs and those of the command bar, built into the program (build.rs,
 //! from `resources/`). The dialog font is
 //! the system's Segoe UI, else Selawik, built into the widgets (font.rs there).
 
@@ -9,9 +9,30 @@ mod embedded {
     include!(concat!(env!("OUT_DIR"), "/resources.rs"));
 }
 
-/// The built-in bitmap `name` (a file of `resources/images`, e.g. `Toolbar-small-high.bmp`).
+/// The built-in image `name` (its path in `resources/images`, e.g. `Connect.svg`).
 pub fn image(name: &str) -> Option<&'static [u8]> {
     embedded::IMAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, data)| *data)
+}
+
+/// The SVG images of the image list in the folder `dir` of `resources/images`, by their index
+/// (the number their name begins with); an empty slice where there is none.
+pub fn image_list(dir: &str) -> Vec<&'static [u8]> {
+    let mut images: Vec<&[u8]> = Vec::new();
+    for (name, data) in embedded::IMAGES {
+        let Some(file) = name.strip_prefix(dir).and_then(|n| n.strip_prefix('/')) else {
+            continue;
+        };
+        let index: usize = file
+            .split('-')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("{name}: the name begins with the image's index"));
+        if images.len() <= index {
+            images.resize(index + 1, &[]);
+        }
+        images[index] = data;
+    }
+    images
 }
 
 /// The SVG images of the command bar and menus (`resources/toolbar`), by their index in the
@@ -25,7 +46,7 @@ pub fn toolbar_svg() -> Vec<&'static [u8]> {
     images
 }
 
-/// The image of the console gutter (`Console-high.bmp`) that marks a status line.
+/// The image of the console gutter (`resources/images/Console`) that marks a status line.
 pub fn gutter_image(mark: paxcore::LineMark) -> u8 {
     match mark {
         paxcore::LineMark::Connected => 5,
@@ -33,13 +54,13 @@ pub fn gutter_image(mark: paxcore::LineMark) -> u8 {
     }
 }
 
-/// Makes the button glyphs `glyph-<name>.bmp` of `resources/images` known to the forms drawn
+/// Makes the button glyphs `glyph-<name>.svg` of `resources/images` known to the forms drawn
 /// with `fonts` as `<name>`, the `glyph` of the forms' buttons.
 pub fn register_glyphs(fonts: &Fonts) {
     fonts.update_assets(|assets| {
         for (file, data) in embedded::IMAGES {
-            if let Some(name) = file.strip_prefix("glyph-").and_then(|f| f.strip_suffix(".bmp")) {
-                assets.set_glyph(name, widgets::glyph::Glyph::from_bmp(data));
+            if let Some(name) = file.strip_prefix("glyph-").and_then(|f| f.strip_suffix(".svg")) {
+                assets.set_glyph(name, widgets::images::Picture::from_svg(data));
             }
         }
     });
@@ -66,6 +87,30 @@ pub fn fonts() -> Fonts {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn images_are_built_in_as_svg() {
+        // every image reads, every button glyph has its size
+        for (name, data) in super::embedded::IMAGES {
+            let read = if name.ends_with(".svg") {
+                widgets::images::Picture::from_svg(data).is_some()
+            } else {
+                widgets::glyph::Glyph::from_jpeg(data).is_some()
+            };
+            assert!(read, "{name}");
+        }
+        assert_eq!(super::image_list("ChannelState").len(), 3);
+        let console = super::image_list("Console");
+        assert_eq!(console.len(), 7);
+        assert!(console[2].is_empty() && !console[6].is_empty());
+        let fonts = super::fonts();
+        super::register_glyphs(&fonts);
+        let size = |g: &str| fonts.assets().glyph(g).map(|p| (p.width(), p.height()));
+        assert_eq!(size("up"), Some((16, 16)));
+        assert_eq!(size("down"), Some((16, 16)));
+        assert_eq!(size("play"), Some((8, 9)));
+        assert_eq!(size("templates"), Some((7, 4)));
+    }
+
     #[test]
     fn console_font_is_built_in() {
         // the two sizes the console takes ("Paxon" and "Paxon Small"), no more

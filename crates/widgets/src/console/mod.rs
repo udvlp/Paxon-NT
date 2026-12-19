@@ -12,9 +12,9 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::edit::Clipboard;
 use crate::font::Face;
-use crate::glyph::Glyph;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
+use crate::vector::VectorImages;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -45,30 +45,27 @@ pub const GUTTER: i32 = 14;
 /// Width of an image of the gutter.
 const GUTTER_IMAGE_WIDTH: i32 = 8;
 
-/// The images of the gutter (Console-high.bmp): 1 a line
-/// marked for erasing, 3 for reading, 4 a line of a mailbox list; magenta is transparent.
-fn gutter_images() -> &'static [Glyph] {
-    static IMAGES: OnceLock<Vec<Glyph>> = OnceLock::new();
+/// The images of the gutter (`resources/images/Console`, by the number their name begins
+/// with): 1 a line marked for erasing, 3 for reading, 4 a line of a mailbox list, 5 and 6 the
+/// status lines of a connection made and ended. Drawn for the display scale.
+fn gutter_images() -> &'static Option<VectorImages> {
+    static IMAGES: OnceLock<Option<VectorImages>> = OnceLock::new();
     IMAGES.get_or_init(|| {
-        // glyph data: the size, then the .bmp file
-        let bmp = include_bytes!("../../../../resources/images/Console-high.bmp");
-        let mut data = (bmp.len() as u32).to_le_bytes().to_vec();
-        data.extend_from_slice(bmp);
-        // the lower left pixel is magenta, the colour ImageList_AddMasked leaves out
-        let Some(strip) = Glyph::from_data(&data) else { return Vec::new() };
-        let w = GUTTER_IMAGE_WIDTH;
-        (0..strip.width / w)
-            .map(|i| Glyph {
-                width: w,
-                height: strip.height,
-                pixels: (0..strip.height)
-                    .flat_map(|y| (0..w).map(move |x| (y, x)))
-                    .map(|(y, x)| strip.pixels[(y * strip.width + i * w + x) as usize])
-                    .collect(),
-            })
-            .collect()
+        let sources: [&[u8]; 7] = [
+            b"",
+            include_bytes!("../../../../resources/images/Console/01-erase.svg"),
+            b"",
+            include_bytes!("../../../../resources/images/Console/03-read.svg"),
+            include_bytes!("../../../../resources/images/Console/04-list.svg"),
+            include_bytes!("../../../../resources/images/Console/05-connected.svg"),
+            include_bytes!("../../../../resources/images/Console/06-disconnected.svg"),
+        ];
+        VectorImages::new(GUTTER_IMAGE_WIDTH, GUTTER_IMAGE_HEIGHT, &sources)
     })
 }
+
+/// Height of an image of the gutter.
+const GUTTER_IMAGE_HEIGHT: i32 = 9;
 
 /// What a line carries besides its text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1423,13 +1420,14 @@ pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: R
                 b.fill_rect(Rect::new(GUTTER, j * ch, text_w - GUTTER, ch), list_bg);
             }
             if head.image > 0
-                && let Some(g) = gutter_images().get(head.image as usize)
+                && let Some(v) = gutter_images()
             {
-                g.draw(
+                v.draw(
                     b,
                     (GUTTER - GUTTER_IMAGE_WIDTH) / 2 - 1,
-                    (ch - g.height) / 2 + j * ch,
-                    None,
+                    (ch - GUTTER_IMAGE_HEIGHT) / 2 + j * ch,
+                    head.image as usize,
+                    |c, _| c,
                 );
             }
             paint_line(b, &view, j, buf, (y_line, line), face);

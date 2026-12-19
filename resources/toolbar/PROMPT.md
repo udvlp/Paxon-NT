@@ -2,7 +2,7 @@
 
 The prompt used to redraw the 16×16 pixel icons of `resources/images/Toolbar-small-high.bmp`
 (24 cells, magenta `#FF00FF` as transparency) as vector images. The SVGs in this folder are the
-result; the bitmap stays until the program uses them.
+result; the bitmap has since been removed (it is in the history before the switch to SVG).
 
 ## Prompt
 
@@ -68,5 +68,5 @@ beside the old icon; `out/toolbar/compare.png` is that sheet (not committed).
 The program embeds these files (`crates/paxon/build.rs`, by the index their name begins with)
 and loads the image list `TOOLBAR_IMAGES` from them (`crates/paxon/src/app/images.rs`); the
 widgets render each image for the physical pixels it covers (`widgets::vector`: 16 px at
-100 %, 24 at 150 %, 32 at 200 %). `resources/images/Toolbar-small-high.bmp` is no longer
-used.
+100 %, 24 at 150 %, 32 at 200 %). The bitmap is gone; the other images of the program
+followed (`resources/images/PROMPT.md`).

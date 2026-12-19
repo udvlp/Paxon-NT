@@ -95,6 +95,16 @@ impl VectorImages {
         Some(VectorImages { width, height, trees, rendered: Mutex::new(Vec::new()) })
     }
 
+    /// One SVG image at the logical size its `width` and `height` give (rounded). `None` if
+    /// it is not SVG or has no size.
+    pub fn single(source: &[u8]) -> Option<VectorImages> {
+        let tree =
+            usvg::Tree::from_data(source, &usvg::Options::default(), &usvg::Resolvers::default())
+                .ok()?;
+        let size = tree.size();
+        VectorImages::new(size.width().round() as i32, size.height().round() as i32, &[source])
+    }
+
     pub fn count(&self) -> usize {
         self.trees.len()
     }
@@ -140,7 +150,19 @@ impl VectorImages {
         index: usize,
         colour: impl Fn(Rgb, Rgb) -> Rgb,
     ) {
-        let p = bmp.px_rect(Rect::new(x, y, self.width, self.height));
+        self.draw_in(bmp, Rect::new(x, y, self.width, self.height), index, colour);
+    }
+
+    /// Draws the image `index` stretched to the logical rectangle `r`, rendered for the
+    /// physical pixels it covers; `colour` as in [`VectorImages::draw`].
+    pub fn draw_in(
+        &self,
+        bmp: &mut Bitmap,
+        r: Rect,
+        index: usize,
+        colour: impl Fn(Rgb, Rgb) -> Rgb,
+    ) {
+        let p = bmp.px_rect(r);
         let Some(r) = self.raster(index, p.w, p.h) else { return };
         bmp.with_dark(false, |bmp| {
             for gy in 0..r.height {
