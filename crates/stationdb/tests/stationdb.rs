@@ -67,7 +67,7 @@ fn import_delphi_layout() {
     let e = db.get("db0xyz").unwrap();
     assert_eq!(e.name, "Mailbox München");
     assert_eq!(e.station_type, StationType::Box);
-    assert_eq!(e.incoming_connect, IncomingConnect::Ignore);
+    assert_eq!(e.incoming_connect, Some(IncomingConnect::Ignore));
     assert_eq!(e.notes, "Zeile 1\r\nZeile 2");
     assert_eq!(e.password("DL1ABC", PasswordKind::User, PasswordMethod::Baycom), "geheim");
     assert_eq!(e.password("dl1abc", PasswordKind::Sysop, PasswordMethod::Md5), "sysopä");
@@ -99,13 +99,10 @@ fn import_delphi_layout() {
     let e = db.get("DL1ABC-7").unwrap();
     assert_eq!(
         (e.name.as_str(), e.station_type, e.incoming_connect),
-        ("Ulf", StationType::Unknown, IncomingConnect::Default)
+        ("Ulf", StationType::Unknown, None)
     );
     let e = db.get("DL2XX").unwrap();
-    assert_eq!(
-        (e.station_type, e.incoming_connect),
-        (StationType::Unknown, IncomingConnect::Default)
-    );
+    assert_eq!((e.station_type, e.incoming_connect), (StationType::Unknown, None));
 }
 
 #[test]
@@ -1008,7 +1005,7 @@ fn connection_queries() {
         let e = db.get_mut("DB0XYZ").unwrap();
         e.name = "Box".into();
         e.station_type = StationType::Box;
-        e.incoming_connect = IncomingConnect::Busy;
+        e.incoming_connect = Some(IncomingConnect::Busy);
         e.set_password(PasswordKey::new("DL9ZZZ", PasswordKind::User, PasswordMethod::Md5), "pw");
         e.set_text(0, TextSetting { default_before: false, text: "Hi".into() });
         e.set_sound(4, SoundSetting { signal: 1, wav_file: String::new(), announcement: 0 });
@@ -1094,13 +1091,13 @@ fn dialog_logic() {
     assert_eq!(e.name, "Neu");
     assert_eq!(e.station_type, StationType::Convers);
     assert_eq!(e.notes.chars().count(), MAX_NOTES_CHARS);
-    assert_eq!(e.incoming_connect, IncomingConnect::Default);
+    assert_eq!(e.incoming_connect, None);
     let mut edited = GeneralFields::from_entry(&e, IncomingConnect::Accept);
     let loaded = edited.clone();
     edited.own_incoming = true;
     edited.incoming = IncomingConnect::Busy;
     assert!(edited.apply(&loaded, &mut e));
-    assert_eq!(e.incoming_connect, IncomingConnect::Busy);
+    assert_eq!(e.incoming_connect, Some(IncomingConnect::Busy));
     assert!(!edited.apply(&edited.clone(), &mut e));
 }
 
@@ -1187,4 +1184,19 @@ fn entries_of_one_station_are_merged() {
     let mut out = Cursor::new(Vec::new());
     let report = legacy::export(&entries, &mut out).unwrap();
     assert_eq!(report.skipped, ["DB0ABC-$F"]);
+}
+
+#[test]
+fn own_incoming_connects_are_written_as_before() {
+    let mut e = Entry::new("DB0XYZ");
+    assert_eq!(serde_json::to_string(&e).unwrap(), r#"{"call":"DB0XYZ"}"#);
+    e.incoming_connect = Some(IncomingConnect::Busy);
+    e.station_type = StationType::Box;
+    let json = serde_json::to_string(&e).unwrap();
+    assert_eq!(json, r#"{"call":"DB0XYZ","type":"box","incoming_connect":"busy"}"#);
+    assert_eq!(serde_json::from_str::<Entry>(&json).unwrap(), e);
+    // "default" was never written, but stands for the global setting
+    let e: Entry =
+        serde_json::from_str(r#"{"call":"DB0XYZ","incoming_connect":"default"}"#).unwrap();
+    assert_eq!(e.incoming_connect, None);
 }

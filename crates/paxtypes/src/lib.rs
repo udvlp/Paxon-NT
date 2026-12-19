@@ -1,0 +1,17 @@
+//! Types that several crates share: the settings (`config`), the station database
+//! (`stationdb`), the services and the core (`paxcore`), and through the core the protocol to
+//! the windows. One type each, so that no crate has to translate between copies.
+//!
+//! The names in serialized form (settings, station database, protocol) are lower case; the
+//! numbers the earlier Paxon (Delphi) stored are read and written by `number`/`from_number`.
+
+mod binary;
+mod sound;
+mod station;
+
+pub use binary::BinaryProtocol;
+pub use sound::{DEFAULT_SOUNDS, SoundEvent, SoundEventInfo};
+pub use station::{IncomingConnect, StationType};
+
+#[cfg(test)]
+mod tests;

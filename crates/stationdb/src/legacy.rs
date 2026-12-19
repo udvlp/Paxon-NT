@@ -139,9 +139,10 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
         "N" => entry.name = decode_ansi(data),
         "C" => entry.notes = decode_ansi(data),
         "T" => {
-            entry.station_type = StationType::from_byte(data.first().copied().unwrap_or(0));
+            // 0 and 7 were only bounds of the type; incoming connects 0: the global setting
+            entry.station_type = StationType::from_number(data.first().map_or(0, |&b| b.into()));
             entry.incoming_connect =
-                IncomingConnect::from_byte(data.get(1).copied().unwrap_or(0)).unwrap_or_default();
+                IncomingConnect::from_number(data.get(1).map_or(0, |&b| b.into()));
         }
         "R" => {
             for item in comma_text::parse(&decode_ansi(data)) {
@@ -216,12 +217,10 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
     if !entry.notes.is_empty() {
         streams.push(("C".to_string(), ansi(&entry.notes)));
     }
-    if entry.station_type != StationType::Unknown
-        || entry.incoming_connect != IncomingConnect::Default
-    {
+    if entry.station_type != StationType::Unknown || entry.incoming_connect.is_some() {
         streams.push((
             "T".to_string(),
-            vec![entry.station_type.to_byte(), entry.incoming_connect.to_byte()],
+            vec![entry.station_type.number(), entry.incoming_connect.map_or(0, |c| c.number())],
         ));
     }
     if !entry.remote_commands.is_empty() {

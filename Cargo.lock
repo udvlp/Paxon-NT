@@ -415,6 +415,7 @@ dependencies = [
  "cp1252",
  "delphi",
  "dirs",
+ "paxtypes",
  "serde",
  "tempfile",
  "toml",
@@ -2034,6 +2035,7 @@ dependencies = [
  "i18n",
  "jiff",
  "memmap2",
+ "paxtypes",
  "proto",
  "regex-lite",
  "serde",
@@ -2059,6 +2061,7 @@ dependencies = [
  "memmap2",
  "paxcore",
  "paxon-core",
+ "paxtypes",
  "proto",
  "rfd",
  "services",
@@ -2089,6 +2092,7 @@ dependencies = [
  "objc2-service-management",
  "paxcore",
  "paxon-relay",
+ "paxtypes",
  "proto",
  "qrcode",
  "rqrr",
@@ -2143,6 +2147,14 @@ version = "4.0.4037"
 dependencies = [
  "paxon",
  "paxon-core",
+]
+
+[[package]]
+name = "paxtypes"
+version = "4.0.4037"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2833,6 +2845,7 @@ dependencies = [
  "getrandom 0.4.4",
  "jiff",
  "md-5",
+ "paxtypes",
  "rodio",
  "serde",
  "windows-sys 0.61.2",
@@ -3069,6 +3082,7 @@ dependencies = [
  "cfb",
  "cp1252",
  "delphi",
+ "paxtypes",
  "serde",
  "serde_json",
  "tempfile",

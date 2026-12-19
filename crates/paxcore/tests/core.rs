@@ -1603,7 +1603,7 @@ fn sid_split_across_two_frames() {
     // hidden in A, Didadit taken from its features, answered with the SID of A
     assert_eq!(a.text(1, OutputKind::Received), "Hallo\n");
     a.wait("didadit", |e| {
-        matches!(e, Event::Channel { info: i } if i.channel == 1 && i.bin_mode == paxcore::BinMode::Didadit)
+        matches!(e, Event::Channel { info: i } if i.channel == 1 && i.bin_mode == Some(paxcore::BinaryProtocol::Didadit))
     });
     b.wait_text(1, OutputKind::Received, "{Paxon-3.7-");
     // the line after the SID is a line of its own

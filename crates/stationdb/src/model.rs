@@ -4,88 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Type of a station. `Unknown` is "Automatisch": the type then comes from the connect text.
-/// The byte is the one of the legacy file (0 and 7 were only bounds).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StationType {
-    #[default]
-    Unknown,
-    Digi,
-    Box,
-    Convers,
-    Terminal,
-    Cluster,
-}
-
-impl StationType {
-    /// All types in the order of the combo box of the dialog.
-    pub const ALL: [StationType; 6] = [
-        StationType::Unknown,
-        StationType::Digi,
-        StationType::Box,
-        StationType::Convers,
-        StationType::Terminal,
-        StationType::Cluster,
-    ];
-
-    /// The byte in stream `T`.
-    pub fn to_byte(self) -> u8 {
-        self as u8 + 1
-    }
-
-    /// Older versions stored the bounds 0 and 7 as type: everything outside the real types
-    /// counts as `Unknown`.
-    pub fn from_byte(b: u8) -> StationType {
-        match b {
-            2 => StationType::Digi,
-            3 => StationType::Box,
-            4 => StationType::Convers,
-            5 => StationType::Terminal,
-            6 => StationType::Cluster,
-            _ => StationType::Unknown,
-        }
-    }
-
-    /// `Some` only for a set type; `Unknown` leaves the detected type alone.
-    pub fn known(self) -> Option<StationType> {
-        (self != StationType::Unknown).then_some(self)
-    }
-}
-
-/// Handling of incoming connects of the station ("Firewall").
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum IncomingConnect {
-    /// The global setting applies.
-    #[default]
-    Default,
-    Accept,
-    Ignore,
-    Busy,
-}
-
-impl IncomingConnect {
-    pub fn to_byte(self) -> u8 {
-        self as u8
-    }
-
-    /// A damaged byte must not become an invalid value: `None` keeps the default.
-    pub fn from_byte(b: u8) -> Option<IncomingConnect> {
-        match b {
-            0 => Some(IncomingConnect::Default),
-            1 => Some(IncomingConnect::Accept),
-            2 => Some(IncomingConnect::Ignore),
-            3 => Some(IncomingConnect::Busy),
-            _ => None,
-        }
-    }
-
-    /// The value in effect: `Default` gives the global setting.
-    pub fn effective(self, global: IncomingConnect) -> IncomingConnect {
-        if self == IncomingConnect::Default { global } else { self }
-    }
-}
+pub use paxtypes::{IncomingConnect, StationType};
 
 /// Kind of a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -248,8 +167,9 @@ pub struct Entry {
     pub name: String,
     #[serde(default, rename = "type", skip_serializing_if = "is_default")]
     pub station_type: StationType,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub incoming_connect: IncomingConnect,
+    /// The station's own handling of incoming connects ("Firewall"); none: the global setting.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "own_incoming")]
+    pub incoming_connect: Option<IncomingConnect>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -317,7 +237,7 @@ impl Entry {
         if self.station_type == StationType::default() {
             self.station_type = station_type;
         }
-        if self.incoming_connect == IncomingConnect::default() {
+        if self.incoming_connect.is_none() {
             self.incoming_connect = incoming_connect;
         }
         for p in passwords {
@@ -465,6 +385,36 @@ fn legacy_ssid(call: &str) -> Option<String> {
 /// Callsign without SSID.
 pub fn strip_ssid(call: &str) -> &str {
     call.split_once('-').map_or(call, |(base, _)| base)
+}
+
+/// The station's own handling of incoming connects; `default`, the global setting, is none
+/// (written as no value; read in either form).
+mod own_incoming {
+    use paxtypes::IncomingConnect;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<IncomingConnect>, s: S) -> Result<S::Ok, S::Error> {
+        v.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<IncomingConnect>, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        enum Stored {
+            Default,
+            Accept,
+            Ignore,
+            Busy,
+        }
+        Ok(match Option::<Stored>::deserialize(d)? {
+            None | Some(Stored::Default) => None,
+            Some(Stored::Accept) => Some(IncomingConnect::Accept),
+            Some(Stored::Ignore) => Some(IncomingConnect::Ignore),
+            Some(Stored::Busy) => Some(IncomingConnect::Busy),
+        })
+    }
 }
 
 /// Serializes the raw streams as hex strings.

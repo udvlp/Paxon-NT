@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use md5::{Digest, Md5};
+use paxtypes::BinaryProtocol;
 
 use crate::locale::Locale;
 use crate::text::{strip_ssid, to_ansi};
@@ -293,15 +294,6 @@ pub fn remote_command_allowed(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
-/// Protocol for binary files sent by `//read`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum BinMode {
-    #[default]
-    Unknown,
-    Didadit,
-    AutoBin,
-}
-
 /// Station texts the commands send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextItem {
@@ -326,7 +318,8 @@ pub trait RemoteContext {
     fn queued_blocks(&self) -> usize;
     /// Files waiting in the send file queue, `None` if there is no queue.
     fn queued_files(&self) -> Option<usize>;
-    fn bin_mode(&self) -> BinMode;
+    /// The binary protocol of the connection; `None`: not known yet.
+    fn bin_mode(&self) -> Option<BinaryProtocol>;
     /// Milliseconds since some fixed point (`GetTickCount`), for `//rtt`.
     fn tick_ms(&self) -> u32;
     fn version(&self) -> String;
@@ -375,14 +368,14 @@ pub enum Action {
     Disconnect,
     /// Sends the terminal station ID.
     SendSid,
-    SetBinMode(BinMode),
+    SetBinMode(BinaryProtocol),
     /// Sends a file of the remote folder with the protocol; `folder` (as the station sees it)
     /// names where it is if it cannot be opened after all.
     SendFile {
         path: PathBuf,
         name: String,
         folder: String,
-        protocol: BinMode,
+        protocol: BinaryProtocol,
     },
     /// The line was a remote command, but the send queue is full: nothing done.
     Ignored,
@@ -702,8 +695,11 @@ impl RemoteCommands {
         if found.files.is_empty() {
             return vec![denied(&folder)];
         }
-        let protocol =
-            if ctx.bin_mode() == BinMode::Didadit { BinMode::Didadit } else { BinMode::AutoBin };
+        let protocol = if ctx.bin_mode() == Some(BinaryProtocol::Didadit) {
+            BinaryProtocol::Didadit
+        } else {
+            BinaryProtocol::AutoBin
+        };
         let mut queued = ctx.queued_files();
         let mut out = Vec::new();
         for f in found.files.iter().filter(|f| !f.is_dir) {
@@ -877,23 +873,23 @@ fn binmode(params: &str, ctx: &mut dyn RemoteContext) -> Vec<Action> {
     if !params.is_empty() {
         let p = params.to_lowercase();
         let chosen = if "didadit".starts_with(&p) {
-            BinMode::Didadit
+            Some(BinaryProtocol::Didadit)
         } else if "autobin".starts_with(&p) {
-            BinMode::AutoBin
+            Some(BinaryProtocol::AutoBin)
         } else {
-            BinMode::Unknown
+            None
         };
-        if chosen != BinMode::Unknown {
-            mode = chosen;
-            out.push(Action::SetBinMode(mode));
+        if let Some(chosen) = chosen {
+            mode = Some(chosen);
+            out.push(Action::SetBinMode(chosen));
         }
     }
     // German in every language, as Paxon sends it: these two texts are literals in its source,
     // not resource strings, and a station may read the answer by program.
     let s = match mode {
-        BinMode::Didadit => "DIDADIT",
-        BinMode::AutoBin => "AUTOBIN",
-        BinMode::Unknown => "unbekannt",
+        Some(BinaryProtocol::Didadit) => "DIDADIT",
+        Some(BinaryProtocol::AutoBin) => "AUTOBIN",
+        Some(BinaryProtocol::Text) | None => "unbekannt",
     };
     out.push(prompt(format!("Übertragungsprotokoll: {s}")));
     out

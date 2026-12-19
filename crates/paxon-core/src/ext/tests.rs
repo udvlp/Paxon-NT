@@ -1,14 +1,15 @@
 use super::*;
 use crate::remote::{Context, DbStations};
+use paxcore::BinaryProtocol;
 use services::remote::fs::DirFs;
-use services::remote::{Action, BinMode, RemoteCommands};
+use services::remote::{Action, RemoteCommands};
 use stationdb::{Entry, PasswordKey, TextSetting};
 
 fn db() -> StationDatabase {
     let mut e = Entry::new("DB0XYZ");
     e.name = "Box Frankfurt".into();
     e.station_type = stationdb::StationType::Box;
-    e.incoming_connect = stationdb::IncomingConnect::Busy;
+    e.incoming_connect = Some(IncomingConnect::Busy);
     e.set_password(
         PasswordKey::new("DG1FAZ", stationdb::PasswordKind::User, PasswordMethod::Md5),
         "geheim",
@@ -228,7 +229,7 @@ fn run(
         info: &i,
         queued: 0,
         queued_files: 0,
-        bin_mode: BinMode::Didadit,
+        bin_mode: Some(BinaryProtocol::Didadit),
         tick_ms: 5000,
         texts: &texts,
         settings: &settings,
@@ -280,7 +281,7 @@ fn remote_context_of_a_connection() {
     // //read sends the file with Didadit
     let a = run(&mut rc, &mut db, dir.path(), "//read readme.txt\r", &mut rang);
     assert!(
-        matches!(&a[..], [Action::SendFile { name, protocol: BinMode::Didadit, .. }] if name == "readme.txt"),
+        matches!(&a[..], [Action::SendFile { name, protocol: BinaryProtocol::Didadit, .. }] if name == "readme.txt"),
         "{a:?}"
     );
     // //sys: the challenge with the sysop password of the station

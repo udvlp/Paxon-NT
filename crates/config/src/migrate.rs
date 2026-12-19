@@ -148,11 +148,11 @@ fn saved_connection(c: &mut Table) {
     if let Some(v) = c.get_mut("station_type")
         && let Value::Integer(n) = *v
     {
-        *v = name(station_type_of_number(n));
+        *v = name(StationType::from_number(n));
     }
     rename(c, "bin_mode", "binary_protocol");
     if let Some(Value::Integer(n)) = c.get("binary_protocol") {
-        match binary_protocol_of_number(*n) {
+        match BinaryProtocol::from_number(*n) {
             Some(p) => c.insert("binary_protocol".into(), name(p)),
             None => c.remove("binary_protocol"),
         };
@@ -168,28 +168,6 @@ fn saved_connection(c: &mut Table) {
 /// The name a value has in the file.
 fn name<T: serde::Serialize>(value: T) -> Value {
     Value::try_from(value).unwrap_or_else(|_| Value::String(String::new()))
-}
-
-/// Station type as number: 1 (unknown) to 6 (cluster).
-pub(crate) fn station_type_of_number(n: i64) -> StationType {
-    match n {
-        2 => StationType::Digi,
-        3 => StationType::Box,
-        4 => StationType::Convers,
-        5 => StationType::Terminal,
-        6 => StationType::Cluster,
-        _ => StationType::Unknown,
-    }
-}
-
-/// Binary protocol as number: 1 text, 2 AutoBin, 5 DIDADIT, others unknown.
-pub(crate) fn binary_protocol_of_number(n: i64) -> Option<BinaryProtocol> {
-    match n {
-        1 => Some(BinaryProtocol::Text),
-        2 => Some(BinaryProtocol::AutoBin),
-        5 => Some(BinaryProtocol::Didadit),
-        _ => None,
-    }
 }
 
 /// Lines ending in CR as lines ending in LF; a text without CR is taken as it is.

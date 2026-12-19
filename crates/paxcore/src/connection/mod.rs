@@ -132,7 +132,7 @@ pub(crate) struct Connection {
     pub pactor: bool,
     /// Incoming: send SID and greeting once connected.
     pub send_connect_text: bool,
-    pub bin_mode: crate::api::BinMode,
+    pub bin_mode: Option<crate::api::BinaryProtocol>,
     pub send_queue: VecDeque<Vec<u8>>,
     pub device_queue: VecDeque<Vec<u8>>,
     /// Frames the link has not yet sent or acknowledged.
@@ -199,7 +199,7 @@ impl Connection {
             charset: crate::api::Charset::Latin1,
             pactor: false,
             send_connect_text: !outgoing,
-            bin_mode: crate::api::BinMode::Unknown,
+            bin_mode: None,
             send_queue: VecDeque::new(),
             device_queue: VecDeque::new(),
             unack: 0,
@@ -555,7 +555,7 @@ impl Connection {
                     }
                 }
                 IoAction::SetBinMode(m) => {
-                    self.bin_mode = m;
+                    self.bin_mode = Some(m);
                     self.report(&mut cx.out);
                 }
                 IoAction::Progress(p) => {
@@ -852,7 +852,7 @@ mod tests {
         let mut t = T::new(true);
         t.rx(b"{FBB-7.0-ABDFHM$}\rOpenBCM Mailbox\r");
         assert_eq!(t.shown(), "OpenBCM Mailbox\n");
-        assert_eq!(t.c.bin_mode, crate::api::BinMode::Didadit);
+        assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
         let s = String::from_utf8(t.sent()).unwrap();
         assert!(s.starts_with("{Paxon-3.7-?}\r"), "{s}");
         assert_eq!(t.c.station_type, StationType::Box);

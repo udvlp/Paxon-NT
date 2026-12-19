@@ -11,6 +11,7 @@ publish.workspace = true
 # the layer 2 state of a saved connection
 ax25.workspace = true
 delphi.workspace = true
+paxtypes.workspace = true
 dirs.workspace = true
 cp1252.workspace = true
 serde = { workspace = true, features = ["derive"] }

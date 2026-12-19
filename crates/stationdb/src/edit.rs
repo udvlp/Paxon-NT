@@ -37,8 +37,8 @@ impl GeneralFields {
             name: entry.name.clone(),
             notes: truncate_notes(&entry.notes),
             station_type: entry.station_type,
-            own_incoming: entry.incoming_connect != IncomingConnect::Default,
-            incoming: entry.incoming_connect.effective(global),
+            own_incoming: entry.incoming_connect.is_some(),
+            incoming: entry.incoming_connect.unwrap_or(global),
         }
     }
 
@@ -67,13 +67,9 @@ impl GeneralFields {
         changed
     }
 
-    /// The value to store: `Default` with the checkbox off.
-    pub fn incoming_connect(&self) -> IncomingConnect {
-        if self.own_incoming && self.incoming != IncomingConnect::Default {
-            self.incoming
-        } else {
-            IncomingConnect::Default
-        }
+    /// The value to store: none with the checkbox off.
+    pub fn incoming_connect(&self) -> Option<IncomingConnect> {
+        self.own_incoming.then_some(self.incoming)
     }
 }
 

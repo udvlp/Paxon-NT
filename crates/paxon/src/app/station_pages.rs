@@ -108,7 +108,7 @@ fn global_remote(config: &Config, name: &str) -> bool {
 
 /// The global sound of an event.
 fn global_sound(config: &Config, event: SoundEvent) -> Sound {
-    config.sounds.get(settings_form::sound_key(event)).cloned().unwrap_or_default()
+    config.sounds.get(event.name()).cloned().unwrap_or_default()
 }
 
 /// The controls of the three forms go onto their pages, 6 pixels in and 3 down, the forms

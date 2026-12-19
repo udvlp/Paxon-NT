@@ -365,7 +365,7 @@ fn send_wizard_starts_with_the_bin_mode_of_the_connection() {
             channel: 1,
             status: ConnStatus::Connected,
             call: "DB0XYZ".into(),
-            bin_mode: paxcore::BinMode::Didadit,
+            bin_mode: Some(paxcore::BinaryProtocol::Didadit),
             ..ChannelInfo::default()
         },
     });

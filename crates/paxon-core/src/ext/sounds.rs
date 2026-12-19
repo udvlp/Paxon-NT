@@ -41,12 +41,7 @@ impl SoundSettingsSource for SoundSource<'_> {
     }
 
     fn global(&self, event: SoundEvent) -> SoundSetting {
-        let name = config::SOUND_EVENTS
-            .iter()
-            .find(|(id, _)| *id == event.id())
-            .map(|(_, n)| *n)
-            .unwrap_or("");
-        let Some(s) = self.sounds.get(name) else {
+        let Some(s) = self.sounds.get(event.name()) else {
             return SoundSetting::default();
         };
         SoundSetting {

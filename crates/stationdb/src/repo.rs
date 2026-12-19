@@ -318,9 +318,7 @@ impl Repository {
 
     /// Handling of an incoming connect from `call`; `global` is the setting of the program.
     pub fn incoming_connect(&self, call: &str, global: IncomingConnect) -> IncomingConnect {
-        self.lookup(call, true)
-            .map_or(IncomingConnect::Default, |e| e.incoming_connect)
-            .effective(global)
+        self.lookup(call, true).and_then(|e| e.incoming_connect).unwrap_or(global)
     }
 
     /// Password for the login at `station_call` with own call `my_call` (its SSID is dropped);

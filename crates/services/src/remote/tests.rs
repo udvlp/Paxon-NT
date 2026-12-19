@@ -97,7 +97,7 @@ struct Ctx {
     my_call: String,
     queued_blocks: usize,
     queued_files: Option<usize>,
-    bin_mode: BinMode,
+    bin_mode: Option<BinaryProtocol>,
     settings: RemoteCommandSettings,
     db: Db,
     fs: MemFs,
@@ -114,7 +114,7 @@ impl Ctx {
             my_call: "DL0PAX-2".to_string(),
             queued_blocks: 0,
             queued_files: Some(0),
-            bin_mode: BinMode::AutoBin,
+            bin_mode: Some(BinaryProtocol::AutoBin),
             settings: RemoteCommandSettings::default(),
             db: Db::default(),
             fs: MemFs::default(),
@@ -144,7 +144,7 @@ impl RemoteContext for Ctx {
     fn queued_files(&self) -> Option<usize> {
         self.queued_files
     }
-    fn bin_mode(&self) -> BinMode {
+    fn bin_mode(&self) -> Option<BinaryProtocol> {
         self.bin_mode
     }
     fn tick_ms(&self) -> u32 {
@@ -587,13 +587,15 @@ fn read_queues_files() {
             path: PathBuf::from("/remote/readme.txt"),
             name: "readme.txt".into(),
             folder: String::new(),
-            protocol: BinMode::AutoBin
+            protocol: BinaryProtocol::AutoBin
         }]
     );
-    ctx.bin_mode = BinMode::Didadit;
+    ctx.bin_mode = Some(BinaryProtocol::Didadit);
     let a = rc.handle_line("//r *", &mut ctx);
     assert_eq!(a.len(), 2);
-    assert!(a.iter().all(|x| matches!(x, Action::SendFile { protocol: BinMode::Didadit, .. })));
+    assert!(
+        a.iter().all(|x| matches!(x, Action::SendFile { protocol: BinaryProtocol::Didadit, .. }))
+    );
     // folders are not read as a whole, links and paths outside are refused
     assert_eq!(run(&mut rc, &mut ctx, "//r sub"), "<Paxon>: Zugriff verweigert. Ordner: sub\r");
     assert_eq!(
@@ -691,7 +693,7 @@ fn misc_commands() {
     );
     assert_eq!(
         rc.handle_line("//bin d", &mut ctx),
-        vec![Action::SetBinMode(BinMode::Didadit), prompt("Übertragungsprotokoll: DIDADIT")]
+        vec![Action::SetBinMode(BinaryProtocol::Didadit), prompt("Übertragungsprotokoll: DIDADIT")]
     );
     assert_eq!(run(&mut rc, &mut ctx, "//bin xyz"), "<Paxon>: Übertragungsprotokoll: AUTOBIN\r");
     assert_eq!(rc.handle_line("//sid", &mut ctx), vec![Action::SendSid]);

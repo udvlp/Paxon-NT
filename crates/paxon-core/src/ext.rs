@@ -359,16 +359,11 @@ impl Extensions for AppExtensions {
     }
 
     fn incoming(&self, call: &str) -> Option<IncomingConnect> {
-        match self.shared.with_db(|db| db.lookup(call, true).map(|e| e.incoming_connect))? {
-            stationdb::IncomingConnect::Default => None,
-            stationdb::IncomingConnect::Accept => Some(IncomingConnect::Accept),
-            stationdb::IncomingConnect::Ignore => Some(IncomingConnect::Ignore),
-            stationdb::IncomingConnect::Busy => Some(IncomingConnect::Busy),
-        }
+        self.shared.with_db(|db| db.lookup(call, true).and_then(|e| e.incoming_connect))
     }
 
     fn station_type(&self, call: &str) -> Option<StationType> {
-        self.shared.with_db(|db| db.station_type(call)).map(StationType::from)
+        self.shared.with_db(|db| db.station_type(call))
     }
 
     fn known_station(&self, call: &str) -> bool {

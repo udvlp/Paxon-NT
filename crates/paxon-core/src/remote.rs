@@ -10,12 +10,14 @@
 use std::sync::Arc;
 
 use i18n::{remote as R, tr};
-use paxcore::{ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType};
+use paxcore::{
+    BinaryProtocol, ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType,
+};
 use services::remote::fs::DELIM;
 use services::remote::fs::{DirFs, RemoteFs};
 use services::remote::{
-    Action, BinMode, Command, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext,
-    Say, Stations, TextItem,
+    Action, Command, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext, Say,
+    Stations, TextItem,
 };
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
@@ -174,7 +176,7 @@ pub struct Context<'a, S = DbStations<'a>> {
     pub queued: usize,
     /// Files in the send queue of the connection (the user's and those of `//read`).
     pub queued_files: usize,
-    pub bin_mode: BinMode,
+    pub bin_mode: Option<BinaryProtocol>,
     pub tick_ms: u32,
     pub texts: &'a config::Texts,
     pub settings: &'a RemoteCommandSettings,
@@ -202,7 +204,7 @@ impl<S: Database> RemoteContext for Context<'_, S> {
         Some(self.queued_files)
     }
 
-    fn bin_mode(&self) -> BinMode {
+    fn bin_mode(&self) -> Option<BinaryProtocol> {
         self.bin_mode
     }
 
@@ -278,15 +280,6 @@ impl RemoteSession {
         RemoteSession { shared, commands: RemoteCommands::new(say) }
     }
 
-    /// The binary protocol of the connection (`//binmode`, or Didadit from the SID).
-    fn bin_mode(info: &ConnectionInfo) -> BinMode {
-        match info.bin_mode {
-            paxcore::BinMode::Didadit => BinMode::Didadit,
-            paxcore::BinMode::AutoBin => BinMode::AutoBin,
-            _ => BinMode::Unknown,
-        }
-    }
-
     /// Runs a received line through the commands and carries out what they ask for.
     fn run(&mut self, line: &[u8], io: &mut ProtocolIo, login_only: bool) -> bool {
         let text = paxcore::text::decode(line);
@@ -317,7 +310,7 @@ impl RemoteSession {
                 info: &info,
                 queued: io.queued(),
                 queued_files: io.queued_files(),
-                bin_mode: Self::bin_mode(&info),
+                bin_mode: info.bin_mode,
                 tick_ms: shared.tick_ms(),
                 texts: &settings.texts,
                 settings: &settings.remote,
@@ -359,16 +352,12 @@ impl RemoteSession {
                         io.echo(&paxcore::text::decode_for_console(&b));
                     }
                 }
-                Action::SetBinMode(m) => io.set_bin_mode(match m {
-                    BinMode::Didadit => paxcore::BinMode::Didadit,
-                    BinMode::AutoBin => paxcore::BinMode::AutoBin,
-                    BinMode::Unknown => paxcore::BinMode::Unknown,
-                }),
+                Action::SetBinMode(m) => io.set_bin_mode(m),
                 // into the send queue of the connection, behind the files queued already; the
                 // file stays open (no writing) until it is sent
                 Action::SendFile { path, folder, protocol, .. } => {
                     let protocol = match protocol {
-                        BinMode::Didadit => transfer::Protocol::Didadit,
+                        BinaryProtocol::Didadit => transfer::Protocol::Didadit,
                         _ => transfer::Protocol::AutoBin,
                     };
                     match transfer::SendJob::open(&path, protocol) {
@@ -436,7 +425,7 @@ mod tests {
             info: &info,
             queued: 0,
             queued_files: 0,
-            bin_mode: BinMode::Unknown,
+            bin_mode: None,
             tick_ms: 0,
             texts: &settings.texts,
             settings: &settings.remote,

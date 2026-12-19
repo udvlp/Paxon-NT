@@ -20,7 +20,7 @@ pub struct ConnectionInfo {
     pub outgoing: bool,
     pub station_type: StationType,
     /// The binary protocol of the other station.
-    pub bin_mode: crate::api::BinMode,
+    pub bin_mode: Option<crate::api::BinaryProtocol>,
 }
 
 /// A password prompt of a node or box.
@@ -287,7 +287,7 @@ pub(crate) enum IoAction {
     Disconnect,
     StartProtocol(Box<dyn Protocol>),
     PassBack(Vec<u8>),
-    SetBinMode(crate::api::BinMode),
+    SetBinMode(crate::api::BinaryProtocol),
     Sound(crate::api::SoundEvent),
 }
 
@@ -416,7 +416,7 @@ impl<'a> ProtocolIo<'a> {
     }
 
     /// The binary protocol of the other station (`//binmode`); it stays with the connection.
-    pub fn set_bin_mode(&mut self, m: crate::api::BinMode) {
+    pub fn set_bin_mode(&mut self, m: crate::api::BinaryProtocol) {
         self.actions.push(IoAction::SetBinMode(m));
     }
 

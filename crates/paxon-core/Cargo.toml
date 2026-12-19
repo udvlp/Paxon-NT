@@ -10,6 +10,7 @@ publish.workspace = true
 
 # No widgets, no winit: the core runs headless (a server without X or Wayland).
 [dependencies]
+paxtypes.workspace = true
 i18n.workspace = true
 ax25.workspace = true
 config.workspace = true

@@ -11,11 +11,6 @@ use services::sounds::SoundEvent;
 use std::collections::BTreeMap;
 use widgets::Control;
 
-/// The settings key of a sound event.
-pub fn sound_key(e: SoundEvent) -> &'static str {
-    config::SOUND_EVENTS.iter().find(|(id, _)| *id == e.id()).map(|(_, n)| *n).unwrap_or("")
-}
-
 /// One event as the page has it.
 #[derive(Clone, Debug, Default)]
 struct Entry {
@@ -47,7 +42,7 @@ impl SoundsPage {
 
     /// The global setting of the event.
     fn stored(&self, i: usize) -> Sound {
-        self.stored.get(sound_key(SoundEvent::ALL[i])).cloned().unwrap_or_default()
+        self.stored.get(SoundEvent::ALL[i].name()).cloned().unwrap_or_default()
     }
 
     fn init(&mut self, form: &mut Control) {
@@ -189,7 +184,7 @@ impl SoundsPage {
                 e.announcement
             };
             c.sounds.insert(
-                sound_key(SoundEvent::ALL[i]).to_string(),
+                SoundEvent::ALL[i].name().to_string(),
                 Sound { signal, wav_file: e.wav.clone(), announcement },
             );
         }

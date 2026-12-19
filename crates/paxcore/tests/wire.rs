@@ -4,7 +4,7 @@
 use std::fmt::Debug;
 
 use paxcore::{
-    BinMode, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
+    BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
     DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect,
     JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus,
     MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RequestId, SavedLink,
@@ -316,7 +316,7 @@ fn saved_link() -> SavedLink {
         channel: 3,
         station_type: StationType::Box,
         local_echo: false,
-        bin_mode: BinMode::Didadit,
+        bin_mode: Some(BinaryProtocol::Didadit),
     }
 }
 
@@ -475,7 +475,7 @@ fn events() -> Vec<Event> {
         outgoing: true,
         local_echo: true,
         pactor: false,
-        bin_mode: BinMode::AutoBin,
+        bin_mode: Some(BinaryProtocol::AutoBin),
         charset: Charset::Auto,
     };
     vec![

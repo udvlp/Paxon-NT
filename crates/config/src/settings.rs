@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use paxtypes::{BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, SoundEvent, StationType};
+
 use crate::color::Color;
 use crate::migrate::CURRENT_VERSION;
 
@@ -25,7 +27,7 @@ pub struct Config {
     pub texts: Texts,
     /// Remote command name (lower case) -> allowed
     pub remote_commands: BTreeMap<String, bool>,
-    /// Event name (see [`SOUND_EVENTS`]) -> sound
+    /// Event name ([`SoundEvent::name`]) -> sound
     pub sounds: BTreeMap<String, Sound>,
     /// The devices, in the order of their port numbers
     pub devices: Vec<Device>,
@@ -48,16 +50,6 @@ pub struct RunState {
 
 // ------------------------------------------------------------------------------------------------
 // General
-
-/// What happens with incoming connects.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum IncomingConnect {
-    #[default]
-    Accept,
-    Ignore,
-    Busy,
-}
 
 pub const MIN_CHANNELS: u32 = 1;
 pub const MAX_CHANNELS: u32 = 40;
@@ -552,30 +544,6 @@ pub fn default_remote_commands() -> BTreeMap<String, bool> {
 // ------------------------------------------------------------------------------------------------
 // Sounds
 
-/// The sound events: number of the event and its name in the file.
-pub const SOUND_EVENTS: [(u8, &str); 20] = [
-    (0, "connecting"),
-    (1, "connected_out"),
-    (2, "connected_in"),
-    (3, "disconnecting"),
-    (4, "disconnected"),
-    (5, "link_failure"),
-    (6, "ring"),
-    (7, "rx_active"),
-    (8, "rx_inactive"),
-    (9, "tx"),
-    (10, "transfer_start"),
-    (11, "transfer_success"),
-    (12, "transfer_cancel"),
-    (13, "transfer_error"),
-    (14, "pgp_valid"),
-    (15, "pgp_unknown"),
-    (16, "pgp_wrong"),
-    (17, "channel_switch"),
-    (18, "program_start"),
-    (19, "program_end"),
-];
-
 /// The signal of a sound event; undefined: the default of the event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -607,26 +575,13 @@ pub struct Sound {
     pub announcement: Announcement,
 }
 
-/// The sounds Paxon sets up when there are none.
-pub const DEFAULT_SOUNDS: [(&str, &str); 10] = [
-    ("connected_out", "Paxon Connected (outgoing).wav"),
-    ("connected_in", "Paxon Connected (incoming).wav"),
-    ("disconnected", "Paxon Disconnected.wav"),
-    ("link_failure", "Paxon Disconnected.wav"),
-    ("ring", "Paxon Ring.wav"),
-    ("rx_active", "Paxon Line Received (active).wav"),
-    ("rx_inactive", "Paxon Line Received (inactive).wav"),
-    ("transfer_success", "Paxon File Transfer Complete.wav"),
-    ("pgp_valid", "Paxon PGP Signature Valid.wav"),
-    ("channel_switch", "Paxon Channel Switch.wav"),
-];
-
+/// The sounds Paxon sets up when there are none ([`DEFAULT_SOUNDS`]).
 pub fn default_sounds() -> BTreeMap<String, Sound> {
     DEFAULT_SOUNDS
         .iter()
         .map(|&(e, f)| {
             (
-                e.to_string(),
+                e.name().to_string(),
                 Sound {
                     signal: Signal::Wave,
                     wav_file: f.into(),
@@ -1100,29 +1055,6 @@ impl Default for HostmodeSerialSettings {
             deinit: Vec::new(),
         }
     }
-}
-
-/// Kind of the other station of a connection.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StationType {
-    #[default]
-    Unknown,
-    Digi,
-    Box,
-    Convers,
-    Terminal,
-    Cluster,
-}
-
-/// The protocol the other station of a connection uses for files.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BinaryProtocol {
-    Text,
-    #[serde(rename = "autobin")]
-    AutoBin,
-    Didadit,
 }
 
 /// A connection saved on exit and restored on the next start.

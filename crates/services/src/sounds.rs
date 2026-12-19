@@ -16,114 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::text::strip_ssid;
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-pub enum SoundEvent {
-    Connecting,
-    ConnectedOut,
-    ConnectedIn,
-    Disconnecting,
-    Disconnected,
-    LinkFailure,
-    Ring,
-    RxActive,
-    RxInactive,
-    Tx,
-    TransferStart,
-    TransferSuccess,
-    TransferCancel,
-    TransferError,
-    PgpValid,
-    PgpUnknown,
-    PgpWrong,
-    ChannelSwitch,
-    ProgramStart,
-    ProgramEnd,
-}
-
-/// Properties of an event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SoundEventInfo {
-    /// Number of the settings key (`Sounds\NN`).
-    pub id: u8,
-    pub announcement_possible: bool,
-    /// No setting per station.
-    pub only_global: bool,
-    /// Frequent event: dropped while another sound plays (unless that one has low priority and
-    /// this one has not).
-    pub parallel: bool,
-    pub low_priority: bool,
-}
-
-const fn info(
-    id: u8,
-    announcement_possible: bool,
-    only_global: bool,
-    parallel: bool,
-    low_priority: bool,
-) -> SoundEventInfo {
-    SoundEventInfo { id, announcement_possible, only_global, parallel, low_priority }
-}
-
-impl SoundEvent {
-    pub const ALL: [SoundEvent; 20] = [
-        SoundEvent::Connecting,
-        SoundEvent::ConnectedOut,
-        SoundEvent::ConnectedIn,
-        SoundEvent::Disconnecting,
-        SoundEvent::Disconnected,
-        SoundEvent::LinkFailure,
-        SoundEvent::Ring,
-        SoundEvent::RxActive,
-        SoundEvent::RxInactive,
-        SoundEvent::Tx,
-        SoundEvent::TransferStart,
-        SoundEvent::TransferSuccess,
-        SoundEvent::TransferCancel,
-        SoundEvent::TransferError,
-        SoundEvent::PgpValid,
-        SoundEvent::PgpUnknown,
-        SoundEvent::PgpWrong,
-        SoundEvent::ChannelSwitch,
-        SoundEvent::ProgramStart,
-        SoundEvent::ProgramEnd,
-    ];
-
-    pub fn info(self) -> SoundEventInfo {
-        use SoundEvent::*;
-        match self {
-            Connecting => info(0, true, false, false, true),
-            ConnectedOut => info(1, true, false, false, false),
-            ConnectedIn => info(2, true, false, false, false),
-            Disconnecting => info(3, true, false, false, true),
-            Disconnected => info(4, true, false, false, false),
-            LinkFailure => info(5, true, false, false, false),
-            Ring => info(6, true, false, true, false),
-            RxActive => info(7, false, false, true, true),
-            RxInactive => info(8, false, false, true, true),
-            Tx => info(9, false, false, true, true),
-            TransferStart => info(10, false, false, false, false),
-            TransferSuccess => info(11, false, false, false, false),
-            TransferCancel => info(12, false, false, false, false),
-            TransferError => info(13, false, false, false, false),
-            PgpValid => info(14, false, true, false, false),
-            PgpUnknown => info(15, false, true, false, false),
-            PgpWrong => info(16, false, true, false, false),
-            ChannelSwitch => info(17, false, true, true, true),
-            ProgramStart => info(18, false, true, false, false),
-            ProgramEnd => info(19, false, true, false, false),
-        }
-    }
-
-    pub fn id(self) -> u8 {
-        self.info().id
-    }
-
-    pub fn from_id(id: u8) -> Option<SoundEvent> {
-        Self::ALL.get(id as usize).copied()
-    }
-}
+pub use paxtypes::{DEFAULT_SOUNDS, SoundEvent, SoundEventInfo};
 
 /// What sounds for an event. The order is that of the stored numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, PartialOrd, Ord)]
@@ -222,20 +115,6 @@ pub fn resolve(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Default sounds
-
-/// The default sound scheme: event and WAV file in `Sound\Default`.
-pub const DEFAULT_SOUNDS: [(SoundEvent, &str); 10] = [
-    (SoundEvent::ConnectedOut, "Paxon Connected (outgoing).wav"),
-    (SoundEvent::ConnectedIn, "Paxon Connected (incoming).wav"),
-    (SoundEvent::Disconnected, "Paxon Disconnected.wav"),
-    (SoundEvent::LinkFailure, "Paxon Disconnected.wav"),
-    (SoundEvent::Ring, "Paxon Ring.wav"),
-    (SoundEvent::RxActive, "Paxon Line Received (active).wav"),
-    (SoundEvent::RxInactive, "Paxon Line Received (inactive).wav"),
-    (SoundEvent::TransferSuccess, "Paxon File Transfer Complete.wav"),
-    (SoundEvent::PgpValid, "Paxon PGP Signature Valid.wav"),
-    (SoundEvent::ChannelSwitch, "Paxon Channel Switch.wav"),
-];
 
 /// The default WAV files, built in (MIT, synthesized by `Tools\MakeSounds.py`).
 pub const DEFAULT_WAVS: [(&str, &[u8]); 9] = [

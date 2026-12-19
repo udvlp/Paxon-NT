@@ -146,8 +146,8 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
     // key at all
     if let Some(sounds) = r.key("Sounds") {
         c.sounds.clear();
-        for (id, name) in SOUND_EVENTS {
-            let Some(k) = sounds.key(&format!("{id:02}")) else {
+        for event in SoundEvent::ALL {
+            let Some(k) = sounds.key(&format!("{:02}", event.id())) else {
                 continue;
             };
             let signal = match k.dword("Signal") {
@@ -163,7 +163,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
                 _ => Announcement::Undefined,
             };
             c.sounds.insert(
-                name.to_string(),
+                event.name().to_string(),
                 Sound { signal, wav_file: k.string_or_empty("SignalWavFile"), announcement },
             );
         }
@@ -455,10 +455,8 @@ fn saved_connection(handle: u32, k: &RegKey) -> SavedConnection {
         channel: k.int("K").and_then(|n| u32::try_from(n).ok()),
         station_type: k
             .int("T")
-            .map_or(StationType::Unknown, |n| migrate::station_type_of_number(n.into())),
-        binary_protocol: k
-            .int("BinMode")
-            .and_then(|n| migrate::binary_protocol_of_number(n.into())),
+            .map_or(StationType::Unknown, |n| StationType::from_number(n.into())),
+        binary_protocol: k.int("BinMode").and_then(|n| BinaryProtocol::from_number(n.into())),
         local_echo: k.dword("LocalEcho") != Some(0),
         link: ax25::LinkSnapshot::from_values(&comma_text::parse(&k.string_or_empty("L2"))),
     }

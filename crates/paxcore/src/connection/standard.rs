@@ -494,7 +494,7 @@ impl Connection {
                 cx.out.received(&t);
             }
             if didadit {
-                self.bin_mode = crate::api::BinMode::Didadit;
+                self.bin_mode = Some(crate::api::BinaryProtocol::Didadit);
             }
             t.clear();
             if cx.settings.send_sid && self.outgoing {

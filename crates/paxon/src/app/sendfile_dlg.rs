@@ -571,14 +571,14 @@ impl App {
         text_wrap(&mut f);
         // the binary mode of the connection, AutoBin without one
         let mode = if self.has_connection(no) {
-            self.model.info(no).map_or(paxcore::BinMode::Unknown, |i| i.bin_mode)
+            self.model.info(no).and_then(|i| i.bin_mode)
         } else {
-            paxcore::BinMode::Unknown
+            None
         };
         let button = match mode {
-            paxcore::BinMode::Text => send::PROTOCOL_TEXT,
-            paxcore::BinMode::Didadit => send::PROTOCOL_DIDADIT,
-            _ => send::PROTOCOL_AUTOBIN,
+            Some(paxcore::BinaryProtocol::Text) => send::PROTOCOL_TEXT,
+            Some(paxcore::BinaryProtocol::Didadit) => send::PROTOCOL_DIDADIT,
+            Some(paxcore::BinaryProtocol::AutoBin) | None => send::PROTOCOL_AUTOBIN,
         };
         for r in [
             send::PROTOCOL_TEXT,

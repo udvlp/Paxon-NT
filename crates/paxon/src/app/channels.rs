@@ -235,7 +235,7 @@ pub(super) fn link_fields(l: &LinkStatus) -> [String; 5] {
 }
 
 pub(super) fn station_type_text(t: StationType) -> &'static str {
-    crate::station_texts::station_type(t.into())
+    crate::station_texts::station_type(t)
 }
 
 #[cfg(test)]

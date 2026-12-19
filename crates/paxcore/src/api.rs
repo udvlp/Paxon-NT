@@ -14,7 +14,9 @@ use crate::device::DeviceKind;
 use crate::port::{DeviceStatus, PortInfo};
 use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
-pub use services::sounds::SoundEvent;
+pub use paxtypes::SoundEvent;
+/// The other station's kind, protocol for files and what happens when it connects.
+pub use paxtypes::{BinaryProtocol, IncomingConnect, StationType};
 /// A station of the station database.
 pub use stationdb::Entry as Station;
 
@@ -65,92 +67,6 @@ impl MyCall {
     /// The call with the SSID; without "-0".
     pub fn with_ssid(&self, ssid: u8) -> String {
         if ssid == 0 { self.call.clone() } else { format!("{}-{}", self.call, ssid) }
-    }
-}
-
-/// What happens to an incoming connect.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum IncomingConnect {
-    /// On the next free channel; without one the other station gets a message and is
-    /// disconnected.
-    #[default]
-    Accept,
-    /// No answer at all.
-    Ignore,
-    /// Answered with DM (busy).
-    Busy,
-}
-
-/// Kind of the other station.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum StationType {
-    #[default]
-    Unknown,
-    Digi,
-    Box,
-    Convers,
-    Terminal,
-    Cluster,
-}
-
-impl StationType {
-    /// The number it is stored as.
-    pub fn code(self) -> u8 {
-        match self {
-            StationType::Unknown => 1,
-            StationType::Digi => 2,
-            StationType::Box => 3,
-            StationType::Convers => 4,
-            StationType::Terminal => 5,
-            StationType::Cluster => 6,
-        }
-    }
-
-    pub fn from_code(c: u8) -> Option<StationType> {
-        Some(match c {
-            1 => StationType::Unknown,
-            2 => StationType::Digi,
-            3 => StationType::Box,
-            4 => StationType::Convers,
-            5 => StationType::Terminal,
-            6 => StationType::Cluster,
-            _ => return None,
-        })
-    }
-}
-
-/// The same six kinds under the names of the settings, the station database and the core.
-macro_rules! station_type_from {
-    ($from:ty => $to:ty) => {
-        impl From<$from> for $to {
-            fn from(t: $from) -> $to {
-                type F = $from;
-                type T = $to;
-                match t {
-                    F::Unknown => T::Unknown,
-                    F::Digi => T::Digi,
-                    F::Box => T::Box,
-                    F::Convers => T::Convers,
-                    F::Terminal => T::Terminal,
-                    F::Cluster => T::Cluster,
-                }
-            }
-        }
-    };
-}
-
-station_type_from!(stationdb::StationType => StationType);
-station_type_from!(StationType => stationdb::StationType);
-station_type_from!(config::StationType => StationType);
-station_type_from!(StationType => config::StationType);
-
-impl From<config::IncomingConnect> for IncomingConnect {
-    fn from(c: config::IncomingConnect) -> IncomingConnect {
-        match c {
-            config::IncomingConnect::Accept => IncomingConnect::Accept,
-            config::IncomingConnect::Ignore => IncomingConnect::Ignore,
-            config::IncomingConnect::Busy => IncomingConnect::Busy,
-        }
     }
 }
 
@@ -236,61 +152,6 @@ mod error_or_ok {
 pub const MIN_CHANNELS: usize = 1;
 pub const MAX_CHANNELS: usize = 40;
 
-/// The binary protocol of the other station: set by
-/// `//binmode`, or Didadit when its SID offers it; the send dialog starts with it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BinMode {
-    #[default]
-    Unknown,
-    Text,
-    AutoBin,
-    Didadit,
-}
-
-impl BinMode {
-    /// The number stored as BinMode of a saved connection.
-    pub fn code(self) -> i32 {
-        match self {
-            BinMode::Unknown => 0,
-            BinMode::Text => 1,
-            BinMode::AutoBin => 2,
-            BinMode::Didadit => 5,
-        }
-    }
-
-    pub fn from_code(c: i32) -> BinMode {
-        match c {
-            1 => BinMode::Text,
-            2 => BinMode::AutoBin,
-            5 => BinMode::Didadit,
-            _ => BinMode::Unknown,
-        }
-    }
-}
-
-/// The protocol a saved connection keeps; none for one not known.
-impl From<Option<config::BinaryProtocol>> for BinMode {
-    fn from(p: Option<config::BinaryProtocol>) -> BinMode {
-        match p {
-            None => BinMode::Unknown,
-            Some(config::BinaryProtocol::Text) => BinMode::Text,
-            Some(config::BinaryProtocol::AutoBin) => BinMode::AutoBin,
-            Some(config::BinaryProtocol::Didadit) => BinMode::Didadit,
-        }
-    }
-}
-
-impl From<BinMode> for Option<config::BinaryProtocol> {
-    fn from(m: BinMode) -> Option<config::BinaryProtocol> {
-        match m {
-            BinMode::Unknown => None,
-            BinMode::Text => Some(config::BinaryProtocol::Text),
-            BinMode::AutoBin => Some(config::BinaryProtocol::AutoBin),
-            BinMode::Didadit => Some(config::BinaryProtocol::Didadit),
-        }
-    }
-}
-
 /// A link kept across an end of the program: the layer 2 state from
 /// [`ax25::Engine::link_snapshot`] and the connection.
 /// Storing it is the caller's business; it comes back with [`Command::AddPort`].
@@ -312,7 +173,8 @@ pub struct SavedLink {
     pub channel: usize,
     pub station_type: StationType,
     pub local_echo: bool,
-    pub bin_mode: BinMode,
+    /// The other station's protocol for files; none: not known yet.
+    pub bin_mode: Option<BinaryProtocol>,
 }
 
 /// The protocol a file is sent with.
@@ -950,7 +812,9 @@ pub struct ChannelInfo {
     pub local_echo: bool,
     /// The link runs on the Pactor port of a PTC.
     pub pactor: bool,
-    pub bin_mode: BinMode,
+    /// The other station's protocol for files: set by `//binmode`, or DIDADIT when its SID
+    /// offers it; the send dialog starts with it. None: not known yet.
+    pub bin_mode: Option<BinaryProtocol>,
     pub charset: Charset,
 }
 

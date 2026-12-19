@@ -23,7 +23,6 @@ use widgets::input::Event;
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts, Rgb};
 
-pub use self::sounds::sound_key;
 pub use self::texts::text_kind_names;
 pub use crate::controls::{checked, selected, set_checked, set_items, set_text, text};
 use crate::device_page::{DeviceContext, DeviceModal, DeviceOp, DevicePage, PortView};
@@ -1023,13 +1022,13 @@ mod tests {
         assert_eq!(selected(&f, sounds::EVENT), Some(0));
         SettingsDialog::show_signal(&mut f, Signal::Wave, "ring.wav");
         d.apply(&mut f, &mut c);
-        let s = &c.sounds[sound_key(SoundEvent::ALL[0])];
+        let s = &c.sounds[SoundEvent::ALL[0].name()];
         assert_eq!((s.signal, s.wav_file.as_str()), (Signal::Wave, "ring.wav"));
         assert_eq!(checked(&f, sounds::SOUND_WAVE), Some(true));
         assert_eq!(text(&f, sounds::WAVE_FILE).as_deref(), Some("ring.wav"));
         // a second apply changes nothing
         d.apply(&mut f, &mut c);
-        assert_eq!(c.sounds[sound_key(SoundEvent::ALL[0])].signal, Signal::Wave);
+        assert_eq!(c.sounds[SoundEvent::ALL[0].name()].signal, Signal::Wave);
     }
 
     /// The announcement, which no control shows and a scheme does not have, stays as stored
@@ -1037,7 +1036,7 @@ mod tests {
     #[test]
     fn the_announcement_stays_as_stored() {
         let mut c = Config::default();
-        let key = sound_key(SoundEvent::ALL[0]).to_string();
+        let key = SoundEvent::ALL[0].name().to_string();
         c.sounds.entry(key.clone()).or_default().announcement = Announcement::Voice;
         let fonts = Fonts::new(None, &[]);
         let mut f = crate::forms::sounds::build(i18n::Language::German, &fonts);

@@ -30,14 +30,7 @@ use crate::forms::station_edit::id as station_edit;
 use crate::forms::station_password::id as station_pw;
 use crate::forms::stations::id as stations_win;
 
-const STATION_TYPES: [StationType; 6] = [
-    StationType::Unknown,
-    StationType::Digi,
-    StationType::Box,
-    StationType::Convers,
-    StationType::Terminal,
-    StationType::Cluster,
-];
+const STATION_TYPES: [StationType; 6] = StationType::ALL;
 const INCOMING: [(IncomingConnect, i18n::Id); 3] = [
     (IncomingConnect::Accept, i18n::my_calls::INCOMING_CONNECT_ACCEPT),
     (IncomingConnect::Ignore, i18n::my_calls::INCOMING_CONNECT_IGNORE),
@@ -75,14 +68,6 @@ fn enable_all(c: &mut Control, on: bool) {
 /// The header over the pages of station `call`.
 fn station_header(call: Option<&str>) -> String {
     call.map(|c| tr!(D::PROPERTIES_OF, c)).unwrap_or_else(|| "·".into())
-}
-
-fn global_incoming(c: config::IncomingConnect) -> IncomingConnect {
-    match c {
-        config::IncomingConnect::Accept => IncomingConnect::Accept,
-        config::IncomingConnect::Ignore => IncomingConnect::Ignore,
-        config::IncomingConnect::Busy => IncomingConnect::Busy,
-    }
 }
 
 fn set_combo<S: AsRef<str>>(root: &mut Control, name: &str, items: &[S], index: Option<usize>) {
@@ -162,7 +147,7 @@ impl Dialog for StationsDialog {
                 stations_win::FIREWALL => {
                     let root = cx.root();
                     let on = ui::checked(root, stations_win::FIREWALL);
-                    let global = global_incoming(app.config.general.incoming_connects);
+                    let global = app.config.general.incoming_connects;
                     let shown = combo_index(root, stations_win::INCOMING)
                         .and_then(|i| INCOMING.get(i))
                         .map(|(c, _)| *c);
@@ -479,17 +464,17 @@ impl App {
     /// other pages. The database changes only if a value did.
     fn store_station(&mut self, s: &mut StationsDialog, root: &mut Control) {
         let Some((call, loaded)) = s.current.take() else { return };
+        let incoming = combo_index(root, stations_win::INCOMING)
+            .and_then(|i| INCOMING.get(i))
+            .map(|(c, _)| *c);
         let fields = GeneralFields {
             name: ui::text(root, stations_win::NAME),
             notes: ui::text(root, stations_win::NOTES),
             station_type: combo_index(root, stations_win::STATION_TYPE)
                 .and_then(|i| STATION_TYPES.get(i).copied())
                 .unwrap_or_default(),
-            own_incoming: ui::checked(root, stations_win::FIREWALL),
-            incoming: combo_index(root, stations_win::INCOMING)
-                .and_then(|i| INCOMING.get(i))
-                .map(|(c, _)| *c)
-                .unwrap_or(IncomingConnect::Default),
+            own_incoming: ui::checked(root, stations_win::FIREWALL) && incoming.is_some(),
+            incoming: incoming.unwrap_or_default(),
         };
         // the database counts as changed only if the station differs afterwards
         let config = &self.config;
@@ -513,7 +498,7 @@ impl App {
 
     /// Shows station `call` (none: the pages empty).
     fn show_station(&mut self, cx: &mut Context, s: &mut StationsDialog, call: Option<String>) {
-        let global = global_incoming(self.config.general.incoming_connects);
+        let global = self.config.general.incoming_connects;
         let entry = call.as_deref().and_then(|c| self.station(c));
         let Some(root) = cx.get(s.form) else { return };
         let fields = entry.as_ref().map(|e| GeneralFields::from_entry(e, global));
@@ -572,8 +557,7 @@ impl App {
             s.pages.set_new_call(root, entry.as_ref(), &self.config);
         }
         s.current = call.zip(fields);
-        s.own_incoming =
-            entry.as_ref().map(|e| e.incoming_connect).filter(|&i| i != IncomingConnect::Default);
+        s.own_incoming = entry.as_ref().and_then(|e| e.incoming_connect);
     }
 
     /// The password keys of the station shown, in the list's order.
