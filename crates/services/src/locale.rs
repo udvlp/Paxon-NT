@@ -1030,6 +1030,49 @@ mod tests {
         assert_eq!(l.format("ddddd|", date(2026, 1, 1).at(0, 0, 0, 0)), "|");
     }
 
+    /// Random patterns, also in the settings that `ddddd`, `t` and `c` take in, never panic.
+    #[test]
+    fn random_patterns_never_panic() {
+        // xorshift64*
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 16) as usize
+        };
+        const PIECES: [&str; 32] = [
+            "y", "m", "d", "h", "n", "s", "z", "t", "c", "a", "A", "M", "D", "H", "/", ":", "'",
+            "\"", "AM/PM", "am/pm", "A/P", "AMPM", "aaa", "AAAA", "ddddd", "dddddd", " ", "ä",
+            "😀", "x", "\0", "%",
+        ];
+        let pattern = |next: &mut dyn FnMut() -> usize| {
+            let n = next() % 12;
+            (0..n).map(|_| PIECES[next() % PIECES.len()]).collect::<String>()
+        };
+        for _ in 0..20_000 {
+            let mut l = if next() % 2 == 0 { Locale::fixed() } else { en_us() };
+            if next() % 4 == 0 {
+                l.short_date_format = pattern(&mut next);
+                l.long_date_format = pattern(&mut next);
+                l.short_time_format = pattern(&mut next);
+                l.long_time_format = pattern(&mut next);
+                l.date_separator = ['\0', '/', '.', 'ä'][next() % 4];
+                l.time_separator = ['\0', ':', '.'][next() % 3];
+            }
+            let t =
+                date(1 + (next() % 9999) as i16, 1 + (next() % 12) as i8, 1 + (next() % 28) as i8)
+                    .at(
+                        (next() % 24) as i8,
+                        (next() % 60) as i8,
+                        (next() % 60) as i8,
+                        (next() % 1_000_000_000) as i32,
+                    );
+            let p = pattern(&mut next);
+            let _ = l.format(&p, t);
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn user_settings_are_read() {
