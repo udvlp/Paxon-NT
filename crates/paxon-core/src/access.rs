@@ -17,7 +17,7 @@ pub fn of(settings: &Path, name: &str, key: &proto::Key) -> Access {
     } else {
         relay::identity(settings).ok().map(|me| (url.trim().to_string(), me.core_id()))
     };
-    Access { name: name.into(), key: *key.as_bytes(), relay, address: None }
+    Access { name: name.into(), key: key.to_text().replace('-', ""), relay, address: None }
 }
 
 /// A QR code: `width` × `width` modules, dark ones true, row by row.
@@ -77,10 +77,8 @@ mod tests {
 
     #[test]
     fn a_code_is_read_back_from_its_picture() {
-        let key = proto::Key::from_bytes([3; 32]);
-        let line =
-            Access { name: "laptop".into(), key: *key.as_bytes(), relay: None, address: None }
-                .to_line();
+        let key = proto::Key::generate().unwrap();
+        let line = of(Path::new("none/paxon.toml"), "laptop", &key).to_line();
         let qr = Qr::of(&line).unwrap();
         // 3 pixels a module, a quiet zone of 4 modules
         let (scale, quiet) = (3, 4);
@@ -101,8 +99,9 @@ mod tests {
         let mut c = config::Config::default();
         c.general.relay = "wss://relay.example.org".into();
         c.save(&settings).unwrap();
-        let key = proto::Key::from_bytes([5; 32]);
+        let key = proto::Key::generate().unwrap();
         let a = of(&settings, "laptop", &key);
+        assert_eq!(proto::Key::from_text(&a.key), Some(key.clone()));
         let (url, core) = a.relay.clone().unwrap();
         assert_eq!(url, "wss://relay.example.org");
         assert_eq!(Some(core), relay::core_id(&settings));

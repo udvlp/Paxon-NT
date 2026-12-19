@@ -245,7 +245,7 @@ impl App {
                     });
                     let a = paxon_core::access::Access {
                         name,
-                        key: *k.as_bytes(),
+                        key: k.to_text().replace('-', ""),
                         relay,
                         address: None,
                     };

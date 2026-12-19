@@ -269,9 +269,8 @@ fn the_emergency_brake_stops_the_local_core() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lock::running(&s).map(|i| i.pid), Some(info.pid));
     paxon_core::link::pull_brake(&info).unwrap();
-    until("the core ended", || {
-        lock::running(&s).is_none() || lock::running(&s).unwrap().pid != info.pid
-    });
+    // one look at the lock: between two the core may end
+    until("the core ended", || lock::running(&s).is_none_or(|i| i.pid != info.pid));
     // replaced by the core of the window that braked: the other windows connect again (CC-2)
     w.wait("the window told", |e| matches!(e, Event::Stopped { restart: true }));
     assert!(!w.link().closed());

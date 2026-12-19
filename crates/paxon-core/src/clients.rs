@@ -40,11 +40,9 @@ pub(crate) fn sibling(settings: &Path, suffix: &str) -> PathBuf {
     settings.with_file_name(format!("{stem}-{suffix}"))
 }
 
-/// 32 random bytes.
+/// A new key: 25 random characters a–z0–9 ([`Key::generate`]).
 pub fn new_key() -> io::Result<Key> {
-    let mut b = [0; 32];
-    getrandom::fill(&mut b).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(Key::from_bytes(b))
+    Key::generate().map_err(|e| io::Error::other(e.to_string()))
 }
 
 /// Today as a key's date of making (`YYYY-MM-DD`, UTC).

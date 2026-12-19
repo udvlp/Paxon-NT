@@ -839,7 +839,7 @@ impl CoreChoice {
             remote: true,
             address: a.address.clone().unwrap_or_default(),
             name: a.name.clone(),
-            key: Key::from_bytes(a.key).to_text(),
+            key: Key::from_text(&a.key).map(|k| k.to_text()).unwrap_or_default(),
             relay,
             core,
         }
