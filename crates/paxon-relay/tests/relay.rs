@@ -331,6 +331,25 @@ fn failed_attempts_per_address_are_limited() {
     assert_eq!(connect(r.addr(), core.id(), OTHER_KEY).err(), Some(Reason::Ticket));
     // now even the right ticket waits for the window to pass
     assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Limit));
+    // the clients' failures do not block a core of the same address (CC-12)
+    assert!(FakeCore::login(r.addr(), 2, &[KEY]).is_ok());
+}
+
+/// Asking for a core that is offline is no failure: a client waiting for its core (being
+/// updated) is not blocked (CC-12).
+#[test]
+fn a_core_offline_blocks_no_one() {
+    let r = relay(Limits { failures_per_ip: 2, ..quick() });
+    let id = FakeCore::login(r.addr(), 1, &[KEY]).unwrap().id();
+    // (the core gone)
+    while connect(r.addr(), id, KEY).err() != Some(Reason::Unreachable) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for _ in 0..5 {
+        assert_eq!(connect(r.addr(), id, KEY).err(), Some(Reason::Unreachable));
+    }
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let _ = pair(r.addr(), &mut core, KEY);
 }
 
 #[test]

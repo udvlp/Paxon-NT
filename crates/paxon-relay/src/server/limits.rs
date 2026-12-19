@@ -89,14 +89,18 @@ impl IpKey {
 #[derive(Debug)]
 pub struct IpEntry {
     since: Instant,
+    /// Failed proofs of cores (logins, sessions taken).
     pub failures: u32,
+    /// Tickets of clients not known; counted apart, so that a client does not block the
+    /// core of its household (CC-12).
+    pub client_failures: u32,
     pub logins: u32,
     pub cores: usize,
 }
 
 impl IpEntry {
     pub fn new(now: Instant) -> IpEntry {
-        IpEntry { since: now, failures: 0, logins: 0, cores: 0 }
+        IpEntry { since: now, failures: 0, client_failures: 0, logins: 0, cores: 0 }
     }
 
     /// Starts a new window when the last one has passed.
@@ -104,6 +108,7 @@ impl IpEntry {
         if now.duration_since(self.since) >= window {
             self.since = now;
             self.failures = 0;
+            self.client_failures = 0;
             self.logins = 0;
         }
     }

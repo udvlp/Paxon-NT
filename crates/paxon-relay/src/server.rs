@@ -155,6 +155,11 @@ impl Shared {
         self.ip(st, ip).failures += 1;
     }
 
+    /// Whether the clients of `ip` are blocked (tickets guessed wrong).
+    fn clients_blocked(&self, st: &mut State, ip: IpKey) -> bool {
+        self.ip(st, ip).client_failures >= self.limits.failures_per_ip
+    }
+
     /// A core's login: the number of its control connection.
     fn login(
         &self,
@@ -264,17 +269,15 @@ impl Shared {
         ticket: TicketHash,
     ) -> Result<(SessionId, oneshot::Receiver<Ws>, watch::Receiver<Option<u16>>), Reason> {
         let mut st = self.lock();
-        if self.blocked(&mut st, ip) {
+        if self.clients_blocked(&mut st, ip) {
             return Err(Reason::Limit);
         }
         let known = st.cores.get(&core).map(|c| c.tickets.contains(&ticket));
         match known {
-            None => {
-                self.fail(&mut st, ip);
-                return Err(Reason::Unreachable);
-            }
+            // a core offline (a core ID is not guessed): not a failure (CC-12)
+            None => return Err(Reason::Unreachable),
             Some(false) => {
-                self.fail(&mut st, ip);
+                self.ip(&mut st, ip).client_failures += 1;
                 return Err(Reason::Ticket);
             }
             Some(true) => {}
