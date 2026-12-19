@@ -87,7 +87,8 @@ struct Trace {
     handle: u16,
 }
 
-/// Every name Paxon requires of the DLL.
+/// Every name Paxon requires of the DLL: all the earlier Paxon (Delphi) required, so that a
+/// DLL it refused is refused here too, although only the functions in [`Dll`] are called.
 const NAMES: &[&str] = &[
     "ax_init",
     "ax_exit",
@@ -190,26 +191,14 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// `HKEY_LOCAL_MACHINE\Software\FlexNet`, value `Home`.
 fn registry_home() -> Option<PathBuf> {
-    type RegGetValueW = unsafe extern "system" fn(
-        isize,
-        *const u16,
-        *const u16,
-        u32,
-        *mut u32,
-        *mut c_void,
-        *mut u32,
-    ) -> i32;
-    const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as i32 as isize;
-    const RRF_RT_REG_SZ: u32 = 2;
-    // SAFETY: advapi32 is a system DLL; RegGetValueW has this signature
-    unsafe {
-        let lib = Library::new("advapi32.dll").ok()?;
-        let f = lib.get::<RegGetValueW>(b"RegGetValueW\0").ok()?;
-        let key = wide(r"Software\FlexNet");
-        let value = wide("Home");
-        let mut buf = vec![0u16; 1024];
-        let mut len = (buf.len() * 2) as u32;
-        let r = f(
+    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let key = wide(r"Software\FlexNet");
+    let value = wide("Home");
+    let mut buf = vec![0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    // SAFETY: the names are 0-terminated, `len` is the size of the buffer in bytes
+    let r = unsafe {
+        RegGetValueW(
             HKEY_LOCAL_MACHINE,
             key.as_ptr(),
             value.as_ptr(),
@@ -217,15 +206,15 @@ fn registry_home() -> Option<PathBuf> {
             ptr::null_mut(),
             buf.as_mut_ptr().cast(),
             &mut len,
-        );
-        if r != 0 {
-            return None;
-        }
-        let n = (len as usize / 2).min(buf.len());
-        let s = String::from_utf16_lossy(&buf[..n]);
-        let s = s.trim_end_matches('\0');
-        (!s.is_empty()).then(|| PathBuf::from(s))
+        )
+    };
+    if r != 0 {
+        return None;
     }
+    let n = (len as usize / 2).min(buf.len());
+    let s = String::from_utf16_lossy(&buf[..n]);
+    let s = s.trim_end_matches('\0');
+    (!s.is_empty()).then(|| PathBuf::from(s))
 }
 
 /// Where Paxon looks for the DLL: the FlexNet home in the registry, the directory in the
@@ -264,27 +253,26 @@ unsafe fn from_c(p: *const c_char) -> String {
 /// there when it loads; without the right it fails and shows its own message box ("Init
 /// Error 24"), which a test beforehand spares.
 fn may_create_global_objects() -> bool {
-    type CreateFileMappingW =
-        unsafe extern "system" fn(isize, *const c_void, u32, u32, u32, *const u16) -> isize;
-    type CloseHandle = unsafe extern "system" fn(isize) -> i32;
-    const INVALID_HANDLE_VALUE: isize = -1;
-    const PAGE_READWRITE: u32 = 0x04;
-    // SAFETY: kernel32 is a system DLL; the functions have these signatures; the name is
-    // 0-terminated
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Memory::{CreateFileMappingW, PAGE_READWRITE};
+    let name = wide(&format!(r"Global\paxon-flexnet-test-{}", std::process::id()));
+    // SAFETY: a mapping backed by the page file, without security attributes; the name is
+    // 0-terminated; the handle is closed once
     unsafe {
-        let Ok(kernel) = Library::new("kernel32.dll") else { return true };
-        let Ok(create) = kernel.get::<CreateFileMappingW>(b"CreateFileMappingW\0") else {
-            return true;
-        };
-        let Ok(close) = kernel.get::<CloseHandle>(b"CloseHandle\0") else { return true };
-        let name = wide(&format!(r"Global\paxon-flexnet-test-{}", std::process::id()));
-        let h = create(INVALID_HANDLE_VALUE, ptr::null(), PAGE_READWRITE, 0, 4096, name.as_ptr());
-        if h == 0 {
+        let h = CreateFileMappingW(
+            INVALID_HANDLE_VALUE,
+            ptr::null(),
+            PAGE_READWRITE,
+            0,
+            4096,
+            name.as_ptr(),
+        );
+        if h.is_null() {
             return false;
         }
-        close(h);
-        true
+        CloseHandle(h);
     }
+    true
 }
 
 impl Dll {

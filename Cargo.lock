@@ -1000,6 +1000,7 @@ name = "flexnet-api"
 version = "4.0.4037"
 dependencies = [
  "libloading 0.9.1",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
