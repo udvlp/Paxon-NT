@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Builds the relay's archive for self-hosting in out/ (one per release and architecture,
-# release.yml; not part of the program's packages):
-#   paxon-relay-<release>-linux-<arch>.tar.gz
+# Builds the relay's archive for self-hosting in out/ (one per relay release and architecture,
+# relay.yml; not part of the program's packages):
+#   paxon-relay-<version>-linux-<arch>.tar.gz
 #       paxon-relay           the relay server (crates/paxon-relay)
 #       paxon-relay.service   the systemd unit, relay.toml the settings with their defaults
 #       README.md             how to install and run it, LICENSE.md
-# <arch> is that of the machine (uname -m): x86_64 or aarch64.
+# <version> is the relay's own (crates/paxon-relay/Cargo.toml, not the program's), <arch> that of
+# the machine (uname -m): x86_64 or aarch64.
 #
 #   packaging/relay/build.sh [--no-build]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-. "$here/../version.sh"
+. "$here/version.sh"
 
 build=1
 for a in "$@"; do
@@ -33,7 +34,7 @@ exe="${CARGO_TARGET_DIR:-$root/target}/dist/paxon-relay"
 [ -x "$exe" ] || { echo "missing $exe" >&2; exit 1; }
 
 out="$root/out"
-name="paxon-relay-$PAXON_RELEASE-linux-$arch"
+name="paxon-relay-$RELAY_VERSION-linux-$arch"
 stages="$out/stage/relay"
 stage="$stages/$name"
 rm -rf "$stages"

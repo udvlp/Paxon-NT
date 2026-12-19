@@ -265,12 +265,12 @@ macOS app run as the user's service replace themselves.
 ### Relay (self-hosting)
 
 `paxon-relay` lets a window reach a core behind NAT: both connect outward to the relay, which
-passes their end-to-end encrypted bytes through and keeps nothing. Each release has
-`paxon-relay-<version>-linux-x86_64.tar.gz` and `paxon-relay-<version>-linux-aarch64.tar.gz`
-with the program, its systemd unit and `relay.toml`; [packaging/relay/README.md](packaging/relay/README.md)
-describes the installation behind a reverse proxy with TLS: the relay itself speaks plain
-WebSockets on loopback, the proxy adds TLS (`wss://`). The relay is not part of the program's
-packages.
+passes their end-to-end encrypted bytes through and keeps nothing. It has its own version and
+releases (tags `relay-v<version>`), each with `paxon-relay-<version>-linux-x86_64.tar.gz` and
+`paxon-relay-<version>-linux-aarch64.tar.gz`: the program, its systemd unit and `relay.toml`;
+[packaging/relay/README.md](packaging/relay/README.md) describes the installation behind a
+reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, the proxy adds TLS
+(`wss://`). The relay is not part of the program's packages.
 
 ---
 
@@ -366,7 +366,7 @@ version (4.0.0.4036).
 | Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb` and `paxon-core_<version>_<arch>.deb`, optional AppImage, Arch packages `paxon-<release>-1-<arch>.pkg.tar.zst` and `paxon-core-<release>-1-<arch>.pkg.tar.zst` and rpms `paxon-<release>-1.<arch>.rpm` and `paxon-core-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64` or `i686` (`amd64`, `arm64` or `i386` for the .deb); `--target i686-unknown-linux-gnu` cross-builds the i686 tar.gz and .debs on x86_64 (i686 has no AppImage, Arch package or rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source as the split package `paxon` and `paxon-core`; `packaging/arch/build.sh` tries it in an Arch container |
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
-| Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` with `paxon-relay`, its systemd unit, `relay.toml` and `README.md` |
+| Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<relay version>-linux-<arch>.tar.gz` with `paxon-relay`, its systemd unit, `relay.toml` and `README.md` |
 
 The scripts build with the profile `dist` (release with fat LTO and one codegen unit, about 1 MB
 smaller per program; `target/dist`, `target/<target>/dist`); `--no-build` (Windows `-NoBuild`)

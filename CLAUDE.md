@@ -171,8 +171,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   RFC 6455 layer with the Origin check; a message in Noise pieces whose last one is marked),
   generic over the messages so that it builds for `wasm32-unknown-unknown` (CI checks it);
   `stream` runs it blocking over any message transport.
-- `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages; each
-  release has its Linux archive with the systemd unit, `packaging/relay/build.sh`): a
+- `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages; its own
+  version and releases, see "Releasing the relay"; Linux archive with the systemd unit,
+  `packaging/relay/build.sh`): a
   core behind NAT and its clients connect outward over WebSockets, the relay pairs them by
   core ID and ticket and passes the end-to-end encrypted bytes through. `protocol` (login with
   an Ed25519 signature, tickets, `Incoming`, golden tests) builds without the server
@@ -222,8 +223,9 @@ committed.
 ### Version
 
 The product version is set only in the root `Cargo.toml`: `version = "4.0.4036"` in
-`[workspace.package]` (MAJOR.MINOR.BUILD; every crate inherits it). `crates/paxon-core/src/version.rs`
-derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from `CARGO_PKG_VERSION_*`;
+`[workspace.package]` (MAJOR.MINOR.BUILD; every crate but `paxon-relay` inherits it).
+`crates/paxon-core/src/version.rs` derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from
+`CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
 in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Cargo.lock` (run
 `cargo metadata` once; CI builds with `--locked`) and touches `packaging/arch/PKGBUILD`/
@@ -254,23 +256,40 @@ version too (`crates/paxon/tests/version.rs` checks both).
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
 7. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
-   27 files (`release.yml` counts them): Windows setup and zip (x64, Windows 7 x86), macOS
+   25 files (`release.yml` counts them): Windows setup and zip (x64, Windows 7 x86), macOS
    dmg, Linux tar.gz (x86_64, aarch64, i686), the .debs of `paxon` and `paxon-core` (amd64,
-   arm64, i386), their .rpms and Arch packages (x86_64, aarch64), AppImage (x86_64, aarch64),
-   `SHA256SUMS.txt` (25 files of Paxon), and the relay's `paxon-relay-X.Y.Z-linux-x86_64.tar.gz`
-   and `-aarch64.tar.gz`. Every Windows, macOS, tar.gz and AppImage package holds both
+   arm64, i386), their .rpms and Arch packages (x86_64, aarch64), AppImage (x86_64, aarch64)
+   and `SHA256SUMS.txt`. Every Windows, macOS, tar.gz and AppImage package holds both
    programs, `paxon` and `paxon-core`.
 8. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
    `homebrew.yml` (the cask follows) and `arch-pkgbuild.yml` (commits "Arch: PKGBUILD for
    X.Y.Z" to `main`: `pkgver` and the tag archive's checksum in `packaging/arch/PKGBUILD` and
    `.SRCINFO`; pull afterwards), and installed programs offer the update.
-9. Afterwards update the release line at the top of `docs/OFFEN.md`. If `crates/paxon-relay`
-   changed since `vOLD`, update the public relay on jack (`ssh jack`): the binary from the
-   release's `paxon-relay-X.Y.Z-linux-x86_64.tar.gz` to `/usr/local/bin/paxon-relay`, then
-   `systemctl restart paxon-relay`; `https://relay.paxon.app/` then names the new version.
+9. Afterwards update the release line at the top of `docs/OFFEN.md`.
 
 Installing locally on Windows: `pwsh -File packaging/windows/build.ps1` builds
 `out\Paxon-X.Y.Z-windows-x64-setup.exe`; run it elevated with `/S` (silent).
+
+### Releasing the relay
+
+The relay has its own version (`version` in `crates/paxon-relay/Cargo.toml`, MAJOR.MINOR.PATCH,
+not the workspace's) and is released only when it changed, apart from the program: tag
+`relay-vR` (R its version, e.g. `relay-v1.0.0`). Its protocol version
+(`paxon_relay::protocol::VERSION`) is a third, independent number.
+
+1. `main` is committed and pushed, CI is green. Raise `version` in
+   `crates/paxon-relay/Cargo.toml` (PATCH for fixes, MINOR for new things, MAJOR when old cores
+   or clients can no longer use it), then `cargo metadata --format-version 1 > /dev/null`.
+2. Commit "Relay R", push `main`, then `git tag relay-vR` and `git push origin relay-vR`. The
+   tag starts `relay.yml` (it fails if tag and `Cargo.toml` disagree), which runs the checks and
+   makes a draft release "Paxon relay R" with 3 files: `paxon-relay-R-linux-x86_64.tar.gz`,
+   `-aarch64.tar.gz` and `SHA256SUMS.txt` (notes from `packaging/relay/release-notes.md`).
+3. Publish only when Ulf asks: `gh release edit relay-vR --draft=false --latest=false` (never
+   the latest release: installed programs look there for theirs; `homebrew.yml` and
+   `arch-pkgbuild.yml` pass over `relay-v` tags).
+4. Update the public relay on jack (`ssh jack`): the binary from
+   `paxon-relay-R-linux-x86_64.tar.gz` to `/usr/local/bin/paxon-relay`, then
+   `systemctl restart paxon-relay`; `https://relay.paxon.app/` then names the new version.
 
 ## Conventions
 

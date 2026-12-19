@@ -1,0 +1,121 @@
+# Builds the relay's archive for self-hosting (packaging/relay/build.sh) for Linux x86_64 and
+# aarch64: paxon-relay-VERSION-linux-ARCH.tar.gz and SHA256SUMS.txt. The relay has a version of
+# its own (crates/paxon-relay/Cargo.toml) and releases of its own, apart from the program's.
+#
+# Pushing a tag `relay-vVERSION` (e.g. relay-v1.0.0) builds both and creates a draft GitHub
+# release with them; it is never the repository's latest release (installed programs ask for
+# that one). Running the workflow by hand only builds the archives and keeps them as workflow
+# artifacts.
+
+name: Relay release
+
+on:
+  push:
+    tags: ["relay-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        name: Read the relay's version
+        run: |
+          . packaging/relay/version.sh
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "relay-v$RELAY_VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version $RELAY_VERSION in crates/paxon-relay/Cargo.toml"
+            exit 1
+          fi
+          echo "version=$RELAY_VERSION" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Package (Linux ${{ matrix.arch }})
+    needs: [version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            # The oldest available Ubuntu keeps the glibc requirement low.
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+
+      - name: Package
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          packaging/relay/build.sh
+
+      # The archive holds its files, and the relay runs and names its version.
+      - name: Check the archive
+        run: |
+          tar -C "$RUNNER_TEMP" -xzf "out/paxon-relay-$VERSION-linux-$ARCH.tar.gz"
+          for f in paxon-relay paxon-relay.service relay.toml README.md LICENSE.md; do
+            test -f "$RUNNER_TEMP/paxon-relay-$VERSION-linux-$ARCH/$f"
+          done
+          "$RUNNER_TEMP/paxon-relay-$VERSION-linux-$ARCH/paxon-relay" --version | grep -q "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-Linux-${{ matrix.arch }}
+          path: out/paxon-relay-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [version, checks, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: relay-*
+          merge-multiple: true
+          path: dist
+      - name: Create the draft release
+        run: |
+          download="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          sed -e "s/@VERSION@/$VERSION/g" -e "s|@DOWNLOAD@|$download|g" \
+            packaging/relay/release-notes.md > release-notes.md
+          cd dist
+          # the two archives; with SHA256SUMS.txt over them 3 files
+          ls -1
+          count=$(ls -1 | wc -l)
+          if [ "$count" -ne 2 ]; then
+            echo "::error::$count files to release, not 2"
+            exit 1
+          fi
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --latest=false \
+            --title "Paxon relay $VERSION" \
+            --notes-file ../release-notes.md \
+            *

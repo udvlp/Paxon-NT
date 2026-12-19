@@ -1,9 +1,9 @@
 # Builds the release packages for Windows (installer and zip, x64 and Windows 7 x86), macOS
 # (universal disk image) and Linux (.tar.gz and AppImage for x86_64 and aarch64, .deb, .rpm and
 # Arch packages of paxon and paxon-core for x86_64 and aarch64; .tar.gz and the .debs for i686)
-# with the scripts in packaging/, and the relay's archive for self-hosting (x86_64, aarch64):
-# 26 files and SHA256SUMS.txt. Every package carries the window (paxon) and the core
-# (paxon-core); on Linux the .deb, .rpm and Arch packages split them in two.
+# with the scripts in packaging/: 24 files and SHA256SUMS.txt. Every package carries the window
+# (paxon) and the core (paxon-core); on Linux the .deb, .rpm and Arch packages split them in two.
+# The relay has releases of its own (relay.yml).
 #
 # Pushing a tag `vVERSION.BUILD` (the version in the root Cargo.toml, e.g. v4.0.4000) builds
 # everything and creates a draft GitHub release with the packages attached. Running the workflow
@@ -459,12 +459,10 @@ jobs:
           toolchain: stable
 
       - name: Build
-        run: cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-relay --features services/audio
+        run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio
 
       - name: Package for Linux
-        run: |
-          packaging/linux/build.sh --no-build --appimage --arch --rpm
-          packaging/relay/build.sh --no-build
+        run: packaging/linux/build.sh --no-build --appimage --arch --rpm
 
       # The .debs install with their dependencies; each package's programs run.
       - name: Check the packages
@@ -492,12 +490,6 @@ jobs:
           "$RUNNER_TEMP/Paxon-$RELEASE-linux-$ARCH/paxon-core" --version
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz" | grep paxon-dev; then exit 1; fi
-          # the relay's archive
-          tar -C "$RUNNER_TEMP" -xzf "out/paxon-relay-$RELEASE-linux-$ARCH.tar.gz"
-          for f in paxon-relay paxon-relay.service relay.toml README.md LICENSE.md; do
-            test -f "$RUNNER_TEMP/paxon-relay-$RELEASE-linux-$ARCH/$f"
-          done
-          "$RUNNER_TEMP/paxon-relay-$RELEASE-linux-$ARCH/paxon-relay" --version
 
       # The core alone installs on a system without a desktop (a Raspberry Pi, a server).
       - name: Try the core alone
@@ -660,12 +652,12 @@ jobs:
               sed -e "s/@RELEASE@/$RELEASE/g" -e "s|@DOWNLOAD@|$download|g"
           } > release-notes.md
           cd dist
-          # 24 packages of Paxon and 2 of the relay; with SHA256SUMS.txt over them 27 files
-          # (CLAUDE.md, "Making a release", step 7)
+          # 24 packages; with SHA256SUMS.txt over them 25 files (CLAUDE.md, "Making a release",
+          # step 7)
           ls -1
           count=$(ls -1 | wc -l)
-          if [ "$count" -ne 26 ]; then
-            echo "::error::$count files to release, not 26"
+          if [ "$count" -ne 24 ]; then
+            echo "::error::$count files to release, not 24"
             exit 1
           fi
           sha256sum * > SHA256SUMS.txt

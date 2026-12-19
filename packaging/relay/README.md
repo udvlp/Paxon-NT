@@ -11,7 +11,8 @@ a client's key.
 
 ## Get it
 
-Every release has `paxon-relay-<version>-linux-x86_64.tar.gz` and
+The relay has its own version and its own releases, tagged `relay-v<version>` (apart from the
+program's `v4.0.…`). Each has `paxon-relay-<version>-linux-x86_64.tar.gz` and
 `paxon-relay-<version>-linux-aarch64.tar.gz` (a Raspberry Pi with a 64-bit system or another ARM
 server): the program, this file, `relay.toml` and `paxon-relay.service`. Check the archive
 against the release's `SHA256SUMS.txt`. Or build it from source:

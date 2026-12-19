@@ -284,12 +284,13 @@ als Dienst des Benutzers ersetzen sich selbst.
 ### Relay (selbst betreiben)
 
 Mit `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen
-zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts speichert. Jedes
-Release enthält `paxon-relay-<version>-linux-x86_64.tar.gz` und
-`paxon-relay-<version>-linux-aarch64.tar.gz` mit dem Programm, seiner systemd-Unit und
-`relay.toml`; [packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation
-hinter einem Reverse-Proxy mit TLS: Das Relay selbst spricht unverschlüsselte WebSockets auf
-Loopback, der Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Programms.
+zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts speichert. Es hat
+eine eigene Version und eigene Releases (Tags `relay-v<version>`), jedes mit
+`paxon-relay-<version>-linux-x86_64.tar.gz` und `paxon-relay-<version>-linux-aarch64.tar.gz`:
+dem Programm, seiner systemd-Unit und `relay.toml`;
+[packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation hinter einem
+Reverse-Proxy mit TLS: Das Relay selbst spricht unverschlüsselte WebSockets auf Loopback, der
+Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Programms.
 
 ---
 
@@ -389,7 +390,7 @@ Dateiversion (4.0.0.4036).
 | Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb` und `paxon-core_<version>_<arch>.deb`, optional AppImage, Arch-Pakete `paxon-<release>-1-<arch>.pkg.tar.zst` und `paxon-core-<release>-1-<arch>.pkg.tar.zst` und rpms `paxon-<release>-1.<arch>.rpm` und `paxon-core-<release>-1.<arch>.rpm`; `<arch>` ist die des Rechners, `x86_64`, `aarch64` oder `i686` (`amd64`, `arm64` oder `i386` beim .deb); `--target i686-unknown-linux-gnu` baut das i686-tar.gz und die -.debs über Kreuz auf x86_64 (i686 hat kein AppImage, Arch-Paket oder rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` mit `makepkg` | baut die Quellen des Release als Split-Paket `paxon` und `paxon-core`; `packaging/arch/build.sh` probiert es in einem Arch-Container aus |
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` mit `Paxon.app`, optional `.dmg` |
-| Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<release>-linux-<arch>.tar.gz` mit `paxon-relay`, seiner systemd-Unit, `relay.toml` und `README.md` |
+| Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<Relay-Version>-linux-<arch>.tar.gz` mit `paxon-relay`, seiner systemd-Unit, `relay.toml` und `README.md` |
 
 Die Skripte bauen mit dem Profil `dist` (Release mit vollem LTO und einer Codegen-Unit, je
 Programm etwa 1 MB kleiner; `target/dist`, `target/<target>/dist`); `--no-build` (Windows

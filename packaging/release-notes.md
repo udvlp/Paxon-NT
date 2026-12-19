@@ -77,17 +77,6 @@ The app and the disk image are signed and notarized by Apple; the app opens with
   --user` a service of your user. The packages never switch the service on; an update restarts
   a running one. With the AppImage: `./Paxon-*.AppImage --core --install-service --user`.
 
-### Relay for self-hosting, Linux x64 and arm64
-
-| Package | File and installation |
-| --- | --- |
-| x86_64 | [`paxon-relay-@RELEASE@-linux-x86_64.tar.gz`](@DOWNLOAD@/paxon-relay-@RELEASE@-linux-x86_64.tar.gz) |
-| aarch64 | [`paxon-relay-@RELEASE@-linux-aarch64.tar.gz`](@DOWNLOAD@/paxon-relay-@RELEASE@-linux-aarch64.tar.gz) |
-
-`paxon-relay` pairs windows with cores behind NAT and passes their end-to-end encrypted bytes
-through. The archive holds the program, its systemd unit, `relay.toml` and `README.md` (the
-installation behind a reverse proxy with TLS). Paxon itself does not need it.
-
 ### All systems
 
 [`SHA256SUMS.txt`](@DOWNLOAD@/SHA256SUMS.txt) lists the checksums of all files. At the first
