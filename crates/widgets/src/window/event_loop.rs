@@ -35,7 +35,12 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
     }
 
     fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
-        self.woken.take();
+        // Without a pending `Waker::wake` the wake-up came from a drag over a window (the OLE
+        // drop target), which `about_to_wait` passes on, or from a wake the program's own drag
+        // already handed on: the program is not called and nothing is drawn again here.
+        if !self.woken.take() {
+            return;
+        }
         let main = self.main;
         if self.forms.get(main).is_none() || self.result.is_some() {
             return;
