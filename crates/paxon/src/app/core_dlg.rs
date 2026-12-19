@@ -28,7 +28,7 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
     }
     let address = choice.address.trim();
     let relay = choice.relay.trim();
-    let valid = address
+    let valid = proto::with_port(address)
         .rsplit_once(':')
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p > 0));
     if !valid && !(address.is_empty() && !relay.is_empty()) {
@@ -209,8 +209,11 @@ mod tests {
         assert_eq!(problem(&ok), None);
         assert_eq!(problem(&CoreChoice::default()), None);
         let bad = |c: CoreChoice| problem(&c);
-        assert_eq!(bad(CoreChoice { address: "pi".into(), ..ok.clone() }), Some(t::BAD_ADDRESS));
+        // without a port: proto::DEFAULT_PORT
+        assert_eq!(bad(CoreChoice { address: "pi".into(), ..ok.clone() }), None);
+        assert_eq!(bad(CoreChoice { address: "::1".into(), ..ok.clone() }), None);
         assert_eq!(bad(CoreChoice { address: ":1".into(), ..ok.clone() }), Some(t::BAD_ADDRESS));
+        assert_eq!(bad(CoreChoice { address: "pi:x".into(), ..ok.clone() }), Some(t::BAD_ADDRESS));
         assert_eq!(bad(CoreChoice { address: "pi:0".into(), ..ok.clone() }), Some(t::BAD_ADDRESS));
         assert_eq!(bad(CoreChoice { address: "[::1]:5".into(), ..ok.clone() }), None);
         assert_eq!(bad(CoreChoice { name: " ".into(), ..ok.clone() }), Some(t::NO_NAME));

@@ -18,6 +18,7 @@
 //! not known is read as `Unknown`, fields not known are skipped, new fields need
 //! `#[serde(default)]`. [`VERSION`] counts the changes a peer of the old version cannot read.
 
+pub mod address;
 pub mod brake;
 mod error;
 pub mod frame;
@@ -27,6 +28,7 @@ mod prelude;
 pub mod stream;
 pub mod upgrade;
 
+pub use address::{DEFAULT_PORT, with_port};
 pub use error::Error;
 pub use message::{Hello, ToClient, ToCore, decode, encode};
 pub use noise::Key;

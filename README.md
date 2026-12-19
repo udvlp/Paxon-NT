@@ -227,7 +227,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   user's LaunchAgent `app.paxon.core`.
 
 A window on another computer needs a key of the core. On the core's computer, File › Remote
-access sets the address the core listens at and makes a key per client (or, without a window,
+access sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
+7040) and makes a key per client (or, without a window,
 `paxon-core --add-client <name> --qr`); the key comes with an access line
 `paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
 access line pasted in (or the address, the key's name and the key). A core behind NAT is

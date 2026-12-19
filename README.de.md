@@ -244,7 +244,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
-Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht, und erzeugt einen
+Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
+Port gilt auf beiden Seiten 7040), und erzeugt einen
 Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
 Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und

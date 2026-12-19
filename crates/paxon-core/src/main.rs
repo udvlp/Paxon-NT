@@ -7,15 +7,16 @@
 //! ```
 //!
 //! It reads the settings (`paxon.toml` in the program's folder unless `--config` names
-//! another), starts the devices, listens on `--listen` (default `127.0.0.1` on a free port)
-//! and writes where into the lock file next to the settings with a key for the local clients.
-//! Other clients need a key of their own (`--add-client`). It ends when a client tells it
-//! to; then the links kept go into the settings. Started by the window (`--with-clients`), it
-//! also ends a few seconds after its last client has gone, unless the setting
-//! `general.core_keep_running` keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests).
-//! As a service (`--service`, set up by `--install-service`) see [`paxon_core::service`].
-//! `--apply-update FILE` is the update helper's ([`paxon_core::upgrade`]), run as root or
-//! LocalSystem; `--install-update-helper` sets up its Windows service (for the installer).
+//! another), starts the devices, listens on `--listen` (port 7040 when it names none; without
+//! it `general.listen`, else `127.0.0.1` on a free port) and writes where into the lock file
+//! next to the settings with a key for the local clients. Other clients need a key of their
+//! own (`--add-client`). It ends when a client tells it to; then the links kept go into the
+//! settings. Started by the window (`--with-clients`), it also ends a few seconds after its
+//! last client has gone, unless the setting `general.core_keep_running` keeps it
+//! (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
+//! `--install-service`) see [`paxon_core::service`]. `--apply-update FILE` is the update
+//! helper's ([`paxon_core::upgrade`]), run as root or LocalSystem; `--install-update-helper`
+//! sets up its Windows service (for the installer).
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -260,10 +261,13 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     let save = loaded.path.clone();
     let mut config = loaded.config;
-    // the address of the command line, else of the settings, else only this computer
+    // the address of the command line, else of the settings (port 7040 when it names none),
+    // else only this computer on a free port
     let listen = match args.listen.as_deref() {
-        Some(a) => a.to_string(),
-        None if !config.general.listen.trim().is_empty() => config.general.listen.trim().into(),
+        Some(a) => proto::with_port(a),
+        None if !config.general.listen.trim().is_empty() => {
+            proto::with_port(&config.general.listen)
+        }
         None => "127.0.0.1:0".into(),
     };
     let listener = TcpListener::bind(&listen).map_err(|e| format!("{listen}: {e}"))?;
