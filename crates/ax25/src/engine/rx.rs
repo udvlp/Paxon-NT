@@ -475,7 +475,7 @@ impl Core {
                     self.deliver(l, true);
                     self.mclrlk(l);
                 }
-                self.stma(l, &STBL09A, &ALL_ZERO);
+                self.stma(l, &STBL09A, &ALL_DISCONNECTED);
             }
 
             FrameKind::UA => {
@@ -524,7 +524,7 @@ impl Core {
                         self.mclrlk(l);
                     }
                 }
-                self.stma(l, &NO_ACTS, &ALL_ZERO);
+                self.stma(l, &NO_ACTS, &ALL_DISCONNECTED);
             }
 
             FrameKind::SABME => {

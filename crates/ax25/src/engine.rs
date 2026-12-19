@@ -41,24 +41,30 @@ pub enum State {
     RejSentBothBusy,
 }
 
-const STATES: [State; 16] = [
-    State::Disconnected,
-    State::LinkSetup,
-    State::FrameReject,
-    State::DisconnectRequest,
-    State::InfoTransfer,
-    State::RejSent,
-    State::WaitAck,
-    State::DeviceBusy,
-    State::RemoteBusy,
-    State::BothBusy,
-    State::WaitAckDeviceBusy,
-    State::WaitAckRemoteBusy,
-    State::WaitAckBothBusy,
-    State::RejSentDeviceBusy,
-    State::RejSentRemoteBusy,
-    State::RejSentBothBusy,
-];
+impl State {
+    /// The state with TheFirmware's number `n` (0 to 15).
+    const fn from_number(n: u8) -> State {
+        match n {
+            0 => State::Disconnected,
+            1 => State::LinkSetup,
+            2 => State::FrameReject,
+            3 => State::DisconnectRequest,
+            4 => State::InfoTransfer,
+            5 => State::RejSent,
+            6 => State::WaitAck,
+            7 => State::DeviceBusy,
+            8 => State::RemoteBusy,
+            9 => State::BothBusy,
+            10 => State::WaitAckDeviceBusy,
+            11 => State::WaitAckRemoteBusy,
+            12 => State::WaitAckBothBusy,
+            13 => State::RejSentDeviceBusy,
+            14 => State::RejSentRemoteBusy,
+            15 => State::RejSentBothBusy,
+            _ => panic!("no state of TheFirmware"),
+        }
+    }
+}
 
 /// Why a link ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1056,28 +1062,29 @@ impl Core {
         }
     }
 
-    fn stma(&mut self, l: &mut Link, acts: &Row, states: &Row) {
+    fn stma(&mut self, l: &mut Link, acts: &Acts, next: &Next) {
         self.do_action(l, acts[l.state as usize]);
-        l.state = STATES[states[l.state as usize] as usize];
+        l.state = next[l.state as usize];
     }
 
-    fn do_action(&mut self, l: &mut Link, a: u8) {
+    fn do_action(&mut self, l: &mut Link, a: Action) {
         match a {
+            Action::Null => {}
             // a DISC held for the master's poll answers the poll itself: a DM before it would
             // tell the master that the link has gone already
-            A_DM if l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::DISC) => {}
-            A_DM => self.send_reply_u(Some(l), CTL_DM),
-            A_UA => self.send_reply_u(Some(l), CTL_UA),
-            A_FRMR => self.send_frmr(l),
-            A_RRR => self.send_s(l, CTL_RR, false),
-            A_RNRR => self.send_s(l, CTL_RNR, false),
-            A_REJR => self.send_s(l, CTL_REJ, false),
-            A_T2RR => self.set_t2(l, CTL_RR),
-            A_T2RNR => self.set_t2(l, CTL_RNR),
-            A_T2REJ => self.set_t2(l, CTL_REJ),
-            A_RRC => self.send_s(l, CTL_RR, true),
-            A_RNRC => self.send_s(l, CTL_RNR, true),
-            A_SABM => {
+            Action::Dm if l.pending_ctl.as_ref().is_some_and(|p| p.kind == FrameKind::DISC) => {}
+            Action::Dm => self.send_reply_u(Some(l), CTL_DM),
+            Action::Ua => self.send_reply_u(Some(l), CTL_UA),
+            Action::Frmr => self.send_frmr(l),
+            Action::RrRes => self.send_s(l, CTL_RR, false),
+            Action::RnrRes => self.send_s(l, CTL_RNR, false),
+            Action::RejRes => self.send_s(l, CTL_REJ, false),
+            Action::T2Rr => self.set_t2(l, CTL_RR),
+            Action::T2Rnr => self.set_t2(l, CTL_RNR),
+            Action::T2Rej => self.set_t2(l, CTL_REJ),
+            Action::RrCmd => self.send_s(l, CTL_RR, true),
+            Action::RnrCmd => self.send_s(l, CTL_RNR, true),
+            Action::Sabm => {
                 // An own SABME not answered twice: SABM, which a station before AX.25 2.2 that
                 // ignores SABME answers.
                 if l.ext && l.state == State::LinkSetup && l.tries >= 2 && !l.resetting {
@@ -1085,9 +1092,8 @@ impl Core {
                 }
                 self.send_command_u(l, if l.ext { CTL_SABME } else { CTL_SABM })
             }
-            A_DISC => self.send_command_u(l, CTL_DISC),
-            A_IPOLL => self.sdi_poll(l),
-            _ => {}
+            Action::Disc => self.send_command_u(l, CTL_DISC),
+            Action::IPoll => self.sdi_poll(l),
         }
     }
 }
