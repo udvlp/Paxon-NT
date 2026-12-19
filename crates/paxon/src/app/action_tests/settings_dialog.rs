@@ -2,23 +2,41 @@
 
 use super::*;
 
+/// The window writes its own files at once; a change of the core's settings goes to the core,
+/// which writes them.
 #[test]
 fn changed_settings_are_written_at_once() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("paxon.toml");
+    let client = config::client_path(&path);
     let mut r = Rig::with(&fonts, config::Config::default(), Some(path.clone()));
     r.app.persist();
-    assert!(path.is_file(), "the settings of the start");
-    let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+    assert!(client.is_file(), "the window's settings of the start");
+    assert!(!path.exists(), "the core's settings are the core's");
+    let put = |r: &mut Rig| {
+        r.core
+            .take_sent()
+            .into_iter()
+            .filter(|c| matches!(c, Command::PutCoreSettings { .. }))
+            .count()
+    };
+    put(&mut r);
+    let before = std::fs::metadata(&client).unwrap().modified().unwrap();
     // nothing changed: not written again
     r.app.persist();
-    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
-    // a change is in the file right away, not only at the end
-    r.app.config.general.local_echo = !r.app.config.general.local_echo;
+    assert_eq!(std::fs::metadata(&client).unwrap().modified().unwrap(), before);
+    assert_eq!(put(&mut r), 0);
+    // a change of the window's is in its file right away, not only at the end
+    r.app.config.general.splash_screen = !r.app.config.general.splash_screen;
     r.app.persist();
     let loaded = config::Config::load(&path).unwrap();
-    assert_eq!(loaded.general.local_echo, r.app.config.general.local_echo);
+    assert_eq!(loaded.general.splash_screen, r.app.config.general.splash_screen);
+    assert_eq!(put(&mut r), 0);
+    // one of the core's goes to the core
+    r.app.config.general.local_echo = !r.app.config.general.local_echo;
+    r.app.persist();
+    assert_eq!(put(&mut r), 1);
 }
 
 #[test]
@@ -152,9 +170,9 @@ fn settings_choose_folders_sounds_and_schemes() {
 fn settings_that_cannot_be_written_are_reported_once() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
-    // a folder where the settings file should be
+    // a folder where the window's file should be
     let path = dir.path().join("paxon.toml");
-    std::fs::create_dir(&path).unwrap();
+    std::fs::create_dir(config::client_state_path(&path)).unwrap();
     let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
     let main = r.main;
     r.app.persist();

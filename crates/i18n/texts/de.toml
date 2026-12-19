@@ -243,6 +243,7 @@ hint-not-ready = "Ein Gerät ist nicht bereit|"
 clear-console = "Ausgabefenster löschen?"
 clear-console-title = "Paxon"
 already-running = "Paxon läuft bereits mit diesen Einstellungen."
+no-core = "Paxon kann seinen Core nicht starten oder erreichen ({}). Ohne Core läuft Paxon nicht."
 
 [message_box]
 yes = "&Ja"

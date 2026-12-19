@@ -24,8 +24,6 @@ use crate::Forms;
 struct RemoteDialog {
     clients: Vec<RemoteClient>,
     cannot: Option<i18n::Id>,
-    /// A core in a process of its own: it has the relay link.
-    separate: bool,
     /// How the core's relay link stands, as told.
     relay: String,
     relay_info: Option<RelayInfo>,
@@ -100,8 +98,7 @@ impl RemoteDialog {
         ui::set_enabled(root, id::QR, can && self.access.is_some());
         ui::set_enabled(root, id::REMOVE, can && selected);
         let on = ui::checked(root, id::RELAY);
-        ui::set_enabled(root, id::RELAY, self.separate);
-        ui::set_enabled(root, id::RELAY_URL, self.separate && on);
+        ui::set_enabled(root, id::RELAY_URL, on);
         let readable = relay_of(root).is_some();
         let state = if readable { self.relay.as_str() } else { t::BAD_RELAY.text() };
         ui::set_caption(root, id::RELAY_STATE, state);
@@ -194,20 +191,15 @@ impl App {
         ui::set_text(&mut d, id::LISTEN, &self.config.general.listen);
         ui::set_checked(&mut d, id::RELAY, !self.config.general.relay.is_empty());
         ui::set_text(&mut d, id::RELAY_URL, &self.config.general.relay);
-        // keys only for a core of its own on this computer
-        let cannot = match self.core.link_state() {
-            None => Some(t::NOT_SEPARATE),
-            Some(l) if !l.local => Some(t::NOT_HERE),
-            Some(_) => None,
-        };
+        // keys only for the core on this computer
+        let elsewhere = self.core.link_state().is_some_and(|l| !l.local);
+        let cannot = elsewhere.then_some(t::NOT_HERE);
         if let Some(why) = cannot {
             ui::set_caption(&mut d, id::NOTE, why.text());
         }
-        let separate = self.core.separate();
         let dialog = RemoteDialog {
             clients: Vec::new(),
             cannot,
-            separate,
             relay: String::new(),
             relay_info: None,
             adding: None,
@@ -215,10 +207,8 @@ impl App {
         };
         dialog.update(&mut d);
         self.dialogs.show_modal(cx, d, dialog);
-        if separate {
-            let request = self.new_request();
-            self.core.send(Command::ListClients { request });
-        }
+        let request = self.new_request();
+        self.core.send(Command::ListClients { request });
     }
 
     /// The core has told the clients' keys (answering this window: the dialog asked).

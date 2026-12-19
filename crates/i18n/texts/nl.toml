@@ -218,6 +218,7 @@ hint-ready = "Alle apparaten zijn gereed|"
 hint-not-ready = "Een apparaat is niet gereed|"
 clear-console = "Uitvoervenster wissen?"
 already-running = "Paxon draait al met deze instellingen."
+no-core = "Paxon kan zijn core niet starten of bereiken ({}). Zonder core werkt Paxon niet."
 
 [message_box]
 no = "&Nee"

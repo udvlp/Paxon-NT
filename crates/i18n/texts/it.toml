@@ -231,6 +231,7 @@ hint-ready = "Tutti i dispositivi sono pronti|"
 hint-not-ready = "Un dispositivo non è pronto|"
 clear-console = "Svuotare la finestra di output?"
 already-running = "Paxon è già in esecuzione con queste impostazioni."
+no-core = "Paxon non riesce ad avviare né a raggiungere il suo core ({}). Paxon non funziona senza."
 
 [message_box]
 yes = "&Sì"

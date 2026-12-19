@@ -218,9 +218,9 @@ liegt.
 
 Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Anschlüsse,
 Verbindungen, Übertragungen; ohne Fenster). Das Fenster startet den Core daneben und spricht mit
-ihm über TCP auf diesem Rechner. Der Core kann auch allein als Dienst laufen, sodass die
-Verbindungen ohne Fenster weiterlaufen und sich Fenster auf anderen Rechnern mit ihm verbinden
-(Datei › Fernzugriff):
+ihm über TCP auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch allein
+als Dienst laufen, sodass die Verbindungen ohne Fenster weiterlaufen und sich Fenster auf
+anderen Rechnern mit ihm verbinden (Datei › Fernzugriff):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]

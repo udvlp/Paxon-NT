@@ -267,44 +267,6 @@ fn settings_link_opens_the_station_database() {
     assert_eq!(r.h.find(stations_win::FORM), Some(s));
 }
 
-#[test]
-fn database_check_at_the_start() {
-    let fonts = crate::resources::fonts();
-    let dir = temp_dir("dbcheck");
-    let db_dir = dir.join("Database");
-    std::fs::create_dir_all(&db_dir).unwrap();
-    let native = db_dir.join(stationdb::NATIVE_FILE);
-    std::fs::write(
-        &native,
-        "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[{\"call\":\"DL1ABC\"}]}",
-    )
-    .unwrap();
-    // "Stationsdatenbank reparieren" asked for: the file is written anew, the flag cleared
-    let mut config = config::Config::default();
-    config.run.state.force_database_check = true;
-    let mut r = Rig::with(&fonts, config, Some(dir.join("paxon.toml")));
-    assert!(!r.app.config.run.state.force_database_check);
-    let written = std::fs::read_to_string(&native).unwrap();
-    assert!(written.contains("DL1ABC") && !written.starts_with("{\"format\""), "{written}");
-    let main = r.main;
-    r.event(main, AppEvent::Wake);
-    assert!(r.h.find(msg_box::FORM).is_none());
-    std::mem::drop(r);
-    // a damaged file: set aside, reported over the main window once it runs
-    std::fs::write(&native, "{kaputt").unwrap();
-    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.join("paxon.toml")));
-    let main = r.main;
-    r.event(main, AppEvent::Wake);
-    let msg = r.form(msg_box::FORM);
-    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
-    assert!(text.contains(&native.display().to_string()), "{text}");
-    r.close(msg, DialogResult::Ok);
-    r.event(main, AppEvent::Wake);
-    assert!(r.h.find(msg_box::FORM).is_none());
-    std::mem::drop(r);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// The core could not write the station database: a message once, not at each failure.
 #[test]
 fn unsaved_database_is_reported_once() {
@@ -328,27 +290,6 @@ fn a_report_of_the_core_is_shown() {
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("Platte voll"), "{text}");
-}
-
-#[test]
-fn unreadable_database_ends_the_start() {
-    let fonts = crate::resources::fonts();
-    let dir = temp_dir("dbfatal");
-    std::fs::create_dir_all(&dir).unwrap();
-    // "Database" is a file: the database cannot be opened
-    std::fs::write(dir.join("Database"), "keine Datei").unwrap();
-    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.join("paxon.toml")));
-    let main = r.main;
-    r.event(main, AppEvent::Wake);
-    let msg = r.form(msg_box::FORM);
-    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
-    assert!(text.starts_with("Fehler beim Öffnen der Datenbank. ("), "{text}");
-    r.close(msg, DialogResult::Ok);
-    assert!(r.h.find(main_win::FORM).is_none(), "the program ends");
-    r.app.persist();
-    assert!(!dir.join("paxon.toml").exists(), "no settings written");
-    std::mem::drop(r);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

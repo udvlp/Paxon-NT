@@ -231,6 +231,7 @@ hint-ready = "Tous les périphériques sont prêts|"
 hint-not-ready = "Un périphérique n'est pas prêt|"
 clear-console = "Effacer la fenêtre de sortie\u00A0?"
 already-running = "Paxon est déjà en cours d'exécution avec ces paramètres."
+no-core = "Paxon ne peut ni démarrer ni joindre son core ({}). Paxon ne fonctionne pas sans lui."
 
 [message_box]
 yes = "&Oui"

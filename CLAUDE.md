@@ -82,8 +82,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `paxon-core` of its own that `paxon` needs in the same version, `packaging/linux/build.sh`);
   `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
   side: `RemoteLink` (a `CoreLink` over TCP, or through a relay) and `connect_local` (finds or
-  starts the local core); the window runs on it when `paxon-core` is next to `paxon` (`main.rs`
-  `separate_core`), else the core runs in its process. `relay` is the core's link to a relay
+  starts the local core); the window always runs on it (`main.rs` `separate_core`) and does not
+  start without `paxon-core` next to it. `relay` is the core's link to a relay
   (`general.relay`, its key pair `<stem>-relay.key`, each session bridged into the server over a
   loopback pair, `ServerHandle::adopt`) and the client's way through one; `access` the access
   line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
@@ -105,10 +105,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
-  thread; its state is in `Shared`, which the window thread never touches). The window starts
-  the core through `paxon::core_link` (`CoreParts`, `in_process`) and talks to it only through
-  the `CoreLink` trait (`app/fake_core.rs` in the tests). `Command` and `Event` are
-  serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
+  thread; its state is in `Shared`, which the window thread never touches). `paxon-core`
+  starts the core through `core_link` (`CoreParts`, `in_process`); the window talks to it only
+  through the `CoreLink` trait (`RemoteLink`; `app/fake_core.rs` in the tests). `Command` and
+  `Event` are serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
   peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
   that the answer hands back. The window thread reads the station database from its own copy
   (`app/stations.rs`), filled by `Event::Stations`/`Event::Station` and changed through

@@ -1,6 +1,6 @@
 //! The running program: the main window wired to the core, the channels and the connect
-//! dialog. The core runs in its own thread and wakes the event loop; its events go to the
-//! consoles, the channel buttons and the status bar.
+//! dialog. The core is `paxon-core`, a process of its own reached over TCP, whose link wakes
+//! the event loop; its events go to the consoles, the channel buttons and the status bar.
 
 use std::path::PathBuf;
 
@@ -61,7 +61,7 @@ mod ui;
 mod updates;
 
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
-pub use start::{CheckWindow, Deps, OpenedDatabase};
+pub use start::Deps;
 
 pub use textbuffers::{input_lines_to_caret, load_input_lines};
 
@@ -107,9 +107,6 @@ pub struct App {
     core: Box<dyn CoreLink>,
     /// Wakes the UI thread (`AppEvent::Wake`) from another thread.
     wake: paxcore::Waker,
-    /// The start failed: the program ends after the message, without writing
-    /// the settings, the station database or the kept links.
-    startup_error: bool,
     /// The sound output: the program plays the sounds of its events and those the core asks
     /// for (`Event::Sound`) by its settings and its copy of the station database.
     sounds: services::sounds::Sounds,

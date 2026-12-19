@@ -251,6 +251,17 @@ pub fn tell_running() {
         .show();
 }
 
+/// Tells that the window has no core (`why`): `paxon-core` is missing, could not be started
+/// or not reached. The program ends after it.
+pub fn tell_no_core(why: &str) {
+    let _ = rfd::MessageDialog::new()
+        .set_title(WINDOW_CAPTION)
+        .set_description(i18n::tr!(i18n::main::NO_CORE, why))
+        .set_level(rfd::MessageLevel::Error)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+}
+
 /// The calls into kernel32 and user32 for the lock and the window.
 #[cfg(windows)]
 mod win {

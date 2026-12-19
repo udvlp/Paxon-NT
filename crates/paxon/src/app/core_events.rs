@@ -359,7 +359,7 @@ impl App {
                         Some(super::core_settings::Told { settings, device_numbers });
                     self.ui.add_report(i18n::tr!(i18n::main::CORE_SETTINGS_REFUSED, by));
                 }
-                CoreEvent::Stopped => self.core_ended |= self.core.separate(),
+                CoreEvent::Stopped => self.core_ended = true,
                 CoreEvent::JournalPage { channel, lines, .. } => {
                     let console = self.console_of(channel);
                     if let Some(buf) = cx

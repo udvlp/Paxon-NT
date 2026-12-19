@@ -27,22 +27,6 @@ use widgets::Fonts;
 use widgets::widget::DialogResult;
 use widgets::window::{AppEvent, Context, Flow};
 
-/// The settings, where they are saved (none: they are not) and the station database opened
-/// with them.
-type Opened = (config::Config, Option<PathBuf>, app::OpenedDatabase);
-
-/// How far the start before the main window has come (`AppEvent::Preparing`).
-enum Start {
-    /// Not begun: the settings, their file (the data of the program is in its folder) and
-    /// where they are saved (none: they are not).
-    Settings(config::Config, Option<PathBuf>, Option<PathBuf>),
-    /// The station database is opened and to be checked; its window is being opened.
-    Checking(Opened, app::CheckWindow),
-    /// The check is done and its window is closing.
-    Checked(Opened),
-    Done,
-}
-
 /// The program: settings loaded (or imported from the registry at the first start), the core
 /// started, the main window shown; the settings are saved when it closes.
 fn run_program(
@@ -160,7 +144,9 @@ fn run_program(
     // the text kept in the input lines with the caret at its end in view
     app::input_lines_to_caret(&mut form, fonts, channels);
     let splash_enabled = config.general.splash_screen;
-    let mut start = Start::Settings(config, file, path);
+    // the start not begun (`AppEvent::Preparing`): the settings, their file (the data of the
+    // program is in its folder) and where they are saved (none: they are not)
+    let mut start = Some((config, file, path));
     let mut splash = app::Splash::Off;
     let mut errors = crash::Reporter::default();
     let mut window_tries = 0u32;
@@ -197,100 +183,67 @@ fn run_program(
                 // steps shown on it, then the main window
                 (None, AppEvent::Starting) => {
                     // light or dark before the first window
-                    if let Start::Settings(config, ..) = &start {
+                    if let Some((config, ..)) = &start {
                         cx.set_appearance(app::appearance(config.display.appearance));
                     }
                     splash = app::Splash::open(splash_enabled, forms, cx);
                     Flow::Continue
                 }
-                // the station database first; a check asked for shows its own window and
-                // runs in the next Preparing, the rest of the start once that window has gone
+                // the core (paxon-core, a process of its own), then the rest of the start
                 (None, AppEvent::Preparing) => {
-                    let mut finish =
-                        |cx: &mut Context,
-                         splash: &mut app::Splash,
-                         (config, path, db): Opened,
-                         core: Option<Box<dyn paxcore::CoreLink>>| {
-                            let deps = match core {
-                                Some(c) => app::Deps::with_core(c),
-                                None => app::Deps::system(),
-                            };
-                            let mut a = app::App::start_with(
-                                config,
-                                path,
-                                db,
-                                wake.clone(),
-                                deps,
-                                &mut |t| splash.status(cx, t),
-                            );
-                            if let Some(text) = settings_report.take() {
-                                a.report_at_start(text);
-                            }
-                            if let Some(text) = core_report.take() {
-                                a.report_at_start(text);
-                            }
-                            if let Some(core) = core_older.take() {
-                                a.offer_core_update_at_start(core);
-                            }
-                            a.started(cx, std::mem::take(splash), wake.clone());
-                            a
-                        };
-                    start = match std::mem::replace(&mut start, Start::Done) {
-                        Start::Settings(mut config, file, path)
-                            if let Some((core, core_settings)) = separate_core(
-                                file.as_deref(),
-                                path.as_deref(),
-                                &config,
-                                &wake,
-                                (&core_report, &core_older),
-                            ) =>
-                        {
-                            // the core checks its station database itself (host::needs_check)
-                            config.run.state.force_database_check = false;
-                            if let Some(text) = core_settings {
-                                match config.with_core_settings(&text) {
-                                    Ok(l) => {
-                                        for w in &l.warnings {
-                                            paxon::log::error(format_args!("core settings: {w}"));
-                                        }
-                                        config = l.value;
-                                    }
-                                    Err(e) => {
-                                        paxon::log::error(format_args!("core settings: {e}"));
-                                    }
-                                }
-                            }
-                            let db = app::App::without_database(file.as_deref());
-                            *slot = Some(finish(cx, &mut splash, (config, path, db), Some(core)));
-                            Start::Done
-                        }
-                        // another window without the core of the first: not one of its own
-                        Start::Settings(..) if second => {
-                            paxon::log::error("another window: the core is not reached");
+                    let Some((mut config, file, path)) = start.take() else {
+                        return Flow::Continue;
+                    };
+                    let (core, core_settings) = match separate_core(
+                        file.as_deref(),
+                        path.as_deref(),
+                        &config,
+                        &wake,
+                        (&core_report, &core_older),
+                    ) {
+                        Ok(found) => found,
+                        // another window without the core of the first: it has nothing to show
+                        Err(e) if second => {
+                            paxon::log::error(format_args!("another window: {e}"));
                             std::process::exit(2);
                         }
-                        Start::Settings(mut config, file, path) => {
-                            splash.status(cx, i18n::tr!(i18n::main::INIT_STATIONS));
-                            // (the database is next to the settings file, saved or not)
-                            let db = app::App::open_database(&mut config, file.as_deref());
-                            if db.needs_check() {
-                                let window = app::CheckWindow::open(forms, cx);
-                                Start::Checking((config, path, db), window)
-                            } else {
-                                *slot = Some(finish(cx, &mut splash, (config, path, db), None));
-                                Start::Done
-                            }
+                        Err(e) => {
+                            paxon::log::error(format_args!("paxon-core: {e}"));
+                            instance::tell_no_core(&e);
+                            std::process::exit(1);
                         }
-                        Start::Checking((config, path, mut db), window) => {
-                            window.run(cx, &mut db);
-                            Start::Checked((config, path, db))
-                        }
-                        Start::Checked(opened) => {
-                            *slot = Some(finish(cx, &mut splash, opened, None));
-                            Start::Done
-                        }
-                        Start::Done => Start::Done,
                     };
+                    // the core checks its station database itself (host::needs_check)
+                    config.run.state.force_database_check = false;
+                    if let Some(text) = core_settings {
+                        match config.with_core_settings(&text) {
+                            Ok(l) => {
+                                for w in &l.warnings {
+                                    paxon::log::error(format_args!("core settings: {w}"));
+                                }
+                                config = l.value;
+                            }
+                            Err(e) => paxon::log::error(format_args!("core settings: {e}")),
+                        }
+                    }
+                    let mut a = app::App::start_with(
+                        config,
+                        path,
+                        wake.clone(),
+                        app::Deps::system(core),
+                        &mut |t| splash.status(cx, t),
+                    );
+                    if let Some(text) = settings_report.take() {
+                        a.report_at_start(text);
+                    }
+                    if let Some(text) = core_report.take() {
+                        a.report_at_start(text);
+                    }
+                    if let Some(core) = core_older.take() {
+                        a.offer_core_update_at_start(core);
+                    }
+                    a.started(cx, std::mem::take(&mut splash), wake.clone());
+                    *slot = Some(a);
                     Flow::Continue
                 }
                 (None, _) => Flow::Continue,
@@ -384,14 +337,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The core of the settings file `settings` as a process of its own: the core on another
-/// computer chosen in File › Core connection, else the local one (`paxon-core` next to the
-/// program), running or started now. None: no such program, or it could not be reached; then
-/// the core runs in this process. A core on another computer not reached is told (`report`)
-/// and the local one taken. Settings not written yet (a first start, an import) are written
-/// first (to `save`), so that the local core reads the same.
 /// Another window may start beside the one running: its settings allow it and there is a core
-/// in a process of its own to share.
+/// to share.
 fn more_windows(settings: Option<&Path>) -> bool {
     let allowed =
         |s: &Path| config::Config::load_tolerant(s).is_ok_and(|l| l.value.general.more_windows);
@@ -416,21 +363,28 @@ fn not_reached(e: &paxon::link::ConnectError) -> String {
     }
 }
 
+/// The core of the settings file `settings`, a process of its own: the core on another
+/// computer chosen in File › Core connection, else the local one (`paxon-core` next to the
+/// program), running or started now; with the core's settings as it told them. A core on
+/// another computer not reached is told (`report`) and the local one taken. Settings not
+/// written yet (a first start, an import) are written first (to `save`), so that the local
+/// core reads the same. Err: why there is no core (no settings file, no `paxon-core`, or it
+/// could not be started or reached); the window does not run without one.
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,
     config: &config::Config,
     wake: &paxcore::Waker,
     (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
-) -> Option<(Box<dyn paxcore::CoreLink>, Option<String>)> {
-    let settings = settings?;
+) -> Result<(Box<dyn paxcore::CoreLink>, Option<String>), String> {
+    let settings = settings.ok_or("no folder for the settings")?;
     // the core's settings are the core's: the window takes them from it
     let with_settings = |link: paxon::link::RemoteLink| {
         let text = link.core_settings();
         if text.is_none() {
             paxon::log::error("paxon-core: no settings from the core");
         }
-        Some((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
+        Ok((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
     };
     let choice = paxon::link::CoreChoice::load(settings);
     if choice.remote {
@@ -447,19 +401,17 @@ fn separate_core(
             }
         }
     }
-    let program = paxon::link::core_program()?;
+    let program = paxon::link::core_program().ok_or_else(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
+        format!("{} is missing", exe.with_file_name(name).display())
+    })?;
     if let Some(p) = save.filter(|p| !p.exists())
         && let Err(e) = config.save(p)
     {
         paxon::log::error(format_args!("{}: {e}", p.display()));
     }
-    match paxon::link::connect_local(&program, settings, wake.clone()) {
-        Ok(link) => with_settings(link),
-        Err(e) => {
-            paxon::log::error(format_args!("paxon-core: {e}"));
-            None
-        }
-    }
+    with_settings(paxon::link::connect_local(&program, settings, wake.clone())?)
 }
 
 #[cfg(test)]

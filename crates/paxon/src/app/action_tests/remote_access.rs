@@ -3,18 +3,15 @@
 use super::*;
 use paxon::forms::remote_access::id as remote;
 
-/// Without a core of its own there are no keys; the address is kept in the settings.
+/// The address for other computers is kept in the settings; the core is asked for its keys.
 #[test]
-fn the_address_is_kept_and_keys_need_a_core_of_its_own() {
+fn the_address_is_kept() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
+    r.core.take_sent();
     r.menu(main_win::REMOTE_ACCESS_ITEM);
     let d = r.form(remote::FORM);
-    assert!(!ui::enabled(r.root(d), remote::ADD));
-    assert!(!ui::enabled(r.root(d), remote::CLIENTS));
-    let note = r.root(d).find(remote::NOTE).unwrap().caption().to_string();
-    assert_eq!(note, i18n::form::remote_access::NOT_SEPARATE.text());
-    assert!(!r.core.take_sent().iter().any(|c| matches!(c, Command::ListClients { .. })));
+    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::ListClients { .. })));
     ui::set_text(r.root(d), remote::LISTEN, " 0.0.0.0:9453 ");
     r.press(d, remote::OK);
     assert_eq!(r.app.config.general.listen, "0.0.0.0:9453");

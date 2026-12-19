@@ -97,10 +97,8 @@ impl App {
         }
         // a language is selected: OK takes it (also the current one) without a change first
         ui::set_enabled(&mut f, languages::OK, true);
-        // the core's language as well while the window has none of its own; a core in the
-        // window's process has the window's
+        // the core's language as well while the window has none of its own
         ui::set_checked(&mut f, languages::ALSO_CORE, self.config.display.language.is_empty());
-        ui::set_enabled(&mut f, languages::ALSO_CORE, self.core.separate());
         self.dialogs.show_modal(cx, f, LanguagesDialog);
     }
 

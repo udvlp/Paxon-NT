@@ -202,8 +202,9 @@ where a package has installed Paxon or where a `paxon.desktop` of the user's own
 
 Every package carries two programs: the window `paxon` and the core `paxon-core` (ports,
 connections, transfers; no windows). The window starts the core beside it and talks to it over
-TCP on this computer. The core can also run on its own as a service, so that the connections go
-on without a window and windows on other computers connect to it (File › Remote access):
+TCP on this computer; it does not run without `paxon-core`. The core can also run on its own as
+a service, so that the connections go on without a window and windows on other computers
+connect to it (File › Remote access):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <address>]

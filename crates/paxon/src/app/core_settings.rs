@@ -17,12 +17,10 @@ pub(super) struct Told {
 }
 
 impl App {
-    /// Asks a core of its own for its settings ([`paxcore::Event::CoreSettings`]).
+    /// Asks the core for its settings ([`paxcore::Event::CoreSettings`]).
     pub(super) fn request_core_settings(&mut self) {
-        if self.core.separate() {
-            let request = self.new_request();
-            self.core.send(paxcore::Command::CoreSettings { request });
-        }
+        let request = self.new_request();
+        self.core.send(paxcore::Command::CoreSettings { request });
     }
 
     /// The settings the core has told are taken over with what follows from them at once: the
