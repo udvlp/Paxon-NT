@@ -743,18 +743,21 @@ fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
     }
     let mut child = p.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
     let begun = Instant::now();
-    loop {
+    let started = loop {
         if let Some(info) = lock::running(settings) {
-            return Ok(info);
+            break Ok(info);
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("{} ended ({status})", program.display()));
         }
         if begun.elapsed() > START {
-            return Err(format!("{} did not start", program.display()));
+            break Err(format!("{} did not start", program.display()));
         }
         thread::sleep(Duration::from_millis(50));
-    }
+    };
+    // waited for when it ends: no zombie on Unix for each core the window starts (CC-40)
+    let _ = thread::Builder::new().name("core process".into()).spawn(move || child.wait());
+    started
 }
 
 /// Which core the window of a settings file runs on (`<stem>-remote.toml` next to the
