@@ -443,7 +443,7 @@ fn start(install: &Install, file: &Path) -> Result<(), String> {
     match install {
         Install::WindowsSetup => run_elevated(file, "/S /RELAUNCH"),
         Install::AppImage(old) => {
-            let target = appimage_target(file, old);
+            let target = appimage_target(file, old, &service_units());
             if target == *old {
                 replace_file(file, old)?;
             } else {
@@ -512,8 +512,13 @@ fn run_elevated(_file: &Path, _args: &str) -> Result<(), String> {
 /// Where the new AppImage `file` (downloaded beside the running one) goes: an `old` one under
 /// the name of a release (`Paxon-4.0.4016-x86_64.AppImage`) gives way to the new one under its
 /// own name, so that the name still tells the version; one renamed by the user is replaced
-/// under that name. The menu entry follows the new file at its start (`paxon::desktop`).
-fn appimage_target(file: &Path, old: &Path) -> PathBuf {
+/// under that name. The menu entry follows the new file at its start (`paxon::desktop`); a
+/// service of the core does not: an old file named by one of the `units` (their texts) keeps
+/// its name (CC-27).
+fn appimage_target(file: &Path, old: &Path, units: &[String]) -> PathBuf {
+    if units.iter().any(|u| u.contains(old.to_string_lossy().as_ref())) {
+        return old.to_path_buf();
+    }
     let suffix = format!("-{}.AppImage", std::env::consts::ARCH);
     let released = old
         .file_name()
@@ -521,6 +526,17 @@ fn appimage_target(file: &Path, old: &Path) -> PathBuf {
         .and_then(|n| n.strip_prefix("Paxon-")?.strip_suffix(suffix.as_str()))
         .is_some_and(|version| parse_version(version).is_some());
     if released && file.parent() == old.parent() { file.to_path_buf() } else { old.to_path_buf() }
+}
+
+/// The texts of the systemd units of a core service that this program may have set up
+/// (`paxon-core --install-service`; those of the packages never name an AppImage).
+fn service_units() -> Vec<String> {
+    let user = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+    let mut files = vec![PathBuf::from("/etc/systemd/system/paxon-core.service")];
+    files.extend(user.map(|d| d.join("systemd/user/paxon-core.service")));
+    files.iter().filter_map(|f| fs::read_to_string(f).ok()).collect()
 }
 
 /// Puts `file` in place of `target`. A running program keeps its old file on Linux.
@@ -700,7 +716,12 @@ mod tests {
         let arch = std::env::consts::ARCH;
         let new = PathBuf::from(format!("/home/u/Apps/Paxon-4.0.4017-{arch}.AppImage"));
         let released = PathBuf::from(format!("/home/u/Apps/Paxon-4.0.4015-{arch}.AppImage"));
-        assert_eq!(appimage_target(&new, &released), new);
+        assert_eq!(appimage_target(&new, &released, &[]), new);
+        // named by the unit of a core service: it keeps its name (CC-27)
+        let unit = format!("[Service]\nExecStart={} --core --service\n", released.display());
+        assert_eq!(appimage_target(&new, &released, &[unit]), released);
+        let other = "[Service]\nExecStart=/usr/bin/paxon-core --service\n".to_string();
+        assert_eq!(appimage_target(&new, &released, &[other]), new);
         // renamed by the user, elsewhere or of another kind: replaced under its name
         for old in [
             "/home/u/Apps/Paxon.AppImage".to_owned(),
@@ -709,7 +730,7 @@ mod tests {
             "/home/u/Apps/Paxon-4.0.4015-other.AppImage".to_owned(),
             format!("/home/u/Other/Paxon-4.0.4015-{arch}.AppImage"),
         ] {
-            assert_eq!(appimage_target(&new, Path::new(&old)), PathBuf::from(&old), "{old}");
+            assert_eq!(appimage_target(&new, Path::new(&old), &[]), PathBuf::from(&old), "{old}");
         }
     }
 
