@@ -46,20 +46,34 @@ fn message(hex: &str, expect: Expect) -> String {
     let Some(bytes) = from_hex(hex) else {
         return format!("? no hex: {hex}");
     };
-    let command = || proto::decode::<Command>(&bytes).ok().map(|c| format!("command {c:#?}"));
-    let event = || proto::decode::<Event>(&bytes).ok().map(|e| format!("event {e:#?}"));
-    let to_core =
-        || proto::decode::<ToCore<Command>>(&bytes).ok().map(|m| format!("to core {m:#?}"));
-    let to_client =
-        || proto::decode::<ToClient<Event>>(&bytes).ok().map(|m| format!("to client {m:#?}"));
-    let readings: [&dyn Fn() -> Option<String>; 4] = match expect {
+    // each reading with whether it knew the kind of message (not read as `Unknown`, the
+    // message or what its envelope holds; an `Unknown` deeper inside is a value)
+    let command = || {
+        let c = proto::decode::<Command>(&bytes).ok()?;
+        Some((!matches!(c, Command::Unknown), format!("command {c:#?}")))
+    };
+    let event = || {
+        let e = proto::decode::<Event>(&bytes).ok()?;
+        Some((!matches!(e, Event::Unknown), format!("event {e:#?}")))
+    };
+    let to_core = || {
+        let m = proto::decode::<ToCore<Command>>(&bytes).ok()?;
+        let known = !matches!(m, ToCore::Unknown | ToCore::Command { command: Command::Unknown });
+        Some((known, format!("to core {m:#?}")))
+    };
+    let to_client = || {
+        let m = proto::decode::<ToClient<Event>>(&bytes).ok()?;
+        let known = !matches!(m, ToClient::Unknown | ToClient::Event { event: Event::Unknown, .. });
+        Some((known, format!("to client {m:#?}")))
+    };
+    let readings: [&dyn Fn() -> Option<(bool, String)>; 4] = match expect {
         Expect::Commands => [&command, &event, &to_core, &to_client],
         Expect::Events => [&event, &command, &to_client, &to_core],
     };
     // a message of a kind this program does not know reads as Unknown: only if nothing else
-    let all: Vec<String> = readings.iter().filter_map(|r| r()).collect();
-    let known = all.iter().find(|s| !s.contains("Unknown"));
-    known.or(all.first()).cloned().unwrap_or_else(|| format!("? not readable: {hex}"))
+    let all: Vec<(bool, String)> = readings.iter().filter_map(|r| r()).collect();
+    let known = all.iter().find(|(known, _)| *known).or(all.first());
+    known.map(|(_, s)| s.clone()).unwrap_or_else(|| format!("? not readable: {hex}"))
 }
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
@@ -95,6 +109,17 @@ mod tests {
         assert!(out.contains("event Report {") && out.contains("\"voll\""), "{out}");
         assert!(out.contains("to client Event {") && out.contains("seq: 3"), "{out}");
         assert!(out.contains("? no hex: zz"), "{out}");
+    }
+
+    /// A message with a value `Unknown` inside is known all the same: an event among the
+    /// commands reads as the event, not as a command this program does not know.
+    #[test]
+    fn an_unknown_value_inside_is_no_unknown_message() {
+        let mut info = paxcore::ChannelInfo::default();
+        info.station_type = paxcore::StationType::Unknown;
+        let event = hex(&proto::encode(&Event::Channel(info)));
+        let out = dump(&format!("[commands]\n{event}\n"));
+        assert!(out.contains("event Channel("), "{out}");
     }
 
     /// Every line of the golden file reads as a message.

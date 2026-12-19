@@ -660,8 +660,8 @@ jobs:
               sed -e "s/@RELEASE@/$RELEASE/g" -e "s|@DOWNLOAD@|$download|g"
           } > release-notes.md
           cd dist
-          # 25 files of Paxon and 2 of the relay with SHA256SUMS.txt (CLAUDE.md, "Making a
-          # release", step 7)
+          # 24 packages of Paxon and 2 of the relay; with SHA256SUMS.txt over them 27 files
+          # (CLAUDE.md, "Making a release", step 7)
           ls -1
           count=$(ls -1 | wc -l)
           if [ "$count" -ne 26 ]; then
