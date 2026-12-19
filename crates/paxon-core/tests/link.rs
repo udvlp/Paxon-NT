@@ -167,6 +167,22 @@ fn a_window_takes_the_core_of_the_service() {
     w.close();
 }
 
+/// K-4: the core of a service set up on this computer (its settings named by
+/// `PAXON_TEST_SERVICE`) answers a window over loopback; run by CI after
+/// `paxon-core --install-service`.
+#[test]
+#[ignore]
+fn the_service_core_answers() {
+    let service = PathBuf::from(std::env::var("PAXON_TEST_SERVICE").expect("PAXON_TEST_SERVICE"));
+    until("the service core runs", || lock::running(&service).is_some());
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("paxon.toml");
+    let mut w = Window::open_with(&own, Some(&service));
+    w.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    assert!(lock::running(&own).is_none(), "no core of its own");
+    w.close();
+}
+
 #[test]
 fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     short_linger();

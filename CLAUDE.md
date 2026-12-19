@@ -15,8 +15,10 @@ covers runtime requirements, packaging and releases in detail; read it before to
 CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows, Linux (x64, arm64, i686
 cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS:
 `cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings` and
-`cargo test --workspace --release --locked --features services/audio`. Format and Clippy must be
-clean before a commit.
+`cargo test --workspace --release --locked --features services/audio`. The job `service` sets
+the core up as a service (Windows and Linux system service, macOS LaunchAgent) and runs the
+ignored test `the_service_core_answers` of `crates/paxon-core/tests/link.rs` against it. Format
+and Clippy must be clean before a commit.
 
 Rendering forms (the visual check: look at the renders) with the developer tool `paxon-dev`
 (`crates/paxon-dev`, not shipped; also `--selftest-axudp`, `--advances`, `--pixels`, `--zoom`,

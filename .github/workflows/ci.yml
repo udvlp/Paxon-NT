@@ -155,6 +155,92 @@ jobs:
           name: renders-${{ matrix.name }}
           path: renders
 
+  # The core set up as a service on each system (K-4): set up, started, a window's link over
+  # loopback answered (tests/link.rs the_service_core_answers, which finds the service's lock
+  # file as a window with the default settings does), then stopped and removed. Windows and
+  # Linux run the system service, macOS the user's LaunchAgent (the runner has a login session).
+  service:
+    name: Service (${{ matrix.name }})
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: Paxon-NT
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Paxon-NT
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: Paxon-NT
+          key: service
+      - name: Build the core and the test
+        run: |
+          cargo build --release --locked -p paxon-core
+          cargo test --release --locked -p paxon-core --test link --no-run
+      # Windows: the service runs only a program in a folder only the administrators change
+      # (Program Files); its data in %ProgramData%\Paxon NT.
+      - name: Windows service
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = 'C:\Program Files\Paxon NT CI'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target\release\paxon-core.exe $dir
+          & "$dir\paxon-core.exe" --install-service --system
+          if ($LASTEXITCODE) { exit 1 }
+          & "$dir\paxon-core.exe" --service-status --system
+          $env:PAXON_TEST_SERVICE = "$env:ProgramData\Paxon NT\paxon.toml"
+          cargo test --release --locked -p paxon-core --test link -- --ignored the_service_core_answers
+          $failed = $LASTEXITCODE
+          Get-WinEvent -LogName Application -MaxEvents 50 |
+            Where-Object ProviderName -eq 'PaxonCore' | Format-Table TimeCreated, Id, Message -Wrap
+          & "$dir\paxon-core.exe" --uninstall-service --system
+          if ($LASTEXITCODE -or $failed) { exit 1 }
+          if (Get-Service PaxonCore -ErrorAction SilentlyContinue) { throw 'still there' }
+      # Linux: the system unit under the account paxon; the window reads the lock file as a
+      # member of the group paxon (sg: without logging in again).
+      - name: Linux system service
+        if: runner.os == 'Linux'
+        run: |
+          sudo install -m 755 target/release/paxon-core /usr/local/bin/paxon-core
+          sudo /usr/local/bin/paxon-core --install-service --system
+          systemd-analyze verify /etc/systemd/system/paxon-core.service
+          sudo /usr/local/bin/paxon-core --service-status --system
+          sg paxon -c "PAXON_TEST_SERVICE=/var/lib/paxon/paxon.toml cargo test --release --locked -p paxon-core --test link -- --ignored the_service_core_answers" || failed=1
+          sudo journalctl -u paxon-core --no-pager | tail -20
+          sudo /usr/local/bin/paxon-core --uninstall-service --system
+          if systemctl is-active --quiet paxon-core; then exit 1; fi
+          test -z "$failed"
+      # macOS: the user's LaunchAgent (launchctl bootstrap gui/<uid>); the plist linted as well.
+      - name: macOS user service
+        if: runner.os == 'macOS'
+        run: |
+          settings="$RUNNER_TEMP/service/paxon.toml"
+          mkdir -p "$(dirname "$settings")"
+          target/release/paxon-core --install-service --user --config "$settings"
+          plutil -lint ~/Library/LaunchAgents/app.paxon.core.plist
+          target/release/paxon-core --service-status --user
+          PAXON_TEST_SERVICE="$settings" cargo test --release --locked -p paxon-core --test link -- --ignored the_service_core_answers || failed=1
+          /usr/bin/log show --last 5m --predicate 'process == "paxon-core"' --style compact | tail -20
+          target/release/paxon-core --uninstall-service --user
+          test ! -e ~/Library/LaunchAgents/app.paxon.core.plist
+          test -z "$failed"
+
   compare:
     name: Renders identical on all systems
     needs: check
