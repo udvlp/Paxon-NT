@@ -30,13 +30,18 @@ pub fn dropdown_rect(
     face: &Face,
     bounds: Rect,
 ) -> Rect {
-    let rows = count.min(drop_count.max(1)).max(1) as i32;
-    let h = rows * face.height().max(1) + 2;
+    let h = dropdown_height(count, drop_count, face);
     let below = bounds.bottom() - combo.bottom();
     let above = combo.y - bounds.y;
     let y = if h > below && above > below { combo.y - h } else { combo.bottom() };
     let x = combo.x.min(bounds.right() - combo.w).max(bounds.x);
     Rect::new(x, y, combo.w, h)
+}
+
+/// The height of the drop-down list: `count` items, at most `drop_count`, at least one, and
+/// the frame.
+fn dropdown_height(count: usize, drop_count: usize, face: &Face) -> i32 {
+    count.min(drop_count.max(1)).max(1) as i32 * face.height().max(1) + 2
 }
 
 fn dropdown_list(rect: Rect, count: usize, face: &Face) -> ItemList {
@@ -254,8 +259,9 @@ pub fn combo_wheel_lines(
     let count = items(cb).len();
     if ui.dropped {
         st.wheel_rest = 0;
-        let h = drop_count(cb).min(count).max(1) as i32 * face.height().max(1) + 2;
-        let list = dropdown_list(Rect::new(0, 0, 100, h), count, face);
+        // where the list is does not matter for how far it scrolls, only its height
+        let h = dropdown_height(count, drop_count(cb), face);
+        let list = dropdown_list(Rect::new(0, 0, 0, h), count, face);
         let top = list.clamp_top((st.drop_top as i32).saturating_sub(lines).max(0) as usize);
         return Response::repaint(std::mem::replace(&mut st.drop_top, top) != top);
     }
