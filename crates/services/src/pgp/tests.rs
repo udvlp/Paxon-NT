@@ -268,6 +268,79 @@ fn collector() {
     assert_eq!(c.receive(b"-----END PGP SIGNATURE-----\r"), None);
 }
 
+/// An END line without a BEGIN before it is just a line: nothing is collected, and the next
+/// block is collected as usual.
+#[test]
+fn collector_passes_over_an_end_without_begin() {
+    let mut c = PgpCollector::new();
+    assert_eq!(c.receive(b"-----END PGP SIGNATURE-----\r"), None);
+    assert_eq!(c.receive(b"-----END PGP PUBLIC KEY BLOCK-----\r"), None);
+    assert_eq!(c.receive(b"text\r"), None);
+    c.receive(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\r");
+    c.receive(b"abc\r");
+    assert_eq!(
+        c.receive(b"-----END PGP PUBLIC KEY BLOCK-----\r"),
+        Some(Collected::Block(PgpBlock::PublicKeys(
+            b"-----BEGIN PGP PUBLIC KEY BLOCK-----\rabc\r-----END PGP PUBLIC KEY BLOCK-----\r"
+                .to_vec()
+        )))
+    );
+}
+
+/// A BEGIN inside a block does not start a new one (as in Paxon): it is a line of the block,
+/// which the first END closes, with the kind of the outer BEGIN.
+#[test]
+fn collector_keeps_a_begin_inside_a_block() {
+    let mut c = PgpCollector::new();
+    c.receive(b"-----BEGIN PGP SIGNED MESSAGE-----\r");
+    c.receive(b"one\r");
+    assert_eq!(c.receive(b"-----BEGIN PGP SIGNED MESSAGE-----\r"), None);
+    assert_eq!(c.receive(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\r"), None);
+    let r = c.receive(b"-----END PGP PUBLIC KEY BLOCK-----\r");
+    let Some(Collected::Block(PgpBlock::SignedMessage(d))) = r else { panic!("{r:?}") };
+    assert_eq!(
+        d,
+        b"-----BEGIN PGP SIGNED MESSAGE-----\rone\r-----BEGIN PGP SIGNED MESSAGE-----\r\
+          -----BEGIN PGP PUBLIC KEY BLOCK-----\r-----END PGP PUBLIC KEY BLOCK-----\r"
+    );
+    // and then nothing is open any more
+    assert_eq!(c.receive(b"-----END PGP SIGNATURE-----\r"), None);
+}
+
+/// A block of exactly `MAX_BLOCK` bytes is collected; one byte more drops it.
+#[test]
+fn collector_takes_a_block_of_exactly_max_block() {
+    const BEGIN: &[u8] = b"-----BEGIN PGP SIGNED MESSAGE-----\r";
+    const END: &[u8] = b"-----END PGP SIGNATURE-----\r";
+    // lines of 100 bytes with their CR, the rest in the last one before END
+    let feed = |c: &mut PgpCollector, len: usize| -> Option<Collected> {
+        let mut left = len;
+        while left > 0 {
+            let n = left.min(100);
+            let mut line = vec![b'x'; n - 1];
+            line.push(b'\r');
+            if let Some(r) = c.receive(&line) {
+                return Some(r);
+            }
+            left -= n;
+        }
+        None
+    };
+    let middle = MAX_BLOCK - BEGIN.len() - END.len();
+    let mut c = PgpCollector::new();
+    c.receive(BEGIN);
+    assert_eq!(feed(&mut c, middle), None);
+    let Some(Collected::Block(PgpBlock::SignedMessage(d))) = c.receive(END) else { panic!() };
+    assert_eq!(d.len(), MAX_BLOCK);
+    assert!(d.starts_with(BEGIN) && d.ends_with(END));
+
+    // without END: MAX_BLOCK bytes are still collected, the next byte is too many
+    c.receive(BEGIN);
+    assert_eq!(feed(&mut c, MAX_BLOCK - BEGIN.len()), None);
+    assert_eq!(c.receive(b"x"), Some(Collected::TooBig));
+    assert_eq!(c.receive(END), None);
+}
+
 /// Key ring in a temporary folder (named after `tag`) with a key of `uid` without passphrase;
 /// `None` without gpg.
 fn test_gpg(tag: &str, uid: &str) -> Option<(Gpg, PathBuf)> {
