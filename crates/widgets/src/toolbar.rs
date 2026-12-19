@@ -17,8 +17,9 @@ pub use crate::widget::{Pane, Shrink, Truncation};
 /// Height of a toolbar row in a dock.
 pub const ROW_HEIGHT: i32 = 25;
 
-/// Bars: the button face colour blended with the window colour.
-pub const TOOLBAR_COLOR: Rgb = Rgb::hex(0xF2F2F2);
+/// Bars, and the main window around them (`forms::main`: title bar, docks, splitters, status
+/// bar): darker than the button face of the dialogs.
+pub const TOOLBAR_COLOR: Rgb = Rgb::hex(0xE8E8E8);
 /// Separators (measured).
 const SEPARATOR: Rgb = Rgb::hex(0xBDBDBD);
 /// Popup menus: the window colour blended with the button face colour.
@@ -611,10 +612,15 @@ impl Effect {
     }
 }
 
-/// An item's image with its top left corner at (`x`, `y`): normal lightened; `active` (hot,
-/// checked or pressed) as it is; disabled grey. SVG images are drawn for the physical pixels
-/// they cover, smoothed.
+/// An item's image with its top left corner at (`x`, `y`): a bitmap's lightened, `active`
+/// (hot, checked or pressed) as it is; disabled grey. SVG images are always in their full
+/// colours (grey when disabled), drawn for the physical pixels they cover, smoothed.
 fn draw_item_image(bmp: &mut Bitmap, x: i32, y: i32, img: &ItemImage, enabled: bool, active: bool) {
+    if let Some(v) = &img.list.vector {
+        let shadow = !enabled;
+        v.draw(bmp, x, y, img.index, |c, bg| if shadow { Effect::Shadow.colour(c, bg) } else { c });
+        return;
+    }
     let effect = if !enabled {
         Some(Effect::Shadow)
     } else if active {
@@ -622,10 +628,6 @@ fn draw_item_image(bmp: &mut Bitmap, x: i32, y: i32, img: &ItemImage, enabled: b
     } else {
         Some(Effect::Highlight)
     };
-    if let Some(v) = &img.list.vector {
-        v.draw(bmp, x, y, img.index, |c, bg| effect.map_or(c, |e| e.colour(c, bg)));
-        return;
-    }
     let Some(g) = img.list.images.get(img.index) else { return };
     match effect {
         Some(e) => image_effect(bmp, x, y, g, e),
@@ -974,9 +976,10 @@ pub fn paint_popup_look(
 
 /// Paints the status bar into `r`: framed panes with 2 px gaps (laid out by
 /// [`pane_bounds`](crate::widget::pane_bounds)), a size grip at the right. A caption stays
-/// inside its pane, shortened as the pane's [`Truncation`] says.
-pub fn paint_statusbar(bmp: &mut Bitmap, r: Rect, panes: &[Pane], face: &Face) {
-    bmp.fill_rect(r, color::BTN_FACE);
+/// inside its pane, shortened as the pane's [`Truncation`] says. `bg`: the bar's colour (its
+/// control's).
+pub fn paint_statusbar(bmp: &mut Bitmap, r: Rect, panes: &[Pane], face: &Face, bg: Rgb) {
+    bmp.fill_rect(r, bg);
     let top = r.y + 2;
     let h = r.bottom() - top;
     for (p, at) in panes.iter().zip(crate::widget::pane_bounds(panes, r.w)) {
@@ -1012,15 +1015,15 @@ pub fn paint_statusbar(bmp: &mut Bitmap, r: Rect, panes: &[Pane], face: &Face) {
             });
         }
     }
-    size_grip(bmp, Rect::new(r.right() - r.h, r.y, r.h, r.h));
+    size_grip(bmp, Rect::new(r.right() - r.h, r.y, r.h, r.h), bg);
 }
 
-/// The size grip for a square of 15 px or more: three groups of face, shadow, shadow and
-/// highlight diagonals from the bottom right corner.
-fn size_grip(bmp: &mut Bitmap, r: Rect) {
+/// The size grip for a square of 15 px or more: three groups of face (`bg`), shadow, shadow
+/// and highlight diagonals from the bottom right corner.
+fn size_grip(bmp: &mut Bitmap, r: Rect, bg: Rgb) {
     let mut d = 0;
     for _ in 0..3 {
-        for c in [color::BTN_FACE, color::BTN_SHADOW, color::BTN_SHADOW, color::BTN_HIGHLIGHT] {
+        for c in [bg, color::BTN_SHADOW, color::BTN_SHADOW, color::BTN_HIGHLIGHT] {
             let (mut x, mut y) = (r.right() - 1 - d, r.bottom() - 1);
             while x < r.right() && y > r.bottom() - d - 2 {
                 bmp.set(x, y, c);
@@ -1060,7 +1063,7 @@ mod tests {
         let fonts = crate::font::Fonts::new(None, &[]);
         let face = fonts.dialog(false);
         let mut bmp = Bitmap::new(100, 20, color::BTN_FACE);
-        paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face);
+        paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face, color::BTN_FACE);
         assert_eq!(bmp.get(0, 10), Some(STATUS_PANE));
         assert_eq!(bmp.get(30, 10), Some(color::BTN_FACE));
     }
@@ -1089,7 +1092,7 @@ mod tests {
         let long = Pane { size: 40, caption: "WWWWWWWWWWWW".into(), ..Pane::default() };
         let panes = [long, Pane { size: 40, ..Pane::default() }];
         let mut bmp = Bitmap::new(100, 20, color::BTN_FACE);
-        paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face);
+        paint_statusbar(&mut bmp, Rect::new(0, 0, 100, 20), &panes, &face, color::BTN_FACE);
         // from the text's right edge (40 - 4) on: face and frames only
         for x in 36..80 {
             for y in 0..20 {
@@ -1131,13 +1134,31 @@ mod tests {
         let normal = drawn(true, false, false, false);
         assert_eq!(normal[5], Some(Rgb::hex(0xA5A5A5)));
         assert_eq!(normal.iter().filter(|c| **c != bg).count(), 1);
-        // disabled: the background darkened, f = 128 / 3 + 170 = 212, 242 * 212 >> 8 = 200
-        assert_eq!(drawn(false, false, false, false)[5], Some(Rgb::hex(0xC8C8C8)));
+        // disabled: the background darkened, f = 128 / 3 + 170 = 212, 232 * 212 >> 8 = 192
+        assert_eq!(drawn(false, false, false, false)[5], Some(Rgb::hex(0xC0C0C0)));
         // checked: as it is
         assert_eq!(drawn(true, true, false, false)[5], Some(Rgb::hex(0x808080)));
         // hot: as it is, in place, without a shadow
         let hot = drawn(true, false, false, true);
         assert_eq!(hot[5], Some(Rgb::hex(0x808080)));
         assert_eq!(hot.iter().filter(|c| **c != bg).count(), 1);
+    }
+
+    #[test]
+    fn svg_images_in_full_colour_unless_disabled() {
+        let svg: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1"
+            viewBox="0 0 2 1"><rect width="1" height="1" fill="#808080"/></svg>"##;
+        let img =
+            ItemImage { list: Arc::new(ImageList::from_svg(2, 1, &[svg]).unwrap()), ..image() };
+        let at = |enabled, active| {
+            let mut bmp = Bitmap::new(4, 3, TOOLBAR_COLOR);
+            draw_item_image(&mut bmp, 1, 1, &img, enabled, active);
+            (bmp.get(1, 1), bmp.get(2, 1))
+        };
+        // not hot: as it is, not lightened
+        assert_eq!(at(true, false), (Some(Rgb::hex(0x808080)), Some(TOOLBAR_COLOR)));
+        assert_eq!(at(true, true), (Some(Rgb::hex(0x808080)), Some(TOOLBAR_COLOR)));
+        // disabled: the background darkened, as a bitmap's
+        assert_eq!(at(false, false).0, Some(Rgb::hex(0xC0C0C0)));
     }
 }

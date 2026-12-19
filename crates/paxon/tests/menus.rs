@@ -330,7 +330,8 @@ fn painting_matches_the_static_open_menu() {
     assert!(st.open_menu(&m, main_win::CONNECTION_MENU));
     let mut bmp = form.render(&fonts);
     let bar = m.bar(main_win::MENU_BAR).unwrap();
-    bmp.fill_rect(bar.rect(), color::BTN_FACE);
+    // the dock's colour, the main window's
+    bmp.fill_rect(bar.rect(), toolbar::TOOLBAR_COLOR);
     toolbar::paint_bar_look(
         &mut bmp,
         bar.rect(),

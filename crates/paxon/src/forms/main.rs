@@ -297,6 +297,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ..Default::default()
         },
     )
+    // not in Paxon 3: the title bar, bars, splitters and status bar (all that takes the
+    // window's colour) in the bars' grey, darker than the dialogs'
+    .color(widgets::toolbar::TOOLBAR_COLOR)
     .children([
         // not in Paxon 3: the own title bar, shown as the settings say (the window host
         // places it); the core's symbol rightmost

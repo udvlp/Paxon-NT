@@ -1401,8 +1401,8 @@ impl Control {
                 self.color
             }
             Kind::StatusBar(panes) => {
-                crate::toolbar::paint_statusbar(bmp, r, panes, &face);
-                color::BTN_FACE
+                crate::toolbar::paint_statusbar(bmp, r, panes, &face, self.color);
+                self.color
             }
             Kind::TitleBar(t) => {
                 let (face, bold) = (fonts.dialog(false), fonts.dialog(true));
