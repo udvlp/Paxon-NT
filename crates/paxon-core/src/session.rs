@@ -152,9 +152,22 @@ mod sys {
         ) -> i32;
     }
 
+    const CTRL_LOGOFF_EVENT: u32 = 5;
+    const ENDSESSION_LOGOFF: isize = 0x8000_0000_u32 as i32 as isize;
+
+    /// Whether a logoff is some user's, not the end of this program: a service of the service
+    /// control manager outlives every user's session (it gets the logoff of all of them).
+    fn others_logoff() -> bool {
+        crate::service::windows::in_service()
+    }
+
     /// Ctrl+C, Ctrl+Break, the console closed, logoff, shutdown (on a thread of the system):
-    /// the program ends, and the process with the handler's return.
-    unsafe extern "system" fn on_console(_kind: u32) -> i32 {
+    /// the program ends, and the process with the handler's return. A service ignores a
+    /// logoff (handled: the default handler would end the process).
+    unsafe extern "system" fn on_console(kind: u32) -> i32 {
+        if kind == CTRL_LOGOFF_EVENT && others_logoff() {
+            return 1;
+        }
         super::request();
         super::wait_ended(super::WAIT_AT_MOST);
         1
@@ -170,7 +183,7 @@ mod sys {
             WM_QUERYENDSESSION => 1,
             // the program ends before the message returns
             WM_ENDSESSION => {
-                if wparam != 0 {
+                if wparam != 0 && !(lparam & ENDSESSION_LOGOFF != 0 && others_logoff()) {
                     super::request();
                     super::wait_ended(super::WAIT_AT_MOST);
                 }
