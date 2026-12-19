@@ -346,6 +346,14 @@ impl Interaction {
         self.hint.leave() | self.menus.mouse_leave() | leave_all(root) | self.sync(root)
     }
 
+    /// A modal window blocks this one: the captured mouse and a held Space are let go, and
+    /// nothing stays under the mouse.
+    pub fn blocked(&mut self, root: &mut Control) -> bool {
+        self.capture = None;
+        self.space = None;
+        self.mouse_leave(root)
+    }
+
     pub fn mouse_down(
         &mut self,
         root: &mut Control,

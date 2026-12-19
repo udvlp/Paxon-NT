@@ -756,9 +756,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 f.window.set_enable(!blocked);
             }
             if blocked && let Some(s) = self.forms.get_mut(id) {
-                s.interaction.capture = None;
-                s.interaction.space = None;
-                s.interaction.mouse_leave(&mut s.root);
+                s.interaction.blocked(&mut s.root);
                 f.alt_alone = false;
             }
             f.window.request_redraw();
