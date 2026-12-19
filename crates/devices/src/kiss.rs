@@ -33,6 +33,7 @@ pub const TNC_QUERY: &[u8] = b"TNC:";
 
 /// One KISS frame for `port` (0..15). The type byte is escaped as well: port 12 gives FEND.
 pub fn encode(port: u8, command: u8, data: &[u8]) -> Vec<u8> {
+    debug_assert!(port < 16 && command < 16, "KISS port {port}, command {command}");
     let mut out = Vec::with_capacity(2 * data.len() + 4);
     out.push(FEND);
     let kind = ((port as u32) << 4 | command as u32) as u8;

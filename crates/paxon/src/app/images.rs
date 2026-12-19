@@ -10,8 +10,8 @@ use widgets::images::{ImageList, Picture};
 use widgets::{Control, Fonts};
 
 use super::ui;
-use paxon::forms::main::id as main_win;
-use paxon::forms::stations::id as stations_win;
+use crate::forms::main::id as main_win;
+use crate::forms::stations::id as stations_win;
 
 /// The image lists from SVG images: name, folder of `resources/images`, the logical width
 /// and height of an image. The command bar's are in `resources/toolbar` (`TOOLBAR_SIZE`).

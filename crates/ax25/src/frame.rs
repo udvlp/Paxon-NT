@@ -2,7 +2,6 @@
 //! FCS).
 
 use std::fmt;
-use std::str::FromStr;
 
 /// Digipeaters in a path at most.
 pub const MAX_DIGIS: usize = 8;
@@ -100,13 +99,6 @@ impl fmt::Display for Callsign {
             f.write_str(&safe)?;
         }
         if self.ssid != 0 { write!(f, "-{}", self.ssid) } else { Ok(()) }
-    }
-}
-
-impl FromStr for Callsign {
-    type Err = ();
-    fn from_str(s: &str) -> Result<Self, ()> {
-        Callsign::parse(s).ok_or(())
     }
 }
 
@@ -236,28 +228,6 @@ impl FrameKind {
                 CTL_TEST => FrameKind::TEST,
                 _ => FrameKind::Other,
             }
-        }
-    }
-
-    /// The number of the kind (I = 1 .. other = 13, XID 14, TEST 15); 1..10 are the frame types
-    /// of the monitor.
-    pub fn code(self) -> u8 {
-        match self {
-            FrameKind::I => 1,
-            FrameKind::RR => 2,
-            FrameKind::RNR => 3,
-            FrameKind::REJ => 4,
-            FrameKind::SABM => 5,
-            FrameKind::DISC => 6,
-            FrameKind::DM => 7,
-            FrameKind::UA => 8,
-            FrameKind::FRMR => 9,
-            FrameKind::UI => 10,
-            FrameKind::SREJ => 11,
-            FrameKind::SABME => 12,
-            FrameKind::Other => 13,
-            FrameKind::XID => 14,
-            FrameKind::TEST => 15,
         }
     }
 }

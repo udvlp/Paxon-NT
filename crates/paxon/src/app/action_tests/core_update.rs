@@ -29,7 +29,7 @@ fn an_older_core_is_offered_an_update_once() {
     // the core chosen in File › Core connection has no key: the request goes nowhere (no
     // network)
     let settings = dir.path().join("paxon.toml");
-    let choice = |address: &str| paxon::link::CoreChoice {
+    let choice = |address: &str| crate::link::CoreChoice {
         remote: true,
         address: address.into(),
         name: "laptop".into(),

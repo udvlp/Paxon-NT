@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn the_command_dialog_connects_or_disconnects() {
-    use paxon::forms::command::id as command;
+    use crate::forms::command::id as command;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.form(main_win::FORM);

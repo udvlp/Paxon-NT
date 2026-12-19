@@ -71,7 +71,7 @@ impl App {
             let text = t::CORE_SERVICE_REMOVE_USER.text();
             let remove = answer(Some(Job::Remove(Scope::User)), None);
             self.ask(forms, cx, "Paxon", text, &[Button::Yes, Button::No], remove);
-        } else if paxon::link::service_settings(&settings).is_some() {
+        } else if crate::link::service_settings(&settings).is_some() {
             // (the system service takes over the default settings only)
             let text = t::CORE_SERVICE_ASK.text();
             let set_up = answer(Some(Job::Install(Scope::System)), Some(Job::Install(Scope::User)));
@@ -88,7 +88,7 @@ impl App {
     /// be set up), then `paxon-core` does it, with administrator rights for the system.
     fn run_core_service(&mut self, job: Job) {
         let Some(settings) = self.config_path.clone() else { return };
-        let default = paxon::link::service_settings(&settings).is_some();
+        let default = crate::link::service_settings(&settings).is_some();
         if let Job::Install(_) = job {
             // the link starts no core of its own meanwhile: it waits for the service's
             self.core.wait_for_service(true);
@@ -96,7 +96,7 @@ impl App {
         let (tx, wake) = (self.ui.core_service.tx.clone(), self.wake.clone());
         let spawned = std::thread::Builder::new().name("core service".into()).spawn(move || {
             let result = (|| {
-                let program = paxon::link::core_program()
+                let program = crate::link::core_program()
                     .ok_or_else(|| "paxon-core is missing next to this program".to_string())?;
                 let file = settings.to_string_lossy().into_owned();
                 let (what, scope) = match job {
@@ -107,11 +107,11 @@ impl App {
                 args.push(if scope == Scope::System { "--system" } else { "--user" });
                 match job {
                     Job::Install(Scope::System) => {
-                        paxon::link::end_core(&settings)?;
+                        crate::link::end_core(&settings)?;
                         args.extend(["--take-data", &file]);
                     }
                     Job::Install(Scope::User) => {
-                        paxon::link::end_core(&settings)?;
+                        crate::link::end_core(&settings)?;
                         if !default {
                             args.extend(["--config", &file]);
                         }
@@ -127,7 +127,7 @@ impl App {
             Ok(_) => self.ui.core_service.busy = true,
             Err(e) => {
                 self.core.wait_for_service(false);
-                paxon::log::error(format_args!("core service: {e}"));
+                crate::log::error(format_args!("core service: {e}"));
             }
         }
     }
@@ -151,7 +151,7 @@ impl App {
             let text = match &done.result {
                 Ok(said) => tr!(t::CORE_SERVICE_DONE, said),
                 Err(e) => {
-                    paxon::log::error(format_args!("core service: {e}"));
+                    crate::log::error(format_args!("core service: {e}"));
                     tr!(t::CORE_SERVICE_FAILED, e)
                 }
             };

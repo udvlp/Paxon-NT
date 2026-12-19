@@ -20,9 +20,9 @@ use super::App;
 use super::dialogs::Dialog;
 use super::ui;
 use crate::Forms;
-use paxon::forms::find::id as find;
-use paxon::forms::link_inspector::{self as li_form, id as li};
-use paxon::forms::main::id as main_win;
+use crate::forms::find::id as find;
+use crate::forms::link_inspector::{self as li_form, id as li};
+use crate::forms::main::id as main_win;
 
 /// The search: what was looked for last (also once the dialog is closed, for Find next) and
 /// the dialog while it is open.
@@ -228,8 +228,7 @@ impl App {
         let root = cx.get(main)?;
         self.clear_matches(root, Some(&console));
         let c = root.find_mut(&console)?;
-        let face = c.face(fonts);
-        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         let buf = c.console.as_mut()?;
         buf.set_search(Some(self.ui.find.search.clone()));
         Some(f(buf, &view))

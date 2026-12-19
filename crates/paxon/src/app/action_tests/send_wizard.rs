@@ -4,10 +4,10 @@ use super::*;
 
 /// Text to send, as the wizard makes it.
 fn text_file() -> paxcore::SendFile {
-    paxon::sendfile::text_to_send(
+    crate::sendfile::text_to_send(
         "x",
         false,
-        &paxon::sendfile::Options::new(paxon::sendfile::SendProtocol::Text),
+        &crate::sendfile::Options::new(crate::sendfile::SendProtocol::Text),
     )
     .unwrap()
 }
@@ -117,7 +117,7 @@ fn send_wizard_waits_for_signing() {
                 Made::Text(if ok {
                     Ok(text_file())
                 } else {
-                    Err(paxon::sendfile::SendError::Prepare(transfer::PrepareError::Io(
+                    Err(crate::sendfile::SendError::Prepare(transfer::PrepareError::Io(
                         std::io::Error::other("kaputt"),
                     )))
                 })
@@ -592,7 +592,7 @@ fn send_wizard_focus_colours_and_f11() {
     let focused = |r: &mut Rig, n: &str| r.root(w).find(n).unwrap().ui.focused;
     let colour = |r: &mut Rig, n: &str| r.root(w).find(n).unwrap().color;
     r.click(w, send::NEXT);
-    let first = paxon::dialogs::first_tab_stop(r.root(w), send::FILES_PAGE).unwrap();
+    let first = crate::dialogs::first_tab_stop(r.root(w), send::FILES_PAGE).unwrap();
     assert!(focused(&mut r, &first), "{first}");
     r.click(w, send::ADD_FILE);
     r.click(w, send::NEXT);

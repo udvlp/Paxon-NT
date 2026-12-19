@@ -47,12 +47,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     // the box of SSID n: in column n / 4, row n % 4 (put in in the order of the DFM)
     let ssid = |n: usize| {
         let caption = if n < 10 { format!("  -{n}") } else { format!("-{n}") };
-        let kind = Kind::CheckBox(CheckBox {
-            caption,
-            left_text: true,
-            tag: n as i64,
-            ..Default::default()
-        });
+        let kind = Kind::CheckBox(CheckBox { caption, left_text: true, ..Default::default() });
         let (column, row) = ((n / 4) as i32, (n % 4) as i32);
         ctl(id::SSID_BOXES[n], kind).at(8 + 40 * column, 8 + 24 * row, 35, 16).tab(n as i32)
     };

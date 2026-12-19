@@ -10,7 +10,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
 use crate::Forms;
-use paxon::forms::splash::id as splash_win;
+use crate::forms::splash::id as splash_win;
 
 /// How long the splash screen stays after the start.
 const SHOWN_FOR: Duration = Duration::from_millis(1500);
@@ -88,7 +88,7 @@ impl Splash {
 
 /// The version, the first step of the start and the logo.
 fn fill(fonts: &widgets::Fonts, d: &mut widgets::Control) {
-    super::ui::set_caption(d, splash_win::VERSION, &paxon::version::release());
+    super::ui::set_caption(d, splash_win::VERSION, &crate::version::release());
     super::ui::set_caption(d, splash_win::STATUS, i18n::tr!(i18n::main::INIT_FONTS));
     // no private build: the notice stays hidden
     if let Some(c) = d.find_mut(splash_win::NOT_FOR_DISTRIBUTION) {

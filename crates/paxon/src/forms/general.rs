@@ -93,9 +93,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     id::CHANNELS_UPDOWN,
                     Kind::UpDown(UpDown {
                         buddy: Some(id::CHANNELS.into()),
-                        min: 1,
-                        max: 40,
-                        position: 1,
+                        min: config::MIN_CHANNELS.into(),
+                        max: config::MAX_CHANNELS.into(),
+                        position: config::MIN_CHANNELS.into(),
                         thousands: false,
                         ..Default::default()
                     }),
@@ -128,9 +128,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     id::LINES_UPDOWN,
                     Kind::UpDown(UpDown {
                         buddy: Some(id::LINES.into()),
-                        min: 500,
-                        max: 30000,
-                        position: 500,
+                        min: config::MIN_CONSOLE_ROWS.into(),
+                        max: config::MAX_CONSOLE_ROWS.into(),
+                        position: config::MIN_CONSOLE_ROWS.into(),
                         increment: 50,
                         thousands: false,
                     }),

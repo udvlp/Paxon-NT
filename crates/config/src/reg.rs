@@ -15,16 +15,47 @@ pub enum RegValue {
     Other(u32, Vec<u8>),
 }
 
+impl RegValue {
+    /// A value from its type number and raw bytes, as the registry and .reg files store it.
+    /// Strings are UTF-16LE, or Windows-1252 with `ansi` (REGEDIT4 files); their closing NULs
+    /// are dropped. A DWORD or QWORD of the wrong length stays [`RegValue::Other`].
+    pub fn from_raw(vtype: u32, bytes: Vec<u8>, ansi: bool) -> RegValue {
+        let text = |bytes: &[u8]| {
+            let mut s = if ansi { cp1252::decode(bytes) } else { utf16_le(bytes) };
+            while s.ends_with('\0') {
+                s.pop();
+            }
+            s
+        };
+        match vtype {
+            1 => RegValue::Sz(text(&bytes)),
+            2 => RegValue::ExpandSz(text(&bytes)),
+            3 => RegValue::Binary(bytes),
+            4 if bytes.len() == 4 => {
+                RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            }
+            7 => {
+                let s = text(&bytes);
+                RegValue::MultiSz(if s.is_empty() {
+                    Vec::new()
+                } else {
+                    s.split('\0').map(String::from).collect()
+                })
+            }
+            0xB if bytes.len() == 8 => {
+                let mut b = [0u8; 8];
+                b.copy_from_slice(&bytes);
+                RegValue::Qword(u64::from_le_bytes(b))
+            }
+            _ => RegValue::Other(vtype, bytes),
+        }
+    }
+}
+
 /// UTF-16LE bytes as text (registry strings, .reg files); an odd last byte is dropped.
 pub fn utf16_le(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
     String::from_utf16_lossy(&units)
-}
-
-/// Whether the App Paths entry `current` must be written for the program file `exe` (case
-/// does not matter).
-pub fn app_path_differs(current: Option<&str>, exe: &str) -> bool {
-    current.is_none_or(|c| c.to_lowercase() != exe.to_lowercase())
 }
 
 /// A key with its values and subkeys. Names compare case-insensitively, as in the registry.
@@ -183,20 +214,5 @@ impl RegKey {
         if delete_old {
             self.remove_value(old);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn app_path_written_only_for_another_file() {
-        let exe = r"C:\Program Files\Paxon NT\paxon.exe";
-        assert!(app_path_differs(None, exe));
-        assert!(app_path_differs(Some(""), exe));
-        assert!(app_path_differs(Some(r"D:\Alt\paxon.exe"), exe));
-        assert!(!app_path_differs(Some(exe), exe));
-        assert!(!app_path_differs(Some(r"c:\program files\paxon nt\PAXON.EXE"), exe));
     }
 }

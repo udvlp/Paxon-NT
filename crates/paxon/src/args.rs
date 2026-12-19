@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
+use crate::setup::Import;
 use i18n::Language;
-use paxon::setup::Import;
 
 /// The usage shown for a command line that cannot be understood.
 pub const USAGE: &str = "\

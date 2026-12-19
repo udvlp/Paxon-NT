@@ -9,6 +9,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+delphi.workspace = true
 i18n.workspace = true
 widgets.workspace = true
 ax25.workspace = true
@@ -35,6 +36,10 @@ rfd = "0.18"
 # there the player stays silent unless the feature is switched on by hand.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 services = { workspace = true, features = ["audio"] }
+
+[target.'cfg(windows)'.dependencies]
+# the App Paths entry (os::register_app_path)
+winreg.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # the X11 bell (os::beep); libX11 is loaded at run time

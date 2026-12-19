@@ -14,12 +14,12 @@
 use crate::args::{self, Args, Mode};
 use crate::{Forms, app};
 
-use paxon::resources;
-use paxon::{crash, instance, session, version};
+use crate::resources;
+use crate::{crash, instance, session, version};
 
+use crate::forms::main::id as main_win;
+use crate::forms::unhandled_exception::id as error_dlg;
 use i18n::Language;
-use paxon::forms::main::id as main_win;
-use paxon::forms::unhandled_exception::id as error_dlg;
 use std::path::{Path, PathBuf};
 use widgets::Fonts;
 use widgets::widget::DialogResult;
@@ -31,7 +31,7 @@ fn run_program(
     lang: Option<Language>,
     fonts: &Fonts,
     file: Option<PathBuf>,
-    import: Option<paxon::setup::Import>,
+    import: Option<crate::setup::Import>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // one program per settings file; a second start brings the first to the front, or opens
     // another window on its core if the settings allow it (`general.more_windows`)
@@ -42,7 +42,7 @@ fn run_program(
         if !instance::activate_running(settings.as_deref()) {
             // (the language of the settings is not known here: that of --lang or the system)
             if lang.is_none()
-                && let Some(l) = paxon::setup::system_language().and_then(Language::from_code)
+                && let Some(l) = crate::setup::system_language().and_then(Language::from_code)
             {
                 i18n::set_language(l);
             }
@@ -64,31 +64,31 @@ fn run_program(
     if file.is_none()
         && let Ok(exe) = std::env::current_exe()
     {
-        let _ = config::Config::register_app_path(&exe);
+        let _ = crate::os::register_app_path(&exe);
     }
-    let mut loaded = paxon::setup::load_config(file, import);
+    let mut loaded = crate::setup::load_config(file, import);
     // the defaults in place of settings that could not be read do not tell how many channels
     // there were: those that have a text buffer are there again
     loaded.keep_buffered_channels();
     // `file`: the settings file, in whose folder the data of the program is; `path`: where
     // the settings are saved, none for a file that must stay as it is
-    let paxon::setup::Loaded { mut config, file, path, note, damaged, incomplete } = loaded;
+    let crate::setup::Loaded { mut config, file, path, note, damaged, incomplete } = loaded;
     // the error log next to the settings, from the first thing there is to tell
     if let Some(d) = file.as_deref().and_then(Path::parent) {
-        paxon::log::init(d);
+        crate::log::init(d);
     }
     // the steps of closing the devices too: where a driver hangs, the log tells
-    devices::trace::set_writer(|t| paxon::log::error(t));
+    devices::trace::set_writer(|t| crate::log::error(t));
     if let Some(n) = note {
-        paxon::log::error(format_args!("{n}"));
+        crate::log::error(format_args!("{n}"));
     }
     config.run.state.dirty = true;
     // the version of this start; another one checks the database
-    config.run.state.started(paxon::version::PRODUCT);
+    config.run.state.started(crate::version::PRODUCT);
     // the first start: the language of the system (German or English); any other is asked
     // for once the main window runs
     if config.general.language.is_empty()
-        && let Some(code) = paxon::setup::system_language()
+        && let Some(code) = crate::setup::system_language()
     {
         config.general.language = code.to_string();
     }
@@ -117,7 +117,7 @@ fn run_program(
     }
     // an AppImage writes its menu entry and icon, so that the desktop shows its icon
     #[cfg(target_os = "linux")]
-    paxon::desktop::integrate();
+    crate::desktop::integrate();
     // the windows' own icon on Linux and the BSDs (Windows: the executable's icon resource)
     #[cfg(all(unix, not(target_os = "macos")))]
     widgets::window::set_icon(include_bytes!(concat!(
@@ -194,11 +194,11 @@ fn run_program(
                         Ok(found) => found,
                         // another window without the core of the first: it has nothing to show
                         Err(NoCore::Why(e) | NoCore::Told(e)) if second => {
-                            paxon::log::error(format_args!("another window: {e}"));
+                            crate::log::error(format_args!("another window: {e}"));
                             std::process::exit(2);
                         }
                         Err(NoCore::Why(e)) => {
-                            paxon::log::error(format_args!("paxon-core: {e}"));
+                            crate::log::error(format_args!("paxon-core: {e}"));
                             instance::tell_no_core(&e);
                             std::process::exit(1);
                         }
@@ -214,11 +214,11 @@ fn run_program(
                         match config.with_core_settings(&text) {
                             Ok(l) => {
                                 for w in &l.warnings {
-                                    paxon::log::error(format_args!("core settings: {w}"));
+                                    crate::log::error(format_args!("core settings: {w}"));
                                 }
                                 config = l.value;
                             }
-                            Err(e) => paxon::log::error(format_args!("core settings: {e}")),
+                            Err(e) => crate::log::error(format_args!("core settings: {e}")),
                         }
                     }
                     let reached = begun.elapsed();
@@ -240,7 +240,7 @@ fn run_program(
                     }
                     let made = begun.elapsed();
                     a.started(cx, std::mem::take(&mut splash), wake.clone());
-                    paxon::log::info(format_args!(
+                    crate::log::info(format_args!(
                         "start: {} ms with the core, {} ms the window's start, {} ms in all",
                         reached.as_millis(),
                         (made - reached).as_millis(),
@@ -346,22 +346,26 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn more_windows(settings: Option<&Path>) -> bool {
     let allowed =
         |s: &Path| config::Config::load_tolerant(s).is_ok_and(|l| l.value.general.more_windows);
-    settings.is_some_and(allowed) && paxon::link::core_program().is_some()
+    settings.is_some_and(allowed) && crate::link::core_program().is_some()
 }
 
 /// What the user is told when the core on another computer is not reached: with another
 /// protocol version, which side is to be updated.
-fn not_reached(e: &paxon::link::ConnectError) -> String {
+fn not_reached(e: &crate::link::ConnectError) -> String {
     use i18n::main as t;
     match e {
-        paxon::link::ConnectError::Version { newer, protocol, program, .. } => {
+        crate::link::ConnectError::Version { newer, protocol, program, .. } => {
             let theirs = if program.is_empty() {
                 i18n::tr!(t::CORE_PROTOCOL, protocol)
             } else {
                 format!("Paxon NT {program}")
             };
-            let mine = format!("Paxon NT {}", paxon::version::RELEASE);
-            i18n::tr!(if *newer { t::CORE_NEWER } else { t::CORE_OLDER }, &theirs, &mine)
+            let mine = format!("Paxon NT {}", crate::version::RELEASE);
+            if *newer {
+                i18n::tr!(t::CORE_NEWER, &theirs, &mine)
+            } else {
+                i18n::tr!(t::CORE_OLDER, &theirs, &mine)
+            }
         }
         e => i18n::tr!(t::CORE_NOT_REACHED, &e.to_string()),
     }
@@ -369,17 +373,17 @@ fn not_reached(e: &paxon::link::ConnectError) -> String {
 
 /// What the user is told when the core of this computer is newer than the window and speaks
 /// another protocol (CC-15).
-fn local_newer(e: &paxon::link::ConnectError) -> String {
+fn local_newer(e: &crate::link::ConnectError) -> String {
     let theirs = match e {
-        paxon::link::ConnectError::Version { program, .. } if !program.is_empty() => {
+        crate::link::ConnectError::Version { program, .. } if !program.is_empty() => {
             format!("Paxon NT {program}")
         }
-        paxon::link::ConnectError::Version { protocol, .. } => {
+        crate::link::ConnectError::Version { protocol, .. } => {
             i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
         }
         e => e.to_string(),
     };
-    let mine = format!("Paxon NT {}", paxon::version::RELEASE);
+    let mine = format!("Paxon NT {}", crate::version::RELEASE);
     i18n::tr!(i18n::main::CORE_LOCAL_NEWER, &theirs, &mine)
 }
 
@@ -419,38 +423,38 @@ fn separate_core(
     let settings = settings.ok_or("no folder for the settings")?;
     let begun = std::time::Instant::now();
     // the core's settings are the core's: the window takes them from it
-    let with_settings = |link: paxon::link::RemoteLink| {
+    let with_settings = |link: crate::link::RemoteLink| {
         let reached = begun.elapsed();
         let text = link.core_settings();
         if text.is_none() {
-            paxon::log::error("paxon-core: no settings from the core");
+            crate::log::error("paxon-core: no settings from the core");
         }
         let (address, program) = paxcore::CoreLink::link_state(&link)
             .map(|s| (s.address, s.program))
             .unwrap_or_default();
-        paxon::log::info(format_args!(
+        crate::log::info(format_args!(
             "start: core {address} ({program}) reached after {} ms, its settings after {} ms",
             reached.as_millis(),
             begun.elapsed().as_millis()
         ));
         Ok((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
     };
-    let choice = paxon::link::CoreChoice::load(settings);
+    let choice = crate::link::CoreChoice::load(settings);
     if choice.remote {
         match choice.connect(wake.clone()) {
             Ok(link) => return with_settings(link),
             // an older core is offered an update (which says it all)
-            Err(paxon::link::ConnectError::Version { newer: false, program, .. }) => {
-                paxon::log::error(format_args!("paxon-core: an older core, {program}"));
+            Err(crate::link::ConnectError::Version { newer: false, program, .. }) => {
+                crate::log::error(format_args!("paxon-core: an older core, {program}"));
                 older.set(Some(program));
             }
             Err(e) => {
-                paxon::log::error(format_args!("paxon-core: {e}"));
+                crate::log::error(format_args!("paxon-core: {e}"));
                 report.set(Some(not_reached(&e)));
             }
         }
     }
-    let program = paxon::link::core_program().ok_or_else(|| {
+    let program = crate::link::core_program().ok_or_else(|| {
         let exe = std::env::current_exe().unwrap_or_default();
         let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
         format!("{} is missing", exe.with_file_name(name).display())
@@ -458,15 +462,15 @@ fn separate_core(
     if let Some(p) = save.filter(|p| !p.exists())
         && let Err(e) = config.save(p)
     {
-        paxon::log::error(format_args!("{}: {e}", p.display()));
+        crate::log::error(format_args!("{}: {e}", p.display()));
     }
-    let service = paxon::link::service_settings(settings);
-    match paxon::link::connect_local(&program, settings, service.as_deref(), wake.clone()) {
+    let service = crate::link::service_settings(settings);
+    match crate::link::connect_local(&program, settings, service.as_deref(), wake.clone()) {
         Ok(link) => with_settings(link),
         // a newer core of this computer: this program is to be updated, the core stays
         // (CC-15)
-        Err(e @ paxon::link::ConnectError::Version { newer: true, .. }) => {
-            paxon::log::error(format_args!("paxon-core: {e}"));
+        Err(e @ crate::link::ConnectError::Version { newer: true, .. }) => {
+            crate::log::error(format_args!("paxon-core: {e}"));
             Err(NoCore::Told(local_newer(&e)))
         }
         Err(e) => Err(NoCore::Why(e.to_string())),
@@ -476,7 +480,7 @@ fn separate_core(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paxon::link::ConnectError;
+    use crate::link::ConnectError;
 
     #[test]
     fn the_message_says_which_side_to_update() {

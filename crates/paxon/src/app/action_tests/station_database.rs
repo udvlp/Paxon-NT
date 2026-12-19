@@ -182,13 +182,13 @@ fn station_database_texts_sounds_and_remote_commands() {
         r.event(s, AppEvent::Control(Event::Change(n.into())));
     };
     // the forms are on their pages, without the kinds only the settings have
-    let kinds = paxon::controls::items(r.root(s), texts::TEXT_KIND);
+    let kinds = crate::controls::items(r.root(s), texts::TEXT_KIND);
     assert_eq!(kinds.len(), 13);
     assert!(r.root(s).find(stations_win::TEXTS_PAGE).unwrap().find(texts::TEXT).is_some());
     assert!(
         r.root(s).find(stations_win::SOUNDS_PAGE).unwrap().find(sounds::OWN_SOUND).unwrap().visible
     );
-    let events = paxon::controls::items(r.root(s), sounds::EVENT);
+    let events = crate::controls::items(r.root(s), sounds::EVENT);
     assert_eq!(events.len(), 14);
     // a station without settings: no texts of its own, the sounds and commands as set globally
     assert!(ui::checked(r.root(s), texts::DEFAULT_TEXT_FIRST));
@@ -201,12 +201,12 @@ fn station_database_texts_sounds_and_remote_commands() {
     // a greeting of its own, the second text block after the global one
     ui::set_text(r.root(s), texts::TEXT, "Hallo %n\n");
     ui::set_checked(r.root(s), texts::DEFAULT_TEXT_FIRST, false);
-    paxon::controls::set_selected(r.root(s), texts::TEXT_KIND, Some(5));
+    crate::controls::set_selected(r.root(s), texts::TEXT_KIND, Some(5));
     change(&mut r, texts::TEXT_KIND);
     assert_eq!(ui::text(r.root(s), texts::TEXT), "");
     ui::set_text(r.root(s), texts::TEXT, "Block 2");
     // a sound of its own for "connected (outgoing)": the PC speaker
-    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
+    crate::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
     change(&mut r, sounds::EVENT);
     ui::set_checked(r.root(s), sounds::OWN_SOUND, true);
     r.click(s, sounds::OWN_SOUND);
@@ -350,7 +350,7 @@ fn station_database_sound_schemes() {
     .unwrap();
     r.calls.borrow_mut().file = Some(scheme);
     r.click(s, sounds::SCHEME_LOAD);
-    paxon::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
+    crate::controls::set_selected(r.root(s), sounds::EVENT, Some(1));
     r.event(s, AppEvent::Control(Event::Change(sounds::EVENT.into())));
     assert!(ui::checked(r.root(s), sounds::OWN_SOUND));
     assert!(ui::checked(r.root(s), sounds::SOUND_PC_SPEAKER));

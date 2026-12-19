@@ -354,15 +354,14 @@ impl Connection {
         if !self.digis.is_empty() {
             s.push_str(&i18n::tr!(i18n::channel::DISCONNECTED_VIA, &self.digis));
         }
-        let t = i18n::tr!(
-            match reason {
-                DisconnectReason::Normal => i18n::channel::DISCONNECTED_FROM,
-                DisconnectReason::LinkFailure => i18n::channel::DISCONNECTED_FROM_FAILURE,
-                DisconnectReason::Busy => i18n::channel::DISCONNECTED_FROM_BUSY,
-            },
-            &self.my_call,
-            s
-        );
+        let my = &self.my_call;
+        let t = match reason {
+            DisconnectReason::Normal => i18n::tr!(i18n::channel::DISCONNECTED_FROM, my, s),
+            DisconnectReason::LinkFailure => {
+                i18n::tr!(i18n::channel::DISCONNECTED_FROM_FAILURE, my, s)
+            }
+            DisconnectReason::Busy => i18n::tr!(i18n::channel::DISCONNECTED_FROM_BUSY, my, s),
+        };
         let stamp = timestamp.map(timestamp_suffix).unwrap_or_default();
         out.status_line(&format!("{t}{stamp}\n\n"), crate::api::LineMark::Disconnected);
         out.event(Event::Disconnected { channel: self.channel, reason });

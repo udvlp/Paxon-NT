@@ -162,6 +162,24 @@ pub fn check_translation(
     Ok(())
 }
 
+/// How many arguments a text takes: `{}` takes the next one, `{1}` the one at that index.
+pub fn arg_count(text: &str) -> usize {
+    let mut next = 0;
+    let mut count = 0;
+    for p in placeholders(text) {
+        let inner = p.trim_start_matches('{').trim_end_matches('}');
+        let index = inner.split(':').next().unwrap_or_default();
+        match index.parse::<usize>() {
+            Ok(i) => count = count.max(i + 1),
+            Err(_) => {
+                next += 1;
+                count = count.max(next);
+            }
+        }
+    }
+    count
+}
+
 /// The placeholders of a text (`{0:03}`, `{}`), in order; `{{` is a brace.
 pub fn placeholders(text: &str) -> Vec<&str> {
     let mut out = Vec::new();

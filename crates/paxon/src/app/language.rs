@@ -29,8 +29,8 @@ use super::actions::LANGUAGES;
 use super::dialogs::Dialog;
 use super::ui;
 use crate::Forms;
-use paxon::forms::languages::id as languages;
-use paxon::forms::main::id as main_win;
+use crate::forms::languages::id as languages;
+use crate::forms::main::id as main_win;
 
 /// Extras › Sprache: the list of the languages; OK takes the selected one at once.
 struct LanguagesDialog;
@@ -115,12 +115,12 @@ impl App {
             ids.iter().map(|&id| (id, self.built_form(forms, cx, id))).collect();
         // lists the program fills with texts with values (the names of the texts 1 to 10)
         let mut extra: Vec<(String, String)> = Vec::new();
-        let old_names = paxon::settings_form::text_kind_names();
+        let old_names = crate::settings_form::text_kind_names();
         // the devices' states as the core worded them, "Bereit - host:port"
         let old_states: Vec<(u32, &'static str)> =
             self.model.ports.states.iter().map(|(&no, s)| (no, s.status.text())).collect();
         i18n::set_language(to);
-        extra.extend(old_names.into_iter().zip(paxon::settings_form::text_kind_names()));
+        extra.extend(old_names.into_iter().zip(crate::settings_form::text_kind_names()));
         let text = |s: &str| {
             extra
                 .iter()

@@ -2,8 +2,8 @@
 //! (after the copy read before the window opened, the ports of the devices as the core has
 //! them), after a link that came back, and whenever another window has changed them.
 
-use paxon::form_set::Forms;
-use paxon::setup;
+use crate::form_set::Forms;
+use crate::setup;
 use widgets::window::Context;
 
 use super::App;
@@ -38,7 +38,7 @@ impl App {
         let config = match self.config.with_core_settings(&settings) {
             Ok(l) => l.value,
             Err(e) => {
-                paxon::log::error(format_args!("core settings: {e}"));
+                crate::log::error(format_args!("core settings: {e}"));
                 return;
             }
         };
@@ -75,7 +75,7 @@ impl App {
         {
             self.switch_language(forms, cx, lang);
         }
-        if let Some(id) = cx.find(paxon::forms::main::id::FORM)
+        if let Some(id) = cx.find(crate::forms::main::id::FORM)
             && let Some(root) = cx.get(id)
         {
             self.status_update(root);

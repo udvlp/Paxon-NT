@@ -503,25 +503,30 @@ impl Editor<'_> {
         if self.opts.read_only {
             return Response::HANDLED;
         }
-        let mut ins: String = match self.opts.char_case {
-            CharCase::Normal => ins.to_string(),
-            CharCase::Upper => ins.to_uppercase(),
-            CharCase::Lower => ins.to_lowercase(),
+        let case = |c: char| -> String {
+            match self.opts.char_case {
+                CharCase::Normal => c.to_string(),
+                CharCase::Upper => c.to_uppercase().collect(),
+                CharCase::Lower => c.to_lowercase().collect(),
+            }
         };
         let (bs, be) = (byte_at(self.text, start), byte_at(self.text, end));
-        if self.opts.max_length > 0 {
-            let rest = limit_len(self.text) - limit_len(&self.text[bs..be]);
-            let mut room = self.opts.max_length.saturating_sub(rest);
-            ins = ins
-                .chars()
-                .take_while(|&c| {
-                    let n = if c == '\n' { 2 } else { 1 };
-                    let fits = n <= room;
-                    room = room.saturating_sub(n);
-                    fits
-                })
-                .collect();
+        let mut room = match self.opts.max_length {
+            0 => usize::MAX,
+            max => max.saturating_sub(limit_len(self.text) - limit_len(&self.text[bs..be])),
+        };
+        // A letter whose other case is longer (ß → SS) goes in whole or not at all.
+        let mut ins_cased = String::with_capacity(ins.len());
+        for c in ins.chars() {
+            let cased = case(c);
+            let n = limit_len(&cased);
+            if n > room {
+                break;
+            }
+            room -= n;
+            ins_cased.push_str(&cased);
         }
+        let ins = ins_cased;
         if ins.is_empty() && start == end {
             return Response::HANDLED;
         }

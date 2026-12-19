@@ -332,8 +332,7 @@ impl Interaction {
         }
         if let (Kind::Console(_), Some(buf)) = (&c.kind, &c.console) {
             let (ox, oy) = origin(root, &path);
-            let view =
-                crate::console::View::new(Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(fonts));
+            let view = c.console_view(fonts);
             if buf.link_at(&view, x - ox, y - oy).is_some() {
                 return Some(Cursor::Hand);
             }
@@ -345,6 +344,14 @@ impl Interaction {
     pub fn mouse_leave(&mut self, root: &mut Control) -> bool {
         self.hot = None;
         self.hint.leave() | self.menus.mouse_leave() | leave_all(root) | self.sync(root)
+    }
+
+    /// A modal window blocks this one: the captured mouse and a held Space are let go, and
+    /// nothing stays under the mouse.
+    pub fn blocked(&mut self, root: &mut Control) -> bool {
+        self.capture = None;
+        self.space = None;
+        self.mouse_leave(root)
     }
 
     pub fn mouse_down(

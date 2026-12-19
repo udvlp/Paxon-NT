@@ -50,7 +50,7 @@ use sounds::SoundsPage;
 use texts::TextsPage;
 
 /// The console font sizes of the font box, in percent.
-pub const FONT_PERCENTS: [u32; 7] = [75, 100, 125, 150, 200, 250, 300];
+pub const FONT_PERCENTS: [u32; 7] = config::CONSOLE_FONT_PERCENTS;
 
 /// The pages the logic refers to: their places in `forms::settings::PAGES`, the one table
 /// of the dialog's pages and tabs (a test there keeps these numbers in step with it).
@@ -125,15 +125,13 @@ pub struct Loader<'a> {
 }
 
 /// What the dialog wants after an event.
-// One reply per event, never stored in bulk: the size of `Show` does not matter.
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum Reply {
     /// Not an event the dialog reacts to.
     Ignored,
     Done,
     /// Show this dialog modally (its end comes to `modal_closed`).
-    Show(Control),
+    Show(Box<Control>),
     /// Play this sound file.
     PlayWav(String),
     /// Choose a folder for the edit `edit` (with `title`, starting at the edit's text), then put
@@ -401,7 +399,7 @@ impl SettingsDialog {
 
     fn open(&mut self, pending: Pending, dialog: Control) -> Reply {
         self.pending = Some((dialog.name.clone(), pending));
-        Reply::Show(dialog)
+        Reply::Show(Box::new(dialog))
     }
 
     fn open_device(&mut self, d: Option<(DeviceModal, Control)>) -> Reply {

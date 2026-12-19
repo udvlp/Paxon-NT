@@ -161,9 +161,54 @@ pub fn pick_save(title: &str, dir: &Path, name: &str, filter: &str) -> Option<Pa
     d.save_file()
 }
 
+/// The program's App Paths entry under HKEY_CURRENT_USER (since Windows 7; no administrator
+/// rights needed), so that "Ausführen" finds it by name. Written only when it names another
+/// file; elsewhere than on Windows nothing to do. True when it was written.
+pub fn register_app_path(exe: &Path) -> io::Result<bool> {
+    #[cfg(windows)]
+    {
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        /// Where Windows looks for programs started by name.
+        const APP_PATHS: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths";
+        let Some(name) = exe.file_name() else { return Ok(false) };
+        let (k, _) =
+            RegKey::predef(HKEY_CURRENT_USER).create_subkey(Path::new(APP_PATHS).join(name))?;
+        let current: Option<String> = k.get_value("").ok();
+        let exe = exe.to_string_lossy();
+        if !app_path_differs(current.as_deref(), &exe) {
+            return Ok(false);
+        }
+        k.set_value("", &exe.as_ref())?;
+        Ok(true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Ok(false)
+    }
+}
+
+/// Whether the App Paths entry `current` must be written for the program file `exe` (case
+/// does not matter).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn app_path_differs(current: Option<&str>, exe: &str) -> bool {
+    current.is_none_or(|c| c.to_lowercase() != exe.to_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_path_written_only_for_another_file() {
+        let exe = r"C:\Program Files\Paxon NT\paxon.exe";
+        assert!(app_path_differs(None, exe));
+        assert!(app_path_differs(Some(""), exe));
+        assert!(app_path_differs(Some(r"D:\Alt\paxon.exe"), exe));
+        assert!(!app_path_differs(Some(exe), exe));
+        assert!(!app_path_differs(Some(r"c:\program files\paxon nt\PAXON.EXE"), exe));
+    }
 
     #[test]
     fn only_web_addresses_are_opened_as_urls() {

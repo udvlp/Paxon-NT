@@ -96,23 +96,6 @@ impl AxudpParams {
     }
 }
 
-/// A port as typed in the settings dialog; [`DEFAULT_PORT`] when it is not one.
-pub fn parse_port(text: &str) -> u16 {
-    match text.trim().parse::<i64>() {
-        Ok(n) if (1..=65535).contains(&n) => n as u16,
-        _ => DEFAULT_PORT,
-    }
-}
-
-/// The keepalive as typed in the settings dialog, limited to 0..=[`MAX_KEEPALIVE`]; `old` when
-/// it is no number.
-pub fn parse_keepalive(text: &str, old: u32) -> u32 {
-    match text.trim().parse::<i64>() {
-        Ok(n) => n.clamp(0, MAX_KEEPALIVE as i64) as u32,
-        Err(_) => old,
-    }
-}
-
 /// The datagram for a frame (AX.25 without FCS): the frame and its FCS.
 pub fn encode(frame: &[u8]) -> Vec<u8> {
     let mut d = Vec::with_capacity(frame.len() + 2);
@@ -467,16 +450,27 @@ impl Running<'_> {
         let mut link = AxudpLink::new(remote, remote_is_name, self.keepalive, now);
         link.resolve_interval = self.interval;
         let link = Arc::new(Mutex::new(link));
-        self.reader = Some({
+        // the socket comes back when the thread cannot be started: the next try takes it
+        let socket = Arc::new(reader_socket);
+        let spawned = {
+            let socket = Arc::clone(&socket);
             let link = Arc::clone(&link);
             let stop = Arc::clone(&self.stop);
             let events = self.events.clone();
             let tx = self.tx.clone();
             thread::Builder::new()
                 .name(format!("axudp-rx-{}", self.params.local_port))
-                .spawn(move || read_loop(&reader_socket, &link, &stop, &events, &tx))
-                .expect("spawn AXUDP reader")
-        });
+                .spawn(move || read_loop(&socket, &link, &stop, &events, &tx))
+        };
+        match spawned {
+            Ok(reader) => self.reader = Some(reader),
+            Err(e) => {
+                self.reader_socket = Arc::into_inner(socket);
+                self.events.status(DeviceStatus::Init, Detail::Text(e.to_string()));
+                self.retry_at = Some(now + self.interval);
+                return;
+            }
+        }
         self.link = Some(link);
         self.retry_at = None;
         self.events.status(DeviceStatus::Ready, Detail::Text(self.params.ready_text()));
@@ -735,14 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_parse() {
-        assert_eq!(parse_port(" 8093 "), 8093);
-        assert_eq!(parse_port("0"), DEFAULT_PORT);
-        assert_eq!(parse_port("70000"), DEFAULT_PORT);
-        assert_eq!(parse_port("x"), DEFAULT_PORT);
-        assert_eq!(parse_keepalive("-5", 25), 0);
-        assert_eq!(parse_keepalive("99999", 25), MAX_KEEPALIVE);
-        assert_eq!(parse_keepalive("", 25), 25);
+    fn names_of_the_port() {
         let p = AxudpParams { host: "db0xyz.example".into(), ..Default::default() };
         assert_eq!(p.radio_name(), "AXUDP db0xyz.example:10093");
         assert_eq!(p.radio_id(), "AXUDP10093");
@@ -967,6 +954,88 @@ mod tests {
         // frames of the station itself still come through
         assert!(take_datagram(&link, "10.0.0.1".parse().unwrap(), &d, later, &events, &tx));
         assert_eq!(erx.try_recv().unwrap().event, DeviceEvent::Frame(frame()));
+    }
+
+    /// The remote station's name has a new address: its datagrams come from elsewhere and are
+    /// dropped, the name is looked up again, and from then on its frames come in and frames go
+    /// out to the new address.
+    #[test]
+    fn foreign_datagram_looks_the_remote_up_again() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let (tx, rx) = mpsc::channel();
+        // the first lookup gives an address nobody sends from (TEST-NET-1), later ones the
+        // peer's
+        let calls = Arc::new(Mutex::new(0));
+        let resolver: Resolver = {
+            let calls = Arc::clone(&calls);
+            Arc::new(move |_, port| {
+                let mut c = calls.lock().unwrap();
+                *c += 1;
+                let ip = if *c == 1 { Ipv4Addr::new(192, 0, 2, 1) } else { Ipv4Addr::LOCALHOST };
+                Ok(SocketAddrV4::new(ip, port))
+            })
+        };
+        let params = named(peer.local_addr().unwrap().port());
+        let local_port = params.local_port;
+        let mut d = AxudpDevice::open_with(
+            params,
+            EventSink::new(1, tx),
+            resolver,
+            Duration::from_millis(10),
+        );
+        wait_ready(&rx, 1);
+        assert_eq!(*calls.lock().unwrap(), 1);
+        let datagram = encode(&frame());
+        // the first datagram comes from elsewhere: dropped
+        peer.send_to(&datagram, ("127.0.0.1", local_port)).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        // once the lookup has answered, the station's frames come through
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            peer.send_to(&datagram, ("127.0.0.1", local_port)).unwrap();
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(m) => {
+                    assert_eq!(m.event, DeviceEvent::Frame(frame()));
+                    break;
+                }
+                Err(_) => assert!(Instant::now() < deadline, "no frame after the lookup"),
+            }
+        }
+        assert!(*calls.lock().unwrap() >= 2);
+        // and frames go to the new address
+        assert!(d.send(vec![frame()]));
+        let mut buf = [0u8; 64];
+        let n = receive(&peer, &mut buf).unwrap();
+        assert_eq!(buf[..n], datagram[..]);
+        d.close();
+    }
+
+    /// A datagram longer than [`MAX_DATAGRAM`] is no frame of ours; one of that length is.
+    #[test]
+    fn longest_datagram_is_taken() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let params = AxudpParams {
+            host: "127.0.0.1".into(),
+            remote_port: peer.local_addr().unwrap().port(),
+            local_port: free_port(),
+            keepalive: 0,
+            ..Default::default()
+        };
+        let local_port = params.local_port;
+        let mut d = AxudpDevice::open(params, EventSink::new(1, tx));
+        wait_ready(&rx, 1);
+        let mut longest = frame();
+        longest.resize(MAX_DATAGRAM - 2, b'x');
+        let mut too_long = longest.clone();
+        too_long.push(b'y');
+        assert_eq!(encode(&too_long).len(), MAX_DATAGRAM + 1);
+        peer.send_to(&encode(&too_long), ("127.0.0.1", local_port)).unwrap();
+        peer.send_to(&encode(&longest), ("127.0.0.1", local_port)).unwrap();
+        assert_eq!(next_event(&rx).event, DeviceEvent::Frame(longest));
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+        d.close();
     }
 
     fn s(n: u64) -> Duration {

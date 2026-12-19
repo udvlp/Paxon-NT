@@ -4,8 +4,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::settings_form::Reply;
 use paxcore::Command;
-use paxon::settings_form::Reply;
 use stationdb::{
     Entry, GeneralFields, IncomingConnect, PasswordKey, PasswordKind, PasswordMethod, Repository,
     StationType,
@@ -24,11 +24,11 @@ use super::dialogs::Dialog;
 use super::station_pages::{self, StationPages};
 use super::ui::{self, Button};
 use crate::Forms;
-use paxon::forms::main::id as main_win;
-use paxon::forms::sounds::id as sounds;
-use paxon::forms::station_edit::id as station_edit;
-use paxon::forms::station_password::id as station_pw;
-use paxon::forms::stations::id as stations_win;
+use crate::forms::main::id as main_win;
+use crate::forms::sounds::id as sounds;
+use crate::forms::station_edit::id as station_edit;
+use crate::forms::station_password::id as station_pw;
+use crate::forms::stations::id as stations_win;
 
 const STATION_TYPES: [StationType; 6] = [
     StationType::Unknown,
@@ -457,7 +457,7 @@ impl App {
         station_pages::insert_forms(forms, &mut f, fonts);
         let pages = StationPages::init(&mut f, fonts, &self.config);
         let types: Vec<&str> =
-            STATION_TYPES.iter().map(|t| paxon::station_texts::station_type(*t)).collect();
+            STATION_TYPES.iter().map(|t| crate::station_texts::station_type(*t)).collect();
         set_combo(&mut f, stations_win::STATION_TYPE, &types, Some(0));
         let incoming: Vec<&str> = INCOMING.iter().map(|(_, t)| t.text()).collect();
         set_combo(&mut f, stations_win::INCOMING, &incoming, Some(0));
@@ -539,7 +539,7 @@ impl App {
         let rows: Vec<Row> = entry
             .as_ref()
             .map(|e| {
-                paxon::station_texts::password_rows(e)
+                crate::station_texts::password_rows(e)
                     .into_iter()
                     .map(|(c, k, m, _)| Row::new([c, k.to_string(), m.to_string()]))
                     .collect()
@@ -581,7 +581,7 @@ impl App {
         let Some((call, _)) = s.current.as_ref() else { return Vec::new() };
         self.station(call)
             .map(|e| {
-                paxon::station_texts::password_rows(&e).into_iter().map(|(_, _, _, k)| k).collect()
+                crate::station_texts::password_rows(&e).into_iter().map(|(_, _, _, k)| k).collect()
             })
             .unwrap_or_default()
     }
@@ -634,7 +634,7 @@ impl App {
         let calls: Vec<String> = self.config.my_calls.iter().map(|m| m.call.clone()).collect();
         set_combo(&mut f, station_pw::MY_CALL, &calls, None);
         let kinds: Vec<&str> =
-            PasswordKind::ALL.iter().map(|k| paxon::station_texts::password_kind(*k)).collect();
+            PasswordKind::ALL.iter().map(|k| crate::station_texts::password_kind(*k)).collect();
         set_combo(&mut f, station_pw::KIND, &kinds, Some(0));
         let methods: Vec<&str> = PasswordMethod::ALL.iter().map(|m| m.text()).collect();
         set_combo(&mut f, station_pw::METHOD, &methods, Some(0));

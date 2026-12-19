@@ -21,6 +21,8 @@ struct Channel {
     /// A connect not yet answered.
     connecting: Option<String>,
     queue: VecDeque<Response>,
+    /// Answers to "G" as they go over the wire, before those of `queue` (broken answers).
+    raw: VecDeque<Vec<u8>>,
     /// Data the host sent.
     sent: Vec<Vec<u8>>,
 }
@@ -99,11 +101,16 @@ impl FakeTnc {
             }
             if let Some(f) = self.reader.push(b) {
                 self.log.push(f.clone());
-                let r = self.answer(&f);
+                let raw = if f.command && f.data.eq_ignore_ascii_case(b"G") {
+                    self.ch[f.channel as usize].raw.pop_front()
+                } else {
+                    None
+                };
+                let r = raw.unwrap_or_else(|| self.answer(&f).encode());
                 if self.drop_answers > 0 {
                     self.drop_answers -= 1;
                 } else {
-                    out.extend(r.encode());
+                    out.extend(r);
                 }
             }
         }
@@ -229,6 +236,11 @@ impl FakeTnc {
             code: frame::DATA,
             data: data.to_vec(),
         });
+    }
+
+    /// The next "G" on channel `c` is answered with `bytes` as they are.
+    pub fn raw(&mut self, c: u8, bytes: &[u8]) {
+        self.ch[c as usize].raw.push_back(bytes.to_vec());
     }
 
     pub fn monitor(&mut self, header: &str, data: Option<&[u8]>) {
@@ -826,6 +838,117 @@ fn end_of_stream_ends_the_device() {
             .then_some(())
     });
     t.closed();
+}
+
+impl Test {
+    /// Waits for `Ready` after a resync; returns its detail.
+    fn ready_again(&mut self) -> Detail {
+        self.wait("Ready after resync", |e| match e {
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Ready, detail }) => {
+                Some(detail.clone())
+            }
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+                panic!("device failed: {detail}")
+            }
+            _ => None,
+        })
+    }
+
+    fn logged(&self, text: &str) -> bool {
+        self.seen.iter().any(|e| matches!(e, LinkEvent::Device(DeviceEvent::Debug(t)) if t == text))
+    }
+
+    /// A station connects on channel `c`: the device reports it.
+    fn still_working(&mut self, c: u8) {
+        self.tnc().incoming(c, "DB0QQQ");
+        let path = self.wait("Incoming", |e| match e {
+            LinkEvent::Incoming { handle, path, .. } if *handle == u16::from(c) => {
+                Some(path.clone())
+            }
+            _ => None,
+        });
+        assert_eq!(path, "DB0QQQ");
+    }
+}
+
+/// An answer on another channel than the command's (a late answer) is not taken: the device
+/// resyncs.
+#[test]
+fn answer_on_the_wrong_channel_resyncs() {
+    let mut t = start_with(FakeTnc::new(2), startup());
+    t.ready();
+    let wrong = Response {
+        channel: 2,
+        code: frame::LINK_STATUS,
+        data: b"(2) CONNECTED to DB0XYZ".to_vec(),
+    };
+    t.tnc().raw(1, &wrong.encode());
+    assert_eq!(t.ready_again(), Detail::ErrorCount(1));
+    assert!(t.logged("FEHLER: Antwort von Kanal 2 statt 1"), "{:#?}", t.seen);
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Incoming { .. })));
+    t.still_working(1);
+}
+
+/// A text of [`frame::MAX_DATA`] bytes is taken; one byte more is no answer of the TNC: the
+/// device resyncs.
+#[test]
+fn answer_text_longer_than_256_resyncs() {
+    let mut t = start_with(FakeTnc::new(2), startup());
+    t.ready();
+    let status = |c: u8, len: usize| {
+        let mut wire = vec![c, frame::LINK_STATUS];
+        wire.extend(format!("({c}) CONNECTED to DB0XYZ - ").bytes());
+        wire.resize(2 + len, b'x');
+        wire.push(0);
+        wire
+    };
+    t.tnc().silent_link(1, "DB0XYZ");
+    t.tnc().raw(1, &status(1, frame::MAX_DATA));
+    let inc = t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { .. }).then(|| e.clone()));
+    assert_eq!(
+        inc,
+        LinkEvent::Incoming {
+            handle: 1,
+            path: "DB0XYZ".into(),
+            my_call: "DL1XYZ".into(),
+            connect_text: true
+        }
+    );
+
+    t.tnc().raw(2, &status(2, frame::MAX_DATA + 1));
+    assert_eq!(t.ready_again(), Detail::ErrorCount(1));
+    assert!(t.logged("FEHLER: Mehr als 256 Bytes gelesen"), "{:#?}", t.seen);
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Incoming { handle: 2, .. })));
+}
+
+/// A link status without text is no answer of the TNC: the device resyncs.
+#[test]
+fn empty_link_status_resyncs() {
+    let mut t = start_with(FakeTnc::new(2), startup());
+    t.ready();
+    t.tnc().raw(1, &[1, frame::LINK_STATUS, 0]);
+    assert_eq!(t.ready_again(), Detail::ErrorCount(1));
+    assert!(!t.seen.iter().any(|e| matches!(
+        e,
+        LinkEvent::Device(DeviceEvent::Debug(text)) if text.starts_with("Verbindungsstatus")
+    )));
+    t.still_working(1);
+}
+
+/// More own calls than the TNC has channels: the calls go onto the channels in turn until a
+/// channel number is invalid; the TNC keeps its channels.
+#[test]
+fn more_own_calls_than_channels() {
+    let calls: Vec<String> = (1..=6).map(|n| format!("DL{n}XYZ")).collect();
+    let mut t = start_with(FakeTnc::new(2), Startup { own_calls: vec![calls], ..startup() });
+    t.ready();
+    let tnc = t.tnc();
+    let set: Vec<&str> = (0..=2).map(|c| tnc.my_call(c)).collect();
+    assert_eq!(set, ["DL1XYZ", "DL1XYZ", "DL2XYZ"]);
+    // channel 3 does not exist; no other is tried
+    assert_eq!(tnc.commands(3), ["IDL3XYZ"]);
+    assert!(tnc.commands(4).is_empty());
+    assert!(tnc.commands(0).contains(&"Y2".to_string()), "{:?}", tnc.commands(0));
 }
 
 #[test]

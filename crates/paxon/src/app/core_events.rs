@@ -6,8 +6,8 @@ use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
-use paxon::ext;
-use paxon::forms::main::id as main_win;
+use crate::ext;
+use crate::forms::main::id as main_win;
 
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
@@ -411,7 +411,7 @@ impl App {
                         .and_then(|root| root.find_mut(&console))
                         .and_then(|c| c.console.as_mut())
                     {
-                        buf.set_gutter_image(buf.cursor_y(), paxon::resources::gutter_image(mark));
+                        buf.set_gutter_image(buf.cursor_y(), crate::resources::gutter_image(mark));
                     }
                 }
                 // the actions mark it (ui_core_event)
@@ -448,7 +448,7 @@ impl App {
                         super::textbuffers::fill_console(buf, &lines);
                     }
                 }
-                CoreEvent::LogError { text } => paxon::log::error(format_args!("{text}")),
+                CoreEvent::LogError { text } => crate::log::error(format_args!("{text}")),
                 CoreEvent::Snapshot { snapshot, .. } => self.apply_snapshot(cx, main, *snapshot),
             }
         }
@@ -494,7 +494,7 @@ mod tests {
     fn the_status_bar_shows_the_core() {
         let fonts = Fonts::new(None, &[]);
         let face = fonts.dialog(false);
-        let mut root = paxon::forms::main::build(i18n::Language::German, &fonts);
+        let mut root = crate::forms::main::build(i18n::Language::German, &fonts);
         assert_eq!(pane(&root).size, 0);
         let mut s = paxcore::LinkState {
             address: "127.0.0.1:9453".into(),

@@ -564,51 +564,6 @@ pub(crate) fn list_value_raw<'a>(lines: &'a [Vec<u8>], name: &str) -> &'a [u8] {
         .unwrap_or_default()
 }
 
-/// Items separated by commas or blanks, `"` quotes an item.
-pub(crate) fn comma_text(s: &str) -> Vec<String> {
-    let mut items = Vec::new();
-    let b = s.as_bytes();
-    let mut i = 0;
-    loop {
-        while i < b.len() && b[i] <= b' ' {
-            i += 1;
-        }
-        if i >= b.len() {
-            break;
-        }
-        let mut item = Vec::new();
-        if b[i] == b'"' {
-            i += 1;
-            while i < b.len() {
-                if b[i] == b'"' {
-                    if b.get(i + 1) == Some(&b'"') {
-                        item.push(b'"');
-                        i += 2;
-                        continue;
-                    }
-                    i += 1;
-                    break;
-                }
-                item.push(b[i]);
-                i += 1;
-            }
-        } else {
-            while i < b.len() && b[i] > b' ' && b[i] != b',' {
-                item.push(b[i]);
-                i += 1;
-            }
-        }
-        items.push(String::from_utf8_lossy(&item).into_owned());
-        while i < b.len() && b[i] <= b' ' {
-            i += 1;
-        }
-        if i < b.len() && b[i] == b',' {
-            i += 1;
-        }
-    }
-    items
-}
-
 /// Windows-1252 bytes to text.
 pub fn ansi(b: &[u8]) -> String {
     cp1252::decode(b)
@@ -877,7 +832,7 @@ mod tests {
         assert_eq!(list_value(&l, "SIZE"), "12");
         assert_eq!(list_value(&l, "filename"), "a.txt");
         assert_eq!(list_value(&l, "TIME"), "");
-        assert_eq!(comma_text("CHAT,\"A B\" X"), vec!["CHAT", "A B", "X"]);
+        assert_eq!(delphi::comma_text::parse("CHAT,\"A B\" X"), vec!["CHAT", "A B", "X"]);
     }
 
     #[test]
@@ -906,6 +861,54 @@ mod tests {
         assert_eq!(receive_file_name(&long, "e.bin", d).len(), 200);
         assert_eq!(change_ext("x.tar.gz", ".7pl"), "x.tar.7pl");
         assert_eq!(change_ext("x", ".p01"), "x.p01");
+    }
+
+    /// A name that is a plain file name on Windows, macOS and Linux: no separators or other
+    /// characters Windows refuses, no trailing dot or blank, no device name, a bounded length.
+    fn assert_safe_name(name: &str) {
+        assert!(!name.is_empty() && name != "." && name != "..", "{name:?}");
+        assert!(
+            !name.chars().any(|c| c < ' ' || c == '\x7f' || "/\\:<>\"|?*".contains(c)),
+            "{name:?}"
+        );
+        assert!(!name.ends_with(['.', ' ']), "{name:?}");
+        let stem = name.split('.').next().unwrap().trim_end_matches(' ').to_uppercase();
+        let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+            || ["COM", "LPT"].iter().any(|p| {
+                stem.strip_prefix(p).is_some_and(|d| {
+                    let mut c = d.chars();
+                    matches!((c.next(), c.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+                })
+            });
+        assert!(!device, "{name:?}");
+        // 200 characters and the `_` of a device name; bytes where the system counts bytes
+        assert!(name.chars().count() <= 201, "{name:?}");
+        assert!(cfg!(windows) || name.len() <= 255, "{name:?}");
+    }
+
+    /// Names a remote station may announce, each with the result the rules give: the part
+    /// after the last `\`, `/` or `:`; invalid characters as `_`; trailing dots and blanks
+    /// removed; a device name (also `COM¹`, also with a blank before the dot) prefixed with `_`;
+    /// at most 200 characters, and 240 UTF-8 bytes outside Windows.
+    #[test]
+    fn received_names_are_plain_on_every_system() {
+        let d = Path::new("/x");
+        let umlauts = if cfg!(windows) { "ä".repeat(200) } else { "ä".repeat(120) };
+        let table: [(&[u8], &str); 7] = [
+            (b"C:\\a\\..\\b.txt", "b.txt"),
+            (b"a/b:c", "c"),
+            // ¹ is the byte B9 in Windows-1252
+            (b"COM\xB9.txt", "_COM¹.txt"),
+            (b"nul .txt", "_nul .txt"),
+            (b"x. ", "x"),
+            (b"\0x\0", "_x_"),
+            (&[0xE4; 300], &umlauts),
+        ];
+        for (name, expected) in table {
+            let got = receive_file_name(name, "e.bin", d);
+            assert_eq!(got, expected, "{:?}", ansi(name));
+            assert_safe_name(&got);
+        }
     }
 
     /// TR-11: where file names are limited in bytes, a name of characters outside ASCII is

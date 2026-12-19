@@ -4,9 +4,6 @@
 //! (`form_set`). In a library so that the shared library of the Windows and macOS packages
 //! (crate `paxon-shared`) holds it.
 
-// the program's modules name the library's parts `paxon::...`, as they did in the binary
-extern crate self as paxon;
-
 mod app;
 mod args;
 pub mod window;

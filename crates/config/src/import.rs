@@ -7,10 +7,10 @@
 //! the AX.25 parameters with CR LF; the code below converts each value where it reads it.
 
 use crate::color::Color;
-use crate::comma_text;
 use crate::migrate;
 use crate::reg::RegKey;
 use crate::settings::*;
+use delphi::comma_text;
 
 /// Monitor (REG_SZ): the switches as a decimal bit mask.
 const MONITOR_STATUS: u32 = 2;

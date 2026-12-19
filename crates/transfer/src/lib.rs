@@ -36,15 +36,15 @@ pub use autobin::{
 pub use binsplit::BinSplitPart;
 pub use common::{
     Action, Context, End, EndReason, Limits, LineKind, Notice, Output, PACK_LEN, REMOTE_PROMPT,
-    RateMeter, Sound, Transfer, ansi, expand_control_chars, receive_file_name, str_to_int_def,
-    target_file_name, text_after, text_before, text_file_to_ansi, to_ansi,
+    RateMeter, Sound, Transfer, ansi, expand_control_chars, receive_file_name, target_file_name,
+    text_after, text_before, text_file_to_ansi, to_ansi,
 };
 pub use crc::{crc16, crc32_byte, crc32_update};
 pub use detect::{
     Detected, Detector, Kind, detect_line, start_receive, start_receive_in, start_receive_with,
 };
 pub use didadit::{
-    BlockList, DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
+    DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
     encode_block as didadit_encode_block,
 };
 pub use line_receive::{LineReceive, SevenPlusHeader, parse_7plus_header};

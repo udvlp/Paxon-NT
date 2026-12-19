@@ -293,8 +293,6 @@ pub struct CheckBox {
     pub left_text: bool,
     /// The caption wraps onto several lines.
     pub multiline: bool,
-    /// A number the program keeps with it.
-    pub tag: i64,
 }
 
 impl CheckBox {

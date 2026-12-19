@@ -18,8 +18,8 @@ use widgets::widget::DialogResult;
 use widgets::{Control, Fonts};
 
 use crate::controls::{
-    checked, combo_text, items, memo_lines, read_number, selected, set_caption, set_checked,
-    set_enabled, set_items, set_memo_lines, set_selected, set_text, set_visible, text,
+    checked, combo_text, items, memo_lines, parse_clamped, read_number, selected, set_caption,
+    set_checked, set_enabled, set_items, set_memo_lines, set_selected, set_text, set_visible, text,
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
@@ -1049,7 +1049,7 @@ impl DeviceDialog for TncSettings {
             self.baudrate = mode.unwrap_or(self.baudrate);
         } else {
             self.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
-            self.baudrate = devices::tnc::parse_clamped(
+            self.baudrate = parse_clamped(
                 &combo_text(dialog, tnc::BAUD_RATE),
                 self.baudrate as i64,
                 50,
@@ -1166,7 +1166,7 @@ impl DeviceDialog for DirewolfSettings {
             self.config_file = config.trim().to_string();
         }
         let port = combo_text(dialog, tnc::BAUD_RATE);
-        self.port = devices::tnc::parse_clamped(&port, self.port as i64, 1, 65535) as u32;
+        self.port = parse_clamped(&port, self.port as i64, 1, 65535) as u32;
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
         self.tx_delay = byte(tnc::TX_DELAY, self.tx_delay);
         self.persistence = byte(tnc::PERSIST, self.persistence);

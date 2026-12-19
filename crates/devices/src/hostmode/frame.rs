@@ -60,7 +60,8 @@ impl Response {
         super::latin1(&self.data)
     }
 
-    /// The answer as the TNC sends it.
+    /// The answer as the TNC sends it (tests).
+    #[cfg(any(test, feature = "testing"))]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = vec![self.channel, self.code];
         match self.code {
@@ -160,6 +161,7 @@ impl ResponseReader {
 }
 
 /// A frame from the host, as the TNC reads it (tests).
+#[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostFrame {
     pub channel: u8,
@@ -168,12 +170,14 @@ pub struct HostFrame {
 }
 
 /// Takes the host's frames apart (the TNC side; tests).
+#[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone, Default)]
 pub struct HostReader {
     head: Vec<u8>,
     data: Vec<u8>,
 }
 
+#[cfg(any(test, feature = "testing"))]
 impl HostReader {
     pub fn push(&mut self, b: u8) -> Option<HostFrame> {
         if self.head.len() < 3 {

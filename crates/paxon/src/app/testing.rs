@@ -17,28 +17,28 @@ pub(super) use super::fake_core::FakeCore;
 pub(super) use super::ui::{self, Host};
 pub(super) use super::{App, build_main_window, button_name, console_name, input_name};
 pub(super) use crate::Forms;
-pub(super) use paxon::forms::connect::id as connect;
-pub(super) use paxon::forms::device_status::id as dev_status;
-pub(super) use paxon::forms::devices::id as dev;
-pub(super) use paxon::forms::display::id as display;
-pub(super) use paxon::forms::files::id as files;
-pub(super) use paxon::forms::general::id as general;
-pub(super) use paxon::forms::info::id as info;
-pub(super) use paxon::forms::languages::id as languages;
-pub(super) use paxon::forms::main::id as main_win;
-pub(super) use paxon::forms::message_box::id as msg_box;
-pub(super) use paxon::forms::overwrite_append::id as overwrite;
-pub(super) use paxon::forms::remote_commands::id as remote_cmds;
-pub(super) use paxon::forms::send_file::id as send;
-pub(super) use paxon::forms::send_file_parts::id as parts;
-pub(super) use paxon::forms::send_file_templates::id as templates;
-pub(super) use paxon::forms::settings::id as settings;
-pub(super) use paxon::forms::sounds::id as sounds;
-pub(super) use paxon::forms::station_edit::id as station_edit;
-pub(super) use paxon::forms::station_password::id as station_pw;
-pub(super) use paxon::forms::stations::id as stations_win;
-pub(super) use paxon::forms::text_settings::id as text_set;
-pub(super) use paxon::forms::texts::id as texts;
+pub(super) use crate::forms::connect::id as connect;
+pub(super) use crate::forms::device_status::id as dev_status;
+pub(super) use crate::forms::devices::id as dev;
+pub(super) use crate::forms::display::id as display;
+pub(super) use crate::forms::files::id as files;
+pub(super) use crate::forms::general::id as general;
+pub(super) use crate::forms::info::id as info;
+pub(super) use crate::forms::languages::id as languages;
+pub(super) use crate::forms::main::id as main_win;
+pub(super) use crate::forms::message_box::id as msg_box;
+pub(super) use crate::forms::overwrite_append::id as overwrite;
+pub(super) use crate::forms::remote_commands::id as remote_cmds;
+pub(super) use crate::forms::send_file::id as send;
+pub(super) use crate::forms::send_file_parts::id as parts;
+pub(super) use crate::forms::send_file_templates::id as templates;
+pub(super) use crate::forms::settings::id as settings;
+pub(super) use crate::forms::sounds::id as sounds;
+pub(super) use crate::forms::station_edit::id as station_edit;
+pub(super) use crate::forms::station_password::id as station_pw;
+pub(super) use crate::forms::stations::id as stations_win;
+pub(super) use crate::forms::text_settings::id as text_set;
+pub(super) use crate::forms::texts::id as texts;
 
 /// What the actions asked of the system.
 #[derive(Default)]
@@ -97,7 +97,7 @@ impl Host for Fake {
 
     fn core_connector(
         &mut self,
-        _choice: &paxon::link::CoreChoice,
+        _choice: &crate::link::CoreChoice,
         _settings: &Path,
         _wake: paxcore::Waker,
     ) -> super::core_switch::Connector {

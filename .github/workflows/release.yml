@@ -103,7 +103,7 @@ jobs:
       - name: Install NSIS
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
-            choco install nsis -y --no-progress
+            choco install nsis --version 3.13.0 -y --no-progress
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 

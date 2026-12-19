@@ -135,11 +135,6 @@ fn decode(bytes: &[u8]) -> String {
     }
 }
 
-/// UTF-16LE (version 5) or ANSI (REGEDIT4) bytes of a hex(1), hex(2) or hex(7) value.
-fn bytes_to_string(bytes: &[u8], ansi: bool) -> String {
-    if ansi { cp1252::decode(bytes) } else { utf16_le(bytes) }
-}
-
 fn strip_nuls(mut s: String) -> String {
     while s.ends_with('\0') {
         s.pop();
@@ -364,7 +359,7 @@ impl Parser {
                 }
                 self.pos += 1;
                 let bytes = self.hex_bytes()?;
-                Ok(Some(self.typed(vtype, bytes)))
+                Ok(Some(RegValue::from_raw(vtype, bytes, self.ansi)))
             }
             _ => {
                 let line = self.read_line();
@@ -396,24 +391,6 @@ impl Parser {
             .filter(|t| !t.is_empty())
             .map(|t| u8::from_str_radix(t, 16).map_err(|_| ParseError::HexByte(t.to_string())))
             .collect()
-    }
-
-    fn typed(&self, vtype: u32, bytes: Vec<u8>) -> RegValue {
-        match vtype {
-            1 => RegValue::Sz(strip_nuls(bytes_to_string(&bytes, self.ansi))),
-            2 => RegValue::ExpandSz(strip_nuls(bytes_to_string(&bytes, self.ansi))),
-            3 => RegValue::Binary(bytes),
-            4 if bytes.len() == 4 => {
-                RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-            }
-            7 => RegValue::MultiSz(multi_sz(&strip_nuls(bytes_to_string(&bytes, self.ansi)))),
-            0xB if bytes.len() == 8 => {
-                let mut b = [0u8; 8];
-                b.copy_from_slice(&bytes);
-                RegValue::Qword(u64::from_le_bytes(b))
-            }
-            _ => RegValue::Other(vtype, bytes),
-        }
     }
 }
 

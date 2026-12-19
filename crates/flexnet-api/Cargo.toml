@@ -11,6 +11,8 @@ publish.workspace = true
 [target.'cfg(windows)'.dependencies]
 # flxapi32.dll is loaded at run time
 libloading = "0.9"
+# where FlexNet is installed (registry), whether the process may create global objects
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Memory", "Win32_System_Registry"] }
 
 [lints]
 workspace = true

@@ -18,11 +18,11 @@ use widgets::window::Context;
 use widgets::{Control, Fonts, Rect};
 
 use super::{App, input_name};
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 /// The folder of the journals and the input lines in the program's data folder.
 fn folder(data: &Path) -> PathBuf {
-    paxon::host::text_buffers(data)
+    crate::host::text_buffers(data)
 }
 
 /// The console `buf` with `lines` of a journal (oldest first) in place of its text, wrapped
@@ -44,7 +44,7 @@ pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
         // the cursor is on the last line, the line's first one above it by its wraps
         if let Some(m) = l.mark {
             let first = last - (fresh.scrolled() - begun) as i32;
-            fresh.set_gutter_image(first.max(0), paxon::resources::gutter_image(m));
+            fresh.set_gutter_image(first.max(0), crate::resources::gutter_image(m));
         }
         if l.list {
             super::boxlist::mark_list_line(&mut fresh, last);
@@ -58,7 +58,7 @@ pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
 
 /// The folder of the input lines of the core the window runs on, in the program's data folder
 /// `data`: those of this computer's core next to its journals, those of a core on another
-/// computer (`remote`: its [`paxon::link::CoreChoice::place`]) in a folder of their own, so
+/// computer (`remote`: its [`crate::link::CoreChoice::place`]) in a folder of their own, so
 /// that what is written ahead stays with the core it was written for.
 pub fn input_folder(data: &Path, remote: Option<&str>) -> PathBuf {
     let dir = folder(data);
@@ -204,14 +204,14 @@ fn write_input(path: &Path, il: &InputLine) {
             .and_then(|()| std::fs::write(path, encode_input(&text, &sent))),
     };
     if let Err(e) = result {
-        paxon::log::error(format_args!("{}: {e}", path.display()));
+        crate::log::error(format_args!("{}: {e}", path.display()));
     }
 }
 
 impl App {
     /// The highest channel that has a journal in the data folder `data` (the monitor, 0,
     /// does not count): for a start that does not know the number of channels, see
-    /// `paxon::setup::Loaded::keep_buffered_channels`.
+    /// `crate::setup::Loaded::keep_buffered_channels`.
     #[cfg(test)]
     pub fn highest_text_buffer(data: &Path) -> Option<usize> {
         paxcore::journal::highest_channel(&folder(data))
@@ -382,7 +382,7 @@ mod tests {
                     live.write_at(&text.replace('\n', "\r\n"), *time);
                 }
                 Event::LineMark { mark, .. } => {
-                    live.set_gutter_image(live.cursor_y(), paxon::resources::gutter_image(*mark))
+                    live.set_gutter_image(live.cursor_y(), crate::resources::gutter_image(*mark))
                 }
                 Event::BoxListLine { .. } => {
                     let y = live.cursor_y() - 1;
@@ -494,7 +494,7 @@ mod tests {
         std::fs::write(&settings, b"= 1\n").unwrap();
         // two starts: the first with the damaged file, the second with what the first saved
         for start in 0..2 {
-            let mut loaded = paxon::setup::load_config(Some(settings.clone()), None);
+            let mut loaded = crate::setup::load_config(Some(settings.clone()), None);
             assert_eq!(loaded.channels_unknown(), start == 0);
             loaded.keep_buffered_channels();
             let channels = loaded.config.general.channels;

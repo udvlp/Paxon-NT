@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use crate::forms::main::id as main_win;
+use crate::forms::station_progress::id as progress;
 use i18n::tr;
-use paxon::forms::main::id as main_win;
-use paxon::forms::station_progress::id as progress;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
@@ -197,7 +197,7 @@ impl App {
                 {
                     let text =
                         tr!(i18n::update::DOWNLOADING, version.as_str(), format!("{percent} %"));
-                    paxon::controls::set_caption(root, progress::MESSAGE, &text);
+                    crate::controls::set_caption(root, progress::MESSAGE, &text);
                 }
             }
             Msg::Downloaded { version, result } => {
@@ -269,7 +269,7 @@ impl App {
             UpdateQuestion::Page(version) if yes => {
                 let url = update::release_url(&version);
                 if let Err(e) = self.ui.host.open_url(&url) {
-                    paxon::log::error(format_args!("{url}: {e}"));
+                    crate::log::error(format_args!("{url}: {e}"));
                 }
             }
             UpdateQuestion::Download(version) if yes => self.download_update(forms, cx, version),
@@ -300,7 +300,7 @@ impl App {
         }
         let window = forms.live_form(progress::FORM, None, cx.fonts()).ok().and_then(|mut d| {
             let text = tr!(i18n::update::DOWNLOADING, version.as_str(), "0 %");
-            paxon::controls::set_caption(&mut d, progress::MESSAGE, &text);
+            crate::controls::set_caption(&mut d, progress::MESSAGE, &text);
             let main = cx.find(main_win::FORM)?;
             Some(cx.show_owned(main, d))
         });

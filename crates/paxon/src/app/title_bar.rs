@@ -3,8 +3,8 @@
 //! File › Core connection) and the radio ports (all ready or not; a click opens View › Device
 //! status). They are kept up to date while the bar is hidden as well.
 
+use crate::forms::main::id as main_win;
 use paxcore::{DeviceStatus, LinkState};
-use paxon::forms::main::id as main_win;
 use widgets::Control;
 use widgets::titlebar::{StatusIcon, Symbol, Tone};
 use widgets::widget::Kind;
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn the_title_bar_shows_the_core() {
         let fonts = Fonts::new(None, &[]);
-        let mut root = paxon::forms::main::build(i18n::Language::German, &fonts);
+        let mut root = crate::forms::main::build(i18n::Language::German, &fonts);
         let core = |root: &Control| bar(root).icons[0].clone();
         assert!(!core(&root).visible);
         let mut s = LinkState {

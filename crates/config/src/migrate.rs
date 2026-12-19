@@ -5,8 +5,8 @@
 use toml::{Table, Value};
 
 use crate::color::Color;
-use crate::comma_text;
 use crate::settings::{BinaryProtocol, StationType};
+use delphi::comma_text;
 
 /// The format this program writes. A file without `version` has the format 0.
 pub const CURRENT_VERSION: u32 = 1;

@@ -6,33 +6,14 @@ use std::path::{Path, PathBuf};
 
 use winreg::RegKey as WinKey;
 use winreg::enums::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RegType,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
 };
 
-use crate::reg::{RegKey, RegValue, utf16_le};
+use crate::reg::{RegKey, RegValue};
 use crate::reg_file::PAXON_KEY;
 
 /// Where older versions without administrator rights had their HKLM branch redirected to.
 const VIRTUAL_STORE: &str = r"Software\Classes\VirtualStore\MACHINE\SOFTWARE";
-
-/// The App Paths entry of the program under HKEY_CURRENT_USER (since
-/// Windows 7; no administrator rights needed), so that "Ausführen" finds it by name. Written
-/// only when it names another file. True when it was written.
-pub fn register_app_path(exe: &Path) -> io::Result<bool> {
-    let Some(name) = exe.file_name() else { return Ok(false) };
-    let key = Path::new(APP_PATHS).join(name);
-    let (k, _) = WinKey::predef(HKEY_CURRENT_USER).create_subkey(&key)?;
-    let current: Option<String> = k.get_value("").ok();
-    let exe = exe.to_string_lossy();
-    if !crate::reg::app_path_differs(current.as_deref(), &exe) {
-        return Ok(false);
-    }
-    k.set_value("", &exe.as_ref())?;
-    Ok(true)
-}
-
-/// Where Windows looks for programs started by name.
-const APP_PATHS: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths";
 
 /// HKCU\Software\Ulf Haueisen\Paxon with all values and subkeys; branches of older versions
 /// (HKEY_LOCAL_MACHINE, VirtualStore) add what is missing, sound files
@@ -107,7 +88,8 @@ fn read_key(key: &WinKey) -> io::Result<RegKey> {
     let mut out = RegKey::default();
     for v in key.enum_values() {
         let (name, value) = v?;
-        out.values.push((name, convert(value.vtype, &value.bytes)));
+        out.values
+            .push((name, RegValue::from_raw(value.vtype as u32, value.bytes.to_vec(), false)));
     }
     for name in key.enum_keys() {
         let name = name?;
@@ -117,46 +99,14 @@ fn read_key(key: &WinKey) -> io::Result<RegKey> {
     Ok(out)
 }
 
-fn utf16(bytes: &[u8]) -> String {
-    let mut s = utf16_le(bytes);
-    while s.ends_with('\0') {
-        s.pop();
-    }
-    s
-}
-
-fn convert(vtype: RegType, bytes: &[u8]) -> RegValue {
-    match vtype {
-        RegType::REG_SZ => RegValue::Sz(utf16(bytes)),
-        RegType::REG_EXPAND_SZ => RegValue::ExpandSz(utf16(bytes)),
-        RegType::REG_MULTI_SZ => {
-            let s = utf16(bytes);
-            RegValue::MultiSz(if s.is_empty() {
-                Vec::new()
-            } else {
-                s.split('\0').map(String::from).collect()
-            })
-        }
-        RegType::REG_DWORD if bytes.len() == 4 => {
-            RegValue::Dword(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-        }
-        RegType::REG_QWORD if bytes.len() == 8 => {
-            let mut b = [0u8; 8];
-            b.copy_from_slice(bytes);
-            RegValue::Qword(u64::from_le_bytes(b))
-        }
-        RegType::REG_BINARY => RegValue::Binary(bytes.to_vec()),
-        other => RegValue::Other(other as u32, bytes.to_vec()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn sound_files_from_the_virtual_store() {
-        let local = std::env::temp_dir().join(format!("paxon-vs-{}", std::process::id()));
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().to_path_buf();
         let redirected = local.join(r"VirtualStore\Program Files\Paxon\Sound\Mein.wav");
         std::fs::create_dir_all(redirected.parent().unwrap()).unwrap();
         std::fs::write(&redirected, b"RIFF").unwrap();
@@ -167,6 +117,5 @@ mod tests {
         assert_eq!(virtual_store_file(&local, Path::new("Mein.wav")), None);
         // a file that exists stays
         assert_eq!(virtual_store_file(&local, &redirected), None);
-        std::fs::remove_dir_all(&local).unwrap();
     }
 }

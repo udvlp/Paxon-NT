@@ -1,0 +1,60 @@
+use super::*;
+
+#[test]
+fn gauge_percent_stays_within_0_and_100() {
+    let gauge = |min, max, progress| widget::Gauge {
+        min,
+        max,
+        progress,
+        fore: color::HIGHLIGHT,
+        back: color::WINDOW,
+        border: true,
+        show_text: true,
+    };
+    assert_eq!(gauge_percent(&gauge(0, 200, 50)), 25);
+    assert_eq!(gauge_percent(&gauge(10, 110, 110)), 100);
+    // beyond the limits
+    assert_eq!(gauge_percent(&gauge(0, 100, 150)), 100);
+    assert_eq!(gauge_percent(&gauge(0, 100, -5)), 0);
+    // numbers whose difference or hundredfold does not fit an i64 (file sizes are the
+    // program's, not ours)
+    assert_eq!(gauge_percent(&gauge(0, i64::MAX, i64::MAX / 2)), 49);
+    assert_eq!(gauge_percent(&gauge(i64::MIN, i64::MAX, 0)), 50);
+    assert_eq!(gauge_percent(&gauge(5, 5, 5)), 0);
+}
+
+/// A panel holding a control anchored to no side, which stays centred.
+fn centred() -> Control {
+    let mut p = Control::new("P", Kind::Panel(widget::Panel::default()), Rect::new(0, 0, 100, 60));
+    p.child("C", Kind::Panel(widget::Panel::default()), Rect::new(40, 20, 20, 20), |c| {
+        c.anchors = Anchors { left: false, top: false, right: false, bottom: false };
+    });
+    p
+}
+
+#[test]
+fn centre_anchors_lose_no_pixels() {
+    let fonts = Fonts::new(None, &[]);
+    let at = |p: &Control| (p.children[0].rect.x, p.children[0].rect.y);
+    // 100 steps of a pixel move it as far as one step of 100 pixels
+    let mut once = centred();
+    once.set_size(200, 160, &fonts);
+    assert_eq!(at(&once), (90, 70));
+    let mut steps = centred();
+    for i in 1..=100 {
+        steps.set_size(100 + i, 60 + i, &fonts);
+    }
+    assert_eq!(at(&steps), at(&once));
+    // and back again
+    for i in (0..100).rev() {
+        steps.set_size(100 + i, 60 + i, &fonts);
+    }
+    assert_eq!(at(&steps), (40, 20));
+    // smaller in odd steps, then the way back in one
+    let mut odd = centred();
+    for w in [97, 94, 91] {
+        odd.set_size(w, 60, &fonts);
+    }
+    odd.set_size(100, 60, &fonts);
+    assert_eq!(at(&odd), (40, 20));
+}

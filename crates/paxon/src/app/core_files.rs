@@ -14,8 +14,8 @@ use widgets::input::Event;
 use widgets::lists::{Row, selected_row};
 use widgets::window::{Context, Flow, FormId};
 
+use crate::forms::core_files::id;
 use i18n::form::core_files as t;
-use paxon::forms::core_files::id;
 
 use super::App;
 use super::dialogs::Dialog;
@@ -231,7 +231,7 @@ impl App {
         }
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return paxon::log::error(format_args!("{}: {e}", id::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", id::FORM)),
         };
         // a folder chosen starts where the edit is
         let start = match &pick {
@@ -430,7 +430,7 @@ impl App {
     /// The pane of the core in the status bar shows how far an upload or download is; None:
     /// the core again.
     fn show_files_progress(&mut self, cx: &mut Context, text: Option<String>) {
-        let Some(main) = cx.find(paxon::forms::main::id::FORM) else { return };
+        let Some(main) = cx.find(crate::forms::main::id::FORM) else { return };
         let face = cx.fonts().dialog(false);
         let Some(root) = cx.get(main) else { return };
         match text {

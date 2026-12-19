@@ -391,10 +391,7 @@ fn box_lists_in_the_console() {
     let focused = |r: &mut Rig, n: &str| r.root(main).find(n).unwrap().ui.focused;
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default())), Flow::UsedUp);
     assert!(focused(&mut r, &console_name(1)));
-    let v = {
-        let c = r.root(main).find(&console_name(1)).unwrap();
-        widgets::console::View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &c.face(&fonts))
-    };
+    let v = r.root(main).find(&console_name(1)).unwrap().console_view(&fonts);
     assert_eq!(buf(&mut r).caret(&v), (0, z));
     // Ctrl+Up: no list before this one
     let ctrl = Mods { ctrl: true, ..Mods::default() };
@@ -737,7 +734,7 @@ fn console_rows_and_font_without_restart() {
     let s = r.form(settings::FORM);
     ui::set_text(r.root(s), general::LINES, &(rows + 100).to_string());
     let combo = r.root(s).find_mut(display::FONT_SIZE).unwrap();
-    let i = paxon::settings_form::FONT_PERCENTS.iter().position(|&p| p == 150).unwrap();
+    let i = crate::settings_form::FONT_PERCENTS.iter().position(|&p| p == 150).unwrap();
     combo.set_selected(Some(i));
     r.click(s, settings::APPLY);
     let msg = r.form(msg_box::FORM);
@@ -754,7 +751,7 @@ fn console_rows_and_font_without_restart() {
 /// page, for consoles and input lines at once, and stop at the smallest and largest.
 #[test]
 fn ctrl_plus_minus_and_ctrl_wheel_change_the_console_font() {
-    use paxon::settings_form::{FONT_PERCENTS, console_font};
+    use crate::settings_form::{FONT_PERCENTS, console_font};
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.main;
@@ -917,7 +914,7 @@ fn a_dialog_taken_out_comes_back_after_a_panic() {
     impl crate::app::dialogs::Dialog for Probe {}
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    let f = r.forms.load(paxon::forms::info::id::FORM, &fonts).unwrap();
+    let f = r.forms.load(crate::forms::info::id::FORM, &fonts).unwrap();
     let id = r.h.open(f);
     r.app.dialogs.add(id, Probe("a".into()));
     let app = &mut r.app;
@@ -948,7 +945,7 @@ fn a_dialog_taken_out_comes_back_after_a_panic() {
 /// the background away, Ctrl+G still goes on.
 #[test]
 fn find_marks_counts_and_selects_in_the_console() {
-    use paxon::forms::find::id as find;
+    use crate::forms::find::id as find;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.app.model.active = 1;
@@ -993,8 +990,8 @@ fn find_marks_counts_and_selects_in_the_console() {
 /// a second in the charts; another channel starts anew.
 #[test]
 fn link_inspector_shows_the_link_of_the_active_channel() {
+    use crate::forms::link_inspector::id as li;
     use paxcore::{L2Stats, LinkStats, LinkStatus};
-    use paxon::forms::link_inspector::id as li;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.app.model.active = 1;

@@ -12,7 +12,7 @@ use widgets::widget::{self, DialogResult};
 use widgets::window::{AppEvent, Context, Flow};
 
 use crate::Forms;
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 use main_action::MainAction;
 use main_window::focused_console;
@@ -439,7 +439,7 @@ mod key_tests {
     #[test]
     fn context_menu_entries_show_the_shortcut_of_their_action() {
         let fonts = widgets::Fonts::new(None, &[]);
-        let root = paxon::forms::main::build(i18n::Language::German, &fonts);
+        let root = crate::forms::main::build(i18n::Language::German, &fonts);
         let label = |a: &str| {
             action_item(&root, a).shortcut.map(widgets::toolbar::shortcut_text).unwrap_or_default()
         };

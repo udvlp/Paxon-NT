@@ -578,7 +578,8 @@ fn german_names_before_3_0() {
 
 #[test]
 fn save_and_load() {
-    let dir = std::env::temp_dir().join(format!("paxon-config-test-{}", std::process::id()));
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
     let path = dir.join("sub").join(FILE_NAME);
     let mut c = Config::default();
     c.general.channels = 12;
@@ -598,7 +599,6 @@ fn save_and_load() {
     let files = [CLIENT_STATE_FILE_NAME, CLIENT_FILE_NAME, FILE_NAME, STATE_FILE_NAME];
     assert_eq!(names, files.map(std::ffi::OsString::from));
     assert_eq!(Config::load(&dir.join("missing.toml")).unwrap(), Config::default());
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -1118,7 +1118,7 @@ fn comma_text_parser_survives_arbitrary_text() {
             let bytes: Vec<u8> = (0..rng.below(60)).map(|_| rng.next() as u8).collect();
             String::from_utf8_lossy(&bytes).into_owned()
         };
-        let items = comma_text::parse(&text);
+        let items = delphi::comma_text::parse(&text);
         assert!(items.len() <= text.chars().count() + 1, "{text:?}");
         // every item is made of the text's characters
         assert!(items.iter().all(|i| i.chars().all(|c| text.contains(c))), "{text:?}");

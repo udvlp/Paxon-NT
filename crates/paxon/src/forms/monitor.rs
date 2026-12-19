@@ -50,21 +50,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .children([
             label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(6, 125, 133, 13),
             line(id::SEPARATOR, LineShape::Left).at(211, 12, 2, 104),
-            check(id::UNPROTO, tr(t::UNPROTO)).state(CheckState::Grayed).at(6, 81, 200, 16).tab(3),
-            check(id::INFORMATION, tr(t::INFORMATION))
-                .state(CheckState::Grayed)
-                .at(6, 18, 200, 16)
-                .tab(0),
-            check(id::INFORMATION_CONTENT, tr(t::INFORMATION_CONTENT))
-                .state(CheckState::Grayed)
-                .at(18, 39, 169, 16)
-                .tab(1),
-            check(id::INFORMATION_BINARY, tr(t::INFORMATION_BINARY))
-                .state(CheckState::Grayed)
-                .at(30, 60, 157, 16)
-                .tab(2),
-            check(id::LOCAL, tr(t::LOCAL)).state(CheckState::Grayed).at(216, 18, 200, 16).tab(5),
-            check(id::STATUS, tr(t::STATUS)).state(CheckState::Grayed).at(6, 102, 200, 16).tab(4),
+            check(id::UNPROTO, tr(t::UNPROTO)).at(6, 81, 200, 16).tab(3),
+            check(id::INFORMATION, tr(t::INFORMATION)).at(6, 18, 200, 16).tab(0),
+            check(id::INFORMATION_CONTENT, tr(t::INFORMATION_CONTENT)).at(18, 39, 169, 16).tab(1),
+            check(id::INFORMATION_BINARY, tr(t::INFORMATION_BINARY)).at(30, 60, 157, 16).tab(2),
+            check(id::LOCAL, tr(t::LOCAL)).at(216, 18, 200, 16).tab(5),
+            check(id::STATUS, tr(t::STATUS)).at(6, 102, 200, 16).tab(4),
             ctl(
                 id::EXAMPLE_PANEL,
                 Kind::Panel(Panel {
@@ -81,10 +72,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .align(Align::Fill)
                 .font("Paxon Small", -9)
                 .tab(0)]),
-            check(id::PORT_NUMBER, tr(t::PORT_NUMBER))
-                .state(CheckState::Grayed)
-                .at(216, 39, 200, 16)
-                .tab(7),
+            check(id::PORT_NUMBER, tr(t::PORT_NUMBER)).at(216, 39, 200, 16).tab(7),
         ])])
     .finish(fonts)
 }

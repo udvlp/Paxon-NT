@@ -865,6 +865,130 @@ fn saved_and_loaded() {
     assert_eq!(d.line(1), "dre");
 }
 
+/// A small xorshift generator: the same numbers on every run.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+/// Whatever follows the magic, `load` does not panic; when it refuses, the buffer is as it
+/// was, and when it takes the data, the text keeps to the buffer's size and colours.
+#[test]
+fn loading_damaged_data_never_panics_and_a_refusal_changes_nothing() {
+    let mut src = Buffer::new(12, 5);
+    src.text_color = 9;
+    src.write_at("eins\r\nzwei ÄÖ €\r\ndrei 😀 vier fünf sechs\r\n", 77);
+    src.set_gutter_image(3, 2);
+    let good = src.save();
+    let mut rng = Rng(0x5EED_CAFE_F00D_1234);
+    let mut loaded = 0;
+    for round in 0..3000 {
+        let data: Vec<u8> = match round % 3 {
+            // random bytes after the magic
+            0 => {
+                let n = rng.below(160);
+                SAVE_MAGIC.iter().copied().chain((0..n).map(|_| rng.next() as u8)).collect()
+            }
+            // a saved buffer with some bytes changed
+            1 => {
+                let mut d = good.clone();
+                for _ in 0..1 + rng.below(4) {
+                    let i = SAVE_MAGIC.len() + rng.below(d.len() - SAVE_MAGIC.len());
+                    d[i] = rng.next() as u8;
+                }
+                d
+            }
+            // a saved buffer cut short, or with bytes after it
+            _ => {
+                let mut d = good.clone();
+                if rng.below(2) == 0 {
+                    d.truncate(SAVE_MAGIC.len() + rng.below(d.len() - SAVE_MAGIC.len()));
+                } else {
+                    d.extend((0..1 + rng.below(20)).map(|_| rng.next() as u8));
+                }
+                d
+            }
+        };
+        let mut b = Buffer::new(10, 4);
+        b.write_at("vorher\r\ntext", 5);
+        b.select(1, 2, 3, 3);
+        let v = view();
+        b.move_caret(&v, 2, 3);
+        let (before, stamp) = (format!("{b:?}"), b.stamp());
+        if b.load(&data) {
+            loaded += 1;
+            assert_eq!((b.lines.len(), b.heads.len()), (4, 4), "round {round}");
+            for y in 0..4 {
+                assert!(b.cells(y).len() <= 10, "round {round}");
+                assert!(b.cells(y).iter().all(|&(_, c)| c < 16), "round {round}");
+            }
+            assert!(b.cursor_x() <= 10 && b.text_color < 16, "round {round}");
+            assert_eq!(b.selection(), None);
+            // the text goes on
+            b.write_at("x\r\ny", 6);
+            assert_eq!(b.line(3), "y");
+        } else {
+            assert_eq!(format!("{b:?}"), before, "round {round}");
+            assert_eq!(b.stamp(), stamp, "round {round}");
+        }
+    }
+    // some of the changed and lengthened ones are still read
+    assert!(loaded > 0);
+}
+
+/// A console without columns: every character written wraps onto a line of its own, a
+/// loaded text is cut to nothing, and the mouse, the keys, a search and painting work.
+#[test]
+fn a_buffer_without_columns() {
+    let mut b = Buffer::new(0, 3);
+    assert_eq!((b.cols, b.rows), (0, 3));
+    b.write_at("ab\r\nc", 1);
+    assert_eq!((0..3).map(|y| b.line(y)).collect::<Vec<_>>(), ["b", "", "c"]);
+    assert!(b.header(2).unwrap().wrapped && !b.header(1).unwrap().wrapped);
+    assert_eq!(b.cursor_x(), 1);
+    let v = View { r: Rect::new(0, 0, 100, 50), cw: 8, ch: 14 };
+    b.mouse_down(&v, 20, 3, MouseButton::Left, 1);
+    b.mouse_move(&v, 60, 40);
+    b.mouse_up(&v, 60, 40, MouseButton::Left);
+    b.mouse_down(&v, 20, 17, MouseButton::Left, 2);
+    b.mouse_up(&v, 20, 17, MouseButton::Left);
+    let _ = b.selected_text();
+    let mut clip = crate::edit::MemoryClipboard::default();
+    for key in [Key::Right, Key::End, Key::Left, Key::Up, Key::PageDown, Key::Home] {
+        b.key(&v, key, Mods { shift: true, ..Mods::default() }, &mut clip);
+    }
+    b.key(&v, Key::End, Mods { ctrl: true, ..Mods::default() }, &mut clip);
+    assert_eq!(b.caret(&v), (1, 2), "the output cursor");
+    b.set_search(Some(Search { text: "c".into(), match_case: false }));
+    assert_eq!(b.match_count(), 1);
+    b.find_next(&v, true);
+    let _ = b.links_in_line(2);
+    // saved and loaded into a buffer of the same size: cut to the width
+    let mut c = Buffer::new(0, 3);
+    assert!(c.load(&b.save()));
+    assert!((0..3).all(|y| c.line(y).is_empty()));
+    assert_eq!(c.cursor_x(), 0);
+    // and painted
+    let Some(fonts) = fonts() else { return };
+    let face = fonts.face("Paxon", -12, false);
+    for buf in [&b, &c, &Buffer::new(0, 0)] {
+        let mut bmp = Bitmap::new(100, 50, Rgb::hex(0));
+        paint_focused(&mut bmp, v.r, buf, &face, Rgb::hex(0), true);
+        paint_caret(&mut bmp, v.r, buf, &face);
+    }
+    assert_eq!(Buffer::new(0, 0).rows, 1);
+}
+
 /// The text of one line painted cell by cell, as `paint_line` did before it drew runs.
 fn paint_line_by_cells(
     b: &mut Bitmap,

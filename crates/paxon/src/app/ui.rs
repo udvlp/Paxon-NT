@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use paxon::forms::message_box::id as msg_box;
+use crate::forms::message_box::id as msg_box;
 use widgets::widget::Kind;
 use widgets::{Control, Fonts};
 
@@ -28,43 +28,43 @@ pub trait Host {
     /// on a thread of its own (File › Core connection).
     fn core_connector(
         &mut self,
-        choice: &paxon::link::CoreChoice,
+        choice: &crate::link::CoreChoice,
         settings: &Path,
         wake: paxcore::Waker,
     ) -> super::core_switch::Connector;
 }
 
-/// The real system (`paxon::os`).
+/// The real system (`crate::os`).
 pub struct System;
 
 impl Host for System {
     fn pick_files(&mut self, title: &str, dir: &Path) -> Vec<PathBuf> {
-        paxon::os::pick_files(title, dir)
+        crate::os::pick_files(title, dir)
     }
 
     fn pick_file(&mut self, title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
-        paxon::os::pick_file(title, dir, filter)
+        crate::os::pick_file(title, dir, filter)
     }
 
     fn pick_folder(&mut self, title: &str, dir: &Path) -> Option<PathBuf> {
-        paxon::os::pick_folder(title, dir)
+        crate::os::pick_folder(title, dir)
     }
 
     fn pick_save(&mut self, title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf> {
-        paxon::os::pick_save(title, dir, name, filter)
+        crate::os::pick_save(title, dir, name, filter)
     }
 
     fn open_url(&mut self, url: &str) -> std::io::Result<()> {
-        paxon::os::open_url(url)
+        crate::os::open_url(url)
     }
 
     fn beep(&mut self) {
-        paxon::os::beep();
+        crate::os::beep();
     }
 
     fn core_connector(
         &mut self,
-        choice: &paxon::link::CoreChoice,
+        choice: &crate::link::CoreChoice,
         settings: &Path,
         wake: paxcore::Waker,
     ) -> super::core_switch::Connector {
@@ -89,42 +89,20 @@ pub fn set_default(form: &mut Control, name: &str, on: bool) {
     }
 }
 
-pub fn set_checked(form: &mut Control, name: &str, on: bool) {
-    if let Some(c) = form.find_mut(name) {
-        c.set_checked(on);
-    }
-}
+pub use crate::controls::{set_caption, set_checked, set_enabled, set_text};
 
+/// Whether a check box is checked; false for none.
 pub fn checked(form: &Control, name: &str) -> bool {
-    form.find(name).is_some_and(Control::checked)
-}
-
-/// Enables or disables a control.
-pub fn set_enabled(form: &mut Control, name: &str, on: bool) {
-    if let Some(c) = form.find_mut(name) {
-        c.enabled = on;
-    }
+    crate::controls::checked(form, name).unwrap_or(false)
 }
 
 pub fn enabled(form: &Control, name: &str) -> bool {
     form.find(name).is_some_and(|c| c.enabled)
 }
 
-pub fn set_caption(form: &mut Control, name: &str, text: &str) {
-    if let Some(c) = form.find_mut(name) {
-        c.set_caption(text);
-    }
-}
-
-/// The text of an edit or memo.
-pub fn set_text(form: &mut Control, name: &str, text: &str) {
-    if let Some(c) = form.find_mut(name) {
-        c.set_text(text);
-    }
-}
-
+/// The text of an edit or memo; empty for none.
 pub fn text(form: &Control, name: &str) -> String {
-    form.find(name).map(|c| c.text().to_string()).unwrap_or_default()
+    crate::controls::text(form, name).unwrap_or_default()
 }
 
 /// The items of a list box, none selected.
@@ -135,9 +113,7 @@ pub fn set_list_items(form: &mut Control, name: &str, items: &[String]) {
     }
 }
 
-pub fn list_items(form: &Control, name: &str) -> Vec<String> {
-    form.find(name).map(|c| c.items().to_vec()).unwrap_or_default()
-}
+pub use crate::controls::items as list_items;
 
 /// Enables or disables an action and the menu and toolbar items that run it.
 pub fn set_action_enabled(root: &mut Control, action: &str, on: bool) {
@@ -157,10 +133,10 @@ pub fn set_action_image(root: &mut Control, action: &str, image: Option<usize>) 
 // The message box ----------------------------------------------------------------------------
 
 /// The buttons of a message box.
-pub use paxon::dialogs::MsgButton as Button;
+pub use crate::dialogs::MsgButton as Button;
 
 /// A message box: `caption` and `text` with the buttons centred below, the window wider
-/// and taller as the text needs ([`paxon::dialogs::message_box`]); OK (else Yes) is the
+/// and taller as the text needs ([`crate::dialogs::message_box`]); OK (else Yes) is the
 /// default button, Cancel (else No, else OK) the cancel button.
 pub fn message_box(
     forms: &Forms,
@@ -172,11 +148,11 @@ pub fn message_box(
     let form = match forms.load(msg_box::FORM, fonts) {
         Ok(f) => f,
         Err(e) => {
-            paxon::log::error(format_args!("message_box: {e}"));
+            crate::log::error(format_args!("message_box: {e}"));
             return None;
         }
     };
-    Some(paxon::dialogs::message_box(form, caption, text, buttons, fonts))
+    Some(crate::dialogs::message_box(form, caption, text, buttons, fonts))
 }
 
 #[cfg(test)]

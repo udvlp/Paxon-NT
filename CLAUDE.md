@@ -63,7 +63,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxon` – the binary and a library. `src/window.rs` runs the program (`--config`, `--lang`,
   `--import-registry`, `--import-reg`, `--version`), `src/main.rs` only calls it. `src/app/`
   is the running program (main window, channels, dialogs, core events); both are in the
-  library (`extern crate self as paxon` keeps their `paxon::` paths) for `paxon-shared`.
+  library for `paxon-shared`.
 - `paxon-dev` – the developer tool (`--render`, `--render-all`, `--run`, `--selftest-axudp`,
   ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the
@@ -156,6 +156,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`soundcard`, cpal through rodio; both need feature `services/audio`, without it a stub),
   PGP via `gpg`, locale.
 - `stationdb` – station database (JSON file, import/export of the old OLE compound file).
+- `delphi` – formats of the Delphi version that several crates share (`comma_text`: the
+  comma lists of `TStrings.CommaText`); `cp1252` – Windows-1252.
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's
   `paxon.toml` and `state.toml` (its run state: saved connections, database check) and the
   window's `client.toml` (look, sounds, splash, update check: `CLIENT_SETTINGS`) and
@@ -244,8 +246,8 @@ version too (`crates/paxon/tests/version.rs` checks both).
    `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
    checks the READMEs. The first release of a year also raises `copyright_year!` in
    `crates/paxon-core/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
-   `packaging/linux/build.sh`, `packaging/macos/Info.plist` and `packaging/windows/paxon.nsi`
-   (the same test checks them against the date of the newest release in the metainfo).
+   `packaging/README.txt`, `packaging/linux/build.sh`, `packaging/macos/Info.plist`,
+   `packaging/windows/paxon.nsi`, `License-*.txt` and `lang-*.nsh` there (the same test checks them against the date of the newest release in the metainfo).
 4. Add `<release version="X.Y.Z" date="YYYY-MM-DD">` with its `<url>` (pattern of the entry
    below) on top of `<releases>` in `packaging/linux/app.paxon.Paxon.metainfo.xml`.
 5. Write `packaging/whats-new/X.Y.Z.md`: the user-visible changes since `vOLD`

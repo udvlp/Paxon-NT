@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use widgets::window::{Context, Flow};
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 use super::{App, MONITOR_VIEW};
 use crate::Forms;

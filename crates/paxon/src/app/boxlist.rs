@@ -13,7 +13,7 @@ use widgets::input::{Key, Mods};
 use widgets::window::{Context, Flow};
 
 use super::{App, input_name};
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 /// The line type of a line of a list.
 const LIST_LINE: u8 = 1;
@@ -334,8 +334,7 @@ impl App {
         let fonts = cx.fonts();
         let main = cx.find(main_win::FORM)?;
         let c = cx.get(main)?.find_mut(&name)?;
-        let face = c.face(fonts);
-        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         let buf = c.console.as_mut()?;
         let list = self.model.channel_ui_mut(no)?.box_list.get_or_insert_with(BoxList::default);
         Some(f(list, buf, &view))
@@ -439,8 +438,7 @@ impl App {
         }
         let fonts = cx.fonts();
         let Some(c) = cx.root().find(console) else { return false };
-        let face = c.face(fonts);
-        let view = View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         c.console.as_ref().is_some_and(|buf| {
             buf.header(buf.caret(&view).1).is_some_and(|h| h.line_type == LIST_LINE)
         })

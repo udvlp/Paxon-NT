@@ -134,7 +134,7 @@ impl<S: Storage> DidaditReceive<S> {
             return;
         }
         let n = str_to_int_def(&list_value(&l, "BLOCKSIZE"), 0);
-        self.chat = comma_text(&list_value(&l, "FEATURES"))
+        self.chat = delphi::comma_text::parse(&list_value(&l, "FEATURES"))
             .iter()
             .any(|s| s.eq_ignore_ascii_case(FEATURE_CHAT));
         let other_block_size = !(MIN_BLOCKSIZE as i32..=MAX_BLOCKSIZE as i32).contains(&n);

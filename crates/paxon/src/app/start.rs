@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::ext;
+use crate::setup;
 use config::Config;
 use paxcore::{Command, CoreLink, Event as CoreEvent};
-use paxon::ext;
-use paxon::setup;
 use services::sounds::{SoundEvent, Sounds};
 use widgets::Control;
 use widgets::window::Context;
@@ -28,7 +28,7 @@ pub struct Deps {
 }
 
 impl Deps {
-    /// `core` (`paxon-core`, connected through [`paxon::link`]), the system's sound output.
+    /// `core` (`paxon-core`, connected through [`crate::link`]), the system's sound output.
     pub fn system(core: Box<dyn CoreLink>) -> Deps {
         Deps { core, sounds: Sounds::new(), questions: true, outside: true }
     }
@@ -103,13 +103,13 @@ impl App {
         if data.is_some()
             && let Err(e) = services::sounds::install_default_wavs(&folders.sounds)
         {
-            paxon::log::error(format_args!("{}: {e}", folders.sounds.display()));
+            crate::log::error(format_args!("{}: {e}", folders.sounds.display()));
         }
         if data.is_some()
             && let Some(dir) = folders.sounds.parent()
             && let Err(e) = services::sounds::install_default_schemes(dir)
         {
-            paxon::log::error(format_args!("{}: {e}", dir.display()));
+            crate::log::error(format_args!("{}: {e}", dir.display()));
         }
         {
             let none = stationdb::Repository::default();
@@ -132,10 +132,10 @@ impl App {
             .collect();
         let splash = splash::Splash::Off;
         let count = config.devices.len() as u32;
-        let core_choice = config_path.as_deref().map(paxon::link::CoreChoice::load);
+        let core_choice = config_path.as_deref().map(crate::link::CoreChoice::load);
         // the input lines of a core on another computer are its own
         let remote = core.link_state().is_some_and(|l| !l.local);
-        let place = core_choice.as_ref().filter(|_| remote).map(paxon::link::CoreChoice::place);
+        let place = core_choice.as_ref().filter(|_| remote).map(crate::link::CoreChoice::place);
         let inputs = data.as_deref().map(|d| textbuffers::input_folder(d, place.as_deref()));
         let mut app = App {
             core,
@@ -195,7 +195,7 @@ impl App {
         for e in events {
             // the core has written the station database at its end
             if let CoreEvent::StationsNotSaved { error: e } = e {
-                paxon::log::error(format_args!("{e}"));
+                crate::log::error(format_args!("{e}"));
             }
         }
         {
@@ -211,7 +211,7 @@ impl App {
         if let Some(p) = &self.config_path
             && let Err(e) = self.config.save_client(p)
         {
-            paxon::log::error(format_args!("{}: {e}", p.display()));
+            crate::log::error(format_args!("{}: {e}", p.display()));
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
         let begun = std::time::Instant::now();
@@ -249,7 +249,7 @@ impl App {
                         }
                     }
                     None => {
-                        paxon::log::error("core settings changed before the core told them");
+                        crate::log::error("core settings changed before the core told them");
                         let text = i18n::tr!(i18n::main::CORE_SETTINGS_UNKNOWN).to_string();
                         if self.ui.warn_once("core settings", text) {
                             (self.wake)();
@@ -261,7 +261,7 @@ impl App {
                 Ok(()) => self.saved = Some(self.config.clone()),
                 Err(e) => {
                     let what = format!("{}: {e}", p.display());
-                    paxon::log::error(&what);
+                    crate::log::error(&what);
                     let text = i18n::tr!(i18n::main::SETTINGS_NOT_SAVED, &what);
                     if self.ui.warn_once("settings", text) {
                         (self.wake)();
@@ -275,7 +275,7 @@ impl App {
 
     /// The core could not write the station database: told once, logged each time.
     pub(super) fn stations_not_saved(&mut self, e: &str) {
-        paxon::log::error(e);
+        crate::log::error(e);
         let text = i18n::tr!(i18n::main::DATABASE_NOT_SAVED, e);
         if self.ui.warn_once("database", text) {
             (self.wake)();

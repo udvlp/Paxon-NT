@@ -77,9 +77,6 @@ pub struct Ui {
     pub pressed: bool,
     /// Has the keyboard focus.
     pub focused: bool,
-    /// Edit controls: caret position and selection anchor, in chars.
-    pub caret: usize,
-    pub anchor: usize,
     /// Lists, memos, consoles: index of the first visible line or item.
     pub top: usize,
     /// Horizontal scroll position in pixels (edits, lists).
@@ -161,6 +158,9 @@ pub struct Control {
     /// small changes of the size move it as far as one large change.
     centre_rest: (i32, i32),
 }
+
+/// The shown bars of a dock with their items.
+type DockBars<'a> = Vec<(&'a widget::Toolbar, Vec<crate::toolbar::Item>)>;
 
 impl Control {
     /// A control of this kind at `rect` with the default font and colour.
@@ -260,6 +260,12 @@ impl Control {
 
     pub fn face(&self, fonts: &Fonts) -> Face {
         fonts.face(&self.font.name, self.font.height, self.font.bold)
+    }
+
+    /// The view of the control as a console: its own area at the origin, with the cells of its
+    /// font.
+    pub fn console_view(&self, fonts: &Fonts) -> crate::console::View {
+        crate::console::View::new(Rect::new(0, 0, self.rect.w, self.rect.h), &self.face(fonts))
     }
 
     /// The control's font for drawing at the scale of `fonts`.
@@ -982,15 +988,7 @@ impl Control {
         face: &crate::font::Face,
         assets: &Assets,
     ) -> Vec<(Rect, &widget::Toolbar, Vec<crate::toolbar::Item>, Option<usize>)> {
-        let bars: Vec<(&widget::Toolbar, Vec<crate::toolbar::Item>)> = self
-            .bars()
-            .iter()
-            .filter(|b| b.visible)
-            .map(|bar| (bar, crate::toolbar::items(bar, assets)))
-            .collect();
-        let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
-            bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
-        let (rects, _) = crate::toolbar::dock_layout(self.rect.w, &refs, face);
+        let (bars, rects, _) = self.dock_layout(face, assets);
         bars.into_iter()
             .zip(rects)
             .map(|((bar, items), r)| {
@@ -1009,7 +1007,17 @@ impl Control {
         if !matches!(self.kind, Kind::Dock(_)) {
             return None;
         }
-        let bars: Vec<(&widget::Toolbar, Vec<crate::toolbar::Item>)> = self
+        Some(self.dock_layout(face, assets).2)
+    }
+
+    /// The shown bars of a dock with their items, their rects in dock coordinates and the
+    /// dock's height.
+    fn dock_layout(
+        &self,
+        face: &crate::font::Face,
+        assets: &Assets,
+    ) -> (DockBars<'_>, Vec<Rect>, i32) {
+        let bars: DockBars<'_> = self
             .bars()
             .iter()
             .filter(|b| b.visible)
@@ -1017,7 +1025,8 @@ impl Control {
             .collect();
         let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
             bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
-        Some(crate::toolbar::dock_layout(self.rect.w, &refs, face).1)
+        let (rects, height) = crate::toolbar::dock_layout(self.rect.w, &refs, face);
+        (bars, rects, height)
     }
 
     /// The drop-down list of a combo box at `combo` (its rect in form coordinates).
@@ -1509,66 +1518,4 @@ fn gauge_percent(g: &widget::Gauge) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gauge_percent_stays_within_0_and_100() {
-        let gauge = |min, max, progress| widget::Gauge {
-            min,
-            max,
-            progress,
-            fore: color::HIGHLIGHT,
-            back: color::WINDOW,
-            border: true,
-            show_text: true,
-        };
-        assert_eq!(gauge_percent(&gauge(0, 200, 50)), 25);
-        assert_eq!(gauge_percent(&gauge(10, 110, 110)), 100);
-        // beyond the limits
-        assert_eq!(gauge_percent(&gauge(0, 100, 150)), 100);
-        assert_eq!(gauge_percent(&gauge(0, 100, -5)), 0);
-        // numbers whose difference or hundredfold does not fit an i64 (file sizes are the
-        // program's, not ours)
-        assert_eq!(gauge_percent(&gauge(0, i64::MAX, i64::MAX / 2)), 49);
-        assert_eq!(gauge_percent(&gauge(i64::MIN, i64::MAX, 0)), 50);
-        assert_eq!(gauge_percent(&gauge(5, 5, 5)), 0);
-    }
-
-    /// A panel holding a control anchored to no side, which stays centred.
-    fn centred() -> Control {
-        let mut p =
-            Control::new("P", Kind::Panel(widget::Panel::default()), Rect::new(0, 0, 100, 60));
-        p.child("C", Kind::Panel(widget::Panel::default()), Rect::new(40, 20, 20, 20), |c| {
-            c.anchors = Anchors { left: false, top: false, right: false, bottom: false };
-        });
-        p
-    }
-
-    #[test]
-    fn centre_anchors_lose_no_pixels() {
-        let fonts = Fonts::new(None, &[]);
-        let at = |p: &Control| (p.children[0].rect.x, p.children[0].rect.y);
-        // 100 steps of a pixel move it as far as one step of 100 pixels
-        let mut once = centred();
-        once.set_size(200, 160, &fonts);
-        assert_eq!(at(&once), (90, 70));
-        let mut steps = centred();
-        for i in 1..=100 {
-            steps.set_size(100 + i, 60 + i, &fonts);
-        }
-        assert_eq!(at(&steps), at(&once));
-        // and back again
-        for i in (0..100).rev() {
-            steps.set_size(100 + i, 60 + i, &fonts);
-        }
-        assert_eq!(at(&steps), (40, 20));
-        // smaller in odd steps, then the way back in one
-        let mut odd = centred();
-        for w in [97, 94, 91] {
-            odd.set_size(w, 60, &fonts);
-        }
-        odd.set_size(100, 60, &fonts);
-        assert_eq!(at(&odd), (40, 20));
-    }
-}
+mod tests;

@@ -21,8 +21,17 @@ use super::main_action::{self, ChannelFacts, FocusTarget, MainAction};
 use super::ui::{self, Button, Host};
 use super::{App, button_name, input_name};
 use crate::Forms;
-use paxon::forms::main::id as main_win;
-use paxon::forms::overwrite_append::id as overwrite;
+use crate::forms::main::id as main_win;
+use crate::forms::overwrite_append::id as overwrite;
+
+mod hints;
+mod log;
+mod status_texts;
+
+use log::log_bytes;
+
+pub(super) use hints::{gutter_hint, set_hint_db, text_hint};
+pub use status_texts::{baud_text, percent_text, transfer_text};
 
 /// What the actions keep per channel.
 #[derive(Default)]
@@ -127,7 +136,7 @@ impl Ui {
     /// once while the program runs.
     pub(super) fn report_of_core(&mut self, text: String) {
         if self.core_reports.insert(text.clone()) {
-            paxon::log::error(text.replace("\r\r", " "));
+            crate::log::error(text.replace("\r\r", " "));
             self.add_report(text);
         }
     }
@@ -145,7 +154,7 @@ impl Ui {
     }
 
     /// The core on another computer that File › Core connection names now (CC-39).
-    pub(super) fn with_core_choice(mut self, choice: Option<paxon::link::CoreChoice>) -> Ui {
+    pub(super) fn with_core_choice(mut self, choice: Option<crate::link::CoreChoice>) -> Ui {
         self.core_updates.choice = choice.filter(|c| c.remote);
         self
     }
@@ -218,129 +227,6 @@ fn toolbar_text_checked(root: &mut Control, t: config::ToolbarText) {
         ui::set_action_checked(root, action, t == v);
     }
     super::images::toolbar_text(root, t);
-}
-
-/// `%1.1f%%` of the progress label.
-pub fn percent_text(p: f32) -> String {
-    // halves round away from zero
-    format!("{:.1}%", (f64::from(p) * 10.0).round() / 10.0)
-}
-
-/// Status bar field 2: the effective baud rate; empty when not known.
-pub fn baud_text(baud: u32) -> String {
-    if baud == 0 {
-        return String::new();
-    }
-    let (r, unit) = if baud >= 1_000_000 {
-        (baud as f64 / 1e6, "M")
-    } else if baud >= 1000 {
-        (baud as f64 / 1e3, "k")
-    } else {
-        (baud as f64, "")
-    };
-    if r >= 100.0 {
-        format!("{r:3.0}{unit}bit/s")
-    } else if r >= 10.0 {
-        format!("{r:2.1}{unit}bit/s")
-    } else {
-        format!("{r:1.2}{unit}bit/s")
-    }
-}
-
-/// Status bar field 1 during a transfer: "Warte..." while the file is prepared,
-/// else the file with its size.
-pub fn transfer_text(p: &TransferProgress) -> String {
-    if p.preparing {
-        return tr!(i18n::channel::WAITING).to_string();
-    }
-    let name =
-        if p.file_name.is_empty() { tr!(i18n::channel::FILENAME_UNKNOWN) } else { &p.file_name };
-    if p.total > 0 {
-        format!("{name} ({}k)", (p.total as f64 / 1024.0).round() as u64)
-    } else {
-        name.to_string()
-    }
-}
-
-/// The text of a log: CR LF line ends, code page 1252.
-fn log_bytes(text: &str) -> Vec<u8> {
-    let mut s = String::with_capacity(text.len() + 8);
-    for c in text.chars() {
-        match c {
-            '\r' => {}
-            '\n' => s.push_str("\r\n"),
-            c => s.push(c),
-        }
-    }
-    transfer::to_ansi(&s)
-}
-
-thread_local! {
-    /// The program's copy of the station database for the hints over the console text. The
-    /// consoles take a plain function for the hint (`Buffer::text_hint`), which cannot carry
-    /// the database; they ask in the thread of the windows, where the program has put it
-    /// ([`set_hint_db`]). One per thread and not per process: every program (every test) has
-    /// its own.
-    static HINT_DB: std::cell::RefCell<Option<super::stations::StationCopy>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// From now on the hints over the console text in this thread look up `stations` (the
-/// program started last).
-pub(super) fn set_hint_db(stations: super::stations::StationCopy) {
-    HINT_DB.with(|db| *db.borrow_mut() = Some(stations));
-}
-
-/// The hint over console text: callsign and name of the station the word under the mouse
-/// names, if it is in the database.
-pub(super) fn text_hint(word: &str) -> Option<String> {
-    let stations = HINT_DB.with(|db| db.borrow().clone())?;
-    let db = stations.try_borrow().ok()?;
-    db.lookup(word, true).map(|e| format!("{}\r{}", e.call, e.name))
-}
-
-/// The hint over the gutter: when the line under the mouse was written and how long
-/// ago (`Buffer::gutter_hint` of the consoles).
-pub(super) fn gutter_hint(time: i64) -> String {
-    gutter_hint_at(time, &jiff::ZonedDateTime::now(), &services::locale::current())
-}
-
-/// `time` in the time zone of `now`, the date and time in the regional format of `locale`.
-fn gutter_hint_at(
-    time: i64,
-    now: &jiff::ZonedDateTime,
-    locale: &services::locale::Locale,
-) -> String {
-    let Ok(dt) = jiff::Timestamp::from_second(time) else { return String::new() };
-    let dt = dt.to_zoned_datetime(now.time_zone().clone());
-    let today = match now.date().since(dt.date()).map(|span| span.get_days()) {
-        Ok(0) => format!("{}, ", tr!(i18n::channel::TODAY)),
-        Ok(1) => format!("{}, ", tr!(i18n::channel::YESTERDAY)),
-        _ => String::new(),
-    };
-    let secs = (now.timestamp().as_second() - time).max(0);
-    let (days, hours, minutes, seconds) =
-        (secs / 86400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
-    let unit = |n: i64, one: i18n::Id, more: i18n::Id| {
-        format!("{n} {}", if n == 1 { one.text() } else { more.text() })
-    };
-    let mut ago = String::new();
-    if days > 0 {
-        ago += &unit(days, i18n::channel::DAY, i18n::channel::DAYS);
-        ago += ", ";
-    }
-    if days > 0 || hours > 0 {
-        ago += &unit(hours, i18n::channel::HOUR, i18n::channel::HOURS);
-        ago += ", ";
-    }
-    if days > 0 || hours > 0 || minutes > 0 {
-        ago += &unit(minutes, i18n::channel::MINUTE, i18n::channel::MINUTES);
-        ago += ", ";
-    }
-    ago += &unit(seconds, i18n::channel::SECOND, i18n::channel::SECONDS);
-    // short date and long time of the regional settings (Paxon: 'ddddd, tt' in every language)
-    let when = locale.format("ddddd, tt", dt.datetime());
-    tr!(i18n::channel::DATE_TIME_HINT_FORMAT, today.as_str(), when.as_str(), ago.as_str())
 }
 
 /// The language codes offered and their names.
@@ -462,7 +348,7 @@ impl App {
         // a web address clicked in a console opens in the browser
         if let Event::OpenLink(_, url) = event {
             if let Err(e) = self.ui.host.open_url(url) {
-                paxon::log::error(format_args!("{url}: {e}"));
+                crate::log::error(format_args!("{url}: {e}"));
             }
             return Some(Flow::Continue);
         }
@@ -558,7 +444,7 @@ impl App {
             A::Stations => self.open_stations(forms, cx),
             A::Website => {
                 if let Err(e) = self.ui.host.open_url(WEBSITE_URL) {
-                    paxon::log::error(format_args!("{WEBSITE_URL}: {e}"));
+                    crate::log::error(format_args!("{WEBSITE_URL}: {e}"));
                 }
             }
             A::CheckUpdates => self.check_updates(),
@@ -715,7 +601,7 @@ impl App {
                 {
                     // (a full disk:) the file is closed and the user told, once
                     let file = path.display().to_string();
-                    paxon::log::error(format_args!("{file}: {e}"));
+                    crate::log::error(format_args!("{file}: {e}"));
                     let text = tr!(i18n::channel::SAVE_WRITE_ERROR, file, e.to_string());
                     c.log = None;
                     self.ui.add_report(text);
@@ -814,108 +700,6 @@ impl App {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Saving
-
-    /// Ends the log, or asks for a file and starts one with the selected text.
-    fn save(&mut self, forms: &Forms, cx: &mut Context, no: usize) {
-        let Some(c) = self.model.channel_ui_mut(no) else { return };
-        if c.log.take().is_some() {
-            return;
-        }
-        let name = match self.model.info(no).filter(|_| self.has_connection(no)) {
-            Some(i) => format!("{}.txt", i.call),
-            None => format!("{}.txt", tr!(i18n::channel::CHANNEL, no)),
-        };
-        let dir = self.folders().reception;
-        let Some(mut path) = self.ui.host.pick_save(
-            tr!(i18n::channel::SAVE_DIALOG_TITLE),
-            &dir,
-            &name,
-            tr!(i18n::channel::SAVE_DIALOG_FILTER),
-        ) else {
-            return;
-        };
-        // `txt` without an extension
-        if path.extension().is_none() {
-            path.set_extension("txt");
-        }
-        if path.exists() {
-            let Ok(mut form) = forms.load(overwrite::FORM, cx.fonts()) else {
-                return;
-            };
-            let file =
-                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if let Some(l) = form.find_mut(overwrite::MESSAGE) {
-                l.set_caption(&tr!(i18n::channel::OVERWRITE_OR_APPEND, file));
-            }
-            let answer = move |app: &mut App, forms: &Forms, cx: &mut Context, r| {
-                if r == DialogResult::Yes || r == DialogResult::No {
-                    app.start_log(forms, cx, no, path, r == DialogResult::No)
-                }
-            };
-            self.dialogs.show_modal(cx, form, Question(Box::new(answer)));
-        } else {
-            self.start_log(forms, cx, no, path, false);
-        }
-    }
-
-    /// Opens the log (appending or not) and writes the selected text; a selection that does
-    /// not reach the end closes the file again.
-    fn start_log(
-        &mut self,
-        forms: &Forms,
-        cx: &mut Context,
-        no: usize,
-        path: PathBuf,
-        append: bool,
-    ) {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .append(append)
-            .truncate(!append)
-            .open(&path);
-        let mut file = match file {
-            Ok(f) => f,
-            Err(_) => {
-                self.ask(
-                    forms,
-                    cx,
-                    tr!(i18n::channel::SAVE_DIALOG_TITLE),
-                    tr!(i18n::channel::FILE_ERROR),
-                    &[Button::Ok],
-                    no_answer,
-                );
-                return;
-            }
-        };
-        let console = self.console_of(no);
-        let Some(main) = cx.find(main_win::FORM) else { return };
-        let (text, continued) = match cx
-            .get(main)
-            .and_then(|r| r.find_mut(&console))
-            .and_then(|c| c.console.as_mut())
-        {
-            Some(buf) => {
-                let s = buf.selection();
-                let text = buf.selected_text();
-                buf.unselect();
-                (text, s.is_some_and(|s| s.bottom >= buf.rows as i32))
-            }
-            None => (String::new(), false),
-        };
-        let _ = file.write_all(&transfer::to_ansi(&text));
-        if (text.is_empty() || continued)
-            && let Some(c) = self.model.channel_ui_mut(no)
-        {
-            c.log = Some((path, file));
-        }
-        if let Some(root) = cx.get(main) {
-            self.status_update(root);
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------
     // The console
 
     /// Clears the console of channel `no`.
@@ -935,8 +719,7 @@ impl App {
     pub(super) fn scroll(&self, cx: &mut Context, console: &str, s: Scroll) {
         let fonts = cx.fonts();
         let Some(c) = cx.root().find_mut(console) else { return };
-        let face = c.face(fonts);
-        let view = widgets::console::View::new(widgets::Rect::new(0, 0, c.rect.w, c.rect.h), &face);
+        let view = c.console_view(fonts);
         let Some(buf) = c.console.as_mut() else { return };
         match s {
             Scroll::Lines(n) => buf.scroll_by(&view, n),
@@ -953,7 +736,7 @@ impl App {
         let kind = 4 + (digit + 9) % 10;
         let call = self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
         let db = self.stations.borrow();
-        paxon::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
+        crate::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
     }
 
     /// Ctrl+1..9, 0: the text block of the key, sent on the connection.
@@ -1007,74 +790,4 @@ pub(super) enum Scroll {
     Page(bool),
     Top,
     Bottom,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn baud_rate_as_delphi_shows_it() {
-        assert_eq!(baud_text(0), "");
-        assert_eq!(baud_text(300), "300bit/s");
-        assert_eq!(baud_text(45), "45.0bit/s");
-        assert_eq!(baud_text(9), "9.00bit/s");
-        assert_eq!(baud_text(1200), "1.20kbit/s");
-        assert_eq!(baud_text(19200), "19.2kbit/s");
-        assert_eq!(baud_text(2_500_000), "2.50Mbit/s");
-    }
-
-    #[test]
-    fn transfer_field() {
-        let p = TransferProgress {
-            file_name: "bild.jpg".into(),
-            preparing: true,
-            ..Default::default()
-        };
-        assert_eq!(transfer_text(&p), "Warte...");
-        let p =
-            TransferProgress { file_name: "bild.jpg".into(), total: 9000, ..Default::default() };
-        assert_eq!(transfer_text(&p), "bild.jpg (9k)");
-        let p = TransferProgress::default();
-        assert_eq!(transfer_text(&p), "(unbekannt)");
-        assert_eq!(percent_text(12.34), "12.3%");
-    }
-
-    #[test]
-    fn gutter_hint_says_when_and_how_long_ago() {
-        use jiff::civil::date;
-        let local = |d: jiff::civil::Date, h, m, s| {
-            d.at(h, m, s, 0).to_zoned_datetime(jiff::tz::TimeZone::system()).unwrap()
-        };
-        let de = services::locale::Locale::fixed();
-        let now = local(date(2026, 12, 8), 14, 30, 0);
-        let t = local(date(2026, 12, 8), 14, 29, 59).timestamp().as_second();
-        assert_eq!(gutter_hint_at(t, &now, &de), "Heute, 08.12.2026, 14:29:59\r\n(vor 1 Sekunde)");
-        let t = local(date(2026, 12, 7), 13, 28, 0).timestamp().as_second();
-        assert_eq!(
-            gutter_hint_at(t, &now, &de),
-            "Gestern, 07.12.2026, 13:28:00\r\n(vor 1 Tag, 1 Stunde, 2 Minuten, 0 Sekunden)"
-        );
-        let t = local(date(2026, 12, 1), 14, 30, 0).timestamp().as_second();
-        assert_eq!(
-            gutter_hint_at(t, &now, &de),
-            "01.12.2026, 14:30:00\r\n(vor 7 Tagen, 0 Stunden, 0 Minuten, 0 Sekunden)"
-        );
-        // the regional settings decide the format of date and time
-        let mut us = de;
-        us.short_date_format = "M/d/yyyy".into();
-        us.long_time_format = "h:mm:ss AMPM".into();
-        us.date_separator = '/';
-        us.time_pm = "PM".into();
-        let t = local(date(2026, 12, 7), 13, 28, 0).timestamp().as_second();
-        assert_eq!(
-            gutter_hint_at(t, &now, &us),
-            "Gestern, 12/7/2026, 1:28:00 PM\r\n(vor 1 Tag, 1 Stunde, 2 Minuten, 0 Sekunden)"
-        );
-    }
-
-    #[test]
-    fn log_lines_end_with_cr_lf() {
-        assert_eq!(log_bytes("a\nb\r\nä"), b"a\r\nb\r\n\xe4");
-    }
 }

@@ -928,6 +928,55 @@ fn listview_header_click_and_sizing() {
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
 }
 
+/// The divider of an `auto_size` column can be grabbed, but the column keeps the width the
+/// others leave; dragging the divider before it gives it more or less of the width, down to its
+/// `min_width` (then the view scrolls sideways).
+#[test]
+fn dragging_the_divider_of_an_auto_size_column() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    let obj = listview(|l| l.columns[1].auto_size = true);
+    let r = Rect::new(0, 0, 200, 120);
+    let (mut ui, mut st) = (Ui::default(), with_rows(3));
+    let shown = |st: &ListState| Report::new(&obj, r, &face, &Assets::default(), st).widths();
+    assert_eq!(shown(&st), vec![80, 116]);
+    let hy = 1 + 5;
+    let drag = |ui: &mut Ui, st: &mut ListState, from: i32, to: i32| {
+        listview_press(
+            &obj,
+            ui,
+            st,
+            r,
+            &face,
+            &Assets::default(),
+            from,
+            hy,
+            MouseButton::Left,
+            NONE,
+            1,
+        );
+        assert!(matches!(st.header, Some(HeaderDrag::Size { .. })), "{from}");
+        listview_mouse_move(&obj, ui, st, r, &face, &Assets::default(), to, hy);
+        assert_eq!(listview_mouse_up(st, MouseButton::Left).column, None);
+    };
+    // the auto-size column's own divider (at the right edge, x 2 + 196), smaller and larger
+    for to in [150, 60, 199, 400] {
+        drag(&mut ui, &mut st, 2 + 196 - 3, to);
+        assert_eq!(shown(&st), vec![80, 116], "{to}");
+        assert!(Report::new(&obj, r, &face, &Assets::default(), &st).hbar.is_none());
+        assert_eq!(ui.scroll_x, 0);
+    }
+    // the divider before it: the auto-size column takes what is left
+    drag(&mut ui, &mut st, 2 + 80, 2 + 110);
+    assert_eq!(shown(&st), vec![110, 86]);
+    drag(&mut ui, &mut st, 2 + 110, 2 + 20);
+    assert_eq!(shown(&st), vec![20, 176]);
+    // too wide for the view: the auto-size column at its minimum, a horizontal bar
+    drag(&mut ui, &mut st, 2 + 20, 2 + 250);
+    assert_eq!(shown(&st), vec![250, 30]);
+    assert!(Report::new(&obj, r, &face, &Assets::default(), &st).hbar.is_some());
+}
+
 /// The columns and lines with ink in a row of a 150 × 60 list view without header:
 /// (runs of columns, first and last line), bitmap coordinates.
 #[allow(clippy::type_complexity)]

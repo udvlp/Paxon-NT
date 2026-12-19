@@ -144,7 +144,9 @@ impl DidaditSend {
                     self.offset = str_to_int_def(&list_value(&l, "OFFSET"), 0).max(0) as u64;
                     let f = list_value(&l, "FEATURES");
                     if !f.is_empty() {
-                        self.chat = comma_text(&f.to_uppercase()).iter().any(|s| s == FEATURE_CHAT);
+                        self.chat = delphi::comma_text::parse(&f.to_uppercase())
+                            .iter()
+                            .any(|s| s == FEATURE_CHAT);
                     }
                     self.chat_now = self.chat;
                     self.state = SendState::Data;

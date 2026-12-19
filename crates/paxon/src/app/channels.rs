@@ -7,7 +7,7 @@ use widgets::Control;
 use widgets::widget::{self, Kind};
 use widgets::window::Context;
 
-use paxon::forms::main::id as main_win;
+use crate::forms::main::id as main_win;
 
 use super::main_action::{self, FocusTarget};
 use super::main_window::{CHANNEL_TOOLBAR, free_caption};
@@ -95,11 +95,7 @@ impl App {
         if old == 0 && no != 0 {
             let fonts = cx.fonts();
             if let Some(c) = cx.get(id).and_then(|r| r.find_mut(&console_name(0))) {
-                let face = c.face(fonts);
-                let view = widgets::console::View::new(
-                    widgets::Rect::new(0, 0, c.rect.w, c.rect.h),
-                    &face,
-                );
+                let view = c.console_view(fonts);
                 if let Some(buf) = c.console.as_mut() {
                     buf.scroll_bottom(&view);
                 }
@@ -239,16 +235,7 @@ pub(super) fn link_fields(l: &LinkStatus) -> [String; 5] {
 }
 
 pub(super) fn station_type_text(t: StationType) -> &'static str {
-    use i18n::interfaces as I;
-    match t {
-        StationType::Unknown => I::STATION_TYPE_AUTOMATIC,
-        StationType::Digi => I::STATION_TYPE_NODE,
-        StationType::Box => I::STATION_TYPE_MAILBOX,
-        StationType::Convers => I::STATION_TYPE_CONVERS,
-        StationType::Terminal => I::STATION_TYPE_TERMINAL,
-        StationType::Cluster => I::STATION_TYPE_CLUSTER,
-    }
-    .text()
+    crate::station_texts::station_type(t.into())
 }
 
 #[cfg(test)]

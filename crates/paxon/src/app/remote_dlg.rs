@@ -11,8 +11,8 @@ use widgets::lists::{Row, selected_row};
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
 
+use crate::forms::remote_access::id;
 use i18n::form::remote_access as t;
-use paxon::forms::remote_access::id;
 
 use super::App;
 use super::dialogs::Dialog;
@@ -168,10 +168,10 @@ impl Dialog for RemoteDialog {
 impl App {
     /// The QR code of the access line `line`.
     fn open_qr(&mut self, forms: &Forms, cx: &mut Context, line: &str) {
-        use paxon::forms::qr_code::id as qr;
+        use crate::forms::qr_code::id as qr;
         let mut d = match forms.live_form(qr::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return paxon::log::error(format_args!("{}: {e}", qr::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", qr::FORM)),
         };
         if let Some(code) = paxon_core::access::Qr::of(line)
             && let Some(c) = d.find_mut(qr::IMAGE)
@@ -186,7 +186,7 @@ impl App {
     pub(super) fn open_remote_access(&mut self, forms: &Forms, cx: &mut Context) {
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return paxon::log::error(format_args!("{}: {e}", id::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", id::FORM)),
         };
         ui::set_text(&mut d, id::LISTEN, &self.config.general.listen);
         ui::set_checked(&mut d, id::RELAY, !self.config.general.relay.is_empty());

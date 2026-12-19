@@ -78,9 +78,9 @@ pub fn paint_listbox(
     fg: Rgb,
     bg: Rgb,
 ) {
-    let area = theme::list_frame(bmp, r, bg);
+    theme::list_frame(bmp, r, bg);
     let texts = items(lb);
-    let list = ItemList::new(area.inflate(-1, -1), texts.len(), item_height(lb, face));
+    let list = listbox_list(lb, r, face);
     let top = list.clamp_top(ui.top);
     let fg = if enabled { fg } else { color::GRAY_TEXT };
     let owner = owner_draw(lb);
