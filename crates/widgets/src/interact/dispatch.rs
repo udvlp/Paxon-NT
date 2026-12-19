@@ -143,7 +143,8 @@ pub(super) fn edit_input_with(
     let Kind::Edit(e) = &mut c.kind else { return None };
     let areas = edit::Areas::of(Rect::new(0, 0, c.rect.w, c.rect.h), e, &face);
     let opts = edit::Options::of(e);
-    let mut text = e.text.clone();
+    // the text is lent to the editor, not copied: most inputs (mouse moves) change nothing
+    let mut text = std::mem::take(&mut e.text);
     let r = f(
         &mut edit::Editor {
             text: &mut text,
@@ -155,15 +156,12 @@ pub(super) fn edit_input_with(
         },
         &areas,
     );
-    if !r.handled {
-        return None;
-    }
-    let mut events = Vec::new();
-    if r.changed {
+    if r.handled && r.changed {
         edit::set_text(e, &text);
-        events.push(Event::Change(Source::of(c)));
+        return Some(vec![Event::Change(Source::of(c))]);
     }
-    Some(events)
+    e.text = text;
+    r.handled.then(Vec::new)
 }
 
 /// Runs an input through the input line; `None` if it did not use it.
