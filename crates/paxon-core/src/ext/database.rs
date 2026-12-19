@@ -140,6 +140,7 @@ pub fn open_station_database(
     match StationDatabase::open_or_import(&dir, &mut |_, _| {}) {
         Ok((db, outcome)) => {
             let mut report = None;
+            let imported = matches!(outcome, stationdb::OpenOutcome::Imported(_));
             let n = match outcome {
                 stationdb::OpenOutcome::Imported(r) => {
                     report = import_damaged_report(&legacy, &r);
@@ -162,6 +163,11 @@ pub fn open_station_database(
                 }
                 stationdb::OpenOutcome::New => None,
             };
+            // entries without a valid callsign: left out, the file kept
+            let file = if imported { &legacy } else { &native };
+            if let Some(r) = rejected_report(file, db.rejected_stations()) {
+                report = Some(report.map_or(r.clone(), |old| format!("{old}\r\r{r}")));
+            }
             let mut note = note.or(n);
             // entries of one station (old and new form of the SSID) merged: for the log
             let merged = db.merged_stations();
@@ -221,6 +227,23 @@ pub fn skipped_report(file: &Path, skipped: &[stationdb::SkippedStation]) -> Opt
         lines.push("…".into());
     }
     Some(tr!(S::STATIONS_SKIPPED, file.display().to_string(), lines.join("\r")))
+}
+
+/// The message about the stations of `file` left out because their callsign is invalid;
+/// `None` if there are none.
+pub fn rejected_report(file: &Path, rejected: &[String]) -> Option<String> {
+    if rejected.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = rejected.iter().take(REPORT_STATIONS).cloned().collect();
+    if rejected.len() > REPORT_STATIONS {
+        lines.push("…".into());
+    }
+    Some(i18n::tr!(
+        i18n::station_db::STATIONS_REJECTED,
+        file.display().to_string(),
+        lines.join("\r")
+    ))
 }
 
 /// Where the earlier Paxon (Delphi) keeps its station database:

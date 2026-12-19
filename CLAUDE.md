@@ -170,7 +170,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   comma lists of `TStrings.CommaText`); `cp1252` – Windows-1252.
 - `paxtypes` – the types that `config`, `stationdb`, `services` and `paxcore` share, one each
   (`StationType`, `IncomingConnect`, `BinaryProtocol`, `SoundEvent` with `DEFAULT_SOUNDS`,
-  `Signal`, `Announcement`, `TextKind`, `strip_ssid`); serialized in lower case, `number`/`from_number` for the numbers
+  `Signal`, `Announcement`, `TextKind`, `Callsign`: the rules of a callsign, which `ax25` and the
+  station database's keys follow, `strip_ssid`); serialized in lower case, `number`/`from_number` for the numbers
   of the Delphi version. The crates re-export them under their old paths
   (`config::StationType`, `paxcore::StationType`).
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's

@@ -22,7 +22,7 @@ pub use codec::{decode_ansi, encode_ansi};
 pub use edit::{GeneralFields, password_dialog_ok, truncate_notes, validate_new_call};
 pub use model::{
     Announcement, Entry, IncomingConnect, MAX_NOTES_CHARS, Password, PasswordKey, PasswordKind,
-    PasswordMethod, Signal, SoundEvent, SoundSetting, StationType, TextKind, TextSetting,
+    PasswordMethod, Signal, SoundEvent, SoundSetting, StationType, TextKind, TextSetting, call_key,
     normalize_call, strip_ssid,
 };
 pub use repo::{

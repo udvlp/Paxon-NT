@@ -426,6 +426,7 @@ check-incomplete = "The station database could not be checked completely.\r\rThe
 import-damaged = "Not all stations of the station database \"{}\" could be read completely. Their readable parts have been taken over:\r\r{}"
 newer-version = "The station database \"{}\" was written by a newer version of Paxon (file version {}) and cannot be opened with this version.\r\rThe file stays unchanged."
 stations-skipped = "Not all stations of the station database \"{}\" could be read. Before the next save, the unchanged file is kept next to it as a backup copy (\".bak\"). Missing:\r\r{}"
+stations-rejected = "The station database \"{}\" holds stations whose callsign is invalid (allowed are 1 to 6 letters and digits, plus an SSID from 0 to 15). They have not been taken over; the existing file is kept unchanged. Missing:\r\r{}"
 station-number = "No. {}"
 
 [text_names]

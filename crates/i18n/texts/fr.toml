@@ -431,6 +431,7 @@ check-incomplete = "La base de données des stations n'a pas pu être entièreme
 import-damaged = "Toutes les stations de la base de données \"{}\" n'ont pas pu être lues entièrement. Leurs parties lisibles ont été importées\u00A0:\r\r{}"
 newer-version = "La base de données des stations \"{}\" a été écrite par une version plus récente de Paxon (version du fichier {}) et ne peut pas être ouverte avec cette version.\r\rLe fichier reste inchangé."
 stations-skipped = "Toutes les stations de la base de données \"{}\" n'ont pas pu être lues. Avant le prochain enregistrement, une copie de sauvegarde inchangée du fichier (\".bak\") est conservée dans le même dossier. Il manque\u00A0:\r\r{}"
+stations-rejected = "La base de données des stations \"{}\" contient des stations dont l'indicatif est invalide (sont autorisés 1 à 6 lettres et chiffres, plus un SSID de 0 à 15). Elles n'ont pas été reprises\u00A0; le fichier existant est conservé sans modification. Il manque\u00A0:\r\r{}"
 station-number = "n° {}"
 
 [text_names]

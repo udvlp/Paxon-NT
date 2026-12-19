@@ -5,10 +5,11 @@ use crate::model::{Entry, IncomingConnect, MAX_NOTES_CHARS, StationType};
 /// Checks the callsign of a new station: upper case, not empty, only
 /// `0-9`, `A-Z` and `-`. `None` means "Ungültiges Rufzeichen".
 pub fn validate_new_call(input: &str) -> Option<String> {
-    let call = input.to_uppercase();
-    let valid = !call.is_empty()
-        && call.chars().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase() || c == '-');
-    valid.then_some(call)
+    // a blank anywhere, leading and trailing ones too, makes the callsign invalid
+    if input.trim() != input {
+        return None;
+    }
+    crate::model::call_key(input)
 }
 
 /// The OK button of the password dialog: own call and password must not be empty.

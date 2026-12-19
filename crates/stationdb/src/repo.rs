@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{
     Entry, IncomingConnect, PasswordKind, PasswordMethod, SoundEvent, SoundSetting, StationType,
-    TextKind, TextSetting, normalize_call, strip_ssid,
+    TextKind, TextSetting, call_key, normalize_call, strip_ssid,
 };
 
 /// Errors of `add`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AddError {
-    /// Empty callsign.
+    /// No valid callsign ([`call_key`]).
     Invalid,
     /// The station exists; it is not overwritten.
     Exists,
@@ -67,14 +67,16 @@ impl Repository {
         Repository::default()
     }
 
-    /// The stations of `entries` (e.g. an import); entries that are one station are merged
-    /// ([`from_entries_merged`](Self::from_entries_merged)).
+    /// The stations of `entries` (e.g. an import); entries that are one station are merged,
+    /// entries without a valid callsign left out ([`from_entries_merged`](Self::from_entries_merged)).
     pub fn from_entries(entries: impl IntoIterator<Item = Entry>) -> Repository {
         Repository::from_entries_merged(entries).0
     }
 
-    /// The stations of `entries`, by their normalized callsign ([`normalize_call`]), and the
-    /// entries that were merged because they are one station then.
+    /// The stations of `entries`, by their normalized callsign ([`call_key`]), the entries
+    /// that were merged because they are one station then, and the callsigns of the entries
+    /// left out because they are no valid callsign (an entry without a callsign is passed over
+    /// without a word).
     ///
     /// Of two such entries the one whose callsign is written as Paxon NT writes it (stored or
     /// edited by Paxon NT) is kept over one in the form of the old program (`-$F`, `-03`,
@@ -83,16 +85,19 @@ impl Repository {
     /// no date that would tell which one is newer).
     pub fn from_entries_merged(
         entries: impl IntoIterator<Item = Entry>,
-    ) -> (Repository, Vec<MergedStation>) {
+    ) -> (Repository, Vec<MergedStation>, Vec<String>) {
         let mut repo = Repository::new();
         let mut merged = Vec::new();
+        let mut rejected = Vec::new();
         // the callsign the entry of each station had, and whether it was normalized
         let mut written: BTreeMap<String, (String, bool)> = BTreeMap::new();
         for mut e in entries {
-            let call = normalize_call(&e.call);
-            if call.is_empty() {
+            let Some(call) = call_key(&e.call) else {
+                if !normalize_call(&e.call).is_empty() {
+                    rejected.push(e.call.clone());
+                }
                 continue;
-            }
+            };
             let original = std::mem::replace(&mut e.call, call.clone());
             let canonical = original.trim().to_uppercase() == call;
             let Some(old) = repo.stations.get_mut(&call) else {
@@ -111,7 +116,7 @@ impl Repository {
                 merged.push(MergedStation { kept: old_call, merged: original });
             }
         }
-        (repo, merged)
+        (repo, merged, rejected)
     }
 
     /// The number of changes made so far. Every change raises it, as does every call that
@@ -142,10 +147,9 @@ impl Repository {
     /// Puts `entry` in place of the station with its callsign, or adds it. It counts as a
     /// change only if the station differs afterwards. False: the callsign is no valid one.
     pub fn put(&mut self, mut entry: Entry) -> bool {
-        let call = normalize_call(&entry.call);
-        if call.is_empty() {
+        let Some(call) = call_key(&entry.call) else {
             return false;
-        }
+        };
         entry.call = call.clone();
         if self.stations.get(&call) != Some(&entry) {
             self.stations.insert(call.clone(), entry);
@@ -216,10 +220,7 @@ impl Repository {
 
     /// Creates a station; an existing one is not overwritten.
     pub fn add(&mut self, call: &str) -> Result<&mut Entry, AddError> {
-        let call = normalize_call(call);
-        if call.is_empty() {
-            return Err(AddError::Invalid);
-        }
+        let call = call_key(call).ok_or(AddError::Invalid)?;
         if self.stations.contains_key(&call) {
             return Err(AddError::Exists);
         }
@@ -227,12 +228,9 @@ impl Repository {
         Ok(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
     }
 
-    /// The station, created if missing.
+    /// The station, created if missing; None if `call` is no valid callsign.
     pub fn get_or_add(&mut self, call: &str) -> Option<&mut Entry> {
-        let call = normalize_call(call);
-        if call.is_empty() {
-            return None;
-        }
+        let call = call_key(call)?;
         self.touch(&call);
         Some(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
     }
@@ -247,10 +245,14 @@ impl Repository {
         removed
     }
 
-    /// Gives a station a new callsign; fails if it does not exist or the new one does.
+    /// Gives a station a new callsign; fails if it does not exist, the new one does or is no
+    /// valid callsign.
     pub fn rename(&mut self, old: &str, new: &str) -> bool {
-        let (old, new) = (normalize_call(old), normalize_call(new));
-        if new.is_empty() || self.stations.contains_key(&new) {
+        let old = normalize_call(old);
+        let Some(new) = call_key(new) else {
+            return false;
+        };
+        if self.stations.contains_key(&new) {
             return false;
         }
         match self.stations.remove(&old) {
@@ -527,7 +529,7 @@ mod tests {
         new.set_password(key("DL1ABC"), "new");
         new.remote_commands = vec![("dir".into(), false)];
         for entries in [vec![old.clone(), new.clone()], vec![new.clone(), old.clone()]] {
-            let (r, merged) = Repository::from_entries_merged(entries);
+            let (r, merged, _) = Repository::from_entries_merged(entries);
             assert_eq!(r.len(), 1);
             let e = r.get("DB0ABC-15").unwrap();
             assert_eq!(e.call, "DB0ABC-15");
@@ -547,7 +549,7 @@ mod tests {
         b.name = "B".into();
         let mut c = raw("db0q-0");
         c.notes = "C".into();
-        let (r, merged) = Repository::from_entries_merged([a, raw("DB0Q-3"), b, c]);
+        let (r, merged, _) = Repository::from_entries_merged([a, raw("DB0Q-3"), b, c]);
         assert_eq!(r.get("DB0Q-3").unwrap().name, "A");
         assert_eq!(
             (r.get("DB0Q-0").unwrap().name.as_str(), r.get("DB0Q-0").unwrap().notes.as_str()),
@@ -559,11 +561,13 @@ mod tests {
 
     #[test]
     fn legacy_ssids_are_normalized() {
-        let r = Repository::from_entries(
+        let (r, _, rejected) = Repository::from_entries_merged(
             ["db0abc-$f", "DB0XY-+3", "DB0Z--0", "DB0Q-03", "DB0R-16", "DB0S-7"].map(Entry::new),
         );
         let calls: Vec<&str> = r.stations.keys().map(String::as_str).collect();
-        assert_eq!(calls, ["DB0ABC-15", "DB0Q-3", "DB0R-16", "DB0S-7", "DB0XY-3", "DB0Z-0"]);
+        assert_eq!(calls, ["DB0ABC-15", "DB0Q-3", "DB0S-7", "DB0XY-3", "DB0Z-0"]);
+        // SSID 16 is none
+        assert_eq!(rejected, ["DB0R-16"]);
         assert_eq!(r.get("DB0ABC-15").unwrap().call, "DB0ABC-15");
         assert!(r.get("DB0ABC-$F").is_some(), "found in the old form too");
     }

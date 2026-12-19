@@ -141,6 +141,8 @@ pub struct StationDatabase {
     skipped: Vec<SkippedStation>,
     /// Entries of the file that were one station and have been merged.
     merged: Vec<MergedStation>,
+    /// The callsigns of the entries of the file that were left out: no valid callsign.
+    rejected: Vec<String>,
     /// The file holds more than was read: it is copied before it is overwritten.
     keep_original: bool,
 }
@@ -256,7 +258,7 @@ impl StationDatabase {
                 }
                 Err(e) => return Err(e),
             };
-            (db.stations, db.merged) = Repository::from_entries_merged(entries);
+            (db.stations, db.merged, db.rejected) = Repository::from_entries_merged(entries);
             db.unsaved = true;
             db.save()?;
             return Ok((db, OpenOutcome::Imported(report)));
@@ -288,8 +290,10 @@ impl StationDatabase {
         let text = fs::read_to_string(path)?;
         let mut db = StationDatabase::from_json(&text)?;
         db.path = Some(path.to_path_buf());
-        // (merged entries are written as one: the file as it was is kept too)
-        db.keep_original = !db.skipped.is_empty() || !db.merged.is_empty();
+        // (merged entries are written as one, rejected ones not at all: the file as it was is
+        // kept too)
+        db.keep_original =
+            !db.skipped.is_empty() || !db.merged.is_empty() || !db.rejected.is_empty();
         Ok(db)
     }
 
@@ -332,9 +336,10 @@ impl StationDatabase {
                 Err(e) => skipped.push(SkippedStation { index, call, error: e.to_string() }),
             }
         }
-        let (stations, merged) = Repository::from_entries_merged(entries);
+        let (stations, merged, rejected) = Repository::from_entries_merged(entries);
         let mut db = StationDatabase::from(stations);
         db.merged = merged;
+        db.rejected = rejected;
         db.skipped = skipped;
         Ok(db)
     }
@@ -345,6 +350,14 @@ impl StationDatabase {
     /// [`skipped_stations`](Self::skipped_stations).
     pub fn merged_stations(&self) -> &[MergedStation] {
         &self.merged
+    }
+
+    /// The callsigns of the entries of the file (native or legacy) that were left out because
+    /// they are no valid callsign ([`crate::call_key`]): `DL1ABC/P`, alias names, more than six
+    /// characters. A native file with them is kept as `Stations.json.bak` by the first save;
+    /// the legacy file is never changed.
+    pub fn rejected_stations(&self) -> &[String] {
+        &self.rejected
     }
 
     /// The stations of the file that could not be read. The file with them is kept: the first

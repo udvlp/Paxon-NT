@@ -432,6 +432,7 @@ check-incomplete = "Non è stato possibile verificare completamente il database 
 import-damaged = "Non è stato possibile leggere completamente tutte le stazioni del database \"{}\". Le parti leggibili sono state importate:\r\r{}"
 newer-version = "Il database delle stazioni \"{}\" è stato scritto da una versione più recente di Paxon (versione del file {}) e non può essere aperto con questa versione.\r\rIl file resta invariato."
 stations-skipped = "Non è stato possibile leggere tutte le stazioni del database \"{}\". Prima del prossimo salvataggio viene conservata una copia di sicurezza invariata del file (\".bak\") nella stessa cartella. Mancano:\r\r{}"
+stations-rejected = "Il database delle stazioni \"{}\" contiene stazioni il cui nominativo non è valido (sono ammessi da 1 a 6 lettere e cifre, più un SSID da 0 a 15). Non sono state riprese; il file esistente viene conservato invariato. Mancano:\r\r{}"
 station-number = "N. {}"
 
 [text_names]

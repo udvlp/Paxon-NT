@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use paxtypes::parse_ssid;
+
 /// Digipeaters in a path at most.
 pub const MAX_DIGIS: usize = 8;
 /// Length of an information field at most.
@@ -195,20 +197,10 @@ impl fmt::Debug for Callsign {
 }
 
 impl Callsign {
-    /// Parses "DG1FAZ-3" (case and surrounding blanks ignored). The SSID is written `-0` ..
-    /// `-15` in decimal without leading zeros. None if invalid.
+    /// Parses "DG1FAZ-3" as [`paxtypes::Callsign::parse`] does; no SSID is SSID 0. None if
+    /// invalid.
     pub fn parse(s: &str) -> Option<Callsign> {
-        let t = s.trim().to_ascii_uppercase();
-        let (call, ssid) = match t.find('-') {
-            Some(n) => (&t[..n], parse_ssid(&t[n + 1..])?),
-            None => (&t[..], 0),
-        };
-        if call.len() > 6 {
-            return None;
-        }
-        let mut c = Callsign { call: [0; 6], ssid };
-        c.call[..call.len()].copy_from_slice(call.as_bytes());
-        c.is_valid().then_some(c)
+        paxtypes::Callsign::parse(s).map(Callsign::from)
     }
 
     /// Whether the call has 1 to 6 letters `A`-`Z` and digits. [`Frame::decode`] takes the
@@ -230,12 +222,15 @@ impl Callsign {
     }
 }
 
-/// An SSID as [`Callsign::parse`] takes it: "0" to "15".
-fn parse_ssid(s: &str) -> Option<u8> {
-    let ok = matches!(s.len(), 1 | 2)
-        && s.bytes().all(|b| b.is_ascii_digit())
-        && !(s.len() == 2 && s.starts_with('0'));
-    s.parse().ok().filter(|&n| ok && n <= 15)
+/// The callsign as text knows it; no SSID is SSID 0.
+impl From<paxtypes::Callsign> for Callsign {
+    fn from(c: paxtypes::Callsign) -> Callsign {
+        let mut call = [0; 6];
+        for (to, from) in call.iter_mut().zip(c.base().bytes()) {
+            *to = from;
+        }
+        Callsign { call, ssid: c.ssid().unwrap_or(0) }
+    }
 }
 
 /// A callsign written with an SSID the old program took (Delphi `Val`: `-$F`, `-+3`, `--0`,

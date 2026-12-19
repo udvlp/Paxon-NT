@@ -450,6 +450,7 @@ check-incomplete = "Die Stationsdatenbank konnte nicht vollständig geprüft wer
 import-damaged = "Aus der Stationsdatenbank \"{}\" konnten nicht alle Stationen vollständig gelesen werden. Ihre lesbaren Teile wurden übernommen:\r\r{}"
 newer-version = "Die Stationsdatenbank \"{}\" wurde von einer neueren Version von Paxon geschrieben (Dateiversion {}) und kann mit dieser Version nicht geöffnet werden.\r\rDie Datei bleibt unverändert."
 stations-skipped = "Aus der Stationsdatenbank \"{}\" konnten nicht alle Stationen gelesen werden. Vor dem nächsten Speichern wird die Datei unverändert als Sicherungskopie (\".bak\") daneben abgelegt. Es fehlen:\r\r{}"
+stations-rejected = "In der Stationsdatenbank \"{}\" stehen Stationen, deren Rufzeichen ungültig ist (erlaubt sind 1 bis 6 Buchstaben und Ziffern, dazu eine SSID von 0 bis 15). Sie wurden nicht übernommen; die bisherige Datei bleibt unverändert erhalten. Es fehlen:\r\r{}"
 station-number = "Nr. {}"
 
 [text_names]

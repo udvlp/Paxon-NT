@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# the rules of a callsign as text (Callsign::parse)
+paxtypes.workspace = true
 # the values of the commands and events of the core (paxcore), which go between processes
 serde = { workspace = true, features = ["derive"] }
 

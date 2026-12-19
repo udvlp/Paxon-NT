@@ -431,6 +431,27 @@ fn station_database_reports_skipped_stations() {
     assert_eq!(skipped_report(&native, &[]), None);
 }
 
+/// Stations without a valid callsign are left out and named in the report to the user.
+#[test]
+fn station_database_reports_invalid_callsigns() {
+    i18n::isolate_thread();
+    i18n::set_language(i18n::Language::German);
+    let dir = tempfile::tempdir().unwrap();
+    let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
+    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    std::fs::write(
+        &native,
+        r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DB0ABC"},
+           {"call":"DL1ABC/P"}]}"#,
+    )
+    .unwrap();
+    let (db, _, report) = open_station_database(Some(dir.path()), None).unwrap();
+    assert_eq!(db.calls(), ["DB0ABC"]);
+    let report = report.unwrap();
+    assert!(report.contains("deren Rufzeichen ungültig ist"), "{report}");
+    assert!(report.ends_with("Es fehlen:\r\rDL1ABC/P"), "{report}");
+}
+
 /// Entries of one station merged on loading are named in the note for the log.
 #[test]
 fn station_database_logs_merged_stations() {

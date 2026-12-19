@@ -1203,3 +1203,50 @@ fn own_incoming_connects_are_written_as_before() {
         serde_json::from_str(r#"{"call":"DB0XYZ","incoming_connect":"default"}"#).unwrap();
     assert_eq!(e.incoming_connect, None);
 }
+
+/// Entries whose callsign is no valid one (8.4 step 5) are left out and named, in a legacy
+/// import and in the native file; the native file as it was is kept by the first save, and
+/// such a callsign is neither added nor put nor taken as a new name.
+#[test]
+fn entries_without_a_valid_callsign_are_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join(LEGACY_FILE),
+        delphi_file(&[
+            ("DB0ABC", &[("N", b"Box")]),
+            ("DB0ABCDE", &[("N", b"zu lang")]),
+            ("ALIAS_1", &[("N", b"Alias")]),
+        ]),
+    )
+    .unwrap();
+    let (db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert!(matches!(outcome, OpenOutcome::Imported(_)));
+    assert_eq!(db.calls(), ["DB0ABC"]);
+    let mut rejected = db.rejected_stations().to_vec();
+    rejected.sort();
+    assert_eq!(rejected, ["ALIAS_1", "DB0ABCDE"]);
+
+    let native = dir.path().join(NATIVE_FILE);
+    let text = "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[\
+        {\"call\":\"DL1ABC/P\"},{\"call\":\"DOR:OE9XVF\"},{\"call\":\"DB0XY-16\"},\
+        {\"call\":\"DB0XY-15\",\"name\":\"Digi\"},{\"call\":\"\"}]}";
+    std::fs::write(&native, text).unwrap();
+    let (mut db, outcome) = StationDatabase::open_or_import(dir.path(), &mut |_, _| {}).unwrap();
+    assert_eq!(outcome, OpenOutcome::Loaded);
+    assert_eq!(db.calls(), ["DB0XY-15"]);
+    // (an entry without any callsign goes without a word, as before)
+    assert_eq!(db.rejected_stations(), ["DL1ABC/P", "DOR:OE9XVF", "DB0XY-16"]);
+    db.add("DK0WCY").unwrap();
+    db.save().unwrap();
+    let backup = dir.path().join(format!("{NATIVE_FILE}.bak"));
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), text);
+
+    assert_eq!(db.add("DL1ABC/P").err(), Some(AddError::Invalid));
+    assert!(!db.put(Entry { call: "DB0ABCDE".into(), ..Entry::default() }));
+    assert!(db.get_or_add("X-99").is_none());
+    assert!(!db.rename("DK0WCY", "DK0WCY-16"));
+    assert_eq!(validate_new_call("dl1abc-0").as_deref(), Some("DL1ABC-0"));
+    assert_eq!(validate_new_call("DL1ABC/P"), None);
+    assert_eq!(validate_new_call("DB0ABCDE"), None);
+    assert_eq!(validate_new_call(" DL1ABC"), None);
+}

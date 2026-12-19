@@ -86,3 +86,30 @@ fn strips_ssid() {
     assert_eq!(strip_ssid("DL1ABC"), "DL1ABC");
     assert_eq!(strip_ssid("DB0XYZ-1-2"), "DB0XYZ");
 }
+
+#[test]
+fn callsigns() {
+    let c = Callsign::parse(" dg1faz-3 ").unwrap();
+    assert_eq!((c.base(), c.ssid(), c.to_string().as_str()), ("DG1FAZ", Some(3), "DG1FAZ-3"));
+    assert_eq!(Callsign::parse("DB0ABC-0").unwrap().to_string(), "DB0ABC-0");
+    assert_eq!(Callsign::parse("DB0ABC").unwrap().ssid(), None);
+    assert_eq!(Callsign::parse("CQ").unwrap().to_string(), "CQ");
+    for bad in [
+        "",
+        "-1",
+        "DB0ABCD",
+        "DL1ABC/P",
+        "DOR:OE9XVF",
+        "DB0ABC-16",
+        "DB0ABC-03",
+        "DB0ABC-",
+        "DB0ABC-1-2",
+        "DB 0AB",
+        "DÜ1ABC",
+        "DB0ABC-$F",
+    ] {
+        assert!(Callsign::parse(bad).is_none(), "{bad}");
+    }
+    assert_eq!("DG1FAZ-15".parse::<Callsign>().map(|c| c.ssid()), Ok(Some(15)));
+    assert_eq!("x/y".parse::<Callsign>(), Err(NoCallsign));
+}

@@ -415,6 +415,7 @@ check-incomplete = "De stationsdatabase kon niet volledig worden gecontroleerd.\
 import-damaged = "Uit de stationsdatabase \"{}\" konden niet alle stations volledig worden gelezen. De leesbare delen zijn overgenomen:\r\r{}"
 newer-version = "De stationsdatabase \"{}\" is geschreven door een nieuwere versie van Paxon (bestandsversie {}) en kan met deze versie niet worden geopend.\r\rHet bestand blijft ongewijzigd."
 stations-skipped = "Uit de stationsdatabase \"{}\" konden niet alle stations worden gelezen. Voor de volgende keer opslaan wordt het bestand ongewijzigd als reservekopie (\".bak\") ernaast gezet. Er ontbreken:\r\r{}"
+stations-rejected = "De stationsdatabase \"{}\" bevat stations met een ongeldige roepnaam (toegestaan zijn 1 tot 6 letters en cijfers, plus een SSID van 0 tot 15). Ze zijn niet overgenomen; het bestaande bestand blijft ongewijzigd bewaard. Er ontbreken:\r\r{}"
 
 [text_names]
 ten-greeting = "Begroeting"

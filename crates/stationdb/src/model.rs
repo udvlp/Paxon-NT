@@ -388,6 +388,13 @@ impl Entry {
     }
 }
 
+/// The key of a station: `call` normalized ([`normalize_call`]) if it is a valid callsign
+/// ([`paxtypes::Callsign`]: 1 to 6 letters and digits, an SSID 0 to 15 if one is written);
+/// None otherwise, also for an empty one.
+pub fn call_key(call: &str) -> Option<String> {
+    paxtypes::Callsign::parse(&normalize_call(call)).map(|c| c.to_string())
+}
+
 /// Upper case without surrounding blanks, as the storages are named. An SSID as the old program
 /// took it (`-$F`, `-+3`, `--0`, `-03`) is written as Paxon NT takes it (`-15`, `-3`, `-0`).
 pub fn normalize_call(call: &str) -> String {
