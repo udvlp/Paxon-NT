@@ -28,6 +28,15 @@ use crate::{
     REOPEN_INTERVAL, StreamError, is_gone,
 };
 
+mod serial;
+
+#[cfg(test)]
+use serial::{SerialWriter, tidy_ports};
+
+pub use serial::{
+    Rts, com_number, list_serial_ports, normalize_port_name, open_serial, parse_clamped, sort_ports,
+};
+
 pub const DEFAULT_BAUDRATE: u32 = 9600;
 /// Offered in the settings dialog.
 pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
@@ -200,81 +209,6 @@ impl TncParams {
     }
 }
 
-/// A port name as typed in the settings dialog: "com3" becomes "COM3".
-pub fn normalize_port_name(text: &str) -> String {
-    let s = text.trim();
-    if com_suffix(s).is_some() { s.to_ascii_uppercase() } else { s.to_string() }
-}
-
-/// What follows "COM" (case ignored) in a port name; None for other names, also those with
-/// other than ASCII characters in front.
-fn com_suffix(port: &str) -> Option<&str> {
-    let (com, rest) = (port.get(..3)?, port.get(3..)?);
-    com.eq_ignore_ascii_case("COM").then_some(rest)
-}
-
-/// The number of a COM port ("com12": 12); None for other names.
-pub fn com_number(port: &str) -> Option<u32> {
-    com_suffix(port)?.parse().ok()
-}
-
-/// A number typed in the settings dialog, limited to `min..=max`; `old` when it is no number.
-pub fn parse_clamped(text: &str, old: i64, min: i64, max: i64) -> i64 {
-    text.trim().parse::<i64>().unwrap_or(old).clamp(min, max)
-}
-
-/// The serial ports of this computer, COM ports sorted by number. On Windows the ports the
-/// drivers have entered under `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`.
-pub fn list_serial_ports() -> Vec<String> {
-    tidy_ports(system_ports())
-}
-
-#[cfg(windows)]
-fn system_ports() -> Vec<String> {
-    use winreg::RegKey;
-    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
-    use winreg::types::FromRegValue;
-
-    let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
-        .open_subkey_with_flags(r"HARDWARE\DEVICEMAP\SERIALCOMM", KEY_READ)
-    else {
-        return Vec::new();
-    };
-    // values that are no string are left out
-    key.enum_values()
-        .filter_map(Result::ok)
-        .filter_map(|(_, v)| String::from_reg_value(&v).ok())
-        .collect()
-}
-
-#[cfg(not(windows))]
-fn system_ports() -> Vec<String> {
-    serialport::available_ports()
-        .map(|v| v.into_iter().map(|p| p.port_name).collect())
-        .unwrap_or_default()
-}
-
-/// Trimmed, without empty names and doubles (ignoring case), sorted.
-fn tidy_ports(raw: Vec<String>) -> Vec<String> {
-    let mut ports: Vec<String> = Vec::new();
-    for p in raw {
-        let p = p.trim();
-        if !p.is_empty() && !ports.iter().any(|q| q.eq_ignore_ascii_case(p)) {
-            ports.push(p.to_string());
-        }
-    }
-    sort_ports(&mut ports);
-    ports
-}
-
-/// "COM2" before "COM10"; other names after the COM ports, by name (ignoring case).
-pub fn sort_ports(ports: &mut [String]) {
-    let number = |s: &str| com_number(s).unwrap_or(u32::MAX);
-    ports.sort_by(|a, b| {
-        number(a).cmp(&number(b)).then_with(|| a.to_ascii_uppercase().cmp(&b.to_ascii_uppercase()))
-    });
-}
-
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Output {
@@ -357,188 +291,6 @@ impl Link {
     /// A byte stream of the device alone.
     pub fn new(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>) -> Link {
         Link { reader, writer, peers: None, sample_rates: None }
-    }
-}
-
-/// How the RTS line of a serial port is driven.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rts {
-    /// Always on.
-    On,
-    /// Hardware handshake RTS/CTS.
-    Handshake,
-}
-
-// No `RTS_CONTROL_TOGGLE` (RTS on only while bytes are sent), which Paxon 3 used for hostmode
-// TNCs: Windows' serial driver (serial.sys) waits on closing such a port, in the kernel and
-// without a limit, until it has lowered RTS after every write it counted. Once that count is
-// off, which happened on an onboard COM1 under Windows 7 after the port had run a while, the
-// close never ends: the process cannot be ended, not even in the Task Manager, and keeps the
-// port until Windows restarts. TNCs take RTS on as well (Linux, macOS and Wine never toggled).
-
-/// Opens a serial port: binary, 8N1, no software handshake, DTR on, RTS as `rts` says.
-///
-/// A name that is no serial port carries the bytes as they are, without line settings: on
-/// Windows a name starting with `\\` that is no character device (a named pipe,
-/// `\\.\pipe\...`), on Unix a FIFO or a character device without modem lines (a pty). A serial
-/// port that refuses its settings is an error. A read without bytes returns after
-/// `read_timeout` ([`READ_TIMEOUT`] for a reader thread; shorter for a protocol that waits for
-/// answers in its own time, as hostmode does).
-pub fn open_serial(
-    port: &str,
-    baudrate: u32,
-    rts: Rts,
-    read_timeout: Duration,
-) -> Result<Link, OpenError> {
-    if let Some(link) = stream::open_unless_serial(port, read_timeout)? {
-        return Ok(link);
-    }
-    let result = open_serial_port(port, baudrate, rts, read_timeout);
-    if result.is_err()
-        && let Some(link) = stream::open_after_serial_failed(port, read_timeout)
-    {
-        return Ok(link);
-    }
-    result
-}
-
-fn open_serial_port(
-    port: &str,
-    baudrate: u32,
-    rts: Rts,
-    read_timeout: Duration,
-) -> Result<Link, OpenError> {
-    use serialport::SerialPort;
-
-    let fail = |source| OpenError::Serial { port: port.to_string(), source };
-    let mut p = serialport::new(port, baudrate)
-        .data_bits(serialport::DataBits::Eight)
-        .parity(serialport::Parity::None)
-        .stop_bits(serialport::StopBits::One)
-        .flow_control(if rts == Rts::Handshake {
-            serialport::FlowControl::Hardware
-        } else {
-            serialport::FlowControl::None
-        })
-        .timeout(read_timeout)
-        .open_native()
-        .map_err(fail)?;
-    p.write_data_terminal_ready(true).map_err(fail)?;
-    match rts {
-        Rts::On => p.write_request_to_send(true).map_err(fail)?,
-        Rts::Handshake => {}
-    }
-    p.clear(serialport::ClearBuffer::All).map_err(fail)?;
-    let writer = p.try_clone().map_err(fail)?;
-    let reader = SerialReader { port: ManuallyDrop::new(p), name: port.to_string() };
-    let writer = SerialWriter { port: ManuallyDrop::new(writer), name: port.to_string() };
-    Ok(Link::new(Box::new(reader), Box::new(writer)))
-}
-
-/// How long the bytes still queued for a serial port get to go out when it is closed.
-#[cfg(windows)]
-const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
-
-/// The reading end of a serial port, dropped when the device lets go of the port. It closes the
-/// port as Paxon 3.19 does: some USB serial drivers wait on closing until the bytes still queued
-/// have gone out, and if they never go (the TNC holds them back), the close hangs in the
-/// kernel; the process cannot end any more and keeps the port until Windows restarts. So what
-/// is queued gets [`DRAIN_TIMEOUT`] to go out, then `PurgeComm` drops the rest and breaks off
-/// what is pending, and only then is the port closed. Each step goes to the log
-/// ([`crate::trace`]).
-struct SerialReader {
-    port: ManuallyDrop<NativePort>,
-    name: String,
-}
-
-#[cfg(windows)]
-type NativePort = serialport::COMPort;
-#[cfg(unix)]
-type NativePort = serialport::TTYPort;
-
-impl Read for SerialReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.port.read(buf)
-    }
-}
-
-impl Drop for SerialReader {
-    fn drop(&mut self) {
-        #[cfg(windows)]
-        self.drain_and_purge();
-        // SAFETY: dropped once, here; the port is not used after this
-        unsafe { ManuallyDrop::drop(&mut self.port) };
-        crate::trace::step(&format!("{}: Lese-Handle geschlossen", self.name));
-    }
-}
-
-impl SerialReader {
-    #[cfg(windows)]
-    fn drain_and_purge(&self) {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Devices::Communication::{
-            COMSTAT, ClearCommError, PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR,
-            PurgeComm,
-        };
-
-        let name = &self.name;
-        crate::trace::step(&format!("{name}: wird geschlossen"));
-        let h = self.port.as_raw_handle();
-        let begun = Instant::now();
-        let queued = loop {
-            let mut errors = 0;
-            // SAFETY: COMSTAT is plain data; the handle is the port's, open until `self.port`
-            // drops
-            let mut stat: COMSTAT = unsafe { std::mem::zeroed() };
-            let ok = unsafe { ClearCommError(h, &raw mut errors, &raw mut stat) } != 0;
-            if !ok {
-                break None;
-            }
-            if stat.cbOutQue == 0 || begun.elapsed() >= DRAIN_TIMEOUT {
-                break Some(stat.cbOutQue);
-            }
-            thread::sleep(Duration::from_millis(20));
-        };
-        let ms = begun.elapsed().as_millis();
-        crate::trace::step(&match queued {
-            Some(n) => format!("{name}: nach {ms} ms noch {n} Bytes zu senden"),
-            None => format!("{name}: ClearCommError nach {ms} ms fehlgeschlagen"),
-        });
-        // SAFETY: as above
-        unsafe { PurgeComm(h, PURGE_TXABORT | PURGE_RXABORT | PURGE_TXCLEAR | PURGE_RXCLEAR) };
-        crate::trace::step(&format!("{name}: PurgeComm fertig"));
-    }
-}
-
-/// The writing end of a serial port; its `flush` does nothing on Windows. There the port's
-/// `flush` is `FlushFileBuffers`, which waits without a timeout until the driver reports
-/// everything sent, and some USB serial drivers never do: the device thread then hangs in the
-/// kernel, and the process cannot be ended any more, not even in the Task Manager, and keeps
-/// the port until Windows restarts (as Paxon 3 did when closing a hostmode TNC, up to 3.18).
-/// A write returns only once the driver has taken the bytes (`WriteFile` without overlapped
-/// I/O, bounded by the port's write timeout), so there is nothing to wait for. Its handle is
-/// a copy of the reader's; the port closes with the later of the two (logged,
-/// [`crate::trace`]).
-struct SerialWriter<W> {
-    port: ManuallyDrop<W>,
-    name: String,
-}
-
-impl<W: Write> Write for SerialWriter<W> {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.port.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        if cfg!(windows) { Ok(()) } else { self.port.flush() }
-    }
-}
-
-impl<W> Drop for SerialWriter<W> {
-    fn drop(&mut self) {
-        // SAFETY: dropped once, here; the port is not used after this
-        unsafe { ManuallyDrop::drop(&mut self.port) };
-        crate::trace::step(&format!("{}: Schreib-Handle geschlossen", self.name));
     }
 }
 
