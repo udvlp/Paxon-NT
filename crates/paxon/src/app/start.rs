@@ -347,6 +347,7 @@ impl App {
             }
         }
         let count = config.devices.len() as u32;
+        let core_choice = config_path.as_deref().map(paxon::link::CoreChoice::load);
         let mut app = App {
             core,
             wake,
@@ -373,7 +374,8 @@ impl App {
                 .with_fatal(fatal)
                 .with_ask_language(ask_language)
                 .with_updates(ask_updates, outside)
-                .with_gpg(outside),
+                .with_gpg(outside)
+                .with_core_choice(core_choice),
             startup_error,
             images: Default::default(),
             splash,

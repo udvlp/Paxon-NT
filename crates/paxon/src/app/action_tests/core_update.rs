@@ -25,8 +25,19 @@ fn message(r: &mut Rig) -> String {
 fn an_older_core_is_offered_an_update_once() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
-    // no core chosen in File › Core connection: the request goes nowhere (no network)
-    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
+    // the core chosen in File › Core connection has no key: the request goes nowhere (no
+    // network)
+    let settings = dir.path().join("paxon.toml");
+    let choice = |address: &str| paxon::link::CoreChoice {
+        remote: true,
+        address: address.into(),
+        name: "laptop".into(),
+        ..Default::default()
+    };
+    choice("pi:9453").save(&settings).unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings.clone()));
+    // chosen anew while the window runs: counts from the next start (CC-39)
+    choice("elsewhere:9453").save(&settings).unwrap();
     let main = r.main;
     assert_eq!(r.action(main_win::CORE_UPDATE, "Enabled"), Some(false));
     remote(&mut r, "4.0.1");
@@ -52,7 +63,7 @@ fn an_older_core_is_offered_an_update_once() {
         r.event(main, AppEvent::Wake);
     }
     let text = message(&mut r);
-    assert!(text.contains("no key"), "{text}");
+    assert!(text.contains("pi:9453: no key"), "{text}");
 
     // the core of this version: nothing to offer, nothing to choose
     let msg = r.form(msg_box::FORM);

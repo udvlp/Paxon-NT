@@ -34,12 +34,16 @@ pub(super) struct CoreUpdates {
     offered: Vec<String>,
     /// A request is under way.
     asking: bool,
+    /// The core on another computer as File › Core connection named it at the start: the
+    /// one the window was connected to or offered (a change there counts from the next
+    /// start, CC-39).
+    pub(super) choice: Option<CoreChoice>,
 }
 
 impl Default for CoreUpdates {
     fn default() -> CoreUpdates {
         let (tx, rx) = mpsc::channel();
-        CoreUpdates { tx, rx, offer: None, offered: Vec::new(), asking: false }
+        CoreUpdates { tx, rx, offer: None, offered: Vec::new(), asking: false, choice: None }
     }
 }
 
@@ -153,9 +157,8 @@ impl App {
         self.ask(forms, cx, "Paxon", &text, &[Button::Yes, Button::No], answer);
     }
 
-    /// Sends the update request to the core chosen in File › Core connection.
+    /// Sends the update request to the core chosen in File › Core connection at the start.
     fn request_core_update(&mut self, at_start: bool) {
-        let Some(settings) = self.config_path.clone() else { return };
         let u = &mut self.ui.core_updates;
         if u.asking {
             return;
@@ -163,8 +166,12 @@ impl App {
         u.asking = true;
         let (tx, wake) = (u.tx.clone(), self.wake.clone());
         let version = update::current_version();
+        let choice = u.choice.clone();
         let spawned = std::thread::Builder::new().name("core update".into()).spawn(move || {
-            let result = CoreChoice::load(&settings).request_update(&version);
+            let result = match choice {
+                Some(c) => c.request_update(&version),
+                None => Err(UpdateRequestError::Failed("no core on another computer".into())),
+            };
             let _ = tx.send(Answered { version, at_start, result });
             wake();
         });
