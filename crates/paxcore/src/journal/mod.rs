@@ -124,7 +124,8 @@ impl Journal {
             if l.no < next {
                 l.no = next;
             }
-            next = l.no + 1;
+            // (a damaged file's numbers do not overflow, CC-33)
+            next = l.no.saturating_add(1);
         }
         self.next_no = next.max(next_no);
         self.dirty = Some(0);
@@ -141,7 +142,7 @@ impl Journal {
                 self.lines.pop_front();
             }
             self.lines.push_back(JournalLine { no: self.next_no, ..JournalLine::default() });
-            self.next_no += 1;
+            self.next_no = self.next_no.saturating_add(1);
         }
         let no = self.lines.back().expect("a line").no;
         self.touch(no);

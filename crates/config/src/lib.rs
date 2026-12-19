@@ -231,7 +231,9 @@ impl Config {
             store::keep_copy(&state_path(path))?;
         }
         if !client_path(path).exists() {
-            self.save_client(path)?;
+            // (only where there are none: those the window writes meanwhile stay, CC-33)
+            store::write_new(&client_state_path(path), &self.client_state_toml()?)?;
+            store::write_new(&client_path(path), &self.client_toml()?)?;
         }
         let settings = self.settings_toml()?;
         let state = self.state_toml()?;

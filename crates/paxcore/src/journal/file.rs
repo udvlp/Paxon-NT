@@ -26,7 +26,7 @@ const RUNS: usize = 8;
 const TEXT: usize = 256;
 const RUN_SIZE: usize = 12;
 const TEXT_AT: usize = 24 + RUNS * RUN_SIZE;
-const SLOT: usize = TEXT_AT + TEXT;
+pub(super) const SLOT: usize = TEXT_AT + TEXT;
 
 const ENDED: u8 = 1;
 const LIST: u8 = 2;
@@ -217,13 +217,15 @@ impl JournalFile {
 }
 
 /// The lines of a journal file and the number of the next line; None if it is none. A line
-/// whose first slots were written over is left out.
+/// whose first slots were written over is left out, and so is one with a damaged slot
+/// (CC-33).
 pub(super) fn read(b: &[u8]) -> Option<(Vec<JournalLine>, u64)> {
     if b.len() < HEADER || &b[..8] != MAGIC {
         return None;
     }
     let (slots, size) = (u32_at(b, 8) as usize, u32_at(b, 12) as usize);
-    if slots == 0 || size != SLOT || b.len() != HEADER + slots * SLOT {
+    let length = slots.checked_mul(SLOT).and_then(|n| n.checked_add(HEADER));
+    if slots == 0 || size != SLOT || Some(b.len()) != length {
         return None;
     }
     let (written, next_no) = (u64_at(b, 16), u64_at(b, 24));
@@ -233,10 +235,7 @@ pub(super) fn read(b: &[u8]) -> Option<(Vec<JournalLine>, u64)> {
     for k in written.saturating_sub(slots as u64)..written {
         let at = HEADER + (k % slots as u64) as usize * SLOT;
         let s = &b[at..at + SLOT];
-        let (no, n, len, runs) = (u64_at(s, 0), u16_at(s, 8), u16_at(s, 10) as usize, s[12]);
-        if len > TEXT || runs as usize > RUNS {
-            return None;
-        }
+        let (no, n) = (u64_at(s, 0), u16_at(s, 8));
         if n == 0 {
             let flags = s[13];
             lines.push(JournalLine {
@@ -247,30 +246,44 @@ pub(super) fn read(b: &[u8]) -> Option<(Vec<JournalLine>, u64)> {
                 list: flags & LIST != 0,
             });
         } else if expect != Some((no, n)) {
-            // the rest of a line whose start was written over
+            // the rest of a line whose start was written over (or was damaged)
             continue;
         }
-        expect = Some((no, n + 1));
+        expect = n.checked_add(1).map(|next| (no, next));
         let line = lines.last_mut().expect("a line");
-        let mut text = TEXT_AT;
-        for i in 0..runs as usize {
-            let r = 24 + i * RUN_SIZE;
-            let kind = *KINDS.get(s[r] as usize)?;
-            let l = u16_at(s, r + 2) as usize;
-            let time = i64_at(s, r + 4);
-            if text + l > TEXT_AT + len {
-                return None;
-            }
-            let t = String::from_utf8_lossy(&s[text..text + l]);
-            text += l;
-            match line.runs.last_mut() {
-                // a run cut between two slots
-                Some(last) if n > 0 && i == 0 && last.kind == kind && last.time == time => {
-                    last.text.push_str(&t)
-                }
-                _ => line.runs.push(JournalRun { kind, time, text: t.into_owned() }),
-            }
+        if slot_runs(s, n, line).is_none() {
+            // damaged: the line goes, the others stay
+            lines.pop();
+            expect = None;
         }
     }
     Some((lines, next_no))
+}
+
+/// The runs of the slot `s`, piece `n` of `line`, added to it; None if the slot is damaged.
+fn slot_runs(s: &[u8], n: u16, line: &mut JournalLine) -> Option<()> {
+    let (len, runs) = (u16_at(s, 10) as usize, s[12] as usize);
+    if len > TEXT || runs > RUNS {
+        return None;
+    }
+    let mut text = TEXT_AT;
+    for i in 0..runs {
+        let r = 24 + i * RUN_SIZE;
+        let kind = *KINDS.get(s[r] as usize)?;
+        let l = u16_at(s, r + 2) as usize;
+        let time = i64_at(s, r + 4);
+        if text + l > TEXT_AT + len {
+            return None;
+        }
+        let t = String::from_utf8_lossy(&s[text..text + l]);
+        text += l;
+        match line.runs.last_mut() {
+            // a run cut between two slots
+            Some(last) if n > 0 && i == 0 && last.kind == kind && last.time == time => {
+                last.text.push_str(&t)
+            }
+            _ => line.runs.push(JournalRun { kind, time, text: t.into_owned() }),
+        }
+    }
+    Some(())
 }

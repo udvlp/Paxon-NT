@@ -94,13 +94,14 @@ pub(super) fn read_pxm(b: &[u8], channel: usize) -> Option<Vec<JournalLine>> {
     }
     let (cols, rows) = (u32_at(b, 8) as usize, u32_at(b, 12) as usize);
     let slot = SLOT_HEAD + 5 * cols;
-    if cols == 0 || rows == 0 || cols > 4096 || b.len() != HEADER + rows * slot {
+    let length = rows.checked_mul(slot).and_then(|n| n.checked_add(HEADER));
+    if cols == 0 || rows == 0 || cols > 4096 || Some(b.len()) != length {
         return None;
     }
     let scrolled = u64::from_le_bytes(b[16..24].try_into().expect("8 bytes"));
     let rows = (0..rows)
         .map(|y| {
-            let at = HEADER + ((scrolled + y as u64) % rows as u64) as usize * slot;
+            let at = HEADER + (scrolled.wrapping_add(y as u64) % rows as u64) as usize * slot;
             let s = &b[at..at + slot];
             let n = (u32_at(s, 16) as usize).min(cols);
             let time = i64::from_le_bytes(s[8..16].try_into().expect("8 bytes"));

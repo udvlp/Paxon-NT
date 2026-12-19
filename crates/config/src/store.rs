@@ -529,6 +529,41 @@ pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
 /// old one, so a crash leaves either the old or the new file. A file that has the text
 /// already is left alone. True when written. A symbolic link stays one: the file it points to
 /// is replaced (and keeps its rights on Unix).
+/// Writes `text` into `path` only if there is no such file, whole or not at all; false if
+/// there was one (another program wrote it meanwhile, CC-33).
+pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        fs::create_dir_all(dir)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".new.tmp");
+    let tmp = PathBuf::from(tmp);
+    let result = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        // a link is made only where no file is: the whole text or nothing
+        match fs::hard_link(&tmp, path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            // a file system without links
+            Err(_) => match fs::File::create_new(path) {
+                Ok(mut f) => {
+                    f.write_all(text.as_bytes()).and_then(|()| f.sync_all()).map(|()| true)
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+                Err(e) => Err(e),
+            },
+        }
+    })();
+    let _ = fs::remove_file(&tmp);
+    if result.as_ref().is_ok_and(|w| *w) {
+        sync_dir(path);
+    }
+    result.map_err(Error::from)
+}
+
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(false);
@@ -940,6 +975,16 @@ mod tests {
 
     /// A newer window's file next to the settings: the window reads it as a newer format, the
     /// core reads its own files alone and is not held by it (CC-19).
+    #[test]
+    fn a_file_written_meanwhile_is_not_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paxon.client.toml");
+        assert!(write_new(&path, "a = 1\n").unwrap());
+        assert!(!write_new(&path, "a = 2\n").unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "a = 1\n");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "no temporary file left");
+    }
+
     #[test]
     fn a_newer_window_file_does_not_hold_the_core() {
         let dir = tempfile::tempdir().unwrap();

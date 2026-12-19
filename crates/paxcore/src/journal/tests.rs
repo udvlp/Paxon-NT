@@ -113,6 +113,34 @@ fn the_file_keeps_the_lines_across_a_restart() {
     assert!(!journal_file(&f.dir, 1).exists());
 }
 
+/// A damaged slot loses its line, not the journal; numbers at their end do not overflow
+/// (CC-33).
+#[test]
+fn a_damaged_slot_loses_its_line_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = folder(dir.path());
+    let mut j = Journal::open(3, 8, &f, true);
+    j.write(Received, "eins\nzwei\ndrei\n", 1);
+    j.save();
+    drop(j);
+    let path = journal_file(&f.dir, 3);
+    let mut b = std::fs::read(&path).unwrap();
+    let slot = |k: usize| 64 + k * file::SLOT;
+    // a kind of run no version knows
+    b[slot(1) + 24] = 200;
+    // the last number there is
+    b[slot(2)..slot(2) + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+    std::fs::write(&path, &b).unwrap();
+    let mut j = Journal::open(3, 8, &f, false);
+    assert_eq!(texts(&j), ["eins", "drei"]);
+    j.write(Received, "vier\n", 2);
+    assert_eq!(texts(&j), ["eins", "drei", "vier"]);
+    // an old console buffer scrolled to the end of the numbers
+    let mut old = pxm(4, &[("ab", 7, false, 0, 0), ("cd", 7, false, 0, 0)]);
+    old[16..24].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert!(legacy::read_pxm(&old, 0).is_some());
+}
+
 #[test]
 fn a_full_ring_of_slots_drops_the_oldest_lines_whole() {
     let dir = tempfile::tempdir().unwrap();
