@@ -386,11 +386,12 @@ impl App {
     /// the new ones, the consoles their colours (the number of channels follows the core's
     /// answer, rows and font `display_changed`).
     pub(super) fn settings_changed(&mut self, cx: &mut Context) {
-        self.core.send(Command::Settings(setup::core_settings_for_ports(
-            &self.config,
-            &self.model.ports.devices,
-        )));
-        self.core.send(Command::ExtensionSettings(Box::new(ext::extension_settings(&self.config))));
+        self.core.send(Command::Settings {
+            settings: setup::core_settings_for_ports(&self.config, &self.model.ports.devices),
+        });
+        self.core.send(Command::ExtensionSettings {
+            settings: Box::new(ext::extension_settings(&self.config)),
+        });
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
         {

@@ -58,7 +58,7 @@ impl Core {
 
     fn execute(&mut self, c: Command) {
         match c {
-            Command::Settings(s) => {
+            Command::Settings { settings: s } => {
                 let n = s.channels;
                 if s.console_rows != self.settings.console_rows {
                     for j in &mut self.journals {
@@ -202,8 +202,8 @@ impl Core {
                     let _ = tx.send(Input::Hardware(request, devices.hardware()));
                 }));
             }
-            Command::ExtensionSettings(s) => self.ext.set_settings(*s),
-            Command::PutStation(station) => self.ext.put_station(station),
+            Command::ExtensionSettings { settings: s } => self.ext.set_settings(*s),
+            Command::PutStation { station } => self.ext.put_station(station),
             Command::DeleteStation { call } => self.ext.delete_station(&call),
             Command::ChangeStation { request, call, station, base } => {
                 match self.ext.change_station(&call, station, base) {

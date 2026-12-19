@@ -169,7 +169,7 @@ fn settings_choose_folders_sounds_and_schemes() {
     // ... and so do the extensions, through the core
     let sent = r.core.take_sent();
     let ext = sent.iter().rev().find_map(|c| match c {
-        Command::ExtensionSettings(s) => Some(s),
+        Command::ExtensionSettings { settings: s } => Some(s),
         _ => None,
     });
     assert_eq!(ext.map(|s| &s.sounds), Some(&r.app.config.sounds));

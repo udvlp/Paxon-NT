@@ -90,7 +90,7 @@ impl State {
     pub fn take(&mut self, e: &Event) {
         match e {
             Event::Channels { count: n } => self.set_channels(*n),
-            Event::Channel(info) => {
+            Event::Channel { info } => {
                 if let Some(c) = self.channels.get_mut(info.channel) {
                     if info.status == ConnStatus::Disconnected {
                         c.link = None;
@@ -172,7 +172,7 @@ mod tests {
             call: "DB0ABC".into(),
             ..ChannelInfo::default()
         };
-        s.take(&Event::Channel(info(ConnStatus::Connected)));
+        s.take(&Event::Channel { info: info(ConnStatus::Connected) });
         s.take(&Event::LinkStatus { channel: 1, status: LinkStatus::default() });
         s.take(&Event::SendQueue { channel: 1, files: vec!["a.txt".into()], waiting: 1 });
         s.take(&Event::Transfer { channel: 1, progress: Some(TransferProgress::default()) });
@@ -181,7 +181,7 @@ mod tests {
         assert!(c.link.is_some() && c.transfer.is_some() && c.can_cancel);
         assert_eq!((c.send_queue.len(), c.waiting), (1, 1));
         // disconnected: all of it gone
-        s.take(&Event::Channel(info(ConnStatus::Disconnected)));
+        s.take(&Event::Channel { info: info(ConnStatus::Disconnected) });
         let c = &s.channels[1];
         assert!(c.link.is_none() && c.transfer.is_none() && !c.can_cancel);
         assert!(c.send_queue.is_empty());

@@ -171,7 +171,7 @@ impl Client {
 }
 
 fn connected(channel: usize) -> impl Fn(&Event) -> bool {
-    move |e| matches!(e, Event::Channel(i) if i.channel == channel && i.status == ConnStatus::Connected)
+    move |e| matches!(e, Event::Channel { info: i } if i.channel == channel && i.status == ConnStatus::Connected)
 }
 
 #[test]

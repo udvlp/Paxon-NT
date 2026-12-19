@@ -873,15 +873,15 @@ fn the_status_bar_shows_the_station_type() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.app.model.active = 1;
-    let info = |status, station_type| {
-        CoreEvent::Channel(ChannelInfo {
+    let info = |status, station_type| CoreEvent::Channel {
+        info: ChannelInfo {
             channel: 1,
             status,
             call: "DB0TST".into(),
             my_call: "TEST1".into(),
             station_type,
             ..ChannelInfo::default()
-        })
+        },
     };
     r.core(info(ConnStatus::Connected, paxcore::StationType::Unknown));
     assert_eq!(r.panel(9), "");
@@ -910,14 +910,14 @@ fn connect_and_disconnect_disable_the_edit_actions_until_the_focus_moves() {
             Flow::Continue
         });
     };
-    let info = |channel: usize, status: ConnStatus| {
-        CoreEvent::Channel(ChannelInfo {
+    let info = |channel: usize, status: ConnStatus| CoreEvent::Channel {
+        info: ChannelInfo {
             channel,
             status,
             call: "DL1ABC".into(),
             my_call: "TEST1".into(),
             ..ChannelInfo::default()
-        })
+        },
     };
     r.event(main, AppEvent::Control(Event::Enter(input_name(1).into())));
     assert_eq!(state(&mut r), [true; 4]);

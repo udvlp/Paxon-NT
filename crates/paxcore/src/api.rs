@@ -466,9 +466,13 @@ pub enum Command {
         request: RequestId,
     },
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
-    Settings(Settings),
+    Settings {
+        settings: Settings,
+    },
     /// Replaces the settings of the extensions.
-    ExtensionSettings(Box<ExtensionSettings>),
+    ExtensionSettings {
+        settings: Box<ExtensionSettings>,
+    },
     /// Adds a port with the device `device` describes and opens it; `saved`: links of this
     /// port kept at the last end of the program. The core's
     /// [`DeviceFactory`](crate::DeviceFactory) builds the
@@ -576,7 +580,9 @@ pub enum Command {
     },
     /// Puts a station into the station database, in place of the one with its callsign
     /// ([`Event::Station`] follows if it has changed).
-    PutStation(Station),
+    PutStation {
+        station: Station,
+    },
     /// Puts `station` in place of the station `call` (None: deletes it) if that is still as
     /// the window had it: at the revision `base` ([`Station::revision_of`], 0: none); then
     /// [`Event::StationChanged`] answers (and [`Event::Station`] goes to all). Else nothing
@@ -1051,7 +1057,9 @@ pub enum Event {
         mark: LineMark,
     },
     /// The connection of a channel changed (status, call, station type).
-    Channel(ChannelInfo),
+    Channel {
+        info: ChannelInfo,
+    },
     /// Layer 2 state of the connection of a channel changed.
     LinkStatus {
         channel: usize,

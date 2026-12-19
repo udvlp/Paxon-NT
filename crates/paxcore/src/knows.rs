@@ -18,8 +18,8 @@ impl Command {
     pub fn tag(&self) -> &'static str {
         match self {
             Command::ListHardware { .. } => "ListHardware",
-            Command::Settings(_) => "Settings",
-            Command::ExtensionSettings(_) => "ExtensionSettings",
+            Command::Settings { .. } => "Settings",
+            Command::ExtensionSettings { .. } => "ExtensionSettings",
             Command::AddPort { .. } => "AddPort",
             Command::RemovePort { .. } => "RemovePort",
             Command::SetParams { .. } => "SetParams",
@@ -36,7 +36,7 @@ impl Command {
             Command::DeviceNumbers { .. } => "DeviceNumbers",
             Command::Reserve { .. } => "Reserve",
             Command::SendFile { .. } => "SendFile",
-            Command::PutStation(_) => "PutStation",
+            Command::PutStation { .. } => "PutStation",
             Command::DeleteStation { .. } => "DeleteStation",
             Command::CancelTransfer { .. } => "CancelTransfer",
             Command::RemoveWaitingFiles { .. } => "RemoveWaitingFiles",
@@ -84,7 +84,7 @@ impl Event {
             Event::BoxListLine { .. } => "BoxListLine",
             Event::PathChanged { .. } => "PathChanged",
             Event::LineMark { .. } => "LineMark",
-            Event::Channel(_) => "Channel",
+            Event::Channel { .. } => "Channel",
             Event::LinkStatus { .. } => "LinkStatus",
             Event::LinkStats { .. } => "LinkStats",
             Event::ConnectResult { .. } => "ConnectResult",

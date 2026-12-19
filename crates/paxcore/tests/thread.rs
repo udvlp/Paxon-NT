@@ -168,10 +168,10 @@ fn connect_text_disconnect() {
     assert_eq!(ch, 1);
     a.connected(1);
     b.connected(1);
-    a.wait("channel info", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0TST"));
+    a.wait("channel info", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     b.wait(
         "channel info",
-        |e| matches!(e, Event::Channel(i) if i.call == "DG1FAZ-1" && !i.outgoing),
+        |e| matches!(e, Event::Channel { info: i } if i.call == "DG1FAZ-1" && !i.outgoing),
     );
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Verbunden mit DB0TST\n"));
 

@@ -58,8 +58,8 @@ fn fits_typescript(v: &ciborium::Value) -> Result<(), String> {
 fn command_kind(c: &Command) -> usize {
     match c {
         Command::ListHardware { .. } => 0,
-        Command::Settings(_) => 1,
-        Command::ExtensionSettings(_) => 2,
+        Command::Settings { .. } => 1,
+        Command::ExtensionSettings { .. } => 2,
         Command::AddPort { .. } => 3,
         Command::RemovePort { .. } => 4,
         Command::SetParams { .. } => 5,
@@ -76,7 +76,7 @@ fn command_kind(c: &Command) -> usize {
         Command::DeviceNumbers { numbers: _ } => 16,
         Command::Reserve { .. } => 17,
         Command::SendFile { .. } => 18,
-        Command::PutStation(_) => 19,
+        Command::PutStation { .. } => 19,
         Command::DeleteStation { .. } => 20,
         Command::CancelTransfer { .. } => 21,
         Command::RemoveWaitingFiles { .. } => 22,
@@ -115,7 +115,7 @@ fn event_kind(e: &Event) -> usize {
         Event::BoxListLine { .. } => 3,
         Event::PathChanged { .. } => 4,
         Event::LineMark { .. } => 5,
-        Event::Channel(_) => 6,
+        Event::Channel { .. } => 6,
         Event::LinkStatus { .. } => 7,
         Event::LinkStats { .. } => 8,
         Event::ConnectResult { .. } => 9,
@@ -338,8 +338,8 @@ fn commands() -> Vec<Command> {
     };
     vec![
         Command::ListHardware { request },
-        Command::Settings(settings),
-        Command::ExtensionSettings(Box::new(extensions)),
+        Command::Settings { settings },
+        Command::ExtensionSettings { settings: Box::new(extensions) },
         Command::AddPort { port: 2, device, saved: vec![saved_link()] },
         Command::AddPort { port: 3, device: config::DeviceKind::Flexnet, saved: Vec::new() },
         Command::RemovePort { port: 2 },
@@ -371,7 +371,7 @@ fn commands() -> Vec<Command> {
             channel: 1,
             file: file(SendSource::Data { name: "text.txt".into(), data: b"abc".to_vec() }),
         },
-        Command::PutStation(station()),
+        Command::PutStation { station: station() },
         Command::DeleteStation { call: "DB0ABC-8".into() },
         Command::ChangeStation {
             request,
@@ -490,7 +490,7 @@ fn events() -> Vec<Event> {
         Event::BoxListLine { channel: 1 },
         Event::PathChanged { channel: 1, reconnect: true },
         Event::LineMark { channel: 1, mark: LineMark::Disconnected },
-        Event::Channel(info),
+        Event::Channel { info },
         Event::LinkStatus { channel: 2, status },
         Event::LinkStats {
             request,

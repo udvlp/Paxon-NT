@@ -119,9 +119,9 @@ mod tests {
             station_type: paxcore::StationType::Unknown,
             ..Default::default()
         };
-        let event = hex(&proto::encode(&Event::Channel(info)));
+        let event = hex(&proto::encode(&Event::Channel { info }));
         let out = dump(&format!("[commands]\n{event}\n"));
-        assert!(out.contains("event Channel("), "{out}");
+        assert!(out.contains("event Channel {"), "{out}");
     }
 
     /// Every line of the golden file reads as a message.

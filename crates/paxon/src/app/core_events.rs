@@ -257,7 +257,7 @@ impl App {
                         }
                     }
                 }
-                CoreEvent::Channel(info) => {
+                CoreEvent::Channel { info } => {
                     let old = self.model.info(info.channel).map(|i| i.status);
                     if old != Some(info.status) {
                         match info.status {

@@ -135,7 +135,7 @@ impl Drop for Cores {
 }
 
 fn connected(e: &Event) -> bool {
-    matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Connected)
+    matches!(e, Event::Channel { info: i } if i.channel == 1 && i.status == ConnStatus::Connected)
 }
 
 /// K-11: a window takes the running core of the system service and starts none of its own;
@@ -538,7 +538,7 @@ fn a_broken_connection_resumes_where_it_was() {
     });
     b.wait("the connect", |e| matches!(e, Event::ConnectResult { .. }));
     // the window is back, has seen the connect, and is the same connection to its window
-    a.wait("the connect missed", |e| matches!(e, Event::Channel(i) if i.channel == 1));
+    a.wait("the connect missed", |e| matches!(e, Event::Channel { info: i } if i.channel == 1));
     assert!(a.link().connected());
     assert_eq!(a.link().link_state().unwrap().generation, 0);
     let log = std::fs::read_to_string(s.with_file_name("paxon-core.log")).unwrap();

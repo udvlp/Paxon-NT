@@ -243,10 +243,9 @@ impl App {
             m.ui_destination = path.clone();
             m.ui_my_call = my_call.clone();
             m.ui_port = info.id.clone();
-            self.core.send(Command::Settings(setup::core_settings_for_ports(
-                &self.config,
-                &self.model.ports.devices,
-            )));
+            self.core.send(Command::Settings {
+                settings: setup::core_settings_for_ports(&self.config, &self.model.ports.devices),
+            });
             self.remember(&my_call, &path, &info.id, true);
             if let Some(id) = cx.find(main_win::FORM)
                 && let Some(root) = cx.get(id)

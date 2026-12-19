@@ -440,7 +440,7 @@ impl Core {
     /// The extensions see every channel state on its way out ([`Extensions::channel_changed`]).
     pub fn drain_events(&mut self) -> impl Iterator<Item = Event> + '_ {
         for e in &self.events {
-            if let Event::Channel(info) = e {
+            if let Event::Channel { info } = e {
                 self.ext.channel_changed(info);
             }
         }

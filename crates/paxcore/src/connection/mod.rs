@@ -276,7 +276,7 @@ impl Connection {
         let ci = self.channel_info();
         if self.shown.as_ref() != Some(&ci) {
             self.shown = Some(ci.clone());
-            out.event(Event::Channel(ci));
+            out.event(Event::Channel { info: ci });
         }
     }
 
@@ -366,7 +366,9 @@ impl Connection {
         let stamp = timestamp.map(timestamp_suffix).unwrap_or_default();
         out.status_line(&format!("{t}{stamp}\n\n"), crate::api::LineMark::Disconnected);
         out.event(Event::Disconnected { channel: self.channel, reason });
-        out.event(Event::Channel(ChannelInfo { channel: self.channel, ..ChannelInfo::default() }));
+        out.event(Event::Channel {
+            info: ChannelInfo { channel: self.channel, ..ChannelInfo::default() },
+        });
     }
 
     /// The sound of `event` with the other station.

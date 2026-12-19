@@ -207,14 +207,16 @@ impl<'f> Rig<'f> {
     }
 
     pub(super) fn connect(&mut self, channel: usize, call: &str) {
-        self.core(CoreEvent::Channel(ChannelInfo {
-            channel,
-            status: ConnStatus::Connected,
-            call: call.into(),
-            my_call: "TEST1".into(),
-            local_echo: true,
-            ..ChannelInfo::default()
-        }));
+        self.core(CoreEvent::Channel {
+            info: ChannelInfo {
+                channel,
+                status: ConnStatus::Connected,
+                call: call.into(),
+                my_call: "TEST1".into(),
+                local_echo: true,
+                ..ChannelInfo::default()
+            },
+        });
     }
 
     pub(super) fn panel(&mut self, i: usize) -> String {

@@ -120,7 +120,7 @@ impl Station {
     /// The last state of the connection of `channel`.
     fn channel(&self, channel: usize) -> Option<ChannelInfo> {
         self.log.iter().rev().find_map(|e| match e {
-            Event::Channel(i) if i.channel == channel => Some(i.clone()),
+            Event::Channel { info: i } if i.channel == channel => Some(i.clone()),
             _ => None,
         })
     }

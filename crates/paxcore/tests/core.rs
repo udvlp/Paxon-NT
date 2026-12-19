@@ -71,10 +71,10 @@ fn connect_text_disconnect() {
     assert_eq!(ch, 1);
     a.connected(1);
     b.connected(1);
-    a.wait("channel info", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0TST"));
+    a.wait("channel info", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     b.wait(
         "channel info",
-        |e| matches!(e, Event::Channel(i) if i.call == "DG1FAZ-1" && !i.outgoing),
+        |e| matches!(e, Event::Channel { info: i } if i.call == "DG1FAZ-1" && !i.outgoing),
     );
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-1: Verbunden mit DB0TST\n"));
 
@@ -198,7 +198,7 @@ fn monitor() {
     s.ui_port = Some(0);
     s.ui_destination = "CQ".into();
     s.ui_my_call = "DG1FAZ".into();
-    a.cmd(Command::Settings(s));
+    a.cmd(Command::Settings { settings: s });
     a.cmd(Command::SendText { channel: 0, text: "Hallo alle\n".into() });
     b.wait_text(0, OutputKind::MonitorRx, "[000: DG1FAZ > CQ UI^]\n");
     b.wait_text(0, OutputKind::MonitorText, "Hallo alle\n");
@@ -291,7 +291,7 @@ fn links_kept_across_restart() {
 
     let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
     a2.cmd(a2.core.devices().add_port(0, Box::new(pa2), params(), saved));
-    a2.wait("restored", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0TST"));
+    a2.wait("restored", |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0TST"));
     a2.cmd(Command::SendText { channel: 1, text: "nachher\n".into() });
     b.wait_text(1, OutputKind::Received, "nachher\n");
     b.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
@@ -328,7 +328,9 @@ fn kept_link_without_a_channel_is_disconnected() {
             if m == "Die Verbindung mit DB0TST wurde getrennt, weil kein Kanal für sie frei ist.")
     });
     assert!(
-        a2.log.iter().all(|e| !matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected))
+        a2.log
+            .iter()
+            .all(|e| !matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected))
     );
 }
 
@@ -759,7 +761,7 @@ fn snapshot_and_subscriptions() {
     let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
     connect_pair(&mut a, &mut b);
     a.cmd(Command::Reserve { channel: 2, reserved: true });
-    a.cmd(Command::Settings(settings("DG1FAZ", &[1])));
+    a.cmd(Command::Settings { settings: settings("DG1FAZ", &[1]) });
     let snapshot = |a: &mut Station| {
         a.cmd(Command::Snapshot { request: RequestId(9) });
         a.net().settle();
@@ -1287,7 +1289,7 @@ fn files_to_send_are_made_on_the_worker() {
     a.advance(Duration::from_millis(100));
     a.cmd(Command::Disconnect { channel: 1 });
     a.wait("gone", |e| {
-        matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Disconnected)
+        matches!(e, Event::Channel { info: i } if i.channel == 1 && i.status == ConnStatus::Disconnected)
     });
     a.log.clear();
     while a.core.jobs() > 0 {
@@ -1378,9 +1380,9 @@ fn the_ui_learns_the_stations_and_their_changes() {
     });
     // by the UI: put, again unchanged (nothing told), deleted
     let new = paxcore::Station { name: "Neu".into(), ..paxcore::Station::new("DL1NEW") };
-    a.cmd(Command::PutStation(new.clone()));
+    a.cmd(Command::PutStation { station: new.clone() });
     a.wait("put", |e| matches!(e, Event::Station { call, station: Some(_) } if call == "DL1NEW"));
-    a.cmd(Command::PutStation(new));
+    a.cmd(Command::PutStation { station: new });
     a.cmd(Command::DeleteStation { call: "DB0ABC".into() });
     a.wait("deleted", |e| matches!(e, Event::Station { call, station: None } if call == "DB0ABC"));
     let told =
@@ -1401,7 +1403,7 @@ fn the_core_saves_the_stations() {
     let asked = || std::mem::take(&mut *ext.1.asked.lock().unwrap());
     assert_eq!(asked(), [false], "once at the start, not in every round");
     ext.1.fail.store(true, std::sync::atomic::Ordering::SeqCst);
-    a.cmd(Command::PutStation(paxcore::Station::new("DL1NEW")));
+    a.cmd(Command::PutStation { station: paxcore::Station::new("DL1NEW") });
     a.wait("told", |e| matches!(e, Event::StationsNotSaved { error: t } if t == "Platte voll"));
     a.advance(Duration::from_secs(1));
     assert_eq!(asked(), [false], "tried again only with the next change");
@@ -1436,7 +1438,7 @@ fn the_extensions_see_the_channel_states() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::Channel(i) => Some((i.channel, i.status)),
+            Event::Channel { info: i } => Some((i.channel, i.status)),
             _ => None,
         })
         .collect();
@@ -1602,7 +1604,7 @@ fn sid_split_across_two_frames() {
     // hidden in A, Didadit taken from its features, answered with the SID of A
     assert_eq!(a.text(1, OutputKind::Received), "Hallo\n");
     a.wait("didadit", |e| {
-        matches!(e, Event::Channel(i) if i.channel == 1 && i.bin_mode == paxcore::BinMode::Didadit)
+        matches!(e, Event::Channel { info: i } if i.channel == 1 && i.bin_mode == paxcore::BinMode::Didadit)
     });
     b.wait_text(1, OutputKind::Received, "{Paxon-3.7-");
     // the line after the SID is a line of its own
@@ -1673,7 +1675,9 @@ fn ssid_choice_until_no_ssid() {
         .log
         .iter()
         .filter_map(|e| match e {
-            Event::Channel(i) if i.status == ConnStatus::Connecting => Some(i.my_call.clone()),
+            Event::Channel { info: i } if i.status == ConnStatus::Connecting => {
+                Some(i.my_call.clone())
+            }
             _ => None,
         })
         .fold(Vec::new(), |mut v, c| {
@@ -1714,7 +1718,7 @@ fn an_ssid_no_connection_uses_comes_first() {
     assert_eq!(a.connect("DG1FAZ-2", "DB0XYZ"), Ok(6));
     let mut calls: Vec<(usize, String)> = Vec::new();
     for e in &a.log {
-        if let Event::Channel(i) = e
+        if let Event::Channel { info: i } = e
             && i.status == ConnStatus::Connecting
             && !calls.iter().any(|(c, _)| *c == i.channel)
         {

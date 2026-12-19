@@ -748,7 +748,7 @@ impl App {
                 }
                 self.update_send_dialogs(cx, *channel);
             }
-            CoreEvent::Channel(info) => {
+            CoreEvent::Channel { info } => {
                 let channel = info.channel;
                 if info.status == ConnStatus::Disconnected
                     && let Some(c) = self.model.channel_ui_mut(channel)

@@ -84,11 +84,13 @@ fn send_wizard_queues_files() {
     assert!(!ui::enabled(r.root(w), send::QUEUE_DELETE));
     r.core(CoreEvent::SendQueue { channel: 1, files: files.clone(), waiting: 2 });
     assert!(ui::enabled(r.root(w), send::QUEUE_DELETE));
-    r.core(CoreEvent::Channel(ChannelInfo {
-        channel: 1,
-        status: ConnStatus::Disconnected,
-        ..ChannelInfo::default()
-    }));
+    r.core(CoreEvent::Channel {
+        info: ChannelInfo {
+            channel: 1,
+            status: ConnStatus::Disconnected,
+            ..ChannelInfo::default()
+        },
+    });
     assert!(r.app.queue_names(1).is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -220,11 +222,13 @@ fn send_wizard_stays_open_when_the_connection_has_gone() {
         });
         Flow::Continue
     });
-    r.core(CoreEvent::Channel(ChannelInfo {
-        channel: 1,
-        status: ConnStatus::Disconnected,
-        ..ChannelInfo::default()
-    }));
+    r.core(CoreEvent::Channel {
+        info: ChannelInfo {
+            channel: 1,
+            status: ConnStatus::Disconnected,
+            ..ChannelInfo::default()
+        },
+    });
     go.send(()).unwrap();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while r.app.ui.signing.is_some() && std::time::Instant::now() < end {
@@ -356,13 +360,15 @@ fn send_wizard_asks_again_for_a_file_that_cannot_be_opened() {
 fn send_wizard_starts_with_the_bin_mode_of_the_connection() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    r.core(CoreEvent::Channel(ChannelInfo {
-        channel: 1,
-        status: ConnStatus::Connected,
-        call: "DB0XYZ".into(),
-        bin_mode: paxcore::BinMode::Didadit,
-        ..ChannelInfo::default()
-    }));
+    r.core(CoreEvent::Channel {
+        info: ChannelInfo {
+            channel: 1,
+            status: ConnStatus::Connected,
+            call: "DB0XYZ".into(),
+            bin_mode: paxcore::BinMode::Didadit,
+            ..ChannelInfo::default()
+        },
+    });
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
     assert!(ui::checked(r.root(w), send::PROTOCOL_DIDADIT));

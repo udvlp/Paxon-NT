@@ -266,7 +266,7 @@ fn connect_data_disconnect() {
     connect_out(&mut a, &tnc, 3);
     assert!(a.text(1, OutputKind::Status).contains("DG1FAZ-2: Verbunden mit DB0ABC (via DB0XY)\n"));
     a.wait("channel info", |e| {
-        matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.my_call == "DG1FAZ-2")
+        matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.my_call == "DG1FAZ-2")
     });
 
     // data both ways; the SID of the other station is answered
@@ -297,7 +297,7 @@ fn connect_data_disconnect() {
     );
     a.wait(
         "disconnecting",
-        |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Disconnecting),
+        |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Disconnecting),
     );
     // second level: at once
     a.cmd(Command::Disconnect { channel: 1 });
@@ -335,7 +335,7 @@ fn connect_data_disconnect() {
     });
     assert_eq!(connect_result(&mut a), (2, Err(ConnectError::NoFreeChannel)));
     a.wait("channel 2 free", |e| {
-        matches!(e, Event::Channel(i) if i.channel == 2 && i.status == ConnStatus::Disconnected)
+        matches!(e, Event::Channel { info: i } if i.channel == 2 && i.status == ConnStatus::Disconnected)
     });
 
     // the third disconnect ends the connection at once
@@ -429,7 +429,7 @@ fn incoming_accept_and_refuse() {
 
     // ignored and busy by the settings
     s.incoming = IncomingConnect::Ignore;
-    b.cmd(Command::Settings(s.clone()));
+    b.cmd(Command::Settings { settings: s.clone() });
     tnc.event(LinkEvent::Incoming {
         handle: 7,
         path: "DL1ABC".into(),
@@ -441,7 +441,7 @@ fn incoming_accept_and_refuse() {
         LinkCommand::Refuse { handle: 7, how: Refusal::Ignore }
     );
     s.incoming = IncomingConnect::Busy;
-    b.cmd(Command::Settings(s));
+    b.cmd(Command::Settings { settings: s });
     tnc.event(LinkEvent::Incoming {
         handle: 8,
         path: "DL1ABC".into(),
@@ -506,12 +506,15 @@ fn remote_commands_after_receive_idle() {
 fn device_reports_disconnect_in_progress() {
     let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
     connect_out(&mut a, &tnc, 3);
-    a.wait("connected", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected));
+    a.wait(
+        "connected",
+        |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected),
+    );
     // the other station ends the link; the device reports the teardown first
     tnc.link_status_disc(3, 4, 0, true);
     a.wait(
         "disconnecting",
-        |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Disconnecting),
+        |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Disconnecting),
     );
     tnc.event(LinkEvent::Disconnected { handle: 3, reason: Reason::Normal, path: None });
     assert_eq!(a.disconnected(1), DisconnectReason::Normal);
@@ -590,7 +593,7 @@ fn monitor_and_ui() {
     s.ui_port = Some(0);
     s.ui_destination = "CQ DB0XY".into();
     s.ui_my_call = "DG1FAZ".into();
-    a.cmd(Command::Settings(s.clone()));
+    a.cmd(Command::Settings { settings: s.clone() });
     assert_eq!(
         tnc.expect("own calls", |c| matches!(c, LinkCommand::OwnCalls(_))),
         LinkCommand::OwnCalls(vec![
@@ -615,7 +618,7 @@ fn monitor_and_ui() {
     // the stored UI port names a radio port of the device
     s.ui_port = None;
     s.ui_radio = "HM32".into();
-    a.cmd(Command::Settings(s));
+    a.cmd(Command::Settings { settings: s });
     a.cmd(Command::SendText { channel: 0, text: "Port 2\n".into() });
     assert_eq!(
         tnc.expect("ui on port 2", |c| matches!(c, LinkCommand::SendUi { .. })),
@@ -677,7 +680,7 @@ fn links_kept_across_restart() {
     let (open, tnc2) = Tnc::new(&net);
     a2.cmd(a2.core.devices().add_link_port(0, open, LinkParams::default(), saved.clone()));
     a2.wait("restored", |e| {
-        matches!(e, Event::Channel(i) if i.status == ConnStatus::Connected && i.call == "DB0ABC" && i.channel == 1)
+        matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected && i.call == "DB0ABC" && i.channel == 1)
     });
     assert_eq!(
         tnc2.startup().restored,
@@ -692,7 +695,7 @@ fn links_kept_across_restart() {
         ports: Vec::new(),
         pactor_channel: Some(3),
     });
-    a2.wait("pactor", |e| matches!(e, Event::Channel(i) if i.channel == 1 && i.pactor));
+    a2.wait("pactor", |e| matches!(e, Event::Channel { info: i } if i.channel == 1 && i.pactor));
     tnc2.event(LinkEvent::Data { handle: 3, data: b"weiter\r".to_vec() });
     a2.wait_text(1, OutputKind::Received, "weiter\n");
     a2.cmd(Command::SendText { channel: 1, text: "auch hier\n".into() });
@@ -742,7 +745,10 @@ fn connect_the_device_does_not_answer() {
     else {
         unreachable!()
     };
-    a.wait("connecting", |e| matches!(e, Event::Channel(i) if i.status == ConnStatus::Connecting));
+    a.wait(
+        "connecting",
+        |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connecting),
+    );
     // the device has 8 s to begin the connect, the core waits 30 s longer for its answer
     a.advance(Duration::from_secs(37));
     assert!(!a.log.iter().any(|e| matches!(e, Event::ConnectResult { .. })), "{:#?}", a.log);
@@ -751,7 +757,7 @@ fn connect_the_device_does_not_answer() {
     assert!((Duration::from_secs(38)..=Duration::from_secs(39)).contains(&waited), "{waited:?}");
     // the channel is free again, without a disconnect text
     a.wait("channel free", |e| {
-        matches!(e, Event::Channel(i) if i.channel == 1 && i.status == ConnStatus::Disconnected)
+        matches!(e, Event::Channel { info: i } if i.channel == 1 && i.status == ConnStatus::Disconnected)
     });
     assert_eq!(a.text(1, OutputKind::Status), "");
     // the answer comes after all: the link is ended again

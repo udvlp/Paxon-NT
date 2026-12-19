@@ -205,7 +205,8 @@ impl Core {
         let c = self.conns.remove(ci);
         let channel = c.channel;
         self.channels[channel].used = false;
-        self.events.push(Event::Channel(ChannelInfo { channel, ..ChannelInfo::default() }));
+        self.events
+            .push(Event::Channel { info: ChannelInfo { channel, ..ChannelInfo::default() } });
         self.events.push(Event::ConnectResult { request: c.request, channel, result: Err(e) });
     }
 
