@@ -166,12 +166,13 @@ die du entscheidest: der Suche nach neuen Versionen.
 * **Installieren:** Eine neue Version wird nur geladen, wenn du zustimmst. Mit dem
   Windows-Installer, als macOS-App oder als AppImage installiert, lädt Paxon NT das Paket des
   Releases und `SHA256SUMS.txt` aus diesem GitHub-Release, installiert das Paket nur, wenn seine
-  Prüfsumme stimmt, beendet sich und startet die neue Version (unter Windows, nachdem Windows
-  nach Administratorrechten gefragt hat). Ein AppImage mit dem Namen aus dem Release
-  (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter dessen Namen ersetzt; ein von dir
-  umbenanntes behält deinen Namen. Das Update ersetzt Fenster und Core zusammen. Andere Pakete
-  (zip, tar.gz, .deb, .rpm, Arch)
-  werden aktualisiert, wie sie installiert wurden; dort öffnet Paxon NT die Seite des Releases.
+  Prüfsumme stimmt (unter Windows außerdem nur, wenn Windows der Signatur des Installers traut
+  und sie vom Herausgeber des installierten Programms stammt), beendet sich und startet die neue
+  Version (unter Windows, nachdem Windows nach Administratorrechten gefragt hat). Ein AppImage
+  mit dem Namen aus dem Release (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter
+  dessen Namen ersetzt; ein von dir umbenanntes behält deinen Namen. Das Update ersetzt Fenster
+  und Core zusammen. Andere Pakete (zip, tar.gz, .deb, .rpm, Arch) werden aktualisiert, wie sie
+  installiert wurden; dort öffnet Paxon NT die Seite des Releases.
 
 ---
 

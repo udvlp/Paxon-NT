@@ -152,11 +152,12 @@ choose: the check for new versions.
   `client.state.toml`, so that it offers each version once.
 * **Installing:** a new version is downloaded only when you agree. Installed by the Windows
   installer, as the macOS app or as an AppImage, Paxon NT downloads the release's package and
-  `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches,
-  quits and starts the new version (on Windows after Windows has asked for administrator
-  rights). An AppImage named as the release names it (`Paxon-<version>-x86_64.AppImage`) is
-  replaced by the new one under its new name; one you renamed keeps your name. The update
-  replaces the window and the core together. Other packages
+  `SHA256SUMS.txt` from that GitHub release, installs the package only if its checksum matches
+  (on Windows also only if Windows trusts the installer's signature and it is by the publisher
+  of the installed program), quits and starts the new version (on Windows after Windows has
+  asked for administrator rights). An AppImage named as the release names it
+  (`Paxon-<version>-x86_64.AppImage`) is replaced by the new one under its new name; one you
+  renamed keeps your name. The update replaces the window and the core together. Other packages
   (zip, tar.gz, .deb, .rpm, Arch) are updated as they were installed; there
   Paxon NT opens the release page.
 

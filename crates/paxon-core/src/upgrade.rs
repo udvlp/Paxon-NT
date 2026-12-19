@@ -300,6 +300,9 @@ fn install_release(version: &str) -> Result<String, String> {
     let got = update::download_files(version, std::slice::from_ref(&name), &dir)?;
     let setup = &got[0];
     let held = setup.hold()?;
+    // run as LocalSystem only if signed by the publisher of this helper (K-5)
+    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+    update::check_setup(&setup.file, &own)?;
     // the installer stops this helper and the core, replaces both and starts the core again
     let started = std::process::Command::new(&setup.file).arg("/S").spawn();
     drop(held);

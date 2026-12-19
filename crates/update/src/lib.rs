@@ -25,6 +25,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
+#[cfg(windows)]
+mod signature;
+#[cfg(windows)]
+pub use signature::{check_setup, signer};
+
+/// Whether the installer `setup` may run (K-5): on Windows its signature is checked; elsewhere
+/// there is no Windows installer.
+#[cfg(not(windows))]
+pub fn check_setup(_setup: &Path, _own: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 const LATEST: &str = "https://api.github.com/repos/udvlp/Paxon-NT/releases/latest";
 const RELEASES: &str = "https://github.com/udvlp/Paxon-NT/releases";
 /// How long an automatic check waits after the last one: Paxon NT often runs for days, and
@@ -418,10 +430,10 @@ fn open_locked(file: &Path) -> std::io::Result<fs::File> {
 /// is checked once more right before, held so that it cannot change in between: it may have
 /// lain in a folder of temporary files since it was downloaded.
 ///
-/// - Windows: the installer runs silently (`/S`) where Paxon NT is installed, after Windows
-///   asked for administrator rights; it waits for this program to end and starts the new one
-///   (`/RELAUNCH`, see `packaging/windows/paxon.nsi`). Declined rights are an error, and the
-///   program goes on.
+/// - Windows: the installer, its signature checked ([`check_setup`]), runs silently (`/S`)
+///   where Paxon NT is installed, after Windows asked for administrator rights; it waits for
+///   this program to end and starts the new one (`/RELAUNCH`, see
+///   `packaging/windows/paxon.nsi`). Declined rights are an error, and the program goes on.
 /// - AppImage: the new file takes the old one's place (under its own name where the old one
 ///   had the name of its release, see [`appimage_target`]), and a shell starts it once this
 ///   program has quit.
@@ -432,6 +444,10 @@ pub fn apply(install: &Install, download: &Download) -> Result<(), String> {
     let mut held = open_locked(file).map_err(|e| e.to_string())?;
     if sha256_read(&mut held).map_err(|e| e.to_string())? != download.sha256 {
         return Err("the package changed after it was downloaded".into());
+    }
+    if *install == Install::WindowsSetup {
+        let own = std::env::current_exe().map_err(|e| e.to_string())?;
+        check_setup(file, &own)?;
     }
     let started = start(install, file);
     drop(held);
