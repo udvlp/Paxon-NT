@@ -501,7 +501,7 @@ fn configure(service: &Handle) -> Result<(), String> {
 }
 
 /// The data folder of the system service: the system and the administrators may do
-/// everything, the service (LocalService) change, the user setting it up read (the lock file
+/// everything, the service (LocalService) change, the user at the screen read (the lock file
 /// with the local clients' key); no one else.
 fn secure(data: &std::path::Path) -> Result<(), String> {
     let icacls = system_tool("icacls.exe");
@@ -523,13 +523,69 @@ fn secure(data: &std::path::Path) -> Result<(), String> {
     command(&icacls, &args).map(|_| ())
 }
 
-/// `DOMAIN\name` of the user running this program.
+/// `DOMAIN\name` of the user at the screen of this program's session: elevated with another
+/// administrator's password, the program runs as that one, but the window to be let in is
+/// the user's (CC-36). Without a user of the session (a remote shell), the one running this.
 fn this_user() -> Option<String> {
-    let name = std::env::var("USERNAME").ok()?;
-    Some(match std::env::var("USERDOMAIN") {
-        Ok(d) if !d.is_empty() => format!(r"{d}\{name}"),
+    session_user().or_else(|| {
+        let name = std::env::var("USERNAME").ok()?;
+        Some(match std::env::var("USERDOMAIN") {
+            Ok(d) if !d.is_empty() => format!(r"{d}\{name}"),
+            _ => name,
+        })
+    })
+}
+
+/// `DOMAIN\name` of the user logged on to this process's session.
+fn session_user() -> Option<String> {
+    use windows_sys::Win32::System::RemoteDesktop::{
+        ProcessIdToSessionId, WTS_CURRENT_SERVER_HANDLE, WTS_INFO_CLASS, WTSDomainName,
+        WTSFreeMemory, WTSQuerySessionInformationW, WTSUserName,
+    };
+    let mut session = 0u32;
+    // SAFETY: this process and a live u32
+    if unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0 {
+        return None;
+    }
+    let query = |class: WTS_INFO_CLASS| -> Option<String> {
+        let mut buffer: windows_sys::core::PWSTR = std::ptr::null_mut();
+        let mut bytes = 0u32;
+        // SAFETY: the local server, a session and live out-pointers; freed below
+        let ok = unsafe {
+            WTSQuerySessionInformationW(
+                WTS_CURRENT_SERVER_HANDLE,
+                session,
+                class,
+                &mut buffer,
+                &mut bytes,
+            )
+        };
+        if ok == 0 || buffer.is_null() {
+            return None;
+        }
+        // SAFETY: the call's buffer of `bytes` bytes, UTF-16 with its end
+        let units = unsafe { std::slice::from_raw_parts(buffer, bytes as usize / 2) };
+        let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+        let text = String::from_utf16_lossy(&units[..end]);
+        // SAFETY: the buffer of the call, freed once
+        unsafe { WTSFreeMemory(buffer.cast()) };
+        Some(text)
+    };
+    let name = query(WTSUserName).filter(|n| !n.is_empty())?;
+    Some(match query(WTSDomainName) {
+        Some(d) if !d.is_empty() => format!(r"{d}\{name}"),
         _ => name,
     })
+}
+
+/// The user of the session is told as `DOMAIN\name` (or a name alone), where there is one.
+#[cfg(test)]
+#[test]
+fn the_user_of_the_session() {
+    if let Some(u) = session_user() {
+        assert!(!u.is_empty() && !u.ends_with('\\') && !u.contains('\0'), "{u:?}");
+    }
+    assert!(this_user().is_some());
 }
 
 /// A program of System32, not one found in the PATH.
