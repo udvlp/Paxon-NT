@@ -748,6 +748,24 @@ mod tests {
         }
     }
 
+    /// A wider dialog widens what its pages anchor on both sides and moves what they anchor
+    /// on the right, on every page (also those not shown).
+    #[test]
+    fn the_pages_follow_a_wider_dialog() {
+        let fonts = Fonts::new(None, &[]);
+        let mut f = compose(i18n::Language::German, &fonts);
+        let rect = |f: &Control, name: &str| f.find(name).unwrap().rect;
+        let names = [files::FOLDERS_GROUP, general::CALLSIGNS, general::IO_GROUP, texts::TEXT];
+        let before = names.map(|n| rect(&f, n));
+        let (w, h) = (f.rect.w, f.rect.h);
+        f.set_size(w + 60, h, &fonts);
+        let after = names.map(|n| rect(&f, n));
+        assert_eq!(after[0].w, before[0].w + 60);
+        assert_eq!(after[1].w, before[1].w + 60);
+        assert_eq!((after[2].x, after[2].w), (before[2].x + 60, before[2].w));
+        assert_eq!(after[3].w, before[3].w + 60);
+    }
+
     /// Every page's key and every control of its table are controls of the dialog.
     #[test]
     fn every_bind_names_a_control_of_the_dialog() {

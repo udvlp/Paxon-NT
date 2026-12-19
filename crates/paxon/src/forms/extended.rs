@@ -1,6 +1,6 @@
 //! The settings page of the extended settings.
 
-use super::dsl::{check, group, window};
+use super::dsl::{anchor, check, group, window};
 use i18n::Language;
 use i18n::form::extended as t;
 use widgets::widget::*;
@@ -62,21 +62,33 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .tab(1),
         ]),
         // not in Paxon 3: the right half of the page was empty
-        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP)).at(247, 6, 190, 74).tab(3).children([check(
-            id::UPDATE_CHECK,
-            tr(t::UPDATE_CHECK),
-        )
-        .multiline()
-        .at(12, 18, 172, 49)
-        .tab(0)]),
-        // not in Paxon 3: the core of its own
-        group(id::CORE_GROUP, tr(t::CORE_GROUP)).at(247, 86, 190, 125).tab(4).children([
-            check(id::CORE_KEEP_RUNNING, tr(t::CORE_KEEP_RUNNING))
+        // a wider page widens the groups on the right
+        group(id::UPDATE_GROUP, tr(t::UPDATE_GROUP))
+            .at(247, 6, 190, 74)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(3)
+            .children([check(id::UPDATE_CHECK, tr(t::UPDATE_CHECK))
                 .multiline()
                 .at(12, 18, 172, 49)
-                .tab(0),
-            check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS)).multiline().at(12, 69, 172, 49).tab(1),
-        ]),
+                .anchors(anchor::LEFT_TOP_RIGHT)
+                .tab(0)]),
+        // not in Paxon 3: the core of its own
+        group(id::CORE_GROUP, tr(t::CORE_GROUP))
+            .at(247, 86, 190, 125)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(4)
+            .children([
+                check(id::CORE_KEEP_RUNNING, tr(t::CORE_KEEP_RUNNING))
+                    .multiline()
+                    .at(12, 18, 172, 49)
+                    .anchors(anchor::LEFT_TOP_RIGHT)
+                    .tab(0),
+                check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS))
+                    .multiline()
+                    .at(12, 69, 172, 49)
+                    .anchors(anchor::LEFT_TOP_RIGHT)
+                    .tab(1),
+            ]),
     ])
     .finish(fonts)
 }

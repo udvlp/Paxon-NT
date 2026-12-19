@@ -573,15 +573,25 @@ impl Control {
     /// Lays out the subtree: pages fill their parent, aligned controls their parent.
     pub fn layout(&mut self, fonts: &Fonts) {
         let client = self.client_rect(fonts);
+        // a page takes its new place; once it has a size, its controls follow their anchors
+        let place = |c: &mut Control, r: Rect| {
+            if c.rect.w <= 0 || c.rect.h <= 0 {
+                c.rect = r;
+            } else {
+                (c.rect.x, c.rect.y) = (r.x, r.y);
+                c.set_size(r.w, r.h, fonts);
+            }
+        };
         match self.kind {
             Kind::Tabs(_) => {
                 for c in &mut self.children {
-                    c.rect = client;
+                    place(c, client);
                 }
             }
             Kind::Stack(_) => {
+                let r = Rect::new(0, 0, self.rect.w, self.rect.h);
                 for c in &mut self.children {
-                    c.rect = Rect::new(0, 0, self.rect.w, self.rect.h);
+                    place(c, r);
                 }
             }
             _ => {

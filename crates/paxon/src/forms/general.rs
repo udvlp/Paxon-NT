@@ -1,6 +1,6 @@
 //! The general settings page.
 
-use super::dsl::{button, check, combo, ctl, group, label, window};
+use super::dsl::{anchor, button, check, combo, ctl, group, label, window};
 use i18n::Language;
 use i18n::form::general as t;
 use widgets::widget::*;
@@ -48,92 +48,106 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        group(id::CALLSIGNS_GROUP, tr(t::CALLSIGNS_GROUP)).at(6, 6, 259, 130).tab(0).children([
-            ctl(
-                id::CALLSIGNS,
-                Kind::ListView(ListView {
-                    columns: vec![
-                        Column {
-                            caption: tr(t::CALLSIGNS_COLUMN_1),
-                            width: 77,
-                            ..Default::default()
-                        },
-                        Column {
-                            caption: tr(t::CALLSIGNS_COLUMN_2),
-                            width: 147,
-                            ..Default::default()
-                        },
-                    ],
-                    read_only: true,
-                    double_click_events: true,
-                    ..Default::default()
-                }),
-            )
-            .at(6, 18, 247, 76)
-            .tab(0),
-            button(id::EDIT_CALLSIGN, tr(t::EDIT_CALLSIGN)).at(6, 99, 78, 23).tab(1),
-            button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN)).at(90, 99, 78, 23).tab(2),
-            button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN)).at(174, 99, 78, 23).tab(3),
-        ]),
+        // a wider page widens the list, the groups on the right stay at its edge
+        group(id::CALLSIGNS_GROUP, tr(t::CALLSIGNS_GROUP))
+            .at(6, 6, 259, 130)
+            .anchors(anchor::LEFT_TOP_RIGHT)
+            .tab(0)
+            .children([
+                ctl(
+                    id::CALLSIGNS,
+                    Kind::ListView(ListView {
+                        columns: vec![
+                            Column {
+                                caption: tr(t::CALLSIGNS_COLUMN_1),
+                                width: 77,
+                                ..Default::default()
+                            },
+                            Column {
+                                caption: tr(t::CALLSIGNS_COLUMN_2),
+                                width: 147,
+                                ..Default::default()
+                            },
+                        ],
+                        read_only: true,
+                        double_click_events: true,
+                        ..Default::default()
+                    }),
+                )
+                .at(6, 18, 247, 76)
+                .anchors(anchor::LEFT_TOP_RIGHT)
+                .tab(0),
+                button(id::EDIT_CALLSIGN, tr(t::EDIT_CALLSIGN)).at(6, 99, 78, 23).tab(1),
+                button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN)).at(90, 99, 78, 23).tab(2),
+                button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN)).at(174, 99, 78, 23).tab(3),
+            ]),
         // not in Paxon: the timestamp switch below the local echo, the firewall lower
-        group(id::IO_GROUP, tr(t::IO_GROUP)).at(276, 6, 163, 109).tab(1).children([
-            label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).transparent().at(6, 18, 60, 13),
-            label(id::LINES_LABEL, tr(t::LINES_LABEL)).transparent().at(84, 18, 60, 13),
-            ctl(
-                id::CHANNELS_UPDOWN,
-                Kind::UpDown(UpDown {
-                    buddy: Some(id::CHANNELS.into()),
-                    min: 1,
-                    max: 40,
-                    position: 1,
-                    thousands: false,
-                    ..Default::default()
-                }),
-            )
-            .at(47, 33, 13, 21)
-            .tab(0),
-            ctl(
-                id::CHANNELS,
-                Kind::Edit(Edit {
-                    text: "1".into(),
-                    word_wrap: false,
-                    max_length: 2,
-                    ..Default::default()
-                }),
-            )
-            .at(6, 33, 41, 21)
-            .tab(1),
-            ctl(
-                id::LINES,
-                Kind::Edit(Edit {
-                    text: "500".into(),
-                    word_wrap: false,
-                    max_length: 5,
-                    ..Default::default()
-                }),
-            )
-            .at(84, 33, 59, 21)
-            .tab(2),
-            ctl(
-                id::LINES_UPDOWN,
-                Kind::UpDown(UpDown {
-                    buddy: Some(id::LINES.into()),
-                    min: 500,
-                    max: 30000,
-                    position: 500,
-                    increment: 50,
-                    thousands: false,
-                }),
-            )
-            .at(143, 33, 12, 21)
-            .tab(3),
-            check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 63, 97, 18).tab(4),
-            check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 84, 97, 18).tab(5),
-        ]),
-        group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP)).at(276, 123, 163, 61).tab(2).children([
-            label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 157, 13),
-            combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 151, 21).tab(0),
-        ]),
+        group(id::IO_GROUP, tr(t::IO_GROUP))
+            .at(276, 6, 163, 109)
+            .anchors(anchor::TOP_RIGHT)
+            .tab(1)
+            .children([
+                label(id::CHANNELS_LABEL, tr(t::CHANNELS_LABEL)).transparent().at(6, 18, 60, 13),
+                label(id::LINES_LABEL, tr(t::LINES_LABEL)).transparent().at(84, 18, 60, 13),
+                ctl(
+                    id::CHANNELS_UPDOWN,
+                    Kind::UpDown(UpDown {
+                        buddy: Some(id::CHANNELS.into()),
+                        min: 1,
+                        max: 40,
+                        position: 1,
+                        thousands: false,
+                        ..Default::default()
+                    }),
+                )
+                .at(47, 33, 13, 21)
+                .tab(0),
+                ctl(
+                    id::CHANNELS,
+                    Kind::Edit(Edit {
+                        text: "1".into(),
+                        word_wrap: false,
+                        max_length: 2,
+                        ..Default::default()
+                    }),
+                )
+                .at(6, 33, 41, 21)
+                .tab(1),
+                ctl(
+                    id::LINES,
+                    Kind::Edit(Edit {
+                        text: "500".into(),
+                        word_wrap: false,
+                        max_length: 5,
+                        ..Default::default()
+                    }),
+                )
+                .at(84, 33, 59, 21)
+                .tab(2),
+                ctl(
+                    id::LINES_UPDOWN,
+                    Kind::UpDown(UpDown {
+                        buddy: Some(id::LINES.into()),
+                        min: 500,
+                        max: 30000,
+                        position: 500,
+                        increment: 50,
+                        thousands: false,
+                    }),
+                )
+                .at(143, 33, 12, 21)
+                .tab(3),
+                check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 63, 97, 18).tab(4),
+                check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 84, 97, 18).tab(5),
+            ]),
+        group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP))
+            .at(276, 123, 163, 61)
+            .anchors(anchor::TOP_RIGHT)
+            .tab(2)
+            .children([
+                label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 157, 13),
+                combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 151, 21).tab(0),
+            ]),
     ])
     .finish(fonts)
 }
