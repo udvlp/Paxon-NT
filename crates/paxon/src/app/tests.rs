@@ -334,8 +334,10 @@ fn device_classes_and_the_limit() {
     let fonts = crate::resources::fonts();
     let mut config = Config::default();
     config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
-    let (mut dialog, mut d) =
-        settings_dialog(&FORMS, &fonts, &config, DeviceContext::numbered(1)).unwrap();
+    // FlexNet is offered for a core on Windows only, whatever the window's system
+    let mut ctx = DeviceContext::numbered(1);
+    ctx.hardware.system = "windows".into();
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     let text = add_flexnet(&mut d, &mut dialog, &fonts);
     assert_eq!(text.as_deref(), Some(i18n::devices::FLEXNET_EXISTS.text()));
     assert_eq!(device_rows(&dialog), 1);
