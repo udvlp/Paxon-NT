@@ -416,9 +416,10 @@ impl Control {
     }
 
     /// Shows or hides a form's own title bar (its first child, a `Kind::TitleBar`) before its
-    /// window opens; the window shows it where the system allows it (not Windows before 10). The form
-    /// grows or shrinks by the bar and its border (`Window::border_width`), which lies inside
-    /// the form while it shows the bar and around it otherwise. False if the form has no bar.
+    /// window opens; the window shows it where the system allows it (not Windows before 10).
+    /// The form grows or shrinks by the bar and its border (`Window::border_width`), which lies
+    /// inside the form while it shows the bar (left, right and below; the bar is the top) and
+    /// around it otherwise. False if the form has no bar.
     pub fn show_title_bar(&mut self, on: bool, fonts: &Fonts) -> bool {
         let b = self.window().map_or(0, |w| w.border_width.max(0));
         let Some(bar) = self.children.first_mut().filter(|c| matches!(c.kind, Kind::TitleBar(_)))
@@ -429,7 +430,7 @@ impl Control {
             bar.visible = on;
             let d = if on { 1 } else { -1 };
             self.rect.w += d * 2 * b;
-            self.rect.h += d * (2 * b + crate::titlebar::HEIGHT);
+            self.rect.h += d * (b + crate::titlebar::HEIGHT);
             self.layout(fonts);
         }
         true
@@ -585,13 +586,14 @@ impl Control {
             }
             _ => {
                 // a form with its own title bar: the bar over the whole width, the border
-                // below it
+                // left, right and below; the first row follows right below the bar, as below
+                // the system's caption
                 let client = if self.title_bar().is_some() {
                     let b = self.window().map_or(0, |w| w.border_width.max(0));
                     let (w, h) = (self.rect.w, self.rect.h);
                     let th = crate::titlebar::HEIGHT;
                     self.children[0].rect = Rect::new(0, 0, w, th);
-                    Rect::new(b, th + b, (w - 2 * b).max(0), (h - th - 2 * b).max(0))
+                    Rect::new(b, th, (w - 2 * b).max(0), (h - th - b).max(0))
                 } else {
                     client
                 };

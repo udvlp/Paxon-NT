@@ -7,7 +7,8 @@
 //! the title bar transparent over the content, the traffic lights native; Linux: no
 //! decorations, the frame drawn and resized by the program) and passes clicks on the bar to the
 //! window: moving, maximizing, the window menu. The bar spans the window; the form's border
-//! (`Window::border_width`) lies below it.
+//! (`Window::border_width`) lies left, right and below, not between the bar and the first
+//! row.
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
