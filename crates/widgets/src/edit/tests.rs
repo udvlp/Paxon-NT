@@ -350,14 +350,13 @@ fn char_case_that_changes_the_length() {
     m.at(2).typ("ß");
     assert_eq!(m.text, "abSS");
     assert!(!m.typ("ß").changed);
-    for room in 0..4 {
+    // ... and a letter goes in whole or not at all: no half of SS
+    for (room, want) in [(0, "SSSS"), (1, ""), (2, "SS"), (3, "SS"), (4, "SSSS")] {
         let mut m = T::edit("");
         m.opts.char_case = CharCase::Upper;
         m.opts.max_length = room;
         m.typ("ßß");
-        let n = m.text.chars().count();
-        assert!(room == 0 || n <= room, "{room}: {}", m.text);
-        assert!("SSSS".starts_with(&m.text) && m.st.caret == n, "{room}");
+        assert_eq!((m.text.as_str(), m.st.caret), (want, want.len()), "{room}");
     }
     // lower case: İ is i and a combining dot
     let mut l = T::edit("");
