@@ -6,21 +6,21 @@
 > [Paxon](https://github.com/udvlp/Paxon), dem seit 1996 in Delphi 7 geschriebenen
 > Packet-Radio-Terminal für Windows. Es ist in Rust geschrieben und läuft unter Windows, macOS
 > und Linux. Auf jedem System sieht es aus wie Paxon unter Windows 11 und behält dessen
-> Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.8, das für
+> Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.20, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
-* **Version:** 4.0.4037 (setzt Paxon 3.8 fort)
-* **Plattformen:** Windows (x64), macOS (Universal), Linux (x64, arm64 und 32-Bit-x86); keine
-  Administratorrechte nötig
+* **Version:** 4.0.4037 (setzt Paxon 3.20 fort)
+* **Plattformen:** Windows (x64; Windows 7 SP1 und neuer als 32-Bit-Ausgabe), macOS
+  (Universal), Linux (x64, arm64 und 32-Bit-x86); keine Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
 * **Lizenz:** [MIT](LICENSE.md)
 
 Die Benutzeroberfläche gibt es auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch.
 
-Releases für Windows (x64: Installer und `.zip`), macOS (Universal-`.dmg`) und Linux (x64 und
-arm64: `.deb`, `.rpm`, Arch-Paket, AppImage und `.tar.gz`; 32-Bit-x86 (i686, Debian i386):
-`.deb` und `.tar.gz`) stehen auf
-der [Release-Seite](https://github.com/udvlp/Paxon-NT/releases). Unter macOS installiert Homebrew
+Releases für Windows (x64 und Windows 7 32-Bit-x86: Installer und `.zip`), macOS
+(Universal-`.dmg`) und Linux (x64 und arm64: `.deb`, `.rpm`, Arch-Paket, AppImage und
+`.tar.gz`; 32-Bit-x86 (i686, Debian i386): `.deb` und `.tar.gz`) stehen auf der
+[Release-Seite](https://github.com/udvlp/Paxon-NT/releases). Unter macOS installiert Homebrew
 es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ---
@@ -206,7 +206,8 @@ Version verschiebt die Werte des Fensters in die neuen Dateien und behält die a
 `test.state.toml`, `test.client.toml` und `test.client.state.toml`. Kommandozeile:
 
 ```
-paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]
+paxon [--config <paxon.toml>] [--lang DE|EN|FR|ES|IT|PT|NL] [--import-registry | --import-reg <file.reg>]
+paxon --version
 ```
 
 `--import-registry` importiert die Delphi-Einstellungen erneut, `--import-reg` aus einem
@@ -299,9 +300,14 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 
 | Crate | Inhalt |
 |---|---|
-| `crates/paxon` | Das Programm: Fenster, Dialoge (`src/forms`, ein Modul je Formular) und ihre Logik |
+| `crates/paxon` | Das Fenster `paxon`: Fenster, Dialoge (`src/forms`, ein Modul je Formular) und ihre Logik |
+| `crates/paxon-core` | Der Core `paxon-core`: Geräte, Erweiterungen (Übertragungen, Fernsteuerbefehle, PGP), der Server für die Fenster, Dienst, Relay-Anbindung, Updates aus der Ferne |
+| `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` der Windows- und macOS-Pakete: Fenster und Core einmal, geladen von kleinen Startprogrammen |
+| `crates/paxon-dev` | Entwicklerwerkzeug (Bilder der Formulare, Selbsttests); wird nicht ausgeliefert |
+| `crates/proto` | Protokoll zwischen Core und Fenstern: mit Noise verschlüsselte WebSocket-Nachrichten (auch für WebAssembly) |
+| `crates/paxon-relay` | Der Relay-Server (eigene Version und eigene Releases) |
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
-| `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme |
+| `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme, das Journal der Konsolen |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
 | `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Kernel-AX.25, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
@@ -310,7 +316,8 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, Textübertragung, BinSplit |
 | `crates/services` | Fernsteuerbefehle, Klänge, Zugriff auf die Soundkarte, PGP |
 | `crates/stationdb` | Stationsdatenbank |
-| `crates/config` | Einstellungsdatei und der Import der Delphi-Einstellungen |
+| `crates/config` | Einstellungsdateien und der Import der Delphi-Einstellungen |
+| `crates/cp1252` | Windows-1252 (Dateien der Delphi-Version, Stationen, die Latin-1 senden) |
 | `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 | `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
 
@@ -319,7 +326,7 @@ Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/`
 
 Ein Formular ist ein Modul von `crates/paxon/src/forms`, dessen `build` die Steuerelemente mit
 den Texten einer Sprache anordnet; die Texte sind Schlüssel der Kataloge (`[form.<module>]`).
-Deutsch ist das Original: `de.toml` enthält jeden Text, `en.toml` und `fr.toml` übersetzen sie
+Deutsch ist das Original: `de.toml` enthält jeden Text, die anderen Kataloge übersetzen sie
 nur, und was dort fehlt, erscheint auf Deutsch. Texte mit Argumenten haben Platzhalter `{}`
 (`{0}` für das erste Argument, `{:02}` für zwei Ziffern; `crates/i18n/src/format.rs`).
 
@@ -351,8 +358,9 @@ erscheint (beim Einstellungsdialog mit der Seite `--page` ausgefüllt), `--show`
 einem Fenster; die Bilder sind die Sichtprüfung eines Formulars. Maßstab für die Formulare ist
 Paxon NT, nicht die Delphi-Version. `crates/paxon/tests/texts.rs` prüft in jeder Sprache,
 dass die Texte in ihre Steuerelemente passen und die Zugriffstasten eindeutig sind.
-Vor einem Commit: `cargo fmt --all` und `cargo clippy --all-targets -- -D warnings` (die CI
-prüft beides).
+Vor einem Commit: `cargo fmt --all` und
+`cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings`
+(die CI prüft beides).
 
 ### FlexNet-Hilfsprogramm (Windows)
 
@@ -452,13 +460,16 @@ Connect (`APPLE_API_KEY_FILE`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
 `.github/workflows/ci.yml` prüft jeden Push: `cargo fmt --check` (`rustfmt.toml`),
 `cargo deny check` (`deny.toml`), Clippy mit `-D warnings` und die Tests unter Windows, Linux
 (x64, arm64 und i686, Letzteres über Kreuz auf x64 gebaut) und macOS sowie, dass alle Formulare
-auf allen fünf bitgleich gezeichnet werden.
+auf allen fünf bitgleich gezeichnet werden und das Protokoll für WebAssembly baut; außerdem
+richtet sie den Core als Dienst ein (Windows- und Linux-Systemdienst, macOS-LaunchAgent) und
+spricht mit ihm.
 
 `.github/workflows/release.yml` baut die Pakete mit den obigen Skripten: Windows-Installer und
--Zip, macOS-Universal-dmg, Linux-tar.gz und AppImage sowie die .deb-, .rpm- und Arch-Pakete von
-`paxon` und `paxon-core` für x86_64 und aarch64 (jeweils auf einem Runner dieser Architektur),
-tar.gz und die .debs für i686 (über Kreuz auf x64-Ubuntu 22.04 gebaut) und das Archiv des Relays
-für x86_64 und aarch64: 26 Dateien und `SHA256SUMS.txt`.
+-Zip (x64 und Windows 7 x86), macOS-Universal-dmg, Linux-tar.gz und AppImage sowie die .deb-,
+.rpm- und Arch-Pakete von `paxon` und `paxon-core` für x86_64 und aarch64 (jeweils auf einem
+Runner dieser Architektur), tar.gz und die .debs für i686 (über Kreuz auf x64-Ubuntu 22.04
+gebaut): 24 Dateien und `SHA256SUMS.txt`. Das Relay erscheint getrennt davon über
+`.github/workflows/relay.yml` (Tags `relay-v<Version>`).
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
 (die Version in `Cargo.toml`, derzeit `v4.0.4037`) führt die Prüfungen aus, signiert (Certum

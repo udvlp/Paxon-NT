@@ -6,21 +6,20 @@
 > [Paxon](https://github.com/udvlp/Paxon), the packet radio terminal for Windows written in
 > Delphi 7 since 1996. It is written in Rust and runs on Windows, macOS and Linux. It looks
 > like Paxon on Windows 11 on every system and keeps its features, settings and files. It is
-> not yet as well tried as Paxon 3.8, which remains the reliable choice for daily use on
+> not yet as well tried as Paxon 3.20, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4037 (continues Paxon 3.8)
-* **Platforms:** Windows (x64), macOS (universal), Linux (x64, arm64 and 32-bit x86); no
-  administrator rights needed
+* **Version:** 4.0.4037 (continues Paxon 3.20)
+* **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
+  Linux (x64, arm64 and 32-bit x86); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
 
 The user interface is available in German, English, French, Spanish, Italian, Portuguese and Dutch.
 
-Releases for Windows (x64: installer and `.zip`), macOS (universal `.dmg`) and Linux (x64 and
-arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit x86 (i686, Debian i386):
-`.deb` and `.tar.gz`) are on
-the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
+Releases for Windows (x64, and Windows 7 32-bit x86: installer and `.zip`), macOS (universal
+`.dmg`) and Linux (x64 and arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit
+x86 (i686, Debian i386): `.deb` and `.tar.gz`) are on the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
 from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ---
@@ -191,7 +190,8 @@ old file as `paxon.toml.bak`. Another settings file (`--config test.toml`) has i
 `test.state.toml`, `test.client.toml` and `test.client.state.toml`. Command line:
 
 ```
-paxon [--config <paxon.toml>] [--lang EN|FR] [--import-registry | --import-reg <file.reg>]
+paxon [--config <paxon.toml>] [--lang DE|EN|FR|ES|IT|PT|NL] [--import-registry | --import-reg <file.reg>]
+paxon --version
 ```
 
 `--import-registry` imports the Delphi settings again, `--import-reg` from a `.reg` export (for
@@ -279,9 +279,14 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 
 | Crate | Content |
 |---|---|
-| `crates/paxon` | The program: windows, dialogs (`src/forms`, one module per form) and their logic |
+| `crates/paxon` | The window `paxon`: windows, dialogs (`src/forms`, one module per form) and their logic |
+| `crates/paxon-core` | The core `paxon-core`: devices, extensions (transfers, remote commands, PGP), the server for windows, service, relay link, remote updates |
+| `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` of the Windows and macOS packages: window and core once, loaded by small starters |
+| `crates/paxon-dev` | Developer tool (renders of the forms, self tests); not shipped |
+| `crates/proto` | Protocol between core and windows: Noise-encrypted WebSocket messages (also for WebAssembly) |
+| `crates/paxon-relay` | The relay server (own version and releases) |
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
-| `crates/paxcore` | Channels, connections and their text streams |
+| `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
@@ -290,7 +295,8 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
 | `crates/services` | Remote commands, sounds, sound card access, PGP |
 | `crates/stationdb` | Station database |
-| `crates/config` | Settings file and the import of the Delphi settings |
+| `crates/config` | Settings files and the import of the Delphi settings |
+| `crates/cp1252` | Windows-1252 (the Delphi version's files, stations sending Latin-1) |
 | `crates/update` | The check for new versions on GitHub, their download and installation |
 | `crates/i18n` | The texts in German, English, French, Spanish, Italian, Portuguese and Dutch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 
@@ -299,7 +305,7 @@ program by `crates/paxon/build.rs`.
 
 A form is a module of `crates/paxon/src/forms` whose `build` lays out the controls with the
 texts of a language; the texts are keys of the catalogs (`[form.<module>]`). German is the
-original: `de.toml` has every text, `en.toml` and `fr.toml` only translate them, and what they
+original: `de.toml` has every text, the other catalogs only translate them, and what they
 miss is shown in German. Texts with arguments have `{}` placeholders (`{0}` for the first
 argument, `{:02}` for two digits; `crates/i18n/src/format.rs`).
 
@@ -330,7 +336,8 @@ settings dialog with the page `--page` filled in), `--show` opens it in a window
 are the visual check of a form. Paxon NT, not the Delphi version, is the measure for its forms.
 `crates/paxon/tests/texts.rs` checks in every language that the texts fit their controls and
 that the access keys are unique. Before a commit: `cargo fmt --all` and
-`cargo clippy --all-targets -- -D warnings` (the CI checks both).
+`cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings`
+(the CI checks both).
 
 ### FlexNet helper (Windows)
 
@@ -424,14 +431,16 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 
 `.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`),
 `cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64,
-arm64 and i686, the latter cross-built on x64) and macOS, and that all forms render
-bit-identically on the five.
+arm64 and i686, the latter cross-built on x64) and macOS, that all forms render
+bit-identically on the five, that the protocol builds for WebAssembly, and it sets the core up
+as a service (Windows and Linux system service, macOS LaunchAgent) and talks to it.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
-and zip, macOS universal dmg, Linux tar.gz and AppImage and the .deb, .rpm and Arch packages of
-`paxon` and `paxon-core` for x86_64 and aarch64 (each on a runner of its architecture), tar.gz
-and the .debs for i686 (cross-built on x64 Ubuntu 22.04), and the relay's archive for x86_64
-and aarch64: 26 files and `SHA256SUMS.txt`.
+and zip (x64, and Windows 7 x86), macOS universal dmg, Linux tar.gz and AppImage and the .deb,
+.rpm and Arch packages of `paxon` and `paxon-core` for x86_64 and aarch64 (each on a runner of
+its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.04): 24 files
+and `SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.yml` (tags
+`relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
 (the version in `Cargo.toml`, now `v4.0.4037`) runs the checks, signs (Certum
