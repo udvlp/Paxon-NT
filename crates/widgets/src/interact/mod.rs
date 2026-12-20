@@ -1113,6 +1113,16 @@ impl Interaction {
         root.render_with(fonts, &self.menus, &self.hint)
     }
 
+    /// As [`Interaction::render`], into `bmp` in its memory (a window's frame).
+    pub fn render_into<'f>(
+        &self,
+        root: &Control,
+        fonts: impl Into<crate::font::ScaledFonts<'f>>,
+        bmp: &mut crate::bitmap::Bitmap,
+    ) {
+        root.render_with_into(fonts, &self.menus, &self.hint, bmp);
+    }
+
     pub fn focused_name<'a>(&self, root: &'a Control) -> Option<&'a str> {
         self.focus.and_then(|id| root.by_id(id)).map(|c| c.name.as_str())
     }

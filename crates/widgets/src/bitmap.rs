@@ -103,6 +103,25 @@ impl Bitmap {
         }
     }
 
+    /// Makes the bitmap what [`Bitmap::with_scale`] makes, keeping its memory: a window
+    /// draws each frame into the same bitmap (a new one costs more than painting it: the
+    /// system hands out fresh pages each time).
+    pub fn reset(&mut self, width: u32, height: u32, fill: Rgb, scale: impl Into<Scale>) {
+        let s = scale.into();
+        let (w, h) = s.size(width, height);
+        let (w, h) = (w as i32, h as i32);
+        self.pixels.clear();
+        self.pixels.resize((w * h) as usize, fill.0);
+        self.width = w;
+        self.height = h;
+        self.scale = s;
+        self.at = (0, 0);
+        self.origin = (0, 0);
+        self.clip = Rect::new(0, 0, w, h);
+        self.dark = false;
+        self.last_dark.set((u32::MAX, 0));
+    }
+
     /// Whether colours are drawn dark.
     pub fn dark(&self) -> bool {
         self.dark

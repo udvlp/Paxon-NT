@@ -83,8 +83,8 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     }
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
     f.frame_sync(&mut s.root);
-    let mut image =
-        s.root.render_with(fonts.at(f.scale), &s.interaction.menus, &s.interaction.hint);
+    let image = &mut f.frame;
+    s.interaction.render_into(&s.root, fonts.at(f.scale), image);
     // Linux without the system's frame: the window's edge, while it is not maximized
     if let Some(bar) = s.root.title_bar().filter(|_| f.own_frame)
         && bar.style == crate::titlebar::FrameStyle::Linux
@@ -96,7 +96,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
     let shown = present(
         &mut f.surface,
         f.window.surface_size(),
-        &image,
+        image,
         f.scale.px(f.border).max(0) as usize,
         image.tone(s.root.color).0,
     );

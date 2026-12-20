@@ -43,6 +43,8 @@ pub(super) struct FormWindow {
     _drop_target: Option<crate::ole_drop::Registration>,
     pub(super) window: Rc<dyn Window>,
     pub(super) surface: Surface,
+    /// The form's image, drawn anew into the same memory for every frame.
+    pub(super) frame: crate::bitmap::Bitmap,
     /// The scale the form is drawn at: its display's.
     pub(super) scale: Scale,
     /// The form's `border_width` (logical pixels) between the window's edge and the controls.
@@ -346,6 +348,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 _drop_target: hwnd(&*window).and_then(crate::ole_drop::register),
                 window,
                 surface,
+                frame: crate::bitmap::Bitmap::new(0, 0, crate::color::Rgb(0)),
                 scale,
                 border,
                 mods: Mods::default(),

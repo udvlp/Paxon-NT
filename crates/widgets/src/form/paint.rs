@@ -40,19 +40,20 @@ impl Control {
 
     /// `render` light, or dark if `dark` (unless the form keeps the light colours).
     pub fn render_as<'f>(&self, fonts: impl Into<ScaledFonts<'f>>, dark: bool) -> Bitmap {
-        let fonts = fonts.into();
+        let mut bmp = Bitmap::new(0, 0, self.color);
+        self.render_into(fonts.into(), dark, &mut bmp);
+        bmp
+    }
+
+    /// `render_as` into `bmp`, which is made anew in its memory ([`Bitmap::reset`]).
+    fn render_into(&self, fonts: ScaledFonts<'_>, dark: bool, bmp: &mut Bitmap) {
         let dark = dark && !self.window().is_some_and(|w| w.light);
         let fill = if dark { crate::color::darkened(self.color) } else { self.color };
-        let mut bmp = Bitmap::with_scale(
-            self.rect.w.max(1) as u32,
-            self.rect.h.max(1) as u32,
-            fill,
-            fonts.scale(),
-        );
+        let (w, h) = (self.rect.w.max(1) as u32, self.rect.h.max(1) as u32);
+        bmp.reset(w, h, fill, fonts.scale());
         bmp.set_dark(dark);
-        self.paint(&mut bmp, fonts, self.color);
-        self.paint_popups(&mut bmp, fonts, 0, 0);
-        bmp
+        self.paint(bmp, fonts, self.color);
+        self.paint_popups(bmp, fonts, 0, 0);
     }
 
     /// Renders the form with the open popup menus of `menus` and the hints of `hint` above
@@ -63,17 +64,29 @@ impl Control {
         menus: &crate::menu::MenuState,
         hint: &crate::hint::HintState,
     ) -> Bitmap {
+        let mut bmp = Bitmap::new(0, 0, self.color);
+        self.render_with_into(fonts, menus, hint, &mut bmp);
+        bmp
+    }
+
+    /// `render_with` into `bmp`, in its memory: a window draws every frame into the same one.
+    pub fn render_with_into<'f>(
+        &self,
+        fonts: impl Into<ScaledFonts<'f>>,
+        menus: &crate::menu::MenuState,
+        hint: &crate::hint::HintState,
+        bmp: &mut Bitmap,
+    ) {
         let fonts = fonts.into();
-        let mut bmp = self.render(fonts);
+        self.render_into(fonts, crate::color::dark(), bmp);
         // the bars are collected only while popups can be open
         if menus.is_active() {
-            menus.paint_popups(&crate::menu::Menus::new(self, fonts), &mut bmp);
+            menus.paint_popups(&crate::menu::Menus::new(self, fonts), bmp);
         }
         let face = crate::hint::hint_face(fonts);
         for h in hint.visible() {
-            crate::hint::paint(&mut bmp, h, &face);
+            crate::hint::paint(bmp, h, &face);
         }
-        bmp
     }
 
     /// Paints open popup menus over everything; `(x, y)`: this control's parent in the bitmap.

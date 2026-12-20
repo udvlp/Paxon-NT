@@ -14,6 +14,7 @@ use paxon::forms::settings;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use widgets::interact::Interaction;
 use widgets::{Bitmap, Control, Fonts, Scale};
 
 fn list_file() -> PathBuf {
@@ -72,12 +73,20 @@ fn the_forms_are_drawn_as_recorded() {
         std::fs::create_dir_all(dir).unwrap();
     }
     let mut now = BTreeMap::new();
+    // every form drawn once more into one bitmap, as a window draws its frames: the same image
+    let (ia, mut reused) = (Interaction::default(), Bitmap::new(0, 0, widgets::color::Rgb(0)));
     for lang in [Language::German, Language::English] {
         let forms = Forms::new(lang);
         i18n::set_language(lang);
         for (name, form) in all_forms(&forms, &fonts) {
             for scale in [1, 2] {
                 let bmp = form.render(fonts.at(Scale::whole(scale)));
+                ia.render_into(&form, fonts.at(Scale::whole(scale)), &mut reused);
+                assert!(
+                    reused.pixels() == bmp.pixels() && reused.width() == bmp.width(),
+                    "{scale}/{}/{name} drawn into a used bitmap differs",
+                    lang.code()
+                );
                 let key = format!("{scale}/{}/{name}", lang.code());
                 if let Some(dir) = &dump {
                     let file = format!("{scale}-{}-{name}.png", lang.code());
