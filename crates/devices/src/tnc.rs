@@ -28,6 +28,7 @@ use crate::{
     REOPEN_INTERVAL, StreamError, is_gone,
 };
 
+mod protocol;
 mod serial;
 
 #[cfg(all(test, windows))]
@@ -35,6 +36,7 @@ use serial::SerialWriter;
 #[cfg(test)]
 use serial::tidy_ports;
 
+pub use protocol::{Output, Protocol, SampleRates};
 pub use serial::{
     Rts, com_number, list_serial_ports, normalize_port_name, open_serial, sort_ports,
 };
@@ -209,73 +211,6 @@ impl TncParams {
         }
         transport(self) != transport(new)
     }
-}
-
-/// What a protocol step produced.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Output {
-    /// Bytes for the TNC.
-    pub write: Vec<u8>,
-    /// Received frames (AX.25 without FCS).
-    pub frames: Vec<Vec<u8>>,
-    /// A new device status.
-    pub status: Option<(DeviceStatus, Detail)>,
-    /// Notes for the debug log.
-    pub debug: Vec<String>,
-}
-
-impl Output {
-    /// A received frame; two addresses and the control byte at least, layer 2 checks the rest.
-    pub fn received(&mut self, frame: Vec<u8>) {
-        if frame.len() >= 15 {
-            self.frames.push(frame);
-        }
-    }
-
-    pub fn debug(&mut self, text: impl Into<String>) {
-        self.debug.push(text.into());
-    }
-}
-
-/// The protocol between host and TNC, without I/O. `now` is the time of the call.
-pub trait Protocol: Send {
-    /// After the port has been opened.
-    fn start(&mut self, now: Instant, out: &mut Output);
-    /// How long the device thread waits for [`Self::started`] after the start (reading
-    /// meanwhile) before it opens the device for layer 2.
-    fn start_wait(&self) -> Duration {
-        Duration::ZERO
-    }
-    /// The TNC has answered. The device thread reports ready only then; a protocol that is
-    /// not started after [`Self::start_wait`] sets the status itself in [`Self::service`].
-    fn started(&self) -> bool {
-        true
-    }
-    /// Bytes from the TNC.
-    fn input(&mut self, data: &[u8], now: Instant, out: &mut Output);
-    /// Frames from layer 2 (AX.25 without FCS).
-    fn send(&mut self, frames: &[Vec<u8>], now: Instant, out: &mut Output);
-    /// Timers; returns how long until it wants to be called again (`None`: no timer).
-    fn service(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
-        None
-    }
-    /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
-    fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
-    /// Under DAMA (see [`Device::set_dama`]) the channel access sends at once, without looking
-    /// at the DCD; also called after the start when DAMA is on.
-    fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
-    /// The port is shared with other devices ([`crate::line`]); called before the start.
-    fn set_peers(&mut self, _peers: Peers) {}
-    /// The stream carries samples of a sound card at these rates (the soundmodem); called
-    /// before the start.
-    fn set_sample_rates(&mut self, _rates: SampleRates) {}
-}
-
-/// The sample rates of a sound card: recording, playing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SampleRates {
-    pub input: u32,
-    pub output: u32,
 }
 
 /// The byte stream to the TNC: a reader that returns after a while without bytes

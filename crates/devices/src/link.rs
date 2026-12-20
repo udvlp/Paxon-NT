@@ -192,7 +192,7 @@ pub struct LinkStatus {
     /// Link state as the device numbers it: hostmode as TheFirmware (`ax25::State`: 0
     /// disconnected, 1 link setup, 4 information transfer, ...), FlexNet `l2_state & 0x3F`.
     pub state: u8,
-    /// What Paxon's status bar shows: for hostmode [`state_bits`], for
+    /// What Paxon's status bar shows: for hostmode [`crate::hostmode::state_bits`], for
     /// FlexNet the kernel's state.
     pub ax25_state: u8,
     /// Frames not yet sent or not yet acknowledged, the device's queue included.
