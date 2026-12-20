@@ -12,4 +12,5 @@ the public relay `wss://relay.paxon.app` is preset in File › Remote access.
 
 Each archive holds the program, its systemd unit, `relay.toml` and `README.md` (the
 installation behind a reverse proxy with TLS). [`SHA256SUMS.txt`](@DOWNLOAD@/SHA256SUMS.txt)
-lists the checksums of both.
+lists the checksums of both; `gh attestation verify <archive> --repo udvlp/Paxon-NT` shows that an
+archive was built by the relay workflow from this tag.

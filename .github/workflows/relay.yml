@@ -91,6 +91,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # the build provenance of both archives (attest-build-provenance)
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
@@ -101,12 +104,9 @@ jobs:
           pattern: relay-*
           merge-multiple: true
           path: dist
-      - name: Create the draft release
+      - name: Checksums
+        working-directory: dist
         run: |
-          download="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          sed -e "s/@VERSION@/$VERSION/g" -e "s|@DOWNLOAD@|$download|g" \
-            packaging/relay/release-notes.md > release-notes.md
-          cd dist
           # the two archives; with SHA256SUMS.txt over them 3 files
           ls -1
           count=$(ls -1 | wc -l)
@@ -115,6 +115,16 @@ jobs:
             exit 1
           fi
           sha256sum * > SHA256SUMS.txt
+      # checked with `gh attestation verify <file> --repo udvlp/Paxon-NT`
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
+      - name: Create the draft release
+        run: |
+          download="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          sed -e "s/@VERSION@/$VERSION/g" -e "s|@DOWNLOAD@|$download|g" \
+            packaging/relay/release-notes.md > release-notes.md
+          cd dist
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --latest=false \
             --title "Paxon relay $VERSION" \
             --notes-file ../release-notes.md \
