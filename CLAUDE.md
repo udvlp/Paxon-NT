@@ -203,7 +203,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   plain WebSockets only (TLS is a reverse proxy's); requests without an upgrade get `/health`,
   a page with the version at `/`, else 404. Tests run it on localhost with a synchronous fake
   core and clients (`tests/relay.rs`). The public relay `wss://relay.paxon.app` (preset in
-  File › Remote access) runs on Ulf's server jack behind Apache; its setup is described in
+  the core switcher's Reachable from other computers) runs on Ulf's server jack behind Apache; its setup is described in
   `D:\HKS-Server`, `standorte/hetzner-ex52/vms/jack.md`, section „paxon-relay“.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's

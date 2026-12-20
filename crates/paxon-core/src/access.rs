@@ -1,5 +1,6 @@
 //! What a new client needs to reach the core, as a line ([`Access`]) and a QR code of it: made
-//! with its key (`paxon-core --add-client NAME --qr`, File › Remote access › QR code).
+//! with its key (`paxon-core --add-client NAME --qr`, the core switcher, Reachable from other
+//! computers › QR code).
 
 use std::path::Path;
 

@@ -98,7 +98,7 @@ fn a_file_to_send_is_uploaded_first() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// File › Files on the core: the places, a folder opened, a file fetched in pieces.
+/// File › Files on …: the places, a folder opened, a file fetched in pieces.
 #[test]
 fn a_received_file_is_fetched_from_the_core() {
     let fonts = crate::resources::fonts();

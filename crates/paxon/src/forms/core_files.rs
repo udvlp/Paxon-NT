@@ -1,4 +1,4 @@
-//! File › Files on the core: the folders of the core on another computer, to fetch received
+//! File › Files on …: the folders of the core on another computer, to fetch received
 //! files from it or to choose a folder of the settings there.
 
 use super::dsl::{button, cancel, ctl, label, window};

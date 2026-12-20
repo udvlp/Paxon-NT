@@ -1,7 +1,7 @@
 //! The core on another computer brought to this program's version (not in Paxon 3): a core
 //! older than the window is offered an update, at the start when it speaks another protocol
 //! version (the window then runs on the local core), once per version when the window is
-//! connected to it, and in File › Update core. Yes sends the update request
+//! connected to it, and in the core switcher, Update. Yes sends the update request
 //! (`CoreChoice::request_update`, `paxon_core::upgrade`) in another thread; the answer is told.
 
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -34,7 +34,7 @@ pub(super) struct CoreUpdates {
     offered: Vec<String>,
     /// A request is under way.
     asking: bool,
-    /// The core on another computer as File › Core connection named it at the start: the
+    /// The core on another computer as the core switcher named it at the start: the
     /// one the window was connected to or offered (a change there counts from the next
     /// start, CC-39).
     pub(super) choice: Option<CoreChoice>,
@@ -91,7 +91,7 @@ impl App {
     }
 
     /// The link to a core on another computer: an older one is offered an update (once per
-    /// version) and File › Update core is enabled for it.
+    /// version) and the core switcher, Update is enabled for it.
     pub(super) fn core_update_link(&mut self) -> bool {
         let older_core = self
             .link
@@ -104,7 +104,7 @@ impl App {
         older_core.is_some()
     }
 
-    /// File › Update core: asks again, whatever was answered before.
+    /// The core switcher, Update: asks again, whatever was answered before.
     pub(super) fn ask_core_update(&mut self, forms: &Forms, cx: &mut Context) {
         let Some(core) = self.link.as_ref().filter(|l| !l.local).map(|l| l.program.clone()) else {
             return;
@@ -157,7 +157,7 @@ impl App {
         self.ask(forms, cx, "Paxon", &text, &[Button::Yes, Button::No], answer);
     }
 
-    /// Sends the update request to the core chosen in File › Core connection at the start.
+    /// Sends the update request to the core chosen in the core switcher at the start.
     fn request_core_update(&mut self, at_start: bool) {
         let u = &mut self.ui.core_updates;
         if u.asking {

@@ -13,14 +13,19 @@ pub(crate) enum MainAction {
     Send,
     Save,
     Stop,
-    /// File › Core connection (not in Paxon 3).
+    /// The core switcher (the core's symbol in the title bar): its list (not in Paxon 3).
+    CoreSwitcher,
+    /// The core switcher, Add another computer (not in Paxon 3).
     CoreConnection,
-    /// File › Remote access: the core's address for other computers, the clients' keys (not
-    /// in Paxon 3).
+    /// The core switcher, Reachable from other computers: the core's address for other
+    /// computers, the clients' keys (not in Paxon 3).
     RemoteAccess,
-    /// File › Files on the core: the folders of a core on another computer (not in Paxon 3).
+    /// The core switcher, Manage: its favourites (not in Paxon 3).
+    CoreFavorites,
+    /// File › Files on …: the folders of a core on another computer (not in Paxon 3).
     CoreFiles,
-    /// File › Update core: a core on another computer, older than the window (not in Paxon 3).
+    /// The core switcher, Update …: a core on another computer, older than the window (not in
+    /// Paxon 3).
     CoreUpdate,
     /// File › Core as a service: the core of this computer set up as a service or the
     /// service removed (not in Paxon 3).
@@ -69,12 +74,14 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 42] = [
+    pub(crate) const ALL: [MainAction; 44] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
+        MainAction::CoreSwitcher,
         MainAction::CoreConnection,
         MainAction::RemoteAccess,
+        MainAction::CoreFavorites,
         MainAction::CoreFiles,
         MainAction::CoreUpdate,
         MainAction::CoreService,
@@ -121,8 +128,10 @@ impl MainAction {
             MainAction::Send => main_win::SEND,
             MainAction::Save => main_win::SAVE,
             MainAction::Stop => main_win::STOP,
+            MainAction::CoreSwitcher => main_win::CORE_SWITCHER,
             MainAction::CoreConnection => main_win::CORE_CONNECTION,
             MainAction::RemoteAccess => main_win::REMOTE_ACCESS,
+            MainAction::CoreFavorites => main_win::CORE_FAVORITES,
             MainAction::CoreFiles => main_win::CORE_FILES,
             MainAction::CoreUpdate => main_win::CORE_UPDATE,
             MainAction::CoreService => main_win::CORE_SERVICE,

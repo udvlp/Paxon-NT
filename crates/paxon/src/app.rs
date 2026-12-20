@@ -31,10 +31,12 @@ use ports::PortState;
 mod connect_dlg;
 mod core_dlg;
 mod core_events;
+mod core_favorites_dlg;
 mod core_files;
 mod core_service;
 mod core_settings;
 mod core_switch;
+mod core_switcher;
 mod core_update;
 mod device_status;
 mod dialogs;
@@ -130,7 +132,7 @@ pub struct App {
     /// ([`textbuffers::input_folder`]);
     /// none: they are not kept.
     inputs: Option<PathBuf>,
-    /// The change to another core under way (File › Core connection).
+    /// The change to another core under way (the core switcher).
     switching: Option<core_switch::Switch>,
     /// The console whose context menu was opened last (its Copy copies the console's text).
     popup_console: Option<String>,

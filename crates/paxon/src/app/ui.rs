@@ -25,7 +25,7 @@ pub trait Host {
     /// The simple system beep.
     fn beep(&mut self);
     /// What makes the link to the core `choice` names for the settings file `settings`, run
-    /// on a thread of its own (File › Core connection).
+    /// on a thread of its own (the core switcher).
     fn core_connector(
         &mut self,
         choice: &crate::link::CoreChoice,

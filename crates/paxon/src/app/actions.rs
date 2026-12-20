@@ -156,7 +156,7 @@ impl Ui {
         self
     }
 
-    /// The core on another computer that File › Core connection names now (CC-39).
+    /// The core on another computer that the core switcher names now (CC-39).
     pub(super) fn with_core_choice(mut self, choice: Option<crate::link::CoreChoice>) -> Ui {
         self.core_updates.choice = choice.filter(|c| c.remote);
         self
@@ -371,6 +371,9 @@ impl App {
             self.toggle_device_status(forms, cx);
             return Some(Flow::Continue);
         }
+        if self.core_switcher_click(cx, name) {
+            return Some(Flow::Continue);
+        }
         use MainAction as A;
         let action = MainAction::of(cx.root(), name)?;
         let no = self.model.active;
@@ -427,8 +430,10 @@ impl App {
             }
             A::DeviceStatus => self.toggle_device_status(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
+            A::CoreSwitcher => self.open_core_switcher(cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
+            A::CoreFavorites => self.open_core_favorites(forms, cx),
             A::CoreFiles => self.open_core_files(forms, cx, None),
             A::CoreUpdate => self.ask_core_update(forms, cx),
             A::CoreService => self.ask_core_service(forms, cx),

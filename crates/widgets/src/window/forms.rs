@@ -391,6 +391,11 @@ impl<'f> Harness<'f> {
         self.forms.slots.iter().find(|s| s.root.name == name).map(|s| s.id)
     }
 
+    /// Whether form `id` shows a context menu (`Context::popup_menu`).
+    pub fn popup_open(&self, id: FormId) -> bool {
+        self.forms.slots.iter().any(|s| s.id == id && s.interaction.menus.is_popup())
+    }
+
     /// The names of the open forms, in the order they were opened.
     pub fn names(&self) -> Vec<String> {
         self.forms.slots.iter().map(|s| s.root.name.clone()).collect()

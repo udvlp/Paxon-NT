@@ -860,7 +860,7 @@ fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
 }
 
 /// Which core the window of a settings file runs on (`<stem>-remote.toml` next to the
-/// settings, readable by the user only, set in File › Core connection): the core of this
+/// settings, readable by the user only, set in the core switcher): the core of this
 /// computer, or one on another computer with the key it gave this client
 /// (`paxon-core --add-client NAME`). The other computer's data is kept while the local core
 /// is chosen.
@@ -1097,7 +1097,7 @@ impl Favorites {
     }
 
     /// The favourites for `settings`. Before there were any (an older version): the core on
-    /// another computer chosen in File › Core connection, if one was.
+    /// another computer chosen in the core switcher, if one was.
     pub fn load(settings: &Path) -> Favorites {
         match std::fs::read_to_string(Favorites::path(settings)) {
             Ok(t) => toml::from_str(&t).unwrap_or_default(),
@@ -1122,10 +1122,16 @@ impl Favorites {
         self.cores.iter().position(|f| f.is(choice))
     }
 
-    /// Adds `favorite`, or puts it in the place of the one that is the same core (its short
-    /// name and order kept from the new one and the old one); its index.
+    /// Adds `favorite`, or puts it in the place of the one reached the same way (a new key
+    /// for a core that refused the old one); its index.
     pub fn put(&mut self, favorite: Favorite) -> usize {
-        match self.position(&favorite.choice()) {
+        let same = |a: &str, b: &str| a.trim() == b.trim();
+        let place = self.cores.iter().position(|f| {
+            same(&f.address, &favorite.address)
+                && same(&f.relay, &favorite.relay)
+                && same(&f.core, &favorite.core)
+        });
+        match place {
             Some(i) => {
                 self.cores[i] = favorite;
                 i
@@ -1248,6 +1254,10 @@ mod tests {
         let other = CoreChoice { address: "qth:7040".into(), ..remote.clone() };
         assert_eq!(f.put(Favorite::of(&other, "QTH")), 1);
         assert_eq!(f.put(Favorite::of(&remote, "Shack 2")), 0, "the same core");
+        let new_key = CoreChoice { key: "n".repeat(25), ..remote.clone() };
+        assert_eq!(f.put(Favorite::of(&new_key, "Shack 2")), 0, "a new key for it");
+        assert_eq!(f.position(&remote), None);
+        assert_eq!(f.position(&new_key), Some(0));
         f.save(&settings).unwrap();
         let back = Favorites::load(&settings);
         assert_eq!(back, f);

@@ -1,8 +1,8 @@
-//! File › Core connection: whether the window runs on the core of this computer or on one on
-//! another computer (its address or its relay and core ID, and the name and text of the key it
-//! gave this client; all of it from an access line pasted in).
+//! The core switcher, Add another computer: a core on another computer for the switcher's
+//! favourites, its short name and how it is reached (its address or its relay and core ID, and
+//! the name and text of the key it gave this client; all of it from an access line pasted in).
 
-use super::dsl::{button, cancel, edit, label, ok, radio, window};
+use super::dsl::{button, cancel, edit, label, ok, window};
 use i18n::Language;
 use i18n::form::core_connection as t;
 use widgets::widget::*;
@@ -11,8 +11,8 @@ use widgets::{Control, Fonts};
 /// Names of the controls of this form.
 pub mod id {
     pub const FORM: &str = "core_connection";
-    pub const LOCAL: &str = "local";
-    pub const REMOTE: &str = "remote";
+    pub const SHORT_NAME_LABEL: &str = "short_name_label";
+    pub const SHORT_NAME: &str = "short_name";
     pub const ACCESS_LABEL: &str = "access_label";
     pub const ACCESS: &str = "access";
     pub const QR_PICTURE: &str = "qr_picture";
@@ -37,7 +37,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         560,
-        324,
+        340,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -52,8 +52,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        radio(id::LOCAL, tr(t::LOCAL)).at(8, 10, 540, 17).tab(0),
-        radio(id::REMOTE, tr(t::REMOTE)).at(8, 32, 540, 17).tab(1),
+        label(id::SHORT_NAME_LABEL, tr(t::SHORT_NAME_LABEL))
+            .transparent()
+            .focus(id::SHORT_NAME)
+            .at(26, 10, 526, 13),
+        edit(id::SHORT_NAME).at(26, 25, 220, 21).tab(0),
         label(id::ACCESS_LABEL, tr(t::ACCESS_LABEL))
             .transparent()
             .focus(id::ACCESS)
@@ -82,9 +85,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         edit(id::CORE).at(256, 161, 296, 21).font("Courier New", -12).tab(7),
         label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(26, 190, 200, 13),
         edit(id::KEY).at(26, 205, 526, 21).font("Courier New", -12).tab(8),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(26, 236, 526, 48),
-        ok(id::OK, tr(t::OK)).at(389, 293, 79, 23).tab(9),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 293, 79, 23).tab(10),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(26, 236, 526, 64),
+        ok(id::OK, tr(t::OK)).at(389, 309, 79, 23).tab(9),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 309, 79, 23).tab(10),
     ])
     .finish(fonts)
 }

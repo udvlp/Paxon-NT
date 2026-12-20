@@ -1,4 +1,5 @@
-//! File › Remote access: the core's address for other computers and the clients' keys.
+//! The core switcher, Reachable from other computers: the core's address for other computers
+//! and the clients' keys.
 
 use super::*;
 use crate::forms::remote_access::id as remote;

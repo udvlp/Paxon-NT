@@ -1,5 +1,5 @@
-//! File › Remote access: the address at which other computers reach the core (from its next
-//! start, `general.listen`), the relay it is reached through from outside (`general.relay`,
+//! The core switcher, Reachable from other computers: the address at which other computers
+//! reach the core (from its next start, `general.listen`), the relay it is reached through from outside (`general.relay`,
 //! the user's consent; the core follows it at once) and the keys of the clients it lets in,
 //! made and taken back through the core ([`Command::AddClient`], [`Command::RemoveClient`])
 //! by the window on the core's own computer.
@@ -182,7 +182,7 @@ impl App {
         self.dialogs.show_modal(cx, d, QrDialog);
     }
 
-    /// File › Remote access.
+    /// The core switcher, Reachable from other computers.
     pub(super) fn open_remote_access(&mut self, forms: &Forms, cx: &mut Context) {
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,

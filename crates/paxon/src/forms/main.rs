@@ -34,6 +34,11 @@ pub mod id {
     pub const CORE_SERVICE: &str = "core_service";
     pub const CORE_UPDATE: &str = "core_update";
     pub const CORE_STOP: &str = "core_stop";
+    /// The core switcher: the core's symbol in the title bar, its list of cores (not in
+    /// Paxon 3).
+    pub const CORE_SWITCHER: &str = "core_switcher";
+    /// The core switcher's list, Manage...: the favourites (not in Paxon 3).
+    pub const CORE_FAVORITES: &str = "core_favorites";
     pub const WEBSITE: &str = "website";
     pub const INFO: &str = "info";
     pub const CHECK_UPDATES: &str = "check_updates";
@@ -89,6 +94,14 @@ pub mod id {
     pub const CORE_SERVICE_ITEM: &str = "core_service_item";
     pub const CORE_UPDATE_ITEM: &str = "core_update_item";
     pub const CORE_STOP_ITEM: &str = "core_stop_item";
+    /// File › Core: the core switcher's list where the window has no title bar of its own
+    /// (Windows 7, 8); its first item is this computer's core, then the favourites
+    /// (`FAVORITE_ITEM` and their index).
+    pub const CORE_MENU: &str = "core_menu";
+    pub const CORE_LOCAL_ITEM: &str = "core_local_item";
+    pub const FAVORITE_ITEM: &str = "core_favorite_";
+    pub const CORE_MENU_SEPARATOR: &str = "core_menu_separator";
+    pub const CORE_FAVORITES_ITEM: &str = "core_favorites_item";
     pub const CONNECTION_MENU: &str = "connection_menu";
     pub const CONNECT_ITEM: &str = "connect_item";
     pub const DISCONNECT_ITEM: &str = "disconnect_item";
@@ -236,6 +249,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::CORE_SERVICE, tr(t::CORE_SERVICE)),
                 Action { enabled: false, ..action(id::CORE_UPDATE, tr(t::CORE_UPDATE)) },
                 Action { enabled: false, ..action(id::CORE_STOP, tr(t::CORE_STOP)) },
+                action(id::CORE_SWITCHER, String::new()),
+                action(id::CORE_FAVORITES, tr(t::CORE_FAVORITES)),
                 action(id::WEBSITE, tr(t::WEBSITE)),
                 action(id::INFO, tr(t::INFO)),
                 action(id::CHECK_UPDATES, tr(t::CHECK_UPDATES)),
@@ -316,7 +331,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     StatusIcon {
                         name: id::TITLE_CORE.into(),
                         symbol: Symbol::Computer,
-                        action: id::CORE_CONNECTION.into(),
+                        action: id::CORE_SWITCHER.into(),
+                        drop_down: true,
                         ..Default::default()
                     },
                     StatusIcon {
@@ -536,21 +552,38 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::STOP_ITEM, tr(t::STOP))
                                 },
                                 separator(id::FILE_SEPARATOR_1),
+                                // the core switcher's list, filled and shown by the
+                                // program (`core_switcher.rs`)
                                 MenuItem {
-                                    action: Some(id::CORE_CONNECTION.into()),
-                                    ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
+                                    visible: false,
+                                    submenu: Some(vec![
+                                        item(id::CORE_LOCAL_ITEM, String::new()),
+                                        separator(id::CORE_MENU_SEPARATOR),
+                                        MenuItem {
+                                            visible: false,
+                                            action: Some(id::CORE_UPDATE.into()),
+                                            ..item(id::CORE_UPDATE_ITEM, tr(t::CORE_UPDATE))
+                                        },
+                                        MenuItem {
+                                            action: Some(id::CORE_CONNECTION.into()),
+                                            ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
+                                        },
+                                        MenuItem {
+                                            action: Some(id::REMOTE_ACCESS.into()),
+                                            ..item(id::REMOTE_ACCESS_ITEM, tr(t::REMOTE_ACCESS))
+                                        },
+                                        MenuItem {
+                                            action: Some(id::CORE_FAVORITES.into()),
+                                            ..item(id::CORE_FAVORITES_ITEM, tr(t::CORE_FAVORITES))
+                                        },
+                                    ]),
+                                    ..item(id::CORE_MENU, tr(t::CORE_MENU))
                                 },
+                                // only while a core on another computer is active
                                 MenuItem {
-                                    action: Some(id::REMOTE_ACCESS.into()),
-                                    ..item(id::REMOTE_ACCESS_ITEM, tr(t::REMOTE_ACCESS))
-                                },
-                                MenuItem {
+                                    visible: false,
                                     action: Some(id::CORE_FILES.into()),
                                     ..item(id::CORE_FILES_ITEM, tr(t::CORE_FILES))
-                                },
-                                MenuItem {
-                                    action: Some(id::CORE_UPDATE.into()),
-                                    ..item(id::CORE_UPDATE_ITEM, tr(t::CORE_UPDATE))
                                 },
                                 MenuItem {
                                     action: Some(id::CORE_SERVICE.into()),

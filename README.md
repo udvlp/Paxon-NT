@@ -132,9 +132,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * German, English, French, Spanish, Italian, Portuguese and Dutch
 * Configurable sounds, colors and fonts; terminal font included
-* Own title bar with status symbols for the core connection (on this computer or another,
-  lost) and the devices (all ready or not); a click opens File › Core connection or the device
-  status. Windows 10 and 11 keep snap layouts and the system's window buttons' behaviour (Windows
+* Own title bar with the core switcher (the core the window works with, by name: this computer's
+  or one on another computer, connected or lost; a click opens the list of cores) and the
+  devices' symbol (all ready or not; a click opens the device status). Windows 10 and 11 keep snap layouts and the system's window buttons' behaviour (Windows
   7 keeps its own title bar), macOS its traffic lights; on Linux Paxon NT draws the whole frame
 * New versions: offered when they appear, and installed with one click (see below)
 
@@ -210,7 +210,7 @@ Every package carries two programs: the window `paxon` and the core `paxon-core`
 connections, transfers; no windows). The window starts the core beside it and talks to it over
 a WebSocket on this computer; it does not run without `paxon-core`. The core can also run on its own as
 a service, so that the connections go on without a window and windows on other computers
-connect to it (File › Remote access):
+connect to it (core switcher › Reachable from other computers):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <address>]
@@ -245,19 +245,20 @@ who set it up with sudo is added). A service logs its start, its end, errors and
 connections to the system's log as well: the Windows application log (source `PaxonCore`), the
 macOS unified log, on Linux the journal.
 
-A window on another computer needs a key of the core. On the core's computer, File › Remote
-access sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
+A window on another computer needs a key of the core. On the core's computer, the core
+switcher's Reachable from other computers sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
 7040) and makes a key per client (or, without a window,
 `paxon-core --add-client <name> --qr`); the key comes with an access line
-`paxon://connect?...` and its QR code. On the other computer, File › Core connection takes the
-access line pasted in (or the address, the key's name and the key); with OK the window goes over
-to that core at once, and back to the local one the same way. What is written ahead in the input
+`paxon://connect?...` and its QR code. On the other computer, the core switcher's Add another computer
+takes the access line pasted in (or the address, the key's name and the key) and a short name;
+with OK the core goes into the switcher's list (`<stem>-cores.toml`, kept in order and renamed
+with Manage) and the window goes over to it at once, and back to the local one from the list. What is written ahead in the input
 lines stays with the core it was written for. A core behind NAT is
-reached through a relay when its user turns that on (File › Remote access, preset to the public
+reached through a relay when its user turns that on (Reachable from other computers, preset to the public
 relay `wss://relay.paxon.app`, or `paxon-core --relay <wss://...>`): the address is tried first,
-then the relay. Files to send go to the core's computer first; File › Core files fetches what
+then the relay. Files to send go to the core's computer first; File › Files on <name> fetches what
 the core received, and the folders of the settings are chosen on the core's computer. A core
-older than the window is offered an update to the window's version (also File › Update core):
+older than the window is offered an update to the window's version (also in the core switcher's list):
 the core of the Linux packages and the Windows service install it through a helper with
 administrator rights (`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes
 only the version from the core and downloads and checks the release itself; an AppImage or the

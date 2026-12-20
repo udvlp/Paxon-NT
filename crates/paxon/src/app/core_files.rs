@@ -224,7 +224,7 @@ impl App {
         self.core.link_state().is_some_and(|l| !l.local)
     }
 
-    /// File › Files on the core; with `pick`, to choose a folder there for a form's edit.
+    /// File › Files on …; with `pick`, to choose a folder there for a form's edit.
     pub(super) fn open_core_files(&mut self, forms: &Forms, cx: &mut Context, pick: Option<Pick>) {
         if !self.remote_core() {
             return;

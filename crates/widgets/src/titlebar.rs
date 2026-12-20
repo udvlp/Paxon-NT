@@ -102,6 +102,40 @@ pub struct StatusIcon {
     pub hint: String,
     /// The action a click runs: `Event::Click` with this name.
     pub action: String,
+    /// A name right of the symbol (the core switcher: the core's short name); empty: the
+    /// symbol alone.
+    pub label: String,
+    /// The label's width as drawn ([`StatusIcon::set_label`]).
+    pub label_w: i32,
+    /// A triangle pointing down after it: a click opens a list.
+    pub drop_down: bool,
+}
+
+/// The room left and right of a symbol with a label, between symbol, label and triangle, and
+/// the triangle's width.
+const LABEL_PAD: i32 = 6;
+const LABEL_GAP: i32 = 5;
+const TRIANGLE_W: i32 = 8;
+
+impl StatusIcon {
+    /// Sets the label, as wide as `face` (the bar's, [`crate::Fonts::dialog`]) draws it at any
+    /// scale.
+    pub fn set_label(&mut self, label: &str, face: &Face) {
+        self.label = label.to_string();
+        // a pixel more for the rounding of a scaled font's advances
+        self.label_w = if label.is_empty() { 0 } else { face.text_width(label) + 1 };
+    }
+
+    /// The symbol's width in the bar: [`ICON_W`] for a symbol alone, more with a label or a
+    /// triangle.
+    pub fn width(&self) -> i32 {
+        if self.label.is_empty() && !self.drop_down {
+            return ICON_W;
+        }
+        let label = if self.label.is_empty() { 0 } else { LABEL_GAP + self.label_w };
+        let triangle = if self.drop_down { LABEL_GAP + TRIANGLE_W } else { 0 };
+        LABEL_PAD + ICON + label + triangle + LABEL_PAD
+    }
 }
 
 /// A part of the bar.
@@ -173,9 +207,10 @@ impl TitleBar {
     pub fn icon_rects(&self, w: i32) -> Vec<(usize, Rect)> {
         let mut x = self.icons_right(w);
         let mut out = Vec::new();
-        for (i, _) in self.icons.iter().enumerate().filter(|(_, ic)| ic.visible) {
-            x -= ICON_W;
-            out.push((i, Rect::new(x, 0, ICON_W, HEIGHT)));
+        for (i, ic) in self.icons.iter().enumerate().filter(|(_, ic)| ic.visible) {
+            let w = ic.width();
+            x -= w;
+            out.push((i, Rect::new(x, 0, w, HEIGHT)));
         }
         out
     }
@@ -285,9 +320,24 @@ pub fn paint(bmp: &mut Bitmap, r: Rect, bar: &TitleBar, bg: Rgb, face: &Face, bo
             let back = Rect::new(at.x + 2, at.y + 3, at.w - 4, at.h - 6);
             fill_rounded(bmp, back, 4.0, if down { BUTTON_DOWN } else { BUTTON_HOT });
         }
-        let (x, y) = (at.x + (at.w - ICON) / 2, at.y + (at.h - ICON) / 2);
+        let labelled = icon.width() != ICON_W;
+        let x = if labelled { at.x + LABEL_PAD } else { at.x + (at.w - ICON) / 2 };
+        let y = at.y + (at.h - ICON) / 2;
         draw_symbol(bmp, x as f32, y as f32, icon.symbol, fg);
         draw_tone(bmp, x as f32, y as f32, icon.tone, if hot { BUTTON_HOT } else { bg });
+        let mut tx = x + ICON;
+        if !icon.label.is_empty() {
+            tx += LABEL_GAP;
+            let room = Rect::new(tx, 0, icon.label_w, HEIGHT);
+            bmp.with_clip(room, |b| {
+                face.draw(b, 0, (HEIGHT - face.height()) / 2, &icon.label, fg);
+            });
+            tx += icon.label_w;
+        }
+        if icon.drop_down {
+            tx += LABEL_GAP;
+            draw_triangle(bmp, tx as f32, (at.y + at.h / 2) as f32, fg);
+        }
     }
     for (part, at) in bar.buttons(r.w) {
         let hot = bar.hot == Some(part);
@@ -490,6 +540,20 @@ fn draw_symbol(bmp: &mut Bitmap, x: f32, y: f32, symbol: Symbol, c: Rgb) {
     stroke(bmp, pb.finish(), 1.0, c);
 }
 
+/// The triangle of a drop-down ([`TRIANGLE_W`] wide, pointing down), its left edge at `x`,
+/// centred on `cy`.
+fn draw_triangle(bmp: &mut Bitmap, x: f32, cy: f32, c: Rgb) {
+    let w = TRIANGLE_W as f32;
+    let mut pb = tiny_skia::PathBuilder::new();
+    pb.move_to(x, cy - w / 4.0);
+    pb.line_to(x + w, cy - w / 4.0);
+    pb.line_to(x + w / 2.0, cy + w / 4.0);
+    pb.close();
+    if let Some(p) = pb.finish() {
+        bmp.fill_path(&p, c);
+    }
+}
+
 /// The dot of a state at the lower right of the symbol at (`x`, `y`), with a ring of `bg`
 /// around it.
 fn draw_tone(bmp: &mut Bitmap, x: f32, y: f32, tone: Tone, bg: Rgb) {
@@ -603,6 +667,47 @@ mod tests {
         b.icons[0].visible = false;
         assert_eq!(b.part_at(600, right - 1, 10), Some(Part::Icon(1)));
         assert_eq!(b.icon_at(600, right - 1, 10).map(|(i, _)| i.name.as_str()), Some("ports"));
+    }
+
+    /// A symbol with a label and a triangle (the core switcher) is as wide as they are; the
+    /// whole of it is one part, and the symbols left of it move.
+    #[test]
+    fn a_symbol_with_a_label_takes_its_width() {
+        let fonts = crate::Fonts::new(None, &[]);
+        let face = fonts.dialog(false);
+        let mut b = bar(FrameStyle::Windows);
+        b.icons[0].set_label("oscar", &face);
+        b.icons[0].drop_down = true;
+        let w = b.icons[0].width();
+        assert_eq!(
+            w,
+            LABEL_PAD + ICON + LABEL_GAP + b.icons[0].label_w + LABEL_GAP + TRIANGLE_W + LABEL_PAD
+        );
+        assert!(b.icons[0].label_w > face.text_width("osca"));
+        let right = 600 - 3 * BUTTON_W - 4;
+        assert_eq!(b.part_at(600, right - 1, 10), Some(Part::Icon(0)));
+        assert_eq!(b.part_at(600, right - w, 10), Some(Part::Icon(0)), "its left edge");
+        assert_eq!(b.part_at(600, right - w - 1, 10), Some(Part::Icon(1)));
+        // without a label: a triangle alone, and nothing at all
+        b.icons[0].set_label("", &face);
+        assert_eq!(b.icons[0].width(), LABEL_PAD + ICON + LABEL_GAP + TRIANGLE_W + LABEL_PAD);
+        b.icons[0].drop_down = false;
+        assert_eq!(b.icons[0].width(), ICON_W);
+        // drawn: the label's pixels right of the symbol
+        let mut b = bar(FrameStyle::Windows);
+        b.icons[0].set_label("oscar", &face);
+        b.icons[0].drop_down = true;
+        b.active = true;
+        let bg = Rgb::hex(0xFFFFFF);
+        let mut bmp = Bitmap::new(600, HEIGHT as u32, bg);
+        paint(&mut bmp, Rect::new(0, 0, 600, HEIGHT), &b, bg, &face, &fonts.dialog(true));
+        let (_, at) = b.icon_rects(600)[0];
+        let label_x = at.x + LABEL_PAD + ICON + LABEL_GAP;
+        let inked =
+            |x0: i32, x1: i32| (x0..x1).any(|x| (0..HEIGHT).any(|y| bmp.get(x, y) != Some(bg)));
+        assert!(inked(label_x, label_x + b.icons[0].label_w), "the label");
+        let tri = label_x + b.icons[0].label_w + LABEL_GAP;
+        assert!(inked(tri, tri + TRIANGLE_W), "the triangle");
     }
 
     #[test]

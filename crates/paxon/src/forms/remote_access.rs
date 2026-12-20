@@ -1,5 +1,5 @@
-//! File › Remote access: the address at which other computers reach the core, the relay it is
-//! reached through from outside (with what the relay sees), and the keys of the clients the
+//! The core switcher, Reachable from other computers: the address at which other computers
+//! reach the core, the relay it is reached through from outside (with what the relay sees), and the keys of the clients the
 //! core lets in (made and taken back here, on the core's own computer).
 
 use super::dsl::{button, cancel, check, ctl, edit, label, ok, window};

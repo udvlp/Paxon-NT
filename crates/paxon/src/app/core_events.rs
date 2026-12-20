@@ -121,6 +121,7 @@ impl App {
         let older = self.core_update_link();
         if let Some(root) = cx.get(main) {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
+            self.show_core_switcher(root, &face);
         }
     }
 
@@ -523,7 +524,7 @@ mod tests {
         App::show_link(&mut root, Some(&s), &face);
         let p = pane(&root);
         assert_eq!(p.caption, "Schlüssel abgewiesen");
-        assert!(p.hint.contains("Core-Verbindung"), "{}", p.hint);
+        assert!(p.hint.contains("Anderen Rechner hinzufügen"), "{}", p.hint);
         s.refused = false;
         s = paxcore::LinkState { address: "pi:9453".into(), local: false, connected: true, ..s };
         App::show_link(&mut root, Some(&s), &face);

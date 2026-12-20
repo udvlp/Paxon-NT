@@ -1,5 +1,5 @@
-//! File › Remote access › QR code: the access line of a new client as a QR code to scan and as
-//! text to copy.
+//! The core switcher, Reachable from other computers › QR code: the access line of a new client
+//! as a QR code to scan and as text to copy.
 
 use super::dsl::{ctl, label, ok, window};
 use i18n::Language;

@@ -60,7 +60,7 @@ pub(super) struct Calls {
     pub(super) folder: Option<PathBuf>,
     /// The single-file, folder and save dialogs shown: title, start folder, filter.
     pub(super) dialogs: Vec<(String, PathBuf, String)>,
-    /// The core File › Core connection connects to; none: it is not reached.
+    /// The core the core switcher connects to; none: it is not reached.
     pub(super) next_core: Option<super::fake_core::FakeCore>,
 }
 

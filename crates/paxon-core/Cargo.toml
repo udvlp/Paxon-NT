@@ -37,7 +37,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-platform-verifier = "0.7"
 # QR codes of the access lines for new clients (access.rs)
 qrcode = { version = "0.15", default-features = false }
-# and read back from a picture (File › Core connection › QR picture)
+# and read back from a picture (the core switcher, Add another computer › QR picture)
 rqrr = "0.11"
 # the starter of the shared library (feature shared, shared.rs)
 libloading = { version = "0.9", optional = true }

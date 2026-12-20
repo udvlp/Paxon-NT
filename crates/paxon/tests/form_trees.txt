@@ -7,7 +7,8 @@ DE/callsign 095ae50de9f94461 71ca39ced554bab1
 DE/color_dialog b4e86ec037f1e5cf 49c04beda80c8005
 DE/command 0949e2fcc06ec065 4b396f423d15620e
 DE/connect f553de3cfd5203a5 a0fd2934daef15d7
-DE/core_connection 5c2a1bd30919302e dbf251c4797757d7
+DE/core_connection df435732c318a178 212270231afa5cb5
+DE/core_favorites aac5535f1ef79137 76cda6646a7c13d1
 DE/core_files 8388cd6017d88b87 19549b1a2950b26c
 DE/device_status 6c43e924d892d517 b4c9202c45cf041a
 DE/devices 6d5e88e8da0cc00a 6bbeedc1a01c9a07
@@ -28,7 +29,7 @@ DE/monitor 4182942882493a27 84406c46e9c6dc87
 DE/overwrite_append dfb025e4db8cc47b 32089c9310226ebd
 DE/pr430_device ee2556da3a963353 1755260b871de57a
 DE/qr_code dfca90956e8d414d d83bddf03b3ed1b4
-DE/remote_access c48a3159e3706906 0cb9ee5670593ffc
+DE/remote_access 6a82f27aedd942ea 0cb9ee5670593ffc
 DE/remote_commands a6158074f06b8b3f 11a32cb14d504fcd
 DE/remote_settings c4029188955a7c6d 7a36823be953f28e
 DE/send_file a2b4fe01542b35c1 6ce8040744c1f4f3
@@ -62,7 +63,8 @@ EN/callsign 7628e28ffd394eee 71ca39ced554bab1
 EN/color_dialog ecf26e1a459f072c 49c04beda80c8005
 EN/command e560ff1735a0778a 4b396f423d15620e
 EN/connect 6fc03cd18785cca4 a0fd2934daef15d7
-EN/core_connection 3ddaae4d1f282414 dbf251c4797757d7
+EN/core_connection 0389b32144dd9bd8 212270231afa5cb5
+EN/core_favorites 08f58c6afbd5dc41 76cda6646a7c13d1
 EN/core_files b565b991a298c547 19549b1a2950b26c
 EN/device_status e02121c6fd68e8db b4c9202c45cf041a
 EN/devices e8a2c10750c04a19 6bbeedc1a01c9a07
@@ -83,7 +85,7 @@ EN/monitor b6e0fa85c96be614 84406c46e9c6dc87
 EN/overwrite_append c9970495bf25f53f 32089c9310226ebd
 EN/pr430_device dcef68051042de3a 1755260b871de57a
 EN/qr_code 5e8ac2fe0818bdfb d83bddf03b3ed1b4
-EN/remote_access fa30e393dd3666e0 0cb9ee5670593ffc
+EN/remote_access cf8821e4e2ace2be 0cb9ee5670593ffc
 EN/remote_commands 594aff60a29bddb0 11a32cb14d504fcd
 EN/remote_settings 251cb357c615ca88 7a36823be953f28e
 EN/send_file 6a0573c1d39fbc3a 6ce8040744c1f4f3
@@ -117,7 +119,8 @@ ES/callsign 82789f49638ab192 71ca39ced554bab1
 ES/color_dialog 17f757032606d177 49c04beda80c8005
 ES/command 57bf85ac74990f89 4b396f423d15620e
 ES/connect 9dc8f9f07186ff4a a0fd2934daef15d7
-ES/core_connection 1464eaa427a1aee0 dbf251c4797757d7
+ES/core_connection 0bdbf2f0395afede 212270231afa5cb5
+ES/core_favorites c30d5f68b2973a26 76cda6646a7c13d1
 ES/core_files 26d7770c4597c1ff 19549b1a2950b26c
 ES/device_status 999cd9db1c7ca6d2 b4c9202c45cf041a
 ES/devices 1853bbb3c9bd9c09 6bbeedc1a01c9a07
@@ -138,7 +141,7 @@ ES/monitor 1469355e151a58ac 84406c46e9c6dc87
 ES/overwrite_append 7a37dc2eea552dc4 32089c9310226ebd
 ES/pr430_device 93e8962a10fd9479 1755260b871de57a
 ES/qr_code cd096332dc8561b6 d83bddf03b3ed1b4
-ES/remote_access a57fb654e9b2bc08 0cb9ee5670593ffc
+ES/remote_access 341a61f6ab6731f9 0cb9ee5670593ffc
 ES/remote_commands 9a3dda4aef6e3761 11a32cb14d504fcd
 ES/remote_settings 2f33969d7fb33f65 7a36823be953f28e
 ES/send_file f1086ffe107da0ec c7ff75827c69d06d
@@ -172,7 +175,8 @@ FR/callsign 1cb059db873a4b23 71ca39ced554bab1
 FR/color_dialog 750a7ef143be8e98 49c04beda80c8005
 FR/command 730b2ccd6c096e20 4b396f423d15620e
 FR/connect 59649af5010b81fa a0fd2934daef15d7
-FR/core_connection e4913812c88f05e5 dbf251c4797757d7
+FR/core_connection 6da296c1d332fd25 212270231afa5cb5
+FR/core_favorites 13066ac5a829f8fe 76cda6646a7c13d1
 FR/core_files 814307217b5c0396 19549b1a2950b26c
 FR/device_status 1bc536e7bc038296 b4c9202c45cf041a
 FR/devices a6ab9d73404beccc 6bbeedc1a01c9a07
@@ -193,7 +197,7 @@ FR/monitor 5b03fe9addbf68f4 84406c46e9c6dc87
 FR/overwrite_append 368aca1e8981a161 32089c9310226ebd
 FR/pr430_device 84cadcbad991eda0 1755260b871de57a
 FR/qr_code d72bbdce4a67f81e d83bddf03b3ed1b4
-FR/remote_access 93dfe301b1e56a73 0cb9ee5670593ffc
+FR/remote_access db8c751e55b33d32 0cb9ee5670593ffc
 FR/remote_commands 22b3b7f1b3d14934 11a32cb14d504fcd
 FR/remote_settings abd8f299cbcc8c7f 7a36823be953f28e
 FR/send_file 87bb4a3e70381c69 c7ff75827c69d06d
@@ -227,7 +231,8 @@ IT/callsign 07ce571341cc7df2 71ca39ced554bab1
 IT/color_dialog fa7e831d93943447 49c04beda80c8005
 IT/command 03d19c5454f1e851 4b396f423d15620e
 IT/connect 31ec3ab39e517dba a0fd2934daef15d7
-IT/core_connection 30ae72045fc6bc73 dbf251c4797757d7
+IT/core_connection 75a5f7e6a69422ae 212270231afa5cb5
+IT/core_favorites 614176c7f90b93e9 76cda6646a7c13d1
 IT/core_files 55286cfd562e23cd 19549b1a2950b26c
 IT/device_status 5031b9fbbfcc8cd5 b4c9202c45cf041a
 IT/devices 37bc56b467363023 6bbeedc1a01c9a07
@@ -248,7 +253,7 @@ IT/monitor 1936328db6a1d458 84406c46e9c6dc87
 IT/overwrite_append 55973f27c215ebbd 32089c9310226ebd
 IT/pr430_device 79a6c4e6fd53ed8c 1755260b871de57a
 IT/qr_code 80c1935ebd3af415 d83bddf03b3ed1b4
-IT/remote_access ccaa23a82e822c97 0cb9ee5670593ffc
+IT/remote_access 7c6d2578400b4e27 0cb9ee5670593ffc
 IT/remote_commands c05167cf194b7717 11a32cb14d504fcd
 IT/remote_settings 8a1ea79e2285feae 7a36823be953f28e
 IT/send_file 8ec9812ff3cbbfac c7ff75827c69d06d
@@ -282,7 +287,8 @@ NL/callsign 9809e6c82f907830 71ca39ced554bab1
 NL/color_dialog 454b7d78dcf074c3 49c04beda80c8005
 NL/command 7006cd9ccca822b3 4b396f423d15620e
 NL/connect 317248e5af32b061 a0fd2934daef15d7
-NL/core_connection 997bbdf7818dba6f dbf251c4797757d7
+NL/core_connection 251b6e8562038249 212270231afa5cb5
+NL/core_favorites 5dc59cf5b6ab1f95 76cda6646a7c13d1
 NL/core_files 06a018eb0b1ad0cc 19549b1a2950b26c
 NL/device_status 418af59f3368c5f7 b4c9202c45cf041a
 NL/devices da3db9607d32479d e8d69c6a878c6f1f
@@ -303,7 +309,7 @@ NL/monitor e254fd04d1e0cb76 84406c46e9c6dc87
 NL/overwrite_append fcbc58197a20219d 32089c9310226ebd
 NL/pr430_device 57a789b340eb379f 1755260b871de57a
 NL/qr_code 6d599e8d7d1bc778 d83bddf03b3ed1b4
-NL/remote_access 399ff1451814d54f 0cb9ee5670593ffc
+NL/remote_access c14948b15d541858 0cb9ee5670593ffc
 NL/remote_commands 649d1e69108be3d7 11a32cb14d504fcd
 NL/remote_settings a05c785a82cce9b0 7a36823be953f28e
 NL/send_file dac90b8529877732 59f21390f1fb6842
@@ -337,7 +343,8 @@ PT/callsign 624b7b0388acd326 71ca39ced554bab1
 PT/color_dialog 73d36aa0e29e4329 49c04beda80c8005
 PT/command 91315124221e229e 4b396f423d15620e
 PT/connect 7eecf760dea18b6e a0fd2934daef15d7
-PT/core_connection 92d0c668fcd92d87 dbf251c4797757d7
+PT/core_connection 346f3bd019ea62fe 212270231afa5cb5
+PT/core_favorites bc2a99e16f363789 76cda6646a7c13d1
 PT/core_files 6196b9abe3c35d37 19549b1a2950b26c
 PT/device_status d36302aec0bf9155 b4c9202c45cf041a
 PT/devices e600a507da2ac174 6bbeedc1a01c9a07
@@ -358,7 +365,7 @@ PT/monitor d279a462f17df4be 84406c46e9c6dc87
 PT/overwrite_append 3bd8481ddf007f21 32089c9310226ebd
 PT/pr430_device c76deeb7aacb791c 1755260b871de57a
 PT/qr_code 7050e587317aca6c d83bddf03b3ed1b4
-PT/remote_access 547e2e3a9a1dbedb 0cb9ee5670593ffc
+PT/remote_access d549d6ad51237708 0cb9ee5670593ffc
 PT/remote_commands c260ca454d227e52 11a32cb14d504fcd
 PT/remote_settings 92ba37efa3679565 7a36823be953f28e
 PT/send_file 0e74a65874e72cf4 c7ff75827c69d06d

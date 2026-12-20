@@ -1,7 +1,7 @@
-//! The status symbols of the main window's own title bar (View › Own title bar): the core
-//! (on this computer or another, connected, connecting again or being switched; a click opens
-//! File › Core connection) and the radio ports (all ready or not; a click opens View › Device
-//! status). They are kept up to date while the bar is hidden as well.
+//! The status symbols of the main window's own title bar: the core switcher (the core on this
+//! computer or another with its name, connected, connecting again or being switched; a click
+//! opens its list, `core_switcher.rs`) and the radio ports (all ready or not; a click opens
+//! View › Device status). They are kept up to date while the bar is hidden as well.
 
 use crate::forms::main::id as main_win;
 use paxcore::{DeviceStatus, LinkState};
@@ -35,7 +35,45 @@ pub(super) fn show_core(root: &mut Control, link: Option<&LinkState>) {
     };
 }
 
-/// The window is switching to another core (File › Core connection).
+/// The name of the core the window works with, right of its symbol (the core switcher).
+pub(super) fn show_core_label(root: &mut Control, label: &str, face: &widgets::font::Face) {
+    if let Some(icon) = icon(root, main_win::TITLE_CORE)
+        && icon.label != label
+    {
+        icon.set_label(label, face);
+    }
+}
+
+/// Where the core's symbol is in the main window `root`: the core switcher's list opens below
+/// it. None without a title bar of its own.
+pub(super) fn core_rect(root: &Control) -> Option<widgets::bitmap::Rect> {
+    root.title_bar()?;
+    let c = root.find(main_win::TITLE_BAR)?;
+    let Kind::TitleBar(bar) = &c.kind else { return None };
+    let i = bar.icons.iter().position(|i| i.name == main_win::TITLE_CORE)?;
+    let (_, r) = bar.icon_rects(c.rect.w).into_iter().find(|(j, _)| *j == i)?;
+    Some(r.offset(c.rect.x, c.rect.y))
+}
+
+/// The device picture of the status bar only where the window has no title bar of its own
+/// (Windows 7, 8): else the ports' symbol there shows the devices' state.
+pub(super) fn show_device_pane(root: &mut Control) {
+    let own = root.title_bar().is_some();
+    if let Some(Kind::StatusBar(panes)) = root.find_mut(main_win::STATUS_BAR).map(|b| &mut b.kind)
+        && let Some(p) =
+            panes.iter_mut().find(|p| p.control.as_deref() == Some(main_win::DEVICE_IMAGE))
+    {
+        p.size = if own { 0 } else { DEVICE_PANE };
+    }
+    if let Some(c) = root.find_mut(main_win::DEVICE_IMAGE) {
+        c.visible = !own;
+    }
+}
+
+/// The width of the status bar's device pane.
+const DEVICE_PANE: i32 = 19;
+
+/// The window is switching to another core (the core switcher).
 pub(super) fn show_core_switching(root: &mut Control) {
     if let Some(icon) = icon(root, main_win::TITLE_CORE) {
         icon.visible = true;
@@ -99,7 +137,8 @@ mod tests {
         let c = core(&root);
         assert!(c.visible);
         assert_eq!((c.symbol, c.tone), (Symbol::Computer, Tone::Good));
-        assert_eq!(c.action, main_win::CORE_CONNECTION);
+        assert_eq!(c.action, main_win::CORE_SWITCHER);
+        assert!(c.drop_down);
         s = LinkState { address: "pi:9453".into(), local: false, ..s };
         show_core(&mut root, Some(&s));
         let c = core(&root);

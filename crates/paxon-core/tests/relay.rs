@@ -104,7 +104,7 @@ fn the_core_logs_in_again_when_the_relay_comes_back() {
     snapshot_through(&url, &id, &key);
 }
 
-/// The window's link through the relay (File › Core connection with an access line): it gets
+/// The window's link through the relay (the core switcher with an access line): it gets
 /// the state, and after a broken connection it is through the relay again.
 #[test]
 fn the_window_runs_on_a_core_behind_the_relay() {

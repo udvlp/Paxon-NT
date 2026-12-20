@@ -1,4 +1,4 @@
-//! Another core for the running window (File › Core connection): connected on a thread of its
+//! Another core for the running window (the core switcher): connected on a thread of its
 //! own while the window goes on with the core it has, then taken in its place. The window
 //! leaves the old core (a local core it started ends after its last client and keeps its
 //! links) and shows the new one as at a start: its settings, channels, ports, consoles,
@@ -67,7 +67,7 @@ impl App {
         Some(CoreChoice::load(settings)).filter(|c| remote && c.remote)
     }
 
-    /// OK in File › Core connection with `choice`: the window goes over to that core unless
+    /// OK in the core switcher with `choice`: the window goes over to that core unless
     /// it runs on it already (then the choice is only kept).
     pub(super) fn choose_core(&mut self, cx: &mut Context, choice: CoreChoice) {
         let Some(settings) = self.config_path.clone() else { return };

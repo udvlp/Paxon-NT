@@ -143,9 +143,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
-* Eigene Titelzeile mit Statussymbolen für die Verbindung zum Core (auf diesem Rechner oder
-  einem anderen, verloren) und die Geräte (alle bereit oder nicht); ein Klick öffnet Datei ›
-  Core-Verbindung bzw. den Gerätestatus. Windows 10 und 11 behalten die Andocklayouts und das
+* Eigene Titelzeile mit dem Core-Umschalter (der Core, mit dem das Fenster arbeitet, mit Namen:
+  der dieses Rechners oder einer auf einem anderen, verbunden oder verloren; ein Klick öffnet
+  die Liste der Cores) und dem Symbol der Geräte (alle bereit oder nicht; ein Klick öffnet den
+  Gerätestatus). Windows 10 und 11 behalten die Andocklayouts und das
   Verhalten der Fensterknöpfe (Windows 7 behält seine Titelzeile), macOS seine Ampel; unter
   Linux zeichnet Paxon NT den ganzen Rahmen
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
@@ -228,7 +229,7 @@ Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-cor
 Verbindungen, Übertragungen; ohne Fenster). Das Fenster startet den Core daneben und spricht mit
 ihm über einen WebSocket auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch allein
 als Dienst laufen, sodass die Verbindungen ohne Fenster weiterlaufen und sich Fenster auf
-anderen Rechnern mit ihm verbinden (Datei › Fernzugriff):
+anderen Rechnern mit ihm verbinden (Core-Umschalter › Von anderen Rechnern erreichbar):
 
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
@@ -265,19 +266,21 @@ Windows-Anwendungsprotokoll (Quelle `PaxonCore`), das vereinheitlichte Protokoll
 unter Linux das Journal.
 
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
-Cores legt Datei › Fernzugriff die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
+Cores legt „Von anderen Rechnern erreichbar“ im Core-Umschalter die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
 Port gilt auf beiden Seiten 7040), und erzeugt einen
 Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
-Datei › Core-Verbindung die eingefügte Zugangszeile (oder Adresse, Schlüsselname und
-Schlüssel); mit OK wechselt das Fenster sofort zu diesem Core, und ebenso zurück zum lokalen.
+„Anderen Rechner hinzufügen“ im Core-Umschalter die eingefügte Zugangszeile (oder Adresse,
+Schlüsselname und Schlüssel) und einen Kurznamen; mit OK kommt der Core in die Liste des
+Umschalters (`<stem>-cores.toml`, geordnet und umbenannt mit „Verwalten“), und das Fenster
+wechselt sofort zu ihm, zurück zum lokalen über die Liste.
 Was in den Eingabezeilen vorgeschrieben ist, bleibt beim Core, für den es geschrieben wurde. Ein
 Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
-einschaltet (Datei › Fernzugriff, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
+einschaltet („Von anderen Rechnern erreichbar“, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
 oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
-Dateien am Core holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
+Dateien auf <Name> holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
 dem Rechner des Cores gewählt. Einem Core, der älter ist als das Fenster, wird ein Update auf
-die Version des Fensters angeboten (auch Datei › Core aktualisieren): Der Core der
+die Version des Fensters angeboten (auch in der Liste des Core-Umschalters): Der Core der
 Linux-Pakete und der Windows-Dienst installieren es über einen Helfer mit
 Administratorrechten (`paxon-core-update.path`, der Dienst `PaxonCoreUpdate`), der vom Core
 nur die Version nimmt und das Release selbst lädt und prüft; ein AppImage oder die macOS-App

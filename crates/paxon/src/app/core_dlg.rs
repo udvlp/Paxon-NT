@@ -1,7 +1,8 @@
-//! File › Core connection: the core the window runs on, this computer's or one on another
-//! computer, taken at once with OK (`core_switch.rs`) and from then on at every start
-//! ([`crate::link::CoreChoice`], next to the settings), reached at its address or through its
-//! relay; an access line pasted in fills in the fields.
+//! The core switcher, Add another computer: a core on another computer, reached at its
+//! address or through its relay, goes into the switcher's favourites with its short name
+//! ([`crate::link::Favorites`]) and is taken at once with OK (`core_switch.rs`) and from then
+//! on at every start ([`crate::link::CoreChoice`], next to the settings); an access line pasted
+//! in fills in the fields.
 
 use widgets::Control;
 use widgets::input::Event;
@@ -9,7 +10,7 @@ use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
 
 use crate::forms::core_connection::id;
-use crate::link::CoreChoice;
+use crate::link::{CoreChoice, Favorite, Favorites};
 use i18n::form::core_connection as t;
 use paxon_core::access::Access;
 
@@ -50,7 +51,7 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
 /// The choice as the dialog `root` shows it.
 fn read(root: &Control) -> CoreChoice {
     CoreChoice {
-        remote: ui::checked(root, id::REMOTE),
+        remote: true,
         address: ui::text(root, id::ADDRESS).trim().to_string(),
         name: ui::text(root, id::NAME).trim().to_string(),
         key: ui::text(root, id::KEY).trim().to_string(),
@@ -77,37 +78,26 @@ fn take_access(root: &mut Control) -> Option<String> {
     }
     match Access::parse(&line) {
         Ok(a) => {
-            show(root, &CoreChoice::from_access(&a));
+            let choice = CoreChoice::from_access(&a);
+            show(root, &choice);
             ui::set_text(root, id::ACCESS, "");
+            if ui::text(root, id::SHORT_NAME).trim().is_empty() {
+                let short = crate::link::default_label(&choice, "");
+                ui::set_text(root, id::SHORT_NAME, &short);
+            }
             None
         }
         Err(e) => Some(i18n::tr!(t::BAD_ACCESS, &e.to_string())),
     }
 }
 
-/// The fields of the other computer only for it; OK only for a choice without problem, whose
-/// problem shows in place of the note.
+/// OK only for a core without problem and with a short name; the problem shows in place of
+/// the note.
 fn update(root: &mut Control) {
-    let bad_access = if ui::checked(root, id::REMOTE) { take_access(root) } else { None };
+    let bad_access = take_access(root);
     let choice = read(root);
-    for f in [
-        id::ACCESS_LABEL,
-        id::ACCESS,
-        id::QR_PICTURE,
-        id::ADDRESS_LABEL,
-        id::ADDRESS,
-        id::NAME_LABEL,
-        id::NAME,
-        id::RELAY_LABEL,
-        id::RELAY,
-        id::CORE_LABEL,
-        id::CORE,
-        id::KEY_LABEL,
-        id::KEY,
-    ] {
-        ui::set_enabled(root, f, choice.remote);
-    }
-    let problem = problem(&choice);
+    let short = !ui::text(root, id::SHORT_NAME).trim().is_empty();
+    let problem = problem(&choice).or((!short).then_some(t::NO_SHORT_NAME));
     let note = match (&bad_access, problem) {
         (Some(why), _) => why.clone(),
         (None, p) => p.unwrap_or(t::NOTE).text().to_string(),
@@ -160,32 +150,29 @@ impl Dialog for CoreDialog {
         result: DialogResult,
         root: &mut Control,
     ) {
-        let Some(settings) = app.config_path.as_deref() else { return };
+        let Some(settings) = app.config_path.clone() else { return };
         let choice = read(root);
-        if result != DialogResult::Ok || problem(&choice).is_some() {
+        let short = ui::text(root, id::SHORT_NAME).trim().to_string();
+        if result != DialogResult::Ok || problem(&choice).is_some() || short.is_empty() {
             return;
         }
-        // the other computer's data kept while the local core is chosen
-        let choice = if choice.remote {
-            choice
-        } else {
-            CoreChoice { remote: false, ..CoreChoice::load(settings) }
-        };
+        let mut favorites = Favorites::load(&settings);
+        favorites.put(Favorite::of(&choice, &short));
+        app.keep_favorites(cx, &favorites);
         app.choose_core(cx, choice);
     }
 }
 
 impl App {
-    /// File › Core connection.
+    /// The core switcher, Add another computer.
     pub(super) fn open_core_connection(&mut self, forms: &Forms, cx: &mut Context) {
-        let Some(settings) = self.config_path.as_deref() else { return };
+        if self.config_path.is_none() {
+            return;
+        }
         let mut d = match forms.live_form(id::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
             Err(e) => return crate::log::error(format_args!("{}: {e}", id::FORM)),
         };
-        let choice = CoreChoice::load(settings);
-        ui::set_checked(&mut d, if choice.remote { id::REMOTE } else { id::LOCAL }, true);
-        show(&mut d, &choice);
         update(&mut d);
         self.dialogs.show_modal(cx, d, CoreDialog);
     }

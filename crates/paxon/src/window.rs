@@ -480,7 +480,7 @@ impl From<&str> for NoCore {
 }
 
 /// The core of the settings file `settings`, a process of its own: the core on another
-/// computer chosen in File › Core connection, else the local one (`paxon-core` next to the
+/// computer chosen in the core switcher, else the local one (`paxon-core` next to the
 /// program), running or started now; with the core's settings as it told them. A core on
 /// another computer not reached is told (`report`) and the local one taken. Settings not
 /// written yet (a first start, an import) are written first (to `save`), so that the local

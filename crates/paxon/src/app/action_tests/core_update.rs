@@ -1,5 +1,5 @@
 //! A core on another computer older than the window: offered an update once per version,
-//! again in File › Update core; the answer of the request is told.
+//! again in the core switcher, Update; the answer of the request is told.
 
 use super::*;
 
@@ -26,7 +26,7 @@ fn message(r: &mut Rig) -> String {
 fn an_older_core_is_offered_an_update_once() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
-    // the core chosen in File › Core connection has no key: the request goes nowhere (no
+    // the core chosen in the core switcher has no key: the request goes nowhere (no
     // network)
     let settings = dir.path().join("paxon.toml");
     let choice = |address: &str| crate::link::CoreChoice {
@@ -53,7 +53,7 @@ fn an_older_core_is_offered_an_update_once() {
     r.event(main, AppEvent::Wake);
     assert!(r.h.find(msg_box::FORM).is_none());
 
-    // File › Update core asks again; Yes sends the request, whose answer is told
+    // the core switcher, Update asks again; Yes sends the request, whose answer is told
     r.menu(main_win::CORE_UPDATE_ITEM);
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Yes);
