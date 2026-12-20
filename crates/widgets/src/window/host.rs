@@ -284,6 +284,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             if window.surface_size() != inner {
                 let _ = window.request_surface_size(inner.into());
             }
+            // the program's icon; dialogs have none, as in Delphi
+            if fw.border != Border::Dialog {
+                super::sysmenu::set_icon(h);
+            }
         }
         // before it is shown, so that the window manager sees it at once
         #[cfg(not(windows))]
@@ -392,22 +396,14 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         // Windows: owned by the owner's window, which `sysmenu` sets once it is made; drops come
         // through our own drop target (ole_drop), with text and positions; the wheel in notches,
-        // not in the system's lines (WHEEL_LINES); the program's icon: icon resource 1 of the
-        // executable, if it has one (paxon's build.rs). Dialogs have none (`sysmenu`), as in
-        // Delphi.
+        // not in the system's lines (WHEEL_LINES).
         #[cfg(windows)]
         {
-            use winit::platform::windows::WinIcon;
             let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
             let win = super::sysmenu::attributes(owner_hwnd.is_some())
                 .with_drag_and_drop(false)
                 .with_use_system_scroll_speed(false);
             attrs = attrs.with_platform_attributes(Box::new(win));
-            if fw.border != Border::Dialog
-                && let Ok(icon) = WinIcon::from_resource(1, None)
-            {
-                attrs = attrs.with_window_icon(Some(icon.into()));
-            }
         }
         // macOS: a child window of its owner's, kept above it (it moves along with it)
         #[cfg(target_os = "macos")]

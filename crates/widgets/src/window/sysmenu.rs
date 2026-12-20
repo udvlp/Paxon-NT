@@ -44,8 +44,27 @@ struct StyleStruct {
 
 type SubclassProc = unsafe extern "system" fn(isize, u32, usize, isize, usize, usize) -> isize;
 
+const WM_SETICON: u32 = 0x0080;
+const ICON_SMALL: usize = 0;
+const ICON_BIG: usize = 1;
+const IMAGE_ICON: u32 = 1;
+const LR_SHARED: u32 = 0x8000;
+const SM_CXICON: i32 = 11;
+const SM_CYICON: i32 = 12;
+const SM_CXSMICON: i32 = 49;
+const SM_CYSMICON: i32 = 50;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetModuleHandleW(name: *const u16) -> isize;
+}
+
 #[link(name = "user32")]
 unsafe extern "system" {
+    fn LoadImageW(module: isize, name: *const u16, kind: u32, cx: i32, cy: i32, load: u32)
+    -> isize;
+    fn GetSystemMetrics(index: i32) -> i32;
+    fn SendMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn GetWindowLongW(hwnd: isize, index: i32) -> i32;
     fn SetWindowLongW(hwnd: isize, index: i32, value: i32) -> i32;
     #[cfg(target_pointer_width = "64")]
@@ -156,6 +175,29 @@ pub(super) fn apply(hwnd: isize, owner: Option<isize>, no_sysmenu: bool, modal_f
                 0,
                 SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
+        }
+    }
+}
+
+/// Gives the window `hwnd` the program's icon in its title bar and in Alt+Tab: icon resource 1
+/// of the executable (paxon's build.rs). winit would look for it in the module it is part of,
+/// which in the packages for Windows is the shared library `paxon_nt.dll`, without icons.
+/// Nothing where the executable has none.
+pub(super) fn set_icon(hwnd: isize) {
+    // SAFETY: `hwnd` is a window of this thread that exists; the module of the executable stays
+    // loaded; the resource is named by its number (MAKEINTRESOURCE); a shared icon is not
+    // destroyed.
+    unsafe {
+        let exe = GetModuleHandleW(std::ptr::null());
+        for (kind, cx, cy) in
+            [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)]
+        {
+            let (w, h) = (GetSystemMetrics(cx), GetSystemMetrics(cy));
+            let id = std::ptr::without_provenance::<u16>(1);
+            let icon = LoadImageW(exe, id, IMAGE_ICON, w, h, LR_SHARED);
+            if icon != 0 {
+                SendMessageW(hwnd, WM_SETICON, kind, icon);
+            }
         }
     }
 }
