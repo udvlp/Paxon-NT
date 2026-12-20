@@ -8,9 +8,10 @@ use crate::widget::DialogResult;
 use std::collections::HashMap;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{
-    ButtonSource, ElementState, Ime, MouseScrollDelta, PointerKind, PointerSource, WindowEvent,
+    ButtonSource, ElementState, Ime, Modifiers, MouseScrollDelta, PointerKind, PointerSource,
+    SurfaceSizeWriter, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
@@ -19,7 +20,7 @@ use super::forms::{Context, Forms};
 use super::host::{Host, Startup};
 use super::input::{has_caret, mods_of, printable};
 use super::{
-    AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
+    AppEvent, CARET_BLINK, Error, Flow, FormId, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
     display_scale, run_on_demand,
 };
 
@@ -65,7 +66,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         {
             return;
         }
-        let fonts = self.fonts;
         let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
             return;
         };
@@ -88,129 +88,22 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             // target reports drags itself). Only file lists are taken, as Copy; where the drag
             // is, is looked at in about_to_wait.
             #[cfg(not(windows))]
-            WindowEvent::DragEntered { id: transfer, position } => {
-                let files = winit::data_transfer::TypeHint::UriList;
-                let has_files = el.data_transfer(transfer).is_ok_and(|t| t.has_type(&files));
-                if has_files
-                    && el
-                        .set_valid_dnd_actions(transfer, &[winit::event_loop::DndAction::Copy])
-                        .is_ok()
-                {
-                    f.dragging = true;
-                    f.drag_at = position;
-                }
+            e @ (WindowEvent::DragEntered { .. }
+            | WindowEvent::DragPosition { .. }
+            | WindowEvent::DragLeft { .. }
+            | WindowEvent::DragDropped { .. }
+            | WindowEvent::DataTransferReceived { .. }) => self.drag_event(el, id, e),
+            WindowEvent::ScaleFactorChanged { scale_factor, surface_size_writer } => {
+                self.scale_changed(id, scale_factor, surface_size_writer)
             }
-            #[cfg(not(windows))]
-            WindowEvent::DragPosition { position, .. } => f.drag_at = Some(position),
-            #[cfg(not(windows))]
-            WindowEvent::DragLeft { .. } => {
-                f.drag_left |= std::mem::take(&mut f.dragging);
-            }
-            // the files come later (`DataTransferReceived`); passed on in about_to_wait
-            #[cfg(not(windows))]
-            WindowEvent::DragDropped { id: transfer, .. } => {
-                if std::mem::take(&mut f.dragging) {
-                    let files = winit::data_transfer::TypeHint::UriList;
-                    if el.fetch_data_transfer(transfer, &files).is_ok() {
-                        f.drop_at = f.cursor_now();
-                        f.fetching = Some(transfer);
-                    }
-                }
-            }
-            #[cfg(not(windows))]
-            WindowEvent::DataTransferReceived { id: transfer, value, .. } => {
-                if f.fetching == Some(transfer) {
-                    match value.try_as_uris() {
-                        Ok(uris) => {
-                            f.fetching = None;
-                            f.dropped
-                                .extend(uris.iter().filter_map(|u| super::drops::file_path(u)));
-                        }
-                        // the rest of the data comes with the next event
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                        Err(_) => f.fetching = None,
-                    }
-                }
-            }
-            WindowEvent::ScaleFactorChanged { scale_factor, mut surface_size_writer } => {
-                let scale = display_scale(&*f.window, scale_factor);
-                let was = f.scale.factor() as f64;
-                f.scale = scale;
-                let (w, h) = (
-                    (root.rect.w.max(1) + 2 * f.border) as u32,
-                    (root.rect.h.max(1) + 2 * f.border) as u32,
-                );
-                // what the client area gains from the caption (own title bar, Windows), at the
-                // new scale
-                let extra = super::frame::extra_height(&*f.window) as f64 * scale_factor / was;
-                let size = PhysicalSize::<u32>::from(scale.size(w, h));
-                let size = PhysicalSize::new(
-                    size.width,
-                    size.height.saturating_sub(extra.round() as u32).max(1),
-                );
-                let _ = surface_size_writer.request_surface_size(size);
-                f.window.request_redraw();
-            }
-            WindowEvent::Focused(focused) => {
-                f.focused = focused;
-                // the hints go at once only when the program loses the focus
-                // (`ApplicationDeactivate`), not when another of its windows gets it: the
-                // `Focused(true)` of that one comes in the same batch, `about_to_wait` decides
-                if !focused {
-                    self.focus_lost = true;
-                    // Alt+Tab: the Alt pressed for it is no tap of Alt
-                    f.alt_alone = false;
-                }
-                f.restart_caret();
-                f.window.request_redraw();
-                if focused && !self.forms.closing.iter().any(|&(c, _)| c == id) {
-                    if let Flow::Close(r) = self.call(id, AppEvent::Activated) {
-                        self.forms.request_close(id, r);
-                    }
-                    self.settle(el);
-                    self.redraw_all();
-                }
-            }
+            WindowEvent::Focused(focused) => self.focus_changed(el, id, focused),
             WindowEvent::ThemeChanged(theme) => self.system_theme_changed(theme),
-            WindowEvent::ModifiersChanged(m) => {
-                let (old, new) = (f.mods, mods_of(m.state()));
-                f.mods = new;
-                let mut repaint = false;
-                if new.alt != old.alt {
-                    repaint |= ia.set_alt_held(root, new.alt);
-                }
-                // the tap itself is the release of the Alt key (`HostState::key`): the window
-                // losing the focus releases the modifiers too, without a key event
-                if new.alt && !old.alt {
-                    f.alt_alone = !new.ctrl && !new.shift;
-                } else if new.ctrl || new.shift {
-                    f.alt_alone = false;
-                }
-                if repaint {
-                    f.window.request_redraw();
-                }
-            }
+            WindowEvent::ModifiersChanged(m) => self.modifiers_changed(id, m),
             // the mouse only, as winit 0.30's cursor events (touch and pens came apart); winit
             // sends no move after an enter
             WindowEvent::PointerMoved { position, source: PointerSource::Mouse, .. }
             | WindowEvent::PointerEntered { position, kind: PointerKind::Mouse, .. } => {
-                let (x, y) = f.logical(position);
-                if f.mouse != Some((x, y)) {
-                    f.mouse = Some((x, y));
-                    f.last_mouse = (x, y);
-                    let bar = f.frame_hover(root, x, y);
-                    let repaint = ia.mouse_move(root, fonts, x, y) | bar;
-                    f.update_cursor(root, ia, fonts);
-                    ia.hint.set_cursor(f.cursor);
-                    if repaint {
-                        f.window.request_redraw();
-                    }
-                    // `MouseMove` of a control with the mouse captured, a text dragged out
-                    let moves = ia.take_events();
-                    if !moves.is_empty() {
-                        self.after_input(el, id, moves);
-                    }
-                }
+                self.pointer_moved(el, id, position)
             }
             WindowEvent::PointerLeft { kind: PointerKind::Mouse, .. } => {
                 f.mouse = None;
@@ -219,61 +112,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
                 }
             }
             WindowEvent::PointerButton { state, button: ButtonSource::Mouse(button), .. } => {
-                let button = match button {
-                    winit::event::MouseButton::Left => MouseButton::Left,
-                    winit::event::MouseButton::Right => MouseButton::Right,
-                    winit::event::MouseButton::Middle => MouseButton::Middle,
-                    _ => return,
-                };
-                let pressed = state == ElementState::Pressed;
-                // a release outside the window still ends the capture
-                let Some((x, y)) = f.mouse.or((!pressed).then_some(f.last_mouse)) else { return };
-                // the own title bar's parts (not while a menu is open: the click closes it)
-                if !ia.menus.is_active()
-                    && let Some(events) = f.frame_button(root, x, y, button, pressed)
-                {
-                    if pressed {
-                        ia.hint.cancel();
-                        f.alt_alone = false;
-                    }
-                    f.update_cursor(root, ia, fonts);
-                    f.window.request_redraw();
-                    self.after_input(el, id, events);
-                    return;
-                }
-                let mods = f.mods;
-                let events = if pressed {
-                    f.restart_caret();
-                    f.alt_alone = false;
-                    ia.mouse_down(root, fonts, x, y, button, mods)
-                } else {
-                    ia.mouse_up(root, fonts, x, y, button, mods)
-                };
-                f.update_cursor(root, ia, fonts);
-                // the form's `AppEvent::MouseDown` / `MouseUp`
-                let form_event = root.mouse_events.then_some({
-                    if pressed {
-                        AppEvent::MouseDown(button, x, y)
-                    } else {
-                        AppEvent::MouseUp(button, x, y)
-                    }
-                });
-                self.after_input(el, id, events);
-                if let Some(ev) = form_event
-                    && self.forms.get(id).is_some()
-                    && !self.forms.closing.iter().any(|&(c, _)| c == id)
-                {
-                    if let Flow::Close(r) = self.call(id, ev) {
-                        self.forms.request_close(id, r);
-                    }
-                    if let Some(d) = self.forms.drag.take()
-                        && let Some(w) = self.windows.get(&d)
-                    {
-                        let _ = w.window.drag_window();
-                    }
-                    self.settle(el);
-                    self.redraw_all();
-                }
+                self.pointer_button(el, id, state, button)
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let notches = match delta {
@@ -289,26 +128,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             // none (a dialog closed by a letter key would pass that letter to its owner)
             WindowEvent::KeyboardInput { is_synthetic: true, .. } => {}
             WindowEvent::KeyboardInput { event, .. } => self.key(el, id, event),
-            WindowEvent::Ime(Ime::Preedit(text, cursor)) => {
-                f.restart_caret();
-                // winit gives the cursor as byte offsets into the composition
-                let cursor = cursor.map(|(b, _)| text.get(..b).map_or(0, |s| s.chars().count()));
-                if ia.set_preedit(root, &text, cursor) {
-                    f.window.request_redraw();
-                }
-            }
-            WindowEvent::Ime(Ime::Commit(text)) => {
-                f.restart_caret();
-                // winit 0.30 ended the composition with an empty preedit first; 0.31 does not
-                if ia.set_preedit(root, "", None) {
-                    f.window.request_redraw();
-                }
-                let text = printable(&text);
-                if !text.is_empty() {
-                    let events = ia.text(root, fonts, &text);
-                    self.after_input(el, id, events);
-                }
-            }
+            WindowEvent::Ime(ime) => self.ime(el, id, ime),
             _ => {}
         }
     }
@@ -365,6 +185,264 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             self.dispatch(el, id, events);
         }
         el.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+    }
+}
+
+/// The window events with more to do than a line or two.
+impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
+    /// The window moved to a monitor of another scale: the form keeps its size in points.
+    fn scale_changed(
+        &mut self,
+        id: FormId,
+        scale_factor: f64,
+        mut surface_size_writer: SurfaceSizeWriter,
+    ) {
+        let (Some(s), Some(f)) = (self.forms.get(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let root = &s.root;
+        let scale = display_scale(&*f.window, scale_factor);
+        let was = f.scale.factor() as f64;
+        f.scale = scale;
+        let (w, h) = (
+            (root.rect.w.max(1) + 2 * f.border) as u32,
+            (root.rect.h.max(1) + 2 * f.border) as u32,
+        );
+        // what the client area gains from the caption (own title bar, Windows), at the
+        // new scale
+        let extra = super::frame::extra_height(&*f.window) as f64 * scale_factor / was;
+        let size = PhysicalSize::<u32>::from(scale.size(w, h));
+        let size =
+            PhysicalSize::new(size.width, size.height.saturating_sub(extra.round() as u32).max(1));
+        let _ = surface_size_writer.request_surface_size(size);
+        f.window.request_redraw();
+    }
+
+    /// The window got or lost the focus.
+    fn focus_changed(&mut self, el: &dyn ActiveEventLoop, id: FormId, focused: bool) {
+        let Some(f) = self.windows.get_mut(&id) else { return };
+        f.focused = focused;
+        // the hints go at once only when the program loses the focus
+        // (`ApplicationDeactivate`), not when another of its windows gets it: the
+        // `Focused(true)` of that one comes in the same batch, `about_to_wait` decides
+        if !focused {
+            self.focus_lost = true;
+            // Alt+Tab: the Alt pressed for it is no tap of Alt
+            f.alt_alone = false;
+        }
+        f.restart_caret();
+        f.window.request_redraw();
+        if focused && !self.forms.closing.iter().any(|&(c, _)| c == id) {
+            if let Flow::Close(r) = self.call(id, AppEvent::Activated) {
+                self.forms.request_close(id, r);
+            }
+            self.settle(el);
+            self.redraw_all();
+        }
+    }
+
+    /// The modifier keys changed: Alt shows the access keys, a tap of Alt alone opens the menu.
+    fn modifiers_changed(&mut self, id: FormId, m: Modifiers) {
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let (root, ia) = (&mut s.root, &mut s.interaction);
+        let (old, new) = (f.mods, mods_of(m.state()));
+        f.mods = new;
+        let mut repaint = false;
+        if new.alt != old.alt {
+            repaint |= ia.set_alt_held(root, new.alt);
+        }
+        // the tap itself is the release of the Alt key (`HostState::key`): the window
+        // losing the focus releases the modifiers too, without a key event
+        if new.alt && !old.alt {
+            f.alt_alone = !new.ctrl && !new.shift;
+        } else if new.ctrl || new.shift {
+            f.alt_alone = false;
+        }
+        if repaint {
+            f.window.request_redraw();
+        }
+    }
+
+    /// The mouse moved in the window or entered it.
+    fn pointer_moved(
+        &mut self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        position: PhysicalPosition<f64>,
+    ) {
+        let fonts = self.fonts;
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let (root, ia) = (&mut s.root, &mut s.interaction);
+        let (x, y) = f.logical(position);
+        if f.mouse != Some((x, y)) {
+            f.mouse = Some((x, y));
+            f.last_mouse = (x, y);
+            let bar = f.frame_hover(root, x, y);
+            let repaint = ia.mouse_move(root, fonts, x, y) | bar;
+            f.update_cursor(root, ia, fonts);
+            ia.hint.set_cursor(f.cursor);
+            if repaint {
+                f.window.request_redraw();
+            }
+            // `MouseMove` of a control with the mouse captured, a text dragged out
+            let moves = ia.take_events();
+            if !moves.is_empty() {
+                self.after_input(el, id, moves);
+            }
+        }
+    }
+
+    /// A mouse button went down or up: the own title bar's parts, else the form's controls,
+    /// then the form's `AppEvent::MouseDown` / `MouseUp`.
+    fn pointer_button(
+        &mut self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        state: ElementState,
+        button: winit::event::MouseButton,
+    ) {
+        let fonts = self.fonts;
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let (root, ia) = (&mut s.root, &mut s.interaction);
+        let button = match button {
+            winit::event::MouseButton::Left => MouseButton::Left,
+            winit::event::MouseButton::Right => MouseButton::Right,
+            winit::event::MouseButton::Middle => MouseButton::Middle,
+            _ => return,
+        };
+        let pressed = state == ElementState::Pressed;
+        // a release outside the window still ends the capture
+        let Some((x, y)) = f.mouse.or((!pressed).then_some(f.last_mouse)) else { return };
+        // the own title bar's parts (not while a menu is open: the click closes it)
+        if !ia.menus.is_active()
+            && let Some(events) = f.frame_button(root, x, y, button, pressed)
+        {
+            if pressed {
+                ia.hint.cancel();
+                f.alt_alone = false;
+            }
+            f.update_cursor(root, ia, fonts);
+            f.window.request_redraw();
+            self.after_input(el, id, events);
+            return;
+        }
+        let mods = f.mods;
+        let events = if pressed {
+            f.restart_caret();
+            f.alt_alone = false;
+            ia.mouse_down(root, fonts, x, y, button, mods)
+        } else {
+            ia.mouse_up(root, fonts, x, y, button, mods)
+        };
+        f.update_cursor(root, ia, fonts);
+        // the form's `AppEvent::MouseDown` / `MouseUp`
+        let form_event = root.mouse_events.then_some({
+            if pressed {
+                AppEvent::MouseDown(button, x, y)
+            } else {
+                AppEvent::MouseUp(button, x, y)
+            }
+        });
+        self.after_input(el, id, events);
+        if let Some(ev) = form_event
+            && self.forms.get(id).is_some()
+            && !self.forms.closing.iter().any(|&(c, _)| c == id)
+        {
+            if let Flow::Close(r) = self.call(id, ev) {
+                self.forms.request_close(id, r);
+            }
+            if let Some(d) = self.forms.drag.take()
+                && let Some(w) = self.windows.get(&d)
+            {
+                let _ = w.window.drag_window();
+            }
+            self.settle(el);
+            self.redraw_all();
+        }
+    }
+
+    /// Input through the input method: the composition shown in place, then its text.
+    fn ime(&mut self, el: &dyn ActiveEventLoop, id: FormId, ime: Ime) {
+        let fonts = self.fonts;
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), self.windows.get_mut(&id)) else {
+            return;
+        };
+        let (root, ia) = (&mut s.root, &mut s.interaction);
+        match ime {
+            Ime::Preedit(text, cursor) => {
+                f.restart_caret();
+                // winit gives the cursor as byte offsets into the composition
+                let cursor = cursor.map(|(b, _)| text.get(..b).map_or(0, |s| s.chars().count()));
+                if ia.set_preedit(root, &text, cursor) {
+                    f.window.request_redraw();
+                }
+            }
+            Ime::Commit(text) => {
+                f.restart_caret();
+                // winit 0.30 ended the composition with an empty preedit first; 0.31 does not
+                if ia.set_preedit(root, "", None) {
+                    f.window.request_redraw();
+                }
+                let text = printable(&text);
+                if !text.is_empty() {
+                    let events = ia.text(root, fonts, &text);
+                    self.after_input(el, id, events);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Files dragged from another program over the window, dropped on it or taken away.
+    #[cfg(not(windows))]
+    fn drag_event(&mut self, el: &dyn ActiveEventLoop, id: FormId, event: WindowEvent) {
+        let Some(f) = self.windows.get_mut(&id) else { return };
+        match event {
+            WindowEvent::DragEntered { id: transfer, position } => {
+                let files = winit::data_transfer::TypeHint::UriList;
+                let has_files = el.data_transfer(transfer).is_ok_and(|t| t.has_type(&files));
+                if has_files
+                    && el
+                        .set_valid_dnd_actions(transfer, &[winit::event_loop::DndAction::Copy])
+                        .is_ok()
+                {
+                    f.dragging = true;
+                    f.drag_at = position;
+                }
+            }
+            WindowEvent::DragPosition { position, .. } => f.drag_at = Some(position),
+            WindowEvent::DragLeft { .. } => {
+                f.drag_left |= std::mem::take(&mut f.dragging);
+            }
+            // the files come later (`DataTransferReceived`); passed on in about_to_wait
+            WindowEvent::DragDropped { id: transfer, .. } if std::mem::take(&mut f.dragging) => {
+                let files = winit::data_transfer::TypeHint::UriList;
+                if el.fetch_data_transfer(transfer, &files).is_ok() {
+                    f.drop_at = f.cursor_now();
+                    f.fetching = Some(transfer);
+                }
+            }
+            WindowEvent::DataTransferReceived { id: transfer, value, .. }
+                if f.fetching == Some(transfer) =>
+            {
+                match value.try_as_uris() {
+                    Ok(uris) => {
+                        f.fetching = None;
+                        f.dropped.extend(uris.iter().filter_map(|u| super::drops::file_path(u)));
+                    }
+                    // the rest of the data comes with the next event
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => f.fetching = None,
+                }
+            }
+            _ => {}
+        }
     }
 }
 
