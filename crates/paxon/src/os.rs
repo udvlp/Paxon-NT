@@ -38,6 +38,14 @@ pub fn open_url(url: &str) -> io::Result<()> {
     open(url.as_ref())
 }
 
+/// Opens the file `path` in the program the system has for it (a log in the text editor).
+pub fn open_file(path: &Path) -> io::Result<()> {
+    if !path.is_file() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, path.display().to_string()));
+    }
+    open(path.as_os_str())
+}
+
 /// The system's simple beep: `MessageBeep(0xFFFFFFFF)` on Windows, `NSBeep` on macOS, the
 /// X11 bell elsewhere (the desktop plays its alert sound for it; under Wayland through
 /// XWayland). Without an X display a BEL on the terminal.

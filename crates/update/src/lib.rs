@@ -53,8 +53,11 @@ pub fn current_version() -> String {
     }
 }
 
-/// The page of the release of `version`.
+/// The page of the release of `version`; an empty `version`, the newest release.
 pub fn release_url(version: &str) -> String {
+    if version.is_empty() {
+        return format!("{RELEASES}/latest");
+    }
     format!("{RELEASES}/tag/v{version}")
 }
 

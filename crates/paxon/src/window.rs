@@ -166,6 +166,7 @@ fn run_program(
             window_lock,
             window_tries: 0,
             failed: None,
+            updating: None,
             unreached: None,
             asked,
             wake,
@@ -211,8 +212,11 @@ struct Program<'a> {
     /// The lock of the settings file; the main window is written into it once it is there.
     window_lock: std::rc::Rc<Option<instance::Lock>>,
     window_tries: u32,
-    /// The message box of a failed start ([`Program::fail`]).
-    failed: Option<widgets::window::FormId>,
+    /// The help offered for a failed start, open ([`Program::fail`]).
+    failed: Option<Failed>,
+    /// This program updated at the start to the version of the newer core of this computer
+    /// ([`Program::update_at_start`]).
+    updating: Option<StartUpdate>,
     /// The question what to do without the core on another computer ([`Program::ask_unreached`]).
     unreached: Option<Unreached>,
     /// A second start asks for the window (`instance::listen`, other systems than Windows).
@@ -280,12 +284,9 @@ impl Program<'_> {
         if self.unreached.is_some() {
             return self.unreached_event(cx, event);
         }
-        // a failed start: the program ends when its message box closes
-        if let Some(message) = self.failed {
-            if matches!(event, AppEvent::Closed { form, .. } if form == message) {
-                std::process::exit(1);
-            }
-            return Flow::Continue;
+        // a failed start: its help is open, or the update it offered runs
+        if self.failed.is_some() || self.updating.is_some() {
+            return self.failed_event(cx, event);
         }
         let shared = self.app.clone();
         let mut slot = shared.borrow_mut();
@@ -427,16 +428,16 @@ impl Program<'_> {
             match separate_core(file.as_deref(), path.as_deref(), &config, &self.wake, remote) {
                 Ok(found) => found,
                 // another window without the core of the first: it has nothing to show
-                Err(NoCore::Why(e) | NoCore::Told(e)) if self.second => {
-                    crate::log::error(format_args!("another window: {e}"));
+                Err(why) if self.second => {
+                    crate::log::error(format_args!("another window: {why}"));
                     std::process::exit(2);
                 }
-                Err(NoCore::Why(e)) => {
-                    crate::log::error(format_args!("paxon-core: {e}"));
-                    return self.fail(cx, &i18n::tr!(i18n::main::NO_CORE, &e));
+                Err(why) => {
+                    crate::log::error(format_args!("paxon-core: {why}"));
+                    // kept for another try
+                    self.start = Some((config, file, path));
+                    return self.fail(cx, why);
                 }
-                // a newer core of this computer: this program is to be updated
-                Err(NoCore::Told(text)) => return self.fail(cx, &text),
             };
         // the core checks its station database itself (host::needs_check)
         config.run.state.force_database_check = false;
@@ -481,23 +482,196 @@ impl Program<'_> {
         Some(a)
     }
 
-    /// The start failed (`text`, why there is no core): told in the program's own message box
-    /// over the main window, which has nothing to show; the program ends (exit code 1) when the
-    /// box closes. Not in the system's message box: on Linux that needs zenity, without which
-    /// the program ended with nothing shown.
-    fn fail(&mut self, cx: &mut Context, text: &str) -> Option<app::App> {
+    /// The start failed (`why`, there is no core): told in the program's own message box over
+    /// the main window, which has nothing to show, with the help for its kind ([`help`]): try
+    /// again, open the log or the download page, update this program; or end (exit code 1).
+    /// Not in the system's message box: on Linux that needs zenity, without which the program
+    /// ended with nothing shown.
+    fn fail(&mut self, cx: &mut Context, why: NoCore) -> Option<app::App> {
+        self.fail_with(cx, why, None)
+    }
+
+    /// [`Program::fail`], with `before` (what went wrong with the help) above the text.
+    fn fail_with(
+        &mut self,
+        cx: &mut Context,
+        why: NoCore,
+        before: Option<String>,
+    ) -> Option<app::App> {
+        use crate::dialogs::{Choice, choice_box};
         self.splash.ready(cx, false, self.wake.clone());
-        let message =
-            self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()).ok().map(|f| {
-                use crate::dialogs::{MsgButton, message_box};
-                message_box(f, instance::WINDOW_CAPTION, text, &[MsgButton::Ok], cx.fonts())
-            });
-        let Some(message) = message else {
-            instance::tell_error(text);
+        let (text, buttons) = help(&why, update::install().is_some());
+        let text = before.map_or(text.clone(), |b| format!("{b}\r\r{text}"));
+        let choices: Vec<Choice> =
+            buttons.iter().map(|b| Choice { caption: b.caption(), result: b.result() }).collect();
+        let Ok(form) = self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()) else {
+            instance::tell_error(&text);
             std::process::exit(1);
         };
-        self.failed = Some(cx.show_modal(message));
+        let message = choice_box(form, instance::WINDOW_CAPTION, &text, &choices, cx.fonts());
+        self.failed = Some(Failed { form: cx.show_modal(message), why });
         None
+    }
+
+    /// An event while the help of a failed start is open, or the update it offered runs.
+    fn failed_event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
+        if matches!(event, AppEvent::Wake) && session::take_asked() {
+            std::process::exit(1);
+        }
+        if self.updating.is_some() {
+            self.update_event(cx, event);
+            return Flow::Continue;
+        }
+        let answer = match (&self.failed, event) {
+            (Some(f), AppEvent::Closed { form, result, .. }) if form == f.form => result,
+            _ => return Flow::Continue,
+        };
+        let Some(Failed { why, .. }) = self.failed.take() else { return Flow::Continue };
+        match HelpButton::of(answer) {
+            HelpButton::Retry => {
+                if let Some(a) = self.prepare(cx) {
+                    *self.app.borrow_mut() = Some(a);
+                }
+            }
+            HelpButton::Log => {
+                let settings = self.start.as_ref().and_then(|s| s.1.clone());
+                let log = settings
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(|d| d.join(crate::log::CORE_FILE));
+                if let Some(log) = log
+                    && let Err(e) = crate::os::open_file(&log)
+                {
+                    crate::log::error(format_args!("{}: {e}", log.display()));
+                }
+                self.fail(cx, why);
+            }
+            HelpButton::Page => {
+                let url = update::release_url(why.version());
+                if let Err(e) = crate::os::open_url(&url) {
+                    crate::log::error(format_args!("{url}: {e}"));
+                }
+                std::process::exit(1);
+            }
+            HelpButton::Update => self.update_at_start(cx, why),
+            HelpButton::Quit => std::process::exit(1),
+        }
+        Flow::Continue
+    }
+
+    /// The core of this computer is newer (`why`): this program downloads its version (the
+    /// newest if it is not known) under a progress window and installs it; the installer
+    /// starts the new version once this program has ended.
+    fn update_at_start(&mut self, cx: &mut Context, why: NoCore) {
+        use crate::forms::station_progress::id as progress;
+        let Some(install) = update::install() else {
+            self.fail(cx, why);
+            return;
+        };
+        let version = why.version().to_string();
+        let shown = if version.is_empty() { "…" } else { version.as_str() };
+        let form = self.forms.live_form(progress::FORM, None, cx.fonts()).ok().map(|mut d| {
+            let text = i18n::tr!(i18n::update::DOWNLOADING, shown, "0 %");
+            crate::controls::set_caption(&mut d, progress::MESSAGE, &text);
+            cx.show_modal(d)
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let wake = self.wake.clone();
+        let download = move || {
+            let version = if version.is_empty() {
+                let newest = update::fetch_latest().and_then(|tag| {
+                    update::newer(&tag, update::current_version().as_str())
+                        .ok_or_else(|| format!("the newest release is {tag}"))
+                });
+                match newest {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = tx.send(Downloading::Done(String::new(), Err(e)));
+                        wake();
+                        return;
+                    }
+                }
+            } else {
+                version
+            };
+            let mut shown = 0;
+            let result = update::download(install, &version, |done, total| {
+                let Some(total) = total.filter(|&t| t > 0) else { return };
+                let percent = (done.min(total) * 100 / total) as u32;
+                if percent != shown {
+                    shown = percent;
+                    let _ = tx.send(Downloading::Progress(version.clone(), percent));
+                    wake();
+                }
+            });
+            let _ = tx.send(Downloading::Done(version, result));
+            wake();
+        };
+        if let Err(e) = std::thread::Builder::new().name("update download".into()).spawn(download) {
+            if let Some(f) = form {
+                cx.close(f, DialogResult::Cancel);
+            }
+            self.fail_with(cx, why, Some(e.to_string()));
+            return;
+        }
+        self.updating = Some(StartUpdate { form, rx, why });
+    }
+
+    /// An event while the update of [`Program::update_at_start`] runs.
+    fn update_event(&mut self, cx: &mut Context, event: AppEvent) {
+        use crate::forms::station_progress::id as progress;
+        let Some(u) = &self.updating else { return };
+        match event {
+            // closed by the user: the help again (the download goes on unheard)
+            AppEvent::Closed { form, .. } if Some(form) == u.form => {
+                if let Some(u) = self.updating.take() {
+                    self.fail(cx, u.why);
+                }
+            }
+            AppEvent::Wake => {
+                while let Some(msg) = self.updating.as_ref().and_then(|u| u.rx.try_recv().ok()) {
+                    match msg {
+                        Downloading::Progress(version, percent) => {
+                            if let Some(root) =
+                                self.updating.as_ref().and_then(|u| u.form).and_then(|f| cx.get(f))
+                            {
+                                let text = i18n::tr!(
+                                    i18n::update::DOWNLOADING,
+                                    version.as_str(),
+                                    format!("{percent} %")
+                                );
+                                crate::controls::set_caption(root, progress::MESSAGE, &text);
+                            }
+                        }
+                        Downloading::Done(version, result) => {
+                            let Some(u) = self.updating.take() else { return };
+                            if let Some(f) = u.form {
+                                cx.close(f, DialogResult::Cancel);
+                            }
+                            let installed = result
+                                .map_err(|e| {
+                                    i18n::tr!(i18n::update::DOWNLOAD_FAILED, version.as_str(), e)
+                                })
+                                .and_then(|d| {
+                                    let install = update::install().ok_or_else(String::new)?;
+                                    update::apply(install, &d)
+                                        .map_err(|e| i18n::tr!(i18n::update::INSTALL_FAILED, e))
+                                });
+                            match installed {
+                                // the installer waits for this program to end
+                                Ok(()) => std::process::exit(0),
+                                Err(e) => {
+                                    crate::log::error(format_args!("update: {e}"));
+                                    self.fail_with(cx, u.why, Some(e));
+                                }
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     /// An event of the running program; what it changed is written at once.
@@ -598,37 +772,176 @@ fn not_reached(e: &crate::link::ConnectError, name: &str) -> String {
     }
 }
 
-/// What the user is told when the core of this computer is newer than the window and speaks
-/// another protocol (CC-15).
-fn local_newer(e: &crate::link::ConnectError) -> String {
-    let theirs = match e {
-        crate::link::ConnectError::Version { program, .. } if !program.is_empty() => {
-            program.clone()
-        }
-        crate::link::ConnectError::Version { protocol, .. } => {
-            i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
-        }
-        e => e.to_string(),
-    };
-    i18n::tr!(i18n::main::CORE_LOCAL_NEWER, &theirs, crate::version::RELEASE)
-}
-
-/// Why the window has no core: why it could not be started or reached, or a message of its
-/// own (a newer core of this computer).
+/// Why the window has no core, each kind with its help ([`help`]).
+#[derive(Debug)]
 enum NoCore {
-    Why(String),
-    Told(String),
+    /// `paxon-core` is not next to this program: the installation is incomplete.
+    Missing(PathBuf),
+    /// The core of this computer is newer than this window and speaks another protocol
+    /// (CC-15): this program is to be updated, to the core's version `program` (empty: not
+    /// told, the newest), or to `protocol`'s.
+    Newer { program: String, protocol: u16 },
+    /// It could not be started or reached.
+    Failed(crate::link::ConnectError),
 }
 
-impl From<String> for NoCore {
-    fn from(why: String) -> NoCore {
-        NoCore::Why(why)
+impl NoCore {
+    /// The version this program is to be updated to (empty: the newest).
+    fn version(&self) -> &str {
+        match self {
+            NoCore::Newer { program, .. } => program,
+            // the page of this version: the package to install again
+            NoCore::Missing(_) => crate::version::RELEASE,
+            NoCore::Failed(_) => "",
+        }
     }
 }
 
-impl From<&str> for NoCore {
-    fn from(why: &str) -> NoCore {
-        NoCore::Why(why.into())
+impl std::fmt::Display for NoCore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NoCore::Missing(p) => write!(f, "{} is missing", p.display()),
+            NoCore::Newer { program, protocol } => {
+                write!(f, "a newer core of this computer, {program} (protocol {protocol})")
+            }
+            NoCore::Failed(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+/// The help of a failed start, open.
+struct Failed {
+    form: widgets::window::FormId,
+    why: NoCore,
+}
+
+/// The update of [`Program::update_at_start`], running.
+struct StartUpdate {
+    /// Its progress window.
+    form: Option<widgets::window::FormId>,
+    /// What the download reports.
+    rx: std::sync::mpsc::Receiver<Downloading>,
+    /// Why it runs: shown again if it fails.
+    why: NoCore,
+}
+
+/// What the download of [`Program::update_at_start`] reports.
+enum Downloading {
+    /// The version and how far, in percent.
+    Progress(String, u32),
+    /// The version and the package, or why there is none.
+    Done(String, Result<update::Download, String>),
+}
+
+/// A button of the help of a failed start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HelpButton {
+    Retry,
+    /// Opens the core's log `paxon-core.log`.
+    Log,
+    /// Opens the release page (to install Paxon again, or the newer version).
+    Page,
+    /// Downloads and installs the newer core's version.
+    Update,
+    Quit,
+}
+
+impl HelpButton {
+    const ALL: [HelpButton; 5] = [
+        HelpButton::Retry,
+        HelpButton::Log,
+        HelpButton::Page,
+        HelpButton::Update,
+        HelpButton::Quit,
+    ];
+
+    fn caption(self) -> &'static str {
+        use i18n::main as t;
+        match self {
+            HelpButton::Retry => t::CORE_HELP_RETRY.text(),
+            HelpButton::Log => t::CORE_HELP_LOG.text(),
+            HelpButton::Page => t::CORE_HELP_PAGE.text(),
+            HelpButton::Update => t::CORE_HELP_UPDATE.text(),
+            HelpButton::Quit => t::CORE_UNREACHED_QUIT.text(),
+        }
+    }
+
+    /// Its result in the message box.
+    fn result(self) -> DialogResult {
+        match self {
+            HelpButton::Retry => DialogResult::Retry,
+            HelpButton::Log => DialogResult::Ignore,
+            HelpButton::Page => DialogResult::Ok,
+            HelpButton::Update => DialogResult::Yes,
+            HelpButton::Quit => DialogResult::Abort,
+        }
+    }
+
+    /// The button of the box's `result`; the box closed otherwise: Quit.
+    fn of(result: DialogResult) -> HelpButton {
+        HelpButton::ALL.into_iter().find(|b| b.result() == result).unwrap_or(HelpButton::Quit)
+    }
+}
+
+/// What the user is told when the start failed (`why`), and the buttons of its help, the
+/// first the default, the last (Quit) the one Esc chooses; `can_install`: this program can
+/// update itself (`update::install`).
+fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
+    use crate::link::ConnectError;
+    use HelpButton::{Log, Page, Quit, Retry, Update};
+    use i18n::main as t;
+    let shown = |p: &Path| p.display().to_string();
+    match why {
+        NoCore::Missing(p) => (i18n::tr!(t::CORE_MISSING, &shown(p)), vec![Page, Quit]),
+        NoCore::Newer { program, protocol } => {
+            let theirs = if program.is_empty() {
+                i18n::tr!(t::CORE_PROTOCOL, protocol)
+            } else {
+                program.clone()
+            };
+            let text = i18n::tr!(t::CORE_LOCAL_NEWER, &theirs, crate::version::RELEASE);
+            if can_install {
+                (format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()), vec![Update, Quit])
+            } else {
+                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Page, Quit])
+            }
+        }
+        NoCore::Failed(ConnectError::Start(paxon_core::failed::StartFailure::FolderTaken {
+            folder,
+            settings,
+            pid,
+        })) => {
+            let text = match (settings, pid) {
+                (Some(s), Some(pid)) => {
+                    i18n::tr!(t::FOLDER_TAKEN_BY, &shown(folder), &shown(s), *pid)
+                }
+                _ => i18n::tr!(t::FOLDER_TAKEN, &shown(folder)),
+            };
+            (text, vec![Retry, Quit])
+        }
+        NoCore::Failed(ConnectError::ServiceHidden { .. }) => {
+            let mut text = t::CORE_SERVICE_HIDDEN.text().to_string();
+            if let Some((group, join)) = service_group() {
+                text = format!("{text} {}", i18n::tr!(t::CORE_SERVICE_GROUP, group, &join));
+            }
+            (text, vec![Retry, Quit])
+        }
+        NoCore::Failed(e) => (i18n::tr!(t::NO_CORE, &e.to_string()), vec![Retry, Log, Quit]),
+    }
+}
+
+/// The group of the system service's core whose members may work with it, and the command
+/// that makes this user one (K-11); none on Windows.
+fn service_group() -> Option<(&'static str, String)> {
+    let user = std::env::var("USER").unwrap_or_else(|_| "NAME".into());
+    if cfg!(target_os = "macos") {
+        let group = paxon_core::service::MAC_ACCOUNT;
+        Some((group, format!("sudo dseditgroup -o edit -a {user} -t user {group}")))
+    } else if cfg!(unix) {
+        let group = paxon_core::service::LINUX_ACCOUNT;
+        Some((group, format!("sudo usermod -aG {group} {user}")))
+    } else {
+        None
     }
 }
 
@@ -676,7 +989,9 @@ fn separate_core(
     wake: &paxcore::Waker,
     remote: Option<crate::link::RemoteLink>,
 ) -> Result<(Box<dyn paxcore::CoreLink>, Option<String>), NoCore> {
-    let settings = settings.ok_or("no folder for the settings")?;
+    let settings = settings.ok_or_else(|| {
+        NoCore::Failed(crate::link::ConnectError::Other("no folder for the settings".into()))
+    })?;
     let begun = std::time::Instant::now();
     // the core's settings are the core's: the window takes them from it
     let with_settings = |link: crate::link::RemoteLink| {
@@ -701,7 +1016,7 @@ fn separate_core(
     let program = crate::link::core_program().ok_or_else(|| {
         let exe = std::env::current_exe().unwrap_or_default();
         let name = if cfg!(windows) { "paxon-core.exe" } else { "paxon-core" };
-        format!("{} is missing", exe.with_file_name(name).display())
+        NoCore::Missing(exe.with_file_name(name))
     })?;
     if let Some(p) = save.filter(|p| !p.exists())
         && let Err(e) = config.save(p)
@@ -713,11 +1028,10 @@ fn separate_core(
         Ok(link) => with_settings(link),
         // a newer core of this computer: this program is to be updated, the core stays
         // (CC-15)
-        Err(e @ crate::link::ConnectError::Version { newer: true, .. }) => {
-            crate::log::error(format_args!("paxon-core: {e}"));
-            Err(NoCore::Told(local_newer(&e)))
+        Err(crate::link::ConnectError::Version { newer: true, program, protocol, .. }) => {
+            Err(NoCore::Newer { program, protocol })
         }
-        Err(e) => Err(NoCore::Why(e.to_string())),
+        Err(e) => Err(NoCore::Failed(e)),
     }
 }
 
@@ -773,5 +1087,48 @@ mod tests {
         let Err((_, name)) = reach_remote(&settings, &wake, cells) else { panic!("reached") };
         assert_eq!(name, "Shack");
         assert!(cells.0.take().is_none() && cells.1.take().is_none());
+    }
+
+    /// Each reason of a failed start has its help: the text and buttons that do something
+    /// about it, Quit always last (Esc), and the box's answer read back as its button.
+    #[test]
+    fn a_failed_start_offers_help_by_its_kind() {
+        use HelpButton::{Log, Page, Quit, Retry, Update};
+        use paxon_core::failed::StartFailure;
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::English);
+        let (text, buttons) = help(&NoCore::Missing("/opt/paxon/paxon-core".into()), true);
+        assert!(text.contains("incomplete") && text.contains("paxon-core is missing"), "{text}");
+        assert_eq!(buttons, [Page, Quit]);
+        let newer = NoCore::Newer { program: "4.1.5000".into(), protocol: 12 };
+        let (text, buttons) = help(&newer, true);
+        assert!(text.contains("newer version (4.1.5000)") && text.contains("Update now"), "{text}");
+        assert_eq!(buttons, [Update, Quit]);
+        let (text, buttons) = help(&newer, false);
+        assert!(text.contains("package manager"), "{text}");
+        assert_eq!(buttons, [Page, Quit]);
+        assert_eq!(newer.version(), "4.1.5000");
+        assert_eq!(NoCore::Newer { program: String::new(), protocol: 12 }.version(), "");
+        let taken = NoCore::Failed(ConnectError::Start(StartFailure::FolderTaken {
+            folder: "/data".into(),
+            settings: Some("/data/other.toml".into()),
+            pid: Some(42),
+        }));
+        let (text, buttons) = help(&taken, true);
+        assert!(text.contains("other.toml (process 42)") && text.contains("try again"), "{text}");
+        assert_eq!(buttons, [Retry, Quit]);
+        let hidden = NoCore::Failed(ConnectError::ServiceHidden { settings: "/var".into() });
+        let (text, buttons) = help(&hidden, true);
+        assert!(text.contains("as a service"), "{text}");
+        assert_eq!(text.contains("usermod"), cfg!(all(unix, not(target_os = "macos"))), "{text}");
+        assert_eq!(buttons, [Retry, Quit]);
+        let other = NoCore::Failed(ConnectError::Other("port 7040: denied".into()));
+        let (text, buttons) = help(&other, true);
+        assert!(text.contains("(port 7040: denied)") && text.contains("paxon-core.log"), "{text}");
+        assert_eq!(buttons, [Retry, Log, Quit]);
+        for b in HelpButton::ALL {
+            assert_eq!(HelpButton::of(b.result()), b);
+        }
+        assert_eq!(HelpButton::of(DialogResult::Cancel), Quit);
     }
 }

@@ -47,23 +47,6 @@ impl std::fmt::Display for Taken {
     }
 }
 
-impl Taken {
-    /// The text for the user, in the program's language.
-    pub fn message(&self) -> String {
-        use i18n::main as t;
-        let shown = |p: &Path| p.display().to_string();
-        match self {
-            Taken::Other { folder, holder: Some((settings, pid)) } => {
-                i18n::tr!(t::FOLDER_TAKEN_BY, &shown(folder), &shown(settings), *pid).to_string()
-            }
-            Taken::Other { folder, holder: None } => {
-                i18n::tr!(t::FOLDER_TAKEN, &shown(folder)).to_string()
-            }
-            Taken::Io(..) => self.to_string(),
-        }
-    }
-}
-
 /// The folder of the settings file `settings`.
 fn folder(settings: &Path) -> PathBuf {
     match settings.parent() {
@@ -130,7 +113,13 @@ mod tests {
             }
             e => panic!("{e:?}"),
         }
-        assert!(e.message().contains("paxon.toml"), "{}", e.message());
+        // as the window is told it
+        let failure = crate::failed::StartFailure::from(e);
+        assert!(
+            matches!(&failure, crate::failed::StartFailure::FolderTaken { settings: Some(s), pid: Some(p), .. }
+                if s == &first && *p == std::process::id()),
+            "{failure:?}"
+        );
         // elsewhere: free
         let other = tempfile::tempdir().unwrap();
         let _elsewhere = FolderLock::take(&other.path().join("test.toml")).unwrap();

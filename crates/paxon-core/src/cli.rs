@@ -183,13 +183,21 @@ pub fn exit_code() -> u8 {
         return FAILURE;
     };
     let path = std::path::absolute(&path).unwrap_or(path);
+    // a core started by a window tells it why it did not start (`failed`)
+    let mut told = None;
     let result = if let Some(url) = &args.relay {
         set_relay(url, &path)
     } else if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
         manage_clients(&args, &path)
     } else {
+        told = args.with_clients.then(|| path.clone());
         service::run_as(args.service, move || run(&args, path))
     };
+    if let (Err(e), Some(settings)) = (&result, &told)
+        && !crate::failed::path(settings).exists()
+    {
+        crate::failed::write(settings, &crate::failed::StartFailure::Other { error: e.clone() });
+    }
     match result {
         // replaced by a newer version: the service starts that, else the core itself
         Ok(()) if crate::upgrade::restarting() && crate::upgrade::as_service() => {
@@ -327,7 +335,13 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
         .map_err(|e| e.to_string())?;
     // the journals and the station database of the folder are this core's alone (CC-5)
-    let _folder = FolderLock::take(&path).map_err(|e| e.to_string())?;
+    let _folder = FolderLock::take(&path).map_err(|e| {
+        let text = e.to_string();
+        if args.with_clients {
+            crate::failed::write(&path, &e.into());
+        }
+        text
+    })?;
     // what clients put here to send it is done (the core held the lock: no other uses it)
     crate::files::clear_uploads(&path);
     let (parts, mut report) = host::prepare(&config, &path)?;

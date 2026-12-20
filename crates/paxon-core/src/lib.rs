@@ -9,6 +9,7 @@ pub mod clients;
 pub mod core_link;
 pub mod elevate;
 pub mod ext;
+pub mod failed;
 pub mod files;
 pub mod folder;
 pub mod host;

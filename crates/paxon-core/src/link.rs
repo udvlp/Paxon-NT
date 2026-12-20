@@ -232,6 +232,13 @@ pub enum ConnectError {
     UnknownKey {
         at: String,
     },
+    /// The core of this computer that the window started did not start, and told why.
+    Start(crate::failed::StartFailure),
+    /// The system service's core of the settings `settings` runs, but this user may not read
+    /// its key: not (yet) in its group (K-11).
+    ServiceHidden {
+        settings: PathBuf,
+    },
     Other(String),
 }
 
@@ -245,6 +252,13 @@ impl std::fmt::Display for ConnectError {
                 write!(f, "{at}: protocol version {protocol} (Paxon NT {program})")
             }
             ConnectError::UnknownKey { at } => write!(f, "{at}: unknown key"),
+            ConnectError::Start(failure) => write!(f, "{failure}"),
+            ConnectError::ServiceHidden { settings } => write!(
+                f,
+                "the service core of {} runs, but this user may not read its key (a member of \
+                 its group after logging in again)",
+                settings.display()
+            ),
             ConnectError::Other(e) => f.write_str(e),
         }
     }
@@ -275,8 +289,7 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                 // ending (no longer listening) waited for; then one started
                 let _ = pull_brake(&info);
                 wait_ended(settings, begun);
-                let info = start_local(program, settings)?;
-                open_at(&info.address.to_string(), LOCAL, &info.key)
+                open_started(program, settings)
             }
             // the core of the system service, if it runs and this user may read its lock
             // file (K-11), before one of its own is started; once the window is on it, it waits
@@ -294,20 +307,13 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                         crate::service::active(crate::service::Scope::System)
                     }) =>
                 {
-                    Err(ConnectError::Other(format!(
-                        "the service core of {} runs, but this user may not read its key \
-                         (a member of its group after logging in again)",
-                        s.display()
-                    )))
+                    Err(ConnectError::ServiceHidden { settings: s.to_path_buf() })
                 }
                 _ if on_service.load(Ordering::SeqCst) => Err(ConnectError::Other(format!(
                     "the service core of {} is not running",
                     service.as_deref().unwrap_or(settings).display()
                 ))),
-                _ => {
-                    let info = start_local(program, settings)?;
-                    open_at(&info.address.to_string(), LOCAL, &info.key)
-                }
+                _ => open_started(program, settings),
             },
         },
         Target::Remote { address, relay, name, key } => {
@@ -827,8 +833,33 @@ pub fn service_settings(settings: &Path) -> Option<PathBuf> {
     (settings == default && settings != service).then_some(service)
 }
 
-/// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file.
-fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
+/// Starts the core of `settings` ([`start_local`]) and connects to it. A core that ends right
+/// after its lock file was there (the data folder taken: it holds the lock of its settings
+/// first) is not reached: then why it did not start, as it wrote it.
+fn open_started(
+    program: &Path,
+    settings: &Path,
+) -> Result<(String, Conn, Receiver<In>), ConnectError> {
+    let info = start_local(program, settings)?;
+    open_at(&info.address.to_string(), LOCAL, &info.key).map_err(|e| {
+        // (written as it ends: a moment for it)
+        let begun = Instant::now();
+        loop {
+            if let Some(failure) = crate::failed::take(settings) {
+                break ConnectError::Start(failure);
+            }
+            if begun.elapsed() > Duration::from_secs(1) {
+                break e;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    })
+}
+
+/// Starts `paxon-core` for `settings` (without a console window) and waits for its lock file;
+/// ended before, why it did not start, as it wrote it (`failed`).
+fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, ConnectError> {
+    crate::failed::clear(settings);
     let mut p = std::process::Command::new(program);
     p.arg("--config").arg(settings).arg("--with-clients");
     p.stdin(std::process::Stdio::null())
@@ -847,10 +878,13 @@ fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, String> {
             break Ok(info);
         }
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("{} ended ({status})", program.display()));
+            return Err(crate::failed::take(settings).map_or_else(
+                || ConnectError::Other(format!("{} ended ({status})", program.display())),
+                ConnectError::Start,
+            ));
         }
         if begun.elapsed() > START {
-            break Err(format!("{} did not start", program.display()));
+            break Err(ConnectError::Other(format!("{} did not start", program.display())));
         }
         thread::sleep(Duration::from_millis(50));
     };
