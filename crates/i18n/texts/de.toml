@@ -626,9 +626,6 @@ pgp-collect-keys = "Öffentliche Schlüssel automatisch zum Schlüsselring hinzu
 pgp-simple-output = "Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen"
 update-group = "Neue Versionen"
 update-check = "Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt"
-core-group = "Core"
-core-keep-running = "Core im Hintergrund weiterlaufen lassen, wenn Paxon beendet wird"
-more-windows = "Ein weiterer Start öffnet ein weiteres Fenster am selben Core"
 
 [form.files]
 title = "Dateien"
@@ -1050,6 +1047,15 @@ note = "Den neuen Schlüssel und seinen Namen trägt der andere Rechner im Core-
 not-separate = "Schlüssel gibt es nur für einen Core in einem eigenen Prozess."
 not-here = "Die Schlüssel verwaltet nur der Rechner des Cores."
 keys-failed = "Die Schlüssel ließen sich nicht ändern: {}"
+access-page = "Zugang"
+background-page = "Betrieb ohne Fenster"
+background-note = "Der Core hält die Verbindungen. Ohne Fenster läuft er weiter, wenn er als Dienst eingerichtet ist oder beim Beenden von Paxon im Hintergrund bleibt."
+keep-running = "Core im Hintergrund weiterlaufen lassen, wenn Paxon beendet wird"
+more-windows = "Ein weiterer Start öffnet ein weiteres Fenster am selben Core"
+service = "Core als D&ienst..."
+service-note = "Er startet dann mit dem Rechner oder deiner Anmeldung, auch ohne Paxon."
+stop = "C&ore beenden"
+stop-note = "Beendet den Core und alle Fenster, die mit ihm arbeiten."
 ok = "OK"
 cancel = "Abbrechen"
 

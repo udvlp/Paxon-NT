@@ -595,9 +595,6 @@ pgp-collect-keys = "Adicionar automaticamente as chaves públicas ao porta-chave
 pgp-simple-output = "Mostrar resultados simplificados da verificação de assinaturas"
 update-group = "Novas versões"
 update-check = "Verificar regularmente se há uma nova versão do Paxon"
-core-group = "Core"
-core-keep-running = "Manter o core a funcionar em segundo plano quando o Paxon é fechado"
-more-windows = "Iniciar o Paxon de novo abre outra janela no mesmo core"
 
 [form.files]
 title = "Ficheiros"
@@ -964,6 +961,15 @@ note = "O outro computador introduz a nova chave e o seu nome no seletor de core
 not-separate = "Só há chaves para um core num processo próprio."
 not-here = "Só o computador do core gere as chaves."
 keys-failed = "Não foi possível alterar as chaves: {}"
+access-page = "Acesso"
+background-page = "Funcionamento sem janela"
+background-note = "O core mantém as ligações. Continua sem janela se estiver configurado como serviço ou se ficar em segundo plano quando o Paxon é fechado."
+keep-running = "Manter o core a funcionar em segundo plano quando o Paxon é fechado"
+more-windows = "Iniciar o Paxon de novo abre outra janela no mesmo core"
+service = "Core como ser&viço..."
+service-note = "Inicia então com o computador ou com a sua sessão, também sem o Paxon."
+stop = "Parar o c&ore"
+stop-note = "Para o core e todas as janelas que trabalham com ele."
 ok = "OK"
 cancel = "Cancelar"
 

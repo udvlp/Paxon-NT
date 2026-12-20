@@ -92,7 +92,7 @@ impl Window {
         Box::new(self.link.take().unwrap()).shutdown(true)
     }
 
-    /// File › Stop core.
+    /// Running without a window, Stop core.
     fn stop_core(&mut self) -> Vec<Event> {
         self.link.take().unwrap().stop_core(true)
     }
@@ -301,7 +301,7 @@ fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
     second.close();
     std::thread::sleep(Duration::from_millis(1200));
     assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
-    // a window comes and goes again: still running; File › Stop core ends it
+    // a window comes and goes again: still running; Running without a window, Stop core ends it
     let mut third = Window::open(&s);
     assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
     let mut fourth = Window::open(&s);

@@ -233,7 +233,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` sets it up as the
   user's LaunchAgent `app.paxon.core`.
 
-The window does the same in File › Core as a service: for the computer (administrator rights,
+The window does the same in the core switcher's Reachable from other computers › Running
+without a window, As a service: for the computer (administrator rights,
 which the system asks for; the service takes over the data of the window's settings with
 `--take-data <paxon.toml>`) or for the user, and removes the service again. Its own core ends
 first, and the window goes over to the service's core.

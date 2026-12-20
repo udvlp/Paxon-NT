@@ -592,9 +592,6 @@ pgp-collect-keys = "Añadir automáticamente las claves públicas al anillo de c
 pgp-simple-output = "Mostrar resultados simplificados de la comprobación de firmas"
 update-group = "Nuevas versiones"
 update-check = "Comprobar regularmente si hay una nueva versión de Paxon"
-core-group = "Core"
-core-keep-running = "Dejar el core funcionando en segundo plano al cerrar Paxon"
-more-windows = "Iniciar Paxon de nuevo abre otra ventana en el mismo core"
 
 [form.files]
 title = "Archivos"
@@ -957,6 +954,15 @@ note = "El otro ordenador introduce la nueva clave y su nombre en el selector de
 not-separate = "Solo hay claves para un core en un proceso propio."
 not-here = "Solo el ordenador del core gestiona las claves."
 keys-failed = "No se pudieron cambiar las claves: {}"
+access-page = "Acceso"
+background-page = "Funcionamiento sin ventana"
+background-note = "El core mantiene las conexiones. Sigue funcionando sin ventana si está configurado como servicio o si queda en segundo plano al cerrar Paxon."
+keep-running = "Dejar el core funcionando en segundo plano al cerrar Paxon"
+more-windows = "Iniciar Paxon de nuevo abre otra ventana en el mismo core"
+service = "Core como ser&vicio..."
+service-note = "Entonces se inicia con el ordenador o con tu sesión, también sin Paxon."
+stop = "Detener e&l core"
+stop-note = "Detiene el core y todas las ventanas que trabajan con él."
 ok = "Aceptar"
 cancel = "Cancelar"
 

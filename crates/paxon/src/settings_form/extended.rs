@@ -8,7 +8,7 @@ use crate::forms::extended::id as extended;
 use config::Config;
 use widgets::Control;
 
-static BINDS: [Bind; 8] = [
+static BINDS: [Bind; 6] = [
     Bind::Check {
         id: extended::PGP_COLLECT_KEYS,
         get: |c| c.extended.pgp.collect_public_keys,
@@ -44,16 +44,6 @@ static BINDS: [Bind; 8] = [
                 c.general.update_check = Some(on)
             }
         },
-    },
-    Bind::Check {
-        id: extended::CORE_KEEP_RUNNING,
-        get: |c| c.general.core_keep_running,
-        set: |c, on| c.general.core_keep_running = on,
-    },
-    Bind::Check {
-        id: extended::MORE_WINDOWS,
-        get: |c| c.general.more_windows,
-        set: |c, on| c.general.more_windows = on,
     },
 ];
 

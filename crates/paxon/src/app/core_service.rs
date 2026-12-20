@@ -1,5 +1,5 @@
-//! File › Core as a service (not in Paxon 3, K-8): the core of this computer set up as a
-//! service, so that it runs on without the window, or the service removed again. For this
+//! Reachable from other computers › Running without a window, As a service (not in Paxon 3,
+//! K-8): the core of this computer set up as a service, so that it runs on without the window, or the service removed again. For this
 //! computer (the system service, starting without a login, with administrator rights which
 //! the system asks for) it takes over the data of the window's settings (K-9); for the user
 //! (starting at the login) it runs with the window's settings. The window's own core ends
@@ -48,7 +48,8 @@ impl Default for CoreService {
 }
 
 impl App {
-    /// File › Core as a service: asks what to set up, or whether to remove the service there.
+    /// Running without a window, As a service: asks what to set up, or whether to remove the
+    /// service there.
     pub(super) fn ask_core_service(&mut self, forms: &Forms, cx: &mut Context) {
         let remote = self.core.link_state().is_some_and(|l| !l.local);
         if self.ui.core_service.busy || remote {

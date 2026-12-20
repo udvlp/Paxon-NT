@@ -91,9 +91,7 @@ pub mod id {
     pub const CORE_CONNECTION_ITEM: &str = "core_connection_item";
     pub const REMOTE_ACCESS_ITEM: &str = "remote_access_item";
     pub const CORE_FILES_ITEM: &str = "core_files_item";
-    pub const CORE_SERVICE_ITEM: &str = "core_service_item";
     pub const CORE_UPDATE_ITEM: &str = "core_update_item";
-    pub const CORE_STOP_ITEM: &str = "core_stop_item";
     /// File › Core: the core switcher's list where the window has no title bar of its own
     /// (Windows 7, 8); its first item is this computer's core, then the favourites
     /// (`FAVORITE_ITEM` and their index).
@@ -584,14 +582,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     visible: false,
                                     action: Some(id::CORE_FILES.into()),
                                     ..item(id::CORE_FILES_ITEM, tr(t::CORE_FILES))
-                                },
-                                MenuItem {
-                                    action: Some(id::CORE_SERVICE.into()),
-                                    ..item(id::CORE_SERVICE_ITEM, tr(t::CORE_SERVICE))
-                                },
-                                MenuItem {
-                                    action: Some(id::CORE_STOP.into()),
-                                    ..item(id::CORE_STOP_ITEM, tr(t::CORE_STOP))
                                 },
                                 separator(id::FILE_SEPARATOR_2),
                                 MenuItem {

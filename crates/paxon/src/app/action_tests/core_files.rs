@@ -18,12 +18,22 @@ fn remote(r: &mut Rig) {
     r.core(CoreEvent::Message { text: String::new() });
 }
 
-/// File › Core as a service: only for the core of this computer (K-8).
+/// Running without a window, As a service: only for the core of this computer (K-8); Stop
+/// core only with a core.
 #[test]
 fn only_the_local_core_becomes_a_service() {
+    use crate::forms::remote_access::id as remote;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(false));
+    let buttons = |r: &mut Rig| {
+        r.menu(main_win::REMOTE_ACCESS_ITEM);
+        let d = r.form(remote::FORM);
+        let on = (ui::enabled(r.root(d), remote::SERVICE), ui::enabled(r.root(d), remote::STOP));
+        r.close(d, DialogResult::Cancel);
+        on
+    };
+    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), None, "no menu item");
+    assert!(buttons(&mut r).0);
     let local = |r: &mut Rig, local: bool| {
         *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
             address: "127.0.0.1:9453".into(),
@@ -36,9 +46,9 @@ fn only_the_local_core_becomes_a_service() {
         r.core(CoreEvent::Message { text: String::new() });
     };
     local(&mut r, true);
-    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(true));
+    assert_eq!(buttons(&mut r), (true, true));
     local(&mut r, false);
-    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), Some(false));
+    assert_eq!(buttons(&mut r), (false, true));
 }
 
 fn entry(name: &str, folder: bool, size: u64) -> FolderEntry {

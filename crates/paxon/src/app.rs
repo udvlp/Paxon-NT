@@ -157,8 +157,8 @@ pub struct App {
     last_request: u32,
     /// The connection to a core in another process as last shown (`link_state`).
     link: Option<paxcore::LinkState>,
-    /// The core of its own has ended (File › Stop core, here or in another window): the
-    /// program ends.
+    /// The core of its own has ended (Running without a window, Stop core, here or in another
+    /// window): the program ends.
     core_ended: bool,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,

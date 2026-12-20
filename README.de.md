@@ -252,7 +252,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
-Das Fenster macht dasselbe unter Datei › Core als Dienst: für den Rechner (mit
+Das Fenster macht dasselbe im Core-Umschalter unter „Von anderen Rechnern erreichbar“ ›
+„Betrieb ohne Fenster“, „Core als Dienst“: für den Rechner (mit
 Administratorrechten, die das System abfragt; der Dienst übernimmt die Daten der Einstellungen
 des Fensters mit `--take-data <paxon.toml>`) oder für den Benutzer, und entfernt den Dienst
 wieder. Sein eigener Core endet zuvor, und das Fenster wechselt zum Core des Dienstes.

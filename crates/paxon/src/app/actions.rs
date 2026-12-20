@@ -105,7 +105,7 @@ pub(super) struct Ui {
     pub(super) updates: super::updates::Updates,
     /// The update of a core on another computer.
     pub(super) core_updates: super::core_update::CoreUpdates,
-    /// File › Core as a service while it is under way.
+    /// Running without a window, As a service while it is under way.
     pub(super) core_service: super::core_service::CoreService,
     /// Edit › Find: what was looked for and the dialog.
     pub(super) find: super::inspect::Find,

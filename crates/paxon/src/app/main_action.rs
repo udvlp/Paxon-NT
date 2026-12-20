@@ -27,10 +27,11 @@ pub(crate) enum MainAction {
     /// The core switcher, Update …: a core on another computer, older than the window (not in
     /// Paxon 3).
     CoreUpdate,
-    /// File › Core as a service: the core of this computer set up as a service or the
+    /// Running without a window, As a service: the core of this computer set up as a service or the
     /// service removed (not in Paxon 3).
     CoreService,
-    /// File › Stop core: the core of its own ends, with all its windows (not in Paxon 3).
+    /// Running without a window, Stop core: the core of its own ends, with all its windows (not
+    /// in Paxon 3).
     CoreStop,
     Exit,
     Connect,

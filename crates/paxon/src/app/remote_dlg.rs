@@ -2,7 +2,9 @@
 //! reach the core (from its next start, `general.listen`), the relay it is reached through from outside (`general.relay`,
 //! the user's consent; the core follows it at once) and the keys of the clients it lets in,
 //! made and taken back through the core ([`Command::AddClient`], [`Command::RemoveClient`])
-//! by the window on the core's own computer.
+//! by the window on the core's own computer. Running without a window: the core in the
+//! background after the window (`general.core_keep_running`), more windows on it
+//! (`general.more_windows`), the core as a service (`core_service.rs`) and stopped.
 
 use paxcore::{Command, RelayInfo, RemoteClient, RequestId};
 use widgets::Control;
@@ -129,6 +131,12 @@ impl Dialog for RemoteDialog {
                     ui::set_text(root, id::RELAY_URL, DEFAULT_RELAY);
                 }
             }
+            Event::Click(n) if n == id::SERVICE => app.ask_core_service(forms, cx),
+            // the windows close when the core has ended (`core_ended`)
+            Event::Click(n) if n == id::STOP => {
+                let sent = app.core.send(Command::Shutdown { keep_links: true });
+                app.change_sent(sent);
+            }
             Event::Click(n) if n == id::REMOVE && self.cannot.is_none() => {
                 if let Some(c) = self.selected(cx.root()) {
                     let request = app.new_request();
@@ -156,10 +164,14 @@ impl Dialog for RemoteDialog {
         }
         let listen = ui::text(root, id::LISTEN).trim().to_string();
         let relay = relay_of(root).unwrap_or_else(|| app.config.general.relay.clone());
+        let keep_running = ui::checked(root, id::KEEP_RUNNING);
+        let more_windows = ui::checked(root, id::MORE_WINDOWS);
         let g = &mut app.config.general;
-        if g.listen != listen || g.relay != relay {
-            g.listen = listen;
-            g.relay = relay;
+        let new = (listen, relay, keep_running, more_windows);
+        if (&g.listen, &g.relay, g.core_keep_running, g.more_windows)
+            != (&new.0, &new.1, new.2, new.3)
+        {
+            (g.listen, g.relay, g.core_keep_running, g.more_windows) = new;
             app.persist();
         }
     }
@@ -191,6 +203,12 @@ impl App {
         ui::set_text(&mut d, id::LISTEN, &self.config.general.listen);
         ui::set_checked(&mut d, id::RELAY, !self.config.general.relay.is_empty());
         ui::set_text(&mut d, id::RELAY_URL, &self.config.general.relay);
+        ui::set_checked(&mut d, id::KEEP_RUNNING, self.config.general.core_keep_running);
+        ui::set_checked(&mut d, id::MORE_WINDOWS, self.config.general.more_windows);
+        // the service for the core of this computer, stopped only when there is one
+        let link = self.core.link_state();
+        ui::set_enabled(&mut d, id::SERVICE, link.as_ref().is_none_or(|l| l.local));
+        ui::set_enabled(&mut d, id::STOP, link.is_some());
         // keys only for the core on this computer
         let elsewhere = self.core.link_state().is_some_and(|l| !l.local);
         let cannot = elsewhere.then_some(t::NOT_HERE);
