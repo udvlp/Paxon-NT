@@ -196,34 +196,7 @@ impl Control {
                 bmp.fill_rect(r, self.color);
                 self.color
             }
-            Kind::Panel(p) => {
-                // With themes a panel shows its parent's background unless it has its own.
-                let fill = if p.inherit_background || p.no_paint { bg } else { self.color };
-                bmp.fill_rect(r, fill);
-                let mut edge = r;
-                if p.single_border {
-                    theme::client_edge(bmp, edge);
-                    edge = edge.inflate(-2, -2);
-                }
-                let draw_edge = |bmp: &mut Bitmap, edge: &mut Rect, kind: widget::Edge| {
-                    if kind != widget::Edge::None {
-                        for _ in 0..p.edge_width {
-                            theme::edge(bmp, *edge, kind == widget::Edge::Raised);
-                            *edge = edge.inflate(-1, -1);
-                        }
-                    }
-                };
-                draw_edge(bmp, &mut edge, p.outer_edge);
-                for _ in 0..p.border_width {
-                    bmp.frame(edge, self.color);
-                    edge = edge.inflate(-1, -1);
-                }
-                draw_edge(bmp, &mut edge, p.inner_edge);
-                if !p.caption.is_empty() && !p.no_paint {
-                    theme::caption_centered(bmp, r, &p.caption, &face, fg);
-                }
-                fill
-            }
+            Kind::Panel(p) => self.paint_panel(bmp, r, p, &face, bg),
             Kind::GroupBox(g) => {
                 // Themed group boxes draw only the frame and the caption.
                 let fill = if g.inherit_background { bg } else { self.color };
@@ -350,43 +323,7 @@ impl Control {
                 bg
             }
             Kind::Line(line) => {
-                let (a, b) = if line.raised {
-                    (color::BTN_HIGHLIGHT, color::BTN_SHADOW)
-                } else {
-                    (color::BTN_SHADOW, color::BTN_HIGHLIGHT)
-                };
-                // drawing dark: the dark edge colours, as they are (see `color::dark_edge`)
-                let dark = bmp.dark();
-                let (a, b) = if dark { (color::dark_edge(a), color::dark_edge(b)) } else { (a, b) };
-                bmp.set_dark(false);
-                match line.shape {
-                    LineShape::Top => {
-                        bmp.hline(0, r.w, 0, a);
-                        bmp.hline(0, r.w, 1, b);
-                    }
-                    LineShape::Bottom => {
-                        bmp.hline(0, r.w, r.h - 2, a);
-                        bmp.hline(0, r.w, r.h - 1, b);
-                    }
-                    LineShape::Left => {
-                        bmp.vline(0, 0, r.h, a);
-                        bmp.vline(1, 0, r.h, b);
-                    }
-                    LineShape::Right => {
-                        bmp.vline(r.w - 2, 0, r.h, a);
-                        bmp.vline(r.w - 1, 0, r.h, b);
-                    }
-                    LineShape::Frame => {
-                        bmp.frame(Rect::new(1, 1, r.w - 1, r.h - 1), b);
-                        bmp.frame(Rect::new(0, 0, r.w - 1, r.h - 1), a);
-                    }
-                    LineShape::Spacer => {}
-                    LineShape::Box => {
-                        bmp.set_dark(dark);
-                        theme::edge(bmp, r, line.raised);
-                    }
-                }
-                bmp.set_dark(dark);
+                paint_line(bmp, r, line);
                 bg
             }
             Kind::Tabs(t) if t.hidden => bg,
@@ -416,30 +353,7 @@ impl Control {
                 bg
             }
             Kind::Console(con) => {
-                let empty;
-                let buf = match con.buffer.as_deref() {
-                    Some(b) => b,
-                    None => {
-                        empty = crate::console::Buffer::new(con.cols.max(1), con.rows.max(1));
-                        &empty
-                    }
-                };
-                // focused only when it takes the focus
-                let takes_focus = self.tab_stop == Some(true);
-                let dark = content_dark(bmp, self.color);
-                bmp.with_dark(dark, |bmp| {
-                    crate::console::paint_focused(
-                        bmp,
-                        r,
-                        buf,
-                        &face,
-                        self.color,
-                        self.ui.focused && takes_focus,
-                    );
-                    if self.ui.caret_on && takes_focus {
-                        crate::console::paint_caret(bmp, r, buf, &face);
-                    }
-                });
+                self.paint_console(bmp, r, con, &face);
                 bg
             }
             Kind::Dock(_) => {
@@ -499,6 +413,74 @@ impl Control {
         }
     }
 
+    /// A panel: its background (its parent's with `inherit_background`), edges, borders and
+    /// caption; returns the background for its children.
+    fn paint_panel(
+        &self,
+        bmp: &mut Bitmap,
+        r: Rect,
+        p: &widget::Panel,
+        face: &Face,
+        bg: Rgb,
+    ) -> Rgb {
+        let fg = self.font.color;
+        // With themes a panel shows its parent's background unless it has its own.
+        let fill = if p.inherit_background || p.no_paint { bg } else { self.color };
+        bmp.fill_rect(r, fill);
+        let mut edge = r;
+        if p.single_border {
+            theme::client_edge(bmp, edge);
+            edge = edge.inflate(-2, -2);
+        }
+        let draw_edge = |bmp: &mut Bitmap, edge: &mut Rect, kind: widget::Edge| {
+            if kind != widget::Edge::None {
+                for _ in 0..p.edge_width {
+                    theme::edge(bmp, *edge, kind == widget::Edge::Raised);
+                    *edge = edge.inflate(-1, -1);
+                }
+            }
+        };
+        draw_edge(bmp, &mut edge, p.outer_edge);
+        for _ in 0..p.border_width {
+            bmp.frame(edge, self.color);
+            edge = edge.inflate(-1, -1);
+        }
+        draw_edge(bmp, &mut edge, p.inner_edge);
+        if !p.caption.is_empty() && !p.no_paint {
+            theme::caption_centered(bmp, r, &p.caption, face, fg);
+        }
+        fill
+    }
+
+    /// A console: its text (or an empty screen of its size), focused only when it takes the
+    /// focus, and the caret.
+    fn paint_console(&self, bmp: &mut Bitmap, r: Rect, con: &widget::Console, face: &Face) {
+        let empty;
+        let buf = match con.buffer.as_deref() {
+            Some(b) => b,
+            None => {
+                empty = crate::console::Buffer::new(con.cols.max(1), con.rows.max(1));
+                &empty
+            }
+        };
+        // focused only when it takes the focus
+        let takes_focus = self.tab_stop == Some(true);
+        let dark = content_dark(bmp, self.color);
+        bmp.with_dark(dark, |bmp| {
+            crate::console::paint_focused(
+                bmp,
+                r,
+                buf,
+                face,
+                self.color,
+                self.ui.focused && takes_focus,
+            );
+            if self.ui.caret_on && takes_focus {
+                crate::console::paint_caret(bmp, r, buf, face);
+            }
+        });
+    }
+
     fn paint_label(&self, bmp: &mut Bitmap, r: Rect, l: &widget::Label, face: &Face, bg: Rgb) {
         if !l.transparent {
             bmp.fill_rect(r, if l.own_color { self.color } else { bg });
@@ -535,6 +517,47 @@ impl Control {
             }
         }
     }
+}
+
+/// A bevel line (`TBevel`): two lines in the edge colours, dark ones when drawing dark.
+fn paint_line(bmp: &mut Bitmap, r: Rect, line: &widget::Line) {
+    let (a, b) = if line.raised {
+        (color::BTN_HIGHLIGHT, color::BTN_SHADOW)
+    } else {
+        (color::BTN_SHADOW, color::BTN_HIGHLIGHT)
+    };
+    // drawing dark: the dark edge colours, as they are (see `color::dark_edge`)
+    let dark = bmp.dark();
+    let (a, b) = if dark { (color::dark_edge(a), color::dark_edge(b)) } else { (a, b) };
+    bmp.set_dark(false);
+    match line.shape {
+        LineShape::Top => {
+            bmp.hline(0, r.w, 0, a);
+            bmp.hline(0, r.w, 1, b);
+        }
+        LineShape::Bottom => {
+            bmp.hline(0, r.w, r.h - 2, a);
+            bmp.hline(0, r.w, r.h - 1, b);
+        }
+        LineShape::Left => {
+            bmp.vline(0, 0, r.h, a);
+            bmp.vline(1, 0, r.h, b);
+        }
+        LineShape::Right => {
+            bmp.vline(r.w - 2, 0, r.h, a);
+            bmp.vline(r.w - 1, 0, r.h, b);
+        }
+        LineShape::Frame => {
+            bmp.frame(Rect::new(1, 1, r.w - 1, r.h - 1), b);
+            bmp.frame(Rect::new(0, 0, r.w - 1, r.h - 1), a);
+        }
+        LineShape::Spacer => {}
+        LineShape::Box => {
+            bmp.set_dark(dark);
+            theme::edge(bmp, r, line.raised);
+        }
+    }
+    bmp.set_dark(dark);
 }
 
 /// Whether the text of a console or input line with background `bg` is drawn dark: when the
