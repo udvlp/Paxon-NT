@@ -249,7 +249,7 @@ impl<'a> Run<'a> {
 
     /// Where the focus is.
     fn focus_path(&self) -> Option<CPath> {
-        self.ia.focus.and_then(|id| path_of(&self.form, id))
+        self.ia.focus().and_then(|id| path_of(&self.form, id))
     }
 
     fn error(&mut self, what: String) {
@@ -283,7 +283,7 @@ impl<'a> Run<'a> {
     /// rounded (± 1).
     fn render(&mut self, after: &str) {
         let fonts = self.fonts.at(self.scale);
-        let bmp = self.form.render_with(fonts, &self.ia.menus, &self.ia.hint);
+        let bmp = self.ia.render(&self.form, fonts);
         let f = self.scale.factor() as f64;
         let near =
             |got: u32, logical: i32| (got as f64 - (logical as f64 * f).round()).abs() <= 1.0;
@@ -324,9 +324,9 @@ impl<'a> Run<'a> {
             node(&self.form, &p)
                 .is_some_and(|c| matches!(&c.kind, Kind::ComboBox(cb) if cb.dropped))
         });
-        if dropped || self.ia.menus.is_active() {
+        if dropped || self.ia.menus().is_active() {
             self.key(Key::Escape, NONE);
-            if self.ia.menus.is_active() {
+            if self.ia.menus().is_active() {
                 self.key(Key::Escape, NONE);
             }
         }
@@ -353,7 +353,7 @@ impl<'a> Run<'a> {
         }
         for (i, s) in stops.iter().enumerate() {
             let next = &stops[(i + 1) % n];
-            self.ia.focus = node(&self.form, s).map(Control::id);
+            self.ia.put_focus(node(&self.form, s).map(Control::id));
             self.key(Key::Tab, NONE);
             if self.focus_path().as_ref() != Some(next) && n > 1 {
                 let (from, to, got) = (self.name(s), self.name(next), self.focused());
@@ -492,7 +492,7 @@ impl<'a> Run<'a> {
                 let got = self.focused();
                 self.error(format!("a click on {name} focuses {got}"));
             }
-            if self.ia.capture.is_some() {
+            if self.ia.capture().is_some() {
                 self.error(format!("after a click on {name} the mouse stays captured"));
             }
             if let Some(p) = shown_controls(&self.form)

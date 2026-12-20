@@ -105,42 +105,42 @@ fn text(form: &Control, name: &str) -> String {
 #[test]
 fn popup_menu_opens_on_right_click_and_reports_clicks() {
     let (mut form, fonts, mut ia) = setup();
-    let closed = form.render_with(&fonts, &ia.menus, &ia.hint);
+    let closed = ia.render(&form, &fonts);
     // a right click on the panel shows its popup menu one pixel up and left of the mouse
     assert!(right_click(&mut ia, &mut form, &fonts, (300, 200)).is_empty());
-    assert!(ia.menus.is_active() && ia.menus.is_popup());
-    let r = ia.menus.popup_rects()[0];
+    assert!(ia.menus().is_active() && ia.menus().is_popup());
+    let r = ia.menus().popup_rects()[0];
     assert_eq!((r.x, r.y), (299, 199));
     assert_eq!(ia.context_point(), (300, 200));
-    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() != closed.pixels());
+    assert!(ia.render(&form, &fonts).pixels() != closed.pixels());
     // Down selects the first entry, Down again skips the separator; Right opens the submenu,
     // Enter chooses its entry
     ia.key_down(&mut form, &fonts, Key::Down, NONE);
     ia.key_down(&mut form, &fonts, Key::Down, NONE);
-    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(2)]);
     ia.key_down(&mut form, &fonts, Key::Right, NONE);
-    assert_eq!(ia.menus.popup_selection(), [Some(2), Some(0)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(2), Some(0)]);
     assert_eq!(
         ia.key_down(&mut form, &fonts, Key::Enter, NONE),
         vec![Event::Click("two_sub".into())]
     );
-    assert!(!ia.menus.is_active());
-    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() == closed.pixels());
+    assert!(!ia.menus().is_active());
+    assert!(ia.render(&form, &fonts).pixels() == closed.pixels());
     // the mouse: a click on the first entry
     right_click(&mut ia, &mut form, &fonts, (300, 100));
-    let r = ia.menus.popup_rects()[0];
+    let r = ia.menus().popup_rects()[0];
     let (x, y) = (r.x + 30, r.y + 8);
     ia.mouse_move(&mut form, &fonts, x, y);
-    assert_eq!(ia.menus.popup_selection(), [Some(0)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(0)]);
     let mut events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     events.extend(ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE));
     assert_eq!(events, vec![Event::Click("one".into())]);
     // a disabled entry does nothing; Escape closes
     right_click(&mut ia, &mut form, &fonts, (300, 100));
     assert!(ia.text(&mut form, &fonts, "d").is_empty());
-    assert!(ia.menus.is_active());
+    assert!(ia.menus().is_active());
     ia.key_down(&mut form, &fonts, Key::Escape, NONE);
-    assert!(!ia.menus.is_active());
+    assert!(!ia.menus().is_active());
 }
 
 #[test]
@@ -148,9 +148,9 @@ fn popup_flips_at_the_form_bounds() {
     let (mut form, fonts, mut ia) = setup();
     // outside the panel the form has no menu
     right_click(&mut ia, &mut form, &fonts, (395, 295));
-    assert!(!ia.menus.is_active());
+    assert!(!ia.menus().is_active());
     right_click(&mut ia, &mut form, &fonts, (385, 285));
-    let r = ia.menus.popup_rects()[0];
+    let r = ia.menus().popup_rects()[0];
     // to the left of and above the mouse, inside the form
     assert_eq!((r.right(), r.bottom()), (385, 286));
     assert!(r.x >= 0 && r.y >= 0);
@@ -176,31 +176,31 @@ fn a_popup_larger_than_the_form_starts_at_its_top_left_corner() {
     entries[0].submenu = Some(items("Sub"));
     let menu = PopupMenu { name: "big".into(), images: None, items: entries };
     assert!(ia.popup_menu(&mut form, &fonts, menu, 300, 200));
-    let r = ia.menus.popup_rects()[0];
+    let r = ia.menus().popup_rects()[0];
     assert_eq!((r.x, r.y), (0, 0));
     assert!(r.w > 400 && r.h > 300, "{r:?}");
-    form.render_with(&fonts, &ia.menus, &ia.hint);
+    ia.render(&form, &fonts);
     // the last entry, below the form, by the keyboard
     ia.key_down(&mut form, &fonts, Key::End, NONE);
-    assert_eq!(ia.menus.popup_selection(), [Some(39)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(39)]);
     // the submenu of the first one: as large, at the corner too
     ia.key_down(&mut form, &fonts, Key::Home, NONE);
     ia.key_down(&mut form, &fonts, Key::Right, NONE);
-    let rects = ia.menus.popup_rects();
+    let rects = ia.menus().popup_rects();
     assert_eq!(rects.len(), 2);
     assert_eq!((rects[1].x, rects[1].y), (0, 0));
     assert!(rects[1].w > 400 && rects[1].h > 300, "{:?}", rects[1]);
-    form.render_with(&fonts, &ia.menus, &ia.hint);
+    ia.render(&form, &fonts);
     // the mouse picks an entry of the submenu that is inside the form
-    let e = ia.menus.entry_rect(&widgets::menu::Menus::new(&form, &fonts), 1, 5).unwrap();
+    let e = ia.menus().entry_rect(&widgets::menu::Menus::new(&form, &fonts), 1, 5).unwrap();
     assert!(e.bottom() <= 300, "{e:?}");
     let (x, y) = (e.x + 20, e.y + e.h / 2);
     ia.mouse_move(&mut form, &fonts, x, y);
-    assert_eq!(ia.menus.popup_selection(), [Some(0), Some(5)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(0), Some(5)]);
     let mut events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     events.extend(ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE));
     assert_eq!(events, vec![Event::Click("Sub5".into())]);
-    assert!(!ia.menus.is_active());
+    assert!(!ia.menus().is_active());
 }
 
 /// The submenu timer runs on the time `tick` is given, not on the clock: before the deadline
@@ -211,42 +211,42 @@ fn submenus_open_and_close_at_the_time_tick_is_given() {
     use std::time::Duration;
     use widgets::menu::{Menus, SUBMENU_DELAY};
     let (mut form, fonts, mut ia) = setup();
-    assert_eq!(ia.menus.deadline(), None);
-    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), std::time::Instant::now()));
+    assert_eq!(ia.menus().deadline(), None);
+    assert!(!ia.menus_mut().tick(&Menus::new(&form, &fonts), std::time::Instant::now()));
     let opened = std::time::Instant::now();
     right_click(&mut ia, &mut form, &fonts, (300, 100));
     // the mouse on "Zwei" (entry 2), which has a submenu
     let entry = |ia: &Interaction, form: &Control, i| {
-        let r = ia.menus.entry_rect(&Menus::new(form, &fonts), 0, i).unwrap();
+        let r = ia.menus().entry_rect(&Menus::new(form, &fonts), 0, i).unwrap();
         (r.x + 20, r.y + r.h / 2)
     };
     let (x, y) = entry(&ia, &form, 2);
     ia.mouse_move(&mut form, &fonts, x, y);
-    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
-    let due = ia.menus.deadline().unwrap();
+    assert_eq!(ia.menus().popup_selection(), [Some(2)]);
+    let due = ia.menus().deadline().unwrap();
     assert!(due >= opened + SUBMENU_DELAY && due <= std::time::Instant::now() + SUBMENU_DELAY);
-    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
-    assert_eq!(ia.menus.popup_rects().len(), 1);
-    assert_eq!(ia.menus.deadline(), Some(due));
-    assert!(ia.menus.tick(&Menus::new(&form, &fonts), due));
-    assert_eq!(ia.menus.popup_selection(), [Some(2), None]);
-    assert_eq!(ia.menus.deadline(), None);
+    assert!(!ia.menus_mut().tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
+    assert_eq!(ia.menus().popup_rects().len(), 1);
+    assert_eq!(ia.menus().deadline(), Some(due));
+    assert!(ia.menus_mut().tick(&Menus::new(&form, &fonts), due));
+    assert_eq!(ia.menus().popup_selection(), [Some(2), None]);
+    assert_eq!(ia.menus().deadline(), None);
     // nothing more is due
-    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due + Duration::from_secs(60)));
+    assert!(!ia.menus_mut().tick(&Menus::new(&form, &fonts), due + Duration::from_secs(60)));
     // the mouse on "Eins": the submenu closes when the next deadline is given
     let (x, y) = entry(&ia, &form, 0);
     ia.mouse_move(&mut form, &fonts, x, y);
-    let due = ia.menus.deadline().unwrap();
-    assert!(!ia.menus.tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
-    assert_eq!(ia.menus.popup_rects().len(), 2);
+    let due = ia.menus().deadline().unwrap();
+    assert!(!ia.menus_mut().tick(&Menus::new(&form, &fonts), due - Duration::from_millis(1)));
+    assert_eq!(ia.menus().popup_rects().len(), 2);
     assert!(ia.tick(&mut form, &fonts, due));
-    assert_eq!(ia.menus.popup_selection(), [Some(0)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(0)]);
     // a time long past runs a timer as well
     let (x, y) = entry(&ia, &form, 2);
     ia.mouse_move(&mut form, &fonts, x, y);
-    let due = ia.menus.deadline().unwrap();
-    assert!(ia.menus.tick(&Menus::new(&form, &fonts), due + Duration::from_secs(3600)));
-    assert_eq!(ia.menus.popup_rects().len(), 2);
+    let due = ia.menus().deadline().unwrap();
+    assert!(ia.menus_mut().tick(&Menus::new(&form, &fonts), due + Duration::from_secs(3600)));
+    assert_eq!(ia.menus().popup_rects().len(), 2);
 }
 
 #[test]
@@ -254,15 +254,15 @@ fn shift_f10_and_the_menu_key_open_at_the_control() {
     let (mut form, fonts, mut ia) = setup();
     assert!(ia.set_focus(&mut form, "E2"));
     ia.key_down(&mut form, &fonts, Key::F(10), SHIFT);
-    assert!(ia.menus.is_popup());
+    assert!(ia.menus().is_popup());
     let e = rect_of(&form, "E2");
-    let r = ia.menus.popup_rects()[0];
+    let r = ia.menus().popup_rects()[0];
     assert_eq!((r.x, r.y), (e.x - 1, e.y - 1));
     // opened by keyboard: nothing selected yet, letters are access keys
-    assert_eq!(ia.menus.popup_selection(), [None]);
+    assert_eq!(ia.menus().popup_selection(), [None]);
     assert_eq!(ia.text(&mut form, &fonts, "e"), vec![Event::Click("one".into())]);
     ia.key_down(&mut form, &fonts, Key::Apps, NONE);
-    assert!(ia.menus.is_popup());
+    assert!(ia.menus().is_popup());
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn input_line_reports_context_popup_and_the_program_opens_a_menu() {
     let il = rect_of(&form, "IL");
     let at = (il.x + 20, il.y + 10);
     assert_eq!(right_click(&mut ia, &mut form, &fonts, at), vec![Event::ContextPopup("IL".into())]);
-    assert!(!ia.menus.is_active());
+    assert!(!ia.menus().is_active());
     assert_eq!(ia.context_point(), at);
     // from the keyboard at its top left corner
     assert!(ia.set_focus(&mut form, "IL"));
@@ -313,22 +313,22 @@ fn edits_without_popup_menu_show_the_windows_edit_menu() {
     let e = rect_of(&form, "E");
     assert!(right_click(&mut ia, &mut form, &fonts, (e.x + 5, e.y + 5)).is_empty());
     assert_eq!(ia.focused_name(&form), Some("E"));
-    assert!(ia.menus.is_popup());
-    assert_eq!(ia.menus.popup_rects()[0].x, e.x + 4);
+    assert!(ia.menus().is_popup());
+    assert_eq!(ia.menus().popup_rects()[0].x, e.x + 4);
     // "Alles markieren"
     assert!(ia.text(&mut form, &fonts, "m").is_empty());
-    assert!(!ia.menus.is_active());
+    assert!(!ia.menus().is_active());
     assert_eq!(form.find("E").unwrap().edit_state().unwrap().selection(), (0, 5));
     // "Ausschneiden" by the mouse
     right_click(&mut ia, &mut form, &fonts, (e.x + 5, e.y + 5));
     ia.key_down(&mut form, &fonts, Key::Down, NONE);
     ia.key_down(&mut form, &fonts, Key::Down, NONE);
-    assert_eq!(ia.menus.popup_selection(), [Some(2)]);
+    assert_eq!(ia.menus().popup_selection(), [Some(2)]);
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Enter, NONE), vec![Event::Change("E".into())]);
     assert_eq!(text(&form, "E"), "");
     // "Einfügen" from the keyboard (menu in the edit's centre), then "Rückgängig"
     ia.key_down(&mut form, &fonts, Key::Apps, NONE);
-    let r = ia.menus.popup_rects()[0];
+    let r = ia.menus().popup_rects()[0];
     assert_eq!((r.x, r.y), (e.x + e.w / 2 - 1, e.y + e.h / 2 - 1));
     assert_eq!(ia.text(&mut form, &fonts, "i"), vec![Event::Change("E".into())]);
     assert_eq!(text(&form, "E"), "hallo");

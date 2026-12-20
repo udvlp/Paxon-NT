@@ -459,7 +459,7 @@ fn focus_rectangle_after_keyboard_use() {
     ia.key_down(&mut form, &fonts, Key::Tab, NONE);
     ia.key_down(&mut form, &fonts, Key::Tab, SHIFT);
     assert_eq!(focused(&ia, &form), overwrite::APPEND);
-    assert!(ia.keyboard_cues);
+    assert!(ia.keyboard_cues());
     let after = form.render(&fonts);
     assert_ne!(before.pixels(), after.pixels());
 }
@@ -568,19 +568,19 @@ fn main_window_menus() {
     let fonts = fonts();
     let mut form = load(main_win::FORM, &fonts);
     let mut ia = Interaction::new(&mut form);
-    let closed = form.render_with(&fonts, &ia.menus, &ia.hint);
+    let closed = ia.render(&form, &fonts);
     // Alt+U opens the menu "Verbindung"; the bar shows it open and the popup is painted
     ia.key_down(&mut form, &fonts, Key::Char('u'), ALT);
-    assert!(ia.menus.is_active());
+    assert!(ia.menus().is_active());
     assert!(form.find(main_win::TOP_DOCK).is_none_or(
         |d| matches!(&d.kind, Kind::Dock(bars) if bars.iter().any(|b| b.look.is_some()))
     ));
-    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() != closed.pixels());
+    assert!(ia.render(&form, &fonts).pixels() != closed.pixels());
     // Escape closes the popup, then leaves menu mode
     ia.key_down(&mut form, &fonts, Key::Escape, NONE);
     ia.key_down(&mut form, &fonts, Key::Escape, NONE);
-    assert!(!ia.menus.is_active());
-    assert!(form.render_with(&fonts, &ia.menus, &ia.hint).pixels() == closed.pixels());
+    assert!(!ia.menus().is_active());
+    assert!(ia.render(&form, &fonts).pixels() == closed.pixels());
     // shortcuts run menu items without an open menu
     assert_eq!(
         ia.key_down(&mut form, &fonts, Key::Char('c'), CTRL),

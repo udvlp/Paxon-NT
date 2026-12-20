@@ -69,22 +69,22 @@ pub type Path = Vec<usize>;
 #[derive(Debug, Default)]
 pub struct Interaction {
     /// The focused control.
-    pub focus: Option<ControlId>,
+    pub(crate) focus: Option<ControlId>,
     /// The control under the mouse.
-    pub hot: Option<ControlId>,
+    pub(crate) hot: Option<ControlId>,
     /// The control that has the mouse captured (pressed with the left button).
-    pub capture: Option<ControlId>,
+    pub(crate) capture: Option<ControlId>,
     /// Keyboard cues: on from the first Tab, arrow or Alt key; the focused control then shows
     /// its focus rectangle (as Windows clears `UISF_HIDEFOCUS`).
-    pub keyboard_cues: bool,
+    pub(crate) keyboard_cues: bool,
     /// The button, check box or radio button held down with Space.
-    pub space: Option<ControlId>,
+    pub(crate) space: Option<ControlId>,
     /// The hint (tooltip) of the control or toolbar item under the mouse.
-    pub hint: crate::hint::HintState,
+    pub(crate) hint: crate::hint::HintState,
     /// Menus and toolbars of the form.
-    pub menus: MenuState,
+    pub(crate) menus: MenuState,
     /// The caret is in its visible blink phase and the window is active (set by the host).
-    pub caret_visible: bool,
+    pub(crate) caret_visible: bool,
     clipboard: Clip,
     /// The edit or memo whose built-in context menu is open.
     edit_menu: Option<ControlId>,
@@ -108,7 +108,7 @@ pub struct Interaction {
     /// The focus last reported by `focus_entered`.
     entered: Option<ControlId>,
     /// The program's hints over its consoles.
-    pub console_hints: Option<crate::console::HintSource>,
+    pub(crate) console_hints: Option<crate::console::HintSource>,
 }
 
 /// Whether text is being selected with the mouse in an edit, memo or combo box's edit (held
@@ -1073,6 +1073,46 @@ impl Interaction {
     }
 
     /// The name of the focused control.
+    /// The focused control.
+    pub fn focus(&self) -> Option<ControlId> {
+        self.focus
+    }
+
+    /// Puts the focus on `id` as it is, without `Enter`, auto-selection or syncing the
+    /// controls (tests that walk the tab order from every stop).
+    pub fn put_focus(&mut self, id: Option<ControlId>) {
+        self.focus = id;
+    }
+
+    /// The control that has the mouse captured.
+    pub fn capture(&self) -> Option<ControlId> {
+        self.capture
+    }
+
+    /// Keyboard cues are on (focus rectangles shown).
+    pub fn keyboard_cues(&self) -> bool {
+        self.keyboard_cues
+    }
+
+    /// The menus and toolbars of the form.
+    pub fn menus(&self) -> &MenuState {
+        &self.menus
+    }
+
+    /// The menus and toolbars of the form, for their timers ([`MenuState::tick`]).
+    pub fn menus_mut(&mut self) -> &mut MenuState {
+        &mut self.menus
+    }
+
+    /// The form `root` drawn with its open menus and its hint.
+    pub fn render<'f>(
+        &self,
+        root: &Control,
+        fonts: impl Into<crate::font::ScaledFonts<'f>>,
+    ) -> crate::bitmap::Bitmap {
+        root.render_with(fonts, &self.menus, &self.hint)
+    }
+
     pub fn focused_name<'a>(&self, root: &'a Control) -> Option<&'a str> {
         self.focus.and_then(|id| root.by_id(id)).map(|c| c.name.as_str())
     }
