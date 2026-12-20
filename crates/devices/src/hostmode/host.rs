@@ -100,7 +100,7 @@ type Res<T> = Result<T, Halt>;
 /// The longest path or call in a command ("C255:" or "I " in front).
 const MAX_ARGUMENT: usize = MAX_DATA - 5;
 /// Rounds between two full checks.
-const FULL_CHECK_ROUNDS: i32 = 50;
+const FULL_CHECK_ROUNDS: u32 = 50;
 const STATE_CHECK: Duration = Duration::from_millis(333);
 
 /// A link on a TNC channel.
@@ -160,7 +160,10 @@ pub struct Host<P: Port> {
     extended: bool,
     millisec: bool,
     pactor: Option<u8>,
-    full_check_count: i32,
+    /// Polling rounds since the last full check of all channels.
+    rounds_since_full: u32,
+    /// The next round checks all channels (after the start and a resync).
+    force_full: bool,
     resync_count: u32,
     init_pending: bool,
     /// The read error last reported to the debug log, until a read succeeds.
@@ -201,7 +204,8 @@ impl<P: Port> Host<P> {
             extended: false,
             millisec: false,
             pactor: None,
-            full_check_count: 0,
+            rounds_since_full: 0,
+            force_full: true,
             resync_count: 0,
             init_pending: false,
             read_error: None,
@@ -472,7 +476,7 @@ impl<P: Port> Host<P> {
             }
         }
         if ok {
-            self.full_check_count = -1;
+            self.force_full = true;
         }
         Ok(ok)
     }
@@ -557,17 +561,18 @@ impl<P: Port> Host<P> {
         });
         self.status_ready();
 
-        self.full_check_count = 0;
+        self.force_full = true;
         let mut last_state = Instant::now();
         loop {
             if self.stopped() {
                 return Err(Halt::Stopped);
             }
-            let full = self.full_check_count <= 0 || self.full_check_count > FULL_CHECK_ROUNDS;
+            let full = self.force_full || self.rounds_since_full >= FULL_CHECK_ROUNDS;
             if full {
-                self.full_check_count = 1;
+                self.force_full = false;
+                self.rounds_since_full = 0;
             } else {
-                self.full_check_count += 1;
+                self.rounds_since_full += 1;
             }
 
             let channels: Vec<u8> = if self.extended {
@@ -713,80 +718,80 @@ impl<P: Port> Host<P> {
         Ok(())
     }
 
-    /// The own calls on the channels ("I call"), in turn; with `all` over
-    /// all channels from 0 and "Y" with the number of channels. Returns that number (`all`).
+    /// The own calls on the channels ("I call"), in turn; with `all` over all channels from 0
+    /// and "Y" with the number of channels, which it returns (`all`; else 0).
     fn set_own_callsigns(&mut self, all: bool) -> Res<u8> {
         let calls = self.own_calls.clone();
-        let c = calls.len();
-        let mut k: i32;
-        if c > 0 {
-            k = if all { 0 } else { 1 };
-            let mut more = true;
-            loop {
-                let mut n = 0;
-                while n < c {
-                    let s = &calls[n];
-                    while more {
-                        // 255 is the poll channel, and "G" there lists channel + 1 in a byte
-                        if k > 254 {
-                            k = 254;
-                            more = false;
-                            break;
-                        }
-                        let r = self.cmd(k as u8, &format!("I{s}"))?;
-                        if r.code == frame::OK {
-                            k += 1;
-                            break;
-                        }
-                        // the error text differs between firmwares: plain "I" fails only on an
-                        // invalid channel
-                        let j = if starts_text(&r.text(), "INVALID CHANNEL") {
-                            frame::ERROR
-                        } else {
-                            self.cmd(k as u8, "I")?.code
-                        };
-                        if j == frame::ERROR {
-                            k -= 1;
-                            more = false;
-                            break;
-                        }
-                        k += 1;
-                    }
-                    if !more {
-                        break;
-                    }
-                    if k > 1 {
-                        n += 1;
-                    }
-                }
-                if !all || !more {
-                    break;
-                }
+        let channels = if calls.is_empty() {
+            if !all {
+                return Ok(0);
             }
+            self.count_channels()?
+        } else {
+            let last = self.assign_calls(&calls, all)?;
             if let Some(p) = self.pactor {
                 self.cmd(p, &format!("I{}", calls[0]))?;
             }
-        } else if all {
-            k = 1;
-            while k < 256 {
-                let r = self.cmd(k as u8, "I")?;
-                if r.code == frame::ERROR || starts_text(&r.text(), "INVALID CHANNEL") {
-                    k -= 1;
-                    break;
-                }
-                k += 1;
+            if !all {
+                return Ok(0);
             }
-            k = k.min(254);
-        } else {
-            k = 0;
-        }
-        if !all {
-            return Ok(0);
-        }
-        let k = k.clamp(0, 254) as u8;
-        let y = if c == 0 { 0 } else { k };
+            last
+        };
+        // without own calls the TNC keeps its number of channels
+        let y = if calls.is_empty() { 0 } else { channels };
         self.cmd(0, &format!("Y{y}"))?;
-        Ok(k)
+        Ok(channels)
+    }
+
+    /// Gives the channels their calls ("I call"): with `all` from channel 0, which gets the
+    /// first call as channel 1 does, the calls repeating until a channel number is invalid;
+    /// else from channel 1, each call once. A call the TNC refuses on a channel that exists
+    /// goes to the next channel. Returns the last channel that exists (`all`).
+    fn assign_calls(&mut self, calls: &[String], all: bool) -> Res<u8> {
+        let mut ch: u16 = if all { 0 } else { 1 };
+        let mut call = 0;
+        loop {
+            // 255 is the poll channel, and "G" there lists channel + 1 in a byte
+            if ch > 254 {
+                return Ok(254);
+            }
+            let r = self.cmd(ch as u8, &format!("I{}", calls[call]))?;
+            if r.code != frame::OK {
+                // the error text differs between firmwares: plain "I" fails only on an
+                // invalid channel
+                let invalid = starts_text(&r.text(), "INVALID CHANNEL")
+                    || self.cmd(ch as u8, "I")?.code == frame::ERROR;
+                if invalid {
+                    return Ok(ch.saturating_sub(1) as u8);
+                }
+                ch += 1;
+                continue;
+            }
+            ch += 1;
+            if ch > 1 {
+                call += 1;
+                if call == calls.len() {
+                    if !all {
+                        return Ok(0);
+                    }
+                    call = 0;
+                }
+            }
+        }
+    }
+
+    /// The channels of the TNC without own calls to give: plain "I" from channel 1 until a
+    /// channel number is invalid. Returns the last channel that exists.
+    fn count_channels(&mut self) -> Res<u8> {
+        let mut ch: u16 = 1;
+        while ch < 256 {
+            let r = self.cmd(ch as u8, "I")?;
+            if r.code == frame::ERROR || starts_text(&r.text(), "INVALID CHANNEL") {
+                break;
+            }
+            ch += 1;
+        }
+        Ok((ch - 1).min(254) as u8)
     }
 
     // --- polling
