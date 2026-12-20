@@ -42,6 +42,11 @@ impl App {
         cx.set_console_hints(cx.form(), std::rc::Rc::new(hints));
         // (the consoles get their text from the core)
         self.load_inputs(cx, true);
+        // the channel active at the last end, quietly
+        let channel = self.config.run.windows.main.channel.map_or(1, |n| n as usize);
+        if channel != self.model.active && channel <= self.model.channel_count() {
+            self.switch_channel(cx, channel, false);
+        }
         splash.ready(cx, true, wake);
         self.splash = splash;
     }
@@ -188,6 +193,7 @@ impl App {
             store_placement(m, &mut self.config.run.windows.main);
             self.save_input_lines_of(m);
         }
+        self.config.run.windows.main.channel = Some(self.model.active as u32);
         let begun = std::time::Instant::now();
         devices::trace::step("Ende: Kern wird beendet");
         let events = self.core.shutdown(true);

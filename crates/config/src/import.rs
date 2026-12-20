@@ -183,6 +183,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         },
         input_height: main.int("InputHeight").unwrap_or(64),
         monitor_height: main.int("MonitorHeight").unwrap_or(64),
+        channel: None,
     };
     let ds = key("Windows\\DeviceStatus");
     c.run.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y"), dpi: None };

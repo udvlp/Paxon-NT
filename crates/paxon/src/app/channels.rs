@@ -64,6 +64,11 @@ impl App {
     }
 
     pub(super) fn activate(&mut self, cx: &mut Context, no: usize) {
+        self.switch_channel(cx, no, true);
+    }
+
+    /// Makes channel `no` the active one, with the sound of the switch if `sound`.
+    pub(super) fn switch_channel(&mut self, cx: &mut Context, no: usize, sound: bool) {
         if no == self.model.active {
             // the active channel's button clicked again: back to its input line
             self.focus_input(cx, true);
@@ -75,7 +80,9 @@ impl App {
         let Some(id) = cx.find(main_win::FORM) else {
             return;
         };
-        self.play_sound(SoundEvent::ChannelSwitch, None);
+        if sound {
+            self.play_sound(SoundEvent::ChannelSwitch, None);
+        }
         let fonts = cx.fonts();
         let old = self.model.active;
         let Some(root) = cx.get(id) else { return };

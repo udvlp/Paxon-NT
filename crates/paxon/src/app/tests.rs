@@ -87,6 +87,7 @@ fn main_window_where_it_was() {
         state: config::WindowState::Maximized,
         input_height: 80,
         monitor_height: 2,
+        channel: None,
     };
     restore_placement(&mut form, &w, &fonts);
     let win = form.window().unwrap();

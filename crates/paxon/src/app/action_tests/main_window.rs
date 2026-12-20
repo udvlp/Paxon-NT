@@ -1077,3 +1077,36 @@ fn the_status_bar_names_the_computer_of_another_window_that_sent() {
     r.event(main, AppEvent::Control(Event::SendText(input.into(), "Hallo".into())));
     assert_eq!(r.panel(12), "");
 }
+
+/// The channel active at the end is active again at the next start; one the settings no
+/// longer have is not.
+#[test]
+fn the_last_channel_is_active_at_the_start() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paxon.toml");
+    let start = |channel: Option<u32>| {
+        let mut config = config::Config::default();
+        config.run.windows.main.channel = channel;
+        let mut r = Rig::with(&fonts, config, Some(path.clone()));
+        let (app, main) = (&mut r.app, r.main);
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            app.started(cx, super::super::splash::Splash::Off, std::sync::Arc::new(|| {}));
+            Flow::Continue
+        });
+        r
+    };
+    let mut r = start(Some(3));
+    assert_eq!(r.app.model.active, 3);
+    let main = r.main;
+    assert!(r.root(main).find(&console_name(3)).unwrap().visible);
+    assert!(!r.root(main).find(&console_name(1)).unwrap().visible);
+    r.click(main, &button_name(0));
+    let Rig { app, mut h, .. } = r;
+    app.finish(h.get(main).map(|c| &*c));
+    let loaded = config::Config::load(&path).unwrap();
+    assert_eq!(loaded.run.windows.main.channel, Some(0));
+    // (the rig has 4 channels)
+    assert_eq!(start(Some(9)).app.model.active, 1);
+    assert_eq!(start(None).app.model.active, 1);
+}

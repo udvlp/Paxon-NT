@@ -1123,6 +1123,10 @@ pub struct MainWindow {
     pub input_height: i32,
     /// Height of the monitor pane in pixels, default 64
     pub monitor_height: i32,
+    /// The channel active at the end (0: the monitor), active again at the next start; none:
+    /// channel 1
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u32>,
 }
 
 impl Default for MainWindow {
@@ -1136,6 +1140,7 @@ impl Default for MainWindow {
             state: WindowState::Normal,
             input_height: 64,
             monitor_height: 64,
+            channel: None,
         }
     }
 }
