@@ -166,6 +166,7 @@ fn run_program(
             window_lock,
             window_tries: 0,
             failed: None,
+            unreached: None,
             asked,
             wake,
             app: slot,
@@ -212,6 +213,8 @@ struct Program<'a> {
     window_tries: u32,
     /// The message box of a failed start ([`Program::fail`]).
     failed: Option<widgets::window::FormId>,
+    /// The question what to do without the core on another computer ([`Program::ask_unreached`]).
+    unreached: Option<Unreached>,
     /// A second start asks for the window (`instance::listen`, other systems than Windows).
     asked: std::sync::Arc<std::sync::atomic::AtomicBool>,
     wake: paxcore::Waker,
@@ -219,10 +222,63 @@ struct Program<'a> {
     app: std::rc::Rc<std::cell::RefCell<Option<app::App>>>,
 }
 
+/// The question of [`Program::ask_unreached`], open.
+struct Unreached {
+    /// Its message box.
+    form: widgets::window::FormId,
+    /// The core on another computer, once [`try_again`] has reached it.
+    found: std::sync::Arc<std::sync::Mutex<Option<crate::link::RemoteLink>>>,
+    /// Set when the question is answered: [`try_again`] ends.
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The pause between two tries of [`try_again`].
+const TRY_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Tries the core `choice` names every [`TRY_AGAIN`] until it is reached (put into `found`,
+/// with a `wake`) or `stop` is set.
+fn try_again(
+    choice: crate::link::CoreChoice,
+    found: std::sync::Arc<std::sync::Mutex<Option<crate::link::RemoteLink>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    wake: &paxcore::Waker,
+) {
+    use std::sync::atomic::Ordering;
+    let wake = wake.clone();
+    let tries = move || {
+        let step = std::time::Duration::from_millis(250);
+        loop {
+            let paused = std::time::Instant::now();
+            while paused.elapsed() < TRY_AGAIN {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(step);
+            }
+            if let Ok(link) = choice.connect(wake.clone()) {
+                if !stop.load(Ordering::SeqCst)
+                    && let Ok(mut f) = found.lock()
+                {
+                    *f = Some(link);
+                    wake();
+                }
+                return;
+            }
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("core again".into()).spawn(tries) {
+        crate::log::error(format_args!("core again: {e}"));
+    }
+}
+
 impl Program<'_> {
     fn event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
         if let Some(flow) = self.errors.event(cx, &event) {
             return flow;
+        }
+        // the other computer not reached at the start: its question is open
+        if self.unreached.is_some() {
+            return self.unreached_event(cx, event);
         }
         // a failed start: the program ends when its message box closes
         if let Some(message) = self.failed {
@@ -262,31 +318,126 @@ impl Program<'_> {
         flow
     }
 
-    /// The core (paxon-core, a process of its own), then the rest of the start; `None` if it
-    /// has been made already. Ends the program if there is no core to run on.
+    /// The core on another computer chosen in the core switcher, then the rest of the start
+    /// ([`Program::begin`]); `None` if it has been made already, or while the question what to
+    /// do without the other computer is open ([`Program::ask_unreached`]).
     fn prepare(&mut self, cx: &mut Context) -> Option<app::App> {
-        let (mut config, file, path) = self.start.take()?;
+        let settings = self.start.as_ref()?.1.clone();
         let begun = std::time::Instant::now();
-        let (core, core_settings) = match separate_core(
-            file.as_deref(),
-            path.as_deref(),
-            &config,
-            &self.wake,
-            (&self.core_report, &self.core_older),
-        ) {
-            Ok(found) => found,
-            // another window without the core of the first: it has nothing to show
-            Err(NoCore::Why(e) | NoCore::Told(e)) if self.second => {
-                crate::log::error(format_args!("another window: {e}"));
-                std::process::exit(2);
-            }
-            Err(NoCore::Why(e)) => {
+        let reached = settings
+            .as_deref()
+            .map(|s| reach_remote(s, &self.wake, (&self.core_report, &self.core_older)));
+        let remote = match reached {
+            None => None,
+            Some(Ok(link)) => link,
+            // another window takes the local core as before, and says so
+            Some(Err((e, name))) if self.second => {
                 crate::log::error(format_args!("paxon-core: {e}"));
-                return self.fail(cx, &i18n::tr!(i18n::main::NO_CORE, &e));
+                self.core_report.set(Some(not_reached(&e, &name)));
+                None
             }
-            // a newer core of this computer: this program is to be updated
-            Err(NoCore::Told(text)) => return self.fail(cx, &text),
+            Some(Err((e, name))) => return self.ask_unreached(cx, settings.as_deref(), e, &name),
         };
+        self.begin(cx, remote, begun)
+    }
+
+    /// The core on another computer chosen in the core switcher, named `name` there, is not
+    /// reached at the start: the program asks whether to work on this computer or to end,
+    /// rather than to take the local core (other devices, another station) without asking.
+    /// While the question is open a thread tries the other computer again; reached, the start
+    /// goes on with it ([`Program::unreached_event`]).
+    fn ask_unreached(
+        &mut self,
+        cx: &mut Context,
+        settings: Option<&Path>,
+        e: crate::link::ConnectError,
+        name: &str,
+    ) -> Option<app::App> {
+        use crate::dialogs::{Choice, choice_box};
+        use i18n::main as t;
+        crate::log::error(format_args!("paxon-core: {e}"));
+        let refused = matches!(e, crate::link::ConnectError::UnknownKey { .. });
+        let text = if refused {
+            i18n::tr!(t::CORE_REFUSED_ASK, name)
+        } else {
+            i18n::tr!(t::CORE_UNREACHED_ASK, name, &e.to_string())
+        };
+        let choices = [
+            Choice { caption: t::CORE_UNREACHED_HERE.text(), result: DialogResult::Ignore },
+            Choice { caption: t::CORE_UNREACHED_QUIT.text(), result: DialogResult::Abort },
+        ];
+        let Ok(form) = self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()) else {
+            self.core_report.set(Some(not_reached(&e, name)));
+            return self.begin(cx, None, std::time::Instant::now());
+        };
+        self.splash.ready(cx, false, self.wake.clone());
+        let message = choice_box(form, instance::WINDOW_CAPTION, &text, &choices, cx.fonts());
+        let found = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // a key the other computer refuses stays refused: no tries then
+        if !refused && let Some(s) = settings {
+            try_again(crate::link::CoreChoice::load(s), found.clone(), stop.clone(), &self.wake);
+        }
+        let form = cx.show_modal(message);
+        self.unreached = Some(Unreached { form, found, stop });
+        None
+    }
+
+    /// An event while the question of [`Program::ask_unreached`] is open: its answer, or the
+    /// other computer reached meanwhile (the question closes and the start goes on with it).
+    fn unreached_event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
+        let Some(u) = &self.unreached else { return Flow::Continue };
+        let found = || u.found.lock().is_ok_and(|f| f.is_some());
+        let answer = match event {
+            AppEvent::Closed { form, result, .. } if form == u.form => result,
+            // the session ends: nothing has started yet
+            AppEvent::Wake if session::take_asked() => std::process::exit(0),
+            AppEvent::Wake if found() => {
+                cx.close(u.form, DialogResult::Ok);
+                return Flow::Continue;
+            }
+            _ => return Flow::Continue,
+        };
+        let Some(u) = self.unreached.take() else { return Flow::Continue };
+        u.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let link = u.found.lock().ok().and_then(|mut f| f.take());
+        let a = match (link, answer) {
+            (Some(link), _) => self.begin(cx, Some(link), std::time::Instant::now()),
+            (None, DialogResult::Ignore) => self.begin(cx, None, std::time::Instant::now()),
+            // Exit, or the box closed
+            (None, _) => std::process::exit(0),
+        };
+        if let Some(a) = a {
+            *self.app.borrow_mut() = Some(a);
+        }
+        Flow::Continue
+    }
+
+    /// The core (paxon-core, a process of its own): `remote`, the one on another computer
+    /// reached, else the local one; then the rest of the start. `None` if it has been made
+    /// already. Ends the program if there is no core to run on.
+    fn begin(
+        &mut self,
+        cx: &mut Context,
+        remote: Option<crate::link::RemoteLink>,
+        begun: std::time::Instant,
+    ) -> Option<app::App> {
+        let (mut config, file, path) = self.start.take()?;
+        let (core, core_settings) =
+            match separate_core(file.as_deref(), path.as_deref(), &config, &self.wake, remote) {
+                Ok(found) => found,
+                // another window without the core of the first: it has nothing to show
+                Err(NoCore::Why(e) | NoCore::Told(e)) if self.second => {
+                    crate::log::error(format_args!("another window: {e}"));
+                    std::process::exit(2);
+                }
+                Err(NoCore::Why(e)) => {
+                    crate::log::error(format_args!("paxon-core: {e}"));
+                    return self.fail(cx, &i18n::tr!(i18n::main::NO_CORE, &e));
+                }
+                // a newer core of this computer: this program is to be updated
+                Err(NoCore::Told(text)) => return self.fail(cx, &text),
+            };
         // the core checks its station database itself (host::needs_check)
         config.run.state.force_database_check = false;
         if let Some(text) = core_settings {
@@ -481,19 +632,49 @@ impl From<&str> for NoCore {
     }
 }
 
-/// The core of the settings file `settings`, a process of its own: the core on another
-/// computer chosen in the core switcher, else the local one (`paxon-core` next to the
-/// program), running or started now; with the core's settings as it told them. A core on
-/// another computer not reached is told (`report`) and the local one taken. Settings not
-/// written yet (a first start, an import) are written first (to `save`), so that the local
-/// core reads the same. Err: why there is no core (no settings file, no `paxon-core`, or it
-/// could not be started or reached); the window does not run without one.
+/// The core on another computer chosen in the core switcher for the settings file `settings`:
+/// Ok(None) where none is chosen or it speaks another protocol version (a newer one is told,
+/// `report`; an older one offered an update, `older`): the window then takes the local core.
+/// Err: it was not reached, with its name in the core switcher.
+fn reach_remote(
+    settings: &Path,
+    wake: &paxcore::Waker,
+    (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
+) -> Result<Option<crate::link::RemoteLink>, (crate::link::ConnectError, String)> {
+    let choice = crate::link::CoreChoice::load(settings);
+    if !choice.remote {
+        return Ok(None);
+    }
+    let name = || crate::link::Favorites::load(settings).label_of(&choice);
+    match choice.connect(wake.clone()) {
+        Ok(link) => Ok(Some(link)),
+        // an older core is offered an update (which says it all)
+        Err(crate::link::ConnectError::Version { newer: false, program, .. }) => {
+            crate::log::error(format_args!("paxon-core: an older core, {program}"));
+            older.set(Some(program));
+            Ok(None)
+        }
+        Err(e @ crate::link::ConnectError::Version { .. }) => {
+            crate::log::error(format_args!("paxon-core: {e}"));
+            report.set(Some(not_reached(&e, &name())));
+            Ok(None)
+        }
+        Err(e) => Err((e, name())),
+    }
+}
+
+/// The core of the settings file `settings`, a process of its own: `remote`, the core on
+/// another computer reached, else the local one (`paxon-core` next to the program), running
+/// or started now; with the core's settings as it told them. Settings not written yet (a
+/// first start, an import) are written first (to `save`), so that the local core reads the
+/// same. Err: why there is no core (no settings file, no `paxon-core`, or it could not be
+/// started or reached); the window does not run without one.
 fn separate_core(
     settings: Option<&std::path::Path>,
     save: Option<&std::path::Path>,
     config: &config::Config,
     wake: &paxcore::Waker,
-    (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
+    remote: Option<crate::link::RemoteLink>,
 ) -> Result<(Box<dyn paxcore::CoreLink>, Option<String>), NoCore> {
     let settings = settings.ok_or("no folder for the settings")?;
     let begun = std::time::Instant::now();
@@ -514,21 +695,8 @@ fn separate_core(
         ));
         Ok((Box::new(link) as Box<dyn paxcore::CoreLink>, text))
     };
-    let choice = crate::link::CoreChoice::load(settings);
-    if choice.remote {
-        match choice.connect(wake.clone()) {
-            Ok(link) => return with_settings(link),
-            // an older core is offered an update (which says it all)
-            Err(crate::link::ConnectError::Version { newer: false, program, .. }) => {
-                crate::log::error(format_args!("paxon-core: an older core, {program}"));
-                older.set(Some(program));
-            }
-            Err(e) => {
-                crate::log::error(format_args!("paxon-core: {e}"));
-                let name = crate::link::Favorites::load(settings).label_of(&choice);
-                report.set(Some(not_reached(&e, &name)));
-            }
-        }
+    if let Some(link) = remote {
+        return with_settings(link);
     }
     let program = crate::link::core_program().ok_or_else(|| {
         let exe = std::env::current_exe().unwrap_or_default();
@@ -576,5 +744,34 @@ mod tests {
         assert!(m.contains("update Paxon there"), "{m}");
         let m = not_reached(&ConnectError::Other("pi:9453: refused".into()), "pi");
         assert!(m.starts_with("pi cannot be reached (pi:9453: refused)"), "{m}");
+    }
+
+    /// The core on another computer chosen in the core switcher and not reached comes back as
+    /// an error with its name there (the start then asks); none chosen, the local core.
+    #[test]
+    fn a_remote_core_not_reached_is_an_error_with_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let wake: paxcore::Waker = std::sync::Arc::new(|| {});
+        let cells = (&std::cell::Cell::new(None), &std::cell::Cell::new(None));
+        assert!(matches!(reach_remote(&settings, &wake, cells), Ok(None)));
+        // a port nobody listens at, as a favourite with a name of its own
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let choice = crate::link::CoreChoice {
+            remote: true,
+            address: format!("127.0.0.1:{port}"),
+            name: "laptop".into(),
+            key: "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA".into(),
+            ..Default::default()
+        };
+        choice.save(&settings).unwrap();
+        let Err((_, name)) = reach_remote(&settings, &wake, cells) else { panic!("reached") };
+        assert_eq!(name, "127.0.0.1");
+        let favorites =
+            crate::link::Favorites { cores: vec![crate::link::Favorite::of(&choice, "Shack")] };
+        favorites.save(&settings).unwrap();
+        let Err((_, name)) = reach_remote(&settings, &wake, cells) else { panic!("reached") };
+        assert_eq!(name, "Shack");
+        assert!(cells.0.take().is_none() && cells.1.take().is_none());
     }
 }

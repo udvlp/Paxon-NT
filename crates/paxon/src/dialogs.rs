@@ -70,8 +70,82 @@ pub fn message_box(
     buttons: &[MsgButton],
     fonts: &Fonts,
 ) -> Control {
-    message_box_on(form, title, message, buttons, fonts, screen_height())
+    message_box_on(form, title, message, &specs(buttons), fonts, screen_height())
 }
+
+/// A button of [`choice_box`]: its caption (with its access key) and the result it closes the
+/// box with.
+#[derive(Clone, Copy, Debug)]
+pub struct Choice<'a> {
+    pub caption: &'a str,
+    pub result: DialogResult,
+}
+
+/// The message box form (`form`) with this caption and text and buttons of their own texts,
+/// each as wide as its text needs: the first is the default button, the last the one Esc and
+/// the window's close button choose. Otherwise as [`message_box`].
+pub fn choice_box(
+    form: Control,
+    title: &str,
+    message: &str,
+    choices: &[Choice],
+    fonts: &Fonts,
+) -> Control {
+    let n = choices.len();
+    let specs: Vec<ButtonSpec> = choices
+        .iter()
+        .enumerate()
+        .map(|(i, c)| ButtonSpec {
+            caption: c.caption.to_string(),
+            result: c.result,
+            default: i == 0,
+            cancel: i + 1 == n,
+        })
+        .collect();
+    message_box_on(form, title, message, &specs, fonts, screen_height())
+}
+
+/// A button of a message box as it is laid out.
+struct ButtonSpec {
+    caption: String,
+    result: DialogResult,
+    default: bool,
+    cancel: bool,
+}
+
+/// The buttons of [`message_box`]: OK, else Yes, is the default button; Cancel, else No, else
+/// OK is the one Esc chooses.
+fn specs(buttons: &[MsgButton]) -> Vec<ButtonSpec> {
+    let default = if buttons.contains(&MsgButton::Ok) {
+        Some(MsgButton::Ok)
+    } else if buttons.contains(&MsgButton::Yes) {
+        Some(MsgButton::Yes)
+    } else {
+        None
+    };
+    let cancel = if buttons.contains(&MsgButton::Cancel) {
+        MsgButton::Cancel
+    } else if buttons.contains(&MsgButton::No) {
+        MsgButton::No
+    } else {
+        MsgButton::Ok
+    };
+    buttons
+        .iter()
+        .map(|&b| ButtonSpec {
+            caption: b.caption().to_string(),
+            result: b.result(),
+            default: Some(b) == default,
+            cancel: b == cancel,
+        })
+        .collect()
+}
+
+/// The narrowest a button of a message box is, and the room between two.
+const BUTTON_W: i32 = 79;
+const BUTTON_GAP: i32 = 6;
+/// The room left and right of a button's text inside it, and of the row of buttons in the box.
+const BUTTON_PAD: i32 = 12;
 
 /// `text` with its line breaks as `\n`: the texts break lines with `\r` as the Delphi version's
 /// did (`MessageBox` took CR, LF and CR LF), the label only with `\n`.
@@ -84,12 +158,19 @@ fn message_box_on(
     mut form: Control,
     title: &str,
     message: &str,
-    buttons: &[MsgButton],
+    buttons: &[ButtonSpec],
     fonts: &Fonts,
     screen_h: i32,
 ) -> Control {
     form.set_caption(title);
     let message = &line_breaks(message);
+    // each button as wide as its text needs, at least as the Delphi version's
+    let face = fonts.dialog(false);
+    let widths: Vec<i32> = buttons
+        .iter()
+        .map(|b| (widgets::theme::caption_width(&b.caption, &face) + 2 * BUTTON_PAD).max(BUTTON_W))
+        .collect();
+    let row = widths.iter().sum::<i32>() + (widths.len() as i32 - 1).max(0) * BUTTON_GAP;
     let Some(label) = form.find_mut(msg_box::MESSAGE) else {
         return form;
     };
@@ -128,6 +209,12 @@ fn message_box_on(
         cw += d;
         label_w += d;
     }
+    // the row of buttons fits
+    let d = row + 2 * BUTTON_PAD - cw;
+    if d > 0 {
+        cw += d;
+        label_w += d;
+    }
     let d = (text_h(label_w) - lh).min(screen_h / 2);
     let label_h = if d > 0 {
         ch += d;
@@ -140,32 +227,18 @@ fn message_box_on(
         l.rect.w = label_w;
         l.rect.h = label_h;
     }
-    let default = if buttons.contains(&MsgButton::Ok) {
-        Some(MsgButton::Ok)
-    } else if buttons.contains(&MsgButton::Yes) {
-        Some(MsgButton::Yes)
-    } else {
-        None
-    };
-    let cancel = if buttons.contains(&MsgButton::Cancel) {
-        MsgButton::Cancel
-    } else if buttons.contains(&MsgButton::No) {
-        MsgButton::No
-    } else {
-        MsgButton::Ok
-    };
     if let Some(panel) = form.find_mut(msg_box::BUTTON_PANEL) {
-        let n = buttons.len() as i32;
-        let x0 = panel.rect.w / 2 - (n * 79 + (n - 1).max(0) * 6) / 2;
-        for (i, &b) in buttons.iter().enumerate() {
+        let mut x = panel.rect.w / 2 - row / 2;
+        for (i, (b, &w)) in buttons.iter().zip(&widths).enumerate() {
             let kind = Kind::Button(widget::Button {
-                caption: b.caption().to_string(),
-                default: Some(b) == default,
-                cancel: b == cancel,
-                dialog_result: b.result(),
+                caption: b.caption.clone(),
+                default: b.default,
+                cancel: b.cancel,
+                dialog_result: b.result,
                 glyph: None,
             });
-            let rect = Rect::new(x0 + i as i32 * (79 + 6), 0, 79, 23);
+            let rect = Rect::new(x, 0, w, 23);
+            x += w + BUTTON_GAP;
             let mut button = panel.new_child(&msg_box::button(i), kind, rect);
             button.tab_order = Some(i as i32);
             panel.children.push(button);
@@ -344,10 +417,11 @@ mod tests {
         let h0 = form().rect.h;
         let long = "Zeile\n".repeat(200);
         for screen in [600, 1000] {
-            let f = message_box_on(form(), "Paxon", &long, &[MsgButton::Ok], &fonts, screen);
+            let f =
+                message_box_on(form(), "Paxon", &long, &specs(&[MsgButton::Ok]), &fonts, screen);
             assert_eq!(f.rect.h - h0, screen / 2, "{screen}");
         }
-        let f = message_box_on(form(), "Paxon", "kurz", &[MsgButton::Ok], &fonts, 600);
+        let f = message_box_on(form(), "Paxon", "kurz", &specs(&[MsgButton::Ok]), &fonts, 600);
         assert_eq!(f.rect.h, h0);
     }
 
@@ -360,7 +434,14 @@ mod tests {
                     Dazu fragt Paxon bei GitHub (api.github.com) nach der neuesten Version. GitHub \
                     erfährt dabei deine IP-Adresse und die Version von Paxon, sonst nichts.\r\n\
                     Ende";
-        let f = message_box_on(form, "Paxon", text, &[MsgButton::Yes, MsgButton::No], &fonts, 1000);
+        let f = message_box_on(
+            form,
+            "Paxon",
+            text,
+            &specs(&[MsgButton::Yes, MsgButton::No]),
+            &fonts,
+            1000,
+        );
         let label = f.find(msg_box::MESSAGE).unwrap();
         assert!(!label.caption().contains('\r'));
         assert_eq!(label.caption().matches('\n').count(), 3);
@@ -389,8 +470,14 @@ mod tests {
         let form = crate::forms::message_box::build(i18n::Language::German, &fonts);
         let text = "Paxon NT 4.0.4024 ist heruntergeladen. Paxon wird jetzt beendet, installiert \
                     die neue Version und startet sie wieder.";
-        let f =
-            message_box_on(form, "Paxon", text, &[MsgButton::Ok, MsgButton::Cancel], &fonts, 1000);
+        let f = message_box_on(
+            form,
+            "Paxon",
+            text,
+            &specs(&[MsgButton::Ok, MsgButton::Cancel]),
+            &fonts,
+            1000,
+        );
         let label = f.find(msg_box::MESSAGE).unwrap();
         let font = &label.font;
         for dpi in (96..=480).step_by(24) {
@@ -403,6 +490,34 @@ mod tests {
             }
             assert!(lines.len() as i32 * face.scaled_height(s) <= label.rect.h, "{dpi} dpi");
         }
+    }
+
+    /// Buttons of their own texts: each as wide as its text needs (at least as an OK button),
+    /// side by side within the box, the first the default, the last the one Esc chooses.
+    #[test]
+    fn choice_box_buttons_fit_their_texts() {
+        let fonts = Fonts::new(None, &[]).with_selawik();
+        let form = crate::forms::message_box::build(i18n::Language::German, &fonts);
+        let choices = [
+            Choice { caption: "Auf &diesem Rechner weiterarbeiten", result: DialogResult::Ignore },
+            Choice { caption: "&Ja", result: DialogResult::Yes },
+            Choice { caption: "&Beenden", result: DialogResult::Abort },
+        ];
+        let f = choice_box(form, "Paxon", "kurz", &choices, &fonts);
+        let panel = f.find(msg_box::BUTTON_PANEL).unwrap();
+        let face = fonts.dialog(false);
+        let mut right = 0;
+        for (i, c) in choices.iter().enumerate() {
+            let b = panel.find(&msg_box::button(i)).unwrap();
+            assert!(b.rect.w >= BUTTON_W, "{}", c.caption);
+            assert!(b.rect.w >= widgets::theme::caption_width(c.caption, &face) + 2 * BUTTON_PAD);
+            assert!(b.rect.x >= right + if i > 0 { BUTTON_GAP } else { BUTTON_PAD });
+            right = b.rect.x + b.rect.w;
+            let Kind::Button(btn) = &b.kind else { panic!("{}", c.caption) };
+            assert_eq!(btn.dialog_result, c.result);
+            assert_eq!((btn.default, btn.cancel), (i == 0, i == 2), "{}", c.caption);
+        }
+        assert!(right + BUTTON_PAD <= panel.rect.w, "{right} in {}", panel.rect.w);
     }
 
     #[test]
