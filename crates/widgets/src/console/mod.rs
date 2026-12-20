@@ -13,7 +13,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::edit::Clipboard;
 use crate::font::Face;
-use crate::input::{Key, Mods, MouseButton};
+use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::vector::VectorImages;
 
@@ -243,6 +243,19 @@ pub enum Action {
 pub struct Response {
     pub repaint: bool,
     pub action: Option<Action>,
+}
+
+impl Response {
+    /// The event of the program this answer of the console `source` makes; `None` if it
+    /// neither asks for one nor repaints.
+    pub fn events(self, source: Source) -> Option<Vec<Event>> {
+        match self.action {
+            Some(Action::GutterClick(line)) => Some(vec![Event::GutterClick(source, line)]),
+            Some(Action::OpenLink(url)) => Some(vec![Event::OpenLink(source, url)]),
+            Some(Action::DragText(text)) => Some(vec![Event::DragText(source, text)]),
+            None => self.repaint.then(Vec::new),
+        }
+    }
 }
 
 /// What [`Buffer::take_changes`] returns.

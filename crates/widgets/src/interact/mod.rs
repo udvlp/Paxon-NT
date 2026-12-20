@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use dispatch::{
     auto_select, control_key, control_text, control_wheel, dropdown_at, dropped_combo, edit_input,
-    edit_input_with, forward_mouse, input_line, leave_all, list_events, repeats, updown_step,
+    edit_input_with, forward_mouse, input_line, leave_all, repeats, updown_step,
 };
 use tree::{
     Accel, check_radio, console_hint, cycle, dialog_result, find_accel, find_shown, focus_list,
@@ -747,7 +747,7 @@ impl Interaction {
                 lists::lend(cb, |cb, st| lists::dropdown_mouse_up(cb, st, rect, &face, x, y, b))
             }
         };
-        let events = list_events(c, r);
+        let events = r.events(Source::of(c));
         self.sync(root);
         Some(events)
     }

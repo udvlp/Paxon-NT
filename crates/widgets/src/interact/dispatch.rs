@@ -94,21 +94,6 @@ pub(super) fn dropdown_at(root: &Control, fonts: &Fonts, path: &[usize]) -> Rect
     )
 }
 
-/// The events of a list's response: `Event::Change` when the selection changed.
-pub(super) fn list_events(c: &Control, r: lists::Response) -> Vec<Event> {
-    let mut events = Vec::new();
-    if r.changed {
-        events.push(Event::Change(Source::of(c)));
-    }
-    if r.double_click {
-        events.push(Event::DoubleClick(Source::of(c)));
-    }
-    if let Some(col) = r.column {
-        events.push(Event::ColumnClick(Source::of(c), col));
-    }
-    events
-}
-
 /// The mouse left the window: lists and consoles drop their hot scroll bar parts.
 pub(super) fn leave_all(c: &mut Control) -> bool {
     let mut changed = lists::mouse_leave(&mut c.kind).repaint;
@@ -182,20 +167,7 @@ pub(super) fn input_line(
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     let il = c.input_line_mut()?;
     let resp = f(il, &face, r);
-    if resp.focus_previous || (!resp.handled && !resp.repaint) {
-        return None;
-    }
-    let mut events = Vec::new();
-    if resp.changed {
-        events.push(Event::Change(Source::of(c)));
-    }
-    if let Some(text) = resp.send {
-        events.push(Event::SendText(Source::of(c), text));
-    }
-    if resp.context_menu {
-        events.push(Event::ContextPopup(Source::of(c)));
-    }
-    Some(events)
+    resp.events(Source::of(c))
 }
 
 /// DISPATCH: keys for the focused control with a model (`has_model`): edits and memos
@@ -231,7 +203,7 @@ pub(super) fn control_key(
         }
         _ => return None,
     };
-    (resp.repaint || resp.changed).then(|| list_events(c, resp))
+    (resp.repaint || resp.changed).then(|| resp.events(Source::of(c)))
 }
 
 /// DISPATCH: typed text for the focused control that takes text (`takes_text`); the classes
@@ -253,7 +225,7 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
         }
         _ => return None,
     };
-    Some(list_events(c, resp))
+    Some(resp.events(Source::of(c)))
 }
 
 /// DISPATCH: mouse on a control with a model: buttons down and up on the control under the
@@ -350,23 +322,11 @@ fn control_mouse(
                 MouseAction::Move => b.mouse_move(&view, x, y),
                 MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
             };
-            let source = Source::of(c);
-            return match out.action {
-                Some(crate::console::Action::GutterClick(line)) => {
-                    Some(vec![Event::GutterClick(source, line)])
-                }
-                Some(crate::console::Action::OpenLink(url)) => {
-                    Some(vec![Event::OpenLink(source, url)])
-                }
-                Some(crate::console::Action::DragText(text)) => {
-                    Some(vec![Event::DragText(source, text)])
-                }
-                None => out.repaint.then(Vec::new),
-            };
+            return out.events(Source::of(c));
         }
         _ => return None,
     };
-    Some(list_events(c, resp))
+    Some(resp.events(Source::of(c)))
         .filter(|e| !e.is_empty() || resp.repaint || !matches!(action, MouseAction::Move))
 }
 

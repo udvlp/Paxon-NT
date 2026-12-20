@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
 use crate::font::Face;
-use crate::input::{Key, Mods, MouseButton};
+use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::widget::{ComboBox, ComboStyle, Items};
 
@@ -289,6 +289,21 @@ pub struct Response {
 impl Response {
     fn repaint(repaint: bool) -> Self {
         Response { repaint, ..Response::default() }
+    }
+
+    /// The events of the program this answer of the list `source` makes.
+    pub fn events(self, source: Source) -> Vec<Event> {
+        let mut events = Vec::new();
+        if self.changed {
+            events.push(Event::Change(source.clone()));
+        }
+        if self.double_click {
+            events.push(Event::DoubleClick(source.clone()));
+        }
+        if let Some(col) = self.column {
+            events.push(Event::ColumnClick(source, col));
+        }
+        events
     }
 
     fn changed(changed: bool) -> Self {
