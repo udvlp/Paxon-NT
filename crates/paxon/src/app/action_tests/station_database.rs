@@ -423,21 +423,21 @@ fn station_database_firewall_and_beeps() {
     assert_eq!(r.calls.borrow().beeps, 2);
 }
 
-/// The hint over a callsign in a console looks the station up in the database of the program
-/// of this thread, not in that of the first program started in the process.
+/// The hint over a callsign in a console looks the station up in the program's copy of the
+/// station database, as the core fills and changes it.
 #[test]
 fn console_text_hint_uses_the_database_of_its_program() {
+    use widgets::console::Hints;
     let fonts = crate::resources::fonts();
-    let mut first = Rig::new(&fonts);
+    let mut r = Rig::new(&fonts);
+    let hints = crate::app::actions::ConsoleHints(r.app.stations.clone());
     // the stations the core tells at its start
     let one = stationdb::Entry { name: "One".into(), ..stationdb::Entry::new("DB0ONE") };
-    first.core(CoreEvent::Stations { stations: vec![one] });
-    assert_eq!(crate::app::actions::text_hint("db0one").as_deref(), Some("DB0ONE\rOne"));
-    let second = Rig::new(&fonts);
-    second.app.stations.borrow_mut().add("DB0TWO").unwrap().name = "Two".into();
-    assert_eq!(crate::app::actions::text_hint("DB0TWO-3").as_deref(), Some("DB0TWO\rTwo"));
-    assert_eq!(crate::app::actions::text_hint("DB0ONE"), None);
-    drop(first);
+    r.core(CoreEvent::Stations { stations: vec![one] });
+    assert_eq!(hints.word("db0one").as_deref(), Some("DB0ONE\rOne"));
+    assert_eq!(hints.word("DB0TWO-3"), None);
+    r.app.stations.borrow_mut().add("DB0TWO").unwrap().name = "Two".into();
+    assert_eq!(hints.word("DB0TWO-3").as_deref(), Some("DB0TWO\rTwo"));
 }
 
 /// Two changes of this window, the echo of the first comes after the second: the copy keeps

@@ -197,12 +197,6 @@ pub struct Buffer {
     last_abs_no: u32,
     /// The web address the left button went down on (a single click).
     link_press: Option<String>,
-    /// The hint over the gutter: the text for a line written at `time` (see
-    /// `LineHeader::time`); `None`: no hint.
-    pub gutter_hint: Option<fn(i64) -> String>,
-    /// The hint over the text: the text for the word under the mouse
-    /// (letters, digits and `-`, as a callsign); `None` from it or here: no hint.
-    pub text_hint: Option<fn(&str) -> Option<String>>,
     /// What the console looks for; its matches get a background.
     search: Option<Search>,
     /// Changes with every change of the text or the line headers (see [`Buffer::stamp`]).
@@ -212,6 +206,25 @@ pub struct Buffer {
     /// The lines changed since `take_changes`, as `scrolled` + index at the time; or all.
     changed: std::collections::BTreeSet<u64>,
     changed_all: bool,
+}
+
+/// The hints the program shows over its consoles (`widget::Console::hints`).
+pub trait Hints {
+    /// The hint over the gutter for a line written at `time` (see `LineHeader::time`).
+    fn gutter(&self, time: i64) -> String;
+    /// The hint over the text for the word under the mouse (letters, digits and `-`, as a
+    /// callsign); `None`: no hint.
+    fn word(&self, word: &str) -> Option<String>;
+}
+
+/// The program's [`Hints`], as the interaction of a form keeps them.
+#[derive(Clone)]
+pub struct HintSource(pub std::rc::Rc<dyn Hints>);
+
+impl std::fmt::Debug for HintSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HintSource")
+    }
 }
 
 /// What a mouse action in the console asks of the program.
@@ -326,8 +339,6 @@ impl Buffer {
             heads: vec![LineHeader::default(); rows.max(1)].into(),
             last_abs_no: 0,
             link_press: None,
-            gutter_hint: None,
-            text_hint: None,
             search: None,
             stamp: next_stamp(),
             scrolled: 0,
@@ -528,10 +539,15 @@ impl Buffer {
     }
 
     /// The hint over the gutter at (`x`, `y`) (coordinates of `view.r`): the line there and its
-    /// text; `None` outside the gutter, below the text,
-    /// for a line never written to or without `gutter_hint`.
-    pub fn gutter_hint_at(&self, view: &View, x: i32, y: i32) -> Option<(i32, String)> {
-        let hint = self.gutter_hint?;
+    /// text from `hints`; `None` outside the gutter, below the text or for a line never
+    /// written to.
+    pub fn gutter_hint_at(
+        &self,
+        hints: &dyn Hints,
+        view: &View,
+        x: i32,
+        y: i32,
+    ) -> Option<(i32, String)> {
         let (x, y) = (x - view.r.x, y - view.r.y);
         // the part right of the text or below it: no hint
         let below = (self.rows - self.origin(view)) as i32 * view.ch;
@@ -540,14 +556,19 @@ impl Buffer {
         }
         let yt = (y + self.origin(view) as i32 * view.ch) / view.ch;
         let time = self.header(yt)?.time;
-        (time > 0).then(|| (yt, hint(time)))
+        (time > 0).then(|| (yt, hints.gutter(time)))
     }
 
     /// The hint over the text at (`x`, `y`) (coordinates of `view.r`): the word under the
     /// mouse, at most 11 characters of letters, digits and `-` around the column there, given
-    /// to `text_hint`. Returns the line, the columns of the word (`x1..x2`) and the text.
-    pub fn text_hint_at(&self, view: &View, x: i32, y: i32) -> Option<(i32, usize, usize, String)> {
-        let hint = self.text_hint?;
+    /// to `hints`. Returns the line, the columns of the word (`x1..x2`) and the text.
+    pub fn text_hint_at(
+        &self,
+        hints: &dyn Hints,
+        view: &View,
+        x: i32,
+        y: i32,
+    ) -> Option<(i32, usize, usize, String)> {
         let (x, y) = (x - view.r.x, y - view.r.y);
         let below = (self.rows - self.origin(view)) as i32 * view.ch;
         if x < GUTTER - 1 || y < 0 || x > self.cols as i32 * view.cw + GUTTER || y >= below {
@@ -575,7 +596,7 @@ impl Buffer {
             return None;
         }
         let s: String = line[x1..x2].iter().collect();
-        hint(&s).filter(|t| !t.is_empty()).map(|t| (yt, x1, x2, t))
+        hints.word(&s).filter(|t| !t.is_empty()).map(|t| (yt, x1, x2, t))
     }
 
     /// The web address under (`x`, `y`) (coordinates of `view.r`), as it is opened (see

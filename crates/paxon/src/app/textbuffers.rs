@@ -32,8 +32,6 @@ pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
     let mut fresh = Buffer::new(buf.cols, buf.rows);
     fresh.palette = buf.palette;
     fresh.text_color = buf.text_color;
-    fresh.gutter_hint = buf.gutter_hint;
-    fresh.text_hint = buf.text_hint;
     let last = fresh.rows as i32 - 1;
     for l in lines {
         let begun = fresh.scrolled();

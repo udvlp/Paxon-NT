@@ -107,6 +107,8 @@ pub struct Interaction {
     events: Vec<Event>,
     /// The focus last reported by `focus_entered`.
     entered: Option<ControlId>,
+    /// The program's hints over its consoles.
+    pub console_hints: Option<crate::console::HintSource>,
 }
 
 /// Whether text is being selected with the mouse in an edit, memo or combo box's edit (held
@@ -185,7 +187,8 @@ impl Interaction {
             // a list view's cut-off cell shows its whole text
             let app = list_cell_hint(root, fonts, x, y)
                 .or_else(|| crate::hint::target_at(root, &m, x, y));
-            (app, console_hint(root, fonts, x, y))
+            let hints = self.console_hints.as_ref();
+            (app, hints.and_then(|h| console_hint(root, fonts, &*h.0, x, y)))
         };
         let hint = self.hint.mouse_move(Instant::now(), app, console, x, y);
         let menu = self.menus.mouse_move(&m, x, y);

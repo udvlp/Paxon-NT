@@ -753,12 +753,14 @@ pub struct Console {
     pub rows: usize,
     /// The text, filled at run time; empty if `None`.
     pub buffer: Option<Box<crate::console::Buffer>>,
+    /// The program's hints show over it (`Context::set_console_hints`).
+    pub hints: bool,
 }
 
 impl Console {
     /// An empty console of `cols` × `rows` without text.
     pub fn new(cols: usize, rows: usize) -> Console {
-        Console { cols, rows, buffer: None }
+        Console { cols, rows, buffer: None, hints: false }
     }
 }
 

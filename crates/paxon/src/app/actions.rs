@@ -33,7 +33,7 @@ mod status_texts;
 
 use log::log_bytes;
 
-pub(super) use hints::{gutter_hint, set_hint_db, text_hint};
+pub(super) use hints::ConsoleHints;
 pub use status_texts::{baud_text, percent_text, transfer_text};
 
 /// What the actions keep per channel.

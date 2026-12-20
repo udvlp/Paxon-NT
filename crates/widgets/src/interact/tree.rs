@@ -211,25 +211,26 @@ pub(super) fn is_shown(root: &Control, path: &[usize]) -> bool {
 /// (`TConsole.MouseMove`).
 const CONSOLE_HINT_MOVE: i32 = 4;
 
-/// The hint of a console with hint handlers under the mouse (`OnHint`): over the gutter when
-/// the line was written (`Buffer::gutter_hint`), over the text for the word there
-/// (`Buffer::text_hint`), empty elsewhere. The console is one hint control: its hint starts
-/// again only after the mouse has moved 4 pixels, whatever line or word it is over.
+/// The hint of a console with the program's hints under the mouse (`OnHint`): over the
+/// gutter when the line was written, over the text for the word there, empty elsewhere. The
+/// console is one hint control: its hint starts again only after the mouse has moved 4
+/// pixels, whatever line or word it is over.
 pub(super) fn console_hint(
     root: &Control,
     fonts: &Fonts,
+    hints: &dyn crate::console::Hints,
     x: i32,
     y: i32,
 ) -> Option<crate::hint::Target> {
     let path = hit_test(root, x, y)?;
-    let c = node(root, &path).filter(|c| matches!(c.kind, Kind::Console(_)))?;
-    let buf = c.console().filter(|b| b.gutter_hint.is_some() || b.text_hint.is_some())?;
+    let c = node(root, &path).filter(|c| matches!(&c.kind, Kind::Console(k) if k.hints))?;
+    let buf = c.console()?;
     let (ox, oy) = origin(root, &path);
     let view = c.console_view(fonts);
     let (lx, ly) = (x - ox, y - oy);
-    let text = match buf.gutter_hint_at(&view, lx, ly) {
+    let text = match buf.gutter_hint_at(hints, &view, lx, ly) {
         Some((_, text)) => text,
-        None => buf.text_hint_at(&view, lx, ly).map(|(.., text)| text).unwrap_or_default(),
+        None => buf.text_hint_at(hints, &view, lx, ly).map(|(.., text)| text).unwrap_or_default(),
     };
     Some(crate::hint::Target {
         key: format!("{path:?}/console"),

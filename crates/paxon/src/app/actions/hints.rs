@@ -2,34 +2,21 @@
 
 use super::*;
 
-thread_local! {
-    /// The program's copy of the station database for the hints over the console text. The
-    /// consoles take a plain function for the hint (`Buffer::text_hint`), which cannot carry
-    /// the database; they ask in the thread of the windows, where the program has put it
-    /// ([`set_hint_db`]). One per thread and not per process: every program (every test) has
-    /// its own.
-    static HINT_DB: std::cell::RefCell<Option<crate::app::stations::StationCopy>> =
-        const { std::cell::RefCell::new(None) };
-}
+/// The hints over the consoles of the main window: over the text the station a word names,
+/// looked up in the program's copy of the station database; over the gutter when the line
+/// was written and how long ago.
+pub(in crate::app) struct ConsoleHints(pub(in crate::app) crate::app::stations::StationCopy);
 
-/// From now on the hints over the console text in this thread look up `stations` (the
-/// program started last).
-pub(in crate::app) fn set_hint_db(stations: crate::app::stations::StationCopy) {
-    HINT_DB.with(|db| *db.borrow_mut() = Some(stations));
-}
+impl widgets::console::Hints for ConsoleHints {
+    fn gutter(&self, time: i64) -> String {
+        gutter_hint_at(time, &jiff::ZonedDateTime::now(), &locale::current())
+    }
 
-/// The hint over console text: callsign and name of the station the word under the mouse
-/// names, if it is in the database.
-pub(in crate::app) fn text_hint(word: &str) -> Option<String> {
-    let stations = HINT_DB.with(|db| db.borrow().clone())?;
-    let db = stations.try_borrow().ok()?;
-    db.lookup(word, true).map(|e| format!("{}\r{}", e.call, e.name))
-}
-
-/// The hint over the gutter: when the line under the mouse was written and how long
-/// ago (`Buffer::gutter_hint` of the consoles).
-pub(in crate::app) fn gutter_hint(time: i64) -> String {
-    gutter_hint_at(time, &jiff::ZonedDateTime::now(), &locale::current())
+    /// Callsign and name of the station the word names, if it is in the database.
+    fn word(&self, word: &str) -> Option<String> {
+        let db = self.0.try_borrow().ok()?;
+        db.lookup(word, true).map(|e| format!("{}\r{}", e.call, e.name))
+    }
 }
 
 /// `time` in the time zone of `now`, the date and time in the regional format of `locale`.

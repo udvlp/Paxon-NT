@@ -543,6 +543,20 @@ fn lines_written_to_carry_the_time() {
     assert_eq!(buf.header(5).unwrap().time, 300);
 }
 
+/// Hints for the tests: the time over the gutter, the word in brackets over the text (none
+/// for "hi").
+struct TestHints;
+
+impl Hints for TestHints {
+    fn gutter(&self, time: i64) -> String {
+        format!("t={time}")
+    }
+
+    fn word(&self, word: &str) -> Option<String> {
+        (word != "hi").then(|| format!("<{word}>"))
+    }
+}
+
 #[test]
 fn the_text_hint_names_the_word_under_the_mouse() {
     let v = view();
@@ -550,16 +564,14 @@ fn the_text_hint_names_the_word_under_the_mouse() {
     buf.write("a\r\nb\r\nDB0XYZ-1> hi");
     let at = |col: i32| (GUTTER + col * 8 + 2, 2 * 14 + 3);
     let (x, y) = at(3);
-    assert_eq!(buf.text_hint_at(&v, x, y), None, "no hint handler");
-    buf.text_hint = Some(|w| (w != "hi").then(|| format!("<{w}>")));
-    assert_eq!(buf.text_hint_at(&v, x, y), Some((2, 0, 8, "<DB0XYZ-1>".into())));
+    assert_eq!(buf.text_hint_at(&TestHints, &v, x, y), Some((2, 0, 8, "<DB0XYZ-1>".into())));
     // on the '>' and the space: no word; "hi" has no hint
     let (x, y) = at(9);
-    assert_eq!(buf.text_hint_at(&v, x, y), None);
+    assert_eq!(buf.text_hint_at(&TestHints, &v, x, y), None);
     let (x, y) = at(11);
-    assert_eq!(buf.text_hint_at(&v, x, y), None);
+    assert_eq!(buf.text_hint_at(&TestHints, &v, x, y), None);
     // the gutter is not text
-    assert_eq!(buf.text_hint_at(&v, 3, y), None);
+    assert_eq!(buf.text_hint_at(&TestHints, &v, 3, y), None);
 }
 
 #[test]
@@ -591,19 +603,16 @@ fn a_double_click_selects_the_word() {
 #[test]
 fn the_gutter_hint_names_the_line_under_the_mouse() {
     let v = view();
-    let mut buf = sample(100);
+    let buf = sample(100);
     let origin = buf.origin(&v) as i32;
-    assert_eq!(buf.gutter_hint_at(&v, 3, 2 * 14 + 3), None, "no hint handler");
-    buf.gutter_hint = Some(|t| format!("t={t}"));
-    let (yt, text) = buf.gutter_hint_at(&v, 3, 2 * 14 + 3).unwrap();
+    let (yt, text) = buf.gutter_hint_at(&TestHints, &v, 3, 2 * 14 + 3).unwrap();
     assert_eq!(yt, origin + 2);
     assert!(text.starts_with("t="), "{text}");
     // in the text: none
-    assert_eq!(buf.gutter_hint_at(&v, GUTTER + 4, 2 * 14 + 3), None);
+    assert_eq!(buf.gutter_hint_at(&TestHints, &v, GUTTER + 4, 2 * 14 + 3), None);
     // a line never written to: none
-    let mut empty = Buffer::new(80, 100);
-    empty.gutter_hint = buf.gutter_hint;
-    assert_eq!(empty.gutter_hint_at(&v, 3, 3), None);
+    let empty = Buffer::new(80, 100);
+    assert_eq!(empty.gutter_hint_at(&TestHints, &v, 3, 3), None);
 }
 
 /// The web addresses `links` finds in `text`, as (text of the columns, address).

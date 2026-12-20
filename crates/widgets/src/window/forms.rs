@@ -195,6 +195,13 @@ impl<'a> Context<'a> {
         &mut self.forms.get_mut(self.form).expect("the form of an event is open").root
     }
 
+    /// The hints over the consoles of form `id` that show them (`widget::Console::hints`).
+    pub fn set_console_hints(&mut self, id: FormId, hints: std::rc::Rc<dyn crate::console::Hints>) {
+        if let Some(s) = self.forms.get_mut(id) {
+            s.interaction.console_hints = Some(crate::console::HintSource(hints));
+        }
+    }
+
     /// The controls of an open form.
     pub fn get(&mut self, id: FormId) -> Option<&mut Control> {
         self.forms.get_mut(id).map(|s| &mut s.root)

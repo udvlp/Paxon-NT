@@ -53,7 +53,8 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     let d = &config.display;
     let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let rows = config.general.console_rows as usize;
-    let kind = Kind::Console(widget::Console::new(80, rows));
+    // the program's hints show over it (`ConsoleHints`)
+    let kind = Kind::Console(widget::Console { hints: true, ..widget::Console::new(80, rows) });
     let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
     c.align = Align::Fill;
     c.font.name = font.to_string();
@@ -62,12 +63,9 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     c
 }
 
-/// The text of a console; its hints show the time of a line over the gutter.
+/// The text of a console.
 pub(super) fn console_buffer(config: &Config) -> widgets::console::Buffer {
-    let mut b = widgets::console::Buffer::new(80, config.general.console_rows as usize);
-    b.gutter_hint = Some(actions::gutter_hint);
-    b.text_hint = Some(actions::text_hint);
-    b
+    widgets::console::Buffer::new(80, config.general.console_rows as usize)
 }
 
 /// The input line of channel `no`.

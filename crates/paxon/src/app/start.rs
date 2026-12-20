@@ -38,6 +38,8 @@ impl App {
     /// The start is done: the splash screen shown during it closes later.
     pub fn started(&mut self, cx: &mut Context, mut splash: Splash, wake: paxcore::Waker) {
         self.images.shown = images::shown(cx.fonts());
+        let hints = actions::ConsoleHints(self.stations.clone());
+        cx.set_console_hints(cx.form(), std::rc::Rc::new(hints));
         // (the consoles get their text from the core)
         self.load_inputs(cx, true);
         splash.ready(cx, true, wake);
@@ -118,9 +120,8 @@ impl App {
             sounds.play_event(SoundEvent::ProgramStart, None, &src);
         }
         // the copy of the station database, filled by the core's first events; the hints over
-        // the console text look it up
+        // the console text look it up (`started`)
         let stations = stations::StationCopy::default();
-        actions::set_hint_db(stations.clone());
         step(i18n::tr!(i18n::main::INIT_CHANNELS));
         let channels = setup::core_settings(&config).channels;
         // the core has started its devices with their links, and keeps them; those with links
