@@ -5,6 +5,7 @@
 use crate::bitmap::{Bitmap, Rect};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::widget::{self, ScrollBars};
+use std::time::Instant;
 
 use super::view::{Frame, frame, wrap_width};
 use super::{EditState, Editor, Layout, Measure, Options};
@@ -157,11 +158,11 @@ impl Editor<'_> {
 
     /// The left button is held on a bar at (`x`, `y`): it repeats its step. Returns whether
     /// the view moved.
-    pub fn bars_repeat(&mut self, a: &Areas, x: i32, y: i32) -> bool {
+    pub fn bars_repeat(&mut self, now: Instant, a: &Areas, x: i32, y: i32) -> bool {
         for vertical in [true, false] {
             let Some(r) = a.bar(vertical) else { continue };
             let range = self.bar_range(vertical);
-            if let Some(s) = bar_mut(self.state, vertical).repeat(r, vertical, &range, x, y) {
+            if let Some(s) = bar_mut(self.state, vertical).repeat(now, r, vertical, &range, x, y) {
                 return self.bar_scroll(s, vertical);
             }
         }

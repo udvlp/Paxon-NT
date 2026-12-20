@@ -62,14 +62,7 @@ fn rect_of(form: &Control, name: &str) -> Rect {
     Rect::new(x, y, c.rect.w, c.rect.h)
 }
 
-/// The list box "L".
-fn list(form: &mut Control) -> &mut crate::lists::ListBoxState {
-    match &mut form.find_mut("L").unwrap().kind {
-        Kind::ListBox(lb) => &mut lb.list,
-        _ => unreachable!("a list box"),
-    }
-}
-
+/// The first row shown of the list box "L".
 fn top(form: &Control) -> usize {
     match &form.find("L").unwrap().kind {
         Kind::ListBox(lb) => lb.list.top,
@@ -94,8 +87,7 @@ fn a_held_scroll_bar_arrow_repeats_when_its_time_has_come() {
     let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(top(&form), 1);
-    list(&mut form).vbar.skip_repeat_delay();
-    let t0 = Instant::now();
+    let t0 = Instant::now() + crate::scrollbar::REPEAT_DELAY;
     // the time of the next repeat is fixed when first asked for and does not move with the
     // clock (it would never come)
     assert_eq!(ia.deadline(&form, t0), Some(t0 + DRAG_TICK));
@@ -369,8 +361,7 @@ fn a_held_arrow_of_a_memo_scroll_bar_repeats() {
     let (x, y) = (r.right() - 2 - 8, r.bottom() - 2 - 8);
     ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
     assert_eq!(memo(&form).top, 1);
-    form.find_mut("M").unwrap().edit_state_mut().unwrap().vbar.skip_repeat_delay();
-    let t0 = Instant::now();
+    let t0 = Instant::now() + crate::scrollbar::REPEAT_DELAY;
     run(&mut ia, &mut form, &fonts, t0, t0 + 3 * DRAG_TICK);
     assert_eq!(memo(&form).top, 4);
     ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);

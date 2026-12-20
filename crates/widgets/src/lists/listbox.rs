@@ -9,6 +9,7 @@ use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar;
 use crate::theme;
 use crate::widget::ListBox;
+use std::time::Instant;
 
 use super::{
     DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListBoxState, PaintItem, Response, SEARCH_TIMEOUT,
@@ -236,6 +237,7 @@ pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListBoxState, button: MouseButton)
 /// Auto-repeat of the scroll bar while the button is held (call from a timer).
 #[allow(clippy::too_many_arguments)]
 pub fn listbox_repeat(
+    now: Instant,
     lb: &ListBox,
     st: &mut ListBoxState,
     r: Rect,
@@ -245,7 +247,7 @@ pub fn listbox_repeat(
 ) -> Response {
     let list = listbox_list(lb, r, face);
     let Some(b) = list.bar else { return Response::default() };
-    let s = st.vbar.repeat(b, true, &list.range(st.top), x, y);
+    let s = st.vbar.repeat(now, b, true, &list.range(st.top), x, y);
     Response::repaint(s.is_some_and(|s| list.scroll(&mut st.top, s)))
 }
 

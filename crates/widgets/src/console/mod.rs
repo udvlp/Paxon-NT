@@ -7,6 +7,7 @@
 
 use std::collections::VecDeque;
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
@@ -1113,12 +1114,12 @@ impl Buffer {
 
     /// Auto-repeat while a mouse button is held (call from a timer): the scroll bar's arrows
     /// and track, or selecting beyond the window.
-    pub fn repeat(&mut self, view: &View, x: i32, y: i32) -> bool {
+    pub fn repeat(&mut self, now: Instant, view: &View, x: i32, y: i32) -> bool {
         if self.bar.captured() {
             let range = self.range(view);
             return self
                 .bar
-                .repeat(view.bar_rect(), true, &range, x, y)
+                .repeat(now, view.bar_rect(), true, &range, x, y)
                 .is_some_and(|s| self.apply(view, s));
         }
         self.selecting && self.mouse_move(view, x, y)

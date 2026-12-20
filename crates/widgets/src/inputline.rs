@@ -25,6 +25,7 @@ use crate::font::Face;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, ScrollBar};
 use std::rc::Rc;
+use std::time::Instant;
 
 /// Default colours: background, new text, sent text.
 pub const BACKGROUND: Rgb = Rgb::hex(0xFFFFFF);
@@ -576,7 +577,7 @@ impl InputLine {
 
     /// Timer while the left button is held: the scroll bar repeats, a selection beyond the
     /// edge scrolls on. Returns whether to repaint.
-    pub fn tick(&mut self, m: &dyn Measure, r: Rect) -> bool {
+    pub fn tick(&mut self, now: Instant, m: &dyn Measure, r: Rect) -> bool {
         let (x, y) = self.mouse;
         let g = self.geometry(m, r);
         if let Some(bar) = g.bar.filter(|_| self.bar.captured()) {
@@ -584,7 +585,7 @@ impl InputLine {
             let range = self.range(&lay, &g);
             return self
                 .bar
-                .repeat(bar, true, &range, x, y)
+                .repeat(now, bar, true, &range, x, y)
                 .is_some_and(|s| self.scroll_to(s.apply(&range, g.rows as i32)));
         }
         self.state.dragging() && self.edit(m, r, |ed| ed.drag_tick()).repaint

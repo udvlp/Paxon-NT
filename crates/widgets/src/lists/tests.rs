@@ -230,8 +230,8 @@ fn listbox_mouse() {
     );
     assert!(out.repaint && !out.changed);
     assert_eq!(st.top, 1);
-    st.vbar.skip_repeat_delay();
-    assert!(listbox_repeat(&obj, &mut st, r, &face, 120 - 9, 97 - 5).repaint);
+    let later = Instant::now() + scrollbar::REPEAT_DELAY;
+    assert!(listbox_repeat(later, &obj, &mut st, r, &face, 120 - 9, 97 - 5).repaint);
     assert_eq!(st.top, 2);
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     assert!(st.vbar.mouse_leave());
@@ -499,9 +499,10 @@ fn listview_hit_test_follows_the_painted_rows_after_they_were_replaced() {
     let bar = rep.vbar.unwrap();
     let (bx, by) = (bar.x + bar.w / 2, bar.y + 4);
     st.vbar.mouse_down(bar, true, &scrollbar::Range::lines(8, shown, first), bx, by);
-    st.vbar.skip_repeat_delay();
+    let later = Instant::now() + scrollbar::REPEAT_DELAY;
     let mut held = st.clone();
-    assert!(listview_repeat(&obj, &mut held, r, &face, &Assets::default(), bx, by).repaint);
+    let assets = Assets::default();
+    assert!(listview_repeat(later, &obj, &mut held, r, &face, &assets, bx, by).repaint);
     assert_eq!(held.top, first - 1);
     // a horizontal position out of range is kept in range as well (at the top)
     (st.top, st.scroll_x) = (0, 500);

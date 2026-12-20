@@ -212,6 +212,7 @@ pub fn dropdown_mouse_up(
 
 /// Auto-repeat of the list's bar while the button is held (call from a timer).
 pub fn dropdown_repeat(
+    now: Instant,
     cb: &ComboBox,
     st: &mut ComboState,
     rect: Rect,
@@ -221,7 +222,7 @@ pub fn dropdown_repeat(
 ) -> Response {
     let list = dropdown_list(rect, items(cb).len(), face);
     let Some(b) = list.bar else { return Response::default() };
-    let s = st.vbar.repeat(b, true, &list.range(st.drop_top), x, y);
+    let s = st.vbar.repeat(now, b, true, &list.range(st.drop_top), x, y);
     Response::repaint(s.is_some_and(|s| list.scroll(&mut st.drop_top, s)))
 }
 

@@ -5,6 +5,7 @@
 use super::*;
 use crate::font::Fonts;
 use crate::scale::Scale;
+use std::time::Instant;
 
 /// Fonts with Paxon.fon of the repository (`resources/fonts`).
 pub(crate) fn fonts() -> Option<Fonts> {
@@ -271,9 +272,9 @@ fn scroll_bar_drag_and_arrows() {
     // the up arrow
     assert!(buf.mouse_down(&v, bar.x + 8, 5, MouseButton::Left, 1));
     assert_eq!(buf.origin(&v), 90);
-    assert!(!buf.repeat(&v, bar.x + 8, 5));
-    buf.bar.skip_repeat_delay();
-    assert!(buf.repeat(&v, bar.x + 8, 5));
+    assert!(!buf.repeat(Instant::now(), &v, bar.x + 8, 5));
+    let later = Instant::now() + crate::scrollbar::REPEAT_DELAY;
+    assert!(buf.repeat(later, &v, bar.x + 8, 5));
     assert_eq!(buf.origin(&v), 89);
     buf.mouse_up(&v, bar.x + 8, 5, MouseButton::Left);
     // drag the thumb to the top
@@ -363,7 +364,7 @@ fn selecting_above_the_window_scrolls() {
     buf.mouse_down(&v, 14 + 8, 3 * 14, MouseButton::Left, 1);
     assert!(buf.mouse_move(&v, 14 + 8, -5));
     assert_eq!(buf.origin(&v), 88);
-    assert!(buf.repeat(&v, 14 + 8, -5));
+    assert!(buf.repeat(Instant::now(), &v, 14 + 8, -5));
     assert_eq!(buf.origin(&v), 85);
     let s = buf.selection().unwrap();
     assert_eq!(s.bottom, 91 + 3);

@@ -272,12 +272,20 @@ impl ScrollBar {
         Outcome { repaint: true, scroll }
     }
 
-    /// Auto-repeat while the button is held (call from a timer, about every 50 ms): after a
-    /// first delay of `REPEAT_DELAY` arrows step again; the track pages until the thumb reaches
-    /// the mouse.
-    pub fn repeat(&self, r: Rect, vertical: bool, range: &Range, x: i32, y: i32) -> Option<Scroll> {
+    /// Auto-repeat while the button is held (call from a timer, about every 50 ms, with its
+    /// time `now`): `REPEAT_DELAY` after the press arrows step again; the track pages until the
+    /// thumb reaches the mouse.
+    pub fn repeat(
+        &self,
+        now: Instant,
+        r: Rect,
+        vertical: bool,
+        range: &Range,
+        x: i32,
+        y: i32,
+    ) -> Option<Scroll> {
         let part = self.pressed?;
-        if self.pressed_at.is_some_and(|t| t.elapsed() < REPEAT_DELAY) {
+        if self.pressed_at.is_some_and(|t| now.saturating_duration_since(t) < REPEAT_DELAY) {
             return None;
         }
         if part == Part::Thumb || hit(r, vertical, range, x, y) != Some(part) {
@@ -290,11 +298,6 @@ impl ScrollBar {
             Part::PageDown => Some(Scroll::PageDown),
             Part::Thumb => None,
         }
-    }
-
-    /// Lets the next `repeat` step at once (tests).
-    pub fn skip_repeat_delay(&mut self) {
-        self.pressed_at = None;
     }
 
     /// Left button up: ends paging or dragging. Returns whether to repaint.
@@ -560,8 +563,8 @@ mod tests {
             let mut bar = ScrollBar::default();
             assert_eq!(bar.mouse_down(r, true, &range, 8, 5).scroll, None);
             assert_eq!(bar.mouse_move(r, true, &range, 8, 130).scroll, None);
-            bar.skip_repeat_delay();
-            assert_eq!(bar.repeat(r, true, &range, 8, 5), Some(Scroll::LineUp));
+            let later = Instant::now() + REPEAT_DELAY;
+            assert_eq!(bar.repeat(later, r, true, &range, 8, 5), Some(Scroll::LineUp));
             assert_eq!(Scroll::LineUp.apply(&range, 12), 0);
             // painted disabled
             let mut b = bitmap(SIZE, 134, 1);
@@ -669,19 +672,19 @@ mod tests {
         let mut bar = ScrollBar::default();
         assert_eq!(bar.mouse_down(r, true, &range, 8, 5).scroll, Some(Scroll::LineUp));
         // the first repeat waits
-        assert_eq!(bar.repeat(r, true, &range, 8, 5), None);
-        bar.skip_repeat_delay();
-        assert_eq!(bar.repeat(r, true, &range, 8, 5), Some(Scroll::LineUp));
-        assert_eq!(bar.repeat(r, true, &range, 8, 60), None);
+        assert_eq!(bar.repeat(Instant::now(), r, true, &range, 8, 5), None);
+        let later = Instant::now() + REPEAT_DELAY;
+        assert_eq!(bar.repeat(later, r, true, &range, 8, 5), Some(Scroll::LineUp));
+        assert_eq!(bar.repeat(later, r, true, &range, 8, 60), None);
         bar.mouse_up();
         assert_eq!(bar.mouse_down(r, true, &range, 8, 130).scroll, Some(Scroll::LineDown));
         bar.mouse_up();
         assert_eq!(bar.mouse_down(r, true, &range, 8, 20).scroll, Some(Scroll::PageUp));
         // the thumb has reached the mouse: paging stops
         let near = Range::lines(100, 9, 0);
-        bar.skip_repeat_delay();
-        assert_eq!(bar.repeat(r, true, &range, 8, 20), Some(Scroll::PageUp));
-        assert_eq!(bar.repeat(r, true, &near, 8, 20), None);
+        let later = Instant::now() + REPEAT_DELAY;
+        assert_eq!(bar.repeat(later, r, true, &range, 8, 20), Some(Scroll::PageUp));
+        assert_eq!(bar.repeat(later, r, true, &near, 8, 20), None);
         bar.mouse_up();
         assert_eq!(bar.mouse_down(r, true, &range, 8, 110).scroll, Some(Scroll::PageDown));
     }

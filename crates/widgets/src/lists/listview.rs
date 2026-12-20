@@ -2,6 +2,7 @@
 //! up to four states, painting, selection with the mouse and the keyboard.
 
 use std::collections::BTreeSet;
+use std::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
@@ -619,6 +620,7 @@ pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Respons
 /// Auto-repeat of the scroll bars while the button is held (call from a timer).
 #[allow(clippy::too_many_arguments)]
 pub fn listview_repeat(
+    now: Instant,
     lv: &ListView,
     st: &mut ListViewState,
     r: Rect,
@@ -632,8 +634,8 @@ pub fn listview_repeat(
     }
     let rep = Report::new(lv, r, face, assets, st);
     rep.normalise(st);
-    let v = rep.vbar.and_then(|b| st.vbar.repeat(b, true, &rep.vrange(st.top), x, y));
-    let h = rep.hbar.and_then(|b| st.hbar.repeat(b, false, &rep.hrange(st.scroll_x), x, y));
+    let v = rep.vbar.and_then(|b| st.vbar.repeat(now, b, true, &rep.vrange(st.top), x, y));
+    let h = rep.hbar.and_then(|b| st.hbar.repeat(now, b, false, &rep.hrange(st.scroll_x), x, y));
     Response::repaint(rep.scroll(st, v, h))
 }
 

@@ -660,8 +660,10 @@ impl Interaction {
             let Some(c) = node_mut(root, &path) else { return false };
             let face = c.face(fonts);
             let Kind::ComboBox(cb) = &mut c.kind else { return false };
-            return lists::lend(cb, |cb, st| lists::dropdown_repeat(cb, st, rect, &face, x, y))
-                .repaint;
+            return lists::lend(cb, |cb, st| {
+                lists::dropdown_repeat(now, cb, st, rect, &face, x, y)
+            })
+            .repaint;
         }
         let Some(path) = path_of(root, self.capture) else { return false };
         if let Some((up, since, steps)) = self.updown {
@@ -683,22 +685,25 @@ impl Interaction {
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
         match &mut c.kind {
             Kind::ListBox(lb) => {
-                lists::lend(lb, |lb, st| lists::listbox_repeat(lb, st, r, &face, lx, ly)).repaint
+                lists::lend(lb, |lb, st| lists::listbox_repeat(now, lb, st, r, &face, lx, ly))
+                    .repaint
             }
             Kind::ListView(lv) => {
                 let assets = fonts.assets();
-                lists::lend(lv, |lv, st| lists::listview_repeat(lv, st, r, &face, &assets, lx, ly))
-                    .repaint
+                lists::lend(lv, |lv, st| {
+                    lists::listview_repeat(now, lv, st, r, &face, &assets, lx, ly)
+                })
+                .repaint
             }
             Kind::Console(_) => {
                 let view = crate::console::View::new(r, &face);
-                c.console_mut().is_some_and(|b| b.repeat(&view, lx, ly))
+                c.console_mut().is_some_and(|b| b.repeat(now, &view, lx, ly))
             }
-            Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(&face, r)),
+            Kind::InputLine(_) => c.input_line_mut().is_some_and(|il| il.tick(now, &face, r)),
             Kind::Edit(e) if e.state.bars_captured() => {
                 let mut moved = false;
                 edit_input_with(c, fonts, |ed, a| {
-                    moved = ed.bars_repeat(a, lx, ly);
+                    moved = ed.bars_repeat(now, a, lx, ly);
                     edit::Response { handled: true, repaint: moved, ..Default::default() }
                 });
                 moved
