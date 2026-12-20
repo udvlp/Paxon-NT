@@ -149,8 +149,8 @@ fn the_window_goes_over_to_another_core_and_back() {
     assert!(item.checked && item.caption == "Pi");
 }
 
-/// The core switcher is the menu bar's last menu, at its right end, once the window has a
-/// core: its list starts with this computer's core.
+/// The core switcher is the menu bar's last menu, at its right end left of the ports' symbol,
+/// once the window has a core: its list starts with this computer's core.
 #[test]
 fn the_core_switcher_is_in_the_menu_bar() {
     let fonts = crate::resources::fonts();
@@ -160,8 +160,9 @@ fn the_core_switcher_is_in_the_menu_bar() {
     *r.core.link.lock().unwrap() = fake_core(true, "127.0.0.1:7040").link.lock().unwrap().clone();
     r.event(main, AppEvent::Wake);
     let bar = r.root(main).bar(main_win::MENU_BAR).unwrap();
-    let last = bar.items.last().unwrap();
-    assert_eq!(last.name, main_win::CORE_MENU);
+    let names: Vec<&str> = bar.items.iter().rev().take(2).map(|i| i.name.as_str()).collect();
+    assert_eq!(names, [main_win::PORTS_ITEM, main_win::CORE_MENU]);
+    let last = bar.items.iter().find(|i| i.name == main_win::CORE_MENU).unwrap();
     assert!(last.visible && last.right && last.submenu.is_some());
     assert!(last.mark.is_some_and(|m| m.drop_down));
     assert!(!last.caption.is_empty());

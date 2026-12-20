@@ -144,8 +144,8 @@ pub mod id {
     pub const STATUS_BAR: &str = "status_bar";
     pub const PROGRESS: &str = "progress";
     pub const PROGRESS_TEXT: &str = "progress_text";
-    /// The radio ports left of the core switcher (not in Paxon 3): whether all are ready; a
-    /// click opens View › Device status.
+    /// The radio ports right of the core switcher, at the end of the menu bar (not in
+    /// Paxon 3): whether all are ready; a click opens View › Device status.
     pub const PORTS_ITEM: &str = "ports_item";
     pub const CHANNEL_IMAGES: &str = "channel_images";
     pub const TOOLBAR_IMAGES: &str = "toolbar_images";
@@ -712,19 +712,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ]),
                             ..item(id::INFO_MENU, tr(t::INFO_MENU))
                         },
-                        // not in Paxon 3: the radio ports and the core switcher at the right
-                        // end, shown once there are ports and a core (`menu_marks.rs`); the
+                        // not in Paxon 3: the core switcher and the radio ports at the right
+                        // end, shown once there are a core and ports (`menu_marks.rs`); the
                         // switcher's list filled by the program (`core_switcher.rs`)
-                        MenuItem {
-                            visible: false,
-                            right: true,
-                            action: Some(id::DEVICE_STATUS.into()),
-                            mark: Some(StatusMark {
-                                symbol: Symbol::Antenna,
-                                ..Default::default()
-                            }),
-                            ..item(id::PORTS_ITEM, String::new())
-                        },
                         MenuItem {
                             visible: false,
                             right: true,
@@ -755,6 +745,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 },
                             ]),
                             ..item(id::CORE_MENU, String::new())
+                        },
+                        MenuItem {
+                            visible: false,
+                            right: true,
+                            action: Some(id::DEVICE_STATUS.into()),
+                            mark: Some(StatusMark {
+                                symbol: Symbol::Antenna,
+                                ..Default::default()
+                            }),
+                            ..item(id::PORTS_ITEM, String::new())
                         },
                     ],
                     // the hints of the ports and the core
