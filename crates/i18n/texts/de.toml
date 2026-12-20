@@ -1038,6 +1038,7 @@ relay-note = "Das Relay sieht die IP-Adresse dieses Rechners, wann Paxon läuft 
 relay-online = "Beim Relay angemeldet, Kennung {}"
 relay-offline = "Nicht beim Relay angemeldet: {}"
 relay-connecting = "Verbindung zum Relay wird aufgebaut..."
+relay-privacy = "Datenschutzerklärung von relay.paxon.app"
 bad-relay = "Bitte die Adresse des Relays als wss://Rechner angeben."
 clients-label = "&Zugelassene Rechner"
 clients-column-1 = "Name"

@@ -1,0 +1,63 @@
+# Watches the public services from outside: the relay wss://relay.paxon.app (its /health and its
+# page with the version, through Apache on jack) and the TLS certificates of relay.paxon.app and
+# paxon.app, which must be valid for at least 14 more days (acme.sh renews them after 60 of
+# their 90 days, so a failing renewal shows here a month before they run out).
+#
+# A failing run is the alarm: GitHub mails a failed scheduled run to whoever last changed the
+# `schedule` below (Settings › Notifications › Actions: "Send notifications for failed workflows
+# only"). Every half hour; GitHub may start scheduled runs late under load.
+
+name: Watch
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Relay and certificates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: The relay answers
+        run: |
+          set -u
+          # three tries a minute apart, so that a restart of the relay is no alarm
+          for try in 1 2 3; do
+            health=$(curl -fsS --max-time 20 https://relay.paxon.app/health || true)
+            page=$(curl -fsS --max-time 20 https://relay.paxon.app/ || true)
+            if [ "$health" = "ok" ] && printf '%s' "$page" | grep -q "Paxon NT Relay"; then
+              echo "relay.paxon.app: $(printf '%s' "$page" | grep -o 'Paxon NT Relay [0-9.]*' | head -n1)"
+              exit 0
+            fi
+            echo "try $try: /health '${health}', page '${page:0:80}'"
+            [ "$try" -lt 3 ] && sleep 60
+          done
+          echo "::error::relay.paxon.app does not answer"
+          exit 1
+
+      - name: The certificates are valid for 14 more days
+        run: |
+          set -u
+          failed=0
+          for host in relay.paxon.app paxon.app; do
+            cert=$(openssl s_client -connect "$host:443" -servername "$host" -verify_return_error \
+              </dev/null 2>/dev/null | openssl x509 2>/dev/null || true)
+            if [ -z "$cert" ]; then
+              echo "::error::$host: no valid certificate"
+              failed=1
+              continue
+            fi
+            end=$(printf '%s\n' "$cert" | openssl x509 -noout -enddate | cut -d= -f2)
+            if printf '%s\n' "$cert" | openssl x509 -noout -checkend $((14 * 86400)) >/dev/null; then
+              echo "$host: valid until $end"
+            else
+              echo "::error::$host: the certificate runs out on $end"
+              failed=1
+            fi
+          done
+          exit $failed

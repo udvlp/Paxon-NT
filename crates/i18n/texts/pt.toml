@@ -952,6 +952,7 @@ relay-note = "O relay vê o endereço IP deste computador, quando o Paxon está 
 relay-online = "Ligado ao relay, ID {}"
 relay-offline = "Não ligado ao relay: {}"
 relay-connecting = "A ligar ao relay..."
+relay-privacy = "Política de privacidade de relay.paxon.app"
 bad-relay = "Indique o endereço do relay como wss://computador."
 clients-label = "&Computadores autorizados"
 clients-column-1 = "Nome"

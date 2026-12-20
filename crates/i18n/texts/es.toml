@@ -945,6 +945,7 @@ relay-note = "El relé ve la dirección IP de este ordenador, cuándo funciona P
 relay-online = "Conectado al relé, ID {}"
 relay-offline = "No conectado al relé: {}"
 relay-connecting = "Conectando con el relé..."
+relay-privacy = "Política de privacidad de relay.paxon.app"
 bad-relay = "Indique la dirección del relé como wss://ordenador."
 clients-label = "Ordenadores &permitidos"
 clients-column-1 = "Nombre"

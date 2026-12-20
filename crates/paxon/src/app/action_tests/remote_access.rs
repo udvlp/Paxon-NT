@@ -110,8 +110,8 @@ fn keys_are_made_and_taken_back_through_the_core() {
     assert!(note.contains("disk full"), "{note}");
 }
 
-/// The relay: offered when turned on, refused while its address does not read, the core's
-/// state shown, kept in the settings with OK.
+/// The relay: offered when turned on (with the link to its privacy policy), refused while its
+/// address does not read, the core's state shown, kept in the settings with OK.
 #[test]
 fn the_relay_is_turned_on_with_its_address() {
     let fonts = crate::resources::fonts();
@@ -128,16 +128,26 @@ fn the_relay_is_turned_on_with_its_address() {
     let d = r.form(remote::FORM);
     assert!(!ui::checked(r.root(d), remote::RELAY));
     assert!(!ui::enabled(r.root(d), remote::RELAY_URL));
+    let privacy = |r: &mut Rig| r.root(d).find(remote::RELAY_PRIVACY).unwrap().visible;
+    assert!(!privacy(&mut r));
     ui::set_checked(r.root(d), remote::RELAY, true);
     r.click(d, remote::RELAY);
     assert_eq!(ui::text(r.root(d), remote::RELAY_URL), "wss://relay.paxon.app");
     assert!(ui::enabled(r.root(d), remote::RELAY_URL));
+    // the public relay's privacy policy, in the program's language
+    assert!(privacy(&mut r));
+    r.click(d, remote::RELAY_PRIVACY);
+    assert_eq!(
+        r.calls.borrow().urls.last().map(String::as_str),
+        Some("https://paxon.app/datenschutz.html#relay")
+    );
     ui::set_text(r.root(d), remote::RELAY_URL, "relay.example.org");
     r.event(d, AppEvent::Control(Event::Change(remote::RELAY_URL.into())));
     assert!(!ui::enabled(r.root(d), remote::OK), "no ws:// or wss://");
     ui::set_text(r.root(d), remote::RELAY_URL, "wss://relay.example.org");
     r.event(d, AppEvent::Control(Event::Change(remote::RELAY_URL.into())));
     assert!(ui::enabled(r.root(d), remote::OK));
+    assert!(!privacy(&mut r), "another relay has its own policy");
     let request = match r.core.take_sent().iter().find_map(|c| match c {
         Command::ListClients { request } => Some(*request),
         _ => None,

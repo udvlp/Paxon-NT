@@ -943,6 +943,7 @@ relay-note = "Le relais voit l’adresse IP de cet ordinateur, quand Paxon fonct
 relay-online = "Connecté au relais, ID {}"
 relay-offline = "Non connecté au relais : {}"
 relay-connecting = "Connexion au relais en cours..."
+relay-privacy = "Politique de confidentialité de relay.paxon.app"
 bad-relay = "Veuillez indiquer l’adresse du relais sous la forme wss://ordinateur."
 clients-label = "&Ordinateurs autorisés"
 clients-column-1 = "Nom"

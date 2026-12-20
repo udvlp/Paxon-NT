@@ -916,6 +916,7 @@ relay-note = "The relay sees this computer's IP address, when Paxon runs and how
 relay-online = "Logged in at the relay, ID {}"
 relay-offline = "Not logged in at the relay: {}"
 relay-connecting = "Connecting to the relay..."
+relay-privacy = "Privacy policy of relay.paxon.app"
 bad-relay = "Please give the relay's address as wss://computer."
 clients-label = "Allo&wed computers"
 clients-column-1 = "Name"

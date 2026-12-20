@@ -58,6 +58,30 @@ fn qr_picture(qr: &paxon_core::access::Qr) -> widgets::glyph::Glyph {
 /// The relay offered when the user turns it on.
 const DEFAULT_RELAY: &str = "wss://relay.paxon.app";
 
+/// The host of the public relay, whose privacy policy the dialog links to.
+const PUBLIC_RELAY_HOST: &str = "relay.paxon.app";
+
+/// The privacy policy on paxon.app in `lang`, at its part on the relay.
+fn privacy_url(lang: i18n::Language) -> &'static str {
+    use i18n::Language as L;
+    match lang {
+        L::German => "https://paxon.app/datenschutz.html#relay",
+        L::English => "https://paxon.app/en/privacy.html#relay",
+        L::French => "https://paxon.app/fr/confidentialite.html#relay",
+        L::Spanish => "https://paxon.app/es/privacidad.html#relay",
+        L::Italian => "https://paxon.app/it/privacy.html#relay",
+        L::Portuguese => "https://paxon.app/pt/privacidade.html#relay",
+        L::Dutch => "https://paxon.app/nl/privacy.html#relay",
+    }
+}
+
+/// Whether the dialog `root` has the public relay turned on.
+fn public_relay(root: &Control) -> bool {
+    relay_of(root)
+        .and_then(|url| paxon_core::relay::parse_url(&url).ok())
+        .is_some_and(|u| u.host.eq_ignore_ascii_case(PUBLIC_RELAY_HOST))
+}
+
 /// The relay as the dialog `root` has it: None if the address does not read.
 fn relay_of(root: &Control) -> Option<String> {
     if !ui::checked(root, id::RELAY) {
@@ -104,6 +128,10 @@ impl RemoteDialog {
         let readable = relay_of(root).is_some();
         let state = if readable { self.relay.as_str() } else { t::BAD_RELAY.text() };
         ui::set_caption(root, id::RELAY_STATE, state);
+        let public = public_relay(root);
+        if let Some(c) = root.find_mut(id::RELAY_PRIVACY) {
+            c.visible = public;
+        }
         ui::set_enabled(root, id::OK, readable);
     }
 }
@@ -129,6 +157,12 @@ impl Dialog for RemoteDialog {
                 let root = cx.root();
                 if ui::checked(root, id::RELAY) && ui::text(root, id::RELAY_URL).trim().is_empty() {
                     ui::set_text(root, id::RELAY_URL, DEFAULT_RELAY);
+                }
+            }
+            Event::Click(n) if n == id::RELAY_PRIVACY => {
+                let url = privacy_url(i18n::language());
+                if let Err(e) = app.ui.host.open_url(url) {
+                    crate::log::error(format_args!("{url}: {e}"));
                 }
             }
             Event::Click(n) if n == id::SERVICE => app.ask_core_service(forms, cx),

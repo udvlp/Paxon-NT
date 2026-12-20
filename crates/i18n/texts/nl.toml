@@ -899,6 +899,7 @@ relay-note = "De relay ziet het IP-adres van deze computer, wanneer Paxon draait
 relay-online = "Aangemeld bij de relay, ID {}"
 relay-offline = "Niet aangemeld bij de relay: {}"
 relay-connecting = "Verbinding met de relay wordt gemaakt..."
+relay-privacy = "Privacyverklaring van relay.paxon.app"
 bad-relay = "Geef het adres van de relay op als wss://computer."
 clients-label = "&Toegestane computers"
 clients-column-1 = "Naam"

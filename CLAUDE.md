@@ -209,7 +209,12 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   a page with the version at `/`, else 404. Tests run it on localhost with a synchronous fake
   core and clients (`tests/relay.rs`). The public relay `wss://relay.paxon.app` (preset in
   the core switcher's Reachable from other computers) runs on Ulf's server jack behind Apache; its setup is described in
-  `D:\HKS-Server`, `standorte/hetzner-ex52/vms/jack.md`, section „paxon-relay“.
+  `D:\HKS-Server`, `standorte/hetzner-ex52/vms/jack.md`, section „paxon-relay“. Its privacy
+  policy is on paxon.app (`D:\Paxon-Web`, `datenschutz.html#relay`; the dialog links to it while
+  the public relay is chosen, `remote_dlg::privacy_url`): what the relay keeps and logs must stay
+  as described there. `.github/workflows/watch.yml` checks it (`/health`, its page) and the
+  certificates of relay.paxon.app and paxon.app (14 days left at least) every half hour; a
+  failed run is the alarm.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS

@@ -1,14 +1,17 @@
 //! The core switcher, Reachable from other computers. Access: the address at which other
 //! computers reach the core, the relay it is reached through from outside (with what the relay
-//! sees), and the keys of the clients the core lets in (made and taken back here, on the core's
-//! own computer). Running without a window: the core in the background after the window, as a
-//! service, and stopped.
+//! sees, and a link to the privacy policy of the public relay), and the keys of the clients the
+//! core lets in (made and taken back here, on the core's own computer). Running without a
+//! window: the core in the background after the window, as a service, and stopped.
 
 use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::remote_access as t;
 use widgets::widget::*;
-use widgets::{Control, Fonts};
+use widgets::{Control, Fonts, Rgb};
+
+/// The colour of links (Windows' `COLOR_HOTLIGHT`).
+const LINK_COLOR: Rgb = Rgb::new(0x00, 0x66, 0xCC);
 
 /// Names of the controls of this form.
 pub mod id {
@@ -23,6 +26,7 @@ pub mod id {
     pub const RELAY_URL: &str = "relay_url";
     pub const RELAY_NOTE: &str = "relay_note";
     pub const RELAY_STATE: &str = "relay_state";
+    pub const RELAY_PRIVACY: &str = "relay_privacy";
     pub const CLIENTS_LABEL: &str = "clients_label";
     pub const CLIENTS: &str = "clients";
     pub const NAME_LABEL: &str = "name_label";
@@ -50,7 +54,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         498,
-        486,
+        502,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -65,12 +69,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 486, 442).tab(0).children([
+        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 486, 458).tab(0).children([
             tab_page(id::ACCESS_PAGE, tr(t::ACCESS_PAGE)).children(access(lang)),
             tab_page(id::BACKGROUND_PAGE, tr(t::BACKGROUND_PAGE)).children(background(lang)),
         ]),
-        ok(id::OK, tr(t::OK)).at(329, 455, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(413, 455, 79, 23).tab(2),
+        ok(id::OK, tr(t::OK)).at(329, 471, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(413, 471, 79, 23).tab(2),
     ])
     .finish(fonts)
 }
@@ -91,10 +95,24 @@ fn access(lang: Language) -> Vec<B> {
         edit(id::RELAY_URL).at(196, 82, 276, 21).tab(2),
         label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 108, 464, 32),
         label(id::RELAY_STATE, String::new()).transparent().at(8, 142, 464, 13),
+        // shown while the public relay is chosen (`remote_dlg`)
+        ctl(
+            id::RELAY_PRIVACY,
+            Kind::Label(Label {
+                caption: tr(t::RELAY_PRIVACY),
+                transparent: true,
+                accel: false,
+                clickable: true,
+                ..Default::default()
+            }),
+        )
+        .at(8, 158, 300, 13)
+        .font_color(LINK_COLOR)
+        .cursor(Cursor::Hand),
         label(id::CLIENTS_LABEL, tr(t::CLIENTS_LABEL))
             .transparent()
             .focus(id::CLIENTS)
-            .at(8, 162, 464, 13),
+            .at(8, 178, 464, 13),
         ctl(
             id::CLIENTS,
             Kind::ListView(ListView {
@@ -104,19 +122,19 @@ fn access(lang: Language) -> Vec<B> {
                 ..Default::default()
             }),
         )
-        .at(8, 181, 464, 84)
+        .at(8, 197, 464, 84)
         .tab(3),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 274, 220, 13),
-        edit(id::NAME).at(8, 293, 220, 21).tab(4),
-        button(id::ADD, tr(t::ADD)).at(236, 292, 116, 23).tab(5),
-        button(id::REMOVE, tr(t::REMOVE)).at(356, 292, 116, 23).tab(6),
-        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 322, 464, 13),
+        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 290, 220, 13),
+        edit(id::NAME).at(8, 309, 220, 21).tab(4),
+        button(id::ADD, tr(t::ADD)).at(236, 308, 116, 23).tab(5),
+        button(id::REMOVE, tr(t::REMOVE)).at(356, 308, 116, 23).tab(6),
+        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 338, 464, 13),
         ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
-            .at(8, 341, 360, 21)
+            .at(8, 357, 360, 21)
             .font("Courier New", -12)
             .tab(7),
-        button(id::QR, tr(t::QR)).at(372, 340, 100, 23).tab(8),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 367, 464, 32),
+        button(id::QR, tr(t::QR)).at(372, 356, 100, 23).tab(8),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 383, 464, 32),
     ]
 }
 
