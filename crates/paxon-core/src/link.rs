@@ -168,10 +168,33 @@ pub struct RemoteLink {
 
 /// This client's [`Hello`].
 fn hello() -> Hello {
-    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     // the events beyond the protocol version that this client reads (K-1)
     let knows = paxcore::knows::knows(Event::BEYOND);
-    Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows }
+    Hello { program: version::RELEASE.into(), name: computer_name(), knows }
+}
+
+/// This computer's name (its host name without the domain: `oscar` of `oscar.example.org`);
+/// empty if the system tells none. `HOSTNAME` is a variable of the shell, not of a program
+/// started from the desktop: on Unix the system is asked.
+pub fn computer_name() -> String {
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").unwrap_or_default();
+    #[cfg(unix)]
+    let name = {
+        let mut buf = [0u8; 256];
+        // SAFETY: the buffer and its length; the name ends with a NUL within it, or is cut
+        let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        if ok { String::from_utf8_lossy(&buf[..end]).into_owned() } else { String::new() }
+    };
+    #[cfg(not(any(windows, unix)))]
+    let name = String::new();
+    short_host(&name)
+}
+
+/// A host name without its domain.
+fn short_host(name: &str) -> String {
+    name.trim().split('.').next().unwrap_or_default().to_string()
 }
 
 /// Why an update request got no answer.
@@ -979,6 +1002,142 @@ impl CoreChoice {
     }
 }
 
+/// A core on another computer in the window's list of favourites (the core switcher of its
+/// title bar): its short name and how it is reached, as in [`CoreChoice`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Favorite {
+    /// The short name the user gave it.
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub address: String,
+    /// The name of the key.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub relay: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub core: String,
+}
+
+impl Favorite {
+    /// The favourite of the core `choice` names, with the short name `label`.
+    pub fn of(choice: &CoreChoice, label: &str) -> Favorite {
+        Favorite {
+            label: label.trim().to_string(),
+            address: choice.address.clone(),
+            name: choice.name.clone(),
+            key: choice.key.clone(),
+            relay: choice.relay.clone(),
+            core: choice.core.clone(),
+        }
+    }
+
+    /// The choice of this core.
+    pub fn choice(&self) -> CoreChoice {
+        CoreChoice {
+            remote: true,
+            address: self.address.clone(),
+            name: self.name.clone(),
+            key: self.key.clone(),
+            relay: self.relay.clone(),
+            core: self.core.clone(),
+        }
+    }
+
+    /// Whether `choice` names this core, reached the same way with the same key.
+    pub fn is(&self, choice: &CoreChoice) -> bool {
+        let same = |a: &str, b: &str| a.trim() == b.trim();
+        choice.remote
+            && same(&self.address, &choice.address)
+            && same(&self.name, &choice.name)
+            && same(&self.key, &choice.key)
+            && same(&self.relay, &choice.relay)
+            && same(&self.core, &choice.core)
+    }
+}
+
+/// A short name for the core `choice` names, until the user gives it one: the computer the
+/// core told (`told`), else the host of its address, else the start of its ID at the relay.
+pub fn default_label(choice: &CoreChoice, told: &str) -> String {
+    if !told.trim().is_empty() {
+        return told.trim().to_string();
+    }
+    // `pi`, `pi:7040`, `[::1]:7040`, `ws://pi:7040/x`, `wss://pi.example.org/paxon`; a bare
+    // IPv6 address (more than one colon) has no port
+    let a = choice.address.trim();
+    let a = a.split_once("://").map_or(a, |(_, rest)| rest);
+    let a = a.split('/').next().unwrap_or_default();
+    let host = match a.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None if a.matches(':').count() == 1 => a.split(':').next().unwrap_or_default(),
+        None => a,
+    };
+    if !host.is_empty() {
+        return host.to_string();
+    }
+    choice.core.trim().chars().take(8).collect()
+}
+
+/// The window's favourites (`<stem>-cores.toml` next to the settings, readable by the user
+/// only: it holds keys): the cores on other computers it offers in the order the user keeps
+/// them. The core of this computer is not among them: it is always offered first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Favorites {
+    #[serde(default)]
+    pub cores: Vec<Favorite>,
+}
+
+impl Favorites {
+    /// The file of the favourites for the settings file `settings`.
+    pub fn path(settings: &Path) -> PathBuf {
+        sibling(settings, "cores.toml")
+    }
+
+    /// The favourites for `settings`. Before there were any (an older version): the core on
+    /// another computer chosen in File › Core connection, if one was.
+    pub fn load(settings: &Path) -> Favorites {
+        match std::fs::read_to_string(Favorites::path(settings)) {
+            Ok(t) => toml::from_str(&t).unwrap_or_default(),
+            Err(_) => {
+                let c = CoreChoice::load(settings);
+                let known = !c.key.trim().is_empty()
+                    && (!c.address.trim().is_empty() || !c.relay.trim().is_empty());
+                let cores =
+                    if known { vec![Favorite::of(&c, &default_label(&c, ""))] } else { Vec::new() };
+                Favorites { cores }
+            }
+        }
+    }
+
+    pub fn save(&self, settings: &Path) -> io::Result<()> {
+        let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
+        crate::lock::write_private(&Favorites::path(settings), text.as_bytes())
+    }
+
+    /// The favourite `choice` names.
+    pub fn position(&self, choice: &CoreChoice) -> Option<usize> {
+        self.cores.iter().position(|f| f.is(choice))
+    }
+
+    /// Adds `favorite`, or puts it in the place of the one that is the same core (its short
+    /// name and order kept from the new one and the old one); its index.
+    pub fn put(&mut self, favorite: Favorite) -> usize {
+        match self.position(&favorite.choice()) {
+            Some(i) => {
+                self.cores[i] = favorite;
+                i
+            }
+            None => {
+                self.cores.push(favorite);
+                self.cores.len() - 1
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{TcpListener, TcpStream};
@@ -1034,6 +1193,66 @@ mod tests {
             assert!(e.to_string().contains("Paxon NT 4.0.9999"), "{e}");
             core.join().unwrap();
         }
+    }
+
+    /// The short name of a core without one: the computer it told, else its address's host,
+    /// else the start of its ID at the relay.
+    #[test]
+    fn a_core_without_a_short_name_gets_its_host() {
+        let at = |a: &str| {
+            let c = CoreChoice { remote: true, address: a.into(), ..CoreChoice::default() };
+            default_label(&c, "")
+        };
+        assert_eq!(at("pi"), "pi");
+        assert_eq!(at("pi:7040"), "pi");
+        assert_eq!(at("192.168.0.34:8888"), "192.168.0.34");
+        assert_eq!(at("[::1]:7040"), "::1");
+        assert_eq!(at("fe80::1"), "fe80::1");
+        assert_eq!(at("wss://pi.example.org/paxon"), "pi.example.org");
+        let relayed = CoreChoice {
+            remote: true,
+            core: "6m3jrlmhm7cphmsmkvyib7j4se".into(),
+            ..CoreChoice::default()
+        };
+        assert_eq!(default_label(&relayed, ""), "6m3jrlmh");
+        assert_eq!(default_label(&relayed, " shack "), "shack");
+        assert_eq!(short_host("oscar.example.org"), "oscar");
+    }
+
+    /// The favourites: taken over once from the core chosen before there were any, then their
+    /// own file; one core once, the same way with the same key.
+    #[test]
+    fn the_favorites_take_over_the_core_chosen_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        assert_eq!(Favorites::load(&settings), Favorites::default());
+        let pi = CoreChoice {
+            remote: false,
+            address: "pi:7040".into(),
+            name: "laptop".into(),
+            key: "k".repeat(25),
+            ..CoreChoice::default()
+        };
+        pi.save(&settings).unwrap();
+        let f = Favorites::load(&settings);
+        assert_eq!(f.cores.len(), 1);
+        assert_eq!(f.cores[0].label, "pi");
+        assert_eq!(f.position(&CoreChoice { remote: true, ..pi.clone() }), Some(0));
+        assert_eq!(f.position(&pi), None, "the local core is none of them");
+        // once written, the file is theirs: emptied, it stays empty
+        Favorites::default().save(&settings).unwrap();
+        assert_eq!(Favorites::load(&settings), Favorites::default());
+        let mut f = Favorites::default();
+        let remote = CoreChoice { remote: true, ..pi.clone() };
+        assert_eq!(f.put(Favorite::of(&remote, "Shack")), 0);
+        let other = CoreChoice { address: "qth:7040".into(), ..remote.clone() };
+        assert_eq!(f.put(Favorite::of(&other, "QTH")), 1);
+        assert_eq!(f.put(Favorite::of(&remote, "Shack 2")), 0, "the same core");
+        f.save(&settings).unwrap();
+        let back = Favorites::load(&settings);
+        assert_eq!(back, f);
+        assert_eq!(back.cores[0].label, "Shack 2");
+        assert_eq!(back.cores[1].choice(), other);
     }
 
     /// A core that hangs holds the window neither in the handshake nor after it (CC-13).

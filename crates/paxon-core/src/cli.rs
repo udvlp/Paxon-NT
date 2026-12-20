@@ -331,10 +331,10 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         Clients::load(&clients_file).ok()?.key(name)
     });
-    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"));
     // the commands beyond the protocol version that this core reads (K-1)
     let knows = paxcore::knows::knows(paxcore::Command::BEYOND);
-    let hello = Hello { program: version::RELEASE.into(), name: name.unwrap_or_default(), knows };
+    let name = crate::link::computer_name();
+    let hello = Hello { program: version::RELEASE.into(), name, knows };
     let mut server = Server::new(listener, keys, hello).with_clients(clients::clients_path(&path));
     // the link to a relay, following the setting (general.relay)
     let relay = {
