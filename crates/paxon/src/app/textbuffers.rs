@@ -29,9 +29,7 @@ fn folder(data: &Path) -> PathBuf {
 /// to its width as they were when they were written: each piece with the colour of its kind
 /// and its time, the marks in the gutter.
 pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
-    let mut fresh = Buffer::new(buf.cols, buf.rows);
-    fresh.palette = buf.palette;
-    fresh.text_color = buf.text_color;
+    let mut fresh = buf.emptied();
     let last = fresh.rows as i32 - 1;
     for l in lines {
         let begun = fresh.scrolled();

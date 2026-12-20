@@ -320,6 +320,15 @@ impl View {
 }
 
 impl Buffer {
+    /// An empty buffer of the same size and colours (palette, colour of the text written
+    /// next), to be filled anew.
+    pub fn emptied(&self) -> Self {
+        let mut b = Buffer::new(self.cols, self.rows);
+        b.palette = self.palette;
+        b.text_color = self.text_color;
+        b
+    }
+
     pub fn new(cols: usize, rows: usize) -> Self {
         Buffer {
             cols,
