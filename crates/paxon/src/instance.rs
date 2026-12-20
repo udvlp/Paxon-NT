@@ -251,14 +251,10 @@ pub fn tell_running() {
         .show();
 }
 
-/// Tells that the window has no core (`why`): `paxon-core` is missing, could not be started
-/// or not reached. The program ends after it.
-pub fn tell_no_core(why: &str) {
-    tell_error(&i18n::tr!(i18n::main::NO_CORE, why));
-}
-
-/// Tells `text` in a message box of the system before the program ends.
+/// Tells `text` in a message box of the system before the program ends, and on stderr (on
+/// Linux the box needs zenity).
 pub fn tell_error(text: &str) {
+    eprintln!("{WINDOW_CAPTION}: {text}");
     let _ = rfd::MessageDialog::new()
         .set_title(WINDOW_CAPTION)
         .set_description(text)

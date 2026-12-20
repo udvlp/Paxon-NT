@@ -165,6 +165,7 @@ fn run_program(
             second,
             window_lock,
             window_tries: 0,
+            failed: None,
             asked,
             wake,
             app: slot,
@@ -209,6 +210,8 @@ struct Program<'a> {
     /// The lock of the settings file; the main window is written into it once it is there.
     window_lock: std::rc::Rc<Option<instance::Lock>>,
     window_tries: u32,
+    /// The message box of a failed start ([`Program::fail`]).
+    failed: Option<widgets::window::FormId>,
     /// A second start asks for the window (`instance::listen`, other systems than Windows).
     asked: std::sync::Arc<std::sync::atomic::AtomicBool>,
     wake: paxcore::Waker,
@@ -220,6 +223,13 @@ impl Program<'_> {
     fn event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
         if let Some(flow) = self.errors.event(cx, &event) {
             return flow;
+        }
+        // a failed start: the program ends when its message box closes
+        if let Some(message) = self.failed {
+            if matches!(event, AppEvent::Closed { form, .. } if form == message) {
+                std::process::exit(1);
+            }
+            return Flow::Continue;
         }
         let shared = self.app.clone();
         let mut slot = shared.borrow_mut();
@@ -272,14 +282,10 @@ impl Program<'_> {
             }
             Err(NoCore::Why(e)) => {
                 crate::log::error(format_args!("paxon-core: {e}"));
-                instance::tell_no_core(&e);
-                std::process::exit(1);
+                return self.fail(cx, &i18n::tr!(i18n::main::NO_CORE, &e));
             }
             // a newer core of this computer: this program is to be updated
-            Err(NoCore::Told(text)) => {
-                instance::tell_error(&text);
-                std::process::exit(1);
-            }
+            Err(NoCore::Told(text)) => return self.fail(cx, &text),
         };
         // the core checks its station database itself (host::needs_check)
         config.run.state.force_database_check = false;
@@ -319,6 +325,25 @@ impl Program<'_> {
             begun.elapsed().as_millis()
         ));
         Some(a)
+    }
+
+    /// The start failed (`text`, why there is no core): told in the program's own message box
+    /// over the main window, which has nothing to show; the program ends (exit code 1) when the
+    /// box closes. Not in the system's message box: on Linux that needs zenity, without which
+    /// the program ended with nothing shown.
+    fn fail(&mut self, cx: &mut Context, text: &str) -> Option<app::App> {
+        self.splash.ready(cx, false, self.wake.clone());
+        let message =
+            self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()).ok().map(|f| {
+                use crate::dialogs::{MsgButton, message_box};
+                message_box(f, instance::WINDOW_CAPTION, text, &[MsgButton::Ok], cx.fonts())
+            });
+        let Some(message) = message else {
+            instance::tell_error(text);
+            std::process::exit(1);
+        };
+        self.failed = Some(cx.show_modal(message));
+        None
     }
 
     /// An event of the running program; what it changed is written at once.
