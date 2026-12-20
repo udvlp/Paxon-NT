@@ -332,7 +332,7 @@ fn painting_matches_the_static_open_menu() {
     let bar = m.bar(main_win::MENU_BAR).unwrap();
     // the dock's colour, the main window's
     bmp.fill_rect(bar.rect(), toolbar::TOOLBAR_COLOR);
-    toolbar::paint_bar_look(
+    toolbar::paint_bar(
         &mut bmp,
         bar.rect(),
         bar.items(),
@@ -355,11 +355,12 @@ fn painting_hot_items() {
     let p = st.popup_rects()[0];
     let slot = toolbar::popup_item_rects(
         p,
-        &toolbar::items_in(
+        &toolbar::items(
             m.bar(main_win::MENU_BAR).unwrap().toolbar().items[1].submenu.as_deref().unwrap(),
             &toolbar::View::default(),
         ),
         &m.face,
+        false,
     )[0];
     // Office XP selection: highlight frame, light blue body, from the image strip on
     assert_eq!(bmp.get(slot.x + 1, slot.y + 3), Some(color::HIGHLIGHT));
@@ -371,7 +372,7 @@ fn painting_hot_items() {
     let (x, y) = bar_item(&m, main_win::DISCONNECT_BUTTON);
     st.mouse_move(&m, x, y);
     let bar = m.bar(main_win::TOOLBAR).unwrap();
-    toolbar::paint_bar_look(
+    toolbar::paint_bar(
         &mut bmp,
         bar.rect(),
         bar.items(),
@@ -412,12 +413,12 @@ fn bars_with_images_take_their_rows_from_the_items() {
     // the channel buttons show no image without `image_index` in the main form
     assert_eq!(m.bar(main_win::CHANNEL_BAR).unwrap().rect().h, toolbar::ROW_HEIGHT);
     // an image takes the width of 16 + 1 beside the text
-    let plain = toolbar::item(&bar.toolbar().items[0]);
+    let plain = toolbar::item(&bar.toolbar().items[0], &Default::default());
     let with_image = &bar.items()[0];
     let w = |i: &[Item]| toolbar::bar_width(i, &m.face) - toolbar::bar_width(&[], &m.face);
     assert_eq!(w(std::slice::from_ref(with_image)), w(&[plain]) + 17);
     // `over_text`: image above the text, the row 16 + 15 + 6 + 4 high
     let view =
         toolbar::View { images: fonts.assets().list(main_win::TOOLBAR_IMAGES), over_text: true };
-    assert_eq!(toolbar::bar_height(&toolbar::items_in(&bar.toolbar().items, &view), &m.face), 41);
+    assert_eq!(toolbar::bar_height(&toolbar::items(&bar.toolbar().items, &view), &m.face), 41);
 }

@@ -86,13 +86,13 @@ impl Control {
                 let parent =
                     crate::toolbar::item_rects(r, &items, &face, bar.shrink)[i].offset(x, y);
                 let visible: Vec<_> = bar.items.iter().filter(|c| c.visible).collect();
-                let sub = crate::toolbar::items_in(
+                let sub = crate::toolbar::items(
                     visible[i].submenu.as_deref().unwrap_or_default(),
                     &crate::toolbar::View::of(bar, &assets),
                 );
-                let (w, h) = crate::toolbar::popup_size(&sub, &face);
+                let (w, h) = crate::toolbar::popup_size(&sub, &face, false);
                 let popup = Rect::new(parent.x, parent.bottom() - 1, w, h);
-                crate::toolbar::paint_popup(bmp, popup, &sub, &face, parent);
+                crate::toolbar::paint_popup(bmp, popup, &sub, &face, parent, &Default::default());
             }
         }
         if let Kind::ComboBox(cb) = &self.kind
@@ -366,7 +366,7 @@ impl Control {
                         Some(look) => crate::toolbar::BarLook { shrink, ..look.clone() },
                         None => crate::toolbar::BarLook { open, shrink, ..Default::default() },
                     };
-                    crate::toolbar::paint_bar_look(bmp, br, &items, &bar_face, bar.menu_bar, &look);
+                    crate::toolbar::paint_bar(bmp, br, &items, &bar_face, bar.menu_bar, &look);
                 }
                 self.color
             }

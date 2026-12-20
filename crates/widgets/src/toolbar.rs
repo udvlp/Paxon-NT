@@ -107,25 +107,13 @@ impl View {
     }
 }
 
-/// The visible items of a bar. Items that run an action show its caption, state and shortcut
-/// (copied in when the form is built). A bar shows the images of its own image list
-/// of `assets` (`View::of`); submenus take `items_in` with their bar's view.
-pub fn items(bar: &Toolbar, assets: &Assets) -> Vec<Item> {
-    items_in(&bar.items, &View::of(bar, assets))
-}
-
 /// The visible ones of `items` (of a bar, submenu or context menu) with images from `view`.
-pub fn items_in(items: &[MenuItem], view: &View) -> Vec<Item> {
-    items.iter().filter(|c| c.visible).map(|c| item_in(c, view)).collect()
-}
-
-/// The item of a menu item, without an image.
-pub fn item(m: &MenuItem) -> Item {
-    item_in(m, &View::default())
+pub fn items(items: &[MenuItem], view: &View) -> Vec<Item> {
+    items.iter().filter(|c| c.visible).map(|c| item(c, view)).collect()
 }
 
 /// The item of `m` with its image from `view`.
-pub fn item_in(m: &MenuItem, view: &View) -> Item {
+pub fn item(m: &MenuItem, view: &View) -> Item {
     if m.separator {
         return Item::Separator;
     }
@@ -643,19 +631,6 @@ fn frame(bmp: &mut Bitmap, r: Rect, fill: Rgb) {
     bmp.hline(x0 + 1, x1, y1, fill);
 }
 
-/// Paints a bar at `r` (one dock row high): the frame (invisible for the menu bar, whose
-/// colour is the dock's), then the items; `open`: the item whose popup is open.
-pub fn paint_bar(
-    bmp: &mut Bitmap,
-    r: Rect,
-    items: &[Item],
-    face: &Face,
-    menu_bar: bool,
-    open: Option<usize>,
-) {
-    paint_bar_look(bmp, r, items, face, menu_bar, &BarLook { open, ..BarLook::default() });
-}
-
 /// The state of a bar's items as painted (indices into its items).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BarLook {
@@ -696,7 +671,7 @@ fn paint_chevron(bmp: &mut Bitmap, r: Rect, hot: bool, open: bool) {
 }
 
 /// Paints a bar at `r` with hot, pressed, open and keyboard-selected items.
-pub fn paint_bar_look(
+pub fn paint_bar(
     bmp: &mut Bitmap,
     r: Rect,
     items: &[Item],
@@ -796,18 +771,13 @@ fn menu_item_height(item: &Item, face: &Face) -> i32 {
     }
 }
 
-/// Size of a popup menu with these items, frame included.
-pub fn popup_size(items: &[Item], face: &Face) -> (i32, i32) {
-    popup_size_for(items, face, false)
-}
-
 /// The frame of a popup beside its entries: wider for the chevron's menu.
 fn popup_border_x(chevron: bool) -> i32 {
     if chevron { POPUP_BORDER_X + 1 } else { POPUP_BORDER_X }
 }
 
 /// Size of a popup menu, `chevron`: the menu of a chevron.
-pub fn popup_size_for(items: &[Item], face: &Face, chevron: bool) -> (i32, i32) {
+pub fn popup_size(items: &[Item], face: &Face, chevron: bool) -> (i32, i32) {
     let w = items
         .iter()
         .map(|item| match item {
@@ -832,13 +802,8 @@ pub fn popup_size_for(items: &[Item], face: &Face, chevron: bool) -> (i32, i32) 
     (w + 2 * popup_border_x(chevron), h + 2 * POPUP_BORDER_Y)
 }
 
-/// The rectangles of a popup's entries for a popup at `r`.
-pub fn popup_item_rects(r: Rect, items: &[Item], face: &Face) -> Vec<Rect> {
-    popup_item_rects_for(r, items, face, false)
-}
-
 /// The rectangles of a popup's entries, `chevron`: the menu of a chevron.
-pub fn popup_item_rects_for(r: Rect, items: &[Item], face: &Face, chevron: bool) -> Vec<Rect> {
+pub fn popup_item_rects(r: Rect, items: &[Item], face: &Face, chevron: bool) -> Vec<Rect> {
     let x = r.x + popup_border_x(chevron);
     let w = r.w - 2 * popup_border_x(chevron);
     let mut y = r.y + POPUP_BORDER_Y;
@@ -852,14 +817,8 @@ pub fn popup_item_rects_for(r: Rect, items: &[Item], face: &Face, chevron: bool)
         .collect()
 }
 
-/// The index of the entry of a popup at `r` under (`x`, `y`); separators and the frame do
-/// not count.
-pub fn popup_item_at(r: Rect, items: &[Item], face: &Face, x: i32, y: i32) -> Option<usize> {
-    popup_item_at_for(r, items, face, false, x, y)
-}
-
 /// `popup_item_at` for a popup that may be the menu of a chevron.
-pub fn popup_item_at_for(
+pub fn popup_item_at(
     r: Rect,
     items: &[Item],
     face: &Face,
@@ -867,15 +826,9 @@ pub fn popup_item_at_for(
     x: i32,
     y: i32,
 ) -> Option<usize> {
-    let rects = popup_item_rects_for(r, items, face, chevron);
+    let rects = popup_item_rects(r, items, face, chevron);
     let i = rects.iter().position(|b| b.contains(x, y))?;
     (items[i] != Item::Separator).then_some(i)
-}
-
-/// Paints a popup menu at `r` (frame included), opened from the bar button `parent`.
-/// Shadows are separate windows and are not drawn.
-pub fn paint_popup(bmp: &mut Bitmap, r: Rect, items: &[Item], face: &Face, parent: Rect) {
-    paint_popup_look(bmp, r, items, face, parent, &PopupLook::default());
 }
 
 /// The state of a popup's entries.
@@ -893,7 +846,7 @@ pub struct PopupLook {
 
 /// Paints a popup menu with its selected entry; `parent`: the bar button it hangs from
 /// (its edge stays open there), an empty rectangle for submenus.
-pub fn paint_popup_look(
+pub fn paint_popup(
     bmp: &mut Bitmap,
     r: Rect,
     items: &[Item],
@@ -912,7 +865,7 @@ pub fn paint_popup_look(
         bmp.hline(left + 1, right - 1, y, TOOLBAR_COLOR);
     }
     let underline = keyboard_cues() || look.cues;
-    let slots = popup_item_rects_for(r, items, face, look.chevron);
+    let slots = popup_item_rects(r, items, face, look.chevron);
     for (i, (item, slot)) in items.iter().zip(slots).enumerate() {
         let Rect { x, y, w, h } = slot;
         bmp.fill_rect(Rect::new(x, y, POPUP_MARGIN + 2, h), TOOLBAR_COLOR);

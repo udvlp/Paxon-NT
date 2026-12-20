@@ -142,7 +142,7 @@ fn a_separator_that_starts_a_wrapped_line_takes_no_room() {
     let face = widgets::menu::menu_face(&fonts);
     let items: Vec<toolbar::Item> = [button("Eins", false), separator("s"), button("Zwei", false)]
         .iter()
-        .map(toolbar::item)
+        .map(|m| toolbar::item(m, &Default::default()))
         .collect();
     let first = toolbar::bar_width(&items[..1], &face);
     let l = toolbar::bar_layout(Rect::new(0, 0, first, 50), &items, &face, Shrink::Wrap);

@@ -115,7 +115,7 @@ pub fn dock_bars<'a>(dock: &'a Control, face: &Face, assets: &Assets) -> Vec<Bar
                 (0..tb.items.len()).filter(|&i| tb.items[i].visible).collect();
             let view = toolbar::View::of(tb, assets);
             let items: Vec<Item> =
-                children.iter().map(|&i| toolbar::item_in(&tb.items[i], &view)).collect();
+                children.iter().map(|&i| toolbar::item(&tb.items[i], &view)).collect();
             let menu_bar = tb.menu_bar;
             Bar {
                 toolbar: tb,
@@ -271,7 +271,7 @@ fn entries_of(
             list.remove(k);
         }
     }
-    let entries = list.iter().map(|&i| toolbar::item_in(&items[i], view)).collect();
+    let entries = list.iter().map(|&i| toolbar::item(&items[i], view)).collect();
     (list, entries)
 }
 
@@ -436,14 +436,8 @@ impl Loop {
         }
     }
 
-    /// Opens a popup below a bar button, beside a parent entry, or at a point (a context menu:
-    /// `anchor` is empty and `parent` `None`).
-    fn add_popup(&mut self, c: &Ctx, parent: Option<usize>, path: Vec<usize>, anchor: Rect) {
-        self.add_popup_for(c, parent, path, anchor, false);
-    }
-
     /// `add_popup`; `chevron`: the chevron's menu, below the chevron at `anchor`.
-    fn add_popup_for(
+    fn add_popup(
         &mut self,
         c: &Ctx,
         parent: Option<usize>,
@@ -457,7 +451,7 @@ impl Loop {
             let Some(obj) = c.obj(&path) else { return };
             popup_entries(obj, &c.view).1
         };
-        let (w, h) = toolbar::popup_size_for(&items, c.face, chevron);
+        let (w, h) = toolbar::popup_size(&items, c.face, chevron);
         let a = c.bounds;
         let mut opposite = parent.is_some_and(|p| self.popups[p].opposite);
         let point = parent.is_none() && anchor.is_empty();
@@ -528,7 +522,7 @@ impl Loop {
             return;
         }
         self.chevron = true;
-        self.add_popup_for(c, None, Vec::new(), anchor, true);
+        self.add_popup(c, None, Vec::new(), anchor, true);
     }
 
     /// Selects an entry; with the mouse the submenu timer starts.
@@ -583,7 +577,7 @@ impl Loop {
             self.open = Some(e);
             self.selected = None;
             let anchor = bar.item_rects()[e];
-            self.add_popup(c, None, vec![bar.children[e]], anchor);
+            self.add_popup(c, None, vec![bar.children[e]], anchor, false);
             if by_keyboard {
                 self.select_step(c, 0, -1, 1);
             }
@@ -608,8 +602,8 @@ impl Loop {
         self.close_from(level + 1);
         self.popups[level].child = Some(index);
         let p = &self.popups[level];
-        let anchor = toolbar::popup_item_rects_for(p.rect, &items, c.face, p.chevron)[index];
-        self.add_popup(c, Some(level), path, anchor);
+        let anchor = toolbar::popup_item_rects(p.rect, &items, c.face, p.chevron)[index];
+        self.add_popup(c, Some(level), path, anchor, false);
         if by_keyboard {
             self.select_step(c, level + 1, -1, 1);
         }
@@ -666,7 +660,7 @@ impl Loop {
     fn entry_at(&self, c: &Ctx, level: usize, x: i32, y: i32) -> Option<usize> {
         let (_, items) = c.entries(&self.popups[level]);
         let p = &self.popups[level];
-        toolbar::popup_item_at_for(p.rect, &items, c.face, p.chevron, x, y)
+        toolbar::popup_item_at(p.rect, &items, c.face, p.chevron, x, y)
     }
 
     fn bar_hit(&self, c: &Ctx, x: i32, y: i32) -> Option<Option<usize>> {
@@ -952,9 +946,7 @@ impl MenuState {
         };
         let popup = lp.popups.get(level)?;
         let (_, items) = c.entries(popup);
-        toolbar::popup_item_rects_for(popup.rect, &items, &m.face, popup.chevron)
-            .get(index)
-            .copied()
+        toolbar::popup_item_rects(popup.rect, &items, &m.face, popup.chevron).get(index).copied()
     }
 
     /// Runs `f` on the loop with its bar or context menu; ends the loop when it quits (or its
@@ -1031,7 +1023,7 @@ impl MenuState {
         self.pressed = None;
         let start = if keyboard { (i32::MIN, i32::MIN) } else { (x, y) };
         self.lp = Some(Loop::new(Source::Popup(Rc::new(menu)), keyboard, start.0, start.1));
-        self.with_loop(m, |lp, c| lp.add_popup(c, None, Vec::new(), Rect::new(x, y, 0, 0)));
+        self.with_loop(m, |lp, c| lp.add_popup(c, None, Vec::new(), Rect::new(x, y, 0, 0), false));
         self.is_active()
     }
 
@@ -1273,7 +1265,7 @@ impl MenuState {
         m.bars.iter().find_map(|b| bar_shortcut(&b.toolbar.items, code))
     }
 
-    /// How the bar `name` is to be painted (`toolbar::paint_bar_look`).
+    /// How the bar `name` is to be painted (`toolbar::paint_bar`).
     pub fn bar_look(&self, name: &str) -> BarLook {
         let mine =
             |s: &Option<(String, usize)>| s.as_ref().filter(|(b, _)| b == name).map(|(_, i)| *i);
@@ -1313,7 +1305,7 @@ impl MenuState {
                 cues: p.cues,
                 chevron: p.chevron,
             };
-            toolbar::paint_popup_look(bmp, p.rect, &items, &m.face, p.parent, &look);
+            toolbar::paint_popup(bmp, p.rect, &items, &m.face, p.parent, &look);
         }
     }
 

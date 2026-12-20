@@ -366,7 +366,9 @@ impl Control {
             .bars()
             .iter()
             .filter(|b| b.visible)
-            .map(|bar| (bar, crate::toolbar::items(bar, assets)))
+            .map(|bar| {
+                (bar, crate::toolbar::items(&bar.items, &crate::toolbar::View::of(bar, assets)))
+            })
             .collect();
         let refs: Vec<(&widget::Toolbar, &[crate::toolbar::Item])> =
             bars.iter().map(|(b, i)| (*b, i.as_slice())).collect();
