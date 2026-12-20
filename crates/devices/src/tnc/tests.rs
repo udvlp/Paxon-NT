@@ -440,10 +440,10 @@ fn kiss_over_named_pipe() {
     while next() != DeviceEvent::Closed {}
 }
 
-/// Measurement for DEV-3 of the review, not a check: how long a write to a real serial
-/// port takes while the reader thread waits in a read of [`SERIAL_READ_TIMEOUT`] on the cloned
-/// handle. Needs a serial port that takes bytes without a device answering (one end of a
-/// com0com pair, a USB adapter with nothing attached):
+/// Measurement, not a check: how long a write to a real serial port takes while the reader
+/// thread waits in a read of [`SERIAL_READ_TIMEOUT`] on the cloned handle. Needs a serial port
+/// that takes bytes without a device answering (one end of a com0com pair, a USB adapter with
+/// nothing attached):
 ///
 /// `PAXON_TEST_COM=COM7 cargo test -p devices --release -- --ignored --nocapture
 /// serial_write_beside_a_waiting_read`
