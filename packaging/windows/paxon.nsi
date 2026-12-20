@@ -241,9 +241,14 @@ FunctionEnd
 !insertmacro Running "un."
 
 ; Waits until Paxon is no longer running (Running). Aborts (stays on the page, or ends the
-; uninstaller) on Cancel.
+; uninstaller) on Cancel. Silent, it asks no one (WaitForPaxon): a question nobody sees would
+; wait for ever.
 !macro CheckRunning UN
 Function ${UN}CheckRunning
+	${If} ${Silent}
+		Call ${UN}WaitForPaxon
+		Return
+	${EndIf}
 	retry:
 	Call ${UN}Running
 	${If} $0 == 1
@@ -252,16 +257,16 @@ Function ${UN}CheckRunning
 	${EndIf}
 FunctionEnd
 !macroend
-!insertmacro CheckRunning ""
-!insertmacro CheckRunning "un."
 
-; Silent (the program's update, `/S /RELAUNCH`): waits up to a minute for the Paxon that
-; started the update to end (and the core it started, which ends after its last window),
-; without asking; still running then, the setup ends unchanged.
-Function WaitForPaxon
+; Silent (the program's update, `/S /RELAUNCH`, or an uninstallation with `/S`): waits up to a
+; minute for the Paxon that started the update to end (and the core it started, which ends
+; after its last window), or for a scanner to let go of a file just written, without asking;
+; still running then, the setup or uninstaller ends unchanged with exit code 2.
+!macro WaitForPaxon UN
+Function ${UN}WaitForPaxon
 	StrCpy $2 0
 	${Do}
-		Call Running
+		Call ${UN}Running
 		${If} $0 == 0
 			Return
 		${EndIf}
@@ -273,6 +278,11 @@ Function WaitForPaxon
 		Sleep 500
 	${Loop}
 FunctionEnd
+!macroend
+!insertmacro WaitForPaxon ""
+!insertmacro WaitForPaxon "un."
+!insertmacro CheckRunning ""
+!insertmacro CheckRunning "un."
 
 ; The inbound firewall rule of the service (see the top): removed and added again, so that an
 ; update leaves one rule with the program's path of now.
@@ -451,7 +461,8 @@ Function .onInit
 
 	!ifndef X86
 		${IfNot} ${RunningX64}
-			MessageBox MB_OK|MB_ICONSTOP "$(NEEDS64BIT)"
+			MessageBox MB_OK|MB_ICONSTOP "$(NEEDS64BIT)" /SD IDOK
+			SetErrorLevel 2
 			Abort
 		${EndIf}
 		SetRegView 64
@@ -462,7 +473,8 @@ Function .onInit
 	UserInfo::GetAccountType
 	Pop $R0
 	${If} $R0 != "Admin"
-		MessageBox MB_OK|MB_ICONEXCLAMATION "$(MUSTBEADMIN)"
+		MessageBox MB_OK|MB_ICONEXCLAMATION "$(MUSTBEADMIN)" /SD IDOK
+		SetErrorLevel 2
 		Abort
 	${EndIf}
 
@@ -642,7 +654,8 @@ Function un.onInit
 	UserInfo::GetAccountType
 	Pop $R0
 	${If} $R0 != "Admin"
-		MessageBox MB_OK|MB_ICONEXCLAMATION "$(un.MUSTBEADMIN)"
+		MessageBox MB_OK|MB_ICONEXCLAMATION "$(un.MUSTBEADMIN)" /SD IDOK
+		SetErrorLevel 2
 		Abort
 	${EndIf}
 	; a running service is no reason to wait: the uninstaller removes it

@@ -309,7 +309,9 @@ not the workspace's) and is released only when it changed, apart from the progra
    `-aarch64.tar.gz` and `SHA256SUMS.txt` (notes from `packaging/relay/release-notes.md`).
 3. Publish only when Ulf asks: `gh release edit relay-vR --draft=false --latest=false` (never
    the latest release: installed programs look there for theirs; `homebrew.yml` and
-   `arch-pkgbuild.yml` pass over `relay-v` tags).
+   `arch-pkgbuild.yml` pass over `relay-v` tags). GitHub made relay 1.0.0 the latest release
+   all the same: check `gh api repos/udvlp/Paxon-NT/releases/latest --jq .tag_name` and give
+   the program's newest full release the mark back (`gh release edit vX.Y.Z --latest`).
 4. Update the public relay on jack (`ssh jack`): the binary from
    `paxon-relay-R-linux-x86_64.tar.gz` to `/usr/local/bin/paxon-relay`, then
    `systemctl restart paxon-relay`; `https://relay.paxon.app/` then names the new version.
