@@ -126,7 +126,7 @@ impl StatusIcon {
         self.label_w = if label.is_empty() { 0 } else { face.text_width(label) + 1 };
     }
 
-    /// The symbol's width in the bar: [`ICON_W`] for a symbol alone, more with a label or a
+    /// The symbol's width in the bar: 28 pixels for a symbol alone, more with a label or a
     /// triangle.
     pub fn width(&self) -> i32 {
         if self.label.is_empty() && !self.drop_down {
