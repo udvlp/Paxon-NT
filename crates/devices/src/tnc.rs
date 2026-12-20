@@ -50,6 +50,15 @@ pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
 
+/// The read timeout of a serial port with a reader thread beside the writer. On Windows short:
+/// serialport opens COM ports without `FILE_FLAG_OVERLAPPED`, and `try_clone` duplicates the
+/// handle of the same file object, whose I/O Windows serialises (`CreateFile`): a write waits
+/// until the read beside it returns. With 10 ms, as hostmode reads, a frame waits that long at
+/// most instead of up to [`READ_TIMEOUT`] (review DEV-3; `serial_write_beside_a_waiting_read`
+/// measures it at a real port).
+pub const SERIAL_READ_TIMEOUT: Duration =
+    if cfg!(windows) { Duration::from_millis(10) } else { READ_TIMEOUT };
+
 /// The protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TncKind {
@@ -660,7 +669,7 @@ impl TncDevice {
                     return Err(OpenError::NoPort);
                 }
                 let rts = if rts_cts { Rts::Handshake } else { Rts::On };
-                let serial = || open_serial(&port, baudrate, rts, READ_TIMEOUT);
+                let serial = || open_serial(&port, baudrate, rts, SERIAL_READ_TIMEOUT);
                 match tag {
                     Some(tag) => line::open(&port, LineSettings { baudrate, rts }, tag, serial),
                     None => serial(),

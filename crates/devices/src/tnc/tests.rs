@@ -343,15 +343,15 @@ fn kiss_over_named_pipe() {
 }
 
 /// Measurement for DEV-3 of the review, not a check: how long a write to a real serial
-/// port takes while the reader thread waits in a read of [`READ_TIMEOUT`] on the cloned
+/// port takes while the reader thread waits in a read of [`SERIAL_READ_TIMEOUT`] on the cloned
 /// handle. Needs a serial port that takes bytes without a device answering (one end of a
 /// com0com pair, a USB adapter with nothing attached):
 ///
 /// `PAXON_TEST_COM=COM7 cargo test -p devices --release -- --ignored --nocapture
 /// serial_write_beside_a_waiting_read`
 ///
-/// Writes of 20 bytes at 115200 baud take under 2 ms by themselves. If Windows serialises
-/// the I/O of both handles, they take up to `READ_TIMEOUT` (100 ms) instead.
+/// Writes of 20 bytes at 115200 baud take under 2 ms by themselves. Windows serialises the I/O
+/// of both handles: there they take up to the read timeout, 10 ms (it was 100 ms before).
 #[test]
 #[ignore = "needs a serial port, named in PAXON_TEST_COM"]
 fn serial_write_beside_a_waiting_read() {
@@ -360,7 +360,7 @@ fn serial_write_beside_a_waiting_read() {
         return;
     };
     let Link { mut reader, mut writer, .. } =
-        open_serial(&port, 115_200, Rts::On, READ_TIMEOUT).expect("open");
+        open_serial(&port, 115_200, Rts::On, SERIAL_READ_TIMEOUT).expect("open");
     let stop = Arc::new(AtomicBool::new(false));
     let reading = {
         let stop = Arc::clone(&stop);
@@ -385,7 +385,7 @@ fn serial_write_beside_a_waiting_read() {
     times.sort();
     let total: Duration = times.iter().sum();
     eprintln!(
-        "{port}: write of {} bytes beside a read of {READ_TIMEOUT:?}: min {:?}, median {:?}, \
+        "{port}: write of {} bytes beside a read of {SERIAL_READ_TIMEOUT:?}: min {:?}, median {:?}, \
          mean {:?}, max {:?}",
         data.len(),
         times[0],
