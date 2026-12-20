@@ -195,11 +195,17 @@ impl App {
             cx.bring_to_front(id);
             return;
         }
-        let Some((dialog, d)) =
+        let Some((mut dialog, d)) =
             settings_dialog(forms, cx.fonts(), &self.config, self.model.ports.device_context())
         else {
             return;
         };
+        // whose settings: those of a core on another computer say so
+        if let Some(name) = self.remote_core_name()
+            && let Some(w) = dialog.window_mut()
+        {
+            w.caption = format!("{} – {name}", w.caption);
+        }
         self.dialogs.show(cx, dialog, SettingsWindow { d });
         // the devices of the core's computer as they are now (USB adapters come and go)
         let request = self.new_request();

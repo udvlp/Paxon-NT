@@ -108,6 +108,11 @@ fn the_window_goes_over_to_another_core_and_back() {
     let files = r.root(main).find_item(main_win::CORE_FILES_ITEM).unwrap().clone();
     assert!(files.visible && files.caption.contains("Pi"), "{files:?}");
     assert!(!r.root(main).find_item(main_win::REMOTE_ACCESS_ITEM).unwrap().visible);
+    // the settings say whose they are
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(crate::forms::settings::id::FORM);
+    assert_eq!(r.root(s).window().unwrap().caption, "Einstellungen – Pi");
+    r.close(s, DialogResult::Cancel);
     assert!(local.take_sent().contains(&Command::Shutdown { keep_links: false }), "left");
     let sent = remote.take_sent();
     assert!(sent.iter().any(|c| matches!(c, Command::Snapshot { .. })), "{sent:?}");

@@ -89,6 +89,15 @@ impl App {
         }
     }
 
+    /// The name of the core on another computer the window works with; None for this
+    /// computer's.
+    pub(super) fn remote_core_name(&self) -> Option<String> {
+        match self.active_core(&self.favorites()) {
+            (Active::Local, _) => None,
+            (_, name) => Some(short(&name)),
+        }
+    }
+
     /// Writes the favourites and shows them in the switcher; a failure is logged.
     pub(super) fn keep_favorites(&mut self, cx: &mut Context, favorites: &Favorites) {
         let Some(settings) = self.config_path.as_deref() else { return };
