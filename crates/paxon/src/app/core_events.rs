@@ -361,8 +361,8 @@ impl App {
                 CoreEvent::Downloaded { request, offset, size, data, error, .. } => {
                     self.downloaded(cx, request, offset, size, data, error)
                 }
-                CoreEvent::Clients { request, clients, key, error, relay } => {
-                    self.clients_told(cx, request, clients, key, error, relay)
+                CoreEvent::Clients { request, clients, key, error, relay, reach } => {
+                    self.clients_told(cx, request, clients, key, error, relay, reach)
                 }
                 CoreEvent::StationsNotSaved { error: e } => self.stations_not_saved(&e),
                 CoreEvent::Report { text } => self.ui.report_of_core(text),

@@ -193,6 +193,53 @@ fn a_core_asked_to_keep_running_outlives_its_window_once() {
     until("the core ended", || lock::running(&own).is_none());
 }
 
+/// A window that changes the address for other computers has the running core listen there at
+/// once, and only this computer reach it again when it is taken away; the core tells how
+/// others reach it. This computer's windows reach it all the while at the address of its lock.
+#[test]
+fn a_new_address_for_other_computers_applies_at_once() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let own = settings(dir.path(), "TEST1", free_port(), free_port());
+    let _cores = Cores(vec![own.clone()]);
+    let mut w = Window::open(&own);
+    let local = lock::running(&own).unwrap().address;
+    assert!(local.ip().is_loopback(), "{local}");
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut request = 10;
+    let mut put = |w: &mut Window, listen: &str| {
+        request += 1;
+        w.log.clear();
+        w.link().send(Command::CoreSettings { request: RequestId(request) });
+        let Event::CoreSettings { settings: text, .. } =
+            w.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }))
+        else {
+            unreachable!()
+        };
+        let mut c = config::Config::default().with_core_settings(&text).unwrap().value;
+        c.general.listen = listen.into();
+        let new = c.settings_toml().unwrap();
+        let base = Some(config::revision(&text));
+        w.link().send(Command::PutCoreSettings { settings: new, base });
+        request += 1;
+        w.link().send(Command::ListClients { request: RequestId(request) });
+        let Event::Clients { reach, .. } =
+            w.wait("the clients", |e| matches!(e, Event::Clients { .. }))
+        else {
+            unreachable!()
+        };
+        reach.unwrap()
+    };
+    let reach = put(&mut w, &format!("127.0.0.1:{port}"));
+    assert!(reach.listening && reach.port == port && reach.error.is_empty(), "{reach:?}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    let reach = put(&mut w, "");
+    assert!(!reach.listening && reach.listen.is_empty(), "{reach:?}");
+    until("the listener ended", || std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+    assert_eq!(lock::running(&own).unwrap().address, local);
+    w.close();
+}
+
 /// K-8: the window's own core gives way to a service being set up: it ends, the link starts
 /// no other meanwhile and goes over to the service's core once that runs.
 #[test]

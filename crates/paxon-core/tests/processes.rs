@@ -311,8 +311,8 @@ fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
 }
 
 /// An address in the settings that is not this computer's (one it had, the network not up):
-/// the core starts all the same, for this computer alone, and tells every window why. The
-/// address given on the command line still fails.
+/// the core starts all the same, for this computer alone (trying again), and tells every
+/// window why. The address given on the command line still fails.
 #[test]
 fn a_core_whose_address_is_gone_starts_for_this_computer_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -327,7 +327,7 @@ fn a_core_whose_address_is_gone_starts_for_this_computer_alone() {
     let mut client = Client::connect(&core, None).unwrap();
     let told = client.wait("the report", |e| matches!(e, Event::Report { .. }));
     let Event::Report { text } = told else { unreachable!() };
-    assert!(text.contains("192.0.2.1:7040") && text.contains("0.0.0.0"), "{text}");
+    assert!(text.contains("192.0.2.1:7040") && text.contains("keeps trying"), "{text}");
     let log = std::fs::read_to_string(dir.path().join("paxon-core.log")).unwrap();
     assert!(log.contains("192.0.2.1:7040") && log.contains("only this computer"), "{log}");
     client.send(Command::Shutdown { keep_links: true });

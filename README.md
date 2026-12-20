@@ -253,8 +253,9 @@ connections to the system's log as well: the Windows application log (source `Pa
 macOS unified log, on Linux the journal.
 
 A window on another computer needs a key of the core. On the core's computer, the core
-switcher's Reachable from other computers sets the address the core listens at (such as `0.0.0.0`; without a port, both sides take
-7040) and makes a key per client (or, without a window,
+switcher's Reachable from other computers chooses this computer only or the local network (all
+its networks, port 7040; another address or port under More; it applies at once and shows the
+address others reach the core at) and makes a key per client (or, without a window,
 `paxon-core --add-client <name> --qr`); the key comes with an access line
 `paxon://connect?...` and its QR code. On the other computer, the core switcher's Add another computer
 takes the access line pasted in (or the address, the key's name and the key) and a short name;

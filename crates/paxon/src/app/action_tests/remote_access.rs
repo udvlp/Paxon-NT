@@ -4,18 +4,114 @@
 use super::*;
 use crate::forms::remote_access::id as remote;
 
-/// The address for other computers is kept in the settings; the core is asked for its keys.
+/// The answer of the core to the dialog's question, with how other computers reach it.
+fn told(r: &mut Rig, reach: Option<paxcore::Reach>) {
+    let request = r
+        .core
+        .take_sent()
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::ListClients { request } => Some(*request),
+            _ => None,
+        })
+        .expect("asked");
+    r.core(CoreEvent::Clients {
+        request,
+        clients: vec![],
+        key: None,
+        error: String::new(),
+        relay: None,
+        reach,
+    });
+}
+
+/// In the local network or this computer only: kept in the settings, applied at once (Apply),
+/// and how other computers reach the core then shown; the address itself under More.
 #[test]
-fn the_address_is_kept() {
+fn the_network_is_chosen_and_applied_at_once() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.core.take_sent();
     r.menu(main_win::REMOTE_ACCESS_ITEM);
     let d = r.form(remote::FORM);
-    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::ListClients { .. })));
+    // this computer only; the address under More
+    assert!(ui::checked(r.root(d), remote::ONLY_HERE));
+    assert!(!r.root(d).find(remote::LISTEN).unwrap().visible);
+    told(&mut r, Some(paxcore::Reach::default()));
+    assert_eq!(caption(r.root(d), remote::REACH), "");
+    // the local network: applied
+    ui::set_checked(r.root(d), remote::ONLY_HERE, false);
+    ui::set_checked(r.root(d), remote::NETWORK, true);
+    r.click(d, remote::NETWORK);
+    let pending = caption(r.root(d), remote::REACH);
+    assert_eq!(pending, i18n::form::remote_access::REACH_PENDING.text());
+    r.click(d, remote::APPLY);
+    assert_eq!(r.app.config.general.listen, "0.0.0.0");
+    assert!(r.h.find(remote::FORM).is_some(), "Apply keeps the dialog open");
+    let at = paxcore::Reach {
+        listen: "0.0.0.0:7040".into(),
+        listening: true,
+        addresses: vec!["192.168.0.34".into()],
+        port: 7040,
+        ..Default::default()
+    };
+    told(&mut r, Some(at.clone()));
+    let text = caption(r.root(d), remote::REACH);
+    assert!(text.contains("192.168.0.34") && text.contains("7040"), "{text}");
+    // the port taken: said, and tried again
+    told_again(&mut r, d, paxcore::Reach { listening: false, error: "in use".into(), ..at });
+    let text = caption(r.root(d), remote::REACH);
+    assert!(text.contains("in use"), "{text}");
+    // another address under More, kept with OK
+    r.click(d, remote::MORE);
+    assert!(r.root(d).find(remote::LISTEN).unwrap().visible);
+    assert!(!r.root(d).find(remote::MORE).unwrap().visible);
     ui::set_text(r.root(d), remote::LISTEN, " 0.0.0.0:9453 ");
     r.press(d, remote::OK);
     assert_eq!(r.app.config.general.listen, "0.0.0.0:9453");
+    // shown under More when the dialog opens again
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    assert!(ui::checked(r.root(d), remote::NETWORK));
+    assert!(r.root(d).find(remote::LISTEN).unwrap().visible);
+    // an older core tells nothing of it: from its next start
+    told(&mut r, None);
+    assert_eq!(caption(r.root(d), remote::REACH), "");
+    ui::set_checked(r.root(d), remote::NETWORK, false);
+    ui::set_checked(r.root(d), remote::ONLY_HERE, true);
+    r.click(d, remote::ONLY_HERE);
+    assert_eq!(caption(r.root(d), remote::REACH), "");
+    r.press(d, remote::OK);
+    assert_eq!(r.app.config.general.listen, "");
+}
+
+/// Asks again (Apply) and gives the answer `reach`.
+fn told_again(r: &mut Rig, d: FormId, reach: paxcore::Reach) {
+    r.click(d, remote::APPLY);
+    told(r, Some(reach));
+}
+
+/// An address fixed on the core's command line is shown and cannot be changed here.
+#[test]
+fn an_address_of_the_command_line_stays() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core.take_sent();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    let fixed = paxcore::Reach {
+        listen: "192.168.0.34:7040".into(),
+        listening: true,
+        addresses: vec!["192.168.0.34".into()],
+        port: 7040,
+        fixed: true,
+        ..Default::default()
+    };
+    told(&mut r, Some(fixed));
+    assert!(caption(r.root(d), remote::REACH).contains("192.168.0.34:7040"));
+    assert!(!ui::enabled(r.root(d), remote::NETWORK));
+    assert!(!ui::enabled(r.root(d), remote::ONLY_HERE));
 }
 
 const KEY: &str = "92df58de-c4b7bece-82e1c320-5e6ec795-d2cbda74-8ed08230-2a21c6a3-86ba3e1e";
@@ -48,6 +144,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
         key: None,
         error: String::new(),
         relay: None,
+        reach: None,
     });
     let rows = |r: &mut Rig| {
         let lv = r.root(d).find_list(remote::CLIENTS).unwrap();
@@ -76,6 +173,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
             online: true,
             error: String::new(),
         }),
+        reach: None,
     });
     assert_eq!(ui::text(r.root(d), remote::KEY), KEY);
     // its access line as a QR code
@@ -105,6 +203,7 @@ fn keys_are_made_and_taken_back_through_the_core() {
         key: None,
         error: "disk full".into(),
         relay: None,
+        reach: None,
     });
     let note = r.root(d).find(remote::NOTE).unwrap().caption().to_string();
     assert!(note.contains("disk full"), "{note}");
@@ -166,6 +265,7 @@ fn the_relay_is_turned_on_with_its_address() {
             online: true,
             error: String::new(),
         }),
+        reach: None,
     });
     let state = r.root(d).find(remote::RELAY_STATE).unwrap().caption().to_string();
     assert!(state.contains("abcdefghijklmnopqrstuvwxyz"), "{state}");

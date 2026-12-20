@@ -16,6 +16,7 @@ pub mod host;
 pub mod link;
 pub mod lock;
 pub mod log;
+pub mod network;
 pub mod pgpcheck;
 pub mod ports;
 pub mod relay;

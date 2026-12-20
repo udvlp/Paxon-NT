@@ -277,6 +277,30 @@ pub struct RelayInfo {
     pub error: String,
 }
 
+/// How other computers reach the core directly, not through a relay ([`Event::Clients`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reach {
+    /// The address set for other computers (`general.listen` with its port, "0.0.0.0:7040");
+    /// empty: this computer only.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub listen: String,
+    /// Listening there now.
+    #[serde(default)]
+    pub listening: bool,
+    /// Why it does not (it tries again a while later).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub error: String,
+    /// The addresses of the core's computer at which others reach it ("192.168.0.34").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
+    /// The port it listens on (0: none).
+    #[serde(default)]
+    pub port: u16,
+    /// Given on the core's command line (`--listen`): the setting does not change it.
+    #[serde(default)]
+    pub fixed: bool,
+}
+
 /// A client with a key of its own ([`Event::Clients`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteClient {
@@ -1063,6 +1087,10 @@ pub enum Event {
         /// The core's link to a relay (None: a core without one).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relay: Option<RelayInfo>,
+        /// How other computers reach the core directly (None: an older core, whose address
+        /// changes from its next start).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reach: Option<Reach>,
     },
     /// The answer to a piece of [`Command::Upload`]: `path`, where the file is on the core's
     /// computer once the last piece is written; `error`, why it was not (the upload ends).

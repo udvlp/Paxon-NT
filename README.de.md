@@ -271,8 +271,9 @@ Windows-Anwendungsprotokoll (Quelle `PaxonCore`), das vereinheitlichte Protokoll
 unter Linux das Journal.
 
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
-Cores legt „Von anderen Rechnern erreichbar“ im Core-Umschalter die Adresse fest, an der der Core lauscht (etwa `0.0.0.0`; ohne
-Port gilt auf beiden Seiten 7040), und erzeugt einen
+Cores wählt „Von anderen Rechnern erreichbar“ im Core-Umschalter „Nur dieser Rechner“ oder „Im
+lokalen Netz“ (alle Netze des Rechners, Port 7040; andere Adresse oder anderer Port unter „Mehr…“;
+gilt sofort und zeigt die Adresse, unter der andere den Core erreichen) und erzeugt einen
 Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
 eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
 „Anderen Rechner hinzufügen“ im Core-Umschalter die eingefügte Zugangszeile (oder Adresse,

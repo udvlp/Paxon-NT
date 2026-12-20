@@ -1,10 +1,11 @@
-//! The core switcher, Reachable from other computers. Access: the address at which other
-//! computers reach the core, the relay it is reached through from outside (with what the relay
-//! sees, and a link to the privacy policy of the public relay), and the keys of the clients the
+//! The core switcher, Reachable from other computers. Access: this computer only or in the
+//! local network (with how others reach it there; the address itself under More), the relay
+//! it is reached through from outside (with what the relay sees, and a link to the privacy
+//! policy of the public relay; another relay under More), and the keys of the clients the
 //! core lets in (made and taken back here, on the core's own computer). Running without a
 //! window: the core in the background after the window, as a service, and stopped.
 
-use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, radio, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::remote_access as t;
 use widgets::widget::*;
@@ -19,9 +20,13 @@ pub mod id {
     pub const PAGES: &str = "pages";
     pub const ACCESS_PAGE: &str = "access_page";
     pub const BACKGROUND_PAGE: &str = "background_page";
-    pub const LISTEN_LABEL: &str = "listen_label";
+    pub const ONLY_HERE: &str = "only_here";
+    pub const NETWORK: &str = "network";
+    /// The address for other computers (under More).
     pub const LISTEN: &str = "listen";
-    pub const LISTEN_NOTE: &str = "listen_note";
+    /// How other computers reach this one in the network.
+    pub const REACH: &str = "reach";
+    pub const MORE: &str = "more";
     pub const RELAY: &str = "relay";
     pub const RELAY_URL: &str = "relay_url";
     pub const RELAY_NOTE: &str = "relay_note";
@@ -46,6 +51,7 @@ pub mod id {
     pub const STOP_NOTE: &str = "stop_note";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
+    pub const APPLY: &str = "apply";
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -73,8 +79,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             tab_page(id::ACCESS_PAGE, tr(t::ACCESS_PAGE)).children(access(lang)),
             tab_page(id::BACKGROUND_PAGE, tr(t::BACKGROUND_PAGE)).children(background(lang)),
         ]),
-        ok(id::OK, tr(t::OK)).at(329, 471, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(413, 471, 79, 23).tab(2),
+        ok(id::OK, tr(t::OK)).at(245, 471, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(329, 471, 79, 23).tab(2),
+        button(id::APPLY, tr(t::APPLY)).at(413, 471, 79, 23).tab(3),
     ])
     .finish(fonts)
 }
@@ -85,16 +92,17 @@ fn access(lang: Language) -> Vec<B> {
     let column =
         |caption: i18n::Id, width| Column { caption: tr(caption), width, ..Default::default() };
     vec![
-        label(id::LISTEN_LABEL, tr(t::LISTEN_LABEL))
-            .transparent()
-            .focus(id::LISTEN)
-            .at(8, 10, 464, 13),
-        edit(id::LISTEN).at(8, 29, 180, 21).tab(0),
-        label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 29, 276, 48),
-        check(id::RELAY, tr(t::RELAY)).at(8, 84, 184, 17).tab(1),
-        edit(id::RELAY_URL).at(196, 82, 276, 21).tab(2),
-        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 108, 464, 32),
-        label(id::RELAY_STATE, String::new()).transparent().at(8, 142, 464, 13),
+        radio(id::ONLY_HERE, tr(t::ONLY_HERE)).at(8, 10, 300, 17).tab(0),
+        radio(id::NETWORK, tr(t::NETWORK)).at(8, 33, 184, 17).tab(1),
+        // under More
+        edit(id::LISTEN).at(196, 31, 180, 21).hidden().tab(2),
+        button(id::MORE, tr(t::MORE)).at(392, 8, 80, 23).tab(3),
+        label(id::REACH, String::new()).transparent().wrap().at(24, 54, 448, 26),
+        check(id::RELAY, tr(t::RELAY)).at(8, 86, 184, 17).tab(4),
+        // under More
+        edit(id::RELAY_URL).at(196, 84, 276, 21).hidden().tab(5),
+        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(24, 108, 448, 32),
+        label(id::RELAY_STATE, String::new()).transparent().at(24, 142, 448, 13),
         // shown while the public relay is chosen (`remote_dlg`)
         ctl(
             id::RELAY_PRIVACY,
@@ -106,7 +114,7 @@ fn access(lang: Language) -> Vec<B> {
                 ..Default::default()
             }),
         )
-        .at(8, 158, 300, 13)
+        .at(24, 158, 300, 13)
         .font_color(LINK_COLOR)
         .cursor(Cursor::Hand),
         label(id::CLIENTS_LABEL, tr(t::CLIENTS_LABEL))
@@ -123,17 +131,17 @@ fn access(lang: Language) -> Vec<B> {
             }),
         )
         .at(8, 197, 464, 84)
-        .tab(3),
+        .tab(6),
         label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 290, 220, 13),
-        edit(id::NAME).at(8, 309, 220, 21).tab(4),
-        button(id::ADD, tr(t::ADD)).at(236, 308, 116, 23).tab(5),
-        button(id::REMOVE, tr(t::REMOVE)).at(356, 308, 116, 23).tab(6),
+        edit(id::NAME).at(8, 309, 220, 21).tab(7),
+        button(id::ADD, tr(t::ADD)).at(236, 308, 116, 23).tab(8),
+        button(id::REMOVE, tr(t::REMOVE)).at(356, 308, 116, 23).tab(9),
         label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 338, 464, 13),
         ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
             .at(8, 357, 360, 21)
             .font("Courier New", -12)
-            .tab(7),
-        button(id::QR, tr(t::QR)).at(372, 356, 100, 23).tab(8),
+            .tab(10),
+        button(id::QR, tr(t::QR)).at(372, 356, 100, 23).tab(11),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 383, 464, 32),
     ]
 }

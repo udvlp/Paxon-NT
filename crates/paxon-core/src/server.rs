@@ -33,6 +33,7 @@ use proto::ws::{self, WsReader};
 use proto::{Hello, Key, ToClient, ToCore};
 
 use crate::log;
+use crate::network::{Network, Spawn};
 use crate::transport::{Closer, Reader, Transport};
 
 /// A client sends a heartbeat when it had nothing to send for this long; the core as well.
@@ -376,6 +377,8 @@ pub struct Server {
     clients: Option<PathBuf>,
     /// How the core's link to a relay stands (told with [`Event::Clients`]).
     relay: Option<RelayInfoFn>,
+    /// The listener for other computers (`general.listen`).
+    network: Network,
 }
 
 /// How the core's link to a relay stands now.
@@ -398,7 +401,15 @@ impl Server {
             report: None,
             clients: None,
             relay: None,
+            network: Network::default(),
         }
+    }
+
+    /// Other computers reach the core as `network` says (besides the listener of
+    /// [`Server::new`], at which this computer's windows find it); a window that changes the
+    /// setting changes it at once.
+    pub fn with_network(self, network: Network) -> Server {
+        Server { network, ..self }
     }
 
     /// The core ends without clients as `alone` says.
@@ -462,15 +473,25 @@ impl Server {
             report,
             clients: keys_file,
             relay,
+            mut network,
         } = self;
         let addr = listener.local_addr().ok();
         let stopping = Arc::new(AtomicBool::new(false));
         let ids = Arc::new(AtomicU64::new(0));
-        {
+        // each listener in a thread of its own
+        let spawn: Spawn = {
             let (tx, stopping, ids) = (tx.clone(), stopping.clone(), ids.clone());
             let (keys, hello) = (keys.clone(), hello.clone());
-            thread::spawn(move || listen(listener, tx, keys, hello, times, &stopping, &ids));
-        }
+            Box::new(move |listener, own| {
+                let (tx, stopping, ids) = (tx.clone(), stopping.clone(), ids.clone());
+                let (keys, hello) = (keys.clone(), hello.clone());
+                thread::spawn(move || {
+                    listen(listener, tx, keys, hello, times, [&stopping, &own], &ids)
+                });
+            })
+        };
+        spawn(listener, Arc::new(AtomicBool::new(false)));
+        network.start(&spawn);
         // the commands about files run in a thread of their own, one after the other: a slow
         // disk or a network drive that is gone does not hold the events of all clients (CC-29)
         let files = settings.clone().map(|p| {
@@ -515,25 +536,36 @@ impl Server {
             if clients.is_empty() && empty.is_none() {
                 empty = Some((Instant::now(), alone.as_ref().map(|a| a.linger)));
             }
-            let msg = match (&alone, empty) {
-                (Some(a), Some((since, Some(wait)))) => {
-                    match rx.recv_timeout(wait.saturating_sub(since.elapsed())) {
+            // waited for: the end of a core alone, another try at the address for other
+            // computers
+            let ending = match (&alone, empty) {
+                (Some(_), Some((since, Some(wait)))) => Some(since + wait),
+                _ => None,
+            };
+            let until = [ending, network.again()].into_iter().flatten().min();
+            let msg = match until {
+                Some(until) => {
+                    match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
                         Ok(m) => Ok(m),
-                        Err(RecvTimeoutError::Timeout)
-                            if std::mem::take(&mut keep_once) || (a.keep)() =>
-                        {
-                            // asked again only when a client has come and gone
-                            empty = Some((since, None));
-                            continue;
-                        }
                         Err(RecvTimeoutError::Timeout) => {
-                            log::info("no client: the core ends");
-                            break core.shutdown(true);
+                            network.retry(&spawn);
+                            if let (Some(a), Some((since, Some(_)))) = (&alone, empty)
+                                && ending.is_some_and(|t| Instant::now() >= t)
+                            {
+                                if std::mem::take(&mut keep_once) || (a.keep)() {
+                                    // asked again only when a client has come and gone
+                                    empty = Some((since, None));
+                                } else {
+                                    log::info("no client: the core ends");
+                                    break core.shutdown(true);
+                                }
+                            }
+                            continue;
                         }
                         Err(RecvTimeoutError::Disconnected) => Err(()),
                     }
                 }
-                _ => rx.recv().map_err(|_| ()),
+                None => rx.recv().map_err(|_| ()),
             };
             let Ok(msg) = msg else {
                 break core.shutdown(true);
@@ -658,9 +690,11 @@ impl Server {
                         key: None,
                         error: "no keys here".into(),
                         relay: None,
+                        reach: None,
                     });
-                    if let Event::Clients { relay: r, .. } = &mut answer {
+                    if let Event::Clients { relay: r, reach, .. } = &mut answer {
                         *r = relay.as_ref().map(|f| f());
+                        *reach = Some(network.reach());
                     }
                     if let (
                         Command::RemoveClient { name, .. } | Command::AddClient { name, .. },
@@ -774,12 +808,15 @@ impl Server {
                                     };
                                     tell_others(e, id, &mut clients, &mut seq, &mut kept);
                                 }
-                                // the texts to stations in the language now set
-                                if let Ok(c) = Config::load_core_tolerant(p)
-                                    && let Some(l) =
+                                if let Ok(c) = Config::load_core_tolerant(p) {
+                                    // the texts to stations in the language now set
+                                    if let Some(l) =
                                         i18n::Language::from_code(&c.value.general.language)
-                                {
-                                    i18n::set_language(l);
+                                    {
+                                        i18n::set_language(l);
+                                    }
+                                    // other computers reach it at the address now set
+                                    network.set(listen_address(&c.value.general.listen), &spawn);
                                 }
                             }
                             Ok(false) => {}
@@ -853,6 +890,7 @@ impl Server {
             c.closer.shutdown(Shutdown::Read);
         }
         stopping.store(true, Ordering::SeqCst);
+        network.stop();
         if let Some(a) = addr {
             // wakes the listener to see it should end
             let _ = TcpStream::connect_timeout(&a, Duration::from_secs(1));
@@ -973,20 +1011,27 @@ fn pass_on(
     }
 }
 
-/// Accepts clients until `stopping`.
+/// Where the core listens for other computers by the setting `general.listen` (empty: none;
+/// port 7040 when it names none).
+pub fn listen_address(setting: &str) -> String {
+    let s = setting.trim();
+    if s.is_empty() { String::new() } else { proto::with_port(s) }
+}
+
+/// Accepts clients until one of `stopping` is set (the core ends, the listener is changed).
 fn listen(
     listener: TcpListener,
     tx: Sender<Msg>,
     keys: Keys,
     hello: Hello,
     times: Times,
-    stopping: &AtomicBool,
+    stopping: [&AtomicBool; 2],
     ids: &AtomicU64,
 ) {
     let strikes = Arc::new(Strikes::default());
     let handshakes = Arc::new(Handshakes::default());
     for stream in listener.incoming() {
-        if stopping.load(Ordering::SeqCst) {
+        if stopping.iter().any(|s| s.load(Ordering::SeqCst)) {
             break;
         }
         let Ok(stream) = stream else { continue };
