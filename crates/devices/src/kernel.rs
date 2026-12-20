@@ -212,10 +212,18 @@ impl KernelDevice {
         let (tx, rx) = mpsc::channel();
         let own_tx = tx.clone();
         let name = format!("kernel-{}", params.interface.trim());
-        KernelDevice(Handle::spawn_on(tx, rx, name, move |rx, _| {
-            run(&params, &events, &rx, own_tx, &dir, pause);
-            events.send(DeviceEvent::Closed);
-        }))
+        let thread = name.clone();
+        KernelDevice(Handle::spawn_on(
+            tx,
+            rx,
+            name,
+            events,
+            move |events, rx, _| {
+                run(&params, &events, &rx, own_tx, &dir, pause);
+                events.send(DeviceEvent::Closed);
+            },
+            |events, e| events.not_started(&thread, &e),
+        ))
     }
 
     /// How long [`Device::close`] waits for the device thread.

@@ -110,6 +110,18 @@ impl EventSink {
     pub fn status(&self, status: DeviceStatus, detail: Detail) -> bool {
         self.send(DeviceEvent::Status { status, detail })
     }
+
+    /// The device thread `name` did not start ([`shutdown::Handle::spawn`]): `Error`, then
+    /// `Closed`.
+    pub(crate) fn not_started(&self, name: &str, e: &std::io::Error) {
+        self.status(DeviceStatus::Error, not_started(name, e));
+        self.send(DeviceEvent::Closed);
+    }
+}
+
+/// The detail of a device whose thread `name` did not start.
+pub(crate) fn not_started(name: &str, e: &std::io::Error) -> Detail {
+    Detail::OpenFailed { port: name.to_string(), error: e.to_string() }
 }
 
 /// A running device. Dropping it closes it as well.

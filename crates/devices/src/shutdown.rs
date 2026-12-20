@@ -11,6 +11,7 @@
 //! longer than the idle limit, but not one that hangs.
 
 use std::fmt;
+use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
@@ -167,30 +168,49 @@ pub struct Handle<C> {
 }
 
 impl<C: Send + 'static> Handle<C> {
-    /// Starts the thread `name`; `run` gets the commands and the stop flags.
-    pub fn spawn(
+    /// Starts the thread `name`; `run` gets `sink` (where the device reports), the commands
+    /// and the stop flags. When the system starts no thread, `failed` gets `sink` back with
+    /// the error, to report it as the device would, and the handle has no thread.
+    pub fn spawn<S: Send + 'static>(
         name: String,
-        run: impl FnOnce(Receiver<C>, Arc<StopFlags>) + Send + 'static,
+        sink: S,
+        run: impl FnOnce(S, Receiver<C>, Arc<StopFlags>) + Send + 'static,
+        failed: impl FnOnce(S, io::Error),
     ) -> Self {
         let (tx, rx) = mpsc::channel();
-        Self::spawn_on(tx, rx, name, run)
+        Self::spawn_on(tx, rx, name, sink, run, failed)
     }
 
     /// As [`Handle::spawn`], on a channel of the caller's: threads of the device (a reader)
     /// may feed it as well.
-    pub fn spawn_on(
+    pub fn spawn_on<S: Send + 'static>(
         tx: Sender<C>,
         rx: Receiver<C>,
         name: String,
-        run: impl FnOnce(Receiver<C>, Arc<StopFlags>) + Send + 'static,
+        sink: S,
+        run: impl FnOnce(S, Receiver<C>, Arc<StopFlags>) + Send + 'static,
+        failed: impl FnOnce(S, io::Error),
     ) -> Self {
         let flags = Arc::new(StopFlags::default());
         let thread_flags = Arc::clone(&flags);
-        let thread = thread::Builder::new()
-            .name(name.clone())
-            .spawn(move || run(rx, thread_flags))
-            .expect("spawn a device thread");
-        Handle { name, tx, flags, thread: Some(thread), limits: CloseLimits::default() }
+        // the sink follows once the thread runs: a thread that does not start gives it back
+        let (sink_tx, sink_rx) = mpsc::channel();
+        let started = thread::Builder::new().name(name.clone()).spawn(move || {
+            if let Ok(sink) = sink_rx.recv() {
+                run(sink, rx, thread_flags);
+            }
+        });
+        let thread = match started {
+            Ok(thread) => {
+                let _ = sink_tx.send(sink);
+                Some(thread)
+            }
+            Err(e) => {
+                failed(sink, e);
+                None
+            }
+        };
+        Handle { name, tx, flags, thread, limits: CloseLimits::default() }
     }
 
     /// Hands a command to the thread; false when it has ended.

@@ -726,7 +726,8 @@ impl TncDevice {
         let reader_tx = tx.clone();
         let name = format!("tnc-{}", names.radio_id);
         let dama = Arc::clone(&names.dama);
-        let handle = Handle::spawn_on(tx, rx, name, move |rx, flags| {
+        let thread = name.clone();
+        let run = move |events: EventSink, rx: Receiver<Command>, flags: Arc<StopFlags>| {
             let init = || {
                 if !init_text.is_empty() {
                     events.status(DeviceStatus::Init, Detail::Text(init_text.clone()));
@@ -772,6 +773,9 @@ impl TncDevice {
                 }
             }
             events.send(DeviceEvent::Closed);
+        };
+        let handle = Handle::spawn_on(tx, rx, name, events, run, |events, e| {
+            events.not_started(&thread, &e)
         });
         TncDevice(handle, dama)
     }

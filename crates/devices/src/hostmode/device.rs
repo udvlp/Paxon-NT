@@ -1,6 +1,7 @@
 //! A hostmode TNC on a serial port: settings and the device thread.
 
 use std::io::{ErrorKind, Read, Write};
+use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
@@ -251,7 +252,8 @@ impl HostmodeDevice {
         reopen: bool,
     ) -> Self {
         let name = format!("hostmode-{}", params.port);
-        HostmodeDevice(Handle::spawn(name, move |rx, flags| {
+        let thread = name.clone();
+        let run = move |(sink, startup): (LinkSink, Startup), rx, flags: Arc<StopFlags>| {
             sink.status(DeviceStatus::Init, Detail::OpeningPort);
             let port = match open() {
                 Ok(port) => port,
@@ -260,14 +262,7 @@ impl HostmodeDevice {
                     // log
                     sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
                     sink.status(DeviceStatus::Error, Detail::OpeningPort);
-                    // links restored before the start would stay in their channels
-                    for r in startup.restored {
-                        sink.send(LinkEvent::Disconnected {
-                            handle: r.handle,
-                            reason: Reason::Normal,
-                            path: None,
-                        });
-                    }
+                    disconnect_restored(&sink, startup);
                     sink.device(DeviceEvent::Closed);
                     return;
                 }
@@ -302,6 +297,11 @@ impl HostmodeDevice {
                 ended = host.with_inbox(inbox).run();
             }
             ended.sink.device(DeviceEvent::Closed);
+        };
+        HostmodeDevice(Handle::spawn(name, (sink, startup), run, |(sink, startup), e| {
+            sink.status(DeviceStatus::Error, crate::not_started(&thread, &e));
+            disconnect_restored(&sink, startup);
+            sink.device(DeviceEvent::Closed);
         }))
     }
 
@@ -320,6 +320,13 @@ impl LinkDevice for HostmodeDevice {
     /// and closes the port when it gets to it.
     fn close(&mut self, keep_links: bool) {
         self.0.close(keep_links);
+    }
+}
+
+/// Links restored before the start would stay in their channels: they end.
+fn disconnect_restored(sink: &LinkSink, startup: Startup) {
+    for r in startup.restored {
+        sink.send(LinkEvent::Disconnected { handle: r.handle, reason: Reason::Normal, path: None });
     }
 }
 

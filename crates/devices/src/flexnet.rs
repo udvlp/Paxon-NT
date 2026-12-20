@@ -732,11 +732,12 @@ impl FlexnetDevice {
     /// There is no FlexNet: the device reports `Init`, then `Error`.
     #[cfg(not(windows))]
     pub fn open(startup: Startup, sink: LinkSink) -> Self {
-        FlexnetDevice(Handle::spawn("flexnet".to_string(), move |_, _| {
+        let run = |(sink, startup): (LinkSink, Startup), _, _| {
             sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::LoadingDll));
             let sink = not_loaded(sink, startup, KernelError::Unavailable.into());
             sink.device(DeviceEvent::Closed);
-        }))
+        };
+        FlexnetDevice(Handle::spawn("flexnet".to_string(), (sink, startup), run, not_started))
     }
 
     /// Starts the device thread on the kernel `load` gives (tests).
@@ -746,14 +747,15 @@ impl FlexnetDevice {
         sink: LinkSink,
         timing: Timing,
     ) -> Self {
-        FlexnetDevice(Handle::spawn("flexnet".to_string(), move |rx, flags| {
+        let run = move |(sink, startup): (LinkSink, Startup), rx, flags| {
             sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::LoadingDll));
             let sink = match load(&sink) {
                 Ok(kernel) => FlexHost::new(kernel, startup, sink, rx, flags, timing).run(),
                 Err(e) => not_loaded(sink, startup, e),
             };
             sink.device(DeviceEvent::Closed);
-        }))
+        };
+        FlexnetDevice(Handle::spawn("flexnet".to_string(), (sink, startup), run, not_started))
     }
 
     /// How long [`LinkDevice::close`] waits for the device thread.
@@ -777,6 +779,19 @@ impl LinkDevice for FlexnetDevice {
 /// their channels).
 fn not_loaded(sink: LinkSink, startup: Startup, e: LoadError) -> LinkSink {
     sink.status(DeviceStatus::Error, Detail::Flex(e.fault()));
+    disconnect_restored(&sink, startup);
+    sink
+}
+
+/// The device thread did not start ([`Handle::spawn`]).
+fn not_started((sink, startup): (LinkSink, Startup), e: std::io::Error) {
+    sink.status(DeviceStatus::Error, crate::not_started("flexnet", &e));
+    disconnect_restored(&sink, startup);
+    sink.device(DeviceEvent::Closed);
+}
+
+/// Links restored before the start end: the kernel that held them is not there.
+fn disconnect_restored(sink: &LinkSink, startup: Startup) {
     for r in startup.restored {
         sink.send(LinkEvent::Disconnected {
             handle: r.handle,
@@ -784,7 +799,6 @@ fn not_loaded(sink: LinkSink, startup: Startup, e: LoadError) -> LinkSink {
             path: None,
         });
     }
-    sink
 }
 
 /// A 32-bit Paxon loads the DLL itself.

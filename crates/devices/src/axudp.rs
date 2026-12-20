@@ -338,10 +338,18 @@ impl AxudpDevice {
         let (tx, rx) = mpsc::channel();
         let own_tx = tx.clone();
         let name = format!("axudp-{}", params.local_port);
-        AxudpDevice(Handle::spawn_on(tx, rx, name, move |rx, _| {
-            run(&params, &events, rx, own_tx, resolver, interval);
-            events.send(DeviceEvent::Closed);
-        }))
+        let thread = name.clone();
+        AxudpDevice(Handle::spawn_on(
+            tx,
+            rx,
+            name,
+            events,
+            move |events, rx, _| {
+                run(&params, &events, rx, own_tx, resolver, interval);
+                events.send(DeviceEvent::Closed);
+            },
+            |events, e| events.not_started(&thread, &e),
+        ))
     }
 
     /// How long [`Device::close`] waits for the device thread.
