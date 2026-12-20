@@ -273,6 +273,133 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             winit::dpi::LogicalSize::new(w, h).into()
         };
         let title = fw.caption.clone();
+        // Windows keeps an owned window above its owner, also above one that stays on top.
+        // Elsewhere the window level decides: a dialog of a window that stays on top would
+        // open behind it, out of sight, while its owner is blocked.
+        let on_top = fw.stay_on_top || (!cfg!(windows) && owner.is_some_and(|o| o.on_top));
+        let attrs = self.window_attributes(el, id, size, guess, on_top);
+        // Windows: owned by the owner's window (`sysmenu`)
+        #[cfg(windows)]
+        let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
+        let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
+        // the frame not known before the window is shown (X11): see `settle_frame`
+        let unframed = window.outer_size() == window.surface_size();
+        // its owner; no title bar buttons at all without biSystemMenu; no icon on a dialog. The
+        // client area keeps its size when the frame changes.
+        #[cfg(windows)]
+        if let Some(h) = hwnd(&*window) {
+            let inner = window.surface_size();
+            super::sysmenu::apply(
+                h,
+                owner_hwnd,
+                !fw.buttons.system_menu,
+                fw.border == Border::Dialog,
+            );
+            if window.surface_size() != inner {
+                let _ = window.request_surface_size(inner.into());
+            }
+        }
+        // before it is shown, so that the window manager sees it at once
+        #[cfg(not(windows))]
+        if let Some(o) = owner {
+            crate::desktop::set_owner(&*window, &*o.window);
+        }
+        // the own title bar (sizes asked of winit then go through `ask_size`)
+        if own {
+            frame::set_own(&*window);
+        }
+        let scale = display_scale(&*window, window.scale_factor());
+        let wanted = PhysicalSize::from(scale.size(w, h));
+        let mut wanted_outer = size_window(&*window, &fw, scale, wanted);
+        if let Some(size) = self.place_window(el, id, &*window, monitor.as_ref(), scale, guess) {
+            wanted_outer = Some(size);
+        }
+        let dialog = slot.owner.is_some();
+        let state = fw.state;
+        let settle = wanted_outer.filter(|_| {
+            !cfg!(windows)
+                && unframed
+                && !own
+                && fw.border != Border::None
+                && state == WindowState::Normal
+        });
+        enable_ime(&*window);
+        window.set_visible(true);
+        let (normal, placed) = normal_rect(&*window, None, false);
+        match state {
+            WindowState::Maximized => window.set_maximized(true),
+            WindowState::Minimized => window.set_minimized(true),
+            WindowState::Normal => {}
+        }
+        if dialog {
+            window.focus_window();
+        }
+        let surface = new_surface(&window)?;
+        // a window opened behind another one has no focus: no blinking caret, and the program
+        // counts as deactivated once its focused window loses the focus
+        let focused = window.has_focus();
+        self.ids.insert(window.id(), id);
+        self.windows.insert(
+            id,
+            FormWindow {
+                #[cfg(windows)]
+                _drop_target: hwnd(&*window).and_then(crate::ole_drop::register),
+                window,
+                surface,
+                scale,
+                border,
+                mods: Mods::default(),
+                mouse: None,
+                last_mouse: (0, 0),
+                dropped: Vec::new(),
+                drop_at: None,
+                #[cfg(not(windows))]
+                fetching: None,
+                #[cfg(not(windows))]
+                dragging: false,
+                #[cfg(not(windows))]
+                drag_at: None,
+                #[cfg(not(windows))]
+                drag_left: false,
+                wheel: 0.0,
+                zoom: 0.0,
+                cursor: CursorIcon::Default,
+                focused,
+                caret_visible: true,
+                next_blink: Instant::now() + CARET_BLINK,
+                alt_alone: false,
+                blocked: false,
+                ime_area: None,
+                on_top,
+                normal,
+                placed,
+                settle,
+                title,
+                own_frame: own,
+                edge: None,
+                caption_click: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// The attributes of the new window of form `id`: of `size`, its frame, its owner and the
+    /// system's ways to show both; `guess`: the scale of the monitor it is likely to open on.
+    fn window_attributes(
+        &self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        size: winit::dpi::Size,
+        guess: Scale,
+        on_top: bool,
+    ) -> WindowAttributes {
+        let slot = self.forms.get(id).expect("open form");
+        let fw = slot.root.window().cloned().unwrap_or_default();
+        let own = slot.root.title_bar().is_some();
+        let owner = slot.owner.and_then(|o| self.windows.get(&o));
+        // only the attributes of X11 and Wayland ask the event loop and the scale
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let _ = (el, guess);
         #[allow(unused_mut)]
         let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
@@ -284,10 +411,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if own {
             attrs = frame::attributes(attrs);
         }
-        // Windows keeps an owned window above its owner, also above one that stays on top.
-        // Elsewhere the window level decides: a dialog of a window that stays on top would
-        // open behind it, out of sight, while its owner is blocked.
-        let on_top = fw.stay_on_top || (!cfg!(windows) && owner.is_some_and(|o| o.on_top));
         if on_top {
             attrs = attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop);
         }
@@ -301,10 +424,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // executable, if it has one (paxon's build.rs). Dialogs have none (`sysmenu`), as in
         // Delphi.
         #[cfg(windows)]
-        let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
-        #[cfg(windows)]
         {
             use winit::platform::windows::WinIcon;
+            let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
             let win = super::sysmenu::attributes(owner_hwnd.is_some())
                 .with_drag_and_drop(false)
                 .with_use_system_scroll_speed(false);
@@ -380,85 +502,26 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 attrs.with_platform_attributes(Box::new(x11))
             };
         }
-        let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
-        // the frame not known before the window is shown (X11): see `settle_frame`
-        let unframed = window.outer_size() == window.surface_size();
-        // its owner; no title bar buttons at all without biSystemMenu; no icon on a dialog. The
-        // client area keeps its size when the frame changes.
-        #[cfg(windows)]
-        if let Some(h) = hwnd(&*window) {
-            let inner = window.surface_size();
-            super::sysmenu::apply(
-                h,
-                owner_hwnd,
-                !fw.buttons.system_menu,
-                fw.border == Border::Dialog,
-            );
-            if window.surface_size() != inner {
-                let _ = window.request_surface_size(inner.into());
-            }
-        }
-        // before it is shown, so that the window manager sees it at once
-        #[cfg(not(windows))]
-        if let Some(o) = owner {
-            crate::desktop::set_owner(&*window, &*o.window);
-        }
-        // the own title bar: a size asked of winit is smaller by what the client area gained
-        // from the caption (Windows)
-        if own {
-            frame::set_own(&*window);
-        }
-        let extra = frame::extra_height(&*window);
-        let ask = |s: PhysicalSize<u32>| PhysicalSize::new(s.width, s.height.saturating_sub(extra));
-        let scale = display_scale(&*window, window.scale_factor());
-        let wanted = PhysicalSize::from(scale.size(w, h));
-        if window.surface_size() != wanted {
-            let _ = window.request_surface_size(ask(wanted).into());
-        }
-        // a form given by its outer size: that size with the real frame, not the assumed one
-        // (the form follows the window)
+        attrs
+    }
+
+    /// Places the new window of form `id`: at its stored place, as its placement says, or as a
+    /// share of the work area of `monitor`. Returns the outer size of that share, if it is one.
+    fn place_window(
+        &self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        window: &dyn Window,
+        monitor: Option<&winit::monitor::MonitorHandle>,
+        scale: Scale,
+        guess: Scale,
+    ) -> Option<PhysicalSize<u32>> {
+        let slot = self.forms.get(id).expect("open form");
+        let fw = slot.root.window().cloned().unwrap_or_default();
+        let owner = slot.owner.and_then(|o| self.windows.get(&o));
         let mut wanted_outer = None;
-        if let Some((ow, oh)) = fw.outer_size {
-            wanted_outer = Some(PhysicalSize::new(scale.px(ow) as u32, scale.px(oh) as u32));
-            let (outer, inner) = (window.outer_size(), window.surface_size());
-            let fw = outer.width.saturating_sub(inner.width) as i64;
-            let fh = outer.height.saturating_sub(inner.height) as i64;
-            let iw = (scale.px(ow) as i64 - fw).max(1) as u32;
-            let ih = (scale.px(oh) as i64 - fh).max(1) as u32;
-            if (iw, ih) != (inner.width, inner.height) {
-                let _ = window.request_surface_size(ask(PhysicalSize::new(iw, ih)).into());
-            }
-        }
-        // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
-        let limit = |v: i32| (v > 0).then_some(v);
-        let (min_w, min_h) = (limit(fw.min_width), limit(fw.min_height));
-        let (max_w, max_h) = (limit(fw.max_width), limit(fw.max_height));
-        if min_w.is_some() || min_h.is_some() || max_w.is_some() || max_h.is_some() {
-            let (outer, inner) = (window.outer_size(), window.surface_size());
-            let fw = outer.width.saturating_sub(inner.width) as i64;
-            let fh = outer.height.saturating_sub(inner.height) as i64;
-            let size = |v: Option<i32>, frame: i64, none: i64| {
-                v.map_or(none, |v| (scale.px(v) as i64 - frame).max(1)) as u32
-            };
-            // never above the form's own size: Delphi's limits hold Windows' frame, which a
-            // frame drawn by the program (Wayland) does not have
-            if min_w.is_some() || min_h.is_some() {
-                window.set_min_surface_size(Some(
-                    PhysicalSize::new(
-                        size(min_w, fw, 1).min(wanted.width),
-                        size(min_h, fh, 1).min(wanted.height),
-                    )
-                    .into(),
-                ));
-            }
-            if max_w.is_some() || max_h.is_some() {
-                window.set_max_surface_size(Some(
-                    PhysicalSize::new(size(max_w, fw, 1 << 15), size(max_h, fh, 1 << 15)).into(),
-                ));
-            }
-        }
         let outer = window.outer_size();
-        let screen = monitor.as_ref().and_then(monitor_rect);
+        let screen = monitor.and_then(monitor_rect);
         // a form without a window yet (opened in AppEvent::Starting): where it will be, at its
         // stored position or else (roughly) in the middle of the screen
         let planned = |f: FormId| {
@@ -509,7 +572,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 let k = |v: u32| (v as u64 * scale.dpi() as u64 / guess.dpi() as u64) as u32;
                 (k(iw), k(ih))
             };
-            let _ = window.request_surface_size(ask(PhysicalSize::new(iw, ih)).into());
+            let _ = window.request_surface_size(ask_size(window, PhysicalSize::new(iw, ih)).into());
             window.set_outer_position(PhysicalPosition::new(r.x, r.y).into());
         }
         let outer = (outer.width as i32, outer.height as i32);
@@ -541,73 +604,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
             window.set_outer_position(PhysicalPosition::new(x, y).into());
         }
-        let dialog = slot.owner.is_some();
-        let state = fw.state;
-        let settle = wanted_outer.filter(|_| {
-            !cfg!(windows)
-                && unframed
-                && !own
-                && fw.border != Border::None
-                && state == WindowState::Normal
-        });
-        enable_ime(&*window);
-        window.set_visible(true);
-        let (normal, placed) = normal_rect(&*window, None, false);
-        match state {
-            WindowState::Maximized => window.set_maximized(true),
-            WindowState::Minimized => window.set_minimized(true),
-            WindowState::Normal => {}
-        }
-        if dialog {
-            window.focus_window();
-        }
-        let surface = new_surface(&window)?;
-        // a window opened behind another one has no focus: no blinking caret, and the program
-        // counts as deactivated once its focused window loses the focus
-        let focused = window.has_focus();
-        self.ids.insert(window.id(), id);
-        self.windows.insert(
-            id,
-            FormWindow {
-                #[cfg(windows)]
-                _drop_target: hwnd(&*window).and_then(crate::ole_drop::register),
-                window,
-                surface,
-                scale,
-                border,
-                mods: Mods::default(),
-                mouse: None,
-                last_mouse: (0, 0),
-                dropped: Vec::new(),
-                drop_at: None,
-                #[cfg(not(windows))]
-                fetching: None,
-                #[cfg(not(windows))]
-                dragging: false,
-                #[cfg(not(windows))]
-                drag_at: None,
-                #[cfg(not(windows))]
-                drag_left: false,
-                wheel: 0.0,
-                zoom: 0.0,
-                cursor: CursorIcon::Default,
-                focused,
-                caret_visible: true,
-                next_blink: Instant::now() + CARET_BLINK,
-                alt_alone: false,
-                blocked: false,
-                ime_area: None,
-                on_top,
-                normal,
-                placed,
-                settle,
-                title,
-                own_frame: own,
-                edge: None,
-                caption_click: None,
-            },
-        );
-        Ok(())
+        wanted_outer
     }
 
     /// Calls the program for form `id`.
@@ -1072,6 +1069,68 @@ fn frame_theme(a: Appearance, dark: bool) -> Option<Theme> {
 /// `Flash::Inactive` also while the program is not the `active` one.
 fn flashes(when: Flash, minimized: bool, active: bool) -> bool {
     minimized || (when == Flash::Inactive && !active)
+}
+
+/// A size asked of winit for the client area `s`: smaller by what the client area gained from
+/// the caption with the own title bar (Windows).
+fn ask_size(window: &dyn Window, s: PhysicalSize<u32>) -> PhysicalSize<u32> {
+    PhysicalSize::new(s.width, s.height.saturating_sub(frame::extra_height(window)))
+}
+
+/// Sizes a new window: its client area `wanted`, or the form's outer size with the real frame,
+/// and its smallest and largest size. Returns the outer size the form asks for, if any.
+fn size_window(
+    window: &dyn Window,
+    fw: &crate::widget::Window,
+    scale: Scale,
+    wanted: PhysicalSize<u32>,
+) -> Option<PhysicalSize<u32>> {
+    if window.surface_size() != wanted {
+        let _ = window.request_surface_size(ask_size(window, wanted).into());
+    }
+    // a form given by its outer size: that size with the real frame, not the assumed one
+    // (the form follows the window)
+    let mut wanted_outer = None;
+    if let Some((ow, oh)) = fw.outer_size {
+        wanted_outer = Some(PhysicalSize::new(scale.px(ow) as u32, scale.px(oh) as u32));
+        let (outer, inner) = (window.outer_size(), window.surface_size());
+        let fw = outer.width.saturating_sub(inner.width) as i64;
+        let fh = outer.height.saturating_sub(inner.height) as i64;
+        let iw = (scale.px(ow) as i64 - fw).max(1) as u32;
+        let ih = (scale.px(oh) as i64 - fh).max(1) as u32;
+        if (iw, ih) != (inner.width, inner.height) {
+            let _ = window.request_surface_size(ask_size(window, PhysicalSize::new(iw, ih)).into());
+        }
+    }
+    // the smallest and the largest outer size (ptMinTrackSize, ptMaxTrackSize)
+    let limit = |v: i32| (v > 0).then_some(v);
+    let (min_w, min_h) = (limit(fw.min_width), limit(fw.min_height));
+    let (max_w, max_h) = (limit(fw.max_width), limit(fw.max_height));
+    if min_w.is_some() || min_h.is_some() || max_w.is_some() || max_h.is_some() {
+        let (outer, inner) = (window.outer_size(), window.surface_size());
+        let fw = outer.width.saturating_sub(inner.width) as i64;
+        let fh = outer.height.saturating_sub(inner.height) as i64;
+        let size = |v: Option<i32>, frame: i64, none: i64| {
+            v.map_or(none, |v| (scale.px(v) as i64 - frame).max(1)) as u32
+        };
+        // never above the form's own size: Delphi's limits hold Windows' frame, which a
+        // frame drawn by the program (Wayland) does not have
+        if min_w.is_some() || min_h.is_some() {
+            window.set_min_surface_size(Some(
+                PhysicalSize::new(
+                    size(min_w, fw, 1).min(wanted.width),
+                    size(min_h, fh, 1).min(wanted.height),
+                )
+                .into(),
+            ));
+        }
+        if max_w.is_some() || max_h.is_some() {
+            window.set_max_surface_size(Some(
+                PhysicalSize::new(size(max_w, fw, 1 << 15), size(max_h, fh, 1 << 15)).into(),
+            ));
+        }
+    }
+    wanted_outer
 }
 
 #[cfg(test)]
