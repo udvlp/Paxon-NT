@@ -105,6 +105,8 @@ struct Shared {
     resume: Mutex<Resume>,
     /// The link has been dropped: the threads end.
     done: AtomicBool,
+    /// Asked to try again now ([`CoreLink::try_now`]): the pause ends, the waits start anew.
+    now: AtomicBool,
     target: Target,
     wake: Waker,
 }
@@ -527,6 +529,7 @@ impl RemoteLink {
             conn: Mutex::new(Some(conn)),
             resume: Mutex::new(Resume::default()),
             done: AtomicBool::new(false),
+            now: AtomicBool::new(false),
             target,
             wake,
         });
@@ -688,6 +691,10 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                     shared.notify(i);
                     return;
                 }
+                if shared.now.swap(false, Ordering::SeqCst) {
+                    tries = 0;
+                    break;
+                }
                 thread::sleep(Duration::from_millis(50));
             }
             tries += 1;
@@ -735,6 +742,10 @@ fn heartbeat(shared: &Shared) {
 }
 
 impl CoreLink for RemoteLink {
+    fn try_now(&self) {
+        self.shared.now.store(true, Ordering::SeqCst);
+    }
+
     fn send(&self, mut command: Command) -> bool {
         // a command the core does not read is not sent: it would only be passed over (K-1)
         if self.shared.conn().as_ref().is_some_and(|c| !command.known_by(&c.knows)) {

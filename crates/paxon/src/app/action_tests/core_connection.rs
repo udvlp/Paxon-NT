@@ -343,3 +343,87 @@ fn the_access_line_is_read_from_a_qr_picture() {
     let note = r.root(d).find(conn::NOTE).unwrap().caption().to_string();
     assert_eq!(note, i18n::form::core_connection::NO_QR.text());
 }
+
+/// The connection to the core on another computer lost: after a moment the band over the
+/// consoles says since when (at once with a line not sent), Try now asks the link to try
+/// again; a key refused offers a new access; back, the band says what was not sent until it
+/// is closed.
+#[test]
+fn a_lost_connection_is_told_in_a_band_over_the_consoles() {
+    use crate::app::link_band::SHOWN_AFTER;
+    use i18n::main as t;
+    use std::sync::atomic::Ordering;
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings));
+    let main = r.main;
+    let state = |connected, refused| {
+        Some(paxcore::LinkState {
+            address: "pi:7040".into(),
+            local: false,
+            connected,
+            generation: 0,
+            program: String::new(),
+            refused,
+        })
+    };
+    let set = |r: &mut Rig, s| {
+        *r.core.link.lock().unwrap() = s;
+        r.event(main, AppEvent::Wake);
+    };
+    let shown = |r: &mut Rig, name: &str| r.root(main).find(name).unwrap().visible;
+    let text = |r: &mut Rig| {
+        crate::controls::caption(r.root(main), main_win::LINK_BAND_TEXT).unwrap_or_default()
+    };
+    set(&mut r, state(true, false));
+    assert!(!shown(&mut r, main_win::LINK_BAND));
+    set(&mut r, state(false, false));
+    assert!(!shown(&mut r, main_win::LINK_BAND), "not for a short break");
+    r.app.ui.link_band.lost = Some(std::time::Instant::now() - SHOWN_AFTER);
+    r.event(main, AppEvent::Wake);
+    assert!(shown(&mut r, main_win::LINK_BAND));
+    assert!(text(&mut r).contains("(seit 0:03)"), "{}", text(&mut r));
+    assert!(shown(&mut r, main_win::LINK_BAND_HERE));
+    r.click(main, main_win::LINK_BAND_RETRY);
+    assert_eq!(r.core.tried.load(Ordering::SeqCst), 1);
+    // a line typed meanwhile does not go, and the band says so
+    r.core.refuse.store(true, Ordering::SeqCst);
+    let input = input_name(1);
+    r.root(main).find_mut(&input).unwrap().input_line_mut().unwrap().restore("Hallo", &[]);
+    r.event(main, AppEvent::Control(Event::SendText(input.as_str().into(), "Hallo".into())));
+    assert!(text(&mut r).ends_with(t::LINK_BAND_UNSENT_ONE.text()), "{}", text(&mut r));
+    // it stays in the input line, as new text
+    let il = r.root(main).find(&input).unwrap().input_line().unwrap();
+    assert!(il.sent().iter().all(|s| !s), "{:?}", il.sent());
+    r.event(main, AppEvent::Control(Event::SendText(input.as_str().into(), "Hallo".into())));
+    assert!(text(&mut r).contains("2 Zeilen"), "{}", text(&mut r));
+    // the key refused: a new access instead
+    set(&mut r, state(false, true));
+    let caption = crate::controls::caption(r.root(main), main_win::LINK_BAND_RETRY);
+    assert_eq!(caption.as_deref(), Some(t::LINK_BAND_NEW_ACCESS.text()));
+    r.click(main, main_win::LINK_BAND_RETRY);
+    let d = r.form(conn::FORM);
+    r.press(d, conn::CANCEL);
+    // back: what was not sent, until closed
+    r.core.refuse.store(false, Ordering::SeqCst);
+    set(&mut r, state(true, false));
+    assert!(shown(&mut r, main_win::LINK_BAND));
+    assert!(!shown(&mut r, main_win::LINK_BAND_HERE));
+    assert!(text(&mut r).contains("2 Zeilen"), "{}", text(&mut r));
+    r.click(main, main_win::LINK_BAND_RETRY);
+    assert!(!shown(&mut r, main_win::LINK_BAND));
+    // or until the next line goes
+    set(&mut r, state(false, false));
+    r.core.refuse.store(true, Ordering::SeqCst);
+    r.event(main, AppEvent::Control(Event::SendText(input.as_str().into(), "Hallo".into())));
+    r.core.refuse.store(false, Ordering::SeqCst);
+    set(&mut r, state(true, false));
+    assert!(shown(&mut r, main_win::LINK_BAND));
+    r.event(main, AppEvent::Control(Event::SendText(input.as_str().into(), "Hallo".into())));
+    assert!(!shown(&mut r, main_win::LINK_BAND));
+    // lost and back again without a line lost: nothing to close
+    set(&mut r, state(false, false));
+    set(&mut r, state(true, false));
+    assert!(!shown(&mut r, main_win::LINK_BAND));
+}

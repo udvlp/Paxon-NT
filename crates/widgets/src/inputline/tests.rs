@@ -690,3 +690,24 @@ mod pixels {
         }
     }
 }
+
+/// A paragraph that did not go is new text again, the caret at its end: Enter sends it once
+/// more, without another empty line.
+#[test]
+fn a_paragraph_not_sent_is_new_text_again() {
+    let mut t = T::new();
+    t.typ("ab");
+    assert_eq!(t.enter().as_deref(), Some("ab\r"));
+    t.typ("cd");
+    assert_eq!(t.enter().as_deref(), Some("cd\r"));
+    assert_eq!((t.text(), t.colors().as_str()), ("ab\ncd\n", "ssnssn"));
+    t.il.not_sent();
+    assert_eq!((t.colors().as_str(), t.caret()), ("ssnnnn", 5));
+    assert_eq!(t.enter().as_deref(), Some("cd\r"));
+    assert_eq!((t.text(), t.colors().as_str(), t.caret()), ("ab\ncd\n", "ssnssn", 6));
+    // nothing sent before: nothing to take back
+    let mut t = T::new();
+    t.typ("ab");
+    t.il.not_sent();
+    assert_eq!((t.colors().as_str(), t.caret()), ("nn", 2));
+}

@@ -215,6 +215,18 @@ impl InputLine {
         self.colors.iter().map(|&c| sent && c == self.sent_color).collect()
     }
 
+    /// The paragraph just sent did not go (no connection): it is new text again, in the new
+    /// colour, the caret at its end, so that Enter sends it once more.
+    pub fn not_sent(&mut self) {
+        let chars: Vec<char> = self.text.chars().collect();
+        let s = self.state.selection().0.min(chars.len());
+        // Enter left the caret at the start of the next paragraph
+        let Some(e) = chars[..s].iter().rposition(|&c| c == '\n') else { return };
+        let b = chars[..e].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+        self.colors[b..e].iter_mut().for_each(|c| *c = self.new_color);
+        (self.state.caret, self.state.anchor) = (e, e);
+    }
+
     /// A text kept from earlier (across a restart): as `set_text`, the chars `sent` names in
     /// the sent colour, the caret in an empty line after it, where the next line is written.
     /// `sent` is ignored if it does not fit the text.

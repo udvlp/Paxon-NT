@@ -158,6 +158,8 @@ pub trait CoreLink {
     /// none, it waits for the core of a service being set up (K-8); false again: it starts
     /// one.
     fn wait_for_service(&self, _wait: bool) {}
+    /// A link that lost its core tries again now, not after its pause (the window's Try now).
+    fn try_now(&self) {}
     /// Whether the core may end with the window: the core of this computer's settings, not
     /// that of the system service (it ends when its last window has gone, unless its settings
     /// or [`Command::KeepRunning`] keep it running).

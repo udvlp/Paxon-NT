@@ -18,6 +18,8 @@ pub(super) struct FakeCore {
     pub(super) link: Arc<Mutex<Option<LinkState>>>,
     /// Set: what is sent does not go (a broken connection).
     pub(super) refuse: Arc<std::sync::atomic::AtomicBool>,
+    /// How often the window asked the link to try again now.
+    pub(super) tried: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl FakeCore {
@@ -54,6 +56,10 @@ impl CoreLink for FakeCore {
 
     fn separate(&self) -> bool {
         self.link.lock().unwrap().is_some()
+    }
+
+    fn try_now(&self) {
+        self.tried.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn link_state(&self) -> Option<LinkState> {

@@ -1,8 +1,9 @@
 //! The core on another computer brought to this program's version (not in Paxon 3): a core
-//! older than the window is offered an update, at the start when it speaks another protocol
-//! version (the window then runs on the local core), once per version when the window is
-//! connected to it, and in the core switcher, Update. Yes sends the update request
-//! (`CoreChoice::request_update`, `paxon_core::upgrade`) in another thread; the answer is told.
+//! older than the window is offered an update once per version when the window is connected
+//! to it, and in the core switcher, Update (one that speaks another protocol version is asked
+//! about at the start, `window.rs`). Yes sends the update request
+//! (`CoreChoice::request_update`, `paxon_core::upgrade`) in another thread; the answer is told
+//! ([`answer_text`]).
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -20,16 +21,14 @@ use crate::Forms;
 /// The answer of the core, for the version asked for.
 struct Answered {
     version: String,
-    at_start: bool,
     result: Result<(Answer, String), UpdateRequestError>,
 }
 
 pub(super) struct CoreUpdates {
     tx: Sender<Answered>,
     rx: Receiver<Answered>,
-    /// The core's version to offer an update for once no other message is open, and whether
-    /// at the start (the window runs on the local core).
-    offer: Option<(String, bool)>,
+    /// The core's version to offer an update for once no other message is open.
+    offer: Option<String>,
     /// The core versions offered while connected (each once).
     offered: Vec<String>,
     /// A request is under way.
@@ -71,6 +70,25 @@ fn reason(why: &str) -> String {
     }
 }
 
+/// The answer of the core `name` asked to install `version`, worded.
+pub(crate) fn answer_text(
+    name: &str,
+    version: &str,
+    result: &Result<(Answer, String), UpdateRequestError>,
+) -> String {
+    match result {
+        Ok((Answer::Started, _)) => tr!(t::CORE_UPDATE_STARTED, name, version),
+        Ok((Answer::NotNewer, why)) => {
+            let runs = upgrade::running(why).map_or(why.clone(), named);
+            tr!(t::CORE_UPDATE_NOT_NEWER, name, &runs)
+        }
+        Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, name, &reason(why)),
+        Ok((Answer::Failed, why)) => tr!(t::CORE_UPDATE_FAILED, name, why),
+        Err(UpdateRequestError::TooOld) => tr!(t::CORE_UPDATE_TOO_OLD, name).to_string(),
+        Err(UpdateRequestError::Failed(e)) => tr!(t::CORE_UPDATE_UNREACHABLE, name, e),
+    }
+}
+
 /// "4.0.4034", or "an older version" where the core did not tell its version.
 fn named(version: &str) -> String {
     if version.is_empty() { tr!(t::CORE_UNKNOWN).to_string() } else { version.to_string() }
@@ -84,25 +102,16 @@ impl App {
         chosen.or_else(|| self.remote_core_name()).unwrap_or_default()
     }
 
-    /// Offers to update the core on another computer, of version `core` (empty: not told),
-    /// once no other message is open: `at_start`, the window runs on the local core, as the
-    /// other one speaks an older protocol; else it is connected to it (once per version).
-    pub(super) fn offer_core_update(&mut self, core: String, at_start: bool) {
+    /// Offers to update the core on another computer the window is connected to, of version
+    /// `core` (empty: not told), once no other message is open (once per version).
+    pub(super) fn offer_core_update(&mut self, core: String) {
         let u = &mut self.ui.core_updates;
-        if !at_start {
-            if u.offered.contains(&core) {
-                return;
-            }
-            u.offered.push(core.clone());
+        if u.offered.contains(&core) {
+            return;
         }
-        u.offer = Some((core, at_start));
+        u.offered.push(core.clone());
+        u.offer = Some(core);
         (self.wake)();
-    }
-
-    /// At the start: the core on another computer, of version `core`, speaks an older
-    /// protocol; the window runs on the local core. Offered once the main window runs.
-    pub fn offer_core_update_at_start(&mut self, core: String) {
-        self.offer_core_update(core, true);
     }
 
     /// The link to a core on another computer: an older one is offered an update (once per
@@ -114,7 +123,7 @@ impl App {
             .filter(|l| !l.local && l.connected && !l.program.is_empty() && older(&l.program))
             .map(|l| l.program.clone());
         if let Some(core) = &older_core {
-            self.offer_core_update(core.clone(), false);
+            self.offer_core_update(core.clone());
         }
         older_core.is_some()
     }
@@ -124,29 +133,14 @@ impl App {
         let Some(core) = self.link.as_ref().filter(|l| !l.local).map(|l| l.program.clone()) else {
             return;
         };
-        self.ask_core(forms, cx, core, false);
+        self.ask_core(forms, cx, core);
     }
 
     /// On every Wake: the answers of the cores asked.
     pub(super) fn core_updates_wake(&mut self, forms: &Forms, cx: &mut Context) {
         while let Ok(a) = self.ui.core_updates.rx.try_recv() {
             self.ui.core_updates.asking = false;
-            let name = self.update_target();
-            let theirs = &a.version;
-            let text = match a.result {
-                Ok((Answer::Started, _)) if a.at_start => {
-                    tr!(t::CORE_UPDATE_STARTED_RESTART, &name, theirs)
-                }
-                Ok((Answer::Started, _)) => tr!(t::CORE_UPDATE_STARTED, &name, theirs),
-                Ok((Answer::NotNewer, why)) => {
-                    let runs = upgrade::running(&why).map_or(why.clone(), named);
-                    tr!(t::CORE_UPDATE_NOT_NEWER, &name, &runs)
-                }
-                Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, &name, &reason(&why)),
-                Ok((Answer::Failed, why)) => tr!(t::CORE_UPDATE_FAILED, &name, &why),
-                Err(UpdateRequestError::TooOld) => tr!(t::CORE_UPDATE_TOO_OLD, &name).to_string(),
-                Err(UpdateRequestError::Failed(e)) => tr!(t::CORE_UPDATE_UNREACHABLE, &name, &e),
-            };
+            let text = answer_text(&self.update_target(), &a.version, &a.result);
             self.ask(forms, cx, "Paxon", &text, &[Button::Ok], super::actions::no_answer);
         }
     }
@@ -156,29 +150,25 @@ impl App {
         if self.questions_open() || self.ui.core_updates.asking {
             return;
         }
-        if let Some((core, at_start)) = self.ui.core_updates.offer.take() {
-            self.ask_core(forms, cx, core, at_start);
+        if let Some(core) = self.ui.core_updates.offer.take() {
+            self.ask_core(forms, cx, core);
         }
     }
 
-    fn ask_core(&mut self, forms: &Forms, cx: &mut Context, core: String, at_start: bool) {
+    fn ask_core(&mut self, forms: &Forms, cx: &mut Context, core: String) {
         let mine = update::current_version();
         let name = self.update_target();
-        let text = if at_start {
-            tr!(t::CORE_OLDER_ASK, &name, &named(&core), &mine)
-        } else {
-            tr!(t::CORE_UPDATE_ASK, &name, &named(&core), &mine)
-        };
+        let text = tr!(t::CORE_UPDATE_ASK, &name, &named(&core), &mine);
         let answer = move |app: &mut App, _: &Forms, _: &mut Context, result| {
             if result == DialogResult::Yes {
-                app.request_core_update(at_start);
+                app.request_core_update();
             }
         };
         self.ask(forms, cx, "Paxon", &text, &[Button::Yes, Button::No], answer);
     }
 
     /// Sends the update request to the core chosen in the core switcher at the start.
-    fn request_core_update(&mut self, at_start: bool) {
+    fn request_core_update(&mut self) {
         let u = &mut self.ui.core_updates;
         if u.asking {
             return;
@@ -192,7 +182,7 @@ impl App {
                 Some(c) => c.request_update(&version),
                 None => Err(UpdateRequestError::Failed("no core on another computer".into())),
             };
-            let _ = tx.send(Answered { version, at_start, result });
+            let _ = tx.send(Answered { version, result });
             wake();
         });
         if spawned.is_err() {

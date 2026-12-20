@@ -111,6 +111,8 @@ pub(super) struct Ui {
     pub(super) find: super::inspect::Find,
     /// View › Link inspector while it is open.
     pub(super) inspector: Option<super::inspect::Inspector>,
+    /// The band over the consoles while the core on another computer is not reached.
+    pub(super) link_band: super::link_band::LinkBand,
 }
 
 impl Ui {
@@ -185,6 +187,7 @@ impl Ui {
             core_service: Default::default(),
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
+            link_band: Default::default(),
         }
     }
 }
@@ -367,7 +370,7 @@ impl App {
             return Some(Flow::Continue);
         }
         let Event::Click(name) = event else { return None };
-        if self.core_switcher_click(cx, name) {
+        if self.core_switcher_click(cx, name) || self.link_band_click(forms, cx, name) {
             return Some(Flow::Continue);
         }
         use MainAction as A;

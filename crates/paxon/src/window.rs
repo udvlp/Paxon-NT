@@ -161,7 +161,6 @@ fn run_program(
             errors: crash::Reporter::default(),
             settings_report,
             core_report: std::cell::Cell::new(None),
-            core_older: std::cell::Cell::new(None),
             second,
             window_lock,
             window_tries: 0,
@@ -203,10 +202,9 @@ struct Program<'a> {
     /// A settings file that could not be read, or in parts only: told in a message box once
     /// the main window runs.
     settings_report: Option<String>,
-    /// The core on another computer not reached: told once the main window runs; an older
-    /// one (its version) is offered an update then.
+    /// The core on another computer not reached where its question could not be shown: told
+    /// once the main window runs.
     core_report: std::cell::Cell<Option<String>>,
-    core_older: std::cell::Cell<Option<String>>,
     /// Another window on the core of the first start (`general.more_windows`).
     second: bool,
     /// The lock of the settings file; the main window is written into it once it is there.
@@ -229,11 +227,96 @@ struct Program<'a> {
 /// The question of [`Program::ask_unreached`], open.
 struct Unreached {
     /// Its message box.
-    form: widgets::window::FormId,
+    form: Option<widgets::window::FormId>,
+    /// Why the core on another computer is not worked with.
+    why: Unreach,
+    /// Its name in the core switcher.
+    name: String,
+    /// The core switcher's choice (its update request).
+    choice: Option<crate::link::CoreChoice>,
+    /// The answer to the update request sent to it, until it comes.
+    update: Option<std::sync::mpsc::Receiver<UpdateAnswer>>,
     /// The core on another computer, once [`try_again`] has reached it.
     found: std::sync::Arc<std::sync::Mutex<Option<crate::link::RemoteLink>>>,
     /// Set when the question is answered: [`try_again`] ends.
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The answer of the core on another computer asked to update itself.
+type UpdateAnswer = Result<(proto::upgrade::Answer, String), paxon_core::link::UpdateRequestError>;
+
+/// Why the core on another computer chosen in the core switcher is not worked with at the
+/// start.
+#[derive(Clone, Debug, PartialEq)]
+enum Unreach {
+    /// Not reached (why).
+    Gone(String),
+    /// It does not know this computer's key: no tries then.
+    Refused,
+    /// An older version (its version, or its protocol's), which can be updated there.
+    Older(String),
+    /// A newer version: this program can be updated (to `program`; empty: not told).
+    Newer { program: String, protocol: u16 },
+}
+
+impl Unreach {
+    fn of(e: &crate::link::ConnectError) -> Unreach {
+        use crate::link::ConnectError;
+        match e {
+            ConnectError::UnknownKey { .. } => Unreach::Refused,
+            ConnectError::Version { newer: false, program, protocol, .. } => {
+                Unreach::Older(theirs(program, *protocol))
+            }
+            ConnectError::Version { newer: true, program, protocol, .. } => {
+                Unreach::Newer { program: program.clone(), protocol: *protocol }
+            }
+            e => Unreach::Gone(e.to_string()),
+        }
+    }
+}
+
+/// A core's version as told: its program's, else its protocol's.
+fn theirs(program: &str, protocol: u16) -> String {
+    if program.is_empty() {
+        i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
+    } else {
+        program.to_string()
+    }
+}
+
+/// The question when the core on another computer, named `name`, is not worked with at the
+/// start (`why`), and its buttons, the last (Exit) the one Esc chooses; `can_install`: this
+/// program can update itself; `asked`: the other one was asked to update itself already.
+fn unreached_question(
+    why: &Unreach,
+    name: &str,
+    can_install: bool,
+    asked: bool,
+) -> (String, Vec<(String, DialogResult)>) {
+    use i18n::main as t;
+    let mine = crate::version::RELEASE;
+    let here = (t::CORE_UNREACHED_HERE.text().to_string(), DialogResult::Ignore);
+    let quit = (t::CORE_UNREACHED_QUIT.text().to_string(), DialogResult::Abort);
+    match why {
+        Unreach::Gone(e) => (i18n::tr!(t::CORE_UNREACHED_ASK, name, e), vec![here, quit]),
+        Unreach::Refused => (i18n::tr!(t::CORE_REFUSED_ASK, name), vec![here, quit]),
+        Unreach::Older(version) if !asked => {
+            let text = i18n::tr!(t::CORE_OLDER_START, name, version, mine);
+            let update = (i18n::tr!(t::CORE_UNREACHED_UPDATE, name), DialogResult::Yes);
+            (text, vec![update, here, quit])
+        }
+        Unreach::Older(_) => (i18n::tr!(t::CORE_UNREACHED_MEANWHILE, name), vec![here, quit]),
+        Unreach::Newer { program, protocol } => {
+            let text = i18n::tr!(t::CORE_NEWER_START, name, &theirs(program, *protocol), mine);
+            if can_install {
+                let text = format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text());
+                let update = (t::CORE_HELP_UPDATE.text().to_string(), DialogResult::Retry);
+                (text, vec![update, here, quit])
+            } else {
+                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![here, quit])
+            }
+        }
+    }
 }
 
 /// The pause between two tries of [`try_again`].
@@ -325,28 +408,22 @@ impl Program<'_> {
     fn prepare(&mut self, cx: &mut Context) -> Option<app::App> {
         let settings = self.start.as_ref()?.1.clone();
         let begun = std::time::Instant::now();
-        let reached = settings
-            .as_deref()
-            .map(|s| reach_remote(s, &self.wake, (&self.core_report, &self.core_older)));
+        let reached = settings.as_deref().map(|s| reach_remote(s, &self.wake));
         let remote = match reached {
             None => None,
             Some(Ok(link)) => link,
-            // another window takes the local core as before, and says so
-            Some(Err((e, name))) if self.second => {
-                crate::log::error(format_args!("paxon-core: {e}"));
-                self.core_report.set(Some(not_reached(&e, &name)));
-                None
-            }
             Some(Err((e, name))) => return self.ask_unreached(cx, settings.as_deref(), e, &name),
         };
         self.begin(cx, remote, begun)
     }
 
     /// The core on another computer chosen in the core switcher, named `name` there, is not
-    /// reached at the start: the program asks whether to work on this computer or to end,
-    /// rather than to take the local core (other devices, another station) without asking.
-    /// While the question is open a thread tries the other computer again; reached, the start
-    /// goes on with it ([`Program::unreached_event`]).
+    /// reached at the start, or speaks another protocol version: the program asks whether to
+    /// work on this computer or to end, rather than to take the local core (other devices,
+    /// another station) without asking, in every window; an older one is offered an update
+    /// there, a newer one an update of this program. While the question is open a thread
+    /// tries the other computer again; reached, the start goes on with it
+    /// ([`Program::unreached_event`]).
     fn ask_unreached(
         &mut self,
         cx: &mut Context,
@@ -354,64 +431,146 @@ impl Program<'_> {
         e: crate::link::ConnectError,
         name: &str,
     ) -> Option<app::App> {
-        use crate::dialogs::{Choice, choice_box};
-        use i18n::main as t;
         crate::log::error(format_args!("paxon-core: {e}"));
-        let refused = matches!(e, crate::link::ConnectError::UnknownKey { .. });
-        let text = if refused {
-            i18n::tr!(t::CORE_REFUSED_ASK, name)
-        } else {
-            i18n::tr!(t::CORE_UNREACHED_ASK, name, &e.to_string())
-        };
-        let choices = [
-            Choice { caption: t::CORE_UNREACHED_HERE.text(), result: DialogResult::Ignore },
-            Choice { caption: t::CORE_UNREACHED_QUIT.text(), result: DialogResult::Abort },
-        ];
-        let Ok(form) = self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()) else {
-            self.core_report.set(Some(not_reached(&e, name)));
-            return self.begin(cx, None, std::time::Instant::now());
-        };
-        self.splash.ready(cx, false, self.wake.clone());
-        let message = choice_box(form, instance::WINDOW_CAPTION, &text, &choices, cx.fonts());
+        let why = Unreach::of(&e);
+        let choice = settings.map(crate::link::CoreChoice::load);
         let found = std::sync::Arc::new(std::sync::Mutex::new(None));
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         // a key the other computer refuses stays refused: no tries then
-        if !refused && let Some(s) = settings {
-            try_again(crate::link::CoreChoice::load(s), found.clone(), stop.clone(), &self.wake);
+        if why != Unreach::Refused
+            && let Some(c) = &choice
+        {
+            try_again(c.clone(), found.clone(), stop.clone(), &self.wake);
         }
-        let form = cx.show_modal(message);
-        self.unreached = Some(Unreached { form, found, stop });
+        self.splash.ready(cx, false, self.wake.clone());
+        let u = Unreached { form: None, why, name: name.into(), choice, update: None, found, stop };
+        self.show_unreached(cx, u, None, Some(&e))
+    }
+
+    /// Shows the question of `u`, with `text` (None: the one for why it is asked); `e`, the
+    /// error of the start, told later where the message box cannot be shown.
+    fn show_unreached(
+        &mut self,
+        cx: &mut Context,
+        mut u: Unreached,
+        text: Option<String>,
+        e: Option<&crate::link::ConnectError>,
+    ) -> Option<app::App> {
+        use crate::dialogs::{Choice, choice_box};
+        let asked = text.is_some();
+        let (question, buttons) =
+            unreached_question(&u.why, &u.name, update::install().is_some(), asked);
+        let text = text.map_or(question, |t| {
+            format!("{t}\r\r{}", i18n::tr!(i18n::main::CORE_UNREACHED_MEANWHILE, &u.name))
+        });
+        let Ok(form) = self.forms.load(crate::forms::message_box::id::FORM, cx.fonts()) else {
+            u.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            if let Some(e) = e {
+                self.core_report.set(Some(not_reached(e, &u.name)));
+            }
+            return self.begin(cx, None, std::time::Instant::now());
+        };
+        let choices: Vec<Choice> =
+            buttons.iter().map(|(caption, result)| Choice { caption, result: *result }).collect();
+        let message = choice_box(form, instance::WINDOW_CAPTION, &text, &choices, cx.fonts());
+        u.form = Some(cx.show_modal(message));
+        self.unreached = Some(u);
         None
     }
 
-    /// An event while the question of [`Program::ask_unreached`] is open: its answer, or the
-    /// other computer reached meanwhile (the question closes and the start goes on with it).
+    /// An event while the question of [`Program::ask_unreached`] is open: its answer, the
+    /// other computer reached meanwhile (the question closes and the start goes on with it),
+    /// or the answer of the other computer asked to update itself (the question again, with it).
     fn unreached_event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
+        use std::sync::atomic::Ordering;
         let Some(u) = &self.unreached else { return Flow::Continue };
         let found = || u.found.lock().is_ok_and(|f| f.is_some());
         let answer = match event {
-            AppEvent::Closed { form, result, .. } if form == u.form => result,
+            AppEvent::Closed { form, result, .. } if Some(form) == u.form => result,
             // the session ends: nothing has started yet
             AppEvent::Wake if session::take_asked() => std::process::exit(0),
             AppEvent::Wake if found() => {
-                cx.close(u.form, DialogResult::Ok);
+                if let Some(f) = u.form {
+                    cx.close(f, DialogResult::Ok);
+                }
+                return Flow::Continue;
+            }
+            AppEvent::Wake => {
+                let answered = u.update.as_ref().and_then(|rx| rx.try_recv().ok());
+                if let Some(answer) = answered
+                    && let Some(mut u) = self.unreached.take()
+                {
+                    u.update = None;
+                    // the box closed from here is not an answer (another one is shown)
+                    if let Some(f) = u.form.take() {
+                        cx.close(f, DialogResult::None);
+                    }
+                    let version = update::current_version();
+                    let text = app::core_update::answer_text(&u.name, &version, &answer);
+                    let a = self.show_unreached(cx, u, Some(text), None);
+                    self.keep(a);
+                }
                 return Flow::Continue;
             }
             _ => return Flow::Continue,
         };
-        let Some(u) = self.unreached.take() else { return Flow::Continue };
-        u.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let Some(mut u) = self.unreached.take() else { return Flow::Continue };
         let link = u.found.lock().ok().and_then(|mut f| f.take());
+        let now = std::time::Instant::now();
         let a = match (link, answer) {
-            (Some(link), _) => self.begin(cx, Some(link), std::time::Instant::now()),
-            (None, DialogResult::Ignore) => self.begin(cx, None, std::time::Instant::now()),
+            (Some(link), _) => {
+                u.stop.store(true, Ordering::SeqCst);
+                self.begin(cx, Some(link), now)
+            }
+            (None, DialogResult::Ignore) => {
+                u.stop.store(true, Ordering::SeqCst);
+                self.begin(cx, None, now)
+            }
+            // the older one asked to update itself; the tries go on
+            (None, DialogResult::Yes) => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let (choice, wake) = (u.choice.clone(), self.wake.clone());
+                let version = update::current_version();
+                let asked = i18n::tr!(i18n::update::CORE_UPDATE_ASKING, &u.name, &version);
+                let request = move || {
+                    let answer = match choice {
+                        Some(c) => c.request_update(&version),
+                        None => Err(paxon_core::link::UpdateRequestError::Failed(
+                            "no core on another computer".into(),
+                        )),
+                    };
+                    let _ = tx.send(answer);
+                    wake();
+                };
+                if let Err(e) =
+                    std::thread::Builder::new().name("core update".into()).spawn(request)
+                {
+                    crate::log::error(format_args!("core update: {e}"));
+                }
+                u.update = Some(rx);
+                u.form = None;
+                self.show_unreached(cx, u, Some(asked), None)
+            }
+            // this program updated to the newer one's version
+            (None, DialogResult::Retry) => {
+                u.stop.store(true, Ordering::SeqCst);
+                if let Unreach::Newer { program, protocol } = u.why {
+                    self.update_at_start(cx, NoCore::Newer { program, protocol, on: Some(u.name) });
+                }
+                None
+            }
             // Exit, or the box closed
             (None, _) => std::process::exit(0),
         };
+        self.keep(a);
+        Flow::Continue
+    }
+
+    /// The program once started.
+    fn keep(&self, a: Option<app::App>) {
         if let Some(a) = a {
             *self.app.borrow_mut() = Some(a);
         }
-        Flow::Continue
     }
 
     /// The core (paxon-core, a process of its own): `remote`, the one on another computer
@@ -464,9 +623,6 @@ impl Program<'_> {
         }
         if let Some(text) = self.core_report.take() {
             a.report_at_start(text);
-        }
-        if let Some(core) = self.core_older.take() {
-            a.offer_core_update_at_start(core);
         }
         let made = begun.elapsed();
         a.started(cx, std::mem::take(&mut self.splash), wake);
@@ -554,6 +710,10 @@ impl Program<'_> {
                 std::process::exit(1);
             }
             HelpButton::Update => self.update_at_start(cx, why),
+            HelpButton::Here => {
+                let a = self.begin(cx, None, std::time::Instant::now());
+                self.keep(a);
+            }
             HelpButton::Quit => std::process::exit(1),
         }
         Flow::Continue
@@ -777,10 +937,11 @@ fn not_reached(e: &crate::link::ConnectError, name: &str) -> String {
 enum NoCore {
     /// `paxon-core` is not next to this program: the installation is incomplete.
     Missing(PathBuf),
-    /// The core of this computer is newer than this window and speaks another protocol
-    /// (CC-15): this program is to be updated, to the core's version `program` (empty: not
-    /// told, the newest), or to `protocol`'s.
-    Newer { program: String, protocol: u16 },
+    /// The core of this computer, or of the other computer `on` chosen in the core switcher,
+    /// is newer than this window and speaks another protocol (CC-15): this program is to be
+    /// updated, to the core's version `program` (empty: not told, the newest), or to
+    /// `protocol`'s.
+    Newer { program: String, protocol: u16, on: Option<String> },
     /// It could not be started or reached.
     Failed(crate::link::ConnectError),
 }
@@ -801,8 +962,11 @@ impl std::fmt::Display for NoCore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             NoCore::Missing(p) => write!(f, "{} is missing", p.display()),
-            NoCore::Newer { program, protocol } => {
+            NoCore::Newer { program, protocol, on: None } => {
                 write!(f, "a newer core of this computer, {program} (protocol {protocol})")
+            }
+            NoCore::Newer { program, protocol, on: Some(name) } => {
+                write!(f, "a newer core on {name}, {program} (protocol {protocol})")
             }
             NoCore::Failed(e) => write!(f, "{e}"),
         }
@@ -843,15 +1007,18 @@ enum HelpButton {
     Page,
     /// Downloads and installs the newer core's version.
     Update,
+    /// Works on this computer (the newer core was another computer's).
+    Here,
     Quit,
 }
 
 impl HelpButton {
-    const ALL: [HelpButton; 5] = [
+    const ALL: [HelpButton; 6] = [
         HelpButton::Retry,
         HelpButton::Log,
         HelpButton::Page,
         HelpButton::Update,
+        HelpButton::Here,
         HelpButton::Quit,
     ];
 
@@ -862,6 +1029,7 @@ impl HelpButton {
             HelpButton::Log => t::CORE_HELP_LOG.text(),
             HelpButton::Page => t::CORE_HELP_PAGE.text(),
             HelpButton::Update => t::CORE_HELP_UPDATE.text(),
+            HelpButton::Here => t::CORE_UNREACHED_HERE.text(),
             HelpButton::Quit => t::CORE_UNREACHED_QUIT.text(),
         }
     }
@@ -873,6 +1041,7 @@ impl HelpButton {
             HelpButton::Log => DialogResult::Ignore,
             HelpButton::Page => DialogResult::Ok,
             HelpButton::Update => DialogResult::Yes,
+            HelpButton::Here => DialogResult::No,
             HelpButton::Quit => DialogResult::Abort,
         }
     }
@@ -888,17 +1057,23 @@ impl HelpButton {
 /// update itself (`update::install`).
 fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
     use crate::link::ConnectError;
-    use HelpButton::{Log, Page, Quit, Retry, Update};
+    use HelpButton::{Here, Log, Page, Quit, Retry, Update};
     use i18n::main as t;
     let shown = |p: &Path| p.display().to_string();
     match why {
         NoCore::Missing(p) => (i18n::tr!(t::CORE_MISSING, &shown(p)), vec![Page, Quit]),
-        NoCore::Newer { program, protocol } => {
-            let theirs = if program.is_empty() {
-                i18n::tr!(t::CORE_PROTOCOL, protocol)
+        // the newer core on another computer: or work on this one
+        NoCore::Newer { program, protocol, on: Some(name) } => {
+            let theirs = theirs(program, *protocol);
+            let text = i18n::tr!(t::CORE_NEWER_START, name, &theirs, crate::version::RELEASE);
+            if can_install {
+                (format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()), vec![Update, Here, Quit])
             } else {
-                program.clone()
-            };
+                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Here, Quit])
+            }
+        }
+        NoCore::Newer { program, protocol, on: None } => {
+            let theirs = theirs(program, *protocol);
             let text = i18n::tr!(t::CORE_LOCAL_NEWER, &theirs, crate::version::RELEASE);
             if can_install {
                 (format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()), vec![Update, Quit])
@@ -946,34 +1121,18 @@ fn service_group() -> Option<(&'static str, String)> {
 }
 
 /// The core on another computer chosen in the core switcher for the settings file `settings`:
-/// Ok(None) where none is chosen or it speaks another protocol version (a newer one is told,
-/// `report`; an older one offered an update, `older`): the window then takes the local core.
-/// Err: it was not reached, with its name in the core switcher.
+/// Ok(None) where none is chosen (the window then takes the local core). Err: it was not
+/// reached, or speaks another protocol version, with its name in the core switcher.
 fn reach_remote(
     settings: &Path,
     wake: &paxcore::Waker,
-    (report, older): (&std::cell::Cell<Option<String>>, &std::cell::Cell<Option<String>>),
 ) -> Result<Option<crate::link::RemoteLink>, (crate::link::ConnectError, String)> {
     let choice = crate::link::CoreChoice::load(settings);
     if !choice.remote {
         return Ok(None);
     }
     let name = || crate::link::Favorites::load(settings).label_of(&choice);
-    match choice.connect(wake.clone()) {
-        Ok(link) => Ok(Some(link)),
-        // an older core is offered an update (which says it all)
-        Err(crate::link::ConnectError::Version { newer: false, program, .. }) => {
-            crate::log::error(format_args!("paxon-core: an older core, {program}"));
-            older.set(Some(program));
-            Ok(None)
-        }
-        Err(e @ crate::link::ConnectError::Version { .. }) => {
-            crate::log::error(format_args!("paxon-core: {e}"));
-            report.set(Some(not_reached(&e, &name())));
-            Ok(None)
-        }
-        Err(e) => Err((e, name())),
-    }
+    choice.connect(wake.clone()).map(Some).map_err(|e| (e, name()))
 }
 
 /// The core of the settings file `settings`, a process of its own: `remote`, the core on
@@ -1029,7 +1188,7 @@ fn separate_core(
         // a newer core of this computer: this program is to be updated, the core stays
         // (CC-15)
         Err(crate::link::ConnectError::Version { newer: true, program, protocol, .. }) => {
-            Err(NoCore::Newer { program, protocol })
+            Err(NoCore::Newer { program, protocol, on: None })
         }
         Err(e) => Err(NoCore::Failed(e)),
     }
@@ -1067,8 +1226,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
         let wake: paxcore::Waker = std::sync::Arc::new(|| {});
-        let cells = (&std::cell::Cell::new(None), &std::cell::Cell::new(None));
-        assert!(matches!(reach_remote(&settings, &wake, cells), Ok(None)));
+        assert!(matches!(reach_remote(&settings, &wake), Ok(None)));
         // a port nobody listens at, as a favourite with a name of its own
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let choice = crate::link::CoreChoice {
@@ -1079,14 +1237,13 @@ mod tests {
             ..Default::default()
         };
         choice.save(&settings).unwrap();
-        let Err((_, name)) = reach_remote(&settings, &wake, cells) else { panic!("reached") };
+        let Err((_, name)) = reach_remote(&settings, &wake) else { panic!("reached") };
         assert_eq!(name, "127.0.0.1");
         let favorites =
             crate::link::Favorites { cores: vec![crate::link::Favorite::of(&choice, "Shack")] };
         favorites.save(&settings).unwrap();
-        let Err((_, name)) = reach_remote(&settings, &wake, cells) else { panic!("reached") };
+        let Err((_, name)) = reach_remote(&settings, &wake) else { panic!("reached") };
         assert_eq!(name, "Shack");
-        assert!(cells.0.take().is_none() && cells.1.take().is_none());
     }
 
     /// Each reason of a failed start has its help: the text and buttons that do something
@@ -1100,7 +1257,7 @@ mod tests {
         let (text, buttons) = help(&NoCore::Missing("/opt/paxon/paxon-core".into()), true);
         assert!(text.contains("incomplete") && text.contains("paxon-core is missing"), "{text}");
         assert_eq!(buttons, [Page, Quit]);
-        let newer = NoCore::Newer { program: "4.1.5000".into(), protocol: 12 };
+        let newer = NoCore::Newer { program: "4.1.5000".into(), protocol: 12, on: None };
         let (text, buttons) = help(&newer, true);
         assert!(text.contains("newer version (4.1.5000)") && text.contains("Update now"), "{text}");
         assert_eq!(buttons, [Update, Quit]);
@@ -1108,7 +1265,7 @@ mod tests {
         assert!(text.contains("package manager"), "{text}");
         assert_eq!(buttons, [Page, Quit]);
         assert_eq!(newer.version(), "4.1.5000");
-        assert_eq!(NoCore::Newer { program: String::new(), protocol: 12 }.version(), "");
+        assert_eq!(NoCore::Newer { program: String::new(), protocol: 12, on: None }.version(), "");
         let taken = NoCore::Failed(ConnectError::Start(StartFailure::FolderTaken {
             folder: "/data".into(),
             settings: Some("/data/other.toml".into()),
@@ -1130,5 +1287,51 @@ mod tests {
             assert_eq!(HelpButton::of(b.result()), b);
         }
         assert_eq!(HelpButton::of(DialogResult::Cancel), Quit);
+        // the newer core of another computer: or work on this one
+        let on = NoCore::Newer { program: "4.1.5000".into(), protocol: 12, on: Some("pi".into()) };
+        let (text, buttons) = help(&on, true);
+        assert!(text.starts_with("Paxon on pi is newer (4.1.5000)"), "{text}");
+        assert_eq!(buttons, [Update, HelpButton::Here, Quit]);
+        assert_eq!(help(&on, false).1, [HelpButton::Here, Quit]);
+    }
+
+    /// The core on another computer not worked with at the start is asked about, never left
+    /// silently: by why, with an update there (older) or here (newer), and always the choice
+    /// to work on this computer or to end (last, Esc).
+    #[test]
+    fn a_remote_core_not_worked_with_is_asked_about_by_why() {
+        use crate::link::ConnectError;
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::English);
+        let version = |newer, program: &str| ConnectError::Version {
+            at: "192.0.2.1:7040".into(),
+            newer,
+            protocol: 9,
+            program: program.into(),
+        };
+        let results = |b: &[(String, DialogResult)]| b.iter().map(|b| b.1).collect::<Vec<_>>();
+        let (here, quit) = (DialogResult::Ignore, DialogResult::Abort);
+        let gone = Unreach::of(&ConnectError::Other("timed out".into()));
+        let (text, buttons) = unreached_question(&gone, "pi", true, false);
+        assert!(text.contains("pi cannot be reached (timed out)"), "{text}");
+        assert_eq!(results(&buttons), [here, quit]);
+        let refused = Unreach::of(&ConnectError::UnknownKey { at: "192.0.2.1:7040".into() });
+        assert_eq!(refused, Unreach::Refused);
+        let older = Unreach::of(&version(false, "4.0.4030"));
+        let (text, buttons) = unreached_question(&older, "pi", true, false);
+        assert!(text.starts_with("Paxon on pi is older (4.0.4030)"), "{text}");
+        assert_eq!(buttons[0].0, "&Update pi");
+        assert_eq!(results(&buttons), [DialogResult::Yes, here, quit]);
+        // asked to update: no second request from the question
+        assert_eq!(results(&unreached_question(&older, "pi", true, true).1), [here, quit]);
+        let unnamed = Unreach::of(&version(false, ""));
+        assert!(unreached_question(&unnamed, "pi", true, false).0.contains("(protocol 9)"));
+        let newer = Unreach::of(&version(true, "4.1.5000"));
+        let (text, buttons) = unreached_question(&newer, "pi", true, false);
+        assert!(text.contains("newer (4.1.5000)") && text.contains("Update now"), "{text}");
+        assert_eq!(results(&buttons), [DialogResult::Retry, here, quit]);
+        let (text, buttons) = unreached_question(&newer, "pi", false, false);
+        assert!(text.contains("package manager"), "{text}");
+        assert_eq!(results(&buttons), [here, quit]);
     }
 }

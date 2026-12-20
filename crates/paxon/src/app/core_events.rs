@@ -123,6 +123,7 @@ impl App {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
             self.show_core_switcher(root);
         }
+        self.link_band_changed(cx);
     }
 
     /// The link asks for the state anew (a new generation): what this window asked before has

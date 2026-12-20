@@ -1,12 +1,15 @@
 //! The main window: menus, toolbars, consoles, input and status bar.
 
-use super::dsl::{VK_DELETE, action, ctl, ctrl, item, key, label, separator, window};
+use super::dsl::{VK_DELETE, action, anchor, ctl, ctrl, item, key, label, separator, window};
 use i18n::Language;
 use i18n::form::main as t;
 use widgets::form::Align;
 use widgets::status_mark::{StatusMark, Symbol};
 use widgets::widget::*;
 use widgets::{Control, Fonts, Rgb, color};
+
+/// The band over the consoles (a light yellow, as a notice; mirrored in the dark).
+pub const LINK_BAND_COLOR: Rgb = Rgb::new(255, 244, 206);
 
 /// Names of the controls of this form.
 pub mod id {
@@ -59,6 +62,12 @@ pub mod id {
     pub const TOOLBAR_TEXT_RIGHT: &str = "toolbar_text_right";
     pub const TOOLBAR_TEXT_BOTTOM: &str = "toolbar_text_bottom";
     pub const CLIENT: &str = "client";
+    /// The band over the consoles while the connection to the core on another computer is
+    /// lost, with its text and buttons.
+    pub const LINK_BAND: &str = "link_band";
+    pub const LINK_BAND_TEXT: &str = "link_band_text";
+    pub const LINK_BAND_RETRY: &str = "link_band_retry";
+    pub const LINK_BAND_HERE: &str = "link_band_here";
     pub const OUTPUT: &str = "output";
     pub const INPUT: &str = "input";
     pub const GUTTER: &str = "gutter";
@@ -321,6 +330,40 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .align(Align::Fill)
         .tab(0)
         .children([
+            // not in Paxon 3: shown while the core on another computer is not reached
+            ctl(
+                id::LINK_BAND,
+                Kind::Panel(Panel {
+                    outer_edge: Edge::None,
+                    inherit_background: false,
+                    ..Default::default()
+                }),
+            )
+            .at(0, 0, 563, 31)
+            .align(Align::Top)
+            .color(LINK_BAND_COLOR)
+            .hidden()
+            .tab(5)
+            .children([
+                label(id::LINK_BAND_TEXT, String::new())
+                    .transparent()
+                    .at(8, 9, 177, 13)
+                    .anchors(anchor::LEFT_TOP_RIGHT),
+                ctl(
+                    id::LINK_BAND_RETRY,
+                    Kind::Button(Button { caption: tr(t::LINK_BAND_RETRY), ..Default::default() }),
+                )
+                .at(193, 4, 170, 23)
+                .anchors(anchor::TOP_RIGHT)
+                .tab(0),
+                ctl(
+                    id::LINK_BAND_HERE,
+                    Kind::Button(Button { caption: tr(t::LINK_BAND_HERE), ..Default::default() }),
+                )
+                .at(369, 4, 190, 23)
+                .anchors(anchor::TOP_RIGHT)
+                .tab(1),
+            ]),
             ctl(
                 id::OUTPUT,
                 Kind::Panel(Panel {

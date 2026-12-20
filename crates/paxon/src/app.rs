@@ -37,7 +37,7 @@ mod core_service;
 mod core_settings;
 mod core_switch;
 mod core_switcher;
-mod core_update;
+pub(crate) mod core_update;
 mod device_status;
 mod dialogs;
 mod dragdrop;
@@ -48,6 +48,7 @@ mod images;
 mod info_command;
 mod inspect;
 mod language;
+mod link_band;
 mod main_action;
 mod main_window;
 mod menu_marks;
@@ -215,6 +216,10 @@ impl App {
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);
                 self.inspector_wake(cx);
+                // the time since the connection was lost
+                if self.ui.link_band.lost.is_some() {
+                    self.show_link_band(cx);
+                }
                 Flow::Continue
             }
             AppEvent::Closed { form: closed, result, mut root } => {
@@ -321,10 +326,19 @@ impl App {
                 let no =
                     name.strip_prefix(main_win::INPUT_LINE_PREFIX).and_then(|n| n.parse().ok());
                 if let Some((no, channel)) = no.and_then(|no| Some((no, Console::new(no)?))) {
-                    self.core.send(Command::SendText { channel, text });
+                    let sent = self.core.send(Command::SendText { channel, text });
+                    if !sent
+                        && let Some(il) = cx.root().find_mut(&name).and_then(|c| c.input_line_mut())
+                    {
+                        // it stays to be sent again
+                        il.not_sent();
+                    }
+                    self.link_band_sent(cx, sent);
                     self.sent_here(cx, no);
-                    // the send sound only on a connection
-                    if self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected) {
+                    // the send sound only on a connection, for a line that went
+                    if sent
+                        && self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected)
+                    {
                         self.play(SoundEvent::Tx, no);
                     }
                 }
