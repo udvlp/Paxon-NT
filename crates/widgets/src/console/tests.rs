@@ -2,6 +2,8 @@
 //! keyboard, the caret, line headers, hints, the gutter, saving and loading. `fonts` serves
 //! the tests of other controls too.
 
+use super::draw::{paint_line, weighted};
+use super::persist::SAVE_MAGIC;
 use super::*;
 use crate::font::Fonts;
 use crate::scale::Scale;
