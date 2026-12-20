@@ -27,7 +27,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         300,
-        201,
+        202,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -82,7 +82,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .font("Fixedsys", -12)
                 .tab(1),
             ]),
-        panel(id::BUTTON_PANEL, Edge::None).at(0, 165, 300, 35).tab(1).children([
+        panel(id::BUTTON_PANEL, Edge::None).at(0, 165, 300, 36).tab(1).children([
             ctl(
                 id::OK,
                 Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),

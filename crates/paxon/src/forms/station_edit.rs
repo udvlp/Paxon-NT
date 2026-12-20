@@ -21,7 +21,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         175,
-        90,
+        91,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,

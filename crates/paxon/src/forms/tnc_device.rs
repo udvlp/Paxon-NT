@@ -64,7 +64,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        328 + AX25_EXTRA_HEIGHT,
+        329 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,

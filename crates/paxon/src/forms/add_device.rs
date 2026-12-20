@@ -22,8 +22,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         175,
         // Paxon 3: 127, a list of 91 for six kinds; room for twelve (ten kinds on Linux, two
         // spare): 12 * 15 + 4, a little more so that rounding at 125 % and 150 % leaves no
-        // scroll bar
-        224,
+        // scroll bar; below the buttons as much room as above them
+        227,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,

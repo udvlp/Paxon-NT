@@ -29,7 +29,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        286,
+        287,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,

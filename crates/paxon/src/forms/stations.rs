@@ -49,13 +49,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         493,
-        353,
+        356,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             min_width: 501,
-            min_height: 380,
+            min_height: 383,
             key_preview: true,
             ..Default::default()
         },

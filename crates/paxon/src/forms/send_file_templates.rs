@@ -28,7 +28,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         468,
-        371,
+        374,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {

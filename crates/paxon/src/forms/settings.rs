@@ -59,13 +59,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         id::FORM,
         // Paxon 3: 465; wider for the tabs in one row (`settings_form::fit_tabs` widens more)
         497,
-        349,
+        351,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             min_width: 505,
-            min_height: 376,
+            min_height: 378,
             ..Default::default()
         },
     )
