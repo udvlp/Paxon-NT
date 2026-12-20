@@ -654,6 +654,10 @@ pub enum Command {
         path: String,
         offset: u64,
     },
+    /// A core that ends without clients goes on running once the last client is gone this
+    /// time (the user chose it when closing a window with connections up); the next client
+    /// that comes and goes ends it again. A core that keeps running anyway is not changed.
+    KeepRunning {},
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]
     Unknown,

@@ -91,6 +91,19 @@ pub fn choice_box(
     choices: &[Choice],
     fonts: &Fonts,
 ) -> Control {
+    choice_box_checked(form, title, message, choices, None, fonts)
+}
+
+/// [`choice_box`] with a check box `check` (its caption; unchecked) above the buttons, named
+/// [`msg_box::CHECK`], for "do not ask again".
+pub fn choice_box_checked(
+    form: Control,
+    title: &str,
+    message: &str,
+    choices: &[Choice],
+    check: Option<&str>,
+    fonts: &Fonts,
+) -> Control {
     let n = choices.len();
     let specs: Vec<ButtonSpec> = choices
         .iter()
@@ -102,7 +115,53 @@ pub fn choice_box(
             cancel: i + 1 == n,
         })
         .collect();
-    message_box_on(form, title, message, &specs, fonts, screen_height())
+    let mut form = message_box_on(form, title, message, &specs, fonts, screen_height());
+    if let Some(caption) = check {
+        add_check(&mut form, caption, fonts);
+    }
+    form
+}
+
+/// The height a check box of [`choice_box_checked`] adds to the box, and its own.
+const CHECK_ROW: i32 = 25;
+const CHECK_H: i32 = 17;
+
+/// Puts the check box `caption` above the buttons: the box grows by a row, the label keeps its
+/// place.
+fn add_check(form: &mut Control, caption: &str, fonts: &Fonts) {
+    let face = fonts.dialog(false);
+    // the box, the room before the text, the text
+    let w = 13 + 6 + widgets::theme::caption_width(caption, &face) + 4;
+    let (cw, ch) = (form.rect.w, form.rect.h);
+    if w + 2 * BUTTON_PAD > cw {
+        form.set_size(w + 2 * BUTTON_PAD, ch, fonts);
+        if let Some(l) = form.find_mut(msg_box::MESSAGE) {
+            l.rect.w += w + 2 * BUTTON_PAD - cw;
+        }
+    }
+    let (cw, ch) = (form.rect.w, form.rect.h);
+    form.set_size(cw, ch + CHECK_ROW, fonts);
+    if let Some(panel) = form.find_mut(msg_box::BUTTON_PANEL) {
+        let shift = |c: &mut Control| c.rect.y += CHECK_ROW;
+        panel.children.iter_mut().for_each(shift);
+        // (placed at the bottom again by the layout)
+        panel.rect.h += CHECK_ROW;
+        // the buttons centred again in the box as wide as it is now
+        let row: i32 = panel.children.iter().map(|c| c.rect.w).sum::<i32>()
+            + (panel.children.len() as i32 - 1).max(0) * BUTTON_GAP;
+        let mut x = cw / 2 - row / 2;
+        for c in &mut panel.children {
+            c.rect.x = x;
+            x += c.rect.w + BUTTON_GAP;
+        }
+        let kind =
+            Kind::CheckBox(widget::CheckBox { caption: caption.into(), ..Default::default() });
+        let rect = Rect::new(cw / 2 - w / 2, 0, w, CHECK_H);
+        let mut check = panel.new_child(msg_box::CHECK, kind, rect);
+        check.tab_order = Some(panel.children.len() as i32);
+        panel.children.push(check);
+    }
+    form.layout(fonts);
 }
 
 /// A button of a message box as it is laid out.

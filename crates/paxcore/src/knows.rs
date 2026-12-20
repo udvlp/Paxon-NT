@@ -12,7 +12,7 @@ pub type Knows = HashSet<String>;
 
 impl Command {
     /// The commands added after the protocol version: a core names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &[];
+    pub const BEYOND: &'static [&'static str] = &["KeepRunning"];
 
     /// The command's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -62,6 +62,7 @@ impl Command {
             Command::Upload { .. } => "Upload",
             Command::ListFolder { .. } => "ListFolder",
             Command::Download { .. } => "Download",
+            Command::KeepRunning { .. } => "KeepRunning",
         }
     }
 

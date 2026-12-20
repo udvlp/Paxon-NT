@@ -178,6 +178,7 @@ impl App {
             files: Default::default(),
             sent_by: Default::default(),
             core_ended: false,
+            exit_answered: false,
             dialogs: Default::default(),
         };
         // the state of the core and the text of the consoles

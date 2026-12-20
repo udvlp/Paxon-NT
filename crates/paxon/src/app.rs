@@ -41,6 +41,7 @@ mod core_update;
 mod device_status;
 mod dialogs;
 mod dragdrop;
+mod exit_ask;
 #[cfg(test)]
 mod fake_core;
 mod images;
@@ -160,6 +161,9 @@ pub struct App {
     /// The core of its own has ended (Running without a window, Stop core, here or in another
     /// window): the program ends.
     core_ended: bool,
+    /// The question at closing the window with connections up is answered: it closes now
+    /// ([`App::ask_at_exit`]).
+    exit_answered: bool,
     /// The dialogs that are objects of their own (dialogs.rs).
     dialogs: dialogs::Dialogs,
     /// Files on their way to and from a core on another computer (core_files.rs).
@@ -291,6 +295,10 @@ impl App {
             return flow;
         }
         match event {
+            // the frame's close button, Alt+F4: with connections up, the question first
+            Event::Close(_) if form == main_win::FORM && self.ask_at_exit(forms, cx) => {
+                Flow::StayOpen
+            }
             // the bars between output, input and monitor
             Event::MouseDown(name, _, y) if form == main_win::FORM => {
                 self.splitter = splitters::Drag::start(cx.root(), &name, y);
@@ -343,6 +351,7 @@ impl App {
                         Some(MainAction::Connect) => self.open_connect(forms, cx),
                         Some(MainAction::Disconnect) => self.disconnect(),
                         Some(MainAction::Info) => self.open_info(forms, cx),
+                        Some(MainAction::Exit) if self.ask_at_exit(forms, cx) => {}
                         Some(MainAction::Exit) => return Flow::Close(DialogResult::None),
                         // the edit commands: on the input line of the channel, Copy from
                         // the console whose menu it came from

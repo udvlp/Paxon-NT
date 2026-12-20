@@ -158,6 +158,12 @@ pub trait CoreLink {
     /// none, it waits for the core of a service being set up (K-8); false again: it starts
     /// one.
     fn wait_for_service(&self, _wait: bool) {}
+    /// Whether the core may end with the window: the core of this computer's settings, not
+    /// that of the system service (it ends when its last window has gone, unless its settings
+    /// or [`Command::KeepRunning`] keep it running).
+    fn may_end_with_window(&self) -> bool {
+        false
+    }
 }
 
 /// The connection of a client to a core in another process ([`CoreLink::link_state`]).

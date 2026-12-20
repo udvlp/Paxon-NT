@@ -59,6 +59,10 @@ impl CoreLink for FakeCore {
     fn link_state(&self) -> Option<LinkState> {
         self.link.lock().unwrap().clone()
     }
+
+    fn may_end_with_window(&self) -> bool {
+        self.link.lock().unwrap().as_ref().is_some_and(|l| l.local)
+    }
 }
 
 thread_local! {

@@ -1110,3 +1110,72 @@ fn the_last_channel_is_active_at_the_start() {
     assert_eq!(start(Some(9)).app.model.active, 1);
     assert_eq!(start(None).app.model.active, 1);
 }
+
+/// Closing the main window with connections up asks first when the core would end with it:
+/// Cancel keeps it open, Run in the background tells the core to go on running and closes,
+/// Exit closes; "Do not ask again" keeps the choice. No question without connections, with a
+/// core kept running by its settings or one on another computer.
+#[test]
+fn closing_with_connections_asks_first() {
+    use crate::forms::message_box::id as msg;
+    let fonts = crate::resources::fonts();
+    let open = |r: &Rig| r.h.find(msg::FORM).is_some();
+    let close = |r: &mut Rig| {
+        let main = r.main;
+        r.close(main, DialogResult::Cancel);
+    };
+    let answer = |r: &mut Rig, result: DialogResult, again: bool| {
+        let d = r.form(msg::FORM);
+        crate::controls::set_checked(r.root(d), msg::CHECK, !again);
+        r.close(d, result);
+    };
+    // without connections: it closes
+    let mut r = Rig::new(&fonts);
+    close(&mut r);
+    assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
+    // Cancel: stays open, nothing sent; asked again
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "DB0ABC");
+    r.connect(3, "DL1ABC");
+    r.core.take_sent();
+    close(&mut r);
+    let d = r.form(msg::FORM);
+    let text = caption(r.root(d), msg::MESSAGE);
+    assert!(text.contains("2") && text.contains("DB0ABC, DL1ABC"), "{text}");
+    answer(&mut r, DialogResult::Cancel, true);
+    assert!(r.h.find(main_win::FORM).is_some());
+    assert!(!r.core.take_sent().iter().any(|c| matches!(c, Command::KeepRunning {})));
+    // File › Exit asks too; in the background, asked again next time
+    r.menu(main_win::EXIT_ITEM);
+    answer(&mut r, DialogResult::Yes, true);
+    assert!(r.h.find(main_win::FORM).is_none(), "{:?}", r.h.names());
+    assert!(r.core.take_sent().iter().any(|c| matches!(c, Command::KeepRunning {})));
+    assert!(!r.app.config.general.core_keep_running);
+    // in the background, not again: the core keeps running from now on
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "DB0ABC");
+    close(&mut r);
+    answer(&mut r, DialogResult::Yes, false);
+    assert!(r.h.find(main_win::FORM).is_none());
+    assert!(r.app.config.general.core_keep_running);
+    // Exit, not again: no question from now on
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "DB0ABC");
+    close(&mut r);
+    answer(&mut r, DialogResult::No, false);
+    assert!(r.h.find(main_win::FORM).is_none());
+    assert!(!r.app.config.general.ask_at_exit);
+    assert!(!r.core.take_sent().iter().any(|c| matches!(c, Command::KeepRunning {})));
+    // a core kept running anyway, a core on another computer: no question
+    let mut c = config::Config::default();
+    c.general.core_keep_running = true;
+    let mut r = Rig::with(&fonts, c, None);
+    r.connect(1, "DB0ABC");
+    close(&mut r);
+    assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
+    let mut r = Rig::new(&fonts);
+    r.core.link.lock().unwrap().as_mut().unwrap().local = false;
+    r.connect(1, "DB0ABC");
+    close(&mut r);
+    assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
+}

@@ -508,6 +508,8 @@ impl Server {
         let mut empty = Some((Instant::now(), alone.as_ref().map(|a| a.first)));
         // whether the core comes back: its clients connect again
         let mut restart = false;
+        // a client asked it to go on running once it is alone (`Command::KeepRunning`)
+        let mut keep_once = false;
         let last = loop {
             // the last client gone (left or dropped)
             if clients.is_empty() && empty.is_none() {
@@ -517,7 +519,9 @@ impl Server {
                 (Some(a), Some((since, Some(wait)))) => {
                     match rx.recv_timeout(wait.saturating_sub(since.elapsed())) {
                         Ok(m) => Ok(m),
-                        Err(RecvTimeoutError::Timeout) if (a.keep)() => {
+                        Err(RecvTimeoutError::Timeout)
+                            if std::mem::take(&mut keep_once) || (a.keep)() =>
+                        {
                             // asked again only when a client has come and gone
                             empty = Some((since, None));
                             continue;
@@ -703,6 +707,11 @@ impl Server {
                 }
                 Msg::Command { command: Command::Shutdown { keep_links }, .. } => {
                     break core.shutdown(keep_links);
+                }
+                Msg::Command { command: Command::KeepRunning {}, .. } => {
+                    log::info("asked to go on running without clients this time");
+                    keep_once = true;
+                    continue;
                 }
                 Msg::Command { id, command: Command::CoreSettings { request } } => {
                     let text = match settings.as_deref().map(read_settings) {

@@ -169,6 +169,30 @@ fn a_window_takes_the_core_of_the_service() {
     w.close();
 }
 
+/// A window that leaves its core with `KeepRunning` leaves it running (the user chose
+/// "run in the background" when closing it); the next window that comes and goes without it
+/// ends the core as before.
+#[test]
+fn a_core_asked_to_keep_running_outlives_its_window_once() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let own = settings(dir.path(), "TEST1", free_port(), free_port());
+    let _cores = Cores(vec![own.clone()]);
+    let mut w = Window::open(&own);
+    let pid = lock::running(&own).unwrap().pid;
+    w.wait("the state", |e| matches!(e, Event::Snapshot { .. }));
+    assert!(w.link().send(Command::KeepRunning {}));
+    w.close();
+    // well past the linger of 300 ms
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(lock::running(&own).map(|i| i.pid), Some(pid), "still running");
+    let mut w = Window::open(&own);
+    w.wait("the state", |e| matches!(e, Event::Snapshot { .. }));
+    assert_eq!(lock::running(&own).map(|i| i.pid), Some(pid), "the same core");
+    w.close();
+    until("the core ended", || lock::running(&own).is_none());
+}
+
 /// K-8: the window's own core gives way to a service being set up: it ends, the link starts
 /// no other meanwhile and goes over to the service's core once that runs.
 #[test]

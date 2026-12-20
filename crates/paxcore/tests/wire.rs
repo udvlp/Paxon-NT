@@ -106,9 +106,10 @@ fn command_kind(c: &Command) -> usize {
         Command::Upload { .. } => 42,
         Command::ListFolder { .. } => 43,
         Command::Download { .. } => 44,
+        Command::KeepRunning { .. } => 45,
     }
 }
-const COMMANDS: usize = 45;
+const COMMANDS: usize = 46;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -438,6 +439,7 @@ fn commands() -> Vec<Command> {
             settings: "# Paxon settings\n\nversion = 1\n".into(),
             base: Some(0x0012_3456_789a_bcde),
         },
+        Command::KeepRunning {},
         Command::Unknown,
     ]
 }

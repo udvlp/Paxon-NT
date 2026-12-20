@@ -96,6 +96,10 @@ pub struct General {
     /// core (only with a core in a process of its own), default false: it brings the running
     /// window to the front
     pub more_windows: bool,
+    /// Closing the window with connections up asks whether the core is to go on running in
+    /// the background (when it would end with the window), default true; "do not ask again"
+    /// turns it off
+    pub ask_at_exit: bool,
 }
 
 impl Default for General {
@@ -113,6 +117,7 @@ impl Default for General {
             listen: String::new(),
             relay: String::new(),
             more_windows: false,
+            ask_at_exit: true,
         }
     }
 }

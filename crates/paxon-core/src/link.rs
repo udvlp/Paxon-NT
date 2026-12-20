@@ -769,6 +769,14 @@ impl CoreLink for RemoteLink {
     /// itself. [`RemoteLink::stop_core`] ends it.
     fn shutdown(self: Box<Self>, _keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
+        // the commands given last are written before the connection closes (`KeepRunning`
+        // of a window that ends), a moment at most
+        let begun = Instant::now();
+        while self.shared.conn().as_ref().is_some_and(|c| c.unwritten.load(Ordering::SeqCst) > 0)
+            && begun.elapsed() < Duration::from_secs(1)
+        {
+            thread::sleep(Duration::from_millis(10));
+        }
         let mut events = self.take_events();
         events.push(Event::Stopped { restart: false });
         events
@@ -786,6 +794,11 @@ impl CoreLink for RemoteLink {
 
     fn link_state(&self) -> Option<LinkState> {
         Some(self.shared.inbox().state.clone())
+    }
+
+    fn may_end_with_window(&self) -> bool {
+        matches!(&self.shared.target, Target::Local { on_service, .. }
+            if !on_service.load(Ordering::SeqCst))
     }
 }
 

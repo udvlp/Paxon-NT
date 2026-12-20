@@ -718,7 +718,8 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
         .replacen("[extended]\nhigh_color = false\n\n", "", 1)
         .replacen(
             "splash_screen = false\n",
-            "splash_screen = false\ncore_keep_running = false\nmore_windows = false\n",
+            "splash_screen = false\ncore_keep_running = false\nmore_windows = false\n\
+             ask_at_exit = true\n",
             1,
         )
         .replacen(

@@ -286,7 +286,8 @@ impl Core {
             | Command::RemoveClient { .. }
             | Command::Upload { .. }
             | Command::ListFolder { .. }
-            | Command::Download { .. } => {}
+            | Command::Download { .. }
+            | Command::KeepRunning { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }
