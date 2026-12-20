@@ -54,15 +54,10 @@ fn choose_local(r: &mut Rig) {
     r.menu(main_win::CORE_LOCAL_ITEM);
 }
 
-/// The name right of the core's symbol in the title bar.
+/// The name right of the core's symbol in the menu bar.
 fn core_label(r: &mut Rig) -> String {
     let main = r.main;
-    let Some(widgets::widget::Kind::TitleBar(bar)) =
-        r.root(main).find(main_win::TITLE_BAR).map(|c| &c.kind)
-    else {
-        panic!("no title bar")
-    };
-    bar.icons.iter().find(|i| i.name == main_win::TITLE_CORE).unwrap().label.clone()
+    r.root(main).find_item(main_win::CORE_MENU).unwrap().caption.clone()
 }
 
 /// The text of the input line of channel `no`.
@@ -154,26 +149,22 @@ fn the_window_goes_over_to_another_core_and_back() {
     assert!(item.checked && item.caption == "Pi");
 }
 
-/// A click on the core's symbol opens the switcher's list below it, where the window has a
-/// title bar of its own; else the list is File › Core.
+/// The core switcher is the menu bar's last menu, at its right end, once the window has a
+/// core: its list starts with this computer's core.
 #[test]
-fn the_core_symbol_opens_the_list() {
+fn the_core_switcher_is_in_the_menu_bar() {
     let fonts = crate::resources::fonts();
     let dir = tempfile::tempdir().unwrap();
     let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
     let main = r.main;
-    // as on Windows 7 and 8: the host takes the title bar away before the core is there
-    r.root(main).show_title_bar(false, &fonts);
     *r.core.link.lock().unwrap() = fake_core(true, "127.0.0.1:7040").link.lock().unwrap().clone();
     r.event(main, AppEvent::Wake);
-    assert!(r.root(main).find_item(main_win::CORE_MENU).unwrap().visible, "no own title bar");
-    assert!(r.root(main).find(main_win::DEVICE_IMAGE).unwrap().visible);
-    r.root(main).show_title_bar(true, &fonts);
-    r.event(main, AppEvent::Control(Event::Click(main_win::CORE_SWITCHER.into())));
-    assert!(r.h.popup_open(main));
-    assert!(!r.root(main).find_item(main_win::CORE_MENU).unwrap().visible);
-    // the ports' symbol in the title bar shows the devices: no picture in the status bar
-    assert!(!r.root(main).find(main_win::DEVICE_IMAGE).unwrap().visible);
+    let bar = r.root(main).bar(main_win::MENU_BAR).unwrap();
+    let last = bar.items.last().unwrap();
+    assert_eq!(last.name, main_win::CORE_MENU);
+    assert!(last.visible && last.right && last.submenu.is_some());
+    assert!(last.mark.is_some_and(|m| m.drop_down));
+    assert!(!last.caption.is_empty());
     let local = r.root(main).find_item(main_win::CORE_LOCAL_ITEM).unwrap();
     assert!(local.checked && !local.caption.is_empty());
 }

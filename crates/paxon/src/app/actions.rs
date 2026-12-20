@@ -367,10 +367,6 @@ impl App {
             return Some(Flow::Continue);
         }
         let Event::Click(name) = event else { return None };
-        if name == main_win::DEVICE_IMAGE {
-            self.toggle_device_status(forms, cx);
-            return Some(Flow::Continue);
-        }
         if self.core_switcher_click(cx, name) {
             return Some(Flow::Continue);
         }
@@ -430,7 +426,6 @@ impl App {
             }
             A::DeviceStatus => self.toggle_device_status(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
-            A::CoreSwitcher => self.open_core_switcher(cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
             A::CoreFavorites => self.open_core_favorites(forms, cx),

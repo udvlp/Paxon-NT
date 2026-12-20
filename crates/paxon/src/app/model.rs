@@ -3,16 +3,16 @@
 
 use crate::forms::main::id as main_win;
 use crate::status_text::StatusText;
-use paxcore::{ConnStatus, DeviceStatus, StationType};
+use paxcore::{ConnStatus, StationType};
 use widgets::Control;
 use widgets::widget::Kind;
 
+use super::App;
 use super::actions::{baud_text, percent_text, transfer_text};
 use super::channel::Channel;
 use super::channels::{link_fields, station_type_text};
 use super::images::{channel_image, set_button_image};
 use super::ports::Ports;
-use super::{App, PortState};
 
 pub(super) struct Model {
     /// The channels with a console, the monitor (0) first.
@@ -31,8 +31,8 @@ impl Model {
     }
 
     /// The status bar for the active channel (`monitor`: the settings of the monitor) and the
-    /// device state; `shown`: the program shows images.
-    pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor, shown: bool) {
+    /// ports' mark in the menu bar.
+    pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor) {
         let mut p = vec![String::new(); 10];
         if self.active == 0 {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
@@ -53,31 +53,7 @@ impl Model {
         for (i, s) in p.iter().enumerate() {
             App::set_pane(root, i, |p| p.caption = s.to_string());
         }
-        // the device picture's hint; without the images (images.rs) the state as text
-        let not_ready: Vec<&PortState> =
-            self.ports.states.values().filter(|s| s.status != DeviceStatus::Ready).collect();
-        // the short hint before "|"
-        let hint =
-            if not_ready.is_empty() { i18n::main::HINT_READY } else { i18n::main::HINT_NOT_READY };
-        let hint = hint.text().split('|').next().unwrap_or_default();
-        App::set_pane(root, 10, |p| p.hint = hint.to_string());
-        let text = not_ready
-            .first()
-            .map(|s| s.status.text())
-            .unwrap_or(if self.ports.states.is_empty() { "" } else { DeviceStatus::Ready.text() });
-        let caption = if shown { "" } else { text };
-        App::set_pane(root, 11, |p| p.caption = caption.to_string());
-        let detail: Vec<String> = self
-            .ports
-            .states
-            .values()
-            .map(|s| match &s.info {
-                Some(i) => format!("{}: {}", i.name, s.text()),
-                None => s.text(),
-            })
-            .collect();
-        App::set_pane(root, 11, |p| p.hint = detail.join("\r"));
-        super::title_bar::show_ports(root, self.ports.states.values());
+        super::menu_marks::show_ports(root, self.ports.states.values());
     }
 
     /// The transfer of the active channel (or its log file) and the Stop button.

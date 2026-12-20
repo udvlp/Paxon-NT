@@ -391,11 +391,6 @@ impl Control {
                 crate::toolbar::paint_statusbar(bmp, r, panes, &face, self.color);
                 self.color
             }
-            Kind::TitleBar(t) => {
-                let (face, bold) = (fonts.dialog(false), fonts.dialog(true));
-                crate::titlebar::paint(bmp, r, t, self.color, &face, &bold);
-                self.color
-            }
             Kind::Image(img) => {
                 if let Some(p) = &img.picture {
                     crate::images::draw_picture(bmp, r, p, img);

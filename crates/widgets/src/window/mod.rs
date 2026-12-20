@@ -24,12 +24,9 @@ use winit::window::{Window, WindowAttributes, WindowId};
 
 use paint::{new_surface, present};
 
-#[cfg(windows)]
-mod caption;
 mod drops;
 mod event_loop;
 mod forms;
-mod frame;
 mod host;
 mod input;
 mod paint;

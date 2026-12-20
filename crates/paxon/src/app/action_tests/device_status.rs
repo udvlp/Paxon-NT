@@ -16,9 +16,9 @@ fn device_status_toggles() {
     r.menu(main_win::DEVICE_STATUS_ITEM);
     assert!(r.h.find(dev_status::FORM).is_none());
     assert_eq!(r.action(main_win::DEVICE_STATUS, "Checked"), Some(false));
-    // the image of the status bar does the same
+    // the ports' mark in the menu bar does the same
     let main = r.main;
-    r.click(main, main_win::DEVICE_IMAGE);
+    r.click(main, main_win::PORTS_ITEM);
     assert!(r.h.find(dev_status::FORM).is_some());
 }
 

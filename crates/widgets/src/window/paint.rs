@@ -58,13 +58,9 @@ pub(super) fn present(
 }
 
 /// A frame of the form's colour around the client area, inside the window. The form's
-/// controls lie within it; the form's size is the size inside. A form with its own title bar
-/// fills the window and has the frame inside, below the bar.
+/// controls lie within it; the form's size is the size inside.
 pub(super) fn form_border(root: &Control) -> i32 {
-    match root.title_bar() {
-        Some(_) => 0,
-        None => root.window().map_or(0, |w| w.border_width.max(0)),
-    }
+    root.window().map_or(0, |w| w.border_width.max(0))
 }
 
 pub(super) fn new_surface(window: &Rc<dyn Window>) -> Result<Surface, softbuffer::SoftBufferError> {
@@ -82,17 +78,8 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         f.title.clone_from(&w.caption);
     }
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
-    f.frame_sync(&mut s.root);
     let image = &mut f.frame;
     s.interaction.render_into(&s.root, fonts.at(f.scale), image);
-    // Linux without the system's frame: the window's edge, while it is not maximized
-    if let Some(bar) = s.root.title_bar().filter(|_| f.own_frame)
-        && bar.style == crate::titlebar::FrameStyle::Linux
-        && !bar.maximized
-    {
-        let r = crate::bitmap::Rect::new(0, 0, s.root.rect.w, s.root.rect.h);
-        image.frame(r, crate::titlebar::EDGE);
-    }
     let shown = present(
         &mut f.surface,
         f.window.surface_size(),

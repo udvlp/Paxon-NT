@@ -142,18 +142,6 @@ impl Control {
                 }
             }
             _ => {
-                // a form with its own title bar: the bar over the whole width, the border
-                // left, right and below; the first row follows right below the bar, as below
-                // the system's caption
-                let client = if self.title_bar().is_some() {
-                    let b = self.window().map_or(0, |w| w.border_width.max(0));
-                    let (w, h) = (self.rect.w, self.rect.h);
-                    let th = crate::titlebar::HEIGHT;
-                    self.children[0].rect = Rect::new(0, 0, w, th);
-                    Rect::new(b, th, (w - 2 * b).max(0), (h - th - b).max(0))
-                } else {
-                    client
-                };
                 self.align_children(client);
                 self.place_pane_controls();
                 // docks are as high as their rows at the width they got, panels with

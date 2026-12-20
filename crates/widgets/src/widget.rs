@@ -790,6 +790,10 @@ pub struct MenuItem {
     pub separator: bool,
     /// A submenu: its items (also for a submenu that is empty now).
     pub submenu: Option<Vec<MenuItem>>,
+    /// On a bar: a status mark in place of an image, the caption right of it.
+    pub mark: Option<crate::status_mark::StatusMark>,
+    /// On a bar: it and the items after it at the right end of the line, where they fit.
+    pub right: bool,
 }
 
 impl Default for MenuItem {
@@ -808,6 +812,8 @@ impl Default for MenuItem {
             action: None,
             separator: false,
             submenu: None,
+            mark: None,
+            right: false,
         }
     }
 }
@@ -1031,8 +1037,6 @@ pub enum Kind {
     /// Toolbars and menu bars in rows.
     Dock(Vec<Toolbar>),
     StatusBar(Vec<Pane>),
-    /// The window's own title bar (first child of a form; `crate::titlebar`).
-    TitleBar(crate::titlebar::TitleBar),
 }
 
 impl Kind {
@@ -1079,7 +1083,6 @@ impl Kind {
             Kind::InputLine(_) => "InputLine",
             Kind::Dock(_) => "Dock",
             Kind::StatusBar(_) => "StatusBar",
-            Kind::TitleBar(_) => "TitleBar",
         }
     }
 

@@ -4,7 +4,7 @@
 //! ```text
 //! paxon-dev --render <form> [--page <n>] [--lang <l>] [--scale <f>] [--out <file.png>] [--show]
 //! paxon-dev --run <form> [--page <n>] [--lang <l>]
-//!   (both: [--title-bar], the form's own title bar, the main window's)
+//!   (both: [--marks], the status marks of the menu bar shown, the main window's)
 //! paxon-dev --render-all <dir> [--lang <l>] [--scale <f>]
 //!   (<l>: DE|EN|FR|ES|IT|PT|NL)
 //! paxon-dev --selftest-axudp
@@ -104,7 +104,7 @@ fn on_event(forms: &Forms, cx: &mut Context, event: AppEvent) -> Flow {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Args { mode, lang, scale, smoothing, dark, title_bar } = match args::parse(&args) {
+    let Args { mode, lang, scale, smoothing, dark, marks } = match args::parse(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("paxon-dev: {e}\n{}", args::USAGE);
@@ -179,8 +179,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // open dialogs.
         Mode::RunForm { form, page } => {
             let mut form = forms.live_form(&form, Some(page), &fonts)?;
-            if title_bar {
-                with_title_bar(&mut form, &fonts);
+            if marks {
+                with_marks(&mut form);
             }
             let (result, _) =
                 widgets::window::run_app(form, &fonts, |cx, event| on_event(&forms, cx, event))?;
@@ -188,8 +188,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Mode::Render { form: name, page, out, show } => {
             let mut form = forms.form(&name, Some(page), &fonts)?;
-            if title_bar {
-                with_title_bar(&mut form, &fonts);
+            if marks {
+                with_marks(&mut form);
             }
             let bmp = form.render(drawn);
             if let Some(out) = out {
@@ -205,25 +205,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// `--title-bar`: the form's own title bar shown, every symbol with its name as hint, all
-/// well.
-fn with_title_bar(form: &mut widgets::Control, fonts: &widgets::Fonts) {
-    if !form.show_title_bar(true, fonts) {
-        eprintln!("{} has no title bar of its own", form.name);
-        return;
-    }
-    // the main window's caption, as the program sets it
-    if form.title_bar_mut().is_some_and(|b| !b.name.is_empty()) {
-        form.set_caption(&paxon::instance::window_caption());
-    }
-    form.caption_to_title_bar();
-    if let Some(bar) = form.title_bar_mut() {
-        bar.active = true;
-        for icon in &mut bar.icons {
-            icon.visible = true;
-            icon.tone = widgets::titlebar::Tone::Good;
-            icon.hint.clone_from(&icon.name);
+/// `--marks`: the status marks of the form's bars shown, each with its name as hint, all
+/// well; a list (the core switcher) named "Core".
+fn with_marks(form: &mut widgets::Control) {
+    let mut any = false;
+    form.for_each_item_mut(&mut |i| {
+        if let Some(m) = &mut i.mark {
+            any = true;
+            i.visible = true;
+            m.tone = widgets::status_mark::Tone::Good;
+            i.hint.clone_from(&i.name);
+            if m.drop_down && i.caption.is_empty() {
+                i.caption = "Core".into();
+            }
         }
+    });
+    if !any {
+        eprintln!("{} has no status marks", form.name);
     }
 }
 

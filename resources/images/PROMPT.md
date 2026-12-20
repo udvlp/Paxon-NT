@@ -24,8 +24,6 @@ apply here too).
 > | `Console/05-connected.svg` | 8×9 | dark square | green lamp: the status line of a connection made |
 > | `Console/06-disconnected.svg` | 8×9 | dark square, light stroke | red lamp with a white bar: a connection ended |
 > | `StationDatabase/00-station.svg` | 12×13 | grey person | a blue person (head and shoulders), as in the command bar's Stations |
-> | `DeviceReady.svg` | 13×13 | two outlined boxes | a grey radio device with an antenna and a green lamp |
-> | `DeviceNotReady.svg` | 13×13 | a device with a red exclamation mark | the device with a red lamp and a red badge with a white "!" |
 > | `glyph-up.svg`, `glyph-down.svg` | 16×16 | grey arrows | grey arrows up and down |
 > | `glyph-play.svg` | 8×9 | two triangles (normal, disabled) | one dark triangle; a disabled button greys it |
 > | `glyph-templates.svg` | 7×4 | small black triangle | the triangle of a drop-down |

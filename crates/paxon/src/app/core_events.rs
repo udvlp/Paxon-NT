@@ -14,9 +14,9 @@ use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
 /// The status bar's pane of another window that sent in the channel (`show_sent_by`).
-const SENT_BY_PANE: usize = 12;
+const SENT_BY_PANE: usize = 10;
 /// The status bar's pane of the core (`show_link`).
-const CORE_PANE: usize = 13;
+const CORE_PANE: usize = 11;
 
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
@@ -121,7 +121,7 @@ impl App {
         let older = self.core_update_link();
         if let Some(root) = cx.get(main) {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
-            self.show_core_switcher(root, &face);
+            self.show_core_switcher(root);
         }
     }
 
@@ -172,7 +172,7 @@ impl App {
             _ => (String::new(), String::new()),
         };
         Self::core_pane(root, caption, hint, face);
-        super::title_bar::show_core(root, link);
+        super::menu_marks::show_core(root, link);
     }
 
     /// The pane of the core shows `text` (how far a file to or from the core is).

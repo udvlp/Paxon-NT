@@ -1,14 +1,12 @@
-//! The core switcher: the core the window works with, named right of its symbol in the title
-//! bar; a click opens its list. First the core of this computer (named as the computer), then
-//! the cores on other computers in the order the user keeps them ([`Favorites`]), the active
-//! one checked; a click on another goes over to it (`core_switch.rs`). Below: the update of a
-//! core older than the window, Add another computer, Reachable from other computers (the core
-//! of this computer only) and Manage. Where the window has no title bar of its own (Windows 7,
-//! 8) the same list is File › Core.
+//! The core switcher: the core the window works with, named right of its symbol at the right
+//! end of the menu bar; a click opens its list. First the core of this computer (named as the
+//! computer), then the cores on other computers in the order the user keeps them
+//! ([`Favorites`]), the active one checked; a click on another goes over to it
+//! (`core_switch.rs`). Below: the update of a core older than the window, Add another
+//! computer, Reachable from other computers (the core of this computer only) and Manage.
 
 use widgets::Control;
-use widgets::font::Face;
-use widgets::widget::{MenuItem, PopupMenu};
+use widgets::widget::MenuItem;
 use widgets::window::Context;
 
 use crate::forms::main::id as main_win;
@@ -16,7 +14,7 @@ use crate::link::{CoreChoice, Favorites, computer_name, default_label};
 
 use super::App;
 
-/// The longest name shown in the title bar; a longer one is cut with "…".
+/// The longest name shown in the menu bar; a longer one is cut with "…".
 const LABEL_MAX: usize = 24;
 
 /// Which core of the list the window works with.
@@ -104,27 +102,22 @@ impl App {
         if let Err(e) = favorites.save(settings) {
             crate::log::error(format_args!("{}: {e}", Favorites::path(settings).display()));
         }
-        if let Some(main) = cx.find(main_win::FORM) {
-            let face = cx.fonts().dialog(false);
-            if let Some(root) = cx.get(main) {
-                self.show_core_switcher(root, &face);
-            }
+        if let Some(main) = cx.find(main_win::FORM)
+            && let Some(root) = cx.get(main)
+        {
+            self.show_core_switcher(root);
         }
     }
 
-    /// The switcher as things are: the name in the title bar, the list (File › Core, also
-    /// where the window has a title bar of its own: the list opens from there), and the items
-    /// that name the core.
-    pub(super) fn show_core_switcher(&self, root: &mut Control, face: &Face) {
+    /// The switcher as things are: the name in the menu bar, the list, and the items that name
+    /// the core.
+    pub(super) fn show_core_switcher(&self, root: &mut Control) {
         use i18n::form::main as t;
         let favorites = self.favorites();
         let (active, name) = self.active_core(&favorites);
-        super::title_bar::show_core_label(root, &short(&name), face);
-        super::title_bar::show_device_pane(root);
-        let own_bar = root.title_bar().is_some();
+        super::menu_marks::show_core_label(root, &plain(&short(&name)));
         root.for_each_item_mut(&mut |i| {
             if i.name == main_win::CORE_MENU {
-                i.visible = !own_bar;
                 let sub = i.submenu.get_or_insert_with(Vec::new);
                 sub.retain(|i| {
                     i.name != main_win::CORE_LOCAL_ITEM
@@ -149,20 +142,6 @@ impl App {
             }
             _ => {}
         });
-    }
-
-    /// A click on the core's symbol: the switcher's list below it.
-    pub(super) fn open_core_switcher(&mut self, cx: &mut Context) {
-        let face = cx.fonts().dialog(false);
-        self.show_core_switcher(cx.root(), &face);
-        let root = cx.root();
-        let Some(at) = super::title_bar::core_rect(root) else { return };
-        let Some(items) = root.find_item(main_win::CORE_MENU).and_then(|m| m.submenu.clone())
-        else {
-            return;
-        };
-        let menu = PopupMenu { name: main_win::CORE_MENU.into(), images: None, items };
-        cx.popup_menu(menu, at.x, at.bottom());
     }
 
     /// A core chosen in the switcher's list (`item`): the window goes over to it. False for

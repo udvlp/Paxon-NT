@@ -49,6 +49,7 @@ mod inspect;
 mod language;
 mod main_action;
 mod main_window;
+mod menu_marks;
 mod model;
 mod remote_dlg;
 mod sendfile_dlg;
@@ -61,7 +62,6 @@ mod stations;
 #[cfg(test)]
 mod tests;
 mod textbuffers;
-mod title_bar;
 mod ui;
 mod updates;
 

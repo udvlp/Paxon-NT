@@ -143,12 +143,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
-* Eigene Titelzeile mit dem Core-Umschalter (der Core, mit dem das Fenster arbeitet, mit Namen:
-  der dieses Rechners oder einer auf einem anderen, verbunden oder verloren; ein Klick öffnet
-  die Liste der Cores) und dem Symbol der Geräte (alle bereit oder nicht; ein Klick öffnet den
-  Gerätestatus). Windows 10 und 11 behalten die Andocklayouts und das
-  Verhalten der Fensterknöpfe (Windows 7 behält seine Titelzeile), macOS seine Ampel; unter
-  Linux zeichnet Paxon NT den ganzen Rahmen
+* Der Fensterrahmen des Systems; am rechten Ende der Menüzeile der Core-Umschalter (der Core,
+  mit dem das Fenster arbeitet, mit Namen: der dieses Rechners oder einer auf einem anderen,
+  verbunden oder verloren; ein Klick öffnet die Liste der Cores) und das Symbol der Geräte
+  (alle bereit oder nicht; ein Klick öffnet den Gerätestatus)
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
 
 ## Neue Versionen und Datenschutz

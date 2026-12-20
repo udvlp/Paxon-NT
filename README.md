@@ -132,10 +132,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * German, English, French, Spanish, Italian, Portuguese and Dutch
 * Configurable sounds, colors and fonts; terminal font included
-* Own title bar with the core switcher (the core the window works with, by name: this computer's
-  or one on another computer, connected or lost; a click opens the list of cores) and the
-  devices' symbol (all ready or not; a click opens the device status). Windows 10 and 11 keep snap layouts and the system's window buttons' behaviour (Windows
-  7 keeps its own title bar), macOS its traffic lights; on Linux Paxon NT draws the whole frame
+* The system's window frame; at the right end of the menu bar the core switcher (the core the
+  window works with, by name: this computer's or one on another computer, connected or lost; a
+  click opens the list of cores) and the devices' symbol (all ready or not; a click opens the
+  device status)
 * New versions: offered when they appear, and installed with one click (see below)
 
 ## New versions and privacy

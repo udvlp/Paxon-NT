@@ -483,58 +483,6 @@ impl Control {
             _ => None,
         }
     }
-
-    /// A form's own title bar, if it shows one (its first child, visible): the window then
-    /// has no title bar of the system's.
-    pub fn title_bar(&self) -> Option<&crate::titlebar::TitleBar> {
-        match self.children.first() {
-            Some(Control { kind: Kind::TitleBar(t), visible: true, .. }) if self.is_window() => {
-                Some(t)
-            }
-            _ => None,
-        }
-    }
-
-    pub fn title_bar_mut(&mut self) -> Option<&mut crate::titlebar::TitleBar> {
-        if !self.is_window() {
-            return None;
-        }
-        match self.children.first_mut() {
-            Some(Control { kind: Kind::TitleBar(t), visible: true, .. }) => Some(t),
-            _ => None,
-        }
-    }
-
-    /// Shows or hides a form's own title bar (its first child, a `Kind::TitleBar`) before its
-    /// window opens; the window shows it where the system allows it (not Windows before 10).
-    /// The form grows or shrinks by the bar and its border (`Window::border_width`), which lies
-    /// inside the form while it shows the bar (left, right and below; the bar is the top) and
-    /// around it otherwise. False if the form has no bar.
-    pub fn show_title_bar(&mut self, on: bool, fonts: &Fonts) -> bool {
-        let b = self.window().map_or(0, |w| w.border_width.max(0));
-        let Some(bar) = self.children.first_mut().filter(|c| matches!(c.kind, Kind::TitleBar(_)))
-        else {
-            return false;
-        };
-        if bar.visible != on {
-            bar.visible = on;
-            let d = if on { 1 } else { -1 };
-            self.rect.w += d * 2 * b;
-            self.rect.h += d * (b + crate::titlebar::HEIGHT);
-            self.layout(fonts);
-        }
-        true
-    }
-
-    /// Copies the form's caption into its own title bar.
-    pub fn caption_to_title_bar(&mut self) {
-        let caption = self.window().map(|w| w.caption.clone()).unwrap_or_default();
-        if let Some(t) = self.title_bar_mut()
-            && t.caption != caption
-        {
-            t.caption = caption;
-        }
-    }
 }
 mod actions;
 mod layout;

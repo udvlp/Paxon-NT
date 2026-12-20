@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use config::ToolbarText;
-use paxcore::{ConnStatus, DeviceStatus};
+use paxcore::ConnStatus;
 use widgets::images::{ImageList, Picture};
 use widgets::{Control, Fonts};
 
@@ -54,13 +54,6 @@ pub fn shown(fonts: &Fonts) -> bool {
     fonts.assets().list(main_win::CHANNEL_IMAGES).is_some()
 }
 
-/// The picture of the device state: `DeviceNotReady` if a device is not ready, else
-/// `DeviceReady`.
-fn device_picture(not_ready: bool) -> Option<Arc<Picture>> {
-    let name = if not_ready { "DeviceNotReady.svg" } else { "DeviceReady.svg" };
-    crate::resources::image(name).and_then(Picture::from_svg).map(Arc::new)
-}
-
 /// A picture of the resources (SVG, or JPEG: the logo) put into the picture control `image`
 /// of a form; only where the program shows images (not in `--render`).
 pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) {
@@ -86,23 +79,6 @@ pub fn load_picture(fonts: &Fonts, form: &mut Control, image: &str, file: &str) 
 pub struct State {
     /// The program shows images ([`shown`] of its fonts, taken when the start is done).
     pub shown: bool,
-    /// A device is not ready; the picture changes only when it does,
-    /// so there is none while all devices are ready from the start.
-    devices_not_ready: bool,
-}
-
-impl State {
-    /// The device picture of the status bar, after a device's state
-    /// changed (`not_ready`: one is not ready).
-    pub fn devices_ready(&mut self, root: &mut Control, not_ready: bool) {
-        if not_ready == self.devices_not_ready || !self.shown {
-            return;
-        }
-        self.devices_not_ready = not_ready;
-        if let Some(c) = root.find_mut(main_win::DEVICE_IMAGE) {
-            c.set_picture(device_picture(not_ready));
-        }
-    }
 }
 
 /// The symbol of a channel button: `unread`, something came while it was not the active one.
@@ -143,15 +119,9 @@ pub fn toolbar_text(root: &mut Control, t: ToolbarText) {
 }
 
 impl super::App {
-    /// The symbols of the channel buttons and, once there are devices, the device picture
-    /// (whether one is not ready).
+    /// The symbols of the channel buttons.
     pub(super) fn update_images(&mut self, root: &mut Control) {
         self.update_channel_images(root);
-        if !self.model.ports.states.is_empty() {
-            let not_ready =
-                self.model.ports.states.values().any(|s| s.status != DeviceStatus::Ready);
-            self.images.devices_ready(root, not_ready);
-        }
     }
 
     /// The symbols of the channel buttons.
@@ -188,10 +158,6 @@ mod tests {
         let stations = assets.list(stations_win::STATION_TYPE_IMAGES).unwrap();
         assert_eq!((stations.width, stations.height, stations.count()), (12, 13, 1));
         assert!(shown(&fonts));
-        for d in [false, true] {
-            let p = device_picture(d).unwrap();
-            assert_eq!((p.width(), p.height()), (13, 13));
-        }
         fonts.update_assets(|a| {
             for (name, ..) in LISTS {
                 a.set_list(name, None);

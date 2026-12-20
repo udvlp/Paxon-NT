@@ -4,7 +4,7 @@ use super::dsl::{VK_DELETE, action, ctl, ctrl, item, key, label, separator, wind
 use i18n::Language;
 use i18n::form::main as t;
 use widgets::form::Align;
-use widgets::titlebar::{StatusIcon, Symbol, TitleBar};
+use widgets::status_mark::{StatusMark, Symbol};
 use widgets::widget::*;
 use widgets::{Control, Fonts, Rgb, color};
 
@@ -34,9 +34,6 @@ pub mod id {
     pub const CORE_SERVICE: &str = "core_service";
     pub const CORE_UPDATE: &str = "core_update";
     pub const CORE_STOP: &str = "core_stop";
-    /// The core switcher: the core's symbol in the title bar, its list of cores (not in
-    /// Paxon 3).
-    pub const CORE_SWITCHER: &str = "core_switcher";
     /// The core switcher's list, Manage...: the favourites (not in Paxon 3).
     pub const CORE_FAVORITES: &str = "core_favorites";
     pub const WEBSITE: &str = "website";
@@ -61,10 +58,6 @@ pub mod id {
     pub const TOOLBAR_NO_TEXT: &str = "toolbar_no_text";
     pub const TOOLBAR_TEXT_RIGHT: &str = "toolbar_text_right";
     pub const TOOLBAR_TEXT_BOTTOM: &str = "toolbar_text_bottom";
-    /// The own title bar (where the system allows it) and its status symbols.
-    pub const TITLE_BAR: &str = "title_bar";
-    pub const TITLE_CORE: &str = "title_core";
-    pub const TITLE_PORTS: &str = "title_ports";
     pub const CLIENT: &str = "client";
     pub const OUTPUT: &str = "output";
     pub const INPUT: &str = "input";
@@ -92,8 +85,8 @@ pub mod id {
     pub const REMOTE_ACCESS_ITEM: &str = "remote_access_item";
     pub const CORE_FILES_ITEM: &str = "core_files_item";
     pub const CORE_UPDATE_ITEM: &str = "core_update_item";
-    /// File › Core: the core switcher's list where the window has no title bar of its own
-    /// (Windows 7, 8); its first item is this computer's core, then the favourites
+    /// The core switcher at the right end of the menu bar (not in Paxon 3): the core's
+    /// symbol and short name, its list the cores, this computer's first, then the favourites
     /// (`FAVORITE_ITEM` and their index).
     pub const CORE_MENU: &str = "core_menu";
     pub const CORE_LOCAL_ITEM: &str = "core_local_item";
@@ -151,7 +144,9 @@ pub mod id {
     pub const STATUS_BAR: &str = "status_bar";
     pub const PROGRESS: &str = "progress";
     pub const PROGRESS_TEXT: &str = "progress_text";
-    pub const DEVICE_IMAGE: &str = "device_image";
+    /// The radio ports left of the core switcher (not in Paxon 3): whether all are ready; a
+    /// click opens View › Device status.
+    pub const PORTS_ITEM: &str = "ports_item";
     pub const CHANNEL_IMAGES: &str = "channel_images";
     pub const TOOLBAR_IMAGES: &str = "toolbar_images";
     pub const GUTTER_IMAGES: &str = "gutter_images";
@@ -247,7 +242,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::CORE_SERVICE, tr(t::CORE_SERVICE)),
                 Action { enabled: false, ..action(id::CORE_UPDATE, tr(t::CORE_UPDATE)) },
                 Action { enabled: false, ..action(id::CORE_STOP, tr(t::CORE_STOP)) },
-                action(id::CORE_SWITCHER, String::new()),
                 action(id::CORE_FAVORITES, tr(t::CORE_FAVORITES)),
                 action(id::WEBSITE, tr(t::WEBSITE)),
                 action(id::INFO, tr(t::INFO)),
@@ -310,43 +304,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ..Default::default()
         },
     )
-    // not in Paxon 3: the title bar, bars, splitters and status bar (all that takes the
+    // not in Paxon 3: the bars, splitters and status bar (all that takes the
     // window's colour) in the bars' grey, darker than the dialogs'
     .color(widgets::toolbar::TOOLBAR_COLOR)
     .children([
-        // not in Paxon 3: the own title bar, shown as the settings say (the window host
-        // places it); the core's symbol rightmost
-        ctl(
-            id::TITLE_BAR,
-            Kind::TitleBar(TitleBar {
-                name: crate::instance::WINDOW_CAPTION.into(),
-                app_icon: vec![
-                    include_bytes!("../../../../resources/icons/paxon-16.png"),
-                    include_bytes!("../../../../resources/icons/paxon-32.png"),
-                    include_bytes!("../../../../resources/icons/paxon-64.png"),
-                ],
-                icons: vec![
-                    StatusIcon {
-                        name: id::TITLE_CORE.into(),
-                        symbol: Symbol::Computer,
-                        action: id::CORE_SWITCHER.into(),
-                        drop_down: true,
-                        ..Default::default()
-                    },
-                    StatusIcon {
-                        name: id::TITLE_PORTS.into(),
-                        symbol: Symbol::Antenna,
-                        action: id::DEVICE_STATUS.into(),
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }),
-        )
-        .with(|c| {
-            c.visible = false;
-            c.show_hint = Some(true);
-        }),
         ctl(
             id::CLIENT,
             Kind::Panel(Panel {
@@ -550,33 +511,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::STOP_ITEM, tr(t::STOP))
                                 },
                                 separator(id::FILE_SEPARATOR_1),
-                                // the core switcher's list, filled and shown by the
-                                // program (`core_switcher.rs`)
-                                MenuItem {
-                                    visible: false,
-                                    submenu: Some(vec![
-                                        item(id::CORE_LOCAL_ITEM, String::new()),
-                                        separator(id::CORE_MENU_SEPARATOR),
-                                        MenuItem {
-                                            visible: false,
-                                            action: Some(id::CORE_UPDATE.into()),
-                                            ..item(id::CORE_UPDATE_ITEM, tr(t::CORE_UPDATE))
-                                        },
-                                        MenuItem {
-                                            action: Some(id::CORE_CONNECTION.into()),
-                                            ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
-                                        },
-                                        MenuItem {
-                                            action: Some(id::REMOTE_ACCESS.into()),
-                                            ..item(id::REMOTE_ACCESS_ITEM, tr(t::REMOTE_ACCESS))
-                                        },
-                                        MenuItem {
-                                            action: Some(id::CORE_FAVORITES.into()),
-                                            ..item(id::CORE_FAVORITES_ITEM, tr(t::CORE_FAVORITES))
-                                        },
-                                    ]),
-                                    ..item(id::CORE_MENU, tr(t::CORE_MENU))
-                                },
                                 // only while a core on another computer is active
                                 MenuItem {
                                     visible: false,
@@ -778,7 +712,53 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ]),
                             ..item(id::INFO_MENU, tr(t::INFO_MENU))
                         },
+                        // not in Paxon 3: the radio ports and the core switcher at the right
+                        // end, shown once there are ports and a core (`menu_marks.rs`); the
+                        // switcher's list filled by the program (`core_switcher.rs`)
+                        MenuItem {
+                            visible: false,
+                            right: true,
+                            action: Some(id::DEVICE_STATUS.into()),
+                            mark: Some(StatusMark {
+                                symbol: Symbol::Antenna,
+                                ..Default::default()
+                            }),
+                            ..item(id::PORTS_ITEM, String::new())
+                        },
+                        MenuItem {
+                            visible: false,
+                            right: true,
+                            mark: Some(StatusMark {
+                                symbol: Symbol::Computer,
+                                drop_down: true,
+                                ..Default::default()
+                            }),
+                            submenu: Some(vec![
+                                item(id::CORE_LOCAL_ITEM, String::new()),
+                                separator(id::CORE_MENU_SEPARATOR),
+                                MenuItem {
+                                    visible: false,
+                                    action: Some(id::CORE_UPDATE.into()),
+                                    ..item(id::CORE_UPDATE_ITEM, tr(t::CORE_UPDATE))
+                                },
+                                MenuItem {
+                                    action: Some(id::CORE_CONNECTION.into()),
+                                    ..item(id::CORE_CONNECTION_ITEM, tr(t::CORE_CONNECTION))
+                                },
+                                MenuItem {
+                                    action: Some(id::REMOTE_ACCESS.into()),
+                                    ..item(id::REMOTE_ACCESS_ITEM, tr(t::REMOTE_ACCESS))
+                                },
+                                MenuItem {
+                                    action: Some(id::CORE_FAVORITES.into()),
+                                    ..item(id::CORE_FAVORITES_ITEM, tr(t::CORE_FAVORITES))
+                                },
+                            ]),
+                            ..item(id::CORE_MENU, String::new())
+                        },
                     ],
+                    // the hints of the ports and the core
+                    show_hint: Some(true),
                     ..Default::default()
                 },
                 Toolbar {
@@ -913,13 +893,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     truncation: Truncation::End,
                     ..Default::default()
                 },
-                Pane {
-                    size: 19,
-                    framed: false,
-                    control: Some(id::DEVICE_IMAGE.into()),
-                    ..Default::default()
-                },
-                Pane { size: 67, framed: false, ..Default::default() },
                 // the computer of another window that sent the last text in the channel (not
                 // in Delphi); no room while there is none
                 Pane { size: 0, framed: false, centered: true, ..Default::default() },
@@ -950,11 +923,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .transparent()
                 .at(2, 4, 96, 12)
                 .hidden(),
-            ctl(
-                id::DEVICE_IMAGE,
-                Kind::Image(Image { center: true, clickable: true, ..Default::default() }),
-            )
-            .at(550, 2, 19, 18),
         ]),
     ])
     .finish(fonts)
@@ -1002,20 +970,22 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// A wider window gives the file name pane up to 270 px (Delphi `MaxSize`), and the device
-    /// picture moves with the panes after it.
+    /// A wider window gives the file name pane up to 270 px (Delphi `MaxSize`).
     #[test]
     fn status_bar_stretches_the_file_name_pane() {
         let fonts = crate::resources::fonts();
         let mut root = build(Language::German, &fonts);
-        let image_x = |root: &Control| root.find(id::DEVICE_IMAGE).unwrap().rect.x;
-        assert_eq!(image_x(&root), 550);
+        let name_w = |root: &Control| {
+            let bar = root.find(id::STATUS_BAR).unwrap();
+            let Kind::StatusBar(panes) = &bar.kind else { panic!("no status bar") };
+            widgets::widget::pane_bounds(panes, bar.rect.w)[1].unwrap().1
+        };
+        let w = name_w(&root);
         root.rect.w += 100;
         root.layout(&fonts);
-        // the panes take 636 px: 681 leave 45 for the file name pane
-        assert_eq!(image_x(&root), 595);
+        assert_eq!(name_w(&root), w + 100);
         root.rect.w += 300;
         root.layout(&fonts);
-        assert_eq!(image_x(&root), 550 + 270 - 59);
+        assert_eq!(name_w(&root), 270);
     }
 }

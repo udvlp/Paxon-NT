@@ -10,6 +10,7 @@ use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::font::Face;
 use crate::images::{Assets, ImageList};
+use crate::status_mark::StatusMark;
 use crate::theme;
 use crate::widget::{MenuItem, PopupMenu, Shortcut, Toolbar};
 pub use crate::widget::{Pane, Shrink, Truncation};
@@ -17,7 +18,7 @@ pub use crate::widget::{Pane, Shrink, Truncation};
 /// Height of a toolbar row in a dock.
 pub const ROW_HEIGHT: i32 = 25;
 
-/// Bars, and the main window around them (`forms::main`: title bar, docks, splitters, status
+/// Bars, and the main window around them (`forms::main`: docks, splitters, status
 /// bar): darker than the button face of the dialogs.
 pub const TOOLBAR_COLOR: Rgb = Rgb::hex(0xE8E8E8);
 /// Separators (measured).
@@ -72,6 +73,10 @@ pub enum Item {
         name: String,
         checked: bool,
         image: Option<ItemImage>,
+        /// A status mark in place of the image ([`MenuItem::mark`]).
+        mark: Option<StatusMark>,
+        /// At the right end of the line with the items after it ([`MenuItem::right`]).
+        right: bool,
     },
     Separator,
 }
@@ -134,6 +139,8 @@ pub fn item(m: &MenuItem, view: &View) -> Item {
         name: m.name.clone(),
         checked: m.checked,
         image,
+        mark: m.mark,
+        right: m.right,
     }
 }
 
@@ -316,9 +323,13 @@ fn text_shown(caption: &str, image: Option<&ItemImage>) -> bool {
 
 /// Width and height of an item on a bar.
 fn measure(item: &Item, face: &Face) -> (i32, i32) {
-    let Item::Button { caption, image, .. } = item else {
+    let Item::Button { caption, image, mark, .. } = item else {
         return (SEPARATOR_WIDTH, SEPARATOR_WIDTH);
     };
+    if let Some(m) = mark {
+        // as high as a caption: the symbol fits the line of a menu bar
+        return (m.width(mark_caption_width(caption, face)), 6 + BAR_TEXT_HEIGHT);
+    }
     let (mut x, mut y) = (6, 6);
     if text_shown(caption, image.as_ref()) {
         x += theme::caption_width(bar_caption(caption), face) + 4;
@@ -335,6 +346,11 @@ fn measure(item: &Item, face: &Face) -> (i32, i32) {
         }
     }
     (x, y)
+}
+
+/// The width of the caption of an item with a status mark; 0 without one.
+fn mark_caption_width(caption: &str, face: &Face) -> i32 {
+    if caption.is_empty() { 0 } else { theme::caption_width(bar_caption(caption), face) }
 }
 
 /// Room between two neighbouring buttons with images on a line, so that their frames do not
@@ -374,6 +390,13 @@ impl Lines {
         let interior = interior.unwrap_or(i32::MAX / 2);
         let wrap = shrink == Shrink::Wrap;
         let sizes: Vec<(i32, i32)> = items.iter().map(|i| measure(i, face)).collect();
+        // the items at the right end: from the first one so marked
+        let right = items.iter().position(|i| matches!(i, Item::Button { right: true, .. }));
+        let right_w = right.map_or(0, |r| {
+            (r..items.len())
+                .map(|i| sizes[i].0 + if i > r { gap_before(items, i) } else { 0 })
+                .sum()
+        });
         let mut l = Lines { displayable: items.len(), ..Lines::default() };
         let mut p = 0;
         // whether the line has an item yet (a separator starting a wrapped line takes no room,
@@ -382,6 +405,10 @@ impl Lines {
         for (i, item) in items.iter().enumerate() {
             let mut along = sizes[i].0;
             let gap = gap_before(items, i);
+            // the right ones at the end of the line they fit on
+            if right == Some(i) && interior < i32::MAX / 2 && p + right_w <= interior {
+                p = interior - right_w;
+            }
             if wrap && p > 0 && p + gap + along > interior {
                 started = false;
                 p = 0;
@@ -720,7 +747,7 @@ pub fn paint_bar(
             continue;
         }
         match item {
-            Item::Button { caption, enabled, checked, image, .. } => {
+            Item::Button { caption, enabled, checked, image, mark, .. } => {
                 let i = Some(i);
                 // the item with an open popup is selected and pressed
                 let is_hot = (look.hot == i
@@ -739,6 +766,17 @@ pub fn paint_bar(
                 frame_and_fill(bmp, b, fr, body);
                 // text and image inside the item's margin
                 let inner = b.inflate(-2, -2);
+                if let Some(m) = mark {
+                    let cw = mark_caption_width(caption, face);
+                    m.paint(bmp, b, cw, text, body.unwrap_or(TOOLBAR_COLOR));
+                    if cw > 0 {
+                        let shift = face.height() - BAR_TEXT_HEIGHT;
+                        let ty = (inner.y + inner.bottom() - BAR_TEXT_HEIGHT) / 2 - shift;
+                        let x = StatusMark::caption_x(b.x);
+                        draw_caption(bmp, x, ty, bar_caption(caption), face, text, underline);
+                    }
+                    continue;
+                }
                 let caption = bar_caption(caption);
                 let with_text = text_shown(caption, image.as_ref());
                 let (tw, th) = if with_text {
