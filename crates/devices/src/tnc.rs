@@ -30,8 +30,10 @@ use crate::{
 
 mod serial;
 
+#[cfg(all(test, windows))]
+use serial::SerialWriter;
 #[cfg(test)]
-use serial::{SerialWriter, tidy_ports};
+use serial::tidy_ports;
 
 pub use serial::{
     Rts, com_number, list_serial_ports, normalize_port_name, open_serial, sort_ports,
