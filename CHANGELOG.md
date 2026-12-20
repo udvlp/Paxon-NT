@@ -5,128 +5,111 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Paxon NT 4.0.4037 (Build 4037, 2026-12-20)
+## Paxon NT 4.0.4038 (Build 4038, 2026-12-20)
 
-- Window and core speak over WebSockets, directly and through the relay; a core behind a
-  reverse proxy is reached with `wss://`. Windows and cores of 4.0.4036 and older cannot talk
-  to this version (protocol 2): update the core once by hand.
-- File › Core as a service sets up the core of this computer as a system or user service, or
-  removes it, asking for the administrator's rights; a system service takes over the settings,
-  the station database, the journals and the texts and gets folders of its own.
-- A window with the default settings uses the running core of the system service before it
-  starts its own.
-- macOS 13 and later: the core's user service is the app's LaunchAgent, shown in System
-  Settings › General › Login Items.
+Changes since 4.0.4034 (the pre-releases 4.0.4035 to 4.0.4037 are included).
+
+**Window and core**
+
+- Window and core are two programs: every package carries the core `paxon-core` (ports,
+  connections, transfers) beside the window `paxon`. The window starts the core and talks to
+  it over WebSockets; on Linux the .deb, .rpm and Arch packages come as `paxon` and
+  `paxon-core`, which installs without a desktop (e.g. on a Raspberry Pi). On Windows and
+  macOS both programs are small starters of one shared library (setup 7.6 to 5.8 MB).
+- The title bar names the core the window works with (a computer symbol and its short name)
+  and opens a list of cores: this computer's, the favourites on other computers to go over
+  to, Add another computer, Reachable from other computers and Manage (rename, reorder,
+  remove). Windows 7 and 8 show the list as File › Core. The status bar shows the devices
+  only where the window has no title bar of its own.
+- Add another computer: a core on another computer, given by its access line (pasted in or
+  read from a picture of its QR code) or by address, key name and key, and a short name; with
+  OK the window goes over to it without a restart, and the input lines written ahead are kept
+  per core. Port 7040 when an address names none.
+- Reachable from other computers › Access: the address at which other computers reach the
+  core, a relay for a core behind NAT (the public relay `wss://relay.paxon.app` is preset; the
+  address is tried first, then the relay), and a key for each client with its access line
+  `paxon://connect?...` and QR code (without a window: `paxon-core --add-client <name> --qr`).
+  Keys are 25 letters and digits in five groups of five.
+- Reachable from other computers › Running without a window: the core in the background after
+  the window, more windows on the same core, the core as a service and Stop core. The service
+  (Windows service or logon task, systemd units, launchd agent; also
+  `paxon-core --install-service`, and "Set up Paxon Core as a service" in the Windows setup,
+  `/SERVICE`) runs for the computer or for the user; a system service takes over the settings,
+  the station database, the journals and the texts, and a window with the default settings
+  uses its core before it starts its own. macOS 13 and later show it in System Settings ›
+  General › Login Items.
+- A broken connection to the core resumes where it was; a core that has gone, or that its
+  service updated or restarted, is connected again. One core per data folder; a window stops
+  only an older core of its computer and asks for an update when the core is newer.
+- A core on another computer older than the window is offered an update to the window's
+  version in the list of cores; the core of the Linux packages and the Windows service install
+  it through a helper with administrator rights, an AppImage or the macOS app replace
+  themselves.
+- Files across computers: a file sent through a core on another computer is uploaded there
+  first; File › Files on ‹computer› fetches what that core received; the folders of the
+  settings are chosen on the core's computer, whose settings name it in their title.
+- Settings › Devices offers the kinds of device and serial ports of the core's system (Kernel
+  AX.25 for a core on Linux, FlexNet for one on Windows).
+- Several windows on one core: settings and stations changed in one window are taken over by
+  the others; a change made from settings another window has changed since is refused with
+  that window's name. Text sent from another window names its computer in the status bar.
+- Each window can have a language of its own beside the core's (Tools › Language, also for
+  the texts sent to stations); states and errors are shown in the window's language.
+- The settings are split into the core's (`paxon.toml`, `state.toml`) and the window's
+  (`client.toml`, `client.state.toml`); the first save moves the values and keeps the old file
+  as `paxon.toml.bak`.
+- Security: the core blocks an address for a while after failed handshakes, a new key for a
+  client's name ends the session with the old key, uploads go to a folder per connection, and
+  keys are never sent to a client or over the air. On Windows the system service keeps its
+  data in a folder only administrators may change, and an update installs a setup only if its
+  signature is by the publisher of the installed program.
 - A core running as a service logs its start, end, errors and refused connections to the
-  Windows event log and the macOS unified log.
-- The Windows update installs a setup only if its Authenticode signature is trusted and is by
-  the publisher of the installed program.
-- A window whose key the core refuses says so in the status bar and the title bar.
-- Text sent from another window: the status bar names the computer it came from.
-- Every window hears that the core could not check its station database, not only the first.
-- The send wizard sends files with 7Plus and GoText too.
-- Large files are split into parts and the station database is written without holding up the
-  core.
-- The relay has a version and releases of its own (tags `relay-v…`); the program's releases no
-  longer carry its archives.
+  Windows event log and the macOS unified log. A window whose key the core refuses says so in
+  the title bar; a window that finds no core says why in its own message box.
+
+**Look**
+
+- Own title bar with the program icon, "Paxon NT" and the version; Windows 10 and 11 keep snap
+  layouts and the system's window buttons, macOS its traffic lights, Linux draws the whole
+  frame. The main window around the consoles is a light grey.
+- New images in the command bar and the menus, the channel buttons, the console gutter
+  (Connected and Disconnected as a green and a red lamp), the station list, the device state
+  and the buttons, drawn sharp at every display scale.
+- The Connect and Send file dialogs show no pictures and are smaller by the space they took.
+  Stations: the header line has room for its text, and the Firewall and Own sound check boxes
+  sit on their group's frame line.
+- Linux on X11 without `Xft.dpi`: the window is drawn at 100 %, as GTK and Qt programs are,
+  no longer at 200 % on laptops with small, dense screens; `paxon.log` names the scale and
+  where it came from.
+- Ctrl+Tab changes the pages of the outermost tab control, also from a page with tabs of its
+  own; the settings pages follow a wider dialog. A window opened behind another one starts
+  without the focus. A long word in a wrapped text (a path) is broken where the line is full.
+
+**Packet radio**
+
+- The send wizard sends files with 7Plus and GoText too; large files are split into parts and
+  the station database is written without holding up the core.
+- "connected to" changes the path only after "***" or a node's prompt, not in a help text.
 - Windows: serial KISS, 6PACK and PR430 ports no longer hold a frame to be sent for up to
   100 ms while the port is being read.
 - A device that cannot start its threads reports an error on its port instead of ending the
   core; a soundmodem that cannot start its PTT release does not open, rather than leaving the
   transmitter keyed.
-- Port and connection states and connect errors are shown in the window's language, also with
-  a core in another language.
+- Journal lines are broken at 4096 bytes, and a damaged journal slot loses only its line.
 - Station database: entries whose key is no valid callsign are left out on loading and
   reported, the file is kept; a damaged Delphi database is reported instead of being imported
-  as empty.
-- Ctrl+Tab changes the pages of the outermost tab control, also from a page with tabs of its
-  own; the settings pages follow a wider dialog.
-- A window opened behind another one starts without the focus.
+  as empty. Every window hears that the core could not check it.
 - A field in upper case takes a letter whose upper case is longer (ß → SS) whole or not at all
   at its maximum length.
-- Windows are drawn with less work per frame.
+
+**Releases**
+
 - Every file of a release has GitHub's build provenance attestation
   (`gh attestation verify <file> --repo udvlp/Paxon-NT`).
-
-## Paxon NT 4.0.4036 (Build 4036, 2026-12-19)
-
-- Own title bar with the program icon, "Paxon NT" and the version, and status symbols for the
-  core connection and the devices; Windows 10 and 11 keep snap layouts and the system's window
-  buttons, macOS its traffic lights, Linux draws the whole frame. The main window around the
-  consoles is a light grey.
-- New images in the command bar and the menus, the channel buttons, the console gutter
-  (Connected and Disconnected as a green and a red lamp), the station list, the device state
-  in the status bar and the buttons, drawn sharp at every display scale.
-- The Connect and Send file dialogs show no pictures and are smaller by the space they took.
-  Stations: the header line has room for its text, and the Firewall and Own sound check boxes
-  sit on their group's frame line.
-- File › Core connection switches the running window to the chosen core with OK, without a
-  restart; the input lines written ahead are kept per core.
-- Settings › Devices offers the kinds of device and serial ports of the core's system, not of
-  the window's (Kernel AX.25 for a core on Linux, FlexNet for one on Windows).
-- Keys of clients are 25 letters and digits in five groups of five (without l and o); keys of
-  64 hex digits keep working.
-- The window always runs on `paxon-core`; on Windows and macOS both programs are small starters
-  of one shared library (setup 7.6 to 5.8 MB). Port 7040 when an address names none.
-- One core per data folder; a window stops only an older core of its computer and asks for an
-  update when the core is newer.
-- A core updated or restarted by its service tells its windows, which connect again instead of
-  closing; on Windows a user's logoff no longer ends the core of the service.
-- Several windows on one core: the settings dialog takes over only what its user changed, a
-  change that did not reach the core is reported, and station changes no longer take back a
-  later one.
-- Journal lines are broken at 4096 bytes, and a damaged journal slot loses only its line.
-- No message about unknown core settings at the start, and the start logs how long the core,
-  its settings and the window took.
-- Security of the link between window and core: the handshake has one deadline and few run at
-  once, failed handshakes block only for a while, a new key for a client's name ends the
-  session with the old key, uploads go to a folder per connection, and keys are never sent to
-  a client or over the air.
-- Windows: the system service keeps its data in a folder only administrators may change, and
-  the update helper waits for the setup and notes how it ended.
-- paxon-relay: a browser at / gets a page with the relay's version; the public relay
-  `wss://relay.paxon.app` is preset in File › Remote access.
-
-## Paxon NT 4.0.4035 (Build 4035, 2026-12-19)
-
-- Window and core are two programs: every package carries the core `paxon-core` (ports,
-  connections, transfers) beside the window `paxon`. The window starts the core and talks to it
-  over TCP on this computer; on Linux the .deb, .rpm and Arch packages come as `paxon` and
-  `paxon-core`, which installs without a desktop (e.g. on a Raspberry Pi).
-- The core can run as a service, so that connections go on without a window:
-  `paxon-core --install-service` sets up a Windows service or logon task, systemd units or a
-  launchd agent; the Windows setup offers it ("Set up Paxon Core as a service", `/SERVICE`).
-- A core started by the window ends after its last window unless the settings keep it running;
-  File › Stop core ends it with all its windows.
-- File › Remote access: the address at which other computers reach the core, and a key for each
-  client with its access line `paxon://connect?...` and QR code (without a window:
-  `paxon-core --add-client <name> --qr`).
-- File › Core connection: the window runs on a core on another computer, given by the access
-  line (pasted in or read from a picture of its QR code) or by address, key name and key.
-- A core behind NAT is reached through a relay when its user turns that on (File › Remote
-  access): the address is tried first, then the relay. The relay `paxon-relay` is for running
-  yourself; each release has it as a Linux archive with its systemd unit.
-- A broken connection to the core resumes where it was; a core that has gone is started again.
-  The status bar shows a core being connected again or on another computer.
-- Several windows on one core: settings changed in one window are taken over by the others, and
-  a change made from settings another window has changed since is refused with the name of that
-  window; the same holds for changes of stations. Settings › Advanced › "Starting Paxon again
-  opens another window on the same core".
-- Each window can have a language of its own beside the core's (Tools › Language, also for the
-  texts sent to stations).
-- Files across computers: a file sent through a core on another computer is uploaded there
-  first; File › Core files fetches what that core received; the folders of the settings are
-  chosen on the core's computer.
-- A core on another computer older than the window is offered an update to the window's
-  version (also File › Update core); the core of the Linux packages and the Windows service
-  install it through a helper with administrator rights, an AppImage or the macOS app replace
-  themselves. A core of another protocol version says whether to update Paxon here or there.
-- The settings are split into the core's (`paxon.toml`, `state.toml`) and the window's
-  (`client.toml`, `client.state.toml`); the first save moves the values and keeps the old file
-  as `paxon.toml.bak`.
-- The core blocks an address for a minute after five failed handshakes.
-- "connected to" changes the path only after "***" or a node's prompt, not in a help text
-  ("users connected to this node").
+- The relay `paxon-relay` has a version and releases of its own (tags `relay-v…`), for running
+  it yourself: a Linux archive with its systemd unit; a browser at / gets a page with its
+  version.
+- `paxon --version` and `paxon-core --version` name the release with its build.
 
 ## Paxon NT 4.0.4034 (Build 4034, 2026-12-18)
 
