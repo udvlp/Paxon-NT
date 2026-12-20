@@ -260,7 +260,9 @@ version too (`crates/paxon/tests/version.rs` checks both).
 
 1. `main` is committed and pushed, CI is green; fmt, Clippy and the workspace tests pass locally.
 2. Raise BUILD in the root `Cargo.toml` (the `version` line and the comment above it), then
-   `cargo metadata --format-version 1 > /dev/null` to update `Cargo.lock`.
+   `cargo metadata --format-version 1 > /dev/null` to update `Cargo.lock`, and
+   `PAXON_BLESS=1 cargo test -p paxcore --release --locked --test wire` (the settings in the
+   recorded messages carry the version).
 3. Replace `OLD` by `X.Y.Z` (and the file version `4.0.0.<old build>` by the new one) in
    `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
    checks the READMEs. The first release of a year also raises `copyright_year!` in

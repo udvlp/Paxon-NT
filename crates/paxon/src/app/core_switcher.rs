@@ -36,7 +36,7 @@ fn plain(name: &str) -> String {
 }
 
 /// `name` cut to [`LABEL_MAX`] characters.
-fn short(name: &str) -> String {
+pub(super) fn short(name: &str) -> String {
     if name.chars().count() <= LABEL_MAX {
         return name.to_string();
     }
