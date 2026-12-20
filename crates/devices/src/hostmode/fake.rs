@@ -666,6 +666,118 @@ fn monitor_frames() {
     assert_eq!(monitored, 2);
 }
 
+/// What the monitor settings let through: I frames without their text unless the content is
+/// asked for, UI frames only with `UNPROTO`, a header that does not read nothing.
+#[test]
+fn monitor_settings() {
+    let monitored = |t: &mut Test| {
+        t.wait("Monitor", |e| match e {
+            LinkEvent::Monitor(m) => Some(m.clone()),
+            _ => None,
+        })
+    };
+    let startup = Startup { monitor: monitor::STATUS | monitor::INFORMATION, ..startup() };
+    let mut t = start_with(FakeTnc::new(2), startup);
+    t.ready();
+    t.tnc().monitor("fm DL1XYZ to DB0ABC ctl I21^ pid F0", Some(b"text"));
+    t.tnc().monitor("fm DL1XYZ to CQ ctl UI^ pid F0", Some(b"unproto"));
+    t.tnc().monitor("fm DL1XYZ to", Some(b"broken"));
+    t.tnc().monitor("fm DL1XYZ to DB0ABC ctl RR3v", None);
+    let m = monitored(&mut t);
+    assert_eq!((m.kind, m.rx_seq, m.tx_seq, m.text.len()), (FrameType::I, 2, 1, 0));
+    let m = monitored(&mut t);
+    assert_eq!((m.kind, m.rx_seq, m.text.len()), (FrameType::Rr, 3, 0));
+
+    t.command(LinkCommand::Monitor(monitor::ENABLED | monitor::INFORMATION_CONTENT));
+    t.wait_command(0, "MIUS");
+    t.tnc().monitor("fm DL1XYZ to DB0ABC via DB0XYZ* ctl I43+ pid CF", Some(b"text"));
+    let m = monitored(&mut t);
+    assert_eq!(
+        (m.kind, m.digis.as_str(), m.pid, m.text.as_slice()),
+        (FrameType::I, "DB0XYZ*", 0xCF, &b"text"[..])
+    );
+    t.tnc().monitor("fm DL1XYZ to CQ ctl UI- pid F0", Some(b"unproto"));
+    let m = monitored(&mut t);
+    assert_eq!(
+        (m.kind, m.command, m.poll_final, m.text.as_slice()),
+        (FrameType::Ui, false, true, &b"unproto"[..])
+    );
+    t.device.close(false);
+    t.closed();
+    assert_eq!(t.seen.iter().filter(|e| matches!(e, LinkEvent::Monitor(_))).count(), 4);
+}
+
+/// The "I" commands of the own calls, per channel.
+fn own_call_commands(tnc: &FakeTnc, channels: u8) -> Vec<Vec<String>> {
+    (0..=channels)
+        .map(|c| tnc.commands(c).into_iter().filter(|s| s.starts_with('I')).collect())
+        .collect()
+}
+
+/// The own calls in turn from channel 0, which gets the first one as channel 1 does, until a
+/// channel number is invalid; then "Y" with the last channel.
+#[test]
+fn own_calls_on_all_channels() {
+    let mut t = start_with(FakeTnc::new(3), startup());
+    t.ready();
+    let tnc = t.tnc();
+    assert_eq!(
+        own_call_commands(&tnc, 4),
+        [vec!["IDL1XYZ"], vec!["IDL1XYZ"], vec!["IDL1XYZ-1"], vec!["IDL1XYZ"], vec!["IDL1XYZ-1"],]
+    );
+    assert!(tnc.commands(0).contains(&"Y3".to_string()));
+}
+
+/// A call the TNC refuses on a channel that exists goes to the next channel.
+#[test]
+fn refused_own_call_goes_to_the_next_channel() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.custom.insert((2, "IDL1XYZ-1".into()), FakeTnc::msg(2, frame::ERROR, "CALL NOT ALLOWED"));
+    let mut t = start_with(tnc, startup());
+    t.ready();
+    let tnc = t.tnc();
+    assert_eq!(
+        own_call_commands(&tnc, 5),
+        [
+            vec!["IDL1XYZ"],
+            vec!["IDL1XYZ"],
+            vec!["IDL1XYZ-1", "I"],
+            vec!["IDL1XYZ-1"],
+            vec!["IDL1XYZ"],
+            vec!["IDL1XYZ-1"],
+        ]
+    );
+    assert!(tnc.commands(0).contains(&"Y4".to_string()));
+}
+
+/// Without own calls the channels are counted with "I" from channel 1; "Y0" leaves the TNC's
+/// own number.
+#[test]
+fn without_own_calls_the_channels_are_counted() {
+    let mut t = start_with(FakeTnc::new(3), Startup { own_calls: Vec::new(), ..startup() });
+    t.ready();
+    let tnc = t.tnc();
+    assert_eq!(own_call_commands(&tnc, 4), [vec![], vec!["I"], vec!["I"], vec!["I"], vec!["I"]]);
+    assert!(tnc.commands(0).contains(&"Y0".to_string()));
+}
+
+/// After a link has come or gone the calls are set again from channel 1, each once.
+#[test]
+fn own_calls_again_after_a_link() {
+    let mut t = start_with(FakeTnc::new(4), startup());
+    t.ready();
+    t.tnc().log.clear();
+    t.tnc().incoming(3, "DB0XYZ");
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 3, .. }).then_some(()));
+    t.wait_command(2, "IDL1XYZ-1");
+    let tnc = t.tnc();
+    assert_eq!(
+        own_call_commands(&tnc, 4),
+        [vec![], vec!["IDL1XYZ"], vec!["IDL1XYZ-1"], vec!["I"], vec![],]
+    );
+    assert!(!tnc.commands(0).iter().any(|s| s.starts_with('Y')));
+}
+
 #[test]
 fn resync_after_lost_answer() {
     let mut t = start_with(FakeTnc::new(2), startup());
