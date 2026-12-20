@@ -539,6 +539,17 @@ pub fn installed(scope: Scope) -> bool {
     set_up
 }
 
+/// Whether the service of `scope` runs now, as far as the service manager tells (systemd);
+/// elsewhere whether it is set up ([`installed`]). For a window that cannot look into the
+/// service's data folder (K-11).
+pub fn active(scope: Scope) -> bool {
+    #[cfg(target_os = "linux")]
+    let runs = systemd::active(scope);
+    #[cfg(not(target_os = "linux"))]
+    let runs = installed(scope);
+    runs
+}
+
 /// Runs a program of the system and fails with its output unless it succeeds.
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 fn command(program: &str, args: &[&str]) -> Result<String, String> {
@@ -708,6 +719,10 @@ mod systemd {
 
     pub fn installed(scope: Scope) -> bool {
         systemctl(scope, &["is-enabled", "--quiet", UNIT]).is_ok()
+    }
+
+    pub fn active(scope: Scope) -> bool {
+        systemctl(scope, &["is-active", "--quiet", UNIT]).is_ok()
     }
 
     fn systemctl(scope: Scope, args: &[&str]) -> Result<String, String> {

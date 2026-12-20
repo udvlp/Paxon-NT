@@ -78,14 +78,18 @@ pub fn running(settings: &Path) -> Option<CoreInfo> {
     None
 }
 
-/// Whether these settings' core runs where this user may not look: its lock file is there
-/// but cannot be read (the system service's, for a user not yet in its group, K-11).
-pub fn hidden(settings: &Path) -> bool {
+/// Whether these settings' core runs where this user may not look (the system service's, for
+/// a user not yet in its group, K-11): `Some(true)` if its lock file is there but cannot be
+/// read, `None` if its folder may not be searched, so that the lock file cannot be seen at all
+/// (whether a core runs there only the service manager can tell: the packages create the
+/// folder whether the service is switched on or not).
+pub fn hidden(settings: &Path) -> Option<bool> {
     let path = lock_path(settings);
-    let denied = |e: std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
+    let denied = |e: &std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
     match std::fs::metadata(&path) {
-        Ok(_) => std::fs::read(&path).is_err_and(denied),
-        Err(e) => denied(e),
+        Ok(_) => Some(std::fs::read(&path).is_err_and(|e| denied(&e))),
+        Err(e) if denied(&e) => None,
+        Err(_) => Some(false),
     }
 }
 
@@ -231,6 +235,35 @@ mod tests {
     }
 
     use super::*;
+
+    /// A core is hidden only where its lock file is there and cannot be read; a folder that
+    /// may not be searched tells nothing (`None`: the service manager is asked), as the
+    /// packages' `/var/lib/paxon` (0750) for a user outside the group: 4.0.4037 took it for a
+    /// running service core and did not start.
+    #[test]
+    fn a_folder_that_may_not_be_searched_does_not_hide_a_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        assert_eq!(hidden(&settings), Some(false), "no lock file");
+        std::fs::write(lock_path(&settings), "x").unwrap();
+        assert_eq!(hidden(&settings), Some(false), "a lock file that may be read");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let set = |p: &Path, mode| {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap()
+            };
+            set(&lock_path(&settings), 0o000);
+            // (root reads it anyway: nothing to test then)
+            if std::fs::read(lock_path(&settings)).is_err() {
+                assert_eq!(hidden(&settings), Some(true), "a lock file that may not be read");
+                set(dir.path(), 0o000);
+                assert_eq!(hidden(&settings), None, "a folder that may not be searched");
+                set(dir.path(), 0o700);
+            }
+            set(&lock_path(&settings), 0o600);
+        }
+    }
 
     /// A window that looks for the core all the time does not make the core's start fail
     /// (CC-30).

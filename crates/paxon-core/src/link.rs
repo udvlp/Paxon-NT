@@ -263,12 +263,20 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                     on_service.store(true, Ordering::SeqCst);
                     open_at(&info.address.to_string(), LOCAL, &info.key)
                 }
-                // (no second core beside it: devices and ports are the service's)
-                Some((s, None)) if lock::hidden(s) => Err(ConnectError::Other(format!(
-                    "the service core of {} runs, but this user may not read its key \
-                     (a member of its group after logging in again)",
-                    s.display()
-                ))),
+                // (no second core beside it: devices and ports are the service's); a folder
+                // this user may not look into is the service manager's to tell (every package
+                // creates it, the service switched on or not)
+                Some((s, None))
+                    if lock::hidden(s).unwrap_or_else(|| {
+                        crate::service::active(crate::service::Scope::System)
+                    }) =>
+                {
+                    Err(ConnectError::Other(format!(
+                        "the service core of {} runs, but this user may not read its key \
+                         (a member of its group after logging in again)",
+                        s.display()
+                    )))
+                }
                 _ if on_service.load(Ordering::SeqCst) => Err(ConnectError::Other(format!(
                     "the service core of {} is not running",
                     service.as_deref().unwrap_or(settings).display()
