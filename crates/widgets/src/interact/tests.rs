@@ -415,3 +415,27 @@ fn the_horizontal_bar_of_a_memo_scrolls_sideways() {
     ia.mouse_up(&mut form, &fonts, cx, cy, MouseButton::Left, NONE);
     assert_eq!(memo(&form).caret, 0);
 }
+
+#[test]
+fn the_hit_policies_differ_at_disabled_controls() {
+    use crate::widget::{Label, Panel};
+    let mut root = Control::new("Form", Kind::Window(Window::default()), Rect::new(0, 0, 200, 100));
+    root.child("Panel", Kind::Panel(Panel::default()), Rect::new(0, 0, 100, 100), |p| {
+        p.enabled = false;
+        p.child("Edit", Kind::Edit(Edit::default()), Rect::new(10, 10, 50, 20), |_| {});
+    });
+    root.child("Label", Kind::Label(Label::default()), Rect::new(120, 10, 50, 20), |l| {
+        l.enabled = false;
+    });
+    let at = |x, y, policy| hit(&root, x, y, policy).map(|h| (h.path, h.x, h.y, h.enabled));
+    // in the edit of a disabled panel: input and hints pass it over, the pointer finds it
+    assert_eq!(at(20, 15, HitPolicy::Input), Some((vec![], 20, 15, true)));
+    assert_eq!(at(20, 15, HitPolicy::Cursor), Some((vec![0, 0], 10, 5, false)));
+    assert_eq!(at(20, 15, HitPolicy::Drop), Some((vec![], 20, 15, true)));
+    // on a disabled label: hints find it (a graphic control), input does not
+    assert_eq!(at(130, 15, HitPolicy::Input), Some((vec![], 130, 15, true)));
+    assert_eq!(at(130, 15, HitPolicy::Cursor), Some((vec![1], 10, 5, false)));
+    assert_eq!(at(130, 15, HitPolicy::Drop), Some((vec![1], 10, 5, false)));
+    // outside the form
+    assert_eq!(at(250, 15, HitPolicy::Cursor), None);
+}

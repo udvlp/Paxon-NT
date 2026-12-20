@@ -36,7 +36,7 @@ mod dispatch;
 mod tests;
 mod tree;
 
-pub use tree::{find_path, hit_test, origin, tab_stops};
+pub use tree::{Hit, HitPolicy, find_path, hit, hit_test, origin, tab_stops};
 
 /// Windows' default double-click time (`GetDoubleClickTime`) and size (`SM_CXDOUBLECLK`).
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);

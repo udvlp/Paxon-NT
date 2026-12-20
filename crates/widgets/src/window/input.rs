@@ -109,32 +109,15 @@ pub(super) fn has_caret(c: &Control) -> bool {
     }
 }
 
-/// The children that can be under the mouse, topmost first: the active page of a tab control
-/// or stack; otherwise windowed controls above graphic ones, later above earlier.
-fn hit_order(c: &Control) -> Vec<&Control> {
-    if matches!(c.kind, Kind::Tabs(_)) {
-        return c.active_page().map(|i| &c.children[i]).into_iter().collect();
+/// The control under (`x`, `y`) of the form for the mouse pointer (`HitPolicy::Cursor`), the
+/// point in its coordinates, and whether it and all its parents are enabled.
+pub(super) fn hit_test(root: &Control, x: i32, y: i32) -> Option<(&Control, i32, i32, bool)> {
+    let h = crate::interact::hit(root, x, y, crate::interact::HitPolicy::Cursor)?;
+    let mut c = root;
+    for &i in &h.path {
+        c = &c.children[i];
     }
-    if let Kind::Stack(st) = &c.kind {
-        return c.children.get(st.page_index).into_iter().collect();
-    }
-    let visible = c.children.iter().filter(|c| c.visible);
-    let windowed = visible.clone().filter(|c| !c.kind.is_graphic()).rev();
-    windowed.chain(visible.filter(|c| c.kind.is_graphic()).rev()).collect()
-}
-
-/// The control at (`x`, `y`) in `c`'s own coordinates, the point in the found control's
-/// coordinates, and whether it and all its parents are enabled.
-pub(super) fn hit_test(c: &Control, x: i32, y: i32) -> Option<(&Control, i32, i32, bool)> {
-    if x < 0 || y < 0 || x >= c.rect.w || y >= c.rect.h {
-        return None;
-    }
-    for child in hit_order(c) {
-        if let Some((hit, hx, hy, enabled)) = hit_test(child, x - child.rect.x, y - child.rect.y) {
-            return Some((hit, hx, hy, enabled && c.enabled));
-        }
-    }
-    Some((c, x, y, c.enabled))
+    Some((c, h.x, h.y, h.enabled))
 }
 
 /// The system's mouse pointer for a control's pointer.

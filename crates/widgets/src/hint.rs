@@ -586,47 +586,11 @@ pub fn drop_path_at(root: &Control, x: i32, y: i32) -> Option<Vec<usize>> {
     drag_target(root, x, y).map(|(path, _, _)| path)
 }
 
-/// The deepest windowed control under the point that is enabled
-/// (`WindowFromPoint` skips disabled windows), then a graphic control of it, disabled or not.
-/// Returns its path and the form's origin.
+/// The control under the point for hints and dropping (`HitPolicy::Drop`): its path and the
+/// form's origin.
 fn drag_target(root: &Control, x: i32, y: i32) -> Option<(Vec<usize>, i32, i32)> {
-    let (ox, oy) = if root.is_window() { (0, 0) } else { (root.rect.x, root.rect.y) };
-    if !Rect::new(0, 0, root.rect.w, root.rect.h).contains(x - ox, y - oy) {
-        return None;
-    }
-    let mut path = Vec::new();
-    let (mut c, mut lx, mut ly) = (root, x - ox, y - oy);
-    'down: loop {
-        let shown = shown(c);
-        for &i in shown.iter().rev().filter(|&&i| !c.children[i].kind.is_graphic()) {
-            let ch = &c.children[i];
-            if ch.enabled && ch.rect.contains(lx, ly) {
-                path.push(i);
-                (c, lx, ly) = (ch, lx - ch.rect.x, ly - ch.rect.y);
-                continue 'down;
-            }
-        }
-        if let Some(&i) = shown
-            .iter()
-            .rev()
-            .find(|&&i| c.children[i].kind.is_graphic() && c.children[i].rect.contains(lx, ly))
-        {
-            path.push(i);
-        }
-        return Some((path, ox, oy));
-    }
-}
-
-/// The children on screen: the visible ones; of a tab control or stack the page shown.
-fn shown(c: &Control) -> Vec<usize> {
-    if matches!(c.kind, Kind::Tabs(_)) {
-        return c.active_page().into_iter().collect();
-    }
-    if let Kind::Stack(st) = &c.kind {
-        let index = st.page_index;
-        return (index < c.children.len()).then_some(index).into_iter().collect();
-    }
-    (0..c.children.len()).filter(|&i| c.children[i].visible).collect()
+    let (ox, oy) = crate::interact::origin(root, &[]);
+    crate::interact::hit(root, x, y, crate::interact::HitPolicy::Drop).map(|h| (h.path, ox, oy))
 }
 
 /// The status bar panel at (`x`, `y`) in the bar's coordinates: its hint and bounds (from 2 px

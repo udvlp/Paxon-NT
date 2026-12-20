@@ -265,29 +265,73 @@ pub(super) fn list_cell_hint(
     Some(crate::hint::Target::new(format!("{path:?}/cell"), text, cell.offset(ox, oy)))
 }
 
-/// The deepest shown, enabled control under the point (form coordinates); windowed controls
-/// lie above graphic ones, later ones above earlier ones. Disabled controls let the point
-/// through to their parent.
-pub fn hit_test(root: &Control, x: i32, y: i32) -> Option<Path> {
-    let (ox, oy) = origin(root, &[]);
-    Rect::new(0, 0, root.rect.w, root.rect.h)
-        .contains(x - ox, y - oy)
-        .then(|| hit_in(root, x - ox, y - oy))
+/// Which control a hit test finds under a point. Windowed controls lie above graphic ones,
+/// later ones above earlier ones, in every policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitPolicy {
+    /// Input: the deepest shown, enabled control; disabled controls let the point through to
+    /// their parent.
+    Input,
+    /// The mouse pointer: the deepest shown control, enabled or not (`Hit::enabled` says
+    /// whether it and its parents are).
+    Cursor,
+    /// Hints and drag and drop: the deepest enabled windowed control (`WindowFromPoint` skips
+    /// disabled windows), then a graphic control of it, disabled or not.
+    Drop,
 }
 
-fn hit_in(c: &Control, x: i32, y: i32) -> Path {
-    let shown = shown(c);
-    let windowed = shown.iter().rev().filter(|&&i| !c.children[i].kind.is_graphic());
-    let graphic = shown.iter().rev().filter(|&&i| c.children[i].kind.is_graphic());
-    for &i in windowed.chain(graphic) {
-        let ch = &c.children[i];
-        if ch.enabled && ch.rect.contains(x, y) {
-            let mut p = vec![i];
-            p.extend(hit_in(ch, x - ch.rect.x, y - ch.rect.y));
-            return p;
-        }
+/// What a hit test found: the path of the control, the point in its coordinates, and whether
+/// it and all its parents are enabled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    pub path: Path,
+    pub x: i32,
+    pub y: i32,
+    pub enabled: bool,
+}
+
+/// The control under the point (form coordinates) as `policy` finds it; `None` outside the
+/// form.
+pub fn hit(root: &Control, x: i32, y: i32, policy: HitPolicy) -> Option<Hit> {
+    let (ox, oy) = origin(root, &[]);
+    let (x, y) = (x - ox, y - oy);
+    if !Rect::new(0, 0, root.rect.w, root.rect.h).contains(x, y) {
+        return None;
     }
-    Vec::new()
+    let mut hit = Hit { path: Vec::new(), x, y, enabled: root.enabled };
+    let mut c = root;
+    'down: loop {
+        let shown = shown(c);
+        let windowed = shown.iter().rev().filter(|&&i| !c.children[i].kind.is_graphic());
+        let graphic = shown.iter().rev().filter(|&&i| c.children[i].kind.is_graphic());
+        for &i in windowed.chain(graphic) {
+            let ch = &c.children[i];
+            let is_graphic = ch.kind.is_graphic();
+            let passed_over = match policy {
+                HitPolicy::Input => !ch.enabled,
+                HitPolicy::Cursor => false,
+                HitPolicy::Drop => !ch.enabled && !is_graphic,
+            };
+            if passed_over || !ch.rect.contains(hit.x, hit.y) {
+                continue;
+            }
+            hit.path.push(i);
+            (hit.x, hit.y) = (hit.x - ch.rect.x, hit.y - ch.rect.y);
+            hit.enabled &= ch.enabled;
+            if policy == HitPolicy::Drop && is_graphic {
+                break 'down;
+            }
+            c = ch;
+            continue 'down;
+        }
+        break;
+    }
+    Some(hit)
+}
+
+/// The deepest shown, enabled control under the point (form coordinates): `hit` for input.
+pub fn hit_test(root: &Control, x: i32, y: i32) -> Option<Path> {
+    hit(root, x, y, HitPolicy::Input).map(|h| h.path)
 }
 
 /// The page (child index) whose tab is at the point, if the control at `path` has tabs.
