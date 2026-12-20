@@ -83,7 +83,7 @@ fn mac(key: &Key, nonce: &[u8; NONCE_LEN], version: &str) -> Blake2sMac256 {
     m
 }
 
-/// The proof: keyed BLAKE2s-256 over [`CONTEXT`], the core's random number and the version.
+/// The proof: keyed BLAKE2s-256 over `CONTEXT`, the core's random number and the version.
 pub fn proof(key: &Key, nonce: &[u8; NONCE_LEN], version: &str) -> [u8; PROOF_LEN] {
     mac(key, nonce, version).finalize().into_bytes().into()
 }

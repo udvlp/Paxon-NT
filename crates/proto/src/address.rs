@@ -6,7 +6,7 @@ use std::net::Ipv6Addr;
 /// (`'P' * 'X'` in ASCII).
 pub const DEFAULT_PORT: u16 = 7040;
 
-/// `address` ("computer", "computer:port", "1.2.3.4", "[::1]:5", "::1") with a port:
+/// `address` ("computer", "computer:port", "1.2.3.4", "\[::1\]:5", "::1") with a port:
 /// [`DEFAULT_PORT`] added when it has none. A bare IPv6 address is put in brackets.
 pub fn with_port(address: &str) -> String {
     let a = address.trim();

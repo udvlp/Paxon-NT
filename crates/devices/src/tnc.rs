@@ -254,7 +254,7 @@ pub fn tcp_address(host: &str, port: u16) -> String {
 
 /// Connects to a TNC program over TCP (Direwolf's KISS port), trying each address the name
 /// resolves to. A read without bytes returns after `read_timeout`; a write that the program
-/// does not take times out after [`READ_TIMEOUT`] (and [`write_all`] tries again).
+/// does not take times out after [`READ_TIMEOUT`] (and `write_all` tries again).
 pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError> {
     use std::net::{TcpStream, ToSocketAddrs};
 
@@ -407,7 +407,7 @@ mod stream {
     }
 
     /// Writes; a write that would block is tried again for up to [`READ_TIMEOUT`], then it
-    /// times out (and [`write_all`] tries again).
+    /// times out (and `write_all` tries again).
     struct Writer(File);
 
     impl Write for Writer {
@@ -802,7 +802,7 @@ impl Device for TncDevice {
     }
 
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
-    /// the handshake gets [`CLOSE_GRACE`] for them, frames it has not begun to take by then are
+    /// the handshake gets `CLOSE_GRACE` for them, frames it has not begun to take by then are
     /// dropped whole. A thread that does not end in time is left
     /// running; it closes the port when it gets to it.
     fn close(&mut self) {

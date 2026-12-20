@@ -1,6 +1,6 @@
 //! Remote commands: lines "//command parameters" from the connected station that Paxon answers
 //! (help, info, dir, read, ...). Each command can be allowed or denied globally and per station.
-//! `//del` needs the sysop login with `//sys` first: Paxon sends "MYCALL> [challenge]" with ten
+//! `//del` needs the sysop login with `//sys` first: Paxon sends "MYCALL> \[challenge\]" with ten
 //! random digits, the remote station answers with the MD5 sum (hex) of challenge and the sysop
 //! password stored for it in the station database. The callsign of the remote station can be
 //! faked, so it alone never allows deleting. The login counts only for the callsign that asked
@@ -576,7 +576,7 @@ impl RemoteCommands {
         Some(out)
     }
 
-    /// `//sys`: sends "MYCALL> [challenge]" like a mailbox. The answer is checked in `check_login`.
+    /// `//sys`: sends "MYCALL> \[challenge\]" like a mailbox. The answer is checked in `check_login`.
     fn sys(&mut self, ctx: &mut dyn RemoteContext) -> Vec<Action> {
         self.sysop_logged_in = false;
         self.login_digest = None;

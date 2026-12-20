@@ -2,8 +2,8 @@
 //! `apply` takes them back. The dialog keeps its own copy of what the pages hold while it is
 //! open (the data of list items, the sound entries, the devices of the device page).
 //!
-//! Each page is a type of its own ([`Page`]) with a table of the controls that show a setting
-//! ([`bind::Bind`]); the dialog fills and applies the pages it has, and gives each the events
+//! Each page is a type of its own (`Page`) with a table of the controls that show a setting
+//! (`bind::Bind`); the dialog fills and applies the pages it has, and gives each the events
 //! of its controls. The pages' buttons may open dialogs (`Reply::Show`); the program shows them
 //! modally and hands their events to `modal_event` and their end to `modal_closed`.
 

@@ -127,6 +127,12 @@ jobs:
           # (the Linux runners of the matrix differ in the architecture or the target only)
           key: ${{ runner.arch }}${{ matrix.target && format('-{0}', matrix.target) || '' }}
       - run: cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings
+      # the doc comments' links resolve (once is enough: they are the same everywhere)
+      - name: Documentation
+        if: matrix.name == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --locked --features services/audio
       # Linux: only the built-in fonts (the runner's own would stand in for other faces and move
       # the text). Windows also measures the texts in its Segoe UI.
       - name: Built-in fonts for the tests

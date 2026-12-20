@@ -1,5 +1,5 @@
 //! The program `paxon-core`: the Paxon core as a program of its own, for clients over TCP
-//! ([`main`]; in the Windows and macOS packages run from the shared library, [`crate::shared`]).
+//! ([`main`]; in the Windows and macOS packages run from the shared library, `crate::shared`).
 //!
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]

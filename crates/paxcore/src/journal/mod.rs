@@ -8,7 +8,7 @@
 //! changed are written into the mapping, and the system writes them to the file, also when the
 //! program is killed or crashes. A channel without a journal file takes over the console
 //! buffer of earlier versions of this program (`BufferNN.pxm`) or, at the very first start, of
-//! the earlier Paxon (Delphi, `BufferNN.pxn`): see [`legacy`].
+//! the earlier Paxon (Delphi, `BufferNN.pxn`): see `legacy`.
 
 mod file;
 mod legacy;

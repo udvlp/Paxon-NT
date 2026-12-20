@@ -14,7 +14,7 @@
 //! assert_eq!(tr!(hostmode::ERROR_COUNT, 3), "3 Fehler");
 //! ```
 //!
-//! [`format`] formats the texts with arguments (`{}`, `{0}`, `{:02}`, `{:08X}`, `{:.0n}` ...).
+//! [`format()`] formats the texts with arguments (`{}`, `{0}`, `{:02}`, `{:08X}`, `{:.0n}` ...).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -246,7 +246,7 @@ impl std::fmt::Display for Id {
     }
 }
 
-/// A text in the language set, as `&'static str`; with arguments formatted by [`format`] into
+/// A text in the language set, as `&'static str`; with arguments formatted by [`format()`] into
 /// a `String`.
 ///
 /// `tr!(main::CLEAR_CONSOLE)`, `tr!(hostmode::ERROR_COUNT, n)`. With arguments the text must

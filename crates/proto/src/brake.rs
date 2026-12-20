@@ -47,7 +47,7 @@ fn mac(key: &Key, nonce: &[u8; NONCE_LEN]) -> Blake2sMac256 {
     m
 }
 
-/// The proof of the core's random number: keyed BLAKE2s-256 over [`CONTEXT`] and the number.
+/// The proof of the core's random number: keyed BLAKE2s-256 over `CONTEXT` and the number.
 pub fn proof(key: &Key, nonce: &[u8; NONCE_LEN]) -> [u8; PROOF_LEN] {
     mac(key, nonce).finalize().into_bytes().into()
 }

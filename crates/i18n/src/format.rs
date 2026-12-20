@@ -12,7 +12,7 @@ use std::sync::RwLock;
 
 use crate::Language;
 
-/// An argument of [`format`].
+/// An argument of [`format()`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Arg<'a> {
     Str(Cow<'a, str>),

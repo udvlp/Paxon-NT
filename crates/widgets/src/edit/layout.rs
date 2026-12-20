@@ -223,7 +223,7 @@ impl Layout {
     }
 
     /// The line the caret at `i` is shown in; `after_wrap`: at the end of the line before, if
-    /// that is wrapped inside a word ([`EditState::caret_after_wrap`]).
+    /// that is wrapped inside a word ([`crate::edit::EditState::caret_after_wrap`]).
     pub fn caret_line(&self, i: usize, after_wrap: bool) -> usize {
         let line = self.line_of(i);
         if after_wrap && line > 0 && self.wraps_at(line - 1, i) { line - 1 } else { line }

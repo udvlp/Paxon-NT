@@ -137,7 +137,7 @@ pub struct Times {
     pub silence: Duration,
     pub handshake: Duration,
     pub block: Duration,
-    /// The events that may wait for a client ([`QUEUE`]).
+    /// The events that may wait for a client (`QUEUE`).
     pub queue: usize,
 }
 

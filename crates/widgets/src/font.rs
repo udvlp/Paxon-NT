@@ -374,7 +374,7 @@ impl Face {
 
     /// Space a console adds to the line above and below the cell (a console line is as
     /// high as the font: Paxon.ttf has a pixel more on each side at 12 px; the modern console
-    /// font has less, see [`MODERN`]).
+    /// font has less, see `MODERN`).
     pub fn leading(&self) -> (i32, i32) {
         match self {
             Face::Outline(f, _) => f.leading,

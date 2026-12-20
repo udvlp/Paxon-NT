@@ -435,7 +435,7 @@ fn open_locked(file: &Path) -> std::io::Result<fs::File> {
 ///   this program to end and starts the new one (`/RELAUNCH`, see
 ///   `packaging/windows/paxon.nsi`). Declined rights are an error, and the program goes on.
 /// - AppImage: the new file takes the old one's place (under its own name where the old one
-///   had the name of its release, see [`appimage_target`]), and a shell starts it once this
+///   had the name of its release, see `appimage_target`), and a shell starts it once this
 ///   program has quit.
 /// - macOS: a shell script waits for the program to quit, puts the app from the disk image in
 ///   place of the bundle and starts it.

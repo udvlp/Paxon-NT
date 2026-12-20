@@ -1,5 +1,5 @@
 //! The core the window runs on. The window talks to it only through a
-//! [`CoreLink`](paxcore::CoreLink): commands in, events out. Here the core in a thread of this
+//! [`paxcore::CoreLink`]: commands in, events out. Here the core in a thread of this
 //! process with the program's extensions and devices; tests put a fake in its place.
 
 use std::sync::Arc;

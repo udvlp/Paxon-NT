@@ -44,7 +44,7 @@ pub enum PgpError {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Parsing gpg output
 
-/// The lines of a gpg status file without the prefix "[GNUPG:] ".
+/// The lines of a gpg status file without the prefix "\[GNUPG:\] ".
 pub fn status_lines(status: &str) -> Vec<&str> {
     status.lines().filter_map(|l| l.strip_prefix("[GNUPG:] ")).collect()
 }
@@ -108,7 +108,7 @@ pub fn version_from_output(stdout: &str) -> String {
 /// A secret key that can sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SecretKey {
-    /// "Name <mail> [RSA 3072, 0123456789ABCDEF]"
+    /// `"Name <mail> [RSA 3072, 0123456789ABCDEF]"`
     pub display: String,
     pub fingerprint: String,
 }
@@ -684,7 +684,7 @@ impl Gpg {
         })
     }
 
-    /// "GnuPG 2.4.9\r<path>", for display.
+    /// `"GnuPG 2.4.9\r<path>"`, for display.
     pub fn version(&self) -> String {
         let v = match self.run(&args::version(), false) {
             Ok(o) if o.code == 0 => version_from_output(&o.stdout),

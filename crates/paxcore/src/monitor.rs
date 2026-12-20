@@ -30,7 +30,7 @@ fn unreadable(b: u8) -> u32 {
     }
 }
 
-/// Whether the information field is shown as "BIN<len>" instead of its content.
+/// Whether the information field is shown as `BIN<len>` instead of its content.
 pub fn looks_binary(pid: u8, info: &[u8]) -> bool {
     if pid != PID_TEXT {
         return true;

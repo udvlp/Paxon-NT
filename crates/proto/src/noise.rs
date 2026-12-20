@@ -25,7 +25,7 @@ pub const SHORT_LEN: usize = 25;
 const GROUP: usize = 5;
 
 /// A client's key, shared with the core beforehand: 25 characters a–z0–9 without l and o
-/// (shown in five groups of five), from whose text the 32 bytes of Noise's PSK are derived ([`Key::psk_of`]),
+/// (shown in five groups of five), from whose text the 32 bytes of Noise's PSK are derived (`Key::psk_of`),
 /// or 32 bytes given as such (64 hex digits: the keys made before, and the relay's seed).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Key {

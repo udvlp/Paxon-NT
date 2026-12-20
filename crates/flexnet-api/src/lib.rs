@@ -1,5 +1,5 @@
 //! The PC/FlexNet kernel as Paxon uses it: the [`Kernel`] trait, the binding of
-//! `flxapi32.dll` ([`dll`], Windows only), the pipe protocol between Paxon and its 32-bit helper
+//! `flxapi32.dll` (`dll`, Windows only), the pipe protocol between Paxon and its 32-bit helper
 //! `paxon-flexnet` ([`proto`], [`serve`]) and an in-memory kernel for tests ([`fake`]).
 //!
 //! `flxapi32.dll` is a 32-bit DLL. A 64-bit Paxon cannot load it, so it starts the helper (built

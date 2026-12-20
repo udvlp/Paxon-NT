@@ -9,7 +9,7 @@ use crate::scale::Scale;
 /// A keyboard shortcut of a menu item or action: a virtual key code with modifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Shortcut {
-    /// Virtual key code (`b'A'`…`b'Z'`, `b'0'`…`b'9'`, [`crate::input::vk`] constants).
+    /// Virtual key code (`b'A'`…`b'Z'`, `b'0'`…`b'9'`, `vk` constants).
     pub key: u16,
     pub mods: Mods,
 }

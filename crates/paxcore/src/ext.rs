@@ -29,7 +29,7 @@ pub struct ConnectionInfo {
 pub enum PasswordPrompt {
     /// "DB0XYZ> 3 7 1 12 5": the positions of the characters to send (BayCom, TheNet).
     Baycom(Vec<usize>),
-    /// "DB0XYZ> [0123456789]": the challenge for MD5.
+    /// "DB0XYZ> \[0123456789\]": the challenge for MD5.
     Md5(String),
 }
 
@@ -405,7 +405,7 @@ impl<'a> ProtocolIo<'a> {
     }
 
     /// Puts `protocol` into the send queue of the connection, as
-    /// [`crate::Command::StartProtocol`] does (a remote command that sends a file). It gets the
+    /// `IoAction::StartProtocol` does (a remote command that sends a file). It gets the
     /// data stream once the received text has been handled and no protocol runs.
     pub fn start_protocol(&mut self, protocol: Box<dyn Protocol>) {
         self.actions.push(IoAction::StartProtocol(protocol));

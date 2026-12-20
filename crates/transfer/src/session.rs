@@ -49,7 +49,7 @@ pub enum Finish {
 }
 
 /// A protocol in a [`Session`]. Each step writes its actions into `out`; a step that decides
-/// the end calls [`Core::end`], and the session then calls [`Machine::finish`], once.
+/// the end calls `Core::end`, and the session then calls [`Machine::finish`], once.
 pub trait Machine: Send + 'static {
     fn receive(&mut self, core: &mut Core, packet: &[u8], now: Instant, out: &mut Output);
     fn send_ready(&mut self, _core: &mut Core, _now: Instant, _out: &mut Output) {}

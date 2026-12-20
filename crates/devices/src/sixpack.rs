@@ -20,8 +20,8 @@
 //! is sent between 0x40 + n and 0x40 in six-bit characters with TXDELAY in front and a checksum
 //! behind; 0xE0 + n calibrates.
 //!
-//! The ring is in step while it answers 0xE8 within [`SYNC_SECONDS`]; a TNC can send while it
-//! has sent a priority byte within [`ALIVE_SECONDS`]. A received frame needs a priority byte
+//! The ring is in step while it answers 0xE8 within `SYNC_SECONDS`; a TNC can send while it
+//! has sent a priority byte within `ALIVE_SECONDS`. A received frame needs a priority byte
 //! that announced it; one with a wrong checksum puts the ring out of step until the next
 //! answer.
 

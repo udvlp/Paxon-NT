@@ -38,7 +38,7 @@ impl PasswordKind {
 pub enum PasswordMethod {
     /// Five positions from the password ("DB0XYZ> 3 7 1 12 5").
     Baycom,
-    /// MD5 of challenge and password ("DB0XYZ> [1234567890]").
+    /// MD5 of challenge and password ("DB0XYZ> \[1234567890\]").
     Md5,
     /// DieBox: a table of 1620 characters.
     Diebox,
