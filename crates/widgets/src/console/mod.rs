@@ -26,6 +26,7 @@ mod search;
 pub(crate) mod tests;
 
 pub use draw::{paint, paint_caret, paint_focused};
+pub use input::Motion;
 pub use links::{Link, links};
 
 /// The text colours 0–15.

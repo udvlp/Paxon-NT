@@ -293,7 +293,7 @@ impl Buffer {
     pub fn caret_line_down(&mut self, view: &View) -> bool {
         let (_, y) = self.caret(view);
         let moved = self.set_caret(0, y);
-        self.caret_key(view, Key::Down, Mods::default()).unwrap_or(false) | moved
+        self.step_caret(view, Motion::Down, false) | moved
     }
 
     /// Length of line `y`.
@@ -320,25 +320,27 @@ impl Buffer {
             self.copy(clip);
             return Some(false);
         }
-        self.caret_key(view, key, mods)
+        let motion = Motion::of(key, mods.ctrl)?;
+        Some(self.step_caret(view, motion, mods.shift))
     }
 
-    /// The keys of [`Buffer::key`] that move the caret, scroll or select.
-    fn caret_key(&mut self, view: &View, key: Key, mods: Mods) -> Option<bool> {
-        let ctrl = mods.ctrl;
+    /// Moves the caret as the keys of [`Buffer::key`] do, scrolling the text along; `extend`
+    /// (Shift) selects from where the selection began to the caret, else the selection goes.
+    /// Returns whether anything changed.
+    pub fn step_caret(&mut self, view: &View, motion: Motion, extend: bool) -> bool {
         let before = (self.sight.caret, self.sight.selection, self.sight.back, self.sight.anchor);
         let old = self.caret(view);
         let (mut cx, mut cy) = old;
         let (rows, client) = (self.rows as i32, view.client_rows() as i32);
         let origin = self.origin(view) as i32;
-        match key {
-            Key::Left => cx = (cx - 1).max(0),
-            Key::Right if cx < self.cols as i32 => cx += 1,
-            Key::Right => {}
-            Key::Up | Key::Down => {
-                if key == Key::Up && cy > 0 {
+        match motion {
+            Motion::Left => cx = (cx - 1).max(0),
+            Motion::Right if cx < self.cols as i32 => cx += 1,
+            Motion::Right => {}
+            Motion::Up | Motion::Down => {
+                if motion == Motion::Up && cy > 0 {
                     cy -= 1;
-                } else if key == Key::Down && cy < rows - 1 {
+                } else if motion == Motion::Down && cy < rows - 1 {
                     cy += 1;
                 }
                 if cy < origin {
@@ -348,13 +350,15 @@ impl Buffer {
                 }
                 cx = cx.min(self.line_len(cy));
             }
-            Key::PageUp | Key::PageDown => {
-                let down = key == Key::PageDown;
-                if ctrl {
-                    self.scroll_to(view, origin + if down { 1 } else { -1 });
-                    let o = self.origin(view) as i32;
-                    cy = if down { cy.max(o) } else { cy.min(o + client - 1) };
-                } else if down {
+            Motion::ScrollUp | Motion::ScrollDown => {
+                let down = motion == Motion::ScrollDown;
+                self.scroll_to(view, origin + if down { 1 } else { -1 });
+                let o = self.origin(view) as i32;
+                cy = if down { cy.max(o) } else { cy.min(o + client - 1) };
+                cx = cx.min(self.line_len(cy));
+            }
+            Motion::PageUp | Motion::PageDown => {
+                if motion == Motion::PageDown {
                     cy = (cy + client).min(rows - 1);
                     if cy >= origin + client {
                         self.scroll_to(view, origin + client);
@@ -367,20 +371,19 @@ impl Buffer {
                 }
                 cx = cx.min(self.line_len(cy));
             }
-            Key::Home if ctrl => {
+            Motion::Top => {
                 (cx, cy) = (0, 0);
                 self.scroll_top(view);
             }
-            Key::Home => cx = 0,
-            Key::End if ctrl => {
+            Motion::LineStart => cx = 0,
+            Motion::Bottom => {
                 (cx, cy) = (self.cursor_x as i32, rows - 1);
                 self.scroll_bottom(view);
             }
-            Key::End => cx = self.line_len(cy),
-            _ => return None,
+            Motion::LineEnd => cx = self.line_len(cy),
         }
         self.sight.caret = Some((cx, cy));
-        if mods.shift {
+        if extend {
             if self.sight.anchor.is_none() {
                 self.sight.anchor = Some(old);
             }
@@ -389,7 +392,7 @@ impl Buffer {
             self.sight.anchor = Some((cx, cy));
             self.sight.selection = None;
         }
-        Some((self.sight.caret, self.sight.selection, self.sight.back, self.sight.anchor) != before)
+        (self.sight.caret, self.sight.selection, self.sight.back, self.sight.anchor) != before
     }
 
     /// Copies the selected text, if there is any.
@@ -398,5 +401,47 @@ impl Buffer {
         if !text.is_empty() {
             clip.set(&text.replace("\r\n", "\n"));
         }
+    }
+}
+
+/// A move of the caret ([`Buffer::step_caret`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motion {
+    Left,
+    Right,
+    Up,
+    Down,
+    /// A window's height up or down.
+    PageUp,
+    PageDown,
+    /// The text one line up or down, the caret kept in the window (Ctrl+PageUp/PageDown).
+    ScrollUp,
+    ScrollDown,
+    LineStart,
+    LineEnd,
+    /// The start of the oldest line (Ctrl+Home).
+    Top,
+    /// The cursor, the end of the text (Ctrl+End).
+    Bottom,
+}
+
+impl Motion {
+    /// The motion of a key, with Ctrl held or not; `None`: the key moves nothing.
+    pub fn of(key: Key, ctrl: bool) -> Option<Motion> {
+        Some(match key {
+            Key::Left => Motion::Left,
+            Key::Right => Motion::Right,
+            Key::Up => Motion::Up,
+            Key::Down => Motion::Down,
+            Key::PageUp if ctrl => Motion::ScrollUp,
+            Key::PageDown if ctrl => Motion::ScrollDown,
+            Key::PageUp => Motion::PageUp,
+            Key::PageDown => Motion::PageDown,
+            Key::Home if ctrl => Motion::Top,
+            Key::End if ctrl => Motion::Bottom,
+            Key::Home => Motion::LineStart,
+            Key::End => Motion::LineEnd,
+            _ => return None,
+        })
     }
 }
