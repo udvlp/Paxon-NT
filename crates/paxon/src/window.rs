@@ -324,6 +324,9 @@ impl Program<'_> {
             (made - reached).as_millis(),
             begun.elapsed().as_millis()
         ));
+        if let Some(s) = widgets::window::last_display_scale() {
+            crate::log::info(format_args!("display scale: {s}"));
+        }
         Some(a)
     }
 

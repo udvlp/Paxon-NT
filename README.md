@@ -204,6 +204,12 @@ Started as an AppImage, Paxon NT adds its menu entry and icon for the user
 such as GNOME show its icon; the entry follows the AppImage when it is moved. It writes nothing
 where a package has installed Paxon or where a `paxon.desktop` of the user's own is there.
 
+The window is drawn at the display's scale (Windows, macOS, Wayland). X11 has none: there
+Paxon NT takes the font resolution `Xft.dpi` that the desktop sets (120 is 125 %, 192 is
+200 %), as GTK and Qt programs do, and 100 % without it. `WINIT_X11_SCALE_FACTOR` sets the
+factor directly (`2`), or `randr` takes it from the monitor's size. The log `paxon.log` names
+the scale and where it came from.
+
 ### Window and core
 
 Every package carries two programs: the window `paxon` and the core `paxon-core` (ports,

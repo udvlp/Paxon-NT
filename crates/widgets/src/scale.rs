@@ -65,9 +65,11 @@ impl Scale {
     /// 120), but also for larger text only (GNOME's text scaling: 101, 105.6, 120), and
     /// GTK draws the interface at a whole factor whatever it is. So it is taken to the nearest
     /// quarter (halves down): text a little larger leaves 100 %, 120 dpi is 125 %. The guess
-    /// from the monitor's size (1/12 steps: 1.0833 on a 24″ 1200p screen, 1.1667 on a 27″
-    /// 1440p one) is no one's choice; it is rounded to a whole factor, as GTK and Qt do
-    /// without `Xft.dpi`, and as Paxon NT did before 4.0.4006.
+    /// from the monitor's size (1/12 steps: 1.0833 on a 24″ 1200p screen, 1.6667 on a 14″
+    /// 1080p laptop) is no one's choice: without `Xft.dpi` GTK and Qt draw at 100 %, and so
+    /// does Paxon NT (before 4.0.4038 it took the guess to a whole factor: 200 % on such a
+    /// laptop, twice the size of the other programs). Asked for with
+    /// `WINIT_X11_SCALE_FACTOR=randr`, the guess is taken to a whole factor.
     pub fn of_display(factor: f64, source: FactorSource) -> Scale {
         if !factor.is_finite() {
             return Scale::ONE;
@@ -78,7 +80,8 @@ impl Scale {
                 let quarters = (factor * 4.0 - 0.5).ceil().clamp(4.0, 20.0);
                 Scale::from_dpi(quarters as u32 * 24)
             }
-            FactorSource::MonitorSize => Scale::whole(factor.round().clamp(1.0, 5.0) as i32),
+            FactorSource::MonitorSize => Scale::ONE,
+            FactorSource::RandR => Scale::whole(factor.round().clamp(1.0, 5.0) as i32),
         }
     }
 
@@ -145,9 +148,22 @@ pub enum FactorSource {
     Display,
     /// X11: the font resolution `Xft.dpi` (from XSETTINGS or the X resources) over 96.
     FontDpi,
-    /// X11 without `Xft.dpi`, or with `WINIT_X11_SCALE_FACTOR=randr`: winit's guess from the
-    /// monitor's size in millimetres.
+    /// X11 without `Xft.dpi`: winit's guess from the monitor's size in millimetres, which
+    /// is not taken.
     MonitorSize,
+    /// X11 with `WINIT_X11_SCALE_FACTOR=randr`: that guess, asked for.
+    RandR,
+}
+
+impl std::fmt::Display for FactorSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            FactorSource::Display => "the display's scale",
+            FactorSource::FontDpi => "Xft.dpi",
+            FactorSource::MonitorSize => "the monitor's size (not taken)",
+            FactorSource::RandR => "the monitor's size (WINIT_X11_SCALE_FACTOR=randr)",
+        })
+    }
 }
 
 impl FactorSource {
@@ -158,7 +174,7 @@ impl FactorSource {
     /// `~/.Xdefaults`).
     pub fn x11(env: Option<&str>, font_dpi: bool, factor: f64) -> FactorSource {
         match env.map(str::trim).filter(|e| !e.is_empty()) {
-            Some(e) if e.eq_ignore_ascii_case("randr") => FactorSource::MonitorSize,
+            Some(e) if e.eq_ignore_ascii_case("randr") => FactorSource::RandR,
             Some(_) => FactorSource::Display,
             None if font_dpi => FactorSource::FontDpi,
             None if ((factor * 12.0).round() - factor * 12.0).abs() < 1e-6 => {
@@ -311,13 +327,17 @@ mod tests {
         ] {
             assert_eq!(dpi(xft / 96.0, FontDpi), d, "Xft.dpi {xft}");
         }
-        // the guess from the monitor's size (1/12 steps): whole factors, as before 4.0.4006
-        for (twelfths, d) in [(12, 96), (13, 96), (14, 96), (15, 96), (17, 96), (18, 192)] {
-            assert_eq!(dpi(twelfths as f64 / 12.0, MonitorSize), d, "{twelfths}/12");
+        // the guess from the monitor's size (1/12 steps): not taken, as by GTK and Qt (a 14″
+        // 1080p laptop: 20/12)
+        for twelfths in [12, 13, 14, 15, 17, 18, 20, 24, 30] {
+            assert_eq!(dpi(twelfths as f64 / 12.0, MonitorSize), 96, "{twelfths}/12");
         }
-        assert_eq!(dpi(2.5, MonitorSize), 288);
-        assert_eq!(dpi(0.5, MonitorSize), 96);
-        for source in [Display, FontDpi, MonitorSize] {
+        // asked for (WINIT_X11_SCALE_FACTOR=randr): whole factors
+        for (twelfths, d) in [(12, 96), (13, 96), (17, 96), (18, 192), (20, 192), (30, 288)] {
+            assert_eq!(dpi(twelfths as f64 / 12.0, RandR), d, "{twelfths}/12");
+        }
+        assert_eq!(dpi(0.5, RandR), 96);
+        for source in [Display, FontDpi, MonitorSize, RandR] {
             assert_eq!(Scale::of_display(f64::NAN, source), Scale::ONE);
             assert_eq!(Scale::of_display(f64::INFINITY, source), Scale::ONE);
         }
@@ -328,8 +348,8 @@ mod tests {
         use FactorSource::*;
         let x11 = FactorSource::x11;
         // WINIT_X11_SCALE_FACTOR first
-        assert_eq!(x11(Some("randr"), true, 1.25), MonitorSize);
-        assert_eq!(x11(Some("RandR"), false, 1.0), MonitorSize);
+        assert_eq!(x11(Some("randr"), true, 1.25), RandR);
+        assert_eq!(x11(Some("RandR"), false, 1.0), RandR);
         assert_eq!(x11(Some("1.1"), true, 1.1), Display);
         // then Xft.dpi
         assert_eq!(x11(Some(""), true, 1.25), FontDpi);

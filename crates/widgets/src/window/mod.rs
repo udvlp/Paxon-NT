@@ -275,7 +275,32 @@ where
         let _ = d;
         crate::scale::FactorSource::Display
     };
-    crate::scale::Scale::of_display(factor, source)
+    let scale = crate::scale::Scale::of_display(factor, source);
+    *LAST_SCALE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some(DisplayScale { factor, source, scale });
+    scale
+}
+
+/// How a window's scale was found: winit's factor, where it came from, the scale drawn at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisplayScale {
+    pub factor: f64,
+    pub source: crate::scale::FactorSource,
+    pub scale: crate::scale::Scale,
+}
+
+impl std::fmt::Display for DisplayScale {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let percent = self.scale.dpi() * 100 / crate::scale::Scale::ONE.dpi();
+        write!(f, "{percent} % (factor {:.4} from {})", self.factor, self.source)
+    }
+}
+
+static LAST_SCALE: std::sync::Mutex<Option<DisplayScale>> = std::sync::Mutex::new(None);
+
+/// The scale found last for a window (for the program's log); None before the first.
+pub fn last_display_scale() -> Option<DisplayScale> {
+    *LAST_SCALE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A form shown by `run_app`.

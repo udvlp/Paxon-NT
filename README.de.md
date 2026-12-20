@@ -223,6 +223,12 @@ wie GNOME sein Symbol zeigen; wird das AppImage verschoben, zieht der Eintrag mi
 nichts, wo ein Paket Paxon installiert hat oder schon eine eigene `paxon.desktop` des Benutzers
 liegt.
 
+Das Fenster wird in der Skalierung des Bildschirms gezeichnet (Windows, macOS, Wayland). X11
+kennt keine: Dort nimmt Paxon NT wie GTK- und Qt-Programme die Schriftauflösung `Xft.dpi`, die
+der Desktop setzt (120 sind 125 %, 192 sind 200 %), und ohne sie 100 %.
+`WINIT_X11_SCALE_FACTOR` setzt den Faktor direkt (`2`), `randr` nimmt ihn aus der Größe des
+Monitors. Das Protokoll `paxon.log` nennt die Skalierung und woher sie kommt.
+
 ### Fenster und Core
 
 Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Anschlüsse,
