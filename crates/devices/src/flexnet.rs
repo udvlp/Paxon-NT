@@ -724,8 +724,19 @@ impl FlexnetDevice {
     /// the device thread. It reports `Init`, then `Opened`, [`LinkEvent::Info`] and
     /// `Ready`, or `Error` (DLL not found, the helper is missing, on other systems than Windows
     /// not available).
+    #[cfg(windows)]
     pub fn open(startup: Startup, sink: LinkSink) -> Self {
         Self::open_kernel(load, startup, sink, Timing::default())
+    }
+
+    /// There is no FlexNet: the device reports `Init`, then `Error`.
+    #[cfg(not(windows))]
+    pub fn open(startup: Startup, sink: LinkSink) -> Self {
+        FlexnetDevice(Handle::spawn("flexnet".to_string(), move |_, _| {
+            sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::LoadingDll));
+            let sink = not_loaded(sink, startup, KernelError::Unavailable.into());
+            sink.device(DeviceEvent::Closed);
+        }))
     }
 
     /// Starts the device thread on the kernel `load` gives (tests).
@@ -739,18 +750,7 @@ impl FlexnetDevice {
             sink.status(DeviceStatus::Init, Detail::FlexStart(FlexStart::LoadingDll));
             let sink = match load(&sink) {
                 Ok(kernel) => FlexHost::new(kernel, startup, sink, rx, flags, timing).run(),
-                Err(e) => {
-                    sink.status(DeviceStatus::Error, Detail::Flex(e.fault()));
-                    // restored links would stay in their channels
-                    for r in startup.restored {
-                        sink.send(LinkEvent::Disconnected {
-                            handle: r.handle,
-                            reason: Reason::LinkFailure,
-                            path: None,
-                        });
-                    }
-                    sink
-                }
+                Err(e) => not_loaded(sink, startup, e),
             };
             sink.device(DeviceEvent::Closed);
         }))
@@ -771,6 +771,20 @@ impl LinkDevice for FlexnetDevice {
     fn close(&mut self, keep_links: bool) {
         self.0.close(keep_links);
     }
+}
+
+/// The kernel could not be loaded: the error, and the restored links end (they would stay in
+/// their channels).
+fn not_loaded(sink: LinkSink, startup: Startup, e: LoadError) -> LinkSink {
+    sink.status(DeviceStatus::Error, Detail::Flex(e.fault()));
+    for r in startup.restored {
+        sink.send(LinkEvent::Disconnected {
+            handle: r.handle,
+            reason: Reason::LinkFailure,
+            path: None,
+        });
+    }
+    sink
 }
 
 /// A 32-bit Paxon loads the DLL itself.
@@ -796,74 +810,6 @@ fn load(sink: &LinkSink) -> Result<ProxyKernel, LoadError> {
             Ok(ProxyKernel::spawn_elevated(&exe, &[], true)?)
         }
         r => Ok(r?),
-    }
-}
-
-#[cfg(not(windows))]
-fn load(_sink: &LinkSink) -> Result<Unavailable, LoadError> {
-    Err(KernelError::Unavailable.into())
-}
-
-/// The kernel where there is none.
-#[cfg(not(windows))]
-pub enum Unavailable {}
-
-#[cfg(not(windows))]
-impl Kernel for Unavailable {
-    type Frame = ();
-    fn version(&mut self) -> String {
-        match *self {}
-    }
-    fn digi(&self) -> bool {
-        match *self {}
-    }
-    fn channels(&mut self) -> Vec<(u8, String)> {
-        match *self {}
-    }
-    fn cmd(&mut self, _: u8, _: u16) {
-        match *self {}
-    }
-    fn stat(&mut self, _: u8, _: u16) -> u16 {
-        match *self {}
-    }
-    fn frame_path(&mut self, _: u16) -> Option<FramePath> {
-        match *self {}
-    }
-    fn get_i(&mut self, _: u16) -> Option<Vec<u8>> {
-        match *self {}
-    }
-    fn ialloc(&mut self, _: u16, _: usize) -> bool {
-        match *self {}
-    }
-    fn send_frame(&mut self, _: u16, _: &[u8]) {
-        match *self {}
-    }
-    fn get_sabm(&mut self, _: &str) -> u16 {
-        match *self {}
-    }
-    fn send_ui(&mut self, _: &str, _: &str, _: &[u8]) -> bool {
-        match *self {}
-    }
-    fn build_frame(&mut self, _: &str, _: &str, _: u8) -> ((), FramePath) {
-        match *self {}
-    }
-    fn qso_of(&mut self, _: &mut ()) -> u16 {
-        match *self {}
-    }
-    fn connect(&mut self, _: &mut ()) -> u16 {
-        match *self {}
-    }
-    fn set_monitor(&mut self, _: bool) {
-        match *self {}
-    }
-    fn monitor_active(&mut self) -> bool {
-        match *self {}
-    }
-    fn next_monitor(&mut self) -> Option<KernelMonitor> {
-        match *self {}
-    }
-    fn exit(&mut self) {
-        match *self {}
     }
 }
 
@@ -1446,6 +1392,34 @@ mod tests {
             LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, .. })
         ));
         d.close(false);
+    }
+
+    /// Other systems than Windows have no FlexNet: the error, the restored links end, then
+    /// the device closes.
+    #[cfg(not(windows))]
+    #[test]
+    fn no_flexnet_here() {
+        let (tx, rx) = mpsc::channel();
+        let startup = Startup {
+            restored: vec![RestoredLink {
+                handle: 4,
+                path: "DB0ABC".into(),
+                my_call: "DL1XYZ".into(),
+            }],
+            ..startup()
+        };
+        let _d = FlexnetDevice::open(startup, LinkSink::new(move |e| tx.send(e).is_ok()));
+        let events: Vec<LinkEvent> =
+            std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(5)).ok()).collect();
+        assert!(matches!(
+            &events[..],
+            [
+                LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Init, .. }),
+                LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, .. }),
+                LinkEvent::Disconnected { handle: 4, reason: Reason::LinkFailure, .. },
+                LinkEvent::Device(DeviceEvent::Closed),
+            ]
+        ));
     }
 
     /// A kernel without links that can move to the device thread.
