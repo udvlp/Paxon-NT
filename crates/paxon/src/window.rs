@@ -102,12 +102,7 @@ fn run_program(
     let forms = &Forms::default();
     // a settings file that could not be read, or in parts only: told in a message box once
     // the main window runs
-    let mut settings_report =
-        damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
-    // the core on another computer not reached: told once the main window runs; an older
-    // one (its version) is offered an update then
-    let core_report = std::cell::Cell::new(None::<String>);
-    let core_older = std::cell::Cell::new(None::<String>);
+    let settings_report = damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -135,10 +130,7 @@ fn run_program(
     let splash_enabled = config.general.splash_screen;
     // the start not begun (`AppEvent::Preparing`): the settings, their file (the data of the
     // program is in its folder) and where they are saved (none: they are not)
-    let mut start = Some((config, file, path));
-    let mut splash = app::Splash::Off;
-    let mut errors = crash::Reporter::default();
-    let mut window_tries = 0u32;
+    let start = Some((config, file, path));
     // the handler owns the program; it comes back here when the loop has ended
     let shared = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot = shared.clone();
@@ -161,133 +153,23 @@ fn run_program(
         let w = waker.clone();
         crash::set_waker(move || w.wake());
         session::watch(move || waker.wake());
-        move |cx: &mut Context, event: AppEvent| {
-            if let Some(flow) = errors.event(cx, &event) {
-                return flow;
-            }
-            let mut slot = slot.borrow_mut();
-            let woken = matches!(event, AppEvent::Wake);
-            let flow = match (slot.as_mut(), event) {
-                // the splash screen first, then the start with its
-                // steps shown on it, then the main window
-                (None, AppEvent::Starting) => {
-                    // light or dark before the first window
-                    if let Some((config, ..)) = &start {
-                        cx.set_appearance(app::appearance(config.display.appearance));
-                    }
-                    splash = app::Splash::open(splash_enabled, forms, cx);
-                    Flow::Continue
-                }
-                // the core (paxon-core, a process of its own), then the rest of the start
-                (None, AppEvent::Preparing) => {
-                    let Some((mut config, file, path)) = start.take() else {
-                        return Flow::Continue;
-                    };
-                    let begun = std::time::Instant::now();
-                    let (core, core_settings) = match separate_core(
-                        file.as_deref(),
-                        path.as_deref(),
-                        &config,
-                        &wake,
-                        (&core_report, &core_older),
-                    ) {
-                        Ok(found) => found,
-                        // another window without the core of the first: it has nothing to show
-                        Err(NoCore::Why(e) | NoCore::Told(e)) if second => {
-                            crate::log::error(format_args!("another window: {e}"));
-                            std::process::exit(2);
-                        }
-                        Err(NoCore::Why(e)) => {
-                            crate::log::error(format_args!("paxon-core: {e}"));
-                            instance::tell_no_core(&e);
-                            std::process::exit(1);
-                        }
-                        // a newer core of this computer: this program is to be updated
-                        Err(NoCore::Told(text)) => {
-                            instance::tell_error(&text);
-                            std::process::exit(1);
-                        }
-                    };
-                    // the core checks its station database itself (host::needs_check)
-                    config.run.state.force_database_check = false;
-                    if let Some(text) = core_settings {
-                        match config.with_core_settings(&text) {
-                            Ok(l) => {
-                                for w in &l.warnings {
-                                    crate::log::error(format_args!("core settings: {w}"));
-                                }
-                                config = l.value;
-                            }
-                            Err(e) => crate::log::error(format_args!("core settings: {e}")),
-                        }
-                    }
-                    let reached = begun.elapsed();
-                    let mut a = app::App::start_with(
-                        config,
-                        path,
-                        wake.clone(),
-                        app::Deps::system(core),
-                        &mut |t| splash.status(cx, t),
-                    );
-                    if let Some(text) = settings_report.take() {
-                        a.report_at_start(text);
-                    }
-                    if let Some(text) = core_report.take() {
-                        a.report_at_start(text);
-                    }
-                    if let Some(core) = core_older.take() {
-                        a.offer_core_update_at_start(core);
-                    }
-                    let made = begun.elapsed();
-                    a.started(cx, std::mem::take(&mut splash), wake.clone());
-                    crate::log::info(format_args!(
-                        "start: {} ms with the core, {} ms the window's start, {} ms in all",
-                        reached.as_millis(),
-                        (made - reached).as_millis(),
-                        begun.elapsed().as_millis()
-                    ));
-                    *slot = Some(a);
-                    Flow::Continue
-                }
-                (None, _) => Flow::Continue,
-                // the session ends: the program ends as if its window were closed
-                (Some(_), AppEvent::Wake) if session::take_asked() => {
-                    Flow::Close(DialogResult::Cancel)
-                }
-                (Some(app), event) => {
-                    // the main window for a second start (Windows): once it is found, and
-                    // not searched for ever if it is not
-                    if let Some(lock) = window_lock.as_ref().as_ref()
-                        && window_tries < 100
-                    {
-                        window_tries =
-                            if lock.record_window() { u32::MAX } else { window_tries + 1 };
-                    }
-                    if woken && asked.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                        let main = cx.form();
-                        cx.restore(main);
-                    }
-                    let handled = crash::guard(|| {
-                        let flow = app.on_event(forms, cx, event);
-                        // what the event changed is written at once (a crash loses nothing)
-                        app.persist();
-                        app.save_input_lines(cx);
-                        flow
-                    });
-                    match handled {
-                        Ok(flow) => flow,
-                        Err(text) => {
-                            errors.report(forms, cx, &text);
-                            Flow::Continue
-                        }
-                    }
-                }
-            };
-            if woken {
-                errors.report_pending(forms, cx);
-            }
-            flow
-        }
+        let mut program = Program {
+            forms,
+            start,
+            splash_enabled,
+            splash: app::Splash::Off,
+            errors: crash::Reporter::default(),
+            settings_report,
+            core_report: std::cell::Cell::new(None),
+            core_older: std::cell::Cell::new(None),
+            second,
+            window_lock,
+            window_tries: 0,
+            asked,
+            wake,
+            app: slot,
+        };
+        move |cx: &mut Context, event: AppEvent| program.event(cx, event)
     });
     let main = result.as_ref().ok().map(|(_, root)| root);
     if let Some(app) = shared.borrow_mut().take() {
@@ -303,6 +185,177 @@ fn run_program(
     drop(lock);
     result?;
     Ok(())
+}
+
+/// The program while its event loop runs: the splash screen, the start with the core and the
+/// `App`, then the running `App`; unhandled errors are reported in the error dialog.
+struct Program<'a> {
+    forms: &'a Forms,
+    /// The start not begun (`AppEvent::Preparing`): the settings, their file (the data of the
+    /// program is in its folder) and where they are saved (none: they are not).
+    start: Option<(config::Config, Option<PathBuf>, Option<PathBuf>)>,
+    splash_enabled: bool,
+    splash: app::Splash,
+    errors: crash::Reporter,
+    /// A settings file that could not be read, or in parts only: told in a message box once
+    /// the main window runs.
+    settings_report: Option<String>,
+    /// The core on another computer not reached: told once the main window runs; an older
+    /// one (its version) is offered an update then.
+    core_report: std::cell::Cell<Option<String>>,
+    core_older: std::cell::Cell<Option<String>>,
+    /// Another window on the core of the first start (`general.more_windows`).
+    second: bool,
+    /// The lock of the settings file; the main window is written into it once it is there.
+    window_lock: std::rc::Rc<Option<instance::Lock>>,
+    window_tries: u32,
+    /// A second start asks for the window (`instance::listen`, other systems than Windows).
+    asked: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    wake: paxcore::Waker,
+    /// The program once started; `run_program` takes it back when the loop has ended.
+    app: std::rc::Rc<std::cell::RefCell<Option<app::App>>>,
+}
+
+impl Program<'_> {
+    fn event(&mut self, cx: &mut Context, event: AppEvent) -> Flow {
+        if let Some(flow) = self.errors.event(cx, &event) {
+            return flow;
+        }
+        let shared = self.app.clone();
+        let mut slot = shared.borrow_mut();
+        let woken = matches!(event, AppEvent::Wake);
+        let flow = match (slot.as_mut(), event) {
+            // the splash screen first, then the start with its steps shown on it, then the
+            // main window
+            (None, AppEvent::Starting) => {
+                // light or dark before the first window
+                if let Some((config, ..)) = &self.start {
+                    cx.set_appearance(app::appearance(config.display.appearance));
+                }
+                self.splash = app::Splash::open(self.splash_enabled, self.forms, cx);
+                Flow::Continue
+            }
+            (None, AppEvent::Preparing) => {
+                if let Some(a) = self.prepare(cx) {
+                    *slot = Some(a);
+                }
+                Flow::Continue
+            }
+            (None, _) => Flow::Continue,
+            // the session ends: the program ends as if its window were closed
+            (Some(_), AppEvent::Wake) if session::take_asked() => Flow::Close(DialogResult::Cancel),
+            (Some(app), event) => self.running(app, cx, event, woken),
+        };
+        if woken {
+            self.errors.report_pending(self.forms, cx);
+        }
+        flow
+    }
+
+    /// The core (paxon-core, a process of its own), then the rest of the start; `None` if it
+    /// has been made already. Ends the program if there is no core to run on.
+    fn prepare(&mut self, cx: &mut Context) -> Option<app::App> {
+        let (mut config, file, path) = self.start.take()?;
+        let begun = std::time::Instant::now();
+        let (core, core_settings) = match separate_core(
+            file.as_deref(),
+            path.as_deref(),
+            &config,
+            &self.wake,
+            (&self.core_report, &self.core_older),
+        ) {
+            Ok(found) => found,
+            // another window without the core of the first: it has nothing to show
+            Err(NoCore::Why(e) | NoCore::Told(e)) if self.second => {
+                crate::log::error(format_args!("another window: {e}"));
+                std::process::exit(2);
+            }
+            Err(NoCore::Why(e)) => {
+                crate::log::error(format_args!("paxon-core: {e}"));
+                instance::tell_no_core(&e);
+                std::process::exit(1);
+            }
+            // a newer core of this computer: this program is to be updated
+            Err(NoCore::Told(text)) => {
+                instance::tell_error(&text);
+                std::process::exit(1);
+            }
+        };
+        // the core checks its station database itself (host::needs_check)
+        config.run.state.force_database_check = false;
+        if let Some(text) = core_settings {
+            match config.with_core_settings(&text) {
+                Ok(l) => {
+                    for w in &l.warnings {
+                        crate::log::error(format_args!("core settings: {w}"));
+                    }
+                    config = l.value;
+                }
+                Err(e) => crate::log::error(format_args!("core settings: {e}")),
+            }
+        }
+        let reached = begun.elapsed();
+        let wake = self.wake.clone();
+        let splash = &mut self.splash;
+        let mut a =
+            app::App::start_with(config, path, wake.clone(), app::Deps::system(core), &mut |t| {
+                splash.status(cx, t)
+            });
+        if let Some(text) = self.settings_report.take() {
+            a.report_at_start(text);
+        }
+        if let Some(text) = self.core_report.take() {
+            a.report_at_start(text);
+        }
+        if let Some(core) = self.core_older.take() {
+            a.offer_core_update_at_start(core);
+        }
+        let made = begun.elapsed();
+        a.started(cx, std::mem::take(&mut self.splash), wake);
+        crate::log::info(format_args!(
+            "start: {} ms with the core, {} ms the window's start, {} ms in all",
+            reached.as_millis(),
+            (made - reached).as_millis(),
+            begun.elapsed().as_millis()
+        ));
+        Some(a)
+    }
+
+    /// An event of the running program; what it changed is written at once.
+    fn running(
+        &mut self,
+        app: &mut app::App,
+        cx: &mut Context,
+        event: AppEvent,
+        woken: bool,
+    ) -> Flow {
+        // the main window for a second start (Windows): once it is found, and not searched
+        // for ever if it is not
+        if let Some(lock) = self.window_lock.as_ref().as_ref()
+            && self.window_tries < 100
+        {
+            self.window_tries = if lock.record_window() { u32::MAX } else { self.window_tries + 1 };
+        }
+        if woken && self.asked.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            let main = cx.form();
+            cx.restore(main);
+        }
+        let forms = self.forms;
+        let handled = crash::guard(|| {
+            let flow = app.on_event(forms, cx, event);
+            // what the event changed is written at once (a crash loses nothing)
+            app.persist();
+            app.save_input_lines(cx);
+            flow
+        });
+        match handled {
+            Ok(flow) => flow,
+            Err(text) => {
+                self.errors.report(self.forms, cx, &text);
+                Flow::Continue
+            }
+        }
+    }
 }
 
 /// The program on its command line.
