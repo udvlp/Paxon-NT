@@ -36,7 +36,8 @@ cargo run -p paxon-dev -- --advances "Text" --scale 2 --smoothing system --out o
 original when Paxon NT is better for it. Text fit and access keys are checked by
 `crates/paxon/tests/texts.rs`, for every language, in Selawik and (where the system has it)
 Segoe UI. `PAXON_BLESS=1` rewrites the form
-tree snapshot (`crates/paxon/tests/form_trees.txt`), the AX.25 golden frames
+tree snapshot (`crates/paxon/tests/form_trees.txt`), the hashes of the forms drawn with the
+built-in fonts (`crates/paxon/tests/renders.txt`, DE/EN at 100 and 200 %), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`), the transfer action sequences
 (`crates/transfer/tests/action_sequences.txt`) and the bytes of the protocol between client and
 core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt`; a recorded
