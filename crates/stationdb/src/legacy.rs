@@ -63,6 +63,9 @@ pub fn import<F: Read + Seek>(
     inner: F,
     progress: &mut dyn FnMut(usize, usize),
 ) -> io::Result<(Vec<Entry>, ImportReport)> {
+    let mut inner = inner;
+    let len = inner.seek(io::SeekFrom::End(0))?;
+    inner.rewind()?;
     let mut cf = cfb::CompoundFile::open(inner)?;
     let mut report = ImportReport::default();
     let mut storages = Vec::new();
@@ -72,6 +75,16 @@ pub fn import<F: Read + Seek>(
         } else {
             report.skipped.push(e.name().to_string());
         }
+    }
+    // a root without any element in a file with more than the header, the FAT and the
+    // directory: the directory is damaged, not the database empty (it would count as imported
+    // and the file would not be set aside)
+    let empty_file = 3 * cf.version().sector_len() as u64;
+    if storages.is_empty() && report.skipped.is_empty() && len > empty_file {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("no station in a file of {len} bytes"),
+        ));
     }
     let total = storages.len();
     let mut entries = Vec::with_capacity(total);

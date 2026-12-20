@@ -789,6 +789,28 @@ fn directory_trees_in_circles_are_refused_or_read() {
     }
 }
 
+/// A root without elements in a file with stations in its sectors: the directory is damaged,
+/// the file is not an empty database. One written without stations is.
+#[test]
+fn a_root_without_stations_in_a_full_file_is_damaged() {
+    let mut file = delphi_v3_file();
+    let root = dir_entries(&file)[0];
+    put_u32(&mut file, root + 0x4c, 0xffff_ffff);
+    let e = legacy::import(Cursor::new(file), &mut |_, _| {}).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
+
+    for version in [cfb::Version::V3, cfb::Version::V4] {
+        let mut empty = Cursor::new(Vec::new());
+        cfb::CompoundFile::create_with_version(version, &mut empty).unwrap().flush().unwrap();
+        let (entries, report) =
+            legacy::import(Cursor::new(empty.into_inner()), &mut |_, _| {}).unwrap();
+        assert!(entries.is_empty() && report == legacy::ImportReport::default());
+    }
+    let mut out = Cursor::new(Vec::new());
+    legacy::export(&[], &mut out).unwrap();
+    assert!(legacy::import(Cursor::new(out.into_inner()), &mut |_, _| {}).unwrap().0.is_empty());
+}
+
 /// A small seeded pseudo-random generator (SplitMix64).
 struct Rng(u64);
 
