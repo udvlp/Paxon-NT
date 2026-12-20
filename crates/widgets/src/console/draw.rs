@@ -41,7 +41,7 @@ pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: R
             let yl = y_line as i32;
             let in_list = head.line_type == 1
                 && focused
-                && match buf.selection {
+                && match buf.sight.selection {
                     None => yl == caret_y,
                     Some(s) => yl >= s.top && yl <= s.bottom,
                 };
@@ -71,7 +71,7 @@ pub fn paint_focused(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: R
         }
     });
     if scrolls {
-        scrollbar::paint(bmp, view.bar_rect(), true, &buf.range(&view), &buf.bar, true);
+        scrollbar::paint(bmp, view.bar_rect(), true, &buf.range(&view), &buf.sight.bar, true);
     }
 }
 
@@ -90,7 +90,8 @@ pub(super) fn paint_line(
     let (cw, ch) = (view.cw, view.ch);
     let (top, y) = (j * ch, j * ch + face.leading().0);
     let x = |k: usize| GUTTER + k as i32 * cw;
-    let selected = |k: usize| buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32));
+    let selected =
+        |k: usize| buf.sight.selection.is_some_and(|s| s.contains(k as i32, y_line as i32));
     // the matches of a search: a background and black text, drawn as they are
     let matches = buf.matches_in_line(y_line);
     let matched = |k: usize| !selected(k) && matches.iter().any(|&(a, e)| (a..e).contains(&k));

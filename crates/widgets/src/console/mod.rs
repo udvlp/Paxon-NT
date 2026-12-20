@@ -183,6 +183,26 @@ pub struct Buffer {
     pub text_color: u8,
     /// The text colours (`PALETTE` until the program sets its own).
     pub palette: [Rgb; 16],
+    /// What the user sees of the text and does with it.
+    sight: Sight,
+    /// The header of each line, in the order of `lines`.
+    heads: VecDeque<LineHeader>,
+    /// The number of the last line begun.
+    last_abs_no: u32,
+    /// Changes with every change of the text or the line headers (see [`Buffer::stamp`]).
+    stamp: u64,
+    /// Line feeds since the buffer was made or loaded ([`Buffer::scrolled`]).
+    scrolled: u64,
+    /// The lines changed since `take_changes`, as `scrolled` + index at the time; or all.
+    changed: std::collections::BTreeSet<u64>,
+    changed_all: bool,
+}
+
+/// The view of a console's text: how far it is scrolled back, the selection, the caret, the
+/// scroll bar and what the mouse is doing, and what is looked for. Kept apart from the text, so
+/// that a second view of the same text would need only a second `Sight`.
+#[derive(Debug, Clone, Default)]
+struct Sight {
     /// Lines the view is scrolled back from the end; 0 follows new text.
     back: usize,
     selection: Option<Selection>,
@@ -193,27 +213,16 @@ pub struct Buffer {
     /// The left button went down on the selection, at this point (`DragStartingPoint`).
     on_selection: Option<(i32, i32)>,
     /// The vertical scroll bar.
-    pub bar: ScrollBar,
+    bar: ScrollBar,
     /// Wheel movement not yet scrolled.
     wheel_rest: i32,
     /// The text caret as (column, line), moved by the keyboard and the mouse; `None` until then
     /// (it then starts on the last visible line).
     caret: Option<(i32, i32)>,
-    /// The header of each line, in the order of `lines`.
-    heads: VecDeque<LineHeader>,
-    /// The number of the last line begun.
-    last_abs_no: u32,
     /// The web address the left button went down on (a single click).
     link_press: Option<String>,
     /// What the console looks for; its matches get a background.
     search: Option<Search>,
-    /// Changes with every change of the text or the line headers (see [`Buffer::stamp`]).
-    stamp: u64,
-    /// Line feeds since the buffer was made or loaded ([`Buffer::scrolled`]).
-    scrolled: u64,
-    /// The lines changed since `take_changes`, as `scrolled` + index at the time; or all.
-    changed: std::collections::BTreeSet<u64>,
-    changed_all: bool,
 }
 
 /// The hints the program shows over its consoles (`widget::Console::hints`).
@@ -335,18 +344,9 @@ impl Buffer {
             cursor_x: 0,
             text_color: 15,
             palette: PALETTE,
-            back: 0,
-            selection: None,
-            anchor: None,
-            selecting: false,
-            on_selection: None,
-            bar: ScrollBar::default(),
-            wheel_rest: 0,
-            caret: None,
+            sight: Sight::default(),
             heads: vec![LineHeader::default(); rows.max(1)].into(),
             last_abs_no: 0,
-            link_press: None,
-            search: None,
             stamp: next_stamp(),
             scrolled: 0,
             changed: Default::default(),
@@ -370,7 +370,7 @@ impl Buffer {
         self.last_abs_no = self.last_abs_no.wrapping_add(1);
         self.heads.push_back(LineHeader { abs_no: self.last_abs_no, ..LineHeader::default() });
         // the selection moves up with the text
-        if let Some(s) = &mut self.selection {
+        if let Some(s) = &mut self.sight.selection {
             s.top -= 1;
             if s.top < 0 {
                 s.top = 0;
@@ -379,23 +379,23 @@ impl Buffer {
             if s.bottom < self.rows as i32 {
                 s.bottom -= 1;
                 if s.bottom < 0 {
-                    self.selection = None;
+                    self.sight.selection = None;
                 }
             }
         }
-        if let Some((x, y)) = &mut self.anchor {
+        if let Some((x, y)) = &mut self.sight.anchor {
             *y -= 1;
             if *y < 0 {
                 *y = 0;
                 *x = 0;
             }
         }
-        if let Some((_, y)) = &mut self.caret {
+        if let Some((_, y)) = &mut self.sight.caret {
             *y = (*y - 1).max(0);
         }
         // scrolled back, the view stays on its text until that leaves the buffer
-        if self.back > 0 {
-            self.back = (self.back + 1).min(self.rows - 1);
+        if self.sight.back > 0 {
+            self.sight.back = (self.sight.back + 1).min(self.rows - 1);
         }
     }
 
@@ -602,12 +602,12 @@ impl Buffer {
 
     /// The first visible line.
     pub fn origin(&self, view: &View) -> usize {
-        self.rows.saturating_sub(view.client_rows() + self.back)
+        self.rows.saturating_sub(view.client_rows() + self.sight.back)
     }
 
     /// Whether the view follows new text.
     pub fn at_bottom(&self) -> bool {
-        self.back == 0
+        self.sight.back == 0
     }
 
     fn range(&self, view: &View) -> Range {
@@ -619,8 +619,8 @@ impl Buffer {
         let max = self.rows.saturating_sub(view.client_rows());
         let origin = origin.clamp(0, max as i32) as usize;
         let back = max - origin;
-        let changed = back != self.back.min(max);
-        self.back = back;
+        let changed = back != self.sight.back.min(max);
+        self.sight.back = back;
         changed
     }
 
@@ -651,12 +651,12 @@ impl Buffer {
     /// `delta` in Windows units (120 a notch, > 0 up) scrolls a line
     /// per line height of movement; small steps (touchpads) add up.
     pub fn wheel_delta(&mut self, view: &View, delta: i32) -> bool {
-        if (self.wheel_rest < 0 && delta > 0) || (self.wheel_rest > 0 && delta < 0) {
-            self.wheel_rest = 0;
+        if (self.sight.wheel_rest < 0 && delta > 0) || (self.sight.wheel_rest > 0 && delta < 0) {
+            self.sight.wheel_rest = 0;
         }
-        self.wheel_rest += delta;
-        let n = self.wheel_rest / view.ch;
-        self.wheel_rest -= n * view.ch;
+        self.sight.wheel_rest += delta;
+        let n = self.sight.wheel_rest / view.ch;
+        self.sight.wheel_rest -= n * view.ch;
         n != 0 && self.wheel(view, n)
     }
 

@@ -7,19 +7,19 @@ impl Buffer {
     /// whether it changed.
     pub fn set_search(&mut self, search: Option<Search>) -> bool {
         let search = search.filter(|s| !s.text.is_empty());
-        let changed = self.search != search;
-        self.search = search;
+        let changed = self.sight.search != search;
+        self.sight.search = search;
         changed
     }
 
     pub fn search(&self) -> Option<&Search> {
-        self.search.as_ref()
+        self.sight.search.as_ref()
     }
 
     /// The matches of the search in line `y`, as the columns `start..end` of this line they
     /// cover (also those going on over lines wrapped at the line end).
     pub fn matches_in_line(&self, y: usize) -> Vec<(usize, usize)> {
-        let Some(search) = &self.search else { return Vec::new() };
+        let Some(search) = &self.sight.search else { return Vec::new() };
         let Some((text, offset)) = self.joined(y) else { return Vec::new() };
         let hay: Vec<char> = text.iter().map(|&(c, _)| fold(c, search.match_case)).collect();
         let needle = search.needle();
@@ -52,7 +52,7 @@ impl Buffer {
 
     /// How many matches the search has in the whole text.
     pub fn match_count(&self) -> usize {
-        let Some(search) = &self.search else { return 0 };
+        let Some(search) = &self.sight.search else { return 0 };
         let (text, _) = self.flat_text(search.match_case);
         occurrences(&text, &search.needle()).len()
     }
@@ -62,7 +62,7 @@ impl Buffer {
     /// the text it goes on at the other end. Scrolls the match into view and puts the caret at
     /// its start. False if there is none.
     pub fn find_next(&mut self, view: &View, up: bool) -> bool {
-        let Some(search) = &self.search else { return false };
+        let Some(search) = &self.sight.search else { return false };
         let (text, starts) = self.flat_text(search.match_case);
         let needle = search.needle();
         let found = occurrences(&text, &needle);
@@ -78,7 +78,7 @@ impl Buffer {
             ((p - starts[y]) as i32, y as i32)
         };
         let origin = self.origin(view);
-        let i = match (self.selection, up) {
+        let i = match (self.sight.selection, up) {
             (Some(s), false) => {
                 let from = at(s.left, s.top) + 1;
                 found.iter().find(|&&i| i >= from).or(found.first())
@@ -100,9 +100,9 @@ impl Buffer {
         let Some(&i) = i else { return false };
         let (x0, y0) = pos(i);
         let (x1, y1) = pos(i + needle.len() - 1);
-        self.selection = Some(Selection { left: x0, top: y0, right: x1, bottom: y1 });
-        self.anchor = Some((x0, y0));
-        self.caret = Some((x0, y0));
+        self.sight.selection = Some(Selection { left: x0, top: y0, right: x1, bottom: y1 });
+        self.sight.anchor = Some((x0, y0));
+        self.sight.caret = Some((x0, y0));
         let rows = view.client_rows() as i32;
         let origin = origin as i32;
         if y0 < origin || y1 >= origin + rows {

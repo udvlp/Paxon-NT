@@ -285,10 +285,10 @@ fn scroll_bar_drag_and_arrows() {
     assert!(buf.mouse_move(&v, bar.x + 8, -50).repaint);
     assert_eq!(buf.origin(&v), 0);
     buf.mouse_up(&v, bar.x + 8, -50, MouseButton::Left);
-    assert!(!buf.bar.captured());
+    assert!(!buf.sight.bar.captured());
     // hot: the mouse over the bar shows the arrows
     assert!(buf.mouse_move(&v, bar.x + 8, 60).repaint);
-    assert!(buf.bar.hot);
+    assert!(buf.sight.bar.hot);
     assert!(buf.mouse_leave());
 }
 
@@ -1004,7 +1004,7 @@ fn paint_line_by_cells(
     let y = j * ch + face.leading().0;
     for (k, &(c, colour)) in buf.lines[y_line].iter().enumerate() {
         let x = GUTTER + k as i32 * cw;
-        let fg = if buf.selection.is_some_and(|s| s.contains(k as i32, y_line as i32)) {
+        let fg = if buf.sight.selection.is_some_and(|s| s.contains(k as i32, y_line as i32)) {
             b.fill_rect(Rect::new(x, j * ch, cw, ch), color::HIGHLIGHT);
             color::HIGHLIGHT_TEXT
         } else {

@@ -109,10 +109,10 @@ impl Buffer {
         self.cursor_x = cursor_x.min(self.cols);
         self.text_color = text_color & 15;
         self.last_abs_no = last_abs_no;
-        self.back = 0;
-        self.selection = None;
-        self.anchor = None;
-        self.caret = None;
+        self.sight.back = 0;
+        self.sight.selection = None;
+        self.sight.anchor = None;
+        self.sight.caret = None;
         self.stamp = next_stamp();
         self.scrolled = 0;
         self.changed.clear();

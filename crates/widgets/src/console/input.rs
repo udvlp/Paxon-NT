@@ -4,24 +4,24 @@ use super::*;
 
 impl Buffer {
     pub fn selection(&self) -> Option<Selection> {
-        self.selection
+        self.sight.selection
     }
 
     pub fn unselect(&mut self) -> bool {
-        self.anchor = None;
-        self.selection.take().is_some()
+        self.sight.anchor = None;
+        self.sight.selection.take().is_some()
     }
 
     /// Selects from cell (`x0`, `y0`) up to cell (`x1`, `y1`), the end excluded, as a drag of
     /// the mouse would.
     pub fn select(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        self.anchor = Some((x0, y0));
+        self.sight.anchor = Some((x0, y0));
         self.modify_selection(x1, y1);
     }
 
     /// The selection from the anchor to cell (`x`, `y`).
     fn modify_selection(&mut self, x: i32, y: i32) -> bool {
-        let Some((ax, ay)) = self.anchor else { return false };
+        let Some((ax, ay)) = self.sight.anchor else { return false };
         let (cols, rows) = (self.cols as i32, self.rows as i32);
         let mut s = if ay > y || (ay == y && ax > x) {
             Selection { top: y, left: x, bottom: ay, right: ax - 1 }
@@ -50,14 +50,14 @@ impl Buffer {
             s.right = 0;
         }
         let new = (s.top <= s.bottom).then_some(s);
-        let changed = new != self.selection;
-        self.selection = new;
+        let changed = new != self.sight.selection;
+        self.sight.selection = new;
         changed
     }
 
     /// The selected text, lines without trailing blanks, joined with CR LF.
     pub fn selected_text(&self) -> String {
-        let Some(s) = self.selection else { return String::new() };
+        let Some(s) = self.sight.selection else { return String::new() };
         let mut out = String::new();
         let y2 = s.bottom.min(self.rows as i32 - 1);
         let mut x = s.left;
@@ -107,50 +107,52 @@ impl Buffer {
                 return false;
             }
             let range = self.range(view);
-            let out = self.bar.mouse_down(view.bar_rect(), true, &range, x, y);
+            let out = self.sight.bar.mouse_down(view.bar_rect(), true, &range, x, y);
             return out.scroll.is_some_and(|s| self.apply(view, s)) | out.repaint;
         }
         let (xt, yt) = self.cell(view, x, y);
         let yt_caret = yt.min(self.rows as i32 - 1);
         let in_text = x - view.r.x > GUTTER;
-        let on_selection = self.selection.is_some_and(|s| s.contains(xt, yt_caret));
+        let on_selection = self.sight.selection.is_some_and(|s| s.contains(xt, yt_caret));
         let mut repaint = false;
-        self.link_press = (button == MouseButton::Left && in_text && clicks == 1 && !on_selection)
-            .then(|| self.link_at(view, x, y))
-            .flatten();
+        self.sight.link_press =
+            (button == MouseButton::Left && in_text && clicks == 1 && !on_selection)
+                .then(|| self.link_at(view, x, y))
+                .flatten();
         if button == MouseButton::Left
             && in_text
             && clicks == 2
             && let Some((wy, x1, x2)) = self.word_at(view, x, y)
         {
-            self.on_selection = None;
-            self.selecting = false;
-            self.anchor = Some((x1, wy));
+            self.sight.on_selection = None;
+            self.sight.selecting = false;
+            self.sight.anchor = Some((x1, wy));
             return self.modify_selection(x2, wy) | self.set_caret(x2, wy);
         }
         match button {
             MouseButton::Left if in_text => {
                 if on_selection {
-                    self.on_selection = Some((x, y));
+                    self.sight.on_selection = Some((x, y));
                 } else {
-                    self.anchor = Some((xt, yt_caret));
-                    repaint |= self.selection.take().is_some();
+                    self.sight.anchor = Some((xt, yt_caret));
+                    repaint |= self.sight.selection.take().is_some();
                     repaint |= self.set_caret(xt, yt_caret);
-                    self.selecting = true;
+                    self.sight.selecting = true;
                 }
             }
             MouseButton::Right if in_text => {
                 if !on_selection {
-                    repaint |= self.selection.take().is_some();
+                    repaint |= self.sight.selection.take().is_some();
                     repaint |= self.set_caret(xt, yt_caret);
                 }
             }
             MouseButton::Left | MouseButton::Right => {
                 // the gutter: a click outside the selected lines unselects, the caret goes to
                 // the line's start
-                if !self.selection.is_some_and(|s| yt_caret >= s.top && yt_caret <= s.bottom) {
-                    repaint |= self.selection.take().is_some();
-                    if self.caret.is_none_or(|(_, y)| y != yt_caret) {
+                if !self.sight.selection.is_some_and(|s| yt_caret >= s.top && yt_caret <= s.bottom)
+                {
+                    repaint |= self.sight.selection.take().is_some();
+                    if self.sight.caret.is_none_or(|(_, y)| y != yt_caret) {
                         repaint |= self.set_caret(0, yt_caret);
                     }
                 }
@@ -177,7 +179,7 @@ impl Buffer {
     }
 
     fn set_caret(&mut self, x: i32, y: i32) -> bool {
-        self.caret.replace((x, y)) != Some((x, y))
+        self.sight.caret.replace((x, y)) != Some((x, y))
     }
 
     /// The mouse moved to (`x`, `y`). While selecting, extends the selection and scrolls when
@@ -186,11 +188,11 @@ impl Buffer {
     pub fn mouse_move(&mut self, view: &View, x: i32, y: i32) -> Response {
         let range = self.range(view);
         let bar = if view.scrolls(self) {
-            self.bar.mouse_move(view.bar_rect(), true, &range, x, y)
+            self.sight.bar.mouse_move(view.bar_rect(), true, &range, x, y)
         } else {
             Default::default()
         };
-        if self.bar.captured() {
+        if self.sight.bar.captured() {
             let repaint = bar.scroll.is_some_and(|s| self.apply(view, s)) | bar.repaint;
             return Response { repaint, action: None };
         }
@@ -198,15 +200,15 @@ impl Buffer {
         let mut action = None;
         // pressed on the selection and moved 8 pixels: the selected text is dragged out (on
         // Windows, where the program can be a drag source); the selection stays
-        if let Some((px, py)) = self.on_selection
+        if let Some((px, py)) = self.sight.on_selection
             && cfg!(windows)
             && ((x - px).abs() >= DRAG_DISTANCE || (y - py).abs() >= DRAG_DISTANCE)
         {
-            self.on_selection = None;
+            self.sight.on_selection = None;
             let text = self.selected_text();
             action = (!text.is_empty()).then_some(Action::DragText(text));
         }
-        if self.selecting {
+        if self.sight.selecting {
             let (xt, yt) = self.cell(view, x, y);
             repaint |= self.set_caret(xt, yt.min(self.rows as i32 - 1));
             repaint |= self.modify_selection(xt, yt);
@@ -223,14 +225,15 @@ impl Buffer {
     /// Auto-repeat while a mouse button is held (call from a timer): the scroll bar's arrows
     /// and track, or selecting beyond the window.
     pub fn repeat(&mut self, now: Instant, view: &View, x: i32, y: i32) -> bool {
-        if self.bar.captured() {
+        if self.sight.bar.captured() {
             let range = self.range(view);
             return self
+                .sight
                 .bar
                 .repeat(now, view.bar_rect(), true, &range, x, y)
                 .is_some_and(|s| self.apply(view, s));
         }
-        self.selecting && self.mouse_move(view, x, y).repaint
+        self.sight.selecting && self.mouse_move(view, x, y).repaint
     }
 
     /// A mouse button went up: a click in the gutter or on a web address asks for its action.
@@ -240,31 +243,31 @@ impl Buffer {
         }
         let mut action = None;
         // released on the web address it went down on, nothing selected: it is opened
-        if let Some(url) = self.link_press.take()
-            && !self.bar.captured()
+        if let Some(url) = self.sight.link_press.take()
+            && !self.sight.bar.captured()
             && self.selected_text().is_empty()
             && self.link_at(view, x, y).as_ref() == Some(&url)
         {
             action = Some(Action::OpenLink(url));
         }
         // released over the gutter, not from the scroll bar, reports the line there
-        if !self.bar.captured() && x - view.r.x <= GUTTER {
+        if !self.sight.bar.captured() && x - view.r.x <= GUTTER {
             let yt = ((y - view.r.y + self.origin(view) as i32 * view.ch) / view.ch)
                 .clamp(0, self.rows as i32 - 1);
             action = Some(Action::GutterClick(yt));
         }
-        let mut repaint = self.bar.mouse_up();
-        self.selecting = false;
-        if self.on_selection.take().is_some() {
+        let mut repaint = self.sight.bar.mouse_up();
+        self.sight.selecting = false;
+        if self.sight.on_selection.take().is_some() {
             // a click on the selection (no drag) unselects
-            repaint |= self.selection.take().is_some();
+            repaint |= self.sight.selection.take().is_some();
         }
         Response { repaint, action }
     }
 
     /// The mouse left the console.
     pub fn mouse_leave(&mut self) -> bool {
-        self.bar.mouse_leave()
+        self.sight.bar.mouse_leave()
     }
 
     // --- keyboard ---
@@ -272,7 +275,7 @@ impl Buffer {
     /// The text caret as (column, line): where the keyboard or the mouse put it, else at the
     /// start of the last visible line.
     pub fn caret(&self, view: &View) -> (i32, i32) {
-        self.caret.unwrap_or_else(|| {
+        self.sight.caret.unwrap_or_else(|| {
             (0, (self.origin(view) + view.client_rows()).min(self.rows) as i32 - 1)
         })
     }
@@ -323,7 +326,7 @@ impl Buffer {
     /// The keys of [`Buffer::key`] that move the caret, scroll or select.
     fn caret_key(&mut self, view: &View, key: Key, mods: Mods) -> Option<bool> {
         let ctrl = mods.ctrl;
-        let before = (self.caret, self.selection, self.back, self.anchor);
+        let before = (self.sight.caret, self.sight.selection, self.sight.back, self.sight.anchor);
         let old = self.caret(view);
         let (mut cx, mut cy) = old;
         let (rows, client) = (self.rows as i32, view.client_rows() as i32);
@@ -376,17 +379,17 @@ impl Buffer {
             Key::End => cx = self.line_len(cy),
             _ => return None,
         }
-        self.caret = Some((cx, cy));
+        self.sight.caret = Some((cx, cy));
         if mods.shift {
-            if self.anchor.is_none() {
-                self.anchor = Some(old);
+            if self.sight.anchor.is_none() {
+                self.sight.anchor = Some(old);
             }
             self.modify_selection(cx, cy);
         } else {
-            self.anchor = Some((cx, cy));
-            self.selection = None;
+            self.sight.anchor = Some((cx, cy));
+            self.sight.selection = None;
         }
-        Some((self.caret, self.selection, self.back, self.anchor) != before)
+        Some((self.sight.caret, self.sight.selection, self.sight.back, self.sight.anchor) != before)
     }
 
     /// Copies the selected text, if there is any.
