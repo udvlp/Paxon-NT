@@ -1,5 +1,6 @@
 use super::*;
 use crate::font::Fonts;
+use crate::menu::Menus;
 
 fn t(key: &str, text: &str, rect: Rect) -> Option<Target> {
     Some(Target::new(key.into(), text.into(), rect))
