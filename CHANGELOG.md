@@ -5,7 +5,7 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Paxon NT 4.0.4037 (Build 4037, 2026-12-19)
+## Paxon NT 4.0.4037 (Build 4037, 2026-12-20)
 
 - Window and core speak over WebSockets, directly and through the relay; a core behind a
   reverse proxy is reached with `wss://`. Windows and cores of 4.0.4036 and older cannot talk
@@ -29,6 +29,24 @@ first, as in the release notes on GitHub
   core.
 - The relay has a version and releases of its own (tags `relay-v…`); the program's releases no
   longer carry its archives.
+- Windows: serial KISS, 6PACK and PR430 ports no longer hold a frame to be sent for up to
+  100 ms while the port is being read.
+- A device that cannot start its threads reports an error on its port instead of ending the
+  core; a soundmodem that cannot start its PTT release does not open, rather than leaving the
+  transmitter keyed.
+- Port and connection states and connect errors are shown in the window's language, also with
+  a core in another language.
+- Station database: entries whose key is no valid callsign are left out on loading and
+  reported, the file is kept; a damaged Delphi database is reported instead of being imported
+  as empty.
+- Ctrl+Tab changes the pages of the outermost tab control, also from a page with tabs of its
+  own; the settings pages follow a wider dialog.
+- A window opened behind another one starts without the focus.
+- A field in upper case takes a letter whose upper case is longer (ß → SS) whole or not at all
+  at its maximum length.
+- Windows are drawn with less work per frame.
+- Every file of a release has GitHub's build provenance attestation
+  (`gh attestation verify <file> --repo udvlp/Paxon-NT`).
 
 ## Paxon NT 4.0.4036 (Build 4036, 2026-12-19)
 
