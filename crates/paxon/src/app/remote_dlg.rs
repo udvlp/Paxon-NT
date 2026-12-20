@@ -2,9 +2,10 @@
 //! in the local network (`general.listen`; the address itself under More; the core listens
 //! there at once and tells how others reach it, [`Reach`]), the relay it is reached through
 //! from outside (`general.relay`, the user's consent; the core follows it at once; another
-//! relay under More) and the keys of the clients it lets in,
-//! made and taken back through the core ([`Command::AddClient`], [`Command::RemoveClient`])
-//! by the window on the core's own computer. Running without a window: the core in the
+//! relay under More) and the computers it lets in, with when they connected last: allowed in
+//! a window of its own that shows the new computer's access line as a QR code and as text
+//! ([`Command::AddClient`]), and blocked ([`Command::RemoveClient`]), by the window on the
+//! core's own computer. Running without a window: the core in the
 //! background after the window (`general.core_keep_running`), more windows on it
 //! (`general.more_windows`), the core as a service (`core_service.rs`) and stopped.
 
@@ -31,10 +32,6 @@ struct RemoteDialog {
     /// How the core's relay link stands, as told.
     relay: String,
     relay_info: Option<RelayInfo>,
-    /// The name of the client whose key was asked for last.
-    adding: Option<String>,
-    /// The access line of the client just made (for its QR code).
-    access: Option<String>,
     /// How other computers reach the core, as told (None: not told, or an older core).
     reach: Option<Reach>,
     /// The core has answered (with `reach` or, an older one, without).
@@ -46,10 +43,65 @@ struct RemoteDialog {
     more: bool,
 }
 
-/// The QR code dialog (closes with OK).
-struct QrDialog;
+/// Allow a computer: its name, then its access line (closes with Close).
+struct AllowDialog {
+    /// The computers allowed so far (a name given again replaces its key).
+    names: Vec<String>,
+    /// The name the core was asked to allow, until it answers.
+    adding: Option<String>,
+    /// The access line of the computer just allowed.
+    line: Option<String>,
+}
 
-impl Dialog for QrDialog {}
+impl AllowDialog {
+    fn update(&self, root: &mut Control) {
+        use crate::forms::allow_client::id as a;
+        let name = ui::text(root, a::NAME).trim().to_string();
+        ui::set_enabled(root, a::ALLOW, !name.is_empty() && self.adding.is_none());
+        ui::set_enabled(root, a::COPY, self.line.is_some());
+        ui::set_enabled(root, a::LINE, self.line.is_some());
+    }
+}
+
+impl Dialog for AllowDialog {
+    fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        use crate::forms::allow_client::id as a;
+        use i18n::form::allow_client as ta;
+        match event {
+            Event::Click(n) if n == a::ALLOW && self.adding.is_none() => {
+                let name = ui::text(cx.root(), a::NAME).trim().to_string();
+                if !name.is_empty() {
+                    let request = app.new_request();
+                    self.adding = Some(name.clone());
+                    app.core.send(Command::AddClient { request, name });
+                }
+            }
+            Event::Click(n) if n == a::COPY => {
+                if let Some(line) = &self.line {
+                    cx.copy_text(line);
+                }
+            }
+            // another name: the line of the one before no longer stands
+            Event::Change(n) if n == a::NAME => {
+                let root = cx.root();
+                let name = ui::text(root, a::NAME).trim().to_string();
+                if self.line.take().is_some() {
+                    ui::set_text(root, a::LINE, "");
+                    if let Some(c) = root.find_mut(a::IMAGE) {
+                        c.set_picture(Some(crate::forms::allow_client::blank()));
+                    }
+                }
+                let note = if self.names.contains(&name) { ta::REPLACES } else { ta::NAME_NOTE };
+                ui::set_caption(root, a::NOTE, note.text());
+            }
+            _ => {}
+        }
+        if matches!(event, Event::Change(_) | Event::Click(_)) {
+            self.update(cx.root());
+        }
+        Flow::Continue
+    }
+}
 
 /// The picture of `qr`: one pixel a module, black on white, with the quiet zone.
 fn qr_picture(qr: &paxon_core::access::Qr) -> widgets::glyph::Glyph {
@@ -64,6 +116,29 @@ fn qr_picture(qr: &paxon_core::access::Qr) -> widgets::glyph::Glyph {
         }
     }
     widgets::glyph::Glyph { width: size as i32, height: size as i32, pixels }
+}
+
+/// When the computer `c` connected last, as the list shows it: now, today with the time, or
+/// the date and time of the regional settings.
+fn last_text(c: &RemoteClient, now: &jiff::ZonedDateTime, locale: &locale::Locale) -> String {
+    if c.connected {
+        return t::CONNECTED_NOW.text().to_string();
+    }
+    let Ok(last) = c.last.parse::<jiff::Timestamp>() else { return t::NEVER.text().to_string() };
+    let last = last.to_zoned_datetime(now.time_zone().clone());
+    if last.date() == now.date() {
+        format!("{}, {}", i18n::channel::TODAY.text(), locale.format("t", last.datetime()))
+    } else {
+        locale.format("ddddd, t", last.datetime())
+    }
+}
+
+/// When the computer `c` was allowed, the date of the regional settings.
+fn created_text(c: &RemoteClient, locale: &locale::Locale) -> String {
+    match c.created.parse::<jiff::civil::Date>() {
+        Ok(d) => locale.format("ddddd", d.at(0, 0, 0, 0)),
+        Err(_) => c.created.clone(),
+    }
 }
 
 /// The relay offered when the user turns it on.
@@ -163,17 +238,13 @@ impl RemoteDialog {
         self.clients.get(i)
     }
 
-    /// The buttons for the keys only when there is something to do.
+    /// The buttons for the computers only when there is something to do.
     fn update(&self, root: &mut Control) {
         let can = self.cannot.is_none();
-        let name = !ui::text(root, id::NAME).trim().is_empty();
         let selected = self.selected(root).is_some();
-        for c in [id::CLIENTS_LABEL, id::CLIENTS, id::NAME_LABEL, id::NAME, id::KEY_LABEL, id::KEY]
-        {
+        for c in [id::CLIENTS_LABEL, id::CLIENTS, id::ALLOW] {
             ui::set_enabled(root, c, can);
         }
-        ui::set_enabled(root, id::ADD, can && name);
-        ui::set_enabled(root, id::QR, can && self.access.is_some());
         ui::set_enabled(root, id::REMOVE, can && selected);
         // the address: fixed on the core's command line, else changed here
         let fixed = self.reach.as_ref().is_some_and(|r| r.fixed);
@@ -218,18 +289,9 @@ fn apply(app: &mut App, root: &Control) {
 impl Dialog for RemoteDialog {
     fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         match event {
-            Event::Click(n) if n == id::ADD && self.cannot.is_none() => {
-                let name = ui::text(cx.root(), id::NAME).trim().to_string();
-                if !name.is_empty() {
-                    let request = app.new_request();
-                    self.adding = Some(name.clone());
-                    app.core.send(Command::AddClient { request, name });
-                }
-            }
-            Event::Click(n) if n == id::QR => {
-                if let Some(line) = &self.access {
-                    app.open_qr(forms, cx, line);
-                }
+            Event::Click(n) if n == id::ALLOW && self.cannot.is_none() => {
+                let names = self.clients.iter().map(|c| c.name.clone()).collect();
+                app.open_allow(forms, cx, names);
             }
             // turned on: the relay offered if none is typed
             Event::Click(n) if n == id::RELAY => {
@@ -301,20 +363,16 @@ impl Dialog for RemoteDialog {
 }
 
 impl App {
-    /// The QR code of the access line `line`.
-    fn open_qr(&mut self, forms: &Forms, cx: &mut Context, line: &str) {
-        use crate::forms::qr_code::id as qr;
-        let mut d = match forms.live_form(qr::FORM, Some(0), cx.fonts()) {
+    /// Allow a computer; `names`: the computers allowed so far.
+    fn open_allow(&mut self, forms: &Forms, cx: &mut Context, names: Vec<String>) {
+        use crate::forms::allow_client::id as a;
+        let mut d = match forms.live_form(a::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
-            Err(e) => return crate::log::error(format_args!("{}: {e}", qr::FORM)),
+            Err(e) => return crate::log::error(format_args!("{}: {e}", a::FORM)),
         };
-        if let Some(code) = paxon_core::access::Qr::of(line)
-            && let Some(c) = d.find_mut(qr::IMAGE)
-        {
-            c.set_picture(Some(std::sync::Arc::new(qr_picture(&code).into())));
-        }
-        ui::set_text(&mut d, qr::LINE, line);
-        self.dialogs.show_modal(cx, d, QrDialog);
+        let dialog = AllowDialog { names, adding: None, line: None };
+        dialog.update(&mut d);
+        self.dialogs.show_modal(cx, d, dialog);
     }
 
     /// The core switcher, Reachable from other computers.
@@ -349,8 +407,6 @@ impl App {
             cannot,
             relay: String::new(),
             relay_info: None,
-            adding: None,
-            access: None,
             reach: None,
             told: false,
             started: listen,
@@ -374,44 +430,72 @@ impl App {
         relay: Option<RelayInfo>,
         reach: Option<Reach>,
     ) {
+        let adding = self.dialogs.find_mut::<AllowDialog>().and_then(|(_, a)| a.adding.take());
         let Some((form, d)) = self.dialogs.find_mut::<RemoteDialog>() else { return };
         d.told = true;
         d.reach = reach;
         let Some(root) = cx.get(form) else { return };
+        let (now, locale) = (jiff::ZonedDateTime::now(), locale::current());
         if let Some(lv) = root.find_list_mut(id::CLIENTS) {
-            lv.rows =
-                clients.iter().map(|c| Row::new([c.name.as_str(), c.created.as_str()])).collect();
+            lv.rows = clients
+                .iter()
+                .map(|c| {
+                    let (last, created) = (last_text(c, &now, &locale), created_text(c, &locale));
+                    Row::new([c.name.as_str(), last.as_str(), created.as_str()])
+                })
+                .collect();
         }
         d.clients = clients;
         d.relay = relay.as_ref().map(relay_text).unwrap_or_default();
         if relay.is_some() {
             d.relay_info = relay;
         }
-        if let Some(key) = key {
-            ui::set_text(root, id::KEY, &key);
-            ui::set_text(root, id::NAME, "");
-            // the line for the new client: with the relay if the core is logged in at one
-            let name = d.adding.take().unwrap_or_default();
-            d.access =
-                paxon_core::access::Key::from_text(&key).filter(|_| !name.is_empty()).map(|k| {
-                    let relay = d.relay_info.as_ref().filter(|r| !r.url.is_empty()).and_then(|r| {
-                        let core = r.core_id.parse().ok()?;
-                        Some((r.url.clone(), core))
-                    });
-                    let a = paxon_core::access::Access {
-                        name,
-                        key: k.to_text().replace('-', ""),
-                        relay,
-                        address: None,
-                    };
-                    a.to_line()
-                });
-        }
-        if !error.is_empty() {
-            ui::set_caption(root, id::NOTE, &i18n::tr!(t::KEYS_FAILED, &error));
+        // the line for the new computer: with the relay if the core is logged in at one
+        let line = key.as_deref().and_then(paxon_core::access::Key::from_text).and_then(|k| {
+            let name = adding.clone()?;
+            let relay = d.relay_info.as_ref().filter(|r| !r.url.is_empty()).and_then(|r| {
+                let core = r.core_id.parse().ok()?;
+                Some((r.url.clone(), core))
+            });
+            let key = k.to_text().replace('-', "");
+            Some(paxon_core::access::Access { name, key, relay, address: None }.to_line())
+        });
+        // a failed change: said in the window that asked for it
+        let note = if error.is_empty() || adding.is_some() {
+            t::NOTE.text().to_string()
         } else {
-            ui::set_caption(root, id::NOTE, t::NOTE.text());
+            i18n::tr!(t::KEYS_FAILED, &error)
+        };
+        ui::set_caption(root, id::NOTE, &note);
+        d.update(root);
+        if adding.is_some() {
+            self.allowed(cx, line, &error);
         }
+    }
+
+    /// The core has allowed the computer the window Allow a computer asked for (its access
+    /// line), or not (`error`).
+    fn allowed(&mut self, cx: &mut Context, line: Option<String>, error: &str) {
+        use crate::forms::allow_client::id as a;
+        use i18n::form::allow_client as ta;
+        let Some((form, d)) = self.dialogs.find_mut::<AllowDialog>() else { return };
+        let Some(root) = cx.get(form) else { return };
+        match &line {
+            Some(line) => {
+                if let Some(code) = paxon_core::access::Qr::of(line)
+                    && let Some(c) = root.find_mut(a::IMAGE)
+                {
+                    c.set_picture(Some(std::sync::Arc::new(qr_picture(&code).into())));
+                }
+                ui::set_text(root, a::LINE, line);
+                ui::set_caption(root, a::NOTE, ta::NOTE.text());
+            }
+            None => {
+                let error = if error.is_empty() { "?" } else { error };
+                ui::set_caption(root, a::NOTE, &i18n::tr!(ta::FAILED, error));
+            }
+        }
+        d.line = line;
         d.update(root);
     }
 }

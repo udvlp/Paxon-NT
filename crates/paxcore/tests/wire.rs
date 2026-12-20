@@ -602,6 +602,7 @@ fn events() -> Vec<Event> {
             clients: vec![paxcore::RemoteClient {
                 name: "laptop".into(),
                 created: "2026-12-18".into(),
+                ..Default::default()
             }],
             key: Some(
                 "0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd 0123abcd".into(),
@@ -637,6 +638,19 @@ fn events() -> Vec<Event> {
                 port: 7040,
                 fixed: false,
             }),
+        },
+        Event::Clients {
+            request,
+            clients: vec![paxcore::RemoteClient {
+                name: "laptop".into(),
+                created: "2026-12-18".into(),
+                last: "2026-12-20T21:08:46Z".into(),
+                connected: true,
+            }],
+            key: None,
+            error: String::new(),
+            relay: None,
+            reach: None,
         },
         Event::Sound { event: SoundEvent::Ring, call: Some("DL1ABC".into()) },
         Event::Sound { event: SoundEvent::ProgramStart, call: None },

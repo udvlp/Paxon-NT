@@ -307,6 +307,12 @@ pub struct RemoteClient {
     pub name: String,
     /// When its key was made (as the core wrote it down).
     pub created: String,
+    /// When it last connected (RFC 3339, UTC); empty: never, or an older core.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last: String,
+    /// Connected now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub connected: bool,
 }
 
 /// A file or folder on the core's computer ([`Event::Folder`]).

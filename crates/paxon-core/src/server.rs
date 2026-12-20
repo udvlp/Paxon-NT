@@ -581,6 +581,13 @@ impl Server {
                 Msg::Wake => {}
                 Msg::Joined { id, client } => {
                     log::info(format_args!("client \"{}\" connected", client.name));
+                    // when it connected last, for the list of the clients
+                    if let Some(p) = &keys_file
+                        && client.key != crate::clients::LOCAL
+                        && let Err(e) = crate::clients::seen(p, &client.key)
+                    {
+                        log::error(format_args!("{}: {e}", p.display()));
+                    }
                     let _ = client
                         .out
                         .try_send(ToClient::Event { seq: 0, event: Event::Session { run } });
@@ -692,9 +699,12 @@ impl Server {
                         relay: None,
                         reach: None,
                     });
-                    if let Event::Clients { relay: r, reach, .. } = &mut answer {
+                    if let Event::Clients { relay: r, reach, clients: listed, .. } = &mut answer {
                         *r = relay.as_ref().map(|f| f());
                         *reach = Some(network.reach());
+                        for l in listed {
+                            l.connected = clients.values().any(|c| c.key == l.name);
+                        }
                     }
                     if let (
                         Command::RemoveClient { name, .. } | Command::AddClient { name, .. },

@@ -273,9 +273,11 @@ unter Linux das Journal.
 Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
 Cores wählt „Von anderen Rechnern erreichbar“ im Core-Umschalter „Nur dieser Rechner“ oder „Im
 lokalen Netz“ (alle Netze des Rechners, Port 7040; andere Adresse oder anderer Port unter „Mehr…“;
-gilt sofort und zeigt die Adresse, unter der andere den Core erreichen) und erzeugt einen
-Schlüssel je Client (ohne Fenster: `paxon-core --add-client <Name> --qr`); zum Schlüssel gehören
-eine Zugangszeile `paxon://connect?...` und ihr QR-Code. Auf dem anderen Rechner übernimmt
+gilt sofort und zeigt die Adresse, unter der andere den Core erreichen) und lässt die anderen
+Rechner einzeln zu: „Rechner zulassen…“ gibt den Schlüssel des neuen als Zugangszeile
+`paxon://connect?...` und ihren QR-Code, zum Kopieren oder Scannen (ohne Fenster:
+`paxon-core --add-client <Name> --qr`); die Liste zeigt, wann sich jeder zuletzt verbunden hat,
+und „Sperren“ nimmt einem Rechner seinen Schlüssel. Auf dem anderen Rechner übernimmt
 „Anderen Rechner hinzufügen“ im Core-Umschalter die eingefügte Zugangszeile (oder Adresse,
 Schlüsselname und Schlüssel) und einen Kurznamen; mit OK kommt der Core in die Liste des
 Umschalters (`<stem>-cores.toml`, geordnet und umbenannt mit „Verwalten“), und das Fenster

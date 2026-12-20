@@ -242,7 +242,7 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
     }
     if args.list_clients {
         for client in &c.clients {
-            println!("{}\t{}", client.name, client.created);
+            println!("{}\t{}\t{}", client.name, client.created, client.last);
         }
     }
     Ok(())

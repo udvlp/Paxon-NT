@@ -1034,6 +1034,11 @@ impl Interaction {
         self.context_point
     }
 
+    /// Puts `text` on the clipboard (a Copy button).
+    pub fn copy_text(&self, text: &str) {
+        self.clipboard.0.borrow_mut().set(text);
+    }
+
     /// Replaces the clipboard (tests, or a program-wide one).
     pub fn set_clipboard(&mut self, clip: impl edit::Clipboard + 'static) {
         self.clipboard = Clip(Rc::new(RefCell::new(Box::new(clip))));

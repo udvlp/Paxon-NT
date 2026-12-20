@@ -339,6 +339,13 @@ impl<'a> Context<'a> {
         s.interaction.hint.show_key_hint(text, x, y, &face, bounds)
     }
 
+    /// Puts `text` on the clipboard (a Copy button).
+    pub fn copy_text(&mut self, text: &str) {
+        if let Some(s) = self.forms.get(self.form) {
+            s.interaction.copy_text(text);
+        }
+    }
+
     /// Runs an edit command on the input line or console `name` of the event's form, see
     /// `Interaction::input_command`. Returns whether the control took it.
     pub fn input_command(&mut self, name: &str, cmd: crate::edit::MenuCommand) -> bool {

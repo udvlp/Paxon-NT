@@ -18,6 +18,9 @@ pub struct Client {
     /// When it was made (`YYYY-MM-DD`).
     #[serde(default)]
     pub created: String,
+    /// When it last connected (RFC 3339, UTC); empty: never.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +51,22 @@ pub fn new_key() -> io::Result<Key> {
 /// Today as a key's date of making (`YYYY-MM-DD`, UTC).
 pub fn today() -> String {
     jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date().to_string()
+}
+
+/// Now as the time a client last connected (RFC 3339, UTC, in seconds).
+pub fn now() -> String {
+    jiff::Timestamp::from_second(jiff::Timestamp::now().as_second())
+        .map(|t| t.to_string())
+        .unwrap_or_default()
+}
+
+/// Notes in the file `path` that the client `name` has connected now; nothing for a name the
+/// file does not have (the local key, a key taken back meanwhile).
+pub fn seen(path: &Path, name: &str) -> io::Result<()> {
+    let mut clients = Clients::load(path)?;
+    let Some(c) = clients.clients.iter_mut().find(|c| c.name == name) else { return Ok(()) };
+    c.last = now();
+    clients.save(path)
 }
 
 /// What a client asked of the keys ([`Command::ListClients`], [`Command::AddClient`],
@@ -86,7 +105,12 @@ pub fn manage(path: &Path, asker: &str, command: &Command) -> Option<Event> {
     let clients = clients
         .clients
         .iter()
-        .map(|c| RemoteClient { name: c.name.clone(), created: c.created.clone() })
+        .map(|c| RemoteClient {
+            name: c.name.clone(),
+            created: c.created.clone(),
+            last: c.last.clone(),
+            connected: false,
+        })
         .collect();
     Some(Event::Clients { request, clients, key, error, relay: None, reach: None })
 }
@@ -119,7 +143,12 @@ impl Clients {
         }
         let key = new_key()?;
         self.clients.retain(|c| c.name != name);
-        self.clients.push(Client { name: name.into(), key: key.to_text(), created });
+        self.clients.push(Client {
+            name: name.into(),
+            key: key.to_text(),
+            created,
+            last: String::new(),
+        });
         Ok(key)
     }
 
@@ -148,10 +177,18 @@ mod tests {
         assert!(c.add(LOCAL, String::new()).is_err());
         c.save(&path).unwrap();
         let mut c = Clients::load(&path).unwrap();
-        assert_eq!(c.key("laptop"), Some(laptop));
+        assert_eq!(c.key("laptop"), Some(laptop.clone()));
         assert!(c.remove("phone"));
         assert!(!c.remove("phone"));
         assert_eq!(c.key("phone"), None);
         assert_eq!(c.clients[0].created, "2026-12-18");
+        // its last connection noted, kept
+        assert!(c.clients[0].last.is_empty());
+        c.save(&path).unwrap();
+        seen(&path, "laptop").unwrap();
+        seen(&path, LOCAL).unwrap();
+        let c = Clients::load(&path).unwrap();
+        assert!(c.clients[0].last.ends_with('Z') && c.clients[0].last.len() == 20, "{:?}", c);
+        assert_eq!(c.key("laptop"), Some(laptop));
     }
 }

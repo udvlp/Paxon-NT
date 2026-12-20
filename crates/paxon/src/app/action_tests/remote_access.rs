@@ -117,9 +117,13 @@ fn an_address_of_the_command_line_stays() {
 const KEY: &str = "92df58de-c4b7bece-82e1c320-5e6ec795-d2cbda74-8ed08230-2a21c6a3-86ba3e1e";
 const CORE: &str = "6m3jrlmhm7cphmsmkvyib7j4se";
 
-/// With the core of this computer: the keys listed, a new one made and shown, one taken back.
+/// With the core of this computer: the computers listed with when they connected last, one
+/// allowed in a window of its own (its access line as a QR code and as text), one blocked.
 #[test]
-fn keys_are_made_and_taken_back_through_the_core() {
+fn computers_are_allowed_and_blocked_through_the_core() {
+    use crate::forms::allow_client::id as allow;
+    use i18n::form::allow_client as ta;
+    use i18n::form::remote_access as t;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
@@ -137,7 +141,11 @@ fn keys_are_made_and_taken_back_through_the_core() {
         [Command::ListClients { request }] => *request,
         sent => panic!("{sent:?}"),
     };
-    let laptop = paxcore::RemoteClient { name: "laptop".into(), created: "2026-12-18".into() };
+    let laptop = paxcore::RemoteClient {
+        name: "laptop".into(),
+        created: "2026-12-18".into(),
+        ..Default::default()
+    };
     r.core(CoreEvent::Clients {
         request,
         clients: vec![laptop.clone()],
@@ -150,18 +158,41 @@ fn keys_are_made_and_taken_back_through_the_core() {
         let lv = r.root(d).find_list(remote::CLIENTS).unwrap();
         lv.rows.iter().map(|row| row.cells.join(" ")).collect::<Vec<_>>()
     };
-    assert_eq!(rows(&mut r), ["laptop 2026-12-18"]);
-    assert!(!ui::enabled(r.root(d), remote::ADD), "no name yet");
-    // a new key
-    ui::set_text(r.root(d), remote::NAME, "phone");
-    r.event(d, AppEvent::Control(Event::Change(remote::NAME.into())));
-    assert!(ui::enabled(r.root(d), remote::ADD));
-    r.click(d, remote::ADD);
+    let listed = rows(&mut r);
+    assert!(listed[0].starts_with("laptop ") && listed[0].contains(t::NEVER.text()), "{listed:?}");
+    // a computer allowed in a window of its own
+    r.click(d, remote::ALLOW);
+    let w = r.form(allow::FORM);
+    assert!(!ui::enabled(r.root(w), allow::ALLOW), "no name yet");
+    // the width of the picture of the code (1: white, no code)
+    let code = |r: &mut Rig| match r.root(w).find(allow::IMAGE).unwrap().picture().map(|p| &**p) {
+        Some(widgets::images::Picture::Bitmap(g)) => g.width,
+        p => panic!("{p:?}"),
+    };
+    assert_eq!(code(&mut r), 1);
+    let name = |r: &mut Rig, name: &str| {
+        ui::set_text(r.root(w), allow::NAME, name);
+        r.event(w, AppEvent::Control(Event::Change(allow::NAME.into())));
+    };
+    // a name given again: its computer gets a new key
+    name(&mut r, "laptop");
+    assert_eq!(caption(r.root(w), allow::NOTE), ta::REPLACES.text());
+    name(&mut r, "phone");
+    assert_eq!(caption(r.root(w), allow::NOTE), ta::NAME_NOTE.text());
+    assert!(ui::enabled(r.root(w), allow::ALLOW));
+    assert!(!ui::enabled(r.root(w), allow::COPY));
+    r.click(w, allow::ALLOW);
     let request = match r.core.take_sent().as_slice() {
         [Command::AddClient { request, name }] if name == "phone" => *request,
         sent => panic!("{sent:?}"),
     };
-    let phone = paxcore::RemoteClient { name: "phone".into(), created: "2026-12-18".into() };
+    assert!(!ui::enabled(r.root(w), allow::ALLOW), "asked once");
+    let phone = paxcore::RemoteClient {
+        name: "phone".into(),
+        created: "2026-12-18".into(),
+        connected: true,
+        ..Default::default()
+    };
     r.core(CoreEvent::Clients {
         request,
         clients: vec![laptop, phone],
@@ -175,20 +206,47 @@ fn keys_are_made_and_taken_back_through_the_core() {
         }),
         reach: None,
     });
-    assert_eq!(ui::text(r.root(d), remote::KEY), KEY);
-    // its access line as a QR code
-    assert!(ui::enabled(r.root(d), remote::QR));
-    r.click(d, remote::QR);
-    let q = r.form(crate::forms::qr_code::id::FORM);
-    assert!(r.root(q).find(crate::forms::qr_code::id::IMAGE).unwrap().picture().is_some());
-    let line = ui::text(r.root(q), crate::forms::qr_code::id::LINE);
+    // its access line as a QR code and as text
+    assert!(code(&mut r) > 1);
+    let line = ui::text(r.root(w), allow::LINE);
     let a = paxon_core::access::Access::parse(&line).unwrap();
     assert_eq!(a.name, "phone");
     let (url, core) = a.relay.unwrap();
     assert_eq!((url.as_str(), core.to_string().as_str()), ("wss://relay.example.org", CORE));
-    r.press(q, crate::forms::qr_code::id::OK);
-    assert_eq!(rows(&mut r).len(), 2);
-    // the first taken back
+    assert!(ui::enabled(r.root(w), allow::COPY));
+    assert_eq!(caption(r.root(w), allow::NOTE), ta::NOTE.text());
+    assert!(rows(&mut r)[1].contains(t::CONNECTED_NOW.text()));
+    // another name: the line no longer stands
+    name(&mut r, "tablet");
+    assert!(ui::text(r.root(w), allow::LINE).is_empty());
+    assert_eq!(code(&mut r), 1, "white again");
+    // refused: said in the window
+    r.click(w, allow::ALLOW);
+    let request = match r.core.take_sent().as_slice() {
+        [Command::AddClient { request, .. }] => *request,
+        sent => panic!("{sent:?}"),
+    };
+    r.core(CoreEvent::Clients {
+        request,
+        clients: vec![],
+        key: None,
+        error: "disk full".into(),
+        relay: None,
+        reach: None,
+    });
+    assert!(caption(r.root(w), allow::NOTE).contains("disk full"));
+    assert!(ui::text(r.root(w), allow::LINE).is_empty());
+    r.press(w, allow::CLOSE);
+    assert_eq!(rows(&mut r).len(), 0);
+    // the first blocked
+    r.core(CoreEvent::Clients {
+        request,
+        clients: vec![paxcore::RemoteClient { name: "laptop".into(), ..Default::default() }],
+        key: None,
+        error: String::new(),
+        relay: None,
+        reach: None,
+    });
     widgets::lists::select_row(r.root(d).find_list_mut(remote::CLIENTS).unwrap(), Some(0));
     r.event(d, AppEvent::Control(Event::Change(remote::CLIENTS.into())));
     r.click(d, remote::REMOVE);

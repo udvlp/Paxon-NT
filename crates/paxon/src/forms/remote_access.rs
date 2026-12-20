@@ -1,8 +1,9 @@
 //! The core switcher, Reachable from other computers. Access: this computer only or in the
 //! local network (with how others reach it there; the address itself under More), the relay
 //! it is reached through from outside (with what the relay sees, and a link to the privacy
-//! policy of the public relay; another relay under More), and the keys of the clients the
-//! core lets in (made and taken back here, on the core's own computer). Running without a
+//! policy of the public relay; another relay under More), and the computers the core lets
+//! in, with when they connected last (allowed and blocked here, on the core's own computer).
+//! Running without a
 //! window: the core in the background after the window, as a service, and stopped.
 
 use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, radio, tab_page, tabs, window};
@@ -34,13 +35,9 @@ pub mod id {
     pub const RELAY_PRIVACY: &str = "relay_privacy";
     pub const CLIENTS_LABEL: &str = "clients_label";
     pub const CLIENTS: &str = "clients";
-    pub const NAME_LABEL: &str = "name_label";
-    pub const NAME: &str = "name";
-    pub const ADD: &str = "add";
+    /// Allow a computer (its access line in a window of its own).
+    pub const ALLOW: &str = "allow";
     pub const REMOVE: &str = "remove";
-    pub const KEY_LABEL: &str = "key_label";
-    pub const KEY: &str = "key";
-    pub const QR: &str = "qr";
     pub const NOTE: &str = "note";
     pub const BACKGROUND_NOTE: &str = "background_note";
     pub const KEEP_RUNNING: &str = "keep_running";
@@ -124,25 +121,21 @@ fn access(lang: Language) -> Vec<B> {
         ctl(
             id::CLIENTS,
             Kind::ListView(ListView {
-                columns: vec![column(t::CLIENTS_COLUMN_1, 300), column(t::CLIENTS_COLUMN_2, 140)],
+                columns: vec![
+                    column(t::CLIENTS_COLUMN_1, 180),
+                    column(t::CLIENTS_COLUMN_2, 160),
+                    column(t::CLIENTS_COLUMN_3, 100),
+                ],
                 row_select: true,
                 read_only: true,
                 ..Default::default()
             }),
         )
-        .at(8, 197, 464, 84)
+        .at(8, 197, 464, 128)
         .tab(6),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 290, 220, 13),
-        edit(id::NAME).at(8, 309, 220, 21).tab(7),
-        button(id::ADD, tr(t::ADD)).at(236, 308, 116, 23).tab(8),
-        button(id::REMOVE, tr(t::REMOVE)).at(356, 308, 116, 23).tab(9),
-        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 338, 464, 13),
-        ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
-            .at(8, 357, 360, 21)
-            .font("Courier New", -12)
-            .tab(10),
-        button(id::QR, tr(t::QR)).at(372, 356, 100, 23).tab(11),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 383, 464, 32),
+        button(id::ALLOW, tr(t::ALLOW)).at(8, 333, 150, 23).tab(7),
+        button(id::REMOVE, tr(t::REMOVE)).at(166, 333, 100, 23).tab(8),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 364, 464, 48),
     ]
 }
 

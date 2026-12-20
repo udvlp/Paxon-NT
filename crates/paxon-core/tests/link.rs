@@ -669,6 +669,14 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     let mut b = Window { link: Some(laptop), log: Vec::new() };
     b.link().send(Command::Snapshot { request: RequestId(10) });
     b.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    // the list says that it is connected, and since when it was last
+    a.link().send(Command::ListClients { request: RequestId(5) });
+    match a.wait("the list", |e| matches!(e, Event::Clients { request: RequestId(5), .. })) {
+        Event::Clients { clients, .. } => {
+            assert!(clients[0].connected && !clients[0].last.is_empty(), "{clients:?}");
+        }
+        e => panic!("{e:?}"),
+    }
     a.link().send(Command::RemoveClient { request: RequestId(4), name: "laptop".into() });
     until("the laptop let go", || !b.link().connected());
     assert!(RemoteLink::connect(&address, ("laptop", &new), Arc::new(|| {})).is_err());

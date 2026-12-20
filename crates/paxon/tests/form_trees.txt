@@ -2,6 +2,7 @@
 # Rewritten by: PAXON_BLESS=1 cargo test -p paxon --test form_trees
 # language/form structure geometry
 DE/add_device f78e46f3a28c1113 c5ad29b3ddfe6bf9
+DE/allow_client cdf77e35dd19aad1 0dccf4beb6b4274d
 DE/axudp_device cc67bdd2a726c1de aa4764b141ba8e3a
 DE/callsign 095ae50de9f94461 a53b702cb7316c0f
 DE/color_dialog b4e86ec037f1e5cf 83b65c057c1cab4f
@@ -28,8 +29,7 @@ DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 DE/monitor 4182942882493a27 d393d865f2407a03
 DE/overwrite_append dfb025e4db8cc47b 32089c9310226ebd
 DE/pr430_device ee2556da3a963353 b2ff7313b507f1e0
-DE/qr_code d714b07f9bffed21 d83bddf03b3ed1b4
-DE/remote_access 65e9d28f4dedaff5 d394e10950506ff4
+DE/remote_access 24d4d9528e48bfed 547a1b0094d5802a
 DE/remote_commands a6158074f06b8b3f b28641ea1a4500ea
 DE/remote_settings c4029188955a7c6d 7a36823be953f28e
 DE/send_file a2b4fe01542b35c1 26032709032b563e
@@ -58,6 +58,7 @@ DE/texts e953e9a701a54be4 d8bccf2930a15f6a
 DE/tnc_device a98eece5075f87c6 15b787ac4952b2e5
 DE/unhandled_exception 3abba67b114a39c5 8d2a5c58413d23c8
 EN/add_device e8a89dea5c924ac4 c5ad29b3ddfe6bf9
+EN/allow_client 7435b612b089b8fe 0dccf4beb6b4274d
 EN/axudp_device 8a7a7f16a2a41fb4 aa4764b141ba8e3a
 EN/callsign 7628e28ffd394eee a53b702cb7316c0f
 EN/color_dialog ecf26e1a459f072c 83b65c057c1cab4f
@@ -84,8 +85,7 @@ EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 EN/monitor b6e0fa85c96be614 d393d865f2407a03
 EN/overwrite_append c9970495bf25f53f 32089c9310226ebd
 EN/pr430_device dcef68051042de3a b2ff7313b507f1e0
-EN/qr_code ec9b6fdbb0a5fed3 d83bddf03b3ed1b4
-EN/remote_access 8704d8d824db5954 d394e10950506ff4
+EN/remote_access 2bbd5113820404d2 547a1b0094d5802a
 EN/remote_commands 594aff60a29bddb0 b28641ea1a4500ea
 EN/remote_settings 251cb357c615ca88 7a36823be953f28e
 EN/send_file 6a0573c1d39fbc3a 26032709032b563e
@@ -114,6 +114,7 @@ EN/texts c522a915621c6a0d d8bccf2930a15f6a
 EN/tnc_device ecc2762c207c56ef 15b787ac4952b2e5
 EN/unhandled_exception 9b818bfc6a5fc74e 8d2a5c58413d23c8
 ES/add_device ef47965fd010739e c5ad29b3ddfe6bf9
+ES/allow_client a58e740f92a58cb0 0dccf4beb6b4274d
 ES/axudp_device 216ef0804adb417e aa4764b141ba8e3a
 ES/callsign 82789f49638ab192 a53b702cb7316c0f
 ES/color_dialog 17f757032606d177 83b65c057c1cab4f
@@ -140,8 +141,7 @@ ES/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 ES/monitor 1469355e151a58ac d393d865f2407a03
 ES/overwrite_append 7a37dc2eea552dc4 32089c9310226ebd
 ES/pr430_device 93e8962a10fd9479 b2ff7313b507f1e0
-ES/qr_code 5314005d49f849e6 d83bddf03b3ed1b4
-ES/remote_access 0b734a067185ffb7 d394e10950506ff4
+ES/remote_access a3bb653ff75ee1b4 547a1b0094d5802a
 ES/remote_commands 9a3dda4aef6e3761 b28641ea1a4500ea
 ES/remote_settings 2f33969d7fb33f65 7a36823be953f28e
 ES/send_file f1086ffe107da0ec e3567fdb4ceb6f80
@@ -170,6 +170,7 @@ ES/texts ea54a9b5723eb070 d8bccf2930a15f6a
 ES/tnc_device fb47630adb88f87f 15b787ac4952b2e5
 ES/unhandled_exception 8e21e20db21b396b 8d2a5c58413d23c8
 FR/add_device 002df2ca2e74bef1 c5ad29b3ddfe6bf9
+FR/allow_client 54a8a4342c23e31b 0dccf4beb6b4274d
 FR/axudp_device fa0c100c27bc42af aa4764b141ba8e3a
 FR/callsign 1cb059db873a4b23 a53b702cb7316c0f
 FR/color_dialog 750a7ef143be8e98 83b65c057c1cab4f
@@ -196,8 +197,7 @@ FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 FR/monitor 5b03fe9addbf68f4 d393d865f2407a03
 FR/overwrite_append 368aca1e8981a161 32089c9310226ebd
 FR/pr430_device 84cadcbad991eda0 b2ff7313b507f1e0
-FR/qr_code f4f61c4814bca4cc d83bddf03b3ed1b4
-FR/remote_access 632d89952cabad6f d394e10950506ff4
+FR/remote_access 820c5d1620af845c 547a1b0094d5802a
 FR/remote_commands 22b3b7f1b3d14934 b28641ea1a4500ea
 FR/remote_settings abd8f299cbcc8c7f 7a36823be953f28e
 FR/send_file 87bb4a3e70381c69 e3567fdb4ceb6f80
@@ -226,6 +226,7 @@ FR/texts 0d8e5b4cb0bdec0c d8bccf2930a15f6a
 FR/tnc_device a10ec42996ac3343 15b787ac4952b2e5
 FR/unhandled_exception 5b91dda149c72ee5 8d2a5c58413d23c8
 IT/add_device eaf3bc6aaac5edb4 c5ad29b3ddfe6bf9
+IT/allow_client 245e3c0739e818bb 0dccf4beb6b4274d
 IT/axudp_device ea58e18efbafd67e aa4764b141ba8e3a
 IT/callsign 07ce571341cc7df2 a53b702cb7316c0f
 IT/color_dialog fa7e831d93943447 83b65c057c1cab4f
@@ -252,8 +253,7 @@ IT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 IT/monitor 1936328db6a1d458 d393d865f2407a03
 IT/overwrite_append 55973f27c215ebbd 32089c9310226ebd
 IT/pr430_device 79a6c4e6fd53ed8c b2ff7313b507f1e0
-IT/qr_code 944bd6fa639de58d d83bddf03b3ed1b4
-IT/remote_access f095f7d55360cbca d394e10950506ff4
+IT/remote_access 91c69fa3541c103e 547a1b0094d5802a
 IT/remote_commands c05167cf194b7717 b28641ea1a4500ea
 IT/remote_settings 8a1ea79e2285feae 7a36823be953f28e
 IT/send_file 8ec9812ff3cbbfac e3567fdb4ceb6f80
@@ -282,6 +282,7 @@ IT/texts c58fdc6ae52c958b d8bccf2930a15f6a
 IT/tnc_device a4e06ae1af78a081 15b787ac4952b2e5
 IT/unhandled_exception 0b979cfd11833407 8d2a5c58413d23c8
 NL/add_device 94f1e4187f0f520a c5ad29b3ddfe6bf9
+NL/allow_client 5fc5f8d8e7c9985f 0dccf4beb6b4274d
 NL/axudp_device e752f422273cda3f aa4764b141ba8e3a
 NL/callsign 9809e6c82f907830 a53b702cb7316c0f
 NL/color_dialog 454b7d78dcf074c3 83b65c057c1cab4f
@@ -308,8 +309,7 @@ NL/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 NL/monitor e254fd04d1e0cb76 d393d865f2407a03
 NL/overwrite_append fcbc58197a20219d 32089c9310226ebd
 NL/pr430_device 57a789b340eb379f b2ff7313b507f1e0
-NL/qr_code af824a7693b13b58 d83bddf03b3ed1b4
-NL/remote_access 9e00927d42a63e90 d394e10950506ff4
+NL/remote_access 8421874c98963db1 547a1b0094d5802a
 NL/remote_commands 649d1e69108be3d7 b28641ea1a4500ea
 NL/remote_settings a05c785a82cce9b0 7a36823be953f28e
 NL/send_file dac90b8529877732 297a472206acdd47
@@ -338,6 +338,7 @@ NL/texts 3f51d18ee5895d50 d8bccf2930a15f6a
 NL/tnc_device 016cd872dea16741 15b787ac4952b2e5
 NL/unhandled_exception a67450fda560d1f4 8d2a5c58413d23c8
 PT/add_device 13de3abf7781f312 c5ad29b3ddfe6bf9
+PT/allow_client a2e16f691b119167 0dccf4beb6b4274d
 PT/axudp_device b3122bbe557927dc aa4764b141ba8e3a
 PT/callsign 624b7b0388acd326 a53b702cb7316c0f
 PT/color_dialog 73d36aa0e29e4329 83b65c057c1cab4f
@@ -364,8 +365,7 @@ PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 PT/monitor d279a462f17df4be d393d865f2407a03
 PT/overwrite_append 3bd8481ddf007f21 32089c9310226ebd
 PT/pr430_device c76deeb7aacb791c b2ff7313b507f1e0
-PT/qr_code cbb0834a4f943496 d83bddf03b3ed1b4
-PT/remote_access f1b49e8dc7afe799 d394e10950506ff4
+PT/remote_access 27aa413be4c1eab0 547a1b0094d5802a
 PT/remote_commands c260ca454d227e52 b28641ea1a4500ea
 PT/remote_settings 92ba37efa3679565 7a36823be953f28e
 PT/send_file 0e74a65874e72cf4 e3567fdb4ceb6f80
