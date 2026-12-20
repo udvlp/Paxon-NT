@@ -69,7 +69,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .text_align(HAlign::Center, VAlign::Center)
                 .no_accel()
                 .transparent()
-                .at(6, 186, 373, 15)
+                .at(6, 187, 373, 15)
                 .mouse_events(),
             label(id::COPYRIGHT, copyright(lang))
                 .text_align(HAlign::Center, VAlign::Center)

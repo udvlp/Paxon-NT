@@ -91,11 +91,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 id::DOWN,
                 Kind::Button(Button { glyph: Some("down".into()), ..Default::default() }),
             )
-            .at(290, 234, 23, 23)
+            .at(295, 234, 23, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(5),
             ctl(id::UP, Kind::Button(Button { glyph: Some("up".into()), ..Default::default() }))
-                .at(264, 234, 23, 23)
+                .at(268, 234, 23, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(4),
         ])])

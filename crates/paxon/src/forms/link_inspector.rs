@@ -56,7 +56,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         420,
-        352,
+        354,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,

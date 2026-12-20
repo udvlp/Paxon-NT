@@ -31,7 +31,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         560,
-        380,
+        390,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -60,13 +60,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(8, 28, 544, 260)
+        .at(8, 29, 544, 260)
         .tab(0),
-        button(id::UP, tr(t::UP)).at(8, 294, 150, 23).tab(1),
-        button(id::PLACES, tr(t::PLACES)).at(162, 294, 150, 23).tab(2),
-        label(id::NOTE, String::new()).transparent().wrap().at(8, 322, 544, 26),
-        button(id::TAKE, tr(t::DOWNLOAD)).at(352, 349, 116, 23).tab(3),
-        cancel(id::CANCEL, tr(t::CLOSE)).at(473, 349, 79, 23).tab(4),
+        button(id::UP, tr(t::UP)).at(8, 295, 150, 23).tab(1),
+        button(id::PLACES, tr(t::PLACES)).at(162, 295, 150, 23).tab(2),
+        label(id::NOTE, String::new()).transparent().wrap().at(8, 323, 544, 32),
+        button(id::TAKE, tr(t::DOWNLOAD)).at(352, 359, 116, 23).tab(3),
+        cancel(id::CANCEL, tr(t::CLOSE)).at(473, 359, 79, 23).tab(4),
     ])
     .finish(fonts)
 }

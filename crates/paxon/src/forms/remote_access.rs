@@ -49,8 +49,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        496,
-        468,
+        498,
+        486,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -65,12 +65,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 484, 424).tab(0).children([
+        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 486, 442).tab(0).children([
             tab_page(id::ACCESS_PAGE, tr(t::ACCESS_PAGE)).children(access(lang)),
             tab_page(id::BACKGROUND_PAGE, tr(t::BACKGROUND_PAGE)).children(background(lang)),
         ]),
-        ok(id::OK, tr(t::OK)).at(327, 437, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(411, 437, 79, 23).tab(2),
+        ok(id::OK, tr(t::OK)).at(329, 455, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(413, 455, 79, 23).tab(2),
     ])
     .finish(fonts)
 }
@@ -85,16 +85,16 @@ fn access(lang: Language) -> Vec<B> {
             .transparent()
             .focus(id::LISTEN)
             .at(8, 10, 464, 13),
-        edit(id::LISTEN).at(8, 25, 180, 21).tab(0),
-        label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 23, 276, 48),
-        check(id::RELAY, tr(t::RELAY)).at(8, 78, 184, 17).tab(1),
-        edit(id::RELAY_URL).at(196, 76, 276, 21).tab(2),
-        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 102, 464, 32),
-        label(id::RELAY_STATE, String::new()).transparent().at(8, 136, 464, 13),
+        edit(id::LISTEN).at(8, 29, 180, 21).tab(0),
+        label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 29, 276, 48),
+        check(id::RELAY, tr(t::RELAY)).at(8, 84, 184, 17).tab(1),
+        edit(id::RELAY_URL).at(196, 82, 276, 21).tab(2),
+        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 108, 464, 32),
+        label(id::RELAY_STATE, String::new()).transparent().at(8, 142, 464, 13),
         label(id::CLIENTS_LABEL, tr(t::CLIENTS_LABEL))
             .transparent()
             .focus(id::CLIENTS)
-            .at(8, 156, 464, 13),
+            .at(8, 162, 464, 13),
         ctl(
             id::CLIENTS,
             Kind::ListView(ListView {
@@ -104,19 +104,19 @@ fn access(lang: Language) -> Vec<B> {
                 ..Default::default()
             }),
         )
-        .at(8, 171, 464, 84)
+        .at(8, 181, 464, 84)
         .tab(3),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 264, 220, 13),
-        edit(id::NAME).at(8, 279, 220, 21).tab(4),
-        button(id::ADD, tr(t::ADD)).at(236, 278, 116, 23).tab(5),
-        button(id::REMOVE, tr(t::REMOVE)).at(356, 278, 116, 23).tab(6),
-        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 308, 464, 13),
+        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 274, 220, 13),
+        edit(id::NAME).at(8, 293, 220, 21).tab(4),
+        button(id::ADD, tr(t::ADD)).at(236, 292, 116, 23).tab(5),
+        button(id::REMOVE, tr(t::REMOVE)).at(356, 292, 116, 23).tab(6),
+        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(8, 322, 464, 13),
         ctl(id::KEY, Kind::Edit(Edit { read_only: true, word_wrap: false, ..Default::default() }))
-            .at(8, 323, 360, 21)
+            .at(8, 341, 360, 21)
             .font("Courier New", -12)
             .tab(7),
-        button(id::QR, tr(t::QR)).at(372, 322, 100, 23).tab(8),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 349, 464, 32),
+        button(id::QR, tr(t::QR)).at(372, 340, 100, 23).tab(8),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 367, 464, 32),
     ]
 }
 

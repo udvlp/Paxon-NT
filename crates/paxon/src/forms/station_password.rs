@@ -27,7 +27,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         397,
-        226,
+        234,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -54,15 +54,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
             .transparent()
             .focus(id::PASSWORD)
-            .at(6, 57, 121, 13),
+            .at(6, 61, 121, 13),
         ctl(
             id::MY_CALL,
             Kind::ComboBox(Box::new(ComboBox { char_case: CharCase::Upper, ..Default::default() })),
         )
-        .at(6, 24, 121, 21)
+        .at(6, 28, 121, 21)
         .tab(0),
-        combo(id::KIND, ComboStyle::DropDownList).at(138, 24, 121, 21).tab(1),
-        combo(id::METHOD, ComboStyle::DropDownList).at(270, 24, 121, 21).tab(2),
+        combo(id::KIND, ComboStyle::DropDownList).at(138, 28, 121, 21).tab(1),
+        combo(id::METHOD, ComboStyle::DropDownList).at(270, 28, 121, 21).tab(2),
         ctl(
             id::PASSWORD,
             Kind::Edit(Edit {
@@ -73,11 +73,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 72, 385, 109)
+        .at(6, 80, 385, 109)
         .with(|c| c.font.name = "Courier New".into())
         .tab(3),
-        ok(id::OK, tr(t::OK)).at(120, 192, 79, 23).tab(4),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(204, 192, 79, 23).tab(5),
+        ok(id::OK, tr(t::OK)).at(120, 200, 79, 23).tab(4),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(204, 200, 79, 23).tab(5),
     ])
     .finish(fonts)
 }

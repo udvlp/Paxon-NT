@@ -32,7 +32,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         291,
-        226,
+        230,
         Window {
             border: Border::None,
             buttons: CaptionButtons {
@@ -45,7 +45,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([group(id::EVENTS_GROUP, tr(t::EVENTS_GROUP))
-        .at(0, 0, 291, 226)
+        .at(0, 0, 291, 230)
         .anchors(Anchors::ALL)
         .tab(0)
         .tab_stop(true)
@@ -65,44 +65,44 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 })),
             )
             .at(
-                lang.pick(60, 60, 76, 76, 76, 76, 86),
+                lang.pick(60, 60, 77, 76, 76, 76, 86),
                 20,
-                lang.pick(225, 225, 209, 209, 209, 209, 199),
+                lang.pick(225, 225, 208, 209, 209, 209, 199),
                 21,
             )
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0),
             group(id::SOUND_GROUP, tr(t::SOUND_GROUP))
-                .at(6, 48, 279, 99)
+                .at(6, 48, 279, 102)
                 .anchors(anchor::LEFT_TOP_RIGHT)
                 .tab(1)
                 .children([
                     radio(id::SOUND_NONE, tr(t::SOUND_NONE))
                         .checked()
-                        .at(12, 17, 113, 17)
+                        .at(12, 18, 113, 17)
                         .tab(0)
                         .tab_stop(true),
                     radio(id::SOUND_PC_SPEAKER, tr(t::SOUND_PC_SPEAKER))
-                        .at(12, 35, 113, 17)
+                        .at(12, 36, 113, 17)
                         .tab(1)
                         .tab_stop(true),
-                    radio(id::SOUND_WAVE, tr(t::SOUND_WAVE)).at(12, 53, 113, 17).tab(2),
-                    edit(id::WAVE_FILE).at(30, 72, 195, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(3),
+                    radio(id::SOUND_WAVE, tr(t::SOUND_WAVE)).at(12, 54, 113, 17).tab(2),
+                    edit(id::WAVE_FILE).at(30, 75, 193, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(3),
                     button(id::WAVE_BROWSE, "...".into())
-                        .at(250, 73, 19, 19)
+                        .at(250, 76, 19, 19)
                         .anchors(anchor::TOP_RIGHT)
                         .tab(5),
                     ctl(
                         id::WAVE_PLAY,
                         Kind::Button(Button { glyph: Some("play".into()), ..Default::default() }),
                     )
-                    .at(228, 73, 19, 19)
+                    .at(227, 76, 19, 19)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(4),
                     check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 16).tab(6),
                 ]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
-                .at(194, 151, 91, 73)
+                .at(194, 154, 91, 74)
                 .anchors(anchor::TOP_RIGHT)
                 .tab(3)
                 .children([

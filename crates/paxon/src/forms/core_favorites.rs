@@ -30,7 +30,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         420,
-        336,
+        344,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -58,16 +58,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(8, 25, 310, 190)
+        .at(8, 29, 310, 190)
         .tab(0),
-        button(id::UP, tr(t::UP)).at(326, 25, 86, 23).tab(1),
-        button(id::DOWN, tr(t::DOWN)).at(326, 52, 86, 23).tab(2),
-        button(id::REMOVE, tr(t::REMOVE)).at(326, 79, 86, 23).tab(3),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 222, 310, 13),
-        edit(id::NAME).at(8, 237, 310, 21).tab(4),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 266, 404, 32),
-        ok(id::OK, tr(t::OK)).at(249, 305, 79, 23).tab(5),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(333, 305, 79, 23).tab(6),
+        button(id::UP, tr(t::UP)).at(326, 29, 86, 23).tab(1),
+        button(id::DOWN, tr(t::DOWN)).at(326, 56, 86, 23).tab(2),
+        button(id::REMOVE, tr(t::REMOVE)).at(326, 83, 86, 23).tab(3),
+        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 226, 310, 13),
+        edit(id::NAME).at(8, 245, 310, 21).tab(4),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 274, 404, 32),
+        ok(id::OK, tr(t::OK)).at(249, 313, 79, 23).tab(5),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(333, 313, 79, 23).tab(6),
     ])
     .finish(fonts)
 }

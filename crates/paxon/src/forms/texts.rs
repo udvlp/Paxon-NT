@@ -48,7 +48,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 })),
             )
-            .at(6, 18, 182, 21)
+            .at(6, 18, 181, 21)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0),
             check(id::DEFAULT_TEXT_FIRST, tr(t::DEFAULT_TEXT_FIRST))
@@ -65,7 +65,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(6, 48, 182, 42)
+            .at(6, 48, 181, 42)
             .anchors(Anchors::ALL)
             .font("Paxon", -12)
             .tab(2),

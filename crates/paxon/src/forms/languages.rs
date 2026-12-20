@@ -26,8 +26,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        221,
-        304,
+        223,
+        313,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -43,13 +43,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         label(id::PROMPT_DE, tr(t::PROMPT_DE)).at(6, 6, 211, 13),
-        label(id::PROMPT_EN, tr(t::PROMPT_EN)).at(6, 21, 211, 13),
-        label(id::PROMPT_FR, tr(t::PROMPT_FR)).at(6, 36, 211, 13),
+        label(id::PROMPT_EN, tr(t::PROMPT_EN)).at(6, 22, 211, 13),
+        label(id::PROMPT_FR, tr(t::PROMPT_FR)).at(6, 38, 211, 13),
         // not in Paxon 3.11: Spanish, Italian, Portuguese and Dutch, the list four rows longer
-        label(id::PROMPT_ES, tr(t::PROMPT_ES)).at(6, 51, 211, 13),
-        label(id::PROMPT_IT, tr(t::PROMPT_IT)).at(6, 66, 211, 13),
-        label(id::PROMPT_PT, tr(t::PROMPT_PT)).at(6, 81, 211, 13),
-        label(id::PROMPT_NL, tr(t::PROMPT_NL)).at(6, 96, 211, 13),
+        label(id::PROMPT_ES, tr(t::PROMPT_ES)).at(6, 54, 211, 13),
+        label(id::PROMPT_IT, tr(t::PROMPT_IT)).at(6, 70, 211, 13),
+        label(id::PROMPT_PT, tr(t::PROMPT_PT)).at(6, 86, 211, 13),
+        label(id::PROMPT_NL, tr(t::PROMPT_NL)).at(6, 102, 211, 13),
         ctl(
             id::LANGUAGE_LIST,
             Kind::ListView(ListView {
@@ -64,15 +64,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 114, 211, 137)
+        .at(6, 121, 211, 137)
         .tab(0),
         // the core's language too (that of the texts sent to stations); a window with the core
         // in its own process has but one
         check(id::ALSO_CORE, tr(t::ALSO_CORE))
-            .at(6, 256, 211, 17)
+            .at(6, 263, 211, 17)
             .state(CheckState::Checked)
             .tab(1),
-        ok(id::OK, tr(t::OK)).at(72, 276, 79, 23).disabled().tab(2),
+        ok(id::OK, tr(t::OK)).at(72, 284, 79, 23).disabled().tab(2),
     ])
     .finish(fonts)
 }

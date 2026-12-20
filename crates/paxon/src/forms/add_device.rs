@@ -19,11 +19,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        175,
+        177,
         // Paxon 3: 127, a list of 91 for six kinds; room for twelve (ten kinds on Linux, two
         // spare): 12 * 15 + 4, a little more so that rounding at 125 % and 150 % leaves no
         // scroll bar; below the buttons as much room as above them
-        227,
+        229,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -38,8 +38,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        ok(id::OK, tr(t::OK)).at(6, 199, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 199, 79, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(6, 200, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 200, 79, 23).tab(2).no_tab_stop(),
         ctl(
             id::KINDS,
             Kind::ListBox(ListBox {

@@ -22,7 +22,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         175,
-        219,
+        220,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {
@@ -39,8 +39,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         label(id::FILE_NAME, tr(t::FILE_NAME)).at(6, 6, 163, 13),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 190, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(2),
-        ok(id::OK, tr(t::OK)).at(6, 190, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 191, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(2),
+        ok(id::OK, tr(t::OK)).at(6, 191, 79, 23).anchors(anchor::RIGHT_BOTTOM).tab(1),
         ctl(
             id::PARTS,
             Kind::ListView(ListView {
@@ -58,7 +58,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 24, 163, 161)
+        .at(6, 25, 163, 161)
         .anchors(Anchors::ALL)
         .tab(0)
         .mouse_events(),

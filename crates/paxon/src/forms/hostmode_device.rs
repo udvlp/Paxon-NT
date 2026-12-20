@@ -29,7 +29,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        287,
+        295,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -46,13 +46,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 247).tab(0).children([tab_page(
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 255).tab(0).children([tab_page(
             id::DEVICE_PAGE,
             tr(t::DEVICE_PAGE),
         )
         .children([
-            label(id::DEINIT_LABEL, tr(t::DEINIT_LABEL)).focus(id::DEINIT).at(198, 69, 169, 13),
-            label(id::INIT_LABEL, tr(t::INIT_LABEL)).focus(id::INIT).at(12, 69, 169, 13),
+            label(id::DEINIT_LABEL, tr(t::DEINIT_LABEL)).focus(id::DEINIT).at(198, 73, 169, 13),
+            label(id::INIT_LABEL, tr(t::INIT_LABEL)).focus(id::INIT).at(12, 73, 169, 13),
             label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
                 .focus(id::BAUD_RATE)
                 .at(102, 15, 110, 13),
@@ -67,7 +67,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(198, 84, 169, 121)
+            .at(198, 92, 169, 121)
             .tab(3),
             ctl(
                 id::INIT,
@@ -79,13 +79,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(12, 84, 169, 121)
+            .at(12, 92, 169, 121)
             .tab(2),
-            combo(id::BAUD_RATE, ComboStyle::DropDownList).at(102, 30, 73, 21).tab(1),
-            combo(id::PORT, ComboStyle::DropDownList).at(12, 30, 73, 21).tab(0),
+            combo(id::BAUD_RATE, ComboStyle::DropDownList).at(102, 34, 73, 21).tab(1),
+            combo(id::PORT, ComboStyle::DropDownList).at(12, 34, 73, 21).tab(0),
         ])]),
-        ok(id::OK, tr(t::OK)).at(234, 258, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 258, 79, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(234, 266, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 266, 79, 23).tab(2).no_tab_stop(),
     ])
     .finish(fonts)
 }

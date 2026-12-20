@@ -51,7 +51,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        329 + AX25_EXTRA_HEIGHT,
+        341 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -67,7 +67,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289 + AX25_EXTRA_HEIGHT).tab(0).children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 301 + AX25_EXTRA_HEIGHT).tab(0).children([
             tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
                 label(id::HOST_LABEL, tr(t::HOST_LABEL))
@@ -77,30 +77,30 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::REMOTE_PORT_LABEL, tr(t::REMOTE_PORT_LABEL))
                     .transparent()
                     .focus(id::REMOTE_PORT)
-                    .at(12, 92, 169, 13),
+                    .at(12, 95, 169, 13),
                 label(id::LOCAL_PORT_LABEL, tr(t::LOCAL_PORT_LABEL))
                     .transparent()
                     .focus(id::LOCAL_PORT)
-                    .at(198, 92, 169, 13),
+                    .at(198, 95, 169, 13),
                 label(id::KEEPALIVE_LABEL, tr(t::KEEPALIVE_LABEL))
                     .transparent()
                     .focus(id::KEEPALIVE)
-                    .at(12, 138, 355, 13),
+                    .at(12, 144, 355, 13),
                 label(id::NAME_LABEL, tr(t::NAME_LABEL))
                     .transparent()
                     .focus(id::NAME)
-                    .at(12, 184, 355, 13),
-                edit(id::HOST).at(12, 62, 355, 21).tab(0),
-                edit(id::REMOTE_PORT).numbers().at(12, 108, 80, 21).tab(1),
-                edit(id::LOCAL_PORT).numbers().at(198, 108, 80, 21).tab(2),
-                edit(id::KEEPALIVE).numbers().at(12, 154, 80, 21).tab(3),
-                edit(id::NAME).at(12, 200, 355, 21).tab(4),
+                    .at(12, 193, 355, 13),
+                edit(id::HOST).at(12, 65, 355, 21).tab(0),
+                edit(id::REMOTE_PORT).numbers().at(12, 114, 80, 21).tab(1),
+                edit(id::LOCAL_PORT).numbers().at(198, 114, 80, 21).tab(2),
+                edit(id::KEEPALIVE).numbers().at(12, 163, 80, 21).tab(3),
+                edit(id::NAME).at(12, 212, 355, 21).tab(4),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
-        ok(id::OK, tr(t::OK)).at(234, 300 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
+        ok(id::OK, tr(t::OK)).at(234, 312 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(318, 300 + AX25_EXTRA_HEIGHT, 79, 23)
+            .at(318, 312 + AX25_EXTRA_HEIGHT, 79, 23)
             .tab(2)
             .no_tab_stop(),
     ])

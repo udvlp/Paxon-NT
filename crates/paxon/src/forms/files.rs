@@ -32,7 +32,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         443,
-        281,
+        285,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
@@ -59,8 +59,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::REMOTE_FOLDER)
                     .at(12, 63, 84, 13),
-                edit(id::RECEIVE_FOLDER).at(98, 24, 297, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(0),
-                edit(id::REMOTE_FOLDER).at(98, 60, 297, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(1),
+                edit(id::RECEIVE_FOLDER).at(99, 24, 296, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(0),
+                edit(id::REMOTE_FOLDER).at(99, 60, 296, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(1),
                 button(id::RECEIVE_BROWSE, "...".into())
                     .at(400, 24, 21, 21)
                     .anchors(anchor::TOP_RIGHT)
@@ -72,7 +72,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ]),
         // not in Paxon: which stations may start a reception with a header line (TR-3c)
         group(id::AUTO_RECEIVE_GROUP, tr(t::AUTO_RECEIVE_GROUP))
-            .at(6, 109, 431, 61)
+            .at(6, 109, 431, 65)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(1)
             .children([
@@ -80,11 +80,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .transparent()
                     .focus(id::AUTO_RECEIVE)
                     .at(12, 18, 300, 13),
-                combo(id::AUTO_RECEIVE, ComboStyle::DropDownList).at(12, 33, 200, 21).tab(0),
+                combo(id::AUTO_RECEIVE, ComboStyle::DropDownList).at(12, 37, 200, 21).tab(0),
             ]),
         // not in Paxon: joining the parts of 7Plus files
         group(id::SEVEN_PLUS_GROUP, tr(t::SEVEN_PLUS_GROUP))
-            .at(6, 176, 431, 63)
+            .at(6, 180, 431, 63)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(2)
             .children([
@@ -92,7 +92,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 check(id::DELETE_7PLUS_PARTS, tr(t::DELETE_7PLUS_PARTS)).at(12, 40, 400, 17).tab(1),
             ]),
         group(id::TRANSFER_GROUP, tr(t::TRANSFER_GROUP))
-            .at(6, 210, 431, 61)
+            .at(6, 214, 431, 61)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .hidden()
             .tab(3)

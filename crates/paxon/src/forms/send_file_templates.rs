@@ -27,8 +27,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        468,
-        374,
+        470,
+        380,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {
@@ -45,18 +45,18 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         ok(id::OK, tr(t::OK))
-            .at(298, 343, 79, 23)
+            .at(298, 349, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(3)
             .no_tab_stop(),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(382, 343, 79, 23)
+            .at(382, 349, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(4)
             .no_tab_stop(),
         panel(id::HELP_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(292, 11, 172, 134)
+            .at(295, 11, 169, 134)
             .anchors(anchor::TOP_RIGHT)
             .color(Rgb::new(255, 255, 225))
             .tab(2)
@@ -73,13 +73,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(2, 2, 168, 130)
+            .at(2, 2, 165, 130)
             .align(Align::Fill)
             .color(Rgb::new(255, 255, 225))
             .tab(0)
             .no_tab_stop()]),
         group(id::TEXT_GROUP, tr(t::TEXT_GROUP))
-            .at(3, 150, 461, 185)
+            .at(6, 153, 458, 188)
             .anchors(Anchors::ALL)
             .tab(1)
             .children([ctl(
@@ -91,12 +91,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(6, 15, 450, 164)
+            .at(6, 18, 446, 164)
             .anchors(Anchors::ALL)
             .font("Paxon", -12)
             .tab(0)]),
         group(id::TEMPLATES_GROUP, tr(t::TEMPLATES_GROUP))
-            .at(3, 6, 284, 139)
+            .at(6, 6, 284, 142)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0)
             .children([
@@ -115,11 +115,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(6, 15, 272, 91)
+                .at(6, 18, 272, 91)
                 .anchors(anchor::LEFT_TOP_RIGHT)
                 .tab(0),
-                button(id::ADD, tr(t::ADD)).at(6, 110, 79, 23).tab(1),
-                button(id::REMOVE, tr(t::REMOVE)).at(90, 110, 79, 23).tab(2),
+                button(id::ADD, tr(t::ADD)).at(6, 113, 79, 23).tab(1),
+                button(id::REMOVE, tr(t::REMOVE)).at(90, 113, 79, 23).tab(2),
             ]),
     ])
     .finish(fonts)

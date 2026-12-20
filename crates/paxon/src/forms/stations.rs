@@ -49,27 +49,27 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         493,
-        356,
+        375,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             min_width: 501,
-            min_height: 383,
+            min_height: 402,
             key_preview: true,
             ..Default::default()
         },
     )
     .children([
         tabs(id::PAGES, id::GENERAL_PAGE)
-            .at(114, 34, 373, 288)
+            .at(114, 34, 373, 307)
             .anchors(Anchors::ALL)
             .tab(1)
             .no_tab_stop()
             .children([
                 tab_page(id::GENERAL_PAGE, tr(t::GENERAL_PAGE)).children([
                     group(id::GENERAL_GROUP, tr(t::GENERAL_PAGE))
-                        .at(6, 3, 353, 61)
+                        .at(6, 6, 353, 65)
                         .anchors(anchor::LEFT_TOP_RIGHT)
                         .tab(0)
                         .children([
@@ -83,16 +83,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 .at(244, 18, 37, 13)
                                 .anchors(anchor::TOP_RIGHT),
                             combo(id::STATION_TYPE, ComboStyle::DropDownList)
-                                .at(244, 33, 103, 21)
+                                .at(244, 37, 103, 21)
                                 .anchors(anchor::TOP_RIGHT)
                                 .tab(1),
                             edit(id::NAME)
-                                .at(6, 33, 227, 21)
+                                .at(6, 37, 227, 21)
                                 .anchors(anchor::LEFT_TOP_RIGHT)
                                 .tab(0),
                         ]),
                     group(id::NOTES_GROUP, tr(t::NOTES_GROUP))
-                        .at(6, 72, 353, 116)
+                        .at(6, 79, 353, 116)
                         .anchors(Anchors::ALL)
                         .tab(1)
                         .children([ctl(
@@ -108,14 +108,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .anchors(Anchors::ALL)
                         .tab(0)]),
                     group(id::FIREWALL_GROUP, " ".into())
-                        .at(6, 196, 172, 61)
+                        .at(6, 203, 172, 67)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(2)
                         .children([
                             label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL))
                                 .transparent()
-                                .at(6, 18, 160, 13),
-                            combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 160, 21).tab(1),
+                                .at(6, 20, 160, 13),
+                            combo(id::INCOMING, ComboStyle::DropDownList).at(6, 39, 160, 21).tab(1),
                             check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 16).tab(0),
                         ]),
                 ]),
@@ -123,7 +123,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     id::PASSWORDS_GROUP,
                     tr(t::PASSWORDS_PAGE),
                 )
-                .at(6, 3, 353, 254)
+                .at(6, 6, 353, 264)
                 .anchors(Anchors::ALL)
                 .tab(0)
                 .children([
@@ -154,15 +154,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..Default::default()
                         }),
                     )
-                    .at(6, 18, 343, 203)
+                    .at(6, 18, 341, 212)
                     .anchors(Anchors::ALL)
                     .tab(0),
                     button(id::ADD_PASSWORD, tr(t::ADD_PASSWORD))
-                        .at(6, 226, 78, 23)
+                        .at(6, 235, 78, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(1),
                     button(id::REMOVE_PASSWORD, tr(t::REMOVE_PASSWORD))
-                        .at(90, 226, 78, 23)
+                        .at(90, 235, 78, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(2),
                     ctl(
@@ -174,7 +174,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..Default::default()
                         }),
                     )
-                    .at(174, 226, 78, 23)
+                    .at(174, 235, 78, 23)
                     .anchors(anchor::LEFT_BOTTOM)
                     .tab(3),
                 ])]),
@@ -186,16 +186,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::CLOSE,
             Kind::Button(Button { caption: tr(t::CLOSE), cancel: true, ..Default::default() }),
         )
-        .at(408, 327, 79, 23)
+        .at(408, 346, 79, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(4),
         button(id::ADD_CALLSIGN, tr(t::ADD_CALLSIGN))
-            .at(6, 327, 75, 23)
+            .at(6, 346, 75, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(2)
             .no_tab_stop(),
         button(id::REMOVE_CALLSIGN, tr(t::REMOVE_CALLSIGN))
-            .at(86, 327, 75, 23)
+            .at(86, 346, 75, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(3)
             .no_tab_stop(),
@@ -215,7 +215,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 6, 103, 316)
+        .at(6, 6, 103, 335)
         .anchors(anchor::LEFT_TOP_BOTTOM)
         .tab(0),
         panel(id::HEADER_PANEL, Edge::Sunken)
@@ -228,4 +228,46 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .anchors(anchor::LEFT_TOP_RIGHT)]),
     ])
     .finish(fonts)
+}
+
+/// The forms the program puts onto pages of the dialog, and their pages.
+pub const FRAMES: [(&str, &str); 3] = [
+    (super::texts::id::FORM, id::TEXTS_PAGE),
+    (super::remote_commands::id::FORM, id::REMOTE_PAGE),
+    (super::sounds::id::FORM, id::SOUNDS_PAGE),
+];
+
+/// The controls of the form `sub` go onto the page `tab` of `form`, 6 pixels in, the form
+/// sized to the page less 12 by 12 pixels. On the sounds page the check box for a sound of
+/// the station's own is the caption of the sound's group box, as wide as its text.
+pub fn insert(form: &mut Control, tab: &str, mut sub: Control, fonts: &Fonts) {
+    use super::sounds::id as sounds;
+    let Some(page) = form.find_mut(tab) else { return };
+    sub.set_size(page.rect.w - 12, page.rect.h - 12, fonts);
+    for mut c in sub.children {
+        c.rect.x += 6;
+        c.rect.y += 6;
+        page.children.push(c);
+    }
+    if let Some(Kind::GroupBox(g)) = page.find_mut(sounds::SOUND_GROUP).map(|c| &mut c.kind) {
+        g.caption = " ".into();
+    }
+    if let Some(c) = page.find_mut(sounds::OWN_SOUND) {
+        c.visible = true;
+        let caption = c.caption().to_string();
+        let w = fonts.face(&c.font.name, c.font.height, c.font.bold).text_width(&caption);
+        c.rect.w = w + 20;
+    }
+    page.layout(fonts);
+}
+
+/// The dialog as the program shows it, with the built-in forms of [`FRAMES`] on their pages.
+pub fn compose(lang: Language, fonts: &Fonts) -> Control {
+    let mut form = build(lang, fonts);
+    for (unit, tab) in FRAMES {
+        if let Some(sub) = super::by_name(unit).map(|b| b(lang, fonts)) {
+            insert(&mut form, tab, sub, fonts);
+        }
+    }
+    form
 }

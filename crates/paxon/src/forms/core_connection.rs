@@ -37,7 +37,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         560,
-        340,
+        360,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -56,38 +56,38 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .transparent()
             .focus(id::SHORT_NAME)
             .at(26, 10, 526, 13),
-        edit(id::SHORT_NAME).at(26, 25, 220, 21).tab(0),
+        edit(id::SHORT_NAME).at(26, 29, 220, 21).tab(0),
         label(id::ACCESS_LABEL, tr(t::ACCESS_LABEL))
             .transparent()
             .focus(id::ACCESS)
-            .at(26, 58, 526, 13),
-        edit(id::ACCESS).at(26, 73, 400, 21).tab(2),
-        button(id::QR_PICTURE, tr(t::QR_PICTURE)).at(432, 72, 120, 23).tab(3),
+            .at(26, 62, 526, 13),
+        edit(id::ACCESS).at(26, 81, 400, 21).tab(2),
+        button(id::QR_PICTURE, tr(t::QR_PICTURE)).at(432, 80, 120, 23).tab(3),
         label(id::ADDRESS_LABEL, tr(t::ADDRESS_LABEL))
             .transparent()
             .focus(id::ADDRESS)
-            .at(26, 102, 220, 13),
-        edit(id::ADDRESS).at(26, 117, 220, 21).tab(4),
+            .at(26, 110, 220, 13),
+        edit(id::ADDRESS).at(26, 129, 220, 21).tab(4),
         label(id::NAME_LABEL, tr(t::NAME_LABEL))
             .transparent()
             .focus(id::NAME)
-            .at(256, 102, 200, 13),
-        edit(id::NAME).at(256, 117, 160, 21).tab(5),
+            .at(256, 110, 200, 13),
+        edit(id::NAME).at(256, 129, 160, 21).tab(5),
         label(id::RELAY_LABEL, tr(t::RELAY_LABEL))
             .transparent()
             .focus(id::RELAY)
-            .at(26, 146, 220, 13),
-        edit(id::RELAY).at(26, 161, 220, 21).tab(6),
+            .at(26, 158, 220, 13),
+        edit(id::RELAY).at(26, 177, 220, 21).tab(6),
         label(id::CORE_LABEL, tr(t::CORE_LABEL))
             .transparent()
             .focus(id::CORE)
-            .at(256, 146, 296, 13),
-        edit(id::CORE).at(256, 161, 296, 21).font("Courier New", -12).tab(7),
-        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(26, 190, 200, 13),
-        edit(id::KEY).at(26, 205, 526, 21).font("Courier New", -12).tab(8),
-        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(26, 236, 526, 64),
-        ok(id::OK, tr(t::OK)).at(389, 309, 79, 23).tab(9),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 309, 79, 23).tab(10),
+            .at(256, 158, 296, 13),
+        edit(id::CORE).at(256, 177, 296, 21).font("Courier New", -12).tab(7),
+        label(id::KEY_LABEL, tr(t::KEY_LABEL)).transparent().focus(id::KEY).at(26, 206, 200, 13),
+        edit(id::KEY).at(26, 225, 526, 21).font("Courier New", -12).tab(8),
+        label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(26, 256, 526, 64),
+        ok(id::OK, tr(t::OK)).at(389, 329, 79, 23).tab(9),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(473, 329, 79, 23).tab(10),
     ])
     .finish(fonts)
 }

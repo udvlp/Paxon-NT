@@ -15,18 +15,10 @@ use super::ui;
 use crate::Forms;
 use crate::forms::remote_commands::id as remote_cmds;
 use crate::forms::sounds::id as sounds;
-use crate::forms::stations::id as stations_win;
 use crate::forms::texts::id as texts;
 
 /// The text kind only the settings have (the info text).
 const GLOBAL_ONLY_TEXT: TextKind = TextKind::Info;
-
-/// The forms and the pages they go onto.
-const FORMS: [(&str, &str); 3] = [
-    (texts::FORM, stations_win::TEXTS_PAGE),
-    (remote_cmds::FORM, stations_win::REMOTE_PAGE),
-    (sounds::FORM, stations_win::SOUNDS_PAGE),
-];
 
 /// One text kind.
 #[derive(Clone, Debug)]
@@ -75,31 +67,19 @@ fn global_sound(config: &Config, event: SoundEvent) -> Sound {
     config.sounds.get(&event).cloned().unwrap_or_default()
 }
 
-/// The controls of the three forms go onto their pages, 6 pixels in and 3 down, the forms
-/// sized to the page less 12 by 10 pixels.
+/// The controls of the three forms go onto their pages ([`crate::forms::stations::insert`]).
 pub(super) fn insert_forms(forms: &Forms, form: &mut Control, fonts: &Fonts) {
-    for (unit, tab) in FORMS {
-        let mut sub = match forms.load(unit, fonts) {
-            Ok(f) => f,
-            Err(e) => {
-                crate::log::error(format_args!("{unit}: {e}"));
-                continue;
-            }
-        };
-        let Some(page) = form.find_mut(tab) else { continue };
-        sub.set_size(page.rect.w - 12, page.rect.h - 10, fonts);
-        for mut c in sub.children {
-            c.rect.x += 6;
-            c.rect.y += 3;
-            page.children.push(c);
+    for (unit, tab) in crate::forms::stations::FRAMES {
+        match forms.load(unit, fonts) {
+            Ok(sub) => crate::forms::stations::insert(form, tab, sub, fonts),
+            Err(e) => crate::log::error(format_args!("{unit}: {e}")),
         }
-        page.layout(fonts);
     }
 }
 
 impl StationPages {
     /// The pages for a station.
-    pub(super) fn init(form: &mut Control, fonts: &Fonts, config: &Config) -> StationPages {
+    pub(super) fn init(form: &mut Control, config: &Config) -> StationPages {
         // the text kinds a station may have
         let names = settings_form::text_kind_names();
         let texts: Vec<TextEntry> = TextKind::ALL
@@ -115,14 +95,6 @@ impl StationPages {
         let items: Vec<&str> =
             texts.iter().map(|t| names[usize::from(t.kind.id())].as_str()).collect();
         set_items(form, texts::TEXT_KIND, &items, Some(0));
-        // the check box over the group box, as wide as its caption
-        ui::set_caption(form, sounds::SOUND_GROUP, " ");
-        if let Some(c) = form.find_mut(sounds::OWN_SOUND) {
-            c.visible = true;
-            let caption = c.caption().to_string();
-            let w = fonts.face(&c.font.name, c.font.height, c.font.bold).text_width(&caption);
-            c.rect.w = w + 20;
-        }
         let sounds: Vec<SoundEntry> = SoundEvent::ALL
             .iter()
             .filter(|e| !e.info().only_global)

@@ -46,7 +46,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        329 + AX25_EXTRA_HEIGHT,
+        332 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -62,22 +62,22 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289 + AX25_EXTRA_HEIGHT).tab(0).children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 292 + AX25_EXTRA_HEIGHT).tab(0).children([
             tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
                 label(id::INTERFACE_LABEL, tr(t::INTERFACE_LABEL))
                     .transparent()
                     .focus(id::INTERFACE)
                     .at(12, 46, 355, 13),
-                ctl(id::INTERFACE, Kind::ComboBox(Box::default())).at(12, 62, 169, 21).tab(0),
-                label(id::INTERFACE_INFO, String::new()).transparent().at(198, 66, 169, 13),
-                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 100, 355, 120),
+                ctl(id::INTERFACE, Kind::ComboBox(Box::default())).at(12, 65, 169, 21).tab(0),
+                label(id::INTERFACE_INFO, String::new()).transparent().at(198, 69, 169, 13),
+                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 103, 355, 120),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
-        ok(id::OK, tr(t::OK)).at(234, 300 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
+        ok(id::OK, tr(t::OK)).at(234, 303 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(318, 300 + AX25_EXTRA_HEIGHT, 79, 23)
+            .at(318, 303 + AX25_EXTRA_HEIGHT, 79, 23)
             .tab(2)
             .no_tab_stop(),
     ])

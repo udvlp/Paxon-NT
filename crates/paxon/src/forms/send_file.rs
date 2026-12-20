@@ -100,7 +100,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         480,
-        353,
+        355,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons {
@@ -138,7 +138,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .children([
                 group(id::PROTOCOL_GROUP, tr(t::PROTOCOL_GROUP))
-                    .at(120, 0, 352, 145)
+                    .at(120, 0, 350, 145)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(1)
                     .children([
@@ -172,7 +172,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .at(9, 60, 70, 16)
                             .tab(2),
                     ]),
-                group(id::SEND_GROUP, tr(t::SEND_GROUP)).at(0, 0, 109, 145).tab(0).children([
+                group(id::SEND_GROUP, tr(t::SEND_GROUP)).at(2, 0, 112, 145).tab(0).children([
                     radio(id::SEND_FILES, tr(t::SEND_FILES))
                         .checked()
                         .at(9, 18, 94, 17)
@@ -181,11 +181,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 39, 97, 17).tab(1),
                 ]),
                 group(id::QUEUE_GROUP, tr(t::QUEUE_GROUP))
-                    .at(0, 150, 472, 146)
+                    .at(2, 150, 468, 146)
                     .anchors(Anchors::ALL)
                     .tab(2)
                     .children([ctl(id::QUEUE_PAGES, Kind::Stack(Stack { page_index: 2 }))
-                        .at(6, 18, 460, 122)
+                        .at(6, 18, 456, 122)
                         .anchors(Anchors::ALL)
                         .tab(0)
                         .children([
@@ -233,7 +233,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 }),
             )
             .children([group(id::FILES_GROUP, tr(t::FILES_GROUP))
-                .at(0, 0, 472, 296)
+                .at(2, 0, 468, 296)
                 .anchors(Anchors::ALL)
                 .tab(0)
                 .children([
@@ -267,7 +267,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 }),
             )
             .children([group(id::TEXT_GROUP, tr(t::TEXT_GROUP))
-                .at(0, 0, 472, 296)
+                .at(2, 0, 468, 296)
                 .anchors(Anchors::ALL)
                 .tab(0)
                 .children([
@@ -282,13 +282,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..Default::default()
                         }),
                     )
-                    .at(6, 18, 460, 254)
+                    .at(6, 18, 456, 252)
                     .anchors(Anchors::ALL)
                     .font("Paxon", -12)
                     .tab(0),
                     check(id::TEXT_WORD_WRAP, tr(t::TEXT_WORD_WRAP))
                         .state(CheckState::Checked)
-                        .at(6, 275, 211, 16)
+                        .at(6, 274, 211, 16)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(1),
                 ])]),
@@ -311,7 +311,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(-4, 140, 482, 163)
+                .at(-2, 140, 478, 163)
                 .anchors(Anchors::ALL)
                 .tab(1)
                 .no_tab_stop()
@@ -321,19 +321,19 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         Kind::TabPage(TabPage { tab_visible: false, ..Default::default() }),
                     )
                     .children([group(id::PARTS_GROUP, tr(t::PARTS_GROUP))
-                        .at(0, 0, 472, 152)
+                        .at(0, 0, 468, 152)
                         .anchors(Anchors::ALL)
                         .tab(0)
                         .children([
                             label(id::PART_SIZE_UNIT, tr(t::PART_SIZE_UNIT))
                                 .text_align(HAlign::Right, VAlign::Top)
-                                .at(206, 19, 16, 13),
+                                .at(206, 21, 16, 13),
                             label(id::PART_SIZE_LABEL, tr(t::PART_SIZE_LABEL))
                                 .text_align(HAlign::Right, VAlign::Top)
                                 .focus(id::PART_SIZE)
-                                .at(67, 19, 82, 13),
+                                .at(67, 21, 82, 13),
                             check(id::SPLIT, tr(t::SPLIT))
-                                .at(12, 18, lang.pick(61, 61, 70, 70, 70, 70, 70), 17)
+                                .at(12, 20, lang.pick(61, 61, 70, 70, 70, 70, 70), 17)
                                 .tab(0),
                             ctl(
                                 id::PART_SIZE_UPDOWN,
@@ -346,7 +346,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     thousands: false,
                                 }),
                             )
-                            .at(193, 16, 12, 20)
+                            .at(193, 18, 12, 20)
                             .tab(2),
                             ctl(
                                 id::PART_SIZE,
@@ -363,7 +363,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..Default::default()
                                 }),
                             )
-                            .at(156, 16, 37, 20)
+                            .at(156, 18, 37, 20)
                             .tab(1),
                             ctl(
                                 id::PARTS,
@@ -403,11 +403,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..Default::default()
                                 }),
                             )
-                            .at(12, 42, 448, 74)
+                            .at(12, 44, 448, 74)
                             .anchors(Anchors::ALL)
                             .tab(3),
                             button(id::PARTS_PROPERTIES, tr(t::PARTS_PROPERTIES))
-                                .at(12, 121, lang.pick(79, 79, 79, 79, 79, 79, 89), 23)
+                                .at(12, 123, lang.pick(79, 79, 79, 79, 79, 79, 89), 23)
                                 .anchors(anchor::LEFT_BOTTOM)
                                 .disabled()
                                 .tab(4),
@@ -424,13 +424,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         id::WORD_WRAP_GROUP,
                         tr(t::WORD_WRAP_GROUP),
                     )
-                    .at(240, 0, 229, 67)
+                    .at(240, 0, 228, 67)
                     .disabled()
                     .tab(0)
                     .children([
                         label(id::WORD_WRAP_UNIT, tr(t::WORD_WRAP_UNIT))
                             .transparent()
-                            .at(149, 29, 70, 13)
+                            .at(152, 29, 70, 13)
                             .disabled(),
                         check(id::WORD_WRAP, tr(t::WORD_WRAP))
                             .at(12, 25, 90, 22)
@@ -444,7 +444,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 ..Default::default()
                             }),
                         )
-                        .at(131, 26, 12, 20)
+                        .at(134, 26, 12, 20)
                         .disabled()
                         .tab(1),
                         ctl(
@@ -457,14 +457,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 ..Default::default()
                             }),
                         )
-                        .at(102, 26, 29, 20)
+                        .at(105, 26, 29, 20)
                         .disabled()
                         .color(color::BTN_FACE)
                         .tab(2),
                     ])]),
                 ]),
                 group(id::MAILBOX_GROUP, tr(t::MAILBOX_GROUP))
-                    .at(0, 0, 472, 139)
+                    .at(2, 0, 468, 139)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(0)
                     .children([
@@ -512,7 +512,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 ..Default::default()
                             }),
                         )
-                        .at(30, 36, 75, 23)
+                        .at(30, 39, 75, 23)
                         .disabled()
                         .tab(4)
                         .mouse_events(),
@@ -524,7 +524,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 ..Default::default()
                             }),
                         )
-                        .at(30, 96, 75, 23)
+                        .at(30, 99, 75, 23)
                         .disabled()
                         .tab(5)
                         .mouse_events(),
@@ -540,7 +540,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .children([
                 group(id::PGP_GROUP, tr(t::PGP_GROUP))
-                    .at(0, 0, 472, 133)
+                    .at(2, 0, 468, 133)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(0)
                     .children([
@@ -549,34 +549,34 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .disabled(),
                         label(id::PGP_PASSPHRASE_NOTE, tr(t::PGP_PASSPHRASE_NOTE))
                             .wrap()
-                            .at(12, 87, 448, 30)
+                            .at(12, 91, 448, 30)
                             .anchors(anchor::LEFT_TOP_RIGHT)
                             .disabled(),
                         check(id::PGP_SIGN, tr(t::PGP_SIGN)).at(12, 18, 97, 17).tab(0),
                         combo(id::PGP_KEY, ComboStyle::DropDownList)
-                            .at(12, 54, 448, 21)
+                            .at(12, 58, 448, 21)
                             .anchors(anchor::LEFT_TOP_RIGHT)
                             .disabled()
                             .tab(1),
                     ]),
                 group(id::PGP_INFO_GROUP, tr(t::PGP_INFO_GROUP))
-                    .at(0, 204, 472, 92)
+                    .at(2, 207, 468, 89)
                     .anchors(Anchors::ALL)
                     .tab(1)
                     .children([label(id::PGP_INFO, "-".into())
                         .text_align(HAlign::Left, VAlign::Center)
                         .transparent()
                         .wrap()
-                        .at(12, 13, 443, 70)
+                        .at(12, 18, 443, 65)
                         .anchors(Anchors::ALL)]),
                 group(id::PGP_OPTIONS_GROUP, tr(t::PGP_OPTIONS_GROUP))
-                    .at(0, 138, 472, 61)
+                    .at(2, 138, 468, 64)
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(2)
                     .children([
-                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 15, 80, 13),
+                        label(id::PGP_COMMENT_LABEL, tr(t::PGP_COMMENT_LABEL)).at(12, 18, 80, 13),
                         edit(id::PGP_COMMENT)
-                            .at(12, 30, 443, 21)
+                            .at(12, 37, 443, 21)
                             .anchors(anchor::LEFT_TOP_RIGHT)
                             .tab(0),
                     ]),
@@ -585,13 +585,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         // the space above the pages, which the picture of the head took in Paxon 3
         panel(id::TOP_SPACE, Edge::None).at(0, 0, 480, 6).align(Align::Top).tab(2),
         panel(id::BUTTON_PANEL, Edge::None)
-            .at(0, 319, 480, 34)
+            .at(0, 319, 480, 36)
             .align(Align::Bottom)
             .tab(1)
             .children([
                 line(id::BUTTON_LINE, LineShape::Top).at(0, 0, 480, 3).align(Align::Top),
                 button(id::DONE, tr(t::DONE))
-                    .at(396, 7, 79, 23)
+                    .at(395, 7, 79, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .disabled()
                     .tab(3),
@@ -603,12 +603,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(306, 7, 79, 23)
+                .at(305, 7, 79, 23)
                 .anchors(anchor::TOP_RIGHT)
                 .tab(0),
-                button(id::BACK, tr(t::BACK)).at(222, 7, 79, 23).anchors(anchor::TOP_RIGHT).tab(1),
+                button(id::BACK, tr(t::BACK)).at(221, 7, 79, 23).anchors(anchor::TOP_RIGHT).tab(1),
                 cancel(id::CANCEL, tr(t::CANCEL))
-                    .at(132, 7, 79, 23)
+                    .at(131, 7, 79, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(2),
             ]),

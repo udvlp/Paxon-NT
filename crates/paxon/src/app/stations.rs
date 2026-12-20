@@ -438,7 +438,7 @@ impl App {
         let fonts = cx.fonts();
         let Ok(mut f) = forms.load(stations_win::FORM, fonts) else { return };
         station_pages::insert_forms(forms, &mut f, fonts);
-        let pages = StationPages::init(&mut f, fonts, &self.config);
+        let pages = StationPages::init(&mut f, &self.config);
         let types: Vec<&str> =
             STATION_TYPES.iter().map(|t| crate::station_texts::station_type(*t)).collect();
         set_combo(&mut f, stations_win::STATION_TYPE, &types, Some(0));

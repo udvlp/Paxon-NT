@@ -62,7 +62,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        329 + AX25_EXTRA_HEIGHT,
+        338 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -78,34 +78,34 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 289 + AX25_EXTRA_HEIGHT).tab(0).children([
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 298 + AX25_EXTRA_HEIGHT).tab(0).children([
             tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
                 label_for(id::PORT_LABEL, t::PORT_LABEL, id::PORT).at(12, 46, 169, 13),
                 label_for(id::FREQUENCY_LABEL, t::FREQUENCY_LABEL, id::FREQUENCY)
                     .at(198, 46, 169, 13),
-                label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 92, 94, 13),
-                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 92, 86, 13),
+                label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 95, 94, 13),
+                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 95, 86, 13),
                 label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
-                    .at(204, 92, 87, 13),
-                label_for(id::SHIFT_LABEL, t::SHIFT_LABEL, id::SHIFT).at(12, 140, 125, 13),
-                label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(140, 140, 85, 13),
-                label_for(id::POWER_LABEL, t::POWER_LABEL, id::POWER).at(229, 140, 85, 13),
-                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 196, 355, 49),
-                ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 62, 169, 21).tab(0),
-                edit(id::FREQUENCY).at(198, 62, 100, 21).tab(1),
-                edit(id::TX_DELAY).numbers().at(12, 108, 50, 21).tab(2),
-                edit(id::PERSIST).numbers().at(112, 108, 50, 21).tab(3),
-                edit(id::SLOT_TIME).numbers().at(204, 108, 50, 21).tab(4),
-                combo(id::SHIFT, ComboStyle::DropDownList).at(12, 156, 77, 21).tab(5),
-                combo(id::MODE, ComboStyle::DropDownList).at(140, 156, 85, 21).tab(6),
-                combo(id::POWER, ComboStyle::DropDownList).at(229, 156, 85, 21).tab(7),
+                    .at(204, 95, 87, 13),
+                label_for(id::SHIFT_LABEL, t::SHIFT_LABEL, id::SHIFT).at(12, 146, 125, 13),
+                label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(140, 146, 85, 13),
+                label_for(id::POWER_LABEL, t::POWER_LABEL, id::POWER).at(229, 146, 85, 13),
+                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 205, 355, 49),
+                ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 65, 169, 21).tab(0),
+                edit(id::FREQUENCY).at(198, 65, 100, 21).tab(1),
+                edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
+                edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
+                edit(id::SLOT_TIME).numbers().at(204, 114, 50, 21).tab(4),
+                combo(id::SHIFT, ComboStyle::DropDownList).at(12, 165, 77, 21).tab(5),
+                combo(id::MODE, ComboStyle::DropDownList).at(140, 165, 85, 21).tab(6),
+                combo(id::POWER, ComboStyle::DropDownList).at(229, 165, 85, 21).tab(7),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
-        ok(id::OK, tr(t::OK)).at(234, 300 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
+        ok(id::OK, tr(t::OK)).at(234, 309 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(318, 300 + AX25_EXTRA_HEIGHT, 79, 23)
+            .at(318, 309 + AX25_EXTRA_HEIGHT, 79, 23)
             .tab(2)
             .no_tab_stop(),
     ])

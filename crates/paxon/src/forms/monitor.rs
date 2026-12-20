@@ -30,7 +30,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         435,
-        273,
+        277,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
@@ -44,7 +44,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([group(id::MONITOR_GROUP, tr(t::TITLE))
-        .at(6, 6, 423, 260)
+        .at(6, 6, 423, 264)
         .anchors(Anchors::ALL)
         .tab(0)
         .children([
@@ -64,7 +64,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(6, 140, 411, 113)
+            .at(6, 144, 411, 113)
             .anchors(Anchors::ALL)
             .tab(6)
             .children([ctl(id::EXAMPLE, Kind::Console(Console::default()))

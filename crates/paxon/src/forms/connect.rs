@@ -27,7 +27,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         300,
-        202,
+        210,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -40,12 +40,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     .children([
         panel(id::FIELDS_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(6, 6, 288, 157)
+            .at(6, 6, 288, 165)
             .tab(0)
             .children([
                 label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 12, 130, 13),
-                label(id::PORTS_LABEL, tr(t::PORTS_LABEL)).at(120, 60, 130, 13),
-                label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL)).at(6, 60, 110, 13),
+                label(id::PORTS_LABEL, tr(t::PORTS_LABEL)).at(120, 64, 130, 13),
+                label(id::MY_CALL_LABEL, tr(t::MY_CALL_LABEL)).at(6, 64, 110, 13),
                 ctl(
                     id::PORTS,
                     Kind::ListView(ListView {
@@ -57,7 +57,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(120, 75, 162, 75)
+                .at(120, 83, 162, 75)
                 .tab(2),
                 ctl(
                     id::CALL,
@@ -67,7 +67,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     })),
                 )
-                .at(6, 27, 277, 23)
+                .at(6, 31, 276, 23)
                 .font("Fixedsys", -12)
                 .tab(0),
                 ctl(
@@ -78,11 +78,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     })),
                 )
-                .at(6, 75, 103, 23)
+                .at(6, 83, 103, 23)
                 .font("Fixedsys", -12)
                 .tab(1),
             ]),
-        panel(id::BUTTON_PANEL, Edge::None).at(0, 165, 300, 36).tab(1).children([
+        panel(id::BUTTON_PANEL, Edge::None).at(0, 173, 300, 36).tab(1).children([
             ctl(
                 id::OK,
                 Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),

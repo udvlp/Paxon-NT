@@ -59,13 +59,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         id::FORM,
         // Paxon 3: 465; wider for the tabs in one row (`settings_form::fit_tabs` widens more)
         497,
-        351,
+        359,
         Window {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
             min_width: 505,
-            min_height: 378,
+            min_height: 386,
             ..Default::default()
         },
     )
@@ -78,7 +78,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 6, 485, 311)
+        .at(6, 6, 485, 319)
         .anchors(Anchors::ALL)
         .tab(0)
         .children([
@@ -96,19 +96,19 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::OK,
             Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
         )
-        .at(244, 322, 79, 23)
+        .at(244, 330, 79, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(1),
         ctl(
             id::CANCEL,
             Kind::Button(Button { caption: tr(t::CANCEL), cancel: true, ..Default::default() }),
         )
-        .at(328, 322, 79, 23)
+        .at(328, 330, 79, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(2)
         .no_tab_stop(),
         button(id::APPLY, tr(t::APPLY))
-            .at(412, 322, 79, 23)
+            .at(412, 330, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(3)
             .no_tab_stop(),

@@ -37,7 +37,9 @@ cargo run -p paxon-dev -- --advances "Text" --scale 2 --smoothing system --out o
 `<form>` is a module name of `crates/paxon/src/forms`. Forms may move away from the Delphi
 original when Paxon NT is better for it. Text fit and access keys are checked by
 `crates/paxon/tests/texts.rs`, for every language, in Selawik and (where the system has it)
-Segoe UI. `PAXON_BLESS=1` rewrites the form
+Segoe UI; the room between controls and frames (below a label's 16 px line, between and beside
+controls, the margins of windows, pages and group boxes) by `crates/paxon/tests/spacing.rs`,
+the same way. `PAXON_BLESS=1` rewrites the form
 tree snapshot (`crates/paxon/tests/form_trees.txt`), the hashes of the forms drawn with the
 built-in fonts (`crates/paxon/tests/renders.txt`, DE/EN at 100 and 200 %), the AX.25 golden frames
 (`crates/ax25/tests/golden_frames.txt`), the transfer action sequences

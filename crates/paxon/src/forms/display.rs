@@ -75,7 +75,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         443,
-        281,
+        289,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
@@ -89,31 +89,31 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([group(id::DISPLAY_GROUP, tr(t::TITLE))
-        .at(6, 6, 431, 269)
+        .at(6, 6, 431, 277)
         .anchors(Anchors::ALL)
         .tab(0)
         .children([
             label(id::FONT_SIZE_LABEL, tr(t::FONT_SIZE_LABEL))
                 .transparent()
-                .at(6, 225, 100, 13)
+                .at(6, 229, 100, 13)
                 .anchors(anchor::LEFT_BOTTOM),
             label(id::EXAMPLE_LABEL, tr(t::EXAMPLE_LABEL)).transparent().at(222, 22, 133, 13),
             combo(id::FONT_SIZE, ComboStyle::DropDownList)
-                .at(6, 240, 97, 21)
+                .at(6, 248, 97, 21)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(1),
             // not in Paxon 3.11: the modern console font
             check(id::MODERN_FONT, tr(t::MODERN_FONT))
-                .at(112, 242, 106, 17)
+                .at(112, 250, 106, 17)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(2),
             // not in Paxon 3.11: light, dark or as the system is set
             label(id::APPEARANCE_LABEL, tr(t::APPEARANCE_LABEL))
                 .transparent()
-                .at(222, 225, 203, 13)
+                .at(222, 229, 203, 13)
                 .anchors(anchor::LEFT_BOTTOM),
             combo(id::APPEARANCE, ComboStyle::DropDownList)
-                .at(222, 240, 125, 21)
+                .at(222, 248, 125, 21)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(3),
             ctl(
@@ -124,7 +124,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(222, 37, 203, 179)
+            .at(222, 41, 203, 179)
             .anchors(Anchors::ALL)
             .tab(4)
             .children([ctl(id::EXAMPLE, Kind::Console(Console::default()))
@@ -132,7 +132,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .align(Align::Fill)
                 .with(|c| c.font.name = "Fixedsys".into())
                 .tab(0)]),
-            tabs(id::COLOR_PAGES, id::OUTPUT_COLORS_PAGE).at(6, 18, 205, 205).tab(0).children([
+            tabs(id::COLOR_PAGES, id::OUTPUT_COLORS_PAGE).at(6, 18, 205, 209).tab(0).children([
                 tab_page(id::OUTPUT_COLORS_PAGE, tr(t::OUTPUT_COLORS_PAGE)).children([
                     label(id::OUTPUT_BACKGROUND_LABEL, tr(t::OUTPUT_BACKGROUND_LABEL))
                         .transparent()
@@ -154,7 +154,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(6, 6, 31, 23)
                         .color(color::WINDOW)
                         .tab(0),
-                    button(id::OUTPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(90, 150, 103, 23).tab(5),
+                    button(id::OUTPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(88, 149, 103, 23).tab(5),
                     ctl(id::OUTPUT_BACKGROUND, Kind::ColorButton)
                         .at(6, 117, 31, 23)
                         .color(color::WINDOW)
@@ -195,7 +195,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(6, 69, 31, 23)
                         .color(color::WINDOW)
                         .tab(2),
-                    button(id::INPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(90, 150, 103, 23).tab(3),
+                    button(id::INPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(88, 149, 103, 23).tab(3),
                 ]),
                 tab_page(id::MONITOR_COLORS_PAGE, tr(t::MONITOR_COLORS_PAGE)).image(1).children([
                     label(id::MONITOR_HEADER_RECEIVED_LABEL, tr(t::MONITOR_HEADER_RECEIVED_LABEL))
@@ -231,7 +231,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .color(color::WINDOW)
                         .tab(3),
                     button(id::MONITOR_DEFAULTS, tr(t::OUTPUT_DEFAULTS))
-                        .at(90, 150, 103, 23)
+                        .at(88, 149, 103, 23)
                         .tab(4),
                     ctl(id::MONITOR_LOCAL, Kind::ColorButton)
                         .at(6, 78, 31, 23)

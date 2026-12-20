@@ -28,7 +28,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         372,
-        118,
+        121,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -43,9 +43,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         edit(id::TEXT).at(90, 8, 164, 21).tab(0),
         label(id::COUNT, String::new()).at(90, 33, 164, 13),
         check(id::MATCH_CASE, tr(t::MATCH_CASE)).at(8, 52, 246, 17).tab(1),
-        group(id::DIRECTION, tr(t::DIRECTION)).at(8, 72, 246, 40).tab(2).children([
-            radio(id::UP, tr(t::UP)).at(10, 16, 110, 17).checked().tab(0),
-            radio(id::DOWN, tr(t::DOWN)).at(126, 16, 110, 17).tab(1),
+        group(id::DIRECTION, tr(t::DIRECTION)).at(8, 73, 246, 42).tab(2).children([
+            radio(id::UP, tr(t::UP)).at(10, 18, 110, 17).checked().tab(0),
+            radio(id::DOWN, tr(t::DOWN)).at(126, 18, 110, 17).tab(1),
         ]),
         ctl(
             id::FIND_NEXT,

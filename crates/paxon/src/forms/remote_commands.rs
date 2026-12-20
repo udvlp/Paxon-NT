@@ -20,7 +20,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         351,
-        252,
+        255,
         Window {
             border: Border::None,
             buttons: CaptionButtons {
@@ -33,7 +33,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([group(id::REMOTE_COMMANDS_GROUP, tr(t::REMOTE_COMMANDS_GROUP))
-        .at(0, 0, 351, 252)
+        .at(0, 0, 351, 255)
         .anchors(Anchors::ALL)
         .tab(0)
         .children([ctl(
@@ -49,7 +49,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(6, 15, 339, 231)
+        .at(6, 18, 339, 231)
         .anchors(Anchors::ALL)
         .tab(0)])])
     .finish(fonts)

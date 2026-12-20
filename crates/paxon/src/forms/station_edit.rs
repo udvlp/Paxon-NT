@@ -21,7 +21,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         175,
-        91,
+        93,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -36,8 +36,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        ok(id::OK, tr(t::OK)).at(6, 63, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 63, 79, 23).tab(2),
+        ok(id::OK, tr(t::OK)).at(6, 64, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 64, 79, 23).tab(2),
         group(id::CALL_GROUP, tr(t::CALL_GROUP)).at(6, 6, 163, 52).tab(0).children([edit(
             id::CALL,
         )

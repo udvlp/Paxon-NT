@@ -54,7 +54,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         277,
-        214,
+        223,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -64,20 +64,20 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        label(id::SSIDS_LABEL, tr(t::SSIDS_LABEL)).at(6, 57, 175, 13),
+        label(id::SSIDS_LABEL, tr(t::SSIDS_LABEL)).at(6, 61, 175, 13),
         label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 9, 175, 13),
         ctl(
             id::CALL,
             Kind::Edit(Edit { word_wrap: false, char_case: CharCase::Upper, ..Default::default() }),
         )
-        .at(6, 24, 176, 21)
+        .at(6, 28, 176, 21)
         .font("Fixedsys", -12)
         .tab(0),
-        ok(id::OK, tr(t::OK)).at(192, 24, 79, 23).tab(2),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(192, 54, 79, 23).tab(3),
+        ok(id::OK, tr(t::OK)).at(192, 28, 79, 23).tab(2),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(192, 58, 79, 23).tab(3),
         panel(id::SSIDS, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(6, 72, 177, 137)
+            .at(6, 80, 177, 137)
             .tab(1)
             .children([6, 10, 14, 3, 8, 7, 11, 15, 4, 0, 5, 9, 2, 13, 1, 12].map(ssid))
             .children([

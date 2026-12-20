@@ -81,31 +81,31 @@ fn swatches(
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     let mut kids = vec![label(id::BASE_LABEL, tr(t::BASE_COLORS)).at(8, 8, 150, 13)];
-    kids.extend(swatches(24, BASE_COLORS, id::base, 0));
-    kids.push(label(id::CUSTOM_LABEL, tr(t::CUSTOM_COLORS)).at(8, 82, 150, 13));
-    kids.extend(swatches(98, [color::WINDOW; CUSTOM_COLORS], id::custom, 16));
+    kids.extend(swatches(27, BASE_COLORS, id::base, 0));
+    kids.push(label(id::CUSTOM_LABEL, tr(t::CUSTOM_COLORS)).at(8, 85, 150, 13));
+    kids.extend(swatches(104, [color::WINDOW; CUSTOM_COLORS], id::custom, 16));
     let preview =
         Panel { outer_edge: Edge::Sunken, inherit_background: false, ..Default::default() };
-    kids.push(ctl(id::PREVIEW, Kind::Panel(preview)).at(8, 160, 64, 67).tab(32));
+    kids.push(ctl(id::PREVIEW, Kind::Panel(preview)).at(8, 166, 64, 71).tab(32));
     let rows = [
         (id::RED_LABEL, id::RED, t::RED),
         (id::GREEN_LABEL, id::GREEN, t::GREEN),
         (id::BLUE_LABEL, id::BLUE, t::BLUE),
     ];
     for (i, (label_name, name, caption)) in rows.into_iter().enumerate() {
-        let y = 160 + i as i32 * 24;
+        let y = 166 + i as i32 * 25;
         kids.push(label(label_name, tr(caption)).focus(name).at(84, y + 3, 56, 13));
         let edit = Edit { max_length: 3, ..Default::default() };
-        kids.push(ctl(name, Kind::Edit(edit)).at(140, y, 40, 21).tab(40 + i as i32));
+        kids.push(ctl(name, Kind::Edit(edit)).at(142, y, 40, 21).tab(40 + i as i32));
     }
     let add = Button { caption: tr(t::ADD_CUSTOM), ..Default::default() };
-    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(184, 160, 80, 23).tab(50));
-    kids.push(ok(id::OK, tr(t::OK)).at(108, 234, 75, 23).tab(51));
-    kids.push(cancel(id::CANCEL, tr(t::CANCEL)).at(189, 234, 75, 23).tab(52));
+    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(186, 166, 80, 23).tab(50));
+    kids.push(ok(id::OK, tr(t::OK)).at(108, 243, 75, 23).tab(51));
+    kids.push(cancel(id::CANCEL, tr(t::CANCEL)).at(189, 243, 75, 23).tab(52));
     window(
         id::FORM,
         272,
-        262,
+        272,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,

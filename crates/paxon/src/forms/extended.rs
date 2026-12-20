@@ -26,7 +26,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         443,
-        277,
+        278,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
@@ -40,7 +40,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        group(id::STATION_ID_GROUP, tr(t::STATION_ID_GROUP)).at(6, 104, 235, 85).tab(1).children([
+        group(id::STATION_ID_GROUP, tr(t::STATION_ID_GROUP)).at(6, 105, 235, 85).tab(1).children([
             check(id::SEND_SID, tr(t::SEND_SID)).multiline().at(12, 18, 214, 17).tab(0),
             check(id::HIDE_SENT_SID, tr(t::HIDE_SENT_SID)).multiline().at(12, 39, 214, 17).tab(1),
             check(id::HIDE_RECEIVED_SID, tr(t::HIDE_RECEIVED_SID))
@@ -48,7 +48,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .at(12, 60, 214, 17)
                 .tab(2),
         ]),
-        group(id::PGP_GROUP, tr(t::PGP_GROUP)).at(6, 6, 235, 89).tab(0).children([
+        group(id::PGP_GROUP, tr(t::PGP_GROUP)).at(6, 6, 235, 90).tab(0).children([
             check(id::PGP_COLLECT_KEYS, tr(t::PGP_COLLECT_KEYS))
                 .multiline()
                 .at(12, 18, 217, 33)

@@ -34,7 +34,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         445,
-        268,
+        276,
         Window {
             caption: tr(t::TITLE),
             border: Border::ToolWindow,
@@ -50,7 +50,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     .children([
         // a wider page widens the list, the groups on the right stay at its edge
         group(id::CALLSIGNS_GROUP, tr(t::CALLSIGNS_GROUP))
-            .at(6, 6, 259, 130)
+            .at(6, 6, 259, 134)
             .anchors(anchor::LEFT_TOP_RIGHT)
             .tab(0)
             .children([
@@ -83,7 +83,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ]),
         // not in Paxon: the timestamp switch below the local echo, the firewall lower
         group(id::IO_GROUP, tr(t::IO_GROUP))
-            .at(276, 6, 163, 109)
+            .at(270, 6, 169, 113)
             .anchors(anchor::TOP_RIGHT)
             .tab(1)
             .children([
@@ -100,7 +100,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(47, 33, 13, 21)
+                .at(47, 37, 13, 21)
                 .tab(0),
                 ctl(
                     id::CHANNELS,
@@ -111,7 +111,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(6, 33, 41, 21)
+                .at(6, 37, 41, 21)
                 .tab(1),
                 ctl(
                     id::LINES,
@@ -122,7 +122,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(84, 33, 59, 21)
+                .at(84, 37, 59, 21)
                 .tab(2),
                 ctl(
                     id::LINES_UPDOWN,
@@ -135,18 +135,18 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         thousands: false,
                     }),
                 )
-                .at(143, 33, 12, 21)
+                .at(143, 37, 12, 21)
                 .tab(3),
-                check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 63, 97, 18).tab(4),
-                check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 84, 97, 18).tab(5),
+                check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 67, 97, 18).tab(4),
+                check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 88, 97, 18).tab(5),
             ]),
         group(id::FIREWALL_GROUP, tr(t::FIREWALL_GROUP))
-            .at(276, 123, 163, 61)
+            .at(270, 127, 169, 65)
             .anchors(anchor::TOP_RIGHT)
             .tab(2)
             .children([
-                label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 157, 13),
-                combo(id::INCOMING, ComboStyle::DropDownList).at(6, 33, 151, 21).tab(0),
+                label(id::INCOMING_LABEL, tr(t::INCOMING_LABEL)).transparent().at(6, 18, 163, 13),
+                combo(id::INCOMING, ComboStyle::DropDownList).at(6, 37, 151, 21).tab(0),
             ]),
     ])
     .finish(fonts)

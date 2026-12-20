@@ -25,7 +25,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         385,
-        226,
+        228,
         Window {
             caption: tr(t::TITLE),
             placement: Placement::CenterOnMain,
@@ -41,7 +41,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        button(id::IGNORE, tr(t::IGNORE)).at(6, 198, 151, 23).anchors(anchor::LEFT_BOTTOM).tab(1),
+        button(id::IGNORE, tr(t::IGNORE)).at(6, 199, 151, 23).anchors(anchor::LEFT_BOTTOM).tab(1),
         ctl(
             id::QUIT,
             Kind::Button(Button {
@@ -51,7 +51,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(162, 198, 217, 23)
+        .at(162, 199, 217, 23)
         .anchors(anchor::LEFT_RIGHT_BOTTOM)
         .bold()
         .tab(0),
