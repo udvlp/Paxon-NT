@@ -513,16 +513,33 @@ pub fn wrap_words(text: &str, width: i32, face: &Face) -> Vec<String> {
 
 /// [`wrap_words`] for a text drawn at scale `s`: a line fits `width` as drawn there.
 pub fn scaled_wrap_words(text: &str, width: i32, face: &Face, s: Scale) -> Vec<String> {
+    let fits = |t: &str| scaled_caption_width(t, face, s) <= width;
     let mut lines = Vec::new();
     for para in text.split('\n') {
         let mut line = String::new();
         for word in para.trim_end_matches('\r').split(' ') {
             let candidate =
                 if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            if !line.is_empty() && scaled_caption_width(&candidate, face, s) > width {
-                lines.push(std::mem::replace(&mut line, word.to_string()));
-            } else {
+            if line.is_empty() || fits(&candidate) {
                 line = candidate;
+            } else {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            }
+            // a word longer than the line (a path) is broken where the line is full, as
+            // Windows' DrawText breaks it, not cut off at the label's edges
+            while !fits(&line) {
+                let Some(cut) = line
+                    .char_indices()
+                    .skip(1)
+                    .map(|(i, _)| i)
+                    .take_while(|&i| fits(&line[..i]))
+                    .last()
+                    .or_else(|| line.char_indices().nth(1).map(|(i, _)| i))
+                else {
+                    break;
+                };
+                let rest = line.split_off(cut);
+                lines.push(std::mem::replace(&mut line, rest));
             }
         }
         lines.push(line);
@@ -1177,6 +1194,26 @@ mod tests {
         assert_eq!((f.x, f.y), (r.x + BOX + 3, r.y));
         assert_eq!((f.w, f.h), (widest + 2, 2 * face.height() + 1));
         assert!(f.w < caption_width(caption, &face));
+    }
+
+    /// A word longer than the line (the path in the message that the core is missing) is
+    /// broken where the line is full, not cut off; the words around it wrap as before.
+    #[test]
+    fn a_word_longer_than_the_line_is_broken() {
+        let fonts = crate::Fonts::new(None, &[]);
+        let face = fonts.dialog(false);
+        let path = r"C:\Users\someone\AppData\Local\Temp\a\long\folder\nocore\paxon-core.exe";
+        let text = format!("Paxon cannot start or reach its core ({path} is missing).");
+        let width = 200;
+        let lines = wrap_words(&text, width, &face);
+        assert!(lines.iter().all(|l| caption_width(l, &face) <= width), "{lines:?}");
+        assert_eq!(lines.concat().replace(' ', ""), text.replace(' ', ""), "nothing lost");
+        assert!(lines.len() >= 3, "{lines:?}");
+        // the words before the path stay whole
+        assert!(lines[0].starts_with("Paxon cannot"), "{lines:?}");
+        // a line narrower than one character: one character each, and an end
+        let narrow = wrap_words("abc", 1, &face);
+        assert_eq!(narrow, ["a", "b", "c"]);
     }
 
     #[test]
