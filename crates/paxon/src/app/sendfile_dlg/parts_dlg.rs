@@ -20,15 +20,10 @@ impl Dialog for PartsDialog {
             let root = cx.root();
             let Some(r) = abs_rect(root, parts::PARTS) else { return Flow::Continue };
             let on_label = root.find(parts::PARTS).and_then(|c| match &c.kind {
-                Kind::ListView(lv) => lists::listview_label_at(
-                    lv,
-                    &lv.list,
-                    r,
-                    &c.face(fonts),
-                    &fonts.assets(),
-                    *x,
-                    *y,
-                ),
+                Kind::ListView(lv) => {
+                    lists::ListViewAt { lv, r, face: &c.face(fonts), assets: &fonts.assets() }
+                        .label_at(&lv.list, *x, *y)
+                }
                 _ => None,
             });
             if on_label.is_some() {

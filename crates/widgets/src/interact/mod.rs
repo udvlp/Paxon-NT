@@ -694,7 +694,8 @@ impl Interaction {
             Kind::ListView(lv) => {
                 let assets = fonts.assets();
                 lists::lend(lv, |lv, st| {
-                    lists::listview_repeat(now, lv, st, r, &face, &assets, lx, ly)
+                    lists::ListViewAt { lv, r, face: &face, assets: &assets }
+                        .repeat(now, st, lx, ly)
                 })
                 .repaint
             }

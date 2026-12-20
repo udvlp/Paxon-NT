@@ -60,36 +60,6 @@ fn old_listbox(bmp: &mut Bitmap, r: Rect, lb: &ListBox, face: &Face, fg: Rgb, bg
     });
 }
 
-/// `listbox_press` without modifier keys and as a single click.
-#[allow(clippy::too_many_arguments)]
-fn listbox_mouse_down(
-    lb: &mut ListBox,
-    ui: &mut Ui,
-    st: &mut ListBoxState,
-    r: Rect,
-    face: &Face,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-) -> Response {
-    listbox_press(lb, ui, st, r, face, x, y, button, Mods::default(), 1)
-}
-
-/// `listview_press` without modifier keys and as a single click.
-#[allow(clippy::too_many_arguments)]
-fn listview_mouse_down(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-) -> Response {
-    listview_press(lv, st, r, face, assets, x, y, button, Mods::default(), 1)
-}
-
 #[test]
 fn listbox_paints_as_before() {
     let Some(fonts) = fonts() else { return };
@@ -104,12 +74,15 @@ fn listbox_paints_as_before() {
                 &mut a,
                 r,
                 &obj,
-                &Ui::default(),
                 &Default::default(),
-                true,
                 &face,
-                color::WINDOW_TEXT,
-                color::WINDOW,
+                Look {
+                    fg: color::WINDOW_TEXT,
+                    bg: color::WINDOW,
+                    enabled: true,
+                    focused: Ui::default().focused,
+                    cues: Ui::default().cues,
+                },
             );
             old_listbox(&mut b, r, &obj, &face, color::WINDOW_TEXT, color::WINDOW);
             assert!(a.pixels() == b.pixels(), "scale {scale}, {} items", names.len());
@@ -129,7 +102,20 @@ fn listbox_selection_and_scroll_bar_are_painted() {
     let mut b = bitmap(r, 1);
     let ui = Ui::default();
     let st = ListBoxState { top: 1, ..Default::default() };
-    paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
+    paint_listbox(
+        &mut b,
+        r,
+        &obj,
+        &st,
+        &face,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: ui.focused,
+            cues: ui.cues,
+        },
+    );
     // item 2 is the second visible line, highlighted up to the scroll bar
     assert_eq!(b.get(3, 2 + ih + 1), Some(color::HIGHLIGHT));
     assert_eq!(b.get(120 - 2 - scrollbar::SIZE - 1, 2 + ih + 1), Some(color::HIGHLIGHT));
@@ -138,7 +124,20 @@ fn listbox_selection_and_scroll_bar_are_painted() {
     // focused with keyboard cues: the dotted focus rectangle inverts the highlight
     let ui = Ui { focused: true, cues: true, ..Ui::default() };
     let mut b = bitmap(r, 1);
-    paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
+    paint_listbox(
+        &mut b,
+        r,
+        &obj,
+        &st,
+        &face,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: ui.focused,
+            cues: ui.cues,
+        },
+    );
     let inverted = Rgb::new(
         255 - color::HIGHLIGHT.r(),
         255 - color::HIGHLIGHT.g(),
@@ -149,7 +148,20 @@ fn listbox_selection_and_scroll_bar_are_painted() {
     // without cues no focus rectangle
     let ui = Ui { focused: true, ..Ui::default() };
     let mut b = bitmap(r, 1);
-    paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
+    paint_listbox(
+        &mut b,
+        r,
+        &obj,
+        &st,
+        &face,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: ui.focused,
+            cues: ui.cues,
+        },
+    );
     assert_eq!(b.get(2, 2 + ih), Some(color::HIGHLIGHT));
 }
 
@@ -191,15 +203,13 @@ fn listbox_mouse() {
     let r = Rect::new(0, 0, 120, 97);
     let (mut ui, mut st) = (Ui::default(), Default::default());
     assert!(
-        listbox_mouse_down(
+        listbox_press(
             &mut obj,
             &mut ui,
             &mut st,
             r,
             &face,
-            10,
-            1 + 3 * ih + 2,
-            MouseButton::Left
+            Press::click(10, 1 + 3 * ih + 2, MouseButton::Left)
         )
         .changed
     );
@@ -218,15 +228,13 @@ fn listbox_mouse() {
     listbox_wheel(&obj, &mut st, r, &face, 100);
     assert_eq!(st.top, 0);
     // the bar's down arrow, held
-    let out = listbox_mouse_down(
+    let out = listbox_press(
         &mut obj,
         &mut ui,
         &mut st,
         r,
         &face,
-        120 - 9,
-        97 - 5,
-        MouseButton::Left,
+        Press::click(120 - 9, 97 - 5, MouseButton::Left),
     );
     assert!(out.repaint && !out.changed);
     assert_eq!(st.top, 1);
@@ -239,13 +247,26 @@ fn listbox_mouse() {
     let mut short = listbox(&["a", "b"], 0);
     let mut ui = Ui::default();
     assert_eq!(
-        listbox_mouse_down(&mut short, &mut ui, &mut st, r, &face, 10, 80, MouseButton::Left),
+        listbox_press(
+            &mut short,
+            &mut ui,
+            &mut st,
+            r,
+            &face,
+            Press::click(10, 80, MouseButton::Left)
+        ),
         Response::default()
     );
     assert_eq!(selected(&short), Some(0));
     // a double click on an item
-    let out =
-        listbox_press(&mut short, &mut ui, &mut st, r, &face, 10, 3, MouseButton::Left, NONE, 2);
+    let out = listbox_press(
+        &mut short,
+        &mut ui,
+        &mut st,
+        r,
+        &face,
+        Press { x: 10, y: 3, button: MouseButton::Left, mods: NONE, clicks: 2 },
+    );
     assert!(out.double_click);
 }
 
@@ -261,7 +282,14 @@ fn listbox_extended_multi_select() {
     let (mut ui, mut st) = (Ui::default(), Default::default());
     let y = |i: i32| 1 + i * ih + 2;
     let click = |obj: &mut ListBox, ui: &mut Ui, st: &mut ListBoxState, i: i32, m: Mods| {
-        let out = listbox_press(obj, ui, st, r, &face, 10, y(i), MouseButton::Left, m, 1);
+        let out = listbox_press(
+            obj,
+            ui,
+            st,
+            r,
+            &face,
+            Press { x: 10, y: y(i), button: MouseButton::Left, mods: m, clicks: 1 },
+        );
         listbox_mouse_up(ui, st, MouseButton::Left);
         out
     };
@@ -284,7 +312,14 @@ fn listbox_extended_multi_select() {
     click(&mut obj, &mut ui, &mut st, 0, NONE);
     assert_eq!(listbox_selected(&obj, &st), vec![0]);
     // dragging selects a range
-    listbox_press(&mut obj, &mut ui, &mut st, r, &face, 10, y(1), MouseButton::Left, NONE, 1);
+    listbox_press(
+        &mut obj,
+        &mut ui,
+        &mut st,
+        r,
+        &face,
+        Press { x: 10, y: y(1), button: MouseButton::Left, mods: NONE, clicks: 1 },
+    );
     listbox_mouse_move(&mut obj, &mut ui, &mut st, r, &face, 10, y(3));
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     assert_eq!(listbox_selected(&obj, &st), vec![1, 2, 3]);
@@ -300,7 +335,14 @@ fn listbox_simple_multi_select() {
     });
     let r = Rect::new(0, 0, 120, 97);
     let (mut ui, mut st) = (Ui::default(), Default::default());
-    listbox_press(&mut obj, &mut ui, &mut st, r, &face, 10, 1 + ih + 2, MouseButton::Left, NONE, 1);
+    listbox_press(
+        &mut obj,
+        &mut ui,
+        &mut st,
+        r,
+        &face,
+        Press { x: 10, y: 1 + ih + 2, button: MouseButton::Left, mods: NONE, clicks: 1 },
+    );
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     listbox_press(
         &mut obj,
@@ -308,11 +350,7 @@ fn listbox_simple_multi_select() {
         &mut st,
         r,
         &face,
-        10,
-        1 + 3 * ih + 2,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 10, y: 1 + 3 * ih + 2, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
     listbox_mouse_up(&mut ui, &mut st, MouseButton::Left);
     assert_eq!(listbox_selected(&obj, &st), vec![1, 3]);
@@ -362,12 +400,15 @@ fn owner_drawn_listbox() {
         &mut b,
         r,
         &obj,
-        &Ui::default(),
         &Default::default(),
-        true,
         &face,
-        color::WINDOW_TEXT,
-        color::WINDOW,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: Ui::default().focused,
+            cues: Ui::default().cues,
+        },
     );
     assert_eq!(b.get(3, 2 + 15), Some(color::HIGHLIGHT));
     assert_eq!(b.get(3, 2 + 30), Some(color::WINDOW));
@@ -381,12 +422,15 @@ fn owner_drawn_listbox() {
         &mut b,
         r,
         &obj,
-        &Ui::default(),
         &st,
-        true,
         &face,
-        color::WINDOW_TEXT,
-        color::WINDOW,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: Ui::default().focused,
+            cues: Ui::default().cues,
+        },
     );
     assert_eq!(b.get(3, 2 + 16), Some(Rgb::hex(0xFF0000)));
     assert_eq!(b.get(7, 2 + 16), Some(color::HIGHLIGHT));
@@ -479,7 +523,11 @@ fn listview_hit_test_follows_the_painted_rows_after_they_were_replaced() {
     let r = Rect::new(0, 0, 200, 120);
     // scrolled to the end of 30 rows, then the program replaces them by 8 (5 fit)
     let mut st = with_rows(30);
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::End, NONE);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::End,
+        NONE,
+    );
     assert!(st.top > 20);
     st.rows = rows(8);
     let rep = Report::new(&obj, r, &face, &Assets::default(), &st);
@@ -489,11 +537,18 @@ fn listview_hit_test_follows_the_painted_rows_after_they_were_replaced() {
     let stale = st.top;
     // painting shows the rows from `first`; the label under the mouse is the one painted
     let (x, y) = (rep.rows.x + rep.caption_x() + 2, rep.rows.y + rep.rh + 3);
-    assert_eq!(listview_label_at(&obj, &st, r, &face, &Assets::default(), x, y), Some(first + 1));
+    assert_eq!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.label_at(&st, x, y),
+        Some(first + 1)
+    );
     assert_eq!(st.top, stale);
     // the wheel moves from what is shown: a line up at once
     let mut wheel = st.clone();
-    assert!(listview_wheel(&obj, &mut wheel, r, &face, &Assets::default(), 1).repaint);
+    assert!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .wheel(&mut wheel, 1)
+            .repaint
+    );
     assert_eq!(wheel.top, first - 1);
     // a held arrow of the bar steps from there too
     let bar = rep.vbar.unwrap();
@@ -502,11 +557,18 @@ fn listview_hit_test_follows_the_painted_rows_after_they_were_replaced() {
     let later = Instant::now() + scrollbar::REPEAT_DELAY;
     let mut held = st.clone();
     let assets = Assets::default();
-    assert!(listview_repeat(later, &obj, &mut held, r, &face, &assets, bx, by).repaint);
+    assert!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &assets }
+            .repeat(later, &mut held, bx, by)
+            .repaint
+    );
     assert_eq!(held.top, first - 1);
     // a horizontal position out of range is kept in range as well (at the top)
     (st.top, st.scroll_x) = (0, 500);
-    assert_eq!(listview_label_at(&obj, &st, r, &face, &Assets::default(), x, y), Some(1));
+    assert_eq!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.label_at(&st, x, y),
+        Some(1)
+    );
 }
 
 fn listview(f: impl FnOnce(&mut ListView)) -> ListView {
@@ -550,17 +612,16 @@ fn empty_listview_paints_as_before() {
             let r = Rect::new(0, 0, 200, 120);
             let mut a = bitmap(r, scale);
             let mut b = bitmap(r, scale);
-            paint_listview(
+            ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.paint(
                 &mut a,
-                r,
-                &obj,
-                &Ui::default(),
                 &Default::default(),
-                true,
-                &face,
-                &Assets::default(),
-                color::WINDOW_TEXT,
-                color::WINDOW,
+                Look {
+                    fg: color::WINDOW_TEXT,
+                    bg: color::WINDOW,
+                    enabled: true,
+                    focused: Ui::default().focused,
+                    cues: Ui::default().cues,
+                },
             );
             old_listview(&mut b, r, &obj, &face);
             assert!(a.pixels() == b.pixels(), "scale {scale} {headers}");
@@ -583,62 +644,64 @@ fn listview_rows_selection_and_checks() {
     let m = Mods::default();
     // a click on the text selects, on the check box toggles
     assert!(
-        listview_mouse_down(
-            &obj,
-            &mut st,
-            r,
-            &face,
-            &Assets::default(),
-            60,
-            row_y(2),
-            MouseButton::Left
-        )
-        .changed
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .press(&mut st, Press::click(60, row_y(2), MouseButton::Left))
+            .changed
     );
     assert_eq!(
         (selected_row(&st), st.focus, st.rows[2].check),
         (Some(2), Some(2), RowCheck::Unchecked)
     );
-    listview_mouse_down(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        rep.rows.x + rep.check_x().0 + 4,
-        row_y(2),
-        MouseButton::Left,
+        Press::click(rep.rows.x + rep.check_x().0 + 4, row_y(2), MouseButton::Left),
     );
     assert_eq!(st.rows[2].check, RowCheck::Checked);
     // four states with `allow_grayed`: 1 -> 2 (data 0) -> 0, and 1 -> 3 with data
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        m,
+    );
     assert_eq!(st.rows[2].check, RowCheck::InheritedUnchecked);
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        m,
+    );
     assert_eq!(st.rows[2].check, RowCheck::Unchecked);
     st.rows[2].inherited = true;
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, m);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        m,
+    );
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        m,
+    );
     assert_eq!(st.rows[2].check, RowCheck::InheritedChecked);
     // keys and the wheel
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::End, m);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::End,
+        m,
+    );
     assert_eq!((selected_row(&st), st.top), (Some(29), 30 - rep.page()));
-    assert!(listview_wheel(&obj, &mut st, r, &face, &Assets::default(), 3).repaint);
+    assert!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .wheel(&mut st, 3)
+            .repaint
+    );
     assert_eq!(st.top, 30 - rep.page() - 3);
     // a click below the rows unselects
     let mut few = with_rows(2);
     select_row(&mut few, Some(1));
     assert!(
-        listview_mouse_down(
-            &obj,
-            &mut few,
-            r,
-            &face,
-            &Assets::default(),
-            60,
-            110,
-            MouseButton::Left
-        )
-        .changed
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .press(&mut few, Press::click(60, 110, MouseButton::Left))
+            .changed
     );
     assert_eq!(selected_row(&few), None);
     // focused: the caption of the first column highlighted, not the second column
@@ -647,17 +710,16 @@ fn listview_rows_selection_and_checks() {
     let y = rep.rows.y + 1;
     let paint = |ui: &Ui, obj: &ListView, few: &ListViewState| {
         let mut b = bitmap(r, 1);
-        paint_listview(
+        ListViewAt { lv: obj, r, face: &face, assets: &Assets::default() }.paint(
             &mut b,
-            r,
-            obj,
-            ui,
             few,
-            true,
-            &face,
-            &Assets::default(),
-            color::WINDOW_TEXT,
-            color::WINDOW,
+            Look {
+                fg: color::WINDOW_TEXT,
+                bg: color::WINDOW,
+                enabled: true,
+                focused: ui.focused,
+                cues: ui.cues,
+            },
         );
         b
     };
@@ -693,87 +755,72 @@ fn listview_multi_select() {
     let mut st = with_rows(30);
     let rep = Report::new(&obj, r, &face, &Assets::default(), &st);
     let row_y = |i: i32| rep.rows.y + i * rep.rh + 3;
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        60,
-        row_y(1),
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 60, y: row_y(1), button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        60,
-        row_y(3),
-        MouseButton::Left,
-        SHIFT,
-        1,
+        Press { x: 60, y: row_y(3), button: MouseButton::Left, mods: SHIFT, clicks: 1 },
     );
     assert_eq!(selected_rows(&st), vec![1, 2, 3]);
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        60,
-        row_y(2),
-        MouseButton::Left,
-        CTRL,
-        1,
+        Press { x: 60, y: row_y(2), button: MouseButton::Left, mods: CTRL, clicks: 1 },
     );
     assert_eq!(selected_rows(&st), vec![1, 3]);
     // a right click on a selected row keeps the selection
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        60,
-        row_y(3),
-        MouseButton::Right,
-        NONE,
-        1,
+        Press { x: 60, y: row_y(3), button: MouseButton::Right, mods: NONE, clicks: 1 },
     );
     assert_eq!((selected_rows(&st), st.focus), (vec![1, 3], Some(3)));
     // Shift+Down from the anchor (2), Ctrl+Up moves only the focus
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Down, SHIFT);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Down,
+        SHIFT,
+    );
     assert_eq!(selected_rows(&st), vec![2, 3, 4]);
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Up, CTRL);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Up,
+        CTRL,
+    );
     assert_eq!((selected_rows(&st), st.focus), (vec![2, 3, 4], Some(3)));
     // Space toggles the focused row's check box, Ctrl+Space its selection
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, NONE);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        NONE,
+    );
     assert_eq!(st.rows[3].check, RowCheck::Checked);
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Space, CTRL);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Space,
+        CTRL,
+    );
     assert_eq!(selected_rows(&st), vec![2, 4]);
     // typing searches the captions from the focused row
-    listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Home, NONE);
-    assert!(listview_text(&obj, &mut st, r, &face, &Assets::default(), "Name 2").changed);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.key_down(
+        &mut st,
+        Key::Home,
+        NONE,
+    );
+    assert!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .text(&mut st, "Name 2")
+            .changed
+    );
     assert_eq!(selected_rows(&st), vec![2]);
     // a double click
     assert!(
-        listview_press(
-            &obj,
-            &mut st,
-            r,
-            &face,
-            &Assets::default(),
-            60,
-            row_y(1),
-            MouseButton::Left,
-            NONE,
-            2
-        )
-        .double_click
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .press(
+                &mut st,
+                Press { x: 60, y: row_y(1), button: MouseButton::Left, mods: NONE, clicks: 2 }
+            )
+            .double_click
     );
 }
 
@@ -812,7 +859,10 @@ fn listview_cut_off_cell_gives_its_text() {
     st.rows[1].cells = vec!["B".into(), "kurz".into()];
     let rep = Report::new(&obj, r, &face, &Assets::default(), &st);
     let (x0, y0) = (rep.rows.x, rep.rows.y + 1);
-    let at = |x, y| listview_clipped_cell_at(&obj, &st, r, &face, &Assets::default(), x, y);
+    let at = |x, y| {
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .clipped_cell_at(&st, x, y)
+    };
     let (text, cell) = at(x0 + 120, y0).unwrap();
     assert_eq!(text, long);
     assert_eq!((cell.x, cell.y, cell.w, cell.h), (x0 + 80, rep.rows.y, 100, rep.rh));
@@ -832,80 +882,52 @@ fn listview_header_click_and_sizing() {
     let mut st = with_rows(3);
     let hy = 1 + 5;
     // a click on the second column
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        1 + 120,
-        hy,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 1 + 120, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, Some(1));
     // released elsewhere: no click
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        1 + 120,
-        hy,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 1 + 120, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
-    listview_mouse_move(&obj, &mut st, r, &face, &Assets::default(), 1 + 40, hy);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.mouse_move(
+        &mut st,
+        1 + 40,
+        hy,
+    );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
     // dragging the divider after the second column: not below its `min_width`
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        1 + 181,
-        hy,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 1 + 181, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
-    assert!(listview_mouse_move(&obj, &mut st, r, &face, &Assets::default(), 1 + 100, hy).repaint);
+    assert!(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .mouse_move(&mut st, 1 + 100, hy)
+            .repaint
+    );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
     assert_eq!(st.widths, vec![80, 30]);
     // after the first column
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        1 + 78,
-        hy,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 1 + 78, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
-    listview_mouse_move(&obj, &mut st, r, &face, &Assets::default(), 1 + 108, hy);
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.mouse_move(
+        &mut st,
+        1 + 108,
+        hy,
+    );
     listview_mouse_up(&mut st, MouseButton::Left);
     assert_eq!(st.widths, vec![110, 30]);
     // without `column_click`: no click
     let obj = listview(|l| l.column_click = false);
     let mut st = with_rows(3);
-    listview_press(
-        &obj,
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.press(
         &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        1 + 120,
-        hy,
-        MouseButton::Left,
-        NONE,
-        1,
+        Press { x: 1 + 120, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
 }
@@ -924,20 +946,10 @@ fn dragging_the_divider_of_an_auto_size_column() {
     assert_eq!(shown(&st), vec![80, 116]);
     let hy = 1 + 5;
     let drag = |st: &mut ListViewState, from: i32, to: i32| {
-        listview_press(
-            &obj,
-            st,
-            r,
-            &face,
-            &Assets::default(),
-            from,
-            hy,
-            MouseButton::Left,
-            NONE,
-            1,
-        );
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .press(st, Press { x: from, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 });
         assert!(matches!(st.header, Some(HeaderDrag::Size { .. })), "{from}");
-        listview_mouse_move(&obj, st, r, &face, &Assets::default(), to, hy);
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.mouse_move(st, to, hy);
         assert_eq!(listview_mouse_up(st, MouseButton::Left).column, None);
     };
     // the auto-size column's own divider (at the right edge, x 2 + 196), smaller and larger
@@ -977,17 +989,16 @@ fn row_ink(
     let r = Rect::new(0, 0, 150, 60);
     let st = ListViewState { rows: vec![Row::new(["DB0XYZ".to_string()])], ..Default::default() };
     let mut b = bitmap(r, 1);
-    paint_listview(
+    ListViewAt { lv: &obj, r, face: &face, assets }.paint(
         &mut b,
-        r,
-        &obj,
-        &Ui::default(),
         &st,
-        true,
-        &face,
-        assets,
-        color::WINDOW_TEXT,
-        color::WINDOW,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: Ui::default().focused,
+            cues: Ui::default().cues,
+        },
     );
     let ink = |x: i32, y: i32| b.get(x, y).is_some_and(|c| c != color::WINDOW);
     let cols: Vec<i32> = (3..147).filter(|&x| (3..57).any(|y| ink(x, y))).collect();
@@ -1013,7 +1024,20 @@ fn listbox_items_sit_where_windows_puts_them() {
     let st = Default::default();
     let ui = Ui { focused: true, ..Ui::default() };
     let mut b = bitmap(r, 1);
-    paint_listbox(&mut b, r, &obj, &ui, &st, true, &face, color::WINDOW_TEXT, color::WINDOW);
+    paint_listbox(
+        &mut b,
+        r,
+        &obj,
+        &st,
+        &face,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: ui.focused,
+            cues: ui.cues,
+        },
+    );
     let sel: Vec<i32> = (0..80).filter(|&y| b.get(75, y) == Some(color::HIGHLIGHT)).collect();
     assert_eq!((sel.first().copied(), sel.last().copied()), (Some(18), Some(33)));
     let xs: Vec<i32> = (0..150).filter(|&x| b.get(x, 20) == Some(color::HIGHLIGHT)).collect();
@@ -1053,35 +1077,27 @@ fn listview_horizontal_scrolling() {
     assert!(rep.hbar.is_some() && rep.vbar.is_none());
     assert_eq!(rep.hrange(0).max_pos(), 180 - 146);
     let hb = rep.hbar.unwrap();
-    listview_mouse_down(
-        &obj,
-        &mut st,
-        r,
-        &face,
-        &Assets::default(),
-        hb.right() - 3,
-        hb.y + 8,
-        MouseButton::Left,
-    );
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+        .press(&mut st, Press::click(hb.right() - 3, hb.y + 8, MouseButton::Left));
     assert_eq!(st.scroll_x, 1);
     listview_mouse_up(&mut st, MouseButton::Left);
     assert!(
-        listview_key_down(&obj, &mut st, r, &face, &Assets::default(), Key::Right, Mods::default())
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }
+            .key_down(&mut st, Key::Right, Mods::default())
             .repaint
     );
     assert_eq!(st.scroll_x, 17);
     let mut b = bitmap(r, 1);
-    paint_listview(
+    ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.paint(
         &mut b,
-        r,
-        &obj,
-        &ui,
         &st,
-        true,
-        &face,
-        &Assets::default(),
-        color::WINDOW_TEXT,
-        color::WINDOW,
+        Look {
+            fg: color::WINDOW_TEXT,
+            bg: color::WINDOW,
+            enabled: true,
+            focused: ui.focused,
+            cues: ui.cues,
+        },
     );
     assert_eq!(b.get(5, hb.y + 1), Some(color::BTN_FACE));
 }
@@ -1221,10 +1237,22 @@ fn combo_edit_and_autocomplete() {
     assert_eq!(Some(obj.text.as_str()), Some("Kiss"));
     // the mouse: the edit places the caret, the arrow opens the list
     let area = combo_edit_area(r);
-    combo_press(&mut obj, &mut st, r, &face, area.x + 3, 10, MouseButton::Left, NONE, 1);
+    combo_press(
+        &mut obj,
+        &mut st,
+        r,
+        &face,
+        Press { x: area.x + 3, y: 10, button: MouseButton::Left, mods: NONE, clicks: 1 },
+    );
     combo_release(&mut obj, r, &face, MouseButton::Left);
     assert!(!obj.dropped && !obj.edit.has_selection());
-    combo_press(&mut obj, &mut st, r, &face, 140, 10, MouseButton::Left, NONE, 1);
+    combo_press(
+        &mut obj,
+        &mut st,
+        r,
+        &face,
+        Press { x: 140, y: 10, button: MouseButton::Left, mods: NONE, clicks: 1 },
+    );
     assert!(obj.dropped);
     // `DropDownList`: letters select
     let mut list = combo(ComboStyle::DropDownList, 12, -1);
@@ -1414,17 +1442,16 @@ fn too_wide_cells_and_headers_end_in_an_ellipsis() {
         };
         let mut b = bitmap(r, 1);
         let ui = Ui::default();
-        paint_listview(
+        ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.paint(
             &mut b,
-            r,
-            &obj,
-            &ui,
             &st,
-            true,
-            &face,
-            &Assets::default(),
-            color::WINDOW_TEXT,
-            color::WINDOW,
+            Look {
+                fg: color::WINDOW_TEXT,
+                bg: color::WINDOW,
+                enabled: true,
+                focused: ui.focused,
+                cues: ui.cues,
+            },
         );
         b
     };

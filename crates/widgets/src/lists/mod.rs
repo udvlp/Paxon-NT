@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
 use crate::font::Face;
-use crate::input::{Key, Mods};
+use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::widget::{ComboBox, ComboStyle, Items};
 
@@ -44,10 +44,37 @@ pub use listbox::{
     listbox_selected, listbox_text, listbox_wheel, paint_listbox,
 };
 pub use listview::{
-    columns, listview_clipped_cell_at, listview_key_down, listview_label_at, listview_mouse_move,
-    listview_mouse_up, listview_press, listview_repeat, listview_text, listview_wheel,
-    paint_listview, select_row, selected_row, selected_rows,
+    ListViewAt, columns, listview_mouse_up, select_row, selected_row, selected_rows,
 };
+
+/// A mouse button pressed on a list: where (in the list's coordinates), which button, with
+/// which modifier keys, and the how-manieth click it is (2: a double click).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Press {
+    pub x: i32,
+    pub y: i32,
+    pub button: MouseButton,
+    pub mods: Mods,
+    pub clicks: u32,
+}
+
+impl Press {
+    /// A single click without modifier keys.
+    pub fn click(x: i32, y: i32, button: MouseButton) -> Press {
+        Press { x, y, button, mods: Mods::default(), clicks: 1 }
+    }
+}
+
+/// How a list box or list view is painted: its colours, enabled, focused and with keyboard
+/// cues (the focus rectangle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    pub fg: Rgb,
+    pub bg: Rgb,
+    pub enabled: bool,
+    pub focused: bool,
+    pub cues: bool,
+}
 
 /// Lines a notch of the mouse wheel scrolls (`SPI_GETWHEELSCROLLLINES`).
 pub const WHEEL_LINES: i32 = 3;

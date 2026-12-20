@@ -516,15 +516,9 @@ fn parts_selection_toggles_the_selected_parts() {
     let rect = lv.rect;
     let Kind::ListView(view) = &lv.kind else { panic!("a list view") };
     let label = |x: i32, y: i32| {
-        widgets::lists::listview_label_at(
-            view,
-            &view.list,
-            rect,
-            &lv.face(&fonts),
-            &fonts.assets(),
-            x,
-            y,
-        )
+        let (face, assets) = (lv.face(&fonts), fonts.assets());
+        widgets::lists::ListViewAt { lv: view, r: rect, face: &face, assets: &assets }
+            .label_at(&view.list, x, y)
     };
     let (x, y) = (rect.x..rect.right())
         .flat_map(|x| (rect.y..rect.bottom()).map(move |y| (x, y)))

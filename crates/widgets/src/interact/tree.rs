@@ -254,15 +254,8 @@ pub(super) fn list_cell_hint(
     let (ox, oy) = origin(root, &path);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
     let face = c.face(fonts);
-    let (text, cell) = crate::lists::listview_clipped_cell_at(
-        lv,
-        &lv.list,
-        r,
-        &face,
-        &fonts.assets(),
-        x - ox,
-        y - oy,
-    )?;
+    let (text, cell) = crate::lists::ListViewAt { lv, r, face: &face, assets: &fonts.assets() }
+        .clipped_cell_at(&lv.list, x - ox, y - oy)?;
     Some(crate::hint::Target::new(format!("{path:?}/cell"), text, cell.offset(ox, oy)))
 }
 

@@ -2,7 +2,7 @@
 //! and the keyboard, incremental search.
 
 use crate::bitmap::{Bitmap, Rect};
-use crate::color::{self, Rgb};
+use crate::color;
 use crate::font::Face;
 use crate::form::Ui;
 use crate::input::{Key, Mods, MouseButton};
@@ -12,9 +12,9 @@ use crate::widget::ListBox;
 use std::time::Instant;
 
 use super::{
-    DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListBoxState, PaintItem, Response, SEARCH_TIMEOUT,
-    Sel, focus_rect, inside, items, navigate, scroll_into_view, search, select_in, selected,
-    selection_mode, set_selected, space_mode,
+    DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListBoxState, Look, PaintItem, Press, Response,
+    SEARCH_TIMEOUT, Sel, focus_rect, inside, items, navigate, scroll_into_view, search, select_in,
+    selected, selection_mode, set_selected, space_mode,
 };
 
 pub(super) fn owner_draw(lb: &ListBox) -> bool {
@@ -67,18 +67,15 @@ fn default_item(
 /// selection (a list box shows it with or without focus), a vertical bar if the items do not
 /// fit, and with keyboard cues the focus rectangle on the caret's item. Owner-drawn styles use
 /// `item_height` and `st.painter`.
-#[allow(clippy::too_many_arguments)]
 pub fn paint_listbox(
     bmp: &mut Bitmap,
     r: Rect,
     lb: &ListBox,
-    ui: &Ui,
     st: &ListBoxState,
-    enabled: bool,
     face: &Face,
-    fg: Rgb,
-    bg: Rgb,
+    look: Look,
 ) {
+    let Look { fg, bg, enabled, focused, cues } = look;
     theme::list_frame(bmp, r, bg);
     let texts = items(lb);
     let list = listbox_list(lb, r, face);
@@ -106,7 +103,7 @@ pub fn paint_listbox(
                 face.draw(b, 1, y, s, look.fg);
             }
         }
-        if ui.focused && ui.cues {
+        if focused && cues {
             // the caret's item; an empty list shows it at the first line
             let caret = selected(lb).filter(|&i| i < texts.len()).unwrap_or(0);
             if caret >= top {
@@ -149,19 +146,15 @@ fn listbox_apply(
 /// selecting while held: `ui.pressed`) or works the scroll bar. Multi-select list boxes take
 /// Ctrl (toggle) and Shift (from the anchor) with `extended_select`, else a click toggles.
 /// `clicks` = 2 on an item is a double click (`Response::double_click`).
-#[allow(clippy::too_many_arguments)]
 pub fn listbox_press(
     lb: &mut ListBox,
     ui: &mut Ui,
     st: &mut ListBoxState,
     r: Rect,
     face: &Face,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-    mods: Mods,
-    clicks: u32,
+    press: Press,
 ) -> Response {
+    let Press { x, y, button, mods, clicks } = press;
     if button != MouseButton::Left {
         return Response::default();
     }
@@ -187,7 +180,6 @@ pub fn listbox_press(
 /// The mouse moved: hot tracking of the bar, dragging its thumb, or selecting with the button
 /// held (scrolling when above or below the items; call again from a timer while it rests).
 /// Extended multi-select lists select from the anchor; `LBS_MULTIPLESEL` only moves the caret.
-#[allow(clippy::too_many_arguments)]
 pub fn listbox_mouse_move(
     lb: &mut ListBox,
     ui: &mut Ui,
@@ -235,7 +227,6 @@ pub fn listbox_mouse_up(ui: &mut Ui, st: &mut ListBoxState, button: MouseButton)
 }
 
 /// Auto-repeat of the scroll bar while the button is held (call from a timer).
-#[allow(clippy::too_many_arguments)]
 pub fn listbox_repeat(
     now: Instant,
     lb: &ListBox,
@@ -268,7 +259,6 @@ pub fn listbox_wheel(
 /// selection (multi-select: Shift selects from the anchor, Ctrl moves only the caret;
 /// `LBS_MULTIPLESEL` always only the caret); Space selects in multi-select lists (Ctrl+Space
 /// toggles).
-#[allow(clippy::too_many_arguments)]
 pub fn listbox_key(
     lb: &mut ListBox,
     st: &mut ListBoxState,

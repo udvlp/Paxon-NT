@@ -4,6 +4,7 @@ use super::Control;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::font::{Face, Fonts, ScaledFonts};
+use crate::lists::Look;
 use crate::theme::{self, Check, State};
 use crate::widget::{self, CheckState, Kind, LineShape};
 
@@ -277,28 +278,31 @@ impl Control {
                     bmp,
                     r,
                     lb,
-                    &self.ui,
                     &lb.list,
-                    self.enabled,
                     &face,
-                    fg,
-                    self.color,
+                    Look {
+                        fg,
+                        bg: self.color,
+                        enabled: self.enabled,
+                        focused: self.ui.focused,
+                        cues: self.ui.cues,
+                    },
                 );
                 bg
             }
             Kind::ListView(lv) => {
-                crate::lists::paint_listview(
-                    bmp,
-                    r,
-                    lv,
-                    &self.ui,
-                    &lv.list,
-                    self.enabled,
-                    &face,
-                    &fonts.logical().assets(),
-                    fg,
-                    self.color,
-                );
+                crate::lists::ListViewAt { lv, r, face: &face, assets: &fonts.logical().assets() }
+                    .paint(
+                        bmp,
+                        &lv.list,
+                        Look {
+                            fg,
+                            bg: self.color,
+                            enabled: self.enabled,
+                            focused: self.ui.focused,
+                            cues: self.ui.cues,
+                        },
+                    );
                 bg
             }
             Kind::ComboBox(cb) => {

@@ -5,9 +5,8 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
-use crate::color::{self, Rgb};
+use crate::color;
 use crate::font::Face;
-use crate::form::Ui;
 use crate::images::Assets;
 use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar::{self, Range, Scroll};
@@ -15,8 +14,9 @@ use crate::theme::{self, Check, State};
 use crate::widget::ListView;
 
 use super::{
-    HeaderDrag, ListViewState, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply, apply_x,
-    focus_rect, inside, navigate, scroll_into_view, search, select_in, selection_mode, space_mode,
+    HeaderDrag, ListViewState, Look, Press, Response, Row, RowCheck, SEARCH_TIMEOUT, Sel, apply,
+    apply_x, focus_rect, inside, navigate, scroll_into_view, search, select_in, selection_mode,
+    space_mode,
 };
 
 /// The columns of a list view: caption and width.
@@ -246,107 +246,381 @@ fn check_of(check: RowCheck) -> (Check, bool) {
     (mark, check.is_inherited())
 }
 
-/// Paints a list view into `r` (its whole rectangle): frame, column header, and in report
-/// style the rows of `st` from `st.top`, scrolled by `st.scroll_x`, with check boxes, the
-/// selection (focused: highlighted; unfocused only without `hide_selection`, in the button
-/// face colour) and with keyboard cues the focus rectangle on the focused row. Other view
-/// styles show the frame only.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_listview(
-    bmp: &mut Bitmap,
-    r: Rect,
-    lv: &ListView,
-    ui: &Ui,
-    st: &ListViewState,
-    enabled: bool,
-    face: &Face,
-    assets: &Assets,
-    fg: Rgb,
-    bg: Rgb,
-) {
-    theme::list_frame(bmp, r, bg);
-    if !is_report(lv) {
-        return;
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    let top = rep.clamp_top(st.top);
-    let sx = rep.hrange(0).clamp(st.scroll_x);
-    if rep.header_h > 0 {
-        let h = rep.header_h;
-        let hdr = Rect::new(rep.content.x, rep.content.y, rep.content.w, h);
-        bmp.with_clip(hdr, |b| {
-            theme::header(b, Rect::new(-sx, 0, rep.content.w + sx, h), &rep.columns, face)
+/// A list view where it is drawn: its properties, its rectangle and what it draws with. Its
+/// state ([`ListViewState`]) goes to each method.
+#[derive(Clone, Copy)]
+pub struct ListViewAt<'a> {
+    pub lv: &'a ListView,
+    pub r: Rect,
+    pub face: &'a Face,
+    pub assets: &'a Assets,
+}
+
+impl ListViewAt<'_> {
+    /// Paints a list view into `r` (its whole rectangle): frame, column header, and in report
+    /// style the rows of `st` from `st.top`, scrolled by `st.scroll_x`, with check boxes, the
+    /// selection (focused: highlighted; unfocused only without `hide_selection`, in the button
+    /// face colour) and with keyboard cues the focus rectangle on the focused row. Other view
+    /// styles show the frame only.
+    pub fn paint(self, bmp: &mut Bitmap, st: &ListViewState, look: Look) {
+        let ListViewAt { lv, r, face, assets } = self;
+        let Look { fg, bg, enabled, focused, cues } = look;
+        theme::list_frame(bmp, r, bg);
+        if !is_report(lv) {
+            return;
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        let top = rep.clamp_top(st.top);
+        let sx = rep.hrange(0).clamp(st.scroll_x);
+        if rep.header_h > 0 {
+            let h = rep.header_h;
+            let hdr = Rect::new(rep.content.x, rep.content.y, rep.content.w, h);
+            bmp.with_clip(hdr, |b| {
+                theme::header(b, Rect::new(-sx, 0, rep.content.w + sx, h), &rep.columns, face)
+            });
+        }
+        let fg = if enabled { fg } else { color::GRAY_TEXT };
+        let row_select = lv.row_select;
+        let show_sel = focused || !lv.hide_selection;
+        let (sel_bg, sel_fg) =
+            if focused { (color::HIGHLIGHT, color::HIGHLIGHT_TEXT) } else { (color::BTN_FACE, fg) };
+        bmp.with_clip(rep.rows, |b| {
+            for (i, row) in st.rows.iter().enumerate().skip(top) {
+                let y = (i - top) as i32 * rep.rh;
+                if y >= rep.rows.h {
+                    break;
+                }
+                let selected = show_sel && row.selected;
+                if selected {
+                    b.fill_rect(rep.label_rect(row, face, row_select, -sx, y), sel_bg);
+                }
+                let mut x = -sx;
+                for (c, (_, w)) in rep.columns.iter().enumerate() {
+                    let text = row.cells.get(c).map(String::as_str).unwrap_or("");
+                    // a text too wide ends in "..." (`DT_END_ELLIPSIS`): the first column's in
+                    // its label, the others' with the same space on both sides
+                    let (tx, room) = if c == 0 {
+                        (rep.caption_x(), *w - 2 - rep.caption_x())
+                    } else {
+                        (theme::CELL_PADDING, *w - 2 * theme::CELL_PADDING)
+                    };
+                    let text = &*theme::end_ellipsis(text, room, face);
+                    let colour = if selected && (row_select || c == 0) { sel_fg } else { fg };
+                    if c == 0 && rep.checks {
+                        let (check, grey) = check_of(row.check);
+                        let s = State { disabled: grey || !enabled, ..State::default() };
+                        theme::checkbox(
+                            b,
+                            Rect::new(x + rep.check_x().0, y, 13, rep.rh),
+                            check,
+                            s,
+                            "",
+                            face,
+                            fg,
+                        );
+                    }
+                    // the small image: Paxon's only list with one (the station database) gives
+                    // every item image 0
+                    if c == 0
+                        && let Some(l) = &rep.small
+                    {
+                        l.draw(b, x + rep.icon_x(), y + (rep.rh - l.height) / 2, 0);
+                    }
+                    b.with_clip(Rect::new(x, y, (*w - 2).max(0), rep.rh), |b| {
+                        face.draw(b, tx, (rep.rh - face.height()) / 2, text, colour)
+                    });
+                    x += w;
+                }
+            }
+            if focused
+                && cues
+                && let Some(f) = st.focus.filter(|&f| f >= top && f < st.rows.len())
+            {
+                let y = (f - top) as i32 * rep.rh;
+                focus_rect(b, rep.label_rect(&st.rows[f], face, row_select, -sx, y));
+            }
         });
+        if let Some(v) = rep.vbar {
+            scrollbar::paint(bmp, v, true, &rep.vrange(top), &st.vbar, enabled);
+        }
+        if let Some(h) = rep.hbar {
+            scrollbar::paint(bmp, h, false, &rep.hrange(sx), &st.hbar, enabled);
+        }
+        if let Some(c) = rep.corner {
+            scrollbar::paint_corner(bmp, c);
+        }
     }
-    let fg = if enabled { fg } else { color::GRAY_TEXT };
-    let row_select = lv.row_select;
-    let show_sel = ui.focused || !lv.hide_selection;
-    let (sel_bg, sel_fg) =
-        if ui.focused { (color::HIGHLIGHT, color::HIGHLIGHT_TEXT) } else { (color::BTN_FACE, fg) };
-    bmp.with_clip(rep.rows, |b| {
-        for (i, row) in st.rows.iter().enumerate().skip(top) {
-            let y = (i - top) as i32 * rep.rh;
-            if y >= rep.rows.h {
-                break;
+
+    /// A mouse button down. On a row: selects it (left or right button; a right click on a
+    /// selected row keeps the selection; multi-select: Ctrl toggles, Shift selects from the
+    /// anchor), and a left click on its check box toggles that. Below the rows: unselects all. On
+    /// the header: presses a column (`Response::column` when released on it, with
+    /// `column_click`) or grabs a divider to size the column. Or works a scroll bar. `clicks` = 2
+    /// on a row is a double click (`Response::double_click`); on a check box it toggles again.
+    pub fn press(self, st: &mut ListViewState, press: Press) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        let Press { x, y, button, mods, clicks } = press;
+        if !is_report(lv) || button == MouseButton::Middle {
+            return Response::default();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        rep.normalise(st);
+        if button == MouseButton::Left {
+            if let Some(b) = inside(rep.vbar, x, y) {
+                let o = st.vbar.mouse_down(b, true, &rep.vrange(st.top), x, y);
+                return Response::repaint(o.repaint | rep.scroll(st, o.scroll, None));
             }
-            let selected = show_sel && row.selected;
-            if selected {
-                b.fill_rect(rep.label_rect(row, face, row_select, -sx, y), sel_bg);
+            if let Some(b) = inside(rep.hbar, x, y) {
+                let o = st.hbar.mouse_down(b, false, &rep.hrange(st.scroll_x), x, y);
+                return Response::repaint(o.repaint | rep.scroll(st, None, o.scroll));
             }
-            let mut x = -sx;
-            for (c, (_, w)) in rep.columns.iter().enumerate() {
-                let text = row.cells.get(c).map(String::as_str).unwrap_or("");
-                // a text too wide ends in "..." (`DT_END_ELLIPSIS`): the first column's in
-                // its label, the others' with the same space on both sides
-                let (tx, room) = if c == 0 {
-                    (rep.caption_x(), *w - 2 - rep.caption_x())
+        }
+        if rep.header_h > 0 && inside(Some(rep.header_rect()), x, y).is_some() {
+            if button == MouseButton::Left {
+                let hx = x - rep.content.x + st.scroll_x;
+                if let Some(col) = rep.divider_at(hx) {
+                    st.header = Some(HeaderDrag::Size { col, x0: x, w0: rep.columns[col].1 });
+                } else if lv.column_click {
+                    st.header = rep.column_at(hx).map(|col| HeaderDrag::Press { col, over: true });
+                }
+            }
+            return Response::default();
+        }
+        if inside(Some(rep.rows), x, y).is_none() {
+            return Response::default();
+        }
+        let Some(i) = rep.row_at(st.top, y) else {
+            if mods.ctrl || mods.shift {
+                return Response::default();
+            }
+            let set = selected_rows(st);
+            for k in set.iter().copied() {
+                st.rows[k].selected = false;
+            }
+            return Response::changed(!set.is_empty());
+        };
+        let sel = if button == MouseButton::Right && st.rows[i].selected {
+            Sel::Caret
+        } else {
+            selection_mode(lv.multi_select, true, mods, true)
+        };
+        let mut out = listview_apply(lv, st, &rep, i, sel);
+        if button == MouseButton::Left {
+            out.double_click = clicks >= 2;
+            let (c0, c1) = rep.check_x();
+            let cx = x - rep.rows.x + st.scroll_x;
+            if rep.checks && cx >= c0 && cx < c1 {
+                st.rows[i].check = next_check(lv, &st.rows[i]);
+                out |= Response::changed(true);
+            }
+        }
+        out
+    }
+
+    /// The whole text of the cell at (x, y) in a report list view drawn in `r`, with the cell's
+    /// rect, if the cell shows it cut off ("..."): its hint, as Windows shows the info tip of a
+    /// truncated item.
+    pub fn clipped_cell_at(self, st: &ListViewState, x: i32, y: i32) -> Option<(String, Rect)> {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return None;
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        inside(Some(rep.rows), x, y)?;
+        let top = rep.clamp_top(st.top);
+        let sx = rep.hrange(0).clamp(st.scroll_x);
+        let i = rep.row_at(top, y)?;
+        let c = rep.column_at(x - rep.content.x + sx)?;
+        let text = st.rows.get(i)?.cells.get(c)?;
+        let w = rep.columns[c].1;
+        // the room `paint_listview` gives the text
+        let room = if c == 0 { w - 2 - rep.caption_x() } else { w - 2 * theme::CELL_PADDING };
+        if face.text_width(text) <= room {
+            return None;
+        }
+        let left: i32 = rep.columns[..c].iter().map(|(_, w)| w).sum();
+        let y = rep.rows.y + (i - top) as i32 * rep.rh;
+        Some((text.clone(), Rect::new(rep.content.x + left - sx, y, w, rep.rh)))
+    }
+
+    /// The row whose caption is at (x, y) in a report list view drawn in `r`.
+    pub fn label_at(self, st: &ListViewState, x: i32, y: i32) -> Option<usize> {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return None;
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        inside(Some(rep.rows), x, y)?;
+        // where the rows are painted: the scroll positions kept in range
+        let i = rep.row_at(rep.clamp_top(st.top), y)?;
+        let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x);
+        let text = st.rows[i].cells.first().map_or("", String::as_str);
+        let x0 = rep.caption_x();
+        (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
+    }
+
+    /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
+    /// `min_width` and `max_width`), a pressed column header.
+    pub fn mouse_move(self, st: &mut ListViewState, x: i32, y: i32) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return Response::default();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        rep.normalise(st);
+        let mut out = Response::default();
+        match st.header {
+            Some(HeaderDrag::Size { col, x0, w0 }) => {
+                let (min, max) = column_limits(lv, col);
+                let mut w = (w0 + x - x0).max(min).max(0);
+                if max > 0 {
+                    w = w.min(max);
+                }
+                if st.widths.len() != rep.columns.len() {
+                    st.widths = rep.columns.iter().map(|c| c.1).collect();
+                }
+                out.repaint |= std::mem::replace(&mut st.widths[col], w) != w;
+                // the view may now scroll less far
+                let rep = Report::new(lv, r, face, assets, st);
+                rep.normalise(st);
+                return out;
+            }
+            Some(HeaderDrag::Press { col, .. }) => {
+                let hx = x - rep.content.x + st.scroll_x;
+                let over = inside(Some(rep.header_rect()), x, y).is_some()
+                    && rep.column_at(hx) == Some(col);
+                st.header = Some(HeaderDrag::Press { col, over });
+                return out;
+            }
+            None => {}
+        }
+        if let Some(b) = rep.vbar {
+            let o = st.vbar.mouse_move(b, true, &rep.vrange(st.top), x, y);
+            out.repaint |= o.repaint | rep.scroll(st, o.scroll, None);
+        }
+        if let Some(b) = rep.hbar {
+            let o = st.hbar.mouse_move(b, false, &rep.hrange(st.scroll_x), x, y);
+            out.repaint |= o.repaint | rep.scroll(st, None, o.scroll);
+        }
+        out
+    }
+
+    /// Auto-repeat of the scroll bars while the button is held (call from a timer).
+    pub fn repeat(self, now: Instant, st: &mut ListViewState, x: i32, y: i32) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return Response::default();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        rep.normalise(st);
+        let v = rep.vbar.and_then(|b| st.vbar.repeat(now, b, true, &rep.vrange(st.top), x, y));
+        let h =
+            rep.hbar.and_then(|b| st.hbar.repeat(now, b, false, &rep.hrange(st.scroll_x), x, y));
+        Response::repaint(rep.scroll(st, v, h))
+    }
+
+    /// The mouse wheel: `lines` > 0 scrolls up.
+    pub fn wheel(self, st: &mut ListViewState, lines: i32) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        let rep = Report::new(lv, r, face, assets, st);
+        // from where the rows are painted (the rows may have been replaced by fewer)
+        let shown = rep.clamp_top(st.top) as i32;
+        let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
+        Response::repaint(std::mem::replace(&mut st.top, top) != top)
+    }
+
+    /// Keys of a list view: navigation keys move the focus and the selection (multi-select: Shift
+    /// selects from the anchor, Ctrl moves only the focus; single-select: Ctrl moves only the
+    /// focus); Space toggles the check box (with four states: of the first selected row, else the
+    /// focused row's), without check boxes it selects the focused row (Ctrl+Space toggles); Left
+    /// and Right scroll horizontally.
+    pub fn key_down(self, st: &mut ListViewState, key: Key, mods: Mods) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        if mods.alt || !is_report(lv) {
+            return Response::default();
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        rep.normalise(st);
+        let multi = lv.multi_select;
+        match key {
+            Key::Space if rep.checks && !mods.ctrl => {
+                let target = if lv.four_state {
+                    selected_row(st)
                 } else {
-                    (theme::CELL_PADDING, *w - 2 * theme::CELL_PADDING)
+                    st.focus.filter(|&f| f < st.rows.len())
                 };
-                let text = &*theme::end_ellipsis(text, room, face);
-                let colour = if selected && (row_select || c == 0) { sel_fg } else { fg };
-                if c == 0 && rep.checks {
-                    let (check, grey) = check_of(row.check);
-                    let s = State { disabled: grey || !enabled, ..State::default() };
-                    theme::checkbox(
-                        b,
-                        Rect::new(x + rep.check_x().0, y, 13, rep.rh),
-                        check,
-                        s,
-                        "",
-                        face,
-                        fg,
-                    );
+                match target {
+                    Some(i) => {
+                        let mut out = Response::default();
+                        if lv.four_state {
+                            // a click on the check box focuses and selects the item
+                            out |= listview_apply(lv, st, &rep, i, Sel::Caret);
+                        }
+                        st.rows[i].check = next_check(lv, &st.rows[i]);
+                        out |= Response::changed(true);
+                        out
+                    }
+                    None => Response::default(),
                 }
-                // the small image: Paxon's only list with one (the station database) gives
-                // every item image 0
-                if c == 0
-                    && let Some(l) = &rep.small
-                {
-                    l.draw(b, x + rep.icon_x(), y + (rep.rh - l.height) / 2, 0);
+            }
+            Key::Space => {
+                match st.focus.filter(|&f| f < st.rows.len()).or((rep.count > 0).then_some(0)) {
+                    Some(i) => {
+                        let sel = if mods.ctrl { Sel::Toggle } else { space_mode(true, mods) };
+                        listview_apply(lv, st, &rep, i, sel)
+                    }
+                    None => Response::default(),
                 }
-                b.with_clip(Rect::new(x, y, (*w - 2).max(0), rep.rh), |b| {
-                    face.draw(b, tx, (rep.rh - face.height()) / 2, text, colour)
-                });
-                x += w;
+            }
+            Key::Left | Key::Right => {
+                let s = if key == Key::Left { Scroll::PageUp } else { Scroll::PageDown };
+                let range = rep.hrange(st.scroll_x);
+                Response::repaint(apply_x(&mut st.scroll_x, &range, s, 16))
+            }
+            _ => {
+                match navigate(
+                    key,
+                    st.focus.filter(|&f| f < rep.count),
+                    rep.count,
+                    st.top,
+                    rep.page(),
+                ) {
+                    Some(i) => {
+                        let mut out = listview_apply(
+                            lv,
+                            st,
+                            &rep,
+                            i,
+                            selection_mode(multi, true, mods, false),
+                        );
+                        out.repaint = true;
+                        out
+                    }
+                    None => Response::default(),
+                }
             }
         }
-        if ui.focused
-            && ui.cues
-            && let Some(f) = st.focus.filter(|&f| f >= top && f < st.rows.len())
-        {
-            let y = (f - top) as i32 * rep.rh;
-            focus_rect(b, rep.label_rect(&st.rows[f], face, row_select, -sx, y));
+    }
+
+    /// Typed text: incremental search over the captions; the row found is focused and selected
+    /// alone.
+    pub fn text(self, st: &mut ListViewState, text: &str) -> Response {
+        let ListViewAt { lv, r, face, assets } = self;
+        if !is_report(lv) {
+            return Response::default();
         }
-    });
-    if let Some(v) = rep.vbar {
-        scrollbar::paint(bmp, v, true, &rep.vrange(top), &st.vbar, enabled);
-    }
-    if let Some(h) = rep.hbar {
-        scrollbar::paint(bmp, h, false, &rep.hrange(sx), &st.hbar, enabled);
-    }
-    if let Some(c) = rep.corner {
-        scrollbar::paint_corner(bmp, c);
+        let labels: Vec<String> =
+            st.rows.iter().map(|r| r.cells.first().cloned().unwrap_or_default()).collect();
+        let cur = st.focus;
+        let Some(i) =
+            search(&mut st.search, labels.iter().map(String::as_str), cur, text, SEARCH_TIMEOUT)
+        else {
+            return Response::default();
+        };
+        let rep = Report::new(lv, r, face, assets, st);
+        let mut out = listview_apply(lv, st, &rep, i, Sel::Only);
+        out.repaint = true;
+        out
     }
 }
 
@@ -414,194 +688,6 @@ fn listview_apply(
     out
 }
 
-/// A mouse button down. On a row: selects it (left or right button; a right click on a
-/// selected row keeps the selection; multi-select: Ctrl toggles, Shift selects from the
-/// anchor), and a left click on its check box toggles that. Below the rows: unselects all. On
-/// the header: presses a column (`Response::column` when released on it, with
-/// `column_click`) or grabs a divider to size the column. Or works a scroll bar. `clicks` = 2
-/// on a row is a double click (`Response::double_click`); on a check box it toggles again.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_press(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-    mods: Mods,
-    clicks: u32,
-) -> Response {
-    if !is_report(lv) || button == MouseButton::Middle {
-        return Response::default();
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(st);
-    if button == MouseButton::Left {
-        if let Some(b) = inside(rep.vbar, x, y) {
-            let o = st.vbar.mouse_down(b, true, &rep.vrange(st.top), x, y);
-            return Response::repaint(o.repaint | rep.scroll(st, o.scroll, None));
-        }
-        if let Some(b) = inside(rep.hbar, x, y) {
-            let o = st.hbar.mouse_down(b, false, &rep.hrange(st.scroll_x), x, y);
-            return Response::repaint(o.repaint | rep.scroll(st, None, o.scroll));
-        }
-    }
-    if rep.header_h > 0 && inside(Some(rep.header_rect()), x, y).is_some() {
-        if button == MouseButton::Left {
-            let hx = x - rep.content.x + st.scroll_x;
-            if let Some(col) = rep.divider_at(hx) {
-                st.header = Some(HeaderDrag::Size { col, x0: x, w0: rep.columns[col].1 });
-            } else if lv.column_click {
-                st.header = rep.column_at(hx).map(|col| HeaderDrag::Press { col, over: true });
-            }
-        }
-        return Response::default();
-    }
-    if inside(Some(rep.rows), x, y).is_none() {
-        return Response::default();
-    }
-    let Some(i) = rep.row_at(st.top, y) else {
-        if mods.ctrl || mods.shift {
-            return Response::default();
-        }
-        let set = selected_rows(st);
-        for k in set.iter().copied() {
-            st.rows[k].selected = false;
-        }
-        return Response::changed(!set.is_empty());
-    };
-    let sel = if button == MouseButton::Right && st.rows[i].selected {
-        Sel::Caret
-    } else {
-        selection_mode(lv.multi_select, true, mods, true)
-    };
-    let mut out = listview_apply(lv, st, &rep, i, sel);
-    if button == MouseButton::Left {
-        out.double_click = clicks >= 2;
-        let (c0, c1) = rep.check_x();
-        let cx = x - rep.rows.x + st.scroll_x;
-        if rep.checks && cx >= c0 && cx < c1 {
-            st.rows[i].check = next_check(lv, &st.rows[i]);
-            out |= Response::changed(true);
-        }
-    }
-    out
-}
-
-/// The whole text of the cell at (x, y) in a report list view drawn in `r`, with the cell's
-/// rect, if the cell shows it cut off ("..."): its hint, as Windows shows the info tip of a
-/// truncated item.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_clipped_cell_at(
-    lv: &ListView,
-    st: &ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-) -> Option<(String, Rect)> {
-    if !is_report(lv) {
-        return None;
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    inside(Some(rep.rows), x, y)?;
-    let top = rep.clamp_top(st.top);
-    let sx = rep.hrange(0).clamp(st.scroll_x);
-    let i = rep.row_at(top, y)?;
-    let c = rep.column_at(x - rep.content.x + sx)?;
-    let text = st.rows.get(i)?.cells.get(c)?;
-    let w = rep.columns[c].1;
-    // the room `paint_listview` gives the text
-    let room = if c == 0 { w - 2 - rep.caption_x() } else { w - 2 * theme::CELL_PADDING };
-    if face.text_width(text) <= room {
-        return None;
-    }
-    let left: i32 = rep.columns[..c].iter().map(|(_, w)| w).sum();
-    let y = rep.rows.y + (i - top) as i32 * rep.rh;
-    Some((text.clone(), Rect::new(rep.content.x + left - sx, y, w, rep.rh)))
-}
-
-/// The row whose caption is at (x, y) in a report list view drawn in `r`.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_label_at(
-    lv: &ListView,
-    st: &ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-) -> Option<usize> {
-    if !is_report(lv) {
-        return None;
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    inside(Some(rep.rows), x, y)?;
-    // where the rows are painted: the scroll positions kept in range
-    let i = rep.row_at(rep.clamp_top(st.top), y)?;
-    let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x);
-    let text = st.rows[i].cells.first().map_or("", String::as_str);
-    let x0 = rep.caption_x();
-    (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
-}
-
-/// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
-/// `min_width` and `max_width`), a pressed column header.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_mouse_move(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-) -> Response {
-    if !is_report(lv) {
-        return Response::default();
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(st);
-    let mut out = Response::default();
-    match st.header {
-        Some(HeaderDrag::Size { col, x0, w0 }) => {
-            let (min, max) = column_limits(lv, col);
-            let mut w = (w0 + x - x0).max(min).max(0);
-            if max > 0 {
-                w = w.min(max);
-            }
-            if st.widths.len() != rep.columns.len() {
-                st.widths = rep.columns.iter().map(|c| c.1).collect();
-            }
-            out.repaint |= std::mem::replace(&mut st.widths[col], w) != w;
-            // the view may now scroll less far
-            let rep = Report::new(lv, r, face, assets, st);
-            rep.normalise(st);
-            return out;
-        }
-        Some(HeaderDrag::Press { col, .. }) => {
-            let hx = x - rep.content.x + st.scroll_x;
-            let over =
-                inside(Some(rep.header_rect()), x, y).is_some() && rep.column_at(hx) == Some(col);
-            st.header = Some(HeaderDrag::Press { col, over });
-            return out;
-        }
-        None => {}
-    }
-    if let Some(b) = rep.vbar {
-        let o = st.vbar.mouse_move(b, true, &rep.vrange(st.top), x, y);
-        out.repaint |= o.repaint | rep.scroll(st, o.scroll, None);
-    }
-    if let Some(b) = rep.hbar {
-        let o = st.hbar.mouse_move(b, false, &rep.hrange(st.scroll_x), x, y);
-        out.repaint |= o.repaint | rep.scroll(st, None, o.scroll);
-    }
-    out
-}
-
 /// A mouse button up: ends the bars' capture and column sizing; a column header pressed and
 /// released on it is clicked (`Response::column`).
 pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Response {
@@ -614,141 +700,5 @@ pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Respons
         Some(HeaderDrag::Size { .. }) => out.repaint = true,
         _ => {}
     }
-    out
-}
-
-/// Auto-repeat of the scroll bars while the button is held (call from a timer).
-#[allow(clippy::too_many_arguments)]
-pub fn listview_repeat(
-    now: Instant,
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    x: i32,
-    y: i32,
-) -> Response {
-    if !is_report(lv) {
-        return Response::default();
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(st);
-    let v = rep.vbar.and_then(|b| st.vbar.repeat(now, b, true, &rep.vrange(st.top), x, y));
-    let h = rep.hbar.and_then(|b| st.hbar.repeat(now, b, false, &rep.hrange(st.scroll_x), x, y));
-    Response::repaint(rep.scroll(st, v, h))
-}
-
-/// The mouse wheel: `lines` > 0 scrolls up.
-pub fn listview_wheel(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    lines: i32,
-) -> Response {
-    let rep = Report::new(lv, r, face, assets, st);
-    // from where the rows are painted (the rows may have been replaced by fewer)
-    let shown = rep.clamp_top(st.top) as i32;
-    let top = rep.clamp_top(shown.saturating_sub(lines).max(0) as usize);
-    Response::repaint(std::mem::replace(&mut st.top, top) != top)
-}
-
-/// Keys of a list view: navigation keys move the focus and the selection (multi-select: Shift
-/// selects from the anchor, Ctrl moves only the focus; single-select: Ctrl moves only the
-/// focus); Space toggles the check box (with four states: of the first selected row, else the
-/// focused row's), without check boxes it selects the focused row (Ctrl+Space toggles); Left
-/// and Right scroll horizontally.
-#[allow(clippy::too_many_arguments)]
-pub fn listview_key_down(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    key: Key,
-    mods: Mods,
-) -> Response {
-    if mods.alt || !is_report(lv) {
-        return Response::default();
-    }
-    let rep = Report::new(lv, r, face, assets, st);
-    rep.normalise(st);
-    let multi = lv.multi_select;
-    match key {
-        Key::Space if rep.checks && !mods.ctrl => {
-            let target = if lv.four_state {
-                selected_row(st)
-            } else {
-                st.focus.filter(|&f| f < st.rows.len())
-            };
-            match target {
-                Some(i) => {
-                    let mut out = Response::default();
-                    if lv.four_state {
-                        // a click on the check box focuses and selects the item
-                        out |= listview_apply(lv, st, &rep, i, Sel::Caret);
-                    }
-                    st.rows[i].check = next_check(lv, &st.rows[i]);
-                    out |= Response::changed(true);
-                    out
-                }
-                None => Response::default(),
-            }
-        }
-        Key::Space => {
-            match st.focus.filter(|&f| f < st.rows.len()).or((rep.count > 0).then_some(0)) {
-                Some(i) => {
-                    let sel = if mods.ctrl { Sel::Toggle } else { space_mode(true, mods) };
-                    listview_apply(lv, st, &rep, i, sel)
-                }
-                None => Response::default(),
-            }
-        }
-        Key::Left | Key::Right => {
-            let s = if key == Key::Left { Scroll::PageUp } else { Scroll::PageDown };
-            let range = rep.hrange(st.scroll_x);
-            Response::repaint(apply_x(&mut st.scroll_x, &range, s, 16))
-        }
-        _ => {
-            match navigate(key, st.focus.filter(|&f| f < rep.count), rep.count, st.top, rep.page())
-            {
-                Some(i) => {
-                    let mut out =
-                        listview_apply(lv, st, &rep, i, selection_mode(multi, true, mods, false));
-                    out.repaint = true;
-                    out
-                }
-                None => Response::default(),
-            }
-        }
-    }
-}
-
-/// Typed text: incremental search over the captions; the row found is focused and selected
-/// alone.
-pub fn listview_text(
-    lv: &ListView,
-    st: &mut ListViewState,
-    r: Rect,
-    face: &Face,
-    assets: &Assets,
-    text: &str,
-) -> Response {
-    if !is_report(lv) {
-        return Response::default();
-    }
-    let labels: Vec<String> =
-        st.rows.iter().map(|r| r.cells.first().cloned().unwrap_or_default()).collect();
-    let cur = st.focus;
-    let Some(i) =
-        search(&mut st.search, labels.iter().map(String::as_str), cur, text, SEARCH_TIMEOUT)
-    else {
-        return Response::default();
-    };
-    let rep = Report::new(lv, r, face, assets, st);
-    let mut out = listview_apply(lv, st, &rep, i, Sel::Only);
-    out.repaint = true;
     out
 }

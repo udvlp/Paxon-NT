@@ -8,7 +8,7 @@ use crate::edit;
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, Key, Mods, MouseButton, Source};
-use crate::lists;
+use crate::lists::{self, Press};
 use crate::widget::{Kind, ScrollBars};
 
 use super::tree::{find_path, find_shown, has_model, is_shown, node, node_mut, origin};
@@ -219,7 +219,8 @@ pub(super) fn control_key(
             lists::lend(lb, |lb, st| lists::listbox_key(lb, st, r, &face, key, mods))
         }
         Kind::ListView(lv) => lists::lend(lv, |lv, st| {
-            lists::listview_key_down(lv, st, r, &face, &fonts.assets(), key, mods)
+            lists::ListViewAt { lv, r, face: &face, assets: &fonts.assets() }
+                .key_down(st, key, mods)
         }),
         Kind::ComboBox(cb) => {
             lists::lend(cb, |cb, st| lists::combo_text_key(cb, st, r, &face, key, mods, clip))
@@ -244,9 +245,9 @@ pub(super) fn control_text(c: &mut Control, fonts: &Fonts, text: &str) -> Option
     let resp = match &mut c.kind {
         Kind::Edit(_) => return edit_input(c, fonts, |ed| ed.input(text)),
         Kind::ListBox(lb) => lists::lend(lb, |lb, st| lists::listbox_text(lb, st, r, &face, text)),
-        Kind::ListView(lv) => {
-            lists::lend(lv, |lv, st| lists::listview_text(lv, st, r, &face, &fonts.assets(), text))
-        }
+        Kind::ListView(lv) => lists::lend(lv, |lv, st| {
+            lists::ListViewAt { lv, r, face: &face, assets: &fonts.assets() }.text(st, text)
+        }),
         Kind::ComboBox(cb) => {
             lists::lend(cb, |cb, st| lists::combo_text_input(cb, st, r, &face, text))
         }
@@ -309,7 +310,14 @@ fn control_mouse(
             };
         }
         (Kind::ListBox(lb), MouseAction::Down(b)) => lists::lend(lb, |lb, st| {
-            lists::listbox_press(lb, &mut c.ui, st, r, &face, x, y, b, mods, clicks)
+            lists::listbox_press(
+                lb,
+                &mut c.ui,
+                st,
+                r,
+                &face,
+                Press { x, y, button: b, mods, clicks },
+            )
         }),
         (Kind::ListBox(lb), MouseAction::Move) => {
             lists::lend(lb, |lb, st| lists::listbox_mouse_move(lb, &mut c.ui, st, r, &face, x, y))
@@ -319,15 +327,16 @@ fn control_mouse(
         }
         (Kind::ListView(lv), MouseAction::Down(b)) => lists::lend(lv, |lv, st| {
             let assets = fonts.assets();
-            lists::listview_press(lv, st, r, &face, &assets, x, y, b, mods, clicks)
+            lists::ListViewAt { lv, r, face: &face, assets: &assets }
+                .press(st, Press { x, y, button: b, mods, clicks })
         }),
         (Kind::ListView(lv), MouseAction::Move) => lists::lend(lv, |lv, st| {
-            lists::listview_mouse_move(lv, st, r, &face, &fonts.assets(), x, y)
+            lists::ListViewAt { lv, r, face: &face, assets: &fonts.assets() }.mouse_move(st, x, y)
         }),
         (Kind::ListView(lv), MouseAction::Up(b)) => lists::listview_mouse_up(&mut lv.list, b),
-        (Kind::ComboBox(cb), MouseAction::Down(b)) => {
-            lists::lend(cb, |cb, st| lists::combo_press(cb, st, r, &face, x, y, b, mods, clicks))
-        }
+        (Kind::ComboBox(cb), MouseAction::Down(b)) => lists::lend(cb, |cb, st| {
+            lists::combo_press(cb, st, r, &face, Press { x, y, button: b, mods, clicks })
+        }),
         (Kind::ComboBox(cb), MouseAction::Move) => lists::combo_drag(cb, r, &face, x, y),
         (Kind::ComboBox(cb), MouseAction::Up(b)) => lists::combo_release(cb, r, &face, b),
         (Kind::Console(_), _) => {
@@ -390,7 +399,7 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
         }
         Kind::ListView(lv) => {
             lists::lend(lv, |lv, st| {
-                lists::listview_wheel(lv, st, r, &face, &fonts.assets(), lines)
+                lists::ListViewAt { lv, r, face: &face, assets: &fonts.assets() }.wheel(st, lines)
             })
             .repaint
         }

@@ -13,7 +13,7 @@ use crate::scrollbar::{self, ScrollBar};
 use crate::widget::ComboBox;
 
 use super::{
-    COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Response, WHEEL_LINES, drop_count, inside,
+    COMBO_SEARCH_TIMEOUT, ComboState, ItemList, Press, Response, WHEEL_LINES, drop_count, inside,
     is_editable, items, navigate, scroll_into_view, selected, set_combo_index,
 };
 
@@ -129,7 +129,6 @@ pub fn combo_mouse_down(cb: &mut ComboBox, st: &mut ComboState, button: MouseBut
 /// A mouse button down while the list is open, at (`x`, `y`) in the coordinates of `rect`: on
 /// the list it highlights the item or works the bar; outside it closes the list without a
 /// change (a click on the combo box itself then goes nowhere else).
-#[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_down(
     cb: &mut ComboBox,
     st: &mut ComboState,
@@ -181,7 +180,6 @@ pub fn dropdown_mouse_move(
 }
 
 /// A mouse button up while the list is open: on an item, selects it and closes the list.
-#[allow(clippy::too_many_arguments)]
 pub fn dropdown_mouse_up(
     cb: &mut ComboBox,
     st: &mut ComboState,
@@ -364,7 +362,6 @@ fn edit_response(r: edit::Response, changed: bool) -> Response {
 
 /// Keys of a combo box with its edit (all styles; `DropDownList` has no edit): the list keys
 /// of `combo_key_down` first, then the edit's (caret, selection, deleting, clipboard).
-#[allow(clippy::too_many_arguments)]
 pub fn combo_text_key(
     cb: &mut ComboBox,
     st: &mut ComboState,
@@ -394,7 +391,6 @@ pub fn combo_text_key(
 /// completed part selected; else the edit takes the text. `DropDownList` selects the item
 /// starting with the letters typed within half a second, else the next one starting with the
 /// letter.
-#[allow(clippy::too_many_arguments)]
 pub fn combo_text_input(
     cb: &mut ComboBox,
     st: &mut ComboState,
@@ -475,18 +471,14 @@ pub fn combo_text_input(
 
 /// A mouse button down on a combo box: the left button in the edit of `DropDown` places the
 /// caret or selects (double click: a word); elsewhere it opens or closes the list.
-#[allow(clippy::too_many_arguments)]
 pub fn combo_press(
     cb: &mut ComboBox,
     st: &mut ComboState,
     r: Rect,
     face: &Face,
-    x: i32,
-    y: i32,
-    button: MouseButton,
-    mods: Mods,
-    clicks: u32,
+    press: Press,
 ) -> Response {
+    let Press { x, y, button, mods, clicks } = press;
     if is_editable(cb) && inside(Some(combo_edit_area(r)), x, y).is_some() {
         if button != MouseButton::Left {
             return Response::default();
