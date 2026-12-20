@@ -1,6 +1,6 @@
 //! The texts of a hostmode TNC: version, link status messages, monitor headers, the path of a
-//! link, the "L" status line. The monitor header is taken apart step by step, so that odd
-//! headers give a predictable result.
+//! link, the "L" status line. A monitor header is read only when it has all its parts ("fm",
+//! "to", "ctl", "via" before " ctl "); a damaged one is passed over.
 
 use super::{FrameType, MonitorFrame};
 
@@ -184,134 +184,89 @@ pub fn ptc_port_name(text: &str) -> Option<String> {
     if starts_text(&u, "NO MODEM") { None } else { Some(u) }
 }
 
-// String helpers on characters, positions 1-based.
-
-fn pos(h: &[char], pat: &str) -> usize {
-    let p: Vec<char> = pat.chars().collect();
-    if p.is_empty() || p.len() > h.len() {
-        return 0;
-    }
-    (0..=h.len() - p.len()).find(|&i| h[i..i + p.len()] == p[..]).map_or(0, |i| i + 1)
-}
-
-fn copy(h: &[char], index: usize, count: isize) -> String {
-    if count <= 0 || index == 0 || index > h.len() {
-        return String::new();
-    }
-    let end = (index - 1 + count as usize).min(h.len());
-    h[index - 1..end].iter().collect()
-}
-
-fn delete(h: &mut Vec<char>, index: usize, count: usize) {
-    if index == 0 || index > h.len() || count == 0 {
-        return;
-    }
-    let end = (index - 1 + count).min(h.len());
-    h.drain(index - 1..end);
-}
-
 /// The value of a digit; 0 for anything else.
 fn digit(c: char) -> u8 {
     c.to_digit(10).unwrap_or(0) as u8
 }
 
-/// Reads a monitor header ("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-") into `f`; false
-/// when it is none. Fields not in the header keep their values.
-pub fn monitor_header(text: &str, f: &mut MonitorFrame) -> bool {
-    let mut h: Vec<char> = text.chars().collect();
-    if h.len() < 9 {
-        return false;
+/// A monitor header ("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-"); `None` when it is none.
+pub fn monitor_header(text: &str) -> Option<MonitorFrame> {
+    if text.chars().count() < 9 {
+        return None;
     }
-    f.sent = false;
-    f.port = if h[1] == ':' && h[0].is_ascii_digit() { digit(h[0]) } else { 0 };
-
-    let i = pos(&h, "fm ");
-    delete(&mut h, 1, i + 2);
-    let i = pos(&h, " ");
-    f.src = copy(&h, 1, i as isize - 1);
-    delete(&mut h, 1, i);
-
-    let i = pos(&h, "to ");
-    delete(&mut h, 1, i + 2);
-    let i = pos(&h, " ");
-    f.dest = copy(&h, 1, i as isize - 1);
-    delete(&mut h, 1, i);
-
-    let i = pos(&h, "via ");
-    if i > 0 {
-        delete(&mut h, 1, i + 3);
-        let i = pos(&h, " ctl ");
-        f.digis = copy(&h, 1, i as isize - 1);
-        delete(&mut h, 1, i);
-    } else {
-        f.digis.clear();
+    let mut f = MonitorFrame::default();
+    let mut start = text.chars();
+    if let (Some(n), Some(':')) = (start.next(), start.next())
+        && n.is_ascii_digit()
+    {
+        f.port = digit(n);
     }
-
-    let i = pos(&h, "ctl ");
-    delete(&mut h, 1, i + 3);
-    if h.len() < 2 {
-        return false;
-    }
-    let s = copy(&h, 1, 2);
-    f.rx_seq = 0;
-    f.tx_seq = 0;
-    if s.starts_with('I') {
-        f.kind = FrameType::I;
-        if h.len() >= 3 {
-            f.rx_seq = digit(h[1]);
-            f.tx_seq = digit(h[2]);
+    let rest = &text[text.find("fm ")? + 3..];
+    let (src, rest) = rest.split_once(' ')?;
+    let rest = &rest[rest.find("to ")? + 3..];
+    let (dest, rest) = rest.split_once(' ')?;
+    (f.src, f.dest) = (src.to_string(), dest.to_string());
+    let rest = match rest.find("via ") {
+        Some(i) => {
+            let digis = &rest[i + 4..];
+            let end = digis.find(" ctl ")?;
+            f.digis = digis[..end].to_string();
+            &digis[end..]
         }
-        delete(&mut h, 1, 3);
+        None => rest,
+    };
+    // "I32^", "RR4-", "RNR3v", "SABM+", "UI^": the kind, the sequence numbers, the marker of
+    // command and poll/final
+    let ctl: Vec<char> = rest[rest.find("ctl ")? + 4..].chars().collect();
+    let (&first, &second) = (ctl.first()?, ctl.get(1)?);
+    let skip = if first == 'I' {
+        f.kind = FrameType::I;
+        if let [_, rx, tx, ..] = ctl[..] {
+            (f.rx_seq, f.tx_seq) = (digit(rx), digit(tx));
+        }
+        3
     } else {
-        let (kind, skip, seq_at) = match s.as_str() {
-            "RR" => (FrameType::Rr, 3, Some(3)),
+        let (kind, skip, numbered) = match (first, second) {
+            ('R', 'R') => (FrameType::Rr, 3, true),
             // "RNR3v": the sequence number follows the third letter, as with REJ
-            "RN" => (FrameType::Rnr, 4, Some(4)),
-            "RE" => (FrameType::Rej, 4, Some(4)),
-            "SA" => (FrameType::Sabm, 4, None),
-            "DI" => (FrameType::Disc, 4, None),
-            "DM" => (FrameType::Dm, 2, None),
-            "UA" => (FrameType::Ua, 2, None),
-            "FR" => (FrameType::Frmr, 4, None),
-            "UI" => (FrameType::Ui, 2, None),
-            _ => return false,
+            ('R', 'N') => (FrameType::Rnr, 4, true),
+            ('R', 'E') => (FrameType::Rej, 4, true),
+            ('S', 'A') => (FrameType::Sabm, 4, false),
+            ('D', 'I') => (FrameType::Disc, 4, false),
+            ('D', 'M') => (FrameType::Dm, 2, false),
+            ('U', 'A') => (FrameType::Ua, 2, false),
+            ('F', 'R') => (FrameType::Frmr, 4, false),
+            ('U', 'I') => (FrameType::Ui, 2, false),
+            _ => return None,
         };
         f.kind = kind;
-        if let Some(n) = seq_at
-            && h.len() >= n
-        {
-            f.rx_seq = digit(h[n - 1]);
+        if numbered && let Some(&n) = ctl.get(skip - 1) {
+            f.rx_seq = digit(n);
         }
-        delete(&mut h, 1, skip);
-    }
-
-    let Some(&mark) = h.first() else {
-        return false;
+        skip
     };
-    // not from the previous frame if the marker is missing
-    (f.command, f.poll_final) = match mark {
+    (f.command, f.poll_final) = match ctl.get(skip)? {
         '+' => (true, true),
         '-' => (false, true),
         '^' => (true, false),
         _ => (false, false),
     };
-    delete(&mut h, 1, 1);
-
-    let i = pos(&h, "pid ");
-    f.pid = if i > 0 {
-        delete(&mut h, 1, i + 3);
-        let p = copy(&h, 1, 2);
-        if p.is_empty() { 0 } else { u8::from_str_radix(&p, 16).unwrap_or(0) }
-    } else {
-        0
-    };
-    f.dama = pos(&h, "[DAMA]") > 0;
-    true
+    let tail: String = ctl[skip + 1..].iter().collect();
+    if let Some(i) = tail.find("pid ") {
+        let pid: String = tail[i + 4..].chars().take(2).collect();
+        f.pid = u8::from_str_radix(&pid, 16).unwrap_or(0);
+    }
+    f.dama = tail.contains("[DAMA]");
+    Some(f)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn header(text: &str) -> MonitorFrame {
+        monitor_header(text).unwrap_or_else(|| panic!("{text:?} is a monitor header"))
+    }
 
     #[test]
     fn firmwares() {
@@ -344,10 +299,9 @@ mod tests {
 
     #[test]
     fn monitor_header_without_sequence_numbers() {
-        let mut f = MonitorFrame::default();
-        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl RRx-", &mut f));
+        let f = header("fm DL1XYZ to DB0ABC ctl RRx-");
         assert_eq!((f.kind, f.rx_seq), (FrameType::Rr, 0));
-        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl Iäö^ pid F0", &mut f));
+        let f = header("fm DL1XYZ to DB0ABC ctl Iäö^ pid F0");
         assert_eq!((f.kind, f.rx_seq, f.tx_seq), (FrameType::I, 0, 0));
     }
 
@@ -397,8 +351,7 @@ mod tests {
 
     #[test]
     fn monitor_headers() {
-        let mut f = MonitorFrame::default();
-        assert!(monitor_header("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-", &mut f));
+        let f = header("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-");
         assert_eq!(f.port, 1);
         assert_eq!(f.src, "DG1FAZ");
         assert_eq!(f.dest, "DB0DAR-8");
@@ -407,7 +360,7 @@ mod tests {
         assert_eq!(f.rx_seq, 4);
         assert!(!f.command && f.poll_final);
 
-        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl I32^ pid F0 [DAMA]", &mut f));
+        let f = header("fm DL1XYZ to DB0ABC ctl I32^ pid F0 [DAMA]");
         assert_eq!((f.port, f.digis.as_str()), (0, ""));
         assert_eq!(f.kind, FrameType::I);
         assert_eq!((f.rx_seq, f.tx_seq), (3, 2));
@@ -415,20 +368,20 @@ mod tests {
         assert_eq!(f.pid, 0xF0);
         assert!(f.dama);
 
-        assert!(monitor_header("fm DL1XYZ to CQ ctl UI^ pid F0", &mut f));
+        let f = header("fm DL1XYZ to CQ ctl UI^ pid F0");
         assert_eq!(f.kind, FrameType::Ui);
         assert!(!f.dama);
 
-        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl RNR3v", &mut f));
+        let f = header("fm DL1XYZ to DB0ABC ctl RNR3v");
         assert_eq!((f.kind, f.rx_seq), (FrameType::Rnr, 3));
         assert!(!f.command && !f.poll_final);
 
-        assert!(monitor_header("fm DL1XYZ to DB0ABC ctl SABM+", &mut f));
+        let f = header("fm DL1XYZ to DB0ABC ctl SABM+");
         assert_eq!(f.kind, FrameType::Sabm);
         assert!(f.command && f.poll_final);
 
-        assert!(!monitor_header("short", &mut f));
-        assert!(!monitor_header("fm DL1XYZ to DB0ABC ctl XX+", &mut f));
-        assert!(!monitor_header("fm DL1XYZ to DB0ABC ctl UA", &mut f));
+        assert_eq!(monitor_header("short"), None);
+        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl XX+"), None);
+        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl UA"), None);
     }
 }

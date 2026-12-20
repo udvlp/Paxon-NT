@@ -148,8 +148,8 @@ pub struct Host<P: Port> {
     /// over as a new link until the TNC reports it gone.
     kill_pending: [bool; 256],
     monitor: u32,
-    monitor_frame: MonitorFrame,
-    monitor_ok: bool,
+    /// The header of a monitored frame whose data comes next (code 6).
+    monitor_pending: Option<MonitorFrame>,
     /// As [`LinkCommand::OwnCalls`] gives them, for the next run.
     own_calls_given: Vec<Vec<String>>,
     own_calls: Vec<String>,
@@ -192,8 +192,7 @@ impl<P: Port> Host<P> {
             links: BTreeMap::new(),
             kill_pending: [false; 256],
             monitor: startup.monitor,
-            monitor_frame: MonitorFrame::default(),
-            monitor_ok: false,
+            monitor_pending: None,
             own_calls: interleave_calls(&startup.own_calls),
             own_calls_given: startup.own_calls,
             restored: startup.restored,
@@ -836,36 +835,37 @@ impl<P: Port> Host<P> {
                 }
                 frame::MONITOR_HEADER => {
                     if self.monitor & monitor::STATUS != 0
-                        && text::monitor_header(&r.text(), &mut self.monitor_frame)
+                        && let Some(f) = text::monitor_header(&r.text())
                     {
-                        self.monitor_body(Vec::new());
+                        self.event(LinkEvent::Monitor(f));
                     }
                 }
                 frame::MONITOR_HEADER_DATA => {
                     if self.monitor & monitor::ENABLED != 0 {
-                        self.monitor_ok = text::monitor_header(&r.text(), &mut self.monitor_frame);
-                        match self.monitor_frame.kind {
-                            FrameType::I => {
-                                if self.monitor & monitor::INFORMATION != 0 {
-                                    if self.monitor & monitor::INFORMATION_CONTENT == 0 {
-                                        self.monitor_body(Vec::new());
-                                        self.monitor_ok = false;
-                                    }
-                                } else {
-                                    self.monitor_ok = false;
-                                }
+                        self.monitor_pending = None;
+                        let m = self.monitor;
+                        if let Some(f) = text::monitor_header(&r.text()) {
+                            // shown at all, and with its data
+                            let shown = match f.kind {
+                                FrameType::I => (m & monitor::INFORMATION != 0)
+                                    .then_some(m & monitor::INFORMATION_CONTENT != 0),
+                                FrameType::Ui => (m & monitor::UNPROTO != 0).then_some(true),
+                                _ => Some(true),
+                            };
+                            match shown {
+                                Some(true) => self.monitor_pending = Some(f),
+                                Some(false) => self.event(LinkEvent::Monitor(f)),
+                                None => {}
                             }
-                            FrameType::Ui if self.monitor & monitor::UNPROTO == 0 => {
-                                self.monitor_ok = false;
-                            }
-                            _ => {}
                         }
                     }
                 }
                 frame::MONITOR_DATA => {
-                    if self.monitor & monitor::ENABLED != 0 && self.monitor_ok {
-                        self.monitor_body(r.data);
-                        self.monitor_ok = false;
+                    if self.monitor & monitor::ENABLED != 0
+                        && let Some(mut f) = self.monitor_pending.take()
+                    {
+                        f.text = r.data;
+                        self.event(LinkEvent::Monitor(f));
                     }
                 }
                 frame::DATA => {
@@ -879,12 +879,6 @@ impl<P: Port> Host<P> {
             }
         }
         Ok(())
-    }
-
-    fn monitor_body(&mut self, text: Vec<u8>) {
-        let mut f = self.monitor_frame.clone();
-        f.text = text;
-        self.event(LinkEvent::Monitor(f));
     }
 
     /// "C" without arguments: the path of the link on `ch`.

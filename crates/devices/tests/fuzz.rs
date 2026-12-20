@@ -5,7 +5,7 @@
 //! stay bounded.
 
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
-use devices::hostmode::{MonitorFrame, latin1, text};
+use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
 use devices::{axudp, fcs, kiss, pr430, sixpack};
 use std::time::{Duration, Instant};
@@ -506,8 +506,7 @@ fn hostmode_text_parsers_take_any_text() {
         assert!(text::same_path(&s, &s), "seed {seed}: {s:?}");
         let _ = text::same_path(&s, &other);
         let _ = text::ptc_port_name(&s);
-        let mut f = MonitorFrame::default();
-        if text::monitor_header(&s, &mut f) {
+        if text::monitor_header(&s).is_some() {
             headers += 1;
         }
     }
