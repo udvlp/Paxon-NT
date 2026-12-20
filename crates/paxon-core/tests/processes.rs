@@ -310,6 +310,40 @@ fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
     assert_eq!(kept.general.channels, 12, "{}", std::fs::read_to_string(&settings).unwrap());
 }
 
+/// An address in the settings that is not this computer's (one it had, the network not up):
+/// the core starts all the same, for this computer alone, and tells every window why. The
+/// address given on the command line still fails.
+#[test]
+fn a_core_whose_address_is_gone_starts_for_this_computer_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings(dir.path(), "TEST1", free_port(), free_port());
+    let mut c = config::Config::load(&path).unwrap();
+    // TEST-NET-1 (RFC 5737): no computer's own address
+    c.general.listen = "192.0.2.1".into();
+    c.save(&path).unwrap();
+    let mut core = Core::start(path.clone());
+    let info = lock::running(&path).unwrap();
+    assert!(info.address.ip().is_loopback(), "{}", info.address);
+    let mut client = Client::connect(&core, None).unwrap();
+    let told = client.wait("the report", |e| matches!(e, Event::Report { .. }));
+    let Event::Report { text } = told else { unreachable!() };
+    assert!(text.contains("192.0.2.1:7040") && text.contains("0.0.0.0"), "{text}");
+    let log = std::fs::read_to_string(dir.path().join("paxon-core.log")).unwrap();
+    assert!(log.contains("192.0.2.1:7040") && log.contains("only this computer"), "{log}");
+    client.send(Command::Shutdown { keep_links: true });
+    client.wait("the end", |e| matches!(e, Event::Stopped { .. }));
+    assert!(core.ended());
+
+    let out = Process::new(env!("CARGO_BIN_EXE_paxon-core"))
+        .arg("--config")
+        .arg(&path)
+        .args(["--listen", "192.0.2.1:7040", "--foreground"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(lock::running(&path).is_none());
+}
+
 /// A core for another settings file in the folder of a running core does not start: the
 /// journals and the station database there are the first's (CC-5).
 #[test]

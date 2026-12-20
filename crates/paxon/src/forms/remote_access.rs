@@ -86,15 +86,15 @@ fn access(lang: Language) -> Vec<B> {
             .focus(id::LISTEN)
             .at(8, 10, 464, 13),
         edit(id::LISTEN).at(8, 25, 180, 21).tab(0),
-        label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 23, 276, 32),
-        check(id::RELAY, tr(t::RELAY)).at(8, 62, 184, 17).tab(1),
-        edit(id::RELAY_URL).at(196, 60, 276, 21).tab(2),
-        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 86, 464, 32),
-        label(id::RELAY_STATE, String::new()).transparent().at(8, 120, 464, 13),
+        label(id::LISTEN_NOTE, tr(t::LISTEN_NOTE)).transparent().wrap().at(196, 23, 276, 48),
+        check(id::RELAY, tr(t::RELAY)).at(8, 78, 184, 17).tab(1),
+        edit(id::RELAY_URL).at(196, 76, 276, 21).tab(2),
+        label(id::RELAY_NOTE, tr(t::RELAY_NOTE)).transparent().wrap().at(8, 102, 464, 32),
+        label(id::RELAY_STATE, String::new()).transparent().at(8, 136, 464, 13),
         label(id::CLIENTS_LABEL, tr(t::CLIENTS_LABEL))
             .transparent()
             .focus(id::CLIENTS)
-            .at(8, 140, 464, 13),
+            .at(8, 156, 464, 13),
         ctl(
             id::CLIENTS,
             Kind::ListView(ListView {
@@ -104,7 +104,7 @@ fn access(lang: Language) -> Vec<B> {
                 ..Default::default()
             }),
         )
-        .at(8, 155, 464, 100)
+        .at(8, 171, 464, 84)
         .tab(3),
         label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 264, 220, 13),
         edit(id::NAME).at(8, 279, 220, 21).tab(4),

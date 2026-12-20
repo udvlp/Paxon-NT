@@ -19,16 +19,18 @@
 //! helper's ([`crate::upgrade`]), run as root or LocalSystem; `--install-update-helper`
 //! sets up its Windows service (for the installer).
 
+use std::io;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::clients::{self, Clients, LOCAL};
 use crate::folder::FolderLock;
 use crate::lock::{self as core_lock, CoreLock};
 use crate::relay::{self, RelayLink, RelayParts};
-use crate::server::{Alone, Server};
+use crate::server::{Alone, Server, ServerHandle};
 use crate::service::{self, Manage, Scope};
 use crate::{core_link, host, log, session, setup, version};
 use config::Config;
@@ -313,14 +315,14 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     // the address of the command line, else of the settings (port 7040 when it names none),
     // else only this computer on a free port
-    let listen = match args.listen.as_deref() {
-        Some(a) => proto::with_port(a),
+    let (listen, from_settings) = match args.listen.as_deref() {
+        Some(a) => (proto::with_port(a), false),
         None if !config.general.listen.trim().is_empty() => {
-            proto::with_port(&config.general.listen)
+            (proto::with_port(&config.general.listen), true)
         }
-        None => "127.0.0.1:0".into(),
+        None => (ONLY_HERE.into(), false),
     };
-    let listener = TcpListener::bind(&listen).map_err(|e| format!("{listen}: {e}"))?;
+    let (listener, missed) = listen_at(&listen, from_settings)?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
     let lock = CoreLock::take(&path, core_lock::reachable(addr), version::RELEASE)
         .map_err(|e| e.to_string())?;
@@ -328,7 +330,12 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let _folder = FolderLock::take(&path).map_err(|e| e.to_string())?;
     // what clients put here to send it is done (the core held the lock: no other uses it)
     crate::files::clear_uploads(&path);
-    let (parts, report) = host::prepare(&config, &path)?;
+    let (parts, mut report) = host::prepare(&config, &path)?;
+    // (worded now: `prepare` has set the core's language)
+    if let Some(error) = &missed {
+        let text = i18n::tr!(i18n::main::CORE_LISTEN_FAILED, &listen, error);
+        report = Some(report.map_or_else(|| text.clone(), |r| format!("{r}\r\r{text}")));
+    }
     let local = lock.info.key.clone();
     let clients_file = clients::clients_path(&path);
     let keys = Arc::new(move |name: &str| {
@@ -394,6 +401,12 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         true
     });
+    // a service whose address was missing (the network not up yet at the start) listens there
+    // as soon as it can: it ends to be started again by its service manager
+    let back = Arc::new(AtomicBool::new(false));
+    if missed.is_some() && args.service {
+        watch_address(listen.clone(), server.handle(), back.clone());
+    }
     service::ready();
     let ended = server.run(core);
     service::stopping();
@@ -416,7 +429,51 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     log::notice("core ended");
     drop(lock);
     session::done();
+    if back.load(Ordering::SeqCst) {
+        // a failure for the service manager (systemd, launchd, Windows), which starts it again
+        return Err(format!("{listen} can be listened at now: the core starts again"));
+    }
     Ok(())
+}
+
+/// Where a core listens that may be reached from this computer only: a free port.
+const ONLY_HERE: &str = "127.0.0.1:0";
+
+/// How often a service that could not listen at the address of its settings tries again.
+const LISTEN_AGAIN: Duration = Duration::from_secs(10);
+
+/// The listener at `listen`. An address of the settings (`from_settings`) at which the core
+/// cannot listen (no longer this computer's, the network not up yet, a name not known) leaves
+/// the core to this computer alone, with the error as the second value: else the core would not
+/// start at all, and its windows could not change the setting (a service would be started again
+/// and again). A port in use still fails: another program has it, or a core ending just now
+/// (its service starts this one again shortly). An address of the command line fails as it is.
+fn listen_at(listen: &str, from_settings: bool) -> Result<(TcpListener, Option<String>), String> {
+    match TcpListener::bind(listen) {
+        Ok(l) => Ok((l, None)),
+        Err(e) if from_settings && e.kind() != io::ErrorKind::AddrInUse => {
+            log::error(format_args!("{listen}: {e}; only this computer reaches the core"));
+            let l = TcpListener::bind(ONLY_HERE).map_err(|e| format!("{ONLY_HERE}: {e}"))?;
+            Ok((l, Some(e.to_string())))
+        }
+        Err(e) => Err(format!("{listen}: {e}")),
+    }
+}
+
+/// Tries `listen` every [`LISTEN_AGAIN`]; once the core could listen there, marks `back` and
+/// ends the core, keeping its links (`restart`).
+fn watch_address(listen: String, server: ServerHandle, back: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(LISTEN_AGAIN);
+            if TcpListener::bind(&listen).is_ok() {
+                log::notice(format_args!("{listen} is there now: the core starts again"));
+                back.store(true, Ordering::SeqCst);
+                server.restart();
+                return;
+            }
+        }
+    });
 }
 
 #[cfg(test)]
