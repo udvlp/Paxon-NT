@@ -824,10 +824,14 @@ impl Server {
     }
 }
 
-/// Whether a connection from `address` may use the local key (and pull the emergency
-/// brake): only from this computer.
-fn local_key_allowed(address: Option<SocketAddr>) -> bool {
-    address.is_some_and(|a| a.ip().to_canonical().is_loopback())
+/// Whether a connection from `peer`, reached at `here`, comes from this computer, so that it
+/// may use the local key (and pull the emergency brake) and is never blocked: over loopback,
+/// or from the address it reached. A core listening on an address of the network
+/// (`--listen 192.168.0.34:8888`) is reached from that address by the windows of its own
+/// computer; another computer cannot send from it (the system drops such packets).
+fn from_this_computer(peer: Option<SocketAddr>, here: Option<SocketAddr>) -> bool {
+    let Some(peer) = peer.map(|a| a.ip().to_canonical()) else { return false };
+    peer.is_loopback() || here.is_some_and(|h| h.ip().to_canonical() == peer)
 }
 
 /// The core's settings in the settings file `path` (as far as they can be read).
@@ -981,10 +985,12 @@ fn serve_tcp(
     handshake: HandshakeGuard,
 ) {
     let address = stream.peer_addr().ok();
+    let here = from_this_computer(address, stream.local_addr().ok());
     let peer = address.map_or_else(|| "?".to_string(), |a| a.to_string());
     let refused = |e: &dyn std::fmt::Display| {
         log::notice(format_args!("connection from {peer} refused: {e}"));
-        if let Some(a) = address {
+        // (this computer is never blocked, CC-22)
+        if let Some(a) = address.filter(|_| !here) {
             strikes.failed(a.ip(), times.block);
         }
         thread::sleep(FAILED);
@@ -1006,7 +1012,7 @@ fn serve_tcp(
     };
     // the local key only from this computer (it manages the clients' keys, CC-9), not through
     // a proxy on it
-    let local = local_key_allowed(address) && !request.forwarded;
+    let local = here && !request.forwarded;
     let transport =
         Transport { reader: Box::new(reader), writer: Box::new(writer), closer: Arc::new(stream) };
     let way = Way { address, peer: peer.clone(), local, strikes, handshake: Some(handshake) };
@@ -1415,10 +1421,58 @@ mod tests {
 
     #[test]
     fn the_local_key_is_only_for_this_computer() {
-        let at = |a: &str| local_key_allowed(Some(a.parse().unwrap()));
+        let a = |a: &str| Some(a.parse::<SocketAddr>().unwrap());
+        // the core listening on loopback or on all addresses
+        let at = |p: &str| from_this_computer(a(p), a("127.0.0.1:7040"));
         assert!(at("127.0.0.1:5") && at("[::1]:5") && at("[::ffff:127.0.0.1]:5"));
         assert!(!at("192.168.1.2:5") && !at("[2001:db8::1]:5"));
-        assert!(!local_key_allowed(None));
+        assert!(!from_this_computer(None, a("127.0.0.1:7040")));
+        // the core listening on an address of the network: this computer comes from it, as
+        // the window did on a PR-VM with `--listen 192.168.0.34:8888`
+        let lan = |p: &str| from_this_computer(a(p), a("192.168.0.34:8888"));
+        assert!(lan("192.168.0.34:35428") && lan("[::ffff:192.168.0.34]:5"));
+        assert!(lan("127.0.0.1:5"));
+        assert!(!lan("192.168.0.35:5") && !lan("10.0.0.1:5"));
+        let v6 = |p: &str| from_this_computer(a(p), a("[2001:db8::7]:8888"));
+        assert!(v6("[2001:db8::7]:5") && !v6("[2001:db8::8]:5"));
+        assert!(!from_this_computer(a("192.168.0.34:5"), None));
+    }
+
+    /// A core listening on an address of the network takes the local key from a window of its
+    /// own computer, which reaches it from that address (4.0.4037 refused it: the window did
+    /// not start on a PR-VM with `--listen 192.168.0.34:8888`).
+    #[test]
+    fn a_core_on_a_network_address_takes_the_local_key_from_this_computer() {
+        // this computer's address on the way out (no packet is sent); none: nothing to test
+        let Some(ip) = std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|s| s.connect("192.0.2.1:9").map(|()| s))
+            .and_then(|s| s.local_addr())
+            .ok()
+            .map(|a| a.ip())
+            .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+        else {
+            eprintln!("no network address: not tested");
+            return;
+        };
+        let Ok(listener) = TcpListener::bind((ip, 0)) else {
+            eprintln!("{ip}: cannot listen, not tested");
+            return;
+        };
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([6; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |name| (name == crate::clients::LOCAL).then(|| k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let (_s, r, w) = ws(addr);
+        let local = (crate::clients::LOCAL, &key);
+        let c = stream::connect(r, w, proto::Role::Desktop, local, &Hello::default());
+        assert!(c.is_ok(), "{ip}: {:?}", c.err());
+        drop(c);
+        handle.stop(false);
+        run.join().unwrap();
     }
 
     /// A core that ends to come back tells its clients so; one ended for good does not (CC-2).
