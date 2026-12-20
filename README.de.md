@@ -474,7 +474,9 @@ gebaut): 24 Dateien und `SHA256SUMS.txt`. Das Relay erscheint getrennt davon üb
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
 (die Version in `Cargo.toml`, derzeit `v4.0.4037`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
-Release-Entwurf mit den Paketen, `SHA256SUMS.txt` und den Hinweisen aus
+Release-Entwurf mit den Paketen, `SHA256SUMS.txt` (jede darin genannte Datei mit ihrer
+Build-Herkunft beglaubigt, `gh attestation verify <datei> --repo udvlp/Paxon-NT`) und den
+Hinweisen aus
 `packaging/release-notes.md` an, vorneweg „What's new“ aus
 `packaging/whats-new/VERSION.BUILD.md` (ein Tag ohne diese Datei schlägt fehl). Die Secrets liegen in der Umgebung `release` (siehe die
 Kommentare im Workflow); ein Tag ohne sie schlägt fehl. Von Hand gestartet, baut der Workflow nur

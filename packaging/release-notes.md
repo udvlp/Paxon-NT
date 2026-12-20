@@ -78,5 +78,7 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 
 ### All systems
 
-[`SHA256SUMS.txt`](@DOWNLOAD@/SHA256SUMS.txt) lists the checksums of all files. At the first
+[`SHA256SUMS.txt`](@DOWNLOAD@/SHA256SUMS.txt) lists the checksums of all files. Each file carries
+a build provenance attestation of GitHub: `gh attestation verify <file> --repo udvlp/Paxon-NT`
+shows that it was built by the release workflow from this tag. At the first
 start the settings of the Delphi version are taken over from the Windows registry where present.

@@ -628,6 +628,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # the build provenance of every file (attest-build-provenance)
+      id-token: write
+      attestations: write
     env:
       RELEASE: ${{ needs.version.outputs.release }}
       DISPLAY_VERSION: ${{ needs.version.outputs.display }}
@@ -639,6 +642,23 @@ jobs:
           pattern: package-*
           merge-multiple: true
           path: dist
+      - name: Checksums
+        working-directory: dist
+        run: |
+          # 24 packages; with SHA256SUMS.txt over them 25 files (CLAUDE.md, "Making a release",
+          # step 7)
+          ls -1
+          count=$(ls -1 | wc -l)
+          if [ "$count" -ne 24 ]; then
+            echo "::error::$count files to release, not 24"
+            exit 1
+          fi
+          sha256sum * > SHA256SUMS.txt
+      # Every file listed is attested as built by this workflow from this tag; checked with
+      # `gh attestation verify <file> --repo udvlp/Paxon-NT`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
       - name: Create the draft release
         run: |
           {
@@ -652,15 +672,6 @@ jobs:
               sed -e "s/@RELEASE@/$RELEASE/g" -e "s|@DOWNLOAD@|$download|g"
           } > release-notes.md
           cd dist
-          # 24 packages; with SHA256SUMS.txt over them 25 files (CLAUDE.md, "Making a release",
-          # step 7)
-          ls -1
-          count=$(ls -1 | wc -l)
-          if [ "$count" -ne 24 ]; then
-            echo "::error::$count files to release, not 24"
-            exit 1
-          fi
-          sha256sum * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "Paxon NT $RELEASE" \
             --notes-file ../release-notes.md --generate-notes \

@@ -445,7 +445,9 @@ and `SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.ym
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
 (the version in `Cargo.toml`, now `v4.0.4037`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
-the packages, `SHA256SUMS.txt` and the notes from `packaging/release-notes.md`, headed by
+the packages, `SHA256SUMS.txt` (every file listed in it attested with its build provenance,
+`gh attestation verify <file> --repo udvlp/Paxon-NT`) and the notes from
+`packaging/release-notes.md`, headed by
 "What's new" from `packaging/whats-new/VERSION.BUILD.md` (a tag without that file fails). The secrets are
 in the environment `release` (see the comments in the workflow); a tag without them fails. Run
 by hand, the workflow only builds the packages as artifacts, unsigned (on macOS signed ad hoc)
